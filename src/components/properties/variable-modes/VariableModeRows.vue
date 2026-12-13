@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useId } from 'vue'
+
 import { MIXED } from '@open-pencil/vue/controls/node-props'
 import type { VariableModeChoice } from '@open-pencil/vue/controls/variable-modes'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -19,6 +21,12 @@ const emit = defineEmits<{ set: [collectionId: string, modeId: string | null] }>
 
 const panels = useMessages('panels')
 const MIXED_MODE = ':mixed'
+const idPrefix = useId()
+
+/** The ID that ties a collection's label to its select, so clicking the label focuses it. */
+function selectId(choice: VariableModeChoice): string {
+  return `${idPrefix}-${choice.collectionId}`
+}
 
 function groups(choice: VariableModeChoice): AppSelectGroup<string>[] {
   const mixed =
@@ -50,9 +58,11 @@ function select(choice: VariableModeChoice, value: string) {
       v-for="choice in choices"
       :key="choice.collectionId"
       :label="choice.label"
+      :for="selectId(choice)"
       data-variable-mode-row
     >
       <AppSelect
+        :id="selectId(choice)"
         :model-value="current(choice)"
         :label="choice.label"
         :groups="groups(choice)"
