@@ -34,12 +34,14 @@ import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 import { settle } from '#tests/helpers/async'
 import { bucketDocument, MemoryObjects } from '#tests/helpers/libraries/objects'
+import { clearToasts } from '#tests/helpers/toasts'
 
 const editors: Array<ReturnType<typeof createEditorStore>> = []
 
 afterEach(() => {
   for (const editor of editors.splice(0)) editor.dispose()
   vi.restoreAllMocks()
+  clearToasts()
 })
 
 function libraryDocument() {

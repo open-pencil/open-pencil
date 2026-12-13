@@ -18,6 +18,7 @@ import {
 } from '@/app/shell/updater/check'
 
 import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
+import { clearToasts } from '#tests/helpers/toasts'
 
 const messages = useMessages('updates')
 
@@ -45,7 +46,7 @@ afterEach(async () => {
     Reflect.deleteProperty(globalThis.window, '__OPENPENCIL_DESKTOP_CAPABILITIES__')
   }
   await clearTauriMocks()
-  for (const entry of toast.toasts.value) toast.remove(entry.id)
+  clearToasts()
   restorePreferences()
   resetStartupUpdateCheckForTests()
 })
