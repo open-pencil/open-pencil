@@ -336,8 +336,8 @@ function serializeLayoutProps(node: SceneNode, nc: KiwiNodeChange, graph: SceneG
     fixFilledOwnSizing(node, nc, graph)
     return
   }
-  if (node.layoutMode !== 'NONE' && node.layoutMode !== 'GRID') {
-    nc.stackMode = node.layoutMode
+  if (node.layoutMode !== 'NONE') {
+    nc.stackMode = normalizeStackMode(node.layoutMode)
     nc.stackSpacing = node.itemSpacing
     nc.stackVerticalPadding = node.paddingTop
     nc.stackHorizontalPadding = node.paddingLeft

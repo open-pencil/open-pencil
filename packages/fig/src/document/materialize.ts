@@ -24,6 +24,7 @@ import {
 } from '../instance-overrides/source-children'
 import { nodeChangeToProps } from '../node-change'
 import { generatedFrameCodec } from '../node-change/generated/codecs'
+import { isGridMode } from '../node-change/grid/fields'
 import {
   keyframeTracksOf,
   MOTION_RECORD_TYPES,
@@ -382,16 +383,24 @@ function assembleReader(
       ...(motionPresets.length > 0 && { motionPresets })
     }
   }
-  const createShells = (occurrence: InstanceOccurrence, parentId: string): void => {
+  const gridShellRecords = new Map<string, NodeChange>()
+  const createShells = (
+    occurrence: InstanceOccurrence,
+    parentId: string,
+    parent?: NodeChange
+  ): void => {
     if (occurrence.mainComponentId !== null) return
     // Keyframes and presets are read into the layers they animate, never as layers.
     if (MOTION_RECORD_TYPES.has(occurrence.properties.type ?? '')) return
     const existingId = sources.get(occurrence.sourceId)
+    if (isGridMode(occurrence.properties.stackMode))
+      gridShellRecords.set(occurrence.sourceId, occurrence.properties)
     if (existingId) {
-      for (const child of occurrence.children) createShells(child, existingId)
+      for (const child of occurrence.children)
+        createShells(child, existingId, occurrence.properties)
       return
     }
-    const { nodeType, ...props } = nodeChangeToProps(occurrence.properties, blobs)
+    const { nodeType, ...props } = nodeChangeToProps(occurrence.properties, blobs, 'source', parent)
     Object.assign(props, motion(occurrence.properties))
     if (nodeType === 'DOCUMENT' || nodeType === 'VARIABLE')
       throw new Error(`Unsupported scene type ${nodeType}`)
@@ -405,7 +414,7 @@ function assembleReader(
     codec?.read(graph, node, occurrence.properties, blobs)
     if (codec?.link) linked.push({ node, record: occurrence.properties })
     if (node.type === 'SLIDE') slides.push(occurrence.properties)
-    for (const child of occurrence.children) createShells(child, node.id)
+    for (const child of occurrence.children) createShells(child, node.id, occurrence.properties)
   }
   for (const page of pages) createShells(page, graph.rootId)
   /**
@@ -459,6 +468,7 @@ function assembleReader(
     const built = materializeInstance(graph, parentId, item.occurrence, componentIds, {
       blobs,
       motion,
+      parentRecord: gridShellRecords.get(item.parentSourceId),
       sourceChildren: mapInstanceSourceChildren(item.occurrence, components),
       existingNodes,
       recordId
@@ -500,6 +510,7 @@ function assembleReader(
         const materialized = materializeInstance(graph, parentId, child, componentIds, {
           blobs,
           motion,
+          parentRecord: occurrence.properties,
           sourceChildren: mapInstanceSourceChildren(child, components),
           recordId
         })

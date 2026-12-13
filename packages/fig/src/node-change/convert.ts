@@ -22,6 +22,7 @@ import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
 import { convertFontVariations } from './font/variations'
+import { gridLayoutFromRecord, gridPositionFromRecord } from './grid/read'
 import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
 import { expandPathTextLayoutBox } from './path/text-layout'
@@ -820,7 +821,8 @@ export type NodeChangeProps = Partial<SceneNode> & { nodeType: NodeType | 'DOCUM
 export function nodeChangeToProps(
   record: NodeChange,
   blobs: Uint8Array[],
-  metadata: 'source' | 'occurrence' = 'source'
+  metadata: 'source' | 'occurrence' = 'source',
+  parent?: NodeChange
 ): NodeChangeProps {
   const nc = withFiniteNumbers(record)
   const nodeType = resolveNodeType(nc)
@@ -868,6 +870,8 @@ export function nodeChangeToProps(
     horizontalConstraint: mapConstraint(nc.horizontalConstraint),
     verticalConstraint: mapConstraint(nc.verticalConstraint),
     ...convertLayoutProps(nc),
+    ...gridLayoutFromRecord(nc),
+    gridPosition: gridPositionFromRecord(nc, parent),
     ...vectorAndStrokeProps,
     minWidth: minimumSizeDimension(nc.minSize, 'x'),
     maxWidth: maximumSizeDimension(nc.maxSize, 'x'),
@@ -1341,8 +1345,12 @@ export const FIGMA_RAW_NODE_FIELD_KEYS = [
   'maxSize',
   'gridRows',
   'gridColumns',
+  'gridRowGap',
+  'gridColumnGap',
   'gridRowAnchor',
   'gridColumnAnchor',
+  'gridRowSpan',
+  'gridColumnSpan',
   'gridColumnsSizing',
   'gridRowsSizing',
   'gridChildVerticalAlign',

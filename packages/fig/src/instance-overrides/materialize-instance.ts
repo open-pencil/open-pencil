@@ -128,6 +128,7 @@ function scaleInheritedOutlines(
 /** What an occurrence tree needs beyond the graph it is written into. */
 export interface MaterializeInstanceOptions {
   blobs?: Uint8Array[]
+  parentRecord?: NodeChange
   /** Graph ids for occurrences a component definition already materialized. */
   sourceChildren?: ReadonlyMap<InstanceOccurrence, string>
   /** Nodes to update in place rather than create, keyed by occurrence. */
@@ -162,13 +163,14 @@ export function materializeInstance(
     sourceChildren = new Map(),
     existingNodes = new Map(),
     recordId,
-    motion
+    motion,
+    parentRecord
   } = options
   if (!graph.getNode(parentId)) throw new Error('Missing materialization parent')
   const prepared = new Map<InstanceOccurrence, ReturnType<typeof nodeChangeToProps>>()
-  const validate = (current: InstanceOccurrence): void => {
+  const validate = (current: InstanceOccurrence, parent: NodeChange | undefined): void => {
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
-    const converted = nodeChangeToProps(current.properties, blobs, 'occurrence')
+    const converted = nodeChangeToProps(current.properties, blobs, 'occurrence', parent)
     if (motion) Object.assign(converted, motion(current.properties))
     scaleInheritedOutlines(converted, current)
     if (converted.nodeType === 'TEXT' && current.derivedSize) {
@@ -193,9 +195,9 @@ export function materializeInstance(
         throw new Error(`Missing materialized component ${current.mainComponentId}`)
       }
     }
-    for (const child of current.children) validate(child)
+    for (const child of current.children) validate(child, current.properties)
   }
-  validate(occurrence)
+  validate(occurrence, parentRecord)
   const nodes = new Map<InstanceOccurrence, SceneNode>(existingNodes)
   const applyBindingClaims = (
     current: InstanceOccurrence,
