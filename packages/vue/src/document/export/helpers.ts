@@ -41,6 +41,7 @@ const io = new IORegistry(BUILTIN_IO_FORMATS)
 const PRODUCT_LABELS: Partial<Record<ExportFormatId, string>> = {
   drawio: 'draw.io',
   lottie: 'Lottie',
+  dotlottie: 'dotLottie',
   'design-md': 'DESIGN.md',
   spec: 'Spec bundle'
 }

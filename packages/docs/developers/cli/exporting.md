@@ -1,6 +1,6 @@
 ---
 title: Exporting
-description: Export document content to images, PDF, PowerPoint, Lottie, `.fig`, JSX, HTML, or Storybook stories, with font-substitution policies for raster and PDF output.
+description: Export document content to images, PDF, PowerPoint, Lottie, dotLottie, `.fig`, JSX, HTML, or Storybook stories, with font-substitution policies for raster and PDF output.
 ---
 
 # Exporting
@@ -17,6 +17,7 @@ openpencil export design.fig -f svg                   # SVG vector
 openpencil export design.fig -f pdf                   # PDF
 openpencil export design.fig -f pptx                  # editable PowerPoint
 openpencil export design.fig -f lottie --node 1:23     # one frame and its timeline as Lottie JSON
+openpencil export design.fig -f dotlottie --node 1:23  # the same as a .lottie archive
 openpencil export design.fig -f fig --page "Page 1"   # export one page as .fig
 openpencil export design.fig -f fig --node 1:23        # export one node as .fig
 openpencil export design.fig -f html --css tailwind    # export an HTML fragment with Tailwind classes
@@ -25,7 +26,7 @@ openpencil export design.fig -f react --node 1:23      # export one layer as a R
 
 Options:
 
-- `-f` — format: `png`, `jpg`, `webp`, `svg`, `pdf`, `pptx`, `lottie`, `jsx`, `html`, `vue`, `react`, `fig`, `storybook`
+- `-f` — format: `png`, `jpg`, `webp`, `svg`, `pdf`, `pptx`, `lottie`, `dotlottie`, `jsx`, `html`, `vue`, `react`, `fig`, `storybook`
 - `-s` — export scale (default: `1`)
 - `-q` — quality: `0`–`100` (JPG/WEBP only)
 - `-o` — output path
@@ -34,7 +35,7 @@ Options:
 
 ## Font Substitution Policy
 
-For file-backed PNG, JPG, WEBP, PDF, and Lottie exports, and for `openpencil convert`, choose how missing or substituted fonts are handled:
+For file-backed PNG, JPG, WEBP, PDF, Lottie, and dotLottie exports, and for `openpencil convert`, choose how missing or substituted fonts are handled:
 
 ```sh
 openpencil export design.fig -f pdf --font-policy strict

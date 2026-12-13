@@ -243,9 +243,12 @@ export interface LottieImageAsset {
   id: string
   w: number
   h: number
-  u: ''
+  /** The folder `p` is in, empty for an embedded picture. */
+  u: string
+  /** The picture's file name, or the picture itself as a data URL when embedded. */
   p: string
-  e: 1
+  /** Whether `p` holds the picture itself (1) or names a file (0). */
+  e: 0 | 1
 }
 
 export type LottieAsset = LottiePrecompAsset | LottieImageAsset
