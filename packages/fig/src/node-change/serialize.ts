@@ -12,7 +12,7 @@ import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-graph/plugin-data'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 
-import { effectiveFigmaRawNodeFields, readEffectiveFigmaRawField } from '../source-metadata'
+import { effectiveFigmaRawNodeFields } from '../source-metadata'
 import { computeExportTransform, mapToFigmaType } from './basics'
 import type { FigBlobTable } from './blobs'
 import { buildNodeDerivedTextData } from './derived-text/build'
@@ -51,18 +51,9 @@ function serializeCornerRadii(node: SceneNode, nc: KiwiNodeChange): void {
     node.bottomLeftRadius > 0 ||
     node.bottomRightRadius > 0
   if (node.cornerRadius > 0) nc.cornerRadius = node.cornerRadius
-  // Always emit individual radii when present.  A node may have
-  // independentCorners=false with non-zero individual values (e.g. imported
-  // from Figma where the flag wasn't set but per-corner values exist).
+  // A file may carry per-corner radii with the flag off, so the radii are written either way.
   if (anyIndividual || node.independentCorners) {
-    // For imported nodes, preserve the original independentCorners flag from
-    // the raw Figma data. Figma may emit per-corner radii without setting the
-    // independent flag (preserve rectangleCornerRadiiIndependent).
-    const rawIndependent = node.source.id
-      ? readEffectiveFigmaRawField(node, 'rectangleCornerRadiiIndependent')
-      : undefined
-    nc.rectangleCornerRadiiIndependent =
-      typeof rawIndependent === 'boolean' ? rawIndependent : node.independentCorners
+    nc.rectangleCornerRadiiIndependent = node.independentCorners
     nc.rectangleTopLeftCornerRadius = node.topLeftRadius
     nc.rectangleTopRightCornerRadius = node.topRightRadius
     nc.rectangleBottomLeftCornerRadius = node.bottomLeftRadius
