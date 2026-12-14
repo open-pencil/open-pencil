@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { labelClaims } from '#pixso/scene/label-claims'
+import { labelClaims } from '#pixso/scene/label-claims.ts'
 
 const master = { guid: { sessionID: 1, localID: 1 } }
 const source = { guid: { sessionID: 1, localID: 2 } }

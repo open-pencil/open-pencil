@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { dualLabelSwatch } from '#pixso/scene/dual-label-swatch'
+import { dualLabelSwatch } from '#pixso/scene/dual-label-swatch.ts'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 

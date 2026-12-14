@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { authoredLabel } from '#pixso/scene/plain-label'
+import { authoredLabel } from '#pixso/scene/plain-label.ts'
 
 function labelPlacement() {
   const size = { x: 30, y: 20 }

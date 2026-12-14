@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { nestedText } from '#pixso/scene/nested-text'
-import type { PixsoLayer } from '#pixso/scene/wire'
+import { nestedText } from '#pixso/scene/nested-text.ts'
+import type { PixsoLayer } from '#pixso/scene/wire.ts'
 
 import type { RuntimeMessage } from '@open-pencil/kiwi/schema-runtime'
 
