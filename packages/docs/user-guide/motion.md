@@ -64,7 +64,8 @@ The **Animations** section of the Motion tab lists the presets of the selected l
 
 Paths that change shape get a **Shape** lane in the timeline, with a keyframe for each shape. The layers panel marks the frame with a film strip. Select it to see the **Lottie** section: how long the animation runs, and what the file has that OpenPencil leaves out, such as masks, text layers, and paths that gain or lose points or open or close, whose layer keeps its first shape.
 
-- Once you change a layer or a keyframe, the section says **Modified**. Click ↺ to put the animation back as the file has it.
+- Until you change it, the canvas, the timeline, and preview draw the animation as its file plays in a Lottie player, what OpenPencil leaves out included, and its layers stay there to select and inspect.
+- Once you change a layer or a keyframe, the section says **Modified**, and the canvas draws the layers instead. Click ↺ to put the animation back as the file has it.
 - Click the unlink button to make the frame ordinary layers.
 - Exporting a frame you haven't changed as Lottie or dotLottie saves the file it came from, with everything OpenPencil left out still in it.
 - HTML, Vue, and React export play the animation with the dotLottie player on a canvas in place of its layers: the file it came from, or a file made from your edits once you change it.

@@ -1,4 +1,5 @@
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { readLottie } from '@open-pencil/scene-graph/lottie'
 import { animatesUnder, motionTimeline } from '@open-pencil/scene-graph/motion'
 
 import { motionAtMoments, type MotionView } from '#core/geometry/motion'
@@ -11,12 +12,22 @@ export function previewSeconds(): number {
   return performance.now() / 1000
 }
 
-/** The frames on a page whose timelines move something: its top-level layers that animate. */
+/**
+ * The frames on a page whose timelines move something: its top-level layers that animate, and
+ * those holding a Lottie frame, whose file plays though its layers may have no tracks, as when
+ * only a mask the import left out moves.
+ */
 export function previewFrames(graph: SceneGraph, pageId: string): string[] {
   return graph
     .getChildren(pageId)
-    .filter((node) => animatesUnder(graph, node.id))
+    .filter((node) => animatesUnder(graph, node.id) || holdsLottie(graph, node))
     .map((node) => node.id)
+}
+
+/** Whether a layer is a Lottie frame or holds one. */
+function holdsLottie(graph: SceneGraph, node: SceneNode): boolean {
+  if (node.pluginData.length > 0 && readLottie(node)) return true
+  return graph.getChildren(node.id).some((child) => holdsLottie(graph, child))
 }
 
 /**
@@ -59,6 +70,19 @@ export function previewMoving(
   })
 }
 
+/** Where each of a page's animated frames is on its own timeline at `now`, in preview. */
+export function previewMoments(
+  graph: SceneGraph,
+  pageId: string,
+  motion: PreviewMotion,
+  now: number
+): { frameId: string; time: number }[] {
+  return previewFrames(graph, pageId).map((frameId) => ({
+    frameId,
+    time: previewTimelineTime(graph, frameId, motion, now)
+  }))
+}
+
 /** How preview draws a page's animated frames at `now`, each at its own timeline's moment. */
 export function previewMotionAt(
   graph: SceneGraph,
@@ -66,11 +90,5 @@ export function previewMotionAt(
   motion: PreviewMotion,
   now: number
 ): MotionView {
-  return motionAtMoments(
-    graph,
-    previewFrames(graph, pageId).map((frameId) => ({
-      frameId,
-      time: previewTimelineTime(graph, frameId, motion, now)
-    }))
-  )
+  return motionAtMoments(graph, previewMoments(graph, pageId, motion, now))
 }
