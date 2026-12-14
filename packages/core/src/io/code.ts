@@ -2,6 +2,7 @@ import { layerComponents, layerMarkup, type ComponentStyling } from '@open-penci
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { vectorElement } from './formats/html/vectors'
+import { lottieFileSource } from './formats/lottie/files'
 
 /** What layers can be generated as: Vue or React components, or HTML. */
 export const CODE_FRAMEWORKS = ['vue', 'react', 'html'] as const
@@ -22,33 +23,41 @@ export interface LayerCodeOptions {
 /**
  * Layers as the Code panel generates them: each a Vue or React component, as the Storybook export
  * generates a component set's, or all of them as one HTML page with its stylesheet in a `<style>`
- * before the markup. Images the HTML points at follow it as files under `assets/`.
+ * before the markup and its scripts after. Images and animations the HTML points at follow it
+ * as files under `assets/`. A layer marked as a Lottie animation plays it with the dotLottie
+ * player in place of its layers.
  */
 export async function layerCode(
   graph: SceneGraph,
   layerIds: readonly string[],
   { framework, styling }: LayerCodeOptions
 ): Promise<CodeFile[]> {
+  const lottieFile = await lottieFileSource(graph, layerIds)
   if (framework === 'html') {
     const {
       html,
       css,
       layerIds: drawn,
-      images
-    } = await layerMarkup(graph, layerIds, {
-      vectorElement,
-      styling
-    })
-    // The stylesheet's own element comes first and draws no layer.
-    const page: CodeFile = css
-      ? {
-          path: 'index.html',
-          content: `<style>\n${css}\n</style>\n\n${html}`,
-          layerIds: [null, ...drawn]
-        }
-      : { path: 'index.html', content: html, layerIds: drawn }
+      images,
+      scripts
+    } = await layerMarkup(graph, layerIds, { vectorElement, lottieFile, styling })
+    // The stylesheet's own element comes first and the scripts last, and they draw no layer.
+    const parts = [
+      ...(css ? [`<style>\n${css}\n</style>`] : []),
+      html,
+      ...scripts.map((script) => `<script>${script}</script>`)
+    ]
+    const page: CodeFile = {
+      path: 'index.html',
+      content: parts.join('\n\n'),
+      layerIds: [...(css ? [null] : []), ...drawn, ...scripts.map(() => null)]
+    }
     return [page, ...images]
   }
-  const components = await layerComponents(graph, layerIds, framework, { vectorElement, styling })
+  const components = await layerComponents(graph, layerIds, framework, {
+    vectorElement,
+    lottieFile,
+    styling
+  })
   return components.flatMap((component) => component.files)
 }

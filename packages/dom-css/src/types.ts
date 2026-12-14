@@ -122,6 +122,8 @@ export interface DesignElement {
    * the `shaders` library, static HTML shows `frame`, its still frame as a data URL.
    */
   shader?: { preset: ShaderPreset; frame?: string }
+  /** The Lottie file a `<canvas>` plays in place of its layer's layers, as a URL a player loads. */
+  lottie?: string
 }
 
 /** A file a page loads, such as a stylesheet, a font, or a picture, as its host fetched it. */

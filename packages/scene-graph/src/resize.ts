@@ -21,6 +21,7 @@ import {
 import { enforcedAspectRatio } from './layout/aspect-ratio'
 import { relativeChildRect, viewportAfterResize } from './layout/relative'
 import Matrix, { type Mat3 } from './matrix'
+import { scaledShapeTracks } from './motion/shape'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
 import type { Rect } from './primitives'
 import { followsPath } from './text/path'
@@ -46,7 +47,8 @@ const RESIZE_SNAPSHOT_FIELDS = [
   'derivedTextGlyphs',
   'strokes',
   'textPathData',
-  'textPathBox'
+  'textPathBox',
+  'keyframeTracks'
 ] as const satisfies readonly (keyof SceneNode)[]
 
 export type ResizeSnapshot = Pick<SceneNode, (typeof RESIZE_SNAPSHOT_FIELDS)[number]>
@@ -155,7 +157,9 @@ export function createResizeSnapshot(node: SceneNode): ResizeSnapshot {
     derivedTextGlyphs: copyDerivedGlyphs(node.derivedTextGlyphs),
     strokes: copyStrokes(node.strokes),
     textPathData: node.textPathData ? structuredClone(node.textPathData) : null,
-    textPathBox: node.textPathBox ? { ...node.textPathBox } : null
+    textPathBox: node.textPathBox ? { ...node.textPathBox } : null,
+    // Tracks are replaced, never changed in place, so the resize keeps the ones it started from.
+    keyframeTracks: node.keyframeTracks
   }
 }
 
@@ -203,7 +207,8 @@ export function scaledGeometryChanges(
     | 'strokes'
     | 'textPathData'
     | 'textPathBox'
-  >,
+  > &
+    Partial<Pick<ResizeSnapshot, 'keyframeTracks'>>,
   origWidth: number,
   origHeight: number,
   width: number,
@@ -224,6 +229,10 @@ export function scaledGeometryChanges(
     height
   )
   if (resizedVN) changes.vectorNetwork = resizedVN
+  const tracks = scaledShapeTracks(orig.keyframeTracks, (network) =>
+    scaleVectorNetworkForResize(network, origWidth, origHeight, width, height)
+  )
+  if (tracks) changes.keyframeTracks = tracks
 
   if (orig.fillGeometry.length > 0) {
     changes.fillGeometry = scaleGeometryPaths(orig.fillGeometry, sx, sy)
@@ -293,7 +302,8 @@ function snapshotGeometry(orig: ResizeSnapshot): Partial<SceneNode> {
     strokeGeometry: copyGeometryPaths(orig.strokeGeometry),
     derivedTextGlyphs: copyDerivedGlyphs(orig.derivedTextGlyphs),
     strokes: copyStrokes(orig.strokes),
-    textPathBox: orig.textPathBox ? { ...orig.textPathBox } : null
+    textPathBox: orig.textPathBox ? { ...orig.textPathBox } : null,
+    keyframeTracks: orig.keyframeTracks
   }
 }
 
@@ -580,13 +590,8 @@ export function computeConstrainedResizeChanges(
   originals: ReadonlyMap<string, ResizeSnapshot>,
   keptSizes: KeptSizes = new Map()
 ): Map<string, Partial<SceneNode>> {
-  const plan: ResizePlan = {
-    graph,
-    originals,
-    keptSizes,
-    changes: new Map(),
-    viewport: viewportAfterResize(graph, rootId, rootAfter)
-  }
+  const viewport = viewportAfterResize(graph, rootId, rootAfter)
+  const plan: ResizePlan = { graph, originals, keptSizes, changes: new Map(), viewport }
   placeChildren(plan, rootId, rootBefore, rootAfter)
   return plan.changes
 }

@@ -1,0 +1,1 @@
+- Exported files, export ZIPs, design token files, and downloaded documents get names Windows and macOS accept, so names with reserved characters or device names such as `CON` save, and names that differ only by case no longer overwrite each other.

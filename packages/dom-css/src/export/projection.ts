@@ -6,6 +6,7 @@ import { trimsPath } from '@open-pencil/scene-graph/motion'
 
 import { DesignTokens, type CSSModes } from '../tokens/references'
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
+import { addBoxSizing, addCornerRadii, addLayoutChild, layerBox } from './box'
 import {
   letterSpacingRoomCSS,
   letterSpacingToCSS,
@@ -15,8 +16,15 @@ import {
   textEffectsToCSS
 } from './css'
 import { alignToCSS, justifyContentToCSS } from './flex'
-import { addGridContainer, addGridPlacement } from './grid'
+import { addGridContainer } from './grid'
 import { attrsForNode, tagNameForNode } from './layer-element'
+import {
+  addLottieLayerStyle,
+  containsLottie,
+  LOTTIE_SCRIPT,
+  lottieCanvas,
+  type LottieFileSource
+} from './lottie'
 import {
   animatableDrawing,
   animateElement,
@@ -25,7 +33,7 @@ import {
   type MotionProjection
 } from './motion'
 import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
-import { addPositioning, boxPlacement, cappedStretch } from './position'
+import { boxPlacement } from './position'
 import { addShaderLayerStyle, layerShader, withShaderEffectFrame } from './shaders'
 import {
   blendsShadowsWithPage,
@@ -37,15 +45,7 @@ import {
   type HasBackdrop,
   type CarrierTracking
 } from './shadows'
-import { addSize, addSizeConstraints } from './size'
-import {
-  addFlexGap,
-  addOverlapMargin,
-  addPadding,
-  addWrappedLines,
-  flowDirection,
-  paddingExtra
-} from './spacing'
+import { addFlexGap, addPadding, addWrappedLines, flowDirection, paddingExtra } from './spacing'
 import {
   addTextBox,
   addTextCase,
@@ -69,6 +69,8 @@ export interface SceneGraphToDesignOptions {
   tokens?: boolean
   /** Vector, boolean, star, polygon, and icon layers as inline SVG; without it they project as boxes. */
   vectorElement?: VectorElementRenderer
+  /** The Lottie file each layer marked as an animation plays; without it they project as layers. */
+  lottieFile?: LottieFileSource
   /** Match the canvas to the pixel, as preview does, rather than write the CSS one would by hand. */
   canvasMetrics?: CanvasMetrics
   /** Hidden layers to project as shown, such as the tab panels a component reveals itself. */
@@ -95,99 +97,6 @@ function nodeChildren(graph: SceneGraph, node: SceneNode): SceneNode[] {
   return node.childIds
     .map((id) => graph.getNode(id))
     .filter((child): child is SceneNode => child !== undefined)
-}
-
-function addCornerRadii(style: DesignStyleDeclaration, node: SceneNode, css: FieldCSS): void {
-  if (node.type === 'ELLIPSE') {
-    style['border-radius'] = '50%'
-    return
-  }
-  if (node.independentCorners) {
-    const corners = [
-      ['border-top-left-radius', 'topLeftRadius', node.topLeftRadius],
-      ['border-top-right-radius', 'topRightRadius', node.topRightRadius],
-      ['border-bottom-right-radius', 'bottomRightRadius', node.bottomRightRadius],
-      ['border-bottom-left-radius', 'bottomLeftRadius', node.bottomLeftRadius]
-    ] as const
-    for (const [property, field, radius] of corners)
-      if (radius > 0) style[property] = css(field, px(radius))
-    return
-  }
-
-  if (node.cornerRadius > 0) style['border-radius'] = css('cornerRadius', px(node.cornerRadius))
-}
-
-/** Whether something other than its children may set the height of a column. */
-function heightIsLimited(column: SceneNode): boolean {
-  return (
-    column.primaryAxisSizing !== 'HUG' ||
-    column.maxHeight !== null ||
-    column.layoutGrow > 0 ||
-    column.layoutAlignSelf === 'STRETCH' ||
-    column.verticalConstraint === 'STRETCH' ||
-    column.verticalConstraint === 'SCALE'
-  )
-}
-
-/**
- * Whether flexbox could shrink a layer where auto layout lets it overflow: auto layout shrinks
- * only layers that fill. A column as tall as its children never runs out of height, so they need
- * no say.
- */
-function keepsSize(node: SceneNode, parent: SceneNode): boolean {
-  if (node.layoutPositioning === 'ABSOLUTE' || node.layoutGrow > 0) return false
-  if (parent.layoutMode === 'HORIZONTAL') return true
-  return parent.layoutMode === 'VERTICAL' && heightIsLimited(parent)
-}
-
-/** Styles a node takes from its parent's layout, where it aligns in it, and its own rotation. */
-function addLayoutChild(
-  style: DesignStyleDeclaration,
-  graph: SceneGraph,
-  node: SceneNode,
-  parent: SceneNode | undefined
-): void {
-  // A text layer stretches across its flow as a frame does.
-  const capped = cappedStretch(node, parent)
-  const alignSelf = alignToCSS(node.layoutAlignSelf)
-  if (capped) style[capped] = '100%'
-  else if (alignSelf) style['align-self'] = alignSelf
-  if (parent?.layoutMode === 'GRID') addGridPlacement(style, node)
-  else if (parent && parent.layoutMode !== 'NONE' && node.layoutGrow > 0) style['flex-grow'] = '1'
-  addOverlapMargin(style, graph, node, parent)
-  if (parent && keepsSize(node, parent)) style['flex-shrink'] = '0'
-  if (node.rotation !== 0) style.transform = `rotate(${node.rotation}deg)`
-}
-
-const SIZE_PROPERTIES = ['width', 'height', 'min-width', 'max-width', 'min-height', 'max-height']
-
-/**
- * A layer's size includes its padding and stroke, as auto layout measures it. CSS sizes the
- * content box unless told otherwise, so a sized box with padding or a border says so.
- */
-function addBoxSizing(style: DesignStyleDeclaration): void {
-  const sized = SIZE_PROPERTIES.some((property) => Object.hasOwn(style, property))
-  const boxed = Object.keys(style).some(
-    (property) =>
-      property.startsWith('padding') ||
-      (property.startsWith('border') && !property.endsWith('radius'))
-  )
-  if (sized && boxed) style['box-sizing'] = 'border-box'
-}
-
-/** A layer's size, its limits, and where it is placed: what every layer's style starts from. */
-function layerBox(
-  graph: SceneGraph,
-  node: SceneNode,
-  parent: SceneNode | undefined,
-  css: FieldCSS,
-  preview: boolean
-): DesignStyleDeclaration {
-  const style: DesignStyleDeclaration = {}
-  addSize(style, graph, node, parent, css, preview)
-  addPositioning(style, graph, node, parent, preview, css)
-  addSizeConstraints(style, node, css)
-  return style
 }
 
 function styleFromSceneNode(
@@ -290,6 +199,7 @@ interface ProjectionContext {
   includeSourceIds: boolean
   tokens: DesignTokens | undefined
   vectorElement: VectorElementRenderer | undefined
+  lottieFile: LottieFileSource | undefined
   canvasMetrics: CanvasMetrics | undefined
   shown: ReadonlySet<string> | undefined
   placeRoots: boolean
@@ -330,6 +240,29 @@ function sceneNodeToDesignNode(
   if ((!node.visible && !context.shown?.has(node.id)) || node.internalOnly) return null
   const layer = layerDesignNode(context, node, inherited, root, backdrop)
   return withShaderEffectFrame(context.graph, node, layer)
+}
+
+/**
+ * The layers inside `node`, each over the backdrop of those under it; for a layer marked as a
+ * Lottie animation, the canvas a player draws them on in their place.
+ */
+function layerChildren(
+  context: ProjectionContext,
+  node: SceneNode,
+  modes: CSSModes,
+  backdrop: HasBackdrop
+): DesignNode[] {
+  const lottie = node.type === 'CANVAS' ? undefined : context.lottieFile?.(context.graph, node)
+  if (lottie !== undefined) return [lottieCanvas(node, lottie)]
+  const backdrops = childBackdrops(
+    context.motion,
+    node,
+    backdrop,
+    context.ownStackingContexts.has(node.id)
+  )
+  return nodeChildren(context.graph, node)
+    .map((child, index) => sceneNodeToDesignNode(context, child, modes, false, backdrops(index)))
+    .filter((child): child is DesignNode => child !== null)
 }
 
 function layerDesignNode(
@@ -401,15 +334,7 @@ function layerDesignNode(
     }
   }
 
-  const backdrops = childBackdrops(
-    context.motion,
-    node,
-    backdrop,
-    context.ownStackingContexts.has(node.id)
-  )
-  const children = nodeChildren(graph, node)
-    .map((child, index) => sceneNodeToDesignNode(context, child, modes, false, backdrops(index)))
-    .filter((child): child is DesignNode => child !== null)
+  const children = layerChildren(context, node, modes, backdrop)
 
   if (node.type === 'CANVAS') {
     const page: DesignElement = {
@@ -426,6 +351,7 @@ function layerDesignNode(
   const style = layerStyle(node, css)
   const shader = layerShader(graph, node)
   if (shader) addShaderLayerStyle(style)
+  addLottieLayerStyle(style, node, parent, children)
   const shadowCarriers = carriesBlendedShadows
     ? carryBlendedShadows(context.motion, node, style, css, {
         profile,
@@ -457,7 +383,7 @@ function projectionContext(
   }: SceneGraphToDesignOptions,
   roots: readonly string[]
 ): ProjectionContext {
-  const { vectorElement, canvasMetrics, shown } = rest
+  const { vectorElement, lottieFile, canvasMetrics, shown } = rest
   const plainShadows = new Set([...ownStackingContexts, ...(rest.plainShadowLayers ?? [])])
   const designTokens = tokens ? new DesignTokens(graph) : undefined
   return {
@@ -465,6 +391,7 @@ function projectionContext(
     includeSourceIds,
     tokens: designTokens,
     vectorElement,
+    lottieFile,
     canvasMetrics,
     shown,
     placeRoots,
@@ -478,13 +405,17 @@ function projectionContext(
 /** A projected document: its layers, and the `@keyframes` their motion names. */
 function projectedDocument(context: ProjectionContext, children: DesignNode[]): DesignDocument {
   const { keyframes, clicks } = context.motion
+  const scripts = [
+    ...(clicks ? [BUILD_SCRIPT] : []),
+    ...(containsLottie(children) ? [LOTTIE_SCRIPT] : [])
+  ]
   return {
     type: 'document',
     sourceGraph: context.graph,
     tokens: context.tokens,
     children,
     ...(keyframes.length > 0 && { keyframes }),
-    ...(clicks && { scripts: [BUILD_SCRIPT] })
+    ...(scripts.length > 0 && { scripts })
   }
 }
 
@@ -536,5 +467,8 @@ export function sceneNodesToDesignDocument(
   paintAboveShadowCarriers(children, false, context.carriers.holdsCarrier)
   return projectedDocument(context, children)
 }
+
+/** What the engine draws for the projection, which dom-css cannot: vectors and Lottie files. */
+export type ProjectionServices = Pick<SceneGraphToDesignOptions, 'vectorElement' | 'lottieFile'>
 
 export type { SceneGraphToDesignOptions as ToDesignDocumentOptions }

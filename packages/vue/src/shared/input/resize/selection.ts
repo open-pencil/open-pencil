@@ -152,7 +152,7 @@ export function applySelectionResize(
       bounds,
       { keepRatio: drag.lockedAspectRatio !== null, round, wholeEdges }
     )
-    const changes = { ...scaledChanges(drag, node.type, rect), rotation, flipX, flipY }
+    const changes = { ...scaledChanges(drag, node, rect), rotation, flipX, flipY }
     applyResizedRect(drag, node, rect, changes, editor)
   }
   editor.requestRepaint()

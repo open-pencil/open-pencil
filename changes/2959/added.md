@@ -1,0 +1,1 @@
+- An imported Lottie animation plays on the canvas and in preview exactly as its file does until you edit it, including what the import leaves out.

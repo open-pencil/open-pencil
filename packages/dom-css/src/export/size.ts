@@ -8,7 +8,7 @@ import { constraintSizes, placement, sharedAlong } from './position'
 const px = (value: number) => `${value}px`
 
 /** Whether a layer sizes itself to its content along an axis, so CSS should too. */
-function hugs(node: SceneNode, axis: 'width' | 'height'): boolean {
+export function hugs(node: SceneNode, axis: 'width' | 'height'): boolean {
   if (node.type === 'TEXT')
     return (
       node.textAutoResize === 'WIDTH_AND_HEIGHT' ||
@@ -65,7 +65,7 @@ function relativeSizeCSS(size: RelativeSize, viewportUnit: 'vw' | 'vh'): string 
  * flex parent, or either axis of a grid cell. Along a flex parent, fill is `flex-grow`, and the
  * size stays as its basis.
  */
-function stretches(
+export function stretches(
   node: SceneNode,
   parent: SceneNode | undefined,
   axis: 'width' | 'height'

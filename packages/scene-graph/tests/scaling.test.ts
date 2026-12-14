@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type Fill, type TextPathData } from '@open-pencil/scene-graph'
+import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
+import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 import { scaleNodeChanges } from '@open-pencil/scene-graph/scaling'
 
 const pattern: Fill = {
@@ -143,4 +145,29 @@ describe('scaling a text', () => {
     })
     expect(scaleNodeChanges(text, 2, false)).toMatchObject({ height: 40, derivedTextHeight: null })
   })
+})
+
+test('a scaled vector scales the shapes it changes between with its path', () => {
+  const graph = new SceneGraph()
+  const triangle = parseSVGPath('M0 20 L10 0 L20 20 Z', 'NONZERO')
+  const vector = graph.createNode('VECTOR', graph.getPages()[0].id, {
+    width: 20,
+    height: 20,
+    vectorNetwork: triangle,
+    keyframeTracks: {
+      [SHAPE_ADDRESS]: {
+        operation: 'SET',
+        keyframes: [
+          { time: 0, value: { type: 'PATH', value: triangle }, easing: { easing: 'LINEAR' } }
+        ]
+      }
+    }
+  })
+  const changes = scaleNodeChanges(vector, 2, false)
+  const shape = changes.keyframeTracks?.[SHAPE_ADDRESS]?.keyframes[0]?.value
+  expect(shape?.type === 'PATH' && shape.value.vertices.map(({ x, y }) => [x, y])).toEqual([
+    [0, 40],
+    [20, 0],
+    [40, 40]
+  ])
 })
