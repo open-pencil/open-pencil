@@ -1,1 +1,2 @@
 - Nested instances follow changes to inherited labels, visibility and icons while keeping local choices across saves and variant switches.
+- Saving a `.fig` file keeps a label’s original text and formatting when a variable supplies the displayed value.

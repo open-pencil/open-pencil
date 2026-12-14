@@ -154,6 +154,12 @@ function unscaledNodeFields(
 ): KiwiNodeChange {
   const scale = instance.componentScale
   if (!Number.isFinite(scale) || scale <= 0) throw new Error('Invalid instance uniform scale')
+  // Serialize the entire text record against the authored string, including ranges and lines.
+  const literal =
+    target.boundVariables.text &&
+    getInstanceOverride(instance.instanceOverrides, instance.id, target.id, 'textFallback')
+  if (typeof literal === 'string' && literal !== target.text)
+    target = asResolved(context, { ...target, text: literal })
   if (scale === 1) {
     return writeNodeFields(target)
   }
@@ -171,15 +177,21 @@ function inheritedPropertyLayer(
   if (owner.id === instance.id || (kind !== 'text' && kind !== 'visible')) return false
   const field = kind === 'text' ? 'TEXT' : 'VISIBLE'
   const ref = target.componentPropertyReferences.find((item) => item.field === field)
-  if (!ref || !Object.hasOwn(owner.componentPropertyAssignments, ref.propertyId)) return false
-  const sourceId = getInstanceOverride(
-    instance.instanceOverrides,
-    instance.id,
-    target.id,
-    'sourceComponentId'
+  const claims = instance.instanceOverrides.descendants.get(target.id)
+  const bound = kind === 'text' && target.boundVariables.text
+  if (
+    bound
+      ? claims?.has('textFallback') || claims?.has('text')
+      : !ref || !Object.hasOwn(owner.componentPropertyAssignments, ref.propertyId)
   )
+    return false
+  const sourceId = claims?.get('sourceComponentId')
   const source = typeof sourceId === 'string' && context.graph.getNode(sourceId)
-  return !!source && scene.every((key) => isEqual(target[key], source[key]))
+  return (
+    !!source &&
+    (!bound || bound === source.boundVariables.text) &&
+    scene.every((key) => isEqual(target[key], source[key]))
+  )
 }
 
 /** One raw field of a claim, serialized by the kind of its scene field. */
@@ -190,7 +202,7 @@ function rawClaim(
   input: ClaimInput
 ): Omit<KiwiSymbolOverridePayload, 'guidPath'> | undefined {
   if (inheritedPropertyLayer(input, definition)) return undefined
-  const { context, instance, owner, target, value, nodeFields } = input
+  const { context, instance, owner, target, nodeFields } = input
   switch (definition.kind) {
     case 'node': {
       const record = nodeFields()
@@ -204,9 +216,11 @@ function rawClaim(
     case 'visible':
       return { visible: target.visible }
     case 'text': {
-      // The characters with their styled ranges and lines, as the layer's own record writes them.
-      const characters = field === 'text' && typeof value === 'string' ? value : target.text
-      return { textData: { ...nodeFields().textData, characters } }
+      const { textData } = nodeFields()
+      // Only a characters claim carries a string. A bound record already uses its fallback.
+      if (!target.boundVariables.text && typeof input.value === 'string')
+        return { textData: { ...textData, characters: input.value } }
+      return { textData }
     }
     case 'text-style':
       return {
@@ -285,6 +299,7 @@ function overrideClaim(
     return record
   }
   const input: ClaimInput = { ...claimed, target, nodeFields }
+  if (field === 'textFallback') field = 'text'
   if (field === 'componentId') return exportedSwapOverride(input, path, counter)
   const assignedPropertyId = overriddenAssignmentId(field)
   if (assignedPropertyId !== undefined) {

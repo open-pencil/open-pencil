@@ -441,7 +441,7 @@ function recordPropertyClaims(
             owner.instanceOverrides,
             owner.id,
             target.id,
-            scene,
+            scene === 'text' && target.boundVariables.text ? 'textFallback' : scene,
             structuredClone(value)
           )
         }

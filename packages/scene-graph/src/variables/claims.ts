@@ -40,6 +40,11 @@ export function claimInstanceBindings(
   const claiming = uniq(compact([nearest, owner]))
   const instances = claiming.filter((x) => x.id !== nodeId)
   for (const instance of instances) graph.willChangeNode(instance)
+  // Rebinding replaces the visible text override, not the label saved under the binding.
+  if (fields.includes('text') && kept === 'forget' && hasInstanceOverride(graph, nodeId, 'text'))
+    setInstanceOverride(owner.instanceOverrides, owner.id, nodeId, 'textFallback', node.text)
+  if (fields.includes('text') && kept === 'keep')
+    forgetInstanceOverride(graph, nodeId, 'textFallback')
   for (const instance of claiming) {
     const state = instance.instanceOverrides
     setInstanceOverride(state, instance.id, nodeId, 'boundVariables')
