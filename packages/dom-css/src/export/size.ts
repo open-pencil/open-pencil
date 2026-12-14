@@ -7,7 +7,7 @@ import {
 
 import type { DesignStyleDeclaration } from '../types'
 import type { FieldCSS } from './paint-style'
-import { constraintSizes, placement, shareCSS, sharedAlong } from './position'
+import { constraintSizes, placement, ratioFollower, shareCSS, sharedAlong } from './position'
 
 const px = (value: number) => `${value}px`
 
@@ -53,24 +53,11 @@ export function addSize(
   for (const axis of ['width', 'height'] as const) {
     const relative = axis === 'width' ? node.relativeWidth : node.relativeHeight
     const shared = sharedAlong(node, axis, preview)
-    if (shared) style[axis] = shareCSS(node, parent, shared, axis, preview)
+    if (shared) style[axis] = shareCSS(node, parent, shared, axis, preview, css)
     else if (relative) style[axis] = px(node[axis])
   }
   const ratio = follower && enforcedAspectRatio(node)
   if (ratio) style['aspect-ratio'] = `${Number(ratio.toFixed(6))}`
-}
-
-/**
- * The side a locked ratio sizes: a layer's one relative side drives it, as layout keeps it
- * (`layout/node.ts` in Core), and the fixed side follows. A layer relative on both sides keeps
- * them apart, and one hugging or filling its other side keeps that sizing.
- */
-function ratioFollower(node: SceneNode, parent: SceneNode | undefined): 'width' | 'height' | null {
-  if (Boolean(node.relativeWidth) === Boolean(node.relativeHeight)) return null
-  if (!parent || enforcedAspectRatio(node) === null) return null
-  const along = node.relativeWidth ? 'VERTICAL' : 'HORIZONTAL'
-  if (layoutSizingInParent(parent, node, along) !== 'FIXED') return null
-  return node.relativeWidth ? 'height' : 'width'
 }
 
 /**

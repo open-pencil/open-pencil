@@ -524,6 +524,58 @@ describe('relative sizes in DOM/CSS export', () => {
     }
   )
 
+  it('a placed share follows a parent border bound to a token', () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Strokes')
+    const weight = graph.createVariable('stroke', 'FLOAT', collection.id, 20)
+    const parent = graph.createNode('FRAME', graph.getPages()[0].id, {
+      width: 400,
+      height: 200,
+      strokeWeight: 20,
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          visible: true,
+          weight: 20,
+          align: 'INSIDE'
+        }
+      ]
+    })
+    graph.bindVariable(parent.id, 'strokeWeight', weight.id)
+    graph.createNode('FRAME', parent.id, {
+      name: 'Placed',
+      x: 20,
+      width: 200,
+      height: 20,
+      relativeWidth: { percent: 50, basis: 'PARENT' }
+    })
+    const doc = sceneNodeToDesignDocument(graph, parent.id).children
+    const width = styleOf(doc, 'Placed')?.width
+    expect(width).toMatch(/^calc\(50% \+ \(var\(--[\w-]+\) \+ var\(--[\w-]+\)\) \* 0\.5\)$/)
+  })
+
+  it('a centred side the locked ratio sizes is moved back by half itself', () => {
+    const doc = exportParent({ layoutMode: 'NONE', width: 400, height: 400 }, [
+      {
+        name: 'Follows',
+        y: 100,
+        width: 200,
+        height: 100,
+        targetAspectRatio: { x: 2, y: 1 },
+        verticalConstraint: 'CENTER',
+        relativeWidth: { percent: 50, basis: 'PARENT' }
+      }
+    ])
+    // Its centre is 50px above the parent's, whatever height the ratio gives it.
+    expect(styleOf(doc, 'Follows')).toMatchObject({
+      top: 'calc(50% - 50px)',
+      translate: '0 -50%',
+      'aspect-ratio': '2'
+    })
+  })
+
   it('preview draws a share of the viewport at its size, as the window is not the design', () => {
     const doc = exportParent(
       { layoutMode: 'HORIZONTAL' },

@@ -1,7 +1,8 @@
 import type { ConstraintType, RelativeSize, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { enforcedAspectRatio, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
 
 import type { DesignStyleDeclaration } from '../types'
-import { borderWidths, strokeIsShadows } from './css'
+import { borderWidthField, borderWidths, strokeIsShadows } from './css'
 import type { FieldCSS } from './paint-style'
 
 const AXES = {
@@ -43,17 +44,29 @@ export function sharedAlong(
   return relative && !(preview && relative.basis === 'VIEWPORT') ? relative : null
 }
 
-/** The border a placed layer's `%` measures inside along `axis`, which its share is not. */
+/**
+ * The border a placed layer's `%` measures inside along `axis`, which its share is not: its
+ * width, and as CSS writes it when a side is bound to a token, so the share follows a mode.
+ */
 function borderAlong(
   node: SceneNode,
   parent: SceneNode | undefined,
   axis: Axis,
-  preview: boolean
-): number {
+  preview: boolean,
+  css: FieldCSS
+): { width: number; bound: string | null } {
   const frame = placement(node, parent)?.parent
-  if (!frame || strokeIsShadows(frame, preview)) return 0
-  const border = borderWidths(frame)
-  return border[AXES[axis].start] + border[AXES[axis].end]
+  if (!frame || strokeIsShadows(frame, preview)) return { width: 0, bound: null }
+  const widths = borderWidths(frame)
+  const sides = [AXES[axis].start, AXES[axis].end].filter((side) => widths[side] > 0)
+  const written = sides.map((side) =>
+    css(borderWidthField(frame, side), length(widths[side]), frame)
+  )
+  const bound = written.some((width, i) => width !== length(widths[sides[i]]))
+  return {
+    width: sides.reduce((sum, side) => sum + widths[side], 0),
+    bound: bound ? written.join(' + ') : null
+  }
 }
 
 /**
@@ -67,11 +80,28 @@ export function shareCSS(
   size: RelativeSize,
   axis: Axis,
   preview: boolean,
+  css: FieldCSS,
   scale = 1
 ): string {
   const share = Number((size.percent * scale).toFixed(4))
   if (size.basis === 'VIEWPORT') return `${share}${axis === 'width' ? 'vw' : 'vh'}`
-  return shifted(`${share}%`, (borderAlong(node, parent, axis, preview) * share) / 100)
+  const border = borderAlong(node, parent, axis, preview, css)
+  if (border.bound)
+    return `calc(${share}% + (${border.bound}) * ${Number((share / 100).toFixed(6))})`
+  return shifted(`${share}%`, (border.width * share) / 100)
+}
+
+/**
+ * The side a locked ratio sizes: a layer's one relative side drives it, as layout keeps it
+ * (`layout/node.ts` in Core), and the fixed side follows. A layer relative on both sides keeps
+ * them apart, and one hugging or filling its other side keeps that sizing.
+ */
+export function ratioFollower(node: SceneNode, parent: SceneNode | undefined): Axis | null {
+  if (Boolean(node.relativeWidth) === Boolean(node.relativeHeight)) return null
+  if (!parent || enforcedAspectRatio(node) === null) return null
+  const along = node.relativeWidth ? 'VERTICAL' : 'HORIZONTAL'
+  if (layoutSizingInParent(parent, node, along) !== 'FIXED') return null
+  return node.relativeWidth ? 'height' : 'width'
 }
 
 const LIMITS = {
@@ -97,16 +127,15 @@ function centredShare(
   const [minField, maxField] = axis === 'width' ? LIMITS.width : LIMITS.height
   const min = node[minField]
   const max = node[maxField]
-  if (size.basis === 'PARENT' && min === null && max === null) {
-    const border = (borderAlong(node, parent, axis, preview) * half) / 100
-    return shifted(`${Number((50 - half).toFixed(4))}%`, offset - border)
-  }
+  const border = borderAlong(node, parent, axis, preview, css)
+  if (size.basis === 'PARENT' && min === null && max === null && !border.bound)
+    return shifted(`${Number((50 - half).toFixed(4))}%`, offset - (border.width * half) / 100)
   // Half a limit as size export writes it, so a limit bound to a token stays bound.
   const halfOf = (field: string, value: number) => {
     const written = css(field, length(value))
     return written === length(value) ? length(value / 2) : `${written} / 2`
   }
-  let used = shareCSS(node, parent, size, axis, preview, 0.5)
+  let used = shareCSS(node, parent, size, axis, preview, css, 0.5)
   if (max !== null) used = `min(${used}, ${halfOf(maxField, max)})`
   if (min !== null) used = `max(${used}, ${halfOf(minField, min)})`
   const moved =
@@ -216,6 +245,10 @@ function addConstrainedPlacement(
     const { kind, room, before, after } = placedAxis(node, parent, axis, preview)
     if (kind === 'MAX') {
       style[end] = length(after)
+    } else if (kind === 'CENTER' && axis === ratioFollower(node, parent)) {
+      // The ratio sizes this side as its share changes, so the box is moved back by half itself.
+      style[start] = shifted('50%', before + node[axis] / 2 - room / 2)
+      style.translate = axis === 'width' ? '-50% 0' : '0 -50%'
     } else if (kind === 'CENTER') {
       const relative = sharedAlong(node, axis, preview)
       // A share resizes with its basis, so its centre, not its start, keeps the offset.

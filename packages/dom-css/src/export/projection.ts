@@ -282,7 +282,8 @@ function layerDesignNode(
     ...attrsForNode(graph, node, includeSourceIds),
     ...entered?.attrs
   }
-  const css: FieldCSS = (field, literal) => tokens?.reference(node, field, modes) ?? literal
+  const css: FieldCSS = (field, literal, layer = node) =>
+    tokens?.reference(layer, field, modes) ?? literal
   const profile = graph.documentColorSpace
 
   if (node.type === 'TEXT') {
