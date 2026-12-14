@@ -46,6 +46,31 @@ function paintClaim(value: RuntimeValue | undefined) {
   return p
 }
 
+function childPaintPlan(row: RuntimeMessage): Plans | undefined {
+  if (Object.keys(row).some((k) => !keys.has(k))) return
+  const plan: Plans = {}
+  if (Object.hasOwn(row, 'strokePaints')) {
+    const p = paintClaim(row.strokePaints)
+    if (!p) return
+    plan.strokes = p
+  }
+  if (Object.hasOwn(row, 'fillPaints')) {
+    if (isEqual(row.fillPaints, [])) plan.fills = null
+    else {
+      const p = paintClaim(row.fillPaints)
+      if (!p) return
+      plan.fills = p
+    }
+  }
+  if (
+    row.inheritFillStyleID !== undefined &&
+    (!Object.hasOwn(plan, 'fills') ||
+      !['0:0', '4294967295:4294967295'].includes(guid(row.inheritFillStyleID) ?? ''))
+  )
+    return
+  if (Object.keys(plan).length) return plan
+}
+
 /** Paint claims do not grant any authority over the vector cache or root dimensions. */
 export function vectorPaintClaims(
   raw: RuntimeMessage,
@@ -68,28 +93,9 @@ export function vectorPaintClaims(
       rootRows.push(row)
       continue
     }
-    if (!childIds.has(id) || Object.keys(r).some((k) => !keys.has(k))) return
-    const plan: Plans = {}
-    if (Object.hasOwn(r, 'strokePaints')) {
-      const p = paintClaim(r.strokePaints)
-      if (!p) return
-      plan.strokes = p
-    }
-    if (Object.hasOwn(r, 'fillPaints')) {
-      if (isEqual(r.fillPaints, [])) plan.fills = null
-      else {
-        const p = paintClaim(r.fillPaints)
-        if (!p) return
-        plan.fills = p
-      }
-    }
-    if (
-      r.inheritFillStyleID !== undefined &&
-      (!Object.hasOwn(plan, 'fills') ||
-        !['0:0', '4294967295:4294967295'].includes(guid(r.inheritFillStyleID) ?? ''))
-    )
-      return
-    if (!Object.keys(plan).length) return
+    if (!childIds.has(id)) return
+    const plan = childPaintPlan(r)
+    if (!plan) return
     map.set(id, plan)
   }
   if (!map.size || rootRows.length > 1) return
@@ -111,6 +117,43 @@ export function vectorPaintClaims(
   }
 }
 
+function matchesLocalPaint(
+  graph: SceneGraph,
+  variables: PixsoVariables,
+  source: SceneNode,
+  copy: SceneNode,
+  list: List,
+  raw: RuntimeMessage,
+  binding: string
+) {
+  const paint = copy[list][0]
+  const alias = raw.colorVar && variables.localColorAlias(raw.colorVar)
+  const resolved = alias && graph.resolveColorVariableForNode(copy.id, alias)
+  if (
+    !alias ||
+    !resolved ||
+    !paint ||
+    copy[list].length !== 1 ||
+    copy.boundVariables[binding] !== alias ||
+    resolved.a !== 1 ||
+    paint.type !== 'SOLID' ||
+    !paint.visible ||
+    paint.opacity !== 1 ||
+    !isEqual(paint.color, resolved)
+  )
+    return false
+  if (list !== 'strokes') return true
+  const old = source.strokes[0]
+  return (
+    !!old &&
+    source.strokes.length === 1 &&
+    isEqual(
+      omit(paint, ['type', 'color', 'opacity', 'visible']),
+      omit(old, ['type', 'color', 'opacity', 'visible'])
+    )
+  )
+}
+
 /** Compare all non-paint data normally, and prove each claimed paint in its actual mode. */
 export function compareVectorPaint(
   graph: SceneGraph,
@@ -125,38 +168,11 @@ export function compareVectorPaint(
   for (const list of lists) {
     if (!Object.hasOwn(plan, list)) continue
     const raw = plan[list],
-      paint = copy[list][0],
       style = list === 'fills' ? 'fillStyleId' : 'strokeStyleId'
     if (copy[style]) return
     const binding = `${list}/0/color`
     if (raw) {
-      const alias = raw.colorVar && variables.localColorAlias(raw.colorVar)
-      const resolved = alias && graph.resolveColorVariableForNode(copy.id, alias)
-      if (
-        !alias ||
-        !resolved ||
-        !paint ||
-        copy[list].length !== 1 ||
-        copy.boundVariables[binding] !== alias ||
-        resolved.a !== 1 ||
-        paint.type !== 'SOLID' ||
-        !paint.visible ||
-        paint.opacity !== 1 ||
-        !isEqual(paint.color, resolved)
-      )
-        return
-      if (list === 'strokes') {
-        const old = source.strokes[0]
-        if (
-          !old ||
-          source.strokes.length !== 1 ||
-          !isEqual(
-            omit(paint, ['type', 'color', 'opacity', 'visible']),
-            omit(old, ['type', 'color', 'opacity', 'visible'])
-          )
-        )
-          return
-      }
+      if (!matchesLocalPaint(graph, variables, source, copy, list, raw, binding)) return
     } else if (
       list !== 'fills' ||
       copy.fills.length ||

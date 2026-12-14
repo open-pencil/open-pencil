@@ -64,6 +64,16 @@ function translation(raw: RuntimeMessage) {
   )
 }
 
+function isFixedAbsolutePlacement(raw: RuntimeMessage, master: RuntimeMessage) {
+  return (
+    (master.stackMode === undefined || master.stackMode === 'NONE') &&
+    raw.autoLayoutAbsolutePos === true &&
+    raw.stackChildPrimarySizing === 'FIXED' &&
+    master.autoLayoutAbsolutePos === undefined &&
+    master.stackChildPrimarySizing === undefined
+  )
+}
+
 /** A unit-scale placement with exactly the master's geometry, not an approximation of it. */
 export function duplicateVectorCache(
   raw: RuntimeMessage,
@@ -94,27 +104,41 @@ export function duplicateVectorCache(
       'variableConsumptionMap',
       'prototypeInteractions'
     ].some((k) => raw[k] !== undefined || master[k] !== undefined) ||
-    (master.stackMode !== undefined && master.stackMode !== 'NONE') ||
-    raw.autoLayoutAbsolutePos !== true ||
-    raw.stackChildPrimarySizing !== 'FIXED' ||
-    master.autoLayoutAbsolutePos !== undefined ||
-    master.stackChildPrimarySizing !== undefined ||
+    !isFixedAbsolutePlacement(raw, master) ||
     !children.length
   )
     return false
+  if (!hasFixedAbsoluteOverride(symbol, master)) return false
+  return sameDirectVectorCache(raw, master, children)
+}
+
+function hasFixedAbsoluteOverride(symbol: RuntimeMessage, master: RuntimeMessage) {
   const overrides = list(symbol.symbolOverrides),
     root = record(overrides[0])
-  if (
-    overrides.length !== 1 ||
-    !root ||
-    !isEqual(root, {
+  return (
+    overrides.length === 1 &&
+    !!root &&
+    isEqual(root, {
       guidPath: { guids: [master.guid] },
       autoLayoutAbsolutePos: true,
       stackChildPrimarySizing: 'FIXED'
     })
   )
-    return false
-  return sameDirectVectorCache(raw, master, children)
+}
+
+function repeatsVectorLeaf(patch: RuntimeMessage, source: RuntimeMessage) {
+  if (!isEqual(patch.guidPath, { guids: [source.guid] })) return false
+  for (const [field, value] of Object.entries(patch)) {
+    if (field === 'guidPath') continue
+    if (!cacheFields.has(field)) return false
+    const original = source[field]
+    if (
+      !isEqual(value, original) &&
+      !(field === 'fillGeometry' && original === undefined && isEqual(value, []))
+    )
+      return false
+  }
+  return true
 }
 
 /** Resolve every cached address and prove it repeats a source leaf exactly. */
@@ -150,17 +174,7 @@ export function sameDirectVectorCache(
       continue
     }
     const source = byId.get(key)
-    if (!source || !isEqual(patch.guidPath, { guids: [source.guid] })) return false
-    for (const [field, value] of Object.entries(patch)) {
-      if (field === 'guidPath') continue
-      if (!cacheFields.has(field)) return false
-      const original = source[field]
-      if (
-        !isEqual(value, original) &&
-        !(field === 'fillGeometry' && original === undefined && isEqual(value, []))
-      )
-        return false
-    }
+    if (!source || !repeatsVectorLeaf(patch, source)) return false
   }
   return [...byId.keys()].every((id) => id !== undefined && found.has(id))
 }
