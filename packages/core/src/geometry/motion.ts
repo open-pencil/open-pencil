@@ -2,9 +2,8 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import {
-  animatedLayer,
   animatedLayersAt,
-  layerMotionAt,
+  animatedLayersOf,
   type AnimatedLayer,
   type MotionTransform
 } from '@open-pencil/scene-graph/motion'
@@ -122,13 +121,9 @@ function timelineMotion(graph: SceneGraph, moment: PlayheadMoment): MotionView {
  * them all at once: each frame's animated layers, laid out where their motion moves them.
  */
 export function motionAtMoments(graph: SceneGraph, moments: readonly TimelineMoment[]): MotionView {
-  const layers = new Map<string, AnimatedLayer>()
-  for (const { layerIds, time } of moments) {
-    for (const id of layerIds) {
-      const node = graph.getNode(id)
-      if (node) layers.set(id, animatedLayer(node, layerMotionAt(node, time, graph), time))
-    }
-  }
+  const layers = new Map(
+    moments.flatMap(({ layerIds, time }) => [...animatedLayersOf(graph, layerIds, time)])
+  )
   return withMotionLayout(
     graph,
     moments.map(({ frameId }) => frameId),

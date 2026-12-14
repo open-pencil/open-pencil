@@ -1,6 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { readLottie } from '@open-pencil/scene-graph/lottie'
-import { hasMotion, motionTimeline } from '@open-pencil/scene-graph/motion'
+import { motionLayerIds, motionTimeline } from '@open-pencil/scene-graph/motion'
 
 import { playIslandRoots } from '#core/editor/play/islands'
 import type { EditorState } from '#core/editor/types'
@@ -48,11 +48,7 @@ export function previewPage(graph: SceneGraph, state: EditorState): PreviewPage 
   if (known?.pageId === pageId && known.sceneVersion === sceneVersion) return known
   const frames: PreviewFrame[] = []
   for (const frame of graph.getChildren(pageId)) {
-    const layerIds = graph
-      .flattenTree(frame.id)
-      .filter(({ node }) => hasMotion(node))
-      .map(({ node }) => node.id)
-    if (hasMotion(frame)) layerIds.unshift(frame.id)
+    const layerIds = motionLayerIds(graph, frame.id)
     if (layerIds.length > 0 || holdsLottie(graph, frame))
       frames.push({ frameId: frame.id, layerIds })
   }

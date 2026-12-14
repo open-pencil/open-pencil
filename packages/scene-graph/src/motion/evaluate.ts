@@ -161,6 +161,19 @@ export function layerMotionAt(
   )
 }
 
+/** The layers under `rootId`, itself included, that have tracks or presets, in tree order. */
+export function motionLayerIds(graph: SceneGraph, rootId: string): string[] {
+  const ids: string[] = []
+  const visit = (id: string) => {
+    const node = graph.getNode(id)
+    if (!node) return
+    if (Object.keys(node.keyframeTracks).length > 0 || node.motionPresets.length > 0) ids.push(id)
+    for (const child of node.childIds) visit(child)
+  }
+  visit(rootId)
+  return ids
+}
+
 /** The layers under `rootId` (itself included) that have tracks, and their fields at `time`. */
 export function motionAt(
   graph: SceneGraph,
@@ -168,14 +181,10 @@ export function motionAt(
   time: number
 ): Map<string, Map<string, KeyframeValue>> {
   const layers = new Map<string, Map<string, KeyframeValue>>()
-  const visit = (id: string) => {
+  for (const id of motionLayerIds(graph, rootId)) {
     const node = graph.getNode(id)
-    if (!node) return
-    if (Object.keys(node.keyframeTracks).length > 0 || node.motionPresets.length > 0)
-      layers.set(id, layerMotionAt(node, time, graph))
-    for (const child of node.childIds) visit(child)
+    if (node) layers.set(id, layerMotionAt(node, time, graph))
   }
-  visit(rootId)
   return layers
 }
 
