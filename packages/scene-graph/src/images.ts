@@ -128,7 +128,12 @@ export function parseDataURL(url: string): DataURL | null {
 
 /** Encoded image bytes as a Base64 data URL of the type their header names. */
 export function imageDataURL(data: Uint8Array): string {
-  return `data:${imageMimeType(data)};base64,${fromUint8Array(data)}`
+  return dataURL(data, imageMimeType(data))
+}
+
+/** A file's bytes as a Base64 data URL of `mimeType`, such as an animation a page loads. */
+export function dataURL(data: Uint8Array, mimeType: string): string {
+  return `data:${mimeType};base64,${fromUint8Array(data)}`
 }
 
 /** SVG markup as a percent-encoded data URL, as CSS `url()` and `<img src>` take one. */

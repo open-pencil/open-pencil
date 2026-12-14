@@ -1,9 +1,10 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { singleExportNode } from '#core/io/targets'
-import type { ExportRequest, IOContext, IOFormatAdapter } from '#core/io/types'
+import type { ExportRequest, ExportWarning, IOContext, IOFormatAdapter } from '#core/io/types'
 
 import type { LottieExportOptions } from './export'
+import { DOTLOTTIE_MIME_TYPE } from './media'
 
 /** A layer's Lottie animation and what it left out, the colors in sRGB, which Lottie holds. */
 async function exportLottieAnimation(
@@ -30,9 +31,6 @@ async function exportLottieAnimation(
     ...(result.warnings.length > 0 && { warnings: result.warnings })
   }
 }
-
-/** The media type of a `.lottie` archive, as the dotLottie spec names it. */
-const DOTLOTTIE_MIME_TYPE = 'application/zip+dotlottie'
 
 /** How each file a Lottie export writes is typed and named. */
 const LOTTIE_JSON = { mimeType: 'application/json', extension: 'json' } as const
@@ -77,6 +75,25 @@ export const lottieFormat: IOFormatAdapter<'lottie'> = {
   }
 }
 
+/**
+ * A layer's animation as a `.lottie` archive: the file it was imported from while unedited, else
+ * one built from its layers, with what that left out.
+ */
+export async function dotLottieFile(
+  source: ExportRequest,
+  options?: LottieExportOptions,
+  context?: IOContext
+): Promise<{ data: Uint8Array; warnings?: ExportWarning[] }> {
+  const { dotLottieArchive } = await import('./dotlottie')
+  const { originalDotLottie } = await import('./original')
+  const original = reusesOriginal(options)
+    ? originalDotLottie(source.graph, singleExportNode(source.target) ?? '')
+    : null
+  if (original) return { data: original }
+  const { animation, ...rest } = await exportLottieAnimation(source, options, context)
+  return { data: dotLottieArchive(animation), ...rest }
+}
+
 export const dotLottieFormat: IOFormatAdapter<'dotlottie'> = {
   ...LOTTIE_EXPORT,
   id: 'dotlottie',
@@ -84,18 +101,7 @@ export const dotLottieFormat: IOFormatAdapter<'dotlottie'> = {
   extensions: ['lottie'],
   mimeTypes: [DOTLOTTIE_MIME_TYPE],
   async exportContent(source, options?: LottieExportOptions, context?: IOContext) {
-    const { dotLottieArchive } = await import('./dotlottie')
-    const { originalDotLottie } = await import('./original')
-    const original = reusesOriginal(options)
-      ? originalDotLottie(source.graph, singleExportNode(source.target) ?? '')
-      : null
-    if (original) return { format: 'dotlottie', ...DOTLOTTIE_FILE, data: original }
-    const { animation, ...rest } = await exportLottieAnimation(source, options, context)
-    return {
-      format: 'dotlottie',
-      ...DOTLOTTIE_FILE,
-      data: dotLottieArchive(animation),
-      ...rest
-    }
+    const file = await dotLottieFile(source, options, context)
+    return { format: 'dotlottie', ...DOTLOTTIE_FILE, ...file }
   }
 }

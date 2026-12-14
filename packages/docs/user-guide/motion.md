@@ -67,6 +67,7 @@ Paths that change shape get a **Shape** lane in the timeline, with a keyframe fo
 - Once you change a layer or a keyframe, the section says **Modified**. Click ↺ to put the animation back as the file has it.
 - Click the unlink button to make the frame ordinary layers.
 - Exporting a frame you haven't changed as Lottie or dotLottie saves the file it came from, with everything OpenPencil left out still in it.
+- HTML, Vue, and React export play the animation with the dotLottie player on a canvas in place of its layers: the file it came from, or a file made from your edits once you change it.
 
 ## Play Motion Elsewhere
 

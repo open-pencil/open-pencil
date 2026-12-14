@@ -12,6 +12,7 @@ import { es, jsx } from '@open-pencil/emit'
 import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
 
 import { isAccordionHeader, needsOwnHeader } from '../groups'
+import { reactLottie } from '../lottie'
 import {
   FIELD_KINDS,
   type ComponentElement,
@@ -64,7 +65,7 @@ import {
   type MarkupUses,
   type OwnClasses
 } from './shared'
-import { defaultOf, parameters, propsType, reactImport, valueArg } from './signature'
+import { declaredNames, defaultOf, parameters, propsType, reactImport, valueArg } from './signature'
 import {
   componentVariants,
   variantsDeclarations,
@@ -364,7 +365,8 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     // The heading around the trigger keeps its level but not its own margins.
     ...(isAccordionHeader(node, kind) ? [jsx.attribute('style', HEADING_STYLE)] : []),
     jsx.attribute('className', classValue(classNameOf(node, root, uses))),
-    ...bindingAttributes(node, kind, native)
+    ...bindingAttributes(node, kind, native),
+    ...uses.lottie.ref(node)
   ]
   const played = motionElement(node, uses, root && !INPUT_PROPS[kind])
   const inline = wordsOnly(node)
@@ -468,31 +470,6 @@ const MOTION_IMPORT = es.parseModule(
 ).body
 const IMPORT_COMPONENT = es.parseModule(`import { $Component } from '$path'`)
 
-function referencedComponents(node: ComponentNode): string[] {
-  if (node.type === 'reference') {
-    const swapped = (node.swaps ?? []).flatMap((swap) => swap.content)
-    return [node.component, ...swapped.flatMap(referencedComponents)]
-  }
-  return node.type === 'element' ? node.children.flatMap(referencedComponents) : []
-}
-
-/** The names a component's module declares: itself, its props' type, imports, and its props. */
-function declaredNames(component: ComponentModel): Set<string> {
-  return new Set([
-    component.name,
-    `${component.name}Props`,
-    'styles',
-    'motion',
-    'props',
-    ...referencedComponents(component.tree),
-    ...component.props.map((prop) => prop.name),
-    ...component.texts.map((text) => text.name),
-    ...component.booleans.map((prop) => prop.name),
-    ...component.slots.map((slot) => slot.name),
-    ...(component.model ? [component.model, defaultOf(component.model)] : [])
-  ])
-}
-
 /**
  * A component as a React component on Radix UI: its parts as Radix primitives from the
  * `radix-ui` package, its variants' state styles in a CSS module, and props that extend the
@@ -505,6 +482,7 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
   const taken = declaredNames(component)
   const variants = await componentVariants(component, options, taken)
   const uses: MarkupUses = {
+    lottie: reactLottie(component.tree, taken),
     component,
     classOf: classesOf(component, options, variants),
     kind: component.kind,
@@ -545,6 +523,7 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
     component.kind === 'numberField' && component.range ? NUMBER_STATE(component.range) : []
   const declared = variantsDeclarations(variants)
   prepend(rest.at(-1), [...state, ...declared.ui])
+  const { lottie } = uses
   const react = reactImport({
     state: state.length > 0,
     // A single choice group's props come from Radix's own type, not `ComponentProps`.
@@ -559,8 +538,10 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
       ...imports,
       ...declared.imports,
       ...(styling === 'css' ? [stylesImport] : []),
+      ...lottie.imports,
       ...declared.call,
       ...uses.motions,
+      ...lottie.declarations,
       ...rest
     ]
   }
