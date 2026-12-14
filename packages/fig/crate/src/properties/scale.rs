@@ -18,6 +18,15 @@ pub fn scaled_length(length: f64, scale: f64) -> f64 {
     f64::from(length as f32 * scale as f32)
 }
 
+/// A length taken through nested instances' scales, innermost first, one level at a time
+/// (`scaledThroughFloat32`).
+#[must_use]
+pub fn scaled_through(length: f64, scales: &[f64]) -> f64 {
+    scales
+        .iter()
+        .fold(length, |length, &scale| scaled_length(length, scale))
+}
+
 /// A text length Figma stores at single precision (`scaledAtFloat32`).
 fn times_f32(value: &mut f64, factor: f64) {
     *value = scaled_length(*value, factor);

@@ -116,7 +116,7 @@ describe('text style bindings', () => {
       variableBindingScales: { fontSize: 2 }
     })
 
-    const patch = sharedStylePatch('text', text, 'style:body', style)
+    const patch = sharedStylePatch(graph, 'text', text, 'style:body', style)
 
     expect(patch.boundVariables).toEqual({ opacity: opacity.id })
     expect(patch.variableBindingScales).toEqual({})
@@ -421,7 +421,7 @@ describe('text style values in a scaled instance', () => {
     const { graph, text } = scaledInstance()
     const style = plainStyle(graph)
 
-    const patch = sharedStylePatch('text', text(), 'style:plain', style)
+    const patch = sharedStylePatch(graph, 'text', text(), 'style:plain', style)
 
     expect(patch).toMatchObject({
       fontSize: 21,
@@ -438,7 +438,7 @@ describe('text style values in a scaled instance', () => {
     const detached = text()
     graph.detachInstance(expectDefined(detached.parentId, 'instance'))
 
-    const patch = sharedStylePatch('text', detached, 'style:plain', style)
+    const patch = sharedStylePatch(graph, 'text', detached, 'style:plain', style)
 
     expect(patch).toMatchObject({ fontSize: 21, paragraphSpacing: 12 })
   })

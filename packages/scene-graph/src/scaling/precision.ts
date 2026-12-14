@@ -10,6 +10,11 @@ export function scaledAtFloat32(length: number, scale: number): number {
   return scale === 1 ? length : Math.fround(Math.fround(length) * Math.fround(scale))
 }
 
+/** A length taken through nested instances' scales, innermost first, one level at a time. */
+export function scaledThroughFloat32(length: number, factors: readonly number[]): number {
+  return factors.reduce(scaledAtFloat32, length)
+}
+
 /**
  * Whether two values are the same once their numbers are stored at single precision, as `.fig`
  * stores them: a double kept elsewhere, such as plugin data, against the float32 a record saved.

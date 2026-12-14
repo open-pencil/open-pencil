@@ -96,10 +96,18 @@ export function scaledTextStyleLengths<Values extends object>(
   values: Values,
   scale: number
 ): Values {
+  return textStyleLengthsThrough(values, [scale])
+}
+
+/** `values`' text lengths taken through nested instances' scales, innermost first. */
+export function textStyleLengthsThrough<Values extends object>(
+  values: Values,
+  factors: readonly number[]
+): Values {
   const scaled = { ...values }
   for (const [field, value] of Object.entries(values)) {
     if (isTextStyleLength(field)) {
-      Object.assign(scaled, { [field]: lengthAtScale(value, scale) })
+      Object.assign(scaled, { [field]: factors.reduce(lengthAtScale, value) })
     }
   }
   return scaled
