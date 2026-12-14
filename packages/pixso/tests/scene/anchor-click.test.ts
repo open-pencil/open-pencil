@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { clickArchive } from '#pixso/scene/anchor-click.ts'
+import { clickArchive } from '#pixso/scene/anchor/click.ts'
 import type { Context } from '#pixso/scene/fixed-control.ts'
 import type { PixsoLayer } from '#pixso/scene/wire.ts'
 

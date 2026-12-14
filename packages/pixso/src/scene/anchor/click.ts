@@ -6,8 +6,8 @@ import { UNSET_GUID, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
-import { hover, type Context } from './fixed-control'
-import { record, list, guid, type PixsoLayer } from './wire'
+import { hover, type Context } from '../fixed-control'
+import { record, list, guid, type PixsoLayer } from '../wire'
 
 const zero = { sessionID: 0, localID: 0 }
 const click = { interactionType: 'ON_CLICK' }

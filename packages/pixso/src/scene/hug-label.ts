@@ -6,7 +6,7 @@ import type { RuntimeValue, RuntimeMessage } from '@open-pencil/kiwi/schema-runt
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 
-import { anchorLinks } from './anchor'
+import { anchorLinks } from './anchor/index'
 import {
   assignedDefinitions,
   assignedVariantScope,
