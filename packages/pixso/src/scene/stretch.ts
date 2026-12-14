@@ -46,20 +46,8 @@ function rectangle(raw: RuntimeMessage, width: number, blobs: readonly RuntimeVa
     windingRule: shape.windingRule === 'ODD' ? ('EVENODD' as const) : ('NONZERO' as const)
   }
 }
-// Vertical hug frame, fixed counter size, single stretched one-unit rectangle.
-// Require both the master and the placed cache to independently prove the bounds.
-export function stretchChild(
-  raw: RuntimeMessage,
-  master: PixsoLayer | undefined,
-  children: ReadonlyMap<string, PixsoLayer[]>,
-  blobs: readonly RuntimeValue[]
-) {
-  if (master?.kind !== 'SYMBOL' || raw.stackMode !== 'VERTICAL') return
-  const m = master.raw,
-    items = children.get(master.id)
-  if (items?.length !== 1) return
-  const child = items[0],
-    r = child.raw
+function isStretchLeaf(child: PixsoLayer, children: ReadonlyMap<string, PixsoLayer[]>) {
+  const r = child.raw
   if (
     child.kind !== 'RECTANGLE' ||
     children.get(child.id)?.length ||
@@ -67,8 +55,8 @@ export function stretchChild(
     !isEqual(r.transform, identity) ||
     !guid(r.inheritFillStyleID)
   )
-    return
-  if (
+    return false
+  return !(
     r.autoLayoutAbsolutePos ||
     r.stackMode ||
     r.visible === false ||
@@ -78,7 +66,9 @@ export function stretchChild(
     r.cornerRadius ||
     r.strokeGeometry
   )
-    return
+}
+
+function sameVerticalHugLayout(m: RuntimeMessage, raw: RuntimeMessage) {
   for (const p of [m, raw]) {
     if (
       p.stackMode !== 'VERTICAL' ||
@@ -89,14 +79,23 @@ export function stretchChild(
       p.minSize ||
       p.maxSize
     )
-      return
+      return false
     for (const [k, v] of Object.entries(p))
       if (
         k.startsWith('stack') &&
         (!isEqual(m[k], raw[k]) || (k.toLowerCase().includes('padding') && v !== 0))
       )
-        return
+        return false
   }
+  return true
+}
+
+function provenStretchWidth(
+  raw: RuntimeMessage,
+  m: RuntimeMessage,
+  r: RuntimeMessage,
+  blobs: readonly RuntimeValue[]
+) {
   const w = number(record(raw.size)?.x),
     base = number(record(m.size)?.x)
   if (
@@ -117,6 +116,52 @@ export function stretchChild(
     Object.entries(r).some(([k, v]) => k.startsWith('rectangle') && k.endsWith('Radius') && v !== 0)
   )
     return
+  return w
+}
+
+// A path-free rectangle can follow the width of its sole parent without a
+// cached outline. A style override is not evidence for a new geometry.
+function canStretchWithoutOutline(m: RuntimeMessage, raw: RuntimeMessage, r: RuntimeMessage) {
+  const allowed = new Set([
+    'type',
+    'phase',
+    'guid',
+    'parentIndex',
+    'name',
+    'size',
+    'transform',
+    'stackChildCounterSizing',
+    'inheritFillStyleID',
+    'fillPaints'
+  ])
+  if (Object.keys(r).some((k) => !allowed.has(k))) return false
+  return ![m, raw].some(
+    (p) =>
+      p.variableConsumptionMap ||
+      p.parameterConsumptionMap ||
+      p.vectorData ||
+      p.strokeGeometry ||
+      p.cornerRadius
+  )
+}
+
+// Vertical hug frame, fixed counter size, single stretched one-unit rectangle.
+// Require both the master and the placed cache to independently prove the bounds.
+export function stretchChild(
+  raw: RuntimeMessage,
+  master: PixsoLayer | undefined,
+  children: ReadonlyMap<string, PixsoLayer[]>,
+  blobs: readonly RuntimeValue[]
+) {
+  if (master?.kind !== 'SYMBOL' || raw.stackMode !== 'VERTICAL') return
+  const m = master.raw,
+    items = children.get(master.id)
+  if (items?.length !== 1) return
+  const child = items[0],
+    r = child.raw
+  if (!isStretchLeaf(child, children) || !sameVerticalHugLayout(m, raw)) return
+  const w = provenStretchWidth(raw, m, r, blobs)
+  if (w === undefined) return
   const symbol = record(raw.symbolData)
   if (
     !isEqual(symbol?.symbolOverrides, [
@@ -128,33 +173,8 @@ export function stretchChild(
   const cache = list(raw.derivedSymbolData),
     row = record(cache[0])
   if (cache.length !== 1 || !row) return
-  // A path-free rectangle can follow the width of its sole parent without a
-  // cached outline. A style override is not evidence for a new geometry.
   if (isEqual(row, { guidPath: path(r.guid) })) {
-    const allowed = new Set([
-      'type',
-      'phase',
-      'guid',
-      'parentIndex',
-      'name',
-      'size',
-      'transform',
-      'stackChildCounterSizing',
-      'inheritFillStyleID',
-      'fillPaints'
-    ])
-    if (Object.keys(r).some((k) => !allowed.has(k))) return
-    if (
-      [m, raw].some(
-        (p) =>
-          p.variableConsumptionMap ||
-          p.parameterConsumptionMap ||
-          p.vectorData ||
-          p.strokeGeometry ||
-          p.cornerRadius
-      )
-    )
-      return
+    if (!canStretchWithoutOutline(m, raw, r)) return
     return { id: child.id, outline: undefined }
   }
   const outline = rectangle(row, w, blobs)

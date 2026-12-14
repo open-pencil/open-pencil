@@ -59,6 +59,10 @@ function resolveAdvances(glyphs: DerivedTextGlyph[], lines: RuntimeValue[]) {
   }
 }
 
+function isStaleTextLayout(layout: RuntimeMessage, text: string) {
+  return layout.isDirty || (layout.characters && layout.characters !== text)
+}
+
 /** The placed box, unlike the outlines, is available even with a missing font.
  * Retain it through fallback until the editor invalidates the text layout. */
 export function savedTextBox(
@@ -66,7 +70,7 @@ export function savedTextBox(
   layout: RuntimeMessage | null | undefined,
   text: string
 ) {
-  if (!layout || layout.isDirty || (layout.characters && layout.characters !== text)) return null
+  if (!layout || isStaleTextLayout(layout, text)) return null
   const bounds = record(size)
   const width = number(bounds?.x),
     height = number(bounds?.y)
@@ -277,6 +281,38 @@ export class PixsoGlyphs {
     return isEqual(bounds(known), bounds(unknown)) ? own : undefined
   }
 
+  private localProofFace(data: RuntimeMessage) {
+    if (this.verifyOutline && !data.characters && !list(data.fallbackFonts).length)
+      return singleFace(data)
+  }
+
+  private verifyLocalGlyph(
+    face: RuntimeMessage | undefined,
+    name: RuntimeMessage | undefined,
+    placedName: RuntimeMessage | undefined,
+    value: RuntimeValue,
+    text: string,
+    offsets: number[] | undefined
+  ) {
+    if (
+      !face ||
+      !name?.family ||
+      !name.style ||
+      name.family !== placedName?.family ||
+      name.style !== placedName.style
+    )
+      return false
+    const row = record(value)
+    const key = row && cluster(row, text, offsets)
+    if (!key || this.characters.get(key.index)?.size) return false
+    const bytes = this.outline(key.index)
+    return (
+      !!bytes &&
+      bytes !== SPACE &&
+      this.verifyOutline?.(structuredClone(face), bytes.slice(), key.char) === true
+    )
+  }
+
   read(
     data: RuntimeMessage | null | undefined,
     text: string,
@@ -289,7 +325,7 @@ export class PixsoGlyphs {
       note(`text-glyphs-${reason}`)
       return null
     }
-    if (data.isDirty || (data.characters && data.characters !== text)) return reject('stale')
+    if (isStaleTextLayout(data, text)) return reject('stale')
     if (unsupportedLayout(data)) return reject('unsupported-layout')
     const lines = list(data.baselines),
       offsets = scalarOffsets(text, lines)
@@ -298,10 +334,7 @@ export class PixsoGlyphs {
     const covered = new Set<number>()
     let fallback = false
     let locallyVerified = false
-    const face =
-      this.verifyOutline && !data.characters && !list(data.fallbackFonts).length
-        ? singleFace(data)
-        : undefined
+    const face = this.localProofFace(data)
     const name = record(raw.fontName),
       placedName = record(face?.key)
     for (const value of saved) {
@@ -315,25 +348,10 @@ export class PixsoGlyphs {
       }
       if (
         glyph === 'unverified' &&
-        face &&
-        name?.family &&
-        name.style &&
-        name.family === placedName?.family &&
-        name.style === placedName.style
+        this.verifyLocalGlyph(face, name, placedName, value, text, offsets)
       ) {
-        const row = record(value)
-        const key = row && cluster(row, text, offsets)
-        if (key && !this.characters.get(key.index)?.size) {
-          const bytes = this.outline(key.index)
-          if (
-            bytes &&
-            bytes !== SPACE &&
-            this.verifyOutline?.(structuredClone(face), bytes.slice(), key.char) === true
-          ) {
-            glyph = this.placed(value, text, offsets, false)
-            locallyVerified = true
-          }
-        }
+        glyph = this.placed(value, text, offsets, false)
+        locallyVerified = true
       }
       if (typeof glyph === 'string') return reject(glyph)
       if (glyph.firstCharacter !== undefined) covered.add(glyph.firstCharacter)

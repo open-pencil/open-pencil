@@ -48,9 +48,7 @@ const denseAction = {
   mediaSkipByAmount: 3,
   mediaAction: 'TOGGLE_PLAY_PAUSE'
 }
-// A deleted action belongs only to the root override. Never synthesize a live action
-// or use a dead external target as an address in the newly numbered document.
-export function deletedClicks(ctx: Context, master: L, m: N, r: R, n: N, root: R) {
+function exactFillStyle(ctx: Context, master: L, m: N, r: R, n: N, root: R) {
   const fill = guid(root.inheritFillStyleID),
     style = fill && ctx.layers.get(fill),
     definition = style && ctx.graph.getNode(ctx.nodeIds.get(style.id) ?? '')
@@ -73,6 +71,14 @@ export function deletedClicks(ctx: Context, master: L, m: N, r: R, n: N, root: R
     !n.boundVariables['fills/0/color']
   )
     return
+  return style
+}
+
+// A deleted action belongs only to the root override. Never synthesize a live action
+// or use a dead external target as an address in the newly numbered document.
+export function deletedClicks(ctx: Context, master: L, m: N, r: R, n: N, root: R) {
+  const style = exactFillStyle(ctx, master, m, r, n, root)
+  if (!style) return
   const compact = root.variableConsumptionMap !== undefined,
     rows = list(root.prototypeInteractions)
   if (
@@ -92,6 +98,13 @@ export function deletedClicks(ctx: Context, master: L, m: N, r: R, n: N, root: R
     })
   )
     return
+  const prototypeInteractions = deletedInteractionRows(rows, compact)
+  if (!prototypeInteractions || !/^\d+:\d+$/.test(m.id)) return
+  const [sessionID, localID] = m.id.split(':').map(Number)
+  return { guidPath: { guids: [{ sessionID, localID }] }, prototypeInteractions }
+}
+
+function deletedInteractionRows(rows: ReturnType<typeof list>, compact: boolean) {
   const seen = new Set<string>(),
     prototypeInteractions = []
   for (const [j, z] of rows.entries()) {
@@ -133,7 +146,5 @@ export function deletedClicks(ctx: Context, master: L, m: N, r: R, n: N, root: R
       isDeleted: true
     })
   }
-  if (!/^\d+:\d+$/.test(m.id)) return
-  const [sessionID, localID] = m.id.split(':').map(Number)
-  return { guidPath: { guids: [{ sessionID, localID }] }, prototypeInteractions }
+  return prototypeInteractions
 }

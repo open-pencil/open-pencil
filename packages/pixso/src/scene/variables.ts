@@ -131,6 +131,26 @@ function variableScope(value: RuntimeValue): value is VariableScope {
   return typeof value === 'string' && (VARIABLE_SCOPES as readonly string[]).includes(value)
 }
 
+function exactLengthAlias(entry: RuntimeMessage | undefined) {
+  const data = record(entry?.variableData),
+    value = record(data?.value),
+    alias = record(value?.alias)
+  if (
+    entry &&
+    Object.keys(entry).length === 2 &&
+    data &&
+    Object.keys(data).length === 3 &&
+    data.dataType === 'ALIAS' &&
+    data.resolvedDataType === 'FLOAT' &&
+    value &&
+    Object.keys(value).length === 1 &&
+    alias &&
+    Object.keys(alias).length === 1 &&
+    guid(alias.guid)
+  )
+    return alias
+}
+
 /** Resolve only values present in this archive; no external library fetch. */
 export class PixsoVariables {
   private readonly variables: Index
@@ -320,24 +340,9 @@ export class PixsoVariables {
     const result: Record<string, string> = {}
     for (const field of fields) {
       const aliases = entries.filter((row) => row?.variableField === VARIABLE_BINDING_FIELDS[field])
-      const data = record(aliases[0]?.variableData),
-        value = record(data?.value),
-        alias = record(value?.alias)
-      if (
-        aliases.length !== 1 ||
-        !aliases[0] ||
-        Object.keys(aliases[0]).length !== 2 ||
-        !data ||
-        Object.keys(data).length !== 3 ||
-        data.dataType !== 'ALIAS' ||
-        data.resolvedDataType !== 'FLOAT' ||
-        !value ||
-        Object.keys(value).length !== 1 ||
-        !alias ||
-        Object.keys(alias).length !== 1 ||
-        !guid(alias.guid)
-      )
-        return
+      if (aliases.length !== 1) return
+      const alias = exactLengthAlias(aliases[0])
+      if (!alias) return
       const source = asset(this.variables, alias),
         variable = source && this.localVariables.get(source)
       if (variable?.type !== 'FLOAT') return

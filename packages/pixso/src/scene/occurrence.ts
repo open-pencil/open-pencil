@@ -270,22 +270,7 @@ const STYLE_REPLAY_FIELDS = new Set([
   'fontVariations'
 ])
 
-function repeatsDefaultCase(
-  source: RuntimeMessage,
-  result: RuntimeMessage,
-  patches: readonly Patch[]
-) {
-  const style = guid(source.inheritTextStyleID)
-  if (
-    !style ||
-    style === '0:0' ||
-    style === '4294967295:4294967295' ||
-    source.textCase !== undefined ||
-    result.textCase !== 'ORIGINAL' ||
-    source.isOverrideOverTextStyle ||
-    result.isOverrideOverTextStyle !== false
-  )
-    return false
+function hasCleanSingleFaceLayout(source: RuntimeMessage) {
   const data = record(source.textData),
     font = record(source.fontName)
   const faces = list(data?.fontMetaData),
@@ -304,6 +289,26 @@ function repeatsDefaultCase(
     key.style !== font.style ||
     list(data.characterStyleIDs).some((id) => id !== 0) ||
     list(data.fallbackFonts).length
+  )
+    return false
+  return true
+}
+
+function repeatsDefaultCase(
+  source: RuntimeMessage,
+  result: RuntimeMessage,
+  patches: readonly Patch[]
+) {
+  const style = guid(source.inheritTextStyleID)
+  if (
+    !style ||
+    style === '0:0' ||
+    style === '4294967295:4294967295' ||
+    source.textCase !== undefined ||
+    result.textCase !== 'ORIGINAL' ||
+    source.isOverrideOverTextStyle ||
+    result.isOverrideOverTextStyle !== false ||
+    !hasCleanSingleFaceLayout(source)
   )
     return false
   return patches.every(
