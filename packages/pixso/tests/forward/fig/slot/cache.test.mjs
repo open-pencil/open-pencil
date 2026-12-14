@@ -307,6 +307,20 @@ for (const [name, mutate, reason] of [
     expect(f.message).toEqual(before)
   })
 
+test('deleted swaps do not make an unrelated instance depend on a Slot', async () => {
+  const f = fixture()
+  const unrelated = node(40, 'INSTANCE', f.canvas.guid, {
+    symbolData: { symbolID: g(999), symbolOverrides: [] },
+    componentPropAssignments: [
+      { defID: g(88), isDeleted: true, value: { guidValue: f.master.guid } }
+    ]
+  })
+  f.message.nodeChanges.push(unrelated)
+  const before = structuredClone(unrelated)
+  await complete(f)
+  expect(unrelated).toEqual(before)
+})
+
 test('does not touch unrelated source instances even when their geometry is incomplete', async () => {
   const f = fixture()
   const unrelated = node(40, 'INSTANCE', f.canvas.guid, {

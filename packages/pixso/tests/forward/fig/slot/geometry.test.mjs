@@ -55,7 +55,7 @@ function numericVariableFixture() {
   return { ...f, collection, first, second, modeA, modeB, alias }
 }
 
-function publishedVariableFixture() {
+function publishedVariableFixture(oldWidth = 5) {
   const f = numericVariableFixture()
   const ref = ({ key, version }) => ({ assetRef: { key, version } })
   for (const [record, key] of [
@@ -69,7 +69,7 @@ function publishedVariableFixture() {
     if (old.variableDataValues)
       old.variableDataValues.entries[1].variableData = {
         dataType: 'FLOAT',
-        value: { floatValue: 5 }
+        value: { floatValue: oldWidth }
       }
     f.message.nodeChanges.push(old)
   }
@@ -90,6 +90,16 @@ test('repeated declarations of a different mode do not change the selected numer
   await complete(f)
   expect(cache(f.owner, [f.slot.guid, f.leaf.guid])?.size.x).toBe(30)
   expect(f.master.variableModeBySetMap.entries).toHaveLength(3)
+})
+
+test('an unavailable unrelated library mode does not block a local width', async () => {
+  const f = numericVariableFixture()
+  f.master.variableModeBySetMap.entries.unshift({
+    variableSetID: { assetRef: { key: 'other', version: 'v1' } },
+    variableModeID: g(999)
+  })
+  await complete(f)
+  expect(cache(f.owner, [f.slot.guid, f.leaf.guid])?.size.x).toBe(30)
 })
 
 test('ambiguous declarations of the selected numeric collection still fail atomically', async () => {
@@ -166,7 +176,8 @@ for (const [name, mutate] of [
   ]
 ])
   test(`rejects unsafe published geometry: ${name}`, async () => {
-    const f = publishedVariableFixture()
+    // A fallback to the wrong revision must fail even when its width agrees.
+    const f = publishedVariableFixture(30)
     mutate(f)
     const report = lowerSlotContent(f.message),
       before = structuredClone(f.message)

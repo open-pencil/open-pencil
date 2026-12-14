@@ -49,6 +49,7 @@ export function findCacheOwners(nodes, byId, helpers) {
     if (
       !value ||
       typeof value !== 'object' ||
+      value.isDeleted === true ||
       ArrayBuffer.isView(value) ||
       value instanceof ArrayBuffer
     )
@@ -62,6 +63,7 @@ export function findCacheOwners(nodes, byId, helpers) {
     }
   }
   for (const [id, node] of byId) {
+    if (node.isDeleted) continue
     dependency(key(node.parentIndex?.guid), id)
     references(node, id)
   }

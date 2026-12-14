@@ -5,7 +5,7 @@ import { slotGuidKey as key } from '../guid.mjs'
 
 export function createNumericVariableResolver(nodes, byId) {
   let resolveAsset
-  function localReference(reference) {
+  function localReference(reference, collection) {
     if (reference && Object.keys(reference).length === 1) {
       if (key(reference.guid)) return key(reference.guid)
       const asset = reference.assetRef
@@ -17,6 +17,8 @@ export function createNumericVariableResolver(nodes, byId) {
         asset.version &&
         Object.keys(asset).length === 2
       ) {
+        // A mode for another library key cannot select this collection.
+        if (collection && asset.key !== collection.key) return undefined
         resolveAsset ??= figInterchange.createResourceResolver(
           nodes.filter((n) => n.type === 'VARIABLE' || n.type === 'VARIABLE_SET')
         )
@@ -55,7 +57,7 @@ export function createNumericVariableResolver(nodes, byId) {
         const entries = record?.variableModeBySetMap?.entries ?? [],
           local = new Set()
         for (const entry of entries) {
-          const id = localReference(entry.variableSetID)
+          const id = localReference(entry.variableSetID, collection)
           if (id !== collectionId) continue
           if (local.has(id)) throw new Error(`Ambiguous inherited variable mode for ${id}`)
           local.add(id)
