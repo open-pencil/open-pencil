@@ -9,17 +9,7 @@ type Definition = SceneNode['componentPropertyDefinitions'][number]
 type Layers = ReadonlyMap<string, Layer>
 type Link = { set: string; source: string; field: 'VISIBLE' | 'TEXT'; definition: Definition }
 
-// A variant references a local alias; the property belongs to the enclosing set.
-// Never search globally by label, which repeats across unrelated sets.
-function reference(
-  source: Layer,
-  owner: Layer,
-  layers: Layers,
-  field: Link['field']
-): Link | undefined {
-  if (owner.kind !== 'SYMBOL' || source.parent !== owner.id || !owner.parent) return
-  const set = layers.get(owner.parent)
-  if (!set || set.kind !== 'FRAME' || set.raw.isStateGroup !== true) return
+function referencedAlias(source: Layer, owner: Layer, field: Link['field']) {
   const refs = list(source.raw.componentPropRef),
     ref = record(refs[0]),
     id = guid(ref?.defID)
@@ -48,6 +38,10 @@ function reference(
     alias.varValue
   )
     return
+  return root
+}
+
+function setDefinition(set: Layer, root: string, field: Link['field']) {
   const all = list(set.raw.componentPropDef).map(record),
     defs = all.filter((d) => guid(d?.id) === root),
     d = defs[0]
@@ -60,28 +54,17 @@ function reference(
     all.filter((x) => x?.name === name).length !== 1
   )
     return
-  const type = field === 'TEXT' ? 'TEXT' : 'BOOLEAN'
   if (d.type !== (field === 'TEXT' ? 'TEXT' : 'BOOL')) return
+  return { name, raw: d }
+}
+
+function repeatedDefault(d: RuntimeMessage, source: Layer, field: Link['field']) {
   const initial = record(d.initialValue),
     typed = record(d.varValue),
     value = record(typed?.value)
   const kind = field === 'TEXT' ? 'TEXT_DATA' : 'BOOLEAN'
   if (typed && (typed.dataType !== kind || typed.resolvedDataType !== kind)) return
-  if (field === 'TEXT') {
-    const text = string(record(initial?.textValue)?.characters)
-    if (
-      text === undefined ||
-      text !== record(source.raw.textData)?.characters ||
-      (typed && text !== record(value?.textDataValue)?.characters)
-    )
-      return
-    return {
-      source: source.id,
-      set: set.id,
-      field,
-      definition: { id: `pixso:${set.id}:${root}`, name, type, defaultValue: text }
-    }
-  }
+  if (field === 'TEXT') return repeatedCharacters(source, initial, typed, value)
   const flag = initial?.boolValue
   if (
     typeof flag !== 'boolean' ||
@@ -89,11 +72,52 @@ function reference(
     (typed && flag !== value?.boolValue)
   )
     return
+  return String(flag)
+}
+
+function repeatedCharacters(
+  source: Layer,
+  initial: RuntimeMessage | undefined,
+  typed: RuntimeMessage | undefined,
+  value: RuntimeMessage | undefined
+) {
+  const text = string(record(initial?.textValue)?.characters)
+  if (
+    text === undefined ||
+    text !== record(source.raw.textData)?.characters ||
+    (typed && text !== record(value?.textDataValue)?.characters)
+  )
+    return
+  return text
+}
+
+// A variant references a local alias; the property belongs to the enclosing set.
+// Never search globally by label, which repeats across unrelated sets.
+function reference(
+  source: Layer,
+  owner: Layer,
+  layers: Layers,
+  field: Link['field']
+): Link | undefined {
+  if (owner.kind !== 'SYMBOL' || source.parent !== owner.id || !owner.parent) return
+  const set = layers.get(owner.parent)
+  if (!set || set.kind !== 'FRAME' || set.raw.isStateGroup !== true) return
+  const root = referencedAlias(source, owner, field)
+  if (!root) return
+  const definition = setDefinition(set, root, field)
+  if (!definition) return
+  const defaultValue = repeatedDefault(definition.raw, source, field)
+  if (defaultValue === undefined) return
   return {
     source: source.id,
     set: set.id,
     field,
-    definition: { id: `pixso:${set.id}:${root}`, name, type, defaultValue: String(flag) }
+    definition: {
+      id: `pixso:${set.id}:${root}`,
+      name: definition.name,
+      type: field === 'TEXT' ? 'TEXT' : 'BOOLEAN',
+      defaultValue
+    }
   }
 }
 
@@ -131,6 +155,111 @@ function repeatsText(data: RuntimeMessage, cache: RuntimeMessage) {
   ])
 }
 
+function placementOverride(raw: RuntimeMessage, master: RuntimeMessage) {
+  const symbol = record(raw.symbolData)
+  // A property-backed placement must not silently lose a local resource selection,
+  // even when a different token happens to resolve to the same visible value.
+  for (const field of [
+    'fillPaints',
+    'strokePaints',
+    'inheritFillStyleID',
+    'inheritStrokeStyleID',
+    'variableConsumptionMap',
+    'variableModeBySetMap'
+  ]) {
+    if (!isEqual(raw[field], master[field])) return
+  }
+  if (!isEqual(raw.size, master.size) || !string(raw.name)) return
+  const claim = record(list(symbol?.symbolOverrides)[0])
+  const opacity = claim?.opacity
+  if (
+    opacity !== undefined &&
+    (typeof opacity !== 'number' ||
+      !(opacity >= 0 && opacity <= 1) ||
+      opacity !== raw.opacity ||
+      raw.variableConsumptionMap ||
+      master.variableConsumptionMap)
+  )
+    return
+  const edit = opacity === undefined ? { name: raw.name } : { name: raw.name, opacity }
+  if (!isEqual(symbol?.symbolOverrides, [{ guidPath: { guids: [master.guid] }, ...edit }])) return
+  return { opacity }
+}
+
+function mirrorsInheritedSize(raw: RuntimeMessage, master: RuntimeMessage, child: RuntimeMessage) {
+  // Some placements explicitly repeat both the root's minimum and the
+  // child's dimensions instead of copying a paragraph. Neither is a claim.
+  const min = record(master.minSize),
+    box = record(master.size)
+  return (
+    !!min &&
+    !!box &&
+    isEqual(raw.minSize, min) &&
+    ['x', 'y'].every((k) => {
+      const a = min[k],
+        b = box[k]
+      return (
+        typeof a === 'number' &&
+        typeof b === 'number' &&
+        Number.isFinite(a) &&
+        Number.isFinite(b) &&
+        a >= 0 &&
+        b > 0 &&
+        a <= b
+      )
+    }) &&
+    isEqual(raw.derivedSymbolData, [
+      { guidPath: { guids: [master.guid] }, size: box, minSize: min },
+      { guidPath: { guids: [child.guid] }, size: child.size }
+    ])
+  )
+}
+
+function hasInheritedLayout(child: RuntimeMessage, data: RuntimeMessage) {
+  const size = record(child.size)
+  return (
+    !!size &&
+    typeof size.x === 'number' &&
+    typeof size.y === 'number' &&
+    Number.isFinite(size.x) &&
+    Number.isFinite(size.y) &&
+    size.x > 0 &&
+    size.y > 0 &&
+    isEqual(data.layoutSize, size) &&
+    !child.variableConsumptionMap &&
+    !child.parameterConsumptionMap
+  )
+}
+
+function textCache(raw: RuntimeMessage, master: RuntimeMessage, child: RuntimeMessage) {
+  const rows = list(raw.derivedSymbolData),
+    row = record(rows[0]),
+    cache = record(row?.textData),
+    data = record(child.textData)
+  if (!data) return
+  const address = { guids: [child.guid] }
+  // An empty collection or address-only record cannot change a single inherited
+  // text layer. Require its own complete layout size and no competing binding.
+  const inherited =
+    mirrorsInheritedSize(raw, master, child) ||
+    isEqual(raw.derivedSymbolData, []) ||
+    isEqual(raw.derivedSymbolData, [{ guidPath: address }])
+  if (inherited) {
+    if (!hasInheritedLayout(child, data)) return
+  } else {
+    if (
+      rows.length !== 1 ||
+      !row ||
+      !cache ||
+      Object.keys(row).length !== 2 ||
+      !isEqual(row.guidPath, address)
+    )
+      return
+    if (!cache.layoutSize || !repeatsText(data, cache)) return
+  }
+  return { inherited }
+}
+
 export function nestedText(
   layer: Layer,
   master: Layer | undefined,
@@ -153,103 +282,15 @@ export function nestedText(
     children.get(items[0].id)?.length
   )
     return
-  const child = items[0],
-    raw = layer.raw,
-    symbol = record(raw.symbolData)
-  // A property-backed placement must not silently lose a local resource selection,
-  // even when a different token happens to resolve to the same visible value.
-  for (const field of [
-    'fillPaints',
-    'strokePaints',
-    'inheritFillStyleID',
-    'inheritStrokeStyleID',
-    'variableConsumptionMap',
-    'variableModeBySetMap'
-  ]) {
-    if (!isEqual(raw[field], master.raw[field])) return
-  }
-  if (!isEqual(raw.size, master.raw.size) || !string(raw.name)) return
-  const claim = record(list(symbol?.symbolOverrides)[0])
-  const opacity = claim?.opacity
-  if (
-    opacity !== undefined &&
-    (typeof opacity !== 'number' ||
-      !(opacity >= 0 && opacity <= 1) ||
-      opacity !== raw.opacity ||
-      raw.variableConsumptionMap ||
-      master.raw.variableConsumptionMap)
-  )
-    return
-  const edit = opacity === undefined ? { name: raw.name } : { name: raw.name, opacity }
-  if (!isEqual(symbol?.symbolOverrides, [{ guidPath: { guids: [master.raw.guid] }, ...edit }]))
-    return
-  const rows = list(raw.derivedSymbolData),
-    row = record(rows[0]),
-    cache = record(row?.textData),
-    data = record(child.raw.textData)
-  if (!data) return
-  const address = { guids: [child.raw.guid] }
-  // An empty collection or address-only record cannot change a single inherited
-  // text layer. Require its own complete layout size and no competing binding.
-  // Some placements explicitly repeat both the root's minimum and the
-  // child's dimensions instead of copying a paragraph. Neither is a claim.
-  const min = record(master.raw.minSize),
-    box = record(master.raw.size)
-  const mirrored =
-    !!min &&
-    !!box &&
-    isEqual(raw.minSize, min) &&
-    ['x', 'y'].every((k) => {
-      const a = min[k],
-        b = box[k]
-      return (
-        typeof a === 'number' &&
-        typeof b === 'number' &&
-        Number.isFinite(a) &&
-        Number.isFinite(b) &&
-        a >= 0 &&
-        b > 0 &&
-        a <= b
-      )
-    }) &&
-    isEqual(raw.derivedSymbolData, [
-      { guidPath: { guids: [master.raw.guid] }, size: box, minSize: min },
-      { guidPath: address, size: child.raw.size }
-    ])
-  const inherited =
-    mirrored ||
-    isEqual(raw.derivedSymbolData, []) ||
-    isEqual(raw.derivedSymbolData, [{ guidPath: address }])
-  if (inherited) {
-    const size = record(child.raw.size)
-    if (
-      !size ||
-      typeof size.x !== 'number' ||
-      typeof size.y !== 'number' ||
-      !Number.isFinite(size.x) ||
-      !Number.isFinite(size.y) ||
-      size.x <= 0 ||
-      size.y <= 0 ||
-      !isEqual(data.layoutSize, size) ||
-      child.raw.variableConsumptionMap ||
-      child.raw.parameterConsumptionMap
-    )
-      return
-  } else {
-    if (
-      rows.length !== 1 ||
-      !row ||
-      !cache ||
-      Object.keys(row).length !== 2 ||
-      !isEqual(row.guidPath, address)
-    )
-      return
-    if (!cache.layoutSize || !repeatsText(data, cache)) return
-  }
+  const child = items[0]
+  const placement = placementOverride(layer.raw, master.raw)
+  if (!placement) return
+  const cache = textCache(layer.raw, master.raw, child.raw)
+  if (!cache) return
   const visible = reference(layer, outer, layers, 'VISIBLE'),
     text = reference(child, master, layers, 'TEXT')
   if (!visible || !text || visible.set === text.set) return
-  return { visible, text, opacity, inherited }
+  return { visible, text, opacity: placement.opacity, inherited: cache.inherited }
 }
 export type NestedText = NonNullable<ReturnType<typeof nestedText>>
 

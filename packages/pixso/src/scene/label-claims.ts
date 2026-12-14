@@ -17,14 +17,10 @@ const detachedFields = [
 ]
 const unset = { sessionID: 0xffffffff, localID: 0xffffffff }
 
-// A cleared style and its authored metrics must travel together. Equality of
-// the current size with the master's size is not permission to drop a claim.
-export function labelClaims(
-  raw: RuntimeMessage,
-  master: RuntimeMessage,
-  source: RuntimeMessage,
-  resolve: (id: string) => { raw: RuntimeMessage; node: SceneNode } | undefined
-) {
+type StyleTarget = { raw: RuntimeMessage; node: SceneNode }
+type ResolveStyle = (id: string) => StyleTarget | undefined
+
+function labelOverrideRows(raw: RuntimeMessage, master: RuntimeMessage) {
   const rows = list(record(raw.symbolData)?.symbolOverrides)
   const root = record(rows[0]),
     override = record(rows[1])
@@ -40,10 +36,10 @@ export function labelClaims(
     })
   )
     return
-  const rootFields = sizing ? ['name', 'primaryAxisSizing'] : ['name']
-  if (rows.length === 1)
-    return sizing ? undefined : { rootFields, fontFields: [], style: undefined }
-  const font = record(override?.fontName)
+  return { sizing, override, rootOnly: rows.length === 1 }
+}
+
+function denseFontDefaults(source: RuntimeMessage, override: RuntimeMessage | undefined) {
   // The dense writer records the version, neutral tracking, and empty axes as a unit.
   // Do not ignore a variable edit, a different tracking value or a partially known tuple.
   const dense =
@@ -52,7 +48,7 @@ export function labelClaims(
     isEqual(source.fontVariations, []) &&
     source.variableConsumptionMap === undefined &&
     override?.textUserLayoutVersion !== undefined
-  const defaults = dense
+  return dense
     ? {
         textTracking: 0,
         textUserLayoutVersion: 5,
@@ -60,6 +56,11 @@ export function labelClaims(
         variableConsumptionMap: { entries: [] }
       }
     : {}
+}
+
+function authoredFontOverride(source: RuntimeMessage, override: RuntimeMessage | undefined) {
+  const font = record(override?.fontName)
+  const defaults = denseFontDefaults(source, override)
   if (
     !font ||
     !override ||
@@ -81,13 +82,20 @@ export function labelClaims(
     })
   )
     return
-  if (isEqual(override.inheritTextStyleID, unset))
-    return {
-      rootFields,
-      fontFields: detachedFields,
-      style: { id: null, family: font.family, style: font.style, size: override.fontSize }
-    }
-  const ref = guid(override.inheritTextStyleID),
+  return {
+    family: font.family,
+    style: font.style,
+    size: override.fontSize,
+    styleId: override.inheritTextStyleID,
+    lineHeight: override.lineHeight,
+    letterSpacing: override.letterSpacing
+  }
+}
+
+type AuthoredFont = NonNullable<ReturnType<typeof authoredFontOverride>>
+
+function selectedTextStyle(source: RuntimeMessage, font: AuthoredFont, resolve: ResolveStyle) {
+  const ref = guid(font.styleId),
     target = ref && resolve(ref)
   if (
     !target ||
@@ -96,28 +104,61 @@ export function labelClaims(
     target.raw.isSoftDeleted ||
     target.raw.variableConsumptionMap ||
     target.raw.isOverrideOverTextStyle ||
-    !isEqual(override.inheritTextStyleID, target.raw.guid) ||
-    isEqual(override.inheritTextStyleID, source.inheritTextStyleID)
+    !isEqual(font.styleId, target.raw.guid) ||
+    isEqual(font.styleId, source.inheritTextStyleID)
   )
     return
+  return target
+}
+
+function repeatsSelectedFont(
+  raw: RuntimeMessage,
+  source: RuntimeMessage,
+  font: AuthoredFont,
+  target: StyleTarget
+) {
   // A live style, not the saved fallback spelling, supplies the effective face. Require
   // the cache's own metadata to agree with the exact selected style, including digest.
   const face = record(target.raw.fontName),
     meta = list(record(target.raw.textData)?.fontMetaData)
   const data = compact(list(raw.derivedSymbolData).map((r) => record(record(r)?.textData)))
-  if (
-    !face ||
-    !face.postscript ||
-    face.postscript !== font.family.replaceAll(' ', '') + '-' + font.style.replaceAll(' ', '') ||
-    !isEqual(face, source.fontName) ||
-    meta.length !== 1 ||
-    data.length !== 1 ||
-    !isEqual(data[0]?.fontMetaData, meta) ||
-    !isEqual(target.raw.lineHeight, override.lineHeight) ||
-    !isEqual(target.raw.letterSpacing, override.letterSpacing) ||
-    target.node.fontSize !== override.fontSize
+  return (
+    !!face &&
+    !!face.postscript &&
+    face.postscript === font.family.replaceAll(' ', '') + '-' + font.style.replaceAll(' ', '') &&
+    isEqual(face, source.fontName) &&
+    meta.length === 1 &&
+    data.length === 1 &&
+    isEqual(data[0]?.fontMetaData, meta) &&
+    isEqual(target.raw.lineHeight, font.lineHeight) &&
+    isEqual(target.raw.letterSpacing, font.letterSpacing) &&
+    target.node.fontSize === font.size
   )
-    return
+}
+
+// A cleared style and its authored metrics must travel together. Equality of
+// the current size with the master's size is not permission to drop a claim.
+export function labelClaims(
+  raw: RuntimeMessage,
+  master: RuntimeMessage,
+  source: RuntimeMessage,
+  resolve: ResolveStyle
+) {
+  const rows = labelOverrideRows(raw, master)
+  if (!rows) return
+  const rootFields = rows.sizing ? ['name', 'primaryAxisSizing'] : ['name']
+  if (rows.rootOnly)
+    return rows.sizing ? undefined : { rootFields, fontFields: [], style: undefined }
+  const font = authoredFontOverride(source, rows.override)
+  if (!font) return
+  if (isEqual(font.styleId, unset))
+    return {
+      rootFields,
+      fontFields: detachedFields,
+      style: { id: null, family: font.family, style: font.style, size: font.size }
+    }
+  const target = selectedTextStyle(source, font, resolve)
+  if (!target || !repeatsSelectedFont(raw, source, font, target)) return
   return {
     rootFields,
     fontFields: detachedFields,
@@ -125,7 +166,7 @@ export function labelClaims(
       id: target.node.source.id,
       family: target.node.fontFamily,
       style: target.node.fontStyle,
-      size: override.fontSize
+      size: font.size
     }
   }
 }
