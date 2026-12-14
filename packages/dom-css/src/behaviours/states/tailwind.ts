@@ -6,7 +6,7 @@ import { twirl } from 'twirlwind'
 
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { holdsLayer } from './layers'
+import { drawnWith, holdsLayer } from './layers'
 import { cssName, propAttribute } from './names'
 import type { StateCondition, StateElement, StateNode, StateStyles } from './types'
 
@@ -220,8 +220,7 @@ function designNode(node: StateNode, classes: Map<StateElement, string>): Design
       ]).join(' ')
     },
     children: node.children.map((child) => designNode(child, classes)),
-    shader: node.shader,
-    ...(node.lottie !== undefined && { lottie: node.lottie })
+    ...drawnWith(node)
   }
 }
 

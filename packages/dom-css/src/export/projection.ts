@@ -306,7 +306,8 @@ function layerDesignNode(
         inlineStyle: content.style,
         sourceSceneNodeId: node.id,
         sourceSceneNode: node,
-        children: content.children
+        children: content.children,
+        whitespaceSensitive: true
       },
       (layer) => textStyle(layer, literalFieldCSS).style
     )

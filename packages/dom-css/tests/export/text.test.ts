@@ -37,8 +37,8 @@ function text(props: Parameters<SceneGraph['createNode']>[2]) {
     height: 40,
     ...props
   })
-  const html = serializeHTML(sceneNodeToDesignDocument(graph, node.id, { includeSourceIds: false }))
-  return { graph, node, html }
+  const document = sceneNodeToDesignDocument(graph, node.id, { includeSourceIds: false })
+  return { graph, node, document, html: serializeHTML(document) }
 }
 
 describe('text export', () => {
@@ -126,6 +126,50 @@ describe('text export', () => {
     const { html } = text({ text: 'One\nTwo' })
     expect(html).toStartWith('<span ')
     expect(html).toContain('>One\nTwo</span>')
+  })
+
+  describe('in indented markup, where whitespace inside a text would show', () => {
+    test('keeps runs that cover the text together', () => {
+      const { document } = text({
+        text: 'Hello world',
+        styleRuns: [
+          { start: 0, length: 6, style: { fontWeight: 700 } },
+          { start: 6, length: 5, style: { fills: [RED] } }
+        ]
+      })
+      expect(serializeHTML(document, { indent: true })).toEndWith(
+        '><span style="font-weight: 700">Hello </span><span style="color: #FF0000">world</span></span>'
+      )
+    })
+
+    test('keeps paragraphs, lists, and the lists in their items together', () => {
+      const { document } = text({
+        text: 'Intro\nOne\nNested',
+        textParagraphs: [
+          PLAIN,
+          { listType: 'ORDERED', indentation: 1 },
+          { listType: 'ORDERED', indentation: 2 }
+        ]
+      })
+      const html = serializeHTML(document, { indent: true })
+      expect(html).toContain('>Intro</p><ol ')
+      expect(html).not.toContain('\n')
+    })
+
+    test('keeps the runs of a text limited to one line together, which is `nowrap`', () => {
+      const { document } = text({
+        text: 'Hello world',
+        maxLines: 1,
+        styleRuns: [
+          { start: 0, length: 6, style: { fontWeight: 700 } },
+          { start: 6, length: 5, style: { fills: [RED] } }
+        ]
+      })
+      const html = serializeHTML(document, { indent: true })
+      // A line break between the runs would be drawn as a space there.
+      expect(html).toContain('white-space: nowrap')
+      expect(html).not.toContain('\n')
+    })
   })
 
   test('writes Tailwind spans and blocks, and a div around blocks', () => {

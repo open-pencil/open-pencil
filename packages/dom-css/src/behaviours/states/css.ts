@@ -7,7 +7,7 @@ import type {
 import cssesc from 'cssesc'
 import { compact, partition, sortBy } from 'es-toolkit/array'
 
-import { allElements, holdsLayer } from './layers'
+import { allElements, drawnWith, holdsLayer } from './layers'
 import { layerClassNames, propAttribute } from './names'
 import type { StateCondition, StateElement, StateNode, StateStyles } from './types'
 
@@ -61,8 +61,7 @@ function designNode(node: StateNode, classes: Map<StateElement, string>): Design
     tagName: node.tagName,
     attrs: { ...node.attrs, class: className },
     children: node.children.map((child) => designNode(child, classes)),
-    shader: node.shader,
-    ...(node.lottie !== undefined && { lottie: node.lottie })
+    ...drawnWith(node)
   }
   return element
 }

@@ -17,8 +17,9 @@ export interface SerializeHTMLOptions {
   themeVariables?: readonly string[]
   /**
    * Put each child of an element that holds only elements on its own indented line, for code
-   * people read. Text keeps its whitespace; whitespace between elements in a projected layer
-   * changes nothing, since its children are placed by flex, grid, or absolute position.
+   * people read. Text keeps its whitespace: whitespace between a layer's children changes
+   * nothing, since they are placed by flex, grid, or absolute position, and none is added inside
+   * a `whitespaceSensitive` element, where it would show.
    */
   indent?: boolean
 }
@@ -108,12 +109,15 @@ function serializeElement(
   const tagName = node.tagName
   const attrs = serializeAttrs(node)
   if (VOID_ELEMENTS.has(tagName.toLowerCase())) return `<${tagName}${attrs}>`
+  // Whitespace shows inside a text, so nothing in it goes on a line of its own.
+  const inside =
+    options.indent && node.whitespaceSensitive ? { ...options, indent: false } : options
   const children = [
     shaderFrame(node),
-    ...node.children.map((child) => writeNode(child, options, depth + 1))
+    ...node.children.map((child) => writeNode(child, inside, depth + 1))
   ].filter((child) => child !== '')
   const block =
-    options.indent && children.length > 0 && node.children.every((child) => child.type !== 'text')
+    inside.indent && children.length > 0 && node.children.every((child) => child.type !== 'text')
   if (!block) return `<${tagName}${attrs}>${children.join('')}</${tagName}>`
   const inner = '  '.repeat(depth + 1)
   const outer = '  '.repeat(depth)

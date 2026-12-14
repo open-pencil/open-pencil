@@ -184,6 +184,28 @@ describe('layers as HTML and CSS', () => {
     expect(css).toContain('.pricing-card .pricing-card__title {')
   })
 
+  test.each(['css', 'tailwind'] as const)(
+    'styled with %s, a text stays on one line, since whitespace inside it would show',
+    async (styling) => {
+      const graph = new SceneGraph()
+      const frame = card(graph, 'Pricing card')
+      graph.updateNode(frame.childIds[0], {
+        text: 'Pro plan',
+        styleRuns: [
+          { start: 0, length: 4, style: { fontWeight: 700 } },
+          { start: 4, length: 4, style: { italic: true } }
+        ]
+      })
+
+      const { html } = await layerMarkup(graph, [frame.id], { styling })
+
+      // The frame's layers are indented still; the runs of its text are not.
+      expect(html).toMatch(
+        /^<div class="[^"]*">\n {2}<span class="[^"]*"><span class="[^"]*">Pro <\/span><span class="[^"]*">plan<\/span><\/span>\n<\/div>$/
+      )
+    }
+  )
+
   test('styled with Tailwind, the markup carries utilities and there is no stylesheet', async () => {
     const graph = new SceneGraph()
     const frame = card(graph, 'Pricing card')
