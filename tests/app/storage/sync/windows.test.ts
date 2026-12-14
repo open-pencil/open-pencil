@@ -453,7 +453,7 @@ describe('saves from two windows that have not uploaded yet', () => {
 
   test('upload after a restart, and a save kept for a job that is gone is dropped', async () => {
     const { first, second, secondWork, firstWork } = await saveOfflineInTurn()
-    // Another document's save, kept aside, whose job a crash lost after its upload.
+    // Another document's save, kept aside and uploaded, whose cleanup a crash cut short.
     await store.writeCanvas({
       ...location,
       id: 'canvas-2',
@@ -461,6 +461,7 @@ describe('saves from two windows that have not uploaded yet', () => {
       figBytes: new Uint8Array([4])
     })
     await store.keepSave('canvas-2', 1)
+    await store.updateMeta('canvas-2', { syncedRevision: 1, syncedRemoteRevision: 'r9' })
     first.dispose()
     second.dispose()
     windows.splice(0)
@@ -471,6 +472,26 @@ describe('saves from two windows that have not uploaded yet', () => {
     expect(bases()).toEqual(['r1', 'r1'])
     expect(stored()).toEqual(secondWork)
     expect(await local()).toEqual(firstWork)
+    expect(await keptSaves()).toBe(0)
+  })
+
+  test('a save set aside while the queue is being checked stays to upload', async () => {
+    const first = await openWindow()
+    const second = await openWindow()
+    let secondWork: number[] = []
+    const listKept = store.listKeptSaves.bind(store)
+    // Both windows save after the sync engine read the queue, before it reads the kept saves.
+    spyOn(store, 'listKeptSaves').mockImplementationOnce(async () => {
+      secondWork = await editAndSave(second, 'Second')
+      await editAndSave(first, 'First')
+      return listKept()
+    })
+
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r1'])
+    expect(stored()).toEqual(secondWork)
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'conflict' })
     expect(await keptSaves()).toBe(0)
   })
 

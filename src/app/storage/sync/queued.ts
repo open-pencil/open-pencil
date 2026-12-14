@@ -1,4 +1,5 @@
 import type { KeptCanvasSave, LocalCanvasStore } from '@/app/storage/local-store/store'
+import { madeFrom } from '@/app/storage/sync/base'
 import type { Outbox } from '@/app/storage/sync/outbox'
 import type { OutboxJob } from '@/app/storage/sync/types'
 
@@ -32,15 +33,24 @@ export async function queuedSaves(outbox: Outbox, canvasId: string): Promise<Out
 }
 
 /**
- * Drops kept saves no job in `jobs`, the queue, uploads, as a crash between an upload and its
- * cleanup leaves.
+ * Drops kept saves nothing can upload any more, as a crash between an upload or a replacement and
+ * its cleanup leaves: one already uploaded, one a queued save was made from and replaced, or one
+ * of a document gone. A kept save without its job is not enough, since the window that made it
+ * may not have queued it yet.
  */
-export async function pruneKeptSaves(store: LocalCanvasStore, jobs: OutboxJob[]): Promise<void> {
-  const queued = new Set(
-    jobs.filter((job) => job.type === 'putCanvas').map((job) => `${job.canvasId}\n${job.revision}`)
-  )
-  for (const kept of await store.listKeptSaves()) {
-    if (!queued.has(`${kept.id}\n${kept.revision}`))
-      await store.dropKeptSaves(kept.id, kept.revision)
+export async function pruneKeptSaves(store: LocalCanvasStore, outbox: Outbox): Promise<void> {
+  const kept = await store.listKeptSaves()
+  if (kept.length === 0) return
+  const jobs = (await outbox.list()).filter((job) => job.type === 'putCanvas')
+  for (const { id, revision } of kept) {
+    const saves = jobs.filter((job) => job.canvasId === id)
+    if (saves.some((job) => job.revision === revision)) continue
+    const copy = await store.getMeta(id)
+    const done =
+      !copy ||
+      copy.tombstoned ||
+      (copy.syncedRevision != null && revision <= copy.syncedRevision) ||
+      saves.some((job) => madeFrom(job).includes(revision))
+    if (done) await store.dropKeptSaves(id, revision)
   }
 }

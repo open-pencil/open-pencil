@@ -28,6 +28,9 @@ async function conflictedCanvas(canvasId: string) {
 
 /** Drops a document's queued uploads and the saves kept for them, for edits kept elsewhere. */
 export async function dropCanvasUploads(canvasId: string): Promise<void> {
+  // The kept saves go first: a job left without its save is dropped when it runs, while a kept
+  // save left without its job would wait for one.
+  await getLocalCanvasStore().dropKeptSaves(canvasId)
   const outbox = getOutbox()
   const jobs = await outbox.list()
   await Promise.all(
@@ -35,7 +38,6 @@ export async function dropCanvasUploads(canvasId: string): Promise<void> {
       .filter((job) => job.canvasId === canvasId && job.type !== 'deleteCanvas')
       .map((job) => outbox.remove(job.id))
   )
-  await getLocalCanvasStore().dropKeptSaves(canvasId)
 }
 
 /**

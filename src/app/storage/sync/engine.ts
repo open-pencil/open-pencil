@@ -150,7 +150,7 @@ async function pumpOnce(): Promise<void> {
   const outbox = getOutbox()
   const jobs = await outbox.list()
   setPendingSyncCount(jobs.length)
-  await pruneKeptSaves(getLocalCanvasStore(), jobs)
+  await pruneKeptSaves(getLocalCanvasStore(), outbox)
 
   if (jobs.length === 0) {
     if (isOnline()) setSyncUI('idle')
