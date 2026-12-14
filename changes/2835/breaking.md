@@ -1,0 +1,1 @@
+- `resizedChildRect` moves from `@open-pencil/scene-graph/resize` to `@open-pencil/scene-graph/constraints`, beside `resizedInPlace` (#2835).

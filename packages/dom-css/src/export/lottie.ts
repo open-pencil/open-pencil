@@ -1,9 +1,10 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
-import { addBoxSizing, hugs, stretches } from './box'
+import { addBoxSizing } from './box'
 import { becomeContainingBlock } from './position'
 import { inlineScript, playLottie } from './scripts'
+import { hugs, stretches } from './size'
 
 /**
  * The Lottie file a layer marked as an animation plays, as a URL a player loads: the file it
