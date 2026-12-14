@@ -1,1 +1,0 @@
-- On Windows, and on Linux with the compact title bar, F10 and Alt+F open the main menu, and tapping Alt focuses its button.

@@ -1,2 +1,0 @@
-- A translucent `.pen` color, such as `#00000066`, shows its alpha once in Selection colors, the text caret and PPTX export.
-- An icon in a translucent color, such as one picked in the icon color field or a `.pen` icon filled `#00000066`, draws at that alpha instead of opaque.

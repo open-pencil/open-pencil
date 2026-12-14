@@ -1,1 +1,0 @@
-- Frames opened from .fig files keep "strokes included in layout", so auto layout insets their children by the stroke as Figma does (#2803).

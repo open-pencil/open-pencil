@@ -1,1 +1,0 @@
-- Converting a Display P3 document to sRGB converts the colors its keyframes animate to as well.
