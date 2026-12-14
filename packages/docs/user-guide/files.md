@@ -45,7 +45,7 @@ To stop, close the tab.
 
 ## Add a File to Your Design
 
-Choose **File → Place**, or drag the file onto the canvas. You can place images, SVG files, and HTML pages.
+Choose **File → Place**, or drag the file onto the canvas. You can place images, SVG files, HTML pages, and [Lottie animations](./motion#bring-in-a-lottie-animation).
 
 ## Save
 

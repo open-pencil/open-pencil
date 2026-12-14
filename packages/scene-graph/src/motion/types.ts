@@ -1,12 +1,16 @@
 import type { Color, Vector } from '../primitives'
-import type { Easing } from '../types'
+import type { Easing, VectorNetwork } from '../types'
 
-/** A keyframe's value: a number, a color, a pair of numbers (a 2D translation or scale), or a switch. */
+/**
+ * A keyframe's value: a number, a color, a pair of numbers (a 2D translation or scale), a
+ * switch, or the shape of a path.
+ */
 export type KeyframeValue =
   | { type: 'FLOAT'; value: number }
   | { type: 'COLOR'; value: Color }
   | { type: 'VECTOR'; value: Vector }
   | { type: 'BOOLEAN'; value: boolean }
+  | { type: 'PATH'; value: VectorNetwork }
 
 /**
  * A value a track reaches at a moment of its timeline. The easing shapes the segment that arrives

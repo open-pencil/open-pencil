@@ -8,7 +8,7 @@ import {
   fitBooleansAroundLayers,
   type GroupFitOptions
 } from '@open-pencil/scene-graph/group-bounds'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { bindingOverrideFields, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { styleDetachmentChanges } from '@open-pencil/scene-graph/shared-styles'
 import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 import { regionFillChanges } from '@open-pencil/scene-graph/vector-network'
@@ -187,8 +187,9 @@ export function applyLayerChanges(
   const changed = Object.keys(edit).filter(
     (key) => !before || !isEqual(Reflect.get(edit, key), Reflect.get(before, key))
   )
+  const claimed = before ? [...changed, ...bindingOverrideFields(before, edit)] : changed
   g.updateNode(id, edit)
-  if (recordOverrides) recordInstanceOverride(g, id, changed)
+  if (recordOverrides) recordInstanceOverride(g, id, claimed)
   // A group follows where its layers sit; a boolean's result follows any change to its layers.
   if (Object.keys(edit).some((key) => GEOMETRY_FIELDS.has(key))) {
     fitGroupsAround(g, g.getNode(id)?.parentId, fitOptions)

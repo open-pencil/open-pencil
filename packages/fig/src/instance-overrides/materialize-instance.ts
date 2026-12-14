@@ -1,7 +1,7 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { Effect as KiwiEffect, NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { scaleGeometryPaths } from '@open-pencil/scene-graph/copy'
 import {
   assignmentOverrideField,
@@ -9,8 +9,10 @@ import {
   setInstanceOverride,
   variableModeOverrideField
 } from '@open-pencil/scene-graph/instances/overrides'
+import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scene-graph/variables'
+import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
 import { nodeChangeToProps } from '../node-change'
 import { modeledEffectIndexes } from '../node-change/paint'
@@ -123,6 +125,28 @@ function scaleInheritedOutlines(
       scale.stroke.y
     )
   }
+  // A path that changes shape plays at the instance's size, as its outline is drawn.
+  const shape = converted.keyframeTracks?.[SHAPE_ADDRESS]
+  if (shape && converted.keyframeTracks) {
+    const scaled = [scale.fill.x, 0, 0, 0, scale.fill.y, 0, 0, 0, 1] as const
+    converted.keyframeTracks = {
+      ...converted.keyframeTracks,
+      [SHAPE_ADDRESS]: {
+        ...shape,
+        keyframes: shape.keyframes.map((keyframe) =>
+          keyframe.value.type === 'PATH'
+            ? {
+                ...keyframe,
+                value: {
+                  type: 'PATH',
+                  value: transformVectorNetwork([...scaled], keyframe.value.value)
+                }
+              }
+            : keyframe
+        )
+      }
+    }
+  }
 }
 
 /** What an occurrence tree needs beyond the graph it is written into. */
@@ -137,8 +161,14 @@ export interface MaterializeInstanceOptions {
    * its saved GUID, so it keeps one id across loads. Undefined creates it under a fresh id.
    */
   recordId?: (occurrence: InstanceOccurrence) => string | undefined
-  /** The motion a record's layer plays, read from records apart from it, such as its tracks. */
-  motion?: (record: InstanceOccurrence['properties']) => Partial<SceneNode>
+  /**
+   * The motion a record's layer plays, read from records apart from it, such as its tracks, and
+   * beside its path `own`, which a shape track is read onto.
+   */
+  motion?: (
+    record: InstanceOccurrence['properties'],
+    own: VectorNetwork | null
+  ) => Partial<SceneNode>
 }
 
 /** A document or a variable is a resource record, never a node in an expansion. */
@@ -169,7 +199,8 @@ export function materializeInstance(
   const validate = (current: InstanceOccurrence): void => {
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
     const converted = nodeChangeToProps(current.properties, blobs, 'occurrence')
-    if (motion) Object.assign(converted, motion(current.properties))
+    if (motion)
+      Object.assign(converted, motion(current.properties, converted.vectorNetwork ?? null))
     scaleInheritedOutlines(converted, current)
     if (converted.nodeType === 'TEXT' && current.derivedSize) {
       converted.derivedLayout = { width: current.derivedSize.x, height: current.derivedSize.y }

@@ -1,1 +1,0 @@
-- `.fig` import gives an instance swapped by an outer instance the replacement component's variable modes instead of the replaced component's (#2806).

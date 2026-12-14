@@ -1,1 +1,0 @@
-- Switching to a page of a `.fig` file that has not loaded yet is faster, most of all for small pages.

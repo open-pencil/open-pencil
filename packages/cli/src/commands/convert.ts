@@ -3,18 +3,13 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 
 import { defineCommand } from 'citty'
 
+import { measureDocumentText } from '@open-pencil/core/io/formats/raster'
 import { layoutAuthoredNodes } from '@open-pencil/core/layout'
 
 import { requireFile } from '#cli/app/client'
 import { FONT_POLICIES, reportFontStatus } from '#cli/commands/export/font-policy'
 import { ok, printError } from '#cli/format'
-import {
-  cliIO as io,
-  loadDocument,
-  measureDocumentText,
-  populateWholeDocument,
-  writeFigDocument
-} from '#cli/headless'
+import { cliIO as io, loadDocument, populateWholeDocument, writeFigDocument } from '#cli/headless'
 
 function writableFormatIds(): string[] {
   return io.listWritableFormats().map((format) => format.id)
