@@ -1,9 +1,13 @@
-import type { RelativeSize, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { heldHugAxes, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import {
+  enforcedAspectRatio,
+  heldHugAxes,
+  layoutSizingInParent
+} from '@open-pencil/scene-graph/layout'
 
 import type { DesignStyleDeclaration } from '../types'
 import type { FieldCSS } from './paint-style'
-import { constraintSizes, placement, sharedAlong } from './position'
+import { constraintSizes, placement, shareCSS, sharedAlong } from './position'
 
 const px = (value: number) => `${value}px`
 
@@ -34,7 +38,9 @@ export function addSize(
   const placed = placement(node, parent)
   // A frame with nothing to hug keeps its size, as on the canvas.
   const held = heldHugAxes(graph, node)
+  const follower = ratioFollower(node, parent)
   const sized = (axis: 'width' | 'height') =>
+    axis !== follower &&
     node[axis] > 0 &&
     (!hugs(node, axis) || held.includes(axis)) &&
     !stretches(node, parent, axis) &&
@@ -44,20 +50,27 @@ export function addSize(
   // A relative size is its share whatever else sizes the axis: `%` of the parent, or `vw` and
   // `vh`, the top-level frame being the page's viewport. Preview sizes a share of the viewport
   // in pixels, as the editor's window is not the design's viewport.
-  for (const [axis, unit] of [
-    ['width', 'vw'],
-    ['height', 'vh']
-  ] as const) {
+  for (const axis of ['width', 'height'] as const) {
     const relative = axis === 'width' ? node.relativeWidth : node.relativeHeight
     const shared = sharedAlong(node, axis, preview)
-    if (shared) style[axis] = relativeSizeCSS(shared, unit)
+    if (shared) style[axis] = shareCSS(node, parent, shared, axis, preview)
     else if (relative) style[axis] = px(node[axis])
   }
+  const ratio = follower && enforcedAspectRatio(node)
+  if (ratio) style['aspect-ratio'] = `${Number(ratio.toFixed(6))}`
 }
 
-function relativeSizeCSS(size: RelativeSize, viewportUnit: 'vw' | 'vh'): string {
-  const percent = Number(size.percent.toFixed(4))
-  return size.basis === 'VIEWPORT' ? `${percent}${viewportUnit}` : `${percent}%`
+/**
+ * The side a locked ratio sizes: a layer's one relative side drives it, as layout keeps it
+ * (`layout/node.ts` in Core), and the fixed side follows. A layer relative on both sides keeps
+ * them apart, and one hugging or filling its other side keeps that sizing.
+ */
+function ratioFollower(node: SceneNode, parent: SceneNode | undefined): 'width' | 'height' | null {
+  if (Boolean(node.relativeWidth) === Boolean(node.relativeHeight)) return null
+  if (!parent || enforcedAspectRatio(node) === null) return null
+  const along = node.relativeWidth ? 'VERTICAL' : 'HORIZONTAL'
+  if (layoutSizingInParent(parent, node, along) !== 'FIXED') return null
+  return node.relativeWidth ? 'height' : 'width'
 }
 
 /**

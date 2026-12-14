@@ -43,6 +43,37 @@ export function sharedAlong(
   return relative && !(preview && relative.basis === 'VIEWPORT') ? relative : null
 }
 
+/** The border a placed layer's `%` measures inside along `axis`, which its share is not. */
+function borderAlong(
+  node: SceneNode,
+  parent: SceneNode | undefined,
+  axis: Axis,
+  preview: boolean
+): number {
+  const frame = placement(node, parent)?.parent
+  if (!frame || strokeIsShadows(frame, preview)) return 0
+  const border = borderWidths(frame)
+  return border[AXES[axis].start] + border[AXES[axis].end]
+}
+
+/**
+ * `scale` of a share as CSS writes it: `vw` and `vh` of the viewport, or `%` of the parent. A
+ * placed layer's `%` measures inside its parent's border, but a stroke on the canvas leaves the
+ * box whole, so the share takes its part of the border back.
+ */
+export function shareCSS(
+  node: SceneNode,
+  parent: SceneNode | undefined,
+  size: RelativeSize,
+  axis: Axis,
+  preview: boolean,
+  scale = 1
+): string {
+  const share = Number((size.percent * scale).toFixed(4))
+  if (size.basis === 'VIEWPORT') return `${share}${axis === 'width' ? 'vw' : 'vh'}`
+  return shifted(`${share}%`, (borderAlong(node, parent, axis, preview) * share) / 100)
+}
+
 const LIMITS = {
   width: ['minWidth', 'maxWidth'],
   height: ['minHeight', 'maxHeight']
@@ -55,24 +86,27 @@ const LIMITS = {
  */
 function centredShare(
   node: SceneNode,
+  parent: SceneNode | undefined,
   size: RelativeSize,
   axis: 'width' | 'height',
   offset: number,
+  preview: boolean,
   css: FieldCSS
 ): string {
   const half = Number((size.percent / 2).toFixed(4))
   const [minField, maxField] = axis === 'width' ? LIMITS.width : LIMITS.height
   const min = node[minField]
   const max = node[maxField]
-  if (size.basis === 'PARENT' && min === null && max === null)
-    return shifted(`${Number((50 - half).toFixed(4))}%`, offset)
+  if (size.basis === 'PARENT' && min === null && max === null) {
+    const border = (borderAlong(node, parent, axis, preview) * half) / 100
+    return shifted(`${Number((50 - half).toFixed(4))}%`, offset - border)
+  }
   // Half a limit as size export writes it, so a limit bound to a token stays bound.
   const halfOf = (field: string, value: number) => {
     const written = css(field, length(value))
     return written === length(value) ? length(value / 2) : `${written} / 2`
   }
-  const viewportUnit = axis === 'width' ? 'vw' : 'vh'
-  let used = `${half}${size.basis === 'PARENT' ? '%' : viewportUnit}`
+  let used = shareCSS(node, parent, size, axis, preview, 0.5)
   if (max !== null) used = `min(${used}, ${halfOf(maxField, max)})`
   if (min !== null) used = `max(${used}, ${halfOf(minField, min)})`
   const moved =
@@ -186,7 +220,15 @@ function addConstrainedPlacement(
       const relative = sharedAlong(node, axis, preview)
       // A share resizes with its basis, so its centre, not its start, keeps the offset.
       style[start] = relative
-        ? centredShare(node, relative, axis, before + node[axis] / 2 - room / 2, css)
+        ? centredShare(
+            node,
+            parent,
+            relative,
+            axis,
+            before + node[axis] / 2 - room / 2,
+            preview,
+            css
+          )
         : shifted('50%', before - room / 2)
     } else if (kind === 'STRETCH') {
       style[start] = length(before)

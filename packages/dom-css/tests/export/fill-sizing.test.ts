@@ -470,6 +470,60 @@ describe('relative sizes in DOM/CSS export', () => {
     expect(style?.['max-width']).toContain('var(')
   })
 
+  it('a locked ratio follows the one relative side, as layout keeps it', () => {
+    const locked = { width: 300, height: 150, targetAspectRatio: { x: 2, y: 1 } }
+    const doc = exportParent({ layoutMode: 'HORIZONTAL' }, [
+      { ...locked, name: 'Follows', relativeWidth: { percent: 50, basis: 'VIEWPORT' } },
+      {
+        ...locked,
+        name: 'Both',
+        relativeWidth: { percent: 50, basis: 'VIEWPORT' },
+        relativeHeight: { percent: 20, basis: 'VIEWPORT' }
+      },
+      {
+        ...locked,
+        name: 'Hugs',
+        layoutMode: 'HORIZONTAL',
+        counterAxisSizing: 'HUG',
+        relativeWidth: { percent: 50, basis: 'VIEWPORT' }
+      }
+    ])
+    const follows = styleOf(doc, 'Follows')
+    expect(follows).toMatchObject({ width: '50vw', 'aspect-ratio': '2' })
+    expect(follows?.height).toBeUndefined()
+    expect(styleOf(doc, 'Both')).toMatchObject({ width: '50vw', height: '20vh' })
+    expect(styleOf(doc, 'Both')?.['aspect-ratio']).toBeUndefined()
+    expect(styleOf(doc, 'Hugs')?.['aspect-ratio']).toBeUndefined()
+  })
+
+  it.each([false, true])(
+    'a placed share of a bordered parent is of its whole box (centred: %p)',
+    (centred) => {
+      const stroke = {
+        type: 'SOLID',
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        opacity: 1,
+        visible: true,
+        weight: 20,
+        align: 'INSIDE'
+      } as const
+      const doc = exportParent({ layoutMode: 'NONE', width: 400, strokes: [stroke] }, [
+        {
+          name: 'Placed',
+          x: 100,
+          width: 200,
+          height: 20,
+          horizontalConstraint: centred ? 'CENTER' : 'MIN',
+          relativeWidth: { percent: 50, basis: 'PARENT' }
+        }
+      ])
+      // The border takes 40px of the 400px box, which `%` measures inside: half of it is back.
+      const style = styleOf(doc, 'Placed')
+      expect(style?.width).toBe('calc(50% + 20px)')
+      expect(style?.left).toBe(centred ? 'calc(25% - 10px)' : '80px')
+    }
+  )
+
   it('preview draws a share of the viewport at its size, as the window is not the design', () => {
     const doc = exportParent(
       { layoutMode: 'HORIZONTAL' },
