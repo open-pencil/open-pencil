@@ -80,7 +80,7 @@ import { boundPropertyGuid, variantPropertyCopies, writtenSetProperties } from '
 import { exportedNode } from './resolved-bindings'
 import { shaderEffectFrameRecord, withShaderEffectPlacement } from './shader-effects'
 import { hiddenSlotAssignments, slotDefinitionFields } from './slots'
-import { serializeText } from './text'
+import { occurrenceText, serializeText } from './text'
 import { applyVariableModes } from './variable-modes'
 
 export type { KiwiNodeChange, SceneNodeToKiwiContext } from './context'
@@ -497,6 +497,7 @@ function applyInstancePayload(
     (target) => ({
       size: exportNodeSize(target),
       transform: exportNodeTransform(context, target),
+      ...occurrenceText(context, target),
       ...derivedOutlines(context.graph, target, (bytes) =>
         materializeFigmaBlob({ __openPencilFigmaBlob: bytes }, context.blobs)
       )
