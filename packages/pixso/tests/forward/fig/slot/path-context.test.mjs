@@ -6,6 +6,7 @@ import {
   selectContextualSwap
 } from '#pixso/forward/fig/slot/context.mjs'
 import * as slots from '#pixso/forward/fig/slot/lower.mjs'
+import { createSlotPathResolver } from '#pixso/forward/fig/slot/lowering/paths.mjs'
 
 const { lowerSlotContent } = slots
 const g = (id, sessionID = 1) => ({ sessionID, localID: id })
@@ -30,6 +31,59 @@ const node = (id, type, parent, extra = {}) => ({
   name: type,
   parentIndex: { guid: parent, position: String(id) },
   ...extra
+})
+
+test('shared selected content bounds misses and still counts distinct matching paths', () => {
+  const root = node(1, 'SYMBOL', g(0), { componentPropDefs: [] })
+  const byGuid = new Map(),
+    children = new Map(),
+    bindings = new Set(),
+    promoted = new Set()
+  const owner = { componentPropAssignments: [] }
+  let parent = '1:1'
+  for (let i = 0; i < 10; i++) {
+    const content = node(100 + i, 'FRAME', g(0))
+    const id = `1:${100 + i}`
+    root.componentPropDefs.push(slot(prop(i)))
+    owner.componentPropAssignments.push({ defID: prop(i), value: { guidValue: content.guid } })
+    byGuid.set(id, content)
+    promoted.add(id)
+    children.set(
+      parent,
+      [0, 1].map((side) => {
+        const local = 10 + i * 2 + side
+        bindings.add(`1:${local}`)
+        return node(local, 'FRAME', g(0), {
+          componentPropRefs: [{ defID: prop(i), componentPropNodeField: 'SLOT_CONTENT_ID' }]
+        })
+      })
+    )
+    parent = id
+  }
+  children.set(parent, [node(200, 'TEXT', g(109))])
+  let visits = 0
+  const resolve = createSlotPathResolver({
+    byGuid,
+    bindings,
+    promoted,
+    children: {
+      get(id) {
+        visits++
+        return children.get(id)
+      }
+    },
+    issue: (reason) => {
+      throw new Error(reason)
+    }
+  })
+  const context = createSwapContext(root, owner, byGuid)
+  expect(resolve(root, '1:999', context)).toEqual([])
+  expect(visits).toBeLessThan(80)
+  visits = 0
+  const matches = resolve(root, '1:200', context)
+  expect(matches.length).toBeGreaterThan(1)
+  expect(matches[0].assignedSlots).not.toEqual(matches[1].assignedSlots)
+  expect(visits).toBeLessThan(80)
 })
 
 function fixture() {

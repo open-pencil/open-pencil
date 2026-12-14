@@ -42,6 +42,10 @@ const unchangedText = (n, r) =>
     'textAutoResize'
   ].every((k) => isDeepStrictEqual(r[k], n[k]))
 
+function outsideFlow(node) {
+  return node.visible === false || node.stackPositioning === 'ABSOLUTE'
+}
+
 function hasFixedSourceExtent(placed, source) {
   return (
     !placed.stackChildPrimaryGrow &&
@@ -57,8 +61,7 @@ function hasFixedSourceExtent(placed, source) {
 function basis(child, raw, saved) {
   const p = child.properties
   if (!raw || !finiteBox(p)) return 'invalid-child-box'
-  if (p.visible === false || p.stackPositioning === 'ABSOLUTE')
-    return sizeMatches(p.size, raw.size) || saved ? null : 'changed-inactive-size'
+  if (outsideFlow(p)) return sizeMatches(p.size, raw.size) || saved ? null : 'changed-inactive-size'
   if (saved) return null
   if (!hasFixedSourceExtent(p, raw)) return 'unproven-extent'
   if (p.type === 'TEXT' && !unchangedText(p, raw)) return 'unmeasured-text'
@@ -164,7 +167,7 @@ function checkBoundDistances(parent, properties, projected, bindings, resolve) {
 }
 
 function flowBoxType(child, n) {
-  if (n.type !== 'BOOLEAN_OPERATION' || child.children.length) return 'RECTANGLE'
+  if (outsideFlow(n) || n.type !== 'BOOLEAN_OPERATION' || child.children.length) return 'RECTANGLE'
   // Without operands, only a finite saved fill can put a boolean in flow.
   // This witness has no blobs with which to validate that fill.
   if (n.fillGeometry?.length && (n.size.x > 0 || n.size.y > 0)) return null

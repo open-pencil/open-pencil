@@ -3,6 +3,8 @@ import { test, expect } from 'bun:test'
 import { flowWitness } from '#pixso/forward/fig/slot/flow.mjs'
 import * as slots from '#pixso/forward/fig/slot/lower.mjs'
 
+import { computeLayout } from '@open-pencil/core/layout'
+
 import { completeSlotInstanceCaches } from './layout.fixture.mjs'
 
 const g = (localID) => ({ sessionID: 31, localID })
@@ -221,6 +223,55 @@ test('an equal outer size does not certify inherited positions after padding cha
   })
   await refused(f, 'uncached-auto-layout-reflow')
 })
+
+for (const [name, override] of [
+  ['weight', { strokeWeight: 5 }],
+  ['alignment', { strokeAlign: 'OUTSIDE' }],
+  ['visibility', { strokePaints: [] }],
+  ['side weight', { borderStrokeWeightsIndependent: true, borderLeftWeight: 5 }]
+]) {
+  test(`equal size cannot certify a changed included stroke ${name}`, async () => {
+    const f = centered()
+    Object.assign(f.master, {
+      bordersTakeSpace: true,
+      strokeWeight: 1,
+      strokeAlign: 'INSIDE',
+      strokePaints: [{ type: 'SOLID', visible: true, color: { r: 0, g: 0, b: 0, a: 1 } }]
+    })
+    f.placed.size = { ...f.master.size }
+    f.placed.derivedSymbolData = []
+    f.placed.symbolData.symbolOverrides.push({ guidPath: { guids: [f.master.guid] }, ...override })
+    await refused(f, 'uncached-auto-layout-reflow')
+  })
+}
+
+for (const [name, attrs] of [
+  ['hidden', { visible: false }],
+  ['absolute', { stackPositioning: 'ABSOLUTE' }],
+  ['active', {}]
+]) {
+  test(`${name} boolean needs fill evidence only in flow`, () => {
+    const properties = layer(3, 'BOOLEAN_OPERATION', 2, 20, {
+      ...attrs,
+      fillGeometry: [{ commandsBlob: 7 }]
+    })
+    const child = { sourceId: '31:3', properties, children: [] }
+    const result = flowWitness(
+      { properties: layer(2, 'FRAME', 1, 100, { stackMode: 'HORIZONTAL' }), children: [child] },
+      {
+        byId: new Map([[child.sourceId, properties]]),
+        saved: () => true,
+        bindings: () => [],
+        computeLayout
+      }
+    )
+    expect(result).toEqual(
+      name === 'active'
+        ? { error: 'unverified-boolean-fill', child: child.sourceId }
+        : { active: [] }
+    )
+  })
+}
 
 test('a complete effective centered box stays intact', async () => {
   const f = centered()

@@ -2,8 +2,9 @@ import { isDeepStrictEqual } from 'node:util'
 
 import { compact } from 'es-toolkit'
 
-import { variableConsumptionEntries } from '@open-pencil/fig/node-change'
+import { nodeChangeToProps, variableConsumptionEntries } from '@open-pencil/fig/node-change'
 import { stringToGuid } from '@open-pencil/kiwi/fig/guid'
+import { includedStrokeWeights } from '@open-pencil/scene-graph/layout'
 
 import { slotGuidKey as key } from '../guid.mjs'
 import { validateContextualSwap } from './contextual-swap.mjs'
@@ -41,11 +42,19 @@ const flowPadding = [
   'stackPaddingBottom'
 ]
 
+function sameStrokeInsets(master, current, scale) {
+  if (!current.bordersTakeSpace) return true
+  const before = includedStrokeWeights(nodeChangeToProps(master, [], 'occurrence'))
+  const after = includedStrokeWeights(nodeChangeToProps(current, [], 'occurrence'))
+  return Object.keys(before).every((side) => before[side] * scale === after[side])
+}
+
 function sameFlowSettings(master, current, scale) {
   // The solve fixes both outer axes; HUG versus FIXED alone does not move a child.
   return (
     (current.stackMode !== 'GRID' || sameGrid(master, current)) &&
     flowModes.every((key) => isDeepStrictEqual(master[key], current[key])) &&
+    sameStrokeInsets(master, current, scale) &&
     (master.stackPrimaryAlignItems ?? master.stackJustify) ===
       (current.stackPrimaryAlignItems ?? current.stackJustify) &&
     (master.stackCounterAlignItems ?? master.stackCounterAlign) ===

@@ -11,7 +11,10 @@ import { aliases, copyGuid } from './tree.mjs'
 export function createSlotPathResolver({ byGuid, children, bindings, promoted, issue }) {
   return function resolve(root, id, context) {
     const found = []
-    const substitutions = new Set()
+    // A selected frame can be shared by many Slots in the same context. Cache
+    // only misses: a second route to a match is evidence of ambiguity.
+    const misses = new Set()
+    const selection = { expanded: false, matched: false }
     function descend(node, ancestors, seen, expandAssigned = false, assignedSlots = []) {
       if (seen.has(key(node.guid))) {
         issue('cyclic-node-parentage', 'Message', { guid: key(node.guid) })
@@ -19,14 +22,18 @@ export function createSlotPathResolver({ byGuid, children, bindings, promoted, i
       }
       const nextSeen = new Set(seen)
       nextSeen.add(key(node.guid))
-      if (aliases(node).includes(id)) found.push({ node, ancestors, assignedSlots })
+      if (aliases(node).includes(id)) {
+        found.push({ node, ancestors, assignedSlots })
+        if (assignedSlots.length) selection.matched = true
+      }
       if (node.type === 'INSTANCE') return
       let childRoot = node,
         childSlots = assignedSlots
       if (expandAssigned && bindings.has(key(node.guid))) {
         const selected = key(selectContextualSlotContent(node, context))
         if (promoted.has(selected)) {
-          substitutions.add(selected)
+          selection.expanded = true
+          if (misses.has(selected)) return
           childRoot = byGuid.get(selected)
           childSlots = [...assignedSlots, { slot: node, content: childRoot }]
           if (nextSeen.has(selected)) {
@@ -36,14 +43,18 @@ export function createSlotPathResolver({ byGuid, children, bindings, promoted, i
           nextSeen.add(selected)
         }
       }
-      for (const child of children.get(key(childRoot.guid)) || [])
+      const before = found.length
+      for (const child of children.get(key(childRoot.guid)) || []) {
+        if (selection.matched && found.length > 1) return
         descend(child, [...ancestors, node], nextSeen, expandAssigned, childSlots)
+      }
+      if (childRoot !== node && before === found.length) misses.add(key(childRoot.guid))
     }
     // A selected child can share an override key with its inline predecessor.
     // Without a selected match, retain the original tree's ambiguity checks:
     // an unrelated sibling must not silently absorb a default child's alias.
     descend(root, [], new Set(), Boolean(context))
-    if (substitutions.size && !found.some((match) => match.assignedSlots.length)) {
+    if (selection.expanded && !selection.matched) {
       found.length = 0
       descend(root, [], new Set())
     }
