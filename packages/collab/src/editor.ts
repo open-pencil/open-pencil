@@ -45,4 +45,10 @@ export interface CollabEditor {
    * is first shown. Without it, every page is loaded.
    */
   isPagePending?(pageId: string): boolean
+  /**
+   * Loads a pending page's layers from the file, with `page:loading` and `page:loaded` around the
+   * load. The room asks for a page it brings layers for, which wait until the page loads; without
+   * it they wait until something else loads the page.
+   */
+  loadPage?(pageId: string): Promise<void>
 }

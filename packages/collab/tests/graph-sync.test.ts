@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createYjsGraphSync, registerYjsObservers, type CollabEditor } from '#collab/index'
+import {
+  createYjsGraphSync,
+  openCollabRoom,
+  registerYjsObservers,
+  type CollabEditor,
+  type RoomEditor
+} from '#collab/index'
 import * as Y from 'yjs'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -12,6 +18,7 @@ import {
   type SlideSettings
 } from '@open-pencil/scene-graph/slides'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
+import { createMemoryRooms } from '@open-pencil/test-support/collab/memory-transport'
 
 /** An editor with nothing to redraw and no edits of its own, as a server reading a room has. */
 function headlessEditor(graph: SceneGraph): CollabEditor {
@@ -98,5 +105,105 @@ describe('room document to graph', () => {
     const hero = graph.getNode(frame.id)
     expect(hero).toMatchObject({ name: 'Hero', width: 320, height: 200, parentId: page.id })
     expect(graph.getChildren(frame.id).map((child) => child.name)).toEqual(['Badge'])
+  })
+})
+
+/**
+ * An editor of a file whose internal page, holding a style, loads only when asked, as a `.fig`
+ * opened in the app keeps it. Every copy names the file's layers alike.
+ */
+function fileEditor(): RoomEditor & { loads: string[] } {
+  let next = 0
+  const graph = new SceneGraph(() => `0:${++next}`)
+  const [cover] = graph.getPages()
+  graph.createNode('RECTANGLE', cover.id, { name: 'Title' })
+  const internal = graph.createNode('CANVAS', graph.rootId, {
+    name: 'Internal',
+    internalOnly: true
+  })
+  const brandId = `0:${++next}`
+  const pending = new Set([internal.id])
+  const handlers = new Map<string, Set<(...args: never[]) => void>>()
+  const emit = (event: string, ...args: unknown[]) => {
+    for (const handler of handlers.get(event) ?? []) Reflect.apply(handler, undefined, args)
+  }
+  graph.onNodeEvents({
+    created: (...args) => emit('node:created', ...args),
+    updated: (...args) => emit('node:updated', ...args),
+    deleted: (...args) => emit('node:deleted', ...args),
+    reparented: (...args) => emit('node:reparented', ...args),
+    reordered: (...args) => emit('node:reordered', ...args)
+  })
+  const loads: string[] = []
+  return {
+    graph,
+    loads,
+    isReadOnly: () => false,
+    onEditorEvent(event: string, handler: (...args: never[]) => void) {
+      const set = handlers.get(event) ?? new Set()
+      handlers.set(event, set)
+      set.add(handler)
+      return () => set.delete(handler)
+    },
+    requestRender: () => undefined,
+    refreshVariables: () => undefined,
+    refreshDocumentSettings: () => undefined,
+    isPagePending: (pageId) => pending.has(pageId),
+    async loadPage(pageId) {
+      loads.push(pageId)
+      emit('page:loading', pageId)
+      graph.applyImportedStateDuring(() =>
+        graph.createNodeWithId(brandId, 'RECTANGLE', internal.id, { name: 'Brand' })
+      )
+      pending.delete(pageId)
+      emit('page:loaded', pageId)
+    },
+    adoptChanges: (apply) => apply(),
+    currentPageId: cover.id,
+    switchPage: async () => undefined,
+    documentName: 'Kit',
+    setDocumentName: () => undefined,
+    onDocumentRenamed: () => () => undefined
+  }
+}
+
+function internalPage(editor: RoomEditor): string {
+  const internal = editor.graph.getPages(true).find((page) => page.internalOnly)
+  if (!internal) throw new Error('Expected the internal page')
+  return internal.id
+}
+
+function internalLayers(editor: RoomEditor): string[] {
+  return editor.graph
+    .getChildren(internalPage(editor))
+    .map((layer) => layer.name)
+    .toSorted()
+}
+
+describe('room layers on a page the editor has not loaded', () => {
+  test('ask the editor to load the page once, and join it when it has', async () => {
+    const rooms = createMemoryRooms()
+    const first = fileEditor()
+    const second = fileEditor()
+    const [sharer, joiner] = [first, second].map((editor) =>
+      openCollabRoom({ roomId: 'room', editor, joinRoom: rooms.join, holdsDocument: true })
+    )
+    try {
+      sharer.shareDocument()
+      await rooms.settle()
+      const internal = internalPage(first)
+      first.graph.createNode('RECTANGLE', internal, { name: 'Accent' })
+      first.graph.createNode('RECTANGLE', internal, { name: 'Muted' })
+      await rooms.settle()
+
+      expect(second.loads).toEqual([internal])
+      expect(internalLayers(second)).toEqual(['Accent', 'Brand', 'Muted'])
+      // The file's own layer, which the second peer's load sent, brings the first's page in too.
+      expect(first.loads).toEqual([internal])
+      expect(internalLayers(first)).toEqual(['Accent', 'Brand', 'Muted'])
+    } finally {
+      sharer.dispose()
+      joiner.dispose()
+    }
   })
 })

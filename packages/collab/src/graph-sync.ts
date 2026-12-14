@@ -253,10 +253,12 @@ export function createYjsGraphSync({
   let shared: SharedTree | null = null
   /** Edits made before this peer knew the room's root, which the room did not take. */
   let heldBack = createLocalEdit()
-  /** The room's layers on pages this peer has not loaded from its file yet. */
-  const waiting = createHeldBackLayers()
-  const isPagePending = (pageId: string | undefined) =>
+  const isPagePending = (pageId: string | undefined): pageId is string =>
     pageId !== undefined && getEditor().isPagePending?.(pageId) === true
+  /** The room's layers on pages this peer has not loaded from its file yet, which it loads. */
+  const waiting = createHeldBackLayers((pageId) =>
+    getYdoc() && isPagePending(pageId) ? getEditor().loadPage?.(pageId) : undefined
+  )
 
   function sharedTreeOf(ydoc: Y.Doc): SharedTree {
     if (shared?.ydoc !== ydoc) {
@@ -410,9 +412,9 @@ export function createYjsGraphSync({
 
   /**
    * Applies a layer's own fields; `applySharedTree` places it in the tree afterwards. A new layer
-   * on a page this peer has not loaded from its file yet waits for that page, so the file's copy
-   * of it is never built beside it. The room's tree still places it, so it joins where concurrent
-   * moves and deletions leave it.
+   * on a page this peer has not loaded from its file yet waits for that page, which the editor is
+   * asked to load, so the file's copy of it is never built beside it. The room's tree still places
+   * it, so it joins where concurrent moves and deletions leave it.
    */
   function applyYnodeToGraph(
     graph: SceneGraph,
@@ -436,8 +438,9 @@ export function createYjsGraphSync({
       graph.updateNode(nodeId, { ...changes, textPicture })
       return true
     }
-    if (wait && isPagePending(readPage(ynode))) {
-      waiting.hold(nodeId)
+    const pageId = readPage(ynode)
+    if (wait && isPagePending(pageId)) {
+      waiting.hold(nodeId, pageId)
       const ydoc = getYdoc()
       const entries = readParentEntries(ynode)
       if (ydoc && entries) sharedTreeOf(ydoc).tree.setLayer(nodeId, entries, readOrderKey(ynode))

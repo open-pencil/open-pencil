@@ -49,8 +49,8 @@ function markedPages(ydoc: Y.Doc): Set<string> {
 }
 
 export interface HeldBackLayers {
-  /** Keeps a room layer out of the graph while its page has not loaded from the file. */
-  hold(id: string): void
+  /** Keeps a room layer out of the graph while its page has not loaded, and asks for the page. */
+  hold(id: string, pageId: string): void
   release(id: string): void
   /**
    * Held layers that can join the graph now, parents before their children: those whose page
@@ -70,10 +70,40 @@ export interface HeldBackLayers {
   ): string[]
 }
 
-export function createHeldBackLayers(): HeldBackLayers {
+/**
+ * `loadPage` starts loading a page from the file, or returns nothing when there is none to load.
+ * Only that load puts the held layers in the document, to list, resolve, and save: a page no one
+ * opens, such as the internal page holding the styles, would keep them out for good, and a save
+ * would write the file's copy of the page in place of the room's. Each page is asked for once
+ * until its load ends, after the room's change applies, since a load records what it builds and a
+ * peer's change does not.
+ */
+export function createHeldBackLayers(
+  loadPage: (pageId: string) => Promise<void> | undefined
+): HeldBackLayers {
   const held = new Set<string>()
+  const requested = new Set<string>()
+  const request = (pageId: string) => {
+    if (requested.has(pageId)) return
+    requested.add(pageId)
+    queueMicrotask(() => {
+      const load = loadPage(pageId)
+      if (!load) {
+        requested.delete(pageId)
+        return
+      }
+      void load
+        .catch((error: unknown) =>
+          console.error('[Collab] Failed to load a page the room changed:', error)
+        )
+        .finally(() => requested.delete(pageId))
+    })
+  }
   return {
-    hold: (id) => void held.add(id),
+    hold(id, pageId) {
+      held.add(id)
+      request(pageId)
+    },
     release: (id) => void held.delete(id),
     takeReady(graph, ynodes, { parentOf, isPagePending, built }) {
       const ready = new Set<string>()
