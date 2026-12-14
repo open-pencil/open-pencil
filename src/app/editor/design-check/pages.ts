@@ -3,7 +3,7 @@ import { computed, ref, shallowRef } from 'vue'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
-import { countIssues, type DesignIssue, type DesignIssueCounts } from './issues'
+import { countIssues, type DesignIssueCounts, type PageCheck } from './issues'
 
 /** Pause after an edit before other pages are checked in the background. */
 const BACKGROUND_DELAY_MS = 800
@@ -17,7 +17,7 @@ export interface PageChecksOptions {
   isPending: (pageId: string) => boolean
   /** Whether an interactive edit is under way, which background checks wait out. */
   isBusy: () => boolean
-  check: (pageId: string) => DesignIssue[]
+  check: (pageId: string) => PageCheck
   /** Pauses before checking after an edit, and between pages; tests pass zero. */
   delays?: { idle: number; step: number }
 }
@@ -33,7 +33,7 @@ export function pageOf(graph: SceneGraph, nodeId: string | null | undefined): st
  * live by the session, which reports its results here. Pages not loaded yet are left out.
  */
 export function createPageChecks(options: PageChecksOptions) {
-  const results = shallowRef<ReadonlyMap<string, readonly DesignIssue[]>>(new Map())
+  const results = shallowRef<ReadonlyMap<string, PageCheck>>(new Map())
   const stale = new Set<string>()
   const active = ref(false)
   const { idle = BACKGROUND_DELAY_MS, step: stepDelay = BACKGROUND_STEP_MS } = options.delays ?? {}
@@ -46,9 +46,9 @@ export function createPageChecks(options: PageChecksOptions) {
     timer.start()
   }
 
-  function store(pageId: string, issues: readonly DesignIssue[] | null) {
+  function store(pageId: string, check: PageCheck | null) {
     const next = new Map(results.value)
-    if (issues) next.set(pageId, issues)
+    if (check) next.set(pageId, check)
     else next.delete(pageId)
     results.value = next
   }
@@ -81,13 +81,13 @@ export function createPageChecks(options: PageChecksOptions) {
   }
 
   /** The live result for the current page. */
-  function report(pageId: string, issues: readonly DesignIssue[]) {
+  function report(pageId: string, check: PageCheck) {
     stale.delete(pageId)
-    store(pageId, issues)
+    store(pageId, check)
   }
 
   /** `pageId`'s last result, if nothing on the page changed since it was checked. */
-  function fresh(pageId: string): readonly DesignIssue[] | null {
+  function fresh(pageId: string): PageCheck | null {
     return stale.has(pageId) ? null : (results.value.get(pageId) ?? null)
   }
 
@@ -122,7 +122,7 @@ export function createPageChecks(options: PageChecksOptions) {
   /** Errors and warnings per checked page; suggestions stay in the Lint panel. */
   const counts = computed(() => {
     const byPage = new Map<string, DesignIssueCounts>()
-    for (const [pageId, issues] of results.value) byPage.set(pageId, countIssues(issues))
+    for (const [pageId, { issues }] of results.value) byPage.set(pageId, countIssues(issues))
     return byPage
   })
 
