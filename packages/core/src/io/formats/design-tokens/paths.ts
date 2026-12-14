@@ -1,6 +1,8 @@
 import { compact } from 'es-toolkit/array'
 import { isPlainObject } from 'es-toolkit/predicate'
 
+import { fileNameStem } from '#core/io/file-names'
+
 /**
  * A name segment as a DTCG token name, which cannot hold `{`, `}`, or `.`, nor start with `$`:
  * those characters become `-`. A name that changed keeps its original in OpenPencil's extension.
@@ -20,14 +22,16 @@ export function pathName(path: readonly string[]): string {
   return path.filter((segment) => segment !== '$root').join('/')
 }
 
+/** What a token file's name ends with, after its mode's name. */
+export const TOKEN_FILE_EXTENSION = '.tokens.json'
+
 /**
- * A name as a file name: path separators and characters file systems refuse become `-`, and
- * leading dots go, so no name such as `..` reaches outside the export's folder.
+ * A name as one segment of a token file's path: a name every desktop system accepts, `-` in
+ * place of characters it cannot hold, with room for the `.tokens.json` a file adds. `shorten`
+ * is off for a path that only names a document in memory, so long names stay apart.
  */
-export function fileSegment(name: string): string {
-  // eslint-disable-next-line no-control-regex -- Control characters are what file systems refuse.
-  const safe = name.replaceAll(/[/\\:*?"<>|\u0000-\u001F]/g, '-').replace(/^[.\s]+/, '')
-  return safe.trim() || 'Untitled'
+export function fileSegment(name: string, { shorten = true }: { shorten?: boolean } = {}): string {
+  return fileNameStem(name, { tail: TOKEN_FILE_EXTENSION, replacement: '-', shorten })
 }
 
 /** Where each entry sits in the tree, by key: a path that is also a group's sits at `$root`. */
