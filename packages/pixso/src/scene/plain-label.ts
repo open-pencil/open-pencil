@@ -95,27 +95,40 @@ function plainGlyphRun(
     lines.length !== 1 ||
     line?.firstCharacter !== 0 ||
     line?.endCharacter !== length ||
-    faces.length !== 1 ||
-    typeof font.family !== 'string' ||
-    typeof font.style !== 'string' ||
-    cachedFace?.family !== font.family ||
-    cachedFace?.style !== font.style ||
-    (cachedFace?.postscript !== '' && cachedFace?.postscript !== font.postscript) ||
-    !isEqual(faces, record(source.textData)?.fontMetaData)
+    !matchesCachedFace(faces, cachedFace, font, source)
   )
     return false
-  return glyphs.every((item, i) => {
-    const g = record(item),
-      p = record(g?.position)
-    return (
-      g?.firstCharacter === i &&
-      g.fontSize === source.fontSize &&
-      g.styleID === 0 &&
-      number(g.blobIndex) !== undefined &&
-      number(p?.x) !== undefined &&
-      number(p?.y) !== undefined
-    )
-  })
+  return glyphs.every((item, i) => matchesPlainGlyph(item, i, source.fontSize))
+}
+
+function matchesPlainGlyph(item: RuntimeValue, i: number, fontSize: RuntimeValue | undefined) {
+  const g = record(item),
+    p = record(g?.position)
+  return (
+    g?.firstCharacter === i &&
+    g.fontSize === fontSize &&
+    g.styleID === 0 &&
+    number(g.blobIndex) !== undefined &&
+    number(p?.x) !== undefined &&
+    number(p?.y) !== undefined
+  )
+}
+
+function matchesCachedFace(
+  faces: RuntimeValue[],
+  cachedFace: RuntimeMessage | undefined,
+  font: RuntimeMessage,
+  source: RuntimeMessage
+) {
+  return (
+    faces.length === 1 &&
+    typeof font.family === 'string' &&
+    typeof font.style === 'string' &&
+    cachedFace?.family === font.family &&
+    cachedFace?.style === font.style &&
+    (cachedFace?.postscript === '' || cachedFace?.postscript === font.postscript) &&
+    isEqual(faces, record(source.textData)?.fontMetaData)
+  )
 }
 
 export function plainCharacterClaim(claim: RuntimeMessage) {
@@ -162,8 +175,7 @@ export function provePlainTextRun(
   return { text, width: placed.x, height: placed.y, glyphs: text.length }
 }
 
-/** A verified string-only edit; derived glyphs are still owned by its own occurrence. */
-export function authoredLabel(
+function labelPlacement(
   raw: RuntimeMessage,
   master: RuntimeMessage,
   source: RuntimeMessage,
@@ -182,19 +194,71 @@ export function authoredLabel(
     (opacity === undefined || opacity < 0 || opacity > 1 || master.opacity !== undefined)
   )
     return
+  if (raw.type !== 'INSTANCE' || master.type !== 'SYMBOL' || source.type !== 'TEXT') return
   if (
-    raw.type !== 'INSTANCE' ||
-    master.type !== 'SYMBOL' ||
-    source.type !== 'TEXT' ||
     !placed ||
     !base ||
     !symbol ||
     !font ||
+    !matchesLabelGeometry(raw, master, source, placed, base)
+  )
+    return
+  return { placed, base, symbol, font, natural, opacity }
+}
+
+function matchesLabelGeometry(
+  raw: RuntimeMessage,
+  master: RuntimeMessage,
+  source: RuntimeMessage,
+  placed: Vector,
+  base: Vector
+) {
+  return !(
     placed.y !== base.y ||
     !isEqual(source.size, base) ||
     !translated(raw.transform) ||
     !translated(master.transform) ||
-    !isEqual(source.transform, identity) ||
+    !isEqual(source.transform, identity)
+  )
+}
+
+/** A verified string-only edit; derived glyphs are still owned by its own occurrence. */
+export function authoredLabel(
+  raw: RuntimeMessage,
+  master: RuntimeMessage,
+  source: RuntimeMessage,
+  naturalWidth = false
+) {
+  const placement = labelPlacement(raw, master, source, naturalWidth)
+  if (!placement) return
+  const { placed, base, symbol, font, natural, opacity } = placement
+  if (!matchesLabelRoot(raw, master, natural, opacity)) return
+  if (!allowsLabelResize(source, placed, base) || !matchesLabelSymbol(raw, master, symbol)) return
+  const address = { guids: [source.guid] },
+    rootPath = { guids: [master.guid] }
+  const text = labelOverride(symbol, address, rootPath, placed, opacity)
+  if (!text) return
+  const cache = labelCache(raw, address, rootPath, placed, natural)
+  if (!cache) return
+  const { layout, childBox } = cache
+  if (!plainDerivedLabel(layout, childBox) || !plainGlyphRun(layout, text.length, font, source))
+    return
+  return {
+    text,
+    width: childBox.x,
+    height: childBox.y,
+    glyphs: text.length,
+    ...(opacity === undefined ? {} : { opacity })
+  }
+}
+
+function matchesLabelRoot(
+  raw: RuntimeMessage,
+  master: RuntimeMessage,
+  natural: boolean,
+  opacity: number | undefined
+) {
+  return !(
     !only(raw, natural ? [...shapeFields, 'opacity'] : shapeFields) ||
     !only(master, masterFields) ||
     raw.name !== master.name ||
@@ -222,23 +286,41 @@ export function authoredLabel(
         'sharedSymbolVersion'
       ])
     ) ||
-    raw.frameMaskDisabled !== true ||
+    raw.frameMaskDisabled !== true
+  )
+}
+
+function allowsLabelResize(source: RuntimeMessage, placed: Vector, base: Vector) {
+  return !(
     source.horizontalConstraint !== 'SCALE' ||
     source.verticalConstraint !== 'SCALE' ||
     source.variableConsumptionMap !== undefined ||
     source.parameterConsumptionMap !== undefined ||
     !['HEIGHT', 'WIDTH_AND_HEIGHT'].includes(String(source.textAutoResize)) ||
-    (placed.x !== base.x && source.textAutoResize !== 'HEIGHT') ||
+    (placed.x !== base.x && source.textAutoResize !== 'HEIGHT')
+  )
+}
+
+function matchesLabelSymbol(raw: RuntimeMessage, master: RuntimeMessage, symbol: RuntimeMessage) {
+  return !(
     (raw.derivedSymbolDataLayoutVersion ?? 3) !== 3 ||
     !only(symbol, ['symbolID', 'uniformScaleFactor', 'symbolOverrides']) ||
     !isEqual(symbol.symbolID, master.guid) ||
     (symbol.uniformScaleFactor ?? 1) !== 1
   )
-    return
+}
+
+type LabelPath = { guids: (RuntimeValue | undefined)[] }
+
+function labelOverride(
+  symbol: RuntimeMessage,
+  address: LabelPath,
+  rootPath: LabelPath,
+  placed: Vector,
+  opacity: number | undefined
+) {
   const overrides = list(symbol.symbolOverrides),
     [author, root] = overrides.map(record)
-  const address = { guids: [source.guid] },
-    rootPath = { guids: [master.guid] }
   if (
     overrides.length !== 2 ||
     !author ||
@@ -251,39 +333,22 @@ export function authoredLabel(
     })
   )
     return
-  const claim = record(author.textData),
-    text = claim?.characters
-  if (
-    !claim ||
-    typeof text !== 'string' ||
-    !/^[\x20-\x7e]+$/.test(text) ||
-    text.length > 256 ||
-    !plain(claim) ||
-    !isEqual(
-      claim.characterStyleIDs,
-      Array.from({ length: text.length }, () => 0)
-    ) ||
-    !isEqual(claim.paragraphStyle, [plainParagraph]) ||
-    !isEqual(claim.layoutSize, { x: 0, y: 0 }) ||
-    !['glyphs', 'baselines', 'fontMetaData'].every((key) => isEqual(claim[key], []))
-  )
-    return
+  const claim = record(author.textData)
+  return claim && plainCharacterClaim(claim)
+}
+
+function labelCache(
+  raw: RuntimeMessage,
+  address: LabelPath,
+  rootPath: LabelPath,
+  placed: Vector,
+  natural: boolean
+) {
   const caches = list(raw.derivedSymbolData),
     [cache, rootCache] = caches.map(record),
     layout = record(cache?.textData)
   const childBox = natural && cache?.size !== undefined ? box(cache.size) : placed
-  const line = record(list(layout?.baselines)[0])
-  const width = number(line?.width)
-  if (
-    natural &&
-    childBox &&
-    childBox.x !== placed.x &&
-    (width === undefined ||
-      width <= 0 ||
-      Math.ceil(width) !== childBox.x ||
-      record(line?.position)?.x !== 0)
-  )
-    return
+  if (!matchesNaturalWidth(layout, natural, childBox, placed)) return
   if (
     (caches.length !== 1 && caches.length !== 2) ||
     !cache ||
@@ -295,22 +360,63 @@ export function authoredLabel(
     (cache.size !== undefined && !isEqual(cache.size, childBox)) ||
     (caches.length === 2 &&
       !isEqual(rootCache, { guidPath: rootPath }) &&
-      !isEqual(rootCache, { guidPath: rootPath, size: placed })) ||
-    !plain(layout) ||
-    layout.characters !== undefined ||
-    !isEqual(layout.characterStyleIDs, []) ||
-    !isEqual(layout.paragraphStyle, []) ||
-    !isEqual(layout.layoutSize, childBox) ||
-    !plainGlyphRun(layout, text.length, font, source)
+      !isEqual(rootCache, { guidPath: rootPath, size: placed }))
   )
     return
-  return {
-    text,
-    width: childBox.x,
-    height: childBox.y,
-    glyphs: text.length,
-    ...(opacity === undefined ? {} : { opacity })
-  }
+  return { layout, childBox }
+}
+
+function matchesNaturalWidth(
+  layout: RuntimeMessage | undefined,
+  natural: boolean,
+  childBox: Vector | undefined,
+  placed: Vector
+) {
+  const line = record(list(layout?.baselines)[0])
+  const width = number(line?.width)
+  return !(
+    natural &&
+    childBox &&
+    childBox.x !== placed.x &&
+    (width === undefined ||
+      width <= 0 ||
+      Math.ceil(width) !== childBox.x ||
+      record(line?.position)?.x !== 0)
+  )
+}
+
+function plainDerivedLabel(layout: RuntimeMessage, childBox: Vector) {
+  return (
+    plain(layout) &&
+    layout.characters === undefined &&
+    isEqual(layout.characterStyleIDs, []) &&
+    isEqual(layout.paragraphStyle, []) &&
+    isEqual(layout.layoutSize, childBox)
+  )
+}
+
+function previewLabelNodes(
+  master: SceneNode,
+  placed: SceneNode,
+  source: SceneNode,
+  copy: SceneNode
+) {
+  return (
+    master.type === 'COMPONENT' &&
+    placed.type === 'FRAME' &&
+    source.type === 'TEXT' &&
+    copy.type === 'TEXT' &&
+    master.layoutMode === 'NONE' &&
+    placed.layoutMode === 'NONE' &&
+    source.layoutMode === 'NONE' &&
+    copy.layoutMode === 'NONE' &&
+    !source.childIds.length &&
+    !copy.childIds.length &&
+    !source.styleRuns.length &&
+    !source.textParagraphs.length &&
+    !copy.styleRuns.length &&
+    !copy.textParagraphs.length
+  )
 }
 
 export function matchesLabelPreview(
@@ -326,20 +432,7 @@ export function matchesLabelPreview(
       (key) => ignored.has(key) || except.includes(key) || isEqual(a[key], b[key])
     )
   return (
-    master.type === 'COMPONENT' &&
-    placed.type === 'FRAME' &&
-    source.type === 'TEXT' &&
-    copy.type === 'TEXT' &&
-    master.layoutMode === 'NONE' &&
-    placed.layoutMode === 'NONE' &&
-    source.layoutMode === 'NONE' &&
-    copy.layoutMode === 'NONE' &&
-    !source.childIds.length &&
-    !copy.childIds.length &&
-    !source.styleRuns.length &&
-    !source.textParagraphs.length &&
-    !copy.styleRuns.length &&
-    !copy.textParagraphs.length &&
+    previewLabelNodes(master, placed, source, copy) &&
     source.derivedTextGlyphs?.length &&
     copy.derivedTextGlyphs?.length === proof.glyphs &&
     copy.text === proof.text &&

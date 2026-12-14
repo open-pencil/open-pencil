@@ -86,12 +86,7 @@ const point = (r: RuntimeValue | undefined) => {
   return !!p && only(p, ['x', 'y']) && number(p.x) !== undefined && number(p.y) !== undefined
 }
 
-/** A bounded KAPPA outline in original box coordinates, not arbitrary geometry. */
-export function parametricSwatch(
-  raw: RuntimeMessage,
-  geometry: RuntimeValue | undefined,
-  blobs: readonly RuntimeValue[]
-) {
+function swatchDimensions(raw: RuntimeMessage) {
   const size = record(raw.size),
     w = number(size?.x),
     h = number(size?.y),
@@ -114,7 +109,19 @@ export function parametricSwatch(
       (k) => raw[`rectangle${k}CornerRadius`] !== r
     )
   )
-    return false
+    return
+  return { w, h, r }
+}
+
+/** A bounded KAPPA outline in original box coordinates, not arbitrary geometry. */
+export function parametricSwatch(
+  raw: RuntimeMessage,
+  geometry: RuntimeValue | undefined,
+  blobs: readonly RuntimeValue[]
+) {
+  const dimensions = swatchDimensions(raw)
+  if (!dimensions) return false
+  const { w, h, r } = dimensions
   const paths = list(geometry),
     path = record(paths[0]),
     bytes = blob(blobs, path?.blobIndex)
@@ -178,7 +185,12 @@ function directRows(value: RuntimeValue | undefined, pairs: readonly Pair[]) {
 }
 
 function textProof(p: Pair, override: RuntimeMessage, cache: RuntimeMessage) {
-  const { raw, source, copy } = p
+  const run = swatchTextRows(p, override, cache)
+  if (!run) return false
+  return matchesSwatchGlyphRun(p, run.derived, run.text)
+}
+
+function swatchTextRows({ raw, source }: Pair, override: RuntimeMessage, cache: RuntimeMessage) {
   const author = record(override.textData),
     derived = record(cache.textData),
     text = author?.characters
@@ -193,19 +205,14 @@ function textProof(p: Pair, override: RuntimeMessage, cache: RuntimeMessage) {
     text.length > 256 ||
     !plain(author) ||
     !plain(derived) ||
-    !isEqual(
-      author.characterStyleIDs,
-      Array.from({ length: text.length }, () => 0)
-    ) ||
-    !isEqual(author.paragraphStyle, [plainParagraph]) ||
-    !isEqual(author.layoutSize, { x: 0, y: 0 }) ||
-    !['glyphs', 'baselines', 'fontMetaData'].every((k) => isEqual(author[k], [])) ||
-    Object.hasOwn(derived, 'characters') ||
-    !isEqual(derived.characterStyleIDs, []) ||
-    !isEqual(derived.paragraphStyle, []) ||
-    !isEqual(derived.layoutSize, raw.size)
+    !plainTextOverride(author, text) ||
+    !repeatsSwatchTextBox(derived, raw)
   )
-    return false
+    return
+  return { derived, text }
+}
+
+function matchesSwatchGlyphRun({ raw, source, copy }: Pair, derived: RuntimeMessage, text: string) {
   const face = record(list(derived.fontMetaData)[0]),
     font = record(raw.fontName),
     key = record(face?.key)
@@ -226,22 +233,51 @@ function textProof(p: Pair, override: RuntimeMessage, cache: RuntimeMessage) {
     key?.style === font.style &&
     isEqual(derived.fontMetaData, record(raw.textData)?.fontMetaData) &&
     glyphs.length === text.length &&
-    glyphs.every((v, i) => {
-      const g = record(v)
-      return (
-        !!g &&
-        g.firstCharacter === i &&
-        g.styleID === 0 &&
-        g.fontSize === raw.fontSize &&
-        point(g.position) &&
-        number(g.blobIndex) !== undefined &&
-        number(g.advance) !== undefined
-      )
-    }) &&
+    glyphs.every((v, i) => swatchGlyph(v, i, raw.fontSize)) &&
+    matchesTextPreview(source, copy, text, glyphs.length)
+  )
+}
+
+function plainTextOverride(author: RuntimeMessage, text: string) {
+  return !(
+    !isEqual(
+      author.characterStyleIDs,
+      Array.from({ length: text.length }, () => 0)
+    ) ||
+    !isEqual(author.paragraphStyle, [plainParagraph]) ||
+    !isEqual(author.layoutSize, { x: 0, y: 0 }) ||
+    !['glyphs', 'baselines', 'fontMetaData'].every((k) => isEqual(author[k], []))
+  )
+}
+
+function repeatsSwatchTextBox(derived: RuntimeMessage, raw: RuntimeMessage) {
+  return (
+    !Object.hasOwn(derived, 'characters') &&
+    isEqual(derived.characterStyleIDs, []) &&
+    isEqual(derived.paragraphStyle, []) &&
+    isEqual(derived.layoutSize, raw.size)
+  )
+}
+
+function swatchGlyph(value: RuntimeValue, i: number, fontSize: RuntimeValue | undefined) {
+  const g = record(value)
+  return (
+    !!g &&
+    g.firstCharacter === i &&
+    g.styleID === 0 &&
+    g.fontSize === fontSize &&
+    point(g.position) &&
+    number(g.blobIndex) !== undefined &&
+    number(g.advance) !== undefined
+  )
+}
+
+function matchesTextPreview(source: SceneNode, copy: SceneNode, text: string, glyphs: number) {
+  return (
     !!source.textStyleId &&
     source.textStyleId === copy.textStyleId &&
     !!source.derivedTextGlyphs?.length &&
-    copy.derivedTextGlyphs?.length === glyphs.length &&
+    copy.derivedTextGlyphs?.length === glyphs &&
     copy.text === text &&
     !source.boundVariables.text &&
     !copy.boundVariables.text &&
@@ -265,6 +301,11 @@ const oneSolid = (v: RuntimeValue | undefined) => {
   return rows.length === 1 && p?.type === 'SOLID' && color(p.color) ? p : undefined
 }
 
+type ResolveFillStyle = (
+  wire: string
+) => { paints: RuntimeValue | undefined; id: string | null } | undefined
+type ColorAlias = (value: RuntimeValue) => string | undefined
+
 export function dualLabelSwatch(
   raw: RuntimeMessage,
   base: RuntimeMessage,
@@ -273,12 +314,50 @@ export function dualLabelSwatch(
   pairs: readonly Pair[],
   blobs: readonly RuntimeValue[],
   issues: ReadonlySet<string>,
-  fillStyle: (wire: string) => { paints: RuntimeValue | undefined; id: string | null } | undefined,
-  colorAlias: (value: RuntimeValue) => string | undefined
+  fillStyle: ResolveFillStyle,
+  colorAlias: ColorAlias
 ) {
   const symbol = record(raw.symbolData)
+  if (!symbol || !swatchComposition(raw, base, master, placed, pairs, symbol)) return
+  // Do not suppress a negative preview diagnostic. In particular a style hint with a conflicting
+  // local paint (or a contradictory base paint when no override exists) is not a proven link.
+  const losses = [...issues].filter((issue) => issue !== 'text-glyphs-local-proof')
+  if (losses.length) return `preview:${losses.sort().join(',')}`
+  const spacing = number(raw.stackSpacing)
   if (
-    !symbol ||
+    spacing === undefined ||
+    spacing < 0 ||
+    !repeatsSwatchRoot(raw, base, symbol) ||
+    !matchesSwatchRootLayout(raw, master, placed)
+  )
+    return 'root-layout'
+  const flowMismatch = swatchFlowMismatch(pairs, master, spacing)
+  if (flowMismatch) return flowMismatch
+  const authored = directRows(symbol.symbolOverrides, pairs),
+    cache = directRows(raw.derivedSymbolData, pairs)
+  if (!authored || !cache) return 'paths'
+  for (const p of [pairs[0], pairs[2]]) {
+    const o = authored.get(p),
+      c = cache.get(p)
+    if (!o || !c || !textProof(p, o, c)) return 'authored-text-or-derived-run'
+  }
+  const p = pairs[1],
+    o = authored.get(p),
+    c = cache.get(p)
+  if (!o || !c) return 'paths'
+  if (!matchesSwatchContour(p, c, blobs)) return 'contour-or-swatch-fields'
+  return swatchFill(p, o, fillStyle, colorAlias)
+}
+
+function swatchComposition(
+  raw: RuntimeMessage,
+  base: RuntimeMessage,
+  master: SceneNode,
+  placed: SceneNode,
+  pairs: readonly Pair[],
+  symbol: RuntimeMessage
+) {
+  return !(
     base.type !== 'SYMBOL' ||
     raw.type !== 'INSTANCE' ||
     master.type !== 'COMPONENT' ||
@@ -298,15 +377,10 @@ export function dualLabelSwatch(
         p.copy.childIds.length
     )
   )
-    return
-  // Do not suppress a negative preview diagnostic. In particular a style hint with a conflicting
-  // local paint (or a contradictory base paint when no override exists) is not a proven link.
-  const losses = [...issues].filter((issue) => issue !== 'text-glyphs-local-proof')
-  if (losses.length) return `preview:${losses.sort().join(',')}`
-  const spacing = number(raw.stackSpacing)
-  if (
-    spacing === undefined ||
-    spacing < 0 ||
+}
+
+function repeatsSwatchRoot(raw: RuntimeMessage, base: RuntimeMessage, symbol: RuntimeMessage) {
+  return !(
     !only(symbol, ['symbolID', 'uniformScaleFactor', 'symbolOverrides']) ||
     (symbol.uniformScaleFactor ?? 1) !== 1 ||
     (raw.derivedSymbolDataLayoutVersion ?? 3) !== 3 ||
@@ -314,7 +388,12 @@ export function dualLabelSwatch(
     !only(base, rootKeys) ||
     !pureTranslation(raw.transform) ||
     !pureTranslation(base.transform) ||
-    !isEqual(omit(raw, [...omitted, ...placement]), omit(base, omitted)) ||
+    !isEqual(omit(raw, [...omitted, ...placement]), omit(base, omitted))
+  )
+}
+
+function matchesSwatchRootLayout(raw: RuntimeMessage, master: SceneNode, placed: SceneNode) {
+  return !(
     [
       'stackPaddingLeft',
       'stackPaddingRight',
@@ -333,7 +412,9 @@ export function dualLabelSwatch(
     master.counterAxisSizing !== 'HUG' ||
     !shared(master, placed, ['x', 'y'])
   )
-    return 'root-layout'
+}
+
+function swatchFlowMismatch(pairs: readonly Pair[], master: SceneNode, spacing: number) {
   let y = 0
   for (const { raw: child, source, copy } of pairs) {
     if (
@@ -348,26 +429,24 @@ export function dualLabelSwatch(
     y += source.height + spacing
   }
   if (y - spacing !== master.height) return 'root-size'
-  const authored = directRows(symbol.symbolOverrides, pairs),
-    cache = directRows(raw.derivedSymbolData, pairs)
-  if (!authored || !cache) return 'paths'
-  for (const p of [pairs[0], pairs[2]]) {
-    const o = authored.get(p),
-      c = cache.get(p)
-    if (!o || !c || !textProof(p, o, c)) return 'authored-text-or-derived-run'
-  }
-  const p = pairs[1],
-    o = authored.get(p),
-    c = cache.get(p)
-  if (!o || !c) return 'paths'
-  if (
+}
+
+function matchesSwatchContour(p: Pair, c: RuntimeMessage, blobs: readonly RuntimeValue[]) {
+  return !(
     !only(c, ['guidPath', 'fillGeometry']) ||
     !parametricSwatch(p.raw, c.fillGeometry, blobs) ||
     p.source.fillGeometry.length ||
     p.copy.fillGeometry.length !== 1 ||
     !shared(p.source, p.copy, ['fills', 'fillStyleId', 'fillGeometry', 'boundVariables'])
   )
-    return 'contour-or-swatch-fields'
+}
+
+function swatchFill(
+  p: Pair,
+  o: RuntimeMessage,
+  fillStyle: ResolveFillStyle,
+  colorAlias: ColorAlias
+) {
   if (
     !only(o, ['guidPath', 'fillPaints', 'inheritFillStyleID']) ||
     !oneSolid(p.raw.fillPaints) ||
@@ -389,7 +468,15 @@ export function dualLabelSwatch(
       return 'fill-token'
     return { fill: 'token' as const }
   }
-  const linked = fillStyle(style)
+  return linkedSwatchFill(p, o, fillStyle(style), colorAlias)
+}
+
+function linkedSwatchFill(
+  p: Pair,
+  o: RuntimeMessage,
+  linked: ReturnType<ResolveFillStyle>,
+  colorAlias: ColorAlias
+) {
   const paint = oneSolid(linked?.paints)
   const alias = paint?.colorVar && colorAlias(paint.colorVar)
   if (
