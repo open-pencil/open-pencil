@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
+import { pick } from 'es-toolkit/object'
+
 import { SceneGraph, type Fill, type TextPathData } from '@open-pencil/scene-graph'
 import { scaleNodeChanges } from '@open-pencil/scene-graph/scaling'
+import { pixelLength, sharedParagraphSpacing } from '@open-pencil/scene-graph/text'
 
 const pattern: Fill = {
   type: 'PATTERN',
@@ -142,5 +145,43 @@ describe('scaling a text', () => {
       textAutoResize: 'HEIGHT'
     })
     expect(scaleNodeChanges(text, 2, false)).toMatchObject({ height: 40, derivedTextHeight: null })
+  })
+})
+
+describe('scaling a text at float32', () => {
+  test('gives a paragraph its own spacing as it gives the text its spacing', () => {
+    const graph = new SceneGraph()
+    const text = graph.createNode('TEXT', graph.getPages()[0].id, {
+      text: 'One\nTwo',
+      paragraphSpacing: 14,
+      textParagraphs: [
+        { listType: 'NONE', indentation: 0, paragraphSpacing: 14 },
+        { listType: 'NONE', indentation: 0 }
+      ]
+    })
+    graph.updateNode(text.id, scaleNodeChanges(text, 1.6, false))
+    const scaled = graph.getNode(text.id)
+    expect(scaled?.paragraphSpacing).toBe(Math.fround(14 * Math.fround(1.6)))
+    expect(scaled && sharedParagraphSpacing(scaled, 'paragraphSpacing')).toBe(
+      scaled?.paragraphSpacing ?? null
+    )
+  })
+
+  test('gives a range its lengths as it gives the text its lengths', () => {
+    const graph = new SceneGraph()
+    const style = {
+      fontSize: 12,
+      lineHeight: pixelLength(14),
+      letterSpacing: pixelLength(0.3)
+    }
+    const text = graph.createNode('TEXT', graph.getPages()[0].id, {
+      text: 'ab',
+      ...style,
+      styleRuns: [{ start: 0, length: 1, style }]
+    })
+    const changes = scaleNodeChanges(text, 1.6, false)
+    expect(changes.styleRuns?.[0].style).toMatchObject(
+      pick(changes, ['fontSize', 'lineHeight', 'letterSpacing'])
+    )
   })
 })
