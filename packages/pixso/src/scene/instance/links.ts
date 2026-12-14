@@ -13,7 +13,7 @@ import { sameFixedLeaf } from '../fixed-leaf'
 import { propertyPlan, type NestedText } from '../nested-text'
 import type { VariableModes } from '../variables'
 import { list, record, type PixsoLayer as Layer } from '../wire'
-import type { InstanceLink } from './instance-target'
+import type { InstanceLink } from './target'
 
 const ROOT_PLACEMENT_FIELDS = [
   'id',

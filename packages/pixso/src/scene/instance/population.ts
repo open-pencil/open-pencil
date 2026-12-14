@@ -5,11 +5,11 @@ import { assignedValues } from '../assigned-values'
 import { attachHugLabels } from '../hug-label'
 import { PixsoOccurrencePreview } from '../occurrence'
 import { assignments } from '../properties'
+import { recoverPreview, type PixsoInstanceRecovery } from '../reader/preview-recovery'
 import type { PixsoSharedStyles } from '../styles'
 import { list, record, type PixsoLayer as Layer } from '../wire'
-import { linkInstance, type InstanceContext, type PendingInstance } from './instance-links'
-import { layerTypes } from './instance-target'
-import { recoverPreview, type PixsoInstanceRecovery } from './preview-recovery'
+import { linkInstance, type InstanceContext, type PendingInstance } from './links'
+import { layerTypes } from './target'
 
 const MAX_INSTANCE_COPIES = 100_000
 const MAX_PREVIEW_LAYERS = 500_000

@@ -5,10 +5,10 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 
 import { duplicateVectorCache, matchesDuplicateVectorPreview } from '../duplicate-vector-cache'
+import type { InstanceContext } from '../instance/links'
 import { rootWidthAlias } from '../unit-vector'
 import { compareVectorPaint, vectorPaintClaims } from '../vector-local-paint'
 import { guid, record, type PixsoLayer as Layer } from '../wire'
-import type { InstanceContext } from './instance-links'
 
 type VectorRecovery = 'cache' | 'width' | 'paint'
 

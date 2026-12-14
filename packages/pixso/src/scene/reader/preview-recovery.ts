@@ -3,11 +3,11 @@ import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 
 import { dualLabelSwatch } from '../dual-label-swatch'
 import { linkHeadingDivider } from '../heading-divider'
+import type { InstanceContext, PendingInstance } from '../instance/links'
 import { planPlainHugLabel, provePlainHugLabel } from '../plain-hug-label'
 import { authoredLabel, matchesLabelPreview } from '../plain-label'
 import { matchesRectanglePreview, rectanglePlacement } from '../rectangle-cache'
 import { guid, record, type PixsoLayer as Layer } from '../wire'
-import type { InstanceContext, PendingInstance } from './instance-links'
 import { linkDuplicateVectors } from './vector-preview'
 
 /** Closed, opt-in recovery scopes; a failed proof leaves the placed snapshot intact. */
