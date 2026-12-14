@@ -115,6 +115,25 @@ describe('MCP runtime service', () => {
     expect(service.state.failure).toEqual({ code: 'outdated', detail: '0.18.0' })
   })
 
+  test('refresh keeps a server stopped for its version stopped until another version answers', async () => {
+    let version = '0.18.0'
+    const { service } = setup({
+      spawn: async () => null,
+      readHealth: async () => ({ status: 'no_app', version }),
+      getStartupFailure: () => ({ code: 'outdated', detail: '0.18.0' })
+    })
+    await service.start(getStore)
+
+    await service.refresh()
+    expect(service.state.status).toBe('error')
+    expect(service.state.failure).toEqual({ code: 'outdated', detail: '0.18.0' })
+
+    version = '0.19.0'
+    await service.refresh()
+    expect(service.state.status).toBe('running')
+    expect(service.state.failure).toBeNull()
+  })
+
   test('distinguishes a rejected token from a missing server', async () => {
     const { service } = setup({
       readHealth: async () => null,

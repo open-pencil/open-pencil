@@ -108,6 +108,10 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
     state.checking = true
     try {
       const health = await dependencies.readHealth(server?.authToken)
+      // A server stopped for its version may still answer; only another version clears that.
+      if (health && state.failure?.code === 'outdated' && health.version === state.failure.detail) {
+        return { ok: true }
+      }
       if (health) {
         applyHealth(health)
         return { ok: true }
