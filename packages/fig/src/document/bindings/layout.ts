@@ -4,7 +4,7 @@ import {
 } from '#fig/node-change/variable/bindings'
 import { effectBindingScales } from '#fig/node-change/variable/effects'
 import { sortBy } from 'es-toolkit/array'
-import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
+import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
@@ -180,9 +180,6 @@ export function applyDocumentLayoutBindings(
       if (effectiveValue === undefined) continue
       const updates = resolvedNumericBindingUpdate(field, effectiveValue)
       if (!updates) continue
-      // A value the node already holds is no change.
-      const held = node[field as keyof SceneNode]
-      if (!isSizeField(field) && isEqual(held, updates[field as keyof SceneNode])) continue
       if (isSizeField(field) && sameSize(node[field], effectiveValue)) {
         addSizeField(sizeBindings.leftToConstraints, node.id, field)
         continue
