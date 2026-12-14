@@ -51,6 +51,8 @@ function buildJob(partial: OutboxEnqueueInput): OutboxJob {
     canvasId: partial.canvasId,
     type: partial.type,
     revision: partial.revision,
+    parentRevision: partial.parentRevision,
+    baseRevision: partial.baseRevision,
     createdAt: Date.now(),
     attempts: partial.attempts ?? 0,
     nextAttemptAt: partial.nextAttemptAt ?? Date.now()

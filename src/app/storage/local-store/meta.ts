@@ -18,17 +18,23 @@ export function sortAndFilterMetas(
 
 /**
  * Local edits keep the revision they build on and any unresolved conflict; bytes written straight
- * from the provider replace the base revision and leave nothing to resolve.
+ * from the provider replace the base revision, are that revision, and leave nothing to resolve.
  */
 function writtenRevisions(
   input: LocalCanvasWriteInput,
-  existing: LocalCanvasMeta | null
-): Pick<LocalCanvasMeta, 'remoteRevision' | 'conflictRevision'> {
+  existing: LocalCanvasMeta | null,
+  revision: number
+): Pick<LocalCanvasMeta, 'remoteRevision' | 'syncedRevision' | 'conflictRevision'> {
   if (input.remoteRevision !== undefined) {
-    return { remoteRevision: input.remoteRevision, conflictRevision: null }
+    return {
+      remoteRevision: input.remoteRevision,
+      syncedRevision: revision,
+      conflictRevision: null
+    }
   }
   return {
     remoteRevision: existing?.remoteRevision ?? null,
+    syncedRevision: existing?.syncedRevision ?? null,
     conflictRevision: existing?.conflictRevision ?? null
   }
 }
@@ -55,10 +61,11 @@ export function buildWriteMeta(
   existing: LocalCanvasMeta | null,
   hasThumb: boolean
 ): LocalCanvasMeta {
+  const revision = input.revision ?? (existing ? existing.revision + 1 : 1)
   return {
     ...canvasIdentity(input, existing),
     updatedAt: input.updatedAt ?? new Date().toISOString(),
-    revision: input.revision ?? (existing ? existing.revision + 1 : 1),
+    revision,
     syncStatus: input.syncStatus ?? 'pending',
     lastSyncedAt: existing?.lastSyncedAt ?? null,
     lastSyncError: input.syncStatus === 'synced' ? null : (existing?.lastSyncError ?? null),
@@ -68,7 +75,7 @@ export function buildWriteMeta(
     hasThumb,
     figSize: input.figBytes instanceof Blob ? input.figBytes.size : input.figBytes.byteLength,
     lastOpenedAt: existing?.lastOpenedAt,
-    ...writtenRevisions(input, existing)
+    ...writtenRevisions(input, existing, revision)
   }
 }
 
@@ -77,6 +84,7 @@ export function buildIndexMeta(
   input: LocalCanvasIndexInput,
   existing: LocalCanvasMeta | null
 ): LocalCanvasMeta {
+  const remoteRevision = input.remoteRevision ?? existing?.remoteRevision ?? null
   return {
     ...canvasIdentity(input, existing),
     updatedAt: input.updatedAt,
@@ -87,7 +95,12 @@ export function buildIndexMeta(
     tombstoned: false,
     hasFig: input.hasFig ?? existing?.hasFig ?? false,
     hasThumb: input.hasThumb ?? existing?.hasThumb ?? false,
-    remoteRevision: input.remoteRevision ?? existing?.remoteRevision ?? null,
+    remoteRevision,
+    // A listed revision arrives without its bytes, so the copy's bytes are no longer it.
+    syncedRevision:
+      remoteRevision === (existing?.remoteRevision ?? null)
+        ? (existing?.syncedRevision ?? null)
+        : null,
     conflictRevision: existing?.conflictRevision ?? null
   }
 }

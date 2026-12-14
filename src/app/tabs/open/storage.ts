@@ -19,6 +19,7 @@ import { rememberRecentStorageDocument } from '@/app/recent-files'
 import { toast } from '@/app/shell/ui'
 import { getLocalCanvasStore, type LocalCanvasMeta } from '@/app/storage/local-store'
 import { seedStorageCanvasFromRemote } from '@/app/storage/sync/persist'
+import type { StorageContentWithBase } from '@/app/storage/sync/types'
 import { figFile } from '@/app/tabs/open/fig'
 import {
   failPreparation,
@@ -39,19 +40,31 @@ export function localCopyIsCurrent(local: LocalCanvasMeta, document: StorageDocu
   return !document.metadataAuthoritative || local.updatedAt >= document.updatedAt
 }
 
-/** A stored document's bytes: this device's copy when current, otherwise downloaded and kept. */
+/**
+ * A stored document's bytes: this device's copy when current, otherwise downloaded and kept. Its
+ * base is what the bytes are: the copy's revision, on the provider revision the copy builds on,
+ * even when another window's saves in it have not reached the provider yet.
+ */
 export async function readStorageDocument(
   binding: StorageDocumentBinding,
   document: StorageDocument,
   load: EditorPreparationHandle
-): Promise<Uint8Array> {
+): Promise<StorageContentWithBase> {
   load.update({ phase: 'reading', detail: document.name })
   const local = getLocalCanvasStore()
   const localMetadata = await local.getMeta(document.id)
   load.signal.throwIfAborted()
   const localBytes = localMetadata?.hasFig ? await local.readFig(document.id) : null
   load.signal.throwIfAborted()
-  if (localBytes && localMetadata && localCopyIsCurrent(localMetadata, document)) return localBytes
+  if (localBytes && localMetadata && localCopyIsCurrent(localMetadata, document)) {
+    return {
+      bytes: localBytes,
+      base: {
+        localRevision: localMetadata.revision,
+        remoteRevision: localMetadata.remoteRevision ?? null
+      }
+    }
+  }
 
   const content = await createStorageAdapter(binding).getDocument(
     document.id,
@@ -65,7 +78,7 @@ export async function readStorageDocument(
       }),
     load.signal
   )
-  await seedStorageCanvasFromRemote({
+  const localRevision = await seedStorageCanvasFromRemote({
     ...storageLocationOf(binding),
     canvasId: document.id,
     name: document.name,
@@ -74,7 +87,7 @@ export async function readStorageDocument(
     remoteRevision: content.revision
   })
   load.signal.throwIfAborted()
-  return content.bytes
+  return { bytes: content.bytes, base: { localRevision, remoteRevision: content.revision } }
 }
 
 function findStorageTab(target: StorageDocumentBinding): Tab | undefined {
@@ -89,7 +102,7 @@ async function showStorageDocument(
   binding: StorageDocumentBinding,
   document: StorageDocument,
   load: EditorPreparationHandle,
-  given?: Uint8Array
+  given?: StorageContentWithBase
 ): Promise<void> {
   // A document an app created through the API holds nothing yet: it opens empty, as a document
   // made here starts, and its first save gives it its first revision.
@@ -104,25 +117,25 @@ async function showStorageDocument(
     )
     return
   }
-  const bytes = given ?? (await readStorageDocument(binding, document, load))
+  const { bytes, base } = given ?? (await readStorageDocument(binding, document, load))
   const file = figFile(bytes, document.name)
   load.update({ phase: 'decoding', detail: document.name })
   const imported = await readFigDocument(file, load.signal)
   await showImportedGraph(
     store,
     imported,
-    () => store.setStorageDocumentSource(binding, document.name),
+    () => store.setStorageDocumentSource(binding, document.name, base),
     load
   )
 }
 
 /**
- * Shows what this device now holds for a tab's stored document, as after a conflict, or `bytes`
- * just taken from its storage.
+ * Shows what this device now holds for a tab's stored document, or `content` just taken from its
+ * storage, which the tab's saves then build on.
  */
 export async function reloadStorageDocumentInTab(
   store: EditorStore,
-  bytes?: Uint8Array
+  content?: StorageContentWithBase
 ): Promise<void> {
   const binding = store.getStorageBinding()
   if (!binding) return
@@ -134,7 +147,7 @@ export async function reloadStorageDocumentInTab(
       binding,
       { id: binding.documentId, name, updatedAt: new Date().toISOString() },
       load,
-      bytes
+      content
     )
     load.complete()
   } catch (error) {

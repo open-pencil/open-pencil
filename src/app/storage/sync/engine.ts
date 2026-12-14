@@ -18,6 +18,8 @@ import {
 } from '@/app/integrations/storage'
 import { evictLocalFigCache } from '@/app/storage/cache-eviction'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
+import type { LocalCanvasMeta } from '@/app/storage/local-store/types'
+import { remoteBaseOf } from '@/app/storage/sync/base'
 import { getOutbox } from '@/app/storage/sync/outbox'
 import { setUploadProgress } from '@/app/storage/sync/progress'
 import { setPendingSyncCount, setSyncUI, syncUIState } from '@/app/storage/sync/status'
@@ -56,6 +58,19 @@ function isPermanentError(error: unknown): boolean {
     msg.includes('401') ||
     msg.includes('access denied') ||
     msg.includes('invalid access key')
+  )
+}
+
+/**
+ * The provider revision a put builds on: the one the save it was made from became, once that
+ * upload is done, otherwise the one the saving tab's content came from. Jobs queued before tabs
+ * knew their base build on the copy's.
+ */
+function uploadBase(job: OutboxJob, meta: LocalCanvasMeta): string | null {
+  if (job.baseRevision === undefined) return meta.remoteRevision ?? null
+  return remoteBaseOf(
+    { localRevision: job.parentRevision ?? null, remoteRevision: job.baseRevision },
+    meta
   )
 }
 
@@ -100,14 +115,18 @@ async function runJob(job: OutboxJob): Promise<void> {
       ({ transferredBytes, totalBytes }) => {
         if (totalBytes) setUploadProgress(job.canvasId, transferredBytes / totalBytes)
       },
-      { baseRevision: meta.remoteRevision ?? null, cover }
+      { baseRevision: uploadBase(job, meta), cover }
     )
   } finally {
     setUploadProgress(job.canvasId, null)
   }
-  // Later local edits build on what was just stored, even when they arrived mid-upload.
+  // Later saves made from this one build on what was just stored, even when they arrived
+  // mid-upload; saves made from anything else keep the revision they were made from.
   if (written.revision !== null) {
-    await store.updateMeta(job.canvasId, { remoteRevision: written.revision })
+    await store.updateMeta(job.canvasId, {
+      remoteRevision: written.revision,
+      syncedRevision: job.revision
+    })
   }
   // Only mark synced if still on this revision and no other pending work for newer rev
   const latest = await store.getMeta(job.canvasId)
@@ -314,8 +333,14 @@ export async function kickSyncEngine(): Promise<void> {
   if (delay != null) scheduleWake(delay)
 }
 
-export async function enqueuePutCanvas(canvasId: string, revision: number): Promise<void> {
-  await getOutbox().enqueue({ canvasId, type: 'putCanvas', revision })
+/** A save to upload: the local revision it wrote and what it was made from. */
+export type PutCanvasInput = Pick<
+  OutboxJob,
+  'canvasId' | 'revision' | 'parentRevision' | 'baseRevision'
+>
+
+export async function enqueuePutCanvas(input: PutCanvasInput): Promise<void> {
+  await getOutbox().enqueue({ ...input, type: 'putCanvas' })
   void kickSyncEngine()
 }
 

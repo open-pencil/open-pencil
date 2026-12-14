@@ -7,6 +7,7 @@ import {
   createMemoryLocalCanvasStore,
   resetLocalCanvasStoreForTests
 } from '@/app/storage/local-store'
+import type { PutCanvasInput } from '@/app/storage/sync/engine'
 import {
   persistStorageCanvasLocally,
   seedStorageCanvasFromRemote
@@ -16,7 +17,7 @@ describe('local-first storage persistence', () => {
   test('writes document bytes before enqueueing remote synchronization', async () => {
     const store = createMemoryLocalCanvasStore()
     const observations: string[] = []
-    const enqueueCanvas = vi.fn(async (canvasId: string, revision: number) => {
+    const enqueueCanvas = vi.fn(async ({ canvasId, revision }: PutCanvasInput) => {
       const bytes = await store.readFig(canvasId)
       observations.push(`${revision}:${bytes?.join(',')}`)
     })

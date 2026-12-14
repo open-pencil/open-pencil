@@ -75,14 +75,17 @@ export function electCloudSaver(
   return editors.length ? minOf(editors) : null
 }
 
-/** Building on the server's latest revision: the room already holds every edit in it. */
+/**
+ * The saver's saves build on the server's latest revision: the room already holds every edit in
+ * it, whichever revision the tab opened.
+ */
 async function catchUpWithServer(store: EditorStore): Promise<void> {
   const binding = store.getStorageBinding()
   if (!binding) return
   const documents = await createStorageAdapter(binding).listDocuments()
   const current = documents.find((document) => document.id === binding.documentId)
-  if (current?.revision) {
-    await getLocalCanvasStore().updateMeta(binding.documentId, { remoteRevision: current.revision })
+  if (current?.revision && store.getStorageBinding() === binding) {
+    store.setStorageSaveBase({ localRevision: null, remoteRevision: current.revision })
   }
 }
 

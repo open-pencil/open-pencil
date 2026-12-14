@@ -82,6 +82,8 @@ export function createDocumentIOActions(
     getDocumentFileHandle: sourceState.getFileHandle,
     getSourceIdentity: sourceState.getSourceIdentity,
     getStorageBinding: sourceState.getStorageBinding,
+    getStorageSaveBase: sourceState.getStorageSaveBase,
+    setStorageSaveBase: sourceState.setStorageSaveBase,
     hasWritableSource: sourceState.hasWritableSource,
     getRecoveryId: sourceActions.getRecoveryId,
     adoptRecoverySnapshot: sourceActions.adoptRecoverySnapshot,

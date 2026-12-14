@@ -7,6 +7,7 @@ import {
   persistStorageCanvasLocally,
   seedStorageCanvasFromRemote
 } from '@/app/storage/sync/persist'
+import type { StorageContentWithBase } from '@/app/storage/sync/types'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 /**
@@ -35,24 +36,27 @@ export async function dropCanvasUploads(canvasId: string): Promise<void> {
   )
 }
 
-/** Discards this device's edits and takes the provider's newer revision. */
-export async function takeStoredVersion(canvasId: string): Promise<void> {
+/**
+ * Discards this device's edits and takes the provider's newer revision, which the tab that
+ * shows it then saves on.
+ */
+export async function takeStoredVersion(canvasId: string): Promise<StorageContentWithBase> {
   await conflictedCanvas(canvasId)
-  await adoptStoredVersion(canvasId)
+  return adoptStoredVersion(canvasId)
 }
 
 /**
  * Makes the provider's current revision this device's copy, dropping queued uploads, as after
  * the document was restored to a version elsewhere. Returns the bytes, which another tab of the
- * document may overwrite in the local copy at any moment.
+ * document may overwrite in the local copy at any moment, and the revision they are.
  */
-export async function adoptStoredVersion(canvasId: string): Promise<Uint8Array> {
+export async function adoptStoredVersion(canvasId: string): Promise<StorageContentWithBase> {
   const meta = await getLocalCanvasStore().getMeta(canvasId)
   if (!meta) throw new Error('This device has no copy of the document')
   const location = storageLocationOf(meta)
   const content = await createStorageAdapter(location).getDocument(canvasId)
   await dropCanvasUploads(canvasId)
-  await seedStorageCanvasFromRemote({
+  const localRevision = await seedStorageCanvasFromRemote({
     ...location,
     canvasId,
     name: meta.name,
@@ -61,7 +65,7 @@ export async function adoptStoredVersion(canvasId: string): Promise<Uint8Array> 
     remoteRevision: content.revision
   })
   emitStorageWorkspaceEvent({ ...location, documentId: canvasId, kind: 'changed' })
-  return content.bytes
+  return { bytes: content.bytes, base: { localRevision, remoteRevision: content.revision } }
 }
 
 /**
@@ -93,9 +97,12 @@ export async function replaceStoredVersion(canvasId: string): Promise<void> {
     (await createStorageAdapter(storageLocationOf(meta)).listDocuments()).find(
       (document) => document.id === canvasId
     )?.revision
+  const baseRevision = newest ?? meta.remoteRevision ?? null
+  // The copy's bytes are not that revision, so nothing else builds on it as theirs.
   await store.updateMeta(canvasId, {
     syncStatus: 'pending',
-    remoteRevision: newest ?? meta.remoteRevision ?? null,
+    remoteRevision: baseRevision,
+    syncedRevision: null,
     conflictRevision: null,
     lastSyncError: null
   })
@@ -104,10 +111,20 @@ export async function replaceStoredVersion(canvasId: string): Promise<void> {
     (job) => job.canvasId === canvasId && job.type === 'putCanvas'
   )
   if (jobs.length === 0) {
-    await outbox.enqueue({ canvasId, type: 'putCanvas', revision: meta.revision })
+    await outbox.enqueue({
+      canvasId,
+      type: 'putCanvas',
+      revision: meta.revision,
+      parentRevision: null,
+      baseRevision
+    })
   } else {
     const now = Date.now()
-    await Promise.all(jobs.map((job) => outbox.update({ ...job, nextAttemptAt: now })))
+    await Promise.all(
+      jobs.map((job) =>
+        outbox.update({ ...job, parentRevision: null, baseRevision, nextAttemptAt: now })
+      )
+    )
   }
   emitStorageWorkspaceEvent({ ...storageLocationOf(meta), documentId: canvasId, kind: 'changed' })
   void kickSyncEngine()

@@ -10,6 +10,7 @@ import { storageLocationOf } from '@/app/integrations/storage/location'
 import { storageCoverDrawer } from '@/app/integrations/storage/providers'
 import type { StorageCoverDrawer, StorageDocumentBinding } from '@/app/integrations/storage/types'
 import { persistStorageCanvasLocally } from '@/app/storage/sync/persist'
+import type { StorageSaveBase } from '@/app/storage/sync/types'
 import { isTauri } from '@/app/tauri/env'
 
 type WriteDocumentState = { documentName: string }
@@ -19,6 +20,8 @@ type DocumentWriterOptions = {
   getFilePath: () => string | null
   getFileHandle: () => FileSystemFileHandle | null
   getStorageBinding: () => StorageDocumentBinding | null
+  getStorageSaveBase: () => StorageSaveBase | null
+  setStorageSaveBase: (base: StorageSaveBase | null) => void
   getDocumentKeeper: () => DocumentKeeper | null
   /** The file name a keeper is handed. */
   getDownloadName: () => string | null
@@ -101,6 +104,8 @@ export function createDocumentWriter({
   getFilePath,
   getFileHandle,
   getStorageBinding,
+  getStorageSaveBase,
+  setStorageSaveBase,
   getDocumentKeeper,
   getDownloadName,
   setSavedVersion,
@@ -133,13 +138,17 @@ export function createDocumentWriter({
         // Drawn before the file is read out, from the same state the file holds.
         const draw = storageCoverDrawer(storage.providerId)
         const coverBytes = draw ? (buildCover?.(draw) ?? null) : null
-        await persistStorageCanvasLocally({
+        // Saves run one at a time, so this is what the previous save or the opening left.
+        const bound = () => getStorageBinding() === storage
+        const { base } = await persistStorageCanvasLocally({
           ...storageLocationOf(storage),
           canvasId: storage.documentId,
           name: state.documentName || 'Untitled',
           figBytes: await new Response(stream).blob(),
-          coverBytes
+          coverBytes,
+          base: bound() ? getStorageSaveBase() : null
         })
+        if (bound()) setStorageSaveBase(base)
         return await finishWrite(version)
       }
       if (keeper) {

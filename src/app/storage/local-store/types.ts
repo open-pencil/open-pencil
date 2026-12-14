@@ -30,6 +30,11 @@ export type LocalCanvasMeta = LocalCanvasLocation & {
   lastOpenedAt?: string
   /** The provider revision the local bytes were edited from, when the provider tracks them. */
   remoteRevision?: string | null
+  /**
+   * The local revision whose bytes `remoteRevision` is, once this device uploaded or downloaded
+   * them; null when the provider revision came without bytes.
+   */
+  syncedRevision?: number | null
   /** The newer provider revision found when an upload conflicted, kept until resolved. */
   conflictRevision?: string | null
 }

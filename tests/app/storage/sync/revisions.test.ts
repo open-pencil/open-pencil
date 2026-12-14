@@ -1,27 +1,24 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
+import type { StorageLocation } from '@/app/integrations/storage'
+import type { LocalCanvasStore } from '@/app/storage/local-store'
 import {
-  resetStorageProviderRegistryForTests,
-  StorageDocumentInTrashError,
-  StorageProviderRegistry,
-  StorageRevisionConflictError,
-  type StorageAdapter,
-  type StorageLocation
-} from '@/app/integrations/storage'
-import { createMemoryLocalCanvasStore, type LocalCanvasStore } from '@/app/storage/local-store'
-import { resetLocalCanvasStoreForTests } from '@/app/storage/local-store/store'
-import {
-  createMemoryOutbox,
   getOutbox,
   keepBothVersions,
   kickSyncEngine,
   persistStorageCanvasLocally,
   replaceStoredVersion,
-  resetOutboxForTests,
   resumeStorageSync,
   syncUIState,
   takeStoredVersion
 } from '@/app/storage/sync'
+
+import {
+  drainStorageSync as drain,
+  installRevisionedStorage,
+  resetRevisionedStorage,
+  type RevisionedProvider
+} from '#tests/helpers/storage/revisions'
 
 const location: StorageLocation = {
   providerId: 'test-provider',
@@ -29,99 +26,14 @@ const location: StorageLocation = {
   containerId: 'workspace-1'
 }
 
-/** A provider that keeps revisions and refuses writes based on a stale one, as Cloud does. */
-function revisionedProvider() {
-  const documents = new Map<string, { bytes: Uint8Array; revision: string; name: string }>()
-  let counter = 0
-  const writes: { id: string; base: string | null }[] = []
-  /** The cover each write carried, by write. */
-  const covers: (number[] | null)[] = []
-  // The Cloud adapter can report a conflict without being able to name the newer revision.
-  let conflictsNameRevision = true
-  /** Ids of documents in the provider's Trash, which take no saves. */
-  const trashed = new Set<string>()
-  const adapter: StorageAdapter = {
-    async testConnection() {
-      return { ok: true, message: '' }
-    },
-    async listDocuments() {
-      return [...documents].map(([id, document]) => ({
-        id,
-        name: document.name,
-        updatedAt: '',
-        revision: document.revision
-      }))
-    },
-    async getDocument(id) {
-      const document = documents.get(id)
-      if (!document) throw new Error('missing')
-      return { bytes: document.bytes, revision: document.revision }
-    },
-    async putDocument(id, bytes, metadata, _progress, options) {
-      const current = documents.get(id)
-      const base = options?.baseRevision ?? null
-      writes.push({ id, base })
-      if (trashed.has(id)) throw new StorageDocumentInTrashError('In Trash')
-      covers.push(options?.cover ? [...options.cover] : null)
-      if (current && current.revision !== base) {
-        throw new StorageRevisionConflictError(conflictsNameRevision ? current.revision : null)
-      }
-      counter += 1
-      documents.set(id, { bytes, revision: `r${counter}`, name: metadata.name })
-      return { revision: `r${counter}` }
-    },
-    async deleteDocument(id) {
-      documents.delete(id)
-    },
-    async getUsage() {
-      return { bytesUsed: 0, objectCount: 0, documentCount: documents.size }
-    }
-  }
-  return {
-    adapter,
-    documents,
-    writes,
-    covers,
-    trashed,
-    hideConflictRevisions() {
-      conflictsNameRevision = false
-    },
-    /** Someone else saves a new revision on the provider. */
-    saveElsewhere(id: string, bytes: Uint8Array) {
-      counter += 1
-      const name = documents.get(id)?.name ?? id
-      documents.set(id, { bytes, revision: `r${counter}`, name })
-    }
-  }
-}
-
 let store: LocalCanvasStore
-let provider: ReturnType<typeof revisionedProvider>
+let provider: RevisionedProvider
 
 beforeEach(() => {
-  store = createMemoryLocalCanvasStore()
-  provider = revisionedProvider()
-  resetLocalCanvasStoreForTests(store)
-  resetOutboxForTests(createMemoryOutbox())
-  resetStorageProviderRegistryForTests(
-    new StorageProviderRegistry([
-      {
-        id: location.providerId,
-        label: 'Test provider',
-        description: '',
-        preferenceFields: [],
-        credentialFields: [],
-        createAdapter: () => provider.adapter
-      }
-    ])
-  )
+  ;({ store, provider } = installRevisionedStorage(location))
 })
 
-afterEach(() => {
-  resetLocalCanvasStoreForTests()
-  resetOutboxForTests()
-  resetStorageProviderRegistryForTests()
-})
+afterEach(resetRevisionedStorage)
 
 async function save(canvasId: string, bytes: number[], name = 'Design', cover?: number[]) {
   await persistStorageCanvasLocally({
@@ -132,20 +44,6 @@ async function save(canvasId: string, bytes: number[], name = 'Design', cover?: 
     coverBytes: cover ? new Uint8Array(cover) : null
   })
   await drain()
-}
-
-/** Runs the sync engine until the outbox has no work it can do now. */
-async function drain() {
-  for (let round = 0; round < 200; round++) {
-    await kickSyncEngine()
-    const ready = (await getOutbox().list()).filter((job) => job.nextAttemptAt <= Date.now())
-    if (ready.length === 0) return
-    // A pump already in flight owns the queue; let it finish before checking again.
-    await new Promise((resolve) => {
-      setTimeout(resolve, 1)
-    })
-  }
-  throw new Error('The sync engine did not settle')
 }
 
 describe('storage revisions', () => {

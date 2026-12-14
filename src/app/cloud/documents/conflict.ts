@@ -38,8 +38,7 @@ export async function resolveCloudConflict(
     store.setStorageDocumentSource(copy, copyName)
     rememberRecentStorageDocument(copy, copyName, store.state.documentKind)
   } else if (choice === 'use-cloud') {
-    await takeStoredVersion(binding.documentId)
-    await reloadStorageDocumentInTab(store)
+    await reloadStorageDocumentInTab(store, await takeStoredVersion(binding.documentId))
   } else {
     await replaceStoredVersion(binding.documentId)
   }

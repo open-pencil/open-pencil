@@ -5,12 +5,14 @@ import type { StorageLocation } from '@/app/integrations/storage/types'
 import { evictLocalFigCache } from '@/app/storage/cache-eviction'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
 import type { LocalCanvasStore } from '@/app/storage/local-store/store'
-import { enqueuePutCanvas } from '@/app/storage/sync/engine'
+import { remoteBaseOf } from '@/app/storage/sync/base'
+import { enqueuePutCanvas, type PutCanvasInput } from '@/app/storage/sync/engine'
+import type { StorageSaveBase } from '@/app/storage/sync/types'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 export type StoragePersistenceDependencies = {
   store: LocalCanvasStore
-  enqueueCanvas(canvasId: string, revision: number): Promise<void>
+  enqueueCanvas(job: PutCanvasInput): Promise<void>
 }
 
 export type PersistStorageCanvasOptions = StorageLocation & {
@@ -20,6 +22,11 @@ export type PersistStorageCanvasOptions = StorageLocation & {
   figBytes: Uint8Array | Blob
   /** The cover the save drew, for a provider that shows one; syncing sends it with the file. */
   coverBytes?: Uint8Array | null
+  /**
+   * What the saving tab's content was made from: its last save or what it opened. Without one, the
+   * content is taken to build on what the local copy holds, as a document's first save does.
+   */
+  base?: StorageSaveBase | null
 }
 
 /** The preview a `.fig` carries, read in place. */
@@ -38,16 +45,25 @@ function figThumbnail(fig: Uint8Array | Blob): Promise<Uint8Array | null> {
   )
 }
 
-/** Write locally before scheduling remote synchronization. */
+/**
+ * Write locally before scheduling remote synchronization. Returns the base the tab's next save
+ * builds on: this save, on the provider revision it builds on.
+ */
 export async function persistStorageCanvasLocally(
   options: PersistStorageCanvasOptions,
   dependencies?: StoragePersistenceDependencies
-): Promise<{ revision: number }> {
+): Promise<{ revision: number; base: StorageSaveBase }> {
   const runtime = dependencies ?? {
     store: getLocalCanvasStore(),
     enqueueCanvas: enqueuePutCanvas
   }
   const thumbnailBytes = await figThumbnail(options.figBytes)
+  const copy = await runtime.store.getMeta(options.canvasId)
+  const base = options.base ?? {
+    localRevision: copy?.revision ?? null,
+    remoteRevision: copy?.remoteRevision ?? null
+  }
+  const baseRevision = remoteBaseOf(base, copy)
   const metadata = await runtime.store.writeCanvas({
     id: options.canvasId,
     providerId: options.providerId,
@@ -59,13 +75,21 @@ export async function persistStorageCanvasLocally(
     coverBytes: options.coverBytes,
     syncStatus: 'pending'
   })
-  await runtime.enqueueCanvas(options.canvasId, metadata.revision)
+  await runtime.enqueueCanvas({
+    canvasId: options.canvasId,
+    revision: metadata.revision,
+    parentRevision: base.localRevision,
+    baseRevision
+  })
   emitStorageWorkspaceEvent({
     ...storageLocationOf(options),
     documentId: options.canvasId,
     kind: 'changed'
   })
-  return { revision: metadata.revision }
+  return {
+    revision: metadata.revision,
+    base: { localRevision: metadata.revision, remoteRevision: baseRevision }
+  }
 }
 
 export type SeedStorageCanvasOptions = StorageLocation & {
@@ -79,10 +103,11 @@ export type SeedStorageCanvasOptions = StorageLocation & {
   remoteRevision?: string | null
 }
 
+/** Writes provider bytes as this device's copy; returns the copy's revision that holds them. */
 export async function seedStorageCanvasFromRemote(
   options: SeedStorageCanvasOptions
-): Promise<void> {
-  await getLocalCanvasStore().writeCanvas({
+): Promise<number> {
+  const { revision } = await getLocalCanvasStore().writeCanvas({
     id: options.canvasId,
     providerId: options.providerId,
     profileId: options.profileId,
@@ -95,11 +120,12 @@ export async function seedStorageCanvasFromRemote(
     thumbBytes: options.thumbnailBytes ?? (await figThumbnail(options.figBytes)),
     syncStatus: options.markSynced === false ? 'pending' : 'synced'
   })
-  if (options.markSynced === false) return
+  if (options.markSynced === false) return revision
   await getLocalCanvasStore().updateMeta(options.canvasId, {
     lastSyncedAt: options.updatedAt || new Date().toISOString(),
     syncStatus: 'synced',
     lastSyncError: null
   })
   await evictLocalFigCache(new Set([options.canvasId]))
+  return revision
 }

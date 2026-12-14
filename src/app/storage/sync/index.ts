@@ -34,5 +34,7 @@ export {
   supersedePutCanvasJobs,
   type OutboxJob,
   type OutboxJobType,
+  type StorageContentWithBase,
+  type StorageSaveBase,
   type SyncUIState
 } from './types'
