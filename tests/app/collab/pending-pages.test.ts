@@ -6,12 +6,8 @@ import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { getSharedStyles, sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { createMemoryRooms } from '@open-pencil/test-support/collab/memory-transport'
 
-import { openRoomSession, type RoomSession } from '@/app/collab/session'
-import { createEditorStore, type EditorStore } from '@/app/editor/session'
-
-const ROOM = 'dddddddddddddddddddddddddddddddd'
+import { withFileTabs, type FileTab } from '#tests/helpers/collab/file-room'
 
 /**
  * A cover and a page of screens, the screens loading when first shown; with styles, the file
@@ -29,54 +25,10 @@ async function kitFile({ styles }: { styles: boolean }): Promise<Uint8Array> {
   return exportFigFile(graph)
 }
 
-type Peer = {
-  store: EditorStore
-  session: RoomSession
-  /** The pages this peer loaded from its file after opening, by name. */
-  loaded: string[]
-}
+type Peer = FileTab
 
 /** Opens the file in peers that share one room; the first shares what it has loaded. */
-async function withPeers(
-  bytes: Uint8Array,
-  run: (open: () => Promise<Peer>, settle: () => Promise<void>) => Promise<void>
-) {
-  const rooms = createMemoryRooms()
-  const peers: Peer[] = []
-  try {
-    await run(async () => {
-      const graph = await readFigFile(new File([bytes.slice()], 'Kit.fig'), {
-        populate: 'first-page'
-      })
-      const store = createEditorStore(graph)
-      const loaded: string[] = []
-      store.onEditorEvent('page:loading', (pageId) => {
-        loaded.push(store.graph.getNode(pageId)?.name ?? pageId)
-      })
-      const session = openRoomSession({
-        roomId: ROOM,
-        store,
-        origin: 'shared',
-        holdsDocument: true,
-        leavable: false,
-        openSavedCopy: () => ({ whenSynced: Promise.resolve(), destroy: () => undefined }),
-        joinRoom: rooms.join
-      })
-      peers.push({ store, session, loaded })
-      await rooms.settle()
-      if (!session.roomHasDocument()) {
-        session.shareDocument()
-        await rooms.settle()
-      }
-      return { store, session, loaded }
-    }, rooms.settle)
-  } finally {
-    for (const { session, store } of peers) {
-      session.dispose()
-      store.dispose()
-    }
-  }
-}
+const withPeers = withFileTabs
 
 function named(graph: SceneGraph, name: string): SceneNode[] {
   return [...graph.nodes.values()].filter((node) => node.name === name)
