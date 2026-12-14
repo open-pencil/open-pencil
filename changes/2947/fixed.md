@@ -1,0 +1,1 @@
+- Saving a `.fig` keeps the glyphs for instance labels with their own text or font and drops outdated glyphs after a text edit.
