@@ -28,6 +28,7 @@ function setup(overrides: Partial<MCPRuntimeDependencies> = {}) {
     setToolDescriptors: (tools) => catalogs.push(tools),
     getStartupFailure: () => null,
     getHealthFailure: () => null,
+    checkCompatibility: () => null,
     spawn: async () => ({
       authToken: 'token',
       managed: true,
@@ -115,18 +116,25 @@ describe('MCP runtime service', () => {
     expect(service.state.failure).toEqual({ code: 'outdated', detail: '0.18.0' })
   })
 
-  test('refresh keeps a server stopped for its version stopped until another version answers', async () => {
+  test('refresh keeps a server stopped for its version stopped until a compatible one answers', async () => {
     let version = '0.18.0'
     const { service } = setup({
       spawn: async () => null,
       readHealth: async () => ({ status: 'no_app', version }),
-      getStartupFailure: () => ({ code: 'outdated', detail: '0.18.0' })
+      getStartupFailure: () => ({ code: 'outdated', detail: '0.18.0' }),
+      checkCompatibility: (health) =>
+        health.version?.startsWith('0.19.') ? null : { code: 'outdated', detail: health.version }
     })
     await service.start(getStore)
 
     await service.refresh()
     expect(service.state.status).toBe('error')
     expect(service.state.failure).toEqual({ code: 'outdated', detail: '0.18.0' })
+
+    version = '0.18.1'
+    await service.refresh()
+    expect(service.state.status).toBe('error')
+    expect(service.state.failure).toEqual({ code: 'outdated', detail: '0.18.1' })
 
     version = '0.19.0'
     await service.refresh()

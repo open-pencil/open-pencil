@@ -6,8 +6,13 @@ import { connectAutomation } from '@/app/automation/bridge/server'
 import type { EditorStore } from '@/app/editor/active-store'
 import { isTauri } from '@/app/tauri/env'
 
-import { mcpFailure, type MCPFailure } from './failure'
-import { automationWebSocketURL, getAutomationHealthFailure, type AutomationHealth } from './health'
+import { failureFromError, mcpFailure, type MCPFailure } from './failure'
+import {
+  assertCompatibleMCPVersion,
+  automationWebSocketURL,
+  getAutomationHealthFailure,
+  type AutomationHealth
+} from './health'
 import { setMCPToolDescriptors } from './preferences'
 import {
   type AutomationServerHandle,
@@ -42,6 +47,8 @@ export interface MCPRuntimeDependencies {
   /** Diagnostics for the most recent spawn/health attempt. */
   getStartupFailure: () => MCPFailure | null
   getHealthFailure: () => MCPFailure | null
+  /** Why this app cannot use the server that answered health, or null when it can. */
+  checkCompatibility: (health: AutomationHealth) => MCPFailure | null
 }
 
 /**
@@ -108,8 +115,14 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
     state.checking = true
     try {
       const health = await dependencies.readHealth(server?.authToken)
-      // A server stopped for its version may still answer; only another version clears that.
-      if (health && state.failure?.code === 'outdated' && health.version === state.failure.detail) {
+      // A server stopped for its version may still answer, or be replaced by another that is
+      // just as old; only a compatible one clears the failure.
+      const incompatible =
+        health && state.failure?.code === 'outdated'
+          ? dependencies.checkCompatibility(health)
+          : null
+      if (incompatible) {
+        state.failure = incompatible
         return { ok: true }
       }
       if (health) {
@@ -233,7 +246,15 @@ const appMCPRuntime = createMCPRuntimeService({
   setToolDescriptors: setMCPToolDescriptors,
   spawn: spawnMCPIfNeeded,
   getStartupFailure: getAutomationStartupFailure,
-  getHealthFailure: getAutomationHealthFailure
+  getHealthFailure: getAutomationHealthFailure,
+  checkCompatibility: (health) => {
+    try {
+      assertCompatibleMCPVersion(health)
+      return null
+    } catch (error) {
+      return failureFromError(error)
+    }
+  }
 })
 
 export const mcpRuntime = appMCPRuntime.state
