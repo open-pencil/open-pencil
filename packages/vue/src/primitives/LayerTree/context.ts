@@ -28,7 +28,7 @@ export const LAYER_OUTLINE_FIELDS = [
 export type LayerOutline = Pick<SceneNode, (typeof LAYER_OUTLINE_FIELDS)[number]>
 
 /** What a layer stands for beyond its kind, which its row shows in place of the kind's glyph. */
-export type LayerRole = 'slot' | 'icon' | 'web-page'
+export type LayerRole = 'slot' | 'icon' | 'web-page' | 'lottie'
 
 export interface LayerNode {
   id: string

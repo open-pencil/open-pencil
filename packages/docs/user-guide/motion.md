@@ -57,6 +57,17 @@ Presets are Figma's ready-made animations: **Position**, **Scale**, **Rotation**
 
 The **Animations** section of the Motion tab lists the presets of the selected layer. Click one to open it, and click **−** to remove it.
 
+## Bring In a Lottie Animation
+
+1. Choose **File → Place**, or drag a Lottie `.json` or `.lottie` file onto the canvas.
+2. The animation becomes a frame of its size with a timeline that loops. Each of its layers becomes a layer you can select, and its keyframes become tracks you can retime and ease.
+
+The layers panel marks the frame with a film strip. Select it to see the **Lottie** section: how long the animation runs, and what the file has that OpenPencil leaves out, such as masks, text layers, and paths that change shape, which keep their first shape.
+
+- Once you change a layer or a keyframe, the section says **Modified**. Click ↺ to put the animation back as the file has it.
+- Click the unlink button to make the frame ordinary layers.
+- Exporting a frame you haven't changed as Lottie or dotLottie saves the file it came from, with everything OpenPencil left out still in it.
+
 ## Play Motion Elsewhere
 
 - **Preview.** Press <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> or click ▶ next to **Share**, and every frame on the page plays its timeline as it would on a page, looping where it loops. The pause button beside **Previewing** holds them all where they are and plays them on; **Reset** plays them from the start, and also starts the timelines set not to play by themselves.

@@ -44,6 +44,17 @@ export const IMPORTABLE_RASTER_TYPES: ReadonlySet<string> = new Set([
   'image/avif'
 ])
 
+/**
+ * Whether a file may be a Lottie animation by its name: a `.lottie` archive, or JSON other than
+ * the design token files the W3C format names `.tokens.json` and `.resolver.json`. JSON may be
+ * anything, so its content decides.
+ */
+export function isLottieFileName(name: string): boolean {
+  return (
+    /\.lottie$/i.test(name) || (/\.json$/i.test(name) && !/\.(tokens|resolver)\.json$/i.test(name))
+  )
+}
+
 /** Whether a file is an SVG image, which some systems report without a media type. */
 export function isSVGFile(file: { name: string; type: string }): boolean {
   return (
