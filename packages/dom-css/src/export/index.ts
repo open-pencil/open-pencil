@@ -28,12 +28,7 @@ export {
 export { COMPONENT_STYLINGS, type ComponentStyling } from './components/styling'
 export * from '../tokens'
 export * from '../behaviours'
-export type {
-  ExportHTMLBundle,
-  ExportHTMLBundleOptions,
-  ExportHTMLFile,
-  WebFontFaceAsset,
-  WebFontFaceRequest,
-  WebFontFaceResolver
-} from './bundle'
+export type { ExportHTMLBundle, ExportHTMLBundleOptions } from './bundle'
+export type { ExportHTMLFile } from './bundle/files'
+export type { WebFontFaceAsset, WebFontFaceRequest, WebFontFaceResolver } from './bundle/fonts'
 export type { DesignDocument, DesignElement, DesignNode, LayerMotion, MotionEase } from '../types'
