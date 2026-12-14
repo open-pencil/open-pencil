@@ -6,8 +6,9 @@ import { exportFigFile, parseFigFile, populateFigPage } from '@open-pencil/core/
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { layersUnder, namesUnder } from '@open-pencil/test-support/fig/traversal'
 
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 import { populateFigInternalPages } from '#core/kiwi/fig/session/document-state'
@@ -71,13 +72,6 @@ const records = (internalOnly: boolean) =>
       }
     }
   ] as NodeChange[]
-
-function layersUnder(graph: SceneGraph, id: string): SceneNode[] {
-  return graph.getChildren(id).flatMap((node) => [node, ...layersUnder(graph, node.id)])
-}
-
-const namesUnder = (graph: SceneGraph, id: string | undefined) =>
-  id === undefined ? [] : layersUnder(graph, id).map((node) => node.name)
 
 const layerNamed = (graph: SceneGraph, name: string) =>
   [...graph.nodes.values()].find((node) => node.name === name)

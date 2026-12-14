@@ -8,8 +8,8 @@ import {
   figCheckpointRecords
 } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { layersUnder, namesUnder } from '@open-pencil/test-support/fig/traversal'
 
 const records: NodeChange[] = [
   { guid: guid(0), type: 'DOCUMENT' },
@@ -177,14 +177,6 @@ const movedChildRecords = (internalOnly: boolean): NodeChange[] => [
     symbolData: { symbolID: guid(3) }
   }
 ]
-
-/** The layers of a subtree, depth first. */
-function layersUnder(graph: SceneGraph, id: string): SceneNode[] {
-  return graph.getChildren(id).flatMap((node) => [node, ...layersUnder(graph, node.id)])
-}
-
-const namesUnder = (graph: SceneGraph, id: string) =>
-  layersUnder(graph, id).map((node) => node.name)
 
 describe.each([
   ['live', 'internal', false, true],
