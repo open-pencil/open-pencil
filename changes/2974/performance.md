@@ -1,0 +1,1 @@
+- Saving edits to many layers with shared styles in a `.fig` file is faster.
