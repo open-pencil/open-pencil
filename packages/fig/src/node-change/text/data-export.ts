@@ -1,6 +1,7 @@
 import type { NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
 import type { CharacterStyleOverride, SceneNode } from '@open-pencil/scene-graph'
 import { normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
+import { FACE_KEYS } from '@open-pencil/scene-graph/shared-styles'
 
 import { applyFontFeaturesToKiwi } from '../font/features'
 import { figmaStyleName, standardStyleNamer, type StyleNamer } from '../font/style'
@@ -43,10 +44,13 @@ function textStyleOverrideToKiwi(
   nameFace: StyleNamer
 ): NodeChange {
   const override: Record<string, unknown> = { styleID: id }
-  override.fontName = {
-    family: normalizeFontFamily(style.fontFamily ?? node.fontFamily),
-    style: figmaStyleName(node, style, nameFace),
-    postscript: ''
+  // A range that only adds a link or decoration still follows the layer's font.
+  if (style.fontStyle !== undefined || FACE_KEYS.some((key) => style[key] !== undefined)) {
+    override.fontName = {
+      family: normalizeFontFamily(style.fontFamily ?? node.fontFamily),
+      style: figmaStyleName(node, style, nameFace),
+      postscript: ''
+    }
   }
   if (style.fontSize !== undefined) override.fontSize = style.fontSize
   if (style.fontVariations && style.fontVariations.length > 0) {
