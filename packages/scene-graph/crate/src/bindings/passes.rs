@@ -63,11 +63,8 @@ impl Context<'_> {
             {
                 continue;
             }
-            let Some(variable) = self.variables.variable(&binding.variable) else {
-                continue;
-            };
-            let mode = self.mode(occurrence, &variable.collection_id);
-            let Some(Literal::Number(value)) = self.variables.resolve(&variable.id, Some(&mode))
+            // Each collection an alias reaches resolves in the mode the layer is in for it.
+            let Some(Literal::Number(value)) = self.resolve_for(occurrence, &binding.variable)
             else {
                 continue;
             };

@@ -135,19 +135,16 @@ function sizesOverriddenBy(materialized: readonly SceneNode[]): SizeFieldsById {
   return sizesOverridden
 }
 
-/** The number a node's bound variable gives a field in the node's mode, at its binding's scale. */
+/** The number a node's bound variable gives a field in the node's modes, at its binding's scale. */
 function boundNumber(
   graph: SceneGraph,
   node: SceneNode,
   field: string,
   scales: Readonly<Record<string, number | undefined>>
 ): number | undefined {
-  const variableId = node.boundVariables[field]
-  const variable = graph.variables.get(variableId)
-  if (!variable) return undefined
-  const modeId = graph.getNodeVariableModeId(node.id, variable.collectionId)
-  const value = graph.resolveVariable(variableId, modeId)
-  if (typeof value !== 'number') return undefined
+  // Each collection an alias reaches resolves in the mode the node is in for it.
+  const value = graph.resolveNumberVariableForNode(node.id, node.boundVariables[field])
+  if (value === undefined) return undefined
   return field === 'opacity' ? value : boundNumberAtScale(graph, node, field, value, scales[field])
 }
 

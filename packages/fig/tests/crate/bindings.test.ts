@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { ALIAS_MODE_DOCUMENTS } from '#fig-tests/helpers/bindings/alias-modes'
 import {
   COLLECTION,
   documentRecords,
@@ -63,6 +64,13 @@ test.each(['component', 'inner override', 'outer override'] as const)(
   'the scene graph crate scales a font size bound in the %s through nested instances as the reader does',
   async (placement) => {
     await expectCrateBindsAsReader(boundNestedScaledText(placement, 10))
+  }
+)
+
+test.each(Object.entries(ALIAS_MODE_DOCUMENTS))(
+  'the scene graph crate resolves an alias in the mode a layer is in for its collection: %s',
+  async (_, records) => {
+    await expectCrateBindsAsReader(records)
   }
 )
 
