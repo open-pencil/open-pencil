@@ -11,7 +11,9 @@ import { list, record, type PixsoLayer as Layer } from '../wire'
 import { linkInstance, type InstanceContext, type PendingInstance } from './links'
 import { layerTypes } from './target'
 
+// Per import, bound descendants linked directly or recovered from previews.
 const MAX_INSTANCE_COPIES = 100_000
+// Separately cap all expanded preview layers, including ones later linked.
 const MAX_PREVIEW_LAYERS = 500_000
 
 const ASSIGNMENT_PREVIEW_ISSUES = new Set([
@@ -125,7 +127,10 @@ export function populateInstances(
       issues.add(issue)
       note(issue, layer.id)
     })
-    if (!expanded) continue
+    if (!expanded) {
+      note('instance-materialized-as-frame', layer.id)
+      continue
+    }
     const linked = recoverPreview(
       context,
       item,

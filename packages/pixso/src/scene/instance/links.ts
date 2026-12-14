@@ -11,6 +11,7 @@ import { capsule } from '../capsule'
 import type { PixsoResources } from '../fields'
 import { sameFixedLeaf } from '../fixed-leaf'
 import { propertyPlan, type NestedText } from '../nested-text'
+import { MAX_EXPANSION_DEPTH } from '../occurrence'
 import type { VariableModes } from '../variables'
 import { list, record, type PixsoLayer as Layer } from '../wire'
 import type { InstanceLink } from './target'
@@ -175,15 +176,19 @@ function suitableMaster(context: InstanceContext, link: InstanceLink, instance: 
   return master.width === instance.width && master.height === instance.height ? master : undefined
 }
 
-function descendantCount(graph: SceneGraph, master: SceneNode, budget: number): number {
-  const stack = [...master.childIds]
+function descendantCount(graph: SceneGraph, master: SceneNode, budget: number) {
+  const stack = [{ node: master, depth: 0 }]
   let descendants = 0
-  while (stack.length && descendants <= budget) {
-    const id = stack.pop()
-    const child = id ? graph.getNode(id) : undefined
-    if (!child) continue
-    descendants++
-    for (const id of child.childIds) stack.push(id)
+  while (stack.length) {
+    const item = stack.pop()
+    if (!item || item.depth >= MAX_EXPANSION_DEPTH) return undefined
+    descendants += item.node.childIds.length
+    if (descendants > budget) return undefined
+    for (const id of item.node.childIds) {
+      const node = graph.getNode(id)
+      if (!node) return undefined
+      if (node.childIds.length) stack.push({ node, depth: item.depth + 1 })
+    }
   }
   return descendants
 }
@@ -230,7 +235,7 @@ export function linkInstance(
   if (!master) return undefined
   const { graph, nodeIds, note } = context
   const count = descendantCount(graph, master, budget)
-  if (count > budget) return undefined
+  if (count === undefined) return undefined
   const properties = target.nested ? propertyPlan(target.nested, graph, nodeIds, node) : undefined
   if (target.nested && !properties) return undefined
   if (target.leaf) {

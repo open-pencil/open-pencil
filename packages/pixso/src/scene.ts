@@ -135,6 +135,7 @@ class GraphBuilder {
   readonly nodeIds = new Map<string, string>()
   private readonly visited = new Set<string>()
   private readonly componentStatus = new Map<string, boolean>()
+  private readonly nestedComponents: [child: string, parent: string][] = []
   private readonly replacedPaints = new Set<string>()
   private readonly styles = new PixsoSharedStyles(this.graph)
   private readonly pending: PendingInstance[] = []
@@ -219,6 +220,17 @@ class GraphBuilder {
     }
   }
 
+  private indexTemplate({ id, raw, kind }: Layer, component?: string) {
+    if (!component && kind !== 'SYMBOL') return undefined
+    const simple = !hasLayout(raw) && !hasOverrides(raw)
+    if (component && (!simple || kind === 'INSTANCE' || !layerTypes.has(kind)))
+      this.componentStatus.set(component, false)
+    if (kind !== 'SYMBOL') return component
+    this.componentStatus.set(id, simple)
+    if (component) this.nestedComponents.push([id, component])
+    return id
+  }
+
   private addLayer({ layer, parent, component, modes: inherited }: Placement, stack: Placement[]) {
     const { raw, kind, id } = layer
     if (this.visited.has(id)) return
@@ -230,13 +242,10 @@ class GraphBuilder {
     }
     const target = instanceTarget(layer, this.children, this.layers, this.resources)
     const type = layerType(layer, target)
-    const known = layerTypes.has(kind)
-    if (!known) this.note(`layer:${kind}`, id)
+    if (!layerTypes.has(kind)) this.note(`layer:${kind}`, id)
     if (kind === 'INSTANCE' && this.children.get(id)?.length)
       this.note('instance-physical-children', id)
     noteSemantics(layer, this.note)
-    if (component && (!known || kind === 'INSTANCE' || hasLayout(raw) || hasOverrides(raw)))
-      this.componentStatus.set(component, false)
     const modes = this.resources.variables.withModes(raw, inherited)
     const node = this.graph.createNode(
       type,
@@ -247,8 +256,7 @@ class GraphBuilder {
     this.styles.register(layer, node, (issue) => this.note(issue, id))
     if (kind === 'INSTANCE' && !this.children.get(id)?.length)
       this.pending.push({ node, layer, target, modes, template: component !== undefined })
-    if (type === 'COMPONENT') this.componentStatus.set(id, !hasLayout(raw) && !hasOverrides(raw))
-    this.pushChildren(stack, id, node.id, modes, type === 'COMPONENT' ? id : component)
+    this.pushChildren(stack, id, node.id, modes, this.indexTemplate(layer, component))
   }
 
   private linkResources() {
@@ -271,6 +279,11 @@ class GraphBuilder {
     for (const layer of this.layers.values()) {
       if (!this.visited.has(layer.id) && layer.kind !== 'DOCUMENT' && !isVariable(layer))
         this.note('unreachable-layer', layer.id)
+    }
+    // Physical traversal visits parents first. Propagate incomplete templates
+    // outwards before any page placement can clone one of their ancestors.
+    for (const [child, parent] of this.nestedComponents.reverse()) {
+      if (!this.componentStatus.get(child)) this.componentStatus.set(parent, false)
     }
     this.linkResources()
     populateInstances(

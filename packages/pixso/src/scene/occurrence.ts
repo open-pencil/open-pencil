@@ -415,7 +415,7 @@ interface Expansion {
   scale: number
 }
 
-const MAX_EXPANSION_DEPTH = 64
+export const MAX_EXPANSION_DEPTH = 64
 
 /** Materializes just the effective preview; no template is modified or claimed linked. */
 export class PixsoOccurrencePreview {

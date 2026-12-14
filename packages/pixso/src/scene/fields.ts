@@ -5,6 +5,7 @@ import {
   resolveVectorNetwork,
   type StyleOverride
 } from '@open-pencil/fig/node-change'
+import { BLEND_MODES } from '@open-pencil/kiwi/fig'
 import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
 import type {
   CharacterStyleOverride,
@@ -485,7 +486,11 @@ function effects(
       offset = record(effect.offset)
     const x = number(offset?.x),
       y = number(offset?.y)
-    if (!c || radius === undefined || x === undefined || y === undefined) {
+    const blend = effect.blendMode
+    const invalidBlend =
+      Object.hasOwn(effect, 'blendMode') &&
+      (typeof blend !== 'string' || !Object.hasOwn(BLEND_MODES, blend))
+    if (!c || radius === undefined || x === undefined || y === undefined || invalidBlend) {
       note('invalid-shadow')
       return []
     }

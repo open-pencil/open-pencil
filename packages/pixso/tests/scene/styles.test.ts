@@ -11,6 +11,18 @@ const brand = layer(11, 'RECTANGLE', 10, { styleType: 'FILL', name: 'Ink', fillP
 const accent = layer(12, 'RECTANGLE', 10, { styleType: 'FILL', name: 'Ink', fillPaints: [blue] })
 const label = layer(13, 'TEXT', 10, { styleType: 'TEXT', name: 'Label', fontSize: 18 })
 
+test('unknown shadow enum values are invalid, not a supported partial blend loss', () => {
+  const shadow = { type: 'DROP_SHADOW', color: solid.color, offset: { x: 1, y: 2 }, radius: 4 }
+  const { diagnostics } = graphOf([
+    canvas,
+    layer(2, 'FRAME', 1, { effects: [{ ...shadow, blendMode: 999 }] }),
+    layer(3, 'FRAME', 1, { effects: [{ ...shadow, blendMode: 'MULTIPLY' }] }),
+    layer(4, 'FRAME', 1, { effects: [{ ...shadow, blendMode: 'UNKNOWN' }] })
+  ])
+  expect(diagnostics).toContainEqual({ kind: 'invalid-shadow', count: 2, examples: ['0:2', '0:4'] })
+  expect(diagnostics).toContainEqual({ kind: 'effect-blend-mode', count: 1, examples: ['0:3'] })
+})
+
 test('styles link by verified identity and kind, not name or the saved color alone', () => {
   const effects = [{ type: 'DROP_SHADOW', color: solid.color, offset: { x: 1, y: 2 }, radius: 4 }]
   const layoutGrids = [{ type: 'MIN', pattern: 'COLUMNS', axis: 'X', sectionSize: 8 }]
