@@ -27,6 +27,26 @@ const STILL: MotionTransform = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }
 const laysOut = (layer: AnimatedLayer) => LAYOUT_FIELDS.some((field) => field in layer.fields)
 
 /**
+ * Whether layout has anything to do when `id` changes size, padding, or gaps: when it sits in an
+ * auto layout's flow, holds layers its size places, is text whose lines follow its width, or has
+ * limits its size is kept within. A shape sized freely in a plain frame moves nothing else, as
+ * most of an imported animation's do every frame.
+ */
+function reachesLayout(graph: SceneGraph, id: string): boolean {
+  const node = graph.getNode(id)
+  if (!node) return false
+  const parent = graph.getNode(node.parentId ?? '')
+  const inFlow =
+    parent !== undefined && parent.layoutMode !== 'NONE' && node.layoutPositioning !== 'ABSOLUTE'
+  const limited =
+    node.minWidth !== null ||
+    node.maxWidth !== null ||
+    node.minHeight !== null ||
+    node.maxHeight !== null
+  return inFlow || node.childIds.length > 0 || node.type === 'TEXT' || limited
+}
+
+/**
  * The outermost layer a change inside `id` can lay out again: `id`, or the auto layout holding it,
  * and on up while each is held in one, so the copy keeps every sibling that shares its space.
  */
@@ -67,7 +87,7 @@ export function withMotionLayout(
   layers: ReadonlyMap<string, AnimatedLayer>
 ): Map<string, AnimatedLayer> {
   const result = new Map(layers)
-  const moving = [...layers].filter(([, layer]) => laysOut(layer))
+  const moving = [...layers].filter(([id, layer]) => laysOut(layer) && reachesLayout(graph, id))
   if (moving.length === 0) return result
   // A timeline can span an entire section. A free-positioned parent isolates its
   // children, so a reveal inside one cannot change the layout of the rest of the section.
@@ -87,7 +107,10 @@ export function withMotionLayout(
     scope: 'selection',
     nodeIds: [...boundaries]
   })
-  for (const [id, layer] of moving) copy.updateNode(id, pick(layer.fields, LAYOUT_FIELDS))
+  // Every sampled size goes into the copy, a layer's that moves nothing else too, so layout keeps
+  // it rather than restoring the size the document stores.
+  for (const [id, layer] of layers)
+    if (laysOut(layer) && copy.getNode(id)) copy.updateNode(id, pick(layer.fields, LAYOUT_FIELDS))
   // The motion pass lays out the instances it changes, which a load leaves as their file saved.
   const relaid = new Set(moving.flatMap(([id]) => chainUpTo(copy, id, '')))
   layOutScopesOnce(

@@ -4,7 +4,8 @@ import { createDefaultEditorState } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { animatedLayersAt } from '@open-pencil/scene-graph/motion'
 
-import { previewMotionAt, previewPage } from '#core/editor/views/preview'
+import { previewMoments, previewPage } from '#core/editor/views/preview'
+import { motionAtMoments } from '#core/geometry/motion'
 
 test('preview reuses the page index but samples each moment and refreshes on edits and navigation', () => {
   const graph = new SceneGraph()
@@ -31,7 +32,7 @@ test('preview reuses the page index but samples each moment and refreshes on edi
   expect(previewPage(graph, state)).toBe(index)
   const motion = { startedAt: 0, pausedAt: null, started: true }
   for (const time of [0.2, 0.8]) {
-    expect(previewMotionAt(graph, index.frames, motion, time)).toEqual(
+    expect(motionAtMoments(graph, previewMoments(graph, index.frames, motion, time))).toEqual(
       animatedLayersAt(graph, frame.id, time)
     )
   }

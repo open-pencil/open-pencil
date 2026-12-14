@@ -126,8 +126,21 @@ export function fittedLayerRenderer(
  */
 function inPaintOrder(source: SceneGraph, pageId: string, nodeIds: readonly string[]): string[] {
   const selected = new Set(nodeIds)
+  // Walk the paths from the selected layers to the page. Their siblings can be skipped
+  // while visiting the branches in paint order, even if the siblings contain whole designs.
+  const needed = new Set(selected)
+  needed.add(pageId)
+  for (const id of selected) {
+    let parentId = source.getNode(id)?.parentId
+    while (parentId && !needed.has(parentId)) {
+      needed.add(parentId)
+      parentId = source.getNode(parentId)?.parentId
+    }
+  }
+
   const ordered: string[] = []
   const visit = (id: string): void => {
+    if (!needed.has(id)) return
     if (selected.has(id)) {
       ordered.push(id)
       return
@@ -344,6 +357,13 @@ function nodesRasterTarget(
           extracted.graph,
           nodeIds,
           motionOf(graph, nodeIds, options.time)
+        ),
+        // Every timeline the export draws is at its moment, a Lottie frame's file included.
+        moments: new Map(
+          (extracted.pageId ? extracted.graph.getChildren(extracted.pageId) : []).map((node) => [
+            node.id,
+            options.time ?? 0
+          ])
         )
       }
     })

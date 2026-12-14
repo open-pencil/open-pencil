@@ -31,8 +31,14 @@ const listOf = (value: unknown): Fields[] =>
 
 const MICROSECONDS = 1_000_000
 
+/** A value a `.fig` keyframe can hold: any but a path's shape, which is kept beside the layer. */
+type FileValue = Exclude<KeyframeValue, { type: 'PATH' }>
+
+const fileValue = (value: KeyframeValue | null): FileValue | null =>
+  value && value.type !== 'PATH' ? value : null
+
 /** A value as a keyframe or an expression argument stores it, in the file's units. */
-function kiwiValue(value: KeyframeValue, percent: boolean) {
+function kiwiValue(value: FileValue, percent: boolean) {
   if (value.type === 'FLOAT') return { floatValue: percent ? value.value * 100 : value.value }
   if (value.type === 'COLOR') return { colorValue: { ...value.value } }
   if (value.type === 'VECTOR') return { vectorValue: { ...value.value } }
@@ -43,7 +49,7 @@ const DATA_TYPES = { FLOAT: 'FLOAT', COLOR: 'COLOR', VECTOR: 'VECTOR', BOOLEAN: 
 const VALUE_TYPES = { FLOAT: 'FLOAT', COLOR: 'COLOR', VECTOR: 'VECTOR', BOOLEAN: 'BOOL' } as const
 
 /** A plain value as an expression's argument. */
-function valueData(value: KeyframeValue, percent: boolean): VariableDataEntry {
+function valueData(value: FileValue, percent: boolean): VariableDataEntry {
   const type = DATA_TYPES[value.type]
   return { value: kiwiValue(value, percent), dataType: type, resolvedDataType: type }
 }
@@ -126,6 +132,8 @@ export function trackRecords(
     }
   ]
   track.keyframes.forEach((keyframe, index) => {
+    const value = fileValue(keyframe.value)
+    if (!value) return
     const time = Math.round(keyframe.time * MICROSECONDS)
     records.push({
       guid: mintMotionGuid(context, localIdCounter),
@@ -135,10 +143,7 @@ export function trackRecords(
       name: 'Keyframe',
       visible: true,
       ...(time !== 0 && { timelinePosition: BigInt(time) }),
-      keyframeValue: {
-        value: kiwiValue(keyframe.value, percent),
-        valueType: VALUE_TYPES[keyframe.value.type]
-      },
+      keyframeValue: { value: kiwiValue(value, percent), valueType: VALUE_TYPES[value.type] },
       easingData: easingToKiwi(keyframe.easing)
     })
   })
@@ -210,7 +215,7 @@ function keepSavedLiteral(effect: Fields, key: string, plain: string): void {
 }
 
 /** A saved effect field's own value, for a field the scene graph keeps nowhere, such as `splay`. */
-function recordValue(effect: Fields, key: string): KeyframeValue | null {
+function recordValue(effect: Fields, key: string): FileValue | null {
   const value = effect[key.replace(/Var$/, '')]
   if (typeof value === 'number') return { type: 'FLOAT', value }
   return null
@@ -220,17 +225,18 @@ function recordValue(effect: Fields, key: string): KeyframeValue | null {
 function wrapField(
   node: SceneNode,
   nc: KiwiNodeChange,
-  target: MotionTarget,
+  target: Exclude<MotionTarget, { kind: 'shape' }>,
   address: string,
   track: KeyframeTrack,
   parameter: TrackParameter
 ): boolean {
-  const first = track.keyframes[0].value
+  const first = fileValue(track.keyframes[0].value)
+  if (!first) return false
   const percent = PERCENT_ADDRESSES.has(address)
   if (target.kind === 'node' || target.kind === 'motion') {
     const variableField = VARIABLE_FIELD_BY_ADDRESS.get(address)
     if (!variableField) return false
-    const base = motionBaseValue(node, target) ?? first
+    const base = fileValue(motionBaseValue(node, target)) ?? first
     const map = (nc.parameterConsumptionMap ?? { entries: [] }) as { entries?: Fields[] }
     const entries = map.entries ?? []
     const bound = entries.find((entry) => entry.variableField === variableField)
@@ -250,7 +256,7 @@ function wrapField(
   if (target.kind === 'paint') {
     const paint = listOf(target.list === 'fills' ? nc.fillPaints : nc.strokePaints).at(target.index)
     if (!paint) return false
-    const base = motionBaseValue(node, target) ?? first
+    const base = fileValue(motionBaseValue(node, target)) ?? first
     const key = PAINT_MOTION_VARIABLE_FIELDS[target.field]
     const bound = paint[key] as VariableDataEntry | undefined
     paint[key] = animatedData(bound ?? valueData(base, false), DATA_TYPES[base.type], parameter)
@@ -262,7 +268,7 @@ function wrapField(
   const effect = fieldsOf(record)
   const key = EFFECT_MOTION_VARIABLE_FIELDS[target.field]
   // A field the scene graph keeps nowhere takes the saved effect's own value as its base.
-  const base = motionBaseValue(node, target) ?? recordValue(effect, key) ?? first
+  const base = fileValue(motionBaseValue(node, target)) ?? recordValue(effect, key) ?? first
   const bound = effect[key] as VariableDataEntry | undefined
   effect[key] = animatedData(bound ?? valueData(base, false), DATA_TYPES[base.type], parameter)
   return true
@@ -285,7 +291,8 @@ export function serializeKeyframeTracks(
   if (!sink) return
   for (const [address, track] of Object.entries(node.keyframeTracks)) {
     const target = motionTarget(address)
-    if (!target || track.keyframes.length === 0) continue
+    // A shape track has no field in the file; it is kept as plugin data beside the layer.
+    if (!target || target.kind === 'shape' || track.keyframes.length === 0) continue
     const trackGuid = mintMotionGuid(context, localIdCounter)
     if (!wrapField(node, nc, target, address, track, manualTrack(trackGuid))) continue
     appendAll(
@@ -308,7 +315,8 @@ export function bindPresetTrack(
   trackGuid: GUID
 ): boolean {
   const target = motionTarget(address)
-  if (!target) return false
+  // Presets animate no path's shape.
+  if (!target || target.kind === 'shape') return false
   return wrapField(node, nc, target, address, track, {
     type: 'ANIMATION_PRESET',
     value: {

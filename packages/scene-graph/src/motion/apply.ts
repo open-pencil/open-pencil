@@ -5,6 +5,7 @@ import { setEffectFieldValue } from './effects'
 import { motionAt } from './evaluate'
 import { MOTION_FIELD_REST, motionTarget, type MotionField, type MotionTarget } from './fields'
 import type { MotionPreset } from './presets'
+import { shapeOnLayer } from './shape'
 import type { KeyframeValue } from './types'
 
 /**
@@ -92,7 +93,13 @@ function animatedFields(
   for (const [address, value] of values) {
     const target = motionTarget(address)
     if (!target || target.kind === 'motion') continue
-    if (target.kind === 'node') {
+    if (target.kind === 'shape') {
+      const shape =
+        value.type === 'PATH' && node.vectorNetwork && shapeOnLayer(node.vectorNetwork, value.value)
+      // The shapes a file stores for the path are its rest shape's, so the path draws instead.
+      if (shape)
+        Object.assign(fields, { vectorNetwork: shape, fillGeometry: [], strokeGeometry: [] })
+    } else if (target.kind === 'node') {
       if (value.type === 'FLOAT') Object.assign(fields, { [target.field]: value.value })
     } else if (target.kind === 'paint' && target.list === 'fills') {
       fields.fills ??= copyFills(node.fills)

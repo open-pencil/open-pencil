@@ -10,7 +10,9 @@ import { clampExportScale } from '../export-scale'
 import { FIG_COMPRESSIONS } from '../fig-compression'
 import { iconSchema, iconTintSchema } from '../icons/schema'
 import { enabledLibraryBindingSchema } from '../libraries/schema'
+import { lottieSchema } from '../lottie/schema'
 import { meshPaintSchema } from '../mesh/schema'
+import { shapeTrackDataSchema } from '../motion/schema'
 import type { Rect } from '../primitives'
 import { shaderPaintSchema } from '../shaders/schema'
 import { specBlockSchema } from '../specs/schema'
@@ -268,6 +270,10 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   icon: jsonPluginDataField('icon', 'content', iconSchema),
   /** Which of an icon path's paints its icon's color sets, on each path the source drew in it. */
   iconTint: jsonPluginDataField('iconTint', 'content', iconTintSchema),
+  /** The Lottie animation a frame was imported from, on that frame. */
+  lottie: jsonPluginDataField('lottie', 'content', lottieSchema),
+  /** The track of a vector layer's shape, which a `.fig` has no field for, on that layer. */
+  shapeTrack: jsonPluginDataField('shapeTrack', 'format', shapeTrackDataSchema),
   /** The web page a frame shows, its address and window, on the frame its layers are in. */
   webPage: jsonPluginDataField('webPage', 'content', webPageSchema),
   /** One entry per paint that draws a shader, matched to its image paint by the frame's hash. */

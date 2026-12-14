@@ -15,6 +15,13 @@ import { withMotionLayout } from '#core/layout/motion'
 /** Where the layers a timeline animates are drawn at a moment, by ID. */
 export type MotionView = ReadonlyMap<string, AnimatedLayer>
 
+/** A frame at a moment on its own timeline, with the layers under it that animate. */
+export interface TimelineMoment {
+  frameId: string
+  layerIds: readonly string[]
+  time: number
+}
+
 /**
  * A layer whose motion is held while it is resized or turned in Motion: how far the timeline
  * moved it, and the fields it changed from the layer's own, when the edit began. The layer is
@@ -114,10 +121,7 @@ function timelineMotion(graph: SceneGraph, moment: PlayheadMoment): MotionView {
  * The motion of several frames, each at its own moment on its own timeline, as preview plays
  * them all at once: each frame's animated layers, laid out where their motion moves them.
  */
-export function motionAtMoments(
-  graph: SceneGraph,
-  moments: readonly { frameId: string; layerIds: readonly string[]; time: number }[]
-): MotionView {
+export function motionAtMoments(graph: SceneGraph, moments: readonly TimelineMoment[]): MotionView {
   const layers = new Map<string, AnimatedLayer>()
   for (const { layerIds, time } of moments) {
     for (const id of layerIds) {
