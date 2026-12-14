@@ -132,6 +132,48 @@ test('outer authored property overrides beat the nested instance own assignments
   expect(outerAssignment.componentPropAssignments[0].value.guidValue).toEqual(f.selected.guid)
 })
 
+test('a swap and a descendant can address the same nested instance by different keys', () => {
+  const f = fixture()
+  f.inner.overrideKey = g(106)
+  f.nested.componentPropAssignments = []
+  const swap = {
+    guidPath: { guids: [f.nested.guid, f.inner.overrideKey] },
+    overriddenSymbolID: f.selected.guid
+  }
+  f.owner.symbolData.symbolOverrides.unshift(swap)
+  lowerSlotContent(f.message)
+  expect(swap.guidPath.guids).toEqual(expectedPath(f).slice(0, 3))
+  expect(f.path.guidPath.guids).toEqual(expectedPath(f))
+})
+
+test('the last swap in an outer layer wins over earlier rows and inner swaps', () => {
+  const f = fixture()
+  f.nested.symbolData.symbolOverrides.push({
+    guidPath: { guids: [f.inner.guid] },
+    overriddenSymbolID: f.base.guid
+  })
+  for (const target of [f.base, f.selected])
+    f.owner.symbolData.symbolOverrides.push({
+      guidPath: { guids: [f.nested.guid, f.inner.guid] },
+      overriddenSymbolID: target.guid
+    })
+  lowerSlotContent(f.message)
+  expect(f.path.guidPath.guids).toEqual(expectedPath(f))
+})
+
+test('ordered assignment rows retain their boundaries when an override key names the instance', () => {
+  const f = fixture()
+  f.nested.overrideKey = g(103)
+  f.nested.componentPropAssignments = []
+  for (const target of [f.base, f.selected])
+    f.owner.symbolData.symbolOverrides.push({
+      guidPath: { guids: [f.nested.overrideKey] },
+      componentPropAssignments: [assignment(target.guid)]
+    })
+  lowerSlotContent(f.message)
+  expect(f.path.guidPath.guids).toEqual(expectedPath(f))
+})
+
 test('component defaults and inherited property aliases stay in the active component scope', () => {
   const f = fixture()
   f.nested.componentPropAssignments = []

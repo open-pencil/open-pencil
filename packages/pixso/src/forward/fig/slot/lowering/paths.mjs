@@ -11,6 +11,7 @@ import { aliases, copyGuid } from './tree.mjs'
 export function createSlotPathResolver({ byGuid, children, bindings, promoted, issue }) {
   return function resolve(root, id, context) {
     const found = []
+    const substitutions = new Set()
     function descend(node, ancestors, seen, expandAssigned = false, assignedSlots = []) {
       if (seen.has(key(node.guid))) {
         issue('cyclic-node-parentage', 'Message', { guid: key(node.guid) })
@@ -18,17 +19,14 @@ export function createSlotPathResolver({ byGuid, children, bindings, promoted, i
       }
       const nextSeen = new Set(seen)
       nextSeen.add(key(node.guid))
-      if (
-        (!expandAssigned && aliases(node).includes(id)) ||
-        (assignedSlots.length && key(node.guid) === id)
-      )
-        found.push({ node, ancestors, assignedSlots })
+      if (aliases(node).includes(id)) found.push({ node, ancestors, assignedSlots })
       if (node.type === 'INSTANCE') return
       let childRoot = node,
         childSlots = assignedSlots
       if (expandAssigned && bindings.has(key(node.guid))) {
         const selected = key(selectContextualSlotContent(node, context))
         if (promoted.has(selected)) {
+          substitutions.add(selected)
           childRoot = byGuid.get(selected)
           childSlots = [...assignedSlots, { slot: node, content: childRoot }]
           if (nextSeen.has(selected)) {
@@ -41,10 +39,14 @@ export function createSlotPathResolver({ byGuid, children, bindings, promoted, i
       for (const child of children.get(key(childRoot.guid)) || [])
         descend(child, [...ancestors, node], nextSeen, expandAssigned, childSlots)
     }
-    descend(root, [], new Set())
-    // The source addresses inserted children directly. Search selected content
-    // only when the original tree cannot resolve the step, using exact GUIDs.
-    if (!found.length && context) descend(root, [], new Set(), true)
+    // A selected child can share an override key with its inline predecessor.
+    // Without a selected match, retain the original tree's ambiguity checks:
+    // an unrelated sibling must not silently absorb a default child's alias.
+    descend(root, [], new Set(), Boolean(context))
+    if (substitutions.size && !found.some((match) => match.assignedSlots.length)) {
+      found.length = 0
+      descend(root, [], new Set())
+    }
     return found
   }
 }
@@ -65,14 +67,14 @@ function indexPromotedAliases({ promoted, byGuid, children, pathSensitiveAliases
 function matchingOverrides(layers, prefix) {
   return layers.map((layer) => {
     let relative = prefix.slice(layer.start)
-    if (layer.rootAliases.has(key(relative[0]))) relative = relative.slice(1)
+    if (relative[0]?.some((id) => layer.rootAliases.has(id))) relative = relative.slice(1)
     return layer.records.filter((item) => {
       if (!Array.isArray(item.guidPath?.guids)) return false
       let candidate = item.guidPath.guids
       if (layer.rootAliases.has(key(candidate[0]))) candidate = candidate.slice(1)
       return (
         candidate.length === relative.length &&
-        candidate.every((g, i) => key(g) === key(relative[i]))
+        candidate.every((g, i) => relative[i].includes(key(g)))
       )
     })
   })
@@ -107,7 +109,7 @@ function enterInstance(cursor, node, byGuid) {
   const matches = matchingOverrides(layers, prefix)
   let override
   for (const records of matches) {
-    override = records.find((item) => item.overriddenSymbolID)
+    override = records.findLast((item) => item.overriddenSymbolID)
     if (override) break
   }
   const selected = selectContextualSwap(node, context, override?.overriddenSymbolID)
@@ -122,8 +124,9 @@ function enterInstance(cursor, node, byGuid) {
     }
   const overlays = []
   for (let i = matches.length - 1; i >= 0; i--) {
-    const assigned = matches[i].flatMap((item) => item.componentPropAssignments || [])
-    if (assigned.length) overlays.push(assigned)
+    for (const row of matches[i]) {
+      if (row.componentPropAssignments?.length) overlays.push(row.componentPropAssignments)
+    }
   }
   cursor.root = root
   cursor.context = createSwapContext(root, node, byGuid, overlays)
@@ -215,7 +218,9 @@ function tracePath(entry, original, root, rootContexts, tree, issue) {
     // Pixso does not transport source overrideKey aliases to native templates.
     // Resolve in the original context, then use real GUIDs on slot-dependent paths.
     rewritten.push(copyGuid(node.guid))
-    prefix.push(guid)
+    // Each step resolved uniquely in its own component scope, independent of
+    // whether the corresponding structural override used a GUID or its key.
+    prefix.push(aliases(node))
     if (node.type === 'INSTANCE' && prefix.length < original.length) {
       boundary = enterInstance(cursor, node, byGuid)
       if (boundary) break

@@ -6,32 +6,27 @@ import { slotGuidKey as key } from '../guid.mjs'
 function assignmentOverlays(chain, enclosing, byId, resolveOccurrencePath) {
   const overlays = []
   for (const ancestor of chain.slice(0, chain.indexOf(enclosing)).reverse()) {
-    const group = []
     for (const layer of byId.get(ancestor.sourceId)?.symbolData?.symbolOverrides ?? []) {
       if (!layer.componentPropAssignments?.length || !layer.guidPath?.guids?.length) continue
       try {
         if (resolveOccurrencePath(ancestor, layer.guidPath.guids) === enclosing)
-          for (const assignment of layer.componentPropAssignments) group.push(assignment)
+          overlays.push(layer.componentPropAssignments)
       } catch {
         // Not an assignment to this placed instance.
         continue
       }
     }
-    if (group.length) overlays.push(group)
   }
   return overlays
 }
 
 function explicitSwap(current, chain, byId, resolveOccurrencePath) {
   let explicit
-  for (const ancestor of [...chain, current]) {
+  for (const ancestor of [...chain, current].reverse()) {
     for (const override of byId.get(ancestor.sourceId)?.symbolData?.symbolOverrides ?? []) {
       if (!override.overriddenSymbolID || !override.guidPath?.guids?.length) continue
       try {
-        if (
-          resolveOccurrencePath(ancestor, override.guidPath.guids) === current &&
-          explicit === undefined
-        )
+        if (resolveOccurrencePath(ancestor, override.guidPath.guids) === current)
           explicit = override.overriddenSymbolID
       } catch {
         // An inactive layer is not an active swap decision.

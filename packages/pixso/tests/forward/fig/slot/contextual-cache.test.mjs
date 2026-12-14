@@ -139,8 +139,21 @@ test('an invalid authored target in the original component still rejects after r
   f.child.symbolData.symbolOverrides[1].guidPath.guids[1] = g(404)
   await rejects(f, 'unresolved-property')
 })
-test('duplicate declarations on two records by one overriding owner are not distinct owner scopes', async () => {
+test('ordered override rows are separate assignment groups, with the last one winning', async () => {
   const f = setup()
-  f.owner.symbolData.symbolOverrides.push(structuredClone(f.overlay))
-  await rejects(f, 'ambiguous-or-cyclic-instance-swap-property')
+  f.owner.symbolData.symbolOverrides.push(override([3, 4], { componentPropAssignments: [swap(7)] }))
+  await completeSlotInstanceCaches(f.message, f.report)
+  expect(paths(f.owner)).toContain('3/4/6/13')
+  expect(paths(f.owner)).not.toContain('3/4/6/14')
+})
+
+test('the last explicit swap wins within the outermost applicable layer', async () => {
+  const f = setup()
+  f.child.symbolData.symbolOverrides = [override([6], { overriddenSymbolID: g(7) })]
+  f.owner.symbolData.symbolOverrides = [7, 8].map((id) =>
+    override([3, 4, 6], { overriddenSymbolID: g(id) })
+  )
+  await completeSlotInstanceCaches(f.message, f.report)
+  expect(paths(f.owner)).toContain('3/4/6/14')
+  expect(paths(f.owner)).not.toContain('3/4/6/13')
 })

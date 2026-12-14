@@ -214,6 +214,15 @@ test('rebases an exact derived path into contextually assigned slot content', ()
   expect(cache.size).toEqual({ x: 123, y: 45 })
 })
 
+test('a shared override key resolves in the selected Slot content before the inline default', () => {
+  const f = fixture()
+  f.customText.overrideKey = f.text.overrideKey
+  lowerSlotContent(f.message)
+  const path = [f.slot.guid, f.customText.guid]
+  expect(f.instance.symbolData.symbolOverrides[0].guidPath.guids).toEqual(path)
+  expect(f.instance.derivedSymbolData[0].guidPath.guids).toEqual(path)
+})
+
 test('does not rebase exact content paths when that content is not selected', () => {
   const f = fixture({ assigned: false })
   // Make the content a real promoted master elsewhere, without assigning it to this instance.
@@ -523,6 +532,12 @@ test('rejects hoisting outer property references, ambiguous aliases and unsuppor
   rejectsWithoutMutation((f) => {
     f.message.nodeChanges.push(
       node(guid(99), 'TEXT', f.master.guid, { overrideKey: f.text.overrideKey })
+    )
+  }, 'ambiguous-override-path')
+  rejectsWithoutMutation((f) => {
+    f.customText.overrideKey = f.text.overrideKey
+    f.message.nodeChanges.push(
+      node(guid(52), 'TEXT', f.content.guid, { overrideKey: f.text.overrideKey })
     )
   }, 'ambiguous-override-path')
   rejectsWithoutMutation((f) => {
