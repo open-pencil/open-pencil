@@ -17,7 +17,11 @@ import {
 } from '@/app/integrations/storage'
 import { rememberRecentStorageDocument } from '@/app/recent-files'
 import { toast } from '@/app/shell/ui'
-import { getLocalCanvasStore, type LocalCanvasMeta } from '@/app/storage/local-store'
+import {
+  getLocalCanvasStore,
+  type LocalCanvasMeta,
+  type LocalCanvasStore
+} from '@/app/storage/local-store'
 import { seedStorageCanvasFromRemote } from '@/app/storage/sync/persist'
 import type { StorageContentWithBase } from '@/app/storage/sync/types'
 import { figFile } from '@/app/tabs/open/fig'
@@ -41,6 +45,24 @@ export function localCopyIsCurrent(local: LocalCanvasMeta, document: StorageDocu
 }
 
 /**
+ * This device's copy of a document, its row and file read apart and again while a save lands
+ * between them, so the row describes the bytes.
+ */
+async function readLocalCopy(local: LocalCanvasStore, id: string, signal: AbortSignal) {
+  let localMetadata = await local.getMeta(id)
+  let localBytes: Uint8Array | null
+  let readAt: number | undefined
+  do {
+    signal.throwIfAborted()
+    readAt = localMetadata?.revision
+    localBytes = localMetadata?.hasFig ? await local.readFig(id) : null
+    signal.throwIfAborted()
+    localMetadata = await local.getMeta(id)
+  } while (localMetadata?.revision !== readAt)
+  return { localMetadata, localBytes }
+}
+
+/**
  * A stored document's bytes: this device's copy when current, otherwise downloaded and kept. Its
  * base is what the bytes are: the copy's revision, on the provider revision the copy builds on,
  * even when another window's saves in it have not reached the provider yet.
@@ -52,10 +74,7 @@ export async function readStorageDocument(
 ): Promise<StorageContentWithBase> {
   load.update({ phase: 'reading', detail: document.name })
   const local = getLocalCanvasStore()
-  const localMetadata = await local.getMeta(document.id)
-  load.signal.throwIfAborted()
-  const localBytes = localMetadata?.hasFig ? await local.readFig(document.id) : null
-  load.signal.throwIfAborted()
+  const { localMetadata, localBytes } = await readLocalCopy(local, document.id, load.signal)
   if (localBytes && localMetadata && localCopyIsCurrent(localMetadata, document)) {
     return {
       bytes: localBytes,

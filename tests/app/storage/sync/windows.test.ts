@@ -149,6 +149,24 @@ describe('two windows of one stored document', () => {
     expect(frameNames(first)).toEqual(['First'])
   })
 
+  test('a window opening while another saves and uploads builds on the bytes it read', async () => {
+    const first = await openWindow()
+    const readFig = store.readFig.bind(store)
+    // The first window saves and uploads between the second window's reads of the copy.
+    spyOn(store, 'readFig').mockImplementationOnce(async (id) => {
+      await editAndSave(first, 'First')
+      await drain()
+      return readFig(id)
+    })
+    const second = await openWindow()
+    expect(frameNames(second)).toEqual(['First'])
+    await editAndSave(second, 'Second')
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r2'])
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+  })
+
   test('keeping both puts the stale window’s work in a copy beside the other window’s', async () => {
     const first = await openWindow()
     const second = await openWindow()
