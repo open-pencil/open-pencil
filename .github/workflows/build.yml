@@ -293,6 +293,10 @@ jobs:
           cache-save: 'false'
       - name: Install pinned workflow tooling
         run: bun install --cwd .pipeline --frozen-lockfile
+      # The publication plan reads package versions from this checkout; they must match the tarballs.
+      - name: Stamp the nightly version
+        if: needs.plan.outputs.kind == 'nightly'
+        run: bun .pipeline/tools/release/release-packages/src/nightly/stamp.ts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-frontend
