@@ -9,7 +9,10 @@ import { isExportFormatId, type ExportFormatId } from '../export-format'
 import { clampExportScale } from '../export-scale'
 import { FIG_COMPRESSIONS } from '../fig-compression'
 import { iconSchema, iconTintSchema } from '../icons/schema'
+import { enabledLibraryBindingSchema } from '../libraries/schema'
+import { lottieSchema } from '../lottie/schema'
 import { meshPaintSchema } from '../mesh/schema'
+import { shapeTrackDataSchema } from '../motion/schema'
 import type { Rect } from '../primitives'
 import { shaderPaintSchema } from '../shaders/schema'
 import { specBlockSchema } from '../specs/schema'
@@ -102,30 +105,24 @@ const librarySourceSchema: v.GenericSchema<unknown, LibraryAssetSource> = v.pipe
   v.object({
     identity: v.object({ libraryId: v.string(), assetKey: v.string(), revisionId: v.string() }),
     sourceNodeId: v.optional(v.unknown()),
-    readOnly: v.optional(v.unknown())
+    readOnly: v.optional(v.unknown()),
+    contentHash: v.optional(v.unknown())
   }),
-  v.transform(({ identity, sourceNodeId, readOnly }) => ({
+  v.transform(({ identity, sourceNodeId, readOnly, contentHash }) => ({
     identity,
     sourceNodeId: typeof sourceNodeId === 'string' ? sourceNodeId : null,
-    readOnly: readOnly === true
+    readOnly: readOnly === true,
+    ...(typeof contentHash === 'string' ? { contentHash } : {})
   }))
 )
-
-const enabledLibrarySchema = v.object({
-  libraryId: v.string(),
-  revisionId: v.string(),
-  enabled: v.optional(v.unknown())
-})
 
 /** Invalid entries are skipped one by one, so one bad binding keeps the others. */
 const enabledLibrariesSchema: v.GenericSchema<unknown, EnabledLibraryBinding[]> = v.pipe(
   v.array(v.unknown()),
   v.transform((items) =>
     items.flatMap((item) => {
-      const parsed = v.safeParse(enabledLibrarySchema, item)
-      if (!parsed.success) return []
-      const { libraryId, revisionId, enabled } = parsed.output
-      return [{ libraryId, revisionId, enabled: enabled === true }]
+      const parsed = v.safeParse(enabledLibraryBindingSchema, item)
+      return parsed.success ? [parsed.output] : []
     })
   )
 )
@@ -211,6 +208,16 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   ),
   /** Libraries enabled for the document, on the DOCUMENT node. */
   enabledLibraries: jsonPluginDataField('enabledLibraries', 'bookkeeping', enabledLibrariesSchema),
+  /**
+   * The version the document last published as a library, on the DOCUMENT node, so the file
+   * itself is the library: the revision as a catalog stores it but without its images, which the
+   * document keeps among its own under the SHA-1 names `images` gives them.
+   */
+  publishedLibraryRevision: jsonPluginDataField(
+    'publishedLibraryRevision',
+    'bookkeeping',
+    v.object({ revision: v.unknown(), images: v.array(v.tuple([v.string(), v.string()])) })
+  ),
   /** The library this document publishes as, on the DOCUMENT node. */
   sourceLibraryPublication: jsonPluginDataField(
     'sourceLibraryPublication',
@@ -263,6 +270,10 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   icon: jsonPluginDataField('icon', 'content', iconSchema),
   /** Which of an icon path's paints its icon's color sets, on each path the source drew in it. */
   iconTint: jsonPluginDataField('iconTint', 'content', iconTintSchema),
+  /** The Lottie animation a frame was imported from, on that frame. */
+  lottie: jsonPluginDataField('lottie', 'content', lottieSchema),
+  /** The track of a vector layer's shape, which a `.fig` has no field for, on that layer. */
+  shapeTrack: jsonPluginDataField('shapeTrack', 'format', shapeTrackDataSchema),
   /** The web page a frame shows, its address and window, on the frame its layers are in. */
   webPage: jsonPluginDataField('webPage', 'content', webPageSchema),
   /** One entry per paint that draws a shader, matched to its image paint by the frame's hash. */

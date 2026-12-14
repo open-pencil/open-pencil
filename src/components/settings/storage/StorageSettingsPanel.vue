@@ -120,6 +120,9 @@ async function testConnection() {
       >
         <SettingsPage>
           <div class="flex flex-col gap-3">
+            <p class="text-xs text-muted" data-test-id="storage-not-a-server">
+              {{ storage.notAServer }}
+            </p>
             <fieldset :disabled="busy" class="flex min-w-0 flex-col gap-4">
               <ProviderSettingsField
                 v-for="field in provider.preferenceFields"

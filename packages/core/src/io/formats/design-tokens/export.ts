@@ -17,7 +17,16 @@ import {
 } from '@open-pencil/scene-graph/variables'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { fileSegment, placeTokens, tokenPath, tokenReference, tokenTree } from './paths'
+import { fileNameKey } from '#core/io/file-names'
+
+import {
+  fileSegment,
+  placeTokens,
+  TOKEN_FILE_EXTENSION,
+  tokenPath,
+  tokenReference,
+  tokenTree
+} from './paths'
 import { styleTokens, withOriginalName, type TokenReferences } from './styles'
 import {
   OPENPENCIL_EXTENSION,
@@ -43,15 +52,19 @@ export function exportedTokenKey(file: string, path: readonly string[]): string 
 /** The resolver document's file name, as DTCG recommends. */
 export const RESOLVER_FILE = 'tokens.resolver.json'
 /** The composite tokens' file, apart from the mode files because Figma's import refuses them. */
-export const STYLES_FILE = 'styles.tokens.json'
+export const STYLES_FILE = `styles${TOKEN_FILE_EXTENSION}`
 
 /** Names made distinct by numbering repeats: `Theme`, `Theme 2`. */
-function distinct(names: readonly string[], reserved: readonly string[] = []): string[] {
-  const taken = new Set(reserved)
+function distinct(
+  names: readonly string[],
+  reserved: readonly string[] = [],
+  key: (name: string) => string = (name) => name
+): string[] {
+  const taken = new Set(reserved.map(key))
   return names.map((name) => {
     let candidate = name
-    for (let count = 2; taken.has(candidate); count++) candidate = `${name} ${count}`
-    taken.add(candidate)
+    for (let count = 2; taken.has(key(candidate)); count++) candidate = `${name} ${count}`
+    taken.add(key(candidate))
     return candidate
   })
 }
@@ -292,16 +305,25 @@ export function exportDesignTokens(graph: SceneGraph): DesignTokenExport {
   const styles = styleTokens(graph, references)
   appendAll(issues, styles.issues)
   const stylesPath = styles.tokens.length > 0 ? STYLES_FILE : null
-  const folders = distinct(collections.map((collection) => fileSegment(collection.name)))
+  // A folder named like a file at the root would make one path both.
+  const folders = distinct(
+    collections.map((collection) => fileSegment(collection.name)),
+    [RESOLVER_FILE, STYLES_FILE],
+    fileNameKey
+  )
   const collectionNames = distinct(
     collections.map((collection) => collection.name),
     stylesPath ? [STYLES_SET] : []
   )
   const collectionFiles = collections.map((collection, index): CollectionFiles => {
-    const fileNames = distinct(collection.modes.map((mode) => fileSegment(mode.name)))
+    const fileNames = distinct(
+      collection.modes.map((mode) => fileSegment(mode.name)),
+      [],
+      fileNameKey
+    )
     const modeNames = distinct(collection.modes.map((mode) => mode.name))
     const modes = collection.modes.map((mode, modeIndex) => {
-      const path = `${folders[index]}/${fileNames[modeIndex]}.tokens.json`
+      const path = `${folders[index]}/${fileNames[modeIndex]}${TOKEN_FILE_EXTENSION}`
       const tokens = (placedByCollection.get(collection.id) ?? []).flatMap(
         ({ variable, path: tokenAt }) => {
           const token = variableToken(context, collection, mode, variable)

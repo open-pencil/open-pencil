@@ -21,7 +21,7 @@ import {
   type Behaviour
 } from '@open-pencil/scene-graph/behaviours'
 
-import type { SceneGraphToDesignOptions } from '../projection'
+import type { ProjectionServices } from '../projection'
 import { claimName, identifierName } from '../storybook/names'
 import { resetButtons } from './buttons'
 import { blockRoot, freePlacedParts, inputOf, numberInput, valueModels } from './fields'
@@ -154,6 +154,8 @@ export interface ComponentElement {
   focusable?: boolean
   /** The shader the layer fills with, which plays behind its content. */
   shader?: ShaderLayer
+  /** The Lottie file the canvas plays, which the component's player loads. */
+  lottie?: string
   /** Its motion on its frame's timeline, played by a Motion element. */
   motion?: LayerMotion
   children: ComponentNode[]
@@ -282,7 +284,7 @@ function generatedKind(kind: Behaviour['kind'], itemOf?: GroupKind): GeneratedKi
  * The component a set with a behaviour generates, or `null` when its kind is not generated
  * yet or its variants have no rest state to start from.
  */
-export interface ComponentModelOptions extends Pick<SceneGraphToDesignOptions, 'vectorElement'> {
+export interface ComponentModelOptions extends ProjectionServices {
   /**
    * The other components generated alongside, which instances of them use rather than
    * drawing their layers.

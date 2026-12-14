@@ -1,7 +1,6 @@
 import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch } from 'vue'
 
 import { createDefaultEditorState, createEditor, type Editor } from '@open-pencil/core'
-import { getPageColor } from '@open-pencil/core/figma-api'
 import {
   createComponentPreview,
   showPreviewVariant,
@@ -10,7 +9,6 @@ import {
   type ComponentPreview
 } from '@open-pencil/core/library'
 import type { ComponentPropertyType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { colorToCSS } from '@open-pencil/scene-graph/color'
 import { defaultVariant } from '@open-pencil/scene-graph/components'
 import { instanceSlotFrames, ownsSlotContent, slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { errorMessage } from '@open-pencil/std/errors'
@@ -249,7 +247,7 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     loading.value = true
     try {
       const revisionId = libraries.value.find((item) => item.id === id)?.revisionId ?? undefined
-      const next = await service.getRevision(id, revisionId)
+      const next = await service.getRevision(id, revisionId, editor)
       if (current === loadRequest) revision.value = { libraryId: id, revision: next }
     } catch (cause) {
       if (current === loadRequest) toast.error(operationFailed(cause))
@@ -367,14 +365,6 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     const component = componentId ? current?.preview.graph.getNode(componentId) : undefined
     const parent = component?.parentId ? current?.preview.graph.getNode(component.parentId) : null
     return parent?.type === 'COMPONENT_SET' ? parent : null
-  })
-  /** The colour of the page the component was designed on, which the stage draws it over. */
-  const stageColor = computed(() => {
-    const root = playground.value?.root
-    const graph = source.value?.graph
-    if (!root || !graph) return undefined
-    const pageId = graph.pageOf(root.id)
-    return colorToCSS(getPageColor(pageId ? graph.getNode(pageId) : undefined))
   })
   const matrix = computed(() =>
     playground.value && variantSet.value
@@ -569,7 +559,6 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     selectedId,
     playground,
     instance,
-    stageColor,
     matrix,
     variants,
     inserting,

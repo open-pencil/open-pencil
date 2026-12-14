@@ -156,7 +156,9 @@ function storedValue(value: v.InferOutput<typeof valueSchema>): KeyframeValue {
   return value.type === 'BOOL' ? { type: 'BOOLEAN', value: value.value } : structuredClone(value)
 }
 
-function pluginValue(value: KeyframeValue): PluginKeyframeValue {
+/** A value as the plugin API gives it; null for a path's shape, which its keyframes cannot hold. */
+function pluginValue(value: KeyframeValue): PluginKeyframeValue | null {
+  if (value.type === 'PATH') return null
   return value.type === 'BOOLEAN' ? { type: 'BOOL', value: value.value } : structuredClone(value)
 }
 
@@ -166,18 +168,22 @@ const trackId = (node: SceneNode, address: string) => `${node.id}/${address}`
 function pluginBinding(node: SceneNode, address: string, track: KeyframeTrack) {
   const target = motionTarget(address)
   const base = target && motionBaseValue(node, target)
-  if (!base) return null
+  const baseValue = base && pluginValue(base)
+  // A track the plugin API has no field for, such as a path's shape, is left out of it.
+  if (!baseValue) return null
   const id = trackId(node, address)
-  return {
-    id,
-    baseValue: pluginValue(base),
-    keyframes: track.keyframes.map((keyframe, index) => ({
+  const keyframes = []
+  for (const [index, keyframe] of track.keyframes.entries()) {
+    const value = pluginValue(keyframe.value)
+    if (!value) return null
+    keyframes.push({
       id: `${id}/${index}`,
       timelinePosition: keyframe.time,
-      value: pluginValue(keyframe.value),
+      value,
       easing: figmaEasing(keyframe.easing)
-    }))
+    })
   }
+  return { id, baseValue, keyframes }
 }
 
 type Bindings<B> = Record<string, unknown> & {

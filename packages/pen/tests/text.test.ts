@@ -34,6 +34,12 @@ describe('parsePenFile — text', () => {
     expect(textOf({ fontWeight }).fontWeight).toBe(expected)
   })
 
+  test('keeps a hex alpha once, as the fill opacity', () => {
+    const [fill] = textOf({ fill: '#00000066' }).fills
+    expect(fill?.color.a).toBe(1)
+    expect(fill?.opacity).toBeCloseTo(0x66 / 255, 6)
+  })
+
   test('reads italic', () => {
     expect(textOf({ fontStyle: 'italic' }).italic).toBe(true)
     expect(textOf({}).italic).toBe(false)

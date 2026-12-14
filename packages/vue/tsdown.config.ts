@@ -79,6 +79,7 @@ export default defineConfig({
     'controls/figjam-style/index': './src/controls/figjam-style/index.ts',
     'controls/fill/index': './src/controls/fill/index.ts',
     'controls/icon/index': './src/controls/icon/index.ts',
+    'controls/lottie/index': './src/controls/lottie/index.ts',
     'controls/layout/index': './src/controls/layout/index.ts',
     'controls/library-assets/index': './src/controls/library-assets/index.ts',
     'controls/mask/index': './src/controls/mask/index.ts',

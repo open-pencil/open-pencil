@@ -1,0 +1,1 @@
+- S3 storage is called a bucket in Settings and the guide, which say that it stores files and is not a server; teams that want a server run OpenPencil Cloud.

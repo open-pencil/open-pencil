@@ -1,0 +1,1 @@
+- Raster exports of small selections skip unrelated layer branches while preserving paint order.

@@ -1,6 +1,14 @@
+import { buttonTheme } from '@open-pencil/theme'
+
 import preview from '#storybook/preview'
 
 import AppButton from './AppButton.vue'
+
+/** A select control over the values the button's theme declares for `variant`. */
+const themeOptions = (variant: keyof typeof buttonTheme.variants) => ({
+  control: 'select' as const,
+  options: Object.keys(buttonTheme.variants[variant])
+})
 
 type AppButtonStoryArgs = {
   color: 'neutral' | 'primary' | 'error'
@@ -14,6 +22,19 @@ type AppButtonStoryArgs = {
 const meta = preview.type<{ args: AppButtonStoryArgs }>().meta({
   title: 'Design System/Actions/Button',
   component: AppButton,
+  parameters: {
+    docs: {
+      description: {
+        component: 'An action in a panel, dialog, or toolbar, in a colour, a variant, and a size.'
+      }
+    }
+  },
+  argTypes: {
+    color: themeOptions('color'),
+    variant: themeOptions('variant'),
+    size: themeOptions('size'),
+    shape: themeOptions('shape')
+  },
   args: {
     color: 'neutral',
     variant: 'ghost',
@@ -89,5 +110,26 @@ export const Sizes = meta.story({
         <AppButton size="lg">Large</AppButton>
       </div>
     `
+  })
+})
+
+/**
+ * One button in each colour, variant, and size, as OpenPencil's own UI kit draws it: a set with
+ * every interaction state, which behaves as a Reka button (`parameters.openpencil`).
+ */
+export const Variants = meta.story({
+  parameters: {
+    openpencil: {
+      variants: { color: 'Color', variant: 'Variant', size: 'Size' },
+      states: true,
+      behaviour: { states: 'State' },
+      element: 'Button.Root',
+      cell: { width: 136, height: 52 }
+    }
+  },
+  render: (args) => ({
+    components: { AppButton },
+    setup: () => ({ args }),
+    template: '<AppButton v-bind="args">Button</AppButton>'
   })
 })

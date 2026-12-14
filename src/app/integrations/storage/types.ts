@@ -131,7 +131,23 @@ export interface StorageAdapter {
     options?: StoragePutOptions
   ): Promise<StoragePutResult>
   deleteDocument(id: string): Promise<void>
-  getDocumentMetadata?(id: string): Promise<StorageDocumentMetadata | null>
+  /**
+   * The document's name and time, and, from a provider that tracks revisions, the revision it is
+   * at, so a local copy is judged current by it; null for a document that is not there.
+   */
+  getDocumentMetadata?(
+    id: string
+  ): Promise<(StorageDocumentMetadata & Pick<StorageDocument, 'revision'>) | null>
+  /**
+   * A mark of the document's stored bytes that changes whenever they do, read without them; null
+   * when the document is not there.
+   */
+  getDocumentRevision?(id: string): Promise<string | null>
+  /**
+   * The document's stored bytes with the mark `getDocumentRevision` reports for them, from one
+   * read; null bytes when the document is not there.
+   */
+  getDocumentObject?(id: string): Promise<LibraryObjectValue>
   getUsage(): Promise<StorageUsage>
   getThumbnail?(id: string): Promise<Uint8Array | null>
   libraryObjects?: LibraryObjectStore
