@@ -1,6 +1,7 @@
 import { pick } from 'es-toolkit/object'
 
 import { cloneVectorNetwork, copyDerivedGlyphs, scaleGeometryPaths } from '../copy'
+import { scaledShapeTracks } from '../motion/shape'
 import { scaledTextLength } from '../text/lengths'
 import { followsPath } from '../text/path'
 import {
@@ -14,6 +15,7 @@ import {
   type TextLength,
   type TextParagraphStyle
 } from '../types'
+import { transformVectorNetwork } from '../vector-network'
 import { scaledAtFloat32 } from './precision'
 
 function scaledOptional(value: number | null, scale: number): number | null {
@@ -148,6 +150,13 @@ function scaledGridTracks(tracks: readonly GridTrack[], scale: number): GridTrac
   }))
 }
 
+function scaledKeyframeTracks(node: SceneNode, scale: number): Partial<SceneNode> {
+  const tracks = scaledShapeTracks(node.keyframeTracks, (network) =>
+    transformVectorNetwork([scale, 0, 0, 0, scale, 0, 0, 0, 1], network)
+  )
+  return tracks ? { keyframeTracks: tracks } : {}
+}
+
 function scaledVectorNetwork(node: SceneNode, scale: number): SceneNode['vectorNetwork'] {
   if (!node.vectorNetwork) return null
   const network = cloneVectorNetwork(node.vectorNetwork)
@@ -238,6 +247,8 @@ export function scaleNodeChanges(
     fills: scaledFills(node.fills, scale),
     layoutGrids: scaledLayoutGrids(node.layoutGrids, scale),
     vectorNetwork: scaledVectorNetwork(node, scale),
+    // A path that changes shape keeps fitting the path it scales with.
+    ...scaledKeyframeTracks(node, scale),
     fillGeometry: scaleGeometryPaths(node.fillGeometry, scale, scale),
     strokeGeometry: scaleGeometryPaths(node.strokeGeometry, scale, scale),
     ...scaledPathText(node, scale)

@@ -39,6 +39,8 @@ const editors: Array<ReturnType<typeof createEditorStore>> = []
 
 afterEach(() => {
   for (const editor of editors.splice(0)) editor.dispose()
+  // A test that says something leaves it in the app's toast list.
+  for (const entry of toast.toasts.value) toast.remove(entry.id)
   vi.restoreAllMocks()
 })
 
@@ -205,14 +207,14 @@ describe('publishing a library file', () => {
       objects.fail = true
       return Promise.resolve(true)
     }
-    const tried = createDeferred<undefined>()
-    const read = objects.getObjectValue.bind(objects)
-    objects.getObjectValue = async (key) => {
-      if (objects.fail) tried.resolve(undefined)
-      return read(key)
-    }
+    // The note that fails says so, here in no shared toast a later test would see.
+    const failed = createDeferred<number>()
+    vi.spyOn(toast, 'error').mockImplementation(() => {
+      failed.resolve(1)
+      return 1
+    })
     const revision = await publishDocumentLibrary(editor, null, everything)
-    await tried.promise
+    await failed.promise
     objects.fail = false
 
     // Opening Publish again, with nothing new to publish, writes the note.

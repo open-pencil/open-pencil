@@ -18,6 +18,7 @@ import { changesMoreThanStrokeLines } from '../strokes'
 import type { SceneNode } from '../types'
 import { applyBoundPaintColorsIn, keepCopyBoundPaints } from '../variables/paints'
 import { keepOwnContentSize } from './content-size'
+import { sourceInTargetCoordinates } from './coordinates'
 import {
   createInstanceSyncContext,
   groupCopyRemovals,
@@ -49,7 +50,6 @@ import {
   applySyncedStrokeLines,
   cloneChildrenWithMapping,
   copyProp,
-  sourceInTargetCoordinates,
   syncChildren,
   updateSyncedProps,
   withSyncedStyleBindings
@@ -302,7 +302,7 @@ export function swapInstanceComponent(
   const previousComponent = namedAfter(graph, instance, component)
   adoptTemplateOverrides(graph, instance)
   recordNestedSwap(graph, instance, componentId)
-  const source = sourceInTargetCoordinates(component, instance.componentScale)
+  const source = sourceInTargetCoordinates(component, instance.componentScale, instance)
   const own = ownSyncedProps(graph, instance, source)
   const updates: Partial<SceneNode> = { componentId, ...own.updates }
 
@@ -413,7 +413,7 @@ function syncInstancesOf(
     withSyncedStyleBindings(graph, () => {
       groupCopyRemovals(graph, (removals) => {
         for (const instance of instances) {
-          const source = sourceInTargetCoordinates(component, instance.componentScale)
+          const source = sourceInTargetCoordinates(component, instance.componentScale, instance)
           const { updates, kept } = ownSyncedProps(graph, instance, source)
           // An instance that hugs its layers sizes to what it shows, not to the component.
           keepOwnContentSize(graph, updates, instance, source)

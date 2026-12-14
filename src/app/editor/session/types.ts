@@ -83,3 +83,5 @@ export interface AppSwitchPageOptions {
   beforePresentation?: () => void | Promise<void>
   onProgress?: SwitchPageOptions['onProgress']
 }
+
+export type AppSwitchPage = (pageId: string, options?: AppSwitchPageOptions) => Promise<void>

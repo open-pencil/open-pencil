@@ -95,6 +95,13 @@ function stillPaints(
   }
 }
 
+/** A Lottie frame's mark, unless the copy was made plain layers, which it then stays. */
+const lottieMark: MarkRule = ({ copy, layer }) => {
+  const field = OPEN_PENCIL_PLUGIN_DATA.lottie
+  const own = entriesOf(copy, field)
+  return own.some((entry) => field.decode(entry.value)?.detached) ? own : entriesOf(layer, field)
+}
+
 /**
  * Content fields whose value belongs to a property an instance can override; every other one
  * follows the layer. A new content field follows unless it is listed here.
@@ -103,7 +110,8 @@ const PROPERTY_MARKS: ReadonlyMap<string, MarkRule> = new Map([
   [OPEN_PENCIL_PLUGIN_DATA.okhcl.key, okhclColors],
   [OPEN_PENCIL_PLUGIN_DATA.iconTint.key, iconTint],
   [OPEN_PENCIL_PLUGIN_DATA.shader.key, stillPaints(OPEN_PENCIL_PLUGIN_DATA.shader, true)],
-  [OPEN_PENCIL_PLUGIN_DATA.mesh.key, stillPaints(OPEN_PENCIL_PLUGIN_DATA.mesh, false)]
+  [OPEN_PENCIL_PLUGIN_DATA.mesh.key, stillPaints(OPEN_PENCIL_PLUGIN_DATA.mesh, false)],
+  [OPEN_PENCIL_PLUGIN_DATA.lottie.key, lottieMark]
 ])
 
 /**

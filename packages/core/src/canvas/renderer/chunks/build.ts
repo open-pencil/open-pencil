@@ -3,6 +3,7 @@ import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import { nodeHasRadius, nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
 import { paintOrder } from '@open-pencil/scene-graph/layout'
+import { readLottie } from '@open-pencil/scene-graph/lottie'
 import { isVisibleMask } from '@open-pencil/scene-graph/masks'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
@@ -69,6 +70,12 @@ export function painterOrderOf(topIndex: number, localOrder: number): number {
   return topIndex * PAINTER_ORDER_SPAN + localOrder
 }
 
+/**
+ * Whether a layer is a Lottie frame, which may draw its file in place of everything it holds, so
+ * its layers are drawn with it, and a change to any of them can change all it draws.
+ */
+const isLottieFrame = (node: SceneNode) => node.pluginData.length > 0 && readLottie(node) !== null
+
 export function nodeRequiresAtomicChunk(graph: SceneGraph, node: SceneNode): boolean {
   const isolated =
     node.opacity < 1 ||
@@ -91,7 +98,7 @@ export function nodeRequiresAtomicChunk(graph: SceneGraph, node: SceneNode): boo
     const child = graph.getNode(childId)
     return child !== undefined && isVisibleMask(child)
   })
-  return isolated || hasMasks
+  return isolated || hasMasks || isLottieFrame(node)
 }
 
 /**
@@ -114,7 +121,8 @@ function drawsBeyondChild(graph: SceneGraph, container: SceneNode): boolean {
     container.effects.some(
       (effect) => effect.visible && drawsFromChildren(graph, container, effect)
     ) ||
-    container.childIds.some((childId) => graph.getNode(childId)?.isMask === true)
+    container.childIds.some((childId) => graph.getNode(childId)?.isMask === true) ||
+    isLottieFrame(container)
   )
 }
 

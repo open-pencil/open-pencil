@@ -236,6 +236,36 @@ describe('design token export', () => {
     expect(Object.keys(content?.sets ?? {})).toEqual(['Styles'])
   })
 
+  test('names files so Windows and macOS can write every one of them', () => {
+    const graph = new SceneGraph()
+    const themes = graph.createCollection('Theme')
+    graph.renameMode(themes.id, themes.defaultModeId, 'Light')
+    graph.createMode(themes.id, 'light')
+    graph.createMode(themes.id, '\u1e9e')
+    graph.createMode(themes.id, '\u00df')
+    graph.createVariable('Gap', 'FLOAT', themes.id, 4)
+    const lower = graph.createCollection('theme')
+    graph.createVariable('Gap', 'FLOAT', lower.id, 4)
+    const device = graph.createCollection('CON')
+    graph.createVariable('Gap', 'FLOAT', device.id, 4)
+    const dotted = graph.createCollection('Draft?.')
+    graph.createVariable('Gap', 'FLOAT', dotted.id, 4)
+    const resolverLike = graph.createCollection('tokens.resolver.json.')
+    graph.createVariable('Gap', 'FLOAT', resolverLike.id, 4)
+
+    expect(exportDesignTokens(graph).files.map((entry) => entry.path)).toEqual([
+      'Theme/Light.tokens.json',
+      'Theme/light 2.tokens.json',
+      'Theme/\u1e9e.tokens.json',
+      'Theme/\u00df 2.tokens.json',
+      'theme 2/Mode 1.tokens.json',
+      'CON-/Mode 1.tokens.json',
+      'Draft-/Mode 1.tokens.json',
+      'tokens.resolver.json 2/Mode 1.tokens.json',
+      RESOLVER_FILE
+    ])
+  })
+
   test('the resolver switches collections with several modes and layers the rest', () => {
     expect(file(designSystem(), RESOLVER_FILE)).toEqual({
       version: '2025-11-01',

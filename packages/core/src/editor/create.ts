@@ -44,6 +44,7 @@ import { createUndoReplay, undoChangeRules, type UndoChange } from './history/st
 import { createIconActions } from './icons'
 import { createDesignIssueActions } from './issues'
 import { createLineEndActions } from './line-ends'
+import { createLottieActions } from './lottie'
 import { createMeshActions } from './mesh/actions'
 import { createMeshFrames } from './mesh/frames'
 import { createMovePolicy } from './move-policy'
@@ -234,7 +235,6 @@ export function createEditor(options?: EditorOptions) {
   )
   const variables = createVariableActions(ctx)
   const designTokens = createDesignTokenActions(ctx, variables, nodes)
-  const vectorize = createVectorizeActions(ctx)
   const icons = createIconActions(ctx)
   const stickies = createStickyActions(ctx, nodes)
   const shapesWithText = createShapeWithTextActions(ctx, nodes)
@@ -256,7 +256,6 @@ export function createEditor(options?: EditorOptions) {
   const lineEnds = createLineEndActions(ctx, nodes.beginNodePreview)
   const shaders = createShaderActions(ctx, nodes)
   const meshes = createMeshActions(ctx, nodes)
-  const alignment = createAlignmentActions(ctx)
   const canvasViews = createCanvasViewActions(ctx, nodes.updateNodeWithUndo)
   const presenting = createPresentActions(ctx)
   const clipboardBridge = createClipboardBridge(clipboard, selection, slides, () => ctx.graph)
@@ -506,15 +505,16 @@ export function createEditor(options?: EditorOptions) {
     },
 
     // Alignment (align, flip, rotate)
-    ...alignment,
+    ...createAlignmentActions(ctx),
 
     // Canvas views: editing, or a preview where instances with a behaviour respond to the pointer
     ...canvasViews,
     ...presenting,
 
     // Bitmap-to-vector replacement
-    ...vectorize,
+    ...createVectorizeActions(ctx),
     ...icons,
+    ...createLottieActions(ctx),
     ...slides,
     ...stickies,
     ...specs,

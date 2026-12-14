@@ -49,7 +49,13 @@ function runLint(figma: FigmaAPI, scope: LintScope): LintResult {
 }
 
 function summarize(result: LintResult) {
-  return { errors: result.errorCount, warnings: result.warningCount, info: result.infoCount }
+  const ignored = result.ignored.reduce((count, entry) => count + entry.messages.length, 0)
+  return {
+    errors: result.errorCount,
+    warnings: result.warningCount,
+    info: result.infoCount,
+    ...(ignored > 0 ? { ignored } : {})
+  }
 }
 
 function describeMessage(message: LintMessage) {
@@ -71,7 +77,8 @@ export const lint = defineTool({
   description:
     'Check the design for accessibility and consistency issues: low text contrast, small touch targets and text, ' +
     'off-scale spacing and radius, colors that match a variable but are not bound, and structure hygiene. ' +
-    'Findings are sorted by severity. A `fix` is safe to apply with lint_fix; `suggestions` change values and need judgment.',
+    'Findings are sorted by severity. A `fix` is safe to apply with lint_fix; `suggestions` change values and need judgment. ' +
+    'Findings a layer ignores on purpose, from the design check, are left out and counted as `ignored`.',
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({ ...lintScopeInput, limit: analysisLimitInputSchema }),
   execute: (figma, args) => {

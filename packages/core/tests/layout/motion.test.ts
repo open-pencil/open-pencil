@@ -110,3 +110,21 @@ test('the auto layouts around a layer report where its growth moves them', () =>
   const layers = withMotionLayout(graph, [layer.id], animatedLayersAt(graph, layer.id, 0.5))
   expect(layers.get(holder.id)?.fields.x).toBe(170)
 })
+
+test('a layer sized freely inside a frame laid out again keeps its sampled size', () => {
+  // The frame's width reaches its layout; the rectangle's moves nothing else.
+  const graph = new SceneGraph()
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+    width: 300,
+    height: 100,
+    keyframeTracks: { width: linear(400, 400) }
+  })
+  const box = graph.createNode('RECTANGLE', frame.id, {
+    width: 100,
+    height: 40,
+    keyframeTracks: { width: linear(200, 200) }
+  })
+  computeAllLayouts(graph)
+  const layers = withMotionLayout(graph, [frame.id], animatedLayersAt(graph, frame.id, 0.5))
+  expect(layers.get(box.id)?.fields.width).toBe(200)
+})
