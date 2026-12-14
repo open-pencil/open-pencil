@@ -2,7 +2,10 @@ import * as v from 'valibot'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
-import type { StrokeSideWeightField } from '@open-pencil/scene-graph/strokes'
+import {
+  STROKE_SIDE_WEIGHT_FIELDS,
+  type StrokeSideWeightField
+} from '@open-pencil/scene-graph/strokes'
 
 import {
   assertProxyEditable,
@@ -61,13 +64,18 @@ function independentWeight(internals: NodeProxyInternals, field: StrokeSideWeigh
 
 export function installStrokeNodeProxyAccessors(
   prototype: object,
-  internals: NodeProxyInternals
+  internals: NodeProxyInternals,
+  mixed: symbol
 ): void {
   Object.defineProperties(prototype, {
     // Figma keeps stroke weight and alignment on the node, with or without strokes.
     strokeWeight: {
-      get(this: ProxyThis): number {
-        return newStrokeGeometry(raw(strokeOwner(this, internals), internals)).weight
+      get(this: ProxyThis): number | symbol {
+        const node = raw(strokeOwner(this, internals), internals)
+        if (!node.independentStrokeWeights) return newStrokeGeometry(node).weight
+        // Sides set or bound one by one read as one weight while they agree, as in Figma.
+        const [first, ...rest] = STROKE_SIDE_WEIGHT_FIELDS.map((side) => node[side])
+        return rest.every((weight) => weight === first) ? first : mixed
       },
       set(this: ProxyThis, value: unknown) {
         const weight = finiteNumber(value, 'strokeWeight')

@@ -680,7 +680,7 @@ impl<'a> Properties<'a> {
             match step {
                 Step::Layer(layer) => replay.layer(self, layer)?,
                 Step::Scale { factor, .. } => scale(&mut replay.props, factor),
-                Step::Resize { .. } => {}
+                Step::Resize { .. } | Step::Fit { .. } => {}
             }
         }
         let mut props = replay.props;

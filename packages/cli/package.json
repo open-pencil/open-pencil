@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/cli",
-  "version": "0.18.0",
+  "version": "0.19.0-beta.1",
   "license": "MIT",
   "type": "module",
   "imports": {
@@ -17,12 +17,6 @@
       "bun": "./src/commands/index.ts",
       "import": "./dist/commands/index.mjs",
       "default": "./dist/commands/index.mjs"
-    },
-    "./library": {
-      "types": "./dist/library/index.d.mts",
-      "bun": "./src/library/index.ts",
-      "import": "./dist/library/index.mjs",
-      "default": "./dist/library/index.mjs"
     },
     "./comark": {
       "types": "./dist/comark/index.d.mts",

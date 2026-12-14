@@ -61,7 +61,8 @@ function designNode(node: StateNode, classes: Map<StateElement, string>): Design
     tagName: node.tagName,
     attrs: { ...node.attrs, class: className },
     children: node.children.map((child) => designNode(child, classes)),
-    shader: node.shader
+    shader: node.shader,
+    ...(node.lottie !== undefined && { lottie: node.lottie })
   }
   return element
 }

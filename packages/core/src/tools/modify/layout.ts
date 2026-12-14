@@ -1,5 +1,16 @@
 import * as v from 'valibot'
 
+import type { RelativeSize, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import {
+  axisSizingUpdates,
+  parseRelativeSize,
+  relativeSizeError,
+  relativeSizeUpdates,
+  type LayoutSizingAxis
+} from '@open-pencil/scene-graph/layout'
+
+import { assertNodeEditable } from '#core/editor/capabilities'
+import { applyLayerChanges } from '#core/figma-api/accessors/utils'
 import { graphOf } from '#core/figma-api/graph'
 import { OpenPencilAPI } from '#core/openpencil-api'
 import {
@@ -125,7 +136,7 @@ export const setLayoutChild = defineTool({
   name: 'set_layout_child',
 
   description:
-    'Configure auto-layout child: sizing (FIXED/HUG/FILL), grow, alignment, absolute positioning.',
+    'Configure a layer in its parent: sizing (FIXED/HUG/FILL), a relative width or height that follows its parent or viewport, grow, alignment, absolute positioning.',
   execution: { kind: 'sync', mutation: 'properties' },
   input: v.strictObject({
     id: v.pipe(v.string(), v.description('Child node ID')),
@@ -147,11 +158,38 @@ export const setLayoutChild = defineTool({
         v.picklist(['AUTO', 'ABSOLUTE']),
         v.description('ABSOLUTE to take node out of auto-layout flow')
       )
+    ),
+    relative_width: v.optional(
+      v.pipe(
+        v.string(),
+        v.description(
+          'A width that follows a share of its basis as it resizes, as CSS: "50%" of the parent (inside its padding in auto layout) or "100vw" of the top-level frame. An empty string makes it fixed at its current width.'
+        )
+      )
+    ),
+    relative_height: v.optional(
+      v.pipe(
+        v.string(),
+        v.description('As relative_width, for the height: "50%" of the parent or "100vh".')
+      )
     )
   }),
   execute: (figma, args) => {
     const node = figma.getNodeById(args.id)
     if (!node) return nodeNotFound(args.id)
+    const graph = graphOf(figma)
+    // Shares are checked first, so one that cannot apply changes nothing.
+    const relative = [
+      ['HORIZONTAL', args.relative_width],
+      ['VERTICAL', args.relative_height]
+    ] as const
+    const shares: Array<[LayoutSizingAxis, RelativeSize | null]> = []
+    for (const [axis, share] of relative) {
+      if (share === undefined) continue
+      const parsed = parsedShare(graph, args.id, axis, share, args.positioning)
+      if (parsed && 'error' in parsed) return parsed
+      shares.push([axis, parsed])
+    }
     const updated: string[] = []
     if (args.sizing_horizontal !== undefined) {
       node.layoutSizingHorizontal = args.sizing_horizontal
@@ -173,6 +211,43 @@ export const setLayoutChild = defineTool({
       node.layoutPositioning = args.positioning
       updated.push('layoutPositioning')
     }
+    // A share measures the parent as the changes above leave the layer in it, such as
+    // positioned absolutely, outside the padding.
+    for (const [axis, size] of shares) {
+      assertNodeEditable(graph, args.id)
+      const current = graph.getNode(args.id)
+      if (!current) continue
+      const updates = size
+        ? relativeSizeUpdates(graph, current, axis, size)
+        : axisSizingUpdates(graph, current, axis, 'FIXED')
+      applyLayerChanges(graph, args.id, updates, figma.groupFitOptions)
+      updated.push(axis === 'HORIZONTAL' ? 'relativeWidth' : 'relativeHeight')
+    }
     return { id: args.id, updated }
   }
 })
+
+/**
+ * The share written for a tool, null to make the axis fixed, or why it cannot be set where the
+ * call's `positioning` leaves the layer.
+ */
+function parsedShare(
+  graph: SceneGraph,
+  id: string,
+  axis: LayoutSizingAxis,
+  share: string,
+  positioning: SceneNode['layoutPositioning'] | undefined
+): RelativeSize | null | { error: string } {
+  const found = graph.getNode(id)
+  if (!found) return { error: `Node "${id}" not found` }
+  // Checked as the call leaves the layer: positioned absolutely, a grid child takes a share.
+  const node = { ...found, layoutPositioning: positioning ?? found.layoutPositioning }
+  if (!share.trim()) return null
+  const size = parseRelativeSize(share, axis)
+  if (!size) {
+    const unit = axis === 'HORIZONTAL' ? 'vw' : 'vh'
+    return { error: `"${share}" is not a share such as 50% or 100${unit}` }
+  }
+  const problem = relativeSizeError(graph, node, size.basis)
+  return problem ? { error: problem } : size
+}

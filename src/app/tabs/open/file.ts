@@ -9,7 +9,6 @@ import { nextFrame } from '@open-pencil/vue/shared/frame'
 import { documentAssetReader } from '@/app/document/io/assets'
 import { readFigDocument } from '@/app/document/io/fig'
 import { isFigArchiveName } from '@/app/document/io/names'
-import { readFileModified } from '@/app/document/io/source/modified'
 import type { DocumentSourceIdentity } from '@/app/document/io/types'
 import { appIcons } from '@/app/editor/icons/provider'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
@@ -65,6 +64,11 @@ export interface OpenInTabOptions {
    * read from where it lives, and its document called by the page's title.
    */
   webPage?: OpenedWebPage
+  /**
+   * When the file at `path` last changed, read no later than its bytes, so the time is never newer
+   * than what the document holds. A file from `handle` carries its own.
+   */
+  modified?: number | null
   /** Cancels this caller's wait, and the open itself when no other caller is waiting. */
   signal?: AbortSignal
 }
@@ -160,7 +164,7 @@ type OwnedFileOpen = Extract<Awaited<ReturnType<typeof decideFileOpen>>, { kind:
 async function finishFileOpen(
   file: File,
   kind: 'dom-import' | 'document-open',
-  { handle, path, webPage }: OpenInTabOptions,
+  { handle, path, webPage, modified }: OpenInTabOptions,
   { pendingOpen, opening, load, reused, openingName }: OwnedFileOpen
 ) {
   const { store } = pendingOpen
@@ -185,7 +189,8 @@ async function finishFileOpen(
         setName
       })
     } else {
-      await showFileGraph(store, file, handle, path, load, beforeReplace)
+      const time = modified ?? (handle ? file.lastModified : null)
+      await showFileGraph(store, file, { handle, path, modified: time }, load, beforeReplace)
     }
     if (pendingOpen.cancelledByCallers) load.signal.throwIfAborted()
     load.complete()
@@ -222,15 +227,16 @@ async function finishFileOpen(
 async function showFileGraph(
   store: EditorStore,
   file: File,
-  handle: FileSystemFileHandle | undefined,
-  path: string | undefined,
+  {
+    handle,
+    path,
+    modified
+  }: { handle?: FileSystemFileHandle; path?: string; modified: number | null },
   load: EditorPreparationHandle,
   beforeReplace: () => void
 ) {
   await untilAborted(nextFrame(), load.signal)
   load.update({ phase: 'reading', detail: file.name })
-  // Read before the bytes, a time is never newer than what the document holds.
-  const modified = await untilAborted(readFileModified({ path, handle }), load.signal)
   const isFig = isFigArchiveName(file.name)
   let imported: SceneGraph
   let sourceFormat: string

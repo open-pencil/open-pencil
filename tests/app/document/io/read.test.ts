@@ -12,6 +12,8 @@ import * as reloadState from '@/app/document/io/reload-state'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import { toast } from '@/app/shell/ui'
 
+import { clearToasts } from '#tests/helpers/toasts'
+
 function reloadHarness(
   unsaved: boolean,
   source: { path: string | null } = { path: null },
@@ -41,7 +43,7 @@ function reloadHarness(
 
 afterEach(() => {
   vi.restoreAllMocks()
-  for (const entry of toast.toasts.value) toast.remove(entry.id)
+  clearToasts()
 })
 
 describe('reloading a document that changed on disk', () => {

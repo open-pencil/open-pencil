@@ -5,7 +5,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { presentedSlides, slideGrid } from '@open-pencil/scene-graph/slides'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { sceneNodesToDesignDocument, type SceneGraphToDesignOptions } from '../projection'
+import { sceneNodesToDesignDocument, type ProjectionServices } from '../projection'
 import { inlineScript, presentDeck } from '../scripts'
 import { slideTransitionCSS } from './transitions'
 
@@ -38,7 +38,7 @@ function deckCSS(size: { width: number; height: number }): string {
 export function deckDocument(
   graph: SceneGraph,
   pageId: string,
-  options: Pick<SceneGraphToDesignOptions, 'vectorElement'> = {}
+  options: ProjectionServices = {}
 ): DesignDocument | null {
   // A hidden slide is not drawn, so it is not presented either.
   const slides = compact(presentedSlides(graph, pageId).map((id) => graph.getNode(id))).filter(

@@ -2,6 +2,7 @@ import { isEqual } from 'es-toolkit'
 
 import { copyStroke } from './copy'
 import type { SceneNode, Stroke } from './types'
+import { sidesApartChanges, type SidedField } from './variables/sides'
 
 /** What a stroke draws along beside its paint. */
 export const STROKE_LINE_KEYS = [
@@ -134,18 +135,20 @@ export function isStrokeSideWeightField(field: string): field is StrokeSideWeigh
   return (STROKE_SIDE_WEIGHT_FIELDS as readonly string[]).includes(field)
 }
 
+/** A layer's stroke weight, once for every side and once per side. */
+export const STROKE_WEIGHT_SIDES: SidedField = {
+  whole: 'strokeWeight',
+  sides: STROKE_SIDE_WEIGHT_FIELDS,
+  independent: 'independentStrokeWeights'
+}
+
 /**
- * The changes that draw a layer's strokes side by side: the first side set apart keeps the others
- * at the layer's weight, as in Figma (desktop, live: a 1px stroke given a 20px right side keeps
- * 1px on the other three).
+ * The changes that draw a layer's strokes side by side (`sidesApartChanges`): the first side set
+ * apart keeps the others at the layer's weight, as in Figma (desktop, live: a 1px stroke given a
+ * 20px right side keeps 1px on the other three).
  */
 export function independentStrokeWeightChanges(node: SceneNode): Partial<SceneNode> {
-  // Claimed even when already on, so an instance keeps its sides if its component goes uniform.
-  if (node.independentStrokeWeights) return { independentStrokeWeights: true }
-  return {
-    independentStrokeWeights: true,
-    ...Object.fromEntries(STROKE_SIDE_WEIGHT_FIELDS.map((side) => [side, node.strokeWeight]))
-  }
+  return sidesApartChanges(node, STROKE_WEIGHT_SIDES)
 }
 
 /** One weight for every side, as Figma's `strokeWeight` gives a layer with sides set apart. */

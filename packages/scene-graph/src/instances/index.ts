@@ -1,3 +1,5 @@
+import { uniq } from 'es-toolkit/array'
+
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
 import { fitPlacedBooleans } from '../group-bounds'
@@ -16,6 +18,7 @@ import { changesMoreThanStrokeLines } from '../strokes'
 import type { SceneNode } from '../types'
 import { applyBoundPaintColorsIn, keepCopyBoundPaints } from '../variables/paints'
 import { keepOwnContentSize } from './content-size'
+import { sourceInTargetCoordinates } from './coordinates'
 import {
   createInstanceSyncContext,
   groupCopyRemovals,
@@ -28,6 +31,7 @@ import { findInstanceAncestor, instanceMainComponent } from './main-component'
 import {
   clearInstanceOverrides,
   cloneInstanceOverrideState,
+  bindingOverrideField,
   deleteInstanceOverride,
   getInstanceOverride,
   hasInstanceOverride as hasNodeInstanceOverride,
@@ -41,13 +45,13 @@ import {
   isProtectedSyncField,
   syncBindingFields
 } from './protection'
+import { keepOwnShareSizes } from './shares'
 import { walkInstanceSources } from './source-walk'
 import { followComponentLayers } from './swap'
 import {
   applySyncedStrokeLines,
   cloneChildrenWithMapping,
   copyProp,
-  sourceInTargetCoordinates,
   syncChildren,
   updateSyncedProps,
   withSyncedStyleBindings
@@ -292,7 +296,7 @@ export function swapInstanceComponent(
   const previousComponent = namedAfter(graph, instance, component)
   adoptTemplateOverrides(graph, instance)
   recordNestedSwap(graph, instance, componentId)
-  const source = sourceInTargetCoordinates(component, instance.componentScale)
+  const source = sourceInTargetCoordinates(component, instance.componentScale, instance)
   const own = ownSyncedProps(graph, instance, source)
   const updates: Partial<SceneNode> = { componentId, ...own.updates }
 
@@ -333,6 +337,7 @@ function ownSyncedProps(
       copyProp(updates, source, key)
     }
   }
+  keepOwnShareSizes(graph, updates, instance)
   return { updates, kept }
 }
 
@@ -403,7 +408,7 @@ function syncInstancesOf(
     withSyncedStyleBindings(graph, () => {
       groupCopyRemovals(graph, (removals) => {
         for (const instance of instances) {
-          const source = sourceInTargetCoordinates(component, instance.componentScale)
+          const source = sourceInTargetCoordinates(component, instance.componentScale, instance)
           const { updates, kept } = ownSyncedProps(graph, instance, source)
           // An instance that hugs its layers sizes to what it shows, not to the component.
           keepOwnContentSize(graph, updates, instance, source)
@@ -498,9 +503,25 @@ export function getInstances(graph: SceneGraph, componentId: string): SceneNode[
  * layer's line fields say override those fields, not the paints (`changesMoreThanStrokeLines`).
  */
 export function instanceOverrideFields(node: SceneNode, changes: Partial<SceneNode>): string[] {
-  const fields = Object.keys(changes)
-  if (!changes.strokes || changesMoreThanStrokeLines(node, changes)) return fields
-  return fields.filter((field) => field !== 'strokes')
+  const keys = Object.keys(changes)
+  const fields =
+    !changes.strokes || changesMoreThanStrokeLines(node, changes)
+      ? keys
+      : keys.filter((field) => field !== 'strokes')
+  return [...fields, ...bindingOverrideFields(node, changes)]
+}
+
+/**
+ * The override field of each binding `changes` sets or removes on the layer, which an edit claims
+ * beside `boundVariables`, as `unbindVariable` does, so the layer's other bindings keep following
+ * the component.
+ */
+export function bindingOverrideFields(node: SceneNode, changes: Partial<SceneNode>): string[] {
+  const bindings = changes.boundVariables
+  if (!bindings) return []
+  return uniq([...Object.keys(node.boundVariables), ...Object.keys(bindings)])
+    .filter((field) => node.boundVariables[field] !== bindings[field])
+    .map(bindingOverrideField)
 }
 
 /**
@@ -529,8 +550,10 @@ export function recordInstanceOverride(
   const instance = findInstanceAncestor(graph, nodeId)
   if (!instance) return
 
-  const relevant = [...fields].filter((field) =>
-    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field)
+  const relevant = [...fields].filter(
+    (field) =>
+      (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field) ||
+      overriddenBindingField(field) !== null
   )
 
   const added = relevant.filter(

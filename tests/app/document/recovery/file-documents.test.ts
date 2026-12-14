@@ -8,6 +8,8 @@ import { resetRecoveryStoreForTests } from '@/app/document/recovery/store'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import * as storageSync from '@/app/storage/sync/persist'
 
+import { settle } from '#tests/helpers/async'
+
 let store: EditorStore
 
 /** A granted file the watcher can read; the test never writes to it. */
@@ -24,8 +26,8 @@ async function editFileDocument(autosave: boolean, file = fileHandle()) {
   resetRecoveryStoreForTests(recovery)
   store = createEditorStore(new SceneGraph())
   store.setDocumentSource('Checkout.fig', 'fig', file)
-  // Lets the file's time be read, without any timer.
-  for (let step = 0; step < 20; step++) await Promise.resolve()
+  // Lets the file's time be read.
+  await settle()
   store.state.autosaveEnabled = autosave
   store.markDocumentChanged()
   await store.persistRecoveryNow()
