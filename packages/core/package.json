@@ -249,6 +249,7 @@
     "@open-pencil/design-jsx": "workspace:*",
     "@open-pencil/dom-css": "workspace:*",
     "@open-pencil/drawio": "workspace:*",
+    "@open-pencil/emit": "workspace:*",
     "@open-pencil/fig": "workspace:*",
     "@open-pencil/html-engine": "workspace:*",
     "@open-pencil/kiwi": "workspace:*",

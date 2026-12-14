@@ -26,6 +26,18 @@ function elementsOf(node: ParentNode): Element[] {
   )
 }
 
+/** The style rules of a page's `<style>` elements. */
+function styleRules(elements: Element[]): CSSStyleRuleLike[] {
+  const css = elements
+    .filter((element) => element.tagName === 'style')
+    .flatMap((element) => element.childNodes.map((child) => ('value' in child ? child.value : '')))
+    .join('\n')
+  return parseCSS(css).cssRules.filter(
+    (rule): rule is CSSStyleRuleLike =>
+      typeof rule === 'object' && rule !== null && 'selectorText' in rule
+  )
+}
+
 /**
  * Reads a standalone page: the `position` its stylesheet gives a layer's element through the
  * class it takes. Fails when the layer's element or its class's rule is not there.
@@ -34,14 +46,7 @@ function positionOf(html: string) {
   const elements = elementsOf(parse(html))
   const attribute = (element: Element, name: string) =>
     element.attrs.find((attr) => attr.name === name)?.value
-  const css = elements
-    .filter((element) => element.tagName === 'style')
-    .flatMap((element) => element.childNodes.map((child) => ('value' in child ? child.value : '')))
-    .join('\n')
-  const rules = parseCSS(css).cssRules.filter(
-    (rule): rule is CSSStyleRuleLike =>
-      typeof rule === 'object' && rule !== null && 'selectorText' in rule
-  )
+  const rules = styleRules(elements)
   return (layerId: string) => {
     const element = elements.find((each) => attribute(each, 'data-open-pencil-node-id') === layerId)
     const className = element && attribute(element, 'class')
@@ -82,5 +87,17 @@ describe('layers in a standalone page', () => {
     // The button is pinned where the frame has it; its label is laid out inside it.
     expect(position(button.id)).toBe('absolute')
     expect(position(label.id)).toBe('')
+  })
+
+  test('keeps a font name that closes the stylesheet inside it', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 200, height: 100 })
+    const family = 'Evil</style><script>alert(1)</script>'
+    graph.createNode('TEXT', frame.id, { text: 'Hi', fontFamily: family, width: 100, height: 20 })
+    const elements = elementsOf(parse(await page(graph, frame.id)))
+    expect(elements.filter((element) => element.tagName === 'script')).toEqual([])
+    const families = styleRules(elements).map((rule) => rule.style.getPropertyValue('font-family'))
+    // Written `<\/`, which CSS reads as `</`, so the page's parser stays in the stylesheet.
+    expect(families).toContain('"Evil<\\/style><script>alert(1)<\\/script>"')
   })
 })

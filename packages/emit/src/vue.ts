@@ -1,6 +1,7 @@
 import { escapeAttribute, escapeText } from 'entities'
 
 import { printExpression, printModule, type SyntaxNode } from './estree'
+import { rawText } from './html'
 
 /**
  * Text and attribute values are escaped as HTML by `entities`. Vue also reads `{{` as an
@@ -132,13 +133,9 @@ export interface VueComponent {
   style?: string
 }
 
-/**
- * A raw block's content, which ends at the first closing tag for its element. Strings in the
- * script and values in the stylesheet can come from an imported design, so a closing tag in
- * them is written `<\\/`, which JavaScript strings and CSS both read back as `</`.
- */
+/** A script or style block, its content kept inside it as `rawText` keeps it. */
 const rawBlock = (tag: string, content: string) =>
-  `<${tag}>\n${content.trim().replace(/<\/(?=script|style)/gi, '<\\/')}\n</${tag.split(' ')[0]}>`
+  `<${tag}>\n${rawText(content.trim())}\n</${tag.split(' ')[0]}>`
 
 /** Whether a component's script has anything to write, so it gets a script block. */
 const hasScript = (script: SyntaxNode) => printModule(script).trim() !== ''

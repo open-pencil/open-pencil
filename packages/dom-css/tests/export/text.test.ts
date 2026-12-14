@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { letterSpacingRoomCSS } from '#dom-css/export/css'
+import { cssFontFamily, letterSpacingRoomCSS } from '#dom-css/export/css'
 import { serializeHTML } from '#dom-css/export/html'
 import { sceneNodeToDesignDocument } from '#dom-css/export/projection'
 import {
@@ -14,6 +14,7 @@ import {
   type SceneNode,
   type TextParagraphStyle
 } from '@open-pencil/scene-graph'
+import { parseCSSFontFamily } from '@open-pencil/scene-graph/css'
 
 const RED: Fill = {
   type: 'SOLID',
@@ -375,5 +376,26 @@ describe('text alignment export', () => {
     expect(html).toContain('direction: rtl')
     expect(html).toContain('direction: ltr')
     expect(html).not.toContain('text-align')
+  })
+})
+
+describe('font family names', () => {
+  test('stay as they are when CSS reads their words back as the name', () => {
+    expect(
+      ['Inter', 'Open Sans', 'SF Pro Display', 'Noto Sans JP', 'Ünïcode'].map(cssFontFamily)
+    ).toEqual(['Inter', 'Open Sans', 'SF Pro Display', 'Noto Sans JP', 'Ünïcode'])
+  })
+
+  test('are quoted when written as they are they would read as something else', () => {
+    const names = ['8bit Wonder', 'Foo; color: red', 'serif', 'Font "Pro"', 'Two  Spaces', 'A\\B']
+    expect(names.map(cssFontFamily)).toEqual([
+      '"8bit Wonder"',
+      '"Foo; color: red"',
+      '"serif"',
+      '"Font \\"Pro\\""',
+      '"Two  Spaces"',
+      '"A\\\\B"'
+    ])
+    for (const name of names) expect(parseCSSFontFamily(cssFontFamily(name))).toBe(name)
   })
 })

@@ -1,3 +1,5 @@
+import cssesc from 'cssesc'
+
 import type {
   ColorProfile,
   Effect,
@@ -422,4 +424,46 @@ export function sumLengths(a: string, b: string): string {
   return pixels.test(a) && pixels.test(b)
     ? `${Number.parseFloat(a) + Number.parseFloat(b)}px`
     : `calc(${a} + ${b})`
+}
+
+/**
+ * Words CSS reads as keywords where a family name goes: the generic families, which a name
+ * written without quotes would select, and the keywords every property takes.
+ */
+const FONT_FAMILY_KEYWORDS = new Set([
+  'serif',
+  'sans-serif',
+  'monospace',
+  'cursive',
+  'fantasy',
+  'system-ui',
+  'ui-serif',
+  'ui-sans-serif',
+  'ui-monospace',
+  'ui-rounded',
+  'math',
+  'emoji',
+  'fangsong',
+  'inherit',
+  'initial',
+  'unset',
+  'revert',
+  'revert-layer',
+  'default'
+])
+
+/** A word CSS reads as an identifier: a letter, `_`, or any non-ASCII first, `-` allowed before it. */
+const IDENTIFIER = /^-?[_a-zA-Z\u0080-\u{10FFFF}][-\w\u0080-\u{10FFFF}]*$/u
+
+/**
+ * A family name as CSS writes it in `font-family`: as it is when its words are identifiers CSS
+ * reads back as the name, such as `Open Sans`, and otherwise a quoted string, such as for a name
+ * that starts with a digit or holds a semicolon, which would end the declaration.
+ */
+export function cssFontFamily(name: string): string {
+  const words = name.split(' ')
+  const plain = words.every(
+    (word) => IDENTIFIER.test(word) && !FONT_FAMILY_KEYWORDS.has(word.toLowerCase())
+  )
+  return plain ? name : cssesc(name, { quotes: 'double', wrap: true })
 }
