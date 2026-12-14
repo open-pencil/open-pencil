@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test'
 
 import { authoredLabel } from '#pixso/scene/plain-label.ts'
 
+import type { RuntimeMessage } from '@open-pencil/kiwi/schema-runtime'
+
 function labelPlacement() {
   const size = { x: 30, y: 20 }
   const transform = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
@@ -55,7 +57,7 @@ function labelPlacement() {
       ]
     }
   }
-  const raw = {
+  const raw: RuntimeMessage = {
     ...master,
     type: 'INSTANCE',
     guid: { sessionID: 1, localID: 3 },

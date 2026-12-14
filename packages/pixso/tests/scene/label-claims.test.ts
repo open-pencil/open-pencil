@@ -2,17 +2,23 @@ import { expect, test } from 'bun:test'
 
 import { labelClaims } from '#pixso/scene/label-claims.ts'
 
+import type { RuntimeMessage } from '@open-pencil/kiwi/schema-runtime'
+
 const master = { guid: { sessionID: 1, localID: 1 } }
-const source = { guid: { sessionID: 1, localID: 2 } }
+const source = {
+  guid: { sessionID: 1, localID: 2 },
+  letterSpacing: { value: 0 },
+  lineHeight: { value: 20 }
+}
 const size = { x: 80, y: 20 }
-const root = { guidPath: { guids: [master.guid] }, size, name: 'Label' }
-const clearedFont = {
+const root: RuntimeMessage = { guidPath: { guids: [master.guid] }, size, name: 'Label' }
+const clearedFont: RuntimeMessage = {
   guidPath: { guids: [source.guid] },
   fontName: { family: 'Inter', style: 'Regular', postscript: '' },
   fontSize: 14,
   fontVersion: '',
-  letterSpacing: undefined,
-  lineHeight: undefined,
+  letterSpacing: source.letterSpacing,
+  lineHeight: source.lineHeight,
   inheritTextStyleID: { sessionID: 0xffffffff, localID: 0xffffffff }
 }
 
@@ -35,7 +41,7 @@ test('keeps cleared style metrics and rejects an unproved extra font edit', () =
     style: 'Regular',
     size: 14
   })
-  const tracking = { ...clearedFont, textTracking: 1 }
+  const tracking: RuntimeMessage = { ...clearedFont, textTracking: 1 }
   expect(
     labelClaims(
       { ...raw, symbolData: { symbolOverrides: [root, tracking] } },
