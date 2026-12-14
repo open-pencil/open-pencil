@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 
-import { encodeVectorNetworkBlob } from '@open-pencil/fig/node-change'
-import { readPixsoArchive, writePixsoArchive } from '@open-pencil/pixso'
-
 import { addresses } from '#pixso/forward/paths.mjs'
 import { project as projectWithSchema } from '#pixso/forward/project.mjs'
 import { compileTargetSchema } from '#pixso/forward/target-schema'
+
+import { encodeVectorNetworkBlob } from '@open-pencil/fig/node-change'
+import { readPixsoArchive, writePixsoArchive } from '@open-pencil/pixso'
+
 import { schemaBytes } from './target.fixture.mjs'
 const target = compileTargetSchema(schemaBytes)
 const project = (source, paths, options) => projectWithSchema(source, paths, target, options)

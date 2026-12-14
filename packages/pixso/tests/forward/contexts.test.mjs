@@ -71,7 +71,8 @@ function setup() {
 }
 const paths = (n) =>
   n.derivedSymbolData.map((row) => row.guidPath.guids.map((v) => v.localID).join('/'))
-const authored = (msg) => msg.nodeChanges.map(({ derivedSymbolData: _derivedSymbolData, ...n }) => n)
+const authored = (msg) =>
+  msg.nodeChanges.map(({ derivedSymbolData: _derivedSymbolData, ...n }) => n)
 async function rejects(f, reason) {
   const before = structuredClone(f.message)
   let failure

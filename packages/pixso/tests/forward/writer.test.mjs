@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
 
+import { compileTargetSchema } from '#pixso/forward/target-schema'
+
 import { computeLayout } from '@open-pencil/core/layout'
 import { readPixsoArchive } from '@open-pencil/pixso'
 import { convertFigToPixso, decodeFigSource, writeFigProjection } from '@open-pencil/pixso/forward'
 
-import { compileTargetSchema } from '#pixso/forward/target-schema'
 import { sourceCanvas } from './source.fixture.mjs'
 import { schemaBytes } from './target.fixture.mjs'
 
@@ -27,7 +28,9 @@ const fixture = (...nodes) => ({
 
 test('target selection rejects a ZIP header and a synthetic dictionary before reading FIG', async () => {
   for (const invalid of [new Uint8Array(), Uint8Array.of(0x50, 0x4b, 3, 4), schemaBytes]) {
-    await expect(convertFigToPixso(null, invalid, { computeLayout })).rejects.toThrow('schema-only bytes')
+    await expect(convertFigToPixso(null, invalid, { computeLayout })).rejects.toThrow(
+      'schema-only bytes'
+    )
   }
 })
 
@@ -114,7 +117,9 @@ test('writer preserves a literal default Slot as an editable swap with addressed
   const placed = layer(5, 'INSTANCE', { ...box, symbolData: { symbolID: g(2) } })
   const input = fixture(master, slot, leaf, placed)
   const before = structuredClone(input)
-  const { pix, audit } = await writeFigProjection(input, compileTargetSchema(schemaBytes), { computeLayout })
+  const { pix, audit } = await writeFigProjection(input, compileTargetSchema(schemaBytes), {
+    computeLayout
+  })
   const reopened = await readPixsoArchive(pix)
   const mapping = audit.slots.mappings.find((record) => record.kind === 'default')
   const rows = new Map(
@@ -158,7 +163,9 @@ test('unsupported Slot input fails before projecting unsupported fields, even in
   )
   const before = structuredClone(input)
   const target = compileTargetSchema(schemaBytes)
-  await expect(writeFigProjection(input, target, { diagnostic: true, computeLayout })).rejects.toMatchObject({
+  await expect(
+    writeFigProjection(input, target, { diagnostic: true, computeLayout })
+  ).rejects.toMatchObject({
     code: 'UNSUPPORTED_SLOT_CONTENT'
   })
   expect(input).toEqual(before)

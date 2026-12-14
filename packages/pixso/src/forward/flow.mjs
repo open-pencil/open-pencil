@@ -146,7 +146,11 @@ export function flowWitness(
   )
     return { error: 'unsupported-container' }
   const graph = new SceneGraph()
-  const { nodeType: _nodeType, derivedLayout: _derivedLayout, ...projected } = nodeChangeToProps(p, [], 'occurrence')
+  const {
+    nodeType: _nodeType,
+    derivedLayout: _derivedLayout,
+    ...projected
+  } = nodeChangeToProps(p, [], 'occurrence')
   for (const entry of bindings(p)) {
     const field = distance[entry.variableField]
     if (!field || !Object.hasOwn(entry, 'variableData')) continue
@@ -171,7 +175,11 @@ export function flowWitness(
       raw = byId.get(child.sourceId)
     const error = basis({ ...child, properties: n }, raw, saved(child))
     if (error) return { error, child: child.sourceId }
-    const { nodeType: _nodeType, derivedLayout: _derivedLayout, ...attrs } = nodeChangeToProps(n, [], 'occurrence')
+    const {
+      nodeType: _nodeType,
+      derivedLayout: _derivedLayout,
+      ...attrs
+    } = nodeChangeToProps(n, [], 'occurrence')
     const kid = graph.createNode('RECTANGLE', root.id, {
       ...attrs,
       layoutMode: 'NONE',

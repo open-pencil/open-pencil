@@ -83,7 +83,9 @@ async function complete(f) {
 function sourceWithoutCaches(message) {
   return {
     ...message,
-    nodeChanges: message.nodeChanges.map(({ derivedSymbolData: _derivedSymbolData, ...rest }) => rest)
+    nodeChanges: message.nodeChanges.map(
+      ({ derivedSymbolData: _derivedSymbolData, ...rest }) => rest
+    )
   }
 }
 

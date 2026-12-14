@@ -62,7 +62,8 @@ const entry = (f, id) =>
   f.placed.derivedSymbolData.find(
     (e) => e.guidPath.guids.length === 1 && e.guidPath.guids[0].localID === id
   )
-const declared = (msg) => msg.nodeChanges.map(({ derivedSymbolData: _derivedSymbolData, ...n }) => n)
+const declared = (msg) =>
+  msg.nodeChanges.map(({ derivedSymbolData: _derivedSymbolData, ...n }) => n)
 async function accepted(f) {
   const report = slots.lowerSlotContent(f.message),
     before = structuredClone(declared(f.message))
