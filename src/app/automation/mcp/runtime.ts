@@ -6,15 +6,11 @@ import { connectAutomation } from '@/app/automation/bridge/server'
 import type { EditorStore } from '@/app/editor/active-store'
 import { isTauri } from '@/app/tauri/env'
 
-import { failureFromError, mcpFailure, type MCPFailure } from './failure'
-import {
-  assertCompatibleMCPVersion,
-  automationWebSocketURL,
-  getAutomationHealthFailure,
-  type AutomationHealth
-} from './health'
+import { mcpFailure, type MCPFailure } from './failure'
+import { automationWebSocketURL, getAutomationHealthFailure, type AutomationHealth } from './health'
 import { setMCPToolDescriptors } from './preferences'
 import {
+  automationCompatibilityFailure,
   type AutomationServerHandle,
   readAutomationHealth,
   getAutomationStartupFailure,
@@ -247,14 +243,7 @@ const appMCPRuntime = createMCPRuntimeService({
   spawn: spawnMCPIfNeeded,
   getStartupFailure: getAutomationStartupFailure,
   getHealthFailure: getAutomationHealthFailure,
-  checkCompatibility: (health) => {
-    try {
-      assertCompatibleMCPVersion(health)
-      return null
-    } catch (error) {
-      return failureFromError(error)
-    }
-  }
+  checkCompatibility: automationCompatibilityFailure
 })
 
 export const mcpRuntime = appMCPRuntime.state

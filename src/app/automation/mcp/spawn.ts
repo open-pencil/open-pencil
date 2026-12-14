@@ -23,6 +23,7 @@ import {
 } from './discovery'
 import {
   classifySpawnFailure,
+  failureFromError,
   mcpFailure,
   MCP_INSTALL_TARGET,
   MCPStartupError,
@@ -100,6 +101,8 @@ let runtimeAutomationAuthToken: string | null = DEV_AUTOMATION_AUTH_TOKEN
 let runtimeClientToken: string | null = null
 let runtimeAutomationStartupError: Error | null = null
 let runtimeAutomationStartupFailure: MCPFailure | null = null
+// How many folders the last launch gave its server, which a server must be able to read as a list.
+let launchedFolderCount = 1
 
 /**
  * The startup failure recorded by the most recent spawn attempt. Settings uses
@@ -130,6 +133,16 @@ export function getAutomationStartupError(): Error | null {
 
 export function getAutomationStartupFailure(): MCPFailure | null {
   return runtimeAutomationStartupFailure
+}
+
+/** Why this app cannot use the server that answered health, judged as its launch would judge it. */
+export function automationCompatibilityFailure(health: AutomationHealth): MCPFailure | null {
+  try {
+    assertCompatibleMCPVersion(health, undefined, launchedFolderCount)
+    return null
+  } catch (error) {
+    return failureFromError(error)
+  }
 }
 
 function missingMCPError(searched: string[] = []): Error {
@@ -334,6 +347,7 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
   }
   const [first] = directories
   const confirmed = await confirmTrust(directories)
+  launchedFolderCount = confirmed.length
   let startupStderr = ''
   // The tokens this launch stored, which its server's end forgets.
   let owned: EditorTokens | null = null
