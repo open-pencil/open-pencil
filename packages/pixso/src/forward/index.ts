@@ -1,6 +1,6 @@
 import { deepStrictEqual } from 'node:assert'
 
-import { figArchiveKind, parseFigBuffer, type FigParseResult } from '@open-pencil/fig'
+import { parseFigBuffer, type FigParseResult } from '@open-pencil/fig'
 import { loadFigDataDecompressor } from '@open-pencil/kiwi/fig/container'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
@@ -34,7 +34,6 @@ export async function convertFigToPixso(
 
 export async function decodeFigSource(bytes: Uint8Array): Promise<FigSource> {
   const owned = Uint8Array.from(bytes)
-  if (figArchiveKind(owned) !== 'design') throw new Error('Expected a FIG design archive or canvas')
   await loadFigDataDecompressor()
   const source = parseFigBuffer(owned.buffer)
   if (source.kind !== 'design') throw new Error('Expected a FIG design')
@@ -69,6 +68,14 @@ export async function writeFigProjection(
   const cache = await completeSlotInstanceCaches(document, lowered, computeLayout)
 
   const paths = addresses(document.nodeChanges)
+  if (paths.stats.unresolved.override > 0) {
+    throw new Error('Unresolved authored override addresses. No output was written.')
+  }
+  if (!diagnostic && paths.stats.unresolved.cache > 0) {
+    throw new Error(
+      'Unresolved derived cache paths. Use --allow-partial to permit known limitations.'
+    )
+  }
   const { audit, archive } = project(
     { ...source, nodeChanges: document.nodeChanges },
     paths,

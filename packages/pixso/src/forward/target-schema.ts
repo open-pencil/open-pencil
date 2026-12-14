@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 
 import {
   ByteBuffer,
@@ -34,7 +35,7 @@ export function selectTargetSchema(bytes: Uint8Array): TargetSchema {
     !(bytes instanceof Uint8Array) ||
     bytes.length === 0 ||
     bytes.length > MAX_SCHEMA_BYTES ||
-    createHash('sha256').update(bytes).digest('hex') !== V1004_SCHEMA_SHA256
+    bytesToHex(sha256(bytes)) !== V1004_SCHEMA_SHA256
   )
     throw new Error(
       `Expected normalized v10.04 Pixso schema-only bytes (SHA-256 ${V1004_SCHEMA_SHA256})`

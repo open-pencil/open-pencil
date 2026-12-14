@@ -65,8 +65,6 @@ export async function figToPix(file: string, schemaPath: string, allowPartial: b
     diagnostic: allowPartial,
     computeLayout
   })
-  if (audit.paths.unresolved.override !== 0)
-    throw new Error('Unresolved authored override addresses. No output was written.')
   const cachePaths = audit.paths.unresolved.cache
   return {
     data: pix,

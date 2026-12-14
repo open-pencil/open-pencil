@@ -1,7 +1,6 @@
 // FIG wire records are projected against a caller-supplied Kiwi type dictionary.
 // This module never reads a reference design or infers wire types from one.
 import { strict as assert } from 'node:assert'
-import { createHash } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
 
 import { figInterchange } from '@open-pencil/fig/instance-overrides'
@@ -10,8 +9,8 @@ import { guidToString as id } from '@open-pencil/kiwi/fig/guid'
 import { TYPE } from '@open-pencil/kiwi/schema-runtime'
 import { transformGeometryBlob } from '@open-pencil/scene-graph/copy'
 import { GeometryCommand, readGeometryBlob } from '@open-pencil/scene-graph/geometry'
+import { computeImageHash } from '@open-pencil/scene-graph/images'
 
-const hash = (bytes) => createHash('sha1').update(bytes).digest('hex')
 const version = { app_version: 'v3.0.10.1', kiwi_version: 'v10.04' }
 const fileVersion = 'v3.0.10.2'
 const styles = {
@@ -60,12 +59,13 @@ function sizing(map, order) {
 function members(src) {
   const result = new Map([['VERSION', new TextEncoder().encode(JSON.stringify(version))]])
   for (const [key, bytes] of src.images) {
-    assert.equal(hash(bytes), key, 'image identity mismatch')
+    assert.equal(computeImageHash(bytes), key, 'image identity mismatch')
     const name = key + '.png' // Pixso stores even JPEG payloads under their hash.png
     assert(!result.has(name), 'duplicate media member')
     result.set(name, bytes)
   }
-  if (src.thumbnailPNG) result.set(hash(src.thumbnailPNG) + '.thumb.png', src.thumbnailPNG)
+  if (src.thumbnailPNG)
+    result.set(computeImageHash(src.thumbnailPNG) + '.thumb.png', src.thumbnailPNG)
   return result
 }
 function textUnits(k, v) {

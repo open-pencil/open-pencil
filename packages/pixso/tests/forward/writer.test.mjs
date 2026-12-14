@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { compileTargetSchema } from '#pixso/forward/target-schema'
+import { zipSync } from 'fflate'
 
 import { computeLayout } from '@open-pencil/core/layout'
 import { readPixsoArchive } from '@open-pencil/pixso'
@@ -41,6 +42,14 @@ test('the byte decoder accepts a design canvas and rejects a board', async () =>
     ['CANVAS', 'Example']
   ])
   await expect(decodeFigSource(sourceCanvas('board'))).rejects.toThrow('Expected a FIG design')
+})
+
+test('the byte decoder accepts the same fallback canvas member as the FIG parser', async () => {
+  const design = sourceCanvas()
+  const decoded = await decodeFigSource(zipSync({ 'document.bin': design }))
+  expect(decoded.nodeChanges).toEqual((await decodeFigSource(design)).nodeChanges)
+  const board = zipSync({ 'document.bin': sourceCanvas('board') })
+  await expect(decodeFigSource(board)).rejects.toThrow('Expected a FIG design')
 })
 
 test('schema-only preparation consumes every byte and takes ownership of a copy', () => {
@@ -146,6 +155,46 @@ test('writer preserves a literal default Slot as an editable swap with addressed
   })
   expect(audit.cache.changedValues).toBeGreaterThan(0)
   expect(input).toEqual(before)
+})
+
+test('unresolved cache paths require diagnostic mode and keep their original address', async () => {
+  const path = { guids: [g(99)] }
+  const input = fixture(
+    layer(2, 'SYMBOL'),
+    layer(3, 'INSTANCE', {
+      symbolData: { symbolID: g(2) },
+      derivedSymbolData: [{ guidPath: path, size: { x: 8, y: 8 } }]
+    })
+  )
+  const target = compileTargetSchema(schemaBytes)
+
+  await expect(writeFigProjection(input, target, { computeLayout })).rejects.toThrow(
+    'Unresolved derived cache paths'
+  )
+  const { pix, audit } = await writeFigProjection(input, target, {
+    diagnostic: true,
+    computeLayout
+  })
+  expect(audit.paths.unresolved).toEqual({ override: 0, cache: 1 })
+  const reopened = await readPixsoArchive(pix)
+  expect(reopened.message.pixsoNodes.at(-1).derivedSymbolData).toEqual(
+    input.nodeChanges.at(-1).derivedSymbolData
+  )
+})
+
+test('unresolved authored override paths are rejected even in diagnostic mode', async () => {
+  const input = fixture(
+    layer(2, 'SYMBOL'),
+    layer(3, 'INSTANCE', {
+      symbolData: {
+        symbolID: g(2),
+        symbolOverrides: [{ guidPath: { guids: [g(99)] }, visible: false }]
+      }
+    })
+  )
+  await expect(
+    writeFigProjection(input, compileTargetSchema(schemaBytes), { diagnostic: true, computeLayout })
+  ).rejects.toThrow('Unresolved authored override addresses')
 })
 
 test('unsupported Slot input fails before projecting unsupported fields, even in diagnostic mode', async () => {

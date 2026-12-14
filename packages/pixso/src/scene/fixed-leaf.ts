@@ -38,21 +38,7 @@ const placement = new Set([
 ])
 const constraints = new Set(['MIN', 'MAX', 'CENTER', 'SCALE', 'STRETCH'])
 
-function validLeaf(raw: RuntimeMessage, blobs: readonly RuntimeValue[]) {
-  if (raw.stackMode !== undefined && raw.stackMode !== 'NONE') return false
-  for (const key of [
-    'componentPropDef',
-    'componentPropRef',
-    'componentPropAssignment',
-    'componentPropAssignments',
-    'derivedSymbolData'
-  ]) {
-    if (raw[key] !== undefined && !isEqual(raw[key], [])) return false
-  }
-  for (const field of ['horizontalConstraint', 'verticalConstraint']) {
-    const value = raw[field]
-    if (value !== undefined && (typeof value !== 'string' || !constraints.has(value))) return false
-  }
+function validLeafGeometry(raw: RuntimeMessage, blobs: readonly RuntimeValue[]) {
   for (const field of ['fillGeometry', 'strokeGeometry', 'strokePaddingPath']) {
     if (raw[field] !== undefined && !Array.isArray(raw[field])) return false
     for (const item of list(raw[field])) {
@@ -68,6 +54,25 @@ function validLeaf(raw: RuntimeMessage, blobs: readonly RuntimeValue[]) {
         return false
     }
   }
+  return true
+}
+
+function validLeaf(raw: RuntimeMessage, blobs: readonly RuntimeValue[]) {
+  if (raw.stackMode !== undefined && raw.stackMode !== 'NONE') return false
+  for (const key of [
+    'componentPropDef',
+    'componentPropRef',
+    'componentPropAssignment',
+    'componentPropAssignments',
+    'derivedSymbolData'
+  ]) {
+    if (raw[key] !== undefined && !isEqual(raw[key], [])) return false
+  }
+  for (const field of ['horizontalConstraint', 'verticalConstraint']) {
+    const value = raw[field]
+    if (value !== undefined && (typeof value !== 'string' || !constraints.has(value))) return false
+  }
+  if (!validLeafGeometry(raw, blobs)) return false
   const t = record(raw.transform)
   return (
     raw.transform === undefined ||
