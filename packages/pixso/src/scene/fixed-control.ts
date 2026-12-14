@@ -7,16 +7,19 @@ import type { SceneNode as N, SceneGraph } from '@open-pencil/scene-graph'
 import { readGeometryBlob } from '@open-pencil/scene-graph/geometry'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 
+import { ownValues } from './assigned-values'
+import { declarations } from './fixed-control/declarations'
 import {
-  assignedDefinitions,
-  assignedVariantScope,
-  ownValues,
-  plainStyles
-} from './assigned-values'
-import { record, list, guid, blob, validPath, type PixsoLayer as L } from './wire'
+  iconCache,
+  placedBounds,
+  placedChildren,
+  placementCache,
+  type PlacedChildren,
+  type IconSource
+} from './fixed-control/preview'
+import { actual, cacheRows, only, path, type Edits } from './fixed-control/wire-proof'
+import { record, list, guid, type PixsoLayer as L } from './wire'
 
-type Def = N['componentPropertyDefinitions'][number]
-type Edits = Map<string, Partial<N>>
 export type Context = {
   graph: SceneGraph
   nodeIds: ReadonlyMap<string, string>
@@ -25,239 +28,8 @@ export type Context = {
   blobs: readonly V[]
   replacedPaints: ReadonlySet<string>
 }
-const actual = (ctx: Context, l: L) => ctx.graph.getNode(ctx.nodeIds.get(l.id) ?? '')
-const only = (r: R, ...keys: string[]) => Object.keys(r).every((k) => keys.includes(k))
-const path = (r: R) => list(record(r.guidPath)?.guids).map(guid).join('/')
-function declarations(ctx: Context, set: L) {
-  const owner = actual(ctx, set),
-    rows = list(set.raw.componentPropDef),
-    variants = ctx.children.get(set.id)
-  if (
-    owner?.type !== 'COMPONENT_SET' ||
-    owner.componentPropertyDefinitions.length ||
-    !variants?.length ||
-    owner.childIds.length !== variants.length
-  )
-    return
-  const basic = rows.filter((v) => ['BOOL', 'TEXT'].includes(String(record(v)?.type))),
-    swaps = rows.filter((v) => record(v)?.type === 'INSTANCE_SWAP'),
-    swap = record(swaps[0]),
-    swapKey = guid(swap?.id),
-    target = record(swap?.initialValue)?.guidValue
-  if (
-    basic.length !== 4 ||
-    swaps.length !== 1 ||
-    !swap ||
-    !swapKey ||
-    !guid(target) ||
-    swap.isDeleted ||
-    !isEqual(swap.varValue, {
-      value: { symbolIdValue: { guid: target } },
-      dataType: 'SYMBOL_ID',
-      resolvedDataType: 'SYMBOL_ID'
-    })
-  )
-    return
-  const all = new Set<string>()
-  for (const row of rows) {
-    const r = record(row),
-      id = guid(r?.id)
-    if (!r || !id || all.has(id) || r.isDeleted) return
-    all.add(id)
-    if (r.type === 'VARIANT') {
-      if (
-        !isEqual(r.initialValue, { textValue: { characters: '' } }) ||
-        !isEqual(r.varValue, {
-          value: { textValue: '' },
-          dataType: 'STRING',
-          resolvedDataType: 'STRING'
-        }) ||
-        !isEqual(r.preferredValues, {})
-      )
-        return
-    } else if (!basic.includes(row) && row !== swap) return
-  }
-  const defs = assignedDefinitions({ ...set, raw: { ...set.raw, componentPropDef: basic } })
-  if (!defs || defs.size !== 4 || [...defs.values()].filter((d) => d.type === 'TEXT').length !== 2)
-    return
-  const edits: Edits = new Map([[owner.id, { componentPropertyDefinitions: [...defs.values()] }]]),
-    scopes = new Map<string, Map<string, Def>>()
-  let label: string | undefined, border: string | undefined
-  for (const variant of variants) {
-    const base = actual(ctx, variant),
-      children = ctx.children.get(variant.id),
-      aliases = list(variant.raw.componentPropDef)
-    if (
-      !base ||
-      base.type !== 'COMPONENT' ||
-      variant.kind !== 'SYMBOL' ||
-      base.parentId !== owner.id ||
-      base.componentPropertyDefinitions.length ||
-      !children ||
-      children.length !== base.childIds.length ||
-      aliases.length !== 5 ||
-      variant.raw.componentPropAssignment ||
-      variant.raw.componentPropRef ||
-      variant.raw.componentPropAssignments
-    )
-      return
-    const swapAlias = record(aliases.find((v) => guid(record(v)?.parentPropDefId) === swapKey)),
-      swapId = guid(swapAlias?.id)
-    const local = assignedVariantScope(
-      {
-        ...variant,
-        raw: { ...variant.raw, componentPropDef: aliases.filter((v) => v !== swapAlias) }
-      },
-      defs
-    )
-    if (
-      !local ||
-      !swapAlias ||
-      !swapId ||
-      swapAlias.isDeleted ||
-      !only(swapAlias, 'id', 'parentPropDefId', 'isDeleted') ||
-      local.has(swapId) ||
-      all.has(swapId) ||
-      [...local.keys()].some((k) => all.has(k))
-    )
-      return
-    let icons = 0,
-      texts = 0,
-      errors = 0
-    const consumers = [...children]
-    for (const l of children) {
-      const nested = ctx.children.get(l.id) ?? []
-      if (nested.length) {
-        if (
-          l.kind !== 'FRAME' ||
-          nested.length !== 1 ||
-          nested[0].kind !== 'TEXT' ||
-          ctx.children.get(nested[0].id)?.length
-        )
-          return
-        for (const item of nested) consumers.push(item)
-      }
-    }
-    for (const l of consumers) {
-      const n = actual(ctx, l),
-        r = l.raw,
-        refs = list(r.componentPropRef),
-        ref = record(refs[0]),
-        id = guid(ref?.defID)
-      if (
-        !n ||
-        n.componentPropertyReferences.length ||
-        r.componentPropDef ||
-        r.componentPropAssignment ||
-        r.componentPropAssignments ||
-        r.overriddenSymbolID
-      )
-        return
-      if (!r.componentPropRef && ['FRAME', 'RECTANGLE', 'INSTANCE'].includes(l.kind)) continue
-      if (
-        !ref ||
-        refs.length !== 1 ||
-        !id ||
-        ref.isDeleted ||
-        ref.zombieFallbackName ||
-        !only(ref, 'defID', 'isDeleted', 'zombieFallbackName', 'componentPropNodeField')
-      )
-        return
-      if (id === swapId) {
-        if (
-          l.kind !== 'INSTANCE' ||
-          ref.componentPropNodeField !== 'OVERRIDDEN_SYMBOL_ID' ||
-          !isEqual(record(r.symbolData)?.symbolID, target)
-        )
-          return
-        icons++
-        continue
-      }
-      const def = local.get(id)
-      if (!def) return
-      if (def.type === 'TEXT') {
-        if (
-          l.kind !== 'TEXT' ||
-          n.type !== 'TEXT' ||
-          ref.componentPropNodeField !== 'TEXT_DATA' ||
-          n.text !== def.defaultValue
-        )
-          return
-        if (l.parent === variant.id) {
-          label ??= def.id
-          if (label !== def.id) return
-          texts++
-        }
-      } else {
-        if (
-          l.kind !== 'RECTANGLE' ||
-          n.type !== 'RECTANGLE' ||
-          n.layoutPositioning !== 'ABSOLUTE' ||
-          n.visible ||
-          def.defaultValue !== 'false' ||
-          ref.componentPropNodeField !== 'VISIBLE'
-        )
-          return
-        if (children.length === 3) {
-          border ??= def.id
-          if (border !== def.id) return
-        }
-        errors++
-      }
-      edits.set(n.id, {
-        componentPropertyReferences: [
-          { field: def.type === 'TEXT' ? 'TEXT' : 'VISIBLE', propertyId: def.id }
-        ]
-      })
-    }
-    if (icons !== 1 || texts !== 1 || !errors) return
-    scopes.set(variant.id, local)
-  }
-  if (!label || !border) return
-  for (const m of variants) {
-    const used = (ctx.children.get(m.id) ?? []).filter((l) => {
-      const node = actual(ctx, l)
-      return node && edits.get(node.id)?.componentPropertyReferences?.[0].propertyId === border
-    })
-    if (used.length !== 1) return
-  }
-  return { edits, scopes, label, border }
-}
-
-// PIX may spell out the default event fields; refuse any unaccounted action or timing.
-export function hover(ctx: Context, m: L) {
-  const events = list(m.raw.prototypeInteractions),
-    e = record(events[0]),
-    data = record(e?.event),
-    actions = list(e?.actions),
-    action = record(actions[0]),
-    id = guid(e?.id),
-    destination = ctx.layers.get(guid(action?.transitionNodeID) ?? '')
-  if (
-    !e ||
-    !id ||
-    id === '0:0' ||
-    e.isDeleted !== false ||
-    !only(e, 'id', 'event', 'actions', 'isDeleted') ||
-    events.length !== 1 ||
-    actions.length !== 1 ||
-    !data ||
-    !action ||
-    !destination ||
-    destination.id === m.id ||
-    destination.parent !== m.parent ||
-    destination.kind !== 'SYMBOL'
-  )
-    return
-  const target = actual(ctx, destination)
-  if (!target || target.type !== 'COMPONENT' || !/^\d+:\d+$/.test(target.id)) return
-  const event = { interactionType: 'ON_HOVER' },
-    a = {
-      transitionNodeID: action.transitionNodeID,
-      connectionType: 'INTERNAL_NODE',
-      navigationType: 'SWAP_STATE'
-    },
-    zero = { sessionID: 0, localID: 0 }
+function hoverEvent(data: R) {
+  const event = { interactionType: 'ON_HOVER' }
   if (
     !isEqual(data, event) &&
     !isEqual(data, {
@@ -271,6 +43,16 @@ export function hover(ctx: Context, m: L) {
     })
   )
     return
+  return event
+}
+
+function swapAction(action: R) {
+  const a = {
+    transitionNodeID: action.transitionNodeID,
+    connectionType: 'INTERNAL_NODE',
+    navigationType: 'SWAP_STATE'
+  }
+  const zero = { sessionID: 0, localID: 0 }
   if (
     !isEqual(action, a) &&
     !isEqual(action, {
@@ -301,6 +83,52 @@ export function hover(ctx: Context, m: L) {
     })
   )
     return
+  return a
+}
+
+function sameSetDestination(source: L, destination: L) {
+  return (
+    destination.id !== source.id &&
+    destination.parent === source.parent &&
+    destination.kind === 'SYMBOL'
+  )
+}
+
+function isHoverComponent(node: N) {
+  return node.type === 'COMPONENT' && /^\d+:\d+$/.test(node.id)
+}
+
+function activeHoverRow(row: R, id: string) {
+  return id !== '0:0' && row.isDeleted === false && only(row, 'id', 'event', 'actions', 'isDeleted')
+}
+
+// PIX may spell out the default event fields; refuse any unaccounted action or timing.
+export function hover(ctx: Context, m: L) {
+  const events = list(m.raw.prototypeInteractions),
+    e = record(events[0]),
+    data = record(e?.event),
+    actions = list(e?.actions),
+    action = record(actions[0]),
+    id = guid(e?.id),
+    destination = ctx.layers.get(guid(action?.transitionNodeID) ?? '')
+  if (
+    !e ||
+    !id ||
+    !activeHoverRow(e, id) ||
+    events.length !== 1 ||
+    actions.length !== 1 ||
+    !data ||
+    !action ||
+    !destination ||
+    !sameSetDestination(m, destination)
+  )
+    return
+  const target = actual(ctx, destination)
+  if (!target || !isHoverComponent(target)) return
+  const event = hoverEvent(data)
+  if (!event) return
+  const a = swapAction(action)
+  if (!a) return
   const [sessionID, localID] = target.id.split(':').map(Number)
   return [
     {
@@ -366,32 +194,6 @@ export function outlinePair(
       })
   )
 }
-function paths(ctx: Context, r: R, n: N) {
-  for (const k of ['fillGeometry', 'strokeGeometry', 'strokePaddingPath'] as const) {
-    if (r[k] === undefined) continue
-    const entries = list(r[k]),
-      row = record(entries[0]),
-      bytes = blob(ctx.blobs, row?.blobIndex)
-    if (k === 'strokePaddingPath' && isEqual(r[k], [])) continue
-    if (
-      entries.length !== 1 ||
-      !row ||
-      !only(row, 'blobIndex', 'windingRule') ||
-      !bytes ||
-      !validPath(bytes, true) ||
-      !['NONZERO', 'ODD'].includes(String(row.windingRule))
-    )
-      return false
-    if (
-      k !== 'strokePaddingPath' &&
-      !isEqual(n[k], [
-        { commandsBlob: bytes, windingRule: row.windingRule === 'ODD' ? 'EVENODD' : 'NONZERO' }
-      ])
-    )
-      return false
-  }
-  return true
-}
 const neutral = [
   'guid',
   'parentIndex',
@@ -419,41 +221,8 @@ const ignored = new Set([
   'instanceOverrides',
   'derivedLayout'
 ])
-function placement(
-  ctx: Context,
-  m: L,
-  layer: L,
-  n: N,
-  group: NonNullable<ReturnType<typeof declarations>>
-) {
-  const r = layer.raw,
-    base = actual(ctx, m),
-    scope = group.scopes.get(m.id),
-    children = ctx.children.get(m.id),
-    symbol = record(r.symbolData),
-    overrides = list(symbol?.symbolOverrides),
-    root = record(overrides[0]),
-    extra = record(overrides[1]),
-    events = hover(ctx, m)
-  if (
-    !base ||
-    !scope ||
-    !events ||
-    children?.length !== 3 ||
-    !symbol ||
-    !root ||
-    n.type !== 'FRAME' ||
-    !n.visible ||
-    n.childIds.length !== 3 ||
-    n.layoutMode !== 'HORIZONTAL' ||
-    n.primaryAxisSizing !== 'FIXED' ||
-    n.counterAxisSizing !== 'HUG' ||
-    n.height !== base.height ||
-    n.width <= 0 ||
-    ctx.replacedPaints.has(m.id) ||
-    ctx.replacedPaints.has(layer.id)
-  )
-    return
+// Only the documented root and optional text-version override may differ on the wire.
+function rootOverride(m: L, n: N, r: R, symbol: R, root: R) {
   if (
     r.componentPropRef ||
     r.componentPropDef ||
@@ -470,6 +239,10 @@ function placement(
     !isEqual(r.size, root.size)
   )
     return
+  return true
+}
+
+function textVersionOverride(overrides: V[], extra: R | undefined, children: L[]) {
   if (
     overrides.length !== 1 &&
     (overrides.length !== 2 ||
@@ -480,6 +253,10 @@ function placement(
         (extra.textUserLayoutVersion !== 5 || children[0].raw.textUserLayoutVersion !== 4)))
   )
     return
+  return true
+}
+
+function sameRoot(m: L, r: R, n: N) {
   if (
     !isEqual(
       omit(m.raw, [
@@ -498,43 +275,10 @@ function placement(
     n.verticalConstraint !== 'MIN'
   )
     return
-  const assignments = ownValues(r, scope),
-    [text, icon, error] = ctx.graph.getChildren(n.id),
-    [t, i, b] = children
-  if (
-    !assignments ||
-    Object.keys(assignments).length !== 1 ||
-    text?.type !== 'TEXT' ||
-    !text.text ||
-    assignments[group.label] !== text.text ||
-    !text.derivedTextGlyphs?.length ||
-    t.kind !== 'TEXT' ||
-    i.kind !== 'INSTANCE' ||
-    b.kind !== 'RECTANGLE' ||
-    icon?.type !== 'FRAME' ||
-    error?.type !== 'RECTANGLE' ||
-    !icon.visible ||
-    !text.visible ||
-    error.visible ||
-    text.layoutGrow !== 1 ||
-    text.textAutoResize !== 'NONE' ||
-    error.layoutPositioning !== 'ABSOLUTE' ||
-    error.horizontalConstraint !== 'STRETCH' ||
-    error.verticalConstraint !== 'STRETCH'
-  )
-    return
-  if (
-    text.x !== n.paddingLeft ||
-    text.width !== n.width - n.paddingLeft - n.paddingRight - icon.width - n.itemSpacing ||
-    icon.x !== text.x + text.width + n.itemSpacing ||
-    icon.x + icon.width + n.paddingRight !== n.width ||
-    error.width !== Math.round(n.width) ||
-    error.height !== n.height ||
-    error.x ||
-    error.y
-  )
-    return
-  if (!paths(ctx, r, n) || !r.fillGeometry || !r.strokeGeometry) return
+  return true
+}
+
+function expandedIcon(ctx: Context, icon: N) {
   const [union] = ctx.graph.getChildren(icon.id)
   if (
     !union ||
@@ -545,14 +289,20 @@ function placement(
     return
   const [vector] = ctx.graph.getChildren(union.id)
   if (vector?.type !== 'VECTOR' || vector.childIds.length) return
-  const rows = new Map<string, R>(),
-    inner = new Map<string, R>()
-  for (const v of list(i.raw.derivedSymbolData)) {
-    const d = record(v)
-    if (!d || inner.has(path(d))) return
-    inner.set(path(d), d)
-  }
-  if (inner.size !== 2) return
+  return { union, vector }
+}
+
+// Prove the expanded icon against its own source paths before checking outer cache rows.
+function iconSource(
+  ctx: Context,
+  n: N,
+  { icon, i, error }: PlacedChildren
+): IconSource | undefined {
+  const placed = expandedIcon(ctx, icon)
+  if (!placed) return
+  const { union, vector } = placed
+  const inner = cacheRows(i.raw.derivedSymbolData)
+  if (inner?.size !== 2) return
   const origin = guid(record(i.raw.symbolData)?.symbolID),
     innerNodes = ctx.children.get(origin ?? '')
   if (innerNodes?.length !== 1 || innerNodes[0].kind !== 'BOOLEAN_OPERATION') return
@@ -575,74 +325,19 @@ function placement(
     !outlinePair(n, error, 'strokeGeometry')
   )
     return
-  for (const x of list(r.derivedSymbolData)) {
-    const d = record(x)
-    if (!d || rows.has(path(d))) return
-    rows.set(path(d), d)
-  }
-  const label = rows.get(t.id),
-    mark = rows.get(i.id),
-    outline = rows.get(b.id),
-    data = record(label?.textData),
-    boolean = rows.get(`${i.id}/${u}`),
-    leaf = rows.get(`${i.id}/${v}`)
-  if (
-    !label ||
-    !mark ||
-    !outline ||
-    !boolean ||
-    rows.size !== (leaf ? 5 : 4) ||
-    !data ||
-    !plainStyles(data, text.text) ||
-    (data.characters !== undefined && data.characters !== text.text) ||
-    !isEqual(data.layoutSize, label.size) ||
-    !list(data.glyphs).length ||
-    !only(label, 'guidPath', 'textData', 'transform', 'size') ||
-    !only(mark, 'guidPath', 'transform') ||
-    !only(outline, 'guidPath', 'size', 'fillGeometry', 'strokeGeometry', 'strokePaddingPath') ||
-    !outline.fillGeometry ||
-    !outline.strokeGeometry ||
-    !paths(ctx, outline, error)
-  )
-    return
-  const size = (n: N) => ({ x: n.width, y: n.height }),
-    transform = (n: N) => ({ m00: 1, m01: 0, m02: n.x, m10: 0, m11: 1, m12: n.y })
-  if (
-    !isEqual(label.size, size(text)) ||
-    !isEqual(outline.size, size(error)) ||
-    !isEqual(mark.transform, transform(icon)) ||
-    (label.transform !== undefined && !isEqual(label.transform, transform(text)))
-  )
-    return
-  for (const [row, node, key] of [
-    [boolean, union, u],
-    [leaf, vector, v]
-  ] as const) {
-    if (!row) continue
-    const match = inner.get(key)
-    if (!match) return
-    if (
-      key === u &&
-      (!row.fillGeometry || row.strokePaddingPath !== undefined || row.strokeGeometry !== undefined)
-    )
-      return
-    if (
-      !only(
-        row,
-        'guidPath',
-        'transform',
-        'size',
-        'fillGeometry',
-        'strokeGeometry',
-        'strokePaddingPath'
-      ) ||
-      !paths(ctx, row, node) ||
-      (row.transform !== undefined && !isEqual(row.transform, match.transform)) ||
-      (row.size !== undefined && !isEqual(row.size, match.size)) ||
-      !isEqual(row.strokeGeometry, match.strokeGeometry)
-    )
-      return
-  }
+  return { inner, u, v, union, vector }
+}
+
+// Last, compare decoded fields before proposing any links or interaction edits.
+function pairedEdits(
+  ctx: Context,
+  base: N,
+  n: N,
+  placed: PlacedChildren,
+  union: N,
+  group: ControlDeclarations
+) {
+  const { text, icon, error } = placed
   const edits: Edits = new Map()
   function pair(a: N, c: N): boolean {
     let fields: string[] = []
@@ -687,6 +382,65 @@ function placement(
     })
   }
   if (!pair(base, n) || edits.size !== 6) return
+  return edits
+}
+
+type ControlDeclarations = NonNullable<ReturnType<typeof declarations>>
+
+function fixedFrame(n: N, base: N) {
+  return (
+    n.type === 'FRAME' &&
+    n.visible &&
+    n.childIds.length === 3 &&
+    n.layoutMode === 'HORIZONTAL' &&
+    n.primaryAxisSizing === 'FIXED' &&
+    n.counterAxisSizing === 'HUG' &&
+    n.height === base.height &&
+    !(n.width <= 0)
+  )
+}
+
+function fixedCandidate(ctx: Context, m: L, layer: L, n: N, group: ControlDeclarations) {
+  const r = layer.raw,
+    base = actual(ctx, m),
+    scope = group.scopes.get(m.id),
+    children = ctx.children.get(m.id),
+    symbol = record(r.symbolData),
+    overrides = list(symbol?.symbolOverrides),
+    root = record(overrides[0]),
+    extra = record(overrides[1]),
+    events = hover(ctx, m)
+  if (
+    !base ||
+    !scope ||
+    !events ||
+    children?.length !== 3 ||
+    !symbol ||
+    !root ||
+    !fixedFrame(n, base) ||
+    ctx.replacedPaints.has(m.id) ||
+    ctx.replacedPaints.has(layer.id)
+  )
+    return
+  return { r, base, scope, children, symbol, overrides, root, extra, events }
+}
+
+function placement(ctx: Context, m: L, layer: L, n: N, group: ControlDeclarations) {
+  const candidate = fixedCandidate(ctx, m, layer, n, group)
+  if (!candidate) return
+  const { r, base, scope, children, symbol, overrides, root, extra, events } = candidate
+  if (!rootOverride(m, n, r, symbol, root) || !textVersionOverride(overrides, extra, children))
+    return
+  if (!sameRoot(m, r, n)) return
+  const assignments = ownValues(r, scope)
+  const placed = placedChildren(ctx, n, children, assignments, group.label)
+  if (!assignments || !placed || !placedBounds(ctx, r, n, placed)) return
+  const source = iconSource(ctx, n, placed)
+  if (!source) return
+  const cache = placementCache(ctx, r, placed, source)
+  if (!cache || !iconCache(ctx, source, cache)) return
+  const edits = pairedEdits(ctx, base, n, placed, source.union, group)
+  if (!edits) return
   for (const node of [base, n]) {
     const source = node.source
     edits.set(node.id, {
