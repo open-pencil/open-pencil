@@ -6,6 +6,7 @@ import { evictLocalFigCache } from '@/app/storage/cache-eviction'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
 import { LocalCopyChangedError } from '@/app/storage/local-store/meta'
 import type { LocalCanvasStore } from '@/app/storage/local-store/store'
+import type { LocalCanvasMeta, LocalSyncStatus } from '@/app/storage/local-store/types'
 import { remoteBaseOf } from '@/app/storage/sync/base'
 import { enqueuePutCanvas, type PutCanvasInput } from '@/app/storage/sync/engine'
 import { getOutbox, type Outbox } from '@/app/storage/sync/outbox'
@@ -52,6 +53,40 @@ function figThumbnail(fig: Uint8Array | Blob): Promise<Uint8Array | null> {
 }
 
 /**
+ * Whether the copy holds a save that has not uploaded and that a save made from `base` was not
+ * made from: another window's, which is set aside to upload in turn, so this save never discards
+ * it.
+ */
+function holdsOtherUnsentSave(
+  copy: LocalCanvasMeta | null,
+  base: StorageSaveBase
+): copy is LocalCanvasMeta {
+  return (
+    copy !== null &&
+    copy.hasFig &&
+    copy.syncStatus !== 'synced' &&
+    copy.syncedRevision !== copy.revision &&
+    base.localRevision !== copy.revision
+  )
+}
+
+/**
+ * The copy's status once a save made from `base` is in: pending, unless a save waiting on the
+ * person in front of it, such as a conflict, still waits, which it replaces only when made from it.
+ */
+async function statusAfterSave(
+  outbox: Outbox,
+  canvasId: string,
+  copy: LocalCanvasMeta | null,
+  base: StorageSaveBase
+): Promise<LocalSyncStatus> {
+  const waiting = (await queuedSaves(outbox, canvasId)).at(0)
+  const stillWaiting =
+    waiting !== undefined && isParkedJob(waiting) && waiting.revision !== base.localRevision
+  return stillWaiting && copy && copy.syncStatus !== 'synced' ? copy.syncStatus : 'pending'
+}
+
+/**
  * Write locally before scheduling remote synchronization. Returns the base the tab's next save
  * builds on: this save, on the provider revision it builds on.
  */
@@ -70,25 +105,10 @@ export async function persistStorageCanvasLocally(
     remoteRevision: copy?.remoteRevision ?? null
   }
   const baseRevision = remoteBaseOf(base, copy)
-  // A save the copy holds that has not uploaded, made in another window from other content, is
-  // set aside to upload in turn, so this one never discards it.
-  if (
-    copy?.hasFig &&
-    copy.syncStatus !== 'synced' &&
-    copy.syncedRevision !== copy.revision &&
-    base.localRevision !== copy.revision
-  ) {
+  if (holdsOtherUnsentSave(copy, base))
     await runtime.store.keepSave(options.canvasId, copy.revision)
-  }
-  // A save waiting on the person in front of this one, such as a conflict, still waits: this save
-  // replaces it only when made from it.
-  const waiting = (await queuedSaves(runtime.outbox ?? getOutbox(), options.canvasId)).at(0)
-  const stillWaiting =
-    copy !== null &&
-    waiting !== undefined &&
-    isParkedJob(waiting) &&
-    waiting.revision !== base.localRevision &&
-    copy.syncStatus !== 'synced'
+  const outbox = runtime.outbox ?? getOutbox()
+  const syncStatus = await statusAfterSave(outbox, options.canvasId, copy, base)
   const metadata = await runtime.store.writeCanvas({
     id: options.canvasId,
     providerId: options.providerId,
@@ -98,7 +118,7 @@ export async function persistStorageCanvasLocally(
     figBytes: options.figBytes,
     thumbBytes: thumbnailBytes,
     coverBytes: options.coverBytes,
-    syncStatus: stillWaiting ? copy.syncStatus : 'pending',
+    syncStatus,
     editedFrom: baseRevision
   })
   const queued = await runtime.enqueueCanvas({
