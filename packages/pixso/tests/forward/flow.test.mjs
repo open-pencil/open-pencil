@@ -1,8 +1,10 @@
 import { test, expect } from 'bun:test'
 
 import * as slots from '#pixso/forward/fig-slots.mjs'
+import { flowWitness } from '#pixso/forward/flow.mjs'
 
 import { completeSlotInstanceCaches } from './layout.fixture.mjs'
+
 const g = (localID) => ({ sessionID: 31, localID })
 const at = (x = 0, y = 0) => ({ m00: 1, m01: 0, m02: x, m10: 0, m11: 1, m12: y })
 const layer = (i, type, parent, width, attrs = {}) => ({
@@ -86,6 +88,39 @@ async function refused(f, expected) {
   expect(errors?.some((e) => e.reason === expected)).toBe(true)
   expect(f.message).toEqual(before)
 }
+test('checks bound distances at occurrence scale before solving placement', () => {
+  const parent = {
+    properties: layer(2, 'FRAME', 1, 100, { stackMode: 'HORIZONTAL', stackSpacing: 8 }),
+    children: [],
+    variableBindingScales: { itemSpacing: 2 }
+  }
+  const options = {
+    byId: new Map(),
+    saved: () => false,
+    bindings: () => [
+      { variableField: 'STACK_PADDING_TOP' },
+      { variableField: 'STACK_SPACING', variableData: 'gap' }
+    ],
+    computeLayout: () => {
+      throw new Error('Rejected distances must not reach the layout solver')
+    }
+  }
+  expect(flowWitness(parent, { ...options, resolve: () => 3 })).toEqual({
+    error: 'distance-mismatch',
+    field: 'itemSpacing',
+    stored: 8,
+    resolved: 6
+  })
+  const resolve = (data) => {
+    throw new Error(`Unknown variable: ${data}`)
+  }
+  expect(flowWitness(parent, { ...options, resolve })).toEqual({
+    error: 'distance-unresolved',
+    field: 'itemSpacing',
+    detail: 'Unknown variable: gap'
+  })
+})
+
 test('a hidden assigned icon stays editable and its visible sibling has actually shifted to the origin', async () => {
   const f = setup()
   await accepted(f)

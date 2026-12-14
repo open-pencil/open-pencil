@@ -42,6 +42,16 @@ const unchangedText = (n, r) =>
     'textAutoResize'
   ].every((k) => isDeepStrictEqual(r[k], n[k]))
 
+function hasFixedSourceExtent(placed, source) {
+  return (
+    !placed.stackChildPrimaryGrow &&
+    placed.stackChildAlignSelf !== 'STRETCH' &&
+    !placed.targetAspectRatio &&
+    !placed.preserveRatio &&
+    sizeMatches(placed.size, source.size)
+  )
+}
+
 // A child with a saved occurrence size is measured. For all other visible
 // children support only an unchanged source extent, never an inferred grow.
 function basis(child, raw, saved) {
@@ -50,14 +60,7 @@ function basis(child, raw, saved) {
   if (p.visible === false || p.stackPositioning === 'ABSOLUTE')
     return sizeMatches(p.size, raw.size) || saved ? null : 'changed-inactive-size'
   if (saved) return null
-  if (
-    p.stackChildPrimaryGrow ||
-    p.stackChildAlignSelf === 'STRETCH' ||
-    p.targetAspectRatio ||
-    p.preserveRatio ||
-    !sizeMatches(p.size, raw.size)
-  )
-    return 'unproven-extent'
+  if (!hasFixedSourceExtent(p, raw)) return 'unproven-extent'
   if (p.type === 'TEXT' && !unchangedText(p, raw)) return 'unmeasured-text'
   if (!['TEXT', 'FRAME', 'INSTANCE', 'RECTANGLE'].includes(p.type)) return 'unsupported-child'
   if (
@@ -69,37 +72,50 @@ function basis(child, raw, saved) {
   return null
 }
 
+function isVerticalStretchBoundary(outer, current, master) {
+  const p = current.properties,
+    inner = current.children[0]
+  return (
+    master?.type === 'SYMBOL' &&
+    outer?.children.length === 1 &&
+    current.children.length === 1 &&
+    (current.layoutScale ?? 1) === 1 &&
+    outer.properties.stackMode === 'VERTICAL' &&
+    p.stackMode === 'VERTICAL' &&
+    master.stackMode === 'VERTICAL' &&
+    p.stackChildAlignSelf === 'STRETCH' &&
+    inner.properties.stackChildAlignSelf === 'STRETCH' &&
+    p.visible !== false &&
+    inner.properties.visible !== false &&
+    p.stackPositioning !== 'ABSOLUTE' &&
+    inner.properties.stackPositioning !== 'ABSOLUTE'
+  )
+}
+
+function matchesSelectedGeometry(placed, inner, raw, master, originalChild) {
+  // The occurrence interpreter can already apply the selected component's
+  // extent on one axis. Neither axis may contain a third, unexplained size.
+  return (
+    ['x', 'y'].every(
+      (axis) =>
+        same(placed.size?.[axis], raw?.size?.[axis]) ||
+        same(placed.size?.[axis], master.size?.[axis])
+    ) &&
+    isDeepStrictEqual(master.transform, placed.transform) &&
+    isDeepStrictEqual(master.size, inner.size) &&
+    isDeepStrictEqual(master.size, originalChild?.size) &&
+    !isDeepStrictEqual(master.size, placed.size)
+  )
+}
+
 // A stretched, single-child content frame can carry its actual placed box
 // independently of the placeholder. Require both layout boundaries to agree.
 export function selectedBox(current, chain, { raw, master, originalChild, resolvePath, options }) {
   const p = current.properties,
     outer = chain.at(-1),
     inner = current.children[0]
-  if (
-    master?.type !== 'SYMBOL' ||
-    outer?.children.length !== 1 ||
-    current.children.length !== 1 ||
-    (current.layoutScale ?? 1) !== 1 ||
-    outer.properties.stackMode !== 'VERTICAL' ||
-    p.stackMode !== 'VERTICAL' ||
-    master.stackMode !== 'VERTICAL' ||
-    p.stackChildAlignSelf !== 'STRETCH' ||
-    inner.properties.stackChildAlignSelf !== 'STRETCH' ||
-    p.visible === false ||
-    inner.properties.visible === false ||
-    p.stackPositioning === 'ABSOLUTE' ||
-    inner.properties.stackPositioning === 'ABSOLUTE' ||
-    // The occurrence interpreter can already apply the selected component's
-    // extent on one axis. Neither axis may contain a third, unexplained size.
-    !['x', 'y'].every(
-      (axis) => same(p.size?.[axis], raw?.size?.[axis]) || same(p.size?.[axis], master.size?.[axis])
-    ) ||
-    !isDeepStrictEqual(master.transform, p.transform) ||
-    !isDeepStrictEqual(master.size, inner.properties.size) ||
-    !isDeepStrictEqual(master.size, originalChild?.size) ||
-    isDeepStrictEqual(master.size, p.size)
-  )
-    return
+  if (!isVerticalStretchBoundary(outer, current, master)) return
+  if (!matchesSelectedGeometry(p, inner.properties, raw, master, originalChild)) return
   for (const scope of [...chain, current])
     for (const claim of scope.propertyClaims) {
       if (!claim.properties.size) continue
@@ -132,6 +148,20 @@ export function selectedBox(current, chain, { raw, master, originalChild, resolv
   }
 }
 
+function checkBoundDistances(parent, properties, projected, bindings, resolve) {
+  for (const entry of bindings(properties)) {
+    const field = distance[entry.variableField]
+    if (!field || !Object.hasOwn(entry, 'variableData')) continue
+    try {
+      const value = resolve(entry.variableData) * (parent.variableBindingScales?.[field] ?? 1)
+      if (!same(projected[field], value))
+        return { error: 'distance-mismatch', field, stored: projected[field], resolved: value }
+    } catch (error) {
+      return { error: 'distance-unresolved', field, detail: error.message }
+    }
+  }
+}
+
 export function flowWitness(
   parent,
   { byId, saved, bindings, resolve, computeLayout, fields = (n) => n.properties }
@@ -151,17 +181,8 @@ export function flowWitness(
     derivedLayout: _derivedLayout,
     ...projected
   } = nodeChangeToProps(p, [], 'occurrence')
-  for (const entry of bindings(p)) {
-    const field = distance[entry.variableField]
-    if (!field || !Object.hasOwn(entry, 'variableData')) continue
-    try {
-      const value = resolve(entry.variableData) * (parent.variableBindingScales?.[field] ?? 1)
-      if (!same(projected[field], value))
-        return { error: 'distance-mismatch', field, stored: projected[field], resolved: value }
-    } catch (error) {
-      return { error: 'distance-unresolved', field, detail: error.message }
-    }
-  }
+  const distanceError = checkBoundDistances(parent, p, projected, bindings, resolve)
+  if (distanceError) return distanceError
   // The recorded outer box is the placement constraint, not an intrinsic
   // measurement. These scratch rectangles exist only for the boundary solve.
   const root = graph.createNode('FRAME', graph.getPages()[0].id, {
