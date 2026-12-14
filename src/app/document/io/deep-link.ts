@@ -13,6 +13,7 @@ import { invoke } from '@tauri-apps/api/core'
 
 import { errorMessage } from '@open-pencil/std/errors'
 
+import type { FocusStore } from '@/app/editor/selection/focus'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { activateTabForPath, chooseTauriOpenPaths, openFileFromPath } from '@/app/shell/menu/files'
 
@@ -25,7 +26,7 @@ export interface DeepLinkActions {
   /** Absolute paths of the documents currently open in tabs. */
   openPaths: () => string[]
   /** Selects the node and zooms to it. False when no node carries that name. */
-  selectByName: (name: string) => boolean | Promise<boolean>
+  selectByName: (document: FocusStore, name: string) => boolean | Promise<boolean>
   notify: (message: string) => void
 }
 
@@ -76,9 +77,9 @@ export async function resolveDeepLinkFile(
 /** File-system entry points, injected so tests can drive the picker branch. */
 interface DeepLinkIo {
   choosePaths: () => Promise<string[]>
-  openPath: (path: string) => Promise<unknown>
-  /** Focuses the tab already showing `path`. False when no tab holds it. */
-  activateTab: (path: string) => Promise<boolean>
+  openPath: (path: string) => Promise<FocusStore | undefined>
+  /** Focuses and returns the document already showing `path`, when a tab holds it. */
+  activateTab: (path: string) => Promise<FocusStore | undefined>
   matchesSuffix: SuffixMatcher
 }
 
@@ -96,11 +97,12 @@ export async function openDeepLink(
 ): Promise<void> {
   const messages = notificationMessages.get()
   const known = await resolveDeepLinkFile(target.path, actions.openPaths(), io.matchesSuffix)
+  let document: FocusStore | undefined
   if (known) {
     // An already open document is focused, never re-read from disk: re-reading would
     // fail the whole link when the file moved or turned unreadable since it opened.
     // It can also have closed between the snapshot and the activate — open it then.
-    if (!(await io.activateTab(known))) await io.openPath(known)
+    document = (await io.activateTab(known)) ?? (await io.openPath(known))
   } else {
     actions.notify(messages.deepLinkLocateFile({ file: clamp(target.path) }))
     const chosen = await io.choosePaths()
@@ -115,10 +117,11 @@ export async function openDeepLink(
       actions.notify(messages.deepLinkCancelled({ file: clamp(target.path) }))
       return
     }
-    await io.openPath(picked)
+    document = await io.openPath(picked)
   }
-  if (!target.node) return
-  const search = await searchLinkedNode(actions.selectByName, target.node)
+  const opened = document
+  if (!target.node || !opened) return
+  const search = await searchLinkedNode((name) => actions.selectByName(opened, name), target.node)
   if ('error' in search) actions.notify(messages.operationFailed(search))
   else if (!search.found)
     actions.notify(

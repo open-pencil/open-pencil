@@ -81,5 +81,7 @@ export interface AppSwitchPageOptions {
    * fitting the viewport, so what appears is drawn where it will stay.
    */
   beforePresentation?: () => void | Promise<void>
+  /** When provided, a link waits only while its document is shown. */
+  presentationWhile?: () => boolean
   onProgress?: SwitchPageOptions['onProgress']
 }

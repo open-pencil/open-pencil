@@ -29,7 +29,7 @@ import { openPendingFiles } from '@/app/document/io/pending-open'
 import type { PendingOpenFile } from '@/app/document/io/pending-open'
 import { openWebLinkFromLocation, withoutWebLinkParams } from '@/app/document/io/web-link'
 import { setActiveEditorStore } from '@/app/editor/active-store'
-import { focusNodesByName } from '@/app/editor/selection/focus'
+import { focusNodesByName, type FocusStore } from '@/app/editor/selection/focus'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { useDocumentDrop } from '@/app/shell/document-drop'
@@ -90,7 +90,16 @@ const { workspaceFor, include: warmWorkspaces } = useWarmWorkspaces(() =>
 watch(
   () => shown.value?.tab.store,
   (store) => {
-    if (store) setActiveEditorStore(store)
+    if (!store) return
+    setActiveEditorStore(store)
+    void store.resumeDeferredPagePresentation()
+  }
+)
+// Another preparation can finish after the tab comes forward.
+watch(
+  () => Boolean(shown.value?.tab.store?.state.preparation),
+  (busy) => {
+    if (!busy) void shown.value?.tab.store.resumeDeferredPagePresentation()
   }
 )
 const router = useRouter()
@@ -234,9 +243,12 @@ function stripWebLinkParams(): void {
 }
 
 /** The action both link handlers take; see `focusNodesByName`. */
-async function selectNodeByName(name: string): Promise<boolean> {
+async function selectNodeByName(document: FocusStore, name: string): Promise<boolean> {
   // A search the user overtook by switching pages is not a missing layer.
-  return (await focusNodesByName(getActiveStore(), name)) !== 'missing'
+  return (
+    (await focusNodesByName(document, name, () => shown.value?.tab.store === document)) !==
+    'missing'
+  )
 }
 
 async function openPendingAssociatedFiles(): Promise<void> {

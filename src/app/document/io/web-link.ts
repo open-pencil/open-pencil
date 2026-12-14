@@ -9,6 +9,7 @@ import { omit } from 'es-toolkit'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import { clamp, searchLinkedNode } from '@/app/document/io/deep-link'
+import type { FocusStore } from '@/app/editor/selection/focus'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { openBrowserFileFromURL } from '@/app/shell/menu/files'
 
@@ -19,7 +20,7 @@ export interface WebOpenParams {
 
 export interface WebLinkActions {
   /** Selects the node and zooms to it. False when no node carries that name. */
-  selectByName: (name: string) => boolean | Promise<boolean>
+  selectByName: (document: FocusStore, name: string) => boolean | Promise<boolean>
   notify: (message: string, level: 'info' | 'error') => void
 }
 
@@ -56,7 +57,7 @@ export function parseWebOpenParams(search: string): WebOpenParams | null {
 
 /** Fetch entry point, injected so tests can drive the failure branch. */
 export interface WebLinkIo {
-  open: (url: URL) => Promise<unknown>
+  open: (url: URL) => Promise<FocusStore>
 }
 
 const browserIo: WebLinkIo = {
@@ -71,8 +72,9 @@ export async function openWebLink(
   io: WebLinkIo = browserIo
 ): Promise<void> {
   const messages = notificationMessages.get()
+  let document: FocusStore
   try {
-    await io.open(target.file)
+    document = await io.open(target.file)
   } catch (error) {
     const detail = errorMessage(error)
     // Host, status text and filename all come from the link: clamp both halves.
@@ -83,7 +85,7 @@ export async function openWebLink(
     return
   }
   if (!target.node) return
-  const search = await searchLinkedNode(actions.selectByName, target.node)
+  const search = await searchLinkedNode((name) => actions.selectByName(document, name), target.node)
   if ('error' in search) actions.notify(messages.operationFailed(search), 'error')
   else if (!search.found)
     actions.notify(

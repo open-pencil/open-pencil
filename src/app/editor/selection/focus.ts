@@ -1,5 +1,7 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
+import type { AppSwitchPageOptions } from '@/app/editor/session/types'
+
 /** What focusing needs from the editor, so a caller can drive it without a whole store. */
 export interface FocusStore {
   graph: Pick<SceneGraph, 'getChildren' | 'getNode' | 'getPages'>
@@ -8,7 +10,10 @@ export interface FocusStore {
   zoomToSelection: () => void
   /** Loads a page's layers without showing it; imported pages load them on first visit. */
   loadPageNodes: (pageId: string) => Promise<void>
-  switchPage: (pageId: string) => Promise<void>
+  switchPage: (
+    pageId: string,
+    options?: Pick<AppSwitchPageOptions, 'presentationWhile'>
+  ) => Promise<void>
   pageSwitchCount: () => number
 }
 
@@ -87,7 +92,8 @@ export type FocusByNameResult = 'found' | 'missing' | 'superseded'
  */
 export async function focusNodesByName(
   store: FocusStore,
-  name: string
+  name: string,
+  presentationWhile?: () => boolean
 ): Promise<FocusByNameResult> {
   const startPageId = store.state.currentPageId
   const here = findNodesByName(store.graph, startPageId, name)
@@ -99,7 +105,7 @@ export async function focusNodesByName(
     if (store.pageSwitchCount() !== switches) return 'superseded'
     const ids = findNodesByName(store.graph, page.id, name)
     if (ids.length === 0) continue
-    await store.switchPage(page.id)
+    await store.switchPage(page.id, { presentationWhile })
     // A switch the user started meanwhile can keep this one from committing.
     if (store.pageSwitchCount() !== switches + 1 || store.state.currentPageId !== page.id)
       return 'superseded'
