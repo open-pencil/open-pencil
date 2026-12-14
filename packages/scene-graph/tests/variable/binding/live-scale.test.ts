@@ -59,3 +59,25 @@ describe('lengths in instances rescaled live', () => {
     expect(instanceScaleFactors(graph, text)).toEqual([Math.fround(1.1), 3])
   })
 })
+
+describe('instance levels in bad data', () => {
+  test('a parent cycle through instances ends the walk', () => {
+    const graph = new SceneGraph()
+    const outer = graph.createNode('INSTANCE', graph.getPages()[0].id, { componentScale: 2 })
+    const inner = graph.createNode('INSTANCE', outer.id, { componentScale: 4 })
+    const text = graph.createNode('TEXT', inner.id, { componentScale: 4 })
+    graph.updateNode(outer.id, { parentId: inner.id })
+
+    expect(instanceScaleFactors(graph, text).length).toBeLessThanOrEqual(graph.nodes.size)
+  })
+
+  test('a parent cycle without an instance ends the walk', () => {
+    const graph = new SceneGraph()
+    const first = graph.createNode('FRAME', graph.getPages()[0].id)
+    const second = graph.createNode('FRAME', first.id)
+    const text = graph.createNode('TEXT', second.id, { componentScale: 2 })
+    graph.updateNode(first.id, { parentId: second.id })
+
+    expect(instanceScaleFactors(graph, text)).toEqual([2])
+  })
+})
