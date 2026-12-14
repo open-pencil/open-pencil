@@ -84,7 +84,7 @@ function planSlotValues(tree, { issue, stage, mappings }) {
   function contentTarget(guid, path) {
     const id = key(guid),
       node = byGuid.get(id)
-    if (!node || node.type !== 'FRAME' || node.isSlotContent !== true || bindings.has(id)) {
+    if (node?.type !== 'FRAME' || node.isSlotContent !== true || bindings.has(id)) {
       issue('slot-content-is-not-a-local-content-frame', path, { guid: id })
       return
     }
@@ -176,7 +176,7 @@ function planInternalCanvas(nodes, bindings, allocate, { issue, stage }) {
     nodes.find((node) => node.type === 'DOCUMENT')?.guid || canvas?.parentIndex?.guid
   if (!isGuid(parentGuid)) {
     issue('document-has-no-canvas-root', 'Message')
-    return
+    return undefined
   }
   const generated = {
     guid: allocate(),

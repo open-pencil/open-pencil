@@ -141,6 +141,7 @@ function enterInstance(cursor, node, byGuid) {
     start: prefix.length,
     rootAliases: new Set([...aliases(root), ...(base ? aliases(base) : [])])
   })
+  return undefined
 }
 
 function resolveStep(cursor, guid, cache, tree) {

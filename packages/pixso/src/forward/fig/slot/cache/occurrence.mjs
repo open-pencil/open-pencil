@@ -26,7 +26,7 @@ export function createCacheOccurrenceEvaluator(
       !path?.length ||
       byId.get(mainComponentId)?.type !== 'SYMBOL'
     )
-      return
+      return undefined
     const instances = []
     function find(current) {
       if (current.sourceId === ownerId && current.mainComponentId === mainComponentId)
@@ -34,20 +34,20 @@ export function createCacheOccurrenceEvaluator(
       current.children.forEach(find)
     }
     find(tree)
-    if (instances.length !== 1) return
+    if (instances.length !== 1) return undefined
     // Prove the replacement lacks even the first addressed child, not merely a
     // later stale property. Expand the original WITH the owner's local swaps.
     try {
       resolveOccurrencePath(instances[0], path.slice(0, 1))
-      return
+      return undefined
     } catch (error) {
-      if (error.count !== 0) return
+      if (error.count !== 0) return undefined
     }
     try {
       const base = interpreter.instance(ownerId, { derivedBounds: false })
-      if (base.mainComponentId !== original) return
+      if (base.mainComponentId !== original) return undefined
       const target = resolveOccurrencePath(base, path)
-      if (target !== base) return target.sourceId
+      return target !== base ? target.sourceId : undefined
     } catch {
       // Missing or ambiguous even in the original: no proof.
       return undefined

@@ -41,9 +41,9 @@ function orphanCandidate(candidate, nodes, byId) {
 }
 
 function evaluatePlacedOwner(interpreter, id) {
-  let unresolved = false
+  const evidence = { unresolved: false }
   const markUnresolved = () => {
-    unresolved = true
+    evidence.unresolved = true
   }
   try {
     const occurrence = interpreter.instance(id, {
@@ -53,7 +53,7 @@ function evaluatePlacedOwner(interpreter, id) {
       onMissingComponent: markUnresolved,
       onMissingSlotContent: markUnresolved
     })
-    return unresolved ? null : occurrence
+    return evidence.unresolved ? null : occurrence
   } catch {
     // An unevaluated owner cannot prove an orphan.
     return null

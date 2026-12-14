@@ -71,11 +71,11 @@ export function discoverSlotTree(message, nodes, issue) {
     assignments = [],
     refs = [],
     pathRecords = []
-  const propertyFields = [
-    ['componentPropDefs', definitions],
-    ['componentPropAssignments', assignments],
-    ['componentPropRefs', refs]
-  ]
+  const propertyFields = {
+    componentPropDefs: definitions,
+    componentPropAssignments: assignments,
+    componentPropRefs: refs
+  }
   function walk(value, path, owner, cache = false) {
     if (
       !value ||
@@ -89,7 +89,7 @@ export function discoverSlotTree(message, nodes, issue) {
       value.forEach((item, index) => walk(item, `${path}[${index}]`, owner, cache))
       return
     }
-    for (const [field, collection] of propertyFields) {
+    for (const [field, collection] of Object.entries(propertyFields)) {
       if (Array.isArray(value[field]))
         value[field].forEach((record, index) => {
           // Inactive definitions and refs still reserve GUIDs in the recursive walk below.

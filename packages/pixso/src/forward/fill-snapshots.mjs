@@ -32,12 +32,14 @@ function singleSolidStylePaint(style) {
 }
 
 export function styleOnlyRootPaint(node, records) {
-  if (node.type !== 'INSTANCE' || node.fillPaints !== undefined || !node.inheritFillStyleID) return
+  if (node.type !== 'INSTANCE' || node.fillPaints !== undefined || !node.inheritFillStyleID)
+    return undefined
   const masterId = id(node.symbolData?.symbolID)
   const master = records.get(masterId)
-  if (master?.type !== 'SYMBOL' || !same(master.inheritFillStyleID, node.inheritFillStyleID)) return
+  if (master?.type !== 'SYMBOL' || !same(master.inheritFillStyleID, node.inheritFillStyleID))
+    return undefined
   const paints = singleSolidStylePaint(records.get(id(node.inheritFillStyleID)))
-  if (!paints || !same(master.fillPaints, paints)) return
+  if (!paints || !same(master.fillPaints, paints)) return undefined
   const rootClaims = node.symbolData.symbolOverrides?.filter(
     (claim) => claim.guidPath?.guids?.length === 1 && id(claim.guidPath.guids[0]) === masterId
   )
@@ -47,7 +49,7 @@ export function styleOnlyRootPaint(node, records) {
     !same(root.fillPaints, []) ||
     !same(root.inheritFillStyleID, node.inheritFillStyleID)
   )
-    return
+    return undefined
   // Do not copy a resolved color when the placement can use different bindings or modes.
   if (
     [node, master, root].some(
@@ -55,8 +57,8 @@ export function styleOnlyRootPaint(node, records) {
         layer.variableConsumptionMap?.entries?.length || layer.variableModeBySetMap?.entries?.length
     )
   )
-    return
-  if (hasModeOverride(node, records) || hasModeOverride(master, records)) return
+    return undefined
+  if (hasModeOverride(node, records) || hasModeOverride(master, records)) return undefined
   return structuredClone(paints)
 }
 

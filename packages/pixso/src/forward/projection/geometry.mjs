@@ -6,17 +6,16 @@ import { GeometryCommand, readGeometryBlob } from '@open-pencil/scene-graph/geom
 
 function glyphOutline(bytes) {
   const outline = bytes[0] === GeometryCommand.CLOSE ? bytes.subarray(1) : bytes
-  let consumed = 0
-  let open = false
+  const contour = { consumed: 0, open: false }
   readGeometryBlob(outline, (cmd, coords, offset) => {
     ok(
-      coords.every(Number.isFinite) && open === (cmd !== GeometryCommand.MOVE),
+      coords.every(Number.isFinite) && contour.open === (cmd !== GeometryCommand.MOVE),
       'invalid glyph contour'
     )
-    open = cmd !== GeometryCommand.CLOSE
-    consumed = offset + coords.length * 4
+    contour.open = cmd !== GeometryCommand.CLOSE
+    contour.consumed = offset + coords.length * 4
   })
-  ok(!open && consumed === outline.length, 'unsupported glyph outline')
+  ok(!contour.open && contour.consumed === outline.length, 'unsupported glyph outline')
   return outline
 }
 

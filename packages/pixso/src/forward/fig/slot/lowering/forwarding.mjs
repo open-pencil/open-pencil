@@ -47,8 +47,7 @@ function initialBoolean(initial) {
 function variableBoolean(variable) {
   if (variable === undefined) return undefined
   if (
-    !variable ||
-    variable.dataType !== 'BOOLEAN' ||
+    variable?.dataType !== 'BOOLEAN' ||
     (variable.resolvedDataType !== undefined && variable.resolvedDataType !== 'BOOLEAN')
   )
     return null

@@ -114,15 +114,15 @@ export function selectedBox(current, chain, { raw, master, originalChild, resolv
   const p = current.properties,
     outer = chain.at(-1),
     inner = current.children[0]
-  if (!isVerticalStretchBoundary(outer, current, master)) return
-  if (!matchesSelectedGeometry(p, inner.properties, raw, master, originalChild)) return
+  if (!isVerticalStretchBoundary(outer, current, master)) return undefined
+  if (!matchesSelectedGeometry(p, inner.properties, raw, master, originalChild)) return undefined
   for (const scope of [...chain, current])
     for (const claim of scope.propertyClaims) {
       if (!claim.properties.size) continue
       try {
-        if (resolvePath(scope, claim.path) === current) return
+        if (resolvePath(scope, claim.path) === current) return undefined
       } catch {
-        return
+        return undefined
       }
     }
   const candidate = { ...p, size: master.size }
@@ -135,7 +135,7 @@ export function selectedBox(current, chain, { raw, master, originalChild, resolv
     })
   const outside = check(outer, chain, current),
     inside = check(current, [...chain, current], inner)
-  if (outside.active?.length !== 1 || inside.active?.length !== 1) return
+  if (outside.active?.length !== 1 || inside.active?.length !== 1) return undefined
   return {
     candidate,
     evidence: {
@@ -160,6 +160,7 @@ function checkBoundDistances(parent, properties, projected, bindings, resolve) {
       return { error: 'distance-unresolved', field, detail: error.message }
     }
   }
+  return undefined
 }
 
 export function flowWitness(

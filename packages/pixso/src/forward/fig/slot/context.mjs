@@ -53,8 +53,7 @@ function literalSymbol(record, initial) {
   const variable = record.varValue
   if (variable !== undefined) {
     if (
-      !variable ||
-      variable.dataType !== 'SYMBOL_ID' ||
+      variable?.dataType !== 'SYMBOL_ID' ||
       (variable.resolvedDataType !== undefined && variable.resolvedDataType !== 'SYMBOL_ID')
     )
       return null
