@@ -1,7 +1,7 @@
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { appendAll } from '@open-pencil/std/arrays'
 
-import { slotContentDependencies } from '../document/component/dependencies'
-import { symbolDataOf, symbolOverridesOf } from '../instance-overrides/types'
+import { componentDependencies, slotContentDependencies } from '../document/component/dependencies'
 import { guidKey } from './entry'
 import { scannedRecords } from './scan'
 
@@ -51,38 +51,60 @@ export function figRecordPages(
   return ids.map((id) => nearestOfType(byId, id, 'CANVAS'))
 }
 
-/** The records by GUID, and the instances that use each component, directly or by a swap. */
+/**
+ * The records by GUID; by component, the records using it: the instances showing it, directly, by
+ * a swap or by a swap property, and the components whose swap properties default to it; and the
+ * instances showing each slot content frame.
+ */
 interface ComponentUseIndex {
   byId: ReadonlyMap<string, NodeChange>
-  instancesOf: ReadonlyMap<string, readonly string[]>
+  usersOf: ReadonlyMap<string, readonly string[]>
   slotUsers: ReadonlyMap<string, readonly string[]>
 }
 
-function componentUseIndex(records: readonly NodeChange[]): ComponentUseIndex {
-  const instancesOf = new Map<string, string[]>()
-  const slotUsers = new Map<string, string[]>()
-  const use = (componentId: string | undefined, instanceId: string) => {
-    if (!componentId) return
-    const instances = instancesOf.get(componentId) ?? []
-    instances.push(instanceId)
-    instancesOf.set(componentId, instances)
-  }
+/** A component set's variants, which take its property definitions as their own. */
+function variantsOf(records: readonly NodeChange[]): Map<string, string[]> {
+  const variants = new Map<string, string[]>()
   for (const record of records) {
     const id = guidKey(record.guid)
-    if (!id || record.type !== 'INSTANCE') continue
-    use(guidKey(symbolDataOf(record)?.symbolID), id)
-    for (const override of symbolOverridesOf(record)) use(guidKey(override.overriddenSymbolID), id)
+    const parent = guidKey(record.parentIndex?.guid)
+    if (!id || !parent || record.type !== 'SYMBOL') continue
+    const siblings = variants.get(parent)
+    if (siblings) siblings.push(id)
+    else variants.set(parent, [id])
+  }
+  return variants
+}
+
+function componentUseIndex(records: readonly NodeChange[]): ComponentUseIndex {
+  const usersOf = new Map<string, string[]>()
+  const slotUsers = new Map<string, string[]>()
+  const variants = variantsOf(records)
+  // A preferred value is a choice offered, which no layer shows until an instance assigns it.
+  const offeredOnly = () => undefined
+  for (const record of records) {
+    const id = guidKey(record.guid)
+    const instance = record.type === 'INSTANCE'
+    if (!id || (!instance && !record.componentPropDefs)) continue
+    // The reader's own dependencies, so the pages found are the ones whose layers would change.
+    const users = instance || record.type === 'SYMBOL' ? [id] : (variants.get(id) ?? [])
+    for (const componentId of componentDependencies(record, undefined, offeredOnly)) {
+      const uses = usersOf.get(componentId) ?? []
+      appendAll(uses, users)
+      usersOf.set(componentId, uses)
+    }
+    if (!instance) continue
     for (const contentId of slotContentDependencies(record)) {
-      const users = slotUsers.get(contentId) ?? []
-      users.push(id)
-      slotUsers.set(contentId, users)
+      const contentUsers = slotUsers.get(contentId) ?? []
+      contentUsers.push(id)
+      slotUsers.set(contentId, contentUsers)
     }
   }
-  return { byId: recordsById(records), instancesOf, slotUsers }
+  return { byId: recordsById(records), usersOf, slotUsers }
 }
 
 function usePages(
-  { byId, instancesOf, slotUsers }: ComponentUseIndex,
+  { byId, usersOf, slotUsers }: ComponentUseIndex,
   componentIds: readonly string[]
 ) {
   const nearest = (id: string, type: string) => nearestOfType(byId, id, type)
@@ -96,7 +118,7 @@ function usePages(
     if (componentId !== undefined) {
       if (visited.has(componentId)) continue
       visited.add(componentId)
-      for (const instance of instancesOf.get(componentId) ?? []) pendingInstances.push(instance)
+      for (const instance of usersOf.get(componentId) ?? []) pendingInstances.push(instance)
       continue
     }
     const instance = pendingInstances.pop()

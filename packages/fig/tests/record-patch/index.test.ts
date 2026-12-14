@@ -165,6 +165,53 @@ describe('pages using components', () => {
     ]
     expect(figComponentUsePages(records, ['1:10']).toSorted()).toEqual(['1:1', '1:2'])
   })
+
+  /**
+   * `Icon` (10) and `Button` (11) on the first page; `Card` (12) on the second, or a set holding it
+   * as a variant, with a swap property defaulting to `defaultId`, and a nested instance of `Icon`
+   * bound to it; an instance of `Card` on the third page assigning `assigned` to the property, and
+   * a frame on the fourth.
+   */
+  const swapPropertyRecords = (defaultId: number, assigned?: number, inSet = false) => {
+    const definitions = [
+      { id: guid(30), type: 'INSTANCE_SWAP', initialValue: { guidValue: guid(defaultId) } }
+    ]
+    return [
+      record(1, 0, { type: 'CANVAS' }),
+      record(2, 0, { type: 'CANVAS' }),
+      record(3, 0, { type: 'CANVAS' }),
+      record(4, 0, { type: 'CANVAS' }),
+      record(10, 1, { type: 'SYMBOL' }),
+      record(11, 1, { type: 'SYMBOL' }),
+      ...(inSet ? [record(15, 2, { type: 'FRAME', componentPropDefs: definitions })] : []),
+      record(12, inSet ? 15 : 2, {
+        type: 'SYMBOL',
+        componentPropDefs: inSet ? [{ id: guid(31), parentPropDefId: guid(30) }] : definitions
+      }),
+      record(13, 12, { type: 'INSTANCE', symbolData: { symbolID: guid(10) } }),
+      record(14, 3, {
+        type: 'INSTANCE',
+        symbolData: { symbolID: guid(12) },
+        ...(assigned !== undefined && {
+          componentPropAssignments: [{ defID: guid(30), value: { guidValue: guid(assigned) } }]
+        })
+      }),
+      record(16, 4, { type: 'FRAME' })
+    ] as NodeChange[]
+  }
+
+  test('follows an instance that assigns a component to a swap property', () => {
+    expect(figComponentUsePages(swapPropertyRecords(10, 11), ['1:11'])).toEqual(['1:3'])
+  })
+
+  test.each([
+    ['a component', false],
+    ['a component set', true]
+  ])('follows %s whose swap property defaults to a component to its instances', (_, inSet) => {
+    expect(
+      figComponentUsePages(swapPropertyRecords(11, undefined, inSet), ['1:11']).toSorted()
+    ).toEqual(['1:2', '1:3'])
+  })
 })
 
 describe('the page a record is on', () => {
