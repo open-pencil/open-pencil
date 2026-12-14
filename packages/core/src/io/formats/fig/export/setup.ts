@@ -1,7 +1,10 @@
+import { partition } from 'es-toolkit'
+
 import { figArchiveMetaJSON, type FigUnreadVariable } from '@open-pencil/fig'
 import {
   applyVariableModes,
   buildComponentPropIndex,
+  claimNewGuid,
   exportCanvasGuides,
   FigBlobTable,
   figImageEntries,
@@ -95,7 +98,9 @@ function assignOwnLayerGuids(
 /**
  * The first local ID the counter can mint in sessions 0 and 1: past every reserved ID and every
  * ID that layers, collections, modes, variables (deleted ones too), component properties, and
- * variants' copies of their sets' properties are saved under.
+ * variants' copies of their sets' properties are saved under. Only IDs within 31 bits count: the
+ * counter mints layers' GUIDs too, which Figma drops past 31 bits, so a component property's GUID
+ * beyond them is claimed instead and the counter steps over it (`claimNewGuid`).
  */
 export function firstUnclaimedLocalId(graph: SceneGraph, reservedIds: Iterable<string>): number {
   const ids = [...reservedIds, ...savedPropertyCopyIds(graph), ...graph.variables.keys()]
@@ -141,9 +146,11 @@ export function collectComponentPropertyIds(graph: SceneGraph): string[] {
  * A property keeps the GUID it was read with, however large: Figma gives properties GUIDs past
  * 31 bits and reads them from a file or a paste, unlike a layer's. Records a save copies
  * unchanged, such as a set's saved definitions, name the property by that GUID. One that spells
- * no GUID, or that a layer or an earlier record already has, gets a new one.
+ * no GUID, or that a layer or an earlier record already has, gets a new one. Both writers fill
+ * the property GUIDs before they write a layer, those past 31 bits before they mint any GUID
+ * (`partitionWholePropertyIds`), so nothing new takes a GUID a property keeps.
  */
-function assignComponentPropertyGuids(
+export function assignComponentPropertyGuids(
   propertyIds: readonly string[],
   localIdCounter: { value: number },
   propertyIdToGuid: Map<string, GUID>,
@@ -165,6 +172,18 @@ function assignComponentPropertyGuids(
     )
     propertyIdToGuid.set(propertyId, guid)
   }
+}
+
+/**
+ * The property IDs that spell GUIDs past 31 bits, then the rest. A write assigns the first before
+ * it mints any GUID: they lie beyond where the counter starts (`firstUnclaimedLocalId`), and no
+ * canvas or variable keeps such a GUID. The rest follow variables, which keep a GUID both spell.
+ */
+export function partitionWholePropertyIds(propertyIds: readonly string[]) {
+  return partition(
+    propertyIds,
+    (id) => parseGuidOrNull(id) === null && parseGuidOrNull(id, { wholeParts: true }) !== null
+  )
 }
 
 /**
@@ -239,10 +258,8 @@ function buildCanvasEntries(
     const canvasGuid = (() => {
       if (!page.source.id) {
         return (
-          ownGuid(page.id, sourceOwners, assignedGuidValues) ?? {
-            sessionID: 0,
-            localID: localIdCounter.value++
-          }
+          ownGuid(page.id, sourceOwners, assignedGuidValues) ??
+          claimNewGuid(0, localIdCounter, assignedGuidValues)
         )
       }
 
@@ -251,7 +268,7 @@ function buildCanvasEntries(
 
       if (!assignedGuidValues.has(key)) return importedGuid
 
-      return { sessionID: 0, localID: localIdCounter.value++ }
+      return claimNewGuid(0, localIdCounter, assignedGuidValues)
     })()
     // Advance counter past any source.id-derived GUID to prevent collisions
     // with subsequently generated variable/collection GUIDs.
@@ -281,8 +298,7 @@ function buildCanvasEntries(
     (hasVariables || hasSharedStyles || hasSlotContent || writesMotion) &&
     internalCanvasGuid === null
   ) {
-    internalCanvasGuid = { sessionID: 0, localID: localIdCounter.value++ }
-    assignedGuidValues.add(`${internalCanvasGuid.sessionID}:${internalCanvasGuid.localID}`)
+    internalCanvasGuid = claimNewGuid(0, localIdCounter, assignedGuidValues)
     canvasEntries.push({
       page: { id: '', name: 'Internal Only Canvas', internalOnly: true } as FigExportPage,
       canvasGuid: internalCanvasGuid,
@@ -388,6 +404,14 @@ export async function prepareFigExport(
     firstUnclaimedLocalId(graph, [...propertyIds, ...assignedGuidValues]),
     options.nextLocalId ?? 0
   )
+  const [wholePropertyIds, laterPropertyIds] = partitionWholePropertyIds(propertyIds)
+  assignComponentPropertyGuids(
+    wholePropertyIds,
+    localIdCounter,
+    propertyIdToGuid,
+    assignedGuidValues,
+    nodeSourceGuidValues
+  )
 
   const { canvasEntries, internalCanvasGuid } = buildCanvasEntries(
     graph,
@@ -424,7 +448,7 @@ export async function prepareFigExport(
   )
 
   assignComponentPropertyGuids(
-    propertyIds,
+    laterPropertyIds,
     localIdCounter,
     propertyIdToGuid,
     assignedGuidValues,

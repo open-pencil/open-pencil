@@ -1,1 +1,2 @@
 - Instances of a component set from Figma keep their variant values, and can switch variants, after the file is saved and reopened.
+- An instance copied to Figma keeps the values it sets for component properties added in OpenPencil.

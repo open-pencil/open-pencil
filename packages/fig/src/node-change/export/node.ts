@@ -65,6 +65,7 @@ import {
   getOrCreateNodeGuid,
   exportedStyleReference,
   instanceGuidResolver,
+  claimNewGuid,
   getOrCreatePropertyGuid,
   parseGuidOrNull,
   resolveInstanceComponentId,
@@ -1101,10 +1102,9 @@ export function sceneNodeToKiwiWithContext(
   context: SceneNodeToKiwiContext
 ): KiwiNodeChange[] {
   const node = withShaderEffectPlacement(nodeToSerialize(context, source))
-  const guid = getOrCreateNodeGuid(context, node.id, localIdCounter) ?? {
-    sessionID: 1,
-    localID: localIdCounter.value++
-  }
+  const guid =
+    getOrCreateNodeGuid(context, node.id, localIdCounter) ??
+    claimNewGuid(1, localIdCounter, context.assignedGuidValues)
 
   const strokePaints = createStrokePaints(context, node)
 

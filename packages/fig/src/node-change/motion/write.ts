@@ -10,7 +10,7 @@ import {
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import type { KiwiNodeChange, SceneNodeToKiwiContext } from '../export/context'
+import { claimNewGuid, type KiwiNodeChange, type SceneNodeToKiwiContext } from '../export/context'
 import { modeledEffectIndexes } from '../paint'
 import { easingToKiwi } from '../variable/easing'
 import { staticVariableData } from '../variable/expression'
@@ -128,7 +128,7 @@ export function trackRecords(
   track.keyframes.forEach((keyframe, index) => {
     const time = Math.round(keyframe.time * MICROSECONDS)
     records.push({
-      guid: mintMotionGuid(context, localIdCounter),
+      guid: claimNewGuid(1, localIdCounter, context.assignedGuidValues),
       phase: 'CREATED',
       parentIndex: { guid: trackGuid, position: context.fractionalPosition(index) },
       type: 'KEYFRAME',
@@ -143,16 +143,6 @@ export function trackRecords(
     })
   })
   return records
-}
-
-/** A new GUID for a motion record, marked as taken in the write. */
-export function mintMotionGuid(
-  context: SceneNodeToKiwiContext,
-  localIdCounter: { value: number }
-): GUID {
-  const guid: GUID = { sessionID: 1, localID: localIdCounter.value++ }
-  context.assignedGuidValues?.add(`${guid.sessionID}:${guid.localID}`)
-  return guid
 }
 
 /**
@@ -286,7 +276,7 @@ export function serializeKeyframeTracks(
   for (const [address, track] of Object.entries(node.keyframeTracks)) {
     const target = motionTarget(address)
     if (!target || track.keyframes.length === 0) continue
-    const trackGuid = mintMotionGuid(context, localIdCounter)
+    const trackGuid = claimNewGuid(1, localIdCounter, context.assignedGuidValues)
     if (!wrapField(node, nc, target, address, track, manualTrack(trackGuid))) continue
     appendAll(
       sink,

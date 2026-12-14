@@ -6,7 +6,7 @@ import type {
   Paint,
   StyleReference
 } from '@open-pencil/kiwi/fig/codec'
-import { isUnsetGuid, stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
+import { guidToString, isUnsetGuid, stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import type {
   ComponentPropertyDefinition,
   Effect,
@@ -211,6 +211,25 @@ export function resolveInstanceComponentId(
   return componentId
 }
 
+/**
+ * A new GUID in `sessionID` from the write's counter, which every record the write mints draws
+ * from: the next local ID no record of the write has claimed, then claimed. The counter starts
+ * past every identity the write keeps within 31 bits (`firstUnclaimedLocalId` in Core); a
+ * component property's GUID past 31 bits lies beyond that start, so the write claims it before
+ * it mints anything and the counter steps over it here.
+ */
+export function claimNewGuid(
+  sessionID: number,
+  localIdCounter: { value: number },
+  assignedGuidValues: Set<string> | undefined
+): GUID {
+  let guid: GUID
+  do guid = { sessionID, localID: localIdCounter.value++ }
+  while (assignedGuidValues?.has(guidToString(guid)))
+  assignedGuidValues?.add(guidToString(guid))
+  return guid
+}
+
 export function getOrCreateNodeGuid(
   context: SceneNodeToKiwiContext,
   nodeId: string,
@@ -223,23 +242,15 @@ export function getOrCreateNodeGuid(
   const ownsSource =
     !node.source.id || !context.recordOwners || context.recordOwners.get(node.source.id) === nodeId
   const importedGuid = node.source.id && ownsSource ? parseGuidOrNull(node.source.id) : null
-
-  // When source.id maps to a GUID value that is already assigned to a
-  // different node (e.g. two nodes from different canvases with the same
-  // source.id "1:94"), fall back to the counter to avoid collisions.
-  if (importedGuid && context.assignedGuidValues) {
-    const key = `${importedGuid.sessionID}:${importedGuid.localID}`
-    if (context.assignedGuidValues.has(key)) {
-      const guid: GUID = { sessionID: 1, localID: localIdCounter.value++ }
-      context.nodeIdToGuid?.set(nodeId, guid)
-      context.assignedGuidValues.add(`${guid.sessionID}:${guid.localID}`)
-      return guid
-    }
-  }
-
-  const guid = importedGuid ?? { sessionID: 1, localID: localIdCounter.value++ }
+  // When source.id maps to a GUID value that is already assigned to a different node (e.g. two
+  // nodes from different canvases with the same source.id "1:94"), the layer takes a new one.
+  const kept =
+    importedGuid && !context.assignedGuidValues?.has(guidToString(importedGuid))
+      ? importedGuid
+      : null
+  if (kept) context.assignedGuidValues?.add(guidToString(kept))
+  const guid = kept ?? claimNewGuid(1, localIdCounter, context.assignedGuidValues)
   context.nodeIdToGuid?.set(nodeId, guid)
-  context.assignedGuidValues?.add(`${guid.sessionID}:${guid.localID}`)
   return guid
 }
 
@@ -247,7 +258,8 @@ export function getOrCreateNodeGuid(
  * A property read from a file keeps its GUID, past 31 bits too (`parseGuidOrNull`). One made
  * in OpenPencil ("prop:abc123") spells none, so it gets a stable synthetic GUID from the shared
  * node-id counter, memoized so every def/ref/assignment/variantPropSpec pointing at the same
- * property ID round-trips consistently.
+ * property ID round-trips consistently. Both writers fill `propertyIdToGuid` before they write a
+ * layer (`assignComponentPropertyGuids` in Core), claiming the GUIDs properties keep.
  */
 export function getOrCreatePropertyGuid(
   context: SceneNodeToKiwiContext,
@@ -258,9 +270,8 @@ export function getOrCreatePropertyGuid(
   if (existing) return existing
   const parsed = parseGuidOrNull(propertyId, { wholeParts: true })
   if (parsed) return parsed
-  const guid = { sessionID: 1, localID: localIdCounter.value++ }
+  const guid = claimNewGuid(1, localIdCounter, context.assignedGuidValues)
   context.propertyIdToGuid.set(propertyId, guid)
-  context.assignedGuidValues?.add(`${guid.sessionID}:${guid.localID}`)
   return guid
 }
 
