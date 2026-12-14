@@ -20,7 +20,7 @@ export function collectAllNodes(graph: SceneGraph): SceneNode[] {
 
 /** The layers under `id`, depth first in document order, without the layer itself. */
 export function layersUnder(graph: SceneGraph, id: string): SceneNode[] {
-  return graph.getChildren(id).flatMap((node) => [node, ...layersUnder(graph, node.id)])
+  return graph.flattenTree(id).map(({ node }) => node)
 }
 
 /** The names of the layers under `id`, as `layersUnder` orders them; none without an `id`. */
