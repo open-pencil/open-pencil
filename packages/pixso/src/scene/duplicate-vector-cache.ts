@@ -3,7 +3,7 @@ import { isEqual, uniq } from 'es-toolkit'
 import type { RuntimeMessage } from '@open-pencil/kiwi/schema-runtime'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
-import { guid, list, number, record } from './wire'
+import { fieldValue, guid, list, number, record } from './wire'
 
 const placement = [
   'visible',
@@ -65,12 +65,13 @@ function translation(raw: RuntimeMessage) {
 }
 
 function isFixedAbsolutePlacement(raw: RuntimeMessage, master: RuntimeMessage) {
+  const stackMode = fieldValue(master, 'stackMode')
   return (
-    (master.stackMode === undefined || master.stackMode === 'NONE') &&
+    (stackMode === undefined || stackMode === 'NONE') &&
     raw.autoLayoutAbsolutePos === true &&
     raw.stackChildPrimarySizing === 'FIXED' &&
-    master.autoLayoutAbsolutePos === undefined &&
-    master.stackChildPrimarySizing === undefined
+    fieldValue(master, 'autoLayoutAbsolutePos') === undefined &&
+    fieldValue(master, 'stackChildPrimarySizing') === undefined
   )
 }
 
@@ -95,7 +96,7 @@ export function duplicateVectorCache(
     !translation(master) ||
     !equalExcept(raw, master, rootDifference) ||
     !known(symbol, ['symbolID', 'uniformScaleFactor', 'symbolOverrides']) ||
-    (symbol.uniformScaleFactor ?? 1) !== 1 ||
+    (fieldValue(symbol, 'uniformScaleFactor') ?? 1) !== 1 ||
     [
       'componentPropRef',
       'componentPropDef',
@@ -103,7 +104,7 @@ export function duplicateVectorCache(
       'componentPropAssignments',
       'variableConsumptionMap',
       'prototypeInteractions'
-    ].some((k) => raw[k] !== undefined || master[k] !== undefined) ||
+    ].some((k) => fieldValue(raw, k) !== undefined || fieldValue(master, k) !== undefined) ||
     !isFixedAbsolutePlacement(raw, master) ||
     !children.length
   )
@@ -131,7 +132,7 @@ function repeatsVectorLeaf(patch: RuntimeMessage, source: RuntimeMessage) {
   for (const [field, value] of Object.entries(patch)) {
     if (field === 'guidPath') continue
     if (!cacheFields.has(field)) return false
-    const original = source[field]
+    const original = fieldValue(source, field)
     if (
       !isEqual(value, original) &&
       !(field === 'fillGeometry' && original === undefined && isEqual(value, []))

@@ -4,7 +4,7 @@ import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runt
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { GeometryCommand as G, KAPPA, readGeometryBlob } from '@open-pencil/scene-graph/geometry'
 
-import { blob, color, guid, list, number, record, validPath } from './wire'
+import { blob, color, fieldValue, guid, list, number, record, validPath } from './wire'
 
 type Pair = { raw: RuntimeMessage; source: SceneNode; copy: SceneNode }
 const only = (row: RuntimeMessage, keys: readonly string[]) =>
@@ -100,16 +100,16 @@ function swatchDimensions(raw: RuntimeMessage) {
     !Number.isInteger(r) ||
     r <= 0 ||
     2 * r >= Math.min(w, h) ||
-    raw.fillGeometry !== undefined ||
-    raw.strokeGeometry !== undefined ||
-    raw.vectorData !== undefined ||
+    fieldValue(raw, 'fillGeometry') !== undefined ||
+    fieldValue(raw, 'strokeGeometry') !== undefined ||
+    fieldValue(raw, 'vectorData') !== undefined ||
     raw.cornerSmoothing ||
     raw.rectangleCornerRadiiIndependent ||
     ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].some(
       (k) => raw[`rectangle${k}CornerRadius`] !== r
     )
   )
-    return
+    return undefined
   return { w, h, r }
 }
 
@@ -153,11 +153,10 @@ export function parametricSwatch(
   // Keep the outer boundaries exact and bound error by both one box ULP and radius.
   const ulp = 2 ** (Math.floor(Math.log2(Math.max(w, h))) - 23),
     tolerance = Math.min(ulp, r * 2e-6)
-  let i = 0,
-    ok = true
+  const contour = { index: 0, ok: true }
   readGeometryBlob(bytes, (op, xy) => {
-    const expected = steps[i++]
-    ok &&=
+    const expected = steps.at(contour.index++)
+    contour.ok &&=
       !!expected &&
       op === expected[0] &&
       xy.length === expected[1].length &&
@@ -168,17 +167,17 @@ export function parametricSwatch(
           : Math.abs(v - Math.fround(p)) <= tolerance
       })
   })
-  return ok && i === steps.length
+  return contour.ok && contour.index === steps.length
 }
 
 function directRows(value: RuntimeValue | undefined, pairs: readonly Pair[]) {
   const rows = list(value)
-  if (rows.length !== pairs.length) return
+  if (rows.length !== pairs.length) return undefined
   const result = new Map<Pair, RuntimeMessage>()
   for (const entry of rows) {
     const row = record(entry)
     const pair = row && pairs.find((p) => isEqual(row.guidPath, { guids: [p.raw.guid] }))
-    if (!row || !pair || result.has(pair)) return
+    if (!row || !pair || result.has(pair)) return undefined
     result.set(pair, row)
   }
   return result
@@ -208,7 +207,7 @@ function swatchTextRows({ raw, source }: Pair, override: RuntimeMessage, cache: 
     !plainTextOverride(author, text) ||
     !repeatsSwatchTextBox(derived, raw)
   )
-    return
+    return undefined
   return { derived, text }
 }
 
@@ -229,8 +228,8 @@ function matchesSwatchGlyphRun({ raw, source, copy }: Pair, derived: RuntimeMess
     point(line.position) &&
     list(derived.fontMetaData).length === 1 &&
     !!font &&
-    key?.family === font.family &&
-    key?.style === font.style &&
+    key?.family === fieldValue(font, 'family') &&
+    key?.style === fieldValue(font, 'style') &&
     isEqual(derived.fontMetaData, record(raw.textData)?.fontMetaData) &&
     glyphs.length === text.length &&
     glyphs.every((v, i) => swatchGlyph(v, i, raw.fontSize)) &&
@@ -318,7 +317,7 @@ export function dualLabelSwatch(
   colorAlias: ColorAlias
 ) {
   const symbol = record(raw.symbolData)
-  if (!symbol || !swatchComposition(raw, base, master, placed, pairs, symbol)) return
+  if (!symbol || !swatchComposition(raw, base, master, placed, pairs, symbol)) return undefined
   // Do not suppress a negative preview diagnostic. In particular a style hint with a conflicting
   // local paint (or a contradictory base paint when no override exists) is not a proven link.
   const losses = [...issues].filter((issue) => issue !== 'text-glyphs-local-proof')
@@ -382,8 +381,8 @@ function swatchComposition(
 function repeatsSwatchRoot(raw: RuntimeMessage, base: RuntimeMessage, symbol: RuntimeMessage) {
   return !(
     !only(symbol, ['symbolID', 'uniformScaleFactor', 'symbolOverrides']) ||
-    (symbol.uniformScaleFactor ?? 1) !== 1 ||
-    (raw.derivedSymbolDataLayoutVersion ?? 3) !== 3 ||
+    (fieldValue(symbol, 'uniformScaleFactor') ?? 1) !== 1 ||
+    (fieldValue(raw, 'derivedSymbolDataLayoutVersion') ?? 3) !== 3 ||
     !only(raw, [...rootKeys, ...placement]) ||
     !only(base, rootKeys) ||
     !pureTranslation(raw.transform) ||
@@ -428,7 +427,7 @@ function swatchFlowMismatch(pairs: readonly Pair[], master: SceneNode, spacing: 
       return 'child-layout'
     y += source.height + spacing
   }
-  if (y - spacing !== master.height) return 'root-size'
+  return y - spacing !== master.height ? 'root-size' : undefined
 }
 
 function matchesSwatchContour(p: Pair, c: RuntimeMessage, blobs: readonly RuntimeValue[]) {
@@ -484,7 +483,7 @@ function linkedSwatchFill(
     !paint ||
     p.copy.fillStyleId !== linked.id ||
     !isEqual(p.copy.boundVariables, alias ? { [fillPath]: alias } : {}) ||
-    (o.fillPaints !== undefined && !isEqual(o.fillPaints, linked.paints))
+    (fieldValue(o, 'fillPaints') !== undefined && !isEqual(o.fillPaints, linked.paints))
   )
     return 'fill-style'
   return { fill: 'style' as const }

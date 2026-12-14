@@ -284,6 +284,7 @@ export class PixsoGlyphs {
   private localProofFace(data: RuntimeMessage) {
     if (this.verifyOutline && !data.characters && !list(data.fallbackFonts).length)
       return singleFace(data)
+    return undefined
   }
 
   private verifyLocalGlyph(

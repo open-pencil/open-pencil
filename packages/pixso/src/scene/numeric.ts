@@ -15,7 +15,7 @@ import { declarations } from './numeric/declarations'
 import { actual, only, size, path, outline } from './numeric/snapshot'
 import { assignedToken, type Context } from './numeric/token'
 import { face } from './numeric/typography'
-import { guid, list, record, type PixsoLayer as L } from './wire'
+import { fieldValue, guid, list, record, type PixsoLayer as L } from './wire'
 
 const metrics: (keyof N)[] = [
   'fontFamily',
@@ -48,8 +48,7 @@ export function sharedFace(
     target = layer && actual(ctx, layer)
   if (
     !layer ||
-    !target ||
-    target.sharedStyleType !== 'TEXT' ||
+    target?.sharedStyleType !== 'TEXT' ||
     !target.source.id ||
     target.source.id !== copy.textStyleId ||
     layer.raw.isSoftDeleted ||
@@ -58,8 +57,8 @@ export function sharedFace(
     !isEqual(layer.raw.guid, override.inheritTextStyleID) ||
     isEqual(source.raw.inheritTextStyleID, override.inheritTextStyleID)
   )
-    return
-  if (sharedMetrics(layer, target, override, source, copy, layout)) return target
+    return undefined
+  return sharedMetrics(layer, target, override, source, copy, layout) ? target : undefined
 }
 
 // A redirected style must describe the exact decoded face and cached font metadata.
@@ -74,8 +73,7 @@ function sharedMetrics(
   const font = record(layer.raw.fontName),
     meta = list(record(layer.raw.textData)?.fontMetaData)
   if (
-    !font ||
-    font.postscript !== 'GolosText-Regular' ||
+    font?.postscript !== 'GolosText-Regular' ||
     !isEqual(font, source.raw.fontName) ||
     meta.length !== 1 ||
     !isEqual(record(layout)?.fontMetaData, meta) ||
@@ -87,7 +85,7 @@ function sharedMetrics(
     target.fontWeight !== copy.fontWeight ||
     target.italic !== copy.italic
   )
-    return
+    return undefined
   return true
 }
 const neutral = [
@@ -126,14 +124,13 @@ function rootSnapshot(ctx: Context, scope: Group, master: L, layer: L, n: N) {
     symbol = record(r.symbolData),
     [a, b, c] = list(symbol?.symbolOverrides).map(record)
   if (
-    !m ||
-    m.type !== 'COMPONENT' ||
+    m?.type !== 'COMPONENT' ||
     !alias ||
     m.childIds.length !== 2 ||
     n.childIds.length !== 2 ||
     !symbol ||
     !only(symbol, 'symbolID', 'uniformScaleFactor', 'symbolOverrides') ||
-    (symbol.uniformScaleFactor ?? 1) !== 1 ||
+    (fieldValue(symbol, 'uniformScaleFactor') ?? 1) !== 1 ||
     list(symbol.symbolOverrides).length !== 3 ||
     !a ||
     !b ||
@@ -152,10 +149,10 @@ function rootSnapshot(ctx: Context, scope: Group, master: L, layer: L, n: N) {
 // requires a tombstone proof before accepting the omitted fill.
 function compactFillOmission(r: R, master: L, root: R) {
   return (
-    r.fillPaints === undefined &&
+    !Object.hasOwn(r, 'fillPaints') &&
     Array.isArray(master.raw.fillPaints) &&
     isEqual(root.fillPaints, []) &&
-    root.prototypeInteractions !== undefined
+    Object.hasOwn(root, 'prototypeInteractions')
   )
 }
 
@@ -168,7 +165,7 @@ function sameRootSnapshot(ctx: Context, layer: L, master: L, comparable: R, neut
     !r.componentPropDef &&
     !r.overrideKey &&
     !master.raw.prototypeInteractions &&
-    (r.derivedSymbolDataLayoutVersion ?? 3) === 3
+    (fieldValue(r, 'derivedSymbolDataLayoutVersion') ?? 3) === 3
   )
 }
 
@@ -192,7 +189,7 @@ function placementKind(
   const tombstone =
     shared && a.prototypeInteractions ? deletedClicks(ctx, master, m, comparable, n, a) : undefined
   if (missingFill && !tombstone) return undefined
-  if (stretch && ((!token && !shared) || !fitsVerticalParent(n, parent))) return
+  if (stretch && ((!token && !shared) || !fitsVerticalParent(n, parent))) return undefined
   if (
     token &&
     (n.name !== scope.n.name ||
@@ -200,7 +197,7 @@ function placementKind(
       r.stackCounterSizing !== 'RESIZE_TO_FIT' ||
       !isEqual(a, { guidPath: a.guidPath, size: a.size }))
   )
-    return
+    return undefined
   return { token, shared, tombstone, line, mark, value }
 }
 
@@ -236,7 +233,7 @@ function rowAssignments(
     !title.textStyleId ||
     !original.textStyleId
   )
-    return
+    return undefined
   return { assigned, textRef, flagRef }
 }
 
@@ -260,7 +257,7 @@ function matchingOverrides(
     !face(b, titleLayer, t, false, shared, !!tombstone) ||
     !face(c, source, num, true)
   )
-    return
+    return undefined
   return true
 }
 
@@ -283,7 +280,7 @@ function matchingLayout(
     hidden.height !== num.height ||
     !outline(ctx, r.fillGeometry, n, 8, !!shared)
   )
-    return
+    return undefined
   return true
 }
 
@@ -339,7 +336,7 @@ function matchingPreview(
     !same(badge, hidden, 'visible') ||
     !same(original, num, 'derivedTextGlyphs', ...metrics)
   )
-    return
+    return undefined
   return true
 }
 
@@ -352,20 +349,21 @@ function plan(
   numericAxes: readonly string[]
 ) {
   const root = rootSnapshot(ctx, scope, master, layer, n)
-  if (!root) return
+  if (!root) return undefined
   const { m, r, alias, c, stretch } = root
   const rows = rowChildren(ctx, m, n, master)
-  if (!rows) return
+  if (!rows) return undefined
   const badgeProof = badgeSource(ctx, m, rows)
-  if (!badgeProof) return
+  if (!badgeProof) return undefined
   const variant = placementKind(ctx, scope, master, n, rows, root)
-  if (!variant) return
+  if (!variant) return undefined
   const { token, shared, tombstone } = variant
   const values = rowAssignments(scope, r, alias, n, rows, token)
-  if (!values || !matchingOverrides(master, n, root, rows, badgeProof.source, variant)) return
-  if (!matchingLayout(ctx, n, root, rows, variant)) return
-  if (!matchingCache(ctx, r, c, variant, rows, badgeProof, !!shared, !!tombstone)) return
-  if (!matchingPreview(m, n, rows, stretch, shared)) return
+  if (!values || !matchingOverrides(master, n, root, rows, badgeProof.source, variant))
+    return undefined
+  if (!matchingLayout(ctx, n, root, rows, variant)) return undefined
+  if (!matchingCache(ctx, r, c, variant, rows, badgeProof, !!shared, !!tombstone)) return undefined
+  if (!matchingPreview(m, n, rows, stretch, shared)) return undefined
   const { assigned, textRef, flagRef } = values
   const { title, badge, t, hidden, num, original } = rows
   return () => {

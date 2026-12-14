@@ -3,7 +3,7 @@ import { isEqual, omit } from 'es-toolkit'
 import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
 
 import { sameDirectVectorCache } from './duplicate-vector-cache'
-import { clipsChildren, guid, list, number, record } from './wire'
+import { clipsChildren, fieldValue, guid, list, number, record } from './wire'
 
 const physical = [
   'guid',
@@ -42,7 +42,7 @@ function svgPreset(raw: RuntimeValue | undefined) {
     !item ||
     !(item.colorProfile === 'SRGB' || item.colorProfile === 'DOCUMENT')
   )
-    return
+    return undefined
   return isEqual(item, {
     suffix: '',
     imageType: 'SVG',
@@ -64,11 +64,13 @@ function sameVectorRootFields(
   masterPreset: ReturnType<typeof svgPreset>
 ) {
   return (
-    !forbidden.some((k) => raw[k] !== undefined || master[k] !== undefined) &&
-    raw.exportSettings === undefined &&
-    (master.exportSettings === undefined || !!masterPreset) &&
-    master.variableConsumptionMap === undefined &&
-    (master.stackMode === undefined || master.stackMode === 'NONE') &&
+    !forbidden.some(
+      (k) => fieldValue(raw, k) !== undefined || fieldValue(master, k) !== undefined
+    ) &&
+    fieldValue(raw, 'exportSettings') === undefined &&
+    (fieldValue(master, 'exportSettings') === undefined || !!masterPreset) &&
+    fieldValue(master, 'variableConsumptionMap') === undefined &&
+    (fieldValue(master, 'stackMode') === undefined || master.stackMode === 'NONE') &&
     // The projected v10.04 instance can spell the master's implicit clipping explicitly.
     clipsChildren(raw) === clipsChildren(master) &&
     isEqual(
@@ -104,11 +106,11 @@ export function provenVectorRoot(
     Object.keys(symbol).some(
       (k) => !['symbolID', 'uniformScaleFactor', 'symbolOverrides'].includes(k)
     ) ||
-    (symbol.uniformScaleFactor ?? 1) !== 1 ||
+    (fieldValue(symbol, 'uniformScaleFactor') ?? 1) !== 1 ||
     !sameVectorRootFields(raw, master, masterPreset)
   )
-    return
-  if (!sameDirectVectorCache(raw, master, children)) return
+    return undefined
+  if (!sameDirectVectorCache(raw, master, children)) return undefined
   return { symbol, width, masterPreset }
 }
 
@@ -119,7 +121,7 @@ export function rootWidthAlias(
   children: readonly RuntimeMessage[]
 ) {
   const base = provenVectorRoot(raw, master, children)
-  if (!base) return
+  if (!base) return undefined
   const { symbol, width, masterPreset } = base
   const outer = record(raw.variableConsumptionMap),
     entries = list(outer?.entries),
@@ -140,7 +142,7 @@ export function rootWidthAlias(
       ]
     })
   )
-    return
+    return undefined
   const identity = {
     dataType: 'EXPRESSION',
     resolvedDataType: 'FLOAT',
@@ -162,6 +164,6 @@ export function rootWidthAlias(
       }
     ])
   )
-    return
+    return undefined
   return { width, masterPreset }
 }

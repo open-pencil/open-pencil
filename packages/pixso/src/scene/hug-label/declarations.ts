@@ -4,7 +4,7 @@ import type { RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { assignedDefinitions, assignedVariantScope } from '../assigned-values'
-import { guid, list, record, type PixsoLayer as Layer } from '../wire'
+import { fieldValue, guid, list, record, type PixsoLayer as Layer } from '../wire'
 import { actual, noExtra, only, type Context, type Edits, type Group, type Scope } from './wire'
 
 type Definition = SceneNode['componentPropertyDefinitions'][number]
@@ -17,8 +17,7 @@ function leadingLayout(ctx: Context, base: SceneNode, wrappers: Layer[]) {
   if (
     icon.kind !== 'INSTANCE' ||
     box.kind !== 'FRAME' ||
-    !frame ||
-    frame.type !== 'FRAME' ||
+    frame?.type !== 'FRAME' ||
     frame.id !== base.childIds[1] ||
     box.raw.componentPropRef ||
     !noExtra(box) ||
@@ -27,7 +26,7 @@ function leadingLayout(ctx: Context, base: SceneNode, wrappers: Layer[]) {
     items[0].kind !== 'TEXT' ||
     frame.childIds.length !== items.length
   )
-    return
+    return undefined
   return { frame, items }
 }
 function passiveBorder(ctx: Context, ring: Layer | undefined, frame: SceneNode) {
@@ -107,8 +106,7 @@ function leadingVariant(
     aliases = assignedVariantScope(m, roots),
     wrappers = ctx.children.get(m.id)
   if (
-    !base ||
-    base.type !== 'COMPONENT' ||
+    base?.type !== 'COMPONENT' ||
     m.kind !== 'SYMBOL' ||
     base.componentPropertyDefinitions.length ||
     !aliases ||
@@ -123,7 +121,8 @@ function leadingVariant(
   if (!layout) return false
   const { frame, items } = layout
   const [icon] = wrappers
-  const [text, ring] = items
+  const [text] = items
+  const ring = items.at(1)
   if (!passiveBorder(ctx, ring, frame)) return false
   if (
     !leadingReference(ctx, icon, true, base.childIds[0], aliases, edits) ||
@@ -140,16 +139,11 @@ function leadingGroup(ctx: Context, set: Layer, basic: RuntimeValue[]): Group | 
   const variants = new Map<string, Scope>(),
     edits: Edits = new Map(),
     owner = actual(ctx, set)
-  if (
-    !owner ||
-    !roots ||
-    roots.size !== 2 ||
-    new Set([...roots.values()].map((d) => d.type)).size !== 2
-  )
-    return
+  if (!owner || roots?.size !== 2 || new Set([...roots.values()].map((d) => d.type)).size !== 2)
+    return undefined
   edits.set(owner.id, { componentPropertyDefinitions: [...roots.values()] })
   for (const m of ctx.children.get(set.id) ?? [])
-    if (!leadingVariant(ctx, m, roots, variants, edits)) return
+    if (!leadingVariant(ctx, m, roots, variants, edits)) return undefined
   return { variants, edits }
 }
 function declaredAxes(set: Layer) {
@@ -161,14 +155,17 @@ function declaredAxes(set: Layer) {
     new Set(rows.map((v) => guid(record(v)?.id))).size !== rows.length ||
     new Set(rows.map((v) => record(v)?.name)).size !== rows.length
   )
-    return
+    return undefined
   for (const entry of rows) {
     const row = record(entry)
     if (row?.type !== 'VARIANT') continue
     if (
       !guid(row.id) ||
       row.isDeleted ||
-      !(isEqual(row.initialValue, {}) || (all.length === 2 && row.initialValue === undefined)) ||
+      !(
+        isEqual(row.initialValue, {}) ||
+        (all.length === 2 && fieldValue(row, 'initialValue') === undefined)
+      ) ||
       !isEqual(row.preferredValues, {}) ||
       !isEqual(row.varValue, {
         value: { textValue: '' },
@@ -176,7 +173,7 @@ function declaredAxes(set: Layer) {
         resolvedDataType: 'STRING'
       })
     )
-      return
+      return undefined
   }
   return all
 }
@@ -201,7 +198,7 @@ function swapDefaults(ctx: Context, all: RuntimeValue[], roots: Definitions) {
         value: { symbolIdValue: { guid: initial?.guidValue } }
       })
     )
-      return
+      return undefined
     swap.set(key, id)
   }
   return swap
@@ -217,7 +214,7 @@ function wrapperItem(ctx: Context, base: SceneNode, w: Layer, i: number) {
     box.childIds.length !== 1 ||
     box.id !== base.childIds[i]
   )
-    return
+    return undefined
   const item = kids[0],
     node = actual(ctx, item),
     text = i === 1
@@ -229,7 +226,7 @@ function wrapperItem(ctx: Context, base: SceneNode, w: Layer, i: number) {
     item.kind !== (text ? 'TEXT' : 'INSTANCE') ||
     node.type !== (text ? 'TEXT' : 'FRAME')
   )
-    return
+    return undefined
   return { box, item, node, text }
 }
 function wrapperReference(
@@ -254,12 +251,12 @@ function wrapperReference(
     box.componentPropertyReferences.length ||
     node.componentPropertyReferences.length
   )
-    return
+    return undefined
   if (
     !only(ref, ['defID', 'componentPropNodeField', 'isDeleted', 'zombieFallbackName']) ||
     ref.zombieFallbackName
   )
-    return
+    return undefined
   used.add(d.id)
   return { parentRefs, childRefs, ref, d }
 }
@@ -278,8 +275,7 @@ function wrapperSwap(
   if (
     !isEqual(parentRefs, [ref]) ||
     childRefs.length !== 2 ||
-    !s ||
-    s.componentPropNodeField !== 'OVERRIDDEN_SYMBOL_ID' ||
+    s?.componentPropNodeField !== 'OVERRIDDEN_SYMBOL_ID' ||
     s.isDeleted ||
     !alias ||
     alias.isDeleted ||
@@ -306,7 +302,7 @@ function wrappedVariantAliases(m: Layer, roots: Definitions) {
       roots
     )
   if (local.length !== 5 || !aliases || new Set(local.map((v) => guid(record(v)?.id))).size !== 5)
-    return
+    return undefined
   return { local, aliases }
 }
 function wrappedVariant(
@@ -328,12 +324,12 @@ function wrappedVariant(
     wrappers?.length !== 3 ||
     base.childIds.length !== 3
   )
-    return
+    return undefined
   const scope = wrappedVariantAliases(m, roots)
-  if (!scope) return
+  if (!scope) return undefined
   const { local, aliases } = scope
   const items = wrappedConsumers(ctx, base, wrappers, local, aliases, swap, edits)
-  if (items) return { aliases, wrappers, items }
+  return items ? { aliases, wrappers, items } : undefined
 }
 function wrappedConsumers(
   ctx: Context,
@@ -349,11 +345,11 @@ function wrappedConsumers(
     swaps = new Set<string>()
   for (const [i, w] of wrappers.entries()) {
     const placed = wrapperItem(ctx, base, w, i)
-    if (!placed) return
+    if (!placed) return undefined
     const { item, box, node, text } = placed
     items.push(item)
     const reference = wrapperReference(w, placed, aliases, used)
-    if (!reference) return
+    if (!reference) return undefined
     const { d, parentRefs, childRefs } = reference
     if (text) {
       if (
@@ -362,9 +358,9 @@ function wrappedConsumers(
         node.text !== d.defaultValue ||
         node.textAutoResize !== 'WIDTH_AND_HEIGHT'
       )
-        return
+        return undefined
     } else {
-      if (!wrapperSwap(placed, reference, local, swap, swaps)) return
+      if (!wrapperSwap(placed, reference, local, swap, swaps)) return undefined
       edits.set(box.id, { componentPropertyReferences: [{ field: 'VISIBLE', propertyId: d.id }] })
     }
     edits.set(node.id, {
@@ -383,20 +379,20 @@ export function declarations(ctx: Context, set: Layer): Group | undefined {
     owner?.type !== 'COMPONENT_SET' ||
     owner.componentPropertyDefinitions.length
   )
-    return
+    return undefined
   const all = declaredAxes(set)
-  if (!all) return
+  if (!all) return undefined
   const basic = all.filter((v) => record(v)?.type !== 'INSTANCE_SWAP')
   if (all.length === 2 && basic.length === 2) return leadingGroup(ctx, set, basic)
-  if (all.length !== 5 || basic.length !== 3) return
+  if (all.length !== 5 || basic.length !== 3) return undefined
   const roots = assignedDefinitions({ ...set, raw: { ...set.raw, componentPropDef: basic } })
-  if (!roots || [...roots.values()].filter((d) => d.type === 'TEXT').length !== 1) return
+  if (!roots || [...roots.values()].filter((d) => d.type === 'TEXT').length !== 1) return undefined
   const swap = swapDefaults(ctx, all, roots)
-  if (!swap) return
+  if (!swap) return undefined
   edits.set(owner.id, { componentPropertyDefinitions: [...roots.values()] })
   for (const m of ctx.children.get(set.id) ?? []) {
     const variant = wrappedVariant(ctx, m, roots, swap, edits)
-    if (!variant) return
+    if (!variant) return undefined
     variants.set(m.id, variant)
   }
   return { edits, variants }

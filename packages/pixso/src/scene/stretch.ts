@@ -2,7 +2,7 @@ import { isEqual } from 'es-toolkit'
 
 import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
 
-import { blob, list, record, number, guid, type PixsoLayer } from './wire'
+import { blob, fieldValue, list, record, number, guid, type PixsoLayer } from './wire'
 const identity = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
 const path = (guid: RuntimeValue) => ({ guids: [guid] })
 function rectangle(raw: RuntimeMessage, width: number, blobs: readonly RuntimeValue[]) {
@@ -108,14 +108,18 @@ function provenStretchWidth(
     !isEqual(m.size, { x: base, y: 1 }) ||
     !isEqual(m.size, r.size)
   )
-    return
-  if (!rectangle(m, base, blobs) || !rectangle(raw, w, blobs)) return
-  if (Object.hasOwn(r, 'fillGeometry') ? !rectangle(r, base, blobs) : r.vectorData !== undefined)
-    return
+    return undefined
+  if (!rectangle(m, base, blobs) || !rectangle(raw, w, blobs)) return undefined
+  if (
+    Object.hasOwn(r, 'fillGeometry')
+      ? !rectangle(r, base, blobs)
+      : fieldValue(r, 'vectorData') !== undefined
+  )
+    return undefined
   if (
     Object.entries(r).some(([k, v]) => k.startsWith('rectangle') && k.endsWith('Radius') && v !== 0)
   )
-    return
+    return undefined
   return w
 }
 
@@ -153,15 +157,15 @@ export function stretchChild(
   children: ReadonlyMap<string, PixsoLayer[]>,
   blobs: readonly RuntimeValue[]
 ) {
-  if (master?.kind !== 'SYMBOL' || raw.stackMode !== 'VERTICAL') return
+  if (master?.kind !== 'SYMBOL' || raw.stackMode !== 'VERTICAL') return undefined
   const m = master.raw,
     items = children.get(master.id)
-  if (items?.length !== 1) return
+  if (items?.length !== 1) return undefined
   const child = items[0],
     r = child.raw
-  if (!isStretchLeaf(child, children) || !sameVerticalHugLayout(m, raw)) return
+  if (!isStretchLeaf(child, children) || !sameVerticalHugLayout(m, raw)) return undefined
   const w = provenStretchWidth(raw, m, r, blobs)
-  if (w === undefined) return
+  if (w === undefined) return undefined
   const symbol = record(raw.symbolData)
   if (
     !isEqual(symbol?.symbolOverrides, [
@@ -169,12 +173,12 @@ export function stretchChild(
       { guidPath: path(r.guid), inheritFillStyleID: r.inheritFillStyleID }
     ])
   )
-    return
+    return undefined
   const cache = list(raw.derivedSymbolData),
     row = record(cache[0])
-  if (cache.length !== 1 || !row) return
+  if (cache.length !== 1 || !row) return undefined
   if (isEqual(row, { guidPath: path(r.guid) })) {
-    if (!canStretchWithoutOutline(m, raw, r)) return
+    if (!canStretchWithoutOutline(m, raw, r)) return undefined
     return { id: child.id, outline: undefined }
   }
   const outline = rectangle(row, w, blobs)
@@ -187,6 +191,6 @@ export function stretchChild(
       ...(Object.hasOwn(row, 'transform') ? { transform: identity } : {})
     })
   )
-    return
+    return undefined
   return { id: child.id, outline }
 }

@@ -21,10 +21,11 @@ function templateRoot(ctx: Context, layer: Layer): Layer | undefined {
   let owner = ctx.layers.get(layer.parent ?? '')
   while (owner && !seen.has(owner.id)) {
     if (owner.kind === 'SYMBOL') return owner
-    if (owner.kind !== 'FRAME') return
+    if (owner.kind !== 'FRAME') return undefined
     seen.add(owner.id)
     owner = ctx.layers.get(owner.parent ?? '')
   }
+  return undefined
 }
 
 function closedTemplate(
@@ -107,6 +108,7 @@ function selectScopedProof(
   if (count === 23) return () => labelled(m, layer, node)
   if (count === 5 && list(layer.raw.componentPropAssignment).length === 1)
     return () => controls(set, m, layer, node)
+  return undefined
 }
 function hugLabelInstaller(
   ctx: Context,

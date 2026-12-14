@@ -1,3 +1,8 @@
+import { isEqual } from 'es-toolkit'
+
+import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
+import { GeometryCommand, readGeometryBlob } from '@open-pencil/scene-graph/geometry'
+
 import { blob, list, number, record, validPath } from '../wire'
 
 export function badgeRadius(badge: RuntimeMessage) {
@@ -11,13 +16,9 @@ export function badgeRadius(badge: RuntimeMessage) {
       badge.rectangleBottomRightCornerRadius
     ].some((x) => x !== radius)
   )
-    return
+    return undefined
   return radius
 }
-import { isEqual } from 'es-toolkit'
-
-import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
-import { GeometryCommand, readGeometryBlob } from '@open-pencil/scene-graph/geometry'
 
 // Compare to the wire's canonical simple rounded rectangle, not arbitrary paths with
 // similar bounds. A cyclic change of start point and winding-rule spelling do not
@@ -35,7 +36,7 @@ export function roundedBox(
     list(value).length !== 1 ||
     !path ||
     !Object.keys(path).every((key) => key === 'blobIndex' || key === 'windingRule') ||
-    !['ODD', 'NONZERO'].includes(String(path.windingRule)) ||
+    (path.windingRule !== 'ODD' && path.windingRule !== 'NONZERO') ||
     !bytes ||
     !validPath(bytes, true) ||
     r <= 0 ||

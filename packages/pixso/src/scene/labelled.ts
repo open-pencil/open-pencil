@@ -9,7 +9,7 @@ import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { assignedDefinitions, ownValues, plainStyles } from './assigned-values'
 import { hover, outlinePair, type Context } from './fixed-control'
 import { matchesFieldOutline, repeatsFieldGeometry } from './labelled/geometry'
-import { guid, list, record, type PixsoLayer as L } from './wire'
+import { fieldValue, guid, list, record, type PixsoLayer as L } from './wire'
 const only = (r: R, ...keys: string[]) => Object.keys(r).every((k) => keys.includes(k))
 const actual = (ctx: Context, l: L) => ctx.graph.getNode(ctx.nodeIds.get(l.id) ?? '')
 const path = (r: R) => list(record(r.guidPath)?.guids).map(guid).join('/')
@@ -48,25 +48,24 @@ type Refs = N['componentPropertyReferences']
 type Definitions = NonNullable<ReturnType<typeof assignedDefinitions>>
 
 function fieldLayers(ctx: Context, m: L, layers: L[] | undefined) {
-  if (!layers || layers.length !== 3 || ctx.layers.get(m.parent ?? '')?.kind !== 'CANVAS') return
+  if (layers?.length !== 3 || ctx.layers.get(m.parent ?? '')?.kind !== 'CANVAS') return undefined
   const [box, hint, error] = layers,
     first = ctx.children.get(box.id),
     last = ctx.children.get(error.id)
-  if (first?.length !== 2 || last?.length !== 2) return
+  if (first?.length !== 2 || last?.length !== 2) return undefined
   const [title, action] = first,
     [message, icon] = last,
     buttonLayer = ctx.children.get(action.id)
-  if (buttonLayer?.length !== 1) return
+  if (buttonLayer?.length !== 1) return undefined
   const button = buttonLayer[0],
     source = ctx.layers.get(guid(record(button.raw.symbolData)?.symbolID) ?? '')
   if (
-    !source ||
-    source.kind !== 'SYMBOL' ||
+    source?.kind !== 'SYMBOL' ||
     !isEqual(source.raw.prototypeInteractions, button.raw.prototypeInteractions)
   )
-    return
+    return undefined
   const event = hover(ctx, source)
-  if (!event) return
+  if (!event) return undefined
   return { box, hint, error, title, action, message, icon, button, event }
 }
 
@@ -87,23 +86,25 @@ function fieldReferences(ctx: Context, defs: Definitions, parts: FieldLayers) {
     [icon, 'INSTANCE', []]
   ] as const) {
     const candidate = referenceSource(ctx, l, kind, fields.length)
-    if (!candidate) return
+    if (!candidate) return undefined
     const { n, values } = candidate
-    if (l !== button && (l.raw.componentPropAssignment || l.raw.prototypeInteractions)) return
+    if (l !== button && (l.raw.componentPropAssignment || l.raw.prototypeInteractions))
+      return undefined
     const bindings: Refs = []
     for (const field of fields) {
       const def = referencedDefault(values, defs, field, n)
-      if (!def) return
+      if (!def) return undefined
       if (l === title && field === 'VISIBLE') {
         const boxNode = actual(ctx, box)
-        if (bindings.length || !boxNode || refs.get(boxNode.id)?.[0].propertyId !== def.id) return
-      } else if (ids.has(def.id)) return
+        if (bindings.length || !boxNode || refs.get(boxNode.id)?.[0].propertyId !== def.id)
+          return undefined
+      } else if (ids.has(def.id)) return undefined
       ids.add(def.id)
       bindings.push({ field, propertyId: def.id })
     }
     refs.set(n.id, bindings)
   }
-  if (ids.size === defs.size) return refs
+  return ids.size === defs.size ? refs : undefined
 }
 
 function referenceSource(ctx: Context, l: L, kind: string, count: number) {
@@ -121,7 +122,7 @@ function referenceSource(ctx: Context, l: L, kind: string, count: number) {
     r.overriddenSymbolID ||
     ctx.replacedPaints.has(l.id)
   )
-    return
+    return undefined
   return { n, values }
 }
 
@@ -142,13 +143,13 @@ function referencedDefault(
     ref.zombieFallbackName ||
     !only(ref, 'defID', 'componentPropNodeField', 'isDeleted', 'zombieFallbackName')
   )
-    return
+    return undefined
   if (
     field === 'TEXT'
       ? def.type !== 'TEXT' || n.text !== def.defaultValue
       : def.type !== 'BOOLEAN' || String(n.visible) !== def.defaultValue
   )
-    return
+    return undefined
   return def
 }
 
@@ -173,7 +174,7 @@ function fieldPathIndex(ctx: Context, layers: L[], master: N) {
     !layers.every((l, j) => visit(l, ctx.graph.getChildren(master.id)[j], '', 0)) ||
     index.size !== 23
   )
-    return
+    return undefined
   return index
 }
 
@@ -182,8 +183,7 @@ function declarations(ctx: Context, m: L) {
     defs = assignedDefinitions(m),
     layers = ctx.children.get(m.id)
   if (
-    !defs ||
-    defs.size !== 8 ||
+    defs?.size !== 8 ||
     master?.type !== 'COMPONENT' ||
     m.kind !== 'SYMBOL' ||
     m.raw.componentPropRef ||
@@ -191,17 +191,17 @@ function declarations(ctx: Context, m: L) {
     m.raw.componentPropAssignments ||
     master.componentPropertyDefinitions.length
   )
-    return
+    return undefined
   const parts = fieldLayers(ctx, m, layers)
-  if (!parts || !layers) return
+  if (!parts || !layers) return undefined
   const refs = fieldReferences(ctx, defs, parts)
-  if (!refs) return
+  if (!refs) return undefined
   const index = fieldPathIndex(ctx, layers, master)
-  if (!index) return
+  if (!index) return undefined
   const buttonNode = actual(ctx, parts.button),
     titleNode = actual(ctx, parts.title),
     actionNode = actual(ctx, parts.action)
-  if (!buttonNode || !titleNode || !actionNode) return
+  if (!buttonNode || !titleNode || !actionNode) return undefined
   return {
     defs,
     master,
@@ -222,14 +222,14 @@ function plan(ctx: Context, m: L, l: L, n: N, scope: FieldDeclarations) {
     overrides = list(symbol?.symbolOverrides),
     root = record(overrides[0]),
     parent = ctx.graph.getNode(n.parentId ?? '')
-  if (!matchesFieldRootClaim(m, n, r, symbol, overrides.length, root)) return
-  if (!matchesFieldPlacement(n, scope.master, parent)) return
-  if (!repeatsFieldRoot(ctx, m, l)) return
+  if (!matchesFieldRootClaim(m, n, r, symbol, overrides.length, root)) return undefined
+  if (!matchesFieldPlacement(n, scope.master, parent)) return undefined
+  if (!repeatsFieldRoot(ctx, m, l)) return undefined
   const preview = assignedFieldPreview(ctx, n, r, scope)
-  if (!preview || !matchesFieldFlow(n, preview)) return
+  if (!preview || !matchesFieldFlow(n, preview)) return undefined
   const comparison = compareFieldTree(ctx, n, scope, preview)
-  if (!comparison || !matchesFieldOutline(r, n)) return
-  if (!matchesFieldCaches(ctx, r, scope, preview, comparison)) return
+  if (!comparison || !matchesFieldOutline(r, n)) return undefined
+  if (!matchesFieldCaches(ctx, r, scope, preview, comparison)) return undefined
   const { edits } = comparison
   edits.set(n.id, {
     type: 'INSTANCE',
@@ -257,7 +257,7 @@ function matchesFieldRootClaim(
     !isEqual(root.size, r.size) ||
     !only(root, 'guidPath', 'name', 'size') ||
     !only(symbol, 'symbolID', 'symbolOverrides', 'uniformScaleFactor') ||
-    (symbol.uniformScaleFactor ?? 1) !== 1
+    (fieldValue(symbol, 'uniformScaleFactor') ?? 1) !== 1
   )
     return false
   return true
@@ -265,8 +265,7 @@ function matchesFieldRootClaim(
 
 function matchesFieldPlacement(n: N, master: N, parent: N | undefined) {
   if (
-    !parent ||
-    parent.type !== 'FRAME' ||
+    parent?.type !== 'FRAME' ||
     parent.layoutMode !== 'VERTICAL' ||
     n.type !== 'FRAME' ||
     !n.visible ||
@@ -294,7 +293,7 @@ function repeatsFieldRoot(ctx: Context, m: L, l: L) {
     ctx.replacedPaints.has(l.id) ||
     ctx.replacedPaints.has(m.id) ||
     r.stackChildCounterSizing !== 'RESIZE_TO_FIT' ||
-    (r.derivedSymbolDataLayoutVersion ?? 3) !== 3
+    (fieldValue(r, 'derivedSymbolDataLayoutVersion') ?? 3) !== 3
   )
     return false
   if (
@@ -330,8 +329,10 @@ function assignedFieldPreview(
     kids = (node: N) => ctx.graph.getChildren(node.id),
     [box, hint, error] = kids(n),
     [title, action] = kids(box),
-    [button] = kids(action),
-    [message, icon] = kids(error)
+    button = kids(action).at(0),
+    errorChildren = kids(error),
+    message = errorChildren.at(0),
+    icon = errorChildren.at(1)
   if (
     !assigned ||
     Object.keys(assigned).length !== 3 ||
@@ -344,7 +345,7 @@ function assignedFieldPreview(
     !icon ||
     button.visible !== action.visible
   )
-    return
+    return undefined
   const titleRef = refs.get(originalTitle.id)?.[1],
     actionRef = refs.get(originalAction.id)?.[0],
     buttonRef = refs.get(originalButton.id)?.[0]
@@ -356,7 +357,7 @@ function assignedFieldPreview(
     assigned[actionRef.propertyId] !== String(action.visible) ||
     assigned[buttonRef.propertyId] !== String(button.visible)
   )
-    return
+    return undefined
   return { assigned, box, title, action, button, hint, error, message, icon }
 }
 
@@ -398,9 +399,10 @@ function compareFieldTree(
   const kids = (node: N) => ctx.graph.getChildren(node.id)
   const edits = new Map<string, Partial<N>>(),
     copies = new Map<string, N>(),
-    buttonText = kids(button)[2]
-  function compare(a: N, b: N): boolean {
-    if (!isUnlinkedFieldCopy(a, b) || copies.has(a.id) || copies.size >= 24) return false
+    buttonText = kids(button).at(2)
+  function compare(a: N, candidate: N | undefined): boolean {
+    const b = unlinkedFieldCopy(a, candidate)
+    if (!b || copies.has(a.id) || copies.size >= 24) return false
     const available = refs.get(a.id) ?? []
     if (a.componentPropertyReferences.length && !isEqual(a.componentPropertyReferences, available))
       return false
@@ -423,21 +425,21 @@ function compareFieldTree(
       return false
     copies.set(a.id, b)
     edits.set(b.id, { componentId: a.id, componentPropertyReferences: available })
-    return kids(a).every((child, index) => compare(child, kids(b)[index]))
+    return kids(a).every((child, index) => compare(child, kids(b).at(index)))
   }
-  if (!compare(master, n) || copies.size !== 24) return
+  if (!compare(master, n) || copies.size !== 24) return undefined
   return { edits, copies, buttonText }
 }
 
-function isUnlinkedFieldCopy(a: N, b: N) {
-  return (
-    a &&
+function unlinkedFieldCopy(a: N | undefined, b: N | undefined) {
+  return a &&
     b &&
     !b.componentId &&
     !b.componentPropertyReferences.length &&
     !b.componentPropertyDefinitions.length &&
     a.childIds.length === b.childIds.length
-  )
+    ? b
+    : undefined
 }
 
 type FieldComparison = NonNullable<ReturnType<typeof compareFieldTree>>
@@ -483,7 +485,7 @@ function matchesFieldCacheLayout(
   row: R,
   target: N,
   { box, title, action, button }: FieldPreview,
-  buttonText: N
+  buttonText: N | undefined
 ) {
   if (
     row.transform &&
@@ -493,9 +495,13 @@ function matchesFieldCacheLayout(
     return false
   if (row.size && (![box, title, button].includes(target) || !isEqual(row.size, size(target))))
     return false
-  if (row.strokePaddingPath !== undefined && target !== button && target.type !== 'VECTOR')
+  if (
+    fieldValue(row, 'strokePaddingPath') !== undefined &&
+    target !== button &&
+    target.type !== 'VECTOR'
+  )
     return false
-  if (row.strokeGeometry !== undefined && target.type !== 'VECTOR') return false
+  if (fieldValue(row, 'strokeGeometry') !== undefined && target.type !== 'VECTOR') return false
   return true
 }
 
@@ -506,7 +512,7 @@ function matchesFieldCacheText(row: R, target: N, { title, hint, message }: Fiel
       !data ||
       ![title, hint, message].includes(target) ||
       !plainStyles(data, target.text) ||
-      (data.characters !== undefined && data.characters !== target.text) ||
+      (fieldValue(data, 'characters') !== undefined && data.characters !== target.text) ||
       !isEqual(data.layoutSize, size(target)) ||
       list(data.glyphs).length !== target.derivedTextGlyphs?.length
     )

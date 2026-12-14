@@ -14,7 +14,7 @@ export function cacheRows(value: V | undefined) {
   const rows = new Map<string, R>()
   for (const entry of list(value)) {
     const row = record(entry)
-    if (!row || rows.has(path(row))) return
+    if (!row || rows.has(path(row))) return undefined
     rows.set(path(row), row)
   }
   return rows
@@ -22,7 +22,7 @@ export function cacheRows(value: V | undefined) {
 
 export function paths(ctx: Context, r: R, n: N) {
   for (const k of ['fillGeometry', 'strokeGeometry', 'strokePaddingPath'] as const) {
-    if (r[k] === undefined) continue
+    if (!Object.hasOwn(r, k)) continue
     const entries = list(r[k]),
       row = record(entries[0]),
       bytes = blob(ctx.blobs, row?.blobIndex)
@@ -33,7 +33,7 @@ export function paths(ctx: Context, r: R, n: N) {
       !only(row, 'blobIndex', 'windingRule') ||
       !bytes ||
       !validPath(bytes, true) ||
-      !['NONZERO', 'ODD'].includes(String(row.windingRule))
+      (row.windingRule !== 'NONZERO' && row.windingRule !== 'ODD')
     )
       return false
     if (

@@ -5,7 +5,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { plainStyles } from '../assigned-values'
 import { redundantCapsule } from '../capsule'
-import { blob, guid, list, record, validPath, type PixsoLayer as Layer } from '../wire'
+import { blob, fieldValue, guid, list, record, validPath, type PixsoLayer as Layer } from '../wire'
 import { only, type Context, type Scope } from './wire'
 
 export function geometry(raw: RuntimeMessage, ctx: Context) {
@@ -18,7 +18,7 @@ export function geometry(raw: RuntimeMessage, ctx: Context) {
       if (
         !v ||
         !only(v, ['blobIndex', 'windingRule']) ||
-        !['ODD', 'NONZERO'].includes(String(v.windingRule)) ||
+        (v.windingRule !== 'ODD' && v.windingRule !== 'NONZERO') ||
         !bytes ||
         !validPath(bytes)
       )
@@ -40,7 +40,10 @@ export function matchesRootCache(
     !isEqual(record(row.guidPath)?.guids, [record(raw.symbolData)?.symbolID])
   )
     return false
-  if (row.strokeGeometry !== undefined && !isEqual(row.strokeGeometry, raw.strokeGeometry))
+  if (
+    fieldValue(row, 'strokeGeometry') !== undefined &&
+    !isEqual(row.strokeGeometry, raw.strokeGeometry)
+  )
     return false
   if (isEqual(row.fillGeometry, raw.fillGeometry)) return true
   const radius = raw.rectangleTopLeftCornerRadius
@@ -88,7 +91,7 @@ function repeatsIcon(ctx: Context, icon: Layer, row: RuntimeMessage) {
     ([key, v]) =>
       key === 'guidPath' ||
       isEqual(v, base[key]) ||
-      (key === 'strokePaddingPath' && base[key] === undefined && isEqual(v, []))
+      (key === 'strokePaddingPath' && fieldValue(base, key) === undefined && isEqual(v, []))
   )
 }
 type CachePath = 'text' | 'box' | 'icon' | 'side'
@@ -114,7 +117,7 @@ function textCache(row: RuntimeMessage, text: SceneNode) {
     !data ||
     !only(row, ['guidPath', 'size', 'textData']) ||
     !plainStyles(data, text.text) ||
-    (data.characters !== undefined && data.characters !== text.text) ||
+    (fieldValue(data, 'characters') !== undefined && data.characters !== text.text) ||
     !isEqual(data.layoutSize, { x: text.width, y: text.height }) ||
     !isEqual(row.size, data.layoutSize) ||
     !text.derivedTextGlyphs?.length ||
@@ -129,7 +132,7 @@ function wrapperCache(row: RuntimeMessage, variant: Scope, wrapper: SceneNode) {
     !isEqual(row.size, { x: wrapper.width, y: wrapper.height }) ||
     (!(
       variant.leading &&
-      row.transform === undefined &&
+      fieldValue(row, 'transform') === undefined &&
       isEqual(record(variant.wrappers[1].raw.transform), {
         m00: 1,
         m01: 0,
@@ -171,7 +174,7 @@ function cacheAddress(
     p.some((x) => !isEqual(ctx.layers.get(guid(x) ?? '')?.raw.guid, x)) ||
     seen.has(id)
   )
-    return
+    return undefined
   return { row, id, type }
 }
 export function caches(

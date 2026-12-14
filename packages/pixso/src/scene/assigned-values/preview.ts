@@ -43,8 +43,8 @@ export function resources(ctx: Context, layer: Layer, node: SceneNode) {
   const { raw } = layer
   if (
     ctx.replacedPaints.has(layer.id) ||
-    raw.variableConsumptionMap !== undefined ||
-    raw.variableModeBySetMap !== undefined
+    Object.hasOwn(raw, 'variableConsumptionMap') ||
+    Object.hasOwn(raw, 'variableModeBySetMap')
   )
     return false
   if (
@@ -81,18 +81,18 @@ export function rootPlacement(layer: Layer, master: Layer, node: SceneNode, base
     !symbol ||
     !string(raw.name) ||
     !empty(raw, 'componentPropRef', 'componentPropDef') ||
-    raw.overriddenSymbolID !== undefined ||
+    Object.hasOwn(raw, 'overriddenSymbolID') ||
     !translation(raw.transform, node.x, node.y) ||
     !translation(m.transform, base.x, base.y) ||
     !isEqual(m.size, { x: base.width, y: base.height }) ||
     !isEqual(raw.size, { x: node.width, y: node.height }) ||
-    m.symbolData !== undefined ||
+    Object.hasOwn(m, 'symbolData') ||
     !empty(m, 'derivedSymbolData')
   )
     return false
   if (
     !only(symbol, 'symbolID', 'symbolOverrides', 'uniformScaleFactor') ||
-    (symbol.uniformScaleFactor !== undefined && symbol.uniformScaleFactor !== 1)
+    (Object.hasOwn(symbol, 'uniformScaleFactor') && symbol.uniformScaleFactor !== 1)
   )
     return false
   const root = { guidPath: { guids: [m.guid] }, name: raw.name }
@@ -168,7 +168,7 @@ export function fits(graph: SceneGraph, node: SceneNode) {
 }
 
 export function cacheIndex(values: RuntimeValue | undefined) {
-  if (!Array.isArray(values)) return
+  if (!Array.isArray(values)) return undefined
   const result = new Map<string, RuntimeMessage>()
   for (const value of values) {
     const row = record(value),
@@ -182,9 +182,9 @@ export function cacheIndex(values: RuntimeValue | undefined) {
       ids.length > 2 ||
       ids.some((id) => !id)
     )
-      return
+      return undefined
     const key = ids.join('/')
-    if (result.has(key)) return
+    if (result.has(key)) return undefined
     result.set(key, row)
   }
   return result
@@ -221,8 +221,7 @@ export function iconCopies(
     target = ctx.layers.get(identity(symbol?.symbolID) ?? '')
   const inner = cacheIndex(layer.raw.derivedSymbolData)
   if (
-    !target ||
-    target.kind !== 'SYMBOL' ||
+    target?.kind !== 'SYMBOL' ||
     !inner ||
     base.type !== 'FRAME' ||
     !base.childIds.length ||
@@ -234,7 +233,7 @@ export function iconCopies(
     !symbol ||
     !only(symbol, 'symbolID', 'symbolOverrides', 'uniformScaleFactor') ||
     !Array.isArray(symbol.symbolOverrides) ||
-    (symbol.uniformScaleFactor !== undefined && symbol.uniformScaleFactor !== 1)
+    (Object.hasOwn(symbol, 'uniformScaleFactor') && symbol.uniformScaleFactor !== 1)
   )
     return false
   const nodes = new Set<string>()

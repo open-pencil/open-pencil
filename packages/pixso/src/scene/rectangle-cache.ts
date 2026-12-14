@@ -5,7 +5,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { GeometryCommand, readGeometryBlob } from '@open-pencil/scene-graph/geometry'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
-import { blob, list, number, record, validPath } from './wire'
+import { blob, fieldValue, list, number, record, validPath } from './wire'
 
 const identity = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
 const ownFields = [
@@ -69,24 +69,23 @@ export function exactRectangle(
     path = record(paths[0])
   if (
     paths.length !== 1 ||
-    !path ||
-    path.windingRule !== 'NONZERO' ||
+    path?.windingRule !== 'NONZERO' ||
     !only(path, ['blobIndex', 'windingRule'])
   )
     return false
   const bytes = blob(blobs, path.blobIndex)
-  if (!bytes || bytes.length !== 46 || !validPath(bytes, true)) return false
+  if (bytes?.length !== 46 || !validPath(bytes, true)) return false
   const { x, y } = size
   const points = [[0, 0], [x, 0], [x, y], [0, y], [0, 0], []]
-  let exact = true,
-    index = 0
+  const proof = { index: 0, exact: true }
   readGeometryBlob(bytes, (op, xy) => {
+    const index = proof.index
     const end = index === 5 ? GeometryCommand.CLOSE : GeometryCommand.LINE
     const expected = index === 0 ? GeometryCommand.MOVE : end
-    exact &&= op === expected && isEqual(xy, points[index])
-    ++index
+    proof.exact &&= op === expected && isEqual(xy, points[index])
+    ++proof.index
   })
-  return exact && index === 6
+  return proof.exact && proof.index === 6
 }
 
 function sameRectanglePlacementFields(
@@ -133,11 +132,11 @@ export function rectanglePlacement(
     placed.y !== base.y ||
     !isEqual(source.size, base) ||
     !sameRectanglePlacementFields(raw, master, source) ||
-    (raw.derivedSymbolDataLayoutVersion ?? 3) !== 3 ||
+    (fieldValue(raw, 'derivedSymbolDataLayoutVersion') ?? 3) !== 3 ||
     !symbol ||
     !only(symbol, ['symbolID', 'uniformScaleFactor', 'symbolOverrides']) ||
     !isEqual(symbol.symbolID, master.guid) ||
-    (symbol.uniformScaleFactor ?? 1) !== 1 ||
+    (fieldValue(symbol, 'uniformScaleFactor') ?? 1) !== 1 ||
     !isEqual(symbol.symbolOverrides, [{ guidPath: { guids: [master.guid] }, size: placed }])
   )
     return false

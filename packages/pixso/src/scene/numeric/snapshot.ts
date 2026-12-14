@@ -70,7 +70,7 @@ export function glyphs(v: V | undefined, n: N) {
     !!n.derivedTextGlyphs?.length &&
     list(d.glyphs).length === n.derivedTextGlyphs.length &&
     plainStyles(d, n.text) &&
-    (d.characters === undefined || d.characters === n.text) &&
+    (!Object.hasOwn(d, 'characters') || d.characters === n.text) &&
     isEqual(d.layoutSize, size(n))
   )
 }

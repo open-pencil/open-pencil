@@ -7,7 +7,7 @@ import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { ownValues } from '../assigned-values'
 import { hover, type Context } from '../fixed-control'
 import { sharedFace } from '../numeric'
-import { record, list, guid, type PixsoLayer as L } from '../wire'
+import { record, list, guid, fieldValue, type PixsoLayer as L } from '../wire'
 import { cache, commands } from './cache'
 import { clickArchive } from './click'
 import type { declarations } from './declarations'
@@ -26,7 +26,7 @@ function interactions(ctx: Context, master: L, m: N, r: R, root: R) {
     !v ||
     !isEqual(master.raw.prototypeInteractions, r.prototypeInteractions)
   )
-    return
+    return undefined
   const minimal = {
       id: e.id,
       actions: [{ transitionNodeID: a.transitionNodeID }],
@@ -41,7 +41,7 @@ function interactions(ctx: Context, master: L, m: N, r: R, root: R) {
     !isEqual(root.prototypeInteractions, [minimal]) &&
     !isEqual(root.prototypeInteractions, [dense])
   )
-    return
+    return undefined
   const [sessionID, localID] = m.id.split(':').map(Number)
   return {
     events,
@@ -86,15 +86,14 @@ const skip = [
 ]
 function fixedPlacement(parent: N | undefined, n: N, r: R, master: R) {
   return !(
-    !parent ||
-    parent.type !== 'FRAME' ||
+    parent?.type !== 'FRAME' ||
     parent.layoutMode !== 'VERTICAL' ||
     Math.fround(parent.width - parent.paddingLeft - parent.paddingRight) !== n.width ||
     n.layoutAlignSelf !== 'STRETCH' ||
     r.stackChildCounterSizing !== 'RESIZE_TO_FIT' ||
     r.stackPrimarySizing !== 'FIXED' ||
     master.stackPrimarySizing !== 'RESIZE_TO_FIT' ||
-    master.stackChildCounterSizing !== undefined
+    fieldValue(master, 'stackChildCounterSizing') !== undefined
   )
 }
 function anchorFrame(ctx: Context, n: N, layer: L, master: L, fixed: boolean) {
@@ -119,7 +118,8 @@ function rootOverride(root: R, r: R, master: L, n: N, fixed: boolean) {
     root.name !== n.name ||
     !isEqual(root.size, r.size) ||
     !isEqual(root.size, { x: n.width, y: n.height }) ||
-    (root.stackPrimarySizing ?? 'RESIZE_TO_FIT') !== (fixed ? 'FIXED' : 'RESIZE_TO_FIT')
+    (fieldValue(root, 'stackPrimarySizing') ?? 'RESIZE_TO_FIT') !==
+      (fixed ? 'FIXED' : 'RESIZE_TO_FIT')
   )
 }
 function placementParity(ctx: Context, n: N, r: R, master: L, clicks: boolean, fixed: boolean) {
@@ -128,8 +128,9 @@ function placementParity(ctx: Context, n: N, r: R, master: L, clicks: boolean, f
     ...(clicks ? ['prototypeInteractions'] : []),
     ...(fixed ? ['stackPrimarySizing', 'stackChildCounterSizing'] : [])
   ]
+  const description = fieldValue(r, 'symbolDescription')
   if (
-    (r.symbolDescription !== undefined && r.symbolDescription !== master.raw.symbolDescription) ||
+    (description !== undefined && description !== master.raw.symbolDescription) ||
     !isEqual(
       omit(master.raw, [
         ...placementKeys,
@@ -181,8 +182,7 @@ function titlePlacement(left: N, t: N, right: N, n: N, title: L, source: N, fixe
 }
 function titlePaint(ctx: Context, style: R, t: N, source: N, paint: L, p: N | undefined) {
   return !(
-    !p ||
-    p.sharedStyleType !== 'FILL' ||
+    p?.sharedStyleType !== 'FILL' ||
     !p.source.id ||
     !isEqual(paint.raw.guid, style.inheritFillStyleID) ||
     p.source.id !== t.fillStyleId ||
@@ -266,7 +266,7 @@ function pairPlacement(
     ]
   function pair(a: N, b: N): boolean {
     const desired = group.edits.get(a.id)?.componentPropertyReferences ?? [],
-      ref = desired[0]
+      ref = desired.at(0)
     let exceptions: string[] = []
     if (b === n) {
       exceptions = ['name', 'x', 'y', 'width', 'fillGeometry']
@@ -293,7 +293,7 @@ function pairPlacement(
     const kids = g.getChildren(b.id)
     return g.getChildren(a.id).every((c, i) => pair(c, kids[i]))
   }
-  if (pair(m, n) && edits.size === 10) return edits
+  return pair(m, n) && edits.size === 10 ? edits : undefined
 }
 function anchorChildren(children: L[] | undefined): children is L[] {
   return (
@@ -308,7 +308,7 @@ function placementOverrides(s: R | undefined, length: number) {
   return (
     !!s &&
     only(s, 'symbolID', 'symbolOverrides', 'uniformScaleFactor') &&
-    (s.uniformScaleFactor ?? 1) === 1 &&
+    (fieldValue(s, 'uniformScaleFactor') ?? 1) === 1 &&
     length === 2
   )
 }
@@ -319,7 +319,7 @@ function cleanPlacementFields(n: N, r: R) {
     r.componentPropDef ||
     r.componentPropRef ||
     r.overriddenSymbolID ||
-    (r.derivedSymbolDataLayoutVersion ?? 3) !== 3
+    (fieldValue(r, 'derivedSymbolDataLayoutVersion') ?? 3) !== 3
   )
 }
 function placementEnvelope(ctx: Context, group: Group, master: L, layer: L, n: N) {
@@ -335,18 +335,18 @@ function placementEnvelope(ctx: Context, group: Group, master: L, layer: L, n: N
     fixed = clicks && root?.stackPrimarySizing === 'FIXED',
     g = ctx.graph,
     parent = g.getNode(n.parentId ?? '')
-  if (fixed && !fixedPlacement(parent, n, r, master.raw)) return
-  if (!scope || !m || !anchorChildren(children)) return
-  if (!anchorFrame(ctx, n, layer, master, fixed)) return
+  if (fixed && !fixedPlacement(parent, n, r, master.raw)) return undefined
+  if (!scope || !m || !anchorChildren(children)) return undefined
+  if (!anchorFrame(ctx, n, layer, master, fixed)) return undefined
   if (
     !placementOverrides(s, overrides.length) ||
     !root ||
     !style ||
     !rootOverride(root, r, master, n, fixed)
   )
-    return
-  if (!cleanPlacementFields(n, r)) return
-  if (!placementParity(ctx, n, r, master, clicks, fixed)) return
+    return undefined
+  if (!cleanPlacementFields(n, r)) return undefined
+  if (!placementParity(ctx, n, r, master, clicks, fixed)) return undefined
   return { scope, m, children, root, style, clicks, fixed }
 }
 function placementTitle(
@@ -374,7 +374,7 @@ function placementTitle(
     Object.keys(assignments).length !== 3 ||
     !titlePlacement(left, t, right, n, title, source, fixed)
   )
-    return
+    return undefined
   const paint = ctx.layers.get(guid(style.inheritFillStyleID) ?? ''),
     p = paint && actual(ctx, paint),
     detached = guid(style.inheritTextStyleID) === '4294967295:4294967295',
@@ -386,19 +386,19 @@ function placementTitle(
     !titleStyle(style, title, fixed, paint) ||
     !titleFace(t, detached, shared)
   )
-    return
+    return undefined
   return { t, assignments, archive }
 }
 export function provePlacement(ctx: Context, group: Group, master: L, layer: L, n: N) {
   const envelope = placementEnvelope(ctx, group, master, layer, n)
-  if (!envelope) return
+  if (!envelope) return undefined
   const title = placementTitle(ctx, master, layer, n, envelope)
-  if (!title) return
+  if (!title) return undefined
   const { m, root, fixed } = envelope
   const { t, assignments, archive } = title
   const g = ctx.graph
   const edits = pairPlacement(ctx, group, m, n, t, fixed, assignments)
-  if (!edits) return
+  if (!edits) return undefined
   for (const item of [m, n]) {
     const rawNodeFields = { ...item.source.fig.rawNodeFields }
     if (item === m) rawNodeFields.prototypeInteractions = structuredClone(archive.events)

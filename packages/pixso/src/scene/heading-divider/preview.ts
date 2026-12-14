@@ -35,12 +35,13 @@ const sameLayoutBindings = (
       g.resolveNumberVariableForNode(a.id, id) !== a[key] ||
       g.resolveNumberVariableForNode(b.id, id) !== b[key]
     )
-      return
+      return undefined
     bindings[key] = id
     scales[key] = 1
   }
-  if (isEqual(a.boundVariables, bindings) && isEqual(a.variableBindingScales, scales))
-    return { boundVariables: bindings, variableBindingScales: scales }
+  if (!isEqual(a.boundVariables, bindings) || !isEqual(a.variableBindingScales, scales))
+    return undefined
+  return { boundVariables: bindings, variableBindingScales: scales }
 }
 
 const paddingFields = ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'] as const
@@ -59,12 +60,12 @@ function visibleRadiusPlan(ctx: HeadingDividerContext, raw: R, source: N, copy: 
     ...cornerFields,
     'cornerRadius'
   ])
-  if (!aliases || !cornerFields.every((k) => aliases[k] === aliases.cornerRadius)) return
+  if (!aliases || !cornerFields.every((k) => aliases[k] === aliases.cornerRadius)) return undefined
   for (const k of [...paddingFields, ...cornerFields]) {
     if (
       [source, copy].some((n) => ctx.graph.resolveNumberVariableForNode(n.id, aliases[k]) !== n[k])
     )
-      return
+      return undefined
   }
   if (
     paddingFields.some((k) => source.boundVariables[k] !== aliases[k]) ||
@@ -72,7 +73,7 @@ function visibleRadiusPlan(ctx: HeadingDividerContext, raw: R, source: N, copy: 
       (k) => source.boundVariables[k] || copy.boundVariables[k]
     )
   )
-    return
+    return undefined
   // FIG needs only the independent corners; applying the uniform alias would
   // duplicate the same declaration and risk overriding independent geometry.
   const ids = Object.fromEntries(cornerFields.map((k) => [k, aliases[k]]))
@@ -88,9 +89,13 @@ function headingSceneNodes(ctx: HeadingDividerContext, n: N, { m, children }: He
   const g = ctx.graph
   const { row, div, title, badge, label } = children
   const master = g.getNode(ctx.nodeIds.get(m.id) ?? '')
-  const [rn, dn] = g.getChildren(n.id),
-    [tn, hn] = rn ? g.getChildren(rn.id) : [],
-    [kn] = hn ? g.getChildren(hn.id) : []
+  const top = g.getChildren(n.id),
+    rn = top.at(0),
+    dn = top.at(1),
+    rowChildren = rn ? g.getChildren(rn.id) : [],
+    tn = rowChildren.at(0),
+    hn = rowChildren.at(1),
+    kn = hn && g.getChildren(hn.id).at(0)
   const sources = [row, div, title, badge, label].map((layer) =>
     g.getNode(ctx.nodeIds.get(layer.id) ?? '')
   )
@@ -108,7 +113,7 @@ function headingSceneNodes(ctx: HeadingDividerContext, n: N, { m, children }: He
     !hn ||
     !kn
   )
-    return
+    return undefined
   return { master, rs, ds, ts, hs, ks, rn, dn, tn, hn, kn }
 }
 

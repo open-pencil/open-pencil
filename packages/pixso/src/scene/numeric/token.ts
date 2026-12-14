@@ -23,19 +23,18 @@ function blankAssignment(r: R, scope: NonNullable<ReturnType<typeof assignedVari
     text.isDeleted ||
     !only(text, 'defID', 'value', 'varValue', 'isDeleted')
   )
-    return
+    return undefined
   const def = scope.get(guid(text.defID) ?? ''),
     data = record(text.varValue),
     blank = record(record(text.value)?.textValue)
   if (
     def?.type !== 'TEXT' ||
-    !blank ||
-    blank.characters !== '' ||
+    blank?.characters !== '' ||
     !isEqual(text.value, { textValue: blank }) ||
     !plainStyles(blank, '') ||
     !neutralData(blank, { x: 0, y: 0 })
   )
-    return
+    return undefined
   return { def, data, flag }
 }
 
@@ -54,7 +53,7 @@ function assetReference(data: R | undefined) {
       value: { alias: { assetRef: { key, version } } }
     })
   )
-    return
+    return undefined
   return { key, version }
 }
 
@@ -65,10 +64,10 @@ export function assignedToken(
   t: N
 ) {
   const assignment = blankAssignment(r, scope)
-  if (!assignment) return
+  if (!assignment) return undefined
   const { def, data, flag } = assignment
   const asset = assetReference(data)
-  if (!asset) return
+  if (!asset) return undefined
   const { key, version } = asset
   const token = ctx.variables.singleString(key, version),
     literal = ownValues({ componentPropAssignment: [flag] }, scope)
@@ -80,7 +79,7 @@ export function assignedToken(
     ctx.graph.resolveStringVariableForNode(t.id, token.variableId) !== t.text ||
     t.boundVariables.text
   )
-    return
+    return undefined
   return {
     id: def.id,
     variableId: token.variableId,

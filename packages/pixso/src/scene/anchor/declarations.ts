@@ -20,7 +20,7 @@ function swapDefaults(ctx: Context, rows: RuntimeValue[], basic: RuntimeValue[])
   for (const v of rows) {
     const r = record(v)
     const id = guid(r?.id)
-    if (!r || !id || published.has(id) || r.isDeleted) return
+    if (!r || !id || published.has(id) || r.isDeleted) return undefined
     published.add(id)
     if (r.type === 'VARIANT') {
       if (
@@ -32,7 +32,7 @@ function swapDefaults(ctx: Context, rows: RuntimeValue[], basic: RuntimeValue[])
         }) ||
         !isEqual(r.preferredValues, {})
       )
-        return
+        return undefined
     } else if (r.type === 'INSTANCE_SWAP') {
       const target = record(r.initialValue)?.guidValue
       const key = guid(target)
@@ -45,11 +45,11 @@ function swapDefaults(ctx: Context, rows: RuntimeValue[], basic: RuntimeValue[])
           resolvedDataType: 'SYMBOL_ID'
         })
       )
-        return
+        return undefined
       swaps.set(id, key)
-    } else if (!basic.includes(v)) return
+    } else if (!basic.includes(v)) return undefined
   }
-  if (swaps.size === 2) return swaps
+  return swaps.size === 2 ? swaps : undefined
 }
 
 function variantAliases(
@@ -72,10 +72,10 @@ function variantAliases(
       r.isDeleted ||
       !only(r, 'id', 'parentPropDefId', 'isDeleted')
     )
-      return
+      return undefined
     local.set(id, key)
   }
-  if (new Set(local.values()).size !== 5) return
+  if (new Set(local.values()).size !== 5) return undefined
   const scope = assignedVariantScope(
     {
       ...m,
@@ -86,7 +86,7 @@ function variantAliases(
     },
     defs
   )
-  if (scope) return { local, scope }
+  return scope ? { local, scope } : undefined
 }
 
 interface Consumers {
@@ -168,7 +168,7 @@ function consumerNode(ctx: Context, item: Layer, direct: boolean) {
     n.componentPropertyReferences.length ||
     (!direct && ctx.children.get(item.id)?.length)
   )
-    return
+    return undefined
   return { n, references }
 }
 
@@ -181,7 +181,7 @@ function consumerKey(ref: RuntimeMessage | undefined, local: ReadonlyMap<string,
     ref.zombieFallbackName ||
     !only(ref, 'defID', 'componentPropNodeField', 'isDeleted', 'zombieFallbackName')
   )
-    return
+    return undefined
   return key
 }
 
@@ -243,8 +243,7 @@ function proveVariant(ctx: Context, owner: SceneNode, m: Layer, proof: PropertyP
   const children = ctx.children.get(m.id)
   const aliases = list(m.raw.componentPropDef)
   if (
-    !base ||
-    base.type !== 'COMPONENT' ||
+    base?.type !== 'COMPONENT' ||
     base.parentId !== owner.id ||
     base.componentPropertyDefinitions.length ||
     m.kind !== 'SYMBOL' ||
@@ -255,9 +254,9 @@ function proveVariant(ctx: Context, owner: SceneNode, m: Layer, proof: PropertyP
     m.raw.componentPropAssignment ||
     m.raw.componentPropAssignments
   )
-    return
+    return undefined
   const aliasesProof = variantAliases(m, aliases, proof.defs, proof.swaps)
-  if (!aliasesProof) return
+  if (!aliasesProof) return undefined
   const { local, scope } = aliasesProof
   const seen: Consumers = {
     labels: new Set(),
@@ -265,7 +264,8 @@ function proveVariant(ctx: Context, owner: SceneNode, m: Layer, proof: PropertyP
     icons: new Set(),
     targets: new Set()
   }
-  for (const child of children) if (!proveChildConsumers(ctx, proof, local, seen, child)) return
+  for (const child of children)
+    if (!proveChildConsumers(ctx, proof, local, seen, child)) return undefined
   const { labels, boxes, icons } = seen
   if (
     labels.size !== 1 ||
@@ -273,7 +273,7 @@ function proveVariant(ctx: Context, owner: SceneNode, m: Layer, proof: PropertyP
     [...boxes].some((k) => !icons.has(k)) ||
     (boxes.size !== 0 && boxes.size !== 2)
   )
-    return
+    return undefined
   return scope
 }
 
@@ -281,21 +281,23 @@ export function declarations(ctx: Context, set: Layer) {
   const owner = actual(ctx, set)
   const rows = list(set.raw.componentPropDef)
   const variants = ctx.children.get(set.id)
-  const basic = rows.filter((v) => ['TEXT', 'BOOL'].includes(String(record(v)?.type)))
+  const basic = rows.filter((v) => {
+    const type = record(v)?.type
+    return type === 'TEXT' || type === 'BOOL'
+  })
   if (
-    !owner ||
-    owner.type !== 'COMPONENT_SET' ||
+    owner?.type !== 'COMPONENT_SET' ||
     owner.componentPropertyDefinitions.length ||
     !variants?.length ||
     variants.length !== owner.childIds.length ||
     basic.length !== 3
   )
-    return
+    return undefined
   const defs = assignedDefinitions({ ...set, raw: { ...set.raw, componentPropDef: basic } })
-  if (!defs || defs.size !== 3 || [...defs.values()].filter((d) => d.type === 'TEXT').length !== 1)
-    return
+  if (defs?.size !== 3 || [...defs.values()].filter((d) => d.type === 'TEXT').length !== 1)
+    return undefined
   const swaps = swapDefaults(ctx, rows, basic)
-  if (!swaps) return
+  if (!swaps) return undefined
   const proof: PropertyProof = {
     defs,
     swaps,
@@ -306,7 +308,7 @@ export function declarations(ctx: Context, set: Layer) {
   const scopes = new Map<string, Scope>()
   for (const m of variants) {
     const scope = proveVariant(ctx, owner, m, proof)
-    if (!scope) return
+    if (!scope) return undefined
     scopes.set(m.id, scope)
   }
   if (
@@ -314,6 +316,6 @@ export function declarations(ctx: Context, set: Layer) {
     proof.pairing.size !== 2 ||
     new Set(proof.pairing.values()).size !== 2
   )
-    return
+    return undefined
   return { edits: proof.edits, scopes }
 }

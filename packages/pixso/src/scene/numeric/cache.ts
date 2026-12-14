@@ -18,7 +18,7 @@ interface CachedRows {
 function sharedBaselines(line: R | undefined, t: N) {
   const baselines = list(record(line?.textData)?.baselines).map(record)
   let next = 0
-  if (baselines.length !== t.height / 20) return
+  if (baselines.length !== t.height / 20) return undefined
   for (const [j, l] of baselines.entries()) {
     const p = record(l?.position)
     if (
@@ -29,10 +29,10 @@ function sharedBaselines(line: R | undefined, t: N) {
       p?.x !== 0 ||
       p.y !== Math.fround(16.08 + j * 20)
     )
-      return
+      return undefined
     next = l.endCharacter
   }
-  if (next !== t.text.length) return
+  if (next !== t.text.length) return undefined
   return true
 }
 
@@ -45,11 +45,11 @@ function numericGlyphs(
   shared: boolean
 ) {
   const count = list(r.derivedSymbolData).length
-  if (count !== 2 && count !== 3) return
+  if (count !== 2 && count !== 3) return undefined
   if (count === 3 && (!value || path(value) !== path(c) || !only(value, 'guidPath', 'textData')))
-    return
+    return undefined
   if (value?.textData !== undefined) {
-    if (!glyphs(value.textData, num)) return
+    if (!glyphs(value.textData, num)) return undefined
   } else if (
     !shared ||
     record(source.raw.fontName)?.postscript !== 'GolosText-Regular' ||
@@ -57,7 +57,7 @@ function numericGlyphs(
     !isEqual(original.derivedTextGlyphs, num.derivedTextGlyphs) ||
     !isEqual(record(position.textData)?.fontMetaData, record(line?.textData)?.fontMetaData)
   )
-    return
+    return undefined
   return true
 }
 
@@ -75,14 +75,14 @@ function outerRows(
     path(mark) !== badgeLayer.id ||
     !only(line, 'guidPath', 'size', 'textData', ...(shared ? ['transform'] : [])) ||
     (shared &&
-      (!tombstone || line.transform !== undefined) &&
+      (!tombstone || Object.hasOwn(line, 'transform')) &&
       !isEqual(line.transform, { m00: 1, m01: 0, m02: t.x, m10: 0, m11: 1, m12: t.y })) ||
     !isEqual(line.size, size(t)) ||
     !only(mark, 'guidPath', 'fillGeometry') ||
     !glyphs(line.textData, t) ||
     !outline(ctx, mark.fillGeometry, hidden, 10)
   )
-    return
+    return undefined
   return true
 }
 

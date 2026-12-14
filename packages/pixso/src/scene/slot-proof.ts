@@ -1,7 +1,7 @@
 import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
-import { guid, list, record, type PixsoLayer as Layer } from './wire'
+import { fieldValue, guid, list, record, type PixsoLayer as Layer } from './wire'
 
 type Layers = ReadonlyMap<string, Layer>
 interface Use {
@@ -64,10 +64,11 @@ function within(layers: Layers, layer: Layer, ancestor: Layer): boolean {
 function assignmentOf(rows: RuntimeValue[], root: string): RuntimeMessage | undefined {
   const decoded = rows.map(record)
   const matches = decoded.filter((row) => guid(record(row?.value)?.guidValue) === root)
-  if (matches.length !== 1) return
+  if (matches.length !== 1) return undefined
   const claim = matches[0]
   const definition = guid(claim?.defID)
-  if (!definition || decoded.filter((row) => guid(row?.defID) === definition).length !== 1) return
+  if (!definition || decoded.filter((row) => guid(row?.defID) === definition).length !== 1)
+    return undefined
   if (
     claim &&
     mirrorsAssignment(claim.varValue, root) &&
@@ -75,6 +76,7 @@ function assignmentOf(rows: RuntimeValue[], root: string): RuntimeMessage | unde
     Object.keys(claim).every((key) => ['defID', 'value', 'varValue'].includes(key))
   )
     return claim
+  return undefined
 }
 
 function mirrorsAssignment(raw: RuntimeValue | undefined, root: string) {
@@ -131,8 +133,9 @@ const borderBindings = new Set([
 ])
 function isRootAppearance(row: RuntimeMessage): boolean {
   if (Object.keys(row).some((key) => !rootAppearance.has(key))) return false
-  if (row.variableConsumptionMap === undefined) return true
-  const map = record(row.variableConsumptionMap)
+  const consumption = fieldValue(row, 'variableConsumptionMap')
+  if (consumption === undefined) return true
+  const map = record(consumption)
   if (!map || !Array.isArray(map.entries) || Object.keys(map).length !== 1) return false
   return map.entries.every((value) => {
     const entry = record(value)
@@ -148,7 +151,8 @@ function isRootAppearance(row: RuntimeMessage): boolean {
 function findDetachedConsumer(layers: Layers, uses: Uses, rootId: string, itemId: string) {
   const usesOfMaster = uses.get(rootId)
   const usesOfItem = uses.get(itemId)
-  if (usesOfMaster?.length !== 2 || !usesOfItem?.length || usesOfItem.length > maxUses) return
+  if (usesOfMaster?.length !== 2 || !usesOfItem?.length || usesOfItem.length > maxUses)
+    return undefined
   const consumerId = usesOfMaster[0].owner
   const consumer = layers.get(consumerId)
   if (
@@ -156,12 +160,12 @@ function findDetachedConsumer(layers: Layers, uses: Uses, rootId: string, itemId
     usesOfMaster.some((ref) => ref.owner !== consumerId) ||
     usesOfItem.some((ref) => ref.owner !== consumerId || ref.path !== cachePath)
   )
-    return
+    return undefined
   const pathsFromMaster = new Set(usesOfMaster.map((ref) => ref.path))
   const direct = pathsFromMaster.has(valuePath) && pathsFromMaster.has(mirrorPath)
   const indirect =
     pathsFromMaster.has(nestedPath + valuePath) && pathsFromMaster.has(nestedPath + mirrorPath)
-  if ((!direct && !indirect) || !detachedScope(layers, uses, consumer)) return
+  if ((!direct && !indirect) || !detachedScope(layers, uses, consumer)) return undefined
   return { consumer, consumerId, direct, itemUses: usesOfItem.length }
 }
 
@@ -177,22 +181,22 @@ function findNestedAssignment(
     const assignment = row && assignmentOf(list(row.componentPropAssignment), rootId)
     return row && assignment ? [{ row, assignment }] : []
   })
-  if (candidates.length !== 1) return
+  if (candidates.length !== 1) return undefined
   const [{ row, assignment }] = candidates
   if (Object.keys(row).some((key) => key !== 'guidPath' && key !== 'componentPropAssignment'))
-    return
+    return undefined
   const path = idsOf(row)
-  if (path.length !== 1 || !path[0]) return
+  if (path.length !== 1 || !path[0]) return undefined
   const placement = layers.get(path[0])
-  if (placement?.kind !== 'INSTANCE' || !within(layers, placement, consumerMaster)) return
+  if (placement?.kind !== 'INSTANCE' || !within(layers, placement, consumerMaster)) return undefined
   const source = main(layers, placement)
-  if (source?.kind !== 'SYMBOL') return
+  if (source?.kind !== 'SYMBOL') return undefined
   return { owner: source, claim: assignment, prefix: [path[0]], owningOverride: row }
 }
 
 function swapPropertyId(owner: Layer, claim: RuntimeMessage | undefined) {
   const propId = guid(claim?.defID)
-  if (!propId) return
+  if (!propId) return undefined
   const definitions = list(owner.raw.componentPropDef)
     .map(record)
     .filter((d) => guid(d?.id) === propId)
@@ -201,7 +205,7 @@ function swapPropertyId(owner: Layer, claim: RuntimeMessage | undefined) {
     definitions[0]?.type !== 'INSTANCE_SWAP' ||
     definitions[0]?.isDeleted
   )
-    return
+    return undefined
   return propId
 }
 
@@ -215,7 +219,7 @@ function findCachedSlot(
     .map(record)
     .flatMap((row) => (row ? [idsOf(row)] : []))
     .filter((path) => path.includes(itemId))
-  if (paths.length !== itemUses) return
+  if (paths.length !== itemUses) return undefined
   let slotId: string | undefined
   const unique = new Set<string>()
   for (const path of paths) {
@@ -224,15 +228,15 @@ function findCachedSlot(
       prefix.some((id, i) => path[i] !== id) ||
       path[prefix.length + 1] !== itemId
     )
-      return
+      return undefined
     const owner = path[prefix.length]
-    if (!owner || (slotId && slotId !== owner)) return
+    if (!owner || (slotId && slotId !== owner)) return undefined
     slotId = owner
     const address = path.join('/')
-    if (unique.has(address)) return
+    if (unique.has(address)) return undefined
     unique.add(address)
   }
-  if (slotId && unique.has([...prefix, slotId, itemId].join('/'))) return slotId
+  return slotId && unique.has([...prefix, slotId, itemId].join('/')) ? slotId : undefined
 }
 
 // Any other authored edit on the route could change which swap is actually displayed.
@@ -282,12 +286,12 @@ export function slotWitness(
     layers.get(root.parent ?? '')?.kind !== 'CANVAS' ||
     !within(layers, item, root)
   )
-    return
+    return undefined
   const use = findDetachedConsumer(layers, uses, root.id, item.id)
-  if (!use) return
+  if (!use) return undefined
   const { consumer, consumerId, direct, itemUses } = use
   const consumerMaster = main(layers, consumer)
-  if (consumerMaster?.kind !== 'SYMBOL') return
+  if (consumerMaster?.kind !== 'SYMBOL') return undefined
   const overrides = list(record(consumer.raw.symbolData)?.symbolOverrides).map(record)
   const assignment = direct
     ? {
@@ -297,17 +301,17 @@ export function slotWitness(
         owningOverride: undefined
       }
     : findNestedAssignment(layers, consumerMaster, overrides, root.id)
-  if (!assignment) return
+  if (!assignment) return undefined
   const { owner, claim, prefix, owningOverride } = assignment
   const propId = swapPropertyId(owner, claim)
-  if (!propId) return
+  if (!propId) return undefined
   const slotId = findCachedSlot(consumer, item.id, itemUses, prefix)
   if (
     !slotId ||
     !hasUnchangedSlotRoute(overrides, owningOverride, consumerMaster.id, [...prefix, slotId])
   )
-    return
-  if (!referencesSwapProperty(layers, slotId, owner, propId)) return
+    return undefined
+  if (!referencesSwapProperty(layers, slotId, owner, propId)) return undefined
   return { parent: root.id, consumer: consumerId }
 }
 

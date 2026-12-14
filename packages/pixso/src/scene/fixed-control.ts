@@ -18,7 +18,7 @@ import {
   type IconSource
 } from './fixed-control/preview'
 import { actual, cacheRows, only, path, type Edits } from './fixed-control/wire-proof'
-import { record, list, guid, type PixsoLayer as L } from './wire'
+import { fieldValue, record, list, guid, type PixsoLayer as L } from './wire'
 
 export type Context = {
   graph: SceneGraph
@@ -42,7 +42,7 @@ function hoverEvent(data: R) {
       delayMs: 0
     })
   )
-    return
+    return undefined
   return event
 }
 
@@ -82,7 +82,7 @@ function swapAction(action: R) {
       mediaAction: 'TOGGLE_PLAY_PAUSE'
     })
   )
-    return
+    return undefined
   return a
 }
 
@@ -122,13 +122,13 @@ export function hover(ctx: Context, m: L) {
     !destination ||
     !sameSetDestination(m, destination)
   )
-    return
+    return undefined
   const target = actual(ctx, destination)
-  if (!target || !isHoverComponent(target)) return
+  if (!target || !isHoverComponent(target)) return undefined
   const event = hoverEvent(data)
-  if (!event) return
+  if (!event) return undefined
   const a = swapAction(action)
-  if (!a) return
+  if (!a) return undefined
   const [sessionID, localID] = target.id.split(':').map(Number)
   return [
     {
@@ -147,8 +147,8 @@ export function outlinePair(
   field: 'fillGeometry' | 'strokeGeometry',
   icon = false
 ) {
-  const left = node[field][0],
-    right = other[field][0]
+  const left = node[field].at(0),
+    right = other[field].at(0)
   if (!left || !right || left.windingRule !== right.windingRule) return false
   const commands = (bytes: Uint8Array) => {
     const a: number[][] = []
@@ -230,15 +230,15 @@ function rootOverride(m: L, n: N, r: R, symbol: R, root: R) {
     r.overrideKey ||
     r.componentPropAssignments ||
     !only(symbol, 'symbolID', 'symbolOverrides', 'uniformScaleFactor') ||
-    (symbol.uniformScaleFactor ?? 1) !== 1 ||
-    (r.derivedSymbolDataLayoutVersion ?? 3) !== 3 ||
+    (fieldValue(symbol, 'uniformScaleFactor') ?? 1) !== 1 ||
+    (fieldValue(r, 'derivedSymbolDataLayoutVersion') ?? 3) !== 3 ||
     !only(root, 'guidPath', 'name', 'size') ||
     path(root) !== m.id ||
     root.name !== n.name ||
     !isEqual(root.size, { x: n.width, y: n.height }) ||
     !isEqual(r.size, root.size)
   )
-    return
+    return undefined
   return true
 }
 
@@ -249,10 +249,10 @@ function textVersionOverride(overrides: V[], extra: R | undefined, children: L[]
       !extra ||
       path(extra) !== children[0].id ||
       !only(extra, 'guidPath', 'textUserLayoutVersion') ||
-      (extra.textUserLayoutVersion !== undefined &&
+      (Object.hasOwn(extra, 'textUserLayoutVersion') &&
         (extra.textUserLayoutVersion !== 5 || children[0].raw.textUserLayoutVersion !== 4)))
   )
-    return
+    return undefined
   return true
 }
 
@@ -274,21 +274,21 @@ function sameRoot(m: L, r: R, n: N) {
     n.horizontalConstraint !== 'MIN' ||
     n.verticalConstraint !== 'MIN'
   )
-    return
+    return undefined
   return true
 }
 
 function expandedIcon(ctx: Context, icon: N) {
-  const [union] = ctx.graph.getChildren(icon.id)
+  const union = ctx.graph.getChildren(icon.id).at(0)
   if (
     !union ||
     icon.childIds.length !== 1 ||
     union.type !== 'BOOLEAN_OPERATION' ||
     union.childIds.length !== 1
   )
-    return
-  const [vector] = ctx.graph.getChildren(union.id)
-  if (vector?.type !== 'VECTOR' || vector.childIds.length) return
+    return undefined
+  const vector = ctx.graph.getChildren(union.id).at(0)
+  if (vector?.type !== 'VECTOR' || vector.childIds.length) return undefined
   return { union, vector }
 }
 
@@ -299,13 +299,13 @@ function iconSource(
   { icon, i, error }: PlacedChildren
 ): IconSource | undefined {
   const placed = expandedIcon(ctx, icon)
-  if (!placed) return
+  if (!placed) return undefined
   const { union, vector } = placed
   const inner = cacheRows(i.raw.derivedSymbolData)
-  if (inner?.size !== 2) return
+  if (inner?.size !== 2) return undefined
   const origin = guid(record(i.raw.symbolData)?.symbolID),
     innerNodes = ctx.children.get(origin ?? '')
-  if (innerNodes?.length !== 1 || innerNodes[0].kind !== 'BOOLEAN_OPERATION') return
+  if (innerNodes?.length !== 1 || innerNodes[0].kind !== 'BOOLEAN_OPERATION') return undefined
   const u = innerNodes[0].id,
     leaves = ctx.children.get(u)
   if (
@@ -314,7 +314,7 @@ function iconSource(
     !inner.has(u) ||
     !inner.has(leaves[0].id)
   )
-    return
+    return undefined
   const v = leaves[0].id,
     masterIcon = actual(ctx, i),
     masterUnion = masterIcon && ctx.graph.getChildren(masterIcon.id)[0]
@@ -324,7 +324,7 @@ function iconSource(
     !outlinePair(n, error, 'fillGeometry') ||
     !outlinePair(n, error, 'strokeGeometry')
   )
-    return
+    return undefined
   return { inner, u, v, union, vector }
 }
 
@@ -381,7 +381,7 @@ function pairedEdits(
       return copy !== undefined && pair(child, copy)
     })
   }
-  if (!pair(base, n) || edits.size !== 6) return
+  if (!pair(base, n) || edits.size !== 6) return undefined
   return edits
 }
 
@@ -421,26 +421,26 @@ function fixedCandidate(ctx: Context, m: L, layer: L, n: N, group: ControlDeclar
     ctx.replacedPaints.has(m.id) ||
     ctx.replacedPaints.has(layer.id)
   )
-    return
+    return undefined
   return { r, base, scope, children, symbol, overrides, root, extra, events }
 }
 
 function placement(ctx: Context, m: L, layer: L, n: N, group: ControlDeclarations) {
   const candidate = fixedCandidate(ctx, m, layer, n, group)
-  if (!candidate) return
+  if (!candidate) return undefined
   const { r, base, scope, children, symbol, overrides, root, extra, events } = candidate
   if (!rootOverride(m, n, r, symbol, root) || !textVersionOverride(overrides, extra, children))
-    return
-  if (!sameRoot(m, r, n)) return
+    return undefined
+  if (!sameRoot(m, r, n)) return undefined
   const assignments = ownValues(r, scope)
   const placed = placedChildren(ctx, n, children, assignments, group.label)
-  if (!assignments || !placed || !placedBounds(ctx, r, n, placed)) return
+  if (!assignments || !placed || !placedBounds(ctx, r, n, placed)) return undefined
   const source = iconSource(ctx, n, placed)
-  if (!source) return
+  if (!source) return undefined
   const cache = placementCache(ctx, r, placed, source)
-  if (!cache || !iconCache(ctx, source, cache)) return
+  if (!cache || !iconCache(ctx, source, cache)) return undefined
   const edits = pairedEdits(ctx, base, n, placed, source.union, group)
-  if (!edits) return
+  if (!edits) return undefined
   for (const node of [base, n]) {
     const source = node.source
     edits.set(node.id, {

@@ -12,6 +12,11 @@ export interface PixsoLayer {
   authoredText?: RuntimeMessage
 }
 
+// RuntimeMessage describes present values, but a sparse wire record can omit a field.
+export function fieldValue(row: RuntimeMessage, key: string): RuntimeValue | undefined {
+  return row[key]
+}
+
 export function record(value: RuntimeValue | undefined): RuntimeMessage | undefined {
   return value &&
     typeof value === 'object' &&

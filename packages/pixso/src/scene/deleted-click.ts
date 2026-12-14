@@ -4,7 +4,7 @@ import type { RuntimeMessage as R } from '@open-pencil/kiwi/schema-runtime'
 import type { SceneNode as N } from '@open-pencil/scene-graph'
 
 import type { Context } from './fixed-control'
-import { guid, list, record, type PixsoLayer as L } from './wire'
+import { fieldValue, guid, list, record, type PixsoLayer as L } from './wire'
 const zero = { sessionID: 0, localID: 0 },
   none = { sessionID: 4294967295, localID: 4294967295 }
 const event = { interactionType: 'ON_CLICK' },
@@ -70,7 +70,7 @@ function exactFillStyle(ctx: Context, master: L, m: N, r: R, n: N, root: R) {
     n.fills.length !== 1 ||
     !n.boundVariables['fills/0/color']
   )
-    return
+    return undefined
   return style
 }
 
@@ -78,8 +78,8 @@ function exactFillStyle(ctx: Context, master: L, m: N, r: R, n: N, root: R) {
 // or use a dead external target as an address in the newly numbered document.
 export function deletedClicks(ctx: Context, master: L, m: N, r: R, n: N, root: R) {
   const style = exactFillStyle(ctx, master, m, r, n, root)
-  if (!style) return
-  const compact = root.variableConsumptionMap !== undefined,
+  if (!style) return undefined
+  const compact = fieldValue(root, 'variableConsumptionMap') !== undefined,
     rows = list(root.prototypeInteractions)
   if (
     rows.length !== 2 ||
@@ -97,9 +97,9 @@ export function deletedClicks(ctx: Context, master: L, m: N, r: R, n: N, root: R
       ...(compact ? { variableConsumptionMap: { entries: [] } } : {})
     })
   )
-    return
+    return undefined
   const prototypeInteractions = deletedInteractionRows(rows, compact)
-  if (!prototypeInteractions || !/^\d+:\d+$/.test(m.id)) return
+  if (!prototypeInteractions || !/^\d+:\d+$/.test(m.id)) return undefined
   const [sessionID, localID] = m.id.split(':').map(Number)
   return { guidPath: { guids: [{ sessionID, localID }] }, prototypeInteractions }
 }
@@ -119,10 +119,10 @@ function deletedInteractionRows(rows: ReturnType<typeof list>, compact: boolean)
       key === '4294967295:4294967295' ||
       !/^\d+:\d+$/.test(key)
     )
-      return
+      return undefined
     const [sessionID, localID] = key.split(':').map(Number)
     if (!isEqual(id, { sessionID, localID }) || sessionID >= 4294967295 || localID >= 4294967295)
-      return
+      return undefined
     seen.add(key)
     const compactFlags =
       j === 0 ? { transitionResetScrollPosition: true } : { transitionResetVideoPosition: false }
@@ -138,7 +138,7 @@ function deletedInteractionRows(rows: ReturnType<typeof list>, compact: boolean)
         isDeleted: true
       })
     )
-      return
+      return undefined
     prototypeInteractions.push({
       id: { sessionID, localID },
       event: { ...event },

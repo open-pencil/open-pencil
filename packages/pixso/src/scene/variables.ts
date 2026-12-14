@@ -149,6 +149,7 @@ function exactLengthAlias(entry: RuntimeMessage | undefined) {
     guid(alias.guid)
   )
     return alias
+  return undefined
 }
 
 /** Resolve only values present in this archive; no external library fetch. */
@@ -290,13 +291,12 @@ export class PixsoVariables {
   singleString(key: string, version: string) {
     const source = asset(this.variables, { assetRef: { key, version } })
     if (
-      !source ||
-      source.variableResolvedType !== 'STRING' ||
+      source?.variableResolvedType !== 'STRING' ||
       source.version !== version ||
       source.key !== key ||
       source.isSoftDeleted
     )
-      return
+      return undefined
     const values = list(record(source.variableDataValues)?.entries),
       value = record(record(values[0])?.variableData)
     const local = this.localVariables.get(source)
@@ -306,9 +306,10 @@ export class PixsoVariables {
       local?.type !== 'STRING' ||
       Object.keys(local.valuesByMode).length !== 1
     )
-      return
+      return undefined
     const text = string(record(value.value)?.textValue)
     if (text && Object.values(local.valuesByMode)[0] === text) return { variableId: local.id, text }
+    return undefined
   }
 
   localColorAlias(value: RuntimeValue): string | undefined {
@@ -336,16 +337,16 @@ export class PixsoVariables {
     const consumption = record(raw.variableConsumptionMap)
     const entries = list(consumption?.entries).map(record)
     if (!consumption || Object.keys(consumption).length !== 1 || fields.length !== entries.length)
-      return
+      return undefined
     const result: Record<string, string> = {}
     for (const field of fields) {
       const aliases = entries.filter((row) => row?.variableField === VARIABLE_BINDING_FIELDS[field])
-      if (aliases.length !== 1) return
+      if (aliases.length !== 1) return undefined
       const alias = exactLengthAlias(aliases[0])
-      if (!alias) return
+      if (!alias) return undefined
       const source = asset(this.variables, alias),
         variable = source && this.localVariables.get(source)
-      if (variable?.type !== 'FLOAT') return
+      if (variable?.type !== 'FLOAT') return undefined
       result[field] = variable.id
     }
     return result

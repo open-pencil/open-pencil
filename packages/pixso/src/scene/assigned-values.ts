@@ -20,7 +20,7 @@ import {
   type Edits
 } from './assigned-values/preview'
 import { assignments } from './properties'
-import { list, record, string, type PixsoLayer as Layer } from './wire'
+import { fieldValue, list, record, string, type PixsoLayer as Layer } from './wire'
 
 type Definition = SceneNode['componentPropertyDefinitions'][number]
 type References = SceneNode['componentPropertyReferences']
@@ -64,13 +64,13 @@ const plainParagraph = {
   directionality: 'AUTO'
 }
 export function plainStyles(data: RuntimeMessage, text: string) {
-  const ids = data.characterStyleIDs
+  const ids = fieldValue(data, 'characterStyleIDs')
   return (
     only(data, ...textFields) &&
     (ids === undefined ||
       (Array.isArray(ids) &&
         (!ids.length || (ids.length === text.length && ids.every((id) => id === 0))))) &&
-    (data.paragraphStyle === undefined ||
+    (!Object.hasOwn(data, 'paragraphStyle') ||
       isEqual(data.paragraphStyle, []) ||
       isEqual(data.paragraphStyle, [plainParagraph]) ||
       isEqual(data.paragraphStyle, [omit(plainParagraph, ['directionality'])])) &&
@@ -84,8 +84,8 @@ export function plainStyles(data: RuntimeMessage, text: string) {
     ].every((key) => !(key in data) || isEqual(data[key], [])) &&
     !/[\r\n\u2028\u2029]/.test(text) &&
     !data.isDirty &&
-    (data.truncationStartIndex === undefined || data.truncationStartIndex === -1) &&
-    (data.truncatedHeight === undefined || data.truncatedHeight === -1)
+    (!Object.hasOwn(data, 'truncationStartIndex') || data.truncationStartIndex === -1) &&
+    (!Object.hasOwn(data, 'truncatedHeight') || data.truncatedHeight === -1)
   )
 }
 
@@ -94,7 +94,7 @@ export function plainStyles(data: RuntimeMessage, text: string) {
 function literal(row: RuntimeMessage, type: Definition['type'], field: 'initialValue' | 'value') {
   const raw = record(row[field]),
     typed = record(row.varValue)
-  if (!raw || !typed) return
+  if (!raw || !typed) return undefined
   if (type === 'BOOLEAN') {
     const b = raw.boolValue
     if (
@@ -103,7 +103,7 @@ function literal(row: RuntimeMessage, type: Definition['type'], field: 'initialV
       isEqual(typed, { dataType: 'BOOLEAN', resolvedDataType: 'BOOLEAN', value: raw })
     )
       return String(b)
-    return
+    return undefined
   }
   const data = record(raw.textValue),
     text = string(data?.characters)
@@ -118,13 +118,13 @@ function literal(row: RuntimeMessage, type: Definition['type'], field: 'initialV
       value: { textDataValue: data }
     })
   )
-    return
-  if (!plainStyles(data, text)) return
-  if (neutralData(data, textDefaults.layoutSize)) return text
+    return undefined
+  if (!plainStyles(data, text)) return undefined
+  return neutralData(data, textDefaults.layoutSize) ? text : undefined
 }
 
 function active(row: RuntimeMessage) {
-  return row.isDeleted === undefined || row.isDeleted === false
+  return !Object.hasOwn(row, 'isDeleted') || row.isDeleted === false
 }
 
 // Use the same external identity as nested-text, scoped by the *owning* set
@@ -155,20 +155,20 @@ export function assignedDefinitions(owner: Layer): Scope | undefined {
         'varValue'
       )
     )
-      return
-    if (row.preferredValues !== undefined) {
+      return undefined
+    if (Object.hasOwn(row, 'preferredValues')) {
       const preferred = record(row.preferredValues)
       if (
         !preferred ||
         !only(preferred, 'stringValues', 'instanceSwapValues') ||
         Object.values(preferred).some((values) => !isEqual(values, []))
       )
-        return
+        return undefined
     }
-    if (row.type !== 'BOOL' && row.type !== 'TEXT') return
+    if (row.type !== 'BOOL' && row.type !== 'TEXT') return undefined
     const type = row.type === 'BOOL' ? 'BOOLEAN' : 'TEXT'
     const initial = literal(row, type, 'initialValue')
-    if (initial === undefined) return
+    if (initial === undefined) return undefined
     defs.set(id, { id: `pixso:${owner.id}:${id}`, name, type, defaultValue: initial })
     names.add(name)
   }
@@ -184,16 +184,19 @@ export function assignedVariantScope(variant: Layer, defs: Scope) {
       parent = identity(row?.parentPropDefId),
       def = parent && defs.get(parent)
     if (!id || !row || !def || defs.has(id) || aliases.has(id) || seen.has(def.id) || !active(row))
-      return
-    if (!only(row, 'id', 'parentPropDefId', 'isDeleted')) return
+      return undefined
+    if (!only(row, 'id', 'parentPropDefId', 'isDeleted')) return undefined
     aliases.set(id, def)
     seen.add(def.id)
   }
   return aliases.size === defs.size ? aliases : undefined
 }
 export function ownValues(raw: RuntimeMessage, scope: Scope) {
-  if (raw.componentPropAssignment !== undefined && raw.componentPropAssignments !== undefined)
-    return
+  if (
+    Object.hasOwn(raw, 'componentPropAssignment') &&
+    Object.hasOwn(raw, 'componentPropAssignments')
+  )
+    return undefined
   const result: SceneNode['componentPropertyAssignments'] = {}
   for (const value of assignments(raw)) {
     const row = record(value),
@@ -206,9 +209,9 @@ export function ownValues(raw: RuntimeMessage, scope: Scope) {
       !active(row) ||
       !only(row, 'defID', 'value', 'varValue', 'isDeleted')
     )
-      return
+      return undefined
     const text = literal(row, def.type, 'value')
-    if (text === undefined) return
+    if (text === undefined) return undefined
     result[def.id] = text
   }
   return Object.keys(result).length ? result : undefined
@@ -234,7 +237,8 @@ function referenceDefault(node: SceneNode, raw: RuntimeMessage, def: Definition)
 function childReferences(layer: Layer, node: SceneNode, scope: Scope, seen: Set<string>) {
   const { raw } = layer
   const refs: References = []
-  if (raw.componentPropRef !== undefined && !Array.isArray(raw.componentPropRef)) return
+  if (Object.hasOwn(raw, 'componentPropRef') && !Array.isArray(raw.componentPropRef))
+    return undefined
   for (const value of list(raw.componentPropRef)) {
     const ref = record(value),
       id = identity(ref?.defID),
@@ -244,21 +248,21 @@ function childReferences(layer: Layer, node: SceneNode, scope: Scope, seen: Set<
       !def ||
       !active(ref) ||
       !only(ref, 'defID', 'componentPropNodeField', 'isDeleted', 'zombieFallbackName') ||
-      (ref.zombieFallbackName !== undefined && ref.zombieFallbackName !== '')
+      (Object.hasOwn(ref, 'zombieFallbackName') && ref.zombieFallbackName !== '')
     )
-      return
+      return undefined
     const field = def.type === 'TEXT' ? 'TEXT' : 'VISIBLE'
     if (
       ref.componentPropNodeField !== (field === 'TEXT' ? 'TEXT_DATA' : 'VISIBLE') ||
       refs.some((r) => r.field === field) ||
       !referenceDefault(node, raw, def)
     )
-      return
+      return undefined
     refs.push({ field, propertyId: def.id })
     seen.add(def.id)
   }
   if (node.componentPropertyReferences.length && !isEqual(node.componentPropertyReferences, refs))
-    return
+    return undefined
   return refs
 }
 
@@ -281,7 +285,7 @@ function references(ctx: Context, master: Layer, scope: Scope, edits: Edits) {
           'componentPropDef',
           'prototypeInteractions'
         ) ||
-        raw.overriddenSymbolID !== undefined ||
+        Object.hasOwn(raw, 'overriddenSymbolID') ||
         !resources(ctx, layer, node) ||
         (layer.kind !== 'INSTANCE' && layer.kind !== node.type)
       )
@@ -301,7 +305,7 @@ function ownsVariantProperties(variant: Layer, owner: Layer, source: SceneNode |
     variant.kind === 'SYMBOL' &&
     source?.type === 'COMPONENT' &&
     empty(variant.raw, ...propertyFields) &&
-    variant.raw.overriddenSymbolID === undefined &&
+    !Object.hasOwn(variant.raw, 'overriddenSymbolID') &&
     (variant === owner || !source.componentPropertyDefinitions.length)
   )
 }
@@ -311,18 +315,19 @@ function definitions(ctx: Context, master: Layer, edits: Edits) {
   const owner = parent?.raw.isStateGroup === true ? parent : master
   const node = sourceNode(ctx, owner),
     defs = assignedDefinitions(owner)
-  if (!node || !defs || node.type !== (owner === master ? 'COMPONENT' : 'COMPONENT_SET')) return
+  if (!node || !defs || node.type !== (owner === master ? 'COMPONENT' : 'COMPONENT_SET'))
+    return undefined
   const declared = [...defs.values()]
   if (node.componentPropertyDefinitions.some((old) => !declared.some((def) => isEqual(old, def))))
-    return
+    return undefined
   edits.set(node.id, { componentPropertyDefinitions: declared })
   const variants = owner === master ? [master] : (ctx.children.get(owner.id) ?? [])
   let selected: Scope | undefined
   for (const variant of variants) {
     const source = sourceNode(ctx, variant)
-    if (!ownsVariantProperties(variant, owner, source)) return
+    if (!ownsVariantProperties(variant, owner, source)) return undefined
     const scope = variant === owner ? defs : assignedVariantScope(variant, defs)
-    if (!scope || !references(ctx, variant, scope, edits)) return
+    if (!scope || !references(ctx, variant, scope, edits)) return undefined
     if (variant === master) selected = scope
   }
   return selected
@@ -334,7 +339,7 @@ function textCache(child: Layer, row: RuntimeMessage, copy: SceneNode, base: Sce
     !data ||
     !plainStyles(data, copy.text) ||
     !isEqual(data.layoutSize, { x: copy.width, y: copy.height }) ||
-    (data.characters !== undefined && data.characters !== copy.text)
+    (Object.hasOwn(data, 'characters') && data.characters !== copy.text)
   )
     return false
   if (['glyphs', 'fontMetaData', 'baselines'].some((k) => k in data && !Array.isArray(data[k])))
@@ -347,7 +352,7 @@ function textCache(child: Layer, row: RuntimeMessage, copy: SceneNode, base: Sce
       copy.width === base.width &&
       isEqual(copy.derivedTextGlyphs, base.derivedTextGlyphs) &&
       ['baselines', 'fontMetaData', 'layoutVersion'].every((k) =>
-        isEqual(data[k] ?? textDefaults[k], source[k] ?? textDefaults[k])
+        isEqual(fieldValue(data, k) ?? textDefaults[k], fieldValue(source, k) ?? textDefaults[k])
       )
     )
   }
@@ -363,8 +368,8 @@ function textCache(child: Layer, row: RuntimeMessage, copy: SceneNode, base: Sce
 // Placement may move children in the HUG flow, but cannot reposition hidden ones.
 function childPlacement(child: Layer, row: RuntimeMessage, source: SceneNode, copy: SceneNode) {
   return (
-    translation(row.transform ?? child.raw.transform, copy.x, copy.y) &&
-    isEqual(row.size ?? child.raw.size, { x: copy.width, y: copy.height }) &&
+    translation(fieldValue(row, 'transform') ?? child.raw.transform, copy.x, copy.y) &&
+    isEqual(fieldValue(row, 'size') ?? child.raw.size, { x: copy.width, y: copy.height }) &&
     source.height === copy.height &&
     source.y === copy.y &&
     (copy.visible || source.x === copy.x)
@@ -378,7 +383,7 @@ function matchesAssignedFields(
   refs: References,
   values: SceneNode['componentPropertyAssignments']
 ) {
-  const assigned = (field: 'VISIBLE' | 'TEXT') =>
+  const assigned = (field: 'VISIBLE' | 'TEXT'): string | undefined =>
     values[refs.find((ref) => ref.field === field)?.propertyId ?? '']
   return (
     String(placed.visible) === (assigned('VISIBLE') ?? String(source.visible)) &&
@@ -399,7 +404,7 @@ function matchesAssignedFields(
 export function assignedValues(ctx: Context, layer: Layer, node: SceneNode, count: number) {
   const target = identity(record(layer.raw.symbolData)?.symbolID),
     master = target && ctx.layers.get(target)
-  if (!master || master.kind !== 'SYMBOL' || node.type !== 'FRAME' || !count) return
+  if (!master || master.kind !== 'SYMBOL' || node.type !== 'FRAME' || !count) return undefined
   const base = sourceNode(ctx, master)
   if (
     !base ||
@@ -408,13 +413,13 @@ export function assignedValues(ctx: Context, layer: Layer, node: SceneNode, coun
     !resources(ctx, layer, node) ||
     !matchingFields(base, node, ['type', 'name', 'x', 'y', 'width'])
   )
-    return
+    return undefined
   const edits: Edits = new Map(),
     scope = definitions(ctx, master, edits)
-  if (!scope) return
+  if (!scope) return undefined
   const values = ownValues(layer.raw, scope),
     cache = cacheIndex(layer.raw.derivedSymbolData)
-  if (!values || !cache || cache.size !== count) return
+  if (!values || !cache || cache.size !== count) return undefined
   // Geometry caches are consumed only by the matching child (or its expanded icon).
   const childCache = (
     child: Layer,
@@ -424,7 +429,7 @@ export function assignedValues(ctx: Context, layer: Layer, node: SceneNode, coun
   ): boolean => {
     if (child.kind === 'TEXT')
       return textCache(child, row, placed, source) && !placed.childIds.length
-    if (row.textData !== undefined || !isEqual(source.derivedLayout, placed.derivedLayout))
+    if (Object.hasOwn(row, 'textData') || !isEqual(source.derivedLayout, placed.derivedLayout))
       return false
     if (child.kind === 'FRAME') return visit(child, source, placed)
     if (child.kind === 'INSTANCE')
@@ -460,7 +465,7 @@ export function assignedValues(ctx: Context, layer: Layer, node: SceneNode, coun
     }
     return true
   }
-  if (!visit(master, base, node) || cache.size) return
+  if (!visit(master, base, node) || cache.size) return undefined
   edits.set(node.id, {
     type: 'INSTANCE',
     componentId: base.id,

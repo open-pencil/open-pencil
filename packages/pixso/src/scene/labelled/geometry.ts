@@ -4,19 +4,17 @@ import type { RuntimeMessage as R, RuntimeValue as V } from '@open-pencil/kiwi/s
 import type { SceneNode as N } from '@open-pencil/scene-graph'
 import { readGeometryBlob } from '@open-pencil/scene-graph/geometry'
 
-import { blob, list, record, validPath } from '../wire'
+import { blob, fieldValue, list, record, validPath } from '../wire'
 
 export function matchesFieldOutline(r: R, n: N) {
-  if (r.fillGeometry !== undefined) {
-    const [entry] = list(r.fillGeometry),
+  const geometry = fieldValue(r, 'fillGeometry')
+  if (geometry !== undefined) {
+    const paths = list(geometry),
+      [entry] = paths,
       x = n.width,
       y = n.height,
       commands: number[][] = []
-    if (
-      list(r.fillGeometry).length !== 1 ||
-      record(entry)?.windingRule !== 'ODD' ||
-      n.fillGeometry.length !== 1
-    )
+    if (paths.length !== 1 || record(entry)?.windingRule !== 'ODD' || n.fillGeometry.length !== 1)
       return false
     readGeometryBlob(n.fillGeometry[0].commandsBlob, (op, coords) => commands.push([op, ...coords]))
     return isEqual(commands, [[1, x, 0], [2, x, y], [2, 0, y], [2, 0, 0], [2, x, 0], [0]])

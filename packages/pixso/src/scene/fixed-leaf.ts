@@ -3,7 +3,7 @@ import { isEqual } from 'es-toolkit'
 import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
-import { blob, list, number, record, validPath } from './wire'
+import { blob, fieldValue, list, number, record, validPath } from './wire'
 
 // A placed leaf may be constrained inside its own parent. Its authored size
 // still belongs to the instance, even at the master's current dimensions.
@@ -40,15 +40,16 @@ const constraints = new Set(['MIN', 'MAX', 'CENTER', 'SCALE', 'STRETCH'])
 
 function validLeafGeometry(raw: RuntimeMessage, blobs: readonly RuntimeValue[]) {
   for (const field of ['fillGeometry', 'strokeGeometry', 'strokePaddingPath']) {
-    if (raw[field] !== undefined && !Array.isArray(raw[field])) return false
-    for (const item of list(raw[field])) {
+    const geometry = fieldValue(raw, field)
+    if (geometry !== undefined && !Array.isArray(geometry)) return false
+    for (const item of list(geometry)) {
       const path = record(item),
         bytes = blob(blobs, path?.blobIndex)
       if (
         !path ||
         !bytes ||
         !validPath(bytes, true) ||
-        !['NONZERO', 'ODD'].includes(String(path.windingRule)) ||
+        (path.windingRule !== 'NONZERO' && path.windingRule !== 'ODD') ||
         Object.keys(path).some((k) => k !== 'blobIndex' && k !== 'windingRule')
       )
         return false
@@ -58,7 +59,8 @@ function validLeafGeometry(raw: RuntimeMessage, blobs: readonly RuntimeValue[]) 
 }
 
 function validLeaf(raw: RuntimeMessage, blobs: readonly RuntimeValue[]) {
-  if (raw.stackMode !== undefined && raw.stackMode !== 'NONE') return false
+  const stackMode = fieldValue(raw, 'stackMode')
+  if (stackMode !== undefined && stackMode !== 'NONE') return false
   for (const key of [
     'componentPropDef',
     'componentPropRef',
@@ -66,16 +68,18 @@ function validLeaf(raw: RuntimeMessage, blobs: readonly RuntimeValue[]) {
     'componentPropAssignments',
     'derivedSymbolData'
   ]) {
-    if (raw[key] !== undefined && !isEqual(raw[key], [])) return false
+    const value = fieldValue(raw, key)
+    if (value !== undefined && !isEqual(value, [])) return false
   }
   for (const field of ['horizontalConstraint', 'verticalConstraint']) {
-    const value = raw[field]
+    const value = fieldValue(raw, field)
     if (value !== undefined && (typeof value !== 'string' || !constraints.has(value))) return false
   }
   if (!validLeafGeometry(raw, blobs)) return false
-  const t = record(raw.transform)
+  const transform = fieldValue(raw, 'transform')
+  const t = record(transform)
   return (
-    raw.transform === undefined ||
+    transform === undefined ||
     (!!t &&
       t.m00 === 1 &&
       t.m11 === 1 &&
@@ -101,10 +105,10 @@ export function fixedLeaf(
     return false
   if (
     base.type !== 'SYMBOL' ||
-    base.symbolData !== undefined ||
-    raw.overriddenSymbolID !== undefined ||
+    fieldValue(base, 'symbolData') !== undefined ||
+    fieldValue(raw, 'overriddenSymbolID') !== undefined ||
     !symbol ||
-    (symbol.uniformScaleFactor ?? 1) !== 1
+    (fieldValue(symbol, 'uniformScaleFactor') ?? 1) !== 1
   )
     return false
   if (!isEqual(symbol.symbolOverrides, [{ guidPath: { guids: [base.guid] }, size }])) return false

@@ -6,7 +6,7 @@ import { readGeometryBlob } from '@open-pencil/scene-graph/geometry'
 
 import { plainStyles } from '../assigned-values'
 import type { Context } from '../fixed-control'
-import { record, list, guid, blob, validPath, type PixsoLayer as L } from '../wire'
+import { record, list, guid, blob, fieldValue, validPath, type PixsoLayer as L } from '../wire'
 import { actual, only } from './wire'
 
 const keys = (r: R) => list(record(r.guidPath)?.guids).map(guid).join('/')
@@ -21,7 +21,7 @@ export function commands(ctx: Context, v: V | undefined, winding: string) {
     !bytes ||
     !validPath(bytes, true)
   )
-    return
+    return undefined
   const out: number[][] = []
   readGeometryBlob(bytes, (op, args) => out.push([op, ...args]))
   return out
@@ -44,8 +44,8 @@ function iconCache(ctx: Context, item: L, r: R) {
     cached.length !== 1 ||
     path.length !== 2 ||
     !only(r, 'guidPath', 'fillGeometry', 'strokeGeometry', 'strokePaddingPath') ||
-    !isEqual(r.strokePaddingPath ?? [], []) ||
-    !isEqual(r.strokeGeometry ?? [], base.strokeGeometry ?? [])
+    !isEqual(fieldValue(r, 'strokePaddingPath') ?? [], []) ||
+    !isEqual(fieldValue(r, 'strokeGeometry') ?? [], fieldValue(base, 'strokeGeometry') ?? [])
   )
     return false
   const a = commands(ctx, r.fillGeometry, 'ODD'),
@@ -74,7 +74,7 @@ function lineBaseline(data: R, t: N) {
     (t.layoutGrow === 1 ? Math.ceil(line.width) > t.width : Math.ceil(line.width) !== t.width) ||
     !isEqual(line.position, { x: 0, y: Math.fround(18.08) })
   )
-    return
+    return undefined
   return line.width
 }
 function singleLine(data: R, t: N) {
@@ -180,21 +180,18 @@ function cachePaths(ctx: Context, children: L[]) {
     if (child.kind === 'TEXT') continue
     const item = ctx.children.get(child.id)?.[0],
       source = item && guid(record(item.raw.symbolData)?.symbolID),
-      boolean = source && ctx.children.get(source)?.[0],
+      boolean = source ? ctx.children.get(source)?.[0] : undefined,
       vector = boolean && ctx.children.get(boolean.id)?.[0],
       target = source && ctx.layers.get(source)
     if (
-      !item ||
-      item.kind !== 'INSTANCE' ||
-      !boolean ||
-      boolean.kind !== 'BOOLEAN_OPERATION' ||
-      !vector ||
-      vector.kind !== 'VECTOR' ||
+      item?.kind !== 'INSTANCE' ||
+      boolean?.kind !== 'BOOLEAN_OPERATION' ||
+      vector?.kind !== 'VECTOR' ||
       !target ||
       !iconOverrides(ctx, item, target, boolean) ||
       !scaledIconPlacement(ctx, item, boolean, vector)
     )
-      return
+      return undefined
     paths.set(item.id, item)
     paths.set(item.id + '/' + boolean.id, item)
     paths.set(item.id + '/' + vector.id, item)
@@ -212,9 +209,9 @@ function textCache(r: R, t: N) {
     !isEqual(r.transform, { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }) ||
     !t.derivedTextGlyphs?.length ||
     t.derivedTextGlyphs.length !== list(layout.glyphs).length ||
-    (layout.characters !== undefined && layout.characters !== t.text)
+    (fieldValue(layout, 'characters') !== undefined && layout.characters !== t.text)
   )
-    return
+    return undefined
   return layout
 }
 function completeCache(
@@ -267,9 +264,9 @@ export function cache(ctx: Context, children: L[], layer: L, t: N) {
   let layout: R | undefined
   const rows = list(layer.raw.derivedSymbolData)
   const passive = passiveIcons(ctx, rows)
-  if (![1, 5, 9].includes(rows.length)) return
+  if (![1, 5, 9].includes(rows.length)) return undefined
   const paths = cachePaths(ctx, children)
-  if (!paths) return
+  if (!paths) return undefined
   for (const val of list(layer.raw.derivedSymbolData)) {
     const r = record(val),
       key = r && keys(r),
@@ -281,12 +278,12 @@ export function cache(ctx: Context, children: L[], layer: L, t: N) {
       seen.has(key) ||
       !isEqual(r.guidPath, { guids: key.split('/').map((k) => ctx.layers.get(k)?.raw.guid) })
     )
-      return
+      return undefined
     seen.add(key)
     if (x.kind === 'TEXT') {
       layout = textCache(r, t)
-      if (!layout) return
-    } else if (!iconCacheRow(ctx, x, r, key, passive)) return
+      if (!layout) return undefined
+    } else if (!iconCacheRow(ctx, x, r, key, passive)) return undefined
   }
-  if (completeCache(ctx, paths, seen, rows, layer)) return layout
+  return completeCache(ctx, paths, seen, rows, layer) ? layout : undefined
 }

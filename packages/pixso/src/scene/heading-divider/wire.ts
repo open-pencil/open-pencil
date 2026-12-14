@@ -8,7 +8,16 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import type { HeadingDividerContext } from '../heading-divider'
 import { provePlainTextRun } from '../plain-label'
 import { exactRectangle } from '../rectangle-cache'
-import { blob, guid, list, number, record, validPath, type PixsoLayer as L } from '../wire'
+import {
+  blob,
+  fieldValue,
+  guid,
+  list,
+  number,
+  record,
+  validPath,
+  type PixsoLayer as L
+} from '../wire'
 
 const positioning = ['guid', 'parentIndex', 'phase', 'name', 'type', 'size', 'transform']
 const metadata = [...positioning, 'overlayPositionType']
@@ -154,18 +163,18 @@ function badgeOutline(r: R, geometry: V | undefined, blobs: readonly V[]) {
     sequence = [[0, a], tl, [w - a, 0], tr, [w, h - a], br, [a, h], bl, [0, a], []]
   else return false
   const epsilon = Math.min(2 ** (Math.floor(Math.log2(w)) - 23), a * 1e-6)
-  let i = 0,
-    ok = true,
-    start: number[] = []
+  const contour = { index: 0, ok: true }
+  let start: number[] = []
   readGeometryBlob(bytes, (op, xy) => {
-    const expected = sequence[i]
+    const i = contour.index
+    const expected = sequence.at(i)
     if (!i) start = [...xy]
-    if (i === 8) ok &&= isEqual(xy, start)
+    if (i === 8) contour.ok &&= isEqual(xy, start)
     let cmd: number = GeometryCommand.CLOSE
     if (i === 0) cmd = GeometryCommand.MOVE
     else if (expected?.length === 6) cmd = GeometryCommand.CUBIC
     else if (expected?.length === 2) cmd = GeometryCommand.LINE
-    ok &&=
+    contour.ok &&=
       !!expected &&
       op === cmd &&
       xy.length === expected.length &&
@@ -175,9 +184,9 @@ function badgeOutline(r: R, geometry: V | undefined, blobs: readonly V[]) {
           ? x === target
           : Math.abs(x - Math.fround(target)) <= epsilon
       })
-    i++
+    contour.index++
   })
-  return ok && i === sequence.length
+  return contour.ok && contour.index === sequence.length
 }
 
 const inheritSpacing = (r: R) => {
@@ -207,12 +216,12 @@ const inheritSpacing = (r: R) => {
 }
 
 function patches(v: V | undefined, sources: readonly R[]) {
-  if (!Array.isArray(v) || v.length !== sources.length) return
+  if (!Array.isArray(v) || v.length !== sources.length) return undefined
   const rows: R[] = []
   for (const source of sources) {
     const matches = v.map(record).filter((row) => isEqual(row?.guidPath, path(source)))
     const [match] = matches
-    if (matches.length !== 1 || !match) return
+    if (matches.length !== 1 || !match) return undefined
     rows.push(match)
   }
   return rows
@@ -224,20 +233,20 @@ function headingMaster(layers: HeadingDividerContext['layers'], l: L, n: N) {
     target = guid(sym?.symbolID)
   const m = target ? layers.get(target) : undefined
   if (
-    !m ||
-    m.kind !== 'SYMBOL' ||
+    m?.kind !== 'SYMBOL' ||
     !sym ||
     n.type !== 'FRAME' ||
     !only(sym, ['symbolID', 'symbolOverrides', 'uniformScaleFactor']) ||
-    (sym.uniformScaleFactor ?? 1) !== 1
+    (fieldValue(sym, 'uniformScaleFactor') ?? 1) !== 1
   )
-    return
+    return undefined
   return { m, placed, sym }
 }
 
 function headingRootBoxes(base: R, placed: R) {
   const a = box(base.size),
-    b = box(placed.size)
+    b = box(placed.size),
+    childSizing = fieldValue(placed, 'stackChildCounterSizing')
   if (
     !a ||
     !b ||
@@ -245,14 +254,13 @@ function headingRootBoxes(base: R, placed: R) {
     !stackFlags(base, 'VERTICAL', 'RESIZE_TO_FIT', 'FIXED') ||
     !stableStack(base) ||
     base.stackChildCounterSizing !== 'RESIZE_TO_FIT' ||
-    (placed.stackChildCounterSizing !== undefined &&
-      placed.stackChildCounterSizing !== 'RESIZE_TO_FIT') ||
+    (childSizing !== undefined && childSizing !== 'RESIZE_TO_FIT') ||
     !isTranslation(base) ||
     !isTranslation(placed) ||
     !only(base, roots) ||
     !only(placed, [...roots, 'symbolData', 'derivedSymbolData'])
   )
-    return
+    return undefined
   if (
     !isEqual(
       omit(base, [
@@ -279,7 +287,7 @@ function headingRootBoxes(base: R, placed: R) {
       ])
     )
   )
-    return
+    return undefined
   return { a, b }
 }
 
@@ -292,13 +300,13 @@ function headingRoleLayers(children: HeadingDividerContext['children'], m: L) {
     badge = parts?.[1],
     content = badge && children.get(badge.id),
     label = content?.[0]
-  if (top?.length !== 2 || parts?.length !== 2 || content?.length !== 1) return
+  if (top?.length !== 2 || parts?.length !== 2 || content?.length !== 1) return undefined
   return { row, div, title, badge, label }
 }
 
 function headingRoles(children: HeadingDividerContext['children'], m: L) {
   const roles = headingRoleLayers(children, m)
-  if (!roles) return
+  if (!roles) return undefined
   const { row, div, title, badge, label } = roles
   if (
     row?.kind !== 'FRAME' ||
@@ -307,7 +315,7 @@ function headingRoles(children: HeadingDividerContext['children'], m: L) {
     badge?.kind !== 'FRAME' ||
     label?.kind !== 'TEXT'
   )
-    return
+    return undefined
   return { row, div, title, badge, label }
 }
 
@@ -315,10 +323,10 @@ type HeadingChildren = NonNullable<ReturnType<typeof headingRoles>>
 
 function headingChildren(ctx: HeadingDividerContext, m: L) {
   const roles = headingRoles(ctx.children, m)
-  if (!roles) return
+  if (!roles) return undefined
   const { row, div, title, badge, label } = roles
-  if ([div, title, label].some((x) => ctx.children.get(x.id)?.length)) return
-  if ([m, row, div, title, badge, label].some((x) => ctx.replacedPaints.has(x.id))) return
+  if ([div, title, label].some((x) => ctx.children.get(x.id)?.length)) return undefined
+  if ([m, row, div, title, badge, label].some((x) => ctx.replacedPaints.has(x.id))) return undefined
   return roles
 }
 
@@ -346,9 +354,9 @@ function headingSourceBoxes(
     header.y !== titleBox.y ||
     a.y !== header.y + gap + 1
   )
-    return
-  if (!matchesHeaderSource(r) || !matchesDividerSource(d, a, header.y + gap)) return
-  if (!matchesTitleSource(t)) return
+    return undefined
+  if (!matchesHeaderSource(r) || !matchesDividerSource(d, a, header.y + gap)) return undefined
+  if (!matchesTitleSource(t)) return undefined
   return { r, d, t, h, k, header, titleBox, badgeBox }
 }
 
@@ -453,7 +461,8 @@ function matchesHeadingCache(
   if (
     !isEqual(rowCache, { guidPath: path(r), size: { x: b.x, y: header.y } }) ||
     !only(divCache, ['guidPath', 'size', 'fillGeometry']) ||
-    (!isEqual(divCache.size, rectangle) && !(divCache.size === undefined && a.x === b.x)) ||
+    (!isEqual(divCache.size, rectangle) &&
+      !(fieldValue(divCache, 'size') === undefined && a.x === b.x)) ||
     !exactRectangle(divCache.fillGeometry, rectangle, blobs) ||
     !isEqual(badgeCache, {
       guidPath: path(h),
@@ -470,7 +479,8 @@ function matchesHeadingCache(
 
 function headingTextClaim(base: R, b: Vector, title: L, sources: HeadingSources, authored: R[]) {
   const { t, h } = sources
-  const [sizeClaim, textClaim, visibilityClaim] = authored
+  const [sizeClaim, textClaim] = authored
+  const visibilityClaim = authored.at(2)
   const shown = visibilityClaim !== undefined
   if (
     !isEqual(sizeClaim, { guidPath: path(base), size: b }) ||
@@ -479,7 +489,7 @@ function headingTextClaim(base: R, b: Vector, title: L, sources: HeadingSources,
     (Object.hasOwn(textClaim, 'fillPaints') &&
       !isEqual(textClaim.fillPaints, (title.authoredText ?? t).fillPaints))
   )
-    return
+    return undefined
   return { textClaim, shown }
 }
 

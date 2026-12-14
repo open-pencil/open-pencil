@@ -4,7 +4,7 @@ import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runt
 import type { SceneNode } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
-import { list, number, record } from './wire'
+import { fieldValue, list, number, record } from './wire'
 
 const identity = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
 const ownFields = [
@@ -94,7 +94,7 @@ function plainGlyphRun(
     glyphs.length !== length ||
     lines.length !== 1 ||
     line?.firstCharacter !== 0 ||
-    line?.endCharacter !== length ||
+    line.endCharacter !== length ||
     !matchesCachedFace(faces, cachedFace, font, source)
   )
     return false
@@ -125,8 +125,8 @@ function matchesCachedFace(
     typeof font.family === 'string' &&
     typeof font.style === 'string' &&
     cachedFace?.family === font.family &&
-    cachedFace?.style === font.style &&
-    (cachedFace?.postscript === '' || cachedFace?.postscript === font.postscript) &&
+    cachedFace.style === font.style &&
+    (cachedFace.postscript === '' || cachedFace.postscript === font.postscript) &&
     isEqual(faces, record(source.textData)?.fontMetaData)
   )
 }
@@ -153,7 +153,7 @@ export function plainLabelRun(layout: RuntimeMessage, text: string, source: Runt
   return (
     !!font &&
     plain(layout) &&
-    layout.characters === undefined &&
+    fieldValue(layout, 'characters') === undefined &&
     isEqual(layout.characterStyleIDs, []) &&
     isEqual(layout.paragraphStyle, []) &&
     plainGlyphRun(layout, text.length, font, source)
@@ -171,7 +171,7 @@ export function provePlainTextRun(
     data = record(cached)
   const text = claim && plainCharacterClaim(claim)
   if (!text || !data || !isEqual(data.layoutSize, placed) || !plainLabelRun(data, text, source))
-    return
+    return undefined
   return { text, width: placed.x, height: placed.y, glyphs: text.length }
 }
 
@@ -187,14 +187,19 @@ function labelPlacement(
   const font = record(source.fontName)
   const natural =
     naturalWidth && source.textAutoResize === 'WIDTH_AND_HEIGHT' && isEqual(placed, base)
-  const opacity = natural && raw.opacity !== undefined ? number(raw.opacity) : undefined
+  const rawOpacity = fieldValue(raw, 'opacity')
+  const opacity = natural && rawOpacity !== undefined ? number(rawOpacity) : undefined
   if (
     natural &&
-    raw.opacity !== undefined &&
-    (opacity === undefined || opacity < 0 || opacity > 1 || master.opacity !== undefined)
+    rawOpacity !== undefined &&
+    (opacity === undefined ||
+      opacity < 0 ||
+      opacity > 1 ||
+      fieldValue(master, 'opacity') !== undefined)
   )
-    return
-  if (raw.type !== 'INSTANCE' || master.type !== 'SYMBOL' || source.type !== 'TEXT') return
+    return undefined
+  if (raw.type !== 'INSTANCE' || master.type !== 'SYMBOL' || source.type !== 'TEXT')
+    return undefined
   if (
     !placed ||
     !base ||
@@ -202,7 +207,7 @@ function labelPlacement(
     !font ||
     !matchesLabelGeometry(raw, master, source, placed, base)
   )
-    return
+    return undefined
   return { placed, base, symbol, font, natural, opacity }
 }
 
@@ -230,19 +235,20 @@ export function authoredLabel(
   naturalWidth = false
 ) {
   const placement = labelPlacement(raw, master, source, naturalWidth)
-  if (!placement) return
+  if (!placement) return undefined
   const { placed, base, symbol, font, natural, opacity } = placement
-  if (!matchesLabelRoot(raw, master, natural, opacity)) return
-  if (!allowsLabelResize(source, placed, base) || !matchesLabelSymbol(raw, master, symbol)) return
+  if (!matchesLabelRoot(raw, master, natural, opacity)) return undefined
+  if (!allowsLabelResize(source, placed, base) || !matchesLabelSymbol(raw, master, symbol))
+    return undefined
   const address = { guids: [source.guid] },
     rootPath = { guids: [master.guid] }
   const text = labelOverride(symbol, address, rootPath, placed, opacity)
-  if (!text) return
+  if (!text) return undefined
   const cache = labelCache(raw, address, rootPath, placed, natural)
-  if (!cache) return
+  if (!cache) return undefined
   const { layout, childBox } = cache
   if (!plainDerivedLabel(layout, childBox) || !plainGlyphRun(layout, text.length, font, source))
-    return
+    return undefined
   return {
     text,
     width: childBox.x,
@@ -294,19 +300,19 @@ function allowsLabelResize(source: RuntimeMessage, placed: Vector, base: Vector)
   return !(
     source.horizontalConstraint !== 'SCALE' ||
     source.verticalConstraint !== 'SCALE' ||
-    source.variableConsumptionMap !== undefined ||
-    source.parameterConsumptionMap !== undefined ||
-    !['HEIGHT', 'WIDTH_AND_HEIGHT'].includes(String(source.textAutoResize)) ||
+    fieldValue(source, 'variableConsumptionMap') !== undefined ||
+    fieldValue(source, 'parameterConsumptionMap') !== undefined ||
+    (source.textAutoResize !== 'HEIGHT' && source.textAutoResize !== 'WIDTH_AND_HEIGHT') ||
     (placed.x !== base.x && source.textAutoResize !== 'HEIGHT')
   )
 }
 
 function matchesLabelSymbol(raw: RuntimeMessage, master: RuntimeMessage, symbol: RuntimeMessage) {
   return !(
-    (raw.derivedSymbolDataLayoutVersion ?? 3) !== 3 ||
+    (fieldValue(raw, 'derivedSymbolDataLayoutVersion') ?? 3) !== 3 ||
     !only(symbol, ['symbolID', 'uniformScaleFactor', 'symbolOverrides']) ||
     !isEqual(symbol.symbolID, master.guid) ||
-    (symbol.uniformScaleFactor ?? 1) !== 1
+    (fieldValue(symbol, 'uniformScaleFactor') ?? 1) !== 1
   )
 }
 
@@ -332,7 +338,7 @@ function labelOverride(
       ...(opacity === undefined ? {} : { opacity })
     })
   )
-    return
+    return undefined
   const claim = record(author.textData)
   return claim && plainCharacterClaim(claim)
 }
@@ -347,8 +353,9 @@ function labelCache(
   const caches = list(raw.derivedSymbolData),
     [cache, rootCache] = caches.map(record),
     layout = record(cache?.textData)
-  const childBox = natural && cache?.size !== undefined ? box(cache.size) : placed
-  if (!matchesNaturalWidth(layout, natural, childBox, placed)) return
+  const cachedSize = cache && fieldValue(cache, 'size')
+  const childBox = natural && cachedSize !== undefined ? box(cachedSize) : placed
+  if (!matchesNaturalWidth(layout, natural, childBox, placed)) return undefined
   if (
     (caches.length !== 1 && caches.length !== 2) ||
     !cache ||
@@ -357,12 +364,12 @@ function labelCache(
     !isEqual(cache.guidPath, address) ||
     !childBox ||
     childBox.y !== placed.y ||
-    (cache.size !== undefined && !isEqual(cache.size, childBox)) ||
+    (cachedSize !== undefined && !isEqual(cachedSize, childBox)) ||
     (caches.length === 2 &&
       !isEqual(rootCache, { guidPath: rootPath }) &&
       !isEqual(rootCache, { guidPath: rootPath, size: placed }))
   )
-    return
+    return undefined
   return { layout, childBox }
 }
 
@@ -388,7 +395,7 @@ function matchesNaturalWidth(
 function plainDerivedLabel(layout: RuntimeMessage, childBox: Vector) {
   return (
     plain(layout) &&
-    layout.characters === undefined &&
+    fieldValue(layout, 'characters') === undefined &&
     isEqual(layout.characterStyleIDs, []) &&
     isEqual(layout.paragraphStyle, []) &&
     isEqual(layout.layoutSize, childBox)

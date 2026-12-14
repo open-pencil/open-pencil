@@ -5,19 +5,20 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import { ownValues } from '../assigned-values'
 import { labelClaims, detachedMetrics } from '../label-claims'
-import { list, record, type PixsoLayer as Layer } from '../wire'
+import { fieldValue, list, record, type PixsoLayer as Layer } from '../wire'
 import { caches, geometry } from './cache'
 import { actual, only, type Context, type Edits, type Group, type Ref, type Scope } from './wire'
 
 function leadingClaims(raw: RuntimeMessage, master: RuntimeMessage, source: RuntimeMessage) {
   const overrides = list(record(raw.symbolData)?.symbolOverrides)
   const expected = { guidPath: { guids: [master.guid] }, size: raw.size, name: raw.name }
-  if (overrides.filter((x) => isEqual(x, expected)).length !== 1 || overrides.length > 2) return
+  if (overrides.filter((x) => isEqual(x, expected)).length !== 1 || overrides.length > 2)
+    return undefined
   const marker = {
     guidPath: { guids: [source.guid] },
     ...(source.textUserLayoutVersion === 3 ? { textUserLayoutVersion: 5 } : {})
   }
-  if (overrides.length === 2 && !overrides.some((x) => isEqual(x, marker))) return
+  if (overrides.length === 2 && !overrides.some((x) => isEqual(x, marker))) return undefined
   return { rootFields: ['name'], fontFields: [], style: undefined }
 }
 const omitRoot = [
@@ -66,8 +67,8 @@ function claimsParity(ctx: Context, raw: RuntimeMessage, master: RuntimeMessage)
   if (
     // A published definition may carry a library key. It is not a second
     // candidate for local placement paths, and cannot be supplied by a copy.
-    raw.overrideKey !== undefined ||
-    (raw.derivedSymbolDataLayoutVersion !== undefined &&
+    fieldValue(raw, 'overrideKey') !== undefined ||
+    (fieldValue(raw, 'derivedSymbolDataLayoutVersion') !== undefined &&
       raw.derivedSymbolDataLayoutVersion !== 3) ||
     !isEqual(
       omit(master, [
@@ -207,7 +208,7 @@ function pairPreviews(
       .getChildren(a.id)
       .every((c, i) => compare(c, children[i], depth + 1, depth ? which : i))
   }
-  if (compare(base, node, 0, -1) && edits.size === count + 1) return edits
+  return compare(base, node, 0, -1) && edits.size === count + 1 ? edits : undefined
 }
 function leadingLayout(node: SceneNode, left: SceneNode, wrapper: SceneNode, label: SceneNode) {
   return !(
@@ -241,7 +242,7 @@ function placedLabel(ctx: Context, variant: Scope, n: Layer, node: SceneNode, ba
     label.width + label.x + wrapper.paddingRight !== wrapper.width ||
     !caches(ctx, variant, n, label, wrapper)
   )
-    return
+    return undefined
   return label
 }
 function placementClaims(
@@ -261,11 +262,11 @@ function placementClaims(
       })
   if (
     !only(s, ['symbolID', 'symbolOverrides', 'uniformScaleFactor']) ||
-    (s.uniformScaleFactor ?? 1) !== 1 ||
+    (fieldValue(s, 'uniformScaleFactor') ?? 1) !== 1 ||
     !claims ||
     !claimsParity(ctx, raw, master)
   )
-    return
+    return undefined
   return claims
 }
 export function provePlacement(
@@ -292,11 +293,12 @@ export function provePlacement(
     ctx.replacedPaints.has(n.id) ||
     ctx.replacedPaints.has(m.id)
   )
-    return
+    return undefined
   const claims = placementClaims(ctx, variant, s, raw, m.raw)
-  if (!claims) return
+  if (!claims) return undefined
   const assignments = ownValues(raw, variant.aliases)
-  if (!assignments || Object.keys(assignments).length !== (variant.leading ? 2 : 3)) return
+  if (!assignments || Object.keys(assignments).length !== (variant.leading ? 2 : 3))
+    return undefined
   const edits = pairPreviews(
     ctx.graph,
     group,
@@ -307,9 +309,9 @@ export function provePlacement(
     assignments,
     count
   )
-  if (!edits) return
+  if (!edits) return undefined
   const label = placedLabel(ctx, variant, n, node, base)
-  if (!label) return
+  if (!label) return undefined
   edits.set(node.id, {
     ...edits.get(node.id),
     type: 'INSTANCE',

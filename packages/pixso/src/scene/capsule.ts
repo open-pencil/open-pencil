@@ -1,7 +1,7 @@
 import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
 import { GeometryCommand, KAPPA, readGeometryBlob } from '@open-pencil/scene-graph/geometry'
 
-import { blob, list, number, record, validPath } from './wire'
+import { blob, fieldValue, list, number, record, validPath } from './wire'
 
 // Verify the cached outline of a horizontal, fully rounded box. A frame's
 // outline remains parametric on resize: do not copy this blob to its instance.
@@ -37,7 +37,7 @@ function matchesCapsule(
     !radius ||
     radius < h / 2 ||
     placed.cornerRadius !== radius ||
-    placed.fillGeometry !== undefined
+    fieldValue(placed, 'fillGeometry') !== undefined
   )
     return false
   if (!hasUniformCorners(master, radius) || !hasUniformCorners(placed, radius)) return false
@@ -57,7 +57,10 @@ function hasUniformCorners(raw: RuntimeMessage, radius: number) {
     'rectangleTopRightCornerRadius',
     'rectangleBottomLeftCornerRadius',
     'rectangleBottomRightCornerRadius'
-  ].every((field) => raw[field] === undefined || raw[field] === radius)
+  ].every((field) => {
+    const value = fieldValue(raw, field)
+    return value === undefined || value === radius
+  })
 }
 
 function matchesOutline(
@@ -90,18 +93,20 @@ function matchesOutline(
   const step = 2 ** (Math.floor(Math.log2(w)) - 23)
   if (!redundant && step > r * 1e-6) return false
   const tolerance = Math.min(step, r * 1e-6)
-  let index = 0,
-    ok = true
+  const proof = { index: 0, ok: true }
   let start: readonly number[] = []
   readGeometryBlob(bytes, (op, coords) => {
+    const index = proof.index
     if (!index) start = coords
-    if (index === sequence.length - 2) ok &&= coords[0] === start[0] && coords[1] === start[1]
-    const expected = sequence[index]
+    if (index === sequence.length - 2) {
+      proof.ok &&= coords[0] === start[0] && coords[1] === start[1]
+    }
+    const expected = sequence.at(index)
     let command: number = GeometryCommand.CLOSE
     if (index === 0) command = GeometryCommand.MOVE
     else if (expected?.length === 6) command = GeometryCommand.CUBIC
     else if (expected?.length === 2) command = GeometryCommand.LINE
-    ok &&=
+    proof.ok &&=
       !!expected &&
       op === command &&
       coords.length === expected.length &&
@@ -110,7 +115,7 @@ function matchesOutline(
         if (target === 0 || target === (i % 2 ? h : w)) return value === target
         return Math.abs(value - Math.fround(target)) <= tolerance
       })
-    index++
+    proof.index++
   })
-  return ok && index === sequence.length
+  return proof.ok && proof.index === sequence.length
 }

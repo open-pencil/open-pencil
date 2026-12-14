@@ -3,7 +3,7 @@ import { compact, isEqual } from 'es-toolkit'
 import type { RuntimeMessage } from '@open-pencil/kiwi/schema-runtime'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
-import { guid, list, record } from './wire'
+import { fieldValue, guid, list, record } from './wire'
 
 const detachedFields = [
   'fontFamily',
@@ -35,7 +35,7 @@ function labelOverrideRows(raw: RuntimeMessage, master: RuntimeMessage) {
       ...(sizing ? { stackPrimarySizing: 'RESIZE_TO_FIT' } : {})
     })
   )
-    return
+    return undefined
   return { sizing, override, rootOnly: rows.length === 1 }
 }
 
@@ -46,7 +46,7 @@ function denseFontDefaults(source: RuntimeMessage, override: RuntimeMessage | un
     source.textUserLayoutVersion === 4 &&
     source.textTracking === 0 &&
     isEqual(source.fontVariations, []) &&
-    source.variableConsumptionMap === undefined &&
+    fieldValue(source, 'variableConsumptionMap') === undefined &&
     override?.textUserLayoutVersion !== undefined
   return dense
     ? {
@@ -81,7 +81,7 @@ function authoredFontOverride(source: RuntimeMessage, override: RuntimeMessage |
       ...defaults
     })
   )
-    return
+    return undefined
   return {
     family: font.family,
     style: font.style,
@@ -107,7 +107,7 @@ function selectedTextStyle(source: RuntimeMessage, font: AuthoredFont, resolve: 
     !isEqual(font.styleId, target.raw.guid) ||
     isEqual(font.styleId, source.inheritTextStyleID)
   )
-    return
+    return undefined
   return target
 }
 
@@ -145,12 +145,12 @@ export function labelClaims(
   resolve: ResolveStyle
 ) {
   const rows = labelOverrideRows(raw, master)
-  if (!rows) return
+  if (!rows) return undefined
   const rootFields = rows.sizing ? ['name', 'primaryAxisSizing'] : ['name']
   if (rows.rootOnly)
     return rows.sizing ? undefined : { rootFields, fontFields: [], style: undefined }
   const font = authoredFontOverride(source, rows.override)
-  if (!font) return
+  if (!font) return undefined
   if (isEqual(font.styleId, unset))
     return {
       rootFields,
@@ -158,7 +158,7 @@ export function labelClaims(
       style: { id: null, family: font.family, style: font.style, size: font.size }
     }
   const target = selectedTextStyle(source, font, resolve)
-  if (!target || !repeatsSelectedFont(raw, source, font, target)) return
+  if (!target || !repeatsSelectedFont(raw, source, font, target)) return undefined
   return {
     rootFields,
     fontFields: detachedFields,

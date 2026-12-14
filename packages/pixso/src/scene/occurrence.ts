@@ -10,7 +10,7 @@ import { assignments, bindProperties, componentScope, type PropertyScope } from 
 import type { PixsoSharedStyles } from './styles'
 import { TEXT_METRICS, textStyleFields } from './text-style'
 import type { VariableModes } from './variables'
-import { clipsChildren, guid, list, number, record, type PixsoLayer } from './wire'
+import { clipsChildren, fieldValue, guid, list, number, record, type PixsoLayer } from './wire'
 
 type Note = (kind: string) => void
 
@@ -304,22 +304,23 @@ function repeatsDefaultCase(
     !style ||
     style === '0:0' ||
     style === '4294967295:4294967295' ||
-    source.textCase !== undefined ||
+    fieldValue(source, 'textCase') !== undefined ||
     result.textCase !== 'ORIGINAL' ||
     source.isOverrideOverTextStyle ||
     result.isOverrideOverTextStyle !== false ||
     !hasCleanSingleFaceLayout(source)
   )
     return false
+  const fontVariations = (row: RuntimeMessage) => fieldValue(row, 'fontVariations') ?? []
   return patches.every(
     ({ cached, raw }) =>
       !cached &&
       guid(raw.inheritTextStyleID) === style &&
       !raw.isOverrideOverTextStyle &&
       (!raw.fontVersion || raw.fontVersion === source.fontVersion) &&
-      (raw.textUserLayoutVersion === undefined ||
+      (fieldValue(raw, 'textUserLayoutVersion') === undefined ||
         raw.textUserLayoutVersion === source.textUserLayoutVersion) &&
-      isEqual(raw.fontVariations ?? [], source.fontVariations ?? []) &&
+      isEqual(fontVariations(raw), fontVariations(source)) &&
       Object.keys(raw).every((key) => STYLE_REPLAY_FIELDS.has(key))
   )
 }

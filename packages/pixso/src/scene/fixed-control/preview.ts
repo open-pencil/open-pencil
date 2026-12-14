@@ -23,7 +23,10 @@ export function placedChildren(
   assignments: ReturnType<typeof ownValues>,
   label: string
 ) {
-  const [text, icon, error] = ctx.graph.getChildren(n.id),
+  const placed = ctx.graph.getChildren(n.id),
+    text = placed.at(0),
+    icon = placed.at(1),
+    error = placed.at(2),
     [t, i, b] = children
   if (
     !assignments ||
@@ -42,7 +45,7 @@ export function placedChildren(
     error.visible ||
     !fillingTitleAndBorder(text, error)
   )
-    return
+    return undefined
   return { text, icon, error, t, i, b }
 }
 
@@ -70,8 +73,8 @@ export function placedBounds(ctx: Context, r: R, n: N, { text, icon, error }: Pl
     error.x ||
     error.y
   )
-    return
-  if (!paths(ctx, r, n) || !r.fillGeometry || !r.strokeGeometry) return
+    return undefined
+  if (!paths(ctx, r, n) || !r.fillGeometry || !r.strokeGeometry) return undefined
   return true
 }
 
@@ -79,7 +82,7 @@ export function placementCache(ctx: Context, r: R, placed: PlacedChildren, sourc
   const { t, i, b, text, error } = placed
   const { u, v } = source
   const rows = cacheRows(r.derivedSymbolData)
-  if (!rows) return
+  if (!rows) return undefined
   const label = rows.get(t.id),
     mark = rows.get(i.id),
     outline = rows.get(b.id),
@@ -99,8 +102,8 @@ export function placementCache(ctx: Context, r: R, placed: PlacedChildren, sourc
     !outline.strokeGeometry ||
     !paths(ctx, outline, error)
   )
-    return
-  if (!cachePlacement(placed, label, mark, outline)) return
+    return undefined
+  if (!cachePlacement(placed, label, mark, outline)) return undefined
   return { boolean, leaf }
 }
 
@@ -108,7 +111,7 @@ function labelCache(label: R, data: R | undefined, text: N) {
   return (
     !!data &&
     plainStyles(data, text.text) &&
-    (data.characters === undefined || data.characters === text.text) &&
+    (!Object.hasOwn(data, 'characters') || data.characters === text.text) &&
     isEqual(data.layoutSize, label.size) &&
     !!list(data.glyphs).length &&
     only(label, 'guidPath', 'textData', 'transform', 'size')
@@ -122,9 +125,9 @@ function cachePlacement({ text, icon, error }: PlacedChildren, label: R, mark: R
     !isEqual(label.size, size(text)) ||
     !isEqual(outline.size, size(error)) ||
     !isEqual(mark.transform, transform(icon)) ||
-    (label.transform !== undefined && !isEqual(label.transform, transform(text)))
+    (Object.hasOwn(label, 'transform') && !isEqual(label.transform, transform(text)))
   )
-    return
+    return undefined
   return true
 }
 
@@ -140,12 +143,14 @@ export function iconCache(
   ] as const) {
     if (!row) continue
     const match = inner.get(key)
-    if (!match) return
+    if (!match) return undefined
     if (
       key === u &&
-      (!row.fillGeometry || row.strokePaddingPath !== undefined || row.strokeGeometry !== undefined)
+      (!row.fillGeometry ||
+        Object.hasOwn(row, 'strokePaddingPath') ||
+        Object.hasOwn(row, 'strokeGeometry'))
     )
-      return
+      return undefined
     if (
       !only(
         row,
@@ -157,11 +162,11 @@ export function iconCache(
         'strokePaddingPath'
       ) ||
       !paths(ctx, row, node) ||
-      (row.transform !== undefined && !isEqual(row.transform, match.transform)) ||
-      (row.size !== undefined && !isEqual(row.size, match.size)) ||
+      (Object.hasOwn(row, 'transform') && !isEqual(row.transform, match.transform)) ||
+      (Object.hasOwn(row, 'size') && !isEqual(row.size, match.size)) ||
       !isEqual(row.strokeGeometry, match.strokeGeometry)
     )
-      return
+      return undefined
   }
   return true
 }

@@ -352,8 +352,8 @@ test('a nested variant swap uses the new root paints and clipping unless explici
       frameMaskDisabled: false
     })
   ])
-  const preview = (id: number) => doc.graph.getChildren(doc.nodeIds.get(`0:${id}`) ?? '')[0]
-  expect(preview(6)?.fills[0]?.color).toEqual({ r: 0, g: 0, b: 1, a: 1 })
+  const preview = (id: number) => doc.graph.getChildren(doc.nodeIds.get(`0:${id}`) ?? '').at(0)
+  expect(preview(6)?.fills.at(0)?.color).toEqual({ r: 0, g: 0, b: 1, a: 1 })
   expect(preview(6)).toMatchObject({ strokes: [], clipsContent: false })
   expect(preview(7)).toMatchObject({ fills: [], clipsContent: true })
   expect(preview(7)?.strokes).toMatchObject([{ color: { r: 0, g: 0, b: 1 }, dashPattern: [8, 8] }])

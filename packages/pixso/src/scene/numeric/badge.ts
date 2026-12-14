@@ -5,16 +5,18 @@ import type { SceneNode as N } from '@open-pencil/scene-graph'
 
 import { assignedVariantScope, ownValues } from '../assigned-values'
 import type { Context } from '../fixed-control'
-import { guid, list, record, type PixsoLayer as L } from '../wire'
+import { fieldValue, guid, list, record, type PixsoLayer as L } from '../wire'
 import { definitions } from './declarations'
 import { glyphs, only, path, size } from './snapshot'
 
 export function rowChildren(ctx: Context, m: N, n: N, master: L) {
   const [title, badge] = ctx.graph.getChildren(m.id),
     [t, hidden] = ctx.graph.getChildren(n.id),
-    [num] = ctx.graph.getChildren(hidden.id),
-    [original] = ctx.graph.getChildren(badge.id),
-    [titleLayer, badgeLayer] = ctx.children.get(master.id) ?? []
+    num = ctx.graph.getChildren(hidden.id).at(0),
+    original = ctx.graph.getChildren(badge.id).at(0),
+    layers = ctx.children.get(master.id),
+    titleLayer = layers?.at(0),
+    badgeLayer = layers?.at(1)
   if (
     !titleLayer ||
     !badgeLayer ||
@@ -59,7 +61,7 @@ function badgeOverrides(badge: N, badgeLayer: L, nested: L, source: L) {
   if (
     !innerSymbol ||
     !only(innerSymbol, 'symbolID', 'symbolOverrides', 'uniformScaleFactor') ||
-    (innerSymbol.uniformScaleFactor ?? 1) !== 1 ||
+    (fieldValue(innerSymbol, 'uniformScaleFactor') ?? 1) !== 1 ||
     innerOverrides.length !== 2 ||
     !badgeRoot ||
     !badgeText ||
@@ -71,10 +73,10 @@ function badgeOverrides(badge: N, badgeLayer: L, nested: L, source: L) {
     !isEqual(badgeRoot.minSize, badgeLayer.raw.minSize) ||
     !only(badgeText, 'guidPath', 'inheritTextStyleID', 'textUserLayoutVersion') ||
     !isEqual(badgeText.inheritTextStyleID, source.raw.inheritTextStyleID) ||
-    (badgeText.textUserLayoutVersion !== undefined &&
+    (Object.hasOwn(badgeText, 'textUserLayoutVersion') &&
       (badgeText.textUserLayoutVersion !== 4 || source.raw.textUserLayoutVersion !== 3))
   )
-    return
+    return undefined
   return { caches, position }
 }
 
@@ -104,7 +106,7 @@ function badgePosition(
     }) ||
     !glyphs(position.textData, original)
   )
-    return
+    return undefined
   return position
 }
 
@@ -140,7 +142,7 @@ function numericLiteral(set: L, nested: L, source: L, badgeLayer: L, num: N) {
     bound[def.id] !== num.text ||
     !/^\d+$/.test(num.text)
   )
-    return
+    return undefined
   return true
 }
 
@@ -167,16 +169,16 @@ function badgeTemplate(ctx: Context, badgeLayer: L) {
 export function badgeSource(ctx: Context, m: N, rows: RowChildren) {
   const { badge, badgeLayer, title, titleLayer, original, num } = rows
   const template = badgeTemplate(ctx, badgeLayer)
-  if (!template) return
+  if (!template) return undefined
   const { nested, set, source } = template
   const saved = badgeOverrides(badge, badgeLayer, nested, source)
-  if (!saved) return
+  if (!saved) return undefined
   const position = badgePosition(m, title, badge, original, source.id, saved.caches, saved.position)
   if (
     !position ||
     !sameTitleFace(title, titleLayer, source) ||
     !numericLiteral(set, nested, source, badgeLayer, num)
   )
-    return
+    return undefined
   return { source, position }
 }

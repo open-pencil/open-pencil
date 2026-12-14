@@ -7,7 +7,7 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { badgeRadius, roundedBox } from './plain-hug-label/contour'
 import { plainCharacterClaim, plainLabelRun } from './plain-label'
 import type { PixsoVariables } from './variables'
-import { list, number, record } from './wire'
+import { fieldValue, list, number, record } from './wire'
 
 const identity = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
 const own = ['type', 'guid', 'parentIndex', 'phase', 'transform', 'size']
@@ -116,10 +116,10 @@ function hugLabelBoxes(
     !badgeBox ||
     !sym
   )
-    return
-  if (!matchesHugFields(raw, master, label, badge, nested)) return
-  if (!matchesHugPlacement(raw, master, label, badge, nested, sym)) return
-  if (!matchesCollapsedHug(master, label, badge, nested, base)) return
+    return undefined
+  if (!matchesHugFields(raw, master, label, badge, nested)) return undefined
+  if (!matchesHugPlacement(raw, master, label, badge, nested, sym)) return undefined
+  if (!matchesCollapsedHug(master, label, badge, nested, base)) return undefined
   return { placed, base, badgeBox, sym }
 }
 
@@ -166,8 +166,8 @@ function matchesHugPlacement(
     !translation(nested) ||
     !only(sym, ['symbolID', 'uniformScaleFactor', 'symbolOverrides']) ||
     !isEqual(sym.symbolID, master.guid) ||
-    (sym.uniformScaleFactor ?? 1) !== 1 ||
-    (raw.derivedSymbolDataLayoutVersion ?? 3) !== 3 ||
+    (fieldValue(sym, 'uniformScaleFactor') ?? 1) !== 1 ||
+    (fieldValue(raw, 'derivedSymbolDataLayoutVersion') ?? 3) !== 3 ||
     ![undefined, 'RESIZE_TO_FIT'].includes(raw.stackChildCounterSizing as string | undefined)
   )
 }
@@ -192,8 +192,7 @@ function matchesCollapsedHug(
     list(master.fillPaints).some((p) => {
       const fill = record(p)
       return (
-        !fill ||
-        fill.type !== 'SOLID' ||
+        fill?.type !== 'SOLID' ||
         fill.visible !== false ||
         !only(fill, ['type', 'visible', 'opacity', 'color', 'blendMode'])
       )
@@ -223,7 +222,7 @@ function hugLabelOverride(
     (!badgeVisible && overrides.length !== 2) ||
     !isEqual(rootSize, { guidPath: addr(master), size: placed })
   )
-    return
+    return undefined
   return { text, badgeVisible }
 }
 
@@ -264,7 +263,7 @@ function hugLabelCache(
     !plainLabelRun(layout, text, label) ||
     !matchesHugWidths(width, runBox.x, baseWidth, base.x)
   )
-    return
+    return undefined
   return { run, root, badgeText, badgeCache, runBox, spacing }
 }
 
@@ -309,7 +308,7 @@ function matchesBadgeCache(
     !roundedBox(badgeCache.fillGeometry, blobs, badgeBox.x, badgeBox.y, radius) ||
     record(badge.transform)?.m02 !== base.x + spacing
   )
-    return
+    return undefined
   return badgeCache
 }
 
@@ -323,13 +322,13 @@ export function provePlainHugLabel(
   blobs: readonly RuntimeValue[]
 ) {
   const boxes = hugLabelBoxes(raw, master, label, badge, nested)
-  if (!boxes) return
+  if (!boxes) return undefined
   const radius = badgeRadius(badge)
-  if (radius === undefined) return
+  if (radius === undefined) return undefined
   const override = hugLabelOverride(boxes.sym, boxes.placed, master, label, badge)
-  if (!override) return
+  if (!override) return undefined
   const cache = hugLabelCache(raw, master, label, boxes, override)
-  if (!cache) return
+  if (!cache) return undefined
   const { text, badgeVisible } = override
   const badgeCache = matchesBadgeCache(
     master,
@@ -341,11 +340,11 @@ export function provePlainHugLabel(
     radius,
     blobs
   )
-  if (!badgeCache) return
+  if (!badgeCache) return undefined
   const { placed, base } = boxes
   const { runBox } = cache
   if (!badgeVisible) {
-    if (placed.y !== base.y || !isEqual(runBox, placed)) return
+    if (placed.y !== base.y || !isEqual(runBox, placed)) return undefined
     return { text, ...placed, length: text.length } as const
   }
 
@@ -376,7 +375,7 @@ function shownBadgeFlow(
     top === undefined ||
     bottom === undefined
   )
-    return
+    return undefined
   if (
     [left, right, top, bottom, spacing].some((n) => n < 0) ||
     badge.stackSpacing !== 0 ||
@@ -386,7 +385,7 @@ function shownBadgeFlow(
     !isEqual(badgeBox, { x: left + nestedBox.x + right, y: top + nestedBox.y + bottom }) ||
     !isEqual(badge.transform, offset(base.x + spacing, 0))
   )
-    return
+    return undefined
   if (
     runBox.y !== base.y ||
     placed.x !== runBox.x + spacing + badgeBox.x ||
@@ -394,7 +393,7 @@ function shownBadgeFlow(
     !isEqual(run.transform, offset(0, (placed.y - runBox.y) / 2)) ||
     !isEqual(badgeCache.transform, offset(runBox.x + spacing, (placed.y - badgeBox.y) / 2))
   )
-    return
+    return undefined
   return {
     text,
     ...placed,
@@ -445,9 +444,10 @@ export function planPlainHugLabel(
   proof: HugLabelProof
 ) {
   const shown = 'badgeVisible' in proof ? proof : undefined
-  if (!matchesHugRootPreview(root, proof) || !matchesHugTextPreview(label, proof, shown)) return
-  if (!matchesBadgePreview(badge, nested, label, shown)) return
-  if (!repeatsHugPreview(root, label, badge, nested, shown)) return
+  if (!matchesHugRootPreview(root, proof) || !matchesHugTextPreview(label, proof, shown))
+    return undefined
+  if (!matchesBadgePreview(badge, nested, label, shown)) return undefined
+  if (!repeatsHugPreview(root, label, badge, nested, shown)) return undefined
   return boundHugLengths(graph, variables, root, badge, rawRoot, rawBadge)
 }
 
@@ -574,7 +574,7 @@ function boundHugLengths(
     Object.keys(root.copy.boundVariables).length ||
     corners.some((k) => lengths[k] !== lengths.cornerRadius)
   )
-    return
+    return undefined
   // Uniform corner binding is redundant here: all four independent corners have the
   // exact same alias. Keep the four effective declarations, not a second application.
   const { cornerRadius: _duplicate, ...individual } = lengths
@@ -590,6 +590,6 @@ function boundHugLengths(
     ) ||
     Object.keys(badge.copy.boundVariables).some((k) => k !== 'fills/0/color')
   )
-    return
+    return undefined
   return { gap, individual }
 }

@@ -23,7 +23,7 @@ export function face(
     'fontVariantNumericFigure',
     'fontVariantNumericSpacing'
   ]) {
-    if (authored[key] !== undefined && !isEqual(authored[key], source.raw[key])) return false
+    if (Object.hasOwn(authored, key) && !isEqual(authored[key], source.raw[key])) return false
   }
   const extra = numeric
     ? { fontVariantNumericFigure: 'LINING', fontVariantNumericSpacing: 'TABULAR' }

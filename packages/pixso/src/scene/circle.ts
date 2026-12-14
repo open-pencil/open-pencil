@@ -24,16 +24,16 @@ export function circleOutline(
   row: RuntimeMessage,
   blobs: readonly RuntimeValue[]
 ) {
-  if (!isWholeEllipse(child)) return
-  if (Object.keys(row).some((k) => k !== 'guidPath' && k !== 'fillGeometry')) return
+  if (!isWholeEllipse(child)) return undefined
+  if (Object.keys(row).some((k) => k !== 'guidPath' && k !== 'fillGeometry')) return undefined
   const shapes = list(row.fillGeometry),
     shape = record(shapes[0])
-  if (shapes.length !== 1 || shape?.windingRule !== 'NONZERO') return
-  if (Object.keys(shape).some((k) => k !== 'blobIndex' && k !== 'windingRule')) return
+  if (shapes.length !== 1 || shape?.windingRule !== 'NONZERO') return undefined
+  if (Object.keys(shape).some((k) => k !== 'blobIndex' && k !== 'windingRule')) return undefined
   const size = record(child.size),
     d = number(size?.x),
     bytes = blob(blobs, shape.blobIndex)
-  if (!d || d <= 0 || d !== size?.y || !bytes || bytes.length !== 110) return
+  if (!d || d <= 0 || d !== size?.y || bytes?.length !== 110) return undefined
   const r = d / 2,
     lo = r * (1 - KAPPA),
     hi = r * (1 + KAPPA)
@@ -45,18 +45,18 @@ export function circleOutline(
     [hi, 0, d, lo, d, r],
     []
   ]
-  let i = 0,
-    ok = true
+  const proof = { index: 0, ok: true }
   readGeometryBlob(bytes, (cmd, coords) => {
-    const target = expected[i],
+    const i = proof.index,
+      target = expected.at(i),
       end = i === 5 ? GeometryCommand.CLOSE : GeometryCommand.CUBIC,
       kind = i === 0 ? GeometryCommand.MOVE : end
-    ok &&=
+    proof.ok &&=
       !!target &&
       cmd === kind &&
       coords.length === target.length &&
       coords.every((v, k) => v === Math.fround(target[k]))
-    i++
+    proof.index++
   })
-  return ok && i === expected.length ? bytes : undefined
+  return proof.ok && proof.index === expected.length ? bytes : undefined
 }

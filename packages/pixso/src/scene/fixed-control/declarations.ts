@@ -12,7 +12,10 @@ type Def = N['componentPropertyDefinitions'][number]
 
 // The set authorizes literals and exactly one unbound icon swap.
 function ownerDefinitions(set: L, rows: V[]) {
-  const basic = rows.filter((v) => ['BOOL', 'TEXT'].includes(String(record(v)?.type))),
+  const basic = rows.filter((v) => {
+      const type = record(v)?.type
+      return type === 'BOOL' || type === 'TEXT'
+    }),
     swaps = rows.filter((v) => record(v)?.type === 'INSTANCE_SWAP'),
     swap = record(swaps[0]),
     swapKey = guid(swap?.id),
@@ -30,12 +33,12 @@ function ownerDefinitions(set: L, rows: V[]) {
       resolvedDataType: 'SYMBOL_ID'
     })
   )
-    return
+    return undefined
   const all = ownerIdentities(rows, basic, swap)
-  if (!all) return
+  if (!all) return undefined
   const defs = assignedDefinitions({ ...set, raw: { ...set.raw, componentPropDef: basic } })
-  if (!defs || defs.size !== 4 || [...defs.values()].filter((d) => d.type === 'TEXT').length !== 2)
-    return
+  if (defs?.size !== 4 || [...defs.values()].filter((d) => d.type === 'TEXT').length !== 2)
+    return undefined
   return { defs, all, swapKey, target }
 }
 
@@ -44,7 +47,7 @@ function ownerIdentities(rows: V[], basic: V[], swap: V) {
   for (const row of rows) {
     const r = record(row),
       id = guid(r?.id)
-    if (!r || !id || all.has(id) || r.isDeleted) return
+    if (!r || !id || all.has(id) || r.isDeleted) return undefined
     all.add(id)
     if (r.type === 'VARIANT') {
       if (
@@ -56,8 +59,8 @@ function ownerIdentities(rows: V[], basic: V[], swap: V) {
         }) ||
         !isEqual(r.preferredValues, {})
       )
-        return
-    } else if (!basic.includes(row) && row !== swap) return
+        return undefined
+    } else if (!basic.includes(row) && row !== swap) return undefined
   }
   return all
 }
@@ -84,7 +87,7 @@ function variantAliases(variant: L, aliases: V[], { swapKey, defs, all }: OwnerD
     all.has(swapId) ||
     [...local.keys()].some((k) => all.has(k))
   )
-    return
+    return undefined
   return { local, swapId }
 }
 
@@ -100,7 +103,7 @@ function variantConsumers(ctx: Context, children: L[]) {
         nested[0].kind !== 'TEXT' ||
         ctx.children.get(nested[0].id)?.length
       )
-        return
+        return undefined
       for (const item of nested) consumers.push(item)
     }
   }
@@ -121,7 +124,7 @@ function consumerReference(ctx: Context, l: L) {
     r.componentPropAssignments ||
     r.overriddenSymbolID
   )
-    return
+    return undefined
   if (!r.componentPropRef && ['FRAME', 'RECTANGLE', 'INSTANCE'].includes(l.kind))
     return 'none' as const
   if (
@@ -132,7 +135,7 @@ function consumerReference(ctx: Context, l: L) {
     ref.zombieFallbackName ||
     !only(ref, 'defID', 'isDeleted', 'zombieFallbackName', 'componentPropNodeField')
   )
-    return
+    return undefined
   return { n, ref, id }
 }
 
@@ -229,8 +232,7 @@ function variantChildren(ctx: Context, owner: N, variant: L) {
     children = ctx.children.get(variant.id),
     aliases = list(variant.raw.componentPropDef)
   if (
-    !base ||
-    base.type !== 'COMPONENT' ||
+    base?.type !== 'COMPONENT' ||
     variant.kind !== 'SYMBOL' ||
     base.parentId !== owner.id ||
     base.componentPropertyDefinitions.length ||
@@ -241,7 +243,7 @@ function variantChildren(ctx: Context, owner: N, variant: L) {
     variant.raw.componentPropRef ||
     variant.raw.componentPropAssignments
   )
-    return
+    return undefined
   return { children, aliases }
 }
 
@@ -256,9 +258,9 @@ export function declarations(ctx: Context, set: L) {
     !variants?.length ||
     owner.childIds.length !== variants.length
   )
-    return
+    return undefined
   const schema = ownerDefinitions(set, rows)
-  if (!schema) return
+  if (!schema) return undefined
   const edits: Edits = new Map([
     [owner.id, { componentPropertyDefinitions: [...schema.defs.values()] }]
   ])
@@ -266,20 +268,21 @@ export function declarations(ctx: Context, set: L) {
   const roles: VariantRoles = {}
   for (const variant of variants) {
     const shape = variantChildren(ctx, owner, variant)
-    if (!shape) return
+    if (!shape) return undefined
     const { children, aliases } = shape
     const scope = variantAliases(variant, aliases, schema)
-    if (!scope || !consumerEdits(ctx, variant, children, scope, schema.target, roles, edits)) return
+    if (!scope || !consumerEdits(ctx, variant, children, scope, schema.target, roles, edits))
+      return undefined
     scopes.set(variant.id, scope.local)
   }
   const { label, border } = roles
-  if (!label || !border) return
+  if (!label || !border) return undefined
   for (const m of variants) {
     const used = (ctx.children.get(m.id) ?? []).filter((l) => {
       const node = actual(ctx, l)
       return node && edits.get(node.id)?.componentPropertyReferences?.[0].propertyId === border
     })
-    if (used.length !== 1) return
+    if (used.length !== 1) return undefined
   }
   return { edits, scopes, label, border }
 }
