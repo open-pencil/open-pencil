@@ -133,7 +133,7 @@ describe('storage revisions', () => {
     provider.saveElsewhere('canvas-1', new Uint8Array([9]))
     await save('canvas-1', [1, 2])
 
-    const copyId = await keepBothVersions('canvas-1', 'Design (your copy)')
+    const { id: copyId } = await keepBothVersions('canvas-1', 'Design (your copy)')
     await drain()
 
     expect(copyId).not.toBe('canvas-1')

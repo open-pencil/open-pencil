@@ -21,9 +21,9 @@ export function requestConflictChoice(store: EditorStore): void {
 }
 
 /**
- * Resolves the open document's conflict. Keeping both moves the tab to the copy, which already
- * shows this device's edits; taking the server's version reloads the tab with it; replacing it
- * uploads this device's version over the newer one.
+ * Resolves the open document's conflict. Keeping both moves the tab to the copy when the copy is
+ * its own save, which the tab already shows; taking the server's version reloads the tab with
+ * it; replacing it uploads the conflicting version over the newer one.
  */
 export async function resolveCloudConflict(
   store: EditorStore,
@@ -33,12 +33,19 @@ export async function resolveCloudConflict(
   const binding = store.getStorageBinding()
   if (!binding) return
   if (choice === 'keep-both') {
-    const copyId = await keepBothVersions(binding.documentId, copyName)
-    const copy = { ...binding, documentId: copyId }
-    store.setStorageDocumentSource(copy, copyName)
-    rememberRecentStorageDocument(copy, copyName, store.state.documentKind)
+    const madeFrom = store.getStorageSaveBase()?.localRevision ?? null
+    const copy = await keepBothVersions(binding.documentId, copyName)
+    // The tab moves to the copy when the copy holds its own last save, so its edits since go on
+    // there. A save another window made stays that window's: this tab, a document moved to
+    // meanwhile, or one of its own saves still waiting, stay as they are.
+    const own = madeFrom === null || madeFrom === copy.savedRevision
+    if (own && store.getStorageBinding() === binding) {
+      const copyBinding = { ...binding, documentId: copy.id }
+      store.setStorageDocumentSource(copyBinding, copyName, copy.base)
+      rememberRecentStorageDocument(copyBinding, copyName, store.state.documentKind)
+    }
   } else if (choice === 'use-cloud') {
-    await reloadStorageDocumentInTab(store, await takeStoredVersion(binding.documentId))
+    await reloadStorageDocumentInTab(store, await takeStoredVersion(binding.documentId), binding)
   } else {
     await replaceStoredVersion(binding.documentId)
   }

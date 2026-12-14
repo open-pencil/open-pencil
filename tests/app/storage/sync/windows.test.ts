@@ -4,6 +4,7 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
+import { resolveCloudConflict } from '@/app/cloud/documents/conflict'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import type { StorageDocumentBinding, StorageLocation } from '@/app/integrations/storage'
 import type { LocalCanvasStore } from '@/app/storage/local-store'
@@ -128,6 +129,26 @@ describe('two windows of one stored document', () => {
     expect([...((await store.readFig(binding.documentId)) ?? [])]).toEqual(firstWork)
   })
 
+  test('taking the stored version leaves a tab that moved to another document as it is', async () => {
+    const first = await openWindow()
+    const second = await openWindow()
+    await editAndSave(second, 'Second')
+    await drain()
+    await editAndSave(first, 'First')
+    await drain()
+
+    const held = provider.holdNextRead()
+    const resolving = resolveCloudConflict(first, 'use-cloud', 'Design (copy)')
+    await held.reached
+    const other: StorageDocumentBinding = { ...location, documentId: 'canvas-2' }
+    first.setStorageDocumentSource(other, 'Other')
+    held.release()
+    await resolving
+
+    expect(first.getStorageBinding()).toBe(other)
+    expect(frameNames(first)).toEqual(['First'])
+  })
+
   test('keeping both puts the stale window’s work in a copy beside the other window’s', async () => {
     const first = await openWindow()
     const second = await openWindow()
@@ -136,7 +157,7 @@ describe('two windows of one stored document', () => {
     const firstWork = await editAndSave(first, 'First')
     await drain()
 
-    const copyId = await keepBothVersions(binding.documentId, 'Design (your copy)')
+    const { id: copyId } = await keepBothVersions(binding.documentId, 'Design (your copy)')
     await drain()
 
     expect(stored()).toEqual(secondWork)
@@ -526,8 +547,35 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     expect(bases()).toEqual(['r1'])
     expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'conflict' })
     expect(await queued()).toBe(2)
-    return { secondWork, firstWork }
+    return { first, second, secondWork, firstWork }
   }
+
+  test('keeping both moves only the tab whose save the copy holds', async () => {
+    const { first, second, secondWork, firstWork } = await conflictWithSaveBehind()
+
+    await resolveCloudConflict(first, 'keep-both', 'Design (copy)')
+    // The copy holds the second window's save: the first window stays with its own waiting save.
+    expect(first.getStorageBinding()).toBe(binding)
+    expect(frameNames(first)).toEqual(['First'])
+    await drain()
+    const copyId = [...provider.documents.keys()].find((id) => id !== binding.documentId)
+    expect([...(provider.documents.get(copyId ?? '')?.bytes ?? [])]).toEqual(secondWork)
+    expect(await local()).toEqual(firstWork)
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'conflict' })
+
+    await resolveCloudConflict(first, 'keep-both', 'Design (first copy)')
+    // Now the copy holds the first window's own save, and its tab goes on in it.
+    const moved = first.getStorageBinding()
+    expect(moved?.documentId).not.toBe(binding.documentId)
+    expect(frameNames(first)).toEqual(['First'])
+    await editAndSave(first, 'First, in the copy')
+    await drain()
+    expect(
+      await framesIn([...(provider.documents.get(moved?.documentId ?? '')?.bytes ?? [])])
+    ).toEqual(['First', 'First, in the copy'])
+    expect(second.getStorageBinding()).toBe(binding)
+    expect(await keptSaves()).toBe(0)
+  })
 
   test('a save from other content leaves the conflict in front of it to resolve', async () => {
     const first = await openWindow()
@@ -581,7 +629,7 @@ describe('resolving a conflict with another window’s save waiting behind it', 
   test('keeping both copies the conflicting save, then the waiting one conflicts in turn', async () => {
     const { secondWork, firstWork } = await conflictWithSaveBehind()
 
-    const copyId = await keepBothVersions(binding.documentId, 'Design (second window)')
+    const { id: copyId } = await keepBothVersions(binding.documentId, 'Design (second window)')
     await drain()
 
     expect([...(provider.documents.get(copyId)?.bytes ?? [])]).toEqual(secondWork)
@@ -590,7 +638,7 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'conflict' })
     expect(await local()).toEqual(firstWork)
 
-    const anotherId = await keepBothVersions(binding.documentId, 'Design (first window)')
+    const { id: anotherId } = await keepBothVersions(binding.documentId, 'Design (first window)')
     await drain()
 
     expect([...(provider.documents.get(anotherId)?.bytes ?? [])]).toEqual(firstWork)

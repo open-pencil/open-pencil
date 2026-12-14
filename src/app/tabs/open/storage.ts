@@ -131,14 +131,15 @@ async function showStorageDocument(
 
 /**
  * Shows what this device now holds for a tab's stored document, or `content` just taken from its
- * storage, which the tab's saves then build on.
+ * storage, which the tab's saves then build on. Content read for `binding` shows only while the
+ * tab is still bound to it: one moved to another document meanwhile stays as it is.
  */
 export async function reloadStorageDocumentInTab(
   store: EditorStore,
-  content?: StorageContentWithBase
+  content?: StorageContentWithBase,
+  binding: StorageDocumentBinding | null = store.getStorageBinding()
 ): Promise<void> {
-  const binding = store.getStorageBinding()
-  if (!binding) return
+  if (!binding || store.getStorageBinding() !== binding) return
   const name = store.state.documentName
   const load = store.preparationController.begin({ kind: 'storage-open', subject: name })
   try {

@@ -8,7 +8,7 @@ import {
   seedStorageCanvasFromRemote
 } from '@/app/storage/sync/persist'
 import { queuedSaves, readQueuedSave } from '@/app/storage/sync/queued'
-import type { StorageContentWithBase } from '@/app/storage/sync/types'
+import type { StorageContentWithBase, StorageSaveBase } from '@/app/storage/sync/types'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 /**
@@ -104,10 +104,14 @@ export async function adoptStoredVersion(canvasId: string): Promise<StorageConte
 }
 
 /**
- * Saves this device's edits as a new document beside the original, then takes the provider's
- * revision for the original. Returns the copy's ID.
+ * Saves the conflicting edits as a new document beside the original, then takes the provider's
+ * revision for the original. Returns the copy's ID, the local revision of the save it holds,
+ * which may be another window's, and the base the copy's saves build on.
  */
-export async function keepBothVersions(canvasId: string, copyName: string): Promise<string> {
+export async function keepBothVersions(
+  canvasId: string,
+  copyName: string
+): Promise<{ id: string; savedRevision: number; base: StorageSaveBase }> {
   const { store, meta } = await conflictedCanvas(canvasId)
   // The save that conflicted, which another window's later save may have set aside.
   const conflicting = (await queuedSaves(getOutbox(), canvasId)).at(0)
@@ -116,14 +120,14 @@ export async function keepBothVersions(canvasId: string, copyName: string): Prom
     : await store.readFig(canvasId)
   if (!local?.byteLength) throw new Error('This device no longer has its version of the document')
   const copyId = createCanvasId()
-  await persistStorageCanvasLocally({
+  const { base } = await persistStorageCanvasLocally({
     ...storageLocationOf(meta),
     canvasId: copyId,
     name: copyName,
     figBytes: local
   })
   await takeStoredVersion(canvasId)
-  return copyId
+  return { id: copyId, savedRevision: conflicting?.revision ?? meta.revision, base }
 }
 
 /** Uploads this device's edits over the provider's newer revision. */
