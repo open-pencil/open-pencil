@@ -342,6 +342,34 @@ test('preserves a layer URL across base and styled ranges while allowing a range
   })
 })
 
+test('reports conflicting text style rows and falls back without affecting other ranges', () => {
+  const url = 'https://example.test/docs'
+  const label = layer(2, 'TEXT', 1, {
+    hyperlink: { url },
+    textData: {
+      characters: 'ABCD',
+      characterStyleIDs: [1, 2, 0, 1],
+      styleOverrideTable: [
+        { styleID: 1, fontSize: 24 },
+        { styleID: 1, fontSize: 28 },
+        { styleID: 1, fontSize: 24 },
+        { styleID: 2, fontSize: 32 },
+        { styleID: 2, fontSize: 32 },
+        { styleID: 0, fontSize: 48 }
+      ]
+    }
+  })
+  const { graph, nodeIds, diagnostics } = graphOf([canvas, label])
+  const hyperlink = { type: 'URL', value: url }
+  expect(graph.getNode(nodeIds.get('0:2') ?? '')?.styleRuns).toEqual([
+    { start: 0, length: 1, style: { hyperlink } },
+    { start: 1, length: 1, style: { fontSize: 32, hyperlink } },
+    { start: 2, length: 1, style: { hyperlink } },
+    { start: 3, length: 1, style: { hyperlink } }
+  ])
+  expect(diagnostics).toEqual([{ kind: 'ambiguous-text-style-id', count: 1, examples: ['0:2'] }])
+})
+
 test('a linked text style wins over saved defaults, not explicit overrides or local runs', () => {
   const regular = { family: 'Fixture', style: 'Regular' }
   const bold = { family: 'Fixture', style: 'Text DemiBold' }

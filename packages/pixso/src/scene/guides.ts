@@ -1,4 +1,5 @@
 import { importCanvasGuides } from '@open-pencil/fig/node-change'
+import { guidToString, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import type { RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
 import type { LayoutGrid } from '@open-pencil/scene-graph'
 import { TRANSPARENT } from '@open-pencil/scene-graph/constants'
@@ -6,6 +7,8 @@ import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import type { NoteLoss } from './fields'
 import { guid, list, number, record } from './wire'
+
+const UNSET_GUID_KEY = guidToString(UNSET_GUID)
 
 // PIX names the direction of the line, FIG the coordinate it fixes. Only the
 // zero-offset representation has a verified owner-local distance.
@@ -24,10 +27,11 @@ export function readRulerGuides(value: RuntimeValue | undefined, note: NoteLoss)
       note('unsupported-ruler-guide')
       continue
     }
+    const id = guid(entry.guid)
     guides.push({
       axis: axis === 'X' ? 'Y' : 'X',
       offset: distance,
-      guid: guid(entry.guid) ? entry.guid : undefined
+      guid: id && id !== '0:0' && id !== UNSET_GUID_KEY ? entry.guid : undefined
     })
   }
   return importCanvasGuides(guides)

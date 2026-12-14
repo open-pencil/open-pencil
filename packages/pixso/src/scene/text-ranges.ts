@@ -1,3 +1,5 @@
+import { isEqual } from 'es-toolkit'
+
 import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
 import type { CharacterStyleOverride, HyperlinkTarget, StyleRun } from '@open-pencil/scene-graph'
 
@@ -32,7 +34,8 @@ function indexStyles(
   layerLink: HyperlinkTarget | undefined,
   note: NoteLoss
 ) {
-  const styles = new Map<number, CharacterStyleOverride>()
+  // A null entry is ambiguous and must not be reinstated by a later row.
+  const styles = new Map<number, CharacterStyleOverride | null>()
   for (const value of list(table)) {
     const entry = record(value),
       id = number(entry?.styleID)
@@ -40,7 +43,13 @@ function indexStyles(
     const style = convertStyle(entry)
     const hyperlink = readHyperlink(entry.hyperlink, note) ?? layerLink
     if (hyperlink) style.hyperlink = hyperlink
-    if (Object.keys(style).length) styles.set(id, style)
+    if (!Object.keys(style).length) continue
+    const previous = styles.get(id)
+    if (previous === undefined) styles.set(id, style)
+    else if (previous !== null && !isEqual(previous, style)) {
+      styles.set(id, null)
+      note('ambiguous-text-style-id')
+    }
   }
   return styles
 }
@@ -73,7 +82,7 @@ export function readTextRanges(
     const style = typeof id === 'number' ? styles.get(id) : undefined
     if (style) runs.push({ start, length: end - start, style })
     else {
-      if (id !== 0) note('unresolved-text-style-range')
+      if (id !== 0 && style === undefined) note('unresolved-text-style-range')
       if (layerLink) runs.push({ start, length: end - start, style: { hyperlink: layerLink } })
     }
     start = end

@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import { exportCanvasGuides } from '@open-pencil/fig/node-change'
+import { UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import { guideLineInWorld } from '@open-pencil/scene-graph/guides'
 
 import { canvas, graphOf, guid, layer, size } from './fixture'
@@ -41,6 +43,29 @@ test('ruler guides use the line direction and local distance, independently of g
     count: 4,
     examples: ['0:2', '0:2', '0:2', '0:2']
   })
+})
+
+test('guides with unset GUIDs keep separate identities without exporting the sentinels', () => {
+  const { graph, diagnostics } = graphOf([
+    {
+      ...canvas,
+      guides: [
+        { axis: 'X', distance: 10, guid: guid(0) },
+        { axis: 'Y', distance: 20, guid: guid(0) },
+        { axis: 'X', distance: 30, guid: { ...UNSET_GUID } },
+        { axis: 'Y', distance: 40, guid: { ...UNSET_GUID } }
+      ]
+    }
+  ])
+  const [page] = graph.getPages()
+  expect(new Set(page.guides.map((guide) => guide.id)).size).toBe(4)
+  expect(exportCanvasGuides(page.guides)).toEqual([
+    { axis: 'Y', offset: 10 },
+    { axis: 'X', offset: 20 },
+    { axis: 'Y', offset: 30 },
+    { axis: 'X', offset: 40 }
+  ])
+  expect(diagnostics).toEqual([])
 })
 
 test('loads grid units and color and respects explicit grid visibility and removal', () => {
