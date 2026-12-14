@@ -11,6 +11,7 @@ import type {
 } from '@open-pencil/dom-css'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { layoutSizing } from '@open-pencil/scene-graph/layout'
+import { rect } from '@open-pencil/test-support/geometry'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
 import { fontManager } from '#core/text/font/manager'
@@ -22,8 +23,6 @@ function element(
 ): DesignElement {
   return { type: 'element', tagName: 'div', attrs: {}, children, computedStyle, layout }
 }
-
-const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height })
 const box = (width: number, height: number) => ({ width: `${width}px`, height: `${height}px` })
 
 describe('laying out HTML from its captured layout', () => {

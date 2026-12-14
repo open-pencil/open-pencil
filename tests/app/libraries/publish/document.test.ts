@@ -34,6 +34,7 @@ import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 import { settle } from '#tests/helpers/async'
 import { bucketDocument, MemoryObjects } from '#tests/helpers/libraries/objects'
+import { clearToasts } from '#tests/helpers/toasts'
 
 const editors: Array<ReturnType<typeof createEditorStore>> = []
 
@@ -42,6 +43,7 @@ afterEach(() => {
   // A test that says something leaves it in the app's toast list.
   for (const entry of toast.toasts.value) toast.remove(entry.id)
   vi.restoreAllMocks()
+  clearToasts()
 })
 
 function libraryDocument() {

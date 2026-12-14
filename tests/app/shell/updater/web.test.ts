@@ -12,10 +12,12 @@ import {
   watchNewVersions
 } from '@/app/shell/updater/web'
 
+import { clearToasts } from '#tests/helpers/toasts'
+
 const messages = useMessages('updates')
 
 afterEach(() => {
-  for (const entry of toast.toasts.value) toast.remove(entry.id)
+  clearToasts()
 })
 
 function offered(
@@ -55,7 +57,7 @@ describe('web updates', () => {
     await Promise.resolve()
     expect([agreed.asked(), agreed.reloads()]).toEqual([1, 1])
 
-    for (const entry of toast.toasts.value) toast.remove(entry.id)
+    clearToasts()
     const declined = offered({ agrees: false })
     declined.offer?.action?.run(declined.offer.id)
     await Promise.resolve()
@@ -90,7 +92,7 @@ describe('web updates', () => {
 
   test('offer the new version again when the page is shown again', async () => {
     const { hidden } = offered({ dirty: true })
-    for (const entry of toast.toasts.value) toast.remove(entry.id)
+    clearToasts()
     hidden.value = true
     await nextTick()
     hidden.value = false

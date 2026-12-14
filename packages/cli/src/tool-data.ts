@@ -3,7 +3,9 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { pendingFigPageOfNode } from '@open-pencil/core/io/formats/fig'
 import {
   createCanvasKitRasterCodec,
-  headlessRenderNodes
+  headlessRenderNodes,
+  measureDocumentText,
+  measureTextHeadlessly
 } from '@open-pencil/core/io/formats/raster'
 import { ALL_TOOLS, parseToolArgs } from '@open-pencil/core/tools'
 import type { SceneGraph } from '@open-pencil/scene-graph'
@@ -16,8 +18,6 @@ import {
   editDocument,
   loadDocument,
   loadDocumentPage,
-  measureDocumentText,
-  measureTextHeadlessly,
   populateDocumentPage,
   populateWholeDocument,
   requirePage
