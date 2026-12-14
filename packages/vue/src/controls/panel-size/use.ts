@@ -109,7 +109,7 @@ export function usePanelSize(editor: Editor) {
       const node = editor.graph.getNode(edit.nodeId)
       if (!node) continue
       const rect = { ...edit.origRect, ...size }
-      applyResizedRect(edit, node, rect, scaledChanges(edit, node.type, rect), editor)
+      applyResizedRect(edit, node, rect, scaledChanges(edit, node, rect), editor)
     }
     editor.requestRepaint()
   }

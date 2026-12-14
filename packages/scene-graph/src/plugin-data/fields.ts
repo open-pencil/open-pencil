@@ -1,3 +1,4 @@
+import { uniq } from 'es-toolkit'
 import * as v from 'valibot'
 
 import { LISTING_PARTS } from '../behaviours/kinds'
@@ -10,7 +11,9 @@ import { clampExportScale } from '../export-scale'
 import { FIG_COMPRESSIONS } from '../fig-compression'
 import { iconSchema, iconTintSchema } from '../icons/schema'
 import { enabledLibraryBindingSchema } from '../libraries/schema'
+import { lottieSchema } from '../lottie/schema'
 import { meshPaintSchema } from '../mesh/schema'
+import { shapeTrackDataSchema } from '../motion/schema'
 import type { Rect } from '../primitives'
 import { shaderPaintSchema } from '../shaders/schema'
 import { specBlockSchema } from '../specs/schema'
@@ -122,6 +125,18 @@ const enabledLibrariesSchema: v.GenericSchema<unknown, EnabledLibraryBinding[]> 
       const parsed = v.safeParse(enabledLibraryBindingSchema, item)
       return parsed.success ? [parsed.output] : []
     })
+  )
+)
+
+// Malformed and repeated rule ids are dropped one by one, so one bad entry keeps the others.
+const lintIgnoresSchema: v.GenericSchema<unknown, string[]> = v.pipe(
+  v.array(v.unknown()),
+  v.transform((items) =>
+    uniq(
+      items.filter(
+        (item): item is string => typeof item === 'string' && item.length > 0 && item.length <= 128
+      )
+    )
   )
 )
 
@@ -237,6 +252,11 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   statuses: jsonPluginDataField('statuses', 'bookkeeping', statusWorkflowSchema),
   /** How tightly the document's `.fig` data is compressed, on the DOCUMENT node. */
   figCompression: textPluginDataField('figCompression', 'bookkeeping', FIG_COMPRESSIONS),
+  /**
+   * The design check rules a layer ignores, by rule id: findings its author keeps on purpose,
+   * such as low contrast on a disabled state. It stays in the file, outside library assets.
+   */
+  lintIgnores: jsonPluginDataField('lintIgnores', 'bookkeeping', lintIgnoresSchema),
   /** A layer's status, any state of the workflow; Figma's `sectionStatusInfo` knows only two. */
   status: jsonPluginDataField('status', 'format', nodeStatusSchema),
   /** Unit and CSS expressions, on each VARIABLE. */
@@ -268,6 +288,10 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   icon: jsonPluginDataField('icon', 'content', iconSchema),
   /** Which of an icon path's paints its icon's color sets, on each path the source drew in it. */
   iconTint: jsonPluginDataField('iconTint', 'content', iconTintSchema),
+  /** The Lottie animation a frame was imported from, on that frame. */
+  lottie: jsonPluginDataField('lottie', 'content', lottieSchema),
+  /** The track of a vector layer's shape, which a `.fig` has no field for, on that layer. */
+  shapeTrack: jsonPluginDataField('shapeTrack', 'format', shapeTrackDataSchema),
   /** The web page a frame shows, its address and window, on the frame its layers are in. */
   webPage: jsonPluginDataField('webPage', 'content', webPageSchema),
   /** One entry per paint that draws a shader, matched to its image paint by the frame's hash. */

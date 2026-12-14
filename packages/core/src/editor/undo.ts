@@ -36,6 +36,7 @@ type ResizeOriginal = Rect &
     Pick<
       SceneNode,
       | 'vectorNetwork'
+      | 'keyframeTracks'
       | 'fillGeometry'
       | 'strokeGeometry'
       | 'derivedTextGlyphs'
