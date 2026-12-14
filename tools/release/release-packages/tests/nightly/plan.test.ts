@@ -47,7 +47,7 @@ test('numbers a second build on the same day', async () => {
 
 test('numbers past versions a nightly that stopped partway left on npm', async () => {
   const onNpm = new Set(['0.17.0-nightly.20261116', '0.17.0-nightly.20261116.2'])
-  const partial = sources({ onNpm: async (version) => onNpm.has(version) })
+  const partial = sources({ onNpm: async (_commit, version) => onNpm.has(version) })
   expect((await planNightly(partial, NIGHT)).version).toBe('0.17.0-nightly.20261116.3')
 })
 

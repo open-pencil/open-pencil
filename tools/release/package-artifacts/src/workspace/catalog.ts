@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 
 import { readPackageJSON } from 'pkg-types'
+import * as v from 'valibot'
 
 import { maxOf } from '@open-pencil/std/arrays'
 
@@ -29,6 +30,31 @@ export async function discoverPublicPackages(root: string): Promise<WorkspacePac
   }
 
   return packages
+}
+
+const jsonSchema = v.pipe(v.string(), v.parseJson())
+const namedManifestSchema = v.pipe(
+  jsonSchema,
+  v.looseObject({ name: v.string(), private: v.optional(v.boolean()) })
+)
+
+/**
+ * The names of the public packages a workspace declares, with its manifests read through `read`
+ * by their path from the root, such as from a commit instead of a checkout.
+ */
+export async function publicPackageNames(
+  read: (path: string) => Promise<string>
+): Promise<string[]> {
+  const { workspaces } = parseWorkspace(
+    v.parse(jsonSchema, await read('package.json')),
+    'package.json'
+  )
+  const manifests = await Promise.all(
+    workspaces.map(async (directory) =>
+      v.parse(namedManifestSchema, await read(`${directory}/package.json`))
+    )
+  )
+  return manifests.filter((manifest) => manifest.private !== true).map(({ name }) => name)
 }
 
 export function orderPackagesByDependencies(packages: WorkspacePackage[]): WorkspacePackage[] {

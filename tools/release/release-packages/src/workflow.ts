@@ -92,8 +92,13 @@ async function npmPackDirectory(directory: string, destination: string): Promise
   return parseNpmPack(result.stdout).filename
 }
 
-async function packageIsPublished(pkg: WorkspacePackage, root: string): Promise<boolean> {
-  const specifier = `${pkg.manifest.name}@${pkg.manifest.version}`
+/** Whether npm has `name@version`, under any dist-tag. */
+export async function isVersionPublished(
+  name: string,
+  version: string,
+  root: string
+): Promise<boolean> {
+  const specifier = `${name}@${version}`
   try {
     const result = await runCommand({
       command: 'npm',
@@ -101,7 +106,7 @@ async function packageIsPublished(pkg: WorkspacePackage, root: string): Promise<
       cwd: root,
       timeoutMs: 30_000
     })
-    validateRegistryVersion(result.stdout, pkg.manifest.version)
+    validateRegistryVersion(result.stdout, version)
     return true
   } catch (error) {
     if (error instanceof CommandError && isRegistryNotFound(error.stdout)) return false
@@ -111,7 +116,8 @@ async function packageIsPublished(pkg: WorkspacePackage, root: string): Promise<
 
 export async function createPublicationPlan(
   root: string,
-  isPublished: PackagePublicationLookup = (pkg) => packageIsPublished(pkg, root)
+  isPublished: PackagePublicationLookup = (pkg) =>
+    isVersionPublished(pkg.manifest.name, pkg.manifest.version, root)
 ): Promise<PublicationPlanEntry[]> {
   const packages = orderPackagesByDependencies(await discoverPublicPackages(root))
   const statuses = await Promise.all(packages.map(isPublished))

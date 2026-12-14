@@ -132,17 +132,6 @@ async function registryText(path: string): Promise<string> {
   return response.text()
 }
 
-/** Whether npm has `name@version`, under any dist-tag. */
-export async function isOnRegistry(name: string, version: string): Promise<boolean> {
-  try {
-    await registryText(`${name.replace('/', '%2f')}/${version}`)
-    return true
-  } catch (error) {
-    if (error instanceof RegistryError && error.status === 404) return false
-    throw error
-  }
-}
-
 /** The tarball npm serves for `name@version`. */
 export async function publishedTarball(name: string, version: string): Promise<PublishedTarball> {
   const { dist } = v.parse(

@@ -8,12 +8,23 @@ import {
   discoverPublicPackages,
   groupPackagesByDependencyLevel,
   orderPackagesByDependencies,
-  packagesWithDependencies
+  packagesWithDependencies,
+  publicPackageNames
 } from '#package-artifacts/workspace/catalog'
 
 function pkg(name: string, dependencies: Record<string, string> = {}): WorkspacePackage {
   return { directory: `packages/${name}`, manifest: { name, version: '1.0.0', dependencies } }
 }
+
+test('names the public packages of manifests read from anywhere, such as a commit', async () => {
+  const files: Record<string, string> = {
+    'package.json': JSON.stringify({ workspaces: ['packages/mcp', 'packages/internal'] }),
+    'packages/mcp/package.json': JSON.stringify({ name: '@open-pencil/mcp', version: '1.0.0' }),
+    'packages/internal/package.json': JSON.stringify({ name: 'internal', private: true })
+  }
+  const read = async (path: string) => files[path] ?? ''
+  expect(await publicPackageNames(read)).toEqual(['@open-pencil/mcp'])
+})
 
 describe('discoverPublicPackages', () => {
   test('discovers public workspaces and excludes private tooling', async () => {

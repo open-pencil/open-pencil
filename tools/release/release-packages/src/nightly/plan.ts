@@ -1,10 +1,10 @@
 import { NIGHTLY_TAG, nightlyVersion } from '#release/version'
 import * as v from 'valibot'
 
-import { CommandError, discoverPublicPackages } from '@open-pencil/package-artifacts-tools'
+import { CommandError, publicPackageNames } from '@open-pencil/package-artifacts-tools'
 
 import { commitSchema } from '../native/context.ts'
-import { isOnRegistry } from '../provenance.ts'
+import { isVersionPublished } from '../workflow.ts'
 
 export interface NightlyPlan {
   /** Master's commit, which tonight's nightly builds. */
@@ -26,8 +26,11 @@ export interface NightlySources {
   lastVersion: () => Promise<string | undefined>
   /** Master's version, from its root `package.json`. */
   masterVersion: (commit: string) => Promise<string>
-  /** Whether any public package has `version` on npm, as a nightly that stopped partway leaves it. */
-  onNpm: (version: string) => Promise<boolean>
+  /**
+   * Whether any public package of `commit` has `version` on npm, as a nightly that stopped partway
+   * leaves it.
+   */
+  onNpm: (commit: string, version: string) => Promise<boolean>
 }
 
 /** Tonight's nightly: master's commit, its version, and whether it is the last one again. */
@@ -39,7 +42,7 @@ export async function planNightly(sources: NightlySources, now: Date): Promise<N
   if (skip) return { source, version, skip }
   // A nightly that stopped partway leaves its version on npm, maybe built from an older commit,
   // and npm never takes a version twice; the next number publishes a whole set of this one.
-  while (await sources.onNpm(version)) version = nightlyVersion(masterVersion, now, version)
+  while (await sources.onNpm(source, version)) version = nightlyVersion(masterVersion, now, version)
   return { source, version, skip }
 }
 
@@ -59,7 +62,8 @@ function isMissing(error: unknown): boolean {
 
 /**
  * The plan's sources in a checkout with master's history and tags, as the plan job's is; `root` is
- * the workspace whose public packages npm is asked about.
+ * where npm runs. The packages asked about are the built commit's, which can list packages that a
+ * checkout of an older workflow does not.
  */
 export function checkoutSources(
   git: (...args: string[]) => Promise<string>,
@@ -112,11 +116,9 @@ export function checkoutSources(
     async masterVersion(commit) {
       return v.parse(manifestSchema, await git('show', `${commit}:package.json`)).version
     },
-    async onNpm(version) {
-      const packages = await discoverPublicPackages(root)
-      const found = await Promise.all(
-        packages.map((pkg) => isOnRegistry(pkg.manifest.name, version))
-      )
+    async onNpm(commit, version) {
+      const names = await publicPackageNames((path) => git('show', `${commit}:${path}`))
+      const found = await Promise.all(names.map((name) => isVersionPublished(name, version, root)))
       return found.includes(true)
     }
   }
