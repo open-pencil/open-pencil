@@ -134,3 +134,38 @@ describe.each([
     expect(await store.readCover('covered', third.revision)).toBeNull()
   })
 })
+
+describe.each([
+  ['memory', createMemoryLocalCanvasStore],
+  ['IndexedDB', createIdbLocalCanvasStore]
+] as const)('local canvas kept saves (%s)', (_kind, createStore) => {
+  test('sets a revision’s file and cover aside until dropped, and only while the copy holds it', async () => {
+    const store = createStore()
+    const write = (figBytes: Uint8Array, coverBytes?: Uint8Array) =>
+      store.writeCanvas({
+        id: 'kept',
+        providerId: 'openpencil-cloud',
+        name: 'Kept',
+        figBytes,
+        coverBytes
+      })
+
+    const first = await write(new Uint8Array([1]), new Uint8Array([7]))
+    expect(await store.keepSave('kept', first.revision + 1)).toBe(false)
+    expect(await store.keepSave('kept', first.revision)).toBe(true)
+    const second = await write(new Uint8Array([2]))
+    expect(await store.keepSave('kept', second.revision)).toBe(true)
+
+    const kept = expectDefined(await store.readKeptSave('kept', first.revision))
+    expect([...kept.fig]).toEqual([1])
+    expect([...expectDefined(kept.cover)]).toEqual([7])
+    expect((await store.readKeptSave('kept', second.revision))?.cover).toBeNull()
+    expect(await store.listKeptSaves()).toHaveLength(2)
+
+    await store.dropKeptSaves('kept', first.revision)
+    expect(await store.readKeptSave('kept', first.revision)).toBeNull()
+    expect(await store.listKeptSaves()).toEqual([{ id: 'kept', revision: second.revision }])
+    await store.remove('kept')
+    expect(await store.listKeptSaves()).toEqual([])
+  })
+})

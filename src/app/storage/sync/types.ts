@@ -53,16 +53,33 @@ export function isParkedJob(job: OutboxJob): boolean {
   return job.nextAttemptAt === PARKED_ATTEMPT_AT
 }
 
-/** Pure helper: drop older putCanvas jobs for same canvas when a newer revision is enqueued. */
+/**
+ * The queue once `job` is put in: it replaces the older putCanvas jobs of its document that it was
+ * made from, never one another window made from other content, which still has to upload. A job
+ * that does not say what it was made from, as the previous release queued, replaces them all.
+ */
 export function supersedePutCanvasJobs(
   jobs: OutboxJob[],
-  canvasId: string,
-  revision: number
+  job: Pick<OutboxJob, 'canvasId' | 'revision' | 'parentRevision'>
 ): OutboxJob[] {
-  return jobs.filter((job) => {
-    if (job.canvasId !== canvasId || job.type !== 'putCanvas') return true
-    return job.revision >= revision
+  return jobs.filter((queued) => {
+    if (queued.canvasId !== job.canvasId || queued.type !== 'putCanvas') return true
+    if (queued.revision >= job.revision) return true
+    return job.parentRevision !== undefined && queued.revision !== job.parentRevision
   })
+}
+
+/**
+ * The jobs that may run now, in queue order: a document's saves upload one at a time and in the
+ * order they were made, by local revision, so a save waits while an earlier one is queued.
+ */
+export function runnableJobs(jobs: OutboxJob[]): OutboxJob[] {
+  const first = new Map<string, number>()
+  for (const job of jobs) {
+    if (job.type !== 'putCanvas') continue
+    first.set(job.canvasId, Math.min(first.get(job.canvasId) ?? job.revision, job.revision))
+  }
+  return jobs.filter((job) => job.type !== 'putCanvas' || first.get(job.canvasId) === job.revision)
 }
 
 export function makeJobId(): string {

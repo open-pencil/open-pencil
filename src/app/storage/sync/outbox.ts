@@ -36,6 +36,7 @@ export type OutboxEnqueueInput = Omit<
 export type Outbox = {
   list(): Promise<OutboxJob[]>
   enqueue(job: OutboxEnqueueInput): Promise<OutboxJob>
+  /** Replaces a queued job; one no longer queued stays gone. */
   update(job: OutboxJob): Promise<void>
   remove(id: string): Promise<void>
   clear(): Promise<void>
@@ -66,7 +67,7 @@ function buildJob(partial: OutboxEnqueueInput): OutboxJob {
 function withJobQueued(queue: OutboxJob[], job: OutboxJob): OutboxJob[] {
   let next = queue
   if (job.type === 'putCanvas') {
-    next = supersedePutCanvasJobs(next, job.canvasId, job.revision)
+    next = supersedePutCanvasJobs(next, job)
   }
   next = next.filter(
     (queued) =>
@@ -127,7 +128,10 @@ export function createIdbOutbox(): Outbox {
     },
 
     async update(job) {
-      await (await database.open()).put(STORE, job)
+      // A job a newer save replaced while it ran stays gone.
+      const transaction = (await database.open()).transaction(STORE, 'readwrite')
+      if (await transaction.store.get(job.id)) await transaction.store.put(job)
+      await transaction.done
     },
 
     async remove(id) {

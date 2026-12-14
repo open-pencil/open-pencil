@@ -64,6 +64,16 @@ export async function persistStorageCanvasLocally(
     remoteRevision: copy?.remoteRevision ?? null
   }
   const baseRevision = remoteBaseOf(base, copy)
+  // A save the copy holds that has not uploaded, made in another window from other content, is
+  // set aside to upload in turn, so this one never discards it.
+  if (
+    copy?.hasFig &&
+    copy.syncStatus !== 'synced' &&
+    copy.syncedRevision !== copy.revision &&
+    base.localRevision !== copy.revision
+  ) {
+    await runtime.store.keepSave(options.canvasId, copy.revision)
+  }
   const metadata = await runtime.store.writeCanvas({
     id: options.canvasId,
     providerId: options.providerId,
@@ -81,6 +91,10 @@ export async function persistStorageCanvasLocally(
     parentRevision: base.localRevision,
     baseRevision
   })
+  // This save replaces the one it was made from in the queue, so what was set aside of it goes.
+  if (base.localRevision !== null && base.localRevision !== copy?.revision) {
+    await runtime.store.dropKeptSaves(options.canvasId, base.localRevision)
+  }
   emitStorageWorkspaceEvent({
     ...storageLocationOf(options),
     documentId: options.canvasId,

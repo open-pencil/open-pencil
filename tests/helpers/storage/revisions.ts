@@ -16,6 +16,7 @@ import {
   kickSyncEngine,
   resetOutboxForTests
 } from '@/app/storage/sync'
+import { runnableJobs } from '@/app/storage/sync/types'
 
 /** A provider that keeps revisions and refuses writes based on a stale one, as Cloud does. */
 export function revisionedProvider() {
@@ -141,7 +142,9 @@ export function resetRevisionedStorage() {
 export async function drainStorageSync() {
   for (let round = 0; round < 200; round++) {
     await kickSyncEngine()
-    const ready = (await getOutbox().list()).filter((job) => job.nextAttemptAt <= Date.now())
+    const ready = runnableJobs(await getOutbox().list()).filter(
+      (job) => job.nextAttemptAt <= Date.now()
+    )
     if (ready.length === 0) return
     // A pump already in flight owns the queue; let it finish before checking again.
     await new Promise((resolve) => {

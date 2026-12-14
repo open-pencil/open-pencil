@@ -7,6 +7,7 @@ import {
   persistStorageCanvasLocally,
   seedStorageCanvasFromRemote
 } from '@/app/storage/sync/persist'
+import { queuedSaves, readQueuedSave } from '@/app/storage/sync/queued'
 import type { StorageContentWithBase } from '@/app/storage/sync/types'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
@@ -25,7 +26,7 @@ async function conflictedCanvas(canvasId: string) {
   return { store, meta }
 }
 
-/** Drops a document's queued uploads, for edits that are kept elsewhere. */
+/** Drops a document's queued uploads and the saves kept for them, for edits kept elsewhere. */
 export async function dropCanvasUploads(canvasId: string): Promise<void> {
   const outbox = getOutbox()
   const jobs = await outbox.list()
@@ -34,15 +35,32 @@ export async function dropCanvasUploads(canvasId: string): Promise<void> {
       .filter((job) => job.canvasId === canvasId && job.type !== 'deleteCanvas')
       .map((job) => outbox.remove(job.id))
   )
+  await getLocalCanvasStore().dropKeptSaves(canvasId)
 }
 
 /**
- * Discards this device's edits and takes the provider's newer revision, which the tab that
- * shows it then saves on.
+ * Discards the conflicting edits and takes the provider's newer revision, which the tab that
+ * shows it then saves on. A save another window made after them from other content stays in the
+ * copy and uploads next.
  */
 export async function takeStoredVersion(canvasId: string): Promise<StorageContentWithBase> {
-  await conflictedCanvas(canvasId)
-  return adoptStoredVersion(canvasId)
+  const { store, meta } = await conflictedCanvas(canvasId)
+  const saves = await queuedSaves(getOutbox(), canvasId)
+  const conflicting = saves.at(0)
+  if (!conflicting || saves.length === 1) return adoptStoredVersion(canvasId)
+  const location = storageLocationOf(meta)
+  const content = await createStorageAdapter(location).getDocument(canvasId)
+  await getOutbox().remove(conflicting.id)
+  await store.dropKeptSaves(canvasId, conflicting.revision)
+  // The copy keeps the later save, which uploads next; the stored version goes to the tab alone.
+  await store.updateMeta(canvasId, {
+    syncStatus: 'pending',
+    conflictRevision: null,
+    lastSyncError: null
+  })
+  emitStorageWorkspaceEvent({ ...location, documentId: canvasId, kind: 'changed' })
+  void kickSyncEngine()
+  return { bytes: content.bytes, base: { localRevision: null, remoteRevision: content.revision } }
 }
 
 /**
@@ -74,7 +92,11 @@ export async function adoptStoredVersion(canvasId: string): Promise<StorageConte
  */
 export async function keepBothVersions(canvasId: string, copyName: string): Promise<string> {
   const { store, meta } = await conflictedCanvas(canvasId)
-  const local = await store.readFig(canvasId)
+  // The save that conflicted, which another window's later save may have set aside.
+  const conflicting = (await queuedSaves(getOutbox(), canvasId)).at(0)
+  const local = conflicting
+    ? (await readQueuedSave(store, canvasId, conflicting.revision))?.fig
+    : await store.readFig(canvasId)
   if (!local?.byteLength) throw new Error('This device no longer has its version of the document')
   const copyId = createCanvasId()
   await persistStorageCanvasLocally({
@@ -107,9 +129,9 @@ export async function replaceStoredVersion(canvasId: string): Promise<void> {
     lastSyncError: null
   })
   const outbox = getOutbox()
-  const jobs = (await outbox.list()).filter(
-    (job) => job.canvasId === canvasId && job.type === 'putCanvas'
-  )
+  // Only the save that conflicted replaces it; a later one made from other content still
+  // conflicts in turn with what this upload stores.
+  const jobs = (await queuedSaves(outbox, canvasId)).slice(0, 1)
   if (jobs.length === 0) {
     await outbox.enqueue({
       canvasId,

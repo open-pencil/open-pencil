@@ -13,6 +13,7 @@ import {
   replaceStoredVersion,
   takeStoredVersion
 } from '@/app/storage/sync'
+import { deleteStoredDocument } from '@/app/storage/workspace/delete'
 import { readStorageDocument } from '@/app/tabs/open/storage'
 
 import {
@@ -76,6 +77,9 @@ async function editAndSave(window: EditorStore, name: string): Promise<number[]>
 }
 
 const stored = () => [...(provider.documents.get(binding.documentId)?.bytes ?? [])]
+const local = async () => [...((await store.readFig(binding.documentId)) ?? [])]
+const keptSaves = async () => (await store.listKeptSaves()).length
+const queued = async () => (await getOutbox().list()).length
 const bases = () => provider.writes.map((write) => write.base)
 
 describe('two windows of one stored document', () => {
@@ -295,5 +299,192 @@ describe('a room’s saver', () => {
     expect(bases()).toEqual(['r2'])
     expect(stored()).toEqual(roomWork)
     expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+  })
+})
+
+describe('saves from two windows that have not uploaded yet', () => {
+  /** Both windows open the document, then save offline: the second window first, then the first. */
+  async function saveOfflineInTurn() {
+    const first = await openWindow()
+    const second = await openWindow()
+    setOnline(false)
+    const secondWork = await editAndSave(second, 'Second')
+    const firstWork = await editAndSave(first, 'First')
+    return { first, second, secondWork, firstWork }
+  }
+
+  test('both upload in the order they were made, and the later one conflicts', async () => {
+    const { secondWork, firstWork } = await saveOfflineInTurn()
+    expect(await keptSaves()).toBe(1)
+    expect(await queued()).toBe(2)
+
+    setOnline(true)
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r1'])
+    expect(stored()).toEqual(secondWork)
+    expect(await local()).toEqual(firstWork)
+    expect(await store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict',
+      conflictRevision: 'r2'
+    })
+    expect(await keptSaves()).toBe(0)
+  })
+
+  test('a save made from a set-aside save replaces it, and the other window’s still uploads', async () => {
+    const { first, secondWork } = await saveOfflineInTurn()
+    const firstWork = await editAndSave(first, 'First, more')
+    expect(await keptSaves()).toBe(1)
+    expect(await queued()).toBe(2)
+
+    setOnline(true)
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r1'])
+    expect(stored()).toEqual(secondWork)
+    expect(await local()).toEqual(firstWork)
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'conflict' })
+    expect(await keptSaves()).toBe(0)
+  })
+
+  test('one window’s saves made offline still collapse to one upload and keep nothing aside', async () => {
+    const window = await openWindow()
+    setOnline(false)
+    await editAndSave(window, 'One')
+    await editAndSave(window, 'Two')
+    const latest = await editAndSave(window, 'Three')
+    expect(await keptSaves()).toBe(0)
+    expect(await queued()).toBe(1)
+
+    setOnline(true)
+    await drain()
+
+    expect(bases()).toEqual(['r1'])
+    expect(stored()).toEqual(latest)
+    expect(await keptSaves()).toBe(0)
+  })
+
+  test('upload after a restart, and a save kept for a job that is gone is dropped', async () => {
+    const { first, second, secondWork, firstWork } = await saveOfflineInTurn()
+    // Another document's save, kept aside, whose job a crash lost after its upload.
+    await store.writeCanvas({
+      ...location,
+      id: 'canvas-2',
+      name: 'Other',
+      figBytes: new Uint8Array([4])
+    })
+    await store.keepSave('canvas-2', 1)
+    first.dispose()
+    second.dispose()
+    windows.splice(0)
+
+    setOnline(true)
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r1'])
+    expect(stored()).toEqual(secondWork)
+    expect(await local()).toEqual(firstWork)
+    expect(await keptSaves()).toBe(0)
+  })
+
+  test('deleting the document drops its queued saves and what was kept of them', async () => {
+    await saveOfflineInTurn()
+    await deleteStoredDocument({ id: binding.documentId, name: 'Design', updatedAt: '' }, location)
+
+    setOnline(true)
+    await drain()
+
+    expect(provider.documents.has(binding.documentId)).toBe(false)
+    expect(provider.writes).toEqual([])
+    expect(await queued()).toBe(0)
+    expect(await keptSaves()).toBe(0)
+  })
+})
+
+describe('resolving a conflict with another window’s save waiting behind it', () => {
+  /**
+   * The document moved on elsewhere while both windows saved offline: the second window's save
+   * conflicts first, and the first window's waits behind it, set aside.
+   */
+  async function conflictWithSaveBehind() {
+    const first = await openWindow()
+    const second = await openWindow()
+    provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    setOnline(false)
+    const secondWork = await editAndSave(second, 'Second')
+    const firstWork = await editAndSave(first, 'First')
+    setOnline(true)
+    await drain()
+    expect(bases()).toEqual(['r1'])
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'conflict' })
+    expect(await queued()).toBe(2)
+    return { secondWork, firstWork }
+  }
+
+  test('keeping both copies the conflicting save, then the waiting one conflicts in turn', async () => {
+    const { secondWork, firstWork } = await conflictWithSaveBehind()
+
+    const copyId = await keepBothVersions(binding.documentId, 'Design (second window)')
+    await drain()
+
+    expect([...(provider.documents.get(copyId)?.bytes ?? [])]).toEqual(secondWork)
+    expect(stored()).toEqual([9])
+    expect(bases()).toEqual(['r1', null, 'r1'])
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'conflict' })
+    expect(await local()).toEqual(firstWork)
+
+    const anotherId = await keepBothVersions(binding.documentId, 'Design (first window)')
+    await drain()
+
+    expect([...(provider.documents.get(anotherId)?.bytes ?? [])]).toEqual(firstWork)
+    expect(stored()).toEqual([9])
+    expect(await queued()).toBe(0)
+    expect(await keptSaves()).toBe(0)
+  })
+
+  test('taking the stored version drops only the conflicting save', async () => {
+    const { firstWork } = await conflictWithSaveBehind()
+
+    const taken = await takeStoredVersion(binding.documentId)
+    expect(taken.base).toEqual({ localRevision: null, remoteRevision: 'r2' })
+    expect([...taken.bytes]).toEqual([9])
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r1'])
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'conflict' })
+    expect(await local()).toEqual(firstWork)
+    expect(await keptSaves()).toBe(0)
+
+    await takeStoredVersion(binding.documentId)
+    await drain()
+
+    expect(stored()).toEqual([9])
+    expect(await local()).toEqual([9])
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+    expect(await queued()).toBe(0)
+    expect(await keptSaves()).toBe(0)
+  })
+
+  test('replacing uploads the conflicting save, and the waiting one conflicts with it', async () => {
+    const { secondWork, firstWork } = await conflictWithSaveBehind()
+
+    await replaceStoredVersion(binding.documentId)
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r2', 'r1'])
+    expect(await store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict',
+      conflictRevision: 'r3'
+    })
+    expect(stored()).toEqual(secondWork)
+
+    await replaceStoredVersion(binding.documentId)
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r2', 'r1', 'r3'])
+    expect(stored()).toEqual(firstWork)
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+    expect(await queued()).toBe(0)
+    expect(await keptSaves()).toBe(0)
   })
 })

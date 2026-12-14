@@ -22,8 +22,14 @@ import type { LocalCanvasMeta } from '@/app/storage/local-store/types'
 import { remoteBaseOf } from '@/app/storage/sync/base'
 import { getOutbox } from '@/app/storage/sync/outbox'
 import { setUploadProgress } from '@/app/storage/sync/progress'
+import { pruneKeptSaves, readQueuedSave } from '@/app/storage/sync/queued'
 import { setPendingSyncCount, setSyncUI, syncUIState } from '@/app/storage/sync/status'
-import { isParkedJob, PARKED_ATTEMPT_AT, type OutboxJob } from '@/app/storage/sync/types'
+import {
+  isParkedJob,
+  PARKED_ATTEMPT_AT,
+  runnableJobs,
+  type OutboxJob
+} from '@/app/storage/sync/types'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 const MAX_ATTEMPTS = 8
@@ -86,28 +92,25 @@ async function runJob(job: OutboxJob): Promise<void> {
     // confirms the object is gone. Removing it here opened a race where a
     // concurrent reconcile re-seeded the canvas from a stale remote listing.
     await store.updateMeta(job.canvasId, { syncStatus: 'synced', lastSyncError: null })
+    await store.dropKeptSaves(job.canvasId)
     return
   }
 
   if (!meta || meta.tombstoned) {
     // Nothing to put
+    await store.dropKeptSaves(job.canvasId, job.revision)
     return
   }
 
-  // Superseded by a newer local revision already on disk
-  if (meta.revision > job.revision) return
-  if (!meta.hasFig) return
-  const fig = await store.readFig(job.canvasId)
-  if (!fig || fig.byteLength === 0) throw new Error('Local document missing for sync')
-  const cover = await store.readCover(job.canvasId, meta.revision)
-  // A save between these reads would pair one file with another's cover; its own job uploads it.
-  if ((await store.getMeta(job.canvasId))?.revision !== meta.revision) return
+  const save = await readQueuedSave(store, job.canvasId, job.revision)
+  // Replaced by a later save made from it, which uploads instead.
+  if (!save) return
   setUploadProgress(job.canvasId, 0)
   let written: { revision: string | null }
   try {
     written = await adapter.putDocument(
       job.canvasId,
-      fig,
+      save.fig,
       {
         name: meta.name,
         updatedAt: meta.updatedAt
@@ -115,7 +118,7 @@ async function runJob(job: OutboxJob): Promise<void> {
       ({ transferredBytes, totalBytes }) => {
         if (totalBytes) setUploadProgress(job.canvasId, transferredBytes / totalBytes)
       },
-      { baseRevision: uploadBase(job, meta), cover }
+      { baseRevision: uploadBase(job, meta), cover: save.cover }
     )
   } finally {
     setUploadProgress(job.canvasId, null)
@@ -128,7 +131,8 @@ async function runJob(job: OutboxJob): Promise<void> {
       syncedRevision: job.revision
     })
   }
-  // Only mark synced if still on this revision and no other pending work for newer rev
+  await store.dropKeptSaves(job.canvasId, job.revision)
+  // Only mark synced if still on this revision; a save set aside leaves the copy's own to upload.
   const latest = await store.getMeta(job.canvasId)
   if (latest && latest.revision === job.revision && !latest.tombstoned) {
     await store.updateMeta(
@@ -154,6 +158,7 @@ async function pumpOnce(): Promise<void> {
   const outbox = getOutbox()
   const jobs = await outbox.list()
   setPendingSyncCount(jobs.length)
+  await pruneKeptSaves(getLocalCanvasStore(), jobs)
 
   if (jobs.length === 0) {
     if (isOnline()) setSyncUI('idle')
@@ -167,13 +172,15 @@ async function pumpOnce(): Promise<void> {
   }
 
   const now = Date.now()
+  // A document's saves wait behind its earlier one, even when it waits for the person.
+  const runnable = runnableJobs(jobs)
   // Single-flight globally for simplicity (large figs)
-  const job = jobs.find((j) => j.nextAttemptAt <= now)
+  const job = runnable.find((j) => j.nextAttemptAt <= now)
   if (!job) {
     // Nothing is due, so the state stays as the last job left it, such as a save waiting in Trash;
     // once only work waiting for the person is left, the queue has settled on those failures.
-    if (jobs.every(isParkedJob) && syncUIState.value === 'syncing') setSyncUI('error')
-    const delay = nextSyncWakeDelay(jobs, now)
+    if (runnable.every(isParkedJob) && syncUIState.value === 'syncing') setSyncUI('error')
+    const delay = nextSyncWakeDelay(runnable, now)
     if (delay != null) scheduleWake(delay)
     return
   }
@@ -276,7 +283,7 @@ async function pumpOnce(): Promise<void> {
     })
     // Wake for the next ready job across the whole queue — not this job's
     // full backoff, which starved other jobs that were ready sooner.
-    const all = await outbox.list()
+    const all = runnableJobs(await outbox.list())
     const nextAt = minOf(all.map((j) => j.nextAttemptAt))
     scheduleWake(Math.max(250, nextAt - Date.now()))
   }
@@ -329,7 +336,7 @@ export async function kickSyncEngine(): Promise<void> {
   // (Skip offline — pumpOnce owns those wakes — and errors, which keep their
   // 5s backoff; re-waking would clobber it into a tight retry loop.)
   if (pumpFailed || !isOnline()) return
-  const delay = nextSyncWakeDelay(await getOutbox().list())
+  const delay = nextSyncWakeDelay(runnableJobs(await getOutbox().list()))
   if (delay != null) scheduleWake(delay)
 }
 
