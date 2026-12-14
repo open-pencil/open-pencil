@@ -7,11 +7,7 @@ import {
   getAxisAlignedBoundsInParent,
   getNodeLocalMatrix
 } from '@open-pencil/scene-graph/coordinate'
-import {
-  cycleSafeParent,
-  keepUsedMainComponents,
-  usedMainComponents
-} from '@open-pencil/scene-graph/instances'
+import { keepUsedMainComponents, usedMainComponents } from '@open-pencil/scene-graph/instances'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 import { keepPastedBoundPaints, type AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
@@ -28,9 +24,8 @@ import { createClipboardExportActions } from './clipboard/export'
 import { createClipboardFontActions } from './clipboard/fonts'
 import { replaceTargetsWithCreated, selectedReplacementTargets } from './clipboard/paste/replace'
 import {
+  cycleSafePasteTarget,
   livePastedComponent,
-  ownVariantSet,
-  pastedComponentIds,
   requestedPasteTarget,
   resolvePasteTarget
 } from './clipboard/paste/target'
@@ -262,13 +257,12 @@ export function createClipboardActions(ctx: EditorContext) {
     const liveComponentIds = new Set(
       nodes.filter((node) => livePastedComponent(ctx.graph, node, sameDocument)).map(({ id }) => id)
     )
-    const pasteTarget =
-      ownVariantSet(ctx.graph, requestedTarget, liveComponentIds) ??
-      cycleSafeParent(
-        ctx.graph,
-        requestedTarget,
-        pastedComponentIds(ctx.graph, [...nodes, ...dependencies], liveComponentIds)
-      )
+    const pasteTarget = cycleSafePasteTarget(
+      ctx.graph,
+      requestedTarget,
+      [...nodes, ...dependencies],
+      liveComponentIds
+    )
     if (!prepareSlotEdits(ctx, [pasteTarget])) return created
     const label = replacementTargets.length > 0 ? 'Paste to replace' : 'Paste'
     return recordEdit(ctx, { label, selection: 'restore' }, () => {

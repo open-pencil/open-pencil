@@ -1,5 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import { createsComponentCycle, cycleSafeParent } from '@open-pencil/scene-graph/instances'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
@@ -89,7 +90,7 @@ export function livePastedComponent(
  * The set a live variant pasted onto itself, or into its own layers, goes into as a new variant:
  * Figma pastes a main component beside itself, and beside a variant is its set.
  */
-export function ownVariantSet(
+function ownVariantSet(
   graph: SceneGraph,
   targetId: string,
   liveComponentIds: ReadonlySet<string>
@@ -106,7 +107,7 @@ export function ownVariantSet(
  * The document's components that pasted instances point at, with the live components that paste
  * as instances of themselves; other copied components are new ones.
  */
-export function pastedComponentIds(
+function pastedComponentIds(
   graph: SceneGraph,
   trees: readonly PastedTree[],
   liveComponentIds: ReadonlySet<string> = new Set()
@@ -124,6 +125,40 @@ export function pastedComponentIds(
   }
   for (const tree of trees) visit(tree)
   return [...referenced].filter((id) => !copied.has(id) && graph.getNode(id)?.type === 'COMPONENT')
+}
+
+/**
+ * Where a paste lands without a component containing itself: a live variant pasted onto itself
+ * tries its own set first, a set target checks snapshot subtrees because variants are tree-copied
+ * there, and climbing past a set re-checks live components as instances.
+ */
+export function cycleSafePasteTarget(
+  graph: SceneGraph,
+  requestedTarget: string,
+  trees: readonly PastedTree[],
+  liveComponentIds: ReadonlySet<string>
+): string {
+  const candidateTarget = ownVariantSet(graph, requestedTarget, liveComponentIds) ?? requestedTarget
+  if (graph.getNode(candidateTarget)?.type !== 'COMPONENT_SET') {
+    return cycleSafeParent(
+      graph,
+      candidateTarget,
+      pastedComponentIds(graph, trees, liveComponentIds)
+    )
+  }
+  const copiedIds = pastedComponentIds(graph, trees)
+  if (copiedIds.every((id) => !createsComponentCycle(graph, id, candidateTarget))) {
+    return candidateTarget
+  }
+  const instanceIds = pastedComponentIds(graph, trees, liveComponentIds)
+  const safe = graph.closest(
+    candidateTarget,
+    (node) =>
+      node.id !== candidateTarget &&
+      node.type !== 'COMPONENT_SET' &&
+      instanceIds.every((id) => !createsComponentCycle(graph, id, node.id))
+  )
+  return safe?.id ?? candidateTarget
 }
 
 /** A canvas point in the coordinates of the layer pasted into, where its new children sit. */

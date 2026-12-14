@@ -430,6 +430,121 @@ describe('pasting components and variants', () => {
     expect(graph.getNode(card.id)?.parentId).toBe(page)
   })
 
+  test('pasting a nested variant together with an instance of its enclosing component climbs out of both', async () => {
+    const { editor, graph, page } = variantSetup()
+    const outer = graph.createNode('COMPONENT', page, {
+      name: 'Outer',
+      x: 40,
+      y: 260,
+      width: 240,
+      height: 160
+    })
+    const innerSet = graph.createNode('COMPONENT_SET', outer.id, {
+      name: 'Inner',
+      x: 20,
+      y: 20,
+      width: 180,
+      height: 100
+    })
+    const innerVariant = graph.createNode('COMPONENT', innerSet.id, {
+      name: 'State=Default',
+      x: 10,
+      y: 10,
+      width: 80,
+      height: 40
+    })
+    const outerInstance = expectDefined(
+      graph.createInstance(outer.id, page, { x: 320, y: 260 }),
+      'outer instance'
+    )
+    const snapshot = await copyNodes(editor, [innerVariant.id, outerInstance.id])
+
+    editor.select([innerVariant.id])
+    await editor.pasteSnapshot(snapshot)
+
+    const pasted = [...editor.state.selectedIds].map((id) =>
+      expectDefined(graph.getNode(id), 'pasted node')
+    )
+    expect(pasted).toHaveLength(2)
+    expect(pasted.every((node) => node.parentId === page)).toBe(true)
+    expect(pasted.every((node) => node.type === 'INSTANCE')).toBe(true)
+    expect(graph.getChildren(innerSet.id).map((child) => child.id)).toEqual([innerVariant.id])
+  })
+
+  test('pasting a variant into a component set checks snapshot children for cycles even after the live variant changes', async () => {
+    const { editor, graph, page, variant } = variantSetup()
+    const outer = graph.createNode('COMPONENT', page, {
+      name: 'Outer',
+      x: 400,
+      y: 360,
+      width: 240,
+      height: 160
+    })
+    const targetSet = graph.createNode('COMPONENT_SET', outer.id, {
+      name: 'TargetSet',
+      x: 20,
+      y: 20,
+      width: 180,
+      height: 100
+    })
+    const nestedOuter = expectDefined(
+      graph.createInstance(outer.id, variant.id),
+      'nested outer instance'
+    )
+    const snapshot = await copyNodes(editor, [variant.id])
+    graph.deleteNode(nestedOuter.id)
+
+    editor.select([targetSet.id])
+    await editor.pasteSnapshot(snapshot)
+
+    const pasted = selectedNode(editor)
+    expect(pasted.type).toBe('INSTANCE')
+    expect(pasted.componentId).toBe(variant.id)
+    expect(pasted.parentId).toBe(outer.id)
+    expect(graph.getChildren(targetSet.id)).toHaveLength(0)
+  })
+
+  test('climbing out of a component set re-checks live component references against outer ancestors', async () => {
+    const { editor, graph, page, variant } = variantSetup()
+    const grand = graph.createNode('COMPONENT', page, {
+      name: 'Grand',
+      x: 400,
+      y: 360,
+      width: 300,
+      height: 220
+    })
+    const outer = graph.createNode('COMPONENT', grand.id, {
+      name: 'Outer',
+      x: 20,
+      y: 20,
+      width: 240,
+      height: 160
+    })
+    const targetSet = graph.createNode('COMPONENT_SET', outer.id, {
+      name: 'TargetSet',
+      x: 20,
+      y: 20,
+      width: 180,
+      height: 100
+    })
+    const nestedOuter = expectDefined(
+      graph.createInstance(outer.id, variant.id),
+      'nested outer instance'
+    )
+    const snapshot = await copyNodes(editor, [variant.id])
+    graph.deleteNode(nestedOuter.id)
+    expectDefined(graph.createInstance(grand.id, variant.id), 'nested grand instance')
+
+    editor.select([targetSet.id])
+    await editor.pasteSnapshot(snapshot)
+
+    const pasted = selectedNode(editor)
+    expect(pasted.type).toBe('INSTANCE')
+    expect(pasted.componentId).toBe(variant.id)
+    expect(pasted.parentId).toBe(page)
+    expect(graph.getChildren(targetSet.id)).toHaveLength(0)
+  })
+
   function themeSetup(graph: SceneGraph) {
     const collection = graph.createCollection('Theme')
     const light = collection.defaultModeId
