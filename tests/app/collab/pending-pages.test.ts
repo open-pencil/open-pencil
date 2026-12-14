@@ -191,3 +191,176 @@ describe('layers the room brings for a page a peer has not loaded', () => {
     })
   })
 })
+
+/** The kit with two layers on the screens and two styles, for edits to layers the file has. */
+async function editsFile(): Promise<Uint8Array> {
+  await initCodec()
+  const graph = new SceneGraph()
+  const [cover] = graph.getPages()
+  graph.updateNode(cover.id, { name: 'Cover' })
+  graph.createNode('RECTANGLE', cover.id, { name: 'Title' })
+  const screens = graph.addPage('Screens')
+  graph.createNode('RECTANGLE', screens.id, { name: 'Backdrop' })
+  graph.createNode('RECTANGLE', screens.id, { name: 'Card' })
+  const figma = new FigmaAPI(graph)
+  figma.createPaintStyle().name = 'Brand'
+  figma.createPaintStyle().name = 'Muted'
+  return exportFigFile(graph)
+}
+
+const RED = { r: 1, g: 0, b: 0, a: 1 }
+
+type Layout = Record<'cover' | 'screens' | 'internal', string[]>
+
+/** Each page's layers by name, the internal page's styles included. */
+function layout(graph: SceneGraph): Layout {
+  const page = (find: (page: SceneNode) => boolean) =>
+    graph.getChildren(expectDefined(graph.getPages(true).find(find), 'page').id)
+  const names = (layers: SceneNode[]) => layers.map((layer) => layer.name)
+  return {
+    cover: names(page((candidate) => candidate.name === 'Cover')),
+    screens: names(page((candidate) => candidate.name === 'Screens')),
+    internal: names(page((candidate) => candidate.internalOnly))
+  }
+}
+
+function layerNamed(peer: Peer, name: string): SceneNode {
+  return expectDefined(named(peer.store.graph, name)[0], name)
+}
+
+function pageOf(peer: Peer, name: string): string {
+  return expectDefined(
+    peer.store.graph.getPages(true).find((page) => page.name === name),
+    name
+  ).id
+}
+
+/**
+ * The first peer edits layers the file already has; the second never opens the page they are
+ * on, then saves. The second peer's save writes what the first peer's would.
+ */
+async function expectEditSaved({
+  edit,
+  saved: inSave,
+  shown = inSave,
+  loadScreens = true,
+  red
+}: {
+  edit: (first: Peer) => void
+  /** Each page's layers in both saves. */
+  saved?: Partial<Layout>
+  /** Each page's layers in the second peer's document. */
+  shown?: Partial<Layout>
+  /** Whether the first peer loads the screens before its edit. */
+  loadScreens?: boolean
+  /** A layer both saves fill red. */
+  red?: string
+}) {
+  await withPeers(await editsFile(), async (open, settle) => {
+    const first = await open()
+    const second = await open()
+    if (loadScreens) await first.store.loadPageNodes(pageOf(first, 'Screens'))
+    await settle()
+    edit(first)
+    await settle()
+
+    if (shown) expect(layout(second.store.graph)).toMatchObject(shown)
+    const [file, reference] = [await saved(second), await saved(first)]
+    expect(layout(file)).toEqual(layout(reference))
+    if (inSave) expect(layout(file)).toMatchObject(inSave)
+    if (red) expect(named(file, red)[0]?.fills[0]?.color).toEqual(RED)
+  })
+}
+
+const REDS = [
+  { type: 'SOLID', color: RED, opacity: 1, visible: true, blendMode: 'NORMAL' }
+] as const
+
+describe('edits to a file’s layers on a page a peer never opens reach that peer’s save', () => {
+  test('a layer renamed and filled', async () => {
+    await expectEditSaved({
+      edit: (first) =>
+        first.store.graph.updateNode(layerNamed(first, 'Backdrop').id, {
+          name: 'Renamed',
+          fills: [...REDS]
+        }),
+      saved: { screens: ['Renamed', 'Card'] },
+      red: 'Renamed'
+    })
+  })
+
+  test('a layer deleted', async () => {
+    await expectEditSaved({
+      edit: (first) => first.store.graph.deleteNode(layerNamed(first, 'Card').id),
+      saved: { screens: ['Backdrop'] }
+    })
+  })
+
+  test('a layer reordered on its page', async () => {
+    await expectEditSaved({
+      edit: (first) =>
+        first.store.graph.insertChildAt(layerNamed(first, 'Card').id, pageOf(first, 'Screens'), 0),
+      saved: { screens: ['Card', 'Backdrop'] }
+    })
+  })
+
+  test('a layer moved onto the page from a loaded one', async () => {
+    await expectEditSaved({
+      edit: (first) =>
+        first.store.graph.reparentNode(layerNamed(first, 'Title').id, pageOf(first, 'Screens')),
+      saved: { cover: [], screens: ['Backdrop', 'Card', 'Title'] }
+    })
+  })
+
+  test('a layer moved onto the page by a peer that has not loaded it either', async () => {
+    // Neither peer has the page's own layers, which load later, so the moved layer goes first.
+    await expectEditSaved({
+      edit: (first) =>
+        first.store.graph.reparentNode(layerNamed(first, 'Title').id, pageOf(first, 'Screens')),
+      saved: { cover: [], screens: ['Title', 'Backdrop', 'Card'] },
+      shown: { cover: [], screens: ['Title'] },
+      loadScreens: false
+    })
+  })
+
+  test('a layer moved off the page to a loaded one', async () => {
+    await expectEditSaved({
+      edit: (first) =>
+        first.store.graph.reparentNode(layerNamed(first, 'Backdrop').id, pageOf(first, 'Cover')),
+      saved: { cover: ['Title', 'Backdrop'], screens: ['Card'] }
+    })
+  })
+
+  test('a style renamed and filled', async () => {
+    await expectEditSaved({
+      edit: (first) =>
+        first.store.graph.updateNode(layerNamed(first, 'Brand').id, {
+          name: 'Primary',
+          fills: [...REDS]
+        }),
+      saved: { internal: ['Primary', 'Muted'] },
+      red: 'Primary'
+    })
+  })
+
+  test('a style deleted', async () => {
+    await expectEditSaved({
+      edit: (first) => first.store.graph.deleteNode(layerNamed(first, 'Muted').id),
+      saved: { internal: ['Brand'] }
+    })
+  })
+
+  test('styles reordered', async () => {
+    // Saves keep styles where the file had them, which the order of the internal page leaves be.
+    await expectEditSaved({
+      edit: (first) => {
+        const internal = expectDefined(
+          first.store.graph.getPages(true).find((page) => page.internalOnly),
+          'internal page'
+        )
+        first.store.graph.insertChildAt(layerNamed(first, 'Muted').id, internal.id, 0)
+      },
+      shown: { internal: ['Muted', 'Brand'] }
+    })
+  })
+})
