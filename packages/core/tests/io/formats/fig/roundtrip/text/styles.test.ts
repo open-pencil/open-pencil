@@ -34,7 +34,9 @@ test('a link follows later font changes while an adjacent bold range keeps its w
     const text = expectDefined(graph.getNode(label.id))
     expect(text.fontFamily).toBe(fontFamily)
     expect(text.styleRuns[0]).toEqual({ start: 0, length: 4, style: { hyperlink } })
-    expect(text.styleRuns[1].style.fontWeight).toBe(700)
+    const bold = text.styleRuns[1].style
+    expect(bold.fontFamily ?? text.fontFamily).toBe(fontFamily)
+    expect(bold).toEqual({ fontWeight: 700 })
   }
 })
 

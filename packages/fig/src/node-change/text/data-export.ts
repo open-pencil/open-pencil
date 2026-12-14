@@ -1,11 +1,15 @@
+import { pick } from 'es-toolkit/object'
+
 import type { NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
 import type { CharacterStyleOverride, SceneNode } from '@open-pencil/scene-graph'
 import { normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
+import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-graph/plugin-data'
 import { FACE_KEYS } from '@open-pencil/scene-graph/shared-styles'
 
 import { applyFontFeaturesToKiwi } from '../font/features'
 import { figmaStyleName, standardStyleNamer, type StyleNamer } from '../font/style'
 import { stringToFigmaAxisTag } from '../font/variations'
+import { mergePluginData } from '../plugin-data'
 import { exportTextLines } from './lines'
 import { figmaLetterSpacing, figmaLineHeight } from './values'
 
@@ -46,10 +50,15 @@ function textStyleOverrideToKiwi(
   const override: Record<string, unknown> = { styleID: id }
   // A range that only adds a link or decoration still follows the layer's font.
   if (style.fontStyle !== undefined || FACE_KEYS.some((key) => style[key] !== undefined)) {
-    override.fontName = {
-      family: normalizeFontFamily(style.fontFamily ?? node.fontFamily),
-      style: figmaStyleName(node, style, nameFace),
-      postscript: ''
+    const family = normalizeFontFamily(style.fontFamily ?? node.fontFamily)
+    const name = figmaStyleName(node, style, nameFace)
+    override.fontName = { family, style: name, postscript: '' }
+    // Figma needs a complete face even when the range only supplies a weight.
+    if (style.fontStyle === undefined || FACE_KEYS.some((key) => style[key] === undefined)) {
+      const own = pick(style, [...FACE_KEYS, 'fontStyle'])
+      override.pluginData = mergePluginData(
+        withPluginData([], OPEN_PENCIL_PLUGIN_DATA.textRunFace, { family, style: name, own })
+      )
     }
   }
   if (style.fontSize !== undefined) override.fontSize = style.fontSize
