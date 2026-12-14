@@ -110,7 +110,7 @@ function serializeElement(
   if (VOID_ELEMENTS.has(tagName.toLowerCase())) return `<${tagName}${attrs}>`
   const children = [
     shaderFrame(node),
-    ...node.children.map((child) => serializeNode(child, options, depth + 1))
+    ...node.children.map((child) => writeNode(child, options, depth + 1))
   ].filter((child) => child !== '')
   const block =
     options.indent && children.length > 0 && node.children.every((child) => child.type !== 'text')
@@ -120,12 +120,24 @@ function serializeElement(
   return `<${tagName}${attrs}>\n${children.map((child) => inner + child).join('\n')}\n${outer}</${tagName}>`
 }
 
-export function serializeNode(
-  node: DesignNode,
-  options: SerializeHTMLOptions = {},
-  depth = 0
-): string {
+function writeNode(node: DesignNode, options: SerializeHTMLOptions, depth: number): string {
   return node.type === 'text' ? serializeText(node) : serializeElement(node, options, depth)
+}
+
+/** Layers with their styles as `options.style` asks: Tailwind utilities, or left inline. */
+function styledForHTML(
+  nodes: readonly DesignNode[],
+  options: SerializeHTMLOptions,
+  themeVariables: readonly string[] | undefined
+): readonly DesignNode[] {
+  if (options.style !== 'tailwind') return nodes
+  return tailwindClasses(nodes, options.themeVariables ?? themeVariables ?? []).nodes
+}
+
+export function serializeNode(node: DesignNode, options: SerializeHTMLOptions = {}): string {
+  return styledForHTML([node], options, undefined)
+    .map((styled) => writeNode(styled, options, 0))
+    .join('')
 }
 
 /**
@@ -145,14 +157,9 @@ export function serializeHTML(
   document: DesignDocument,
   options: SerializeHTMLOptions = {}
 ): string {
-  const nodes =
-    options.style === 'tailwind'
-      ? tailwindClasses(
-          document.children,
-          options.themeVariables ?? document.tokens?.themeVariables() ?? []
-        ).nodes
-      : document.children
-  return nodes.map((node) => serializeNode(node, options)).join(options.indent ? '\n' : '')
+  return styledForHTML(document.children, options, document.tokens?.themeVariables())
+    .map((node) => writeNode(node, options, 0))
+    .join(options.indent ? '\n' : '')
 }
 
 /** Maps every element of `nodes`, children first, leaving text as it is. */

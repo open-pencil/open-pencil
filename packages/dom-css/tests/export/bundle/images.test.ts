@@ -75,4 +75,17 @@ describe('asset files', () => {
     expect(moved?.type === 'element' && moved.shader?.frame).toBe('page.assets/images/image-1.png')
     expect(assets.files).toEqual([{ path: 'page.assets/images/image-1.png', content: PIXEL }])
   })
+
+  test('leaves an attribute named like an object property as it is', () => {
+    const src = imageDataURL(PIXEL)
+    const assets = assetFiles('page.assets')
+    const node: DesignNode = {
+      type: 'element',
+      tagName: 'div',
+      attrs: { constructor: src, toString: src },
+      children: []
+    }
+    expect(assets.extract(node)).toEqual(node)
+    expect(assets.files).toEqual([])
+  })
 })

@@ -38,10 +38,10 @@ const ANIMATIONS: FileKind = {
 }
 
 /** The attributes naming a file a bundle moves out of the page, with the kind of file each names. */
-const FILE_ATTRIBUTES: Readonly<Partial<Record<string, FileKind>>> = {
-  src: IMAGES,
-  [LOTTIE_SOURCE_ATTRIBUTE]: ANIMATIONS
-}
+const FILE_ATTRIBUTES: ReadonlyMap<string, FileKind> = new Map([
+  ['src', IMAGES],
+  [LOTTIE_SOURCE_ATTRIBUTE, ANIMATIONS]
+])
 
 /** Pictures and animations a page inlines as data URLs, to move into files beside it. */
 export interface AssetFiles {
@@ -80,7 +80,7 @@ export function assetFiles(assetBasePath: string): AssetFiles {
   const extractElement = (node: DesignElement): DesignElement => {
     let attrs = node.attrs
     for (const [name, value] of Object.entries(node.attrs)) {
-      const kind = FILE_ATTRIBUTES[name]
+      const kind = FILE_ATTRIBUTES.get(name)
       const path = kind && pathFor(value, kind)
       if (path) attrs = { ...attrs, [name]: path }
     }
