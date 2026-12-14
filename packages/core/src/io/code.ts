@@ -44,9 +44,9 @@ export async function layerCode(
     } = await layerMarkup(graph, layerIds, { vectorElement, lottieFile, styling })
     // The stylesheet's own element comes first and the scripts last, and they draw no layer.
     const parts = [
-      ...(css ? [html.rawTextElement('style', `\n${css}\n`)] : []),
+      ...(css ? [html.styleElement(`\n${css}\n`)] : []),
       markup,
-      ...scripts.map((script) => html.rawTextElement('script', script))
+      ...scripts.map((script) => `<script>${script}</script>`)
     ]
     const page: CodeFile = {
       path: 'index.html',
