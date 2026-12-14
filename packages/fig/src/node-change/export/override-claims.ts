@@ -180,7 +180,7 @@ function rawClaim(
     case 'text-style':
       return {
         styleIdForText: target.textStyleId
-          ? exportedStyleReference(context, target.textStyleId)
+          ? exportedStyleReference(context, target.textStyleId, 'TEXT')
           : structuredClone(CLEARED_STYLE)
       }
     case 'paint':
