@@ -1,3 +1,4 @@
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
 import { GeometryCommand, readGeometryBlob } from '@open-pencil/scene-graph/geometry'
 import type { Color } from '@open-pencil/scene-graph/primitives'
@@ -45,7 +46,7 @@ export function guid(value: RuntimeValue | undefined): string | undefined {
     local < 0
   )
     return undefined
-  return `${session}:${local}`
+  return guidToString({ sessionID: session, localID: local })
 }
 
 export function color(value: RuntimeValue | undefined): Color | undefined {

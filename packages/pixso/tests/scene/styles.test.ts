@@ -66,6 +66,47 @@ test('styles link by verified identity and kind, not name or the saved color alo
   expect(inputs).toEqual(before)
 })
 
+test('reports a malformed gradient stop even when a sibling can be read', () => {
+  const { graph, nodeIds, diagnostics } = graphOf([
+    canvas,
+    layer(2, 'RECTANGLE', 1, {
+      fillPaints: [
+        {
+          type: 'GRADIENT_LINEAR',
+          stops: [{ color: solid.color }, { color: blue.color, position: 1 }]
+        }
+      ]
+    })
+  ])
+  const box = graph.getNode(nodeIds.get('0:2') ?? '')
+  expect(box?.fills[0]?.gradientStops).toEqual([{ color: { r: 0, g: 0, b: 1, a: 1 }, position: 1 }])
+  expect(diagnostics).toContainEqual(
+    expect.objectContaining({ kind: 'invalid-gradient-stop', count: 1 })
+  )
+})
+
+test('reports a missing fill style in a text range without dropping other fields', () => {
+  const { graph, nodeIds, diagnostics } = graphOf([
+    canvas,
+    layer(2, 'TEXT', 1, {
+      textData: {
+        characters: 'abc',
+        characterStyleIDs: [1, 2, 3],
+        styleOverrideTable: [
+          { styleID: 1, fontSize: 20, inheritFillStyleID: guid(99) },
+          { styleID: 2, fontSize: 21, inheritFillStyleID: guid(99), fillPaints: [solid] },
+          { styleID: 3, fontSize: 22, inheritFillStyleID: guid(0) }
+        ]
+      }
+    })
+  ])
+  const text = graph.getNode(nodeIds.get('0:2') ?? '')
+  expect(text?.styleRuns.map(({ style }) => style.fontSize)).toEqual([20, 21, 22])
+  expect(diagnostics).toContainEqual(
+    expect.objectContaining({ kind: 'unresolved-text-fill-style', count: 1 })
+  )
+})
+
 test('placed styles replace the inherited identity; a literal, clear or sentinel detaches it', () => {
   const copy = (n: number, patch: RuntimeMessage) =>
     layer(n, 'INSTANCE', 1, {

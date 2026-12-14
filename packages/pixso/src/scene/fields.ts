@@ -184,7 +184,9 @@ function gradientStops(
     const stop = record(entry),
       c = stop && resolvedColor(stop, resources, modes, note),
       position = number(stop?.position)
-    return c && position !== undefined ? [{ color: c, position }] : []
+    if (c && position !== undefined) return [{ color: c, position }]
+    note('invalid-gradient-stop')
+    return []
   })
 }
 
@@ -385,6 +387,15 @@ function textDecoration(value: RuntimeValue | undefined): SceneNode['textDecorat
   return undefined
 }
 
+function rangePaints(raw: RuntimeMessage, resources: PixsoResources, note: NoteLoss) {
+  if (Array.isArray(raw.fillPaints)) return raw.fillPaints
+  const ref = guid(raw.inheritFillStyleID)
+  if (!ref || ref === '0:0' || ref === '4294967295:4294967295') return undefined
+  const fills = resources.fillStylePaints(ref)
+  if (!fills) note('unresolved-text-fill-style')
+  return fills
+}
+
 function rangeStyle(
   raw: RuntimeMessage,
   data: RuntimeMessage,
@@ -411,10 +422,7 @@ function rangeStyle(
     decoration = textDecoration(raw.textDecoration)
   if (casing) style.textCase = casing
   if (decoration) style.textDecoration = decoration
-  const ref = guid(raw.inheritFillStyleID)
-  const fills = Array.isArray(raw.fillPaints)
-    ? raw.fillPaints
-    : ref && resources.fillStylePaints(ref)
+  const fills = rangePaints(raw, resources, note)
   if (fills) style.fills = fills.flatMap((value) => paint(value, resources, modes, note) ?? [])
   return style
 }

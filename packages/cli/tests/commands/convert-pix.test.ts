@@ -9,6 +9,8 @@ import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { encodeBinarySchema, parseSchema } from '@open-pencil/kiwi/schema-runtime'
 import { writePixsoArchive } from '@open-pencil/pixso'
 
+import { pixLosses } from '#cli/commands/convert/pix'
+
 const version = { app_version: 'test', kiwi_version: 'v10.04' }
 const schemaBytes = encodeBinarySchema(
   parseSchema(`
@@ -84,6 +86,15 @@ test('PIX conversion refuses known gaps by default and reports them when allowed
     )
   } finally {
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('partial mode permits unmapped shadow blending, not malformed paint or unresolved style addresses', () => {
+  const diagnostic = (kind: string) => [{ kind, count: 1, examples: [] }]
+  expect(() => pixLosses(diagnostic('effect-blend-mode'), false)).toThrow('--allow-partial')
+  expect(pixLosses(diagnostic('effect-blend-mode'), true)).toEqual(['effect-blend-mode: 1'])
+  for (const kind of ['invalid-shadow', 'invalid-gradient-stop', 'unresolved-text-fill-style']) {
+    expect(() => pixLosses(diagnostic(kind), true)).toThrow(`Cannot convert PIX: ${kind}`)
   }
 })
 

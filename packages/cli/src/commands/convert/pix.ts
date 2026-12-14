@@ -14,6 +14,7 @@ const knownLosses = new Set([
   'affine-scale-or-skew',
   'auto-layout',
   'component-properties',
+  'effect-blend-mode',
   'effect-not-applied',
   'instance-cache-fields-not-applied',
   'instance-dynamic-property',

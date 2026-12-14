@@ -32,6 +32,16 @@ export function numericFeatures(raw: Partial<RuntimeMessage>, note: NoteLoss) {
   })
 }
 
+function styleReplacesSavedDecoration(raw: RuntimeMessage, style: Partial<RuntimeMessage>) {
+  // An omitted decoration means NONE on the referenced style. The saved
+  // decoration on the layer, like that on an occurrence, can predate the style.
+  return (
+    style.type === 'TEXT' &&
+    style.isSoftDeleted !== true &&
+    (raw.textDecoration === 'UNDERLINE' || raw.textDecoration === 'STRIKETHROUGH')
+  )
+}
+
 /** A linked style can replace saved layer defaults. A local override wins per field. */
 export function textStyleFields(
   raw: RuntimeMessage,
@@ -52,15 +62,9 @@ export function textStyleFields(
     const value = style[key]
     if (value !== undefined && !local(key)) fields[key] = value
   }
-  // An omitted decoration means NONE on the referenced style. The saved
-  // decoration on the layer, like that on an occurrence, can predate the style.
-  const savedDecoration =
-    style.type === 'TEXT' &&
-    style.isSoftDeleted !== true &&
-    (raw.textDecoration === 'UNDERLINE' || raw.textDecoration === 'STRIKETHROUGH')
   if (
     !local('textDecoration') &&
-    (occurrence || savedDecoration || style.textDecoration !== undefined)
+    (occurrence || style.textDecoration !== undefined || styleReplacesSavedDecoration(raw, style))
   )
     fields.textDecoration = style.textDecoration ?? 'NONE'
   if (!local('textCase') && (occurrence || style.textCase !== undefined))
