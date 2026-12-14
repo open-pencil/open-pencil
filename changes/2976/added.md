@@ -1,0 +1,1 @@
+- Add experimental bidirectional FIG and PIX conversion to `openpencil convert`, with strict conversion by default and an option to report and allow known fidelity gaps.
