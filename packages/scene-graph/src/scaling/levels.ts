@@ -5,11 +5,13 @@ import type { SceneNode } from '../types'
 /**
  * An instance a layer is inside, or is, with the scale that instance alone applies. A layer that
  * left its instance, as a detached one's layers do, keeps the scale it recorded as one more level
- * outside them, with no instance.
+ * outside them, with no instance. `outward` is the scale this level and every level outside it
+ * apply together, at the double precision the layer's `componentScale` keeps it.
  */
 export interface InstanceScaleLevel {
   instance: SceneNode | null
   factor: number
+  outward: number
 }
 
 /**
@@ -25,22 +27,28 @@ export function ownInstanceScale(graph: SceneGraph, instance: SceneNode): number
 /**
  * The instances `node` is inside, itself first if it is one, innermost first. `node` may be a copy
  * with changes not yet written, such as a scale a sync gives it; its ancestors are read from the
- * graph.
+ * graph. The scale a layer records beyond its instances is its `componentScale` over the innermost
+ * instance's, both doubles, so their rounding is not taken for a level; the instances' factors
+ * are rounded to single precision one by one and their product is not compared with it.
  */
 export function instanceScaleLevels(graph: SceneGraph, node: SceneNode): InstanceScaleLevel[] {
-  const levels: InstanceScaleLevel[] = []
+  const instances: SceneNode[] = []
   const enclosing = (layer: SceneNode) =>
     layer.parentId ? findInstanceAncestor(graph, layer.parentId) : undefined
   let instance = node.type === 'INSTANCE' ? node : enclosing(node)
-  let product = 1
   while (instance) {
-    const factor = ownInstanceScale(graph, instance)
-    levels.push({ instance, factor })
-    product *= factor
+    instances.push(instance)
     instance = enclosing(instance)
   }
-  const recorded = Math.fround(node.componentScale / product)
-  if (recorded !== 1) levels.push({ instance: null, factor: recorded })
+  const innermost = instances.at(0)?.componentScale ?? 1
+  const beyond = node.componentScale / innermost
+  const levels: InstanceScaleLevel[] = instances.map((level) => ({
+    instance: level,
+    factor: ownInstanceScale(graph, level),
+    outward: (level.componentScale * node.componentScale) / innermost
+  }))
+  const recorded = Math.fround(beyond)
+  if (recorded !== 1) levels.push({ instance: null, factor: recorded, outward: beyond })
   return levels
 }
 

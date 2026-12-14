@@ -1,20 +1,28 @@
 import type { SceneGraph } from '../graph'
 import { bindingOverrideField, hasInstanceOverride } from '../instances/overrides'
-import { instanceScaleFactors, instanceScaleLevels } from '../scaling/levels'
+import {
+  type InstanceScaleLevel,
+  instanceScaleFactors,
+  instanceScaleLevels
+} from '../scaling/levels'
 import { isTextStyleLength } from '../scaling/node'
 import { scaledAtFloat32, scaledThroughFloat32 } from '../scaling/precision'
 import type { SceneNode } from '../types'
 import { effectBindingTarget } from './fields'
 
 /**
- * The scales of the instances a binding of `field` takes, innermost first: those of the instance
+ * The levels of the instances a binding of `field` takes, innermost first: that of the instance
  * that declares it, as an override of this layer, and of every instance outside it. A binding an
  * instance declares on a layer inside it is in that instance's component's units, which already
  * hold the scales of the instances nested inside, so those are not applied again. The outermost
  * declaration wins, as an outer override replaces an inner one; a binding no instance declares,
  * such as one the component gives, takes every instance's scale.
  */
-export function bindingScaleFactors(graph: SceneGraph, node: SceneNode, field: string): number[] {
+function bindingScaleLevels(
+  graph: SceneGraph,
+  node: SceneNode,
+  field: string
+): InstanceScaleLevel[] {
   const levels = instanceScaleLevels(graph, node)
   const override = bindingOverrideField(field)
   const declaring = levels.findLastIndex(
@@ -22,7 +30,12 @@ export function bindingScaleFactors(graph: SceneGraph, node: SceneNode, field: s
       instance !== null &&
       hasInstanceOverride(instance.instanceOverrides, instance.id, node.id, override)
   )
-  return levels.slice(Math.max(0, declaring)).map((level) => level.factor)
+  return levels.slice(Math.max(0, declaring))
+}
+
+/** The scales of the instances a binding of `field` takes, innermost first. */
+export function bindingScaleFactors(graph: SceneGraph, node: SceneNode, field: string): number[] {
+  return bindingScaleLevels(graph, node, field).map((level) => level.factor)
 }
 
 /**
@@ -51,10 +64,12 @@ export function boundNumberAtScale(
       instanceScaleFactors(graph, node)
     )
   }
-  const factors = bindingScaleFactors(graph, node, field)
-  const levels = factors.reduce((product, factor) => product * factor, 1)
-  const unit = Math.fround((scale ?? 1) / levels)
-  return scaledThroughFloat32(scaledAtFloat32(value, unit), factors)
+  const levels = bindingScaleLevels(graph, node, field)
+  const unit = Math.fround((scale ?? 1) / (levels.at(0)?.outward ?? 1))
+  return scaledThroughFloat32(
+    scaledAtFloat32(value, unit),
+    levels.map((level) => level.factor)
+  )
 }
 
 /**

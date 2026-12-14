@@ -31,6 +31,7 @@
     "./library": "./src/library.ts",
     "./paths": "./src/paths.ts",
     "./png": "./src/png.ts",
+    "./scaling": "./src/scaling.ts",
     "./scene": "./src/scene.ts",
     "./sketch/archive": "./src/sketch/archive.ts",
     "./undo": "./src/undo.ts",
