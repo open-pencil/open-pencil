@@ -4,6 +4,7 @@ import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 
 import { createFigDocumentSession } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 const records: NodeChange[] = [
@@ -137,3 +138,91 @@ describe.each([
     expect(session.graph.getNode(componentId)).toBeUndefined()
   })
 })
+
+/**
+ * A component on the first page with a box, a group holding a dot, and an icon instance, used by
+ * an instance on a third page, and a holder frame beside it.
+ */
+const movedChildRecords = (internalOnly: boolean): NodeChange[] => [
+  { guid: guid(0), type: 'DOCUMENT' },
+  { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+  { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(0), position: '"' } },
+  { guid: guid(6), type: 'CANVAS', internalOnly, parentIndex: { guid: guid(0), position: '#' } },
+  { guid: guid(9), type: 'SYMBOL', name: 'Icon', parentIndex: { guid: guid(1), position: '!' } },
+  { guid: guid(3), type: 'SYMBOL', name: 'Button', parentIndex: { guid: guid(1), position: '"' } },
+  { guid: guid(8), type: 'FRAME', name: 'Holder', parentIndex: { guid: guid(1), position: '#' } },
+  { guid: guid(4), type: 'RECTANGLE', name: 'Box', parentIndex: { guid: guid(3), position: '!' } },
+  { guid: guid(11), type: 'FRAME', name: 'Group', parentIndex: { guid: guid(3), position: '"' } },
+  {
+    guid: guid(12),
+    type: 'RECTANGLE',
+    name: 'Dot',
+    parentIndex: { guid: guid(11), position: '!' }
+  },
+  {
+    guid: guid(10),
+    type: 'INSTANCE',
+    name: 'Icon',
+    parentIndex: { guid: guid(3), position: '#' },
+    symbolData: { symbolID: guid(9) }
+  },
+  {
+    guid: guid(7),
+    type: 'INSTANCE',
+    parentIndex: { guid: guid(6), position: '!' },
+    symbolData: { symbolID: guid(3) }
+  }
+]
+
+/** The layers of a subtree, depth first. */
+function layersUnder(graph: SceneGraph, id: string): SceneNode[] {
+  return graph.getChildren(id).flatMap((node) => [node, ...layersUnder(graph, node.id)])
+}
+
+const namesUnder = (graph: SceneGraph, id: string) =>
+  layersUnder(graph, id).map((node) => node.name)
+
+describe.each([
+  ['live', 'internal', false, true],
+  ['resumed', 'internal', true, true],
+  ['live', 'another', false, false],
+  ['resumed', 'another', true, false]
+])(
+  'a %s session loading the %s page after a component lost a layer',
+  (_, __, resumed, internalOnly) => {
+    test.each([
+      ['a box moved to another loaded page', 'Box', '1:2'],
+      ['a box moved to another frame on its page', 'Box', '1:8'],
+      ['an instance moved to another loaded page', 'Icon', '1:2'],
+      ['a layer moved out of a frame inside it', 'Dot', '1:2']
+    ])('builds it with %s again and leaves that layer where it is', async (_, moved, target) => {
+      const bytes = await figArchiveOf(movedChildRecords(internalOnly))
+      const opened = createFigDocumentSession(bytes)
+      opened.loadPage('1:1')
+      opened.loadPage('1:2')
+      const componentId = opened.layerOf('1:3') ?? ''
+      const movedId = layersUnder(opened.graph, componentId).find((node) => node.name === moved)?.id
+      const targetId = opened.graphPageId(target) ?? opened.layerOf(target) ?? ''
+      if (!movedId) throw new Error(`No ${moved} in the component`)
+      opened.graph.reparentNode(movedId, targetId)
+      opened.graph.deleteNode(componentId)
+      const session = resumed
+        ? createFigDocumentSession(
+            bytes,
+            {},
+            { graph: opened.graph, checkpoint: opened.checkpoint() }
+          )
+        : opened
+      session.loadPage('1:6')
+      const { graph } = session
+      const instance = graph
+        .getChildren(session.graphPageId('1:6') ?? '')
+        .find((node) => node.type === 'INSTANCE')
+      expect(graph.getNode(movedId)?.parentId).toBe(targetId)
+      expect(graph.getNode(graph.getNode(componentId)?.parentId ?? '')?.internalOnly).toBe(true)
+      expect(namesUnder(graph, componentId)).toEqual(['Box', 'Group', 'Dot', 'Icon'])
+      expect(layersUnder(graph, componentId).map((node) => node.id)).not.toContain(movedId)
+      expect(instance && namesUnder(graph, instance.id)).toEqual(['Box', 'Group', 'Dot', 'Icon'])
+    })
+  }
+)
