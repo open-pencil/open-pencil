@@ -39,7 +39,7 @@ export function addresses(nodes) {
     function visit(row, kind) {
       stats[kind]++
       const path = row.guidPath.guids
-      assert(path.length > 0)
+      assert.ok(path.length > 0)
       let target = root
       const result = []
       for (const g of path) {
@@ -61,7 +61,7 @@ export function addresses(nodes) {
           result.push(index.get(target.sourceId))
         }
       }
-      assert(result.every(Boolean), 'absent target')
+      assert.ok(result.every(Boolean), 'absent target')
       if (key(result) !== key(path)) {
         assert.equal(resolveOccurrencePath(root, result), target, 'alias changes target')
         actual.set(row, result)

@@ -19,26 +19,25 @@ function hasModeOverride(node, records) {
   return false
 }
 
-export function styleOnlyRootPaint(node, records) {
-  if (node.type !== 'INSTANCE' || node.fillPaints !== undefined || !node.inheritFillStyleID) return
-  const masterId = id(node.symbolData?.symbolID)
-  const master = records.get(masterId)
-  if (master?.type !== 'SYMBOL' || !same(master.inheritFillStyleID, node.inheritFillStyleID)) return
-  const style = records.get(id(node.inheritFillStyleID))
+function singleSolidStylePaint(style) {
   if (
     style?.styleType !== 'FILL' ||
     style.isSoftDeleted ||
     ['DELETED', 'REMOVED'].includes(style.phase) ||
     style.variableConsumptionMap
   )
-    return
-  const [paint] = style.fillPaints ?? []
-  if (
-    style.fillPaints?.length !== 1 ||
-    paint?.type !== 'SOLID' ||
-    !same(master.fillPaints, style.fillPaints)
-  )
-    return
+    return undefined
+  const paints = style.fillPaints
+  return paints?.length === 1 && paints[0]?.type === 'SOLID' ? paints : undefined
+}
+
+export function styleOnlyRootPaint(node, records) {
+  if (node.type !== 'INSTANCE' || node.fillPaints !== undefined || !node.inheritFillStyleID) return
+  const masterId = id(node.symbolData?.symbolID)
+  const master = records.get(masterId)
+  if (master?.type !== 'SYMBOL' || !same(master.inheritFillStyleID, node.inheritFillStyleID)) return
+  const paints = singleSolidStylePaint(records.get(id(node.inheritFillStyleID)))
+  if (!paints || !same(master.fillPaints, paints)) return
   const rootClaims = node.symbolData.symbolOverrides?.filter(
     (claim) => claim.guidPath?.guids?.length === 1 && id(claim.guidPath.guids[0]) === masterId
   )
@@ -58,7 +57,7 @@ export function styleOnlyRootPaint(node, records) {
   )
     return
   if (hasModeOverride(node, records) || hasModeOverride(master, records)) return
-  return structuredClone(style.fillPaints)
+  return structuredClone(paints)
 }
 
 export function fillStyleOnlyRootSnapshots(nodes) {
