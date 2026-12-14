@@ -505,5 +505,66 @@ describe('the layers of a layer a variable resizes', () => {
         [10, 10, 60, 20]
       ])
     })
+
+    test('keeps a bound stroke weight on the text on a path it stretches', () => {
+      const { graph, tokens, box, setMode } = sizedFrame([200, 200], [200, 300])
+      const fixed = graph.createVariable('Fixed', 'FLOAT', tokens.id, 100)
+      const weight = graph.createVariable('Weight', 'FLOAT', tokens.id, 4)
+      const pathText = (boundVariables: Record<string, string>) =>
+        graph.createNode('TEXT', box.id, {
+          x: 10,
+          y: 10,
+          width: 100,
+          height: 100,
+          text: 'abc',
+          textPathData: {
+            network: {
+              vertices: [
+                { x: 0, y: 50 },
+                { x: 100, y: 50 }
+              ],
+              segments: [
+                { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+              ],
+              regions: []
+            },
+            normalizedSize: { x: 100, y: 100 },
+            tValue: 0,
+            forward: true
+          },
+          textPathBox: { x: 0, y: 0, width: 100, height: 100 },
+          derivedTextGlyphs: [
+            { commandsBlob: new Uint8Array(4), x: 10, y: 40, fontSize: 12, rotation: -0.2 }
+          ],
+          strokes: [
+            {
+              type: 'SOLID',
+              color: { r: 0, g: 0, b: 0, a: 1 },
+              weight: 4,
+              opacity: 1,
+              visible: true,
+              align: 'CENTER'
+            }
+          ],
+          strokeWeight: 4,
+          verticalConstraint: 'STRETCH',
+          boundVariables
+        })
+      const boundWidth = pathText({ width: fixed.id, strokeWeight: weight.id })
+      const freeWidth = pathText({ strokeWeight: weight.id })
+
+      setMode('small')
+
+      expect(
+        [boundWidth, freeWidth].map((text) => [
+          text.height,
+          text.strokeWeight,
+          text.strokes[0].weight
+        ])
+      ).toEqual([
+        [200, 4, 4],
+        [200, 4, 4]
+      ])
+    })
   })
 })

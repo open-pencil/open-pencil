@@ -77,9 +77,17 @@ function lockedRatioFollower(
   return {}
 }
 
+/** A resize's changes without the path text strokes it scales, where a binding sets their weight. */
+export function keepingBoundStrokeWeight(
+  changes: Partial<SceneNode>,
+  bindings: VariableBindings
+): Partial<SceneNode> {
+  return bindings.strokeWeight ? omit(changes, ['strokes']) : changes
+}
+
 /**
  * The paths and outlines a layer takes when a bound width or height in `sized` resizes it, scaled
- * as a resize scales them. Strokes a resize of path text scales keep a bound weight instead.
+ * as a resize scales them.
  */
 function boundSizeGeometry(
   node: SceneNode,
@@ -93,7 +101,7 @@ function boundSizeGeometry(
     sized.width ?? node.width,
     sized.height ?? node.height
   )
-  return bindings.strokeWeight ? omit(geometry, ['strokes']) : geometry
+  return keepingBoundStrokeWeight(geometry, bindings)
 }
 
 export function boundSizeChanges(

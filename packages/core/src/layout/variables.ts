@@ -20,6 +20,7 @@ import {
 import {
   BOUND_SIZE_TOLERANCE,
   boundSizeValue,
+  keepingBoundStrokeWeight,
   reconcileVariableBindingUpdates,
   type BindingScope,
   type SizeField
@@ -142,10 +143,11 @@ function placeOwnLayers(
       continue
     }
     const size = { width: layer.width, height: layer.height }
+    const placement = keepingFixedSides(layer, change, fixedSides(layer))
     const written = writeChanged(
       graph,
       layerId,
-      keepingFixedSides(layer, change, fixedSides(layer))
+      keepingBoundStrokeWeight(placement, layer.boundVariables)
     )
     const remeasured = remeasureWrappedText(graph, layer, written)
     if ((fixedSides(layer).length > 0 || remeasured) && layer.parentId) {
