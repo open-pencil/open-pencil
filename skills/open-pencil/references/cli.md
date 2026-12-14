@@ -77,8 +77,12 @@ openpencil export design.fig --thumbnail --width 1920 --height 1080
 openpencil export --page "Components" -o components.png
 
 openpencil convert design.pen -o design.fig               # .pen, .sketch, draw.io, and others read; .fig written
+openpencil convert design.pix -f fig -o design.fig        # experimental
+openpencil convert design.fig -f pix -o design.pix --pix-schema schema.bin
 openpencil formats
 ```
+
+FIG ↔ PIX is strict by default. `--allow-partial` allows and reports known fidelity gaps. FIG to PIX requires a compatible normalized Kiwi v10.04 schema file.
 
 ## Analyze and lint
 

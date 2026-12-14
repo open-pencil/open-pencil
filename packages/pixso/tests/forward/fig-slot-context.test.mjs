@@ -1,0 +1,254 @@
+import { expect, test } from 'bun:test'
+
+import * as slots from '#pixso/forward/fig-slots.mjs'
+
+const { lowerSlotContent } = slots
+const g = (id, sessionID = 1) => ({ sessionID, localID: id })
+const prop = (id) => g(id, 9)
+const none = g(0xffffffff, 0xffffffff)
+const variable = (dataType, value) => ({ dataType, resolvedDataType: dataType, value })
+const swap = (target) => variable('SYMBOL_ID', { symbolIdValue: { guid: target } })
+const slot = (id) => ({
+  id,
+  type: 'SLOT',
+  initialValue: {},
+  varValue: variable('SLOT_CONTENT_ID', { slotContentIdValue: { guid: none } })
+})
+const assignment = (target) => ({
+  defID: prop(2),
+  value: { guidValue: target },
+  varValue: swap(target)
+})
+const node = (id, type, parent, extra = {}) => ({
+  guid: g(id),
+  type,
+  name: type,
+  parentIndex: { guid: parent, position: String(id) },
+  ...extra
+})
+
+function fixture() {
+  const doc = { guid: g(0, 0), type: 'DOCUMENT' }
+  const canvas = { guid: g(1, 0), type: 'CANVAS', parentIndex: { guid: doc.guid, position: 'a' } }
+  const outer = node(1, 'SYMBOL', canvas.guid, { componentPropDefs: [slot(prop(1))] })
+  const outerSlot = node(2, 'FRAME', outer.guid, {
+    componentPropRefs: [{ defID: prop(1), componentPropNodeField: 'SLOT_CONTENT_ID' }]
+  })
+  const base = node(5, 'SYMBOL', canvas.guid)
+  const selected = node(7, 'SYMBOL', canvas.guid, { componentPropDefs: [slot(prop(3))] })
+  const middle = node(4, 'SYMBOL', canvas.guid, {
+    componentPropDefs: [
+      {
+        id: prop(2),
+        type: 'INSTANCE_SWAP',
+        initialValue: { guidValue: base.guid },
+        varValue: swap(base.guid)
+      }
+    ]
+  })
+  const nested = node(3, 'INSTANCE', outerSlot.guid, {
+    symbolData: { symbolID: middle.guid, symbolOverrides: [] },
+    componentPropAssignments: [assignment(selected.guid)]
+  })
+  const inner = node(6, 'INSTANCE', middle.guid, {
+    symbolData: { symbolID: base.guid, symbolOverrides: [] },
+    componentPropRefs: [{ defID: prop(2), componentPropNodeField: 'OVERRIDDEN_SYMBOL_ID' }]
+  })
+  const selectedSlot = node(8, 'FRAME', selected.guid, {
+    componentPropRefs: [{ defID: prop(3), componentPropNodeField: 'SLOT_CONTENT_ID' }]
+  })
+  const text = node(9, 'TEXT', selectedSlot.guid, {
+    overrideKey: g(9, 8),
+    textData: { characters: 'Selected leaf' }
+  })
+  const path = { guidPath: { guids: [nested.guid, inner.guid, text.overrideKey] }, opacity: 0.25 }
+  const owner = node(10, 'INSTANCE', canvas.guid, {
+    symbolData: { symbolID: outer.guid, symbolOverrides: [path] }
+  })
+  return {
+    message: {
+      nodeChanges: [
+        doc,
+        canvas,
+        outer,
+        outerSlot,
+        nested,
+        middle,
+        base,
+        inner,
+        selected,
+        selectedSlot,
+        text,
+        owner
+      ]
+    },
+    outerSlot,
+    nested,
+    middle,
+    base,
+    inner,
+    selected,
+    selectedSlot,
+    text,
+    owner,
+    path
+  }
+}
+const expectedPath = (f) => [
+  f.outerSlot.guid,
+  f.nested.guid,
+  f.inner.guid,
+  f.selectedSlot.guid,
+  f.text.guid
+]
+
+test('rebases authored and derived paths through the enclosing instance property selection', () => {
+  const f = fixture()
+  f.owner.derivedSymbolData = [
+    { guidPath: structuredClone(f.path.guidPath), size: { x: 80, y: 24 } }
+  ]
+  lowerSlotContent(f.message)
+  expect(f.path.guidPath.guids).toEqual(expectedPath(f))
+  expect(f.owner.derivedSymbolData[0].guidPath.guids).toEqual(expectedPath(f))
+  expect(f.owner.derivedSymbolData[0].size).toEqual({ x: 80, y: 24 })
+})
+
+test('outer authored property overrides beat the nested instance own assignments', () => {
+  const f = fixture()
+  f.nested.componentPropAssignments = [assignment(f.base.guid)]
+  const outerAssignment = {
+    guidPath: { guids: [f.nested.guid] },
+    componentPropAssignments: [assignment(f.selected.guid)]
+  }
+  f.owner.symbolData.symbolOverrides.unshift(outerAssignment)
+  lowerSlotContent(f.message)
+  expect(f.path.guidPath.guids).toEqual(expectedPath(f))
+  expect(outerAssignment.componentPropAssignments[0].value.guidValue).toEqual(f.selected.guid)
+})
+
+test('component defaults and inherited property aliases stay in the active component scope', () => {
+  const f = fixture()
+  f.nested.componentPropAssignments = []
+  const group = node(15, 'FRAME', g(1, 0), {
+    isStateGroup: true,
+    componentPropDefs: [
+      {
+        id: prop(2),
+        type: 'INSTANCE_SWAP',
+        initialValue: { guidValue: f.selected.guid },
+        varValue: swap(f.selected.guid)
+      }
+    ]
+  })
+  f.middle.parentIndex.guid = group.guid
+  f.middle.componentPropDefs = [{ id: prop(20), parentPropDefId: prop(2) }]
+  f.inner.componentPropRefs[0].defID = prop(20)
+  f.message.nodeChanges.push(group)
+  lowerSlotContent(f.message)
+  expect(f.path.guidPath.guids).toEqual(expectedPath(f))
+})
+
+test('an explicit nested swap retains precedence over unresolved property values', () => {
+  const f = fixture()
+  f.nested.componentPropAssignments = [
+    {
+      defID: prop(2),
+      varValue: {
+        dataType: 'ALIAS',
+        resolvedDataType: 'SYMBOL_ID',
+        value: { alias: { guid: prop(90) } }
+      }
+    }
+  ]
+  f.owner.symbolData.symbolOverrides.unshift({
+    guidPath: { guids: [f.nested.guid, f.inner.guid] },
+    overriddenSymbolID: f.selected.guid
+  })
+  lowerSlotContent(f.message)
+  expect(f.path.guidPath.guids).toEqual(expectedPath(f))
+})
+
+for (const [name, mutate] of [
+  [
+    'unrelated GUID-valued assignment',
+    (f) => {
+      f.nested.componentPropAssignments[0].defID = prop(99)
+    }
+  ],
+  [
+    'dynamic alias selection',
+    (f) => {
+      f.nested.componentPropAssignments[0] = {
+        defID: prop(2),
+        varValue: {
+          dataType: 'ALIAS',
+          resolvedDataType: 'SYMBOL_ID',
+          value: { alias: { guid: prop(90) } }
+        }
+      }
+    }
+  ],
+  [
+    'external selection',
+    (f) => {
+      f.nested.componentPropAssignments[0].varValue.value.symbolIdValue.assetRef = {
+        key: 'external-library',
+        version: '1'
+      }
+    }
+  ],
+  [
+    'non-swap property binding',
+    (f) => {
+      f.middle.componentPropDefs[0].type = 'BOOL'
+    }
+  ],
+  [
+    'conflicting typed and legacy selection',
+    (f) => {
+      f.nested.componentPropAssignments[0].value.guidValue = f.base.guid
+    }
+  ]
+]) {
+  test(`does not guess ${name} when rewriting a slot descendant path`, () => {
+    const f = fixture()
+    mutate(f)
+    const before = structuredClone(f.message)
+    expect(() => lowerSlotContent(f.message)).toThrow('unresolved-slot-descendant-path')
+    expect(f.message).toEqual(before)
+  })
+}
+
+test('an instance-target override does not need that instance selected component', () => {
+  const f = fixture()
+  f.path.guidPath.guids = [f.nested.guid, f.inner.guid]
+  f.nested.componentPropAssignments[0] = {
+    defID: prop(2),
+    varValue: {
+      dataType: 'ALIAS',
+      resolvedDataType: 'SYMBOL_ID',
+      value: { alias: { guid: prop(90) } }
+    }
+  }
+  lowerSlotContent(f.message)
+  expect(f.path.guidPath.guids).toEqual([f.outerSlot.guid, f.nested.guid, f.inner.guid])
+  expect(f.path.opacity).toBe(0.25)
+})
+
+test('unresolved selection cannot hide a later moved slot boundary', () => {
+  const f = fixture()
+  f.nested.parentIndex.guid = f.message.nodeChanges.find(
+    (n) => n.guid.sessionID === 1 && n.guid.localID === 1
+  ).guid
+  f.nested.componentPropAssignments[0] = {
+    defID: prop(2),
+    varValue: {
+      dataType: 'ALIAS',
+      resolvedDataType: 'SYMBOL_ID',
+      value: { alias: { guid: prop(90) } }
+    }
+  }
+  const before = structuredClone(f.message)
+  expect(() => lowerSlotContent(f.message)).toThrow('unresolved-slot-descendant-path')
+  expect(f.message).toEqual(before)
+})

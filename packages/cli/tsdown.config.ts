@@ -14,8 +14,8 @@ export default defineConfig(
     treeshake: false,
     hash: true,
     chunks: 'default',
-    // The MCP server ships inside the CLI; Core and CanvasKit are the CLI's dependencies.
-    alwaysBundle: ['@open-pencil/mcp', /^@open-pencil\/mcp\//],
+    // The MCP server and private Pixso adapter ship inside the CLI.
+    alwaysBundle: ['@open-pencil/mcp', /^@open-pencil\/mcp\//, /^@open-pencil\/pixso(?:\/|$)/],
     neverBundle: ['@open-pencil/core', /^@open-pencil\/core\//, '@open-pencil/canvaskit']
   })
 )

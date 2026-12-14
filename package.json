@@ -10,6 +10,7 @@
     "packages/scene-graph",
     "packages/pen",
     "packages/sketch",
+    "packages/pixso",
     "packages/drawio",
     "packages/mermaid",
     "packages/html-engine",

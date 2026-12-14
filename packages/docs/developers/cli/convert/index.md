@@ -55,6 +55,15 @@ openpencil export design.fig -f pptx             # design.pptx, every page
 openpencil import https://example.com            # example.com.fig
 ```
 
+## Experimental FIG ↔ PIX
+
+```sh
+openpencil convert design.pix -f fig -o design.fig
+openpencil convert design.fig -f pix -o design.pix --pix-schema schema.bin
+```
+
+For FIG to PIX, supply the normalized Kiwi v10.04 schema separately. These routes stop on known fidelity gaps unless you pass `--allow-partial`. That flag reports known limitations but still refuses invalid or ambiguous data. Complex instances may remain expanded, and native editing and rendering parity are not guaranteed. The experiment is available only through `convert`, not the editor or the regular format registry.
+
 ## Supported formats
 
 <table>
