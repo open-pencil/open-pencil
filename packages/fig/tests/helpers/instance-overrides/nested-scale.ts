@@ -2,13 +2,10 @@ import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { childOf, pageRecords } from '@open-pencil/test-support/fig/page'
 
 /** The placed instance of `nestedScaledText`, whose text sits in an inner instance. */
 export const NESTED_SCALE_OUTER = guid(5)
-
-function childOf(parent: number, position: string) {
-  return { parentIndex: { guid: guid(parent), position } }
-}
 
 function pixels(value: number) {
   return { value, units: 'PIXELS' }
@@ -25,8 +22,7 @@ export function nestedScaledText(
   outer: number
 ): NodeChange[] {
   return [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', ...childOf(0, '!') },
+    ...pageRecords(),
     { guid: guid(2), type: 'SYMBOL', ...childOf(1, '!'), size: { x: 120, y: 40 } },
     {
       guid: guid(3),

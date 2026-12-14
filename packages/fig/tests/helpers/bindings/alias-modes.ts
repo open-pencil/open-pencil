@@ -1,6 +1,7 @@
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { childOf, pageRecords } from '@open-pencil/test-support/fig/page'
 
 import { nestedScaledText } from '../instance-overrides/nested-scale'
 
@@ -82,19 +83,18 @@ const LARGE = {
 /** A text in a frame set to the Large size mode, its font size bound to the alias. */
 export function framedAliasText(): NodeChange[] {
   return [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     {
       guid: guid(2),
       type: 'FRAME',
-      parentIndex: { guid: guid(1), position: '!' },
+      ...childOf(1, '!'),
       size: { x: 200, y: 100 },
       ...LARGE
     },
     {
       guid: guid(3),
       type: 'TEXT',
-      parentIndex: { guid: guid(2), position: '!' },
+      ...childOf(2, '!'),
       size: { x: 60, y: 20 },
       textData: { characters: 'Label' },
       fontSize: 12,

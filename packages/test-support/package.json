@@ -17,6 +17,7 @@
     "./fig/fixtures": "./src/fig/fixtures.ts",
     "./fig/guid": "./src/fig/guid.ts",
     "./fig/nested-binding": "./src/fig/nested-binding.ts",
+    "./fig/page": "./src/fig/page.ts",
     "./fig/schema": "./src/fig/schema.ts",
     "./fig/shader-definition": "./src/fig/shader-definition.ts",
     "./fig/traversal": "./src/fig/traversal.ts",
