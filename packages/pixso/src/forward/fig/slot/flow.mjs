@@ -163,6 +163,14 @@ function checkBoundDistances(parent, properties, projected, bindings, resolve) {
   return undefined
 }
 
+function flowBoxType(child, n) {
+  if (n.type !== 'BOOLEAN_OPERATION' || child.children.length) return 'RECTANGLE'
+  // Without operands, only a finite saved fill can put a boolean in flow.
+  // This witness has no blobs with which to validate that fill.
+  if (n.fillGeometry?.length && (n.size.x > 0 || n.size.y > 0)) return null
+  return 'BOOLEAN_OPERATION'
+}
+
 export function flowWitness(
   parent,
   { byId, saved, bindings, resolve, computeLayout, fields = (n) => n.properties }
@@ -202,7 +210,9 @@ export function flowWitness(
       derivedLayout: _derivedLayout,
       ...attrs
     } = nodeChangeToProps(n, [], 'occurrence')
-    const kid = graph.createNode('RECTANGLE', root.id, {
+    const type = flowBoxType(child, n)
+    if (!type) return { error: 'unverified-boolean-fill', child: child.sourceId }
+    const kid = graph.createNode(type, root.id, {
       ...attrs,
       layoutMode: 'NONE',
       primaryAxisSizing: 'FIXED',

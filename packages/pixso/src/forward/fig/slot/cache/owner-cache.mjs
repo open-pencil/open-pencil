@@ -8,6 +8,7 @@ import { stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import { slotGuidKey as key } from '../guid.mjs'
 import { validateContextualSwap } from './contextual-swap.mjs'
 import { floatRecord, validateGeometryBindings } from './geometry.mjs'
+import { pinnedGridOrigin, sameGrid } from './grid-origin.mjs'
 import { pathKey } from './occurrence.mjs'
 
 const has = Object.hasOwn
@@ -23,6 +24,43 @@ const leafTypes = new Set([
   'REGULAR_POLYGON',
   'BOOLEAN_OPERATION'
 ])
+
+const flowModes = [
+  'stackMode',
+  'stackWrap',
+  'stackCounterAlignContent',
+  'stackReverseZIndex',
+  'bordersTakeSpace',
+  'minSize',
+  'maxSize'
+]
+const flowPadding = [
+  'stackHorizontalPadding',
+  'stackVerticalPadding',
+  'stackPaddingRight',
+  'stackPaddingBottom'
+]
+
+function sameFlowSettings(master, current, scale) {
+  // The solve fixes both outer axes; HUG versus FIXED alone does not move a child.
+  return (
+    (current.stackMode !== 'GRID' || sameGrid(master, current)) &&
+    flowModes.every((key) => isDeepStrictEqual(master[key], current[key])) &&
+    (master.stackPrimaryAlignItems ?? master.stackJustify) ===
+      (current.stackPrimaryAlignItems ?? current.stackJustify) &&
+    (master.stackCounterAlignItems ?? master.stackCounterAlign) ===
+      (current.stackCounterAlignItems ?? current.stackCounterAlign) &&
+    flowPadding.every((key) =>
+      Object.is(
+        (master[key] ?? master.stackPadding ?? 0) * scale,
+        current[key] ?? current.stackPadding ?? 0
+      )
+    ) &&
+    ['stackSpacing', 'stackCounterSpacing'].every((key) =>
+      Object.is((master[key] ?? 0) * scale, current[key] ?? 0)
+    )
+  )
+}
 
 export function stageOwnerCache(
   node,
@@ -106,7 +144,11 @@ export function stageOwnerCache(
       if (!Array.isArray(path) || !path.length) continue
       try {
         const target = resolveOccurrencePath(root, path)
-        if (target !== root) targets.set(target, { entry, index })
+        if (target === root) continue
+        const geometry = targets.get(target)?.geometry ?? {}
+        for (const field of ['size', 'transform'])
+          if (has(entry, field)) geometry[field] = entry[field]
+        targets.set(target, { entry, index, geometry })
       } catch {
         // Existing inactive/stale records are retained and classified by evaluation.
         continue
@@ -115,12 +157,12 @@ export function stageOwnerCache(
     return targets
   }
   const targets = indexActiveCaches()
-  function savedSize(target, chain) {
-    if (targets.get(target)?.entry.size) return true
+  function hasSavedField(target, chain, field) {
+    if (targets.get(target)?.geometry[field]) return true
     for (const ancestor of chain) {
       for (const id of new Set(compact([ancestor.sourceId, ancestor.mainComponentId]))) {
         for (const entry of byId.get(id)?.derivedSymbolData ?? []) {
-          if (!entry.size || !entry.guidPath?.guids?.length) continue
+          if (!entry[field] || !entry.guidPath?.guids?.length) continue
           try {
             if (resolveOccurrencePath(ancestor, entry.guidPath.guids) === target) return true
           } catch {
@@ -132,6 +174,7 @@ export function stageOwnerCache(
     }
     return false
   }
+  const savedSize = (target, chain) => hasSavedField(target, chain, 'size')
   const options = (ancestors) => ({
     byId,
     fields,
@@ -243,15 +286,25 @@ export function stageOwnerCache(
     if (!p.stackMode || p.stackMode === 'NONE' || parent.mainComponentId === null) return
     const master = byId.get(parent.mainComponentId),
       scale = parent.layoutScale ?? 1
-    if (
-      !master?.size ||
-      !p.size ||
-      (master.size.x * scale === p.size.x && master.size.y * scale === p.size.y)
-    )
-      return
+    if (!master?.size || !p.size) return
+    const sameHeightAndFlow =
+      master.size.y * scale === p.size.y && sameFlowSettings(master, p, scale)
+    if (sameHeightAndFlow && master.size.x * scale === p.size.x) return
+    const inScope = [...chain, parent]
     for (const child of parent.children) {
-      if (child.properties.stackPositioning === 'ABSOLUTE' || savedSize(child, [...chain, parent]))
-        continue
+      if (child.properties.stackPositioning === 'ABSOLUTE') continue
+      if (savedSize(child, inScope)) {
+        if (hasSavedField(child, inScope, 'transform')) continue
+        if (sameHeightAndFlow && pinnedGridOrigin(p, fields(child))) {
+          report.proofs.push({
+            owner,
+            path: pathKey(path),
+            child: child.sourceId,
+            kind: 'grid-origin'
+          })
+          continue
+        }
+      }
       const witness = proof(parent, chain)
       if (witness.error) {
         if (dormantDelta(parent, child, chain, witness)) continue
@@ -350,7 +403,7 @@ export function stageOwnerCache(
       if (retainOnly.has(occurrence)) continue
       if (cached) {
         for (const [field, value] of Object.entries(values))
-          if (!has(cached.entry, field)) {
+          if (!has(cached.geometry, field)) {
             operations.push(() => {
               cached.entry[field] = value
             })

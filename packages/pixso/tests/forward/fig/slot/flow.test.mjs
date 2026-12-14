@@ -200,6 +200,36 @@ test('unchanged text uses its intrinsic saved box and the placed center, not the
   await accepted(f)
   expect(entry(f, 5)).toMatchObject({ size: { x: 80, y: 20 }, transform: at(10) })
 })
+
+test('a saved extent is not proof of the missing centered transform', async () => {
+  const f = centered()
+  const child = entry(f, 5)
+  child.size = { ...f.label.size }
+  delete child.transform
+  await refused(f, 'uncached-auto-layout-reflow')
+})
+
+test('an equal outer size does not certify inherited positions after padding changes', async () => {
+  const f = centered()
+  f.placed.size = { ...f.master.size }
+  f.placed.derivedSymbolData = []
+  f.master.stackPrimaryAlignItems = 'MIN'
+  f.label.transform = at()
+  f.placed.symbolData.symbolOverrides.push({
+    guidPath: { guids: [f.master.guid] },
+    stackHorizontalPadding: 8
+  })
+  await refused(f, 'uncached-auto-layout-reflow')
+})
+
+test('a complete effective centered box stays intact', async () => {
+  const f = centered()
+  const child = entry(f, 5)
+  child.size = { ...f.label.size }
+  const before = structuredClone(child)
+  await accepted(f)
+  expect(entry(f, 5)).toEqual(before)
+})
 for (const [name, mutate] of [
   [
     'old center',
@@ -237,6 +267,113 @@ for (const [name, mutate] of [
 ])
   test(`missing effective size still blocks ${name}`, async () => {
     const f = centered()
+    mutate(f)
+    await refused(f, 'uncached-auto-layout-reflow')
+  })
+
+test('geometry split across a GUID and its override key is already complete', async () => {
+  const f = centered()
+  f.label.overrideKey = g(105)
+  const report = slots.lowerSlotContent(f.message)
+  f.placed.derivedSymbolData.push({ guidPath: { guids: [g(105)] }, size: { ...f.label.size } })
+  const before = structuredClone(f.placed.derivedSymbolData)
+  const plan = await completeSlotInstanceCaches(f.message, report)
+  expect(f.placed.derivedSymbolData.slice(0, 2)).toEqual(before)
+  expect(plan.changes.some((change) => change.kind === 'fill-existing-cache-geometry')).toBe(false)
+})
+
+for (const [type, x] of [
+  ['BOOLEAN_OPERATION', 0],
+  ['RECTANGLE', 8]
+]) {
+  test(`a zero-sized ${type} preserves its flow membership`, async () => {
+    const f = setup()
+    f.placed.componentPropAssignments = []
+    f.master.stackSpacing = 8
+    f.icon.type = type
+    f.icon.size = { x: 0, y: 0 }
+    f.placed.derivedSymbolData = [
+      { guidPath: { guids: [g(4)] }, size: { ...f.icon.size } },
+      { guidPath: { guids: [g(5)] }, transform: at(x) }
+    ]
+    await accepted(f)
+    expect(entry(f, 5).transform).toEqual(at(x))
+  })
+}
+
+function resizedGrid() {
+  const f = setup()
+  f.placed.componentPropAssignments = []
+  const grid = {
+    stackMode: 'GRID',
+    stackHorizontalPadding: 8,
+    gridRows: { entries: [{ id: g(30), position: '!' }] },
+    gridColumns: {
+      entries: [
+        { id: g(32), position: 'b' },
+        { id: g(31), position: 'a' }
+      ]
+    }
+  }
+  Object.assign(f.master, grid)
+  Object.assign(f.placed, grid)
+  Object.assign(f.icon, {
+    gridRowAnchor: g(30),
+    gridColumnAnchor: g(31),
+    stackChildPrimaryGrow: 1,
+    transform: at(8)
+  })
+  Object.assign(f.label, { gridRowAnchor: g(30), gridColumnAnchor: g(32), transform: at(28) })
+  f.placed.derivedSymbolData = [
+    { guidPath: { guids: [g(4)] }, size: { x: 12, y: 20 } },
+    { guidPath: { guids: [g(5)] }, transform: at(20), size: { x: 80, y: 20 } }
+  ]
+  return f
+}
+
+test('a width-only GRID resize leaves its measured start cell at the padded origin', async () => {
+  const f = resizedGrid()
+  const plan = await accepted(f)
+  expect(entry(f, 4).transform).toEqual(at(8))
+  expect(plan.proofs.some((proof) => proof.kind === 'grid-origin' && proof.child === '31:4')).toBe(
+    true
+  )
+})
+
+for (const [name, mutate] of [
+  [
+    'another column',
+    (f) => {
+      f.icon.gridColumnAnchor = g(32)
+    }
+  ],
+  [
+    'misplaced start',
+    (f) => {
+      f.icon.transform = at(9)
+    }
+  ],
+  [
+    'unmeasured width',
+    (f) => {
+      delete entry(f, 4).size
+    }
+  ],
+  [
+    'center alignment',
+    (f) => {
+      f.icon.gridChildHorizontalAlign = 'CENTER'
+    }
+  ],
+  [
+    'ambiguous order',
+    (f) => {
+      f.master.gridColumns.entries[0].position = 'a'
+    }
+  ]
+])
+  test(`a GRID origin cannot certify ${name}`, async () => {
+    const f = resizedGrid()
     mutate(f)
     await refused(f, 'uncached-auto-layout-reflow')
   })

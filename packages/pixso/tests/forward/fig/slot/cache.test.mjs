@@ -38,6 +38,7 @@ test('only source-proven missing derived targets on placed instances may retain 
   const report = lowerSlotContent(f.message, verified)
   expect(entry).toEqual(original)
   expect(report.inactiveCacheProofs[0].reason).toBe('source-occurrence-missing-target')
+  expect(report.inactiveCacheEvaluator.derivedBounds).toBe(false)
 })
 
 const firstOwnerCacheCandidate = {
@@ -94,6 +95,7 @@ test('materializes SCALE geometry and zero-axis lines without ordinary-container
   expect(cache(f.owner, [f.slot.guid, f.frame.guid, f.group.guid, f.leaf.guid])).toBeUndefined()
   expect(f.owner.derivedSymbolData.some((entry) => entry.guidPath.guids.length === 0)).toBe(false)
   expect(report.changedValues).toBeGreaterThan(0)
+  expect(report.sourceEvaluator.derivedBounds).toBe(true)
 })
 
 test('follows nested generated helpers and keeps each actual instance namespace', async () => {

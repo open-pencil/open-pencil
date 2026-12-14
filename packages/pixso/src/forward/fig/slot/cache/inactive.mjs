@@ -99,5 +99,5 @@ export async function verifyInactiveSlotCaches(message, errors) {
       activeComponent: occurrence.mainComponentId
     })
   }
-  return { proofs, sourceEvaluator }
+  return { proofs, sourceEvaluator: { ...sourceEvaluator, derivedBounds: false } }
 }
