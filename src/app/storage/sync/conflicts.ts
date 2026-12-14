@@ -120,33 +120,25 @@ export async function replaceStoredVersion(canvasId: string): Promise<void> {
       (document) => document.id === canvasId
     )?.revision
   const baseRevision = newest ?? meta.remoteRevision ?? null
-  // The copy's bytes are not that revision, so nothing else builds on it as theirs.
-  await store.updateMeta(canvasId, {
-    syncStatus: 'pending',
-    remoteRevision: baseRevision,
-    syncedRevision: null,
-    conflictRevision: null,
-    lastSyncError: null
-  })
   const outbox = getOutbox()
   // Only the save that conflicted replaces it; a later one made from other content still
   // conflicts in turn with what this upload stores.
-  const jobs = (await queuedSaves(outbox, canvasId)).slice(0, 1)
-  if (jobs.length === 0) {
-    await outbox.enqueue({
-      canvasId,
-      type: 'putCanvas',
-      revision: meta.revision,
-      parentRevision: null,
-      baseRevision
-    })
+  const conflicting = (await queuedSaves(outbox, canvasId)).at(0)
+  await store.updateMeta(canvasId, {
+    syncStatus: 'pending',
+    // The copy's bytes now build on that revision, when they are the save that conflicted.
+    ...((!conflicting || conflicting.revision === meta.revision) && {
+      remoteRevision: baseRevision
+    }),
+    conflictRevision: null,
+    lastSyncError: null
+  })
+  // It builds on that revision alone, whatever an earlier save of its own uploaded as.
+  const rebased = { parentRevision: null, ancestorRevisions: [], baseRevision }
+  if (conflicting) {
+    await outbox.update({ ...conflicting, ...rebased, nextAttemptAt: Date.now() })
   } else {
-    const now = Date.now()
-    await Promise.all(
-      jobs.map((job) =>
-        outbox.update({ ...job, parentRevision: null, baseRevision, nextAttemptAt: now })
-      )
-    )
+    await outbox.enqueue({ canvasId, type: 'putCanvas', revision: meta.revision, ...rebased })
   }
   emitStorageWorkspaceEvent({ ...storageLocationOf(meta), documentId: canvasId, kind: 'changed' })
   void kickSyncEngine()

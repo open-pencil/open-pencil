@@ -12,7 +12,8 @@ import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 export type StoragePersistenceDependencies = {
   store: LocalCanvasStore
-  enqueueCanvas(job: PutCanvasInput): Promise<void>
+  /** Queues the save and returns it as queued, building on what a save it replaced did. */
+  enqueueCanvas(job: PutCanvasInput): Promise<PutCanvasInput>
 }
 
 export type PersistStorageCanvasOptions = StorageLocation & {
@@ -83,14 +84,24 @@ export async function persistStorageCanvasLocally(
     figBytes: options.figBytes,
     thumbBytes: thumbnailBytes,
     coverBytes: options.coverBytes,
-    syncStatus: 'pending'
+    syncStatus: 'pending',
+    editedFrom: baseRevision
   })
-  await runtime.enqueueCanvas({
+  const queued = await runtime.enqueueCanvas({
     canvasId: options.canvasId,
     revision: metadata.revision,
     parentRevision: base.localRevision,
     baseRevision
   })
+  // Replacing the queued save it was made from, it builds on what that one did.
+  const builtOn = queued.baseRevision ?? null
+  if (builtOn !== baseRevision) {
+    await runtime.store.updateMeta(
+      options.canvasId,
+      { remoteRevision: builtOn },
+      { expectedRevision: metadata.revision }
+    )
+  }
   // This save replaces the one it was made from in the queue, so what was set aside of it goes.
   if (base.localRevision !== null && base.localRevision !== copy?.revision) {
     await runtime.store.dropKeptSaves(options.canvasId, base.localRevision)
@@ -102,7 +113,7 @@ export async function persistStorageCanvasLocally(
   })
   return {
     revision: metadata.revision,
-    base: { localRevision: metadata.revision, remoteRevision: baseRevision }
+    base: { localRevision: metadata.revision, remoteRevision: builtOn }
   }
 }
 

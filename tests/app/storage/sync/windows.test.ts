@@ -211,6 +211,28 @@ describe('two windows of one stored document', () => {
   })
 })
 
+describe('a window opened over a stale window’s unsent save', () => {
+  test('builds on the revision that save was made from, not the newer one stored since', async () => {
+    const first = await openWindow()
+    const second = await openWindow()
+    const secondWork = await editAndSave(second, 'Second')
+    await drain()
+    setOnline(false)
+    await editAndSave(first, 'First')
+
+    const third = await openWindow()
+    expect(frameNames(third)).toEqual(['First'])
+    expect(third.getStorageSaveBase()).toMatchObject({ remoteRevision: 'r1' })
+    await editAndSave(third, 'Third')
+    setOnline(true)
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r1'])
+    expect(stored()).toEqual(secondWork)
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'conflict' })
+  })
+})
+
 describe('a window opened over another window’s unsent save', () => {
   /** The first window's save, still on this device, and the second window opened over it. */
   async function openOverUnsentSave() {
@@ -289,6 +311,42 @@ describe('one window of a stored document', () => {
     await saving
     const latest = await editAndSave(window, 'Two')
     held.release()
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r2'])
+    expect(stored()).toEqual(latest)
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+  })
+})
+
+describe('one window saving while an upload is on its way', () => {
+  test('builds every save made meanwhile on that upload, however many follow', async () => {
+    const window = await openWindow()
+    const held = provider.holdNextWrite()
+    const saving = editAndSave(window, 'One')
+    await held.reached
+    await saving
+    await editAndSave(window, 'Two')
+    const latest = await editAndSave(window, 'Three')
+    held.release()
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r2'])
+    expect(stored()).toEqual(latest)
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+  })
+
+  test('builds a save made after replacing, before the replacement uploads, on the replaced revision', async () => {
+    const window = await openWindow()
+    provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    await editAndSave(window, 'Mine')
+    await drain()
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'conflict' })
+
+    setOnline(false)
+    await replaceStoredVersion(binding.documentId)
+    const latest = await editAndSave(window, 'Mine, more')
+    setOnline(true)
     await drain()
 
     expect(bases()).toEqual(['r1', 'r2'])

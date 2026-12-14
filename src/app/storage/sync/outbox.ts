@@ -1,7 +1,12 @@
 import type { DBSchema } from 'idb'
 
 import { APP_DATABASE_NAMES, defineAppDatabase, connectAppDatabase } from '@/app/storage/idb'
-import { makeJobId, supersedePutCanvasJobs, type OutboxJob } from '@/app/storage/sync/types'
+import {
+  inheritFromParent,
+  makeJobId,
+  supersedePutCanvasJobs,
+  type OutboxJob
+} from '@/app/storage/sync/types'
 
 const STORE = 'jobs'
 
@@ -54,6 +59,7 @@ function buildJob(partial: OutboxEnqueueInput): OutboxJob {
     revision: partial.revision,
     parentRevision: partial.parentRevision,
     baseRevision: partial.baseRevision,
+    ancestorRevisions: partial.ancestorRevisions,
     createdAt: Date.now(),
     attempts: partial.attempts ?? 0,
     nextAttemptAt: partial.nextAttemptAt ?? Date.now()
@@ -61,11 +67,12 @@ function buildJob(partial: OutboxEnqueueInput): OutboxJob {
 }
 
 /**
- * Queue with the new job applied: putCanvas supersedes older revisions,
- * and only one delete per canvas survives (latest wins).
+ * Queue with the new job applied: a putCanvas job replaces the saves it was made from, taking
+ * what they built on, and only one delete per canvas survives (latest wins).
  */
-function withJobQueued(queue: OutboxJob[], job: OutboxJob): OutboxJob[] {
+function withJobQueued(queue: OutboxJob[], job: OutboxJob): { queue: OutboxJob[]; job: OutboxJob } {
   let next = queue
+  const queuedJob = inheritFromParent(queue, job)
   if (job.type === 'putCanvas') {
     next = supersedePutCanvasJobs(next, job)
   }
@@ -73,7 +80,7 @@ function withJobQueued(queue: OutboxJob[], job: OutboxJob): OutboxJob[] {
     (queued) =>
       !(queued.canvasId === job.canvasId && queued.type === job.type && queued.type !== 'putCanvas')
   )
-  return [...next, job]
+  return { queue: [...next, queuedJob], job: queuedJob }
 }
 
 export function createMemoryOutbox(): Outbox {
@@ -84,9 +91,9 @@ export function createMemoryOutbox(): Outbox {
       return [...jobs].sort((left, right) => left.createdAt - right.createdAt)
     },
     async enqueue(partial) {
-      const job = buildJob(partial)
-      jobs = withJobQueued(jobs, job)
-      return job
+      const queued = withJobQueued(jobs, buildJob(partial))
+      jobs = queued.queue
+      return queued.job
     },
     async update(job) {
       jobs = jobs.map((queued) => (queued.id === job.id ? job : queued))
@@ -110,13 +117,12 @@ export function createIdbOutbox(): Outbox {
     },
 
     async enqueue(partial) {
-      const job = buildJob(partial)
       // Read and write in ONE transaction so concurrent enqueues can't compute
       // supersession from the same stale snapshot (duplicate/stale jobs).
       const transaction = (await database.open()).transaction(STORE, 'readwrite')
       const store = transaction.objectStore(STORE)
       const existing = await store.getAll()
-      const next = withJobQueued(existing, job)
+      const { queue: next, job } = withJobQueued(existing, buildJob(partial))
       for (const queued of existing) {
         if (!next.some((candidate) => candidate.id === queued.id)) {
           await store.delete(queued.id)

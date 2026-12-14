@@ -28,13 +28,18 @@ export type LocalCanvasMeta = LocalCanvasLocation & {
   figSize?: number
   /** Last time this canvas was opened on this device (LRU eviction key). */
   lastOpenedAt?: string
-  /** The provider revision the local bytes were edited from, when the provider tracks them. */
+  /**
+   * The provider revision the local bytes are, or were edited from, when the provider tracks
+   * them.
+   */
   remoteRevision?: string | null
   /**
-   * The local revision whose bytes `remoteRevision` is, once this device uploaded or downloaded
-   * them; null when the provider revision came without bytes.
+   * The local revision this device last uploaded or downloaded, whose bytes became
+   * `syncedRemoteRevision`; a save may have set it aside, so it need not be the copy's bytes.
    */
   syncedRevision?: number | null
+  /** The provider revision `syncedRevision` became. */
+  syncedRemoteRevision?: string | null
   /** The newer provider revision found when an upload conflicted, kept until resolved. */
   conflictRevision?: string | null
 }
@@ -67,6 +72,8 @@ export type LocalCanvasWriteInput = LocalCanvasLocation & {
   syncStatus?: LocalSyncStatus
   /** Replaces the base revision, as when the bytes come straight from the provider. */
   remoteRevision?: string | null
+  /** The provider revision local edits in the bytes build on. */
+  editedFrom?: string | null
 }
 
 /** The state a copy must still be in for a conditional removal to go ahead. */

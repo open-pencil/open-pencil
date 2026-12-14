@@ -19,6 +19,11 @@ export type OutboxJob = {
    * the copy's `remoteRevision`.
    */
   baseRevision?: string | null
+  /**
+   * For putCanvas, the saves before the parent that this one was made from and replaced in the
+   * queue, nearest first; one of them may be uploading, and this save then builds on its upload.
+   */
+  ancestorRevisions?: number[]
   createdAt: number
   attempts: number
   nextAttemptAt: number
@@ -67,6 +72,31 @@ export function supersedePutCanvasJobs(
     if (queued.revision >= job.revision) return true
     return job.parentRevision !== undefined && queued.revision !== job.parentRevision
   })
+}
+
+/**
+ * `job` as it replaces the queued save it was made from: it builds on what that save built on,
+ * which replacing a conflict may have moved on, and on the upload of anything that save was made
+ * from, which may be on its way.
+ */
+export function inheritFromParent(jobs: OutboxJob[], job: OutboxJob): OutboxJob {
+  if (job.type !== 'putCanvas' || job.parentRevision == null) return job
+  const parent = jobs.find(
+    (queued) =>
+      queued.type === 'putCanvas' &&
+      queued.canvasId === job.canvasId &&
+      queued.revision === job.parentRevision &&
+      queued.revision < job.revision
+  )
+  if (!parent) return job
+  return {
+    ...job,
+    baseRevision: parent.baseRevision !== undefined ? parent.baseRevision : job.baseRevision,
+    ancestorRevisions: [
+      ...(parent.parentRevision != null ? [parent.parentRevision] : []),
+      ...(parent.ancestorRevisions ?? [])
+    ]
+  }
 }
 
 /**

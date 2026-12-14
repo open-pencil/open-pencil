@@ -18,8 +18,7 @@ import {
 } from '@/app/integrations/storage'
 import { evictLocalFigCache } from '@/app/storage/cache-eviction'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
-import type { LocalCanvasMeta } from '@/app/storage/local-store/types'
-import { remoteBaseOf } from '@/app/storage/sync/base'
+import { uploadBaseOf } from '@/app/storage/sync/base'
 import { getOutbox } from '@/app/storage/sync/outbox'
 import { setUploadProgress } from '@/app/storage/sync/progress'
 import { pruneKeptSaves, readQueuedSave } from '@/app/storage/sync/queued'
@@ -67,19 +66,6 @@ function isPermanentError(error: unknown): boolean {
   )
 }
 
-/**
- * The provider revision a put builds on: the one the save it was made from became, once that
- * upload is done, otherwise the one the saving tab's content came from. Jobs queued before tabs
- * knew their base build on the copy's.
- */
-function uploadBase(job: OutboxJob, meta: LocalCanvasMeta): string | null {
-  if (job.baseRevision === undefined) return meta.remoteRevision ?? null
-  return remoteBaseOf(
-    { localRevision: job.parentRevision ?? null, remoteRevision: job.baseRevision },
-    meta
-  )
-}
-
 async function runJob(job: OutboxJob): Promise<void> {
   const store = getLocalCanvasStore()
   const meta = await store.getMeta(job.canvasId)
@@ -118,7 +104,7 @@ async function runJob(job: OutboxJob): Promise<void> {
       ({ transferredBytes, totalBytes }) => {
         if (totalBytes) setUploadProgress(job.canvasId, transferredBytes / totalBytes)
       },
-      { baseRevision: uploadBase(job, meta), cover: save.cover }
+      { baseRevision: uploadBaseOf(job, meta), cover: save.cover }
     )
   } finally {
     setUploadProgress(job.canvasId, null)
@@ -127,9 +113,15 @@ async function runJob(job: OutboxJob): Promise<void> {
   // mid-upload; saves made from anything else keep the revision they were made from.
   if (written.revision !== null) {
     await store.updateMeta(job.canvasId, {
-      remoteRevision: written.revision,
-      syncedRevision: job.revision
+      syncedRevision: job.revision,
+      syncedRemoteRevision: written.revision
     })
+    // The copy's bytes are that revision now, unless a later save holds the copy.
+    await store.updateMeta(
+      job.canvasId,
+      { remoteRevision: written.revision },
+      { expectedRevision: job.revision }
+    )
   }
   await store.dropKeptSaves(job.canvasId, job.revision)
   // Only mark synced if still on this revision; a save set aside leaves the copy's own to upload.
@@ -343,12 +335,14 @@ export async function kickSyncEngine(): Promise<void> {
 /** A save to upload: the local revision it wrote and what it was made from. */
 export type PutCanvasInput = Pick<
   OutboxJob,
-  'canvasId' | 'revision' | 'parentRevision' | 'baseRevision'
+  'canvasId' | 'revision' | 'parentRevision' | 'baseRevision' | 'ancestorRevisions'
 >
 
-export async function enqueuePutCanvas(input: PutCanvasInput): Promise<void> {
-  await getOutbox().enqueue({ ...input, type: 'putCanvas' })
+/** Queues a save; returns it as queued, building on what a save it replaced did. */
+export async function enqueuePutCanvas(input: PutCanvasInput): Promise<PutCanvasInput> {
+  const job = await getOutbox().enqueue({ ...input, type: 'putCanvas' })
   void kickSyncEngine()
+  return job
 }
 
 export async function enqueueDeleteCanvas(canvasId: string): Promise<void> {

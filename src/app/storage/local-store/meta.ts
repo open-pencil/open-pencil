@@ -17,24 +17,31 @@ export function sortAndFilterMetas(
 }
 
 /**
- * Local edits keep the revision they build on and any unresolved conflict; bytes written straight
- * from the provider replace the base revision, are that revision, and leave nothing to resolve.
+ * Local edits keep the revision they build on, or take the one the save names, and any
+ * unresolved conflict; bytes written straight from the provider replace the base revision, are
+ * that revision, and leave nothing to resolve.
  */
 function writtenRevisions(
   input: LocalCanvasWriteInput,
   existing: LocalCanvasMeta | null,
   revision: number
-): Pick<LocalCanvasMeta, 'remoteRevision' | 'syncedRevision' | 'conflictRevision'> {
+): Pick<
+  LocalCanvasMeta,
+  'remoteRevision' | 'syncedRevision' | 'syncedRemoteRevision' | 'conflictRevision'
+> {
   if (input.remoteRevision !== undefined) {
     return {
       remoteRevision: input.remoteRevision,
       syncedRevision: revision,
+      syncedRemoteRevision: input.remoteRevision,
       conflictRevision: null
     }
   }
   return {
-    remoteRevision: existing?.remoteRevision ?? null,
+    remoteRevision:
+      input.editedFrom !== undefined ? input.editedFrom : (existing?.remoteRevision ?? null),
     syncedRevision: existing?.syncedRevision ?? null,
+    syncedRemoteRevision: existing?.syncedRemoteRevision ?? null,
     conflictRevision: existing?.conflictRevision ?? null
   }
 }
@@ -96,11 +103,8 @@ export function buildIndexMeta(
     hasFig: input.hasFig ?? existing?.hasFig ?? false,
     hasThumb: input.hasThumb ?? existing?.hasThumb ?? false,
     remoteRevision,
-    // A listed revision arrives without its bytes, so the copy's bytes are no longer it.
-    syncedRevision:
-      remoteRevision === (existing?.remoteRevision ?? null)
-        ? (existing?.syncedRevision ?? null)
-        : null,
+    syncedRevision: existing?.syncedRevision ?? null,
+    syncedRemoteRevision: existing?.syncedRemoteRevision ?? null,
     conflictRevision: existing?.conflictRevision ?? null
   }
 }

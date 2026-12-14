@@ -17,9 +17,10 @@ describe('local-first storage persistence', () => {
   test('writes document bytes before enqueueing remote synchronization', async () => {
     const store = createMemoryLocalCanvasStore()
     const observations: string[] = []
-    const enqueueCanvas = vi.fn(async ({ canvasId, revision }: PutCanvasInput) => {
-      const bytes = await store.readFig(canvasId)
-      observations.push(`${revision}:${bytes?.join(',')}`)
+    const enqueueCanvas = vi.fn(async (job: PutCanvasInput) => {
+      const bytes = await store.readFig(job.canvasId)
+      observations.push(`${job.revision}:${bytes?.join(',')}`)
+      return job
     })
 
     const result = await persistStorageCanvasLocally(
@@ -43,7 +44,7 @@ describe('local-first storage persistence', () => {
 
   test('stores the embedded preview with the document', async () => {
     const store = createMemoryLocalCanvasStore()
-    const enqueueCanvas = vi.fn(() => Promise.resolve())
+    const enqueueCanvas = vi.fn(async (job: PutCanvasInput) => job)
     const figBytes = new Uint8Array(readFileSync(repoPath('tests/fixtures/gold-preview.fig')))
 
     await persistStorageCanvasLocally(
@@ -71,7 +72,7 @@ describe('local-first storage persistence', () => {
 
     await persistStorageCanvasLocally(
       { providerId: 'cloud', canvasId: 'canvas-blob', name: 'Saved design', figBytes: fig },
-      { store, enqueueCanvas: () => Promise.resolve() }
+      { store, enqueueCanvas: async (job: PutCanvasInput) => job }
     )
 
     expect(await store.readFig('canvas-blob')).toEqual(new Uint8Array(fixture))
