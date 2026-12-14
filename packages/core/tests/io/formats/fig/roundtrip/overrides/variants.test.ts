@@ -13,18 +13,28 @@ beforeAll(async () => {
 })
 
 /** Each card variant sets the same button's label and icon differently. */
-async function savedCards() {
+async function savedCards(buttonKind: 'component' | 'variant' = 'component') {
   const graph = new SceneGraph()
   const api = new FigmaAPI(graph)
   const button = api.createComponent()
-  const title = button.addComponentProperty('Title', 'TEXT', 'Default')
-  const show = button.addComponentProperty('Show', 'BOOLEAN', true)
-  const label = api.createText()
-  button.appendChild(label)
-  label.componentPropertyReferences = { characters: title }
-  const icon = api.createRectangle()
-  button.appendChild(icon)
-  icon.componentPropertyReferences = { visible: show }
+  const buttons = [button]
+  if (buttonKind === 'variant') {
+    button.name = 'Size=Small'
+    const large = api.createComponent()
+    large.name = 'Size=Large'
+    buttons.push(large)
+  }
+  const owner = buttonKind === 'variant' ? api.combineAsVariants(buttons, api.currentPage) : button
+  const title = owner.addComponentProperty('Title', 'TEXT', 'Default')
+  const show = owner.addComponentProperty('Show', 'BOOLEAN', true)
+  for (const component of buttons) {
+    const label = api.createText()
+    component.appendChild(label)
+    label.componentPropertyReferences = { characters: title }
+    const icon = api.createRectangle()
+    component.appendChild(icon)
+    icon.componentPropertyReferences = { visible: show }
+  }
   const variant = (state: string, visible: boolean) => {
     const card = api.createComponent()
     card.name = `State=${state}`
@@ -104,6 +114,25 @@ for (const mode of ['regular', 'full']) {
       ['Updated', true],
       ['Updated', true]
     ]
+    expect(edited.values()).toEqual(expected)
+    const reopened = await open(await save(edited.graph))
+    expect(reopened.values()).toEqual(expected)
+  })
+
+  test(`${mode} save keeps a nested variant's explicit properties when resetting the card`, async () => {
+    const { open, original } = await savedCards('variant')
+    original.actions[0].setProperties({ [original.title]: 'Local', [original.show]: false })
+    const edited = await open(await save(original.graph))
+    const expected = [
+      ['Local', false],
+      ['First', true],
+      ['First', true]
+    ]
+    expect(edited.values()).toEqual(expected)
+    const label = edited.actions[0].children[0]
+    label.opacity = 0.25
+    edited.cards[0].resetOverrides()
+    expect(label.opacity).toBe(1)
     expect(edited.values()).toEqual(expected)
     const reopened = await open(await save(edited.graph))
     expect(reopened.values()).toEqual(expected)
