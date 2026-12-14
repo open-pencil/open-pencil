@@ -2,7 +2,11 @@ import { describe, expect, test } from 'bun:test'
 
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 
-import { createFigDocumentSession } from '@open-pencil/fig'
+import {
+  createFigDocumentSession,
+  figCheckpointNewLayers,
+  figCheckpointRecords
+} from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
@@ -226,3 +230,44 @@ describe.each([
     })
   }
 )
+
+describe.each([
+  ['live', false],
+  ['resumed', true]
+])('a %s session building a component again after it lost a layer', (_, resumed) => {
+  test.each([
+    ['moved', true],
+    ['deleted', false]
+  ])('gives the records of a %s group the layers that hold them', async (__, moved) => {
+    const bytes = await figArchiveOf(movedChildRecords(true))
+    const opened = createFigDocumentSession(bytes)
+    opened.loadPage('1:1')
+    opened.loadPage('1:2')
+    const componentId = opened.layerOf('1:3') ?? ''
+    const group = opened.layerOf('1:11') ?? ''
+    const dot = opened.layerOf('1:12') ?? ''
+    if (moved) opened.graph.reparentNode(group, opened.graphPageId('1:2') ?? '')
+    else opened.graph.deleteNode(group)
+    opened.graph.deleteNode(componentId)
+    const session = resumed
+      ? createFigDocumentSession(
+          bytes,
+          {},
+          { graph: opened.graph, checkpoint: opened.checkpoint() }
+        )
+      : opened
+    session.loadPage('1:6')
+    const { graph } = session
+    const rebuiltGroup = graph.getChildren(componentId).find((node) => node.name === 'Group')
+    if (!rebuiltGroup) throw new Error('The component was not built with its group')
+    const [rebuiltDot] = graph.getChildren(rebuiltGroup.id)
+    const checkpoint = session.checkpoint()
+    const records = figCheckpointRecords(checkpoint)
+    expect([records.get('1:11'), records.get('1:12')]).toEqual(
+      moved ? [group, dot] : [rebuiltGroup.id, rebuiltDot.id]
+    )
+    expect(figCheckpointNewLayers(checkpoint)).toEqual(
+      moved ? [rebuiltGroup.id, rebuiltDot.id] : []
+    )
+  })
+})

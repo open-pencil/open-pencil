@@ -1,7 +1,6 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import {
-  figCheckpointRecords,
   type FigArchiveRecordInfo,
   type FigRecordPatch,
   type FigUnreadVariable
@@ -53,6 +52,7 @@ import {
   readerCheckpoint
 } from '#core/kiwi/fig/session/document-state'
 
+import { archiveRecords, type ArchiveRecords } from './archived'
 import { keepCitedBlobs } from './blobs'
 import { narrowToChangedFields, type RecordWriter } from './fields'
 import { addKeptComponents, keptUsedOnUnloadedPages } from './kept'
@@ -75,27 +75,6 @@ interface RecordPlan {
   orderKeys: Map<string, string>
   removed: GUID[]
   replaceVariables: boolean
-}
-
-/** The layer each archive record became, by record GUID, and the record each such layer is. */
-interface ArchiveRecords {
-  byGuid: ReadonlyMap<string, string>
-  byNode: ReadonlyMap<string, string>
-  /** Records a component loop repair left out, which have no layer to keep them. */
-  dropped: readonly string[]
-  /** Kept main components that instances on pages not loaded yet still use. */
-  keptUsedUnloaded?: ReadonlySet<string>
-}
-
-function archiveRecords(graph: SceneGraph): ArchiveRecords | null {
-  const checkpoint = readerCheckpoint(graph)
-  if (!checkpoint) return null
-  const byGuid = figCheckpointRecords(checkpoint)
-  return {
-    byGuid,
-    byNode: new Map([...byGuid].map(([guid, nodeId]) => [nodeId, guid])),
-    dropped: checkpoint.droppedRecordIds ?? []
-  }
 }
 
 /**
@@ -267,6 +246,7 @@ function planRecords(
     return owner
   }
   for (const id of changes.touched) add(id)
+  for (const id of archived.newLayers) if (graph.nodes.has(id)) add(id)
   addSetVariants(graph, changes, add)
   addModeChangeUsers(graph, add)
   addComponentInstances(graph, records, add)

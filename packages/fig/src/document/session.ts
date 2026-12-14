@@ -39,27 +39,52 @@ export interface FigSessionCheckpoint {
 }
 
 /**
+ * The layers inside a component down to the instances it nests, whose contents are no records,
+ * by the record each was built for.
+ */
+function* componentRecordLayers(component: ComponentCheckpoint): Generator<[string, string]> {
+  const instances: string[][] = []
+  for (const entry of component.nodes) {
+    const sourceId = entry.path.at(-1)
+    if (!sourceId) continue
+    const inInstance = instances.some(
+      (prefix) =>
+        prefix.length < entry.path.length && prefix.every((id, index) => entry.path[index] === id)
+    )
+    if (inInstance) continue
+    yield [sourceId, entry.nodeId]
+    if (entry.mainComponentId !== null) instances.push(entry.path)
+  }
+}
+
+/**
  * The layer each archive record became, by record GUID: layers, pages, instances, and the
- * layers inside components down to the instances they nest, whose contents are no records.
+ * layers inside components down to the instances they nest. A record stays with the layer the
+ * reader gave it, as a layer the user moved out of a component keeps its record when the
+ * component is built again (`figCheckpointNewLayers`).
  */
 export function figCheckpointRecords(checkpoint: FigSessionCheckpoint): Map<string, string> {
   const records = new Map(checkpoint.sources)
   for (const [componentId, component] of checkpoint.components) {
     records.set(componentId, component.rootId)
-    const instances: string[][] = []
-    for (const entry of component.nodes) {
-      const sourceId = entry.path.at(-1)
-      if (!sourceId) continue
-      const inInstance = instances.some(
-        (prefix) =>
-          prefix.length < entry.path.length && prefix.every((id, index) => entry.path[index] === id)
-      )
-      if (inInstance) continue
-      records.set(sourceId, entry.nodeId)
-      if (entry.mainComponentId !== null) instances.push(entry.path)
-    }
+    for (const [sourceId, nodeId] of componentRecordLayers(component))
+      if (!records.has(sourceId)) records.set(sourceId, nodeId)
   }
   return records
+}
+
+/**
+ * Layers a component build made for records other layers keep, such as the place of a layer the
+ * user moved out of a component built again: new layers, which no archive record is.
+ */
+export function figCheckpointNewLayers(checkpoint: FigSessionCheckpoint): string[] {
+  const sources = new Map(checkpoint.sources)
+  return checkpoint.components.flatMap(([, component]) =>
+    [...componentRecordLayers(component)].flatMap(([sourceId, nodeId]) => {
+      const holder = sources.get(sourceId)
+      return holder !== undefined && holder !== nodeId ? [nodeId] : []
+    })
+  )
 }
 
 export interface FigSessionResume {
