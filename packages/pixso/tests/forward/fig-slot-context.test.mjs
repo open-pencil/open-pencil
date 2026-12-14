@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test'
 
+import {
+  createSwapContext,
+  selectContextualSlotContent,
+  selectContextualSwap
+} from '#pixso/forward/fig-slot-context.mjs'
 import * as slots from '#pixso/forward/fig-slots.mjs'
 
 const { lowerSlotContent } = slots
@@ -82,6 +87,7 @@ function fixture() {
         owner
       ]
     },
+    outer,
     outerSlot,
     nested,
     middle,
@@ -146,6 +152,33 @@ test('component defaults and inherited property aliases stay in the active compo
   f.message.nodeChanges.push(group)
   lowerSlotContent(f.message)
   expect(f.path.guidPath.guids).toEqual(expectedPath(f))
+})
+
+test('a contextual swap does not choose a symbol literal beside a FIG expression', () => {
+  const f = fixture()
+  const assignment = f.nested.componentPropAssignments[0]
+  assignment.varValue.value.expressionValue = {}
+  const context = createSwapContext(f.middle, f.nested, new Map())
+  expect(selectContextualSwap(f.inner, context)).toEqual({
+    reason: 'nonliteral-or-missing-contextual-instance-swap'
+  })
+})
+
+test('a Slot literal beside a FIG expression cannot select contextual content', () => {
+  const f = fixture()
+  const literal = f.outer.componentPropDefs[0].varValue.value
+  literal.slotContentIdValue = { guid: f.selectedSlot.guid }
+  literal.expressionValue = {}
+  const context = createSwapContext(f.outer, f.owner, new Map())
+  expect(selectContextualSlotContent(f.outerSlot, context)).toBeNull()
+})
+
+test('Slot lowering rejects a competing FIG expression without changing source records', () => {
+  const f = fixture()
+  f.outer.componentPropDefs[0].varValue.value.expressionValue = {}
+  const before = structuredClone(f.message)
+  expect(() => lowerSlotContent(f.message)).toThrow(/unsupported slot/i)
+  expect(f.message).toEqual(before)
 })
 
 test('an explicit nested swap retains precedence over unresolved property values', () => {

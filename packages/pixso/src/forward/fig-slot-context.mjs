@@ -2,27 +2,27 @@ import { isSlotSentinel, slotGuidKey as key } from './fig-slot-guid.mjs'
 
 const has = Object.hasOwn
 
-// Context values belong to the containing component instance, not to the child
-// instance which consumes OVERRIDDEN_SYMBOL_ID. Higher enclosing override layers
-// are supplied last; a new selected component always starts a fresh context.
-function createSwapContext(master, instance, byGuid, overlayGroups = []) {
-  const definitions = new Map(),
-    invalid = new Set(),
-    assignments = new Map()
-  const scopes = [master],
-    seen = new Set([key(master.guid)])
+function definitionScopes(master, byGuid) {
+  const scopes = [master]
+  const seen = new Set([key(master.guid)])
   let ancestor = byGuid.get(key(master.parentIndex?.guid))
-  let cyclic = false
   while (ancestor && ancestor.type !== 'CANVAS' && ancestor.type !== 'SYMBOL') {
     const id = key(ancestor.guid)
-    if (seen.has(id)) {
-      cyclic = true
-      break
-    }
+    if (seen.has(id)) return { scopes, cyclic: true }
     seen.add(id)
     if (ancestor.isStateGroup === true) scopes.push(ancestor)
     ancestor = byGuid.get(key(ancestor.parentIndex?.guid))
   }
+  return { scopes, cyclic: false }
+}
+
+// Context values belong to the enclosing component instance, not to its child.
+// Higher enclosing override layers are supplied last.
+function createSwapContext(master, instance, byGuid, overlayGroups = []) {
+  const definitions = new Map(),
+    invalid = new Set(),
+    assignments = new Map()
+  const { scopes, cyclic } = definitionScopes(master, byGuid)
   for (const scope of scopes) {
     const local = new Set()
     for (const definition of scope.componentPropDefs || []) {
@@ -60,13 +60,7 @@ function literalSymbol(record, initial) {
       return null
     const value = variable.value,
       symbol = value?.symbolIdValue
-    if (
-      !symbol ||
-      !key(symbol.guid) ||
-      has(symbol, 'assetRef') ||
-      has(value, 'alias') ||
-      has(value, 'expression')
-    )
+    if (!symbol || !key(symbol.guid) || has(symbol, 'assetRef') || Object.keys(value).length !== 1)
       return null
     if (legacy && has(legacy, 'guidValue') && key(legacy.guidValue) !== key(symbol.guid))
       return null
@@ -75,19 +69,17 @@ function literalSymbol(record, initial) {
   return legacy && key(legacy.guidValue) ? legacy.guidValue : null
 }
 
-function selectContextualSwap(node, context, explicit) {
-  if (explicit !== undefined)
-    return key(explicit) ? { guid: explicit } : { reason: 'invalid-explicit-instance-swap' }
-  const refs = (node.componentPropRefs || []).filter(
-    (ref) => ref.isDeleted !== true && ref.componentPropNodeField === 'OVERRIDDEN_SYMBOL_ID'
+function activeRefs(node, field) {
+  return (node.componentPropRefs ?? []).filter(
+    (ref) => ref.isDeleted !== true && ref.componentPropNodeField === field
   )
-  if (!refs.length) return { guid: node.symbolData?.symbolID }
-  if (refs.length !== 1 || context.cyclic)
-    return { reason: 'ambiguous-or-cyclic-instance-swap-context' }
-  const chain = [],
-    visited = new Set()
-  let id = key(refs[0].defID),
-    type
+}
+
+function contextualValue(context, ref, expectedType) {
+  const chain = []
+  const visited = new Set()
+  let id = key(ref.defID)
+  let typed = false
   while (id) {
     if (visited.has(id) || context.invalid.has(id))
       return { reason: 'ambiguous-or-cyclic-instance-swap-property' }
@@ -95,69 +87,43 @@ function selectContextualSwap(node, context, explicit) {
     const definition = context.definitions.get(id)
     if (!definition) return { reason: 'missing-contextual-instance-swap-definition' }
     if (definition.type !== undefined) {
-      if (definition.type !== 'INSTANCE_SWAP') return { reason: 'non-swap-contextual-property' }
-      type = definition.type
+      if (definition.type !== expectedType) return { reason: 'non-swap-contextual-property' }
+      typed = true
     }
     chain.push({ id, definition })
     if (!has(definition, 'parentPropDefId')) break
     id = key(definition.parentPropDefId)
     if (!id) return { reason: 'invalid-instance-swap-property-alias' }
   }
-  if (type !== 'INSTANCE_SWAP') return { reason: 'untyped-contextual-instance-swap-property' }
+  if (!typed) return { reason: 'untyped-contextual-instance-swap-property' }
   const assigned = chain.find((entry) => context.assignments.has(entry.id))
-  let target
-  if (assigned) target = literalSymbol(context.assignments.get(assigned.id), false)
-  else {
-    const concrete = chain.find(
-      (entry) =>
-        has(entry.definition, 'varValue') ||
-        (entry.definition.initialValue && Object.keys(entry.definition.initialValue).length)
-    )
-    if (concrete) target = literalSymbol(concrete.definition, true)
-  }
+  if (assigned) return { record: context.assignments.get(assigned.id), initial: false }
+  const concrete = chain.find(
+    ({ definition }) =>
+      has(definition, 'varValue') ||
+      (definition.initialValue && Object.keys(definition.initialValue).length)
+  )
+  return { record: concrete?.definition, initial: true }
+}
+
+function selectContextualSwap(node, context, explicit) {
+  if (explicit !== undefined)
+    return key(explicit) ? { guid: explicit } : { reason: 'invalid-explicit-instance-swap' }
+  const refs = activeRefs(node, 'OVERRIDDEN_SYMBOL_ID')
+  if (!refs.length) return { guid: node.symbolData?.symbolID }
+  if (refs.length !== 1 || context.cyclic)
+    return { reason: 'ambiguous-or-cyclic-instance-swap-context' }
+  const binding = contextualValue(context, refs[0], 'INSTANCE_SWAP')
+  if (binding.reason) return { reason: binding.reason }
+  const target = binding.record && literalSymbol(binding.record, binding.initial)
   if (!target) return { reason: 'nonliteral-or-missing-contextual-instance-swap' }
   if (key(target) === '0:0') return { guid: node.symbolData?.symbolID }
   if (isSlotSentinel(target)) return { reason: 'unsupported-contextual-swap-sentinel' }
   return { guid: target }
 }
 
-// Slot frames consume a literal content assignment from the same enclosing
-// component scopes as instance swaps, but the inherited sentinel keeps their
-// own inline children. Do not infer content from globally matching GUIDs.
-function selectContextualSlotContent(node, context) {
-  const refs = (node.componentPropRefs || []).filter(
-    (ref) => ref.isDeleted !== true && ref.componentPropNodeField === 'SLOT_CONTENT_ID'
-  )
-  if (refs.length !== 1 || !context || context.cyclic) return null
-  const chain = [],
-    visited = new Set()
-  let id = key(refs[0].defID),
-    typed = false
-  while (id) {
-    if (visited.has(id) || context.invalid.has(id)) return null
-    visited.add(id)
-    const definition = context.definitions.get(id)
-    if (!definition) return null
-    if (definition.type !== undefined) {
-      if (definition.type !== 'SLOT') return null
-      typed = true
-    }
-    chain.push({ id, definition })
-    if (!has(definition, 'parentPropDefId')) break
-    id = key(definition.parentPropDefId)
-    if (!id) return null
-  }
-  if (!typed) return null
-  const assigned = chain.find((entry) => context.assignments.has(entry.id))
-  const record = assigned
-    ? context.assignments.get(assigned.id)
-    : chain.find(
-        (entry) =>
-          has(entry.definition, 'varValue') ||
-          (entry.definition.initialValue && Object.keys(entry.definition.initialValue).length)
-      )?.definition
-  if (!record) return null
-  const legacy = assigned ? record.value : record.initialValue
+function literalSlotContent(record, initial) {
+  const legacy = initial ? record.initialValue : record.value
   let target = legacy?.guidValue
   if (record.varValue !== undefined) {
     const variable = record.varValue,
@@ -169,8 +135,7 @@ function selectContextualSlotContent(node, context) {
         variable.resolvedDataType !== 'SLOT_CONTENT_ID') ||
       !key(slot?.guid) ||
       has(slot, 'assetRef') ||
-      has(value, 'alias') ||
-      has(value, 'expression')
+      Object.keys(value).length !== 1
     )
       return null
     if (target && key(target) !== key(slot.guid)) return null
@@ -178,6 +143,14 @@ function selectContextualSlotContent(node, context) {
   }
   const targetId = key(target)
   return targetId && targetId !== '0:0' && !isSlotSentinel(target) ? target : null
+}
+
+// The inherited sentinel keeps the Slot's own inline children.
+function selectContextualSlotContent(node, context) {
+  const refs = activeRefs(node, 'SLOT_CONTENT_ID')
+  if (refs.length !== 1 || !context || context.cyclic) return null
+  const { record, initial } = contextualValue(context, refs[0], 'SLOT')
+  return record ? literalSlotContent(record, initial) : null
 }
 
 export { createSwapContext, selectContextualSwap, selectContextualSlotContent }

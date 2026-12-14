@@ -432,8 +432,7 @@ function lowerSlotContent(message, verifiedInactive = {}) {
       !literal ||
       !isGuid(literal.guid) ||
       has(literal, 'assetRef') ||
-      has(value, 'alias') ||
-      has(value, 'expression')
+      Object.keys(value).length !== 1
     ) {
       issue('external-or-invalid-slot-literal', fieldPath)
       return undefined
