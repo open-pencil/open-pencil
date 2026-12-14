@@ -130,7 +130,7 @@ function leadingVariant(
   )
     return false
   if (!ring) variants.set(m.id, { aliases, wrappers, items: [icon, text], leading: true })
-  return true
+  return [m.id, icon.id, text.id]
 }
 // This profile has a direct icon preview, not a second wrapper or a swap property.
 // Install set definitions only after validating every variant and every consumer.
@@ -142,9 +142,19 @@ function leadingGroup(ctx: Context, set: Layer, basic: RuntimeValue[]): Group | 
   if (!owner || roots?.size !== 2 || new Set([...roots.values()].map((d) => d.type)).size !== 2)
     return undefined
   edits.set(owner.id, { componentPropertyDefinitions: [...roots.values()] })
-  for (const m of ctx.children.get(set.id) ?? [])
-    if (!leadingVariant(ctx, m, roots, variants, edits)) return undefined
-  return { variants, edits }
+  // Metadata-only variant axes and any references on the set itself are not installed.
+  const restoredProperties: string[] = []
+  if (
+    list(set.raw.componentPropDef).length === roots.size &&
+    !list(set.raw.componentPropRef).length
+  )
+    restoredProperties.push(set.id)
+  for (const m of ctx.children.get(set.id) ?? []) {
+    const restored = leadingVariant(ctx, m, roots, variants, edits)
+    if (!restored) return undefined
+    for (const id of restored) restoredProperties.push(id)
+  }
+  return { variants, edits, restoredProperties }
 }
 function declaredAxes(set: Layer) {
   // Independent archives may keep metadata-only variant axes. They are

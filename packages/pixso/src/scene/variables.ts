@@ -355,7 +355,7 @@ export class PixsoVariables {
   // On source frames, a direct length alias is safe only when the projected
   // field already has its value. A placed override can also clear a binding;
   // don't copy a template's declarations to materialized instance children.
-  bindLayout(graph: SceneGraph, node: SceneNode, raw: RuntimeMessage, note: NoteLoss) {
+  bindLayout(graph: SceneGraph, node: SceneNode, raw: RuntimeMessage): boolean {
     const entries = list(record(raw.variableConsumptionMap)?.entries)
     let bound = 0
     if ((raw.type === 'FRAME' || raw.type === 'SYMBOL') && linearLayout(raw.stackMode)) {
@@ -375,7 +375,7 @@ export class PixsoVariables {
         bound++
       }
     }
-    if (bound !== entries.length || !entries.length) note('variable-bindings')
+    return bound > 0 && bound === entries.length
   }
 
   // Binding a paint replaces both color and opacity. Only make a live link

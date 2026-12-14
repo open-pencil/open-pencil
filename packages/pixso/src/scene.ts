@@ -93,13 +93,6 @@ function hasLayout(raw: RuntimeMessage) {
   return Object.hasOwn(raw, 'stackMode') && raw.stackMode !== 'NONE'
 }
 
-function noteSemantics({ raw, id }: Layer, note: ReportLoss) {
-  if (hasLayout(raw) && !linearLayout(raw.stackMode)) note('auto-layout', id)
-  if (list(raw.prototypeInteractions).length) note('prototype-interactions', id)
-  if (list(raw.componentPropDef).length || list(raw.componentPropRef).length)
-    note('component-properties', id)
-}
-
 /** A layer snapshot can still point at an earlier variable after its linked style
  * changes. Same-binding snapshots can differ by mode and must stay local. */
 function applyBasePaintStyles(layer: Layer, resources: PixsoResources) {
@@ -139,6 +132,10 @@ class GraphBuilder {
   private readonly replacedPaints = new Set<string>()
   private readonly styles = new PixsoSharedStyles(this.graph)
   private readonly pending: PendingInstance[] = []
+  // Recovery may still install these declarations. Aggregate only the source
+  // IDs left after all placements and deferred master edits have committed.
+  private readonly pendingProperties = new Set<string>()
+  private readonly pendingBindings = new Set<string>()
   private readonly resources: PixsoResources
 
   constructor(
@@ -245,7 +242,7 @@ class GraphBuilder {
     if (!layerTypes.has(kind)) this.note(`layer:${kind}`, id)
     if (kind === 'INSTANCE' && this.children.get(id)?.length)
       this.note('instance-physical-children', id)
-    noteSemantics(layer, this.note)
+    this.noteSemantics(layer)
     const modes = this.resources.variables.withModes(raw, inherited)
     const node = this.graph.createNode(
       type,
@@ -259,6 +256,13 @@ class GraphBuilder {
     this.pushChildren(stack, id, node.id, modes, this.indexTemplate(layer, component))
   }
 
+  private noteSemantics({ raw, id }: Layer) {
+    if (hasLayout(raw) && !linearLayout(raw.stackMode)) this.note('auto-layout', id)
+    if (list(raw.prototypeInteractions).length) this.note('prototype-interactions', id)
+    if (list(raw.componentPropDef).length || list(raw.componentPropRef).length)
+      this.pendingProperties.add(id)
+  }
+
   private linkResources() {
     // The internal canvas may follow every consumer in file order.
     for (const [id, nodeId] of this.nodeIds) {
@@ -267,8 +271,8 @@ class GraphBuilder {
       if (!raw || !node) continue
       const note = (issue: string) => this.note(issue, id)
       if (!raw.styleType) this.styles.link(raw, node, note)
-      if (raw.variableConsumptionMap)
-        this.resources.variables.bindLayout(this.graph, node, raw, note)
+      if (raw.variableConsumptionMap && !this.resources.variables.bindLayout(this.graph, node, raw))
+        this.pendingBindings.add(id)
       if (this.resources.resolvePaintVariables !== false)
         this.resources.variables.bindPaints(this.graph, node, raw, note)
     }
@@ -295,12 +299,16 @@ class GraphBuilder {
         resources: this.resources,
         componentStatus: this.componentStatus,
         replacedPaints: this.replacedPaints,
+        pendingProperties: this.pendingProperties,
+        pendingBindings: this.pendingBindings,
         note: this.note
       },
       this.styles,
       this.pending,
       recovery
     )
+    for (const id of this.pendingProperties) this.note('component-properties', id)
+    for (const id of this.pendingBindings) this.note('variable-bindings', id)
     if (!this.graph.getPages().length) this.graph.addPage('Page 1')
   }
 }

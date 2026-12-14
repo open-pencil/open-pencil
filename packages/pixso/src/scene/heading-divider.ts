@@ -43,7 +43,7 @@ export function linkHeadingDivider(ctx: HeadingDividerContext, l: L, n: N): stri
   g.updateNode(hn.id, badgeEdit)
   // Defer the single shared master's new bindings until all previews have
   // compared against the old state, including existing hidden variants.
-  if (radii) ctx.badgeSourceBindings.set(hs.id, radii.source)
+  if (radii) ctx.badgeSourceBindings.set(wire.children.badge.id, radii.source)
   g.updateNode(kn.id, { componentId: ks.id })
   g.updateNode(n.id, { type: 'INSTANCE', componentId: master.id })
   recordInstanceOverride(g, n.id, ['width', 'height'])

@@ -43,6 +43,8 @@ export interface InstanceContext {
   readonly resources: PixsoResources
   readonly componentStatus: ReadonlyMap<string, boolean>
   readonly replacedPaints: ReadonlySet<string>
+  readonly pendingProperties: Set<string>
+  readonly pendingBindings: Set<string>
   readonly note: ReportLoss
 }
 

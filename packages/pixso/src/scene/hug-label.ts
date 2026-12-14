@@ -124,6 +124,7 @@ function hugLabelInstaller(
     const { edits, claims, label } = planned
     if (!installed.has(group)) {
       for (const [id, edit] of group.edits) ctx.graph.updateNode(id, edit)
+      for (const id of group.restoredProperties ?? []) ctx.pendingProperties.delete(id)
       installed.add(group)
     }
     for (const [id, edit] of edits) ctx.graph.updateNode(id, edit)

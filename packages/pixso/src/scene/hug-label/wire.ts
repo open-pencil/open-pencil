@@ -13,8 +13,9 @@ export type Scope = {
   items: Layer[]
   leading?: boolean
 }
-export type Group = { edits: Edits; variants: Map<string, Scope> }
+export type Group = { edits: Edits; variants: Map<string, Scope>; restoredProperties?: string[] }
 export interface Context {
+  pendingProperties: Set<string>
   variables: PixsoVariables
   graph: SceneGraph
   nodeIds: ReadonlyMap<string, string>

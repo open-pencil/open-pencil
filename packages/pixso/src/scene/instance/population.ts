@@ -157,5 +157,8 @@ export function populateInstances(
   }
   budget = linkAssignedValues(context, direct, budget)
   linkHugCandidates(context, hugs, budget, recovery.slots === true)
-  for (const apply of badgeSourceBindings.values()) apply()
+  for (const [sourceId, apply] of badgeSourceBindings) {
+    apply()
+    context.pendingBindings.delete(sourceId)
+  }
 }
