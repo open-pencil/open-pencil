@@ -107,6 +107,27 @@ test('FIG is the only design input: build a v10.04 container, resolve exact styl
   })
   expect(nodes[1].fillPaints[0].color).toEqual({ r: 255, g: 127.5, b: 0, a: 63.75 })
 })
+test('solid color alpha is preserved when FIG omits paint opacity', async () => {
+  const s = doc()
+  s.nodeChanges[2].fillPaints = [
+    { type: 'SOLID', color: { r: 1, g: 0.5, b: 0, a: 0.25 } },
+    { type: 'SOLID', color: { r: 1, g: 0.5, b: 0, a: 0.25 }, opacity: 1 },
+    { type: 'SOLID', color: { r: 1, g: 0.5, b: 0, a: 1 }, opacity: 0 }
+  ]
+  const { nodes } = await roundtrip(s)
+  expect(nodes[1].fillPaints.map((p) => [p.color.a, p.opacity])).toEqual([
+    [63.75, undefined],
+    [63.75, 1],
+    [0, 0]
+  ])
+})
+test('solid paint rejects competing color alpha and opacity even in diagnostic mode', () => {
+  const s = doc()
+  s.nodeChanges[2].fillPaints = [{ ...paint, color: { ...paint.color, a: 0.5 } }]
+  expect(() => project(s, addresses(s.nodeChanges), { diagnostic: true })).toThrow(
+    'doubly translucent paint'
+  )
+})
 test('strip only the FIG initial CLOSE, preserve inner contours and encode space as empty', async () => {
   for (const source of [Uint8Array.of(0, ...path, ...path), Uint8Array.of(0)]) {
     const s = doc()
@@ -360,8 +381,34 @@ test('inactive GRID gaps do not replace active linear spacing or duplicate its v
     expect(row.stackSpacing).toBe(16)
     expect(row.variableConsumptionMap.entries).toEqual([entry('STACK_SPACING', 21)])
   }
+  expect(audit.mapped['grid-column-gap-precedes-legacy-spacing']).toBe(2)
   expect(audit.limitations['inactive-grid-binding']).toBe(1)
   expect(audit.limitations['inactive-linear-binding']).toBe(1)
+  expect(audit.examples).toMatchObject({
+    'inactive-grid-binding': '0:6',
+    'inactive-linear-binding': '0:7'
+  })
+})
+test('review reports nested and source-field errors in projection order with the owning GUID', () => {
+  const s = doc()
+  s.nodeChanges[2].derivedTextData.glyphs[0].rotation = 1
+  s.nodeChanges[2].unavailable = true
+  s.nodeChanges[2].textAlignHorizontal = 'NEW_UNKNOWN'
+  s.nodeChanges[3].unavailable = false
+  const paths = addresses(s.nodeChanges)
+  expect(() => project(s, paths, { diagnostic: true })).toThrow('Glyph.rotation at 0:2')
+  const result = project(s, paths, { review: true })
+  expect(Object.keys(result)).toEqual(['audit'])
+  expect(Object.entries(result.audit.errors)).toEqual([
+    ['Glyph.rotation', 1],
+    ['PixsoNode.unavailable', 2],
+    ['Align=NEW_UNKNOWN', 1]
+  ])
+  expect(result.audit.examples).toMatchObject({
+    'Glyph.rotation': '0:2',
+    'PixsoNode.unavailable': '0:2',
+    'Align=NEW_UNKNOWN': '0:2'
+  })
 })
 for (const [what, edit] of [
   [
