@@ -6,10 +6,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use open_pencil_fig::Document;
-use open_pencil_fig::expand::{Expansion, OccurrenceId, Source, Step};
+use open_pencil_fig::expand::{Expansion, Layer as Applied, OccurrenceId, Source, Step};
 use open_pencil_fig::index::RecordId;
-use open_pencil_fig::model::{NodeChange, NodeType};
-use open_pencil_fig::properties::Properties;
+use open_pencil_fig::model::{NodeChange, NodeField, NodeType};
+use open_pencil_fig::properties::{Properties, keeps};
 
 use super::fields::Field;
 use super::read::{Bindings, bindings, declared_units};
@@ -88,6 +88,12 @@ fn overridden_fields(entry: &NodeChange) -> Vec<Overridden> {
     fields
 }
 
+/// Whether a layer applies the bindings its entry declares.
+fn declares_bindings(layer: &Applied) -> bool {
+    keeps(layer, NodeField::VariableConsumptionMap)
+        || keeps(layer, NodeField::ParameterConsumptionMap)
+}
+
 /// Each occurrence of an expansion as the passes read it, by occurrence.
 pub(super) fn layers(
     document: &Document,
@@ -114,6 +120,9 @@ pub(super) fn layers(
                     }
                 }
                 Step::Layer(layer) if layer.target == occurrence => match layer.source {
+                    // A replay of the record's placed distances or size declares no binding, so
+                    // the units declared before keep the scales applied since.
+                    Source::Record(_) if !declares_bindings(&layer) => {}
                     Source::Record(at) => {
                         if let Some(entry) = properties.entry(layer.source)? {
                             let own_scale = f64::from(records[at].scale);

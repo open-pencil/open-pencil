@@ -8,6 +8,7 @@ import {
   MODES,
   nestedInstanceRecords
 } from '#fig-tests/helpers/bindings/locked-ratio'
+import { scaledInstanceBindingItsPadding } from '#fig-tests/helpers/bindings/scaled-instance'
 import { TEXT_PATH_DOCUMENTS } from '#fig-tests/helpers/bindings/text-path'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { boundNestedScaledText } from '#fig-tests/helpers/instance-overrides/nested-scale'
@@ -66,6 +67,10 @@ test.each(['component', 'inner override', 'outer override'] as const)(
     await expectCrateBindsAsReader(boundNestedScaledText(placement, 10))
   }
 )
+
+test('the scene graph crate scales what a scaled instance binds on itself as the reader does', async () => {
+  await expectCrateBindsAsReader(scaledInstanceBindingItsPadding())
+})
 
 test.each(Object.entries(ALIAS_MODE_DOCUMENTS))(
   'the scene graph crate resolves an alias in the mode a layer is in for its collection: %s',

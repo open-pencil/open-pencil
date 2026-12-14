@@ -243,8 +243,9 @@ fn unedited(own: &NodeChange, original: &NodeChange) -> Vec<NodeField> {
     same
 }
 
-/// Whether a layer applies a field of its entry.
-fn keeps(layer: &Layer, field: NodeField) -> bool {
+/// Whether a layer applies a field of its entry: a replay of an instance's placed distances, size
+/// or modes applies those alone, so the bindings its entry also holds are not applied again.
+pub fn keeps(layer: &Layer, field: NodeField) -> bool {
     let only = layer.only;
     let kept = (!only.contains(FieldFilter::INHERITED) || !UNINHERITED.contains(&field))
         && (!only.contains(FieldFilter::REPLACED_COPIES)
