@@ -1,9 +1,13 @@
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
+import { dirname, extname } from 'node:path'
 
 import { computeLayout } from '@open-pencil/core/layout'
+import { writeFileAtomic } from '@open-pencil/core/node/fs'
 import { convertFigToPixso } from '@open-pencil/pixso/forward'
 import { readPixsoScene, type PixsoImportDiagnostic } from '@open-pencil/pixso/scene'
 
+import { requireFile } from '#cli/app/client'
+import { ok, warn } from '#cli/format'
 import { cliIO } from '#cli/headless'
 
 const knownLosses = new Set([
@@ -60,7 +64,7 @@ export function pixLosses(diagnostics: readonly PixsoImportDiagnostic[], allowPa
   return losses.map(({ kind, count }) => `${kind}: ${count}`)
 }
 
-export async function figToPix(file: string, schemaPath: string, allowPartial: boolean) {
+async function figToPix(file: string, schemaPath: string, allowPartial: boolean) {
   const { pix, audit } = await convertFigToPixso(await readFile(file), await readFile(schemaPath), {
     diagnostic: allowPartial,
     computeLayout
@@ -75,7 +79,7 @@ export async function figToPix(file: string, schemaPath: string, allowPartial: b
   }
 }
 
-export async function pixToFig(file: string, allowPartial: boolean) {
+async function pixToFig(file: string, allowPartial: boolean) {
   const { graph, diagnostics } = await readPixsoScene(await readFile(file), {
     recovery: {
       hugLabels: true,
@@ -93,4 +97,27 @@ export async function pixToFig(file: string, allowPartial: boolean) {
   })
   const losses = pixLosses(diagnostics, allowPartial)
   return { data: (await cliIO.writeDocument('fig', graph)).data, losses }
+}
+
+export async function convertPix(
+  input: string,
+  output: string,
+  format: string,
+  schema: string | undefined,
+  allowPartial: boolean
+) {
+  const from = extname(input).toLowerCase()
+  if (format === 'pix' && (from !== '.fig' || !schema))
+    throw new Error('FIG → PIX requires a .fig input and --pix-schema.')
+  if (from === '.pix' && (format !== 'fig' || schema))
+    throw new Error('PIX input can only be converted to .fig, without --pix-schema.')
+  const file = requireFile(input)
+  const result =
+    format === 'pix' && schema
+      ? await figToPix(file, schema, allowPartial)
+      : await pixToFig(file, allowPartial)
+  await mkdir(dirname(output), { recursive: true })
+  await writeFileAtomic(output, result.data)
+  for (const loss of result.losses) console.error(warn(loss))
+  console.log(ok(`Converted ${file} → ${output}`))
 }

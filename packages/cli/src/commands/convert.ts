@@ -5,12 +5,11 @@ import { defineCommand } from 'citty'
 
 import { measureDocumentText } from '@open-pencil/core/io/formats/raster'
 import { layoutAuthoredNodes } from '@open-pencil/core/layout'
-import { writeFileAtomic } from '@open-pencil/core/node/fs'
 
 import { requireFile } from '#cli/app/client'
-import { figToPix, pixToFig } from '#cli/commands/convert/pix'
+import { convertPix } from '#cli/commands/convert/pix'
 import { FONT_POLICIES, reportFontStatus } from '#cli/commands/export/font-policy'
-import { ok, printError, warn } from '#cli/format'
+import { ok, printError } from '#cli/format'
 import { cliIO as io, loadDocument, populateWholeDocument, writeFigDocument } from '#cli/headless'
 
 function writableFormatIds(): string[] {
@@ -93,22 +92,8 @@ export default defineCommand({
     const schema = args['pix-schema']
     const allowPartial = args['allow-partial'] ?? false
     const output = checked?.output ?? defaultOutput(args.file, format)
-    if (format === 'pix' || from === '.pix') {
-      if (format === 'pix' && (from !== '.fig' || !schema))
-        throw new Error('FIG → PIX requires a .fig input and --pix-schema.')
-      if (from === '.pix' && (format !== 'fig' || schema))
-        throw new Error('PIX input can only be converted to .fig, without --pix-schema.')
-      const file = requireFile(args.file)
-      const result =
-        format === 'pix' && schema
-          ? await figToPix(file, schema, allowPartial)
-          : await pixToFig(file, allowPartial)
-      await mkdir(dirname(output), { recursive: true })
-      await writeFileAtomic(output, result.data)
-      for (const loss of result.losses) console.error(warn(loss))
-      console.log(ok(`Converted ${file} → ${output}`))
-      return
-    }
+    if (format === 'pix' || from === '.pix')
+      return convertPix(args.file, output, format, schema, allowPartial)
     if (schema || allowPartial) throw new Error('PIX conversion options require FIG ↔ PIX.')
     const file = requireFile(args.file)
     const graph = await loadDocument(file)
