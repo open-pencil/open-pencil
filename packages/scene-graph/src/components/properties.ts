@@ -150,8 +150,8 @@ export function applyComponentPropertyValue(
     applyTextProperty(graph, instance, targets, value)
   } else if (definition.type === 'BOOLEAN') {
     applyBooleanProperty(graph, instance, targets, value)
-  } else if (target) {
-    applyInstanceSwapProperty(graph, instance, targets, target)
+  } else if (target && !applyInstanceSwapProperty(graph, instance, targets, target)) {
+    return null
   }
   graph.updateNode(instance.id, {
     componentPropertyAssignments: {

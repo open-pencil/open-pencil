@@ -1,4 +1,5 @@
 import type { SceneGraph } from '../graph'
+import { canCreateInstance } from '../instances/cycles'
 import { setInstanceOverride } from '../instances/overrides'
 import type { SceneNode } from '../types'
 import type { ComponentPropertyTarget } from './properties'
@@ -9,9 +10,16 @@ export function applyInstanceSwapProperty(
   owner: SceneNode,
   targets: ComponentPropertyTarget[],
   target: SceneNode
-): void {
-  for (const item of targets) {
-    if (item.field !== 'INSTANCE_SWAP' || item.node.type !== 'INSTANCE') continue
+): boolean {
+  const layers = targets.filter(
+    ({ field, node }) => field === 'INSTANCE_SWAP' && node.type === 'INSTANCE'
+  )
+  // Refuse the whole property before changing any of the layers it drives.
+  if (
+    layers.some(({ node }) => node.parentId && !canCreateInstance(graph, target.id, node.parentId))
+  )
+    return false
+  for (const item of layers) {
     graph.swapInstanceComponent(item.node.id, target.id)
     setInstanceOverride(owner.instanceOverrides, owner.id, item.node.id, 'name', target.name)
     setInstanceOverride(owner.instanceOverrides, owner.id, item.node.id, 'componentId', target.id)
@@ -24,4 +32,5 @@ export function applyInstanceSwapProperty(
     )
     graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
   }
+  return true
 }

@@ -73,7 +73,7 @@ function foldAssignment(graph: SceneGraph, node: SceneNode, copy: string, proper
   if (!node.parentId) return
   const field = assignmentOverrideField(copy)
   graph.closest(node.parentId, (owner) => {
-    if (owner.type === 'COMPONENT') return true
+    if (owner.type !== 'INSTANCE') return false
     const fields = owner.instanceOverrides.descendants.get(node.id)
     if (fields?.has(field)) {
       graph.willChangeNode(owner)

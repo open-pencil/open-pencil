@@ -64,6 +64,18 @@ for (const mode of ['regular', 'full']) {
     }
   })
 
+  test(`${mode} save uses the nested button's fallback when only the range changes`, async () => {
+    const graph = await open()
+    const text = label(graph, inherited)
+    new FigmaAPI(graph).wrapNode(text.id).setRangeFontSize(0, 3, 20)
+    const { reopened, overrides } = await save(graph)
+    const [data] = overrides(inherited)
+    expect(data.characters).toBe('Learn more')
+    expect(data.characterStyleIDs).toHaveLength('Learn more'.length)
+    expect(label(reopened, inherited).text).toBe('Button-sm')
+    expect(label(reopened, inherited).styleRuns[0].style.fontSize).toBe(20)
+  })
+
   test(`${mode} save leaves inherited text on the button that supplied it`, async () => {
     const graph = await open()
     graph.updateNode(inherited, { opacity: 0.8 })

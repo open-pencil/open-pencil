@@ -4,7 +4,7 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import {
   componentPropertyDefinitions,
   createComponentPropertyId
@@ -56,7 +56,7 @@ beforeAll(async () => {
 })
 
 test('reset preserves the two distinct paths to a repeated icon inside a nested instance', async () => {
-  const { graph } = createEditor()
+  const graph = new SceneGraph()
   const api = new FigmaAPI(graph)
   const icon = api.createComponent()
   icon.appendChild(api.createRectangle())
@@ -108,8 +108,12 @@ describe('a copy of a component that holds an instance with properties', () => {
     graph.updateNode(action.id, { name: 'Action', isExposedInstance: true })
     const copy = expectDefined(graph.createInstance(card.id, page))
     copy.name = 'Copy'
-    edit(editor, find(graph, copy.id, 'Action'))
-    return graph
+    try {
+      edit(editor, find(graph, copy.id, 'Action'))
+      return graph
+    } finally {
+      editor.dispose()
+    }
   }
 
   function propertyId(graph: SceneGraph, instance: SceneNode, name: string): string {

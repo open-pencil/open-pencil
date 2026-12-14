@@ -147,9 +147,8 @@ export type NodeFieldsWriter = (node: SceneNode) => KiwiNodeChange
 
 /** A layer's record in its component's coordinates, which instance claims are written in. */
 function unscaledNodeFields(
-  context: SceneNodeToKiwiContext,
+  { context, instance, owner }: Pick<ClaimInput, 'context' | 'instance' | 'owner'>,
   writeNodeFields: NodeFieldsWriter,
-  instance: SceneNode,
   target: SceneNode
 ): KiwiNodeChange {
   const scale = instance.componentScale
@@ -157,7 +156,8 @@ function unscaledNodeFields(
   // Serialize the entire text record against the authored string, including ranges and lines.
   const literal =
     target.boundVariables.text &&
-    getInstanceOverride(instance.instanceOverrides, instance.id, target.id, 'textFallback')
+    (getInstanceOverride(instance.instanceOverrides, instance.id, target.id, 'textFallback') ??
+      getInstanceOverride(owner.instanceOverrides, owner.id, target.id, 'textFallback'))
   if (typeof literal === 'string' && literal !== target.text)
     target = asResolved(context, { ...target, text: literal })
   if (scale === 1) {
@@ -288,12 +288,7 @@ function overrideClaim(
   const nodeFields = () => {
     let record = claimed.records.get(target.id)
     if (!record) {
-      record = unscaledNodeFields(
-        claimed.context,
-        claimed.writeNodeFields,
-        claimed.instance,
-        target
-      )
+      record = unscaledNodeFields(claimed, claimed.writeNodeFields, target)
       claimed.records.set(target.id, record)
     }
     return record
@@ -322,7 +317,6 @@ export function serializeRuntimePropertyOverrides(
   const resolveGuid = instanceGuidResolver(context, localIdCounter)
   // A layer with several overridden fields is addressed once; the resolver keeps the GUIDs it makes.
   const targets = new Map<string, { target: SceneNode; path: GUID[] } | undefined>()
-  const records = new Map<string, KiwiNodeChange>()
   const findTarget = (targetId: string) => {
     const target = context.graph.getNode(targetId)
     if (!target || (target.id !== instance.id && !isDescendantOf(context, targetId, instance.id)))
@@ -337,7 +331,9 @@ export function serializeRuntimePropertyOverrides(
     return found && { target: found.target, path: [...found.path] }
   }
   const visit = (node: SceneNode): void => {
-    if (node.type === 'INSTANCE')
+    if (node.type === 'INSTANCE') {
+      // Different owners can supply different text fallbacks for the same layer.
+      const records = new Map<string, KiwiNodeChange>()
       forEachInstanceOverride(node.instanceOverrides, (nodeId, field, value) => {
         const resolved = resolveTarget(node, nodeId)
         if (!resolved) return
@@ -357,6 +353,7 @@ export function serializeRuntimePropertyOverrides(
         )
         if (claim) result.push(claim)
       })
+    }
     if (node.type === 'INSTANCE' && node.id !== instance.id) {
       const resolved = resolveTarget(node, node.id)
       const assignments = resolved
