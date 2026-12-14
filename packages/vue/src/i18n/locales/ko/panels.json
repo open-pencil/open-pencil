@@ -416,6 +416,7 @@
   "connectorCurved": "곡선",
   "connectorStart": "시작점",
   "connectorEnd": "끝점",
+  "swapStrokeEndpoints": "시작점과 끝점 바꾸기",
   "strokeJoin": "획 연결",
   "strokeJoinMiter": "마이터 연결",
   "strokeJoinBevel": "베벨 연결",

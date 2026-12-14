@@ -261,6 +261,7 @@
   "connectorCurved": "Courbe",
   "connectorStart": "Point de départ",
   "connectorEnd": "Point d’arrivée",
+  "swapStrokeEndpoints": "Inverser le début et la fin",
   "strokeJoin": "Jonction du trait",
   "strokeJoinMiter": "Jonction en onglet",
   "strokeJoinBevel": "Jonction biseautée",
