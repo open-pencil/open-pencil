@@ -2,16 +2,17 @@ import { isEmptyObject, isEqual, omit, pickBy } from 'es-toolkit'
 import * as Y from 'yjs'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
-import { appendAll } from '@open-pencil/std/arrays'
 
 import type { CollabEditor } from './editor'
 import {
   createFileLoad,
   createHeldBackLayers,
+  instancesToSync,
   isFileLoadEmpty,
+  isLayerEdited,
+  markEditedLayers,
   markRoomPages,
   settleFileLoad,
   type FileLoad,
@@ -38,6 +39,7 @@ import {
   createSharedTree,
   isLocalEditEmpty,
   keepSharedLayers,
+  layersOutsideRoom,
   mergeLocalEdit,
   pageOf,
   recordLocalLayers,
@@ -255,7 +257,12 @@ export function createYjsGraphSync({
   let heldBack = createLocalEdit()
   const isPagePending = (pageId: string | undefined): pageId is string =>
     pageId !== undefined && getEditor().isPagePending?.(pageId) === true
-  /** The room's layers on pages this peer has not loaded from its file yet, which it loads. */
+  /** Whether this peer's file builds the layer yet; without an answer, any on a pending page. */
+  const fileBuilds = (id: string, pageId: string | undefined) => {
+    const editor = getEditor()
+    return editor.isLayerPending ? editor.isLayerPending(id) : isPagePending(pageId)
+  }
+  /** The room's file layers on pages this peer has not loaded from its file yet. */
   const waiting = createHeldBackLayers((pageId) =>
     getYdoc() && isPagePending(pageId) ? getEditor().loadPage?.(pageId) : undefined
   )
@@ -290,8 +297,8 @@ export function createYjsGraphSync({
     }
   }
 
-  /** Writes one local edit: changed layers' fields, deletions, and where layers now sit. */
-  function syncLocalEdit(edit: LocalEdit) {
+  /** Writes one local edit, fields, deletions, and places, marking its layers unless a load. */
+  function syncLocalEdit(edit: LocalEdit, load = false) {
     const graph = getEditor().graph
     const ydoc = getYdoc()
     const ynodes = getYnodes()
@@ -312,6 +319,7 @@ export function createYjsGraphSync({
           tree.tree.deleteLayer(id)
         }
         keepSharedLayers(tree, graph, edit)
+        if (!load) markEditedLayers(ydoc, edit)
         for (const id of edit.changed) writeNode(graph, ynodes, id)
         for (const id of edit.placed) if (!ynodes.has(id)) writeNode(graph, ynodes, id)
         writeLocalPlacement(tree, graph, ynodes, ydoc.getMap('meta'), edit)
@@ -403,18 +411,34 @@ export function createYjsGraphSync({
       if (ynode) applyYnodeToGraph(editor.graph, nodeId, ynode, roomRoot)
     }
     const gone = [...deleted].filter((nodeId) => !ynodes.has(nodeId))
-    for (const nodeId of gone) waiting.release(nodeId)
+    for (const nodeId of gone) waiting.release(nodeId, isLayerEdited(ydoc, nodeId))
     // Moves go first, so a layer moved out of a deleted parent survives the deletion.
     applySharedTree(sharedTreeOf(ydoc), editor.graph, ynodes, ydoc.getMap('meta'), changed, gone)
     for (const nodeId of gone) editor.graph.deleteNode(nodeId)
+    for (const nodeId of changed) holdIfUnplaced(editor.graph, nodeId, ynodes.get(nodeId))
     onApplied?.()
+  }
+
+  /** A new layer under a file layer that waits for its page waits with it. */
+  function holdIfUnplaced(graph: SceneGraph, nodeId: string, ynode: Y.Map<unknown> | undefined) {
+    const pageId = ynode && readPage(ynode)
+    const placed = nodeId === graph.rootId || graph.getNode(nodeId)?.parentId !== null
+    if (placed || !isPagePending(pageId)) return
+    graph.deleteNode(nodeId)
+    hold(nodeId, pageId)
+  }
+
+  function hold(nodeId: string, pageId: string | undefined) {
+    const ydoc = getYdoc()
+    waiting.hold(nodeId, pageId, ydoc !== null && isLayerEdited(ydoc, nodeId))
   }
 
   /**
    * Applies a layer's own fields; `applySharedTree` places it in the tree afterwards. A new layer
-   * on a page this peer has not loaded from its file yet waits for that page, which the editor is
-   * asked to load, so the file's copy of it is never built beside it. The room's tree still places
-   * it, so it joins where concurrent moves and deletions leave it.
+   * the file builds, as a page this peer has not loaded from it yet holds it, waits for that page,
+   * so the file's copy of it is never built, nor saved, beside it. The room's tree still places
+   * it, so it joins where concurrent moves and deletions leave it. A layer the file does not have,
+   * such as a new style, joins at once.
    */
   function applyYnodeToGraph(
     graph: SceneGraph,
@@ -439,8 +463,9 @@ export function createYjsGraphSync({
       return true
     }
     const pageId = readPage(ynode)
-    if (wait && isPagePending(pageId)) {
-      waiting.hold(nodeId, pageId)
+    if (wait && fileBuilds(nodeId, pageId)) {
+      // The file builds it on the page it waited for, or on the room's while that is pending.
+      hold(nodeId, waiting.pageOf(nodeId) ?? pageId)
       const ydoc = getYdoc()
       const entries = readParentEntries(ynode)
       if (ydoc && entries) sharedTreeOf(ydoc).tree.setLayer(nodeId, entries, readOrderKey(ynode))
@@ -451,26 +476,6 @@ export function createYjsGraphSync({
     if (!type) return false
     graph.createNodeWithId(nodeId, type, null, { ...props, childIds: [] })
     return true
-  }
-
-  /**
-   * The new instances of a load whose components the room changed: those whose component, or a
-   * component nested in it, took one of `touched`. The rest match the file, as the load built them.
-   */
-  function instancesToSync(graph: SceneGraph, outcome: FileLoadOutcome, touched: Set<string>) {
-    const components = new Set<string>()
-    const pending = [...touched]
-    for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
-      const component = graph.closest(id, (node) => node.type === 'COMPONENT')
-      if (!component || components.has(component.id)) continue
-      components.add(component.id)
-      appendAll(pending, graph.instanceIndex.get(component.id) ?? [])
-    }
-    return outcome.newInstances.filter((id) => {
-      const node = graph.getNode(id)
-      const main = node ? instanceMainComponent(graph, node) : undefined
-      return main !== undefined && components.has(main.id)
-    })
   }
 
   /**
@@ -505,7 +510,9 @@ export function createYjsGraphSync({
     const shared = sharedTreeOf(ydoc)
     const built = new Set(outcome.fromRoom)
     const parentOf = (id: string) => shared.tree.parentOf(id)
-    for (const id of waiting.takeReady(graph, ynodes, { parentOf, isPagePending, built })) {
+    const isUnbuilt = (id: string) => fileBuilds(id, undefined)
+    const options = { parentOf, isPagePending, isUnbuilt, built }
+    for (const id of waiting.takeReady(graph, ynodes, options)) {
       const ynode = ynodes.get(id)
       if (!ynode) continue
       applyYnodeToGraph(graph, id, ynode, roomRoot, false)
@@ -542,7 +549,7 @@ export function createYjsGraphSync({
       for (const id of outcome.send[key]) if (graph.getNode(id)) send[key].add(id)
     }
     ydoc.transact(() => {
-      syncLocalEdit(send)
+      syncLocalEdit(send, true)
       markRoomPages(ydoc, outcome.sentPages)
     }, FILE_LOAD_ORIGIN)
   }
@@ -571,14 +578,7 @@ export function createYjsGraphSync({
     const graph = getEditor().graph
     const ynodes = getYnodes()
     if (!ynodes) return
-    const outside: string[] = []
-    const visit = (id: string) => {
-      for (const childId of graph.getNode(id)?.childIds ?? []) {
-        if (ynodes.has(childId)) visit(childId)
-        else outside.push(childId)
-      }
-    }
-    visit(graph.rootId)
+    const outside = layersOutsideRoom(graph, ynodes)
     for (const id of outside) graph.deleteNode(id)
     // The page the tab was on may have been the file's own; it moves to one of the room's.
     if (outside.length > 0) onApplied?.()

@@ -29,7 +29,12 @@ async function kitFile({ styles }: { styles: boolean }): Promise<Uint8Array> {
   return exportFigFile(graph)
 }
 
-type Peer = { store: EditorStore; session: RoomSession }
+type Peer = {
+  store: EditorStore
+  session: RoomSession
+  /** The pages this peer loaded from its file after opening, by name. */
+  loaded: string[]
+}
 
 /** Opens the file in peers that share one room; the first shares what it has loaded. */
 async function withPeers(
@@ -44,6 +49,10 @@ async function withPeers(
         populate: 'first-page'
       })
       const store = createEditorStore(graph)
+      const loaded: string[] = []
+      store.onEditorEvent('page:loading', (pageId) => {
+        loaded.push(store.graph.getNode(pageId)?.name ?? pageId)
+      })
       const session = openRoomSession({
         roomId: ROOM,
         store,
@@ -53,13 +62,13 @@ async function withPeers(
         openSavedCopy: () => ({ whenSynced: Promise.resolve(), destroy: () => undefined }),
         joinRoom: rooms.join
       })
-      peers.push({ store, session })
+      peers.push({ store, session, loaded })
       await rooms.settle()
       if (!session.roomHasDocument()) {
         session.shareDocument()
         await rooms.settle()
       }
-      return { store, session }
+      return { store, session, loaded }
     }, rooms.settle)
   } finally {
     for (const { session, store } of peers) {
@@ -129,6 +138,9 @@ describe('layers the room brings for a page a peer has not loaded', () => {
 
       await expectStyledTitle(second)
       await expectStyledTitle(first)
+      // A new style is in no file, so nothing waits for the internal page.
+      expect(second.loaded).toEqual([])
+      expect(second.store.isPagePending(internalPage(second))).toBe(true)
     })
   })
 
@@ -141,6 +153,21 @@ describe('layers the room brings for a page a peer has not loaded', () => {
       const late = await open()
       await settle()
       await expectStyledTitle(late)
+      expect(late.loaded).toEqual([])
+    })
+  })
+
+  test('a style the internal page loads later is listed once', async () => {
+    await withPeers(await kitFile({ styles: true }), async (open, settle) => {
+      const first = await open()
+      const second = await open()
+      await styleTitle(first)
+      await settle()
+      await second.store.loadPageNodes(internalPage(second))
+      await settle()
+
+      await expectStyledTitle(second)
+      await expectStyledTitle(first)
     })
   })
 
@@ -178,6 +205,7 @@ describe('layers the room brings for a page a peer has not loaded', () => {
       first.store.graph.updateNode(backdrop.id, { name: 'Renamed' })
       await settle()
 
+      expect(second.loaded).toEqual(['Screens'])
       expect(second.store.graph.getChildren(screens).map((layer) => layer.name)).toEqual([
         'Renamed',
         'Added'
@@ -192,7 +220,7 @@ describe('layers the room brings for a page a peer has not loaded', () => {
   })
 })
 
-/** The kit with two layers on the screens and two styles, for edits to layers the file has. */
+/** The kit with layers and a frame on the screens and two styles, for edits to them. */
 async function editsFile(): Promise<Uint8Array> {
   await initCodec()
   const graph = new SceneGraph()
@@ -202,6 +230,8 @@ async function editsFile(): Promise<Uint8Array> {
   const screens = graph.addPage('Screens')
   graph.createNode('RECTANGLE', screens.id, { name: 'Backdrop' })
   graph.createNode('RECTANGLE', screens.id, { name: 'Card' })
+  const panel = graph.createNode('FRAME', screens.id, { name: 'Panel' })
+  graph.createNode('RECTANGLE', panel.id, { name: 'Field' })
   const figma = new FigmaAPI(graph)
   figma.createPaintStyle().name = 'Brand'
   figma.createPaintStyle().name = 'Muted'
@@ -244,7 +274,9 @@ async function expectEditSaved({
   saved: inSave,
   shown = inSave,
   loadScreens = true,
-  red
+  red,
+  loads = ['Screens'],
+  matchesFirst = true
 }: {
   edit: (first: Peer) => void
   /** Each page's layers in both saves. */
@@ -255,6 +287,10 @@ async function expectEditSaved({
   loadScreens?: boolean
   /** A layer both saves fill red. */
   red?: string
+  /** The pages the second peer loads for the edit. */
+  loads?: string[]
+  /** Whether the second peer's save lays the pages out as the first peer's does. */
+  matchesFirst?: boolean
 }) {
   await withPeers(await editsFile(), async (open, settle) => {
     const first = await open()
@@ -264,9 +300,10 @@ async function expectEditSaved({
     edit(first)
     await settle()
 
+    expect(second.loaded).toEqual(loads)
     if (shown) expect(layout(second.store.graph)).toMatchObject(shown)
     const [file, reference] = [await saved(second), await saved(first)]
-    expect(layout(file)).toEqual(layout(reference))
+    if (matchesFirst) expect(layout(file)).toEqual(layout(reference))
     if (inSave) expect(layout(file)).toMatchObject(inSave)
     if (red) expect(named(file, red)[0]?.fills[0]?.color).toEqual(RED)
   })
@@ -284,7 +321,7 @@ describe('edits to a file’s layers on a page a peer never opens reach that pee
           name: 'Renamed',
           fills: [...REDS]
         }),
-      saved: { screens: ['Renamed', 'Card'] },
+      saved: { screens: ['Renamed', 'Card', 'Panel'] },
       red: 'Renamed'
     })
   })
@@ -292,7 +329,7 @@ describe('edits to a file’s layers on a page a peer never opens reach that pee
   test('a layer deleted', async () => {
     await expectEditSaved({
       edit: (first) => first.store.graph.deleteNode(layerNamed(first, 'Card').id),
-      saved: { screens: ['Backdrop'] }
+      saved: { screens: ['Backdrop', 'Panel'] }
     })
   })
 
@@ -300,7 +337,7 @@ describe('edits to a file’s layers on a page a peer never opens reach that pee
     await expectEditSaved({
       edit: (first) =>
         first.store.graph.insertChildAt(layerNamed(first, 'Card').id, pageOf(first, 'Screens'), 0),
-      saved: { screens: ['Card', 'Backdrop'] }
+      saved: { screens: ['Card', 'Backdrop', 'Panel'] }
     })
   })
 
@@ -308,7 +345,13 @@ describe('edits to a file’s layers on a page a peer never opens reach that pee
     await expectEditSaved({
       edit: (first) =>
         first.store.graph.reparentNode(layerNamed(first, 'Title').id, pageOf(first, 'Screens')),
-      saved: { cover: [], screens: ['Backdrop', 'Card', 'Title'] }
+      // The moved layer was here already, and the page's own layers wait in its file: the save
+      // keeps the move and every layer, with the moved one first, as a peer that never loaded
+      // the page has no other place for it.
+      saved: { cover: [], screens: ['Title', 'Backdrop', 'Card', 'Panel'] },
+      shown: { cover: [], screens: ['Title'] },
+      loads: [],
+      matchesFirst: false
     })
   })
 
@@ -317,9 +360,10 @@ describe('edits to a file’s layers on a page a peer never opens reach that pee
     await expectEditSaved({
       edit: (first) =>
         first.store.graph.reparentNode(layerNamed(first, 'Title').id, pageOf(first, 'Screens')),
-      saved: { cover: [], screens: ['Title', 'Backdrop', 'Card'] },
+      saved: { cover: [], screens: ['Title', 'Backdrop', 'Card', 'Panel'] },
       shown: { cover: [], screens: ['Title'] },
-      loadScreens: false
+      loadScreens: false,
+      loads: []
     })
   })
 
@@ -327,7 +371,7 @@ describe('edits to a file’s layers on a page a peer never opens reach that pee
     await expectEditSaved({
       edit: (first) =>
         first.store.graph.reparentNode(layerNamed(first, 'Backdrop').id, pageOf(first, 'Cover')),
-      saved: { cover: ['Title', 'Backdrop'], screens: ['Card'] }
+      saved: { cover: ['Title', 'Backdrop'], screens: ['Card', 'Panel'] }
     })
   })
 
@@ -339,14 +383,17 @@ describe('edits to a file’s layers on a page a peer never opens reach that pee
           fills: [...REDS]
         }),
       saved: { internal: ['Primary', 'Muted'] },
-      red: 'Primary'
+      red: 'Primary',
+      // The styles were built when the file opened, and the screens were only loaded.
+      loads: []
     })
   })
 
   test('a style deleted', async () => {
     await expectEditSaved({
       edit: (first) => first.store.graph.deleteNode(layerNamed(first, 'Muted').id),
-      saved: { internal: ['Brand'] }
+      saved: { internal: ['Brand'] },
+      loads: []
     })
   })
 
@@ -360,7 +407,106 @@ describe('edits to a file’s layers on a page a peer never opens reach that pee
         )
         first.store.graph.insertChildAt(layerNamed(first, 'Muted').id, internal.id, 0)
       },
-      shown: { internal: ['Muted', 'Brand'] }
+      shown: { internal: ['Muted', 'Brand'] },
+      loads: []
+    })
+  })
+})
+
+/** The screens' layers in a peer's saved file. */
+async function savedScreens(peer: Peer): Promise<string[]> {
+  return layout(await saved(peer)).screens
+}
+
+const FILE_SCREENS = ['Backdrop', 'Card', 'Panel']
+
+/** Shows a page, as clicking it in the pages panel does, with nothing to draw it on. */
+async function openPage(peer: Peer, name: string) {
+  peer.store.preparationController.acknowledgePresentation({
+    renderVersion: Number.MAX_SAFE_INTEGER,
+    sceneVersion: Number.MAX_SAFE_INTEGER
+  })
+  await peer.store.switchPage(pageOf(peer, name))
+  expect(peer.store.state.currentPageId).toBe(pageOf(peer, name))
+  expect(peer.store.isPagePending(pageOf(peer, name))).toBe(false)
+}
+
+describe('a page loads only for a peer’s edit to the file’s layers on it', () => {
+  test('a page another peer only opens stays unloaded, and saves as the file has it', async () => {
+    await withPeers(await editsFile(), async (open, settle) => {
+      const first = await open()
+      const second = await open()
+      await openPage(first, 'Screens')
+      await settle()
+
+      expect(second.loaded).toEqual([])
+      expect(second.store.isPagePending(pageOf(second, 'Screens'))).toBe(true)
+      expect(await savedScreens(second)).toEqual(FILE_SCREENS)
+    })
+  })
+
+  test('a peer joining after another only opened a page leaves it unloaded', async () => {
+    await withPeers(await editsFile(), async (open, settle) => {
+      const first = await open()
+      await openPage(first, 'Screens')
+      await settle()
+
+      const late = await open()
+      await settle()
+      expect(late.loaded).toEqual([])
+      expect(await savedScreens(late)).toEqual(FILE_SCREENS)
+    })
+  })
+
+  test('a peer joining after an edit loads that page alone', async () => {
+    await withPeers(await editsFile(), async (open, settle) => {
+      const first = await open()
+      await first.store.loadPageNodes(pageOf(first, 'Screens'))
+      first.store.graph.updateNode(layerNamed(first, 'Card').id, { name: 'Renamed' })
+      await settle()
+
+      const late = await open()
+      await settle()
+      expect(late.loaded).toEqual(['Screens'])
+      expect(await savedScreens(late)).toEqual(['Backdrop', 'Renamed', 'Panel'])
+    })
+  })
+
+  test('a layer added inside a frame of a page the peer has not loaded waits for it', async () => {
+    await withPeers(await editsFile(), async (open, settle) => {
+      const first = await open()
+      const second = await open()
+      await first.store.loadPageNodes(pageOf(first, 'Screens'))
+      await settle()
+      first.store.graph.createNode('RECTANGLE', layerNamed(first, 'Panel').id, { name: 'Note' })
+      await settle()
+
+      expect(second.loaded).toEqual(['Screens'])
+      const children = (graph: SceneGraph) =>
+        graph.getChildren(expectDefined(named(graph, 'Panel')[0], 'panel').id).map((l) => l.name)
+      expect(children(second.store.graph)).toEqual(['Field', 'Note'])
+      expect(children(await saved(second))).toEqual(['Field', 'Note'])
+    })
+  })
+
+  test('a layer added on a page neither peer loaded joins at once, and once', async () => {
+    await withPeers(await editsFile(), async (open, settle) => {
+      const first = await open()
+      const second = await open()
+      first.store.graph.createNode('RECTANGLE', pageOf(first, 'Screens'), { name: 'Added' })
+      await settle()
+
+      expect(second.loaded).toEqual([])
+      expect(layout(second.store.graph).screens).toEqual(['Added'])
+      await second.store.loadPageNodes(pageOf(second, 'Screens'))
+      await first.store.loadPageNodes(pageOf(first, 'Screens'))
+      await settle()
+
+      for (const peer of [first, second]) {
+        const expected = [...FILE_SCREENS, 'Added'].toSorted()
+        expect(layout(peer.store.graph).screens.toSorted()).toEqual(expected)
+        expect((await savedScreens(peer)).toSorted()).toEqual(expected)
+      }
     })
   })
 })

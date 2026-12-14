@@ -1,6 +1,8 @@
 import type * as Y from 'yjs'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { readPage, type YNodes } from './shared-tree/fields'
 import { createLocalEdit, isLocalEditEmpty, pageOf, type LocalEdit } from './shared-tree/sync'
@@ -48,10 +50,45 @@ function markedPages(ydoc: Y.Doc): Set<string> {
   return new Set(roomPages(ydoc).keys())
 }
 
+/**
+ * The layers peers changed in the room, as no load from a file does: their fields, their place,
+ * their deletion, or their creation. A peer that holds one of them back for a page it has not
+ * loaded from its file loads that page, since its save writes the page from the file otherwise;
+ * layers another peer only loaded match the file, and their page stays unloaded. Entries are
+ * never removed, and peers on an earlier build neither set nor read them.
+ */
+function editedLayers(ydoc: Y.Doc): Y.Map<boolean> {
+  return ydoc.getMap<boolean>('editedLayers')
+}
+
+/** Records the layers a local edit changed, deleted ones included. Call inside a transaction. */
+export function markEditedLayers(ydoc: Y.Doc, edit: LocalEdit): void {
+  const layers = editedLayers(ydoc)
+  for (const key of ['changed', 'placed', 'reordered', 'deleted'] as const)
+    for (const id of edit[key]) if (!layers.has(id)) layers.set(id, true)
+}
+
+export function isLayerEdited(ydoc: Y.Doc, id: string): boolean {
+  return editedLayers(ydoc).has(id)
+}
+
 export interface HeldBackLayers {
-  /** Keeps a room layer out of the graph while its page has not loaded, and asks for the page. */
-  hold(id: string, pageId: string): void
-  release(id: string): void
+  /**
+   * Keeps a room layer out of the graph while the page that builds it has not loaded, and asks
+   * for that page when a peer `edited` the layer: only the load lets the edit reach a save.
+   */
+  hold(id: string, pageId: string | undefined, edited: boolean): void
+  /** Lets a layer go, asking for its page when a peer's edit, such as a deletion, did. */
+  release(id: string, edited?: boolean): void
+  /** The page a held layer waits for. */
+  pageOf(id: string): string | undefined
+  /**
+   * Asks the editor to load a page, once until that load ends. Only the load puts the held layers
+   * in the document, to show and save: a save writes a page this peer has not loaded from its
+   * file. It is asked after the room's change applies, since a load records what it builds and a
+   * peer's change does not.
+   */
+  request(pageId: string): void
   /**
    * Held layers that can join the graph now, parents before their children: those whose page
    * has loaded, and those whose parent a load just built or that join with them. A layer whose
@@ -65,58 +102,59 @@ export interface HeldBackLayers {
       /** Where the room's tree places a layer, as it resolves concurrent moves and deletions. */
       parentOf: (id: string) => string | null | undefined
       isPagePending: (pageId: string | undefined) => boolean
+      /** Whether the file has yet to build a layer, which then waits for that load. */
+      isUnbuilt: (id: string) => boolean
       built: ReadonlySet<string>
     }
   ): string[]
 }
 
-/**
- * `loadPage` starts loading a page from the file, or returns nothing when there is none to load.
- * Only that load puts the held layers in the document, to list, resolve, and save: a page no one
- * opens, such as the internal page holding the styles, would keep them out for good, and a save
- * would write the file's copy of the page in place of the room's. Each page is asked for once
- * until its load ends, after the room's change applies, since a load records what it builds and a
- * peer's change does not.
- */
+/** `loadPage` starts loading a page from the file, or returns nothing when there is none to load. */
 export function createHeldBackLayers(
   loadPage: (pageId: string) => Promise<void> | undefined
 ): HeldBackLayers {
-  const held = new Set<string>()
+  /** Each held layer and the page it waits for. */
+  const held = new Map<string, string | undefined>()
   const requested = new Set<string>()
-  const request = (pageId: string) => {
-    if (requested.has(pageId)) return
-    requested.add(pageId)
-    queueMicrotask(() => {
-      const load = loadPage(pageId)
-      if (!load) {
-        requested.delete(pageId)
-        return
-      }
-      void load
-        .catch((error: unknown) =>
-          console.error('[Collab] Failed to load a page the room changed:', error)
-        )
-        .finally(() => requested.delete(pageId))
-    })
-  }
   return {
-    hold(id, pageId) {
-      held.add(id)
-      request(pageId)
+    hold(id, pageId, edited) {
+      held.set(id, pageId)
+      if (edited && pageId !== undefined) this.request(pageId)
     },
-    release: (id) => void held.delete(id),
-    takeReady(graph, ynodes, { parentOf, isPagePending, built }) {
+    release(id, edited = false) {
+      const pageId = held.get(id)
+      if (edited && pageId !== undefined) this.request(pageId)
+      held.delete(id)
+    },
+    pageOf: (id) => held.get(id),
+    request(pageId) {
+      if (requested.has(pageId)) return
+      requested.add(pageId)
+      queueMicrotask(() => {
+        const load = loadPage(pageId)
+        if (!load) {
+          requested.delete(pageId)
+          return
+        }
+        void load
+          .catch((error: unknown) =>
+            console.error('[Collab] Failed to load a page the room changed:', error)
+          )
+          .finally(() => requested.delete(pageId))
+      })
+    },
+    takeReady(graph, ynodes, { parentOf, isPagePending, isUnbuilt, built }) {
       const ready = new Set<string>()
       for (let progressed = true; progressed;) {
         progressed = false
-        for (const id of held) {
+        for (const id of held.keys()) {
           const ynode = ynodes.get(id)
           if (!ynode) {
             held.delete(id)
             continue
           }
           const parent = parentOf(id)
-          if (parent === undefined || parent === null) continue
+          if (parent === undefined || parent === null || isUnbuilt(id)) continue
           const placeable = isPagePending(readPage(ynode))
             ? built.has(parent) || ready.has(parent)
             : ready.has(parent) || graph.getNode(parent) !== undefined
@@ -202,4 +240,28 @@ export function settleFileLoad(
   for (const id of load.edit.previousParents) send.previousParents.add(id)
   const sentPages = [...load.pages].filter((page) => !held.has(page))
   return { fromRoom: [...fromRoom], dropped: [...dropped], newInstances, send, sentPages }
+}
+
+/**
+ * The new instances of a load whose components the room changed: those whose component, or a
+ * component nested in it, took one of `touched`. The rest match the file, as the load built them.
+ */
+export function instancesToSync(
+  graph: SceneGraph,
+  outcome: FileLoadOutcome,
+  touched: Set<string>
+): string[] {
+  const components = new Set<string>()
+  const pending = [...touched]
+  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+    const component = graph.closest(id, (node) => node.type === 'COMPONENT')
+    if (!component || components.has(component.id)) continue
+    components.add(component.id)
+    appendAll(pending, graph.instanceIndex.get(component.id) ?? [])
+  }
+  return outcome.newInstances.filter((id) => {
+    const node = graph.getNode(id)
+    const main = node ? instanceMainComponent(graph, node) : undefined
+    return main !== undefined && components.has(main.id)
+  })
 }

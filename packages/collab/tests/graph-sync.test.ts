@@ -109,8 +109,9 @@ describe('room document to graph', () => {
 })
 
 /**
- * An editor of a file whose internal page, holding a style, loads only when asked, as a `.fig`
- * opened in the app keeps it. Every copy names the file's layers alike.
+ * An editor of a file with a page whose one layer, `Brand`, loads only when asked, as a `.fig`
+ * opened in the app keeps its pages. Every copy names the file's layers alike; layers added in a
+ * copy take IDs the file never has.
  */
 function fileEditor(): RoomEditor & { loads: string[] } {
   let next = 0
@@ -149,6 +150,7 @@ function fileEditor(): RoomEditor & { loads: string[] } {
     refreshVariables: () => undefined,
     refreshDocumentSettings: () => undefined,
     isPagePending: (pageId) => pending.has(pageId),
+    isLayerPending: (nodeId) => nodeId === brandId && !graph.getNode(nodeId),
     async loadPage(pageId) {
       loads.push(pageId)
       emit('page:loading', pageId)
@@ -180,30 +182,55 @@ function internalLayers(editor: RoomEditor): string[] {
     .toSorted()
 }
 
-describe('room layers on a page the editor has not loaded', () => {
-  test('ask the editor to load the page once, and join it when it has', async () => {
-    const rooms = createMemoryRooms()
-    const first = fileEditor()
-    const second = fileEditor()
-    const [sharer, joiner] = [first, second].map((editor) =>
-      openCollabRoom({ roomId: 'room', editor, joinRoom: rooms.join, holdsDocument: true })
-    )
-    try {
-      sharer.shareDocument()
-      await rooms.settle()
-      const internal = internalPage(first)
-      first.graph.createNode('RECTANGLE', internal, { name: 'Accent' })
-      first.graph.createNode('RECTANGLE', internal, { name: 'Muted' })
-      await rooms.settle()
+type FileEditor = ReturnType<typeof fileEditor>
 
+/** Two editors of the file in one room, the first sharing it. */
+async function inRoom(
+  run: (first: FileEditor, second: FileEditor, settle: () => Promise<void>) => Promise<void>
+) {
+  const rooms = createMemoryRooms()
+  const first = fileEditor()
+  const second = fileEditor()
+  const [sharer, joiner] = [first, second].map((editor) =>
+    openCollabRoom({ roomId: 'room', editor, joinRoom: rooms.join, holdsDocument: true })
+  )
+  try {
+    sharer.shareDocument()
+    await rooms.settle()
+    await run(first, second, rooms.settle)
+  } finally {
+    sharer.dispose()
+    joiner.dispose()
+  }
+}
+
+describe('room layers on a page the editor has not loaded', () => {
+  test('join at once when the file does not have them', async () => {
+    await inRoom(async (first, second, settle) => {
+      first.graph.createNode('RECTANGLE', internalPage(first), { name: 'Accent' })
+      await settle()
+
+      expect(second.loads).toEqual([])
+      expect(internalLayers(second)).toEqual(['Accent'])
+    })
+  })
+
+  test('wait for the page, which loads once a peer changes them', async () => {
+    await inRoom(async (first, second, settle) => {
+      const internal = internalPage(first)
+      await first.loadPage?.(internal)
+      await settle()
+      // The first peer's load put the file's layer in the room as the file has it.
+      expect(second.loads).toEqual([])
+      expect(internalLayers(second)).toEqual([])
+
+      const [brand] = first.graph.getChildren(internal)
+      first.graph.updateNode(brand.id, { name: 'Primary' })
+      await settle()
+      first.graph.updateNode(brand.id, { opacity: 0.5 })
+      await settle()
       expect(second.loads).toEqual([internal])
-      expect(internalLayers(second)).toEqual(['Accent', 'Brand', 'Muted'])
-      // The file's own layer, which the second peer's load sent, brings the first's page in too.
-      expect(first.loads).toEqual([internal])
-      expect(internalLayers(first)).toEqual(['Accent', 'Brand', 'Muted'])
-    } finally {
-      sharer.dispose()
-      joiner.dispose()
-    }
+      expect(internalLayers(second)).toEqual(['Primary'])
+    })
   })
 })
