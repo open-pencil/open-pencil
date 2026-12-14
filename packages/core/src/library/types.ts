@@ -76,12 +76,25 @@ export interface LibraryCatalog {
   publishRevision(input: PublishLibraryInput): Promise<ComponentLibraryRevision>
 }
 
+/** What updates compare of an asset, which a document keeps of the version it uses. */
+export type LibraryAssetSummary = Pick<
+  LibraryAssetDescriptor,
+  'key' | 'type' | 'name' | 'description' | 'contentHash'
+>
+
+/** A version of a library as updates compare it: its assets, without their content. */
+export interface LibraryVersionAssets {
+  libraryId: string
+  revisionId: string
+  assets: readonly LibraryAssetSummary[]
+}
+
 export type LibraryAssetChange =
   | { kind: 'added'; asset: LibraryAssetDescriptor }
-  | { kind: 'removed'; asset: LibraryAssetDescriptor }
+  | { kind: 'removed'; asset: LibraryAssetSummary }
   | {
       kind: 'modified' | 'renamed'
-      previous: LibraryAssetDescriptor
+      previous: LibraryAssetSummary
       asset: LibraryAssetDescriptor
     }
 

@@ -1,5 +1,6 @@
 import { remoteFileTitle } from '@open-pencil/core/io/remote'
 import type { DesignViewport } from '@open-pencil/dom-css'
+import { untilAborted } from '@open-pencil/std/timing'
 import { messageStores } from '@open-pencil/vue/i18n'
 
 import { loadHTMLImporter } from '@/app/document/io/importer'
@@ -37,8 +38,9 @@ async function renderedPage(
   signal?: AbortSignal
 ): Promise<RenderedWebPage | null> {
   try {
-    const { renderWebPage } = await import('@/app/document/io/url/render/page')
-    const size = viewport ?? (await loadHTMLImporter()).HTML_IMPORT_VIEWPORT
+    const until = <T>(work: Promise<T>) => (signal ? untilAborted(work, signal) : work)
+    const { renderWebPage } = await until(import('@/app/document/io/url/render/page'))
+    const size = viewport ?? (await until(loadHTMLImporter())).HTML_IMPORT_VIEWPORT
     return await renderWebPage(url, size, signal)
   } catch {
     signal?.throwIfAborted()

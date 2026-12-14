@@ -66,6 +66,8 @@ import {
   alignCappedFill,
   applyMinMaxConstraints,
   applyLockedAspectRatio,
+  applyRelativeSize,
+  atObliqueShares,
   configureAbsoluteChild,
   createLayoutNode,
   mapAlignSelf,
@@ -410,8 +412,9 @@ function insertFlexChildren(
     } else if (!inLayoutFlow(child)) {
       item.style.display = 'none'
     } else {
-      const laidOut = asTurnedInLayout(child, parent)
+      const laidOut = asTurnedInLayout(atObliqueShares(item, graph, child), parent)
       configureInFlowChild(item, laidOut, parent, graph, direction, sizeAlone)
+      applyRelativeSize(item, graph, child)
       measureTurnedText(item, child)
       holdFillMinimum(item, laidOut, parent)
       alignCappedFill(item, laidOut, parent, sizedAcross)
@@ -472,12 +475,10 @@ function configureChildAsGrid(
   item.style.display = 'grid'
   item.style.direction = direction === 'RTL' ? 'rtl' : 'ltr'
 
-  if (child.gridTemplateColumns.length > 0) {
+  if (child.gridTemplateColumns.length > 0)
     item.style.gridTemplateColumns = child.gridTemplateColumns.map(mapGridTrack)
-  }
-  if (child.gridTemplateRows.length > 0) {
+  if (child.gridTemplateRows.length > 0)
     item.style.gridTemplateRows = child.gridTemplateRows.map(mapGridTrack)
-  }
 
   item.style.columnGap = child.gridColumnGap
   item.style.rowGap = child.gridRowGap

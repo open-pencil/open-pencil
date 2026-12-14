@@ -7,6 +7,7 @@ import type {
   DesignNode,
   DesignStyleDeclaration
 } from '@open-pencil/dom-css'
+import { rect } from '@open-pencil/test-support/geometry'
 
 function element(
   computedStyle: DesignStyleDeclaration,
@@ -15,8 +16,6 @@ function element(
 ): DesignElement {
   return { type: 'element', tagName: 'div', attrs: {}, children, computedStyle, layout }
 }
-
-const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height })
 
 describe('pasting text from outside', () => {
   test('makes one text layer sized to it, centred on the point, as one undo entry', async () => {

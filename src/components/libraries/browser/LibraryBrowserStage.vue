@@ -1,114 +1,78 @@
 <script setup lang="ts">
+import { useResizeObserver } from '@vueuse/core'
+import { shallowRef, useTemplateRef, watch } from 'vue'
+
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { focusStyles } from '@open-pencil/theme'
+import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 
+import { ensureGraphFonts } from '@/app/editor/fonts'
 import type { VariantMatrix } from '@/app/libraries'
-import LibraryNodePreview from '@/components/libraries/LibraryNodePreview.vue'
-import { ASSET_GRID_THUMBNAIL_SIZE } from '@/constants'
 
+import LibraryBrowserCanvas from './LibraryBrowserCanvas.vue'
+import LibraryBrowserVariants from './LibraryBrowserVariants.vue'
 import type { LibraryBrowserStage, LibraryPlayground } from './useLibraryBrowser'
 
-/** The playground shows a component twice its size, drawn sharp for high-density screens. */
+/** The playground shows a component at most twice its size, with room around it. */
 const PLAYGROUND_ZOOM = 2
-const PLAYGROUND_SCALE = 4
+const PLAYGROUND_INSETS = { left: 40, right: 40, top: 40, bottom: 40 }
 
 /** The selected component as it is now, or all its variants laid out by their properties. */
-/** `color` is the page the component was designed on, which it is drawn over. */
-const { playground, stage, matrix, variants, color } = defineProps<{
+const { playground, stage, matrix, variants } = defineProps<{
   playground: LibraryPlayground
   stage: LibraryBrowserStage
   matrix: VariantMatrix | null
   variants: SceneNode[]
-  color?: string
 }>()
 const emit = defineEmits<{ chooseVariant: [variant: SceneNode] }>()
 
-/** A variant's tile, on the page colour, outlined while the playground shows it. */
-const cellClass = [
-  'flex size-28 cursor-pointer items-center justify-center rounded-lg bg-canvas p-1.5 outline-offset-2 hover:outline-1 hover:outline-border data-[active]:outline-2 data-[active]:outline-accent',
-  focusStyles.ring
-]
+const playgroundCanvas =
+  useTemplateRef<InstanceType<typeof LibraryBrowserCanvas>>('playgroundCanvas')
+const canvasReady = shallowRef(false)
+// Another component, or a switch back from the variants, mounts a canvas that starts again.
+watch([() => playground.key, () => stage], () => (canvasReady.value = false))
 
-function isCurrent(variant: SceneNode) {
-  void playground.editor.state.sceneVersion
-  return playground.preview.graph.getNode(playground.preview.instanceId)?.componentId === variant.id
+/** Frames the playground's instance in the middle of the canvas, as large as it fits. */
+function framePlayground() {
+  const { editor, preview } = playground
+  const node = preview.graph.getNode(preview.instanceId)
+  if (!canvasReady.value || !node) return
+  const bounds = getAxisAlignedWorldBounds(node, preview.graph)
+  editor.zoomToBounds(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height, {
+    insets: PLAYGROUND_INSETS,
+    maxZoom: PLAYGROUND_ZOOM
+  })
 }
+
+// Each change draws the instance again: a value tried, another variant, or another component.
+watch(
+  () => [canvasReady.value, playground, playground.editor.state.sceneVersion] as const,
+  async ([ready, { editor, preview }]) => {
+    if (!ready) return
+    // Text from a library this document has not used yet needs its faces before it draws.
+    await ensureGraphFonts(preview.graph, [preview.instanceId], editor.renderer, { hide: false })
+    framePlayground()
+  }
+)
+useResizeObserver(() => playgroundCanvas.value?.$el, framePlayground)
 </script>
 
 <template>
-  <div
+  <LibraryBrowserCanvas
     v-if="stage === 'playground' || variants.length === 0"
+    ref="playgroundCanvas"
+    :key="playground.key"
     data-test-id="library-browser-playground"
-    class="flex min-h-0 flex-1 items-center justify-center overflow-auto p-10"
-    :style="color ? { backgroundColor: color } : undefined"
-  >
-    <LibraryNodePreview
-      :graph="playground.preview.graph"
-      :node-id="playground.preview.instanceId"
-      :alt="playground.root.name"
-      :scale="PLAYGROUND_SCALE"
-      :zoom="PLAYGROUND_ZOOM"
-      :version="playground.editor.state.sceneVersion"
-    />
-  </div>
-  <div v-else data-test-id="library-browser-variants" class="min-h-0 flex-1 overflow-auto p-6">
-    <div
-      v-if="matrix"
-      class="grid w-max items-center gap-2"
-      :style="{ gridTemplateColumns: `auto repeat(${matrix.columns.length}, auto)` }"
-    >
-      <span class="text-2xs font-semibold text-muted">{{ matrix.rowLabel }}</span>
-      <span
-        v-for="column in matrix.columns"
-        :key="column"
-        class="text-center text-2xs font-semibold text-muted"
-      >
-        {{ column }}
-      </span>
-      <template v-for="(row, rowIndex) in matrix.rows" :key="rowIndex">
-        <span class="pe-2 text-xs text-surface">{{ row.label }}</span>
-        <template v-for="(cell, index) in row.cells" :key="index">
-          <button
-            v-if="cell"
-            type="button"
-            data-test-id="library-browser-variant"
-            :data-active="isCurrent(cell) || undefined"
-            :aria-label="`${row.label} ${matrix.columns[index]}`.trim()"
-            :class="cellClass"
-            :style="color ? { backgroundColor: color } : undefined"
-            @click="emit('chooseVariant', cell)"
-          >
-            <LibraryNodePreview
-              :graph="playground.preview.graph"
-              :node-id="cell.id"
-              :alt="cell.name"
-              :size="ASSET_GRID_THUMBNAIL_SIZE"
-            />
-          </button>
-          <span v-else />
-        </template>
-      </template>
-    </div>
-    <div v-else class="flex flex-wrap gap-3">
-      <div v-for="variant in variants" :key="variant.id" class="flex w-28 flex-col gap-1">
-        <button
-          type="button"
-          data-test-id="library-browser-variant"
-          :data-active="isCurrent(variant) || undefined"
-          :aria-label="variant.name"
-          :class="cellClass"
-          :style="color ? { backgroundColor: color } : undefined"
-          @click="emit('chooseVariant', variant)"
-        >
-          <LibraryNodePreview
-            :graph="playground.preview.graph"
-            :node-id="variant.id"
-            :alt="variant.name"
-            :size="ASSET_GRID_THUMBNAIL_SIZE"
-          />
-        </button>
-        <span class="truncate text-center text-2xs text-muted">{{ variant.name }}</span>
-      </div>
-    </div>
-  </div>
+    role="img"
+    :aria-label="playground.root.name"
+    class="relative flex-1"
+    :editor="playground.editor"
+    @ready="canvasReady = true"
+  />
+  <LibraryBrowserVariants
+    v-else
+    :playground="playground"
+    :matrix="matrix"
+    :variants="variants"
+    @choose-variant="emit('chooseVariant', $event)"
+  />
 </template>

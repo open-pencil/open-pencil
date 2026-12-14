@@ -6,7 +6,6 @@ import { isEqual } from 'es-toolkit/predicate'
 import { cloneNodeProps, copyEffects, copyFills, copyStrokes, copyStyleRuns } from '../copy'
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
-import { scaleNodeChanges } from '../scaling/node'
 import { ownsSlotContent, slotPropertyId } from '../slots/frames'
 import {
   STROKE_LINE_FIELDS,
@@ -33,10 +32,10 @@ import {
   effectiveBoundVariables,
   type TextStyleLookup
 } from '../variables/style-bindings'
-import { scaleVariableBindingUnits } from '../variables/units'
 import { applyEnclosingAssignments, assignedFieldValues, propertyDrivenFields } from './assignments'
 import { syncedContentMarks } from './content-marks'
 import { keepOwnContentSize, remeasureChangedText, type SyncedPlacement } from './content-size'
+import { sourceInTargetCoordinates } from './coordinates'
 import {
   createInstanceSyncContext,
   hasUnplacedCopiesBelow,
@@ -98,17 +97,6 @@ export function copyProp(
   } else {
     const value = source[key]
     setSceneProp(target, key, Array.isArray(value) ? structuredClone(value) : value)
-  }
-}
-
-export function sourceInTargetCoordinates(source: SceneNode, targetScale: number): SceneNode {
-  const factor = targetScale / source.componentScale
-  if (!Number.isFinite(factor) || factor <= 0) throw new Error('Invalid component coordinate scale')
-  if (factor === 1) return source
-  return {
-    ...source,
-    ...scaleNodeChanges(source, factor, true),
-    ...scaleVariableBindingUnits(source, factor)
   }
 }
 
@@ -426,7 +414,7 @@ export function syncCopy(
     linkedLayerId === undefined
       ? sourceWithEffectiveComponent(graph, compChild, instChild)
       : compChild
-  const source = sourceInTargetCoordinates(effectiveSource, componentScale)
+  const source = sourceInTargetCoordinates(effectiveSource, componentScale, instChild)
   // Which properties a layer serves is the component's to say; a slot or exposed layer
   // created on the component becomes one in every instance.
   const updates: Partial<SceneNode> = {}

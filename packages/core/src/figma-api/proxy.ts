@@ -415,7 +415,7 @@ const proxyInternals = {
   api: INTERNAL_API
 }
 
-installStrokeNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
+installStrokeNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals, MIXED)
 installStickyNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installSlideNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installConnectorNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)

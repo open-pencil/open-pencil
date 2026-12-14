@@ -13,6 +13,7 @@ import {
   createAnthropicCompatibleAdapter,
   createOpenAICompatibleAdapter
 } from '@/app/ai/providers/compatible'
+import { openCodeGoAdapter } from '@/app/ai/providers/opencode/adapter'
 import { toolImagesInUserMessage } from '@/app/ai/providers/tool-images'
 import type { ModelProviderAdapter } from '@/app/ai/providers/types'
 
@@ -64,6 +65,7 @@ const MODEL_PROVIDER_ADAPTERS = {
       })
     }
   },
+  'opencode-go': openCodeGoAdapter,
   'openai-compatible': createOpenAICompatibleAdapter({
     baseURL: (config) => config.customBaseURL,
     mode: 'configurable'

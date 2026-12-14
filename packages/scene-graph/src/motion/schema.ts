@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import { motionSpecSchema } from '../variables/schema'
+import { easingSchema, motionSpecSchema } from '../variables/schema'
 import { MOTION_PRESET_KINDS } from './presets'
 
 const finiteSchema = v.pipe(v.number(), v.finite())
@@ -9,8 +9,8 @@ export const easingSpecSchema = motionSpecSchema.entries.easing
 
 /**
  * A keyframe as scripts and JSX write it: when, in seconds, the value it reaches (a number, a
- * color such as `#3366FF`, an `{ x, y }` pair, or a switch), and how the stretch arriving at it
- * eases, as a transition's easing is written.
+ * color such as `#3366FF`, SVG path data for a `shape`, an `{ x, y }` pair, or a switch), and
+ * how the stretch arriving at it eases, as a transition's easing is written.
  */
 export const keyframeSpecSchema = v.object({
   time: v.pipe(finiteSchema, v.minValue(0)),
@@ -64,3 +64,22 @@ export const presetSpecSchema = v.object({
   settings: v.optional(v.record(v.string(), v.unknown()))
 })
 export type PresetSpec = v.InferOutput<typeof presetSpecSchema>
+
+/**
+ * A track of a path's shape as a file keeps it beside the layer: each keyframe's whole path, every
+ * point's x and y, then for every segment its two points' indexes and its two handles. A keyframe
+ * may come before the timeline starts, as an imported one can.
+ */
+export const shapeTrackDataSchema = v.object({
+  operation: v.picklist(['SET', 'OFFSET', 'SCALE']),
+  keyframes: v.array(
+    v.object({
+      time: finiteSchema,
+      easing: easingSchema,
+      easingVariableId: v.optional(v.string()),
+      points: v.array(finiteSchema),
+      segments: v.array(finiteSchema)
+    })
+  )
+})
+export type ShapeTrackData = v.InferOutput<typeof shapeTrackDataSchema>

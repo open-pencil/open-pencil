@@ -1,1 +1,0 @@
-- Resting the pointer on a document tab shows its cover, name, and when it was last edited, as in Figma's desktop app.

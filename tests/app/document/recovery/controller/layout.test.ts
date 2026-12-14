@@ -7,7 +7,8 @@ import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
 import { RECOVERY_COPY_TIMING } from '@/app/document/recovery/schedule'
 import type { RecoveryStore } from '@/app/document/recovery/types'
 
-import { deferredWriteStore, settle } from '#tests/helpers/recovery/controller'
+import { settle } from '#tests/helpers/async'
+import { deferredWriteStore } from '#tests/helpers/recovery/controller'
 
 /** A source-less document whose copies hold the layout they were made with. */
 function setupLayout(store: RecoveryStore = createMemoryRecoveryStore()) {

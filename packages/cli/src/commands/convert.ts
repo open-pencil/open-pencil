@@ -1,20 +1,15 @@
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 
 import { defineCommand } from 'citty'
 
+import { measureDocumentText } from '@open-pencil/core/io/formats/raster'
 import { layoutAuthoredNodes } from '@open-pencil/core/layout'
 
 import { requireFile } from '#cli/app/client'
 import { FONT_POLICIES, reportFontStatus } from '#cli/commands/export/font-policy'
 import { ok, printError } from '#cli/format'
-import {
-  cliIO as io,
-  loadDocument,
-  measureDocumentText,
-  populateWholeDocument,
-  writeFigDocument
-} from '#cli/headless'
+import { cliIO as io, loadDocument, populateWholeDocument, writeFigDocument } from '#cli/headless'
 
 function writableFormatIds(): string[] {
   return io.listWritableFormats().map((format) => format.id)
@@ -98,6 +93,7 @@ export default defineCommand({
       )
     }
     const output = checked?.output ?? defaultOutput(file, format)
+    await mkdir(dirname(output), { recursive: true })
     if (format === 'fig') await writeFigDocument(graph, output)
     else await writeFile(output, (await io.writeDocument(format, graph)).data as Uint8Array)
     console.log(ok(`Converted ${file} → ${output}`))

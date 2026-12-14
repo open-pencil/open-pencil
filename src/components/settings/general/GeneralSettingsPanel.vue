@@ -26,6 +26,7 @@ import { warmTabs } from '@/app/tabs/warm/preference'
 import { WARM_TABS_MAX, WARM_TABS_MIN } from '@/app/tabs/warm/schema'
 import CredentialSettingsSection from '@/components/settings/credentials/CredentialSettingsSection.vue'
 import AccentColorPicker from '@/components/settings/general/AccentColorPicker.vue'
+import CacheSettingsSection from '@/components/settings/general/CacheSettingsSection.vue'
 import CollaborationNameSection from '@/components/settings/general/CollaborationNameSection.vue'
 import SupportSettingsSection from '@/components/settings/general/SupportSettingsSection.vue'
 import UpdatesSettingsSection from '@/components/settings/general/UpdatesSettingsSection.vue'
@@ -266,6 +267,8 @@ const interfaceScaleOptions = computed(() => {
     </SettingsSection>
 
     <UpdatesSettingsSection />
+
+    <CacheSettingsSection />
 
     <CredentialSettingsSection />
 

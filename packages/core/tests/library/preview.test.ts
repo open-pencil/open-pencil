@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
+import { getPageBackgrounds } from '@open-pencil/core/figma-api'
 import { createComponentPreview, showPreviewVariant } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
+
+import { pageSourceWithBackgrounds } from '#core/figma-api/page-backgrounds'
 
 function library() {
   const graph = new SceneGraph()
@@ -127,6 +130,64 @@ describe('component preview', () => {
     preview.graph.updateNode(instance.id, { name: 'Changed' })
     expect(graph.getNode(instance.id)?.name).not.toBe('Changed')
     expect(graph.nodes.size).toBe(before)
+  })
+
+  test('puts the instance alone on a page of its own, on its page’s backgrounds and in its modes', () => {
+    const { graph, variants } = library()
+    const page = graph.getPages()[0]
+    const solid = (r: number) => ({
+      type: 'SOLID' as const,
+      color: { r, g: r, b: r, a: 1 },
+      opacity: 1,
+      visible: true,
+      blendMode: 'NORMAL' as const
+    })
+    // Two paints, as an imported page may keep, which the editing setter refuses.
+    graph.updateNode(page.id, {
+      source: pageSourceWithBackgrounds(page, [solid(0.17), solid(0.5)])
+    })
+    const theme = graph.createCollection('Theme')
+    const dark = graph.createMode(theme.id, 'Dark')
+    const removed = graph.createMode(theme.id, 'Removed')
+    const density = graph.createCollection('Density')
+    const compact = graph.createMode(density.id, 'Compact')
+    if (!dark || !removed || !compact) throw new Error('Modes not created')
+    graph.updateNode(page.id, { variableModes: { [theme.id]: dark } })
+    // The frame names a mode its collection no longer has, which resolution passes over.
+    // It also names a mode of a library collection this file has not loaded, which still counts.
+    const frame = graph.createNode('FRAME', page.id, {
+      variableModes: { [theme.id]: removed, [density.id]: compact, library: 'library-dark' }
+    })
+    graph.removeMode(theme.id, removed)
+    const inFrame = graph.createInstance(variants[1].id, frame.id, { x: 40, y: 24 })
+    const onPage = graph.createInstance(variants[1].id, page.id, { x: 400 })
+    if (!inFrame || !onPage) throw new Error('Instances not created')
+
+    const previews = {
+      new: createComponentPreview(graph, variants[0].id),
+      inFrame: createComponentPreview(graph, variants[1].id, { instanceId: inFrame.id }),
+      onPage: createComponentPreview(graph, variants[1].id, { instanceId: onPage.id })
+    }
+    for (const preview of Object.values(previews)) {
+      const stage = preview.graph.getNode(preview.pageId)
+      if (!stage) throw new Error('No stage page')
+      expect(preview.graph.getChildren(stage.id).map((node) => node.id)).toEqual([
+        preview.instanceId
+      ])
+      expect(
+        getPageBackgrounds(stage).map((paint) => paint.type === 'SOLID' && paint.color.r)
+      ).toEqual([0.17, 0.5])
+      const { x, y } = preview.graph.getNode(preview.instanceId) ?? {}
+      expect([x, y]).toEqual([0, 0])
+    }
+    const modes = (preview: { graph: SceneGraph; pageId: string }) =>
+      preview.graph.getNode(preview.pageId)?.variableModes
+    expect(modes(previews.inFrame)).toEqual({
+      [theme.id]: dark,
+      [density.id]: compact,
+      library: 'library-dark'
+    })
+    expect(modes(previews.onPage)).toEqual({ [theme.id]: dark })
   })
 
   test('shows a variant of a sparse set in one step', () => {

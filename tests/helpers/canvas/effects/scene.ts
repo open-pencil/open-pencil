@@ -2,24 +2,34 @@ import type { Effect, SceneGraph } from '@open-pencil/scene-graph'
 
 import { solid } from '../paints'
 
-/** Three 40×120 stripes, red, teal, and blue, from `x`,`y`, named `<name> 1` to `<name> 3`. */
-function addStripes(graph: SceneGraph, pageId: string, name: string, x: number, y: number) {
+/**
+ * Stripes of red, teal, and blue in turn, three 40px ones unless told otherwise, from `x`,`y`,
+ * named `<name> 1` onwards.
+ */
+function addStripes(
+  graph: SceneGraph,
+  pageId: string,
+  name: string,
+  x: number,
+  y: number,
+  { height = 120, width = 40, count = 3 } = {}
+) {
   const colors = [
     [0.96, 0.35, 0.35],
     [0.08, 0.73, 0.73],
     [0.23, 0.51, 0.96]
   ] as const
-  return colors.map(
-    ([r, g, b], index) =>
-      graph.createNode('RECTANGLE', pageId, {
-        name: `${name} ${index + 1}`,
-        x: x + index * 40,
-        y,
-        width: 40,
-        height: 120,
-        fills: [solid(r, g, b)]
-      }).id
-  )
+  return Array.from({ length: count }, (_, index) => {
+    const [r, g, b] = colors[index % colors.length]
+    return graph.createNode('RECTANGLE', pageId, {
+      name: `${name} ${index + 1}`,
+      x: x + index * width,
+      y,
+      width,
+      height,
+      fills: [solid(r, g, b)]
+    }).id
+  })
 }
 
 function effect(type: Effect['type'], radius: number, y = 0): Effect {
@@ -131,6 +141,39 @@ export function createBlurEffectsScene(graph: SceneGraph, pageId: string): void 
       effects: [effect(type, -6, type === 'LAYER_BLUR' ? 0 : 8)]
     })
   }
+}
+
+/**
+ * Background blur where only some of what a layer holds is filled, over narrow stripes: a group's,
+ * under its filled child alone, and a text's, under the glyphs of the run whose fill shows alone.
+ */
+export function createBackgroundBlurFillsScene(graph: SceneGraph, pageId: string): void {
+  addStripes(graph, pageId, 'Group stripe', 40, 40, { height: 60, width: 8, count: 15 })
+  const holder = graph.createNode('GROUP', pageId, {
+    name: 'Group background blur',
+    x: 40,
+    y: 40,
+    width: 120,
+    height: 60,
+    effects: [effect('BACKGROUND_BLUR', 16)]
+  })
+  graph.createNode('RECTANGLE', holder.id, { width: 60, height: 60, fills: [solid(1, 1, 1, 0.2)] })
+  graph.createNode('RECTANGLE', holder.id, { width: 120, height: 60, fills: [] })
+  addStripes(graph, pageId, 'Text stripe', 220, 40, { height: 60, width: 8, count: 15 })
+  graph.createNode('TEXT', pageId, {
+    name: 'Text background blur',
+    x: 220,
+    y: 40,
+    width: 120,
+    height: 60,
+    text: 'Blur',
+    fontSize: 48,
+    fontWeight: 700,
+    textAutoResize: 'NONE',
+    fills: [solid(1, 1, 1, 0)],
+    styleRuns: [{ start: 0, length: 2, style: { fills: [solid(1, 1, 1, 0.3)] } }],
+    effects: [effect('BACKGROUND_BLUR', 16)]
+  })
 }
 
 function shadow(type: 'DROP_SHADOW' | 'INNER_SHADOW', showShadowBehindNode = false): Effect {

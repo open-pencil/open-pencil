@@ -45,7 +45,7 @@ function ownSizingField(
   axis: LayoutSizingAxis
 ): 'primaryAxisSizing' | 'counterAxisSizing' | undefined {
   if (node.layoutMode === 'NONE') return undefined
-  return axis === primaryAxis(node.layoutMode) ? 'primaryAxisSizing' : 'counterAxisSizing'
+  return autoLayoutSizingField(node.layoutMode, axis)
 }
 
 function textHugs(autoResize: TextAutoResize, axis: LayoutSizingAxis): boolean {
@@ -133,6 +133,22 @@ function textSizingUpdates(
   return autoResize === node.textAutoResize ? {} : { textAutoResize: autoResize }
 }
 
+/** The fields that hold a node's sizing along `axis`, whatever that sizing is. */
+export function layoutSizingFields(
+  graph: SceneGraph,
+  node: SceneNode,
+  axis: LayoutSizingAxis
+): (keyof SceneNode)[] {
+  const fields: (keyof SceneNode)[] = []
+  const parent = fillingParent(graphParent(graph, node), node)
+  if (parent && parent.layoutMode !== 'NONE')
+    fields.push(axis === primaryAxis(parent.layoutMode) ? 'layoutGrow' : 'layoutAlignSelf')
+  const own = ownSizingField(node, axis)
+  if (own) fields.push(own)
+  if (node.type === 'TEXT') fields.push('textAutoResize')
+  return fields
+}
+
 /**
  * The fields that set the node's sizing along `axis` to `value`, as Figma's setter writes
  * them. A value Figma refuses yields no updates; `layoutSizingError` says why.
@@ -164,6 +180,9 @@ export function layoutSizingUpdates(
     if (node[field] !== own) updates[field] = own
   }
   if (node.type === 'TEXT') Object.assign(updates, textSizingUpdates(graph, node, axis, value))
+  // Setting Figma's sizing leaves a relative size, which Figma reads as fixed, behind.
+  const relative = axis === 'HORIZONTAL' ? 'relativeWidth' : 'relativeHeight'
+  if (node[relative]) updates[relative] = null
   return updates
 }
 
@@ -179,6 +198,14 @@ export function fillSizingFields(
 ): Partial<Pick<SceneNode, 'layoutGrow' | 'layoutAlignSelf'>> {
   if (parentLayout === 'NONE') return { layoutGrow: 1, layoutAlignSelf: 'STRETCH' }
   return axis === primaryAxis(parentLayout) ? { layoutGrow: 1 } : { layoutAlignSelf: 'STRETCH' }
+}
+
+/** The field that holds an auto-layout frame's own hug or fixed sizing along one screen axis. */
+export function autoLayoutSizingField(
+  direction: AutoLayoutMode,
+  axis: LayoutSizingAxis
+): 'primaryAxisSizing' | 'counterAxisSizing' {
+  return axis === primaryAxis(direction) ? 'primaryAxisSizing' : 'counterAxisSizing'
 }
 
 /** An auto-layout frame's own sizing when it hugs or fixes its width and height. */

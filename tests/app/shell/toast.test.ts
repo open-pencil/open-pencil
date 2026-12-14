@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { toast, toastDuration } from '@/app/shell/ui'
 
+import { clearToasts } from '#tests/helpers/toasts'
+
 function entryAt(index = 0) {
   const entry = toast.toasts.value[index]
   if (!entry) throw new Error(`Missing toast at index ${index}`)
@@ -9,7 +11,7 @@ function entryAt(index = 0) {
 }
 
 afterEach(() => {
-  for (const entry of toast.toasts.value) toast.remove(entry.id)
+  clearToasts()
 })
 
 describe('toast progress', () => {

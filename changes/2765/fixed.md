@@ -1,1 +1,0 @@
-- Undo now reverts an instance detached by a plugin script, an MCP agent or `eval`, and an instance brought back by undoing a detach keeps following its component (#2765).

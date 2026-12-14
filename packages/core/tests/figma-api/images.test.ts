@@ -5,6 +5,7 @@ import { toUint8Array } from 'js-base64'
 
 import { FigmaAPI, MAX_IMAGE_FETCH_BYTES } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { pngHeader } from '@open-pencil/test-support/png'
 
 import { graphOf } from '#core/figma-api/graph'
 
@@ -22,17 +23,6 @@ const JPEG_3X2 =
 const JPEG_3X2_HASH = '7a28914c98c0ec831e892346a126c7ec9677ac7c'
 const GIF_1X1 = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 const WEBP_1X1 = 'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA='
-
-/** A PNG header declaring a `width` × `height` image, through its bit depth and color type. */
-function pngHeader(width: number, height: number): number[] {
-  const header = new Uint8Array(26)
-  const view = new DataView(header.buffer)
-  header.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
-  view.setUint32(16, width)
-  view.setUint32(20, height)
-  header.set([8, 0], 24)
-  return Array.from(header)
-}
 
 /** A script that runs each case's call and gives what it resolved to or the message it threw. */
 function attempts(cases: Record<string, string>): string {
@@ -92,7 +82,7 @@ describe('figma.createImage', () => {
 
   test('takes a PNG, JPEG, or GIF up to 4096 pixels a side, and finds only images it stored', async () => {
     const png = (width: number, height: number) =>
-      `new Uint8Array(${JSON.stringify(pngHeader(width, height))})`
+      `new Uint8Array(${JSON.stringify(Array.from(pngHeader(width, height)))})`
     /** A 1 × 1 PNG header with `value` at `index`, breaking its signature or chunk type. */
     const brokenPNG = (index: number, value: number) =>
       `(() => { const bytes = ${png(1, 1)}; bytes[${index}] = ${value}; return figma.createImage(bytes).hash })()`
