@@ -23,3 +23,16 @@ export function recordOwner(graph: SceneGraph, id: string): string | null {
   })
   return found
 }
+
+/** A cell outside the template names a new track stored on its parent. */
+export function implicitTrackParent(graph: SceneGraph, id: string): SceneNode | undefined {
+  const child = graph.getNode(id)
+  if (!child?.gridPosition || !child.parentId || child.layoutPositioning === 'ABSOLUTE')
+    return undefined
+  const parent = graph.getNode(child.parentId)
+  if (parent?.layoutMode !== 'GRID') return undefined
+  const { column, row } = child.gridPosition
+  return column > parent.gridTemplateColumns.length || row > parent.gridTemplateRows.length
+    ? parent
+    : undefined
+}

@@ -33,6 +33,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import type { FigBlobTable } from '../blobs'
 import { exportCanvasGuides } from '../canvas-guides'
+import { writeGridFields } from '../grid/write'
 import {
   derivedOutlines,
   instanceExportAddress,
@@ -1135,6 +1136,7 @@ export function sceneNodeToKiwiWithContext(
   if (strokePaints.length > 0) nc.strokePaints = strokePaints
 
   context.serializeLayoutProps(node, nc)
+  writeGridFields(context, localIdCounter, node, nc, guid, parentGuid)
   context.serializeGeometry(nodeForGeometryExport(node), nc, context.blobs, (id) =>
     exportedStyleReference(context, id)
   )

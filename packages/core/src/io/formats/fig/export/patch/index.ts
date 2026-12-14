@@ -56,7 +56,7 @@ import {
 import { keepCitedBlobs } from './blobs'
 import { narrowToChangedFields, type RecordWriter } from './fields'
 import { addKeptComponents, keptUsedOnUnloadedPages } from './kept'
-import { recordOwner } from './owner'
+import { implicitTrackParent, recordOwner } from './owner'
 import { addAnimatedSlides, addTransitionSlides } from './slides'
 
 /** The component definition a record sits in, if any. */
@@ -266,7 +266,11 @@ function planRecords(
     if (owner) records.add(owner)
     return owner
   }
-  for (const id of changes.touched) add(id)
+  for (const id of changes.touched) {
+    add(id)
+    const grid = implicitTrackParent(graph, id)
+    if (grid) add(grid.id)
+  }
   addSetVariants(graph, changes, add)
   addModeChangeUsers(graph, add)
   addComponentInstances(graph, records, add)

@@ -1,0 +1,1 @@
+- Supported grids in `.fig` files keep their editable rows, columns, gaps and cell positions after saving and reopening.

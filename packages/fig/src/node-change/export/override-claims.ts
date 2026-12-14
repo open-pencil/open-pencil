@@ -16,6 +16,8 @@ import { scaleNodeChanges } from '@open-pencil/scene-graph/scaling'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 import { paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
+import { GRID_AXES } from '../grid/fields'
+import { writeGridPosition } from '../grid/write'
 import { instanceExportAddress } from '../instance/geometry'
 import { mergeVariableConsumptionMaps, overrideVariableBindingEntry } from '../variable/bindings'
 import { mergeVariableModeClaims } from '../variable/maps'
@@ -251,9 +253,15 @@ function overrideClaim(
       )
       claimed.records.set(target.id, record)
     }
+    if (field === 'gridPosition' && target.gridPosition && !('gridColumnAnchor' in record)) {
+      writeGridPosition(claimed.context, counter, target, record)
+    }
     return record
   }
   const input: ClaimInput = { ...claimed, target, nodeFields }
+  if (GRID_AXES.some(({ align }) => field === align)) {
+    return { guidPath: { guids: path }, [field]: claimed.value }
+  }
   if (field === 'componentId')
     return exportedSwapOverride(input.context, input.target, path, counter)
   const assignedPropertyId = overriddenAssignmentId(field)

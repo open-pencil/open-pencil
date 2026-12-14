@@ -13,6 +13,8 @@ import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defau
 import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scene-graph/variables'
 
 import { nodeChangeToProps } from '../node-change'
+import { GRID_AXES, isGridMode } from '../node-change/grid/fields'
+import { gridParentRecord } from '../node-change/grid/read'
 import { modeledEffectIndexes } from '../node-change/paint'
 import { numericVariableBindingScales } from '../node-change/variable/bindings'
 import { effectBindingScales, effectVariableBinding } from '../node-change/variable/effects'
@@ -128,6 +130,7 @@ function scaleInheritedOutlines(
 /** What an occurrence tree needs beyond the graph it is written into. */
 export interface MaterializeInstanceOptions {
   blobs?: Uint8Array[]
+  parentRecord?: NodeChange
   /** Graph ids for occurrences a component definition already materialized. */
   sourceChildren?: ReadonlyMap<InstanceOccurrence, string>
   /** Nodes to update in place rather than create, keyed by occurrence. */
@@ -162,13 +165,14 @@ export function materializeInstance(
     sourceChildren = new Map(),
     existingNodes = new Map(),
     recordId,
-    motion
+    motion,
+    parentRecord
   } = options
   if (!graph.getNode(parentId)) throw new Error('Missing materialization parent')
   const prepared = new Map<InstanceOccurrence, ReturnType<typeof nodeChangeToProps>>()
-  const validate = (current: InstanceOccurrence): void => {
+  const validate = (current: InstanceOccurrence, parent: NodeChange | undefined): void => {
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
-    const converted = nodeChangeToProps(current.properties, blobs, 'occurrence')
+    const converted = nodeChangeToProps(current.properties, blobs, 'occurrence', parent)
     if (motion) Object.assign(converted, motion(current.properties))
     scaleInheritedOutlines(converted, current)
     if (converted.nodeType === 'TEXT' && current.derivedSize) {
@@ -193,9 +197,10 @@ export function materializeInstance(
         throw new Error(`Missing materialized component ${current.mainComponentId}`)
       }
     }
-    for (const child of current.children) validate(child)
+    const grid = gridParentRecord(current, converted)
+    for (const child of current.children) validate(child, grid)
   }
-  validate(occurrence)
+  validate(occurrence, parentRecord)
   const nodes = new Map<InstanceOccurrence, SceneNode>(existingNodes)
   const applyBindingClaims = (
     current: InstanceOccurrence,
@@ -398,6 +403,28 @@ function recordEffectBindingClaims(owner: SceneNode, target: SceneNode, effects:
   if (declared) setInstanceOverride(owner.instanceOverrides, owner.id, target.id, 'boundVariables')
 }
 
+/** Keep an instance's raw alignment at its own path. If it disabled grid layout
+ * on this copy, component sync must not re-enable the unsupported layout. */
+function recordGridAlignment(
+  graph: SceneGraph,
+  owner: SceneNode,
+  target: SceneNode,
+  claim: NodeChange
+): void {
+  if (!GRID_AXES.some(({ align }) => align in claim)) return
+  for (const { align } of GRID_AXES) {
+    if (align in claim)
+      setInstanceOverride(owner.instanceOverrides, owner.id, target.id, align, claim[align])
+  }
+  const parent = target.parentId ? graph.getNode(target.parentId) : undefined
+  if (parent?.layoutMode !== 'NONE' || !isGridMode(parent.source.fig.layout?.stackMode)) return
+  setInstanceOverride(owner.instanceOverrides, owner.id, parent.id, 'layoutMode', 'NONE')
+  for (const axis of GRID_AXES) {
+    setInstanceOverride(owner.instanceOverrides, owner.id, parent.id, axis.scene, [])
+    setInstanceOverride(owner.instanceOverrides, owner.id, parent.id, axis.gap, 0)
+  }
+}
+
 function recordPropertyClaims(
   graph: SceneGraph,
   nodes: ReadonlyMap<InstanceOccurrence, SceneNode>
@@ -408,6 +435,7 @@ function recordPropertyClaims(
       const targetOccurrence = resolveOccurrencePath(ownerOccurrence, claim.path)
       const target = nodes.get(targetOccurrence)
       if (!target) throw new Error('Unmaterialized property claim target')
+      recordGridAlignment(graph, owner, target, claim.properties)
       for (const raw of Object.keys(OVERRIDE_FIELDS) as RawOverrideField[]) {
         if (!(raw in claim.properties)) continue
         const field = OVERRIDE_FIELDS[raw]

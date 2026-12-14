@@ -40,6 +40,10 @@ export const OVERRIDE_FIELDS = {
   fontSize: { scene: ['fontSize'], kind: 'scalar', length: true },
   visible: { scene: ['visible'], kind: 'visible' },
   variableModeBySetMap: { scene: ['variableModes'], kind: 'variable-modes' },
+  gridColumnAnchor: { scene: ['gridPosition'], kind: 'node' },
+  gridRowAnchor: { scene: ['gridPosition'], kind: 'node' },
+  gridColumnSpan: { scene: ['gridPosition'], kind: 'node' },
+  gridRowSpan: { scene: ['gridPosition'], kind: 'node' },
   // Figma claims styled ranges and list lines with the characters (desktop 126).
   textData: { scene: ['text', 'styleRuns', 'textParagraphs'], kind: 'text' },
   styleIdForText: { scene: ['textStyleId'], kind: 'text-style' },
