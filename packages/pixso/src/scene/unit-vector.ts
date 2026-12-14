@@ -58,6 +58,26 @@ function svgPreset(raw: RuntimeValue | undefined) {
     : undefined
 }
 
+function sameVectorRootFields(
+  raw: RuntimeMessage,
+  master: RuntimeMessage,
+  masterPreset: ReturnType<typeof svgPreset>
+) {
+  return (
+    !forbidden.some((k) => raw[k] !== undefined || master[k] !== undefined) &&
+    raw.exportSettings === undefined &&
+    (master.exportSettings === undefined || !!masterPreset) &&
+    master.variableConsumptionMap === undefined &&
+    (master.stackMode === undefined || master.stackMode === 'NONE') &&
+    // The projected v10.04 instance can spell the master's implicit clipping explicitly.
+    clipsChildren(raw) === clipsChildren(master) &&
+    isEqual(
+      omit(raw, [...physical, 'variableConsumptionMap']),
+      omit(master, [...physical, 'exportSettings'])
+    )
+  )
+}
+
 export function provenVectorRoot(
   raw: RuntimeMessage,
   master: RuntimeMessage,
@@ -85,17 +105,7 @@ export function provenVectorRoot(
       (k) => !['symbolID', 'uniformScaleFactor', 'symbolOverrides'].includes(k)
     ) ||
     (symbol.uniformScaleFactor ?? 1) !== 1 ||
-    forbidden.some((k) => raw[k] !== undefined || master[k] !== undefined) ||
-    raw.exportSettings !== undefined ||
-    (master.exportSettings !== undefined && !masterPreset) ||
-    master.variableConsumptionMap !== undefined ||
-    (master.stackMode !== undefined && master.stackMode !== 'NONE') ||
-    // The projected v10.04 instance can spell the master's implicit clipping explicitly.
-    clipsChildren(raw) !== clipsChildren(master) ||
-    !isEqual(
-      omit(raw, [...physical, 'variableConsumptionMap']),
-      omit(master, [...physical, 'exportSettings'])
-    )
+    !sameVectorRootFields(raw, master, masterPreset)
   )
     return
   if (!sameDirectVectorCache(raw, master, children)) return

@@ -89,6 +89,30 @@ export function exactRectangle(
   return exact && index === 6
 }
 
+function sameRectanglePlacementFields(
+  raw: RuntimeMessage,
+  master: RuntimeMessage,
+  source: RuntimeMessage
+) {
+  return (
+    only(raw, placementFields) &&
+    only(master, masterFields) &&
+    only(source, childFields) &&
+    pureTranslation(raw.transform) &&
+    pureTranslation(master.transform) &&
+    isEqual(source.transform, identity) &&
+    source.horizontalConstraint === 'SCALE' &&
+    source.verticalConstraint === 'SCALE' &&
+    raw.frameMaskDisabled === true &&
+    master.frameMaskDisabled === true &&
+    raw.name === master.name &&
+    raw.stackChildCounterSizing === master.stackChildCounterSizing &&
+    isEqual(raw.fillPaints, master.fillPaints) &&
+    list(source.fillPaints).length > 0 &&
+    list(source.fillPaints).every((p) => record(p)?.type === 'SOLID')
+  )
+}
+
 /** A size claim and an exactly redundant contour for one unrounded SCALE child. */
 export function rectanglePlacement(
   raw: RuntimeMessage,
@@ -108,21 +132,7 @@ export function rectanglePlacement(
     placed.x === base.x ||
     placed.y !== base.y ||
     !isEqual(source.size, base) ||
-    !only(raw, placementFields) ||
-    !only(master, masterFields) ||
-    !only(source, childFields) ||
-    !pureTranslation(raw.transform) ||
-    !pureTranslation(master.transform) ||
-    !isEqual(source.transform, identity) ||
-    source.horizontalConstraint !== 'SCALE' ||
-    source.verticalConstraint !== 'SCALE' ||
-    raw.frameMaskDisabled !== true ||
-    master.frameMaskDisabled !== true ||
-    raw.name !== master.name ||
-    raw.stackChildCounterSizing !== master.stackChildCounterSizing ||
-    !isEqual(raw.fillPaints, master.fillPaints) ||
-    !list(source.fillPaints).length ||
-    list(source.fillPaints).some((p) => record(p)?.type !== 'SOLID') ||
+    !sameRectanglePlacementFields(raw, master, source) ||
     (raw.derivedSymbolDataLayoutVersion ?? 3) !== 3 ||
     !symbol ||
     !only(symbol, ['symbolID', 'uniformScaleFactor', 'symbolOverrides']) ||
@@ -131,13 +141,22 @@ export function rectanglePlacement(
     !isEqual(symbol.symbolOverrides, [{ guidPath: { guids: [master.guid] }, size: placed }])
   )
     return false
-  const rows = list(raw.derivedSymbolData),
+  return hasExactRectangleCache(raw.derivedSymbolData, source.guid, placed, blobs)
+}
+
+function hasExactRectangleCache(
+  derived: RuntimeValue | undefined,
+  childGuid: RuntimeValue | undefined,
+  placed: Vector,
+  blobs: readonly RuntimeValue[]
+) {
+  const rows = list(derived),
     cache = record(rows[0])
   return (
     rows.length === 1 &&
     !!cache &&
     only(cache, ['guidPath', 'size', 'fillGeometry']) &&
-    isEqual(cache.guidPath, { guids: [source.guid] }) &&
+    isEqual(cache.guidPath, { guids: [childGuid] }) &&
     isEqual(cache.size, placed) &&
     exactRectangle(cache.fillGeometry, placed, blobs)
   )

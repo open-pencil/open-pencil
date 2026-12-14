@@ -3,6 +3,19 @@ import { KAPPA, readGeometryBlob, GeometryCommand } from '@open-pencil/scene-gra
 
 import { blob, list, record, number } from './wire'
 
+function isWholeEllipse(child: RuntimeMessage) {
+  if (child.type !== 'ELLIPSE' || child.vectorData || list(child.fillGeometry).length) return false
+  if (!Object.hasOwn(child, 'arcData')) return true
+  const arc = record(child.arcData)
+  return (
+    !!arc &&
+    Object.keys(arc).length === 3 &&
+    arc.startingAngle === 0 &&
+    arc.endingAngle === Math.fround(2 * Math.PI) &&
+    arc.innerRadius === 0
+  )
+}
+
 // A cache-only shape is not a user override. Verify its complete canonical
 // outline, not only its bounding box. On success use an editable ellipse:
 // a static path would still render at the old size after a master edit.
@@ -11,18 +24,7 @@ export function circleOutline(
   row: RuntimeMessage,
   blobs: readonly RuntimeValue[]
 ) {
-  if (child.type !== 'ELLIPSE' || child.vectorData || list(child.fillGeometry).length) return
-  if (Object.hasOwn(child, 'arcData')) {
-    const arc = record(child.arcData)
-    if (
-      !arc ||
-      Object.keys(arc).length !== 3 ||
-      arc.startingAngle !== 0 ||
-      arc.endingAngle !== Math.fround(2 * Math.PI) ||
-      arc.innerRadius !== 0
-    )
-      return
-  }
+  if (!isWholeEllipse(child)) return
   if (Object.keys(row).some((k) => k !== 'guidPath' && k !== 'fillGeometry')) return
   const shapes = list(row.fillGeometry),
     shape = record(shapes[0])

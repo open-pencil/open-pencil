@@ -32,28 +32,44 @@ function matchesCapsule(
     w = number(size?.x),
     h = number(size?.y)
   if (!w || !h || h <= 0 || w <= h || !Number.isInteger(w) || !Number.isInteger(h)) return false
-  const r = h / 2,
-    k = r * KAPPA,
-    radius = number(master.cornerRadius)
-  if (!radius || radius < r || placed.cornerRadius !== radius || placed.fillGeometry !== undefined)
+  const radius = number(master.cornerRadius)
+  if (
+    !radius ||
+    radius < h / 2 ||
+    placed.cornerRadius !== radius ||
+    placed.fillGeometry !== undefined
+  )
     return false
-  for (const raw of [master, placed]) {
-    if (
-      raw.vectorData ||
-      raw.rectangleCornerRadiiIndependent ||
-      raw.cornerSmoothing ||
-      list(raw.strokeGeometry).length
-    )
-      return false
-    for (const field of [
-      'rectangleTopLeftCornerRadius',
-      'rectangleTopRightCornerRadius',
-      'rectangleBottomLeftCornerRadius',
-      'rectangleBottomRightCornerRadius'
-    ])
-      if (raw[field] !== undefined && raw[field] !== radius) return false
-  }
-  const paths = list(master.fillGeometry),
+  if (!hasUniformCorners(master, radius) || !hasUniformCorners(placed, radius)) return false
+  return matchesOutline(master.fillGeometry, blobs, w, h, redundant)
+}
+
+function hasUniformCorners(raw: RuntimeMessage, radius: number) {
+  if (
+    raw.vectorData ||
+    raw.rectangleCornerRadiiIndependent ||
+    raw.cornerSmoothing ||
+    list(raw.strokeGeometry).length
+  )
+    return false
+  return [
+    'rectangleTopLeftCornerRadius',
+    'rectangleTopRightCornerRadius',
+    'rectangleBottomLeftCornerRadius',
+    'rectangleBottomRightCornerRadius'
+  ].every((field) => raw[field] === undefined || raw[field] === radius)
+}
+
+function matchesOutline(
+  geometry: RuntimeValue | undefined,
+  blobs: readonly RuntimeValue[],
+  w: number,
+  h: number,
+  redundant: boolean
+) {
+  const r = h / 2,
+    k = r * KAPPA
+  const paths = list(geometry),
     shape = record(paths[0])
   if (paths.length !== 1 || !shape || Object.keys(shape).length !== 2) return false
   const bytes = blob(blobs, shape.blobIndex)
