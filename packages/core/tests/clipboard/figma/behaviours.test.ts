@@ -1,6 +1,6 @@
-import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import { buildFigmaClipboardHTML } from '@open-pencil/core/clipboard'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import {
@@ -17,12 +17,25 @@ beforeAll(async () => {
   await initCodec()
 })
 
+const editors: Editor[] = []
+
+/** An editor the test's end disposes of. */
+function openEditor(): Editor {
+  const editor = createEditor()
+  editors.push(editor)
+  return editor
+}
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
+
 /**
  * A text field set whose properties and duration variable carry the ids the editor gives new
  * ones (`prop:…`, `var:…`), which no record can keep as its GUID, with an instance of a variant.
  */
 function textFieldSet() {
-  const editor = createEditor()
+  const editor = openEditor()
   const pageId = editor.state.currentPageId
   const motion = editor.graph.createCollection('Motion')
   editor.graph.addVariable({
@@ -79,7 +92,7 @@ function textFieldSet() {
 
 /** The pasted set's behaviour, after pasting `html` into a new editor. */
 async function pastedBehaviour(html: string) {
-  const target = createEditor()
+  const target = openEditor()
   await target.pasteFromHTML(html)
   const owner = expectDefined(
     [...target.graph.getAllNodes()].find((node) => node.type === 'COMPONENT_SET'),
