@@ -68,20 +68,27 @@ function assignmentOf(rows: RuntimeValue[], root: string): RuntimeMessage | unde
   const claim = matches[0]
   const definition = guid(claim?.defID)
   if (!definition || decoded.filter((row) => guid(row?.defID) === definition).length !== 1) return
-  const variable = record(claim?.varValue)
-  const value = record(record(variable?.value)?.symbolIdValue)
   if (
     claim &&
-    variable?.dataType === 'SYMBOL_ID' &&
-    variable.resolvedDataType === 'SYMBOL_ID' &&
-    guid(value?.guid) === root &&
-    Object.keys(value ?? {}).length === 1 &&
-    Object.keys(record(variable.value) ?? {}).length === 1 &&
-    Object.keys(variable).every((key) => ['value', 'dataType', 'resolvedDataType'].includes(key)) &&
+    mirrorsAssignment(claim.varValue, root) &&
     Object.keys(record(claim.value) ?? {}).length === 1 &&
     Object.keys(claim).every((key) => ['defID', 'value', 'varValue'].includes(key))
   )
     return claim
+}
+
+function mirrorsAssignment(raw: RuntimeValue | undefined, root: string) {
+  const variable = record(raw)
+  const wrapper = record(variable?.value)
+  const value = record(wrapper?.symbolIdValue)
+  return (
+    variable?.dataType === 'SYMBOL_ID' &&
+    variable.resolvedDataType === 'SYMBOL_ID' &&
+    guid(value?.guid) === root &&
+    Object.keys(value ?? {}).length === 1 &&
+    Object.keys(wrapper ?? {}).length === 1 &&
+    Object.keys(variable).every((key) => ['value', 'dataType', 'resolvedDataType'].includes(key))
+  )
 }
 
 function detachedScope(layers: Layers, uses: Uses, consumer: Layer): boolean {
@@ -138,22 +145,9 @@ function isRootAppearance(row: RuntimeMessage): boolean {
   })
 }
 
-/** A bounded exception for a symbol used solely as one expanded swap-property value. */
-export function slotWitness(
-  layers: Layers,
-  uses: Uses,
-  root: Layer,
-  item: Layer
-): SlotWitness | undefined {
-  if (
-    root.kind !== 'SYMBOL' ||
-    item.kind !== 'INSTANCE' ||
-    layers.get(root.parent ?? '')?.kind !== 'CANVAS'
-  )
-    return
-  if (!within(layers, item, root)) return
-  const usesOfMaster = uses.get(root.id)
-  const usesOfItem = uses.get(item.id)
+function findDetachedConsumer(layers: Layers, uses: Uses, rootId: string, itemId: string) {
+  const usesOfMaster = uses.get(rootId)
+  const usesOfItem = uses.get(itemId)
   if (usesOfMaster?.length !== 2 || !usesOfItem?.length || usesOfItem.length > maxUses) return
   const consumerId = usesOfMaster[0].owner
   const consumer = layers.get(consumerId)
@@ -168,38 +162,38 @@ export function slotWitness(
   const indirect =
     pathsFromMaster.has(nestedPath + valuePath) && pathsFromMaster.has(nestedPath + mirrorPath)
   if ((!direct && !indirect) || !detachedScope(layers, uses, consumer)) return
-  const consumerMaster = main(layers, consumer)
-  if (consumerMaster?.kind !== 'SYMBOL') return
-  let propertyOwner = consumerMaster
-  let claim: RuntimeMessage | undefined
-  let owningOverride: RuntimeMessage | undefined
-  const overrides = list(record(consumer.raw.symbolData)?.symbolOverrides).map(record)
-  const prefix: string[] = []
-  if (direct) {
-    claim = assignmentOf(list(consumer.raw.componentPropAssignment), root.id)
-  } else {
-    const candidates = overrides.flatMap((row) => {
-      const assignment = row && assignmentOf(list(row.componentPropAssignment), root.id)
-      return row && assignment ? [{ row, assignment }] : []
-    })
-    if (candidates.length !== 1) return
-    const [{ row, assignment }] = candidates
-    if (Object.keys(row).some((key) => key !== 'guidPath' && key !== 'componentPropAssignment'))
-      return
-    owningOverride = row
-    const path = idsOf(row)
-    if (path.length !== 1 || !path[0]) return
-    const placement = layers.get(path[0])
-    if (placement?.kind !== 'INSTANCE' || !within(layers, placement, consumerMaster)) return
-    const source = main(layers, placement)
-    if (source?.kind !== 'SYMBOL') return
-    propertyOwner = source
-    claim = assignment
-    prefix.push(path[0])
-  }
+  return { consumer, consumerId, direct, itemUses: usesOfItem.length }
+}
+
+type Overrides = readonly (RuntimeMessage | undefined)[]
+
+function findNestedAssignment(
+  layers: Layers,
+  consumerMaster: Layer,
+  overrides: Overrides,
+  rootId: string
+) {
+  const candidates = overrides.flatMap((row) => {
+    const assignment = row && assignmentOf(list(row.componentPropAssignment), rootId)
+    return row && assignment ? [{ row, assignment }] : []
+  })
+  if (candidates.length !== 1) return
+  const [{ row, assignment }] = candidates
+  if (Object.keys(row).some((key) => key !== 'guidPath' && key !== 'componentPropAssignment'))
+    return
+  const path = idsOf(row)
+  if (path.length !== 1 || !path[0]) return
+  const placement = layers.get(path[0])
+  if (placement?.kind !== 'INSTANCE' || !within(layers, placement, consumerMaster)) return
+  const source = main(layers, placement)
+  if (source?.kind !== 'SYMBOL') return
+  return { owner: source, claim: assignment, prefix: [path[0]], owningOverride: row }
+}
+
+function swapPropertyId(owner: Layer, claim: RuntimeMessage | undefined) {
   const propId = guid(claim?.defID)
   if (!propId) return
-  const definitions = list(propertyOwner.raw.componentPropDef)
+  const definitions = list(owner.raw.componentPropDef)
     .map(record)
     .filter((d) => guid(d?.id) === propId)
   if (
@@ -208,18 +202,27 @@ export function slotWitness(
     definitions[0]?.isDeleted
   )
     return
+  return propId
+}
+
+function findCachedSlot(
+  consumer: Layer,
+  itemId: string,
+  itemUses: number,
+  prefix: readonly string[]
+) {
   const paths = list(consumer.raw.derivedSymbolData)
     .map(record)
     .flatMap((row) => (row ? [idsOf(row)] : []))
-    .filter((path) => path.includes(item.id))
-  if (paths.length !== usesOfItem.length) return
+    .filter((path) => path.includes(itemId))
+  if (paths.length !== itemUses) return
   let slotId: string | undefined
   const unique = new Set<string>()
   for (const path of paths) {
     if (
       path.some((id) => id === undefined) ||
       prefix.some((id, i) => path[i] !== id) ||
-      path[prefix.length + 1] !== item.id
+      path[prefix.length + 1] !== itemId
     )
       return
     const owner = path[prefix.length]
@@ -229,30 +232,82 @@ export function slotWitness(
     if (unique.has(address)) return
     unique.add(address)
   }
-  if (!slotId || !unique.has([...prefix, slotId, item.id].join('/'))) return
-  const slotPath = [...prefix, slotId]
+  if (slotId && unique.has([...prefix, slotId, itemId].join('/'))) return slotId
+}
+
+// Any other authored edit on the route could change which swap is actually displayed.
+function hasUnchangedSlotRoute(
+  overrides: Overrides,
+  owningOverride: RuntimeMessage | undefined,
+  consumerMasterId: string,
+  slotPath: readonly string[]
+) {
   for (const row of overrides) {
-    if (!row) return
+    if (!row) return false
     if (row === owningOverride) continue
     const path = idsOf(row)
-    if (path[0] === consumerMaster.id) {
+    if (path[0] === consumerMasterId) {
       path.shift()
       if (!path.length && isRootAppearance(row)) continue
     }
-    // Any other authored edit on the route could change which swap is actually displayed.
-    if (path.some((id) => id === undefined) || path.every((id, i) => id === slotPath[i])) return
+    if (path.some((id) => id === undefined) || path.every((id, i) => id === slotPath[i]))
+      return false
   }
+  return true
+}
+
+function referencesSwapProperty(layers: Layers, slotId: string, owner: Layer, propId: string) {
   const slot = layers.get(slotId)
-  if (slot?.kind !== 'INSTANCE' || !within(layers, slot, propertyOwner)) return
+  if (slot?.kind !== 'INSTANCE' || !within(layers, slot, owner)) return false
   const refs = list(slot.raw.componentPropRef).map(record)
+  return (
+    refs.length === 1 &&
+    !refs[0]?.isDeleted &&
+    !refs[0]?.zombieFallbackName &&
+    refs[0]?.componentPropNodeField === 'OVERRIDDEN_SYMBOL_ID' &&
+    guid(refs[0]?.defID) === propId
+  )
+}
+
+/** A bounded exception for a symbol used solely as one expanded swap-property value. */
+export function slotWitness(
+  layers: Layers,
+  uses: Uses,
+  root: Layer,
+  item: Layer
+): SlotWitness | undefined {
   if (
-    refs.length !== 1 ||
-    refs[0]?.isDeleted ||
-    refs[0]?.zombieFallbackName ||
-    refs[0]?.componentPropNodeField !== 'OVERRIDDEN_SYMBOL_ID' ||
-    guid(refs[0]?.defID) !== propId
+    root.kind !== 'SYMBOL' ||
+    item.kind !== 'INSTANCE' ||
+    layers.get(root.parent ?? '')?.kind !== 'CANVAS' ||
+    !within(layers, item, root)
   )
     return
+  const use = findDetachedConsumer(layers, uses, root.id, item.id)
+  if (!use) return
+  const { consumer, consumerId, direct, itemUses } = use
+  const consumerMaster = main(layers, consumer)
+  if (consumerMaster?.kind !== 'SYMBOL') return
+  const overrides = list(record(consumer.raw.symbolData)?.symbolOverrides).map(record)
+  const assignment = direct
+    ? {
+        owner: consumerMaster,
+        claim: assignmentOf(list(consumer.raw.componentPropAssignment), root.id),
+        prefix: [],
+        owningOverride: undefined
+      }
+    : findNestedAssignment(layers, consumerMaster, overrides, root.id)
+  if (!assignment) return
+  const { owner, claim, prefix, owningOverride } = assignment
+  const propId = swapPropertyId(owner, claim)
+  if (!propId) return
+  const slotId = findCachedSlot(consumer, item.id, itemUses, prefix)
+  if (
+    !slotId ||
+    !hasUnchangedSlotRoute(overrides, owningOverride, consumerMaster.id, [...prefix, slotId])
+  )
+    return
+  if (!referencesSwapProperty(layers, slotId, owner, propId)) return
   return { parent: root.id, consumer: consumerId }
 }
 
