@@ -16,9 +16,9 @@ export function occurrenceText(context: SceneNodeToKiwiContext, child: SceneNode
     !child.derivedTextGlyphs?.length ||
     !context.fontDigestMap
   )
-    return
+    return undefined
   const source = context.graph.getNode(child.componentId)
-  if (source?.type !== 'TEXT') return
+  if (source?.type !== 'TEXT') return undefined
   // An authored characters override owns its run, just like a text property assignment.
   const ownsGlyphs =
     source.text !== child.text
@@ -27,7 +27,7 @@ export function occurrenceText(context: SceneNodeToKiwiContext, child: SceneNode
       : (['fontFamily', 'fontStyle', 'fontWeight', 'italic', 'fontSize'] as const).some(
           (key) => source[key] !== child[key] && hasInstanceOverride(context.graph, child.id, key)
         )
-  if (!ownsGlyphs) return
+  if (!ownsGlyphs) return undefined
   const record: KiwiNodeChange = {}
   // The text serializer replaces export-only plugin data on its input.
   context.serializeTextProps(
@@ -37,7 +37,7 @@ export function occurrenceText(context: SceneNodeToKiwiContext, child: SceneNode
     context.fontDigestMap,
     context.blobs
   )
-  if (record.derivedTextData) return { derivedTextData: record.derivedTextData }
+  return record.derivedTextData ? { derivedTextData: record.derivedTextData } : undefined
 }
 
 /** A text's props, and what its ranges refer to, which needs the document's identities. */
