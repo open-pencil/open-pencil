@@ -9,6 +9,7 @@ import { motionFieldRest, motionTarget, type MotionTarget } from './fields'
 import { layerTracks, staggerEnd } from './presets'
 import { segmentProgress } from './segment'
 import { mixShapes } from './shape'
+import { hasMotion } from './timeline'
 import type { Keyframe, KeyframeTrack, KeyframeValue } from './types'
 
 function mixColor(from: Color, to: Color, progress: number): Color {
@@ -161,17 +162,16 @@ export function layerMotionAt(
   )
 }
 
-/** The layers under `rootId`, itself included, that have tracks or presets, in tree order. */
+/**
+ * The layers under `rootId`, itself included, that move on its timeline, in tree order: those
+ * with a keyframe or a preset. A track without keyframes moves nothing.
+ */
 export function motionLayerIds(graph: SceneGraph, rootId: string): string[] {
-  const ids: string[] = []
-  const visit = (id: string) => {
-    const node = graph.getNode(id)
-    if (!node) return
-    if (Object.keys(node.keyframeTracks).length > 0 || node.motionPresets.length > 0) ids.push(id)
-    for (const child of node.childIds) visit(child)
-  }
-  visit(rootId)
-  return ids
+  const root = graph.getNode(rootId)
+  if (!root) return []
+  return [root, ...graph.flattenTree(rootId).map(({ node }) => node)]
+    .filter(hasMotion)
+    .map((node) => node.id)
 }
 
 /** The layers under `rootId` (itself included) that have tracks, and their fields at `time`. */

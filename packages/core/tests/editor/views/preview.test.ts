@@ -56,3 +56,13 @@ test('preview indexes stay separate when two editors share a graph and version n
   expect(updated.frames).toEqual([{ frameId: frame.id, layerIds: [frame.id] }])
   expect(previewPage(graph, second)).toBe(updated)
 })
+
+test('preview leaves out a frame whose only track has no keyframes', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const frame = graph.createNode('FRAME', page.id)
+  graph.createNode('RECTANGLE', frame.id, {
+    keyframeTracks: { opacity: { operation: 'SET', keyframes: [] } }
+  })
+  expect(previewPage(graph, createDefaultEditorState(page.id)).frames).toHaveLength(0)
+})
