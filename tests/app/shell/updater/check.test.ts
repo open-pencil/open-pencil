@@ -35,6 +35,8 @@ function restorePreferences(): void {
 }
 
 beforeEach(() => {
+  // The toast list is the app's, which a test before this file's may have left a toast in.
+  for (const entry of toast.toasts.value) toast.remove(entry.id)
   restorePreferences()
   resetStartupUpdateCheckForTests()
 })
