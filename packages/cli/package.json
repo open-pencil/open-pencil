@@ -14,7 +14,6 @@
     "./package.json": "./package.json",
     "./commands": {
       "types": "./dist/commands/index.d.mts",
-      "bun": "./src/commands/index.ts",
       "import": "./dist/commands/index.mjs",
       "default": "./dist/commands/index.mjs"
     },
