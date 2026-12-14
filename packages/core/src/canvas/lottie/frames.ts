@@ -7,8 +7,11 @@ import { ResourceCache } from '#core/cache/resource'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { readLottieSource } from '#core/io/formats/lottie/source'
 
-/** Lottie files kept loaded into Skottie between frames, by their hash: one per animation shown. */
-const MAX_PLAYERS = 32
+/**
+ * Lottie files kept loaded into Skottie between frames, by their hash: one per animation shown,
+ * so a page showing up to this many reuses each player every frame.
+ */
+const MAX_PLAYERS = 64
 
 /** What one graph's marked frames draw: each as its file, or, edited or not one, as its layers. */
 interface GraphFrames {
@@ -60,6 +63,15 @@ export class LottieFrames {
     return player
   }
 
+  /**
+   * Whether `lottie`'s file plays, without loading it: as known once loaded, else whether the
+   * document holds it yet, which drawing then loads.
+   */
+  playable(graph: SceneGraph, lottie: Lottie): boolean {
+    const known = this.players.peek(lottie.source)
+    return known === undefined ? graph.images.has(lottie.source) : known !== null
+  }
+
   /** Lets go of every player and stops watching every graph. */
   dispose(): void {
     this.players.clear()
@@ -109,7 +121,7 @@ export function drawnAsFile(r: SkiaRenderer, graph: SceneGraph, nodeId: string):
   const frames = framesOf(r)
   const lottie = frames.drawnMark(graph, node)
   // A file that does not play yet, as one still loading, leaves the layers to move.
-  return lottie !== null && frames.player(graph, lottie) !== null
+  return lottie !== null && frames.playable(graph, lottie)
 }
 
 /** Lets go of what a renderer kept to draw Lottie frames, as it is destroyed. */
