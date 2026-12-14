@@ -1,6 +1,6 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 
-import { exportFigFile } from '@open-pencil/core/io/formats/fig'
+import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
@@ -14,7 +14,8 @@ import {
   takeStoredVersion
 } from '@/app/storage/sync'
 import { deleteStoredDocument } from '@/app/storage/workspace/delete'
-import { readStorageDocument } from '@/app/tabs/open/storage'
+import * as show from '@/app/tabs/open/show'
+import { readStorageDocument, reloadStorageDocumentInTab } from '@/app/tabs/open/storage'
 
 import {
   drainStorageSync as drain,
@@ -39,11 +40,18 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
+  // A tab shows what it reloads without a canvas: the graph and its page go in, then its source.
+  spyOn(show, 'showImportedGraph').mockImplementation(async (tab, graph, prepare) => {
+    tab.replaceGraph(graph)
+    await tab.loadPageNodes(tab.state.currentPageId)
+    await prepare?.()
+  })
   ;({ store, provider } = installRevisionedStorage(location))
   provider.saveElsewhere(binding.documentId, await exportFigFile(new SceneGraph()))
 })
 
 afterEach(() => {
+  mock.restore()
   for (const window of windows.splice(0)) window.dispose()
   setOnline(true)
   resetRevisionedStorage()
@@ -54,18 +62,35 @@ function setOnline(online: boolean) {
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online })
 }
 
-/** An editor window that opens the stored document as a tab does: listed, then read. */
+/**
+ * An editor window that opens the stored document as a tab does: listed, read, decoded, and then
+ * bound to the document with the base the bytes came with.
+ */
 async function openWindow(): Promise<EditorStore> {
-  const window = createEditorStore(new SceneGraph())
-  windows.push(window)
   const listed = await provider.adapter.listDocuments()
   const document = listed.find((candidate) => candidate.id === binding.documentId)
   if (!document) throw new Error('The document is not listed')
-  const load = window.preparationController.begin({ kind: 'storage-open', subject: 'Design' })
+  const reading = createEditorStore(new SceneGraph())
+  const load = reading.preparationController.begin({ kind: 'storage-open', subject: 'Design' })
   const content = await readStorageDocument(binding, { ...document, name: 'Design' }, load)
   load.complete()
+  reading.dispose()
+  const window = createEditorStore(await parseFigFile(content.bytes.slice().buffer))
+  windows.push(window)
   window.setStorageDocumentSource(binding, 'Design', content.base)
   return window
+}
+
+/** The names of the frames on the first page of the `.fig` in `bytes`. */
+async function framesIn(bytes: number[]): Promise<string[]> {
+  const graph = await parseFigFile(new Uint8Array(bytes).buffer)
+  const page = graph.getPages()[0]
+  return page ? graph.getChildren(page.id).map((node) => node.name) : []
+}
+
+/** The names of the frames `window` shows on its page, which each save adds one of. */
+function frameNames(window: EditorStore): string[] {
+  return window.graph.getChildren(window.state.currentPageId).map((node) => node.name)
 }
 
 /** An edit in `window`, then a save, as autosave makes; the bytes it wrote to the device's copy. */
@@ -128,8 +153,8 @@ describe('two windows of one stored document', () => {
 
     const taken = await takeStoredVersion(binding.documentId)
     expect(taken.base).toMatchObject({ remoteRevision: 'r2' })
-    // What reloading the tab with the taken bytes sets once they show.
-    first.setStorageDocumentSource(binding, 'Design', taken.base)
+    await reloadStorageDocumentInTab(first, taken)
+    expect(frameNames(first)).toEqual(['Second'])
     await editAndSave(first, 'First again')
     await drain()
 
@@ -198,6 +223,7 @@ describe('a window opened over another window’s unsent save', () => {
 
   test('shows that save, made from the revision the copy builds on', async () => {
     const { second, firstWork } = await openOverUnsentSave()
+    expect(frameNames(second)).toEqual(['First'])
     const copy = await store.getMeta(binding.documentId)
 
     expect(copy?.syncStatus).toBe('pending')
@@ -217,6 +243,7 @@ describe('a window opened over another window’s unsent save', () => {
 
     expect(bases()).toEqual(['r1', 'r2'])
     expect(stored()).toEqual(secondWork)
+    expect(await framesIn(stored())).toEqual(['First', 'Second'])
     expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
   })
 
@@ -227,6 +254,7 @@ describe('a window opened over another window’s unsent save', () => {
     await drain()
     expect(bases()).toEqual(['r1'])
     expect(stored()).toEqual(secondWork)
+    expect(await framesIn(stored())).toEqual(['First', 'Second'])
 
     await editAndSave(first, 'First, more')
     await drain()
@@ -331,9 +359,9 @@ describe('saves from two windows that have not uploaded yet', () => {
     expect(await keptSaves()).toBe(0)
   })
 
-  test('a save made from a set-aside save replaces it, and the other window’s still uploads', async () => {
-    const { first, secondWork } = await saveOfflineInTurn()
-    const firstWork = await editAndSave(first, 'First, more')
+  test('a save made from a set-aside save replaces it, and the other window’s uploads first', async () => {
+    const { second, firstWork } = await saveOfflineInTurn()
+    const secondMore = await editAndSave(second, 'Second, more')
     expect(await keptSaves()).toBe(1)
     expect(await queued()).toBe(2)
 
@@ -341,8 +369,9 @@ describe('saves from two windows that have not uploaded yet', () => {
     await drain()
 
     expect(bases()).toEqual(['r1', 'r1'])
-    expect(stored()).toEqual(secondWork)
-    expect(await local()).toEqual(firstWork)
+    expect(stored()).toEqual(firstWork)
+    expect(await local()).toEqual(secondMore)
+    expect(await framesIn(secondMore)).toEqual(['Second', 'Second, more'])
     expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'conflict' })
     expect(await keptSaves()).toBe(0)
   })
