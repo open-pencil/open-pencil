@@ -462,7 +462,7 @@
   "lottieLeftOutMissingImage": "Изображения, которых нет в файле",
   "lottieLeftOutLayerKind": "Слои неизвестного типа",
   "lottieLeftOutTimeRemap": "Переназначение времени",
-  "lottieLeftOutShapeMorph": "Изменения формы; каждый контур сохраняет первую форму",
+  "lottieLeftOutShapeMorph": "Контуры, у которых появляются или пропадают точки либо которые размыкаются или замыкаются; весь слой сохраняет первую форму",
   "lottieLeftOutSkew": "Наклон",
   "lottieLeftOutTrim": "Некоторые обрезки контуров",
   "lottieLeftOutTrimOffset": "Смещения обрезки",

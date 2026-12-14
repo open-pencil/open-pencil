@@ -25,6 +25,7 @@ import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import type { SkiaRenderer } from '#core/canvas'
+import { followDrawnPath } from '#core/canvas/layer-motion'
 import { subtreeVisualBounds } from '#core/canvas/renderer/visual-bounds'
 import type { ExportWarning } from '#core/io/types'
 
@@ -216,6 +217,8 @@ function describeAt(ctx: ExportContext, node: SceneNode, plan: LayerPlan) {
     const values = hasMotion(node) ? layerMotionAt(node, time, ctx.graph) : new Map()
     const layer = animatedLayer(node, values, time)
     const drawn: SceneNode = { ...node, ...layer.fields }
+    // A path that changes shape is drawn afresh at each moment.
+    followDrawnPath(ctx.r, node, drawn)
     const [ox, oy] = plan.offset
     const [px, py] = plan.parentOffset
     const matrix = Matrix.multiply(

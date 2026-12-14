@@ -129,7 +129,7 @@
   "lottieLeftOutMissingImage": "Imagens que o arquivo não contém",
   "lottieLeftOutLayerKind": "Camadas de tipo desconhecido",
   "lottieLeftOutTimeRemap": "Remapeamento de tempo",
-  "lottieLeftOutShapeMorph": "Mudanças de forma; cada caminho mantém a primeira forma",
+  "lottieLeftOutShapeMorph": "Caminhos que ganham ou perdem pontos, ou se abrem ou fecham; a camada inteira mantém a primeira forma",
   "lottieLeftOutSkew": "Inclinação",
   "lottieLeftOutTrim": "Alguns cortes de caminho",
   "lottieLeftOutTrimOffset": "Deslocamentos de corte",

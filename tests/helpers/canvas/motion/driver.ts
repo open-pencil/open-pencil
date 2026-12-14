@@ -35,6 +35,11 @@ export function motionDriver(page: () => Page) {
       return built
     },
 
+    /** Builds a frame whose vector changes shape, and returns the frame's ID. */
+    addMorphingFrame(): Promise<string> {
+      return scenes.build('createMorphingFrame')
+    },
+
     /** Builds a second animated frame beside the first, and returns its ID. */
     addSecondFrame(): Promise<string> {
       return scenes.build('createSecondFrame')
@@ -103,6 +108,11 @@ export function motionDriver(page: () => Page) {
         ([frame, seconds]) => window.openPencil?.getStore?.().setMotionPlayhead(frame, seconds),
         [frame, seconds] as const
       )
+    },
+
+    /** Leaves the Motion timeline, the frames kept, so the canvas draws them at rest. */
+    async clearPlayhead(): Promise<void> {
+      await page().evaluate(() => window.openPencil?.getStore?.().clearMotionPlayhead())
     },
 
     /** Takes the last step back. */

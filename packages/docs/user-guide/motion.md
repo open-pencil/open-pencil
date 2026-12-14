@@ -62,7 +62,7 @@ The **Animations** section of the Motion tab lists the presets of the selected l
 1. Choose **File → Place**, or drag a Lottie `.json` or `.lottie` file onto the canvas.
 2. The animation becomes a frame of its size with a timeline that loops. Each of its layers becomes a layer you can select, and its keyframes become tracks you can retime and ease.
 
-The layers panel marks the frame with a film strip. Select it to see the **Lottie** section: how long the animation runs, and what the file has that OpenPencil leaves out, such as masks, text layers, and paths that change shape, which keep their first shape.
+Paths that change shape get a **Shape** lane in the timeline, with a keyframe for each shape. The layers panel marks the frame with a film strip. Select it to see the **Lottie** section: how long the animation runs, and what the file has that OpenPencil leaves out, such as masks, text layers, and paths that gain or lose points or open or close, whose layer keeps its first shape.
 
 - Once you change a layer or a keyframe, the section says **Modified**. Click ↺ to put the animation back as the file has it.
 - Click the unlink button to make the frame ordinary layers.
@@ -71,9 +71,9 @@ The layers panel marks the frame with a film strip. Select it to see the **Lotti
 ## Play Motion Elsewhere
 
 - **Preview.** Press <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> or click ▶ next to **Share**, and every frame on the page plays its timeline as it would on a page, looping where it loops. The pause button beside **Previewing** holds them all where they are and plays them on; **Reset** plays them from the start, and also starts the timelines set not to play by themselves.
-- **Figma.** Saving or copying keeps the keyframes, the presets, and how each timeline plays. Presets you add or change in OpenPencil play in Figma, with their settings in its Motion panel.
+- **Figma.** Saving or copying keeps the keyframes, the presets, and how each timeline plays. Presets you add or change in OpenPencil play in Figma, with their settings in its Motion panel. Figma has no keyframes for a path's shape: the file keeps them for OpenPencil, and Figma shows the first shape.
 - **Slide decks.** Presenting a slide plays its timeline. To animate a deck's slides step by step, use the [Animate tab](./slides#animate-a-slide).
-- **Code.** In the **Code** tab, HTML and Tailwind play the timeline as CSS animations, and React and Vue components play it with the Motion library: `motion/react` in React and `motion-v` in Vue. Vector layers' fill and stroke animations, path trims, and the Text and Path presets export too; only 3D fields are not exported yet. See [Motion in exported code](/developers/cli/exporting#motion-in-exported-code).
+- **Code.** In the **Code** tab, HTML and Tailwind play the timeline as CSS animations, and React and Vue components play it with the Motion library: `motion/react` in React and `motion-v` in Vue. Vector layers' fill and stroke animations, path trims, and the Text and Path presets export too; 3D fields and changes to a path's shape are not exported yet. See [Motion in exported code](/developers/cli/exporting#motion-in-exported-code).
 
 ## Use AI with Motion
 

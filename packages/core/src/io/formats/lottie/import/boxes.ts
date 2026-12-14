@@ -4,6 +4,7 @@ import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import type { Container, ImportContext } from './context'
 import { paintedLists, type Paint } from './paints'
+import { movesAlongCurve, straightenedPath } from './path'
 import { asNumber, asPair, readProperty, restValue, type Property } from './read'
 import { float, holdEnds, sampledTrack, trackOf, valueAt } from './tracks'
 
@@ -113,7 +114,10 @@ export function changingShape(
   // A rectangle has one corner radius, which an uneven scale would make two.
   if (item.ty === 'rc' && Math.abs(Math.abs(a) - Math.abs(d)) > EVEN && restRadius(item) !== 0)
     return false
-  const position = readProperty(item.p) ?? STILL
+  // A position along a curve is sampled along it, as Motion moves a layer straight.
+  const read = readProperty(item.p)
+  const position =
+    read && movesAlongCurve(read) ? straightenedPath(read, container.frameRate) : (read ?? STILL)
   const size = readProperty(item.s) ?? STILL
   const roundness = item.ty === 'rc' ? readProperty(item.r) : null
   const rest = (property: Property, dimension: number) => along(dimension)(restValue(property)) ?? 0

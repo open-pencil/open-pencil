@@ -456,7 +456,7 @@
   "lottieLeftOutMissingImage": "Imágenes que el archivo no contiene",
   "lottieLeftOutLayerKind": "Capas de un tipo desconocido",
   "lottieLeftOutTimeRemap": "Reasignación de tiempo",
-  "lottieLeftOutShapeMorph": "Cambios de forma; cada trazado conserva su primera forma",
+  "lottieLeftOutShapeMorph": "Trazados que ganan o pierden puntos, o se abren o cierran; toda la capa conserva su primera forma",
   "lottieLeftOutSkew": "Sesgo",
   "lottieLeftOutTrim": "Algunos recortes de trazado",
   "lottieLeftOutTrimOffset": "Desplazamientos de recorte",

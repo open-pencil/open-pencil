@@ -8,6 +8,7 @@ import { effectFieldValue } from './effects'
 import { motionFieldRest, motionTarget, type MotionTarget } from './fields'
 import { layerTracks, staggerEnd } from './presets'
 import { segmentProgress } from './segment'
+import { mixShapes } from './shape'
 import type { Keyframe, KeyframeTrack, KeyframeValue } from './types'
 
 function mixColor(from: Color, to: Color, progress: number): Color {
@@ -33,7 +34,12 @@ export function mixKeyframeValues(
         y: from.value.y + (to.value.y - from.value.y) * progress
       }
     }
-  // A switch, or values of different kinds, changes when the segment ends.
+  if (from.type === 'PATH' && to.type === 'PATH') {
+    const shape = mixShapes(from.value, to.value, progress)
+    if (shape) return { type: 'PATH', value: shape }
+  }
+  // A switch, values of different kinds, or shapes of different points change when the segment
+  // ends.
   return progress >= 1 ? to : from
 }
 
@@ -112,6 +118,8 @@ function effectBase(node: SceneNode, target: Extract<MotionTarget, { kind: 'effe
  * rest. Null for a field the layer does not have, such as a paint past its last.
  */
 export function motionBaseValue(node: SceneNode, target: MotionTarget): KeyframeValue | null {
+  if (target.kind === 'shape')
+    return node.vectorNetwork ? { type: 'PATH', value: node.vectorNetwork } : null
   if (target.kind === 'node') {
     const { field } = target
     const value = field === 'counterAxisSpacing' ? counterAxisSpacingOf(node) : node[field]

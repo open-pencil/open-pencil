@@ -129,7 +129,7 @@
   "lottieLeftOutMissingImage": "صور لا يحتويها الملف",
   "lottieLeftOutLayerKind": "طبقات من نوع غير معروف",
   "lottieLeftOutTimeRemap": "إعادة تعيين الوقت",
-  "lottieLeftOutShapeMorph": "تغيّرات الشكل؛ يحتفظ كل مسار بشكله الأول",
+  "lottieLeftOutShapeMorph": "مسارات تكسب نقاطًا أو تفقدها، أو تنفتح أو تنغلق؛ تحتفظ الطبقة كلها بشكلها الأول",
   "lottieLeftOutSkew": "الإمالة",
   "lottieLeftOutTrim": "بعض قصّ المسارات",
   "lottieLeftOutTrimOffset": "إزاحات القص",

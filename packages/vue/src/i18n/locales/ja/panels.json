@@ -450,7 +450,7 @@
   "lottieLeftOutMissingImage": "ファイルに含まれない画像",
   "lottieLeftOutLayerKind": "不明な種類のレイヤー",
   "lottieLeftOutTimeRemap": "タイムリマップ",
-  "lottieLeftOutShapeMorph": "形状の変化（各パスは最初の形を保持）",
+  "lottieLeftOutShapeMorph": "点が増減する、または開閉するパス（レイヤー全体が最初の形を保持）",
   "lottieLeftOutSkew": "傾き",
   "lottieLeftOutTrim": "一部のパスのトリミング",
   "lottieLeftOutTrimOffset": "トリミングのオフセット",

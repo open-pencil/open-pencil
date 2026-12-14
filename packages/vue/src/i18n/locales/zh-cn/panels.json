@@ -450,7 +450,7 @@
   "lottieLeftOutMissingImage": "文件中不含的图片",
   "lottieLeftOutLayerKind": "未知类型的图层",
   "lottieLeftOutTimeRemap": "时间重映射",
-  "lottieLeftOutShapeMorph": "形状变化（每条路径保留第一个形状）",
+  "lottieLeftOutShapeMorph": "会增减点或在开合间变化的路径（整个图层保留第一个形状）",
   "lottieLeftOutSkew": "倾斜",
   "lottieLeftOutTrim": "部分路径修剪",
   "lottieLeftOutTrimOffset": "修剪偏移",

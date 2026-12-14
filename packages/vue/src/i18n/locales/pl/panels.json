@@ -462,7 +462,7 @@
   "lottieLeftOutMissingImage": "Obrazy, których plik nie zawiera",
   "lottieLeftOutLayerKind": "Warstwy nieznanego rodzaju",
   "lottieLeftOutTimeRemap": "Zmiana mapowania czasu",
-  "lottieLeftOutShapeMorph": "Zmiany kształtu; każda ścieżka zachowuje pierwszy kształt",
+  "lottieLeftOutShapeMorph": "Ścieżki, które zyskują lub tracą punkty albo się otwierają lub zamykają; cała warstwa zachowuje pierwszy kształt",
   "lottieLeftOutSkew": "Pochylenie",
   "lottieLeftOutTrim": "Niektóre przycięcia ścieżek",
   "lottieLeftOutTrimOffset": "Przesunięcia przycięcia",

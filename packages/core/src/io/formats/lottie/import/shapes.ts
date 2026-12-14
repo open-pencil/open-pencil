@@ -3,15 +3,14 @@ import { noop } from 'es-toolkit/function'
 import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import type { LottieLeftOut } from '@open-pencil/scene-graph/lottie'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
-import { type KeyframeTrack } from '@open-pencil/scene-graph/motion'
-import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
-import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
+import { SHAPE_ADDRESS, type KeyframeTrack } from '@open-pencil/scene-graph/motion'
 import { appendAll } from '@open-pencil/std/arrays'
 import { isRecord } from '@open-pencil/std/records'
 
 import { changingShape } from './boxes'
 import type { Container, ImportContext } from './context'
-import { itemContours, pathData, type Contour } from './geometry'
+import { itemContours, type Contour } from './geometry'
+import { contoursNetwork, shapeTrack } from './morph'
 import { itemPaint, paintedLists, trimTracks, type Paint } from './paints'
 import { asNumber, isAnimated, restOf, asPair, nameOf } from './read'
 import { transformedFrame } from './transform'
@@ -37,18 +36,19 @@ function paintedVector(
     changingShape(ctx, container, only.source, paints, opacity)
   )
     return
-  if (contours.some((contour) => contour.source))
-    ctx.warn(
-      container.layerName,
-      'shape-morph',
-      'A rectangle or ellipse that changes among other paths keeps its first size.'
-    )
   const fills = paints.filter((paint) => paint.kind === 'fill')
-  const network = parseSVGPath(pathData(contours), fills[0]?.winding ?? 'NONZERO', {
-    includeOpenRegions: fills.length > 0
-  })
+  const drawing = {
+    winding: fills[0]?.winding ?? 'NONZERO',
+    includeOpenRegions: fills.length > 0,
+    origin: { x: 0, y: 0 }
+  }
+  const network = contoursNetwork(contours, drawing)
   if (network.segments.length === 0) return
   const box = computeAccurateBounds(network)
+  const placed = { ...drawing, origin: box }
+  const vectorNetwork = contoursNetwork(contours, placed)
+  // Paths that change shape keep a track of their shape, drawn from the box of the first.
+  const shape = shapeTrack(ctx, container, contours, vectorNetwork, placed)
   const painted = paintedLists(paints, box)
   ctx.graph.createNode('VECTOR', container.nodeId, {
     name: fills.length === 0 ? 'Stroke' : 'Fill',
@@ -56,12 +56,12 @@ function paintedVector(
     y: box.y,
     width: Math.max(box.width, 0.01),
     height: Math.max(box.height, 0.01),
-    vectorNetwork: transformVectorNetwork([1, 0, -box.x, 0, 1, -box.y, 0, 0, 1], network),
+    vectorNetwork,
     fills: painted.fills,
     strokes: painted.strokes,
     ...painted.line,
     opacity,
-    keyframeTracks: { ...trim, ...painted.tracks }
+    keyframeTracks: { ...trim, ...painted.tracks, ...(shape && { [SHAPE_ADDRESS]: shape }) }
   })
 }
 
@@ -227,7 +227,7 @@ class GroupPlan {
       ctx.warn(container.layerName, unsupported.feature, `A ${unsupported.label} is left out.`)
       return
     }
-    const drawn = itemContours(ctx, container.layerName, item, this.matrix)
+    const drawn = itemContours(item, this.matrix)
     if (drawn.length === 0) return
     // Paints above a path do not paint it.
     this.finish()

@@ -456,7 +456,7 @@
   "lottieLeftOutMissingImage": "Bilder, die die Datei nicht enthält",
   "lottieLeftOutLayerKind": "Ebenen unbekannter Art",
   "lottieLeftOutTimeRemap": "Zeitverzerrung",
-  "lottieLeftOutShapeMorph": "Formänderungen; jeder Pfad behält seine erste Form",
+  "lottieLeftOutShapeMorph": "Pfade, die Punkte gewinnen oder verlieren oder sich öffnen oder schließen; die ganze Ebene behält ihre erste Form",
   "lottieLeftOutSkew": "Neigung",
   "lottieLeftOutTrim": "Einige Pfadkürzungen",
   "lottieLeftOutTrimOffset": "Kürzungsversatz",

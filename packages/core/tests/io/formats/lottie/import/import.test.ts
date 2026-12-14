@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
+  expectDrawnAlike,
   float,
   importMismatch,
   lottieOf,
+  mismatch,
   newFrame,
   SLIDE_ANIMATION,
   solid,
@@ -12,6 +14,8 @@ import {
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
+
+import { importLottie } from '#core/io/formats/lottie/import'
 
 import { PARENTING, SHAPES, TIMING } from './cases'
 
@@ -87,5 +91,17 @@ describe('importing what OpenPencil exports', () => {
     const { shares, warnings } = await importMismatch(animation, [0, 0.25, 0.5, 0.8, 1])
     expect(warnings).toEqual([])
     for (const share of shares) expect(share).toBeLessThan(0.001)
+  })
+
+  test('a path that changes shape exports as keyframes Skottie morphs', async () => {
+    const source = SHAPES['a path that changes shape, eased']
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const { nodeId } = importLottie(graph, pageId, source, { name: 'Morph', x: 0, y: 0 })
+    // Read the exported animation's paths, its morph keyframed rather than held.
+    const { animation } = await lottieOf(graph, nodeId)
+    const paths = JSON.stringify(animation).match(/"ty":"sh","ks":\{"a":1/g) ?? []
+    expect(paths.length).toBeGreaterThan(0)
+    expectDrawnAlike(await mismatch(graph, nodeId, TIMES))
   })
 })

@@ -42,6 +42,15 @@ function alongCurve(points: Point[], lengths: number[], share: number): Point {
 const STRAIGHT = { x: 0, y: 0 }
 const DIAGONAL = { x: 1, y: 1 }
 
+/** Whether a position moves along a curve between any two of its keyframes. */
+export const movesAlongCurve = (property: Property) =>
+  property.animated &&
+  property.keys.some(
+    (key) =>
+      key.spatial !== undefined &&
+      [...key.spatial.out, ...key.spatial.in].some((value) => value !== 0)
+  )
+
 /**
  * A position's keyframes with each curved stretch sampled into straight ones, as Motion moves a
  * layer in straight lines: points along the curve, each as far along it as the stretch's easing

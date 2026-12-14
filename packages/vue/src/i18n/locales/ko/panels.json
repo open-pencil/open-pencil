@@ -132,7 +132,7 @@
   "lottieLeftOutMissingImage": "파일에 없는 이미지",
   "lottieLeftOutLayerKind": "알 수 없는 종류의 레이어",
   "lottieLeftOutTimeRemap": "시간 재매핑",
-  "lottieLeftOutShapeMorph": "모양 변화(각 경로는 처음 모양 유지)",
+  "lottieLeftOutShapeMorph": "점이 늘거나 줄거나 열리고 닫히는 경로(레이어 전체가 처음 모양 유지)",
   "lottieLeftOutSkew": "기울이기",
   "lottieLeftOutTrim": "일부 경로 자르기",
   "lottieLeftOutTrimOffset": "자르기 오프셋",
