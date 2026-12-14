@@ -92,15 +92,17 @@ test('repeated declarations of a different mode do not change the selected numer
   expect(f.master.variableModeBySetMap.entries).toHaveLength(3)
 })
 
-test('an unavailable unrelated library mode does not block a local width', async () => {
-  const f = numericVariableFixture()
-  f.master.variableModeBySetMap.entries.unshift({
-    variableSetID: { assetRef: { key: 'other', version: 'v1' } },
-    variableModeID: g(999)
+for (const assetRef of [{ key: 'other', version: 'v1' }, { key: 'other' }]) {
+  test(`unrelated library modes (${assetRef.version ?? 'unversioned'}) do not block a local width`, async () => {
+    const f = numericVariableFixture()
+    f.master.variableModeBySetMap.entries.unshift({
+      variableSetID: { assetRef },
+      variableModeID: g(999)
+    })
+    await complete(f)
+    expect(cache(f.owner, [f.slot.guid, f.leaf.guid])?.size.x).toBe(30)
   })
-  await complete(f)
-  expect(cache(f.owner, [f.slot.guid, f.leaf.guid])?.size.x).toBe(30)
-})
+}
 
 test('ambiguous declarations of the selected numeric collection still fail atomically', async () => {
   const f = numericVariableFixture()
@@ -136,6 +138,12 @@ for (const [name, mutate] of [
     'unversioned reference',
     (f) => {
       delete f.leaf.variableConsumptionMap.entries[0].variableData.value.alias.assetRef.version
+    }
+  ],
+  [
+    'unversioned mode for the selected collection',
+    (f) => {
+      delete f.master.variableModeBySetMap.entries[0].variableSetID.assetRef.version
     }
   ],
   [

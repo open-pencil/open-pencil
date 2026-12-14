@@ -3,22 +3,24 @@ import { resolveVariableInModes } from '@open-pencil/scene-graph/variables'
 
 import { slotGuidKey as key } from '../guid.mjs'
 
+function isLibraryReference(asset) {
+  if (typeof asset?.key !== 'string' || !asset.key) return false
+  if (!Object.hasOwn(asset, 'version')) return Object.keys(asset).length === 1
+  return (
+    typeof asset.version === 'string' && asset.version.length > 0 && Object.keys(asset).length === 2
+  )
+}
+
 export function createNumericVariableResolver(nodes, byId) {
   let resolveAsset
   function localReference(reference, collection) {
     if (reference && Object.keys(reference).length === 1) {
       if (key(reference.guid)) return key(reference.guid)
       const asset = reference.assetRef
-      if (
-        asset &&
-        typeof asset.key === 'string' &&
-        asset.key &&
-        typeof asset.version === 'string' &&
-        asset.version &&
-        Object.keys(asset).length === 2
-      ) {
-        // A mode for another library key cannot select this collection.
-        if (collection && asset.key !== collection.key) return undefined
+      const library = isLibraryReference(asset)
+      // A different library key excludes this collection even without a revision.
+      if (library && collection && asset.key !== collection.key) return undefined
+      if (library && asset.version) {
         resolveAsset ??= figInterchange.createResourceResolver(
           nodes.filter((n) => n.type === 'VARIABLE' || n.type === 'VARIABLE_SET')
         )
