@@ -29,12 +29,15 @@ const RESET_CSS =
   '*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:system-ui,sans-serif;background:#fff}'
 
 function styleTag(css: string): string {
-  return css ? markup.rawTextElement('style', css) : ''
+  return css ? markup.styleElement(css) : ''
 }
 
-/** The scripts the page runs, such as the one that plays slides' builds on clicks. */
+/**
+ * The scripts the page runs, such as the one that plays slides' builds on clicks: export's own
+ * functions, which read the page and hold nothing from the design.
+ */
 function scriptTags(document: DesignDocument): string {
-  return (document.scripts ?? []).map((script) => markup.rawTextElement('script', script)).join('')
+  return (document.scripts ?? []).map((script) => `<script>${script}</script>`).join('')
 }
 
 /** A standalone page: its stylesheet, linked or inline, and its layers on their stage. */

@@ -97,7 +97,8 @@ describe('layers in a standalone page', () => {
     const elements = elementsOf(parse(await page(graph, frame.id)))
     expect(elements.filter((element) => element.tagName === 'script')).toEqual([])
     const families = styleRules(elements).map((rule) => rule.style.getPropertyValue('font-family'))
-    // Written `<\/`, which CSS reads as `</`, so the page's parser stays in the stylesheet.
-    expect(families).toContain('"Evil<\\/style><script>alert(1)<\\/script>"')
+    // `</style` is written `<\/style`, which CSS reads back as it was, so the page's parser
+    // stays in the stylesheet; a script tag there is only text.
+    expect(families).toContain("'Evil<\\/style><script>alert(1)</script>'")
   })
 })

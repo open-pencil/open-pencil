@@ -1,13 +1,13 @@
 /**
- * Text for a `<script>` or `<style>` element, which ends at the first closing tag for either.
- * Strings in a script and values in a stylesheet can come from an imported design, so such a tag
- * in them is written `<\/`, which JavaScript strings and CSS both read back as `</`.
+ * Stylesheet text for a `<style>` element, which ends at the first `</style`. Values in a
+ * stylesheet can come from an imported design, and no CSS escape writes `<`, so that tag is
+ * written `<\/style`, which CSS reads back as `</style`.
  */
-export function rawText(content: string): string {
-  return content.replace(/<\/(?=script|style)/gi, '<\\/')
+export function styleText(css: string): string {
+  return css.replace(/<\/(?=style)/gi, '<\\/')
 }
 
-/** A `<script>` or `<style>` element holding `content`, which `rawText` keeps inside it. */
-export function rawTextElement(tag: 'script' | 'style', content: string): string {
-  return `<${tag}>${rawText(content)}</${tag}>`
+/** A `<style>` element holding `css`, which stays inside it. */
+export function styleElement(css: string): string {
+  return `<style>${styleText(css)}</style>`
 }

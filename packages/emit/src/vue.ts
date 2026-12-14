@@ -1,7 +1,7 @@
 import { escapeAttribute, escapeText } from 'entities'
 
 import { printExpression, printModule, type SyntaxNode } from './estree'
-import { rawText } from './html'
+import { styleText } from './html'
 
 /**
  * Text and attribute values are escaped as HTML by `entities`. Vue also reads `{{` as an
@@ -133,9 +133,9 @@ export interface VueComponent {
   style?: string
 }
 
-/** A script or style block, its content kept inside it as `rawText` keeps it. */
-const rawBlock = (tag: string, content: string) =>
-  `<${tag}>\n${rawText(content.trim())}\n</${tag.split(' ')[0]}>`
+/** A script or style block holding `content`. */
+const block = (tag: string, content: string) =>
+  `<${tag}>\n${content.trim()}\n</${tag.split(' ')[0]}>`
 
 /** Whether a component's script has anything to write, so it gets a script block. */
 const hasScript = (script: SyntaxNode) => printModule(script).trim() !== ''
@@ -166,9 +166,9 @@ export function printComponent({ script, template, style }: VueComponent): strin
   const code = printModule(script)
   // A component with nothing to import or declare has no script block.
   const blocks = [
-    ...(code.trim() ? [rawBlock('script setup lang="ts"', code)] : []),
+    ...(code.trim() ? [block('script setup lang="ts"', code)] : []),
     `<template>\n${printNode(template, 1)}\n</template>`,
-    ...(style ? [rawBlock('style scoped', style)] : [])
+    ...(style ? [block('style scoped', styleText(style))] : [])
   ]
   return `${blocks.join('\n\n')}\n`
 }
