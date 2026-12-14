@@ -2,161 +2,181 @@
 // address, but only on the already-deleted record, never in the placement event list.
 import { isEqual } from 'es-toolkit'
 
-import type { RuntimeMessage as R, RuntimeValue as V } from '@open-pencil/kiwi/schema-runtime'
-import type { SceneNode as N } from '@open-pencil/scene-graph'
+import { UNSET_GUID, stringToGuid } from '@open-pencil/kiwi/fig/guid'
+import type { RuntimeMessage, RuntimeValue } from '@open-pencil/kiwi/schema-runtime'
+import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { hover, type Context } from './fixed-control'
-import { record, list, guid, type PixsoLayer as L } from './wire'
-const sentinel = { sessionID: 4294967295, localID: 4294967295 },
-  zero = { sessionID: 0, localID: 0 }
-function identity(v: V | undefined) {
-  const key = guid(v)
-  if (!key) return
-  const [sessionID, localID] = key.split(':').map(Number)
+import { record, list, guid, type PixsoLayer } from './wire'
+
+const zero = { sessionID: 0, localID: 0 }
+const click = { interactionType: 'ON_CLICK' }
+const navigation = {
+  connectionType: 'INTERNAL_NODE',
+  navigationType: 'NAVIGATE',
+  transitionType: 'INSTANT_TRANSITION',
+  transitionResetVideoPosition: false
+}
+
+function identity(value: RuntimeValue | undefined) {
+  const key = guid(value)
+  if (!key) return undefined
+  const { sessionID, localID } = stringToGuid(key)
   if (
     !Number.isSafeInteger(sessionID) ||
     !Number.isSafeInteger(localID) ||
     sessionID <= 0 ||
     localID <= 0 ||
-    sessionID >= 4294967295 ||
-    localID >= 4294967295 ||
-    !isEqual(v, { sessionID, localID })
+    sessionID >= UNSET_GUID.sessionID ||
+    localID >= UNSET_GUID.localID ||
+    !isEqual(value, { sessionID, localID })
   )
-    return
+    return undefined
   return { sessionID, localID }
 }
-function inCanvas(ctx: Context, l: L) {
-  const seen = new Set<string>()
-  let p: L | undefined = l
-  while (p && p.kind !== 'CANVAS') {
+
+function canvasTrail(ctx: Context, layer: PixsoLayer) {
+  const ancestors = new Set<string>()
+  let current: PixsoLayer | undefined = layer
+  while (current && current.kind !== 'CANVAS') {
     if (
-      seen.has(p.id) ||
-      p.kind === 'SYMBOL' ||
-      (p.kind === 'INSTANCE' && p !== l) ||
-      p.raw.isSoftDeleted ||
-      p.raw.phase === 'REMOVED'
+      ancestors.has(current.id) ||
+      current.kind === 'SYMBOL' ||
+      (current.kind === 'INSTANCE' && current !== layer) ||
+      current.raw.isSoftDeleted ||
+      current.raw.phase === 'REMOVED'
     )
-      return
-    seen.add(p.id)
-    p = ctx.layers.get(p.parent ?? '')
+      return undefined
+    ancestors.add(current.id)
+    current = ctx.layers.get(current.parent ?? '')
   }
-  return p?.id
+  return current ? { canvas: current.id, ancestors } : undefined
 }
-export function clickArchive(ctx: Context, master: L, m: N, layer: L, root: R) {
-  const events = hover(ctx, master),
-    v = record(list(master.raw.prototypeInteractions)[0]),
-    a = record(list(v?.actions)[0]),
-    e = events?.[0],
-    items = list(root.prototypeInteractions),
-    dense = !!a?.transitionType
+
+function historicalDestination(ctx: Context, layer: PixsoLayer, address: RuntimeValue) {
+  const old = identity(address)
+  const prior = guid(old)
+  const source = record(layer.raw.guid)
   if (
-    !events ||
-    !e ||
-    !a ||
-    !v ||
-    items.length !== 4 ||
+    !old ||
+    !prior ||
+    !source ||
+    old.sessionID === source.sessionID ||
+    ctx.layers.has(prior) ||
+    ctx.nodeIds.has(prior) ||
+    ctx.graph.getNode(prior)
+  )
+    return undefined
+  return old
+}
+
+function liveDestination(ctx: Context, layer: PixsoLayer, address: RuntimeValue) {
+  const target = ctx.layers.get(guid(address) ?? '')
+  if (target?.kind !== 'FRAME' || !isEqual(target.raw.guid, address)) return undefined
+  const node = ctx.graph.getNode(ctx.nodeIds.get(target.id) ?? '')
+  if (node?.type !== 'FRAME' || !/^\d+:\d+$/.test(node.id)) return undefined
+  const trail = canvasTrail(ctx, layer)
+  if (!trail || trail.ancestors.has(target.id) || trail.canvas !== canvasTrail(ctx, target)?.canvas)
+    return undefined
+  return stringToGuid(node.id)
+}
+
+function clickDestination(
+  ctx: Context,
+  layer: PixsoLayer,
+  address: RuntimeValue,
+  index: number,
+  dense: boolean
+) {
+  if (index === 3) return liveDestination(ctx, layer, address)
+  if (isEqual(address, dense ? zero : UNSET_GUID)) return UNSET_GUID
+  if (index === 2) return historicalDestination(ctx, layer, address)
+  return undefined
+}
+
+function readClickRow(
+  row: RuntimeMessage,
+  id: NonNullable<ReturnType<typeof identity>>,
+  index: number,
+  originalId: RuntimeValue,
+  masterEvent: RuntimeMessage | undefined,
+  masterAction: RuntimeMessage,
+  dense: boolean
+) {
+  const isDeleted = row.isDeleted
+  if (typeof isDeleted !== 'boolean' || (index !== 3 && !isDeleted)) return undefined
+  if (index === 1) {
+    const empty = { id, isDeleted: true }
+    const removed = dense
+      ? { ...empty, event: { ...masterEvent, interactionType: 'NONE' }, actions: [] }
+      : empty
+    return isEqual(id, originalId) && isEqual(row, removed) ? { empty } : undefined
+  }
+  const address = record(list(row.actions)[0])?.transitionNodeID
+  if (!address || isEqual(id, originalId)) return undefined
+  const scroll: RuntimeMessage = {}
+  if (dense) scroll.transitionResetScrollPosition = false
+  else if (index !== 3) scroll.transitionResetScrollPosition = true
+  const expected = {
+    id,
+    isDeleted,
+    event: dense ? { ...masterEvent, ...click } : click,
+    actions: [
+      { ...(dense ? masterAction : {}), ...navigation, ...scroll, transitionNodeID: address }
+    ]
+  }
+  if (!isEqual(row, expected)) return undefined
+  return { address, scroll, isDeleted }
+}
+
+export function clickArchive(
+  ctx: Context,
+  master: PixsoLayer,
+  node: SceneNode,
+  layer: PixsoLayer,
+  root: RuntimeMessage
+) {
+  const events = hover(ctx, master)
+  const original = events?.[0]
+  const wireEvent = record(list(master.raw.prototypeInteractions)[0])
+  const masterAction = record(list(wireEvent?.actions)[0])
+  const items = list(root.prototypeInteractions)
+  if (!events || !original || !masterAction || items.length !== 4) return undefined
+  if (
     !isEqual(
       list(layer.raw.prototypeInteractions),
-      items.filter((x) => record(x)?.isDeleted === false)
+      items.filter((item) => record(item)?.isDeleted === false)
     )
   )
-    return
-  const seen = new Set<string>(),
-    prototypeInteractions: R[] = []
-  for (const [j, row] of items.entries()) {
-    const r = record(row),
-      id = identity(r?.id),
-      key = guid(id),
-      del = r?.isDeleted
-    if (!id || !r || !key || seen.has(key) || typeof del !== 'boolean' || (j !== 3 && !del)) return
+    return undefined
+  const prototypeInteractions: RuntimeMessage[] = []
+  const seen = new Set<string>()
+  const masterEvent = record(wireEvent?.event)
+  const dense = Boolean(masterAction.transitionType)
+  for (const [index, item] of items.entries()) {
+    const row = record(item)
+    const id = identity(row?.id)
+    const key = guid(id)
+    if (!row || !id || !key || seen.has(key)) return undefined
     seen.add(key)
-    if (j === 1) {
-      const empty = { id, isDeleted: true }
-      if (
-        !isEqual(id, e.id) ||
-        !isEqual(
-          r,
-          dense
-            ? { ...empty, event: { ...record(v.event), interactionType: 'NONE' }, actions: [] }
-            : empty
-        )
-      )
-        return
-      prototypeInteractions.push(empty)
+    const entry = readClickRow(row, id, index, original.id, masterEvent, masterAction, dense)
+    if (!entry) return undefined
+    if (entry.empty) {
+      prototypeInteractions.push(entry.empty)
       continue
     }
-    const action = record(list(r.actions)[0]),
-      address = action?.transitionNodeID,
-      event = { interactionType: 'ON_CLICK' },
-      base = {
-        connectionType: 'INTERNAL_NODE',
-        navigationType: 'NAVIGATE',
-        transitionType: 'INSTANT_TRANSITION',
-        transitionResetVideoPosition: false
-      }
-    if (!action || !address || isEqual(id, e.id)) return
-    const scroll: R = {}
-    if (dense) scroll.transitionResetScrollPosition = false
-    else if (j !== 3) scroll.transitionResetScrollPosition = true
-    if (
-      !isEqual(r, {
-        id,
-        isDeleted: del,
-        event: dense ? { ...record(v.event), ...event } : event,
-        actions: [{ ...(dense ? a : {}), ...base, ...scroll, transitionNodeID: address }]
-      })
-    )
-      return
-    let dest
-    if (j !== 3 && isEqual(address, dense ? zero : sentinel)) dest = sentinel
-    else if (j === 2) {
-      const old = identity(address),
-        prior = guid(old)
-      if (
-        !old ||
-        !prior ||
-        ctx.layers.has(prior) ||
-        ctx.nodeIds.has(prior) ||
-        ctx.graph.getNode(prior) ||
-        old.sessionID === Number(m.id.split(':')[0])
-      )
-        return
-      dest = old
-    } else if (j === 3) {
-      const target = ctx.layers.get(guid(address) ?? ''),
-        node = target && ctx.graph.getNode(ctx.nodeIds.get(target.id) ?? ''),
-        canvas = target && inCanvas(ctx, target)
-      if (
-        !target ||
-        target.kind !== 'FRAME' ||
-        !node ||
-        node.type !== 'FRAME' ||
-        !canvas ||
-        canvas !== inCanvas(ctx, layer) ||
-        !isEqual(target.raw.guid, address) ||
-        !/^\d+:\d+$/.test(node.id)
-      )
-        return
-      let p: L | undefined = layer
-      while (p) {
-        if (p.id === target.id) return
-        p = ctx.layers.get(p.parent ?? '')
-      }
-      const [sessionID, localID] = node.id.split(':').map(Number)
-      dest = { sessionID, localID }
-    } else return
+    const dest = clickDestination(ctx, layer, entry.address, index, dense)
+    if (!dest) return undefined
     prototypeInteractions.push({
       id,
-      isDeleted: del,
-      event,
-      actions: [{ ...base, ...scroll, transitionNodeID: dest }]
+      isDeleted: entry.isDeleted,
+      event: { ...click },
+      actions: [{ ...navigation, ...entry.scroll, transitionNodeID: dest }]
     })
   }
-  const [sessionID, localID] = m.id.split(':').map(Number),
-    live = prototypeInteractions.filter((x) => !x.isDeleted)
   return {
     events,
-    live,
-    override: { guidPath: { guids: [{ sessionID, localID }] }, prototypeInteractions }
+    live: prototypeInteractions.filter((entry) => !entry.isDeleted),
+    override: { guidPath: { guids: [stringToGuid(node.id)] }, prototypeInteractions }
   }
 }
