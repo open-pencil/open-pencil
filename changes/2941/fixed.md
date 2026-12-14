@@ -1,0 +1,1 @@
+- A corner or stroke side bound or set inside an instance leaves the others following the component, and unbinding a variable inside an instance keeps the value it showed, as in Figma (#2941).
