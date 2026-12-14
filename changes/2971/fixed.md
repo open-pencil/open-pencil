@@ -1,0 +1,1 @@
+- A document open in two windows no longer loses one window's saved changes when the other saves from an older version; the save shows a conflict to resolve instead.
