@@ -1,9 +1,11 @@
 //! Variable maps merged layer by layer rather than replaced
 //! (`packages/fig/src/node-change/variable/bindings.ts` and `variable/maps.ts`).
 
+use crate::expand::TextAlias;
 use crate::model::{
-    GUID, NodeChange, VariableDataMap, VariableDataMapEntry, VariableDataType, VariableField,
-    VariableModeBySetMap, VariableModeBySetMapEntry,
+    GUID, NodeChange, VariableAnyValue, VariableData, VariableDataMap, VariableDataMapEntry,
+    VariableDataType, VariableField, VariableID, VariableModeBySetMap, VariableModeBySetMapEntry,
+    VariableResolvedDataType,
 };
 
 fn entries(map: Option<&VariableDataMap>) -> &[VariableDataMapEntry] {
@@ -121,6 +123,42 @@ pub fn drop_replaced_consumption(record: &mut NodeChange, replaced: &NodeChange)
     record.set_parameter_consumption_map(
         (!own.is_empty()).then_some(VariableDataMap { entries: Some(own) }),
     );
+}
+
+/// Leaves the fallback and source property reference intact. The occurrence's parameter alone
+/// becomes a string binding, whose value the scene graph reads in the placement's variable mode.
+pub(super) fn bind_text_alias(node: &mut NodeChange, alias: TextAlias) {
+    let Some(entries) = node
+        .parameter_consumption_map_mut()
+        .and_then(|map| map.entries.as_mut())
+    else {
+        return;
+    };
+    for entry in entries {
+        if entry.variable_field != Some(VariableField::TextData) {
+            continue;
+        }
+        let definition = entry
+            .variable_data
+            .as_deref()
+            .and_then(|data| data.value.as_deref())
+            .and_then(|value| value.prop_ref_value.as_deref())
+            .and_then(|reference| reference.def_id.as_ref());
+        if definition.is_none_or(|definition| definition.packed() != alias.definition) {
+            continue;
+        }
+        entry.variable_data = Some(Box::new(VariableData {
+            data_type: Some(VariableDataType::Alias),
+            resolved_data_type: Some(VariableResolvedDataType::String),
+            value: Some(Box::new(VariableAnyValue {
+                alias: Some(Box::new(VariableID {
+                    guid: Some(GUID::unpacked(alias.variable)),
+                    asset_ref: None,
+                })),
+                ..VariableAnyValue::default()
+            })),
+        }));
+    }
 }
 
 /// The mode map a claim leaves: the modes below it with its own over them per collection, a

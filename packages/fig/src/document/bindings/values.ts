@@ -1,6 +1,8 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { resolvedValueBindings, variableText } from '@open-pencil/scene-graph/variables'
 
+import { savedAliasLayout } from './alias-glyphs'
+
 /**
  * Resolve values once occurrence hierarchy and modes exist. Visibility uses the
  * shared override-aware resolver. Text bindings supersede literal text overrides:
@@ -11,6 +13,7 @@ export function applyDocumentValueBindings(
   graph: SceneGraph,
   materialized: readonly SceneNode[]
 ): void {
+  const keepsLayout = savedAliasLayout(graph, materialized)
   for (const node of materialized) {
     if (node.boundVariables.visible) {
       const { visible } = resolvedValueBindings(graph, node)
@@ -21,6 +24,11 @@ export function applyDocumentValueBindings(
     if (!variableId) continue
     const text = variableText(graph.resolveVariableForNode(node.id, variableId))
     if (text === undefined || text === node.text) continue
-    graph.updateNode(node.id, { text })
+    graph.updateNode(
+      node.id,
+      keepsLayout(node, text)
+        ? { text, derivedLayout: node.derivedLayout, derivedTextGlyphs: node.derivedTextGlyphs }
+        : { text }
+    )
   }
 }

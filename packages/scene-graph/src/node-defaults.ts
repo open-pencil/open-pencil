@@ -142,6 +142,7 @@ const LIST_FIELDS = [
 
 const RECORD_FIELDS = [
   'componentPropertyAssignments',
+  'componentPropertyTextAliases',
   'componentPropertyValues',
   'boundVariables',
   'variableBindingScales',
@@ -294,6 +295,7 @@ function defaultFields(type: NodeType) {
     componentPropertyDefinitions: EMPTY_LIST,
     componentPropertyReferences: EMPTY_LIST,
     componentPropertyAssignments: EMPTY_RECORD,
+    componentPropertyTextAliases: EMPTY_RECORD,
     componentPropertyValues: EMPTY_RECORD,
     componentKey: null,
     sourceLibraryKey: null,

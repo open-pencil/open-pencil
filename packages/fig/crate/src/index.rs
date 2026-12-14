@@ -9,7 +9,9 @@
 
 use typed_index_collections::TiVec;
 
-use crate::kiwi::{Reader, Result, Schema, Span};
+use crate::kiwi::{Malformed, Reader, Result, Schema, Span, from_message_where};
+use crate::model::{ComponentPropAssignment, VariableID};
+use crate::properties::references::{self, Assets, Resolver};
 
 /// No entry.
 pub const NONE: u32 = u32::MAX;
@@ -169,7 +171,7 @@ pub struct Value {
 }
 
 impl Value {
-    const EMPTY: Self = Self {
+    pub(crate) const EMPTY: Self = Self {
         boolean: None,
         component: NO_GUID,
         slot: NO_GUID,
@@ -227,6 +229,8 @@ impl Value {
 pub struct Assignment {
     pub definition: u64,
     pub value: Option<Value>,
+    /// A variable a text assignment names, or `NO_GUID`. Its value depends on placement.
+    pub text_alias: u64,
 }
 
 /// A component property definition.
@@ -286,6 +290,9 @@ pub struct Ids {
     variable_data: usize,
     vd_value: usize,
     vd_type: usize,
+    vd_resolved_type: Option<usize>,
+    alias_type: Option<u32>,
+    resolved_text_data: Option<u32>,
     any_value: usize,
     vav_bool: usize,
     vav_text: usize,
@@ -395,6 +402,9 @@ impl Ids {
             variable_data,
             vd_value: field(variable_data, "value")?,
             vd_type: field(variable_data, "dataType")?,
+            vd_resolved_type: s.field(Some(variable_data), "resolvedDataType"),
+            alias_type: s.enum_value(s.definition("VariableDataType"), "ALIAS"),
+            resolved_text_data: s.enum_value(s.definition("VariableResolvedDataType"), "TEXT_DATA"),
             any_value,
             vav_bool: field(any_value, "boolValue")?,
             vav_text: field(any_value, "textValue")?,
@@ -456,17 +466,20 @@ struct Pools {
     overrides: Vec<Override>,
     guids: Vec<u64>,
     assignments: Vec<Assignment>,
+    /// Text aliases, by assignment index, to resolve once the document's records are known.
+    text_aliases: Vec<(usize, VariableID)>,
     definitions: Vec<Definition>,
     references: Vec<Reference>,
     derived: Vec<Derived>,
 }
 
 impl Pools {
-    fn lengths(&self) -> [usize; 6] {
+    fn lengths(&self) -> [usize; 7] {
         [
             self.overrides.len(),
             self.guids.len(),
             self.assignments.len(),
+            self.text_aliases.len(),
             self.definitions.len(),
             self.references.len(),
             self.derived.len(),
@@ -479,14 +492,16 @@ impl Pools {
             overrides,
             guids,
             assignments,
+            text_aliases,
             definitions,
             references,
             derived,
-        ]: [usize; 6],
+        ]: [usize; 7],
     ) {
         self.overrides.truncate(overrides);
         self.guids.truncate(guids);
         self.assignments.truncate(assignments);
+        self.text_aliases.truncate(text_aliases);
         self.definitions.truncate(definitions);
         self.references.truncate(references);
         self.derived.truncate(derived);
@@ -531,6 +546,7 @@ impl Parsed {
 struct Walk<'a> {
     schema: &'a Schema,
     ids: &'a Ids,
+    message: &'a [u8],
     pools: Pools,
 }
 
@@ -598,11 +614,22 @@ impl<'a> Walk<'a> {
         Ok(value)
     }
 
-    /// Every kind of value a variable-form assignment or default holds.
-    fn variable_value(&self, reader: &mut Reader) -> Result<Option<Value>> {
+    /// The literal value a variable-form assignment or default holds, and whether it may be
+    /// a text alias. Only those assignments need to be decoded past the indexed values.
+    fn variable_value(&self, reader: &mut Reader) -> Result<(Option<Value>, bool)> {
         let ids = self.ids;
         let mut found = Value::EMPTY;
+        let mut alias = false;
+        let mut text_data = false;
         reader.message(self.schema, ids.variable_data, |reader, field| {
+            if field == ids.vd_type {
+                alias = Some(reader.varuint()?) == ids.alias_type;
+                return Ok(true);
+            }
+            if Some(field) == ids.vd_resolved_type {
+                text_data = Some(reader.varuint()?) == ids.resolved_text_data;
+                return Ok(true);
+            }
             if field != ids.vd_value {
                 return Ok(false);
             }
@@ -630,32 +657,53 @@ impl<'a> Walk<'a> {
             && !found.has_text
             && found.component == NO_GUID
             && found.slot == NO_GUID;
-        Ok(if empty { None } else { Some(found) })
+        Ok(((!empty).then_some(found), alias && text_data))
     }
 
     fn assignments(&mut self, reader: &mut Reader) -> Result<Run> {
         let ids = self.ids;
         let start = self.pools.assignments.len();
         reader.array(|reader| {
+            let position = reader.position;
             let mut definition = NO_GUID;
             let mut direct: Option<Value> = None;
             let mut variable: Option<Value> = None;
+            let mut may_alias_text = false;
             reader.message(self.schema, ids.assignment, |reader, field| {
                 if field == ids.cpa_definition {
                     definition = reader.guid()?;
                 } else if field == ids.cpa_value {
                     direct = Some(self.prop_value(reader)?);
                 } else if field == ids.cpa_variable {
-                    variable = self.variable_value(reader)?.map(Value::one_kind);
+                    let (literal, alias) = self.variable_value(reader)?;
+                    variable = literal.map(Value::one_kind);
+                    may_alias_text = alias;
                 } else {
                     return Ok(false);
                 }
                 Ok(true)
             })?;
+            if may_alias_text && definition != NO_GUID {
+                let mut assignment: ComponentPropAssignment = from_message_where(
+                    self.schema,
+                    self.message,
+                    position,
+                    ids.assignment,
+                    &|field| field == ids.cpa_value || field == ids.cpa_variable,
+                )
+                .map_err(|_| Malformed)?;
+                if let Some(alias) = references::assigned_text_alias(&mut assignment) {
+                    self.pools
+                        .text_aliases
+                        .push((self.pools.assignments.len(), alias.clone()));
+                }
+            }
             let value = direct.filter(Value::is_set).or(variable);
-            self.pools
-                .assignments
-                .push(Assignment { definition, value });
+            self.pools.assignments.push(Assignment {
+                definition,
+                value,
+                text_alias: NO_GUID,
+            });
             Ok(())
         })?;
         Ok(Run::between(start, self.pools.assignments.len()))
@@ -679,7 +727,7 @@ impl<'a> Walk<'a> {
                 } else if field == ids.cpd_parent {
                     definition.parent = reader.guid()?;
                 } else if field == ids.cpd_variable {
-                    variable = self.variable_value(reader)?.map(Value::as_default);
+                    variable = self.variable_value(reader)?.0.map(Value::as_default);
                 } else {
                     return Ok(false);
                 }
@@ -907,6 +955,7 @@ impl Index {
         let mut walk = Walk {
             schema,
             ids: &ids,
+            message,
             pools: Pools::default(),
         };
         let mut records: TiVec<RecordId, Record> = TiVec::new();
@@ -1019,6 +1068,18 @@ impl Index {
             pages,
             duplicates,
         };
+        if !pools.text_aliases.is_empty() {
+            let assets = Assets::new(&index, message);
+            for (at, alias) in pools.text_aliases {
+                let resolver = Resolver {
+                    assets: &assets,
+                    index: &index,
+                };
+                if let Some(guid) = resolver.text_alias_guid(&alias) {
+                    index.assignments[at].text_alias = guid.packed();
+                }
+            }
+        }
         index.inherit_definition_values();
         Ok(index)
     }

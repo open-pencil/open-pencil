@@ -8,7 +8,10 @@ import type {
   Stroke
 } from '@open-pencil/scene-graph'
 import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
-import type { InstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  overriddenAssignmentId,
+  type InstanceOverrideState
+} from '@open-pencil/scene-graph/instances/overrides'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { graphOf } from '#core/figma-api/graph'
@@ -216,7 +219,11 @@ function withoutEdits(graph: SceneGraph, state: InstanceOverrideState): Instance
   const keep = (nodeId: string, fields: Map<string, unknown>) => {
     const node = graph.getNode(nodeId)
     const driven = node ? propertyFields(node) : new Set<string>()
-    return new Map([...fields].filter(([field]) => driven.has(field)))
+    return new Map(
+      [...fields].filter(
+        ([field]) => driven.has(field) || overriddenAssignmentId(field) !== undefined
+      )
+    )
   }
   const descendants = new Map(
     [...state.descendants]

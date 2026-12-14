@@ -18,7 +18,7 @@ mod cleared;
 mod geometry;
 mod maps;
 mod records;
-mod references;
+pub(crate) mod references;
 mod replay;
 mod scale;
 mod styles;
@@ -527,11 +527,7 @@ impl<'a> Properties<'a> {
         if !derived {
             records::normalize(entry);
         }
-        references::Resolver {
-            assets: &self.assets,
-            index: self.index,
-        }
-        .resolve(entry);
+        self.resolver().resolve(entry);
         if !derived {
             styles::resolve(entry, &|reference| self.style(reference), cleared);
         }
@@ -576,6 +572,13 @@ impl<'a> Properties<'a> {
         self.prepared(record).ok().flatten()
     }
 
+    fn resolver(&self) -> references::Resolver<'_, 'a> {
+        references::Resolver {
+            assets: &self.assets,
+            index: self.index,
+        }
+    }
+
     /// An instance's complete assignment list, leaving out assignments of slot content the file
     /// no longer has, which fall back to their component's content.
     fn assignments(&self, list: u32) -> crate::Result<Vec<ComponentPropAssignment>> {
@@ -584,8 +587,10 @@ impl<'a> Properties<'a> {
             let Some(span) = self.span(source)? else {
                 continue;
             };
-            let found: Assignments = self.decode(span)?;
-            assignments.extend(found.list.into_iter().flatten().filter(|assignment| {
+            let Assignments { list } = self.decode(span)?;
+            let Some(mut found) = list else { continue };
+            self.resolver().assignments(&mut found);
+            assignments.extend(found.into_iter().filter(|assignment| {
                 let content = assignment
                     .var_value
                     .as_ref()

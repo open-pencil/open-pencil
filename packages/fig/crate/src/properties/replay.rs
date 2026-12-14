@@ -83,13 +83,18 @@ impl Replay {
         if let Some((visible, _)) = bound.visible {
             self.props.set_visible(Some(visible));
         }
-        if let Some((text, _)) = bound.text {
-            let (data, same) = bound_text(properties, self.own_text.clone(), text);
-            // Glyphs the record saved are for its own characters.
-            if !same {
-                self.props.set_derived_text_data(None);
+        if let Some(text) = bound.text {
+            if let Some(characters) = text.characters {
+                let (data, same) = bound_text(properties, self.own_text.clone(), characters);
+                // Glyphs the record saved are for its own characters.
+                if !same {
+                    self.props.set_derived_text_data(None);
+                }
+                self.props.set_text_data(Some(data));
             }
-            self.props.set_text_data(Some(data));
+            if let Some(alias) = text.alias {
+                maps::bind_text_alias(&mut self.props, alias);
+            }
         }
     }
 
@@ -137,7 +142,7 @@ impl Replay {
             if superseded(bound.visible.map(|(_, rank)| rank)) {
                 patch.set_visible(None);
             }
-            if superseded(bound.text.map(|(_, rank)| rank)) {
+            if superseded(bound.text.map(|text| text.rank)) {
                 patch.set_text_data(None);
             }
         }
@@ -150,7 +155,10 @@ impl Replay {
         // properties bound it: the bound text, and no glyphs saved for other characters.
         if layer.only.contains(FieldFilter::SCALED)
             && !layer.only.contains(FieldFilter::INHERITED)
-            && let Some((text, _)) = self.bound.and_then(|bound| bound.text)
+            && let Some(text) = self
+                .bound
+                .and_then(|bound| bound.text)
+                .and_then(|text| text.characters)
         {
             let own = patch.take_text_data();
             let (data, same) = bound_text(properties, own, text);

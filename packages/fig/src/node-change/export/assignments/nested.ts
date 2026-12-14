@@ -190,7 +190,14 @@ export function nestedPropertyAssignments(
           source?.type === 'INSTANCE'
             ? (source.componentPropertyAssignments[propertyId] ?? definition.defaultValue)
             : definition.defaultValue
-        if (value === shown) return null
+        if (
+          value === shown &&
+          isEqual(
+            nested.componentPropertyTextAliases[propertyId],
+            source?.componentPropertyTextAliases[propertyId]
+          )
+        )
+          return null
       }
       return componentPropAssignment(context, nested, propertyId, value, localIdCounter)
     })
