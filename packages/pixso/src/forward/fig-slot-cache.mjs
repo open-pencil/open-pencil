@@ -1,26 +1,16 @@
 import { isDeepStrictEqual } from 'node:util'
 
+import { compact } from 'es-toolkit'
+
 import { figInterchange } from '@open-pencil/fig/instance-overrides'
 import * as variableBindings from '@open-pencil/fig/node-change'
+import { stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import * as variableResolution from '@open-pencil/scene-graph/variables'
 
 import * as slotContext from './fig-slot-context.mjs'
+import { slotGuidKey as key } from './fig-slot-guid.mjs'
 
 const has = Object.hasOwn
-const key = (value) =>
-  value &&
-  Number.isInteger(value.sessionID) &&
-  value.sessionID >= 0 &&
-  value.sessionID <= 0xffffffff &&
-  Number.isInteger(value.localID) &&
-  value.localID >= 0 &&
-  value.localID <= 0xffffffff
-    ? `${value.sessionID}:${value.localID}`
-    : null
-const guid = (value) => {
-  const [sessionID, localID] = value.split(':').map(Number)
-  return { sessionID, localID }
-}
 const copy = (value) => structuredClone(value)
 const pathKey = (path) => path.map(key).join('/')
 const matrixFields = ['m00', 'm01', 'm02', 'm10', 'm11', 'm12']
@@ -288,7 +278,7 @@ export async function completeSlotInstanceCaches(message, slotReport, computeLay
   function scopes(node) {
     const chain = ancestors(node),
       first = chain.findIndex((parent) => parent.type === 'SYMBOL' || parent.isStateGroup === true)
-    if (first < 0) return []
+    if (first === -1) return []
     const result = [chain[first]]
     for (const parent of chain.slice(first + 1)) {
       if (parent.type === 'SYMBOL' || parent.type === 'CANVAS') break
@@ -305,8 +295,11 @@ export async function completeSlotInstanceCaches(message, slotReport, computeLay
     while (id) {
       if (seen.has(id)) break
       seen.add(id)
+      const definitionId = id
       const candidates = contexts.flatMap((context) =>
-        (context.componentPropDefs ?? []).filter((def) => key(def.id) === id)
+        (context.componentPropDefs ?? []).filter(
+          (def) => def.isDeleted !== true && key(def.id) === definitionId
+        )
       )
       if (candidates.length !== 1) break
       const def = candidates[0]
@@ -401,7 +394,7 @@ export async function completeSlotInstanceCaches(message, slotReport, computeLay
         definitions.set(id, definition)
       }
       if (!chain.length) continue
-      if (target.componentPropRefs?.length) {
+      if (target.componentPropRefs?.some((ref) => ref.isDeleted !== true)) {
         issue(slotId, path, 'conflicting-transient-forwarded-reference')
         continue
       }
@@ -440,7 +433,7 @@ export async function completeSlotInstanceCaches(message, slotReport, computeLay
       if (chain.some((candidate) => candidate.type === 'INSTANCE_SWAP')) {
         const selected = slotContext.selectContextualSwap(
           {
-            symbolData: { symbolID: guid('0:0') },
+            symbolData: { symbolID: { sessionID: 0, localID: 0 } },
             componentPropRefs: [
               { defID: definition.id, componentPropNodeField: 'OVERRIDDEN_SYMBOL_ID' }
             ]
@@ -826,7 +819,7 @@ export async function completeSlotInstanceCaches(message, slotReport, computeLay
         }
       }
       const sourceRecords = []
-      for (const id of new Set([target.sourceId, target.mainComponentId].filter(Boolean))) {
+      for (const id of new Set(compact([target.sourceId, target.mainComponentId]))) {
         const source = byId.get(id)
         if (source) sourceRecords.push({ declaredBy: id, ...declaration(source) })
       }
@@ -858,7 +851,7 @@ export async function completeSlotInstanceCaches(message, slotReport, computeLay
             /* Report only declarations that resolve to this active occurrence. */
           }
         }
-        for (const id of new Set([ancestor.sourceId, ancestor.mainComponentId].filter(Boolean))) {
+        for (const id of new Set(compact([ancestor.sourceId, ancestor.mainComponentId]))) {
           for (const [index, entry] of (byId.get(id)?.derivedSymbolData ?? []).entries()) {
             if (
               !has(entry, field) ||
@@ -995,7 +988,7 @@ export async function completeSlotInstanceCaches(message, slotReport, computeLay
     function visit(current, prefix, ancestors) {
       for (const child of current.children) {
         // Native templates retain source GUIDs, not Figma overrideKey aliases.
-        const segment = guid(child.sourceId),
+        const segment = stringToGuid(child.sourceId),
           path = [...prefix, segment]
         try {
           if (resolveOccurrencePath(root, path) !== child) {
@@ -1044,7 +1037,7 @@ export async function completeSlotInstanceCaches(message, slotReport, computeLay
             if (!layer.componentPropAssignments?.length || !layer.guidPath?.guids?.length) continue
             try {
               if (resolveOccurrencePath(ancestor, layer.guidPath.guids) === enclosing)
-                group.push(...layer.componentPropAssignments)
+                for (const assignment of layer.componentPropAssignments) group.push(assignment)
             } catch {
               /* Not an assignment to this placed instance. */
             }
@@ -1099,7 +1092,7 @@ export async function completeSlotInstanceCaches(message, slotReport, computeLay
     function savedSize(target, chain) {
       if (targets.get(target)?.entry.size) return true
       for (const ancestor of chain) {
-        for (const id of new Set([ancestor.sourceId, ancestor.mainComponentId].filter(Boolean))) {
+        for (const id of new Set(compact([ancestor.sourceId, ancestor.mainComponentId]))) {
           for (const entry of byId.get(id)?.derivedSymbolData ?? []) {
             if (!entry.size || !entry.guidPath?.guids?.length) continue
             try {

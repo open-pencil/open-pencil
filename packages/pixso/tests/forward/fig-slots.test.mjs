@@ -406,13 +406,16 @@ test('allocates deterministically without colliding with node IDs, property IDs,
       nested: [{ guid: guid(1, 4) }]
     }
     f.text.overrideKey = guid(1, 5)
+    f.text.componentPropRefs = [
+      { defID: guid(1, 6), componentPropNodeField: 'TEXT_DATA', isDeleted: true }
+    ]
     f.instance.symbolData.symbolOverrides = []
     f.instance.derivedSymbolData = []
   }
   const ar = lowerSlotContent(a.message),
     br = lowerSlotContent(b.message)
   expect(ar.mappings).toEqual(br.mappings)
-  expect(ar.mappings.find((m) => m.kind === 'default').generatedComponentGuid).toEqual(guid(1, 6))
+  expect(ar.mappings.find((m) => m.kind === 'default').generatedComponentGuid).toEqual(guid(1, 7))
 })
 
 test('is idempotent and leaves ordinary documents untouched', () => {
@@ -443,6 +446,55 @@ function rejectsWithoutMutation(change, reason) {
   expect(error.errors.some((item) => item.reason === reason)).toBe(true)
   expect(f.message).toEqual(before)
 }
+
+test('ignores deleted slot references even when their definition is missing', () => {
+  const f = fixture({ assigned: false })
+  f.slot.componentPropRefs[0].isDeleted = true
+  f.master.componentPropDefs = []
+  f.set.componentPropDefs[0].isDeleted = true
+  const before = structuredClone(f.message)
+
+  const result = lowerSlotContent(f.message)
+  expect(result.changedValues).toBe(0)
+  expect(result.mappings).toEqual([])
+  expect(f.message).toEqual(before)
+})
+
+test('lowers only the live binding and leaves deleted definitions and references intact', () => {
+  const f = fixture({ assigned: false })
+  const retiredRef = { ...f.slot.componentPropRefs[0], isDeleted: true }
+  const retiredDef = {
+    id: guid(90),
+    parentPropDefId: f.master.componentPropDefs[0].id,
+    type: 'TEXT',
+    isDeleted: true
+  }
+  f.slot.componentPropRefs.unshift(retiredRef)
+  f.slot.componentPropDefs = [{ ...retiredDef, id: guid(91) }]
+  f.master.componentPropDefs.unshift(retiredDef)
+  f.text.componentPropRefs = [
+    { defID: guid(20, 8), componentPropNodeField: 'TEXT_DATA', isDeleted: true }
+  ]
+  const originalRef = structuredClone(retiredRef)
+  const originalDef = structuredClone(retiredDef)
+  const originalDescendantRefs = structuredClone(f.text.componentPropRefs)
+
+  const result = lowerSlotContent(f.message)
+  const generated = defaultComponent(f.message, result, f.slot)
+  expect(f.slot.componentPropRefs[0]).toEqual(originalRef)
+  expect(f.slot.componentPropRefs[1].componentPropNodeField).toBe('OVERRIDDEN_SYMBOL_ID')
+  expect(f.master.componentPropDefs[0]).toEqual(originalDef)
+  expect(f.slot.componentPropDefs).toEqual([{ ...originalDef, id: guid(91) }])
+  expect(generated.componentPropDefs).toBeUndefined()
+  expect(f.text.componentPropRefs).toEqual(originalDescendantRefs)
+  expect(f.text.parentIndex.guid).toEqual(generated.guid)
+})
+
+test('does not use a deleted definition to satisfy a live slot reference', () => {
+  rejectsWithoutMutation((f) => {
+    f.master.componentPropDefs[0].isDeleted = true
+  }, 'missing-slot-property-definition')
+})
 
 test('preflights dynamic, external, missing and conflicting values before any mutation', () => {
   rejectsWithoutMutation((f) => {

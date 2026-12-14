@@ -254,17 +254,19 @@ test('retains present cache bounds, arbitrary payload and original entries while
   expect(sourceWithoutCaches(f.message)).toEqual(lowered)
 })
 
-test('recovers forwarded BOOL alias definitions from the original component-set scope without mutating bindings', async () => {
+test('recovers live forwarded BOOL aliases without changing deleted bindings', async () => {
   const f = fixture()
   const set = node(30, 'FRAME', f.canvas.guid, {
     isStateGroup: true,
     componentPropDefs: [
+      { id: g(111), type: 'TEXT', isDeleted: true },
       { id: g(111), type: 'BOOL', varValue: { dataType: 'BOOLEAN', value: { boolValue: true } } }
     ]
   })
   f.master.parentIndex.guid = set.guid
   f.master.componentPropDefs.push({ id: g(110), parentPropDefId: g(111) })
-  f.leaf.componentPropRefs = [{ defID: g(110), componentPropNodeField: 'VISIBLE' }]
+  const retired = { defID: g(112), componentPropNodeField: 'TEXT_DATA', isDeleted: true }
+  f.leaf.componentPropRefs = [retired, { defID: g(110), componentPropNodeField: 'VISIBLE' }]
   f.leaf.visible = true
   f.message.nodeChanges.push(set)
   const slotReport = lowerSlotContent(f.message),
@@ -275,6 +277,7 @@ test('recovers forwarded BOOL alias definitions from the original component-set 
   expect(f.slot.symbolData.symbolOverrides[0].componentPropRefs).toEqual([
     { defID: g(110), componentPropNodeField: 'VISIBLE' }
   ])
+  expect(f.leaf.componentPropRefs).toEqual([retired])
 })
 
 test('rejects forwarded default visibility that would change live auto-layout atomically', async () => {

@@ -1,14 +1,6 @@
+import { isSlotSentinel, slotGuidKey as key } from './fig-slot-guid.mjs'
+
 const has = Object.hasOwn
-const key = (value) =>
-  value &&
-  Number.isInteger(value.sessionID) &&
-  value.sessionID >= 0 &&
-  value.sessionID <= 0xffffffff &&
-  Number.isInteger(value.localID) &&
-  value.localID >= 0 &&
-  value.localID <= 0xffffffff
-    ? `${value.sessionID}:${value.localID}`
-    : null
 
 // Context values belong to the containing component instance, not to the child
 // instance which consumes OVERRIDDEN_SYMBOL_ID. Higher enclosing override layers
@@ -125,8 +117,7 @@ function selectContextualSwap(node, context, explicit) {
   }
   if (!target) return { reason: 'nonliteral-or-missing-contextual-instance-swap' }
   if (key(target) === '0:0') return { guid: node.symbolData?.symbolID }
-  if (key(target) === '4294967295:4294967295')
-    return { reason: 'unsupported-contextual-swap-sentinel' }
+  if (isSlotSentinel(target)) return { reason: 'unsupported-contextual-swap-sentinel' }
   return { guid: target }
 }
 
@@ -186,7 +177,7 @@ function selectContextualSlotContent(node, context) {
     target = slot.guid
   }
   const targetId = key(target)
-  return targetId && targetId !== '0:0' && targetId !== '4294967295:4294967295' ? target : null
+  return targetId && targetId !== '0:0' && !isSlotSentinel(target) ? target : null
 }
 
 export { createSwapContext, selectContextualSwap, selectContextualSlotContent }

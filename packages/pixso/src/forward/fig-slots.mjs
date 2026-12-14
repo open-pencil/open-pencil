@@ -1,15 +1,14 @@
+import { compact } from 'es-toolkit'
+
 import {
   createSwapContext,
   selectContextualSwap,
   selectContextualSlotContent
 } from './fig-slot-context.mjs'
+import { isGuid, isSlotSentinel as sentinel, slotGuidKey as key } from './fig-slot-guid.mjs'
 
 const has = Object.hasOwn
-const uint32 = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff
-const isGuid = (value) => value && uint32(value.sessionID) && uint32(value.localID)
-const key = (value) => (isGuid(value) ? `${value.sessionID}:${value.localID}` : null)
 const copyGuid = (value) => ({ sessionID: value.sessionID, localID: value.localID })
-const sentinel = (value) => key(value) === '4294967295:4294967295'
 const slotVariable = (value) =>
   value?.dataType === 'SLOT_CONTENT_ID' || value?.resolvedDataType === 'SLOT_CONTENT_ID'
 const clone = (value) => structuredClone(value)
@@ -75,9 +74,11 @@ function lowerSlotContent(message, verifiedInactive = {}) {
       ['componentPropRefs', refs]
     ]) {
       if (Array.isArray(value[field]))
-        value[field].forEach((record, index) =>
+        value[field].forEach((record, index) => {
+          // Inactive definitions and refs still reserve GUIDs in the recursive walk below.
+          if (field !== 'componentPropAssignments' && record.isDeleted === true) return
           collection.push({ record, owner, container: value, path: `${path}.${field}[${index}]` })
-        )
+        })
     }
     if (value.guidPath?.guids)
       pathRecords.push({ record: value, owner, path: `${path}.guidPath.guids`, cache })
@@ -180,7 +181,7 @@ function lowerSlotContent(message, verifiedInactive = {}) {
       owner.symbolData ||
       owner.isSlotContent ||
       owner.isStateGroup ||
-      owner.componentPropDefs?.length ||
+      owner.componentPropDefs?.some((definition) => definition.isDeleted !== true) ||
       owner.componentPropAssignments?.length
     ) {
       issue('conflicting-slot-frame-role', path)
@@ -232,7 +233,7 @@ function lowerSlotContent(message, verifiedInactive = {}) {
     const start = ancestors.findIndex(
       (node) => node.type === 'SYMBOL' || node.isStateGroup === true
     )
-    if (start < 0) return []
+    if (start === -1) return []
     const contexts = [ancestors[start]]
     for (const node of ancestors.slice(start + 1)) {
       if (node.type === 'SYMBOL' || node.type === 'CANVAS') break
@@ -248,8 +249,11 @@ function lowerSlotContent(message, verifiedInactive = {}) {
     while (id) {
       if (seen.has(id)) return false
       seen.add(id)
+      const definitionId = id
       const candidates = contexts.flatMap((context) =>
-        (context.componentPropDefs || []).filter((def) => key(def.id) === id)
+        (context.componentPropDefs || []).filter(
+          (def) => def.isDeleted !== true && key(def.id) === definitionId
+        )
       )
       if (candidates.length !== 1) return false
       const found = candidates[0]
@@ -308,7 +312,7 @@ function lowerSlotContent(message, verifiedInactive = {}) {
         continue
       }
       const boundary = ancestors.indexOf(binding.owner)
-      if (boundary < 0) {
+      if (boundary === -1) {
         reject('missing-slot-ancestor')
         continue
       }
@@ -364,7 +368,9 @@ function lowerSlotContent(message, verifiedInactive = {}) {
         'forward-slot-descendant-property-reference',
         entries[0].path,
         () => {
-          delete node.componentPropRefs
+          const deleted = node.componentPropRefs.filter((ref) => ref.isDeleted === true)
+          if (deleted.length) node.componentPropRefs = deleted
+          else delete node.componentPropRefs
         },
         {
           slotGuid: copyGuid(binding.owner.guid),
@@ -395,7 +401,8 @@ function lowerSlotContent(message, verifiedInactive = {}) {
         defID: id,
         owner: key(root?.guid)
       })
-    return list.length === 1 ? list[0].defaultGuid : list.length ? noSwap : null
+    if (list.length === 1) return list[0].defaultGuid
+    return list.length ? noSwap : null
   }
   function readLiteral(record, fieldPath, allowAbsent) {
     const variable = record.varValue
@@ -460,10 +467,10 @@ function lowerSlotContent(message, verifiedInactive = {}) {
     }
   }
   function symbolVariable(variable, guid) {
-    const value = { ...(variable?.value || {}) }
+    const value = { ...variable?.value }
     delete value.slotContentIdValue
     value.symbolIdValue = { guid: copyGuid(guid) }
-    return { ...(variable || {}), dataType: 'SYMBOL_ID', resolvedDataType: 'SYMBOL_ID', value }
+    return { ...variable, dataType: 'SYMBOL_ID', resolvedDataType: 'SYMBOL_ID', value }
   }
   for (const entry of definitions) {
     const { record, path } = entry,
@@ -497,8 +504,7 @@ function lowerSlotContent(message, verifiedInactive = {}) {
         record.type = 'INSTANCE_SWAP'
         if (target) record.varValue = symbolVariable(record.varValue, target)
         // A shared parent sentinel must not pick any variant's contents.
-        if (target)
-          record.initialValue = { ...(record.initialValue || {}), guidValue: copyGuid(target) }
+        if (target) record.initialValue = { ...record.initialValue, guidValue: copyGuid(target) }
       },
       {
         defID: clone(record.id),
@@ -528,7 +534,7 @@ function lowerSlotContent(message, verifiedInactive = {}) {
       path,
       () => {
         record.varValue = symbolVariable(record.varValue, target)
-        record.value = { ...(record.value || {}), guidValue: copyGuid(target) }
+        record.value = { ...record.value, guidValue: copyGuid(target) }
       },
       {
         defID: clone(record.defID),
@@ -540,7 +546,7 @@ function lowerSlotContent(message, verifiedInactive = {}) {
   // Resolve only within one component context. Override keys are aliases, not
   // globally unique node IDs; the all-ones sentinel is never a usable alias.
   function aliases(node) {
-    return [key(node.guid), !sentinel(node.overrideKey) && key(node.overrideKey)].filter(Boolean)
+    return compact([key(node.guid), sentinel(node.overrideKey) ? null : key(node.overrideKey)])
   }
   function resolve(root, id, context) {
     const found = []
@@ -591,7 +597,7 @@ function lowerSlotContent(message, verifiedInactive = {}) {
     if (seenContent.has(id)) continue
     seenContent.add(id)
     for (const alias of aliases(node)) pathSensitiveAliases.add(alias)
-    pendingContent.push(...(children.get(id) || []))
+    for (const child of children.get(id) || []) pendingContent.push(child)
   }
   const rootContexts = new WeakMap()
   // A cache may retain a path for an inactive sibling variant. Exact source
@@ -719,16 +725,18 @@ function lowerSlotContent(message, verifiedInactive = {}) {
       if (!found.length && cache && prefix.length === component.entryPrefix) {
         const branch = conditionalVariant(root, guid, component)
         if (branch) {
-          branchProofs.push({
+          const proof = {
             activeComponent: copyGuid(component.master.guid),
             cacheVariant: copyGuid(branch.alternate.guid),
             componentSet: copyGuid(branch.set.guid),
             boundaryInstance: copyGuid(component.instance.guid),
-            pathIndex: prefix.length,
-            ...(branch.aliasGuid
-              ? { aliasGuid: branch.aliasGuid, exactGuid: copyGuid(branch.found[0].node.guid) }
-              : { exactGuid: copyGuid(guid) })
-          })
+            pathIndex: prefix.length
+          }
+          if (branch.aliasGuid) {
+            proof.aliasGuid = branch.aliasGuid
+            proof.exactGuid = copyGuid(branch.found[0].node.guid)
+          } else proof.exactGuid = copyGuid(guid)
+          branchProofs.push(proof)
           root = branch.alternate
           for (const alias of aliases(root)) layers[layers.length - 1].rootAliases.add(alias)
           context = createSwapContext(root, component.instance, byGuid, component.overlays)
@@ -888,18 +896,20 @@ function lowerSlotContent(message, verifiedInactive = {}) {
     const sensitive =
       slotSensitive || sensitivePrefixes.get(entry.owner)?.has(rewritten.map(key).join('/'))
     const resolved = sensitive ? rewritten : original
-    if (branchProofs.length)
+    if (branchProofs.length) {
+      let resolution = 'conditional-inactive-variant-cache'
+      if (branchProofs.some((proof) => proof.kind === 'overridden-slot-content'))
+        resolution = 'conditional-inactive-slot-cache'
+      else if (branchProofs.some((proof) => proof.kind === 'superseded-component'))
+        resolution = 'conditional-inactive-component-cache'
       conditionalCachePaths.push({
         fieldPath: entry.path,
-        resolution: branchProofs.some((proof) => proof.kind === 'overridden-slot-content')
-          ? 'conditional-inactive-slot-cache'
-          : branchProofs.some((proof) => proof.kind === 'superseded-component')
-            ? 'conditional-inactive-component-cache'
-            : 'conditional-inactive-variant-cache',
+        resolution,
         branches: branchProofs,
         before: clone(original),
         after: clone(resolved)
       })
+    }
     if (
       resolved.length !== original.length ||
       resolved.some((guid, index) => key(guid) !== key(original[index]))
@@ -946,13 +956,14 @@ function lowerSlotContent(message, verifiedInactive = {}) {
     component.type = 'SYMBOL'
     component.name = `${owner.name || 'Slot'} · default content`
     delete component.overrideKey
+    if (component.componentPropDefs?.length) delete component.componentPropDefs
     delete component.componentPropRefs
     delete component.isSlotContent
     if (component.transform) component.transform = { ...component.transform, m02: 0, m12: 0 }
     if (!internalCanvas) issue('slot-has-no-internal-canvas', path)
     else
       component.parentIndex = {
-        ...(component.parentIndex || {}),
+        ...component.parentIndex,
         guid: copyGuid(internalCanvas.guid),
         position: `~${key(defaultGuid)}`
       }
