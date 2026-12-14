@@ -1,7 +1,7 @@
 import type { RuntimeMessage } from '@open-pencil/kiwi/schema-runtime'
 
 import type { PixsoArchive } from '../index'
-import type { SlotMapping } from './fig-slots.mjs'
+import type { SlotMapping } from './fig/slot/lower.mjs'
 import type { FigSource } from './index'
 import type { AddressBook } from './paths.mjs'
 import type { TargetSchema } from './target-schema'
