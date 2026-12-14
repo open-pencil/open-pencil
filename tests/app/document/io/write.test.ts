@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+
+import { createDeferred } from '@open-pencil/std/async'
+
+import { createDocumentWriter } from '@/app/document/io/write'
+import type { StorageDocumentBinding, StorageLocation } from '@/app/integrations/storage'
+import type { LocalCanvasStore } from '@/app/storage/local-store'
+import type { StorageSaveBase } from '@/app/storage/sync'
+
+import {
+  drainStorageSync as drain,
+  installRevisionedStorage,
+  resetRevisionedStorage,
+  type RevisionedProvider
+} from '#tests/helpers/storage/revisions'
+
+const location: StorageLocation = { providerId: 'test-provider' }
+const binding: StorageDocumentBinding = { ...location, documentId: 'canvas-1' }
+
+let store: LocalCanvasStore
+let provider: RevisionedProvider
+
+beforeEach(() => {
+  ;({ store, provider } = installRevisionedStorage(location))
+})
+
+afterEach(resetRevisionedStorage)
+
+/** A `.fig` stream whose bytes arrive once `finish` is called, as a large save's do. */
+function slowStream(bytes: number[]) {
+  const finished = createDeferred<undefined>()
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      await finished.promise
+      controller.enqueue(new Uint8Array(bytes))
+      controller.close()
+    }
+  })
+  return { stream, finish: () => finished.resolve(undefined) }
+}
+
+/** A tab's writer for the stored document, with the tab's save base in `tab.base`. */
+function tabWriter(tab: { base: StorageSaveBase | null }) {
+  return createDocumentWriter({
+    state: { documentName: 'Design' },
+    getFilePath: () => null,
+    getFileHandle: () => null,
+    getStorageBinding: () => binding,
+    getStorageSaveBase: () => tab.base,
+    setStorageSaveBase: (base) => {
+      tab.base = base
+    },
+    getDocumentKeeper: () => null,
+    getDownloadName: () => null,
+    setSavedVersion: () => undefined,
+    setLastWriteTime: () => undefined
+  })
+}
+
+describe('a storage save', () => {
+  test('builds on what its content came from when the tab reloads while it is written', async () => {
+    provider.saveElsewhere(binding.documentId, new Uint8Array([1]))
+    const opened = await store.writeCanvas({
+      ...location,
+      id: binding.documentId,
+      name: 'Design',
+      figBytes: new Uint8Array([1]),
+      remoteRevision: 'r1',
+      syncStatus: 'synced'
+    })
+    const tab = {
+      base: { localRevision: opened.revision, remoteRevision: 'r1' } as StorageSaveBase | null
+    }
+    const write = tabWriter(tab)
+
+    const { stream, finish } = slowStream([1, 2])
+    const writing = write(stream, 1)
+    // The tab takes the newer stored version while the earlier content is still being written.
+    provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    const reloaded: StorageSaveBase = { localRevision: null, remoteRevision: 'r2' }
+    tab.base = reloaded
+    finish()
+    expect(await writing).toBe(true)
+    await drain()
+
+    expect(provider.writes.map((written) => written.base)).toEqual(['r1'])
+    expect([...(provider.documents.get(binding.documentId)?.bytes ?? [])]).toEqual([9])
+    expect(tab.base).toBe(reloaded)
+  })
+
+  test('builds saves asked for while an earlier one is written on that one', async () => {
+    provider.saveElsewhere(binding.documentId, new Uint8Array([1]))
+    const opened = await store.writeCanvas({
+      ...location,
+      id: binding.documentId,
+      name: 'Design',
+      figBytes: new Uint8Array([1]),
+      remoteRevision: 'r1',
+      syncStatus: 'synced'
+    })
+    const tab = {
+      base: { localRevision: opened.revision, remoteRevision: 'r1' } as StorageSaveBase | null
+    }
+    const write = tabWriter(tab)
+
+    const first = slowStream([1, 2])
+    const writingFirst = write(first.stream, 1)
+    const writingSecond = write(readyStream([1, 2, 3]), 2)
+    first.finish()
+    await writingFirst
+    await writingSecond
+    await drain()
+
+    // However the uploads interleave, the second builds on the first: nothing conflicts.
+    expect([...(provider.documents.get(binding.documentId)?.bytes ?? [])]).toEqual([1, 2, 3])
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+    expect(tab.base).toMatchObject({ localRevision: opened.revision + 2 })
+  })
+})
+
+/** A `.fig` stream whose bytes are there at once. */
+function readyStream(bytes: number[]) {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(bytes))
+      controller.close()
+    }
+  })
+}

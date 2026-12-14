@@ -41,6 +41,8 @@ interface WriteTarget {
   fileName: string
   filePath: string | null
   fileHandle: FileSystemFileHandle | null
+  /** The tab's save base when the save was asked for, which its content was made from. */
+  base: StorageSaveBase | null
 }
 
 /** How many bytes one raw `write_file` call carries; smaller archive chunks are gathered. */
@@ -128,27 +130,45 @@ export function createDocumentWriter({
     return true
   }
 
+  /** The last storage save: where it went, the base it was asked for with, and the one it left. */
+  let previous: {
+    storage: StorageDocumentBinding
+    askedWith: StorageSaveBase | null
+    result: StorageSaveBase
+  } | null = null
+
   async function writeNow(
     stream: ReadableStream<Uint8Array>,
     version: number,
-    { storage, keeper, fileName, filePath, fileHandle }: WriteTarget
+    { storage, keeper, fileName, filePath, fileHandle, base: askedWith }: WriteTarget
   ): Promise<boolean> {
     try {
       if (storage) {
         // Drawn before the file is read out, from the same state the file holds.
         const draw = storageCoverDrawer(storage.providerId)
         const coverBytes = draw ? (buildCover?.(draw) ?? null) : null
-        // Saves run one at a time, so this is what the previous save or the opening left.
-        const bound = () => getStorageBinding() === storage
+        // The content was made from the tab's base when the save was asked for, or from the save
+        // before it when that one was asked for from the same base: saves run one at a time. A
+        // reload meanwhile does not move it onto what the reload took.
+        const madeFrom =
+          previous?.storage === storage && previous.askedWith === askedWith
+            ? previous.result
+            : askedWith
+        const bound = getStorageBinding() === storage
         const { base } = await persistStorageCanvasLocally({
           ...storageLocationOf(storage),
           canvasId: storage.documentId,
           name: state.documentName || 'Untitled',
           figBytes: await new Response(stream).blob(),
           coverBytes,
-          base: bound() ? getStorageSaveBase() : null
+          base: bound ? madeFrom : null
         })
-        if (bound()) setStorageSaveBase(base)
+        previous = { storage, askedWith, result: base }
+        // The tab's next save builds on this one, unless the tab took other content meanwhile.
+        const current = getStorageSaveBase()
+        if (getStorageBinding() === storage && (current === askedWith || current === madeFrom)) {
+          setStorageSaveBase(base)
+        }
         return await finishWrite(version)
       }
       if (keeper) {
@@ -199,7 +219,8 @@ export function createDocumentWriter({
       keeper: getDocumentKeeper(),
       fileName: getDownloadName() ?? `${state.documentName || 'Untitled'}.fig`,
       filePath: getFilePath(),
-      fileHandle: getFileHandle()
+      fileHandle: getFileHandle(),
+      base: getStorageSaveBase()
     }
     return writes.run(() => writeNow(stream, version, target))
   }
