@@ -7,11 +7,15 @@ import { getLocalCanvasStore } from '@/app/storage/local-store'
 import type { LocalCanvasStore } from '@/app/storage/local-store/store'
 import { remoteBaseOf } from '@/app/storage/sync/base'
 import { enqueuePutCanvas, type PutCanvasInput } from '@/app/storage/sync/engine'
-import type { StorageSaveBase } from '@/app/storage/sync/types'
+import { getOutbox, type Outbox } from '@/app/storage/sync/outbox'
+import { queuedSaves } from '@/app/storage/sync/queued'
+import { isParkedJob, type StorageSaveBase } from '@/app/storage/sync/types'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 export type StoragePersistenceDependencies = {
   store: LocalCanvasStore
+  /** The queue saves wait in; the app's own unless a test stands in. */
+  outbox?: Outbox
   /** Queues the save and returns it as queued, building on what a save it replaced did. */
   enqueueCanvas(job: PutCanvasInput): Promise<PutCanvasInput>
 }
@@ -75,6 +79,15 @@ export async function persistStorageCanvasLocally(
   ) {
     await runtime.store.keepSave(options.canvasId, copy.revision)
   }
+  // A save waiting on the person in front of this one, such as a conflict, still waits: this save
+  // replaces it only when made from it.
+  const waiting = (await queuedSaves(runtime.outbox ?? getOutbox(), options.canvasId)).at(0)
+  const stillWaiting =
+    copy !== null &&
+    waiting !== undefined &&
+    isParkedJob(waiting) &&
+    waiting.revision !== base.localRevision &&
+    copy.syncStatus !== 'synced'
   const metadata = await runtime.store.writeCanvas({
     id: options.canvasId,
     providerId: options.providerId,
@@ -84,7 +97,7 @@ export async function persistStorageCanvasLocally(
     figBytes: options.figBytes,
     thumbBytes: thumbnailBytes,
     coverBytes: options.coverBytes,
-    syncStatus: 'pending',
+    syncStatus: stillWaiting ? copy.syncStatus : 'pending',
     editedFrom: baseRevision
   })
   const queued = await runtime.enqueueCanvas({

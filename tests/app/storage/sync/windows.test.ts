@@ -508,6 +508,32 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     return { secondWork, firstWork }
   }
 
+  test('a save from other content leaves the conflict in front of it to resolve', async () => {
+    const first = await openWindow()
+    const second = await openWindow()
+    provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    const secondWork = await editAndSave(second, 'Second')
+    await drain()
+    const firstWork = await editAndSave(first, 'First')
+    await drain()
+
+    expect(await store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict',
+      conflictRevision: 'r2'
+    })
+    await replaceStoredVersion(binding.documentId)
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r2', 'r1'])
+    expect(stored()).toEqual(secondWork)
+    expect(await local()).toEqual(firstWork)
+    expect(await store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict',
+      conflictRevision: 'r3'
+    })
+    expect(await keptSaves()).toBe(0)
+  })
+
   test('keeping both copies the conflicting save, then the waiting one conflicts in turn', async () => {
     const { secondWork, firstWork } = await conflictWithSaveBehind()
 
