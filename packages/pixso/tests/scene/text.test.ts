@@ -507,10 +507,20 @@ test('changing a text style replaces a cached decoration but preserves a direct 
     master,
     label,
     copy(4, patch),
-    copy(5, { ...patch, isOverrideOverTextStyle: true })
+    copy(5, { ...patch, isOverrideOverTextStyle: true }),
+    layer(9, 'TEXT', 0, { styleType: 'TEXT', fontSize: 16, isSoftDeleted: true }),
+    copy(6, { guidPath: patch.guidPath, inheritTextStyleID: guid(9) }),
+    copy(7, {
+      ...patch,
+      inheritTextStyleID: guid(9),
+      isOverrideOverTextStyle: true,
+      textDecoration: 'STRIKETHROUGH'
+    })
   ])
   const decoration = (id: number) =>
     doc.graph.getChildren(doc.nodeIds.get(`0:${id}`) ?? '')[0]?.textDecoration
   expect(decoration(4)).toBe('NONE')
   expect(decoration(5)).toBe('UNDERLINE')
+  expect(decoration(6)).toBe('UNDERLINE')
+  expect(decoration(7)).toBe('STRIKETHROUGH')
 })

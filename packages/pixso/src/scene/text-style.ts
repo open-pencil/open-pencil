@@ -32,13 +32,17 @@ export function numericFeatures(raw: Partial<RuntimeMessage>, note: NoteLoss) {
   })
 }
 
-function styleReplacesSavedDecoration(raw: RuntimeMessage, style: Partial<RuntimeMessage>) {
+function styleReplacesSavedDecoration(
+  raw: RuntimeMessage,
+  style: Partial<RuntimeMessage>,
+  occurrence: boolean
+) {
   // An omitted decoration means NONE on the referenced style. The saved
   // decoration on the layer, like that on an occurrence, can predate the style.
   return (
     style.type === 'TEXT' &&
     style.isSoftDeleted !== true &&
-    (raw.textDecoration === 'UNDERLINE' || raw.textDecoration === 'STRIKETHROUGH')
+    (occurrence || raw.textDecoration === 'UNDERLINE' || raw.textDecoration === 'STRIKETHROUGH')
   )
 }
 
@@ -64,7 +68,7 @@ export function textStyleFields(
   }
   if (
     !local('textDecoration') &&
-    (occurrence || style.textDecoration !== undefined || styleReplacesSavedDecoration(raw, style))
+    (style.textDecoration !== undefined || styleReplacesSavedDecoration(raw, style, occurrence))
   )
     fields.textDecoration = style.textDecoration ?? 'NONE'
   if (!local('textCase') && (occurrence || style.textCase !== undefined))
