@@ -32,7 +32,8 @@ import {
   collectComponentPropertyIds,
   firstUnclaimedLocalId,
   layerSourceGuids,
-  partitionWholePropertyIds
+  partitionWholePropertyIds,
+  renamedBehaviourPluginData
 } from '#core/io/formats/fig/export/setup'
 import {
   appendVariableNodeChanges,
@@ -194,6 +195,8 @@ async function writeFigmaClipboardHTML(
   assignPropertyGuids(wholePropertyIds)
   assignVariableGuids(graph, localIdCounter, variableIds, modeIds, assignedGuidValues, sourceGuids)
   assignPropertyGuids(laterPropertyIds)
+  // Behaviours name the properties and variables by the GUIDs just assigned, as a save writes them.
+  const pluginDataOverrides = renamedBehaviourPluginData(graph, propertyIdToGuid, variableIds)
   assignSharedStyleGuids(
     [...graph.nodes.values()].filter((node) => node.sharedStyleType !== null),
     localIdCounter,
@@ -216,6 +219,7 @@ async function writeFigmaClipboardHTML(
         keyframeRecords,
         propertyCopyGuids,
         propertyIdToGuid,
+        pluginDataOverrides,
         runtime
       })
     )
@@ -285,6 +289,7 @@ async function writeFigmaClipboardHTML(
         keyframeRecords,
         propertyCopyGuids,
         propertyIdToGuid,
+        pluginDataOverrides,
         runtime
       })
     )

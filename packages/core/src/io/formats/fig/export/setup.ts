@@ -188,10 +188,10 @@ export function partitionWholePropertyIds(propertyIds: readonly string[]) {
 
 /**
  * Behaviours bind component properties and, for a transition, variables by id, so they follow the
- * ids' new GUIDs. The renamed plugin data is written in place of the node's own; the document
- * keeps its ids.
+ * ids' new GUIDs. The renamed plugin data is written in place of the node's own, by a save and a
+ * copy alike; the document keeps its ids.
  */
-function renamedBehaviourPluginData(
+export function renamedBehaviourPluginData(
   graph: SceneGraph,
   propertyIdToGuid: Map<string, GUID>,
   varIdToGuid: Map<string, GUID>
