@@ -4,6 +4,7 @@ import { storageLocationOf } from '@/app/integrations/storage/location'
 import type { StorageLocation } from '@/app/integrations/storage/types'
 import { evictLocalFigCache } from '@/app/storage/cache-eviction'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
+import { LocalCopyChangedError } from '@/app/storage/local-store/meta'
 import type { LocalCanvasStore } from '@/app/storage/local-store/store'
 import { remoteBaseOf } from '@/app/storage/sync/base'
 import { enqueuePutCanvas, type PutCanvasInput } from '@/app/storage/sync/engine'
@@ -139,25 +140,38 @@ export type SeedStorageCanvasOptions = StorageLocation & {
   markSynced?: boolean
   /** The provider revision the bytes are, so later uploads build on it. */
   remoteRevision?: string | null
+  /** Writes only over this revision of the copy; a copy saved over since stays. */
+  ifRevision?: number
 }
 
-/** Writes provider bytes as this device's copy; returns the copy's revision that holds them. */
+/**
+ * Writes provider bytes as this device's copy; returns the copy's revision that holds them, or
+ * null when the copy moved on from `ifRevision` and stays.
+ */
 export async function seedStorageCanvasFromRemote(
   options: SeedStorageCanvasOptions
-): Promise<number> {
-  const { revision } = await getLocalCanvasStore().writeCanvas({
-    id: options.canvasId,
-    providerId: options.providerId,
-    profileId: options.profileId,
-    containerId: options.containerId,
-    name: options.name,
-    updatedAt: options.updatedAt,
-    remoteRevision: options.remoteRevision ?? null,
-    figBytes: options.figBytes,
-    // Home shows the preview from the local copy, so a downloaded document brings its own.
-    thumbBytes: options.thumbnailBytes ?? (await figThumbnail(options.figBytes)),
-    syncStatus: options.markSynced === false ? 'pending' : 'synced'
-  })
+): Promise<number | null> {
+  const written = await getLocalCanvasStore()
+    .writeCanvas({
+      id: options.canvasId,
+      providerId: options.providerId,
+      profileId: options.profileId,
+      containerId: options.containerId,
+      name: options.name,
+      updatedAt: options.updatedAt,
+      remoteRevision: options.remoteRevision ?? null,
+      figBytes: options.figBytes,
+      // Home shows the preview from the local copy, so a downloaded document brings its own.
+      thumbBytes: options.thumbnailBytes ?? (await figThumbnail(options.figBytes)),
+      syncStatus: options.markSynced === false ? 'pending' : 'synced',
+      ifRevision: options.ifRevision
+    })
+    .catch((error: unknown) => {
+      if (error instanceof LocalCopyChangedError) return null
+      throw error
+    })
+  if (!written) return null
+  const { revision } = written
   if (options.markSynced === false) return revision
   await getLocalCanvasStore().updateMeta(options.canvasId, {
     lastSyncedAt: options.updatedAt || new Date().toISOString(),

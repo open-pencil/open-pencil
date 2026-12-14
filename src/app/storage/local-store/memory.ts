@@ -1,6 +1,7 @@
 import {
   buildIndexMeta,
   buildWriteMeta,
+  checkWriteOver,
   sameLocalCanvasState,
   sortAndFilterMetas
 } from '@/app/storage/local-store/meta'
@@ -42,6 +43,7 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
 
     async writeCanvas(input: LocalCanvasWriteInput) {
       const existing = metas.get(input.id) ?? null
+      checkWriteOver(input, existing)
       figs.set(
         input.id,
         input.figBytes instanceof Blob

@@ -39,28 +39,43 @@ export async function dropCanvasUploads(canvasId: string): Promise<void> {
 }
 
 /**
- * Discards the conflicting edits and takes the provider's newer revision, which the tab that
- * shows it then saves on. A save another window made after them from other content stays in the
- * copy and uploads next.
+ * Discards the conflicting save and takes the provider's newer revision, which the tab that
+ * shows it then saves on. Saves another window made from other content, before or while this
+ * runs, stay and upload in turn; otherwise the copy becomes the stored version.
  */
 export async function takeStoredVersion(canvasId: string): Promise<StorageContentWithBase> {
   const { store, meta } = await conflictedCanvas(canvasId)
-  const saves = await queuedSaves(getOutbox(), canvasId)
-  const conflicting = saves.at(0)
-  if (!conflicting || saves.length === 1) return adoptStoredVersion(canvasId)
   const location = storageLocationOf(meta)
   const content = await createStorageAdapter(location).getDocument(canvasId)
-  await getOutbox().remove(conflicting.id)
-  await store.dropKeptSaves(canvasId, conflicting.revision)
-  // The copy keeps the later save, which uploads next; the stored version goes to the tab alone.
-  await store.updateMeta(canvasId, {
-    syncStatus: 'pending',
-    conflictRevision: null,
-    lastSyncError: null
-  })
+  const outbox = getOutbox()
+  const conflicting = (await queuedSaves(outbox, canvasId)).at(0)
+  if (conflicting) {
+    await store.dropKeptSaves(canvasId, conflicting.revision)
+    await outbox.remove(conflicting.id)
+  }
+  const waiting = (await queuedSaves(outbox, canvasId)).length > 0
+  // Only over the copy as the conflict left it: a save made since keeps it.
+  const localRevision = waiting
+    ? null
+    : await seedStorageCanvasFromRemote({
+        ...location,
+        canvasId,
+        name: meta.name,
+        updatedAt: new Date().toISOString(),
+        figBytes: content.bytes,
+        remoteRevision: content.revision,
+        ifRevision: meta.revision
+      })
+  if (localRevision === null) {
+    await store.updateMeta(canvasId, {
+      syncStatus: 'pending',
+      conflictRevision: null,
+      lastSyncError: null
+    })
+  }
   emitStorageWorkspaceEvent({ ...location, documentId: canvasId, kind: 'changed' })
   void kickSyncEngine()
-  return { bytes: content.bytes, base: { localRevision: null, remoteRevision: content.revision } }
+  return { bytes: content.bytes, base: { localRevision, remoteRevision: content.revision } }
 }
 
 /**

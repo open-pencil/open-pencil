@@ -62,6 +62,21 @@ function canvasIdentity(input: CanvasIdentity, existing: LocalCanvasMeta | null)
   }
 }
 
+/** A conditional write found the copy moved on from the revision it was for, and left it. */
+export class LocalCopyChangedError extends Error {
+  constructor(id: string) {
+    super(`The local copy of ${id} changed`)
+    this.name = 'LocalCopyChangedError'
+  }
+}
+
+/** Refuses a conditional write over a copy that moved on from its `ifRevision`, or is gone. */
+export function checkWriteOver(input: LocalCanvasWriteInput, existing: LocalCanvasMeta | null) {
+  if (input.ifRevision !== undefined && existing?.revision !== input.ifRevision) {
+    throw new LocalCopyChangedError(input.id)
+  }
+}
+
 /** Meta row for a full canvas write (fig bytes present). */
 export function buildWriteMeta(
   input: LocalCanvasWriteInput,

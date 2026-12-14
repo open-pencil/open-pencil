@@ -74,6 +74,11 @@ export type LocalCanvasWriteInput = LocalCanvasLocation & {
   remoteRevision?: string | null
   /** The provider revision local edits in the bytes build on. */
   editedFrom?: string | null
+  /**
+   * Writes only over this revision of the copy, checked with the write; a copy another window
+   * saved over since stays, and the write fails with `LocalCopyChangedError`.
+   */
+  ifRevision?: number
 }
 
 /** The state a copy must still be in for a conditional removal to go ahead. */

@@ -18,6 +18,18 @@ import {
 } from '@/app/storage/sync'
 import { runnableJobs } from '@/app/storage/sync/types'
 
+type Hold = { reached: () => void; release: Promise<undefined> }
+
+/** A pause for the provider, and what a test sees of it: when it is reached, and its release. */
+function createHold() {
+  const reached = createDeferred<undefined>()
+  const release = createDeferred<undefined>()
+  return {
+    hold: { reached: () => reached.resolve(undefined), release: release.promise },
+    control: { reached: reached.promise, release: () => release.resolve(undefined) }
+  }
+}
+
 /** A provider that keeps revisions and refuses writes based on a stale one, as Cloud does. */
 export function revisionedProvider() {
   const documents = new Map<string, { bytes: Uint8Array; revision: string; name: string }>()
@@ -30,7 +42,9 @@ export function revisionedProvider() {
   /** Ids of documents in the provider's Trash, which take no saves. */
   const trashed = new Set<string>()
   /** The next write waits for this before it is stored, and says it arrived through `reached`. */
-  let held: { reached: () => void; release: Promise<undefined> } | null = null
+  let held: Hold | null = null
+  /** The next read waits for this before it answers. */
+  let heldRead: Hold | null = null
   const adapter: StorageAdapter = {
     async testConnection() {
       return { ok: true, message: '' }
@@ -44,6 +58,12 @@ export function revisionedProvider() {
       }))
     },
     async getDocument(id) {
+      const hold = heldRead
+      heldRead = null
+      if (hold) {
+        hold.reached()
+        await hold.release
+      }
       const document = documents.get(id)
       if (!document) throw new Error('missing')
       return { bytes: document.bytes, revision: document.revision }
@@ -98,10 +118,15 @@ export function revisionedProvider() {
      * test can act while an upload is on its way.
      */
     holdNextWrite() {
-      const reached = createDeferred<undefined>()
-      const release = createDeferred<undefined>()
-      held = { reached: () => reached.resolve(undefined), release: release.promise }
-      return { reached: reached.promise, release: () => release.resolve(undefined) }
+      const { hold, control } = createHold()
+      held = hold
+      return control
+    },
+    /** Holds the next read the same way, so a test can act while a download is on its way. */
+    holdNextRead() {
+      const { hold, control } = createHold()
+      heldRead = hold
+      return control
     }
   }
 }
