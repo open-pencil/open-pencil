@@ -32,8 +32,8 @@ async function discover(pattern: string): Promise<string[]> {
 test('every central and package-local test belongs to exactly one shard', async () => {
   // All of `tests/`, not only the canonical homes, so a test placed anywhere else fails here.
   const discovered = [
-    ...(await discover('tests/**/*.test.{ts,tsx}')),
-    ...(await discover('packages/*/tests/**/*.test.{ts,tsx}'))
+    ...(await discover('tests/**/*.test.{ts,tsx,mjs}')),
+    ...(await discover('packages/*/tests/**/*.test.{ts,tsx,mjs}'))
   ].filter((file) => !OWN_SUITES.some((suite) => file.startsWith(suite)))
   const paths = pathsForUnitTestGroup('all')
   // The longest containing path owns a file; two owners of that same length would both run it.
@@ -60,6 +60,7 @@ test('canonical destinations are registered before they hold files', async () =>
     'vue',
     'fig',
     'kiwi',
+    'pixso',
     'dom-css',
     'design-jsx',
     'emit',
@@ -89,6 +90,12 @@ test('unit test groups cover all declared shards', () => {
   expect(pathsForUnitTestGroup('dom')).toContain('packages/dom-css/tests')
   expect(pathsForUnitTestGroup('fig')).toContain('packages/fig/tests')
   expect(pathsForUnitTestGroup('all')).toContain('tests/app')
+})
+
+test('both PIX codec and forward JavaScript tests run in the fig shard', async () => {
+  const fig = await listUnitTests('fig')
+  expect(fig).toContain('packages/pixso/tests/codec.test.ts')
+  expect(fig).toContain('packages/pixso/tests/forward/writer.test.mjs')
 })
 
 test('heavy unit test matcher excludes fixture-heavy tests', () => {

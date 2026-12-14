@@ -1,0 +1,31 @@
+{
+  "name": "@open-pencil/pixso",
+  "version": "0.19.0-beta.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./scene": "./src/scene.ts",
+    "./forward": "./src/forward/index.ts"
+  },
+  "imports": {
+    "#pixso/*": "./src/*"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "@open-pencil/fig": "workspace:*",
+    "@open-pencil/kiwi": "workspace:*",
+    "@open-pencil/scene-graph": "workspace:*",
+    "es-toolkit": "^1.53.2",
+    "fflate": "^0.8.3",
+    "valibot": "^1.5.0"
+  },
+  "devDependencies": {
+    "@open-pencil/core": "workspace:*"
+  }
+}

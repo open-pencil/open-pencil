@@ -14,7 +14,6 @@
     "./package.json": "./package.json",
     "./commands": {
       "types": "./dist/commands/index.d.mts",
-      "bun": "./src/commands/index.ts",
       "import": "./dist/commands/index.mjs",
       "default": "./dist/commands/index.mjs"
     },
@@ -49,6 +48,8 @@
     "@open-pencil/comark": "workspace:*",
     "@open-pencil/core": "workspace:*",
     "@open-pencil/dom-css": "workspace:*",
+    "@open-pencil/fig": "workspace:*",
+    "@open-pencil/kiwi": "workspace:*",
     "@open-pencil/mcp": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
     "@open-pencil/std": "workspace:*",
@@ -60,8 +61,8 @@
     "valibot": "^1.5.0"
   },
   "devDependencies": {
-    "@open-pencil/fig": "workspace:*",
     "@open-pencil/package-artifacts-tools": "workspace:*",
+    "@open-pencil/pixso": "workspace:*",
     "@open-pencil/test-support": "workspace:*",
     "@types/bun": "^1.4.5"
   }

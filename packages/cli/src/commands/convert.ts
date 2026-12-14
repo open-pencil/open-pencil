@@ -7,6 +7,7 @@ import { measureDocumentText } from '@open-pencil/core/io/formats/raster'
 import { layoutAuthoredNodes } from '@open-pencil/core/layout'
 
 import { requireFile } from '#cli/app/client'
+import { convertPix } from '#cli/commands/convert/pix'
 import { FONT_POLICIES, reportFontStatus } from '#cli/commands/export/font-policy'
 import { ok, printError } from '#cli/format'
 import { cliIO as io, loadDocument, populateWholeDocument, writeFigDocument } from '#cli/headless'
@@ -50,8 +51,16 @@ export default defineCommand({
     format: {
       type: 'string',
       alias: 'f',
-      description: 'Output format: fig (default: fig)',
+      description: 'Output format: fig (default) or pix (experimental)',
       default: 'fig'
+    },
+    'pix-schema': {
+      type: 'string',
+      description: 'Normalized PIX v10.04 schema for FIG → PIX'
+    },
+    'allow-partial': {
+      type: 'boolean',
+      description: 'Permit and report known fidelity gaps in FIG ↔ PIX conversion'
     },
     'font-policy': {
       type: 'string',
@@ -62,7 +71,7 @@ export default defineCommand({
   },
   async run({ args }) {
     const format = args.format.toLowerCase()
-    const writableFormats = writableFormatIds()
+    const writableFormats = [...writableFormatIds(), 'pix']
     if (!writableFormats.includes(format)) {
       printError(`Invalid format "${args.format}". Use ${writableFormats.join(', ')}.`)
       process.exit(1)
@@ -79,6 +88,13 @@ export default defineCommand({
       process.exit(1)
     }
 
+    const from = extname(args.file).toLowerCase()
+    const schema = args['pix-schema']
+    const allowPartial = args['allow-partial'] ?? false
+    const output = checked?.output ?? defaultOutput(args.file, format)
+    if (format === 'pix' || from === '.pix')
+      return convertPix(args.file, output, format, schema, allowPartial)
+    if (schema || allowPartial) throw new Error('PIX conversion options require FIG ↔ PIX.')
     const file = requireFile(args.file)
     const graph = await loadDocument(file)
     populateWholeDocument(graph)
@@ -92,7 +108,6 @@ export default defineCommand({
         graph.getPages(true).map((page) => page.id)
       )
     }
-    const output = checked?.output ?? defaultOutput(file, format)
     await mkdir(dirname(output), { recursive: true })
     if (format === 'fig') await writeFigDocument(graph, output)
     else await writeFile(output, (await io.writeDocument(format, graph)).data as Uint8Array)

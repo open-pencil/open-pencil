@@ -33,7 +33,7 @@ export const UNIT_TEST_GROUPS = {
     'packages/pen/tests',
     'packages/sketch/tests'
   ],
-  fig: ['packages/fig/tests', 'packages/kiwi/tests'],
+  fig: ['packages/fig/tests', 'packages/kiwi/tests', 'packages/pixso/tests'],
   mcp: ['packages/mcp/tests'],
   render: ['packages/core/tests/canvas'],
   'scene-graph': [
@@ -133,7 +133,8 @@ async function listTestFilesInPath(path: string): Promise<string[]> {
     entries.map(async (entry) => {
       const childPath = join(path, entry.name)
       if (entry.isDirectory()) return listTestFilesInPath(childPath)
-      if (entry.isFile() && /\.test\.tsx?$/.test(entry.name)) return [normalizePath(childPath)]
+      if (entry.isFile() && /\.test\.(?:tsx?|mjs)$/.test(entry.name))
+        return [normalizePath(childPath)]
       return []
     })
   )

@@ -5,6 +5,7 @@ export type {
   InterpretInstanceOptions,
   InstancePathDiagnostic
 } from './occurrence/types'
+export { figInterchange } from './interchange'
 export { materializeInstance } from './materialize-instance'
 export { materializeComponentClosure } from './component-closure'
 export { linkInstanceSourceChildren, mapInstanceSourceChildren } from './source-children'

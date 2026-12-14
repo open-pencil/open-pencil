@@ -11,6 +11,7 @@ export {
   type HeaderFields,
   type RuntimeCodec,
   type RuntimeMessage,
+  type RuntimeOptions,
   type RuntimeValue,
   type TypeCode
 } from './interpreter'

@@ -228,7 +228,16 @@ function compileField(
   }
 }
 
-export function compileSchemaTables(schema: Schema, headers?: HeaderFields): CompiledSchema {
+export interface RuntimeOptions {
+  /** Preserve unrecognized enum wire values as numbers rather than dropping them. */
+  readonly preserveUnknownEnums?: boolean
+}
+
+export function compileSchemaTables(
+  schema: Schema,
+  headers?: HeaderFields,
+  options?: RuntimeOptions
+): CompiledSchema {
   const definitions = compileDefinitions(schema, headers)
   const byName = new Map(definitions.map((definition) => [definition.name, definition]))
   /**
@@ -262,8 +271,11 @@ export function compileSchemaTables(schema: Schema, headers?: HeaderFields): Com
         return bb.readVarInt64()
       case TYPE.UINT64:
         return bb.readVarUint64()
-      case TYPE.ENUM:
-        return (field.definition as CompiledDefinition).names[bb.readVarUint()] as RuntimeValue
+      case TYPE.ENUM: {
+        const raw = bb.readVarUint()
+        const name = (field.definition as CompiledDefinition).names[raw]
+        return (name ?? (options?.preserveUnknownEnums ? raw : undefined)) as RuntimeValue
+      }
       default:
         return decode(field.definition as CompiledDefinition, bb)
     }
@@ -390,7 +402,16 @@ export function compileSchemaTables(schema: Schema, headers?: HeaderFields): Com
         return
       case TYPE.ENUM: {
         const target = field.definition as CompiledDefinition
-        const encoded = target.values.get(value as string)
+        const encoded =
+          options?.preserveUnknownEnums &&
+          typeof value === 'number' &&
+          Number.isInteger(value) &&
+          value >= 0 &&
+          value <= 0xffffffff &&
+          !Object.is(value, -0) &&
+          target.names[value] === undefined
+            ? value
+            : target.values.get(value as string)
         if (encoded === undefined)
           throw new Error(
             'Invalid value ' + JSON.stringify(value) + ' for enum ' + quote(target.name)
@@ -472,8 +493,12 @@ export function compileSchemaTables(schema: Schema, headers?: HeaderFields): Com
  * otherwise. The tables produce byte-identical output to the generated code: same field order,
  * same tag/no-tag rules for MESSAGE vs STRUCT, same deprecated-field skip behavior.
  */
-export function compileSchemaRuntime(schema: Schema, headers?: HeaderFields): RuntimeCodec {
-  const compiled = compileSchemaTables(schema, headers)
+export function compileSchemaRuntime(
+  schema: Schema,
+  headers?: HeaderFields,
+  options?: RuntimeOptions
+): RuntimeCodec {
+  const compiled = compileSchemaTables(schema, headers, options)
   const codec: RuntimeCodec = { ByteBuffer, schema: compiled }
   for (const definition of compiled.definitions) {
     if (definition.kind === 'ENUM') {

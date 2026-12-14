@@ -16,6 +16,7 @@ This file holds the repository map and the rules that apply everywhere. Rules fo
 | `packages/collab` | Collaboration rooms: how a room's Yjs document maps to and from a SceneGraph (layers, shared layer tree, variables, document data), the room protocol, and `openCollabRoom` over any transport; no Vue or app code, takes the editor as `RoomEditor` | `packages/collab/AGENTS.md` |
 | `packages/embed` | The messages between an OpenPencil frame and the page around it (connect, open, export, save, `opened`/`edited`), with the frame's side and the page's; no Vue or app code | `packages/embed/AGENTS.md` |
 | `packages/sketch` | Sketch `.sketch` archive reader on Sketch's published file-format types, and its SceneGraph adapter | — |
+| `packages/pixso` | Experimental PIX archive codec and FIG ↔ PIX projections for the developer converter | — |
 | `packages/drawio` | draw.io model, reader and writer for `.drawio`/`.dio` files and the diagrams draw.io PNG and SVG exports embed; no SceneGraph | — |
 | `crates/open-pencil` | The `open-pencil` crate on crates.io, which re-exports the crates published there | `packages/fig/AGENTS.md` |
 | `packages/kiwi` | SceneGraph-independent Kiwi schema/runtime, codecs, containers, parse helpers | `packages/fig/AGENTS.md` |
