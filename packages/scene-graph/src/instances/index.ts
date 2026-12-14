@@ -1,13 +1,13 @@
 import { uniq } from 'es-toolkit/array'
 
+import { writeChanged } from '../changed-fields'
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
 import { fitPlacedBooleans } from '../group-bounds'
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges,
-  sharedResizeSnapshot,
-  writeChanged
+  sharedResizeSnapshot
 } from '../resize'
 import {
   detachOwnedSlotContent,

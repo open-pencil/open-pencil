@@ -1,5 +1,4 @@
-import { omitBy, pick } from 'es-toolkit/object'
-import { isEmptyObject } from 'es-toolkit/predicate'
+import { pick } from 'es-toolkit/object'
 
 import { constrainedAxis, keepLockedRatio } from './constrained-axis'
 import { CONSTRAINT_PARENT_TYPES, resizedChildRect } from './constraints'
@@ -13,7 +12,6 @@ import {
   scaleGeometryPaths
 } from './copy'
 import { computeAccurateBounds } from './cubic'
-import type { SceneGraph } from './graph'
 import {
   groupFitChanges,
   movedBooleanBox,
@@ -578,19 +576,6 @@ function placeChildren(plan: ResizePlan, parentId: string, parentBefore: Size, p
         )
     placeConstrained(plan, child, original, rect, null)
   }
-}
-
-/** Writes and returns only what differs from the layer: a plan leaves most layers in place. */
-export function writeChanged(
-  graph: SceneGraph,
-  id: string,
-  change: Partial<SceneNode>
-): Partial<SceneNode> {
-  const node = graph.getNode(id)
-  if (!node) return {}
-  const changed = omitBy(change, (value, key) => node[key] === value)
-  if (!isEmptyObject(changed)) graph.updateNode(id, changed)
-  return changed
 }
 
 /**
