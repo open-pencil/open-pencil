@@ -360,7 +360,7 @@ test('reports conflicting text style rows and falls back without affecting other
     }
   })
   const { graph, nodeIds, diagnostics } = graphOf([canvas, label])
-  const hyperlink = { type: 'URL', value: url }
+  const hyperlink = { type: 'URL', value: url } as const
   expect(graph.getNode(nodeIds.get('0:2') ?? '')?.styleRuns).toEqual([
     { start: 0, length: 1, style: { hyperlink } },
     { start: 1, length: 1, style: { fontSize: 32, hyperlink } },
