@@ -67,12 +67,11 @@ page is read, and `variantPropertyCopies` (`src/node-change/export/property-copi
 each variant's copies back under the GUIDs it saved, naming them from its layers and
 instances. Property ids are only unique within a set, so a copy resolves against its own set.
 
-**Implemented:** an outer owner's assignment supersedes an inner owner's explicit claim on the
-same field; unrelated fields of that claim are kept. For visibility an owner's assignment also
-supersedes that owner's own claim, while a component's default never does. A claim whose path
-passes through a swapped instance and resolved in the replaced component is stale and dropped. A
-missing target that did not resolve there either is reported, never remapped onto a similarly
-named replacement child.
+**Implemented:** an owner's assignment supersedes its own and any inner owner's explicit claim
+on the same field, while a component's default never does; unrelated fields of that claim are
+kept. A claim whose path passes through a swapped instance and resolved in the replaced
+component is stale and dropped. A missing target that did not resolve there either is reported,
+never remapped onto a similarly named replacement child.
 
 ## Worked precedence example
 
@@ -88,11 +87,10 @@ Retained intermediate claim --              0.4
 ```
 
 The outer assignment supersedes the intermediate text claim without erasing unrelated opacity.
-Within one owner, text binds before its explicit claims, so an explicit child claim wins over
-that owner's own text assignment. Visibility is the exception Figma draws: an instance that
-assigns a Boolean property showing a layer and also hides that layer by an explicit claim shows
-it, and one that hides the layer with no assignment keeps it hidden. The reverse, an assignment
-hiding the layer over a claim showing it, is assumed symmetric to match the editor, not measured.
+Figma orders bound text and visibility alike, as measured by pasting records with every mix of
+the contributions: outer assignment, outer claim, nested assignment, nested claim, component
+default. So an owner's assignment wins over its own claim, whichever value each holds, and an
+outer claim wins over a nested assignment.
 
 ```text
 BEFORE SWAP                         AFTER SWAP

@@ -103,10 +103,6 @@ function isDroppedSegment(
   return false
 }
 
-function assignmentOutranksOwnClaim(field: string): boolean {
-  return field === 'visible'
-}
-
 function applyPropertyClaim(
   { index, assignedFields }: ClaimContext,
   owner: InstanceOccurrence,
@@ -114,16 +110,13 @@ function applyPropertyClaim(
   target: InstanceOccurrence,
   layer: PropertyLayer
 ): void {
+  // An assignment by this owner or an outer one supersedes the explicit value for the same field.
   const bound = assignedFields.get(target)
-  const assignmentSupersedes = (field: string): boolean => {
-    const rank = bound?.get(field)
-    if (rank === undefined) {
-      return false
-    }
-    return assignmentOutranksOwnClaim(field) ? rank <= ownerRank : rank < ownerRank
-  }
   const retained = Object.fromEntries(
-    Object.entries(layer.props).filter(([field]) => !assignmentSupersedes(field))
+    Object.entries(layer.props).filter(([field]) => {
+      const rank = bound?.get(field)
+      return rank === undefined || rank > ownerRank
+    })
   )
   yieldToInheritedTextStyle(target, retained, index.textStyle)
   if (Object.keys(retained).length === 0) {

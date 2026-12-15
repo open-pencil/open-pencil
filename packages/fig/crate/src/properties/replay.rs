@@ -131,15 +131,13 @@ impl Replay {
                 .flatten();
             maps::keep_own_modes(&mut patch, replaced.as_deref(), &self.props, claim);
         }
+        // An assignment by the same owner or an outer one supersedes the explicit value.
         if let Some(bound) = self.bound.filter(|_| claim) {
-            let assignment_outranks_own_claim =
-                |rank: Option<u32>| rank.is_some_and(|rank| rank <= layer.rank);
-            let assignment_outranks_inner_claim =
-                |rank: Option<u32>| rank.is_some_and(|rank| rank < layer.rank);
-            if assignment_outranks_own_claim(bound.visible.map(|(_, rank)| rank)) {
+            let superseded = |rank: Option<u32>| rank.is_some_and(|rank| rank <= layer.rank);
+            if superseded(bound.visible.map(|(_, rank)| rank)) {
                 patch.set_visible(None);
             }
-            if assignment_outranks_inner_claim(bound.text.map(|(_, rank)| rank)) {
+            if superseded(bound.text.map(|(_, rank)| rank)) {
                 patch.set_text_data(None);
             }
         }

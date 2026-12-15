@@ -1,1 +1,1 @@
-- Layers that an instance shows through a Boolean property stay visible when the same instance also keeps an older hidden override on them (#2805).
+- Layers whose visibility or text an instance sets through a component property keep that value when the same instance also holds an older direct override on them (#2805).
