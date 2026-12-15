@@ -54,7 +54,7 @@ async function lettering() {
     const { text, textPathData, derivedTextGlyphs } = getNodeOrThrow(graph, id)
     return { text, onPath: textPathData !== null, glyphs: derivedTextGlyphs?.map(({ x }) => x) }
   }
-  return { editor, main, copy, letters }
+  return { editor, component, main, instance, copy, letters }
 }
 
 test('an instance keeps its lettering on the path when its component’s words change', async () => {
@@ -78,4 +78,42 @@ test('an instance with words of its own keeps its letters', async () => {
   editor.updateNodeWithUndo(main.id, { text: 'pen' })
   editor.flushComponentSync()
   expect(letters(copy)).toEqual(own)
+})
+
+test('an instance whose variable says something else takes none of its component’s letters', async () => {
+  const { editor, main, instance, copy, letters } = await lettering()
+  const { graph } = editor
+  const { textPathData, derivedTextGlyphs } = structuredClone({
+    textPathData: main.textPathData,
+    derivedTextGlyphs: main.derivedTextGlyphs
+  })
+  const collection = graph.createCollection('Copy')
+  const other = expectDefined(graph.createMode(collection.id, 'Other'), 'mode')
+  const word = graph.createVariable('word', 'STRING', collection.id, 'pen')
+  word.valuesByMode[other] = 'brush'
+  editor.updateNodeWithUndo(instance.id, { variableModes: { [collection.id]: other } })
+  editor.bindVariable(main.id, 'text', word.id)
+  editor.flushComponentSync()
+
+  graph.updateNode(main.id, { fontSize: 44, textPathData, derivedTextGlyphs })
+  editor.flushComponentSync()
+  expect(letters(main)).toMatchObject({ text: 'pen', onPath: true })
+  expect(letters(copy)).toEqual({ text: 'brush', onPath: false, glyphs: undefined })
+})
+
+test('an instance stroked its own way leaves its component’s stroke outlines', async () => {
+  const { editor, main, copy } = await lettering()
+  const { graph } = editor
+  editor.updateNodeWithUndo(copy.id, { strokeWeight: 8 })
+  const outline = { windingRule: 'NONZERO' as const, commandsBlob: new Uint8Array([0]) }
+  graph.updateNode(main.id, {
+    text: 'pen',
+    textPathData: main.textPathData,
+    derivedTextGlyphs: main.derivedTextGlyphs?.slice(0, 3),
+    strokeGeometry: [outline]
+  })
+  editor.flushComponentSync()
+
+  const { text, derivedTextGlyphs, strokeGeometry } = getNodeOrThrow(graph, copy.id)
+  expect([text, derivedTextGlyphs?.length, strokeGeometry]).toEqual(['pen', 3, []])
 })

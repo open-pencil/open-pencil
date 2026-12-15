@@ -1,8 +1,9 @@
 import { isEqual } from 'es-toolkit/predicate'
 
-import { copyGeometryPaths } from '../copy'
+import { copyDerivedGlyphs, copyGeometryPaths } from '../copy'
 import { TEXT_SHAPING_FIELDS } from '../fields/text'
 import type { SceneNode } from '../types'
+import { STROKE_OUTLINE_FIELDS } from './vector-geometry'
 
 /** What decides how a text's letters stand on its path. */
 const LETTERING_FIELDS = [...TEXT_SHAPING_FIELDS, 'width', 'height'] as const
@@ -26,6 +27,9 @@ export function followPathLettering(
   if (stands) return
   updates.textPathData = structuredClone(source.textPathData)
   updates.textPathBox = source.textPathBox ? { ...source.textPathBox } : null
-  updates.derivedTextGlyphs = structuredClone(source.derivedTextGlyphs)
-  updates.strokeGeometry = copyGeometryPaths(source.strokeGeometry)
+  updates.derivedTextGlyphs = copyDerivedGlyphs(source.derivedTextGlyphs)
+  // Outlines of the component's stroke fit only a copy stroked as it is; otherwise the canvas draws
+  // the stroke from the letters.
+  const strokesAlike = STROKE_OUTLINE_FIELDS.every((field) => isEqual(synced[field], source[field]))
+  updates.strokeGeometry = strokesAlike ? copyGeometryPaths(source.strokeGeometry) : []
 }
