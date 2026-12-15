@@ -34,7 +34,7 @@ const emit = defineEmits<{ set: [collectionId: string, modeId: string | null] }>
 
 const panels = useMessages('panels')
 const menu = useMenuUI({ content: 'min-w-44' })
-const item = menuItem({ justify: 'start', class: 'pl-6 relative' })
+const item = menuItem({ justify: 'start', class: 'relative ps-6' })
 const groups = computed(() =>
   [
     { label: panels.value.variableModesInFile, choices: choices.filter((c) => !c.library) },

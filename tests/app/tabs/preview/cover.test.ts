@@ -1,15 +1,16 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 
-import { effectScope } from 'vue'
+import { effectScope, shallowReactive } from 'vue'
 
-import { EDIT_VIEW, NO_HOST_RESTRICTIONS } from '@open-pencil/core'
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { createInitialAppEditorState } from '@/app/editor/session/types'
 import * as thumbnails from '@/app/recent-files/thumbnails'
 import { refreshTabPreview, tabPreviewURL } from '@/app/tabs/preview/cover'
+
+import { drawTiles, pageRenderer } from '#tests/helpers/tabs/page-tiles'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 const cleanups: Array<() => void> = []
@@ -27,16 +28,7 @@ function shownTab() {
   const page = expectDefined(graph.getPages()[0], 'page')
   graph.createNode('RECTANGLE', page.id, { width: 100, height: 100 })
   const other = graph.addPage('Other')
-  const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(800, 400), 'surface'))
-  Object.assign(renderer, {
-    pageId: page.id,
-    viewportWidth: 800,
-    viewportHeight: 400,
-    dpr: 1,
-    zoom: 1,
-    navigationPhase: 'idle',
-    fontsLoaded: true
-  })
+  const renderer = pageRenderer(ck, page.id)
   const scope = effectScope()
   cleanups.push(() => {
     scope.stop()
@@ -46,38 +38,25 @@ function shownTab() {
     graph,
     renderer,
     canvasRenderers: [renderer],
-    state: {
-      currentPageId: page.id,
-      canvasVersion: 1,
-      documentKind: 'design',
-      canvasView: EDIT_VIEW,
-      hostRestrictions: NO_HOST_RESTRICTIONS
-    } as Parameters<typeof refreshTabPreview>[0]['state'],
+    state: shallowReactive({ ...createInitialAppEditorState(page.id), canvasVersion: 1 }),
     getDocumentFilePath: () => null,
     runInScope: (run) => scope.run(run),
     isPagePending: () => false,
     onEditorEvent: () => () => undefined
   }
-  const drawTiles = () => {
-    for (let frame = 0; frame < 60; frame++) {
-      const canvas = renderer.surface.getCanvas()
-      const result = renderer.tiledScene.renderFrame(renderer, canvas, graph, 1, 0)
-      if (result.covered && !result.pending) return
-    }
-  }
-  return { store, drawTiles, otherPageId: other.id }
+  return { store, renderer, otherPageId: other.id }
 }
 
 describe('tab preview of a page', () => {
   test('waits for the tiles rather than draw the scene, then draws from them', () => {
-    const { store, drawTiles } = shownTab()
+    const { store, renderer } = shownTab()
     const fromScene = spyOn(thumbnails, 'drawHomeCardCover')
     cleanups.push(() => fromScene.mockRestore())
 
     expect(refreshTabPreview(store)).toBe(true)
     expect(tabPreviewURL(store)).toBeNull()
 
-    drawTiles()
+    drawTiles(renderer, store.graph)
     expect(refreshTabPreview(store)).toBe(false)
     expect(tabPreviewURL(store)).toStartWith('blob:')
     expect(fromScene).not.toHaveBeenCalled()
