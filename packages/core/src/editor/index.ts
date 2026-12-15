@@ -6,6 +6,7 @@ export {
 export type { NodeEditCapability } from './capabilities'
 export {
   FixedLayersError,
+  InspectedLayerError,
   MoveOnlyLayersError,
   ReadOnlyDocumentError,
   RefusedEditError
