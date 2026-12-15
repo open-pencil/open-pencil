@@ -228,7 +228,12 @@ function compileField(
   }
 }
 
-export function compileSchemaTables(schema: Schema, headers?: HeaderFields): CompiledSchema {
+export function compileSchemaTables(
+  schema: Schema,
+  headers?: HeaderFields,
+  options?: { readonly preserveUnknownEnums?: boolean }
+): CompiledSchema {
+  const preserveUnknownEnums = options?.preserveUnknownEnums
   const definitions = compileDefinitions(schema, headers)
   const byName = new Map(definitions.map((definition) => [definition.name, definition]))
   /**
@@ -262,8 +267,11 @@ export function compileSchemaTables(schema: Schema, headers?: HeaderFields): Com
         return bb.readVarInt64()
       case TYPE.UINT64:
         return bb.readVarUint64()
-      case TYPE.ENUM:
-        return (field.definition as CompiledDefinition).names[bb.readVarUint()] as RuntimeValue
+      case TYPE.ENUM: {
+        const code = bb.readVarUint()
+        const name = (field.definition as CompiledDefinition).names[code]
+        return (name ?? (preserveUnknownEnums ? code : undefined)) as RuntimeValue
+      }
       default:
         return decode(field.definition as CompiledDefinition, bb)
     }
@@ -390,7 +398,14 @@ export function compileSchemaTables(schema: Schema, headers?: HeaderFields): Com
         return
       case TYPE.ENUM: {
         const target = field.definition as CompiledDefinition
-        const encoded = target.values.get(value as string)
+        // A raw code must survive uint32 conversion exactly (including the sign of zero).
+        const encoded =
+          preserveUnknownEnums &&
+          typeof value === 'number' &&
+          Object.is(value, value >>> 0) &&
+          target.names[value] === undefined
+            ? value
+            : target.values.get(value as string)
         if (encoded === undefined)
           throw new Error(
             'Invalid value ' + JSON.stringify(value) + ' for enum ' + quote(target.name)

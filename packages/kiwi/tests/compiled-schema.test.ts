@@ -64,6 +64,33 @@ function encodedDocument(): Uint8Array {
 }
 
 describe('compiled schema tables', () => {
+  test('preserves unknown enum codes only in tables that opt in', () => {
+    const defaults = compileSchemaTables(schema)
+    const tables = compileSchemaTables(schema, undefined, { preserveUnknownEnums: true })
+    const item = new Uint8Array([2, 7, 0])
+    expect(defaults.decode(defaults.definition('Item'), new ByteBuffer(item)).kind).toBeUndefined()
+    expect(() =>
+      defaults.encode(defaults.definition('Item'), { kind: 7 }, new ByteBuffer())
+    ).toThrow('Invalid value')
+
+    const root = tables.definition('Document')
+    const wire = new Uint8Array([1, 1, 2, 7, 0, 2, 3, 1, 0, 255, 255, 255, 255, 15, 0])
+    const decoded = tables.decode(root, new ByteBuffer(wire))
+    expect<unknown>(decoded).toEqual({ items: [{ kind: 7 }], kinds: ['CARD', 0, 0xffffffff] })
+    const encoded = new ByteBuffer()
+    tables.encode(root, decoded, encoded)
+    expect(encoded.toUint8Array()).toEqual(wire)
+  })
+
+  test('rejects numeric aliases of named enums and invalid wire codes even when opted in', () => {
+    const tables = compileSchemaTables(schema, undefined, { preserveUnknownEnums: true })
+    for (const kind of [1, -0, -1, 1.5, Number.NaN, Infinity, 0x100000000]) {
+      expect(() => tables.encode(tables.definition('Item'), { kind }, new ByteBuffer())).toThrow(
+        'Invalid value'
+      )
+    }
+  })
+
   test('resolves every field to a type code and its definition', () => {
     const tables = compileSchemaTables(schema)
     const item = tables.definition('Item')
