@@ -205,6 +205,15 @@ describe('paints written as objects', () => {
   test('leave out a paint whose colour is not one', () => {
     expect(fills({ type: 'SOLID', color: undefined, visible: true })).toBeUndefined()
     expect(fills({ type: 'SOLID', color: { r: 1 }, visible: true })).toBeUndefined()
+    const red = { r: 1, g: 0, b: 0 }
+    for (const color of [
+      { ...red, r: 'bad' },
+      { ...red, g: Number.NaN },
+      { ...red, a: 'bad' }
+    ]) {
+      expect(fills({ type: 'SOLID', color, visible: true })).toBeUndefined()
+      expect(fills({ ...gradient, gradientStops: [{ position: 0, color }] })).toBeUndefined()
+    }
     expect(fills({ ...gradient, gradientStops: [{ position: 0 }] })).toBeUndefined()
   })
 

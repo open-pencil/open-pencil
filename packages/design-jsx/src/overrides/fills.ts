@@ -1,7 +1,12 @@
 import * as v from 'valibot'
 
 import type { ColorProfile, Fill, GradientTransform, SceneNode } from '@open-pencil/scene-graph'
-import { colorToFill, normalizeColor, parseColor } from '@open-pencil/scene-graph/color'
+import {
+  colorSchema,
+  colorToFill,
+  normalizeColor,
+  parseColor
+} from '@open-pencil/scene-graph/color'
 import { withMeshPaints, type MeshGradient, type MeshPaint } from '@open-pencil/scene-graph/mesh'
 import { paintTransformSchema } from '@open-pencil/scene-graph/paints'
 import type { Color } from '@open-pencil/scene-graph/primitives'
@@ -9,24 +14,22 @@ import type { ShaderPaint, ShaderPreset } from '@open-pencil/scene-graph/shaders
 
 import { withLayerShaders } from './shaders'
 
-type RGB = Omit<Color, 'a'>
+const rgbSchema = v.object({ ...colorSchema.entries, a: v.optional(colorSchema.entries.a) })
 
-function isRGB(value: unknown): value is RGB {
-  return value !== null && typeof value === 'object' && 'r' in value && 'g' in value && 'b' in value
-}
+type RGB = v.InferOutput<typeof rgbSchema>
 
 export function isColor(value: unknown): value is Color {
-  return isRGB(value) && 'a' in value
+  return v.is(colorSchema, value)
 }
 
 /**
  * A colour as a paint written as an object gives its own and its gradient stops': a string, or
  * channels whose alpha is 1 unless given, as Figma writes a solid paint's.
  */
-type ColorValue = string | RGB | Color
+type ColorValue = string | RGB
 
 function isColorValue(value: unknown): value is ColorValue {
-  return typeof value === 'string' || isRGB(value)
+  return typeof value === 'string' || v.is(rgbSchema, value)
 }
 
 /** A paint written as an object, as a helper returns it or with its colours as strings. */

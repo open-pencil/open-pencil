@@ -114,7 +114,7 @@ test('a dashed vector dashes every contour after the first, across its short seg
 })
 
 test('a vector with dashes of no length or a negative one strokes solid', () => {
-  for (const dashPattern of [[0], [0, 0], [8, -4]]) {
+  for (const dashPattern of [[0], [0, 0], [8, -4], [1e-50, 1e-50], [3e38]]) {
     expect(gaps(strokeRow(0, 2, OUTER - 2, dashPattern))).toBe(0)
   }
 })
