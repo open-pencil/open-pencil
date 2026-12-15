@@ -1,6 +1,7 @@
 import type { CSSFontFaceRule } from '@acemir/cssom'
 import { parseFragment, serialize, type DefaultTreeAdapterTypes } from 'parse5'
 
+import { html as markup } from '@open-pencil/emit'
 import { normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
 import { parseDataURL } from '@open-pencil/scene-graph/images'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
@@ -373,10 +374,13 @@ function stylesheetLink(path: string): string {
 }
 
 function styleTag(css: string): string {
-  return css ? `<style>${css}</style>` : ''
+  return css ? markup.styleElement(css) : ''
 }
 
-/** The scripts the page runs, such as the one that plays slides' builds on clicks. */
+/**
+ * The scripts the page runs, such as the one that plays slides' builds on clicks: export's own
+ * functions, which read the page and hold nothing from the design.
+ */
 function scriptTags(document: DesignDocument): string {
   return (document.scripts ?? []).map((script) => `<script>${script}</script>`).join('')
 }
