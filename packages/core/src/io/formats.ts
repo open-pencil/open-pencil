@@ -3,14 +3,14 @@ import { filename } from 'pathe/utils'
 
 import { sceneNodeToJSX, selectionToJSX } from '@open-pencil/design-jsx'
 import { isDrawIOExportFileName } from '@open-pencil/drawio'
-import type { DocumentKind, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { DocumentKind, SceneGraph } from '@open-pencil/scene-graph'
 
 import { layoutAuthoredNodes } from '#core/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
 
 import type { DrawIOExportTarget } from './formats/drawio/export'
 import { exportFigFile, parseFigFile } from './formats/fig'
-import type { LottieExportOptions } from './formats/lottie/export'
+import { dotLottieFormat, lottieFormat } from './formats/lottie/adapter'
 import { designMarkdownFormat, markdownFormat, specBundleFormat } from './formats/markdown/adapter'
 import { planExportPDFPages } from './formats/pdf/plan'
 import { readPenDocument } from './formats/pen/read'
@@ -355,80 +355,6 @@ export const pdfFormat: IOFormatAdapter<'pdf'> = {
       mimeType: 'application/pdf',
       extension: 'pdf',
       data
-    }
-  }
-}
-
-/** A layer's Lottie animation and what it left out, the colors in sRGB, which Lottie holds. */
-async function exportLottieAnimation(
-  source: ExportRequest,
-  options: LottieExportOptions | undefined,
-  context: IOContext | undefined
-) {
-  const { request, copied } = await inSRGB(source)
-  const nodeId = singleExportNode(request.target)
-  if (!nodeId) throw new Error('Lottie exports one layer at a time')
-  if (request.graph.getNode(nodeId)?.type === 'CANVAS')
-    throw new Error('Lottie exports a layer, not a page')
-  const { exportLottieDocument } = await import('./formats/lottie/document')
-  // A copy is drawn by the headless renderer, not the host's, which drew the original.
-  const result = await exportLottieDocument(request.graph, nodeId, {
-    ...options,
-    renderer: copied ? null : context?.renderer
-  })
-  if (!result) throw new Error('Nothing to export')
-  return {
-    animation: result.animation,
-    ...(result.warnings.length > 0 && { warnings: result.warnings })
-  }
-}
-
-/** The media type of a `.lottie` archive, as the dotLottie spec names it. */
-const DOTLOTTIE_MIME_TYPE = 'application/zip+dotlottie'
-
-/** Lottie and dotLottie: any layer, one at a time, as an animation is one layer's timeline. */
-const LOTTIE_EXPORT = {
-  role: 'derived-export',
-  category: 'vector',
-  support: { exportSelection: true, exportNode: true },
-  exportsNode: (node: SceneNode) => node.type !== 'CANVAS',
-  exportOptions: FIXED_SIZE_EXPORT
-} as const
-
-export const lottieFormat: IOFormatAdapter<'lottie'> = {
-  ...LOTTIE_EXPORT,
-  id: 'lottie',
-  label: 'Lottie',
-  extensions: ['json'],
-  mimeTypes: ['application/json'],
-  async exportContent(source, options?: LottieExportOptions, context?: IOContext) {
-    const { animation, ...rest } = await exportLottieAnimation(source, options, context)
-    return {
-      format: 'lottie',
-      mimeType: 'application/json',
-      extension: 'json',
-      data: JSON.stringify(animation),
-      encoding: 'utf8',
-      ...rest
-    }
-  }
-}
-
-export const dotLottieFormat: IOFormatAdapter<'dotlottie'> = {
-  ...LOTTIE_EXPORT,
-  id: 'dotlottie',
-  label: 'dotLottie',
-  extensions: ['lottie'],
-  mimeTypes: [DOTLOTTIE_MIME_TYPE],
-  async exportContent(source, options?: LottieExportOptions, context?: IOContext) {
-    const { animation, ...rest } = await exportLottieAnimation(source, options, context)
-    const { dotLottieArchive } = await import('./formats/lottie/dotlottie')
-    return {
-      format: 'dotlottie',
-      mimeType: DOTLOTTIE_MIME_TYPE,
-      extension: 'lottie',
-      data: dotLottieArchive(animation),
-      ...rest
     }
   }
 }

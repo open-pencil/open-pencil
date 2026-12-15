@@ -1,7 +1,6 @@
 import { readFile, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 
-import { measureBooleanResult, type SkiaRenderer } from '@open-pencil/core/canvas'
 import { flushPendingComponentSync, startPendingComponentSync } from '@open-pencil/core/figma-api'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import {
@@ -11,21 +10,11 @@ import {
   populateFigPage
 } from '@open-pencil/core/io/formats/fig'
 import { headlessHTMLReader } from '@open-pencil/core/io/formats/html/import'
-import { headlessRenderer } from '@open-pencil/core/io/formats/raster'
-import {
-  computeAllLayouts,
-  installTextMeasurer,
-  layOutPreparedText,
-  sizeAutoResizingText
-} from '@open-pencil/core/layout'
+import { measureDocumentText, measureTextHeadlessly } from '@open-pencil/core/io/formats/raster'
+import { computeAllLayouts, sizeAutoResizingText } from '@open-pencil/core/layout'
 import { writeFileAtomic } from '@open-pencil/core/node/fs'
-import {
-  installTextInkMeasurer,
-  prepareGraphFonts,
-  type DocumentFontStatus
-} from '@open-pencil/core/text'
+import { prepareGraphFonts } from '@open-pencil/core/text'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { installBooleanMeasurer } from '@open-pencil/scene-graph/group-bounds'
 import { collectSceneMutation } from '@open-pencil/scene-graph/mutation-impact'
 
 import type { RequestedPage } from '#cli/app/target'
@@ -95,76 +84,6 @@ export async function loadDocument(filePath: string): Promise<SceneGraph> {
   return graph
 }
 
-let textMeasurer: Promise<SkiaRenderer> | null = null
-
-/**
- * Text the measurer met before its fonts were prepared, which keeps its size until they are, by
- * layer id as the editor's pending text layout keeps it: layout measures some text as a copy.
- */
-const unmeasuredText = new Set<string>()
-
-/**
- * Measure text with CanvasKit and the fonts it loads, as the app does, instead of the estimate
- * that knows neither line breaks nor wrapping. Text whose fonts are not prepared yet keeps the
- * size it has, and `measureDocumentText` lays it out again once they are, as the editor does.
- * Resolves to the renderer that measures, which also measures geometry for the Figma API.
- */
-export function measureTextHeadlessly(): Promise<SkiaRenderer> {
-  textMeasurer ??= (async () => {
-    const renderer = await headlessRenderer()
-    installTextMeasurer((node, maxWidth) => {
-      const size = renderer.measureTextNode(node, maxWidth)
-      // Text measured in a stand-in for a face not loaded yet is measured again in it too.
-      if (
-        size
-          ? renderer.nodeFontReadiness(node) === 'substituted'
-          : node.type === 'TEXT' && node.text
-      )
-        unmeasuredText.add(node.id)
-      return size
-    })
-    // Bounds take a text by its ink, as the app's do, for exports and absoluteRenderBounds.
-    installTextInkMeasurer((node) => renderer.measureTextInk(node))
-    // Group fits size booleans to their results, as the app's do.
-    installBooleanMeasurer((graph, node) => measureBooleanResult(renderer, graph, node))
-    return renderer
-  })().catch((error: unknown) => {
-    textMeasurer = null
-    throw error
-  })
-  return textMeasurer
-}
-
-/**
- * Measures the text an edit to `graph` lays out as `measureTextHeadlessly` does, in the fonts the
- * document uses: a weight or family the measurer does not start with is otherwise measured in a
- * stand-in, and the edited layer comes out taller or wider than the app draws it. Returns which
- * of those fonts could not be loaded.
- */
-export async function measureDocumentText(graph: SceneGraph): Promise<DocumentFontStatus> {
-  return layOutInDocumentFonts(
-    graph,
-    graph.getPages(true).map((page) => page.id)
-  )
-}
-
-/**
- * Loads the fonts of the text on `pageIds`, then lays out again the text of `graph` that was laid
- * out before its fonts, which kept the size it had, as the editor does once fonts arrive.
- */
-async function layOutInDocumentFonts(
-  graph: SceneGraph,
-  pageIds: readonly string[]
-): Promise<DocumentFontStatus> {
-  const renderer = await measureTextHeadlessly()
-  const status = await prepareGraphFonts(graph, pageIds)
-  renderer.syncFontGeneration()
-  const texts = [...unmeasuredText].filter((id) => graph.getNode(id))
-  for (const id of texts) unmeasuredText.delete(id)
-  graph.applyDerivedLayoutDuring(() => layOutPreparedText(graph, texts))
-  return status
-}
-
 /** `--write` and `--output` for commands that change a headless document. */
 export const documentWriteOptions = {
   write: { type: 'boolean', alias: 'w', description: 'Write changes back to the input file' },
@@ -182,7 +101,7 @@ export async function writeFigDocument(graph: SceneGraph, filePath: string): Pro
 
 /** Loads a page not loaded yet with the fonts its text uses, as the editor prepares a page. */
 export async function loadDocumentPage(graph: SceneGraph, pageId: string): Promise<void> {
-  if (populateDocumentPage(graph, pageId)) await layOutInDocumentFonts(graph, [pageId])
+  if (populateDocumentPage(graph, pageId)) await measureDocumentText(graph, [pageId])
 }
 
 export function populateDocumentPage(graph: SceneGraph, pageId: string): boolean {

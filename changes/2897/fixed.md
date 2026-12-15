@@ -1,1 +1,0 @@
-- A library cached from storage or a Cloud workspace keeps the name and description that source gave it while the source cannot be reached.

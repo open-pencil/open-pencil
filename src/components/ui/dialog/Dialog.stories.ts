@@ -335,7 +335,7 @@ export const Variants = meta.type<{ args: DialogArgs }>().story({
     setup: () => ({ args, open: ref(true) }),
     template: `
       <AppDialog v-model:open="open" :size="args.size" heading="Publish library"
-        description="Files that use it update when they open." close-label="Close">
+        description="Files that use it get the update the next time they open." close-label="Close">
         <p class="text-xs text-muted">12 components, 4 styles</p>
         <template #footer>
           <AppButton variant="ghost" @click="open = false">Cancel</AppButton>

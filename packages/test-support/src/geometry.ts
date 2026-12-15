@@ -1,5 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import type { Vector } from '@open-pencil/scene-graph/primitives'
+import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
 type FixtureNode = Pick<
   SceneNode,
@@ -69,4 +69,9 @@ export function polygonBlob(points: readonly Vector[]): Uint8Array {
     view.setFloat32(index * 9 + 5, y, true)
   })
   return blob
+}
+
+/** A rectangle at `x`, `y` of the given size. */
+export function rect(x: number, y: number, width: number, height: number): Rect {
+  return { x, y, width, height }
 }

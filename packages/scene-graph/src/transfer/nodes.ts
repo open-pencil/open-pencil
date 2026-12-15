@@ -1,4 +1,4 @@
-import { readBehaviour, withBehaviour } from '../behaviours/model'
+import { readBehaviour, renameBehaviourProperties, withBehaviour } from '../behaviours/model'
 import { mapTransitionVariables, transitionVariableIds } from '../behaviours/transition'
 import { cloneNodeProps } from '../copy'
 import { overriddenBindingField, remapInstanceOverrideState } from '../instances/overrides'
@@ -118,13 +118,17 @@ export function prepareNodeTransfer(
     return propertyId ? [{ ...reference, propertyId }] : []
   })
   result.componentPropertyAssignments = values(source.componentPropertyAssignments)
-  // A behaviour's transition follows the variables the copy brings; one it left behind is let go,
-  // and the transition keeps its own value.
+  // A behaviour's bindings follow the properties the copy brings, as references do, and its
+  // transition the variables; a variable it left behind is let go, and the transition keeps its
+  // own value. A binding to a property the copy does not define keeps naming it.
   const behaviour = readBehaviour(source)
-  if (behaviour && transitionVariableIds(behaviour).length > 0)
+  if (behaviour)
     result.pluginData = withBehaviour(
       source,
-      mapTransitionVariables(behaviour, (id) => refs.variables.get(id))
+      mapTransitionVariables(
+        renameBehaviourProperties(behaviour, (id) => refs.properties.get(id) ?? id),
+        (id) => refs.variables.get(id)
+      )
     )
   // So do a slide's transition and a layer's animation.
   if (slideVariableIds(source).length > 0)

@@ -5,6 +5,7 @@ import { effectiveFigmaSourcePayload } from '#fig/source-metadata'
 import { compact } from 'es-toolkit/array'
 
 import type { Effect as KiwiEffect, NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type {
   ComponentPropertyDefinition,
   ComponentPropertyReferenceField,
@@ -44,10 +45,12 @@ import { materializeFigmaPayload, WHOLE_FIGMA_PAYLOAD } from '../payload'
 import {
   applyExportSettingsPluginData,
   applyLibrarySourcePluginData,
+  applyShapeTrackPluginData,
   applyTextPathBoxPluginData,
   mergePluginData,
   serializePluginRelaunchData
 } from '../plugin-data'
+import { serializeRelativeSizes } from '../relative-size'
 import { serializeSlide } from '../slides'
 import { serializeNodeStatus } from '../status'
 import {
@@ -62,6 +65,7 @@ import {
   getOrCreateNodeGuid,
   exportedStyleReference,
   instanceGuidResolver,
+  claimNewGuid,
   getOrCreatePropertyGuid,
   parseGuidOrNull,
   resolveInstanceComponentId,
@@ -767,10 +771,9 @@ export function sceneNodeToKiwiWithContext(
   context: SceneNodeToKiwiContext
 ): KiwiNodeChange[] {
   const node = withShaderEffectPlacement(nodeToSerialize(context, source))
-  const guid = getOrCreateNodeGuid(context, node.id, localIdCounter) ?? {
-    sessionID: 1,
-    localID: localIdCounter.value++
-  }
+  const guid =
+    getOrCreateNodeGuid(context, node.id, localIdCounter) ??
+    claimNewGuid(1, localIdCounter, context.assignedGuidValues)
 
   const strokePaints = createStrokePaints(context, node)
 
@@ -820,7 +823,7 @@ export function sceneNodeToKiwiWithContext(
   )
   context.serializeVariableBindings(node, nc, context.graph, context.varIdToGuid)
   mergeParameterBindings(nc)
-  applySavedFields(context, node, nc, saved)
+  applySavedFields(context, node, nc, saved, localIdCounter)
   serializeKeyframeTracks(context, node, nc, localIdCounter)
   serializeMotionPresets(context, node, nc, localIdCounter)
   serializeMotionTimeline(node, nc)
@@ -829,8 +832,10 @@ export function sceneNodeToKiwiWithContext(
   applyExportSettingsPluginData(node)
   applyLibrarySourcePluginData(node)
   serializeNodeStatus(node, nc)
+  serializeRelativeSizes(node)
   serializeSlide(context, node, nc, localIdCounter)
   applyTextPathBoxPluginData(node, savedInFigmaBox(node))
+  applyShapeTrackPluginData(node, context.varIdToGuid)
   const pluginData = mergePluginData(node.pluginData)
   if (pluginData.length > 0) nc.pluginData = pluginData
   if (node.pluginRelaunchData.length > 0) {

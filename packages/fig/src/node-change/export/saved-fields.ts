@@ -1,11 +1,14 @@
+import type { ComponentPropDef } from '#fig/instance-overrides/types'
 import { effectiveFigmaRawNodeFields, effectiveFigmaSourcePayload } from '#fig/source-metadata'
 
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { materializeFigmaPayload, WHOLE_FIGMA_PAYLOAD } from '../payload'
 import {
   applyColorVariableBinding,
   bindKiwiEffects,
+  getOrCreatePropertyGuid,
   type KiwiNodeChange,
   type SceneNodeToKiwiContext
 } from './context'
@@ -29,7 +32,8 @@ type SavedFieldRule =
 type SavedFieldReplay = (
   context: SceneNodeToKiwiContext,
   node: SceneNode,
-  fields: Partial<KiwiNodeChange>
+  fields: Partial<KiwiNodeChange>,
+  localIdCounter: { value: number }
 ) => unknown
 
 const LAYER: SavedFieldRule = { rule: 'layer' }
@@ -52,6 +56,20 @@ function replayPaints(key: 'fillPaints' | 'strokePaints'): SavedFieldReplay {
         ? { ...bound, color: context.safeColor(resolved.color), opacity: resolved.opacity }
         : bound
     })
+}
+
+/**
+ * A set's saved definitions keep their other fields and take the ID its variants' specs and
+ * copies name: a property whose GUID another record already has is written under a new one.
+ */
+const replayPropertyDefinitions: SavedFieldReplay = (context, node, fields, localIdCounter) => {
+  const saved: ComponentPropDef[] | undefined = fields.componentPropDefs
+  if (node.type !== 'COMPONENT_SET') return saved
+  return saved?.map((def) =>
+    def.id
+      ? { ...def, id: getOrCreatePropertyGuid(context, guidToString(def.id), localIdCounter) }
+      : def
+  )
 }
 
 /**
@@ -89,7 +107,7 @@ const SAVED_FIELD_RULES: Readonly<Record<string, SavedFieldRule>> = {
   fillGeometry: SAVED,
   strokeGeometry: SAVED,
   vectorData: SAVED,
-  componentPropDefs: SAVED,
+  componentPropDefs: { rule: 'saved', replay: replayPropertyDefinitions },
   componentPropRefs: SAVED,
   componentPropAssignments: SAVED,
   variantPropSpecs: SAVED,
@@ -215,7 +233,8 @@ export function applySavedFields(
   context: SceneNodeToKiwiContext,
   node: SceneNode,
   nc: KiwiNodeChange,
-  saved: SavedFields
+  saved: SavedFields,
+  localIdCounter: { value: number }
 ): void {
   const fields = materializeFigmaPayload(
     saved.written(),
@@ -226,7 +245,7 @@ export function applySavedFields(
     const rule = ruleOf(field)
     if (rule?.rule === 'layer') continue
     if (rule?.rule === 'saved' && (!rule.imported || node.source.id)) {
-      const value = rule.replay ? rule.replay(context, node, fields) : fields[field]
+      const value = rule.replay ? rule.replay(context, node, fields, localIdCounter) : fields[field]
       if (value !== undefined) {
         Object.assign(nc, { [field]: value })
         continue
