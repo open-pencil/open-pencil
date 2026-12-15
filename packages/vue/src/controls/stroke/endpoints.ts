@@ -2,7 +2,7 @@ import { computed, type ComputedRef } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
 import { deleteVectorParts } from '@open-pencil/core/vector'
-import type { SceneNode, StrokeCap } from '@open-pencil/scene-graph'
+import type { SceneNode, StrokeCap, VectorNetwork } from '@open-pencil/scene-graph'
 import {
   arrowEndpointAngle,
   isArrowCap,
@@ -30,6 +30,8 @@ function pathEnds(node: SceneNode) {
   const order = [run.start]
   for (const index of run.segments) {
     const segment = network.segments[index]
+    // A self-loop meets its vertex twice, even though strokeRuns visits the segment once.
+    if (segment.start === segment.end) return null
     const current = order[order.length - 1]
     order.push(segment.start === current ? segment.end : segment.start)
   }
@@ -58,6 +60,22 @@ function pathEnds(node: SceneNode) {
 
 type PathEnds = NonNullable<ReturnType<typeof pathEnds>>
 
+/** The first stored segment sets the run's direction. Its replacement may point the other way. */
+function pruneEnds(network: VectorNetwork, remove: number[], start: number): VectorNetwork {
+  const pruned = deleteVectorParts(network, [], remove)
+  const newStart = start - remove.filter((index) => index < start).length
+  if (strokeRuns(pruned.segments)[0].start !== newStart) {
+    const first = pruned.segments[0]
+    pruned.segments[0] = {
+      start: first.end,
+      end: first.start,
+      tangentStart: first.tangentEnd,
+      tangentEnd: first.tangentStart
+    }
+  }
+  return pruned
+}
+
 function setHeads(editor: Editor, path: PathEnds, start: Head, end: Head) {
   if (start === path.start.head && end === path.end.head) return
   const { node } = path
@@ -68,7 +86,9 @@ function setHeads(editor: Editor, path: PathEnds, start: Head, end: Head) {
   for (const side of ['start', 'end'] as const) {
     const point = path[side]
     const head = side === 'start' ? start : end
-    if (point.head === head && strokeCap === node.strokeCap) continue
+    // An unchanged end only needs rewriting if it inherited a cap that is changing.
+    const inherited = network.vertices[point.index].strokeCap === undefined
+    if (point.head === head && (!inherited || strokeCap === node.strokeCap)) continue
     // Only placing a head on a collapsed end needs to remove its duplicate anchors.
     if (head !== 'NONE') appendAll(remove, point.hidden)
     const vertex = network.vertices[head === 'NONE' ? point.index : point.anchor]
@@ -76,7 +96,8 @@ function setHeads(editor: Editor, path: PathEnds, start: Head, end: Head) {
     if (cap === strokeCap) delete vertex.strokeCap
     else vertex.strokeCap = cap
   }
-  const vectorNetwork = remove.length ? deleteVectorParts(network, [], remove) : network
+  const startIndex = start === 'NONE' ? path.start.index : path.start.anchor
+  const vectorNetwork = remove.length ? pruneEnds(network, remove, startIndex) : network
   const changes: Partial<SceneNode> = { vectorNetwork }
   if (strokeCap !== node.strokeCap) changes.strokeCap = strokeCap
   if (node.strokeGeometry.length) changes.strokeGeometry = []

@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
@@ -13,8 +13,19 @@ function segment(start: number, end: number) {
   return { start, end, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
 }
 
+const cleanups: Array<() => void> = []
+
+afterEach(() => {
+  for (const dispose of cleanups.splice(0)) dispose()
+})
+
 function setup(...paths: Partial<SceneNode>[]) {
   const editor = createEditor()
+  const selection = createSelectedNodeState(editor)
+  cleanups.push(() => {
+    selection.dispose()
+    editor.dispose()
+  })
   const nodes = paths.map((path) =>
     editor.graph.createNode('VECTOR', editor.state.currentPageId, {
       width: 100,
@@ -23,7 +34,7 @@ function setup(...paths: Partial<SceneNode>[]) {
     })
   )
   editor.select(nodes.map((node) => node.id))
-  const controls = createStrokeEndpoints(editor, createSelectedNodeState(editor).nodes)
+  const controls = createStrokeEndpoints(editor, selection.nodes)
   return { editor, nodes, controls }
 }
 
@@ -142,6 +153,7 @@ test('removes only terminal zero-length segments when placing a head there and r
   expect(node.vectorNetwork).toEqual(vectorNetwork)
   controls.swap()
   expect(node.vectorNetwork?.segments).toHaveLength(1)
+  expect(controls.state.value).toEqual({ start: 'ARROW_LINES', end: 'NONE', canSwap: true })
   const bytes = await exportFigFile(editor.graph)
   const reopened = await parseFigFile(bytes.buffer as ArrayBuffer)
   const saved = reopened.getNode(node.id)
@@ -169,3 +181,73 @@ test('does not offer a pair for closed, branched, or disjoint paths', () => {
     expect(setup({ vectorNetwork }).controls.state.value).toBeNull()
   }
 })
+
+test('does not offer or edit an end at a self-loop junction', () => {
+  const vectorNetwork = straight()
+  vectorNetwork.segments.push(segment(1, 1))
+  const { controls, editor, nodes } = setup({ vectorNetwork })
+  const state = controls.state.value
+  controls.set('end', 'ARROW_LINES')
+  expect(nodes[0].vectorNetwork).toEqual(vectorNetwork)
+  expect(editor.undo.canUndo).toBe(false)
+  expect(state).toBeNull()
+})
+
+for (const side of ['start', 'end'] as const) {
+  test(`keeps the ${side} selector on the same end after removing a collapsed segment`, () => {
+    const atStart = side === 'start'
+    const left = { x: 10, y: 5 }
+    const right = { x: -15, y: 20 }
+    const vectorNetwork = {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: atStart ? 0 : 100, y: 0 },
+        { x: 100, y: 0 }
+      ],
+      segments: [
+        atStart ? segment(0, 1) : segment(1, 2),
+        { ...segment(atStart ? 2 : 1, atStart ? 1 : 0), tangentStart: right, tangentEnd: left }
+      ],
+      regions: []
+    }
+    const {
+      controls,
+      editor,
+      nodes: [node]
+    } = setup({ vectorNetwork })
+    controls.set(side, 'ARROW_LINES')
+    expect(controls.state.value?.[side]).toBe('ARROW_LINES')
+    const network = node.vectorNetwork
+    if (!network) throw new Error('Missing curve')
+    expect(collectArrowEndpoints(network, node.strokeCap)).toMatchObject([{ x: atStart ? 0 : 100 }])
+    expect(network.segments).toHaveLength(1)
+    expect(network.segments[0]).toEqual({ ...segment(0, 1), tangentStart: left, tangentEnd: right })
+    controls.set(side, 'NONE')
+    expect(controls.state.value).toEqual({ start: 'NONE', end: 'NONE', canSwap: false })
+    editor.undo.undo()
+    expect(controls.state.value?.[side]).toBe('ARROW_LINES')
+    editor.undo.undo()
+    expect(node.vectorNetwork).toEqual(vectorNetwork)
+  })
+}
+
+for (const cap of ['ROUND', 'SQUARE'] as const) {
+  test(`keeps an untouched ${cap} override when replacing the opposite arrowhead`, async () => {
+    const vectorNetwork = straight()
+    vectorNetwork.vertices[0].strokeCap = cap
+    const {
+      controls,
+      nodes: [node],
+      editor
+    } = setup({ vectorNetwork, strokeCap: 'ARROW_LINES' })
+    controls.set('end', 'ARROW_EQUILATERAL')
+    expect(node.vectorNetwork?.vertices[0].strokeCap).toBe(cap)
+    expect(controls.state.value?.end).toBe('ARROW_EQUILATERAL')
+    const bytes = await exportFigFile(editor.graph)
+    const reopened = await parseFigFile(bytes.buffer as ArrayBuffer)
+    expect(reopened.getNode(node.id)?.vectorNetwork?.vertices[0].strokeCap).toBe(cap)
+    editor.undo.undo()
+    expect(node.vectorNetwork).toEqual(vectorNetwork)
+    expect(node.strokeCap).toBe('ARROW_LINES')
+  })
+}
