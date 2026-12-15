@@ -1,7 +1,7 @@
 import { NIGHTLY_TAG, nightlyVersion } from '#release/version'
 import * as v from 'valibot'
 
-import { CommandError, publicPackageNames } from '@open-pencil/package-artifacts-tools'
+import { CommandError, readPublicPackages } from '@open-pencil/package-artifacts-tools'
 
 import { commitSchema } from '../native/context.ts'
 import { isVersionPublished } from '../workflow.ts'
@@ -117,8 +117,10 @@ export function checkoutSources(
       return v.parse(manifestSchema, await git('show', `${commit}:package.json`)).version
     },
     async onNpm(commit, version) {
-      const names = await publicPackageNames((path) => git('show', `${commit}:${path}`))
-      const found = await Promise.all(names.map((name) => isVersionPublished(name, version, root)))
+      const packages = await readPublicPackages((path) => git('show', `${commit}:${path}`))
+      const found = await Promise.all(
+        packages.map(({ manifest }) => isVersionPublished(manifest.name, version, root))
+      )
       return found.includes(true)
     }
   }
