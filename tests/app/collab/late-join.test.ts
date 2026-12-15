@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createDeferred } from '@open-pencil/std/async'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import type { EditorStore } from '@/app/editor/session'
 
@@ -14,6 +15,7 @@ import {
   savedScreens,
   withFileTabs,
   type BeforeJoin,
+  type OpenTab,
   type FileTab
 } from '#tests/helpers/collab/file-room'
 
@@ -42,7 +44,7 @@ function heldAnswers() {
 
 /** The first peer loads the screens and edits them; then the second peer joins. */
 async function joinAfter(
-  open: (beforeJoin?: BeforeJoin) => Promise<Peer>,
+  open: (options?: OpenTab) => Promise<Peer>,
   settle: () => Promise<void>,
   edit: (first: Peer) => void,
   beforeJoin?: BeforeJoin
@@ -52,7 +54,7 @@ async function joinAfter(
   await settle()
   edit(first)
   await settle()
-  const late = await open(beforeJoin)
+  const late = await open({ beforeJoin })
   await settle()
   return { first, late }
 }
@@ -167,5 +169,41 @@ describe('a peer joining after edits to a page it has not loaded keeps them', ()
       expect(answers.asked).toHaveLength(1)
       expect(late.loaded).toEqual([])
     })
+  })
+})
+
+describe('a tab that loads a page before it knows the room’s document', () => {
+  /**
+   * The first tab shares the file; the second loads the screens while what the room sends it
+   * is held back, then makes `edit`, then hears the room; a third joins afterwards.
+   */
+  async function loadBeforeRoot(edit: (tab: Peer) => void) {
+    let third: Peer | undefined
+    await withFileTabs(await editsFile(), async (open, settle) => {
+      await open()
+      const room = createDeferred<undefined>()
+      const second = await open({ receiveAfter: room.promise })
+      await second.store.loadPageNodes(pageOf(second, 'Screens'))
+      edit(second)
+      await settle()
+      room.resolve(undefined)
+      await settle()
+      third = await open()
+      await settle()
+      expect(layout(second.store.graph).screens).toEqual(layout(await saved(third)).screens)
+    })
+    return expectDefined(third, 'third tab')
+  }
+
+  test('sends the page as loaded, so a later peer loads nothing', async () => {
+    const third = await loadBeforeRoot(() => undefined)
+    expect(third.loaded).toEqual([])
+  })
+
+  test('keeps an edit made with it marked, so a later peer loads that page', async () => {
+    const third = await loadBeforeRoot((tab) =>
+      tab.store.graph.updateNode(layerNamed(tab, 'Card').id, { name: 'Renamed' })
+    )
+    expect(third.loaded).toEqual(['Screens'])
   })
 })

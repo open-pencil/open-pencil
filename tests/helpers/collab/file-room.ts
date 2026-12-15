@@ -1,5 +1,6 @@
 import type * as Y from 'yjs'
 
+import type { JoinCollabRoom } from '@open-pencil/collab'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, populateFigPage, readFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
@@ -25,21 +26,44 @@ export interface FileTab {
 /** What a tab does to its editor before it joins the room. */
 export type BeforeJoin = (store: EditorStore) => void
 
+export interface OpenTab {
+  beforeJoin?: BeforeJoin
+  /**
+   * Holds back what the room sends the tab until this settles, as a slow network does, so the
+   * tab works on its file before it knows the room's document. Such a tab shares nothing.
+   */
+  receiveAfter?: Promise<unknown>
+}
+
+/** Delivers what arrives on the room after `gate` settles, in the order it arrived. */
+function receivingAfter(join: JoinCollabRoom, gate: Promise<unknown>): JoinCollabRoom {
+  return (roomId) => {
+    const transport = join(roomId)
+    return {
+      ...transport,
+      makeAction(namespace) {
+        const [send, receive] = transport.makeAction(namespace)
+        return [
+          send,
+          (handler) => receive((data, peerId) => void gate.then(() => handler(data, peerId)))
+        ]
+      }
+    }
+  }
+}
+
 /**
  * Opens a `.fig` in tabs that share one room, as tabs of a Cloud document do: each opens its
  * first page, the first tab seeds the room with what it has loaded, and later tabs follow it.
  */
 export async function withFileTabs(
   bytes: Uint8Array,
-  run: (
-    open: (beforeJoin?: BeforeJoin) => Promise<FileTab>,
-    settle: () => Promise<void>
-  ) => Promise<void>
+  run: (open: (options?: OpenTab) => Promise<FileTab>, settle: () => Promise<void>) => Promise<void>
 ): Promise<void> {
   const rooms = createMemoryRooms()
   const tabs: FileTab[] = []
   try {
-    await run(async (beforeJoin) => {
+    await run(async ({ beforeJoin, receiveAfter } = {}) => {
       const graph = await readFigFile(new File([bytes.slice()], 'Kit.fig'), {
         populate: 'first-page'
       })
@@ -60,7 +84,7 @@ export async function withFileTabs(
           room = ydoc
           return { whenSynced: Promise.resolve(), destroy: () => undefined }
         },
-        joinRoom: rooms.join
+        joinRoom: receiveAfter ? receivingAfter(rooms.join, receiveAfter) : rooms.join
       })
       const tab: FileTab = {
         store,
@@ -70,7 +94,7 @@ export async function withFileTabs(
       }
       tabs.push(tab)
       await rooms.settle()
-      if (!session.roomHasDocument()) {
+      if (!receiveAfter && !session.roomHasDocument()) {
         session.shareDocument()
         await rooms.settle()
       }

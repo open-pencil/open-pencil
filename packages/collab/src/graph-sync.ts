@@ -155,6 +155,8 @@ export function createYjsGraphSync({
   let shared: SharedTree | null = null
   /** Edits made before this peer knew the room's root, which the room did not take. */
   let heldBack = createLocalEdit()
+  /** What loads from the file added before then, which marks no layer as a peer's edit. */
+  let heldBackLoad = createLocalEdit()
   const isPagePending = (pageId: string | undefined): pageId is string =>
     pageId !== undefined && getEditor().isPagePending?.(pageId) === true
   /** Whether this peer's file builds the layer yet; without an answer, any on a pending page. */
@@ -219,7 +221,7 @@ export function createYjsGraphSync({
     const ynodes = getYnodes()
     if (!ydoc || !ynodes) return
     const tree = sharedTreeOf(ydoc)
-    if (tree.rootId === null) mergeLocalEdit(heldBack, edit)
+    if (tree.rootId === null) mergeLocalEdit(load ? heldBackLoad : heldBack, edit)
     setSuppressYjsEvents(true)
     try {
       ydoc.transact(() => {
@@ -291,6 +293,7 @@ export function createYjsGraphSync({
         markTreeFormat(ydoc.getMap('meta'))
       })
       heldBack = createLocalEdit()
+      heldBackLoad = createLocalEdit()
       recordLocalLayers(sharedTreeOf(ydoc), ynodes, ydoc.getMap('meta'), ynodes.keys())
     } catch (error) {
       logCollabSyncError('Failed to sync document', error)
@@ -468,16 +471,21 @@ export function createYjsGraphSync({
   /**
    * Writes the edits made before the room's root was known, once this peer's document follows
    * that root, as a stored document's tab does: what was drawn while the room loaded joins it.
+   * What the file loaded joins as loaded, and the edits as edits, so only the edits ask other
+   * peers to load their pages.
    */
   function syncHeldBackEdits() {
     const ydoc = getYdoc()
     const rootId = ydoc ? readRoot(ydoc.getMap('meta')) : undefined
-    if (!ydoc || rootId === undefined || isLocalEditEmpty(heldBack)) return
+    if (!ydoc || rootId === undefined) return
+    if (isLocalEditEmpty(heldBack) && isLocalEditEmpty(heldBackLoad)) return
     const tree = sharedTreeOf(ydoc)
     if (tree.rootId === null) tree.setRoot(rootId)
-    const edit = heldBack
+    const [edit, load] = [heldBack, heldBackLoad]
     heldBack = createLocalEdit()
-    syncLocalEdit(edit)
+    heldBackLoad = createLocalEdit()
+    if (!isLocalEditEmpty(load)) ydoc.transact(() => syncLocalEdit(load, true), FILE_LOAD_ORIGIN)
+    if (!isLocalEditEmpty(edit)) syncLocalEdit(edit)
   }
 
   /**
