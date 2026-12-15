@@ -180,6 +180,34 @@ describe('paints written as objects', () => {
     ])
   })
 
+  test('read colours written as strings, in the paint and its gradient stops', () => {
+    const red = { r: 1, g: 0, b: 0, a: 1 }
+    expect(fills({ type: 'SOLID', color: '#ff000080', visible: true })).toEqual([
+      {
+        type: 'SOLID',
+        color: { ...red, a: expect.closeTo(0.5, 2) },
+        opacity: expect.closeTo(0.5, 2),
+        visible: true
+      }
+    ])
+    const stops = [{ position: 0, color: '#f00' }]
+    expect(fills({ ...gradient, gradientStops: stops })?.[0].gradientStops).toEqual([
+      { position: 0, color: red }
+    ])
+  })
+
+  test('read a colour without an alpha as opaque', () => {
+    expect(fills({ type: 'SOLID', color: { r: 1, g: 0, b: 0 }, visible: true })).toEqual([
+      { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
+    ])
+  })
+
+  test('leave out a paint whose colour is not one', () => {
+    expect(fills({ type: 'SOLID', color: undefined, visible: true })).toBeUndefined()
+    expect(fills({ type: 'SOLID', color: { r: 1 }, visible: true })).toBeUndefined()
+    expect(fills({ ...gradient, gradientStops: [{ position: 0 }] })).toBeUndefined()
+  })
+
   test('refuse a transform that is neither and name both forms', () => {
     expect(() => fills({ ...image, imageTransform: [[1, 0, 0]] })).toThrow(
       "A paint's imageTransform expects Figma's [[a, b, c], [d, e, f]] or { m00, m01, m02, m10, m11, m12 }:\n× Expected [[a, b, c], [d, e, f]] or { m00, m01, m02, m10, m11, m12 } but received Array"

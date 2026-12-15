@@ -8,13 +8,14 @@ describe('normalizeDashPattern', () => {
     expect(normalizeDashPattern([8, 4])).toEqual([8, 4])
     expect(normalizeDashPattern([8])).toEqual([8, 8])
     expect(normalizeDashPattern([8, 4, 2])).toEqual([8, 4, 2, 8, 4, 2])
-    expect(normalizeDashPattern([0, -1, Number.NaN])).toEqual([
-      0,
-      -1,
-      Number.NaN,
-      0,
-      -1,
-      Number.NaN
-    ])
+    expect(normalizeDashPattern([0, 4])).toEqual([0, 4])
+  })
+
+  test('draws lengths Skia refuses as a solid line', () => {
+    expect(normalizeDashPattern([0])).toEqual([])
+    expect(normalizeDashPattern([0, 0])).toEqual([])
+    expect(normalizeDashPattern([8, -4])).toEqual([])
+    expect(normalizeDashPattern([8, Number.NaN])).toEqual([])
+    expect(normalizeDashPattern([8, Number.POSITIVE_INFINITY])).toEqual([])
   })
 })

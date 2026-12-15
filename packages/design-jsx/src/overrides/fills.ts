@@ -1,7 +1,7 @@
 import * as v from 'valibot'
 
 import type { ColorProfile, Fill, GradientTransform, SceneNode } from '@open-pencil/scene-graph'
-import { colorToFill } from '@open-pencil/scene-graph/color'
+import { colorToFill, normalizeColor, parseColor } from '@open-pencil/scene-graph/color'
 import { withMeshPaints, type MeshGradient, type MeshPaint } from '@open-pencil/scene-graph/mesh'
 import { paintTransformSchema } from '@open-pencil/scene-graph/paints'
 import type { Color } from '@open-pencil/scene-graph/primitives'
@@ -9,30 +9,53 @@ import type { ShaderPaint, ShaderPreset } from '@open-pencil/scene-graph/shaders
 
 import { withLayerShaders } from './shaders'
 
+type RGB = Omit<Color, 'a'>
+
+function isRGB(value: unknown): value is RGB {
+  return value !== null && typeof value === 'object' && 'r' in value && 'g' in value && 'b' in value
+}
+
 export function isColor(value: unknown): value is Color {
+  return isRGB(value) && 'a' in value
+}
+
+/**
+ * A colour as a paint written as an object gives its own and its gradient stops': a string, or
+ * channels whose alpha is 1 unless given, as Figma writes a solid paint's.
+ */
+type ColorValue = string | RGB | Color
+
+function isColorValue(value: unknown): value is ColorValue {
+  return typeof value === 'string' || isRGB(value)
+}
+
+/** A paint written as an object, as a helper returns it or with its colours as strings. */
+export interface PaintValue extends Omit<Fill, 'color' | 'opacity' | 'gradientStops'> {
+  color: ColorValue
+  /** Defaults to the colour's alpha. */
+  opacity?: number
+  gradientStops?: { position: number; color: ColorValue }[]
+}
+
+function isStop(value: unknown): boolean {
   return (
-    value !== null &&
-    typeof value === 'object' &&
-    'r' in value &&
-    'g' in value &&
-    'b' in value &&
-    'a' in value
+    value !== null && typeof value === 'object' && 'color' in value && isColorValue(value.color)
   )
 }
 
-function isFill(value: unknown): value is Fill {
-  return (
-    value !== null &&
-    typeof value === 'object' &&
-    'type' in value &&
-    'color' in value &&
-    'visible' in value
-  )
+function isPaint(value: unknown): value is PaintValue {
+  if (value === null || typeof value !== 'object') return false
+  if (!('type' in value && 'color' in value && 'visible' in value)) return false
+  if (!isColorValue(value.color)) return false
+  const stops = 'gradientStops' in value ? value.gradientStops : undefined
+  return stops === undefined || (Array.isArray(stops) && stops.every(isStop))
 }
 
-/** A paint as props write it: a colour string, a colour, or a paint from a helper. */
-export function isFillValue(value: unknown): value is string | Color | Fill {
-  return typeof value === 'string' || isColor(value) || isFill(value)
+/** A fill as props write it: a colour string, a colour, or a paint. */
+export type FillValue = string | Color | PaintValue
+
+export function isFillValue(value: unknown): value is FillValue {
+  return typeof value === 'string' || isColor(value) || isPaint(value)
 }
 
 const TRANSFORM_FIELDS = ['gradientTransform', 'imageTransform'] as const
@@ -49,9 +72,15 @@ function parseTransform(
   )
 }
 
-export function fillFromValue(value: string | Color | Fill, profile: ColorProfile): Fill {
-  if (!isFill(value)) return colorToFill(value, profile)
-  const fill = structuredClone(value)
+export function fillFromValue(value: FillValue, profile: ColorProfile): Fill {
+  if (!isPaint(value)) return colorToFill(value, profile)
+  const { gradientStops, ...paint } = structuredClone(value)
+  const read = (color: ColorValue) =>
+    typeof color === 'string' ? parseColor(color, profile) : normalizeColor(color)
+  const color = read(paint.color)
+  const fill: Fill = { ...paint, color, opacity: paint.opacity ?? color.a }
+  if (gradientStops)
+    fill.gradientStops = gradientStops.map((stop) => ({ ...stop, color: read(stop.color) }))
   // A paint written as an object, as export writes an image, gives its transforms as Figma's rows.
   for (const field of TRANSFORM_FIELDS) {
     if (fill[field] !== undefined) fill[field] = parseTransform(field, fill[field])
@@ -83,11 +112,7 @@ export function isMeshFill(value: Fill): value is MeshFill {
  * Sets the layer's fills, moving each shader paint's preset and mesh paint's mesh into the
  * layer's plugin data, where those paints keep them.
  */
-export function setFills(
-  values: (string | Color | Fill)[],
-  o: Partial<SceneNode>,
-  profile: ColorProfile
-): void {
+export function setFills(values: FillValue[], o: Partial<SceneNode>, profile: ColorProfile): void {
   const shaders: ShaderPaint[] = []
   const meshes: MeshPaint[] = []
   const fills = values.map((value) => {
