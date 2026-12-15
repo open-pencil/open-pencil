@@ -24,7 +24,11 @@ const node = computed(() => {
   void store.state.sceneVersion
   return store.graph.getNode(match.nodeId)
 })
-const beside = computed(() => (tall && node.value ? besideName(node.value, store.graph) : ''))
+const beside = computed(() => {
+  // The layer stays the same object when it or the one around it changes.
+  void store.state.sceneVersion
+  return tall && node.value ? besideName(node.value, store.graph) : ''
+})
 /** A text's words come before the name it was found by; any other layer is its name first. */
 const nameSecond = computed(() => tall && match.kind === 'text')
 const styles = computed(() =>

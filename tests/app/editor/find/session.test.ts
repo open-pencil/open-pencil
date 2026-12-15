@@ -111,7 +111,7 @@ describe('layers found by name', () => {
 
     find.replacing.value = true
     find.options.replacement = 'pen'
-    await settle()
+    await nextTick()
     expect(places()).toEqual([`${nodes[0].id}@0`])
     jest.useRealTimers()
     expect(await find.replaceAll()).toBe(1)

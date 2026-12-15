@@ -56,11 +56,8 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
   const canReplace = computed(() => resolveEditorProfile(state).edits)
   /** Whether the Replace field shows, which leaves names out and lists text alone, as in Figma. */
   const inReplace = computed(() => replacing.value && canReplace.value)
-  const matches = computed(() =>
-    inReplace.value || options.kind === 'all'
-      ? allMatches.value
-      : allMatches.value.filter((match) => match.kind === options.kind)
-  )
+  /** What is listed: as of the last search, so the current match stays itself until the next. */
+  const matches = shallowRef<readonly FindMatch[]>([])
   const kindCounts = computed<Partial<Record<FindLayerKind, number>>>(() =>
     countBy(allMatches.value, (match) => match.kind)
   )
@@ -84,10 +81,18 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
     )
   }
 
+  function collect() {
+    allMatches.value = found()
+    matches.value =
+      inReplace.value || options.kind === 'all'
+        ? allMatches.value
+        : allMatches.value.filter((match) => match.kind === options.kind)
+  }
+
   /** Searches again, staying on the match it was on, or on the one that took its place. */
   function refresh() {
     const last = current.value
-    allMatches.value = found()
+    collect()
     const kept = last ? matches.value.findIndex((match) => samePlace(match, last)) : -1
     if (kept !== -1) index.value = kept
     else if (last?.pageId !== state.currentPageId) index.value = 0
@@ -96,7 +101,7 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
 
   /** Searches for what was just asked, starting at the first match and showing it on this page. */
   function search() {
-    allMatches.value = found()
+    collect()
     index.value = 0
     if (current.value?.pageId === state.currentPageId) showMatch(current.value)
   }
@@ -195,7 +200,7 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
       const lengthBefore = match.text.length
       await replace([match])
       if (!isOpen.value) return
-      allMatches.value = found()
+      collect()
       const grown = (editor.graph.getNode(match.nodeId)?.text.length ?? 0) - lengthBefore
       const nextStart = next && next.nodeId === match.nodeId ? next.start + grown : next?.start
       const following = matches.value.findIndex(
@@ -235,14 +240,7 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
 
   effects.run(() => {
     watchDebounced(
-      () => [
-        options.query,
-        options.matchCase,
-        options.wholeWord,
-        options.scope,
-        options.kind,
-        inReplace.value
-      ],
+      () => [options.query, options.matchCase, options.wholeWord, options.scope, options.kind],
       () => isOpen.value && search(),
       { debounce: SEARCH_DELAY_MS }
     )
@@ -252,9 +250,15 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
       { debounce: SEARCH_DELAY_MS }
     )
     watch([isOpen, () => state.currentPageId], ([shown]) => {
-      if (shown) refresh()
-      else allMatches.value = []
+      if (shown) {
+        refresh()
+        return
+      }
+      allMatches.value = []
+      matches.value = []
     })
+    // At once, so Replace never finds a name still current and takes the text in its place.
+    watch(inReplace, () => isOpen.value && refresh())
     watch(
       () => isOpen.value && options.scope === 'document',
       (wholeDocument) => wholeDocument && void loadPages()
