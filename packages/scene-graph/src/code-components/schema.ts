@@ -35,7 +35,9 @@ export const codeComponentPropSchema = v.object({
  */
 export const codeRenderSchema = v.object({
   key: v.pipe(v.string(), v.hexadecimal(), v.length(64)),
-  props: v.array(codeComponentPropSchema)
+  props: v.array(codeComponentPropSchema),
+  /** The slots the component's source declared, in its order. */
+  slots: v.optional(v.array(codeSlotSchema), [])
 })
 
 /** The component a code instance draws, and the props it draws it with. */

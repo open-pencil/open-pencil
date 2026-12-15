@@ -1,34 +1,39 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 import {
   codePropControls,
-  codeSlotBoxes,
-  DEFAULT_CODE_SLOT,
+  codeSlotRows,
   readCodeComponent
 } from '@open-pencil/scene-graph/code-components'
 import { errorMessage } from '@open-pencil/std/errors'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { addCodeSlotFrame, setCodeInstanceProp } from '@/app/code/components/instances'
+import {
+  addCodeSlotFrame,
+  clearCodeSlot,
+  resetCodeInstanceProps,
+  setCodeInstanceProp
+} from '@/app/code/components/instances'
 import { useEditorStore } from '@/app/editor/active-store'
 import { toast } from '@/app/shell/ui'
+import ComponentPropertyRow from '@/components/component-props/ComponentPropertyRow.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import AppInput from '@/components/ui/input/AppInput.vue'
-import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
-import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
 import CodePropField from './CodePropField.vue'
+import CodeSlotRow from './CodeSlotRow.vue'
 
 /**
- * A selected code component's props, each edited by the type the component declares; a change
- * renders the component again and replaces its layers.
+ * A selected code component's props and slots, laid out as an instance's component properties
+ * are: each prop edited by the type the component declares, each slot with the layers that are
+ * its content. A change renders the component again and replaces its layers.
  */
 const { nodeId } = defineProps<{ nodeId: string }>()
 
 const store = useEditorStore()
 const panels = useMessages('panels')
+const componentSectionUI = { title: 'text-component' }
 
 /** The layer is changed in place, so each reading follows the scene's version, not the layer. */
 function readNode() {
@@ -43,28 +48,19 @@ const controls = computed(() => {
   const node = readNode()
   return node ? codePropControls(node) : []
 })
-
-/** The layers that are the component's slot content, each with the slot it goes to. */
-const slotLayers = computed(() => {
-  readNode()
-  return codeSlotBoxes(store.graph, nodeId).map((box) => ({
-    ...box,
-    name: store.graph.getNode(box.id)?.name ?? ''
-  }))
+const slots = computed(() => {
+  const node = readNode()
+  return node ? codeSlotRows(store.graph, node) : []
 })
+/** Whether some prop is set that the component would render without. */
+const resettable = computed(() =>
+  controls.value.some((control) => control.set && !control.required)
+)
 
-/** The slot a new frame goes to; the default one while this is empty. */
-const slotName = ref('')
-
-function addSlotFrame() {
-  addCodeSlotFrame(store, nodeId, slotName.value.trim() || DEFAULT_CODE_SLOT)
-  slotName.value = ''
-}
-
-/** Renders with the prop set, or without it for `undefined`; a component that fails says why. */
-async function setProp(name: string, value: unknown) {
+/** Runs a change that renders the component again; one that fails says why. */
+async function rendering(change: Promise<void>) {
   try {
-    await setCodeInstanceProp(store, nodeId, name, value)
+    await change
   } catch (error) {
     toast.error(errorMessage(error))
   }
@@ -72,60 +68,37 @@ async function setProp(name: string, value: unknown) {
 </script>
 
 <template>
-  <PanelSection v-if="component" :label="panels.codeComponent" data-test-id="code-component">
-    <div class="flex flex-col gap-1.5">
-      <span class="truncate text-xs text-muted" data-test-id="code-component-file">
-        {{ component.filename }}
-      </span>
-      <p v-if="controls.length === 0" class="text-xs text-muted">
-        {{ panels.codeComponentNoProps }}
-      </p>
-      <PanelFieldGroup v-for="control in controls" :key="control.name" :label="control.name">
-        <div class="flex min-w-0 items-center gap-1">
-          <div class="min-w-0 flex-1">
-            <CodePropField :control="control" @update="void setProp(control.name, $event)" />
-          </div>
-          <IconButton
-            v-if="control.set && !control.required"
-            :label="panels.codeComponentResetProp"
-            :data-test-id="`code-prop-reset-${control.name}`"
-            @click="void setProp(control.name, undefined)"
-          >
-            <icon-lucide-rotate-ccw class="size-3" />
-          </IconButton>
-        </div>
-      </PanelFieldGroup>
-      <PanelFieldGroup :label="panels.codeComponentSlots">
-        <PanelItemRow
-          v-for="layer in slotLayers"
-          :key="layer.id"
-          data-test-id="code-slot-layer"
-          @click="store.select([layer.id])"
-        >
-          <icon-lucide-frame class="size-3.5 shrink-0 text-muted" />
-          <span class="min-w-0 flex-1 truncate text-xs">{{ layer.name }}</span>
-          <span class="shrink-0 text-2xs text-muted">{{ layer.slot }}</span>
-        </PanelItemRow>
-        <div class="flex min-w-0 items-center gap-1">
-          <AppInput
-            v-model="slotName"
-            class="min-w-0 flex-1"
-            size="sm"
-            tone="panel"
-            :aria-label="panels.codeComponentSlotName"
-            :placeholder="DEFAULT_CODE_SLOT"
-            data-test-id="code-slot-name"
-            @enter="addSlotFrame"
-          />
-          <IconButton
-            :label="panels.codeComponentAddSlotFrame"
-            data-test-id="code-slot-add"
-            @click="addSlotFrame"
-          >
-            <icon-lucide-plus class="size-3.5" />
-          </IconButton>
-        </div>
-      </PanelFieldGroup>
+  <PanelSection
+    v-if="component && (controls.length > 0 || slots.length > 0)"
+    :label="panels.componentProperties"
+    :ui="componentSectionUI"
+    data-test-id="code-component"
+  >
+    <template v-if="resettable" #actions>
+      <IconButton
+        :label="panels.codeComponentResetProps"
+        data-test-id="code-props-reset"
+        @click="void rendering(resetCodeInstanceProps(store, nodeId))"
+      >
+        <icon-lucide-rotate-ccw class="size-3.5" />
+      </IconButton>
+    </template>
+    <div class="flex flex-col gap-1">
+      <ComponentPropertyRow v-for="control in controls" :key="control.name" :name="control.name">
+        <CodePropField
+          :control="control"
+          @update="void rendering(setCodeInstanceProp(store, nodeId, control.name, $event))"
+        />
+      </ComponentPropertyRow>
+      <CodeSlotRow
+        v-for="slot in slots"
+        :key="slot.slot"
+        :name="slot.slot"
+        :item-count="slot.layerIds.length"
+        @add="addCodeSlotFrame(store, nodeId, slot.slot)"
+        @select-layers="store.select(slot.layerIds)"
+        @delete-contents="clearCodeSlot(store, nodeId, slot.slot)"
+      />
     </div>
   </PanelSection>
 </template>

@@ -1,4 +1,4 @@
-import { omit } from 'es-toolkit'
+import { omit, pick } from 'es-toolkit'
 
 import type { Editor, EditorUndoStep } from '@open-pencil/core'
 import {
@@ -14,6 +14,7 @@ import { computeAllLayouts } from '@open-pencil/core/layout'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   codeComponentFramework,
+  codePropControls,
   codeSlotBoxes,
   codeSlotPlaceholderId,
   readCodeComponent,
@@ -56,7 +57,7 @@ async function hostRender(
   )
   try {
     const layers = await componentLayers(mount.rendered.snapshot, component.filename)
-    return { layers, props: mount.rendered.props }
+    return { layers, props: mount.rendered.props, slots: mount.rendered.slots }
   } finally {
     await mount.unmount()
   }
@@ -165,6 +166,27 @@ export function setCodeInstanceProp(
   return changeCodeInstanceProps(editor, id, (props) =>
     value === undefined ? omit(props, [name]) : { ...props, [name]: value }
   )
+}
+
+/**
+ * Takes off every prop a code instance sets that its component does not require, so the component
+ * renders with its defaults.
+ */
+export function resetCodeInstanceProps(editor: Editor, id: string): Promise<void> {
+  const node = editor.graph.getNode(id)
+  const required = node
+    ? codePropControls(node).flatMap((control) => (control.required ? [control.name] : []))
+    : []
+  return changeCodeInstanceProps(editor, id, (props) => pick(props, required))
+}
+
+/** Deletes the layers that are content of `slot` of a code instance, as one undo step. */
+export function clearCodeSlot(editor: Editor, instanceId: string, slot: string): void {
+  editor.recordEdit({ label: 'Delete slot content', selection: 'clear' }, () => {
+    for (const box of codeSlotBoxes(editor.graph, instanceId)) {
+      if (box.slot === slot) editor.graph.deleteNode(box.id)
+    }
+  })
 }
 
 /** The size of a frame added as slot content, before it is given layers. */
