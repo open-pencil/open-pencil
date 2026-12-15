@@ -334,6 +334,8 @@ export function createYjsGraphSync({
     applySharedTree(sharedTreeOf(ydoc), editor.graph, ynodes, ydoc.getMap('meta'), changed, gone)
     for (const nodeId of gone) editor.graph.deleteNode(nodeId)
     for (const nodeId of changed) holdIfUnplaced(editor.graph, nodeId, ynodes)
+    // A page load a peer's edit asked for earlier may have failed; the room's change retries it.
+    waiting.retry()
     onApplied?.()
   }
 
@@ -439,6 +441,7 @@ export function createYjsGraphSync({
     }
     applySharedTree(shared, graph, ynodes, ydoc.getMap('meta'), changed, [])
     waiting.locateUnbuilt(isPagePending)
+    waiting.retry()
     onApplied?.()
     return { ...outcome, newInstances: instancesToSync(graph, outcome, touched) }
   }

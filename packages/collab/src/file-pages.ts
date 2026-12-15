@@ -135,9 +135,12 @@ export interface HeldBackLayers {
    * Asks the editor to load a page, once until that load ends. Only the load puts the held layers
    * in the document, to show and save: a save writes a page this peer has not loaded from its
    * file. It is asked after the room's change applies, since a load records what it builds and a
-   * peer's change does not.
+   * peer's change does not. The page stays wanted until a request finds it loaded, so a load
+   * that fails, or ends with the page still in the file, is tried again by `retry`.
    */
   request(pageId: string): void
+  /** Asks again for the pages requested whose load has not put them in the document yet. */
+  retry(): void
   /**
    * Held layers that can join the graph now, parents before their children: those whose page
    * has loaded, and those whose parent a load just built or that join with them. A layer whose
@@ -187,6 +190,8 @@ export function createHeldBackLayers({
   /** Each held layer and the page it waits for. */
   const held = new Map<string, string | undefined>()
   const requested = new Set<string>()
+  /** Pages requested and not found loaded yet, whose loads may have failed. */
+  const wanted = new Set<string>()
   /** Layers whose page the file was asked for and has not answered yet. */
   const locating = new Set<string>()
   /** The file's answers, the page that builds each layer it was asked of, null for none. */
@@ -195,12 +200,15 @@ export function createHeldBackLayers({
   const deleted = new Map<string, string | undefined>()
 
   function request(pageId: string) {
+    wanted.add(pageId)
     if (requested.has(pageId)) return
     requested.add(pageId)
     queueMicrotask(() => {
       const load = loadPage(pageId)
       if (!load) {
+        // Loaded, or nothing left to load it into: the edits that wanted it are in the document.
         requested.delete(pageId)
+        wanted.delete(pageId)
         return
       }
       void load
@@ -280,6 +288,9 @@ export function createHeldBackLayers({
       }
     },
     request,
+    retry() {
+      for (const pageId of wanted) request(pageId)
+    },
     locateUnbuilt(isPagePending) {
       for (const [id, pageId] of [...held, ...deleted]) {
         if (isPagePending(pageId)) continue
