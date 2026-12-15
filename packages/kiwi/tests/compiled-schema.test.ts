@@ -91,6 +91,61 @@ describe('compiled schema tables', () => {
     }
   })
 
+  test('rejects an impossible array count before reading or skipping its elements', () => {
+    const tables = compileSchemaTables(schema)
+    for (const field of tables.definition('Document').fields) {
+      for (const operation of ['read', 'skip'] as const) {
+        const buffer = new ByteBuffer(new Uint8Array([2, 0]))
+        expect(() => tables[operation](field, buffer)).toThrow('invalid message')
+        expect(buffer.offset).toBe(1)
+      }
+    }
+  })
+
+  test('bounds arrays of empty structs even when nested, on read, skip and write', () => {
+    const tables = compileSchemaTables(
+      parseSchema(`
+        struct Empty {}
+        struct Nested { Empty inner; }
+        message Lists { Empty[] direct = 1; Nested[] nested = 2; }
+      `)
+    )
+    for (const field of tables.definition('Lists').fields) {
+      const values = Array.from({ length: 65_536 }, () => ({ inner: {} }))
+      const buffer = new ByteBuffer()
+      tables.write(field, values, buffer)
+      expect(buffer.toUint8Array()).toEqual(new Uint8Array([128, 128, 4]))
+      expect(tables.read(field, buffer)).toHaveLength(65_536)
+      const small = new ByteBuffer(new Uint8Array([3]))
+      tables.skip(field, small)
+      expect(small.offset).toBe(1)
+      for (const operation of ['read', 'skip'] as const) {
+        for (const bytes of [[129, 128, 4], [128]]) {
+          const input = new ByteBuffer(new Uint8Array(bytes))
+          expect(() => tables[operation](field, input)).toThrow('invalid message')
+        }
+      }
+      values.push({ inner: {} })
+      expect(() => tables.write(field, values, new ByteBuffer())).toThrow('invalid message')
+    }
+  })
+
+  test('allows larger arrays of structs that consume bytes, including an array length', () => {
+    const tables = compileSchemaTables(
+      parseSchema('struct Empty {} struct Row { Empty[] data; } message Rows { Row[] rows = 1; }')
+    )
+    const field = tables.definition('Rows').fields[0]
+    const wire = new ByteBuffer()
+    tables.write(
+      field,
+      Array.from({ length: 65_537 }, () => ({ data: [] })),
+      wire
+    )
+    expect(tables.read(field, new ByteBuffer(wire.toUint8Array()))).toHaveLength(65_537)
+    tables.skip(field, wire)
+    expect(wire.offset).toBe(wire.length)
+  })
+
   test('resolves every field to a type code and its definition', () => {
     const tables = compileSchemaTables(schema)
     const item = tables.definition('Item')

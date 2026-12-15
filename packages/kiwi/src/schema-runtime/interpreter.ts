@@ -150,6 +150,9 @@ function hide(message: RuntimeMessage, key: symbol, value: unknown): void {
   Reflect.defineProperty(message, key, { value, enumerable: false })
 }
 
+// Empty structs consume no input. Cap each such array at 64K objects instead of trusting a uint32 count.
+const MAX_EMPTY_STRUCTS = 65_536
+
 function invalidMessage(): never {
   throw new Error('Attempted to parse invalid message')
 }
@@ -277,13 +280,32 @@ export function compileSchemaTables(
     }
   }
 
+  const zeroWidth = new Map<CompiledDefinition, boolean>()
+  const isZeroWidth = (field: CompiledField): boolean => {
+    const target = field.definition
+    if (target?.kind !== 'STRUCT') return false
+    const known = zeroWidth.get(target)
+    if (known !== undefined) return known
+    // Even an empty array encodes its count. Only by-value structs can take no bytes.
+    const empty = target.fields.every((inner) => !inner.isArray && isZeroWidth(inner))
+    zeroWidth.set(target, empty)
+    return empty
+  }
+
+  const readArrayLength = (field: CompiledField, bb: ByteBuffer): number => {
+    const length = bb.readVarUint()
+    const remaining = bb.length - bb.offset
+    if (remaining < 0) invalidMessage()
+    if (length <= remaining && length <= MAX_EMPTY_STRUCTS) return length
+    if (length > (isZeroWidth(field) ? MAX_EMPTY_STRUCTS : remaining)) invalidMessage()
+    return length
+  }
+
   const read = (field: CompiledField, bb: ByteBuffer): RuntimeValue => {
     if (!field.isArray) return readValue(field, bb)
     if (field.type === TYPE.BYTE) return bb.readByteArray()
-    const length = bb.readVarUint()
-    const values: RuntimeValue[] = Array.from({ length })
-    for (let i = 0; i < length; i++) values[i] = readValue(field, bb)
-    return values
+    const length = readArrayLength(field, bb)
+    return Array.from({ length }, () => readValue(field, bb))
   }
 
   const skipValue = (field: CompiledField, bb: ByteBuffer): void => {
@@ -327,7 +349,7 @@ export function compileSchemaTables(
       bb.skipByteArray()
       return
     }
-    for (let length = bb.readVarUint(); length > 0; length--) skipValue(field, bb)
+    for (let length = readArrayLength(field, bb); length > 0; length--) skipValue(field, bb)
   }
 
   const readInto = (field: CompiledField, bb: ByteBuffer, result: RuntimeMessage): void => {
@@ -428,6 +450,7 @@ export function compileSchemaTables(
       return
     }
     const values = value as RuntimeValue[]
+    if (values.length > MAX_EMPTY_STRUCTS && isZeroWidth(field)) invalidMessage()
     bb.writeVarUint(values.length)
     for (const item of values) writeValue(field, item, bb)
   }
