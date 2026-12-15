@@ -92,8 +92,7 @@ const RTL_ANCHORS_SVG = `<svg viewBox="0 0 250 172" width="250" height="172" dir
 test('pasted SVG draws RTL anchors and stylesheet direction around the guide', async () => {
   expect(await editor.canvas.pasteSVG(RTL_ANCHORS_SVG, 220, 160)).toBe(true)
   await editor.canvas.waitForRender()
-  // Compare one reference for the SVG guide and bundled Inter text.
-  test.info().snapshotSuffix = ''
+  editor.canvas.assertNoErrors()
   expect(await editor.canvas.screenshotCanvasRegion(365, 255)).toMatchSnapshot(
     'svg-rtl-text-anchors.png',
     { maxDiffPixelRatio: 0.001 }
