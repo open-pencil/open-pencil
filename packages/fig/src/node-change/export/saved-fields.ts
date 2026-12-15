@@ -63,9 +63,9 @@ function replayPaints(key: 'fillPaints' | 'strokePaints'): SavedFieldReplay {
  * copies name: a property whose GUID another record already has is written under a new one.
  */
 const replayPropertyDefinitions: SavedFieldReplay = (context, node, fields, localIdCounter) => {
-  const saved: ComponentPropDef[] | undefined = fields.componentPropDefs
-  if (node.type !== 'COMPONENT_SET') return saved
-  return saved?.map((def) =>
+  const saved = fields.componentPropDefs
+  if (node.type !== 'COMPONENT_SET' || !Array.isArray(saved)) return saved
+  return saved.map((def: ComponentPropDef) =>
     def.id
       ? { ...def, id: getOrCreatePropertyGuid(context, guidToString(def.id), localIdCounter) }
       : def
