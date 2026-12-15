@@ -6,14 +6,17 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { getRecoveryStore, resetRecoveryStoreForTests } from '@/app/document/recovery'
 import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
+import * as recoverySession from '@/app/document/recovery/session'
 import { toast } from '@/app/shell/ui'
 import {
   closeTab,
   createHomeTab,
   createTab,
+  discardRecoverySnapshot,
   getActiveStore,
   getTabsSnapshot,
   openFileInNewTab,
+  RecoveryCopyUnavailableError,
   restoreRecoverySnapshot,
   tabCount
 } from '@/app/tabs'
@@ -51,7 +54,7 @@ describe('restoring a recovery copy', () => {
 
     expect(tabCount()).toBe(count)
     expect(getActiveStore()).toBe(home.store)
-    expect(await getRecoveryStore().read('broken')).not.toBeNull()
+    expect((await getRecoveryStore().read('broken'))?.sessionId).toBe('crashed-session')
     resetRecoveryStoreForTests()
   })
 
@@ -73,6 +76,30 @@ describe('restoring a recovery copy', () => {
     expect(first === second).toBe(true)
     expect(first.getRecoveryId()).toBe('draft')
     expect(tabCount()).toBe(count + 1)
+  })
+
+  test('leaves a copy another running window has', async () => {
+    resetRecoveryStoreForTests(createMemoryRecoveryStore())
+    await getRecoveryStore().write({
+      id: 'draft',
+      sessionId: 'other-window',
+      documentName: 'Draft',
+      figBytes: new Uint8Array([1])
+    })
+    const states = vi
+      .spyOn(recoverySession, 'recoverySessionStates')
+      .mockResolvedValue({ live: new Set(['other-window']), crashed: new Set() })
+    const count = tabCount()
+
+    try {
+      await expect(restoreRecoverySnapshot('draft')).rejects.toThrow(RecoveryCopyUnavailableError)
+      await expect(discardRecoverySnapshot('draft')).rejects.toThrow(RecoveryCopyUnavailableError)
+    } finally {
+      states.mockRestore()
+    }
+
+    expect(tabCount()).toBe(count)
+    expect((await getRecoveryStore().read('draft'))?.sessionId).toBe('other-window')
   })
 
   test('restores different copies at once in tabs of their own', async () => {

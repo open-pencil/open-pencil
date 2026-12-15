@@ -3,10 +3,11 @@ import { downloadNameFromPath } from '@/app/document/io/names'
 import { readFileModified } from '@/app/document/io/source/modified'
 import {
   getRecoveryStore,
+  type RecoverySnapshot,
   type RecoverySnapshotMeta,
   type RecoverySource
 } from '@/app/document/recovery'
-import { recoverySessionId } from '@/app/document/recovery/session'
+import { recoverySessionId, recoverySessionStates } from '@/app/document/recovery/session'
 import type { EditorStore } from '@/app/editor/session'
 import { figFile } from '@/app/tabs/open/fig'
 import { findTabByFileIdentity } from '@/app/tabs/open/identity'
@@ -16,7 +17,15 @@ import {
   reusableTabStore,
   showImportedGraph
 } from '@/app/tabs/open/show'
-import { getTabsSnapshot } from '@/app/tabs/state'
+import { getTabsSnapshot, openRecoveryIds } from '@/app/tabs/state'
+
+/** The copy is gone, or another window has it. */
+export class RecoveryCopyUnavailableError extends Error {
+  constructor() {
+    super('Recovery snapshot is no longer available')
+    this.name = 'RecoveryCopyUnavailableError'
+  }
+}
 
 /** The restores under way, by recovery copy. */
 const restoring = new Map<string, Promise<EditorStore>>()
@@ -25,8 +34,37 @@ export async function listRecoverySnapshots(): Promise<RecoverySnapshotMeta[]> {
   return getRecoveryStore().list()
 }
 
+/**
+ * Makes the copy this window's and runs `operation` on it, so no other window lists, opens, or
+ * discards it meanwhile. The copy goes back to the session it came from when that fails, unless
+ * a tab holds it.
+ */
+async function withClaimedCopy<T>(
+  { id, sessionId }: RecoverySnapshotMeta,
+  operation: () => Promise<T>
+): Promise<T> {
+  const store = getRecoveryStore()
+  const { live } = await recoverySessionStates()
+  const elsewhere = sessionId !== recoverySessionId && live.has(sessionId)
+  if (elsewhere || !(await store.claim(id, recoverySessionId, sessionId))) {
+    throw new RecoveryCopyUnavailableError()
+  }
+  try {
+    return await operation()
+  } catch (error) {
+    if (!openRecoveryIds().has(id)) {
+      await store.claim(id, sessionId, recoverySessionId).catch((releaseError: unknown) => {
+        console.warn('[Recovery] Failed to give back a copy:', releaseError)
+      })
+    }
+    throw error
+  }
+}
+
 export async function discardRecoverySnapshot(id: string): Promise<void> {
-  await getRecoveryStore().remove(id)
+  const store = getRecoveryStore()
+  const snapshot = (await store.list()).find((copy) => copy.id === id)
+  if (snapshot) await withClaimedCopy(snapshot, () => store.remove(id))
 }
 
 /**
@@ -59,8 +97,11 @@ export function restoreRecoverySnapshot(id: string): Promise<EditorStore> {
 
 async function openRecoverySnapshot(id: string): Promise<EditorStore> {
   const snapshot = await getRecoveryStore().read(id)
-  if (!snapshot) throw new Error('Recovery snapshot is no longer available')
+  if (!snapshot) throw new RecoveryCopyUnavailableError()
+  return withClaimedCopy(snapshot, () => openClaimedCopy(snapshot))
+}
 
+async function openClaimedCopy(snapshot: RecoverySnapshot): Promise<EditorStore> {
   const opening = reusableTabStore()
   const { store } = opening
   const load = store.preparationController.begin({
@@ -90,9 +131,7 @@ async function openRecoverySnapshot(id: string): Promise<EditorStore> {
             snapshot.source?.modified ?? null
           )
         }
-        await store.adoptRecoverySnapshot(id)
-        // The copy is this window's now, so no other window lists it while it is open here.
-        await getRecoveryStore().claim(id, recoverySessionId)
+        await store.adoptRecoverySnapshot(snapshot.id)
       },
       load
     )

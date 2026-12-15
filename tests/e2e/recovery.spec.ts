@@ -103,6 +103,44 @@ test('lists the unsaved work of a window that crashed on Home', async ({ browser
   await context.close()
 })
 
+test('a copy open in one window does not open in another', async ({ browser, baseURL }) => {
+  allowAppBoot()
+  const context = await openContext(browser, { baseURL })
+  const first = await context.newPage()
+  await first.goto('/?test')
+  await new CanvasHelper(first).waitForInit()
+  await first.evaluate(async () => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const id = store.createShape('RECTANGLE', 110, 120, 130, 140)
+    store.updateNode(id, { name: 'Shared recovery rectangle' })
+    await store.persistRecoveryNow()
+  })
+  first.once('dialog', (dialog) => dialog.accept())
+  await first.goto('/?recent-files')
+  const second = await context.newPage()
+  await second.goto('/?recent-files')
+  const card = (page: typeof first) =>
+    page.getByTestId('home-recovery').locator('[data-slot="document-entry"]')
+  await expect(card(first)).toHaveCount(1, { timeout: APP_BOOT_TIMEOUT_MS })
+  await expect(card(second)).toHaveCount(1, { timeout: APP_BOOT_TIMEOUT_MS })
+
+  await card(first).locator('[data-slot="trigger"]').click()
+  await expect(first.getByText('Shared recovery rectangle')).toBeVisible()
+
+  // Clicked without focusing the window, which would list the copies again first.
+  await card(second)
+    .locator('[data-slot="trigger"]')
+    .evaluate((button: HTMLButtonElement) => button.click())
+  await expect(
+    second.getByRole('alert').filter({ hasText: 'Recovery snapshot is no longer available' })
+  ).toBeVisible()
+  await expect(card(second)).toHaveCount(0)
+  await expect(second.getByTestId('recent-files-home')).toBeVisible()
+
+  await context.close()
+})
+
 test('a recovered spec draws its blocks at the sizes they had, though its fonts load slowly', async ({
   browser,
   baseURL
