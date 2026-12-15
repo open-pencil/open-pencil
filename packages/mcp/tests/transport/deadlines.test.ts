@@ -4,7 +4,9 @@ import { ALL_TOOLS, SLOW_TOOL_DEADLINE_MS, toolDeadline } from '@open-pencil/cor
 
 import {
   APP_RPC_DEADLINE_MS,
+  APP_TURN_DEADLINE_MS,
   appRPCDeadline,
+  appTurnDeadline,
   CLIENT_RPC_DEADLINE_MS,
   clientRPCDeadline,
   PERSON_WAIT_DEADLINE_MS,
@@ -31,7 +33,7 @@ describe('RPC deadlines', () => {
       }
       expect(appRPCDeadline(body)).toBe(SLOW_TOOL_DEADLINE_MS)
       expect(serverRPCDeadline(body)).toBe(
-        SLOW_TOOL_DEADLINE_MS + SERVER_RPC_DEADLINE_MS - APP_RPC_DEADLINE_MS
+        SLOW_TOOL_DEADLINE_MS + SERVER_RPC_DEADLINE_MS - APP_RPC_DEADLINE_MS + appTurnDeadline(body)
       )
       expect(clientRPCDeadline(body)).toBeGreaterThan(serverRPCDeadline(body))
     }
@@ -42,6 +44,24 @@ describe('RPC deadlines', () => {
       expect(appRPCDeadline(body)).toBe(APP_RPC_DEADLINE_MS)
       expect(serverRPCDeadline(body)).toBe(SERVER_RPC_DEADLINE_MS)
       expect(clientRPCDeadline(body)).toBe(CLIENT_RPC_DEADLINE_MS)
+    }
+  })
+
+  test('gives an edit time to wait for its turn at every layer, and nothing else', () => {
+    const editingTool = ALL_TOOLS.find((def) => def.mutates && toolDeadline(def) === undefined)
+    if (!editingTool) throw new Error('No editing tool')
+    for (const body of [
+      toolCall(editingTool.name),
+      { method: 'tools/call', params: { name: editingTool.name } },
+      { command: 'eval', args: { code: 'return 1' } }
+    ]) {
+      expect(appTurnDeadline(body)).toBe(APP_TURN_DEADLINE_MS)
+      expect(appRPCDeadline(body)).toBe(APP_RPC_DEADLINE_MS)
+      expect(serverRPCDeadline(body)).toBe(SERVER_RPC_DEADLINE_MS + APP_TURN_DEADLINE_MS)
+      expect(clientRPCDeadline(body)).toBeGreaterThan(serverRPCDeadline(body))
+    }
+    for (const body of [toolCall('get_page_tree'), { command: 'list_documents', args: {} }, {}]) {
+      expect(appTurnDeadline(body)).toBe(0)
     }
   })
 

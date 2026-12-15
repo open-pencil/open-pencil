@@ -463,6 +463,74 @@ describe('BrowserRpcBridge reconnection', () => {
     expect(received.get('cancel')).toEqual({ type: 'cancel', id: received.get('request')?.id })
   })
 
+  test('times an edit from when the app starts it, not while it waits for its turn', async () => {
+    const pair = await setupWsPair()
+    track(pair)
+    const bridge = createBrowserRPCBridge({
+      access: createMCPAccess(AUTH_TOKEN, null),
+      onConnectionChange: () => undefined,
+      rpcTimeoutMs: 100,
+      turnTimeoutMs: 2_000
+    })
+    await registerBrowser(pair.serverWs, pair.clientWs, bridge)
+    // The app holds the call past its run deadline while other edits run, then starts and answers.
+    pair.clientWs.on('message', (raw) => {
+      const message = JSON.parse(String(raw))
+      if (message.type !== 'request') return
+      setTimeout(() => {
+        pair.clientWs.send(JSON.stringify({ type: 'started', id: message.id }))
+        setTimeout(() => {
+          pair.clientWs.send(JSON.stringify({ type: 'response', id: message.id, ok: true }))
+        }, 50)
+      }, 300)
+    })
+
+    await expect(bridge.sendRPC(RPC_BODY)).resolves.toMatchObject({ ok: true })
+  })
+
+  test('cancels an edit that runs past its deadline once it started', async () => {
+    const pair = await setupWsPair()
+    track(pair)
+    const bridge = createBrowserRPCBridge({
+      access: createMCPAccess(AUTH_TOKEN, null),
+      onConnectionChange: () => undefined,
+      rpcTimeoutMs: 100,
+      turnTimeoutMs: 2_000
+    })
+    await registerBrowser(pair.serverWs, pair.clientWs, bridge)
+    const cancelled = new Promise<void>((resolve) => {
+      pair.clientWs.on('message', (raw) => {
+        const message = JSON.parse(String(raw))
+        if (message.type === 'request')
+          pair.clientWs.send(JSON.stringify({ type: 'started', id: message.id }))
+        if (message.type === 'cancel') resolve()
+      })
+    })
+
+    await expect(bridge.sendRPC(RPC_BODY)).rejects.toThrow('RPC timeout')
+    await cancelled
+  })
+
+  test('cancels an edit that never gets its turn, saying it changed nothing', async () => {
+    const pair = await setupWsPair()
+    track(pair)
+    const bridge = createBrowserRPCBridge({
+      access: createMCPAccess(AUTH_TOKEN, null),
+      onConnectionChange: () => undefined,
+      rpcTimeoutMs: 5_000,
+      turnTimeoutMs: 100
+    })
+    await registerBrowser(pair.serverWs, pair.clientWs, bridge)
+    const cancelled = new Promise<void>((resolve) => {
+      pair.clientWs.on('message', (raw) => {
+        if (JSON.parse(String(raw)).type === 'cancel') resolve()
+      })
+    })
+
+    await expect(bridge.sendRPC(RPC_BODY)).rejects.toThrow('RPC timeout')
+    await cancelled
+  })
+
   test('ignores malformed JSON but closes sockets that send malformed messages', async () => {
     const bridge = createBrowserRPCBridge({
       access: createMCPAccess(AUTH_TOKEN, null),

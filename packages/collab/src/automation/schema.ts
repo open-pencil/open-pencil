@@ -5,7 +5,7 @@ import * as v from 'valibot'
  * local MCP server over its socket, and a Cloud relay over a room's `agent-tools` channel. The
  * editor registers to run them, takes requests, and answers each with a response of the same id;
  * a request the server stopped waiting for is cancelled, so one still waiting for its turn never
- * runs.
+ * runs. An edit says when its turn comes, so the server times how long it runs from then.
  */
 
 const idSchema = v.pipe(v.string(), v.nonEmpty())
@@ -32,6 +32,12 @@ export type AutomationRequest = v.InferOutput<typeof automationRequestSchema>
 export const automationCancelSchema = v.object({ type: v.literal('cancel'), id: idSchema })
 
 /**
+ * The editor started a request that took its turn at a document, as agents' edits there run one
+ * at a time: the time it spent waiting while others ran is not the time it takes to run.
+ */
+export const automationStartedSchema = v.object({ type: v.literal('started'), id: idSchema })
+
+/**
  * The editor's answer to a request: what the command answered, such as `result` and the `target`
  * it worked on, or `ok: false` with the error.
  */
@@ -48,6 +54,7 @@ export const automationMessageSchema = v.variant('type', [
   automationRegisterSchema,
   automationRequestSchema,
   automationCancelSchema,
+  automationStartedSchema,
   automationResponseSchema
 ])
 export type AutomationMessage = v.InferOutput<typeof automationMessageSchema>

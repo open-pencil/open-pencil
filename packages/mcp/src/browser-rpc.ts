@@ -7,16 +7,18 @@ import {
   automationRegisterSchema,
   automationRequestSchema,
   automationResponseSchema,
+  automationStartedSchema,
   type AutomationRequest,
   type AutomationResponse
 } from '@open-pencil/collab/automation'
 import { errorMessage, toError } from '@open-pencil/std/errors'
+import { SECOND_MS } from '@open-pencil/std/timing'
 
 import type { MCPAccess } from '#mcp/auth'
 import type { RPCJSONObject } from '#mcp/json'
 import type { PendingRequest } from '#mcp/rpc-types'
 import { scopeRPC, type MCPToolScope } from '#mcp/tool/scope'
-import { appRPCDeadline, APP_WAIT_DEADLINE_MS } from '#mcp/transport/deadlines'
+import { appRPCDeadline, appTurnDeadline, APP_WAIT_DEADLINE_MS } from '#mcp/transport/deadlines'
 
 const APP_WAIT_TIMEOUT = APP_WAIT_DEADLINE_MS
 
@@ -32,11 +34,16 @@ type BrowserRPCBridgeOptions = {
   /** How long an RPC waits for the app to register before failing with APP_NOT_CONNECTED. Defaults to 10 s. */
   appWaitTimeoutMs?: number
   /**
-   * How long an RPC waits for the app's answer. On timeout the app is told to cancel the call, so
-   * a call still waiting for its turn never runs. Defaults to 20 s, or the tool's own deadline when
-   * it sets a longer one.
+   * How long an RPC waits for the app's answer once the app runs it. On timeout the app is told to
+   * cancel the call. Defaults to 20 s, or the tool's own deadline when it sets a longer one.
    */
   rpcTimeoutMs?: number
+  /**
+   * How long an edit may wait for its turn at its document, while other agents' edits there run,
+   * before the app says it started. On timeout the app is told to cancel it, so it never runs.
+   * Defaults to 5 minutes for an edit; a call that does not edit never waits for a turn.
+   */
+  turnTimeoutMs?: number
 }
 
 type ConnectionListener = (connected: boolean) => void
@@ -68,6 +75,15 @@ function responsePayload(result: unknown): RPCJSONObject {
   return { result }
 }
 
+function seconds(ms: number): number {
+  return Math.round(ms / SECOND_MS)
+}
+
+/** Why an edit that never got its turn failed, and that it changed nothing. */
+function turnTimeoutMessage(timeout: number): string {
+  return `RPC timeout: waited ${seconds(timeout)}s for its turn while other edits to this document ran, and was cancelled without changing it`
+}
+
 function sendJSON(ws: WebSocket, body: Record<string, unknown>) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(body))
 }
@@ -94,7 +110,8 @@ export function createBrowserRPCBridge({
   scope = 'document',
   onConnectionChange,
   appWaitTimeoutMs = APP_WAIT_TIMEOUT,
-  rpcTimeoutMs
+  rpcTimeoutMs,
+  turnTimeoutMs
 }: BrowserRPCBridgeOptions) {
   const pending = new Map<string, PendingRequest>()
   const clients = new Set<WebSocket>()
@@ -210,18 +227,33 @@ export function createBrowserRPCBridge({
         }
         const id = randomUUID()
         const settle = createSettler(resolve, reject)
-        const timeout = rpcTimeoutMs ?? appRPCDeadline(body)
-        const timer = setTimeout(() => {
+        const runTimeout = rpcTimeoutMs ?? appRPCDeadline(body)
+        const turnTimeout = turnTimeoutMs ?? appTurnDeadline(body)
+        const expire = (reason: string) => () => {
           pending.delete(id)
           // The caller has its answer; the app stops the call rather than finish it unseen.
           sendJSON(ws, { type: 'cancel', id })
-          settle.reject(new Error(`RPC timeout (${Math.round(timeout / 1000)}s)`))
-        }, timeout)
-        pending.set(id, { resolve: settle.resolve, reject: settle.reject, timer })
+          settle.reject(new Error(reason))
+        }
+        const runExpired = expire(`RPC timeout (${seconds(runTimeout)}s)`)
+        // An edit first waits for its turn at the document, and its run is timed once it starts.
+        const request: PendingRequest = {
+          resolve: settle.resolve,
+          reject: settle.reject,
+          timer:
+            turnTimeout > 0
+              ? setTimeout(expire(turnTimeoutMessage(turnTimeout)), turnTimeout)
+              : setTimeout(runExpired, runTimeout),
+          started: () => {
+            clearTimeout(request.timer)
+            request.timer = setTimeout(runExpired, runTimeout)
+          }
+        }
+        pending.set(id, request)
         try {
           ws.send(JSON.stringify({ ...body, type: 'request', id }))
         } catch (e) {
-          clearTimeout(timer)
+          clearTimeout(request.timer)
           pending.delete(id)
           if (!settle.isSettled()) {
             settle.reject(toError(e))
@@ -297,6 +329,12 @@ export function createBrowserRPCBridge({
     }
   }
 
+  /** The app started a call that waited for its turn: its run is timed from now. */
+  function handleBrowserStarted(id: string, ws: WebSocket) {
+    if (!browserRegistered || browserWs !== ws) return
+    pending.get(id)?.started?.()
+  }
+
   function handleMessage(data: string, ws: WebSocket) {
     if (bridgeClosed) return
     const envelope = v.safeParse(browserEnvelopeSchema, data)
@@ -346,7 +384,12 @@ export function createBrowserRPCBridge({
       return
     }
     const response = v.safeParse(automationResponseSchema, msg)
-    if (response.success) handleBrowserResponse(response.output, ws)
+    if (response.success) {
+      handleBrowserResponse(response.output, ws)
+      return
+    }
+    const started = v.safeParse(automationStartedSchema, msg)
+    if (started.success) handleBrowserStarted(started.output.id, ws)
   }
 
   function handleClose(ws: WebSocket) {

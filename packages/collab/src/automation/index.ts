@@ -9,6 +9,7 @@ export {
   automationRegisterSchema,
   automationRequestSchema,
   automationResponseSchema,
+  automationStartedSchema,
   type AutomationMessage,
   type AutomationRequest,
   type AutomationResponse

@@ -16,6 +16,7 @@ import { endAgentSession, readAgentSession } from '@/app/automation/agents'
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
 import type { AutomationFiles } from '@/app/automation/bridge/file-handlers'
 import { createAutomationCommandHandlers } from '@/app/automation/bridge/handlers'
+import { watchDocumentTurns } from '@/app/automation/execution/lock'
 import type { EditorStore } from '@/app/editor/active-store'
 
 /**
@@ -110,6 +111,12 @@ export function connectAutomation(
         const controller = new AbortController()
         const call = { controller, socket }
         running.set(msg.id, call)
+        // An edit waits for its turn while other agents edit the document; the server times its
+        // run from when it starts, so the wait does not count against it.
+        watchDocumentTurns(controller.signal, () => {
+          if (socket.readyState !== WebSocket.OPEN) return
+          socket.send(JSON.stringify({ type: 'started', id: msg.id } satisfies AutomationMessage))
+        })
         try {
           const result = await handleAutomationRequest(
             getStore(),

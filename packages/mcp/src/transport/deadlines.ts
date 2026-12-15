@@ -11,9 +11,21 @@ import { asksAboutFiles } from '#mcp/consent'
 
 /** How long the MCP server waits for an app to connect before a call that needs one fails. */
 export const APP_WAIT_DEADLINE_MS = 10 * SECOND_MS
-/** How long the app may take to answer one call it runs, such as a render or an export. */
+/**
+ * How long the app may take to run one call, such as a render or an export: from when it starts,
+ * after any wait for its turn.
+ */
 export const APP_RPC_DEADLINE_MS = 20 * SECOND_MS
-/** How long the server may take to answer a call over HTTP: waiting for the app, then its answer. */
+/**
+ * How long an edit may wait for its turn at a document. Agents' edits to one document run one at
+ * a time, each within its own deadline, so with several agents at work an edit waits while the
+ * others ahead of it run.
+ */
+export const APP_TURN_DEADLINE_MS = 5 * MINUTE_MS
+/**
+ * How long the server may take to answer a call over HTTP that does not edit: waiting for the app,
+ * then its answer.
+ */
 export const SERVER_RPC_DEADLINE_MS = APP_WAIT_DEADLINE_MS + APP_RPC_DEADLINE_MS
 /**
  * How long a person may take to answer whether a tool may use a file. The prompt itself waits for
@@ -32,6 +44,9 @@ const TOOL_DEADLINES = new Map(
     return deadline === undefined ? [] : [[def.name, deadline] as const]
   })
 )
+
+/** The tools that edit the document, and so take turns with other agents' edits to it. */
+const EDITING_TOOLS = new Set(ALL_TOOLS.filter((def) => def.mutates).map((def) => def.name))
 
 /** The tool a request runs, when it is a tool call. */
 function requestedTool(body: Record<string, unknown>): string | undefined {
@@ -55,11 +70,21 @@ export function appRPCDeadline(body: Record<string, unknown>): number {
 }
 
 /**
- * `SERVER_RPC_DEADLINE_MS` for a request, with the tool's own limit in place of the app's, and time
- * for the person when the call may ask them about a file.
+ * How long a request may wait for its turn before the app starts it: `APP_TURN_DEADLINE_MS` for an
+ * edit, a script included, and none for a call that does not edit, which never waits.
+ */
+export function appTurnDeadline(body: Record<string, unknown>): number {
+  if (body.command === 'eval') return APP_TURN_DEADLINE_MS
+  const tool = requestedTool(body)
+  return tool !== undefined && EDITING_TOOLS.has(tool) ? APP_TURN_DEADLINE_MS : 0
+}
+
+/**
+ * `SERVER_RPC_DEADLINE_MS` for a request, with the tool's own limit in place of the app's, time for
+ * an edit's turn, and time for the person when the call may ask them about a file.
  */
 export function serverRPCDeadline(body: Record<string, unknown>): number {
-  return APP_WAIT_DEADLINE_MS + appRPCDeadline(body) + personWait(body)
+  return APP_WAIT_DEADLINE_MS + appTurnDeadline(body) + appRPCDeadline(body) + personWait(body)
 }
 
 /**
