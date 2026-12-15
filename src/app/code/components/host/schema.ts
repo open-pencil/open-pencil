@@ -76,7 +76,9 @@ const resultSchema = v.variant('ok', [
     ok: v.literal(true),
     /** What a mount or update rendered; an unmount has none. */
     snapshot: v.optional(componentSnapshotSchema),
-    props: v.optional(v.array(codeComponentPropSchema))
+    props: v.optional(v.array(codeComponentPropSchema)),
+    /** The slots the component's source declares; a framework whose source names none gives none. */
+    slots: v.optional(v.array(v.string()))
   }),
   v.object({
     type: v.literal(HOST_RESULT),

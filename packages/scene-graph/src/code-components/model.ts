@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
+import { uniq } from 'es-toolkit'
 
 import type { SceneGraph } from '../graph'
 import { readPluginData, withoutPluginData, withPluginData } from '../plugin-data/field'
@@ -130,14 +131,43 @@ export function isCodeInstanceStale(graph: SceneGraph, node: SceneNode): boolean
 export function withCodeRender(
   graph: SceneGraph,
   node: SceneNode,
-  props: readonly CodeComponentProp[] = []
+  props: readonly CodeComponentProp[] = [],
+  slots: readonly string[] = []
 ): SceneNode['pluginData'] {
   const component = readCodeComponent(node)
   if (!component) return node.pluginData
   return withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeRender, {
     key: codeComponentKey(component, codeSlotBoxes(graph, node.id)),
-    props: [...props]
+    props: [...props],
+    slots: [...slots]
   })
+}
+
+/** One slot of a code instance as a panel shows it, with the layers that are its content. */
+export interface CodeSlotRow {
+  slot: string
+  layerIds: string[]
+}
+
+/**
+ * The slots of a code instance as a panel shows them: those its component's source declared when
+ * it last rendered, in its order, then any other its layers are content of. A React component's
+ * source names no slots, and its `children` are the default one, so that is always among them.
+ */
+export function codeSlotRows(graph: SceneGraph, node: SceneNode): CodeSlotRow[] {
+  const component = readCodeComponent(node)
+  if (!component) return []
+  const declared = readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeRender)?.slots ?? []
+  const boxes = codeSlotBoxes(graph, node.id)
+  const names = uniq([
+    ...(component.framework === 'react' ? [DEFAULT_CODE_SLOT] : []),
+    ...declared,
+    ...boxes.map((box) => box.slot)
+  ])
+  return names.map((slot) => ({
+    slot,
+    layerIds: boxes.filter((box) => box.slot === slot).map((box) => box.id)
+  }))
 }
 
 /** How a prop of a code instance is edited: by the type its component declares, else its value's. */
