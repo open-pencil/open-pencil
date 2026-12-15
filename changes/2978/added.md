@@ -1,0 +1,2 @@
+- A code component's slots take layers as content: the Design panel adds a frame to a slot, the component gives each slot layer its place, and resizing one draws the component again in the same undo step.
+- In design JSX the layers between `<CodeComponent>`'s tags are its slot content, and `slot` on one names a slot other than the default.
