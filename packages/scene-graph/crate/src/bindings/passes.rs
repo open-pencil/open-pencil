@@ -7,7 +7,7 @@
 use open_pencil_fig::Document;
 use open_pencil_fig::expand::{Expansion, OccurrenceId};
 use open_pencil_fig::model::{Paint, StyleType};
-use open_pencil_fig::properties::Properties;
+use open_pencil_fig::properties::{Properties, scaled_length, scaled_through};
 use serde::Serialize;
 
 use super::context::Context;
@@ -63,22 +63,23 @@ impl Context<'_> {
             {
                 continue;
             }
-            let Some(variable) = self.variables.variable(&binding.variable) else {
-                continue;
-            };
-            let mode = self.mode(occurrence, &variable.collection_id);
-            let Some(Literal::Number(value)) = self.variables.resolve(&variable.id, Some(&mode))
+            // Each collection an alias reaches resolves in the mode the layer is in for it.
+            let Some(Literal::Number(value)) = self.resolve_for(occurrence, &binding.variable)
             else {
                 continue;
             };
             let value = if field == Field::Opacity {
                 BoundValue::Number((value * 0.01).clamp(0.0, 1.0))
             } else {
-                let scale = layer.units.get(&field).copied().unwrap_or(match field {
-                    Field::Rotation => 1.0,
-                    _ => layer.layout_scale,
-                });
-                let value = value * scale;
+                // A bound length takes each instance's scale in turn, innermost first, as Figma
+                // scales it unbound; the unit, such as an expression's multiplier, comes first.
+                let value = match (layer.units.get(&field), field) {
+                    (Some(unit), _) => {
+                        scaled_through(scaled_length(value, unit.unit), &unit.scales)
+                    }
+                    (None, Field::Rotation) => value,
+                    (None, _) => scaled_through(value, &layer.scales),
+                };
                 if field.is_text_length() {
                     BoundValue::Length {
                         value,
@@ -133,12 +134,11 @@ impl Context<'_> {
             else {
                 continue;
             };
-            let scale = if field.is_text_style_length() {
-                layer.layout_scale
+            let value = if field.is_text_style_length() {
+                scaled_through(value, &layer.scales)
             } else {
-                1.0
+                value
             };
-            let value = value * scale;
             if !value.is_finite() {
                 continue;
             }
@@ -197,7 +197,7 @@ impl Context<'_> {
                 (EffectProperty::Color, Some(Literal::Color(color))) => BoundValue::Color(color),
                 (EffectProperty::Color, _) | (_, None) => continue,
                 (_, Some(Literal::Number(length))) => {
-                    let length = length * layer.layout_scale;
+                    let length = scaled_through(length, &layer.scales);
                     if !length.is_finite() {
                         continue;
                     }

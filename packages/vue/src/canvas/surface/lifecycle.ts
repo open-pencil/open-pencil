@@ -210,6 +210,7 @@ export function createCanvasSurfaceManager({
   const renderLoop = createCanvasRenderLoop(editor, renderNow, {
     layer: options?.layer,
     getRenderState: options?.getRenderState,
+    isProfilerVisible: () => state.renderer?.profiler.hudVisible ?? false,
     shouldSuspendRender: options?.shouldSuspendRender
   })
 

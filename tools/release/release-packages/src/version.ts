@@ -9,9 +9,6 @@ const RELEASE_VERSION = String.raw`(\d+)\.(\d+)\.(\d+)(?:-beta\.([1-9]\d{0,3}))?
 export const releaseVersionSchema = v.pipe(v.string(), v.regex(new RegExp(`^${RELEASE_VERSION}$`)))
 export const releaseTagSchema = v.pipe(v.string(), v.regex(new RegExp(`^v${RELEASE_VERSION}$`)))
 
-/** npm dist-tag for pre-releases; stable releases keep npm's default `latest`. */
-export const PRERELEASE_DIST_TAG = 'next'
-
 export function isPrerelease(version: string): boolean {
   return v.parse(releaseVersionSchema, version).includes('-')
 }
@@ -61,4 +58,13 @@ export function nightlyVersion(masterVersion: string, date: Date, previous?: str
   if (previous !== base && !previous?.startsWith(`${base}.`)) return base
   const [, , , , , build] = NIGHTLY_VERSION.exec(previous) ?? []
   return `${base}.${Number(build ?? 1) + 1}`
+}
+
+/**
+ * The npm dist-tag a version publishes under: `nightly` for a nightly, `next` for a beta, and
+ * nothing for a stable release, which takes npm's default `latest`.
+ */
+export function npmDistTag(version: string): 'nightly' | 'next' | undefined {
+  if (isNightlyVersion(version)) return 'nightly'
+  return isPrerelease(version) ? 'next' : undefined
 }

@@ -6,13 +6,13 @@ import { omit } from 'es-toolkit/object'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
+import type { ExportHTMLFile } from '../bundle/files'
 import {
   designFontRequests,
   fontFaceStylesheet,
-  type ExportHTMLFile,
   type WebFontFaceRequest,
   type WebFontFaceResolver
-} from '../bundle'
+} from '../bundle/fonts'
 import { componentModel, type ComponentGenerator, type ComponentModel } from '../components/model'
 import { reactComponent } from '../components/react'
 import type { ComponentReferences } from '../components/references'

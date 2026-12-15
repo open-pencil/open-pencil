@@ -18,6 +18,7 @@ import type { HistoryChange } from '@open-pencil/scene-graph/undo'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
+import type { RenderLayer } from '#core/canvas/renderer/pipeline'
 import type { RulerTheme, SkiaRenderer } from '#core/canvas/renderer/skia'
 import type { MeasurementMode, PresenceCursor, SelectionTheme } from '#core/canvas/renderer/types'
 import type { InterfaceTheme } from '#core/constants'
@@ -340,9 +341,14 @@ export interface RenderVersions {
   sceneVersion: number
 }
 
+/** A repaint of the scene alone, as each frame of Motion preview needs, or of everything. */
+export interface RepaintRequest extends RenderVersions {
+  layer: Exclude<RenderLayer, 'overlays'>
+}
+
 export interface EditorEvents extends SceneGraphEvents {
   'render:requested': (versions: RenderVersions) => void
-  'repaint:requested': (versions: RenderVersions) => void
+  'repaint:requested': (request: RepaintRequest) => void
   /** An animation over the canvas, such as a flash, moved on: only overlays are drawn again. */
   'overlays:animated': () => void
   /**
@@ -471,10 +477,10 @@ export interface EditorContext {
   /** A document change the canvas does not draw: views and saving follow, nothing is redrawn. */
   requestRefresh: () => void
   /**
-   * Draws the canvas again for what the document does not count as a change. `overlaysOnly`
-   * leaves the scene as it is, for an overlay animation's next frame.
+   * Draws the canvas again for what the document does not count as a change: everything, or one
+   * layer of it, such as the overlays for an overlay animation's next frame.
    */
-  requestRepaint: (options?: { overlaysOnly?: boolean }) => void
+  requestRepaint: (layer?: RenderLayer) => void
   beginInteractiveEdit: () => () => void
   onEditorEvent: <K extends EditorEventName>(event: K, handler: EditorEvents[K]) => () => void
   emitEditorEvent: <K extends EditorEventName>(

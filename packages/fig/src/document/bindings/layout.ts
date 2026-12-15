@@ -16,6 +16,7 @@ import {
 } from '@open-pencil/scene-graph/resize'
 import {
   BOUND_SIZE_TOLERANCE,
+  boundNumberAtScale,
   isSizeField,
   sizeFollowingLockedRatio,
   type SizeField
@@ -134,6 +135,19 @@ function sizesOverriddenBy(materialized: readonly SceneNode[]): SizeFieldsById {
   return sizesOverridden
 }
 
+/** The number a node's bound variable gives a field in the node's modes, at its binding's scale. */
+function boundNumber(
+  graph: SceneGraph,
+  node: SceneNode,
+  field: string,
+  scales: Readonly<Record<string, number | undefined>>
+): number | undefined {
+  // Each collection an alias reaches resolves in the mode the node is in for it.
+  const value = graph.resolveNumberVariableForNode(node.id, node.boundVariables[field])
+  if (value === undefined) return undefined
+  return field === 'opacity' ? value : boundNumberAtScale(graph, node, field, value, scales[field])
+}
+
 /** Apply resolved scalar layout values after hierarchy and explicit modes exist. */
 export function applyDocumentLayoutBindings(
   graph: SceneGraph,
@@ -159,13 +173,8 @@ export function applyDocumentLayoutBindings(
     for (const field in node.boundVariables) {
       if (isSizeField(field) && saved.sizes.has(node.id)) continue
       if (isSizeField(field) && overridden(field)) continue
-      const variableId = node.boundVariables[field]
-      const variable = graph.variables.get(variableId)
-      if (!variable) continue
-      const modeId = graph.getNodeVariableModeId(node.id, variable.collectionId)
-      const value = graph.resolveVariable(variableId, modeId)
-      if (typeof value !== 'number') continue
-      const effectiveValue = field === 'opacity' ? value : value * (scales[field] ?? 1)
+      const effectiveValue = boundNumber(graph, node, field, scales)
+      if (effectiveValue === undefined) continue
       const updates = resolvedNumericBindingUpdate(field, effectiveValue)
       if (!updates) continue
       if (isSizeField(field) && sameSize(node[field], effectiveValue)) {

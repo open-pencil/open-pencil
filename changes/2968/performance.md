@@ -1,0 +1,1 @@
+- HTML export with images and animations as files, and the Code panel's HTML, are about three times faster on pages with many images.
