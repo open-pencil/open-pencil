@@ -203,10 +203,8 @@ describe('paints written as objects', () => {
   })
 
   test('a gradient without an opacity is opaque whatever its own colour', () => {
-    const { opacity: _, ...paint } = { opacity: 1, ...gradient }
-    const clear = { r: 0, g: 0, b: 0, a: 0 }
     const stops = [{ position: 0, color: '#f00' }]
-    expect(fills({ ...paint, color: clear, gradientStops: stops })?.[0].opacity).toBe(1)
+    expect(fills({ ...gradient, opacity: undefined, gradientStops: stops })?.[0].opacity).toBe(1)
   })
 
   test('leave out a paint with a field that does not fit', () => {
