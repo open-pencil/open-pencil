@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import * as ReactJSXRuntime from 'react/jsx-runtime'
 import * as Vue from 'vue'
 
+import { CODE_SOURCE_ATTRIBUTE, codeSourceText } from '@open-pencil/scene-graph/code-components'
 import { toError } from '@open-pencil/std/errors'
 import { isRecord } from '@open-pencil/std/records'
 
@@ -32,13 +33,43 @@ function slotElement(box: SlotBox) {
   }
 }
 
+/** Where the development JSX transform says an element is written. */
+interface JSXSource {
+  lineNumber?: number
+  columnNumber?: number
+}
+
+/**
+ * React's development JSX runtime as a compiled file calls it, on the production one: a native
+ * element takes where the file writes it as the attribute a rendered layer keeps. A component
+ * takes none, since only it knows which element its props reach.
+ */
+const ReactJSXDevRuntime = {
+  Fragment: ReactJSXRuntime.Fragment,
+  jsxDEV(
+    type: React.ElementType,
+    props: Props,
+    key: React.Key | undefined,
+    isStatic: boolean,
+    source?: JSXSource
+  ): React.ReactElement {
+    const create = isStatic ? ReactJSXRuntime.jsxs : ReactJSXRuntime.jsx
+    if (typeof type !== 'string' || source?.lineNumber === undefined) {
+      return create(type, props, key)
+    }
+    const position = { line: source.lineNumber, column: source.columnNumber ?? 1 }
+    return create(type, { ...props, [CODE_SOURCE_ATTRIBUTE]: codeSourceText(position) }, key)
+  }
+}
+
 /** What a component may import, by framework. */
 export const FRAMEWORK_MODULES: Record<ComponentFramework, Record<string, unknown>> = {
   vue: { vue: Vue },
   react: {
     react: React,
     'react-dom': ReactDOM,
-    'react/jsx-runtime': ReactJSXRuntime
+    'react/jsx-runtime': ReactJSXRuntime,
+    'react/jsx-dev-runtime': ReactJSXDevRuntime
   }
 }
 

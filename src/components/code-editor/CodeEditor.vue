@@ -280,7 +280,18 @@ function patchFromLayers(): boolean {
   return editor.state.doc !== before
 }
 
-defineExpose({ patchFromLayers })
+/**
+ * Shows `line`, counted from one, and puts the caret at its start, unless the person is in the
+ * editor: what they type or read there stays where it is.
+ */
+function revealLine(line: number) {
+  const editor = view.value
+  if (!editor || editor.hasFocus || line < 1 || line > editor.state.doc.lines) return
+  const { from } = editor.state.doc.line(line)
+  editor.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from) })
+}
+
+defineExpose({ patchFromLayers, revealLine })
 </script>
 
 <template>

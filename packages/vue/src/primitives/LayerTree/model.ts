@@ -2,7 +2,7 @@ import { isEmptyObject, isEqual, pick } from 'es-toolkit'
 import { toRaw } from 'vue'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { embedsLayer, isGeneratedFrame } from '@open-pencil/scene-graph/generated'
+import { embedsLayer, generatedFrameKind } from '@open-pencil/scene-graph/generated'
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import { readLottie } from '@open-pencil/scene-graph/lottie'
 import { isVisibleNonZeroPaint } from '@open-pencil/scene-graph/paints'
@@ -91,11 +91,13 @@ export function listsChildrenInFlow(node: Pick<SceneNode, 'layoutMode'>): boolea
 
 /**
  * Whether `child` of `parent` has a row: any but an internal layer, or one a generated frame
- * draws from its template; a layer the frame embeds, such as a spec's instance, is listed.
+ * draws from its template; a layer the frame embeds, such as a spec's instance, is listed, and so
+ * are the layers of a frame that lets what it drew be read, as a code component does.
  */
 function listsChild(parent: SceneNode, child: SceneNode | undefined): child is SceneNode {
   if (!child || child.internalOnly) return false
-  return !isGeneratedFrame(parent) || embedsLayer(parent, child)
+  const kind = generatedFrameKind(parent)
+  return !kind || kind.inspects === true || embedsLayer(parent, child)
 }
 
 export function listsChildren(graph: SceneGraph, node: SceneNode): boolean {

@@ -1,12 +1,18 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import { uniq } from 'es-toolkit'
+import * as v from 'valibot'
 
 import type { SceneGraph } from '../graph'
 import { readPluginData, withoutPluginData, withPluginData } from '../plugin-data/field'
 import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
 import type { SceneNode } from '../types'
-import type { CodeComponent, CodeComponentFramework, CodeComponentProp } from './schema'
+import {
+  codeSourceSchema,
+  type CodeComponent,
+  type CodeComponentFramework,
+  type CodeComponentProp
+} from './schema'
 
 type WithPluginData = Pick<SceneNode, 'pluginData'>
 
@@ -71,6 +77,66 @@ export function readCodeSlot(node: WithPluginData): string | null {
 /** The layer's plugin data marked as content of `slot`. */
 export function withCodeSlot(node: WithPluginData, slot: string): SceneNode['pluginData'] {
   return withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeSlot, slot)
+}
+
+/**
+ * The attribute an element a component rendered says its place in the source with, as
+ * `line:column`; the HTML importer keeps it on the layer it builds from the element.
+ */
+export const CODE_SOURCE_ATTRIBUTE = 'data-op-source'
+
+/** A place in a component's source, both counted from one. */
+export interface CodeSourcePosition {
+  line: number
+  column: number
+}
+
+/** `position` as the attribute and a layer's data write it. */
+export function codeSourceText({ line, column }: CodeSourcePosition): string {
+  return `${line}:${column}`
+}
+
+/** Where in its component's source the layer's element is written, if it says. */
+export function readCodeSource(node: WithPluginData): CodeSourcePosition | null {
+  const text = readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeSource)
+  if (!text) return null
+  const [line, column] = text.split(':').map(Number)
+  return { line, column }
+}
+
+/**
+ * The layer's plugin data saying its element is written at `source`, an element's
+ * `CODE_SOURCE_ATTRIBUTE`; an element without one, or with one that is no position, adds nothing.
+ */
+export function withCodeSource(
+  node: WithPluginData,
+  source: string | undefined
+): SceneNode['pluginData'] {
+  const position = v.safeParse(codeSourceSchema, source)
+  if (!position.success) return node.pluginData
+  return withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeSource, position.output)
+}
+
+/** A layer a code instance rendered from an element that says where its source writes it. */
+export interface CodeSourceLayer {
+  id: string
+  source: CodeSourcePosition
+}
+
+/**
+ * The layers a code instance rendered that say where their source is, in layer order; slot
+ * content is the document's own and has none.
+ */
+export function codeSourceLayers(graph: SceneGraph, instanceId: string): CodeSourceLayer[] {
+  const layers: CodeSourceLayer[] = []
+  const visit = (node: SceneNode) => {
+    if (readCodeSlot(node) !== null) return
+    const source = readCodeSource(node)
+    if (source) layers.push({ id: node.id, source })
+    for (const child of graph.getChildren(node.id)) visit(child)
+  }
+  for (const child of graph.getChildren(instanceId)) visit(child)
+  return layers
 }
 
 /** A code instance's slot content, in layer order: the children that are layers of their own. */

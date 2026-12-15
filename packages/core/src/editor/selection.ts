@@ -1,4 +1,4 @@
-import { generatedFrameOwner } from '@open-pencil/scene-graph/generated'
+import { generatedFrameKind, generatedFrameOwner } from '@open-pencil/scene-graph/generated'
 
 import { createSelectionContainerActions } from './selection/container'
 import { createSelectionHitTestActions } from './selection/hit-test'
@@ -23,10 +23,14 @@ export function createSelectionActions(ctx: EditorContext) {
     )
   }
 
-  /** A generated frame's sublayer is selected as the frame, such as a sticky note's body. */
+  /**
+   * A generated frame's sublayer is selected as the frame, such as a sticky note's body, unless
+   * the frame lets what it drew be read, as a code component does.
+   */
   function selectable(id: string): string {
     const node = ctx.graph.getNode(id)
-    return (node && generatedFrameOwner(ctx.graph, node)?.id) ?? id
+    const frame = node && generatedFrameOwner(ctx.graph, node)
+    return frame && !generatedFrameKind(frame)?.inspects ? frame.id : id
   }
 
   /**

@@ -13,6 +13,7 @@ import type {
   DesignStyleDeclaration
 } from '#dom-css/types'
 
+import { readCodeSource } from '@open-pencil/scene-graph/code-components'
 import { rect } from '@open-pencil/test-support/geometry'
 
 function element(
@@ -326,5 +327,23 @@ describe('captured layout in the projection', () => {
     placeLayersFromLayout(graph, boxes)
 
     expect(stackLayer).toMatchObject({ layoutMode: 'VERTICAL', itemSpacing: 16, paddingTop: 8 })
+  })
+})
+
+describe('where an element is written', () => {
+  it("stays on the layer of an element that says its place in a component's source", () => {
+    const stamped: DesignElement = {
+      ...element('div', { height: '40px' }, { box: rect(0, 0, 100, 40) }),
+      attrs: { 'data-op-source': '12:5' }
+    }
+    const plain = element('div', { height: '40px' }, { box: rect(0, 40, 100, 40) })
+    const wrong: DesignElement = { ...plain, attrs: { 'data-op-source': 'twelve' } }
+    const { graph } = designDocumentToLayers({
+      type: 'document',
+      children: [stamped, plain, wrong]
+    })
+    const layers = graph.getChildren(graph.getPages()[0].id)
+
+    expect(layers.map(readCodeSource)).toEqual([{ line: 12, column: 5 }, null, null])
   })
 })
