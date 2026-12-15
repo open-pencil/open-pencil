@@ -498,6 +498,62 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     expect(await queued()).toBe(1)
   })
 
+  /** `window` saves while the next write to the local store is made, and the save uploads. */
+  function saveAndUploadDuringNextWrite(window: EditorStore, name: string): () => number[] {
+    let work: number[] = []
+    const writeCanvas = storage.store.writeCanvas.bind(storage.store)
+    spyOn(storage.store, 'writeCanvas').mockImplementationOnce(async (input) => {
+      work = await editAndSave(window, name)
+      await drain()
+      return writeCanvas(input)
+    })
+    return () => work
+  }
+
+  test('taking the stored version leaves the conflict of a save that conflicted while it is written', async () => {
+    const first = await openWindow()
+    const second = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    await editAndSave(first, 'First')
+    await drain()
+
+    // The second window saves from the revision both opened while the stored one is written.
+    saveAndUploadDuringNextWrite(second, 'Second')
+    await takeStoredVersion(binding.documentId)
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r1'])
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict',
+      conflictRevision: 'r2'
+    })
+    expect(await queued()).toBe(1)
+  })
+
+  test('taking the stored version leaves a save that uploaded while it is written synced', async () => {
+    const first = await openWindow()
+    const elsewhere = await openWindow()
+    await editAndSave(elsewhere, 'Elsewhere')
+    await drain()
+    const second = await openWindow()
+    await editAndSave(first, 'First')
+    await drain()
+
+    // The second window saves on the stored revision while it is written, and that uploads.
+    const secondWork = saveAndUploadDuringNextWrite(second, 'Second')
+    await takeStoredVersion(binding.documentId)
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r1', 'r2'])
+    expect(stored()).toEqual(secondWork())
+    expect(await local()).toEqual(secondWork())
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'synced',
+      conflictRevision: null
+    })
+    expect(await queued()).toBe(0)
+  })
+
   test('keeping both copies the conflicting save, then the waiting one conflicts in turn', async () => {
     const { secondWork, firstWork } = await conflictWithSaveBehind()
 

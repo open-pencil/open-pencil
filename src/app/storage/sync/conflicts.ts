@@ -74,9 +74,9 @@ async function takeStoredOver(
     await store.dropKeptSaves(canvasId, conflicting.revision)
     await outbox.remove(conflicting.id)
   }
-  const next = (await queuedSaves(outbox, canvasId)).at(0)
+  const waiting = (await queuedSaves(outbox, canvasId)).length > 0
   // Only over the copy as the conflict left it: a save made since keeps it.
-  const localRevision = next
+  const localRevision = waiting
     ? null
     : await seedStorageCanvasFromRemote({
         ...location,
@@ -87,9 +87,11 @@ async function takeStoredOver(
         remoteRevision: content.revision,
         ifRevision: meta.revision
       })
-  // A save made since that waits on the person in turn, as one that conflicted too, keeps the
-  // state it left for them to resolve.
-  if (localRevision === null && !(next && isParkedJob(next))) {
+  // A save made since decides the state, as the queue holds it now: one waiting to upload is
+  // pending, while one that waits on the person in turn, as one that conflicted too, or one that
+  // uploaded already keeps the state it left.
+  const next = localRevision === null ? (await queuedSaves(outbox, canvasId)).at(0) : undefined
+  if (next && !isParkedJob(next)) {
     await store.updateMeta(canvasId, {
       syncStatus: 'pending',
       conflictRevision: null,
