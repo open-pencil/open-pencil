@@ -568,31 +568,17 @@ function withUnmodeledRawEffects(
 }
 
 /**
- * Whether a layer's own stroke outline is written. The file's is written while it is saved, and
- * one the file had is baked for the stroke it had then: an edit to the stroke's weight, join or
- * dashes makes the saved one stale without drawing a new one, so only an edit to the outline
- * itself gives the layer one to write. Figma draws the outline again where a record has none.
- */
-function writesOwnStrokeOutline(node: SceneNode, saved: SavedFields): boolean {
-  if (saved.has('strokeGeometry')) return false
-  if (!('strokeGeometry' in node.source.fig.rawNodeFields)) return true
-  return node.source.editedFields.includes('strokeGeometry')
-}
-
-/**
  * The node its geometry is written from: without the outlines and network its file saved, which
- * are written as the file has them. Each is taken on its own, so an outline an edit replaced is
- * written beside the other the file still has.
+ * are written as the file has them.
  */
 function nodeForGeometryExport(node: SceneNode, saved: SavedFields): SceneNode {
-  const fill = saved.has('fillGeometry')
-  const stroke = !writesOwnStrokeOutline(node, saved)
+  const outlines = saved.has('fillGeometry') || saved.has('strokeGeometry')
   const network = saved.has('vectorData')
-  if (!fill && !stroke && !network) return node
+  if (!outlines && !network) return node
   return {
     ...node,
-    fillGeometry: fill ? [] : node.fillGeometry,
-    strokeGeometry: stroke ? [] : node.strokeGeometry,
+    fillGeometry: outlines ? [] : node.fillGeometry,
+    strokeGeometry: outlines ? [] : node.strokeGeometry,
     vectorNetwork: network ? null : node.vectorNetwork
   }
 }

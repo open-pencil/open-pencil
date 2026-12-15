@@ -74,32 +74,4 @@ describe('a field the file saved', () => {
     // The layer always writes its join, so the saved one never replaces it.
     expect(record({ strokeJoin: 'ROUND' }).strokeJoin).toBe('MITER')
   })
-
-  test('keeps one outline while an edit replaces the other', () => {
-    const savedOutline = [{ windingRule: 'NONZERO', commandsBlob: 7 }]
-    const written = record({ fillGeometry: savedOutline, strokeGeometry: savedOutline }, (node) => {
-      node.strokeGeometry = [{ windingRule: 'EVENODD', commandsBlob: new Uint8Array([1, 2]) }]
-      return ['strokeGeometry']
-    })
-
-    expect(written.fillGeometry).toEqual(savedOutline)
-    expect(written.strokeGeometry).toHaveLength(1)
-    expect(written.strokeGeometry?.[0].windingRule).toBe('ODD')
-  })
-
-  test.each([
-    ['beside a saved fill outline', [{ windingRule: 'NONZERO', commandsBlob: 7 }]],
-    ['alone', undefined]
-  ])('drops a stroke outline baked for a join the layer no longer has, %s', (_, fillGeometry) => {
-    const baked = [{ windingRule: 'NONZERO', commandsBlob: 7 }]
-    const others = fillGeometry ? { fillGeometry } : {}
-    const written = record({ ...others, strokeGeometry: baked }, (node) => {
-      node.strokeGeometry = [{ windingRule: 'NONZERO', commandsBlob: new Uint8Array([1, 2]) }]
-      node.strokeJoin = 'ROUND'
-      return ['strokeJoin']
-    })
-
-    expect(written.strokeGeometry).toBeUndefined()
-    expect(written.fillGeometry).toEqual(fillGeometry)
-  })
 })
