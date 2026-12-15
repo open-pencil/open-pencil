@@ -19,8 +19,6 @@ for (const [name, build] of [
       '/tests/helpers/canvas/motion/scene.ts'
     )
 
-    // These integer-aligned rectangles have no text or platform-specific chrome.
-    test.info().snapshotSuffix = ''
     await showView(page, { zoom: 1, panX: 0, panY: 0 })
     const frame = await scenes.build(build)
     await motion.seek(frame, 0.5)

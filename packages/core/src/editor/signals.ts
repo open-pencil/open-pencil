@@ -1,6 +1,7 @@
 import { createNanoEvents } from 'nanoevents'
 import type { Emitter } from 'nanoevents'
 
+import type { RenderLayer } from '#core/canvas/renderer/pipeline'
 import { emitNavigationTrace } from '#core/profiler'
 
 import type { EditorEventName, EditorEvents, EditorState, RenderVersions } from './types'
@@ -64,11 +65,8 @@ export function createEditorSignals(state: EditorState) {
     emitEditorEvent('render:progressed', versions)
   }
 
-  function requestRepaint({
-    overlaysOnly = false,
-    previewTick = false
-  }: { overlaysOnly?: boolean; previewTick?: boolean } = {}) {
-    if (overlaysOnly) {
+  function requestRepaint(layer: RenderLayer = 'full') {
+    if (layer === 'overlays') {
       emitEditorEvent('overlays:animated')
       return
     }
@@ -79,9 +77,9 @@ export function createEditorSignals(state: EditorState) {
       sceneVersion: state.sceneVersion
     })
     emitEditorEvent('repaint:requested', {
-      ...(previewTick && { previewTick: true }),
       renderVersion: state.renderVersion,
-      sceneVersion: state.sceneVersion
+      sceneVersion: state.sceneVersion,
+      layer
     })
   }
 

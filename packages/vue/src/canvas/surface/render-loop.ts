@@ -95,15 +95,15 @@ export function createCanvasRenderLoop(
     scheduleFrame()
   }
 
+  /** Whether a repaint of the scene alone changes this canvas: overlays show only its profiler. */
+  const drawsWithScene = () =>
+    options.layer !== 'overlays' || options.isProfilerVisible?.() === true
+
   const unsubscribe = [
     editor.onEditorEvent('render:requested', scheduleDirtyFrame),
     editor.onEditorEvent('viewport:changed', scheduleFrame),
-    editor.onEditorEvent('repaint:requested', (versions) => {
-      // The preview clock moves the scene only. Entering or leaving preview,
-      // viewport changes and explicit repaints still update the overlay.
-      if (options.layer === 'overlays' && versions.previewTick && !options.isProfilerVisible?.())
-        return
-      scheduleDirtyFrame()
+    editor.onEditorEvent('repaint:requested', ({ layer }) => {
+      if (layer === 'full' || drawsWithScene()) scheduleDirtyFrame()
     })
   ]
 

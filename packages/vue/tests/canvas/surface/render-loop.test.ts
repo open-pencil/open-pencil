@@ -60,7 +60,8 @@ function createEditor() {
       event: EditorEventName,
       versions: Parameters<EditorEvents['repaint:requested']>[0] = {
         renderVersion: 1,
-        sceneVersion: 0
+        sceneVersion: 0,
+        layer: 'full'
       }
     ) {
       for (const handler of handlers.get(event) ?? []) handler(versions as never)
@@ -357,11 +358,11 @@ test('preview ticks repaint the scene without clearing an unchanged overlay', ()
     for (const layer of ['scene', 'overlays', 'full'] as const) {
       createCanvasRenderLoop(editor, () => painted.push(layer), { layer })
     }
-    emit('repaint:requested', { renderVersion: 1, sceneVersion: 0, previewTick: true })
+    emit('repaint:requested', { renderVersion: 1, sceneVersion: 0, layer: 'scene' })
     scheduler.flush()
     expect(painted).toEqual(['scene', 'full'])
     painted.length = 0
-    emit('repaint:requested', { renderVersion: 2, sceneVersion: 0 })
+    emit('repaint:requested', { renderVersion: 2, sceneVersion: 0, layer: 'full' })
     scheduler.flush()
     expect(painted).toEqual(['scene', 'overlays', 'full'])
   } finally {
@@ -379,11 +380,11 @@ test('preview ticks refresh the profiler overlay only while its HUD is visible',
       layer: 'overlays',
       isProfilerVisible: () => visible
     })
-    emit('repaint:requested', { renderVersion: 1, sceneVersion: 0, previewTick: true })
+    emit('repaint:requested', { renderVersion: 1, sceneVersion: 0, layer: 'scene' })
     scheduler.flush()
     expect(draws).toBe(1)
     visible = false
-    emit('repaint:requested', { renderVersion: 2, sceneVersion: 0, previewTick: true })
+    emit('repaint:requested', { renderVersion: 2, sceneVersion: 0, layer: 'scene' })
     scheduler.flush()
     expect(draws).toBe(1)
   } finally {

@@ -42,7 +42,7 @@ export function createCanvasViewActions(
     if (view.id !== 'play' || view.motion.pausedAt !== null) return
     const { frames } = previewPage(ctx.graph, ctx.state)
     if (frames.length === 0) return
-    ctx.requestRepaint({ previewTick: true })
+    ctx.requestRepaint('scene')
     if (!previewMoving(ctx.graph, frames, view.motion, previewSeconds())) return
     cancelFrame = nextFrame(() => {
       cancelFrame = null
