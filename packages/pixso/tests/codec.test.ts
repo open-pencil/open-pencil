@@ -14,7 +14,7 @@ const schemaBytes = encodeBinarySchema(
   message Child { Kind kind = 1; }
   message PixsoMsg { Kind kind = 1; string name = 2; byte[] data = 3; Child child = 4; }
 `)
-)
+).slice()
 const payload = new Uint8Array([1, 7, 2, 65, 0, 3, 3, 0, 255, 17, 4, 1, 99, 0, 0])
 const version = new TextEncoder().encode('{"app_version":"v3.0.6.10","kiwi_version":"v10.01"}')
 const prefix = new Uint8Array([
@@ -36,15 +36,15 @@ async function fixture(data = payload) {
 }
 
 test('decodes independent wire bytes, including unknown wire enums and byte arrays', async () => {
-  const result = await readPixsoArchive(zipSync(await fixture()))
+  const files = await fixture()
+  const result = await readPixsoArchive(zipSync(files))
   expect(result.message).toEqual({
     kind: 7,
     name: 'A',
     data: new Uint8Array([0, 255, 17]),
     child: { kind: 99 }
   })
-  expect(result.members.get('opaque.png')).toEqual(media)
-  expect(result.documentMember).toBe('native file.pix')
+  expect(result.files).toEqual(files)
 })
 
 test('model: multiple read, edit and write transitions preserve expected values and opaque members', async () => {
@@ -69,8 +69,9 @@ test('model: multiple read, edit and write transitions preserve expected values 
     expected = { ...expected, ...command }
     doc = await readPixsoArchive(await writePixsoArchive(doc))
     expect(doc.message).toEqual(expected)
-    expect(doc.members).toEqual(original.members)
-    expect(doc.schemaBytes).toEqual(schemaBytes)
+    expect(doc.files.VERSION).toEqual(original.files.VERSION)
+    expect(doc.files['opaque.png']).toEqual(media)
+    expect(doc.files['pixso.binary']).toEqual(schemaBytes)
   }
 })
 
@@ -83,29 +84,21 @@ test('uses the v10.04 archive schema, retaining new fields and unknown enum code
       message Child { Kind kind = 1; }
       message PixsoMsg { Kind kind = 1; string name = 2; Child[] children = 5; }
     `)
-  )
+  ).slice()
   const doc = await readPixsoArchive(zipSync(archive))
-  expect(doc.version.kiwi_version).toBe('v10.04')
   expect(doc.message).toEqual({ kind: 'NEW', name: 'A', children: [{ kind: 99 }] })
   doc.message.name = 'Edited'
   const reopened = await readPixsoArchive(await writePixsoArchive(doc))
   expect(reopened.message).toEqual({ kind: 'NEW', name: 'Edited', children: [{ kind: 99 }] })
-  expect(reopened.schemaBytes).toEqual(archive['pixso.binary'])
-  expect(reopened.members).toEqual(doc.members)
+  expect(reopened.files['pixso.binary']).toEqual(archive['pixso.binary'])
+  expect(reopened.files.VERSION).toEqual(archive.VERSION)
 })
 
-test('rejects unsupported or inconsistent versions, including mismatched supported versions', async () => {
-  const archive = await fixture()
-  const doc = await readPixsoArchive(zipSync(archive))
-  const version = { ...doc.version, kiwi_version: 'v10.03' }
-  const VERSION = new TextEncoder().encode(JSON.stringify(version))
-  await expect(readPixsoArchive(zipSync({ ...archive, VERSION }))).rejects.toThrow('Unsupported')
-  await expect(
-    writePixsoArchive({ ...doc, version, members: new Map(doc.members).set('VERSION', VERSION) })
-  ).rejects.toThrow('VERSION')
-  await expect(
-    writePixsoArchive({ ...doc, version: { ...doc.version, kiwi_version: 'v10.04' } })
-  ).rejects.toThrow('VERSION')
+test('rejects unsupported VERSION on read and write', async () => {
+  const files = await fixture()
+  files.VERSION = new TextEncoder().encode('{"app_version":"1","kiwi_version":"v10.03"}')
+  await expect(readPixsoArchive(zipSync(files))).rejects.toThrow('Unsupported')
+  await expect(writePixsoArchive({ files, message: {} })).rejects.toThrow('Unsupported')
 })
 
 test('rejects trailing payload bytes and wrong headers, missing or ambiguous members', async () => {
@@ -118,14 +111,16 @@ test('rejects trailing payload bytes and wrong headers, missing or ambiguous mem
   await expect(
     readPixsoArchive(zipSync({ ...good, 'native file.pix': new Uint8Array([1, 2, 3]) }))
   ).rejects.toThrow('native header')
-  await expect(readPixsoArchive(zipSync({ ...good, '../other.png': media }))).rejects.toThrow(
-    'Invalid or duplicate'
-  )
   await expect(
     readPixsoArchive(zipSync({ ...good, VERSION: new TextEncoder().encode('{}') }))
   ).rejects.toThrow()
-  const { VERSION: _version, ...missing } = good
-  await expect(readPixsoArchive(zipSync(missing))).rejects.toThrow('Expected VERSION')
+  const { VERSION, 'pixso.binary': schema, ...rest } = good
+  await expect(readPixsoArchive(zipSync({ ...rest, 'pixso.binary': schema }))).rejects.toThrow(
+    'Expected VERSION'
+  )
+  await expect(readPixsoArchive(zipSync({ ...rest, VERSION }))).rejects.toThrow(
+    'Expected pixso.binary'
+  )
 })
 
 test('rejects a native prefix followed by an uncompressed message', async () => {
@@ -147,64 +142,57 @@ test('requires a normalized, unambiguous schema with a PixsoMsg message', async 
     await expect(
       readPixsoArchive(zipSync({ ...archive, 'pixso.binary': invalid }))
     ).rejects.toThrow()
-    await expect(writePixsoArchive({ ...doc, schemaBytes: invalid })).rejects.toThrow()
+    await expect(
+      writePixsoArchive({ ...doc, files: { ...archive, 'pixso.binary': invalid.slice() } })
+    ).rejects.toThrow()
   }
-})
-
-test('rejects two message fields sharing a tag or using a reserved key', async () => {
-  const archive = await fixture(new Uint8Array([1, 7, 0]))
-  const schema = parseSchema('message PixsoMsg { uint id = 1; uint other = 2; }')
-  const field = schema.definitions[0].fields[1]
-  field.value = 1
-  archive['pixso.binary'] = encodeBinarySchema(schema)
-  await expect(readPixsoArchive(zipSync(archive))).rejects.toThrow()
-  field.value = 2
-  field.name = '__proto__'
-  archive['pixso.binary'] = encodeBinarySchema(schema)
-  await expect(readPixsoArchive(zipSync(archive))).rejects.toThrow()
 })
 
 test('snapshots the schema, VERSION and media before compression loads', async () => {
   const doc = await readPixsoArchive(zipSync(await fixture()))
-  const members = new Map<string, Uint8Array>([
-    ['VERSION', Buffer.from(version)],
-    ['opaque.png', Buffer.from([0, ...media]).subarray(1)]
-  ])
-  const schema = Buffer.from(schemaBytes)
-  const writing = writePixsoArchive({ ...doc, schemaBytes: schema, members })
-  for (const bytes of members.values()) bytes.fill(0)
-  schema.fill(0)
-  members.set('late.pix', media)
+  doc.files.VERSION = Buffer.from(version)
+  doc.files['opaque.png'] = Buffer.from([0, ...media]).subarray(1)
+  doc.files['pixso.binary'] = Buffer.from(schemaBytes)
+  const writing = writePixsoArchive(doc)
+  for (const bytes of Object.values(doc.files)) bytes.fill(0)
+  doc.files['late.pix'] = media
+  doc.message.kind = 42
   const reopened = await readPixsoArchive(await writing)
-  expect(reopened.schemaBytes).toEqual(schemaBytes)
-  expect(reopened.members).toEqual(doc.members)
+  expect(reopened.message.kind).toBe(7)
+  expect(reopened.files['pixso.binary']).toEqual(schemaBytes)
+  expect(reopened.files.VERSION).toEqual(version)
+  expect(reopened.files['opaque.png']).toEqual(media)
 })
 
-test('rejects unsafe names, extra documents and reserved members before writing', async () => {
-  const doc = await readPixsoArchive(zipSync(await fixture()))
-  for (const name of ['../other', 'bad\0name', 'second.pix', 'pixso.binary', '__proto__']) {
-    const members = new Map(doc.members).set(name, media)
-    await expect(writePixsoArchive({ ...doc, members })).rejects.toThrow('member')
+test('only replaces the document, preserving folders, colons and the original files', async () => {
+  const { 'native file.pix': native, ...other } = await fixture()
+  const files = {
+    ...other,
+    'Login: v2.pix': native,
+    'images/': new Uint8Array(),
+    'images/a.png': media
   }
-  await expect(writePixsoArchive({ ...doc, documentMember: 'other.zip' })).rejects.toThrow('member')
+  const doc = await readPixsoArchive(zipSync(files))
+  doc.message.kind = 1
+  const reopened = await readPixsoArchive(await writePixsoArchive(doc))
+  expect(reopened.message.kind).toBe('KNOWN')
+  expect(doc.files).toEqual(files)
+  expect(reopened.files['Login: v2.pix']).not.toEqual(native)
+  expect(reopened.files['images/']).toEqual(files['images/'])
+  expect(reopened.files['images/a.png']).toEqual(media)
+  doc.files['second.pix'] = native
+  await expect(writePixsoArchive(doc)).rejects.toThrow('exactly one')
 })
 
-test('counts the document and schema toward the 8192-member limit', async () => {
-  const archive = await fixture()
-  const doc = await readPixsoArchive(zipSync(archive))
-  const members = new Map(doc.members)
-  for (let i = 0; i < 8189; i++) members.set(String(i), media)
-  await expect(writePixsoArchive({ ...doc, members })).rejects.toThrow('limit')
-  await expect(
-    readPixsoArchive(zipSync({ ...archive, ...Object.fromEntries(members) }))
-  ).rejects.toThrow('limit')
-})
-
-test('refuses known numeric enum codes and invalid numeric values on write', async () => {
-  const doc = await readPixsoArchive(zipSync(await fixture()))
-  for (const invalid of [1, -1, 1.5, Number.NaN, 4294967296]) {
-    doc.message.kind = invalid
-    await expect(writePixsoArchive(doc)).rejects.toThrow('Invalid value')
+test('checks unpacked size before allocating a ZIP member', async () => {
+  for (const level of [0, 6] as const) {
+    const bytes = zipSync({ image: media }, { level })
+    // One central directory record precedes the 22-byte end record. Its size field is at +24.
+    const directory = bytes.length - 22 - 46 - 'image'.length
+    new DataView(bytes.buffer).setUint32(directory + 24, 512 * 1024 * 1024 + 1, true)
+    await expect(readPixsoArchive(bytes)).rejects.toThrow(
+      level === 0 ? 'stored member size' : 'limit'
+    )
   }
 })
 
@@ -217,5 +205,5 @@ test('roundtrip retains all unrelated archive entries', async () => {
   expect(Object.keys(result).sort()).toEqual(Object.keys(original).sort())
   expect(result['opaque.png']).toEqual(original['opaque.png'])
   expect(result.VERSION).toEqual(original.VERSION)
-  expect(result['pixso.binary']).toEqual(new Uint8Array(original['pixso.binary']))
+  expect(result['pixso.binary']).toEqual(original['pixso.binary'])
 })

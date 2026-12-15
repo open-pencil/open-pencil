@@ -1,1 +1,0 @@
-- `@open-pencil/pixso` reads and writes Pixso `.pix` archives while preserving unknown enum codes and embedded resources.
