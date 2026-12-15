@@ -87,6 +87,9 @@ async function takeStoredOver(
         remoteRevision: content.revision,
         ifRevision: meta.revision
       })
+  // A save made over the discarded one while the copy still held it, as while the stored
+  // version was written, set it aside again; once the copy holds neither, nothing keeps it.
+  if (conflicting) await store.dropKeptSaves(canvasId, conflicting.revision)
   // A save made since decides the state, as the queue holds it now: one waiting to upload is
   // pending, while one that waits on the person in turn, as one that conflicted too, or one that
   // uploaded already keeps the state it left.

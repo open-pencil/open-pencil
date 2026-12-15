@@ -528,6 +528,7 @@ describe('resolving a conflict with another window’s save waiting behind it', 
       conflictRevision: 'r2'
     })
     expect(await queued()).toBe(1)
+    expect(await keptSaves()).toBe(0)
   })
 
   test('taking the stored version leaves a save that uploaded while it is written synced', async () => {
@@ -552,6 +553,8 @@ describe('resolving a conflict with another window’s save waiting behind it', 
       conflictRevision: null
     })
     expect(await queued()).toBe(0)
+    // The first window's save, which the copy held while it was written, is not kept aside.
+    expect(await keptSaves()).toBe(0)
   })
 
   test('keeping both copies the conflicting save, then the waiting one conflicts in turn', async () => {
