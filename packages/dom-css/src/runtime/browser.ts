@@ -35,7 +35,7 @@ export interface BrowserCSSRuntimeOptions {
  * Styled elements, each `<img>` with the address the frame loaded its picture from, and the
  * elements whose backgrounds show pictures.
  */
-interface CopiedStyles {
+export interface CopiedStyles {
   document: DesignDocument
   images: [DesignElement, string][]
   backgrounds: DesignElement[]
@@ -209,7 +209,7 @@ function styleToRecord(style: CSSStyleDeclaration): Record<string, string> | und
   return Object.keys(entries).length > 0 ? entries : undefined
 }
 
-function domNodeToDesignNode(node: Node): DesignNode | null {
+export function domNodeToDesignNode(node: Node): DesignNode | null {
   if (node.nodeType === 3) {
     const text = node.textContent ?? ''
     return text.length > 0 ? { type: 'text', text } : null
@@ -477,7 +477,7 @@ interface LayoutFrame {
   styleRoot: Node & ParentNode
 }
 
-async function copyComputedStyles(
+export async function copyComputedStyles(
   host: Window,
   designDocument: DesignDocument,
   content: Element,

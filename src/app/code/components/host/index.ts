@@ -28,7 +28,8 @@ export interface ComponentSource {
 }
 
 export interface RenderedComponent {
-  snapshot: ComponentSnapshot
+  /** What it rendered, from a host that reads it: one that shows components live does not. */
+  snapshot?: ComponentSnapshot
   /** The props the component declares, where its framework knows them at run time. */
   props: ComponentProp[]
   /** The slots the component's source declares, where it names them. */
@@ -114,8 +115,10 @@ export function createComponentHost(options: ComponentHostOptions = {}): Compone
       }
     })
 
+  // A frame in sight shows its components; one out of sight is there to say what they rendered.
+  const reads = !options.container
   const rendered = (result: HostSuccess): RenderedComponent => {
-    if (!result.snapshot) throw new Error('The component host reported no render.')
+    if (reads && !result.snapshot) throw new Error('The component host reported no render.')
     return { snapshot: result.snapshot, props: result.props ?? [], slots: result.slots ?? [] }
   }
 
@@ -124,12 +127,14 @@ export function createComponentHost(options: ComponentHostOptions = {}): Compone
     async mount(source, props = {}, slots = []) {
       const mount = `m${++mounts}`
       const first = rendered(
-        await send({ action: 'mount', mount, ...source, props, slots: [...slots] })
+        await send({ action: 'mount', mount, ...source, props, slots: [...slots], reads })
       )
       return {
         rendered: first,
         update: async (next, nextSlots = []) =>
-          rendered(await send({ action: 'update', mount, props: next, slots: [...nextSlots] })),
+          rendered(
+            await send({ action: 'update', mount, props: next, slots: [...nextSlots], reads })
+          ),
         unmount: async () => {
           await send({ action: 'unmount', mount })
         }

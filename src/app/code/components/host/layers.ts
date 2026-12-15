@@ -5,19 +5,15 @@ import { loadHTMLImporter } from '@/app/document/io/importer'
 import { appliesFontTracking, genericFontFamily } from '@/app/editor/fonts'
 
 /**
- * The layers of what a component rendered, laid out as the browser lays its markup out. The
- * markup is measured in the importer's own frame, which runs no script.
+ * The layers of what a component rendered, placed as the frame it ran in laid its elements out:
+ * the frame read their styles and boxes, and no second document lays the markup out again.
  */
 export async function componentLayers(
   snapshot: ComponentSnapshot,
   name: string
 ): Promise<SceneGraph> {
-  const { browserHTMLToDesignDocument, sceneGraphFromStyledHTML } = await loadHTMLImporter()
-  const styled = await browserHTMLToDesignDocument(snapshot.html, {
-    cssText: snapshot.css,
-    compute: { layout: true }
-  })
-  return sceneGraphFromStyledHTML(styled, {
+  const { sceneGraphFromStyledHTML } = await loadHTMLImporter()
+  return sceneGraphFromStyledHTML(snapshot, {
     pageName: name,
     genericFamily: genericFontFamily,
     fontTracking: appliesFontTracking
