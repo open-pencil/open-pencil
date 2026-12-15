@@ -5,6 +5,7 @@ import type { Plugin, ViteDevServer } from 'vite'
 import {
   DEFAULT_EDITOR_ORIGINS,
   HOST_ROOT_ID,
+  PROJECT_CHANGED_EVENT,
   PROJECT_HOST_CONFIG_ID,
   PROJECT_HOST_PATH
 } from './project'
@@ -26,6 +27,20 @@ export interface CodeComponentsOptions {
 
 const FRAMEWORKS: readonly ComponentFramework[] = ['vue', 'react']
 
+/** The module that tells the host page of changes the dev server put in place. */
+const UPDATES_MODULE = 'virtual:open-pencil/code-components-updates'
+const RESOLVED_UPDATES_MODULE = `\0${UPDATES_MODULE}`
+
+/**
+ * The updates module: Vite's client says when it has applied a hot update, and the page's host
+ * hears it as an event on its window. It is the page's own module rather than this package's,
+ * since only a module the dev server transforms has a hot context.
+ */
+const UPDATES_SOURCE = `if (import.meta.hot) {
+  import.meta.hot.on('vite:afterUpdate', () => dispatchEvent(new Event(${JSON.stringify(PROJECT_CHANGED_EVENT)})))
+}
+`
+
 /** A module of this package as a page of the dev server loads it. */
 const hostScript = (entry: string) =>
   `<script type="module" src="/@id/@open-pencil/code-components/host/${entry}"></script>`
@@ -40,6 +55,7 @@ function hostPage(frameworks: readonly ComponentFramework[], editors: readonly s
     `<script type="application/json" id="${PROJECT_HOST_CONFIG_ID}">${config}</script>`,
     ...frameworks.map(hostScript),
     hostScript('start'),
+    `<script type="module" src="/@id/__x00__${UPDATES_MODULE}"></script>`,
     '</body></html>'
   ].join('')
 }
@@ -85,6 +101,12 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
   return {
     name: 'open-pencil:code-components',
     apply: 'serve',
+    resolveId(id) {
+      return id === UPDATES_MODULE ? RESOLVED_UPDATES_MODULE : undefined
+    },
+    load(id) {
+      return id === RESOLVED_UPDATES_MODULE ? UPDATES_SOURCE : undefined
+    },
     configureServer(server) {
       server.middlewares.use(PROJECT_HOST_PATH, (request, response, next) => {
         // The page itself, not a file under its path.

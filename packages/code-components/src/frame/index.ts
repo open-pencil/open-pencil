@@ -8,6 +8,7 @@ import * as v from 'valibot'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import {
+  HOST_CHANGED,
   HOST_READY,
   HOST_RESULT,
   hostRequestSchema,
@@ -56,6 +57,14 @@ interface Mount {
 
 type Answer = Pick<HostSuccess, 'snapshot' | 'props' | 'slots'>
 
+/** A frame that answers its editor. */
+export interface ServedComponentHost {
+  /** Tells the editor that what the frame's components render from changed. */
+  changed(): void
+  /** Stops answering and takes down what is mounted. */
+  stop(): void
+}
+
 /** Pictures and fonts the render asked for, so the snapshot is of the component as it settles. */
 async function settled(element: Element): Promise<void> {
   await document.fonts.ready
@@ -68,8 +77,10 @@ async function settled(element: Element): Promise<void> {
  * Answers the editor's requests from this frame until `stop` is called, and tells the page
  * around it that it is ready.
  */
-export function serveComponentHost(options: ComponentFrameOptions): { stop(): void } {
+export function serveComponentHost(options: ComponentFrameOptions): ServedComponentHost {
   const mounts = new Map<string, Mount>()
+  /** Where the editor that last asked is, which is told of changes; none has asked at first. */
+  let editor: string | undefined
 
   function drop(id: string): void {
     const mount = mounts.get(id)
@@ -133,6 +144,7 @@ export function serveComponentHost(options: ComponentFrameOptions): { stop(): vo
     const { id, request } = message.output
     // An opaque origin, as a sandboxed page's, has no address to post to.
     const target = event.origin === 'null' ? '*' : event.origin
+    editor = target
     const report = (result: HostResult) => parent.postMessage(result, target)
     void run(request).then(
       (result) => report({ type: HOST_RESULT, id, ok: true, ...result }),
@@ -143,6 +155,9 @@ export function serveComponentHost(options: ComponentFrameOptions): { stop(): vo
   // Says nothing but that the frame listens, so it goes to whatever page holds the frame.
   parent.postMessage({ type: HOST_READY }, '*')
   return {
+    changed() {
+      if (editor !== undefined) parent.postMessage({ type: HOST_CHANGED }, editor)
+    },
     stop() {
       removeEventListener('message', onMessage)
       for (const id of Array.from(mounts.keys())) drop(id)

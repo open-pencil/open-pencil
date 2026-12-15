@@ -15,6 +15,8 @@ export default defineConfig({ plugins: [vue(), codeComponents()] })
 
 While the dev server runs, it serves a page at `/__open-pencil/code-components` that the editor frames. The editor asks it to mount a component by its module, such as `/src/components/Button.vue`, with props and slot content, and the page answers with what the component rendered: every element's computed style and box, which the editor turns into layers. The plugin does nothing in a build.
 
+When a file of the project changes, the page tells the editor once the dev server has put the change in place, and the editor draws the project's components again.
+
 | Option | What it does |
 | --- | --- |
 | `frameworks` | The frameworks the project's components are written for. Without it, each of Vue and React the project has installed. |
