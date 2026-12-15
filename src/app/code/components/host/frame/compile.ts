@@ -3,10 +3,9 @@ import { uniq } from 'es-toolkit'
 import { transform } from 'sucrase'
 import { compileScript, compileStyle, compileTemplate, parse } from 'vue/compiler-sfc'
 
+import type { ComponentFramework } from '@open-pencil/code-components/schema'
 import { CODE_SOURCE_ATTRIBUTE, codeSourceText } from '@open-pencil/scene-graph/code-components'
 import { isRecord } from '@open-pencil/std/records'
-
-import type { ComponentFramework } from '@/app/code/components/host/schema'
 
 /** The slot content goes to when it names none. */
 const DEFAULT_SLOT = 'default'

@@ -1,0 +1,35 @@
+import type { ComponentProp, SlotBox } from '../schema'
+
+export type ComponentProps = Record<string, unknown>
+
+export interface MountedComponent {
+  /** The props the component declares, where its framework knows them at run time. */
+  props: ComponentProp[]
+  update(props: ComponentProps, slots: readonly SlotBox[]): Promise<void>
+  unmount(): void
+}
+
+/** How one framework mounts a component in an element, behind one contract for every framework. */
+export interface FrameworkAdapter {
+  /** Mounts `component` with its slot content and waits until it has rendered. */
+  mount(
+    component: unknown,
+    element: Element,
+    props: ComponentProps,
+    slots: readonly SlotBox[]
+  ): Promise<MountedComponent>
+  /** What a component compiled in the frame may import, by module name. */
+  modules: Record<string, unknown>
+}
+
+/** The slot content goes to when it names none: a Vue default slot, React's `children`. */
+export const DEFAULT_SLOT = 'default'
+
+/** An element that stands in for a slot layer: a box of its size that keeps it in a flex row. */
+export function slotElement(box: SlotBox) {
+  return {
+    key: box.id,
+    id: box.id,
+    style: { width: `${box.width}px`, height: `${box.height}px`, flex: 'none' }
+  }
+}

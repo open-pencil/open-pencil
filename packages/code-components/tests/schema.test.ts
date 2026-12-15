@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { HOST_RESULT, hostFrameMessageSchema } from '#code-components/schema'
 import * as v from 'valibot'
-
-import { HOST_RESULT, hostFrameMessageSchema } from '@/app/code/components/host/schema'
 
 /** A render's answer whose snapshot is one element holding `children`. */
 function answer(element: Record<string, unknown>) {

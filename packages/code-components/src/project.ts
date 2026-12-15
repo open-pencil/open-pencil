@@ -1,0 +1,41 @@
+import { joinURL } from 'ufo'
+
+/** Where a project's dev server serves its component host page, under the server's address. */
+export const PROJECT_HOST_PATH = '/__open-pencil/code-components'
+
+/** The element components mount in, in every host page. */
+export const HOST_ROOT_ID = 'root'
+
+/** The element of a project's host page that holds its settings, as JSON. */
+export const PROJECT_HOST_CONFIG_ID = 'open-pencil-code-components'
+
+/** The host page of the project whose dev server is at `server`, such as `http://localhost:5173`. */
+export function projectHostURL(server: string): string {
+  return joinURL(server, PROJECT_HOST_PATH)
+}
+
+/**
+ * The editors a project's host page answers besides those on this computer: the hosted web app
+ * and the desktop app, by the origins their pages have.
+ */
+export const DEFAULT_EDITOR_ORIGINS: readonly string[] = [
+  'https://app.openpencil.dev',
+  'tauri://localhost',
+  'http://tauri.localhost',
+  'https://tauri.localhost'
+]
+
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/**
+ * Whether a page at `origin` may ask a project's host page for its components: one of `editors`,
+ * or any page this computer serves to itself, as a dev server or the desktop app does. A page
+ * from anywhere else could otherwise frame the dev server and read what the project renders.
+ */
+export function acceptsEditorOrigin(origin: string, editors: readonly string[]): boolean {
+  if (editors.includes(origin)) return true
+  if (!URL.canParse(origin)) return false
+  const { protocol, hostname } = new URL(origin)
+  if (protocol !== 'http:' && protocol !== 'https:') return false
+  return LOOPBACK_HOSTS.has(hostname) || hostname.endsWith('.localhost')
+}

@@ -13,6 +13,9 @@ export const HOST_READY = 'open-pencil-component-host-ready'
 export const HOST_REQUEST = 'open-pencil-component-host-request'
 export const HOST_RESULT = 'open-pencil-component-host-result'
 
+/** The longest address of a module a host imports a component from, in characters. */
+const MAX_MODULE_LENGTH = 2048
+
 export const componentFrameworkSchema = v.picklist(['vue', 'react'])
 export type ComponentFramework = v.InferOutput<typeof componentFrameworkSchema>
 
@@ -107,7 +110,13 @@ const actionSchema = v.variant('action', [
     framework: componentFrameworkSchema,
     /** The file's name, which says how it compiles: `.vue`, `.tsx` or `.jsx`. */
     filename: v.string(),
-    source: v.string(),
+    /** The file's text, for a host that compiles what it is sent. */
+    source: v.optional(v.string()),
+    /**
+     * The module whose default export is the component, as the host's own server names it, such
+     * as `/src/components/Button.vue`, for a host that runs a project's modules.
+     */
+    module: v.optional(v.pipe(v.string(), v.maxLength(MAX_MODULE_LENGTH))),
     props: propsSchema,
     slots: slotsSchema,
     reads: readsSchema
@@ -122,6 +131,8 @@ const actionSchema = v.variant('action', [
   v.object({ action: v.literal('unmount'), mount: v.string() })
 ])
 export type HostAction = v.InferInput<typeof actionSchema>
+/** A request to mount a component, as a host reads it. */
+export type MountAction = Extract<v.InferOutput<typeof actionSchema>, { action: 'mount' }>
 
 /** A message the editor sends the frame. */
 export const hostRequestSchema = v.object({
@@ -157,3 +168,9 @@ export const hostFrameMessageSchema = v.variant('type', [
   v.object({ type: v.literal(HOST_READY) }),
   resultSchema
 ])
+
+/** The settings a project's dev server writes into its host page. */
+export const projectHostConfigSchema = v.object({
+  /** Origins of editors the page answers, besides pages this computer serves to itself. */
+  editors: v.array(v.string())
+})

@@ -1,5 +1,6 @@
 import { omit, pick, uniq } from 'es-toolkit'
 
+import type { ComponentHost } from '@open-pencil/code-components'
 import type { Editor, EditorUndoStep } from '@open-pencil/core'
 import {
   createCodeInstance,
@@ -27,7 +28,6 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { createMutex } from '@open-pencil/std/async'
 import { errorMessage } from '@open-pencil/std/errors'
 
-import type { ComponentHost } from '@/app/code/components/host'
 import { componentLayers } from '@/app/code/components/host/layers'
 
 export function isCodeComponentFile(fileName: string): boolean {
@@ -40,8 +40,8 @@ let host: ComponentHost | undefined
 /** The host and the compilers it carries, loaded with the first component rendered. */
 async function componentHost(): Promise<ComponentHost> {
   if (host) return host
-  const { createComponentHost } = await import('@/app/code/components/host')
-  host ??= createComponentHost()
+  const { createBuiltInHost } = await import('@/app/code/components/host')
+  host ??= createBuiltInHost()
   return host
 }
 

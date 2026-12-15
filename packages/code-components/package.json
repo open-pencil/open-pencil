@@ -1,0 +1,140 @@
+{
+  "name": "@open-pencil/code-components",
+  "version": "0.19.0-beta.1",
+  "description": "Puts a project's Vue and React components on OpenPencil's canvas: a Vite plugin whose dev server serves a host page the editor frames, the messages the two exchange, and both sides of them.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/open-pencil/open-pencil.git",
+    "directory": "packages/code-components"
+  },
+  "funding": "https://ko-fi.com/dannote",
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "./dist/host/*.js",
+    "./src/host/*.ts"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "imports": {
+    "#code-components/*": {
+      "types": "./src/*.ts",
+      "bun": "./src/*.ts",
+      "default": "./dist/*.js"
+    },
+    "#code-components-tests/*": "./tests/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./schema": {
+      "types": "./dist/schema.d.ts",
+      "bun": "./src/schema.ts",
+      "import": "./dist/schema.js",
+      "default": "./dist/schema.js"
+    },
+    "./frame": {
+      "types": "./dist/frame/index.d.ts",
+      "bun": "./src/frame/index.ts",
+      "import": "./dist/frame/index.js",
+      "default": "./dist/frame/index.js"
+    },
+    "./frame/vue": {
+      "types": "./dist/frame/vue.d.ts",
+      "bun": "./src/frame/vue.ts",
+      "import": "./dist/frame/vue.js",
+      "default": "./dist/frame/vue.js"
+    },
+    "./frame/react": {
+      "types": "./dist/frame/react.d.ts",
+      "bun": "./src/frame/react.ts",
+      "import": "./dist/frame/react.js",
+      "default": "./dist/frame/react.js"
+    },
+    "./host/vue": {
+      "types": "./dist/host/vue.d.ts",
+      "bun": "./src/host/vue.ts",
+      "import": "./dist/host/vue.js",
+      "default": "./dist/host/vue.js"
+    },
+    "./host/react": {
+      "types": "./dist/host/react.d.ts",
+      "bun": "./src/host/react.ts",
+      "import": "./dist/host/react.js",
+      "default": "./dist/host/react.js"
+    },
+    "./host/start": {
+      "types": "./dist/host/start.d.ts",
+      "bun": "./src/host/start.ts",
+      "import": "./dist/host/start.js",
+      "default": "./dist/host/start.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "bun": "./src/vite.ts",
+      "import": "./dist/vite.js",
+      "default": "./dist/vite.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "bunx tsdown --config tsdown.config.ts",
+    "check": "bun run typecheck && bun run test && bun run build",
+    "prepack": "bun run build",
+    "test": "bun test tests",
+    "typecheck": "bunx tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@open-pencil/dom-css": "workspace:*",
+    "@open-pencil/scene-graph": "workspace:*",
+    "@open-pencil/std": "workspace:*",
+    "es-toolkit": "^1.53.2",
+    "ufo": "^1.6.4",
+    "valibot": "^1.5.0"
+  },
+  "devDependencies": {
+    "@open-pencil/package-artifacts-tools": "workspace:*",
+    "@open-pencil/test-support": "workspace:*",
+    "@types/bun": "^1.4.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.2.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "tsdown": "^0.23.8",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vite": "8.1.4",
+    "vue": "^3.5.47"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18",
+    "vite": ">=6",
+    "vue": ">=3.4"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  }
+}
