@@ -39,13 +39,19 @@ function slowStream(bytes: number[]) {
   return { stream, finish: () => finished.resolve(undefined) }
 }
 
-/** A tab's writer for the stored document, with the tab's save base in `tab.base`. */
-function tabWriter(tab: { base: StorageSaveBase | null }) {
+/**
+ * A tab's writer for the stored document, with the tab's save base in `tab.base` and, when it
+ * moved elsewhere, its storage binding in `tab.binding`; `onWriteSuccess` runs after each write.
+ */
+function tabWriter(
+  tab: { base: StorageSaveBase | null; binding?: StorageDocumentBinding | null },
+  onWriteSuccess?: () => Promise<void>
+) {
   return createDocumentWriter({
     state: { documentName: 'Design' },
     getFilePath: () => null,
     getFileHandle: () => null,
-    getStorageBinding: () => binding,
+    getStorageBinding: () => (tab.binding === undefined ? binding : tab.binding),
     getStorageSaveBase: () => tab.base,
     setStorageSaveBase: (base) => {
       tab.base = base
@@ -53,7 +59,8 @@ function tabWriter(tab: { base: StorageSaveBase | null }) {
     getDocumentKeeper: () => null,
     getDownloadName: () => null,
     setSavedVersion: () => undefined,
-    setLastWriteTime: () => undefined
+    setLastWriteTime: () => undefined,
+    onWriteSuccess
   })
 }
 
@@ -115,6 +122,45 @@ describe('a storage save', () => {
     expect([...(provider.documents.get(binding.documentId)?.bytes ?? [])]).toEqual([1, 2, 3])
     expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
     expect(tab.base).toMatchObject({ localRevision: opened.revision + 2 })
+  })
+
+  test('keeps the base it was asked for with when the tab saves elsewhere before it is written', async () => {
+    provider.saveElsewhere(binding.documentId, new Uint8Array([1]))
+    const opened = await store.writeCanvas({
+      ...location,
+      id: binding.documentId,
+      name: 'Design',
+      figBytes: new Uint8Array([1]),
+      remoteRevision: 'r1',
+      syncStatus: 'synced'
+    })
+    const tab: { base: StorageSaveBase | null; binding?: StorageDocumentBinding | null } = {
+      base: { localRevision: opened.revision, remoteRevision: 'r1' }
+    }
+    let savedElsewhere = false
+    const write = tabWriter(tab, async () => {
+      if (savedElsewhere) return
+      savedElsewhere = true
+      // Once the first save is written, the tab is saved as a file, and another window that
+      // opened that save adds to it and uploads.
+      const other = { base: tab.base }
+      tab.binding = null
+      await drain()
+      expect(await tabWriter(other)(readyStream([1, 2, 9]), 1)).toBe(true)
+      await drain()
+    })
+
+    const first = slowStream([1, 2])
+    const writingFirst = write(first.stream, 1)
+    const writingSecond = write(readyStream([1, 2, 3]), 2)
+    first.finish()
+    await writingFirst
+    await writingSecond
+    await drain()
+
+    // The second save was made from the first, not from the other window's: it conflicts.
+    expect([...(provider.documents.get(binding.documentId)?.bytes ?? [])]).toEqual([1, 2, 9])
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'conflict' })
   })
 })
 

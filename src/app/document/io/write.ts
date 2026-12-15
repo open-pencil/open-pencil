@@ -149,19 +149,18 @@ export function createDocumentWriter({
         const coverBytes = draw ? (buildCover?.(draw) ?? null) : null
         // The content was made from the tab's base when the save was asked for, or from the save
         // before it when that one was asked for from the same base: saves run one at a time. A
-        // reload meanwhile does not move it onto what the reload took.
+        // reload or a save elsewhere meanwhile does not move it onto what the copy holds since.
         const madeFrom =
           previous?.storage === storage && previous.askedWith === askedWith
             ? previous.result
             : askedWith
-        const bound = getStorageBinding() === storage
         const { base } = await persistStorageCanvasLocally({
           ...storageLocationOf(storage),
           canvasId: storage.documentId,
           name: state.documentName || 'Untitled',
           figBytes: await new Response(stream).blob(),
           coverBytes,
-          base: bound ? madeFrom : null
+          base: madeFrom
         })
         previous = { storage, askedWith, result: base }
         // The tab's next save builds on this one, unless the tab took other content meanwhile.
