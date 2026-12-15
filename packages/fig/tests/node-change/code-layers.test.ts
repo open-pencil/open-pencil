@@ -13,10 +13,7 @@ const CODE_LAYER: NodeChange = {
   name: 'Code 1',
   size: { x: 600, y: 400 },
   codeSnapshot: {
-    state: 'OK',
-    paints: [{ type: 'IMAGE', image: { hash: hexToBytes(SNAPSHOT) }, imageScaleMode: 'STRETCH' }],
-    layoutSize: { x: 600, y: 400 },
-    devicePixelRatio: 2
+    paints: [{ type: 'IMAGE', image: { hash: hexToBytes(SNAPSHOT) }, imageScaleMode: 'STRETCH' }]
   }
 }
 
