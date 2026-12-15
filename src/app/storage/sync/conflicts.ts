@@ -8,7 +8,7 @@ import {
   seedStorageCanvasFromRemote
 } from '@/app/storage/sync/persist'
 import { queuedSaves, readQueuedSave } from '@/app/storage/sync/queued'
-import type { StorageContentWithBase, StorageSaveBase } from '@/app/storage/sync/types'
+import type { OutboxJob, StorageContentWithBase, StorageSaveBase } from '@/app/storage/sync/types'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 /**
@@ -16,6 +16,8 @@ import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
  * since replaced. Until one runs, both versions are kept: the local bytes here and the newer
  * revision on the provider.
  */
+
+type ConflictedCanvas = Awaited<ReturnType<typeof conflictedCanvas>>
 
 async function conflictedCanvas(canvasId: string) {
   const store = getLocalCanvasStore()
@@ -46,11 +48,22 @@ export async function dropCanvasUploads(canvasId: string): Promise<void> {
  * runs, stay and upload in turn; otherwise the copy becomes the stored version.
  */
 export async function takeStoredVersion(canvasId: string): Promise<StorageContentWithBase> {
-  const { store, meta } = await conflictedCanvas(canvasId)
+  const conflicted = await conflictedCanvas(canvasId)
+  // Taken before the download: a save made from it meanwhile replaces it, and uploads in turn.
+  return takeStoredOver(conflicted, (await queuedSaves(getOutbox(), canvasId)).at(0))
+}
+
+/**
+ * Takes the provider's revision over `conflicting`, the save the conflict was found on, or over
+ * the copy when no save is queued. A save made meanwhile stays queued, and the copy with it.
+ */
+async function takeStoredOver(
+  { store, meta }: ConflictedCanvas,
+  conflicting: OutboxJob | undefined
+): Promise<StorageContentWithBase> {
+  const canvasId = meta.id
   const location = storageLocationOf(meta)
   const outbox = getOutbox()
-  // Taken before the download: a save made from it meanwhile replaces it, and uploads in turn.
-  const conflicting = (await queuedSaves(outbox, canvasId)).at(0)
   const content = await createStorageAdapter(location).getDocument(canvasId)
   if (conflicting) {
     await store.dropKeptSaves(canvasId, conflicting.revision)
@@ -113,8 +126,11 @@ export async function keepBothVersions(
   canvasId: string,
   copyName: string
 ): Promise<{ id: string; savedRevision: number; base: StorageSaveBase }> {
-  const { store, meta } = await conflictedCanvas(canvasId)
-  // The save that conflicted, which another window's later save may have set aside.
+  const conflicted = await conflictedCanvas(canvasId)
+  const { store, meta } = conflicted
+  // The save that conflicted, which another window's later save may have set aside. The copy
+  // holds it and the stored version is taken over it, even when a save made from it meanwhile
+  // replaced it in the queue, which then uploads and conflicts in turn.
   const conflicting = (await queuedSaves(getOutbox(), canvasId)).at(0)
   const local = conflicting
     ? (await readQueuedSave(store, canvasId, conflicting.revision))?.fig
@@ -127,7 +143,7 @@ export async function keepBothVersions(
     name: copyName,
     figBytes: local
   })
-  await takeStoredVersion(canvasId)
+  await takeStoredOver(conflicted, conflicting)
   return { id: copyId, savedRevision: conflicting?.revision ?? meta.revision, base }
 }
 

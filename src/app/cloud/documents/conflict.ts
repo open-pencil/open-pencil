@@ -33,11 +33,12 @@ export async function resolveCloudConflict(
   const binding = store.getStorageBinding()
   if (!binding) return
   if (choice === 'keep-both') {
-    const madeFrom = store.getStorageSaveBase()?.localRevision ?? null
     const copy = await keepBothVersions(binding.documentId, copyName)
     // The tab moves to the copy when the copy holds its own last save, so its edits since go on
     // there. A save another window made stays that window's: this tab, a document moved to
-    // meanwhile, or one of its own saves still waiting, stay as they are.
+    // meanwhile, or one of its own saves still waiting, made before or while the copy was
+    // made, stay as they are.
+    const madeFrom = store.getStorageSaveBase()?.localRevision ?? null
     const own = madeFrom === null || madeFrom === copy.savedRevision
     if (own && store.getStorageBinding() === binding) {
       const copyBinding = { ...binding, documentId: copy.id }

@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
 import { resolveCloudConflict } from '@/app/cloud/documents/conflict'
+import type { EditorStore } from '@/app/editor/session'
 import {
   getOutbox,
   keepBothVersions,
@@ -297,6 +298,124 @@ describe('resolving a conflict with another window’s save waiting behind it', 
       syncStatus: 'conflict'
     })
     expect(await queued()).toBe(1)
+  })
+
+  /** The bytes of each copy keeping both made beside the document, in the order they were made. */
+  const copies = () =>
+    [...storage.provider.documents]
+      .filter(([id]) => id !== binding.documentId)
+      .map(([, document]) => [...document.bytes])
+
+  /** `window` saves on top of what it shows while the next write to the local store is made. */
+  function saveDuringNextWrite(window: EditorStore, name: string): () => number[] {
+    let work: number[] = []
+    const writeCanvas = storage.store.writeCanvas.bind(storage.store)
+    spyOn(storage.store, 'writeCanvas').mockImplementationOnce(async (input) => {
+      work = await editAndSave(window, name)
+      return writeCanvas(input)
+    })
+    return () => work
+  }
+
+  test('keeping both copies the conflicting save when the window saves on it while the copy is written', async () => {
+    const window = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    const mine = await editAndSave(window, 'Mine')
+    await drain()
+
+    setOnline(false)
+    const latest = saveDuringNextWrite(window, 'Mine, more')
+    await resolveCloudConflict(window, 'keep-both', 'Design (mine)')
+
+    // The copy holds the conflicting save; the newer one stays queued, and so does its tab.
+    expect(copies()).toEqual([])
+    expect(window.getStorageBinding()).toBe(binding)
+    expect(await local()).toEqual(latest())
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'pending'
+    })
+    expect(await queued()).toBe(2)
+    setOnline(true)
+    await drain()
+
+    expect(copies()).toEqual([mine])
+    expect(stored()).toEqual([9])
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict'
+    })
+
+    // Keeping both again copies the newer save, which the tab goes on in.
+    await resolveCloudConflict(window, 'keep-both', 'Design (mine, more)')
+    await drain()
+
+    expect(copies()).toEqual([mine, latest()])
+    expect(window.getStorageBinding()?.documentId).not.toBe(binding.documentId)
+    expect(stored()).toEqual([9])
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+    expect(await queued()).toBe(0)
+    expect(await keptSaves()).toBe(0)
+  })
+
+  test('keeping both copies the conflicting save when the window saves on it while the stored one downloads', async () => {
+    const window = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    const mine = await editAndSave(window, 'Mine')
+    await drain()
+
+    setOnline(false)
+    const held = storage.provider.holdNextRead()
+    const keeping = resolveCloudConflict(window, 'keep-both', 'Design (mine)')
+    await held.reached
+    const latest = await editAndSave(window, 'Mine, more')
+    held.release()
+    await keeping
+
+    expect(window.getStorageBinding()).toBe(binding)
+    expect(await local()).toEqual(latest)
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'pending'
+    })
+    setOnline(true)
+    await drain()
+
+    expect(copies()).toEqual([mine])
+    expect(stored()).toEqual([9])
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict'
+    })
+    expect(await queued()).toBe(1)
+    expect(await keptSaves()).toBe(0)
+  })
+
+  test('keeping both copies the conflicting save when its window saves on it with another window’s waiting', async () => {
+    const { first, second, secondWork, firstWork } = await conflictWithSaveBehind()
+
+    setOnline(false)
+    const secondMore = saveDuringNextWrite(second, 'Second, more')
+    await resolveCloudConflict(second, 'keep-both', 'Design (second window)')
+    expect(second.getStorageBinding()).toBe(binding)
+    expect(await queued()).toBe(3)
+    setOnline(true)
+    await drain()
+
+    // The first window's save, waiting behind, conflicts next, then the second window's newer one.
+    expect(copies()).toEqual([secondWork])
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict'
+    })
+    await resolveCloudConflict(first, 'keep-both', 'Design (first window)')
+    await drain()
+    expect(copies()).toEqual([secondWork, firstWork])
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict'
+    })
+    await resolveCloudConflict(second, 'keep-both', 'Design (second window, more)')
+    await drain()
+
+    expect(copies()).toEqual([secondWork, firstWork, secondMore()])
+    expect(stored()).toEqual([9])
+    expect(await queued()).toBe(0)
+    expect(await keptSaves()).toBe(0)
   })
 
   test('keeping both copies the conflicting save, then the waiting one conflicts in turn', async () => {
