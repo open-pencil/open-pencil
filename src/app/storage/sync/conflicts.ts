@@ -48,9 +48,10 @@ export async function dropCanvasUploads(canvasId: string): Promise<void> {
 export async function takeStoredVersion(canvasId: string): Promise<StorageContentWithBase> {
   const { store, meta } = await conflictedCanvas(canvasId)
   const location = storageLocationOf(meta)
-  const content = await createStorageAdapter(location).getDocument(canvasId)
   const outbox = getOutbox()
+  // Taken before the download: a save made from it meanwhile replaces it, and uploads in turn.
   const conflicting = (await queuedSaves(outbox, canvasId)).at(0)
+  const content = await createStorageAdapter(location).getDocument(canvasId)
   if (conflicting) {
     await store.dropKeptSaves(canvasId, conflicting.revision)
     await outbox.remove(conflicting.id)

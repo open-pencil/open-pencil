@@ -242,6 +242,34 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     expect(await keptSaves()).toBe(0)
   })
 
+  test('taking the stored version keeps a save made from the conflicting one while it downloads', async () => {
+    const window = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    await editAndSave(window, 'Mine')
+    await drain()
+    expect(await queued()).toBe(1)
+
+    const held = storage.provider.holdNextRead()
+    const taking = takeStoredVersion(binding.documentId)
+    await held.reached
+    // The window saves on top of the conflicting save, which its new save replaces in the queue.
+    setOnline(false)
+    const latest = await editAndSave(window, 'Mine, more')
+    held.release()
+    await taking
+    expect(await queued()).toBe(1)
+    setOnline(true)
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r1'])
+    expect(stored()).toEqual([9])
+    expect(await local()).toEqual(latest)
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict'
+    })
+    expect(await queued()).toBe(1)
+  })
+
   test('keeping both copies the conflicting save, then the waiting one conflicts in turn', async () => {
     const { secondWork, firstWork } = await conflictWithSaveBehind()
 
