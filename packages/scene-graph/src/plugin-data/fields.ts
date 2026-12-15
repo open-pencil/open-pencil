@@ -3,7 +3,7 @@ import * as v from 'valibot'
 
 import { LISTING_PARTS } from '../behaviours/kinds'
 import { behaviourSchema } from '../behaviours/schema'
-import { codeComponentSchema, codeRenderSchema } from '../code-components/schema'
+import { codeComponentSchema, codeRenderSchema, codeSlotSchema } from '../code-components/schema'
 import type { OkHCLPayload } from '../color/okhcl'
 import { exportColorProfileSchema } from '../color/schema'
 import { commentThreadsSchema } from '../comments/schema'
@@ -316,6 +316,11 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
    * differs from its component's says the sublayers are out of date.
    */
   codeRender: jsonPluginDataField('codeRender', 'bookkeeping', codeRenderSchema),
+  /**
+   * The slot of a code instance a layer is content of, on each child of the instance that is a
+   * layer of its own rather than one the component rendered.
+   */
+  codeSlot: jsonPluginDataField('codeSlot', 'content', codeSlotSchema),
   /** The block a spec's sublayer draws, on each sublayer of a spec. */
   specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema),
   /**
