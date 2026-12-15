@@ -51,6 +51,7 @@ import {
   hasInstanceOverride as hasNodeInstanceOverride,
   type InstanceOverrideState
 } from './overrides'
+import { followPathLettering } from './path-lettering'
 import { fitCopiedGroup, PLACEMENT_FIELDS, placedByConstraints } from './placement'
 import {
   childBindingProtection,
@@ -449,6 +450,7 @@ export function syncCopy(
   keepOwnContentSize(graph, updates, instChild, source, placement)
   // The path is drawn at the size the copy ends up with, which content sizing can keep as its own.
   followVectorGeometry(updates, instChild, source)
+  followPathLettering(updates, instChild, source)
   updateSyncedProps(graph, instChild, updates, kept)
   return placement.placed !== source
 }
