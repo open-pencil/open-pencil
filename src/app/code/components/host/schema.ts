@@ -18,6 +18,21 @@ export type ComponentFramework = v.InferOutput<typeof componentFrameworkSchema>
 
 const propsSchema = v.record(v.string(), v.unknown())
 
+/**
+ * A layer that is slot content: the component lays out an element of its size in its place, and
+ * what it rendered says where that element went.
+ */
+const slotBoxSchema = v.object({
+  /** The slot it is content of; `default` for the unnamed one. */
+  slot: v.string(),
+  /** The `id` its element takes. */
+  id: v.string(),
+  width: v.number(),
+  height: v.number()
+})
+export type SlotBox = v.InferOutput<typeof slotBoxSchema>
+const slotsSchema = v.optional(v.array(slotBoxSchema), [])
+
 /** A prop as the component declares it at run time; a framework that declares none gives none. */
 export type ComponentProp = CodeComponentProp
 
@@ -34,12 +49,18 @@ const actionSchema = v.variant('action', [
     /** The file's name, which says how it compiles: `.vue`, `.tsx` or `.jsx`. */
     filename: v.string(),
     source: v.string(),
-    props: propsSchema
+    props: propsSchema,
+    slots: slotsSchema
   }),
-  v.object({ action: v.literal('update'), mount: v.string(), props: propsSchema }),
+  v.object({
+    action: v.literal('update'),
+    mount: v.string(),
+    props: propsSchema,
+    slots: slotsSchema
+  }),
   v.object({ action: v.literal('unmount'), mount: v.string() })
 ])
-export type HostAction = v.InferOutput<typeof actionSchema>
+export type HostAction = v.InferInput<typeof actionSchema>
 
 /** A message the editor sends the frame. */
 export const hostRequestSchema = v.object({

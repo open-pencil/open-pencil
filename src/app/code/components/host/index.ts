@@ -13,7 +13,8 @@ import {
   type ComponentProp,
   type ComponentSnapshot,
   type HostAction,
-  type HostSuccess
+  type HostSuccess,
+  type SlotBox
 } from '@/app/code/components/host/schema'
 
 /** The width components lay out in until a caller gives one. */
@@ -35,13 +36,18 @@ export interface RenderedComponent {
 /** A mounted component: render it again with other props, or take it down. */
 export interface ComponentMount {
   readonly rendered: RenderedComponent
-  update(props: Record<string, unknown>): Promise<RenderedComponent>
+  update(props: Record<string, unknown>, slots?: readonly SlotBox[]): Promise<RenderedComponent>
   unmount(): Promise<void>
 }
 
 /** A frame that runs components apart from the editor. */
 export interface ComponentHost {
-  mount(source: ComponentSource, props?: Record<string, unknown>): Promise<ComponentMount>
+  /** Mounts a component with its props and the layers that are its slot content. */
+  mount(
+    source: ComponentSource,
+    props?: Record<string, unknown>,
+    slots?: readonly SlotBox[]
+  ): Promise<ComponentMount>
   /** Removes the frame with everything mounted in it. */
   dispose(): void
 }
@@ -101,12 +107,15 @@ export function createComponentHost(options: { width?: number } = {}): Component
 
   let mounts = 0
   return {
-    async mount(source, props = {}) {
+    async mount(source, props = {}, slots = []) {
       const mount = `m${++mounts}`
-      const first = rendered(await send({ action: 'mount', mount, ...source, props }))
+      const first = rendered(
+        await send({ action: 'mount', mount, ...source, props, slots: [...slots] })
+      )
       return {
         rendered: first,
-        update: async (next) => rendered(await send({ action: 'update', mount, props: next })),
+        update: async (next, nextSlots = []) =>
+          rendered(await send({ action: 'update', mount, props: next, slots: [...nextSlots] })),
         unmount: async () => {
           await send({ action: 'unmount', mount })
         }
