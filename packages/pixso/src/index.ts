@@ -54,8 +54,7 @@ function validMember(name: string): boolean {
   )
 }
 
-function readVersion(members: ReadonlyMap<string, Uint8Array>): PixsoVersion {
-  const bytes = members.get('VERSION')
+function readVersion(bytes: Uint8Array | undefined): PixsoVersion {
   if (!bytes) throw new Error('Expected VERSION in Pixso archive')
   return v.parse(versionSchema, new TextDecoder('utf-8', { fatal: true }).decode(bytes))
 }
@@ -101,7 +100,7 @@ export async function readPixsoArchive(bytes: Uint8Array): Promise<PixsoArchive>
     }
   })
   const members = new Map(Object.entries(entries))
-  const version = readVersion(members)
+  const version = readVersion(entries.VERSION)
   const schemaBytes = members.get('pixso.binary')
   if (!schemaBytes) throw new Error('Expected pixso.binary in Pixso archive')
   const [documentMember, second] = [...members.keys()].filter((name) => name.endsWith('.pix'))
@@ -123,29 +122,32 @@ export async function readPixsoArchive(bytes: Uint8Array): Promise<PixsoArchive>
 
 /** Encode the edited message, retaining the original schema and other member bytes. */
 export async function writePixsoArchive(archive: PixsoArchive): Promise<Uint8Array> {
-  const { documentMember, schemaBytes, message, members, version } = archive
+  const { documentMember, message, members, version } = archive
   if (members.size + 2 > MAX_MEMBERS) throw new Error('Pixso archive exceeds entry limit')
   if (!validMember(documentMember) || !documentMember.endsWith('.pix'))
     throw new Error('Invalid Pixso document member')
-  let size = schemaBytes.length
+  // Own the bytes we validate: callers can mutate even a readonly map's values while we await zstd.
+  const entries: Record<string, Uint8Array> = {}
+  let size = archive.schemaBytes.length
   for (const [name, bytes] of members) {
     if (!validMember(name) || name.endsWith('.pix') || name === 'pixso.binary')
       throw new Error('Invalid Pixso archive member')
     size += bytes.length
+    if (size > MAX_BYTES) throw new Error('Pixso archive exceeds size limit')
+    entries[name] = new Uint8Array(bytes)
   }
-  if (size > MAX_BYTES) throw new Error('Pixso archive exceeds size limit')
-  const original = readVersion(members)
+  const original = readVersion(entries.VERSION)
   if (
     original.kiwi_version !== version.kiwi_version ||
     original.app_version !== version.app_version
   )
     throw new Error('Inconsistent Pixso VERSION member')
 
+  const schemaBytes = new Uint8Array(archive.schemaBytes)
   const { tables, root } = messageSchema(schemaBytes)
   const buffer = new ByteBuffer()
   tables.encode(root, message, buffer)
   if (buffer.length > MAX_BYTES) throw new Error('Pixso message exceeds size limit')
-  const entries = Object.fromEntries(members)
   const compress = await loadFigDataCompressor()
   const compressed = compress(buffer.toUint8Array())
   if (size + PREFIX.length + compressed.length > MAX_BYTES)

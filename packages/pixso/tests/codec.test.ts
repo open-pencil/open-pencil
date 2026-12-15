@@ -164,12 +164,19 @@ test('rejects two message fields sharing a tag or using a reserved key', async (
   await expect(readPixsoArchive(zipSync(archive))).rejects.toThrow()
 })
 
-test('does not let a caller add an unchecked second document while compression loads', async () => {
+test('snapshots the schema, VERSION and media before compression loads', async () => {
   const doc = await readPixsoArchive(zipSync(await fixture()))
-  const members = new Map(doc.members)
-  const writing = writePixsoArchive({ ...doc, members })
+  const members = new Map<string, Uint8Array>([
+    ['VERSION', Buffer.from(version)],
+    ['opaque.png', Buffer.from([0, ...media]).subarray(1)]
+  ])
+  const schema = Buffer.from(schemaBytes)
+  const writing = writePixsoArchive({ ...doc, schemaBytes: schema, members })
+  for (const bytes of members.values()) bytes.fill(0)
+  schema.fill(0)
   members.set('late.pix', media)
   const reopened = await readPixsoArchive(await writing)
+  expect(reopened.schemaBytes).toEqual(schemaBytes)
   expect(reopened.members).toEqual(doc.members)
 })
 

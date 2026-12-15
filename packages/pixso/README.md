@@ -11,4 +11,10 @@ const output = await writePixsoArchive(archive)
 
 Edit `archive.message` using fields from the embedded schema. Known enum values use their names; unknown codes stay numeric. The writer uses the original document filename and preserves `schemaBytes` and the contents of `members`, including the raw `VERSION` file. Changing the parsed version alone is an error. Repacking does not preserve ZIP metadata or guarantee identical archive bytes.
 
-Archives must have flat, unique member names, one `.pix` document with a Zstd payload, `pixso.binary` and `VERSION`. The codec accepts up to 8,192 members and checks the archive, unpacked entries and decoded payload against a 512 MiB limit each. The payload check runs after decompression; these are not peak memory limits.
+Archives must have flat, unique member names, one `.pix` document with a Zstd payload, `pixso.binary` and `VERSION`.
+
+The limits below are resource budgets for this in-memory codec, not Pixso format limits:
+
+- The archive, unpacked entries and decoded payload are each limited to 512 MiB because multiple representations can coexist during a read or write. The payload check runs after decompression, so this is not a peak memory bound.
+- The 8,192-member limit bounds per-file work and metadata even when the entries are tiny or empty.
+- Kiwi limits arrays of zero-byte structs to 65,536 elements because the input size cannot bound their object count.
