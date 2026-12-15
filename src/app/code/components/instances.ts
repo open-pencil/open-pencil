@@ -57,7 +57,9 @@ async function hostRender(
     slots.map((box) => ({ ...box, id: codeSlotPlaceholderId(box.id) }))
   )
   try {
-    const layers = await componentLayers(mount.rendered.snapshot, component.filename)
+    const { snapshot } = mount.rendered
+    if (!snapshot) throw new Error('The component host reported no render.')
+    const layers = await componentLayers(snapshot, component.filename)
     return { layers, props: mount.rendered.props, slots: mount.rendered.slots }
   } finally {
     await mount.unmount()
