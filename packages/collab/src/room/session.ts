@@ -6,6 +6,7 @@ import { isAbortError } from '@open-pencil/std/errors'
 import { bindDocumentSync, roomDocumentData } from '../document/sync'
 import type { CollabEditor } from '../editor'
 import { bindCollabGraphEvents } from '../edits'
+import type { FileLoad } from '../file-pages'
 import { createYjsGraphSync, registerYjsObservers } from '../graph-sync'
 import type { YRecords } from '../records'
 import { trackRoomSaves, type RoomSaves } from '../saves'
@@ -220,6 +221,13 @@ export function openCollabRoom({
       try {
         // What the person drew while the room loaded is theirs; the rest is the file's copy.
         sync.syncHeldBackEdits()
+      } finally {
+        suppressGraphSync = false
+      }
+      // Pages loaded meanwhile settle with the room before the file's other layers leave.
+      for (const load of sync.takeHeldBackLoads()) syncFileLoad(load)
+      suppressGraphSync = true
+      try {
         adopt(sync.dropLayersOutsideRoom)
       } finally {
         suppressGraphSync = false
@@ -285,25 +293,28 @@ export function openCollabRoom({
     getYnodes: () => (disposed ? null : ynodes),
     getSuppressGraphSync: () => suppressGraphSync,
     syncLocalEdit: sync.syncLocalEdit,
-    syncFileLoad: (load) => {
-      const settled: { outcome: ReturnType<typeof sync.settleLoad> } = { outcome: null }
-      suppressGraphSync = true
-      try {
-        // The room's copy is no edit in progress here, such as an agent's that awaits a call.
-        editor.graph.applyPeerChangesDuring(() =>
-          adopt(() => {
-            settled.outcome = sync.settleLoad(load)
-          })
-        )
-      } finally {
-        suppressGraphSync = false
-      }
-      if (!settled.outcome) return
-      sync.syncLoadedInstances(settled.outcome)
-      // A read-only peer settles the load for itself and sends none of it.
-      if (!editor.isReadOnly()) sync.sendLoad(settled.outcome)
-    }
+    syncFileLoad
   })
+
+  /** Settles a load from the editor's file with the room, and sends what the room lacks. */
+  function syncFileLoad(load: FileLoad) {
+    const settled: { outcome: ReturnType<typeof sync.settleLoad> } = { outcome: null }
+    suppressGraphSync = true
+    try {
+      // The room's copy is no edit in progress here, such as an agent's that awaits a call.
+      editor.graph.applyPeerChangesDuring(() =>
+        adopt(() => {
+          settled.outcome = sync.settleLoad(load)
+        })
+      )
+    } finally {
+      suppressGraphSync = false
+    }
+    if (!settled.outcome) return
+    sync.syncLoadedInstances(settled.outcome)
+    // A read-only peer settles the load for itself and sends none of it.
+    if (!editor.isReadOnly()) sync.sendLoad(settled.outcome)
+  }
 
   return {
     roomId,

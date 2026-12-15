@@ -115,9 +115,16 @@ export interface HeldBackLayers {
    * Asks the file which pending page builds a layer the room places on no pending page, or no
    * longer holds: a peer moved it off that page, or deleted it, before this peer saw it. A held
    * layer then waits for that page, and the page loads when a peer edited the layer, so the move
-   * or the deletion reaches a save. One question per layer is open at a time.
+   * or the deletion reaches a save. The file is asked once per layer: which page holds a layer
+   * in it never changes.
    */
   locate(id: string): void
+  /**
+   * Locates the layers a load left waiting for a page that has loaded without building them, as
+   * a layer a peer moved from one page this peer has not loaded to another waits for the second:
+   * the file says which page builds it. A layer nobody moved off its page is never one of them.
+   */
+  locateUnbuilt(isPagePending: (pageId: string | undefined) => boolean): void
   /**
    * Follows the layers a peer's edit newly records, as joining the room records every earlier
    * one: a file layer the room no longer holds was deleted, and its page loads, since a save
@@ -182,6 +189,10 @@ export function createHeldBackLayers({
   const requested = new Set<string>()
   /** Layers whose page the file was asked for and has not answered yet. */
   const locating = new Set<string>()
+  /** The file's answers, the page that builds each layer it was asked of, null for none. */
+  const answers = new Map<string, string | null>()
+  /** Edited layers a peer deleted while held here, which the file has yet to build. */
+  const deleted = new Map<string, string | undefined>()
 
   function request(pageId: string) {
     if (requested.has(pageId)) return
@@ -205,13 +216,20 @@ export function createHeldBackLayers({
     if (pageId !== undefined && isEdited(id)) request(pageId)
   }
 
+  /** Waits for the page the file builds a layer on, or loads it for a deleted edited layer. */
+  function place(id: string, pageId: string | null) {
+    // Its page may have loaded meanwhile, which settled the layer with the room.
+    if (pageId === null || !isUnbuilt(id)) return
+    if (held.has(id)) hold(id, pageId)
+    else if (!inRoom(id) && isEdited(id)) request(pageId)
+  }
+
   async function settleAnswer(id: string, answer: FilePageAnswer) {
     try {
       const pageId = await answer.page
-      // Its page may have loaded meanwhile, which settled the layer with the room.
-      if (pageId === null || !answer.current() || !isUnbuilt(id)) return
-      if (held.has(id)) hold(id, pageId)
-      else if (!inRoom(id) && isEdited(id)) request(pageId)
+      if (!answer.current()) return
+      answers.set(id, pageId)
+      place(id, pageId)
     } catch (error) {
       console.error('[Collab] Failed to find the page of a layer the room changed:', error)
     } finally {
@@ -220,6 +238,11 @@ export function createHeldBackLayers({
   }
 
   function locate(id: string) {
+    const known = answers.get(id)
+    if (known !== undefined) {
+      place(id, known)
+      return
+    }
     if (locating.has(id)) return
     const answer = askFile(id)
     if (!answer) return
@@ -243,6 +266,8 @@ export function createHeldBackLayers({
     release(id, edited = false) {
       const pageId = held.get(id)
       if (edited && pageId !== undefined) request(pageId)
+      // The page it waited for may not be the one that builds it, which then loads after it.
+      if (edited && held.has(id) && isUnbuilt(id)) deleted.set(id, pageId)
       held.delete(id)
     },
     has: (id) => held.has(id),
@@ -255,6 +280,13 @@ export function createHeldBackLayers({
       }
     },
     request,
+    locateUnbuilt(isPagePending) {
+      for (const [id, pageId] of [...held, ...deleted]) {
+        if (isPagePending(pageId)) continue
+        if (isUnbuilt(id)) locate(id)
+        else deleted.delete(id)
+      }
+    },
     takeReady(graph, ynodes, { parentOf, isPagePending, built }) {
       const ready = new Set<string>()
       for (let progressed = true; progressed;) {

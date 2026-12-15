@@ -155,8 +155,8 @@ export function createYjsGraphSync({
   let shared: SharedTree | null = null
   /** Edits made before this peer knew the room's root, which the room did not take. */
   let heldBack = createLocalEdit()
-  /** What loads from the file added before then, which marks no layer as a peer's edit. */
-  let heldBackLoad = createLocalEdit()
+  /** Loads from the file made before then, settled with the room once its root is known. */
+  let heldBackLoads: FileLoad[] = []
   const isPagePending = (pageId: string | undefined): pageId is string =>
     pageId !== undefined && getEditor().isPagePending?.(pageId) === true
   /** Whether this peer's file builds the layer yet; without an answer, any on a pending page. */
@@ -221,7 +221,7 @@ export function createYjsGraphSync({
     const ynodes = getYnodes()
     if (!ydoc || !ynodes) return
     const tree = sharedTreeOf(ydoc)
-    if (tree.rootId === null) mergeLocalEdit(load ? heldBackLoad : heldBack, edit)
+    if (tree.rootId === null && !load) mergeLocalEdit(heldBack, edit)
     setSuppressYjsEvents(true)
     try {
       ydoc.transact(() => {
@@ -293,7 +293,7 @@ export function createYjsGraphSync({
         markTreeFormat(ydoc.getMap('meta'))
       })
       heldBack = createLocalEdit()
-      heldBackLoad = createLocalEdit()
+      heldBackLoads = []
       recordLocalLayers(sharedTreeOf(ydoc), ynodes, ydoc.getMap('meta'), ynodes.keys())
     } catch (error) {
       logCollabSyncError('Failed to sync document', error)
@@ -403,9 +403,11 @@ export function createYjsGraphSync({
     const ydoc = getYdoc()
     const ynodes = getYnodes()
     if (!ydoc || !ynodes) return null
-    // Before this peer follows the room's root, a load is an edit like any other.
+    // Before this peer knows the room's document, the load waits to be settled with it: sent
+    // now, the file's copy would overwrite what peers changed of the same layers.
     if (sharedTreeOf(ydoc).rootId === null) {
-      return { fromRoom: [], dropped: [], newInstances: [], send: load.edit, sentPages: [] }
+      heldBackLoads.push(load)
+      return null
     }
     const outcome = settleFileLoad(graph, ydoc, ynodes, load)
     /** Layers whose room copy differs from the file's, whose components instances must follow. */
@@ -436,6 +438,7 @@ export function createYjsGraphSync({
       touched.add(id)
     }
     applySharedTree(shared, graph, ynodes, ydoc.getMap('meta'), changed, [])
+    waiting.locateUnbuilt(isPagePending)
     onApplied?.()
     return { ...outcome, newInstances: instancesToSync(graph, outcome, touched) }
   }
@@ -471,21 +474,32 @@ export function createYjsGraphSync({
   /**
    * Writes the edits made before the room's root was known, once this peer's document follows
    * that root, as a stored document's tab does: what was drawn while the room loaded joins it.
-   * What the file loaded joins as loaded, and the edits as edits, so only the edits ask other
-   * peers to load their pages.
    */
   function syncHeldBackEdits() {
     const ydoc = getYdoc()
     const rootId = ydoc ? readRoot(ydoc.getMap('meta')) : undefined
-    if (!ydoc || rootId === undefined) return
-    if (isLocalEditEmpty(heldBack) && isLocalEditEmpty(heldBackLoad)) return
+    if (!ydoc || rootId === undefined || isLocalEditEmpty(heldBack)) return
     const tree = sharedTreeOf(ydoc)
     if (tree.rootId === null) tree.setRoot(rootId)
-    const [edit, load] = [heldBack, heldBackLoad]
+    const edit = heldBack
     heldBack = createLocalEdit()
-    heldBackLoad = createLocalEdit()
-    if (!isLocalEditEmpty(load)) ydoc.transact(() => syncLocalEdit(load, true), FILE_LOAD_ORIGIN)
-    if (!isLocalEditEmpty(edit)) syncLocalEdit(edit)
+    syncLocalEdit(edit)
+  }
+
+  /**
+   * The loads from the file made before the room's root was known, to settle with the room once
+   * this peer's document follows that root, as any later load is: the room's copy of a layer
+   * wins, and what the room lacks is sent as loaded, which marks no layer as a peer's edit.
+   */
+  function takeHeldBackLoads(): FileLoad[] {
+    const ydoc = getYdoc()
+    const rootId = ydoc ? readRoot(ydoc.getMap('meta')) : undefined
+    if (!ydoc || rootId === undefined) return []
+    const tree = sharedTreeOf(ydoc)
+    if (tree.rootId === null) tree.setRoot(rootId)
+    const loads = heldBackLoads
+    heldBackLoads = []
+    return loads
   }
 
   /**
@@ -510,6 +524,7 @@ export function createYjsGraphSync({
     applyYjsToGraph,
     followEditedLayers: (ids: string[]) => waiting.followEdited(ids),
     syncHeldBackEdits,
+    takeHeldBackLoads,
     dropLayersOutsideRoom,
     settleLoad,
     syncLoadedInstances,
