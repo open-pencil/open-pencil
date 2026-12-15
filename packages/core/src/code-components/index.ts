@@ -22,6 +22,8 @@ export interface CodeComponentRender {
   layers: SceneGraph
   /** The props the component declares, where its framework knows them when it runs. */
   props: readonly CodeComponentProp[]
+  /** The slots the component's source declares, where it names them. */
+  slots?: readonly string[]
 }
 
 /**
@@ -175,7 +177,7 @@ export function setCodeInstanceLayers(
   graph.updateNode(id, {
     width: bounds.width,
     height: bounds.height,
-    pluginData: withCodeRender(graph, instance, render.props)
+    pluginData: withCodeRender(graph, instance, render.props, render.slots)
   })
 }
 

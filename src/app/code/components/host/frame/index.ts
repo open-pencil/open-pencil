@@ -25,6 +25,8 @@ interface Mount {
   element: HTMLElement
   style: HTMLStyleElement
   component: MountedComponent
+  /** The slots its source declares. */
+  slots: string[]
 }
 
 const mounts = new Map<string, Mount>()
@@ -47,7 +49,7 @@ function drop(id: string): void {
   mount.style.remove()
 }
 
-async function run(action: HostAction): Promise<Pick<HostSuccess, 'snapshot' | 'props'>> {
+async function run(action: HostAction): Promise<Pick<HostSuccess, 'snapshot' | 'props' | 'slots'>> {
   if (action.action === 'unmount') {
     drop(action.mount)
     return {}
@@ -57,7 +59,11 @@ async function run(action: HostAction): Promise<Pick<HostSuccess, 'snapshot' | '
     if (!mount) throw new Error('The component is not mounted.')
     await mount.component.update(action.props, action.slots ?? [])
     await settled(mount.element)
-    return { snapshot: snapshot(mount.element), props: mount.component.props }
+    return {
+      snapshot: snapshot(mount.element),
+      props: mount.component.props,
+      slots: mount.slots
+    }
   }
 
   drop(action.mount)
@@ -83,9 +89,9 @@ async function run(action: HostAction): Promise<Pick<HostSuccess, 'snapshot' | '
       action.props,
       action.slots ?? []
     )
-    mounts.set(action.mount, { element, style, component: mounted })
+    mounts.set(action.mount, { element, style, component: mounted, slots: compiled.slots })
     await settled(element)
-    return { snapshot: snapshot(element), props: mounted.props }
+    return { snapshot: snapshot(element), props: mounted.props, slots: compiled.slots }
   } catch (error) {
     if (!mounts.has(action.mount)) {
       element.remove()

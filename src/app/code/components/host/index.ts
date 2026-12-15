@@ -31,6 +31,8 @@ export interface RenderedComponent {
   snapshot: ComponentSnapshot
   /** The props the component declares, where its framework knows them at run time. */
   props: ComponentProp[]
+  /** The slots the component's source declares, where it names them. */
+  slots: string[]
 }
 
 /** A mounted component: render it again with other props, or take it down. */
@@ -102,7 +104,7 @@ export function createComponentHost(options: { width?: number } = {}): Component
 
   const rendered = (result: HostSuccess): RenderedComponent => {
     if (!result.snapshot) throw new Error('The component host reported no render.')
-    return { snapshot: result.snapshot, props: result.props ?? [] }
+    return { snapshot: result.snapshot, props: result.props ?? [], slots: result.slots ?? [] }
   }
 
   let mounts = 0
