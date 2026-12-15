@@ -67,8 +67,8 @@ async function fontFaces(
 ): Promise<{ css: string; files: ExportHTMLFile[] }> {
   if (options.fonts === 'none') return { css: '', files: [] }
   const fonts = await options.fonts(designFontRequests(document), `${options.assetBasePath}/fonts`)
-  // The page's stylesheet sits at the top, so font paths stay as they are.
-  return { css: await fontFaceStylesheet(fonts, { from: '' }), files: fonts }
+  // The stylesheet is a file in the assets folder, which its font URLs are relative to.
+  return { css: await fontFaceStylesheet(fonts, { from: options.assetBasePath }), files: fonts }
 }
 
 async function exportStandaloneHTML(

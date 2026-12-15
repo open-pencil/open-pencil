@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { parse as parseCSS, type CSSStyleRuleLike } from '@acemir/cssom'
+import { parse as parseStylesheet, walk } from 'css-tree'
 import { parse, type DefaultTreeAdapterTypes } from 'parse5'
 
 import { exportHTMLBundle, sceneNodeToDesignDocument } from '@open-pencil/dom-css/export'
@@ -100,5 +101,42 @@ describe('layers in a standalone page', () => {
     // `</style` is written `<\/style`, which CSS reads back as it was, so the page's parser
     // stays in the stylesheet; a script tag there is only text.
     expect(families).toContain("'Evil<\\/style><script>alert(1)</script>'")
+  })
+})
+
+describe('fonts shipped with a standalone page', () => {
+  test('load from their files, wherever the stylesheet is', async () => {
+    const graph = new SceneGraph()
+    const text = graph.createNode('TEXT', graph.getPages()[0].id, {
+      text: 'Hi',
+      fontFamily: 'Inter',
+      width: 40,
+      height: 20
+    })
+    const { files } = await exportHTMLBundle(sceneNodeToDesignDocument(graph, text.id), {
+      html: 'standalone',
+      assets: 'external',
+      assetBasePath: 'card assets',
+      fonts: async (requests, folder) =>
+        requests.map(({ family, weight }) => ({
+          family,
+          weight,
+          style: 'normal',
+          format: 'woff2',
+          path: `${folder}/inter.woff2`,
+          content: new Uint8Array([1])
+        }))
+    })
+    const stylesheet = files.find((file) => file.path.endsWith('.css'))
+    if (typeof stylesheet?.content !== 'string') throw new Error('Expected a stylesheet')
+    const urls: string[] = []
+    walk(parseStylesheet(stylesheet.content), (node) => {
+      if (node.type === 'Url') urls.push(node.value)
+    })
+    const page = 'https://example.test/'
+    const loaded = urls.map((url) => new URL(url, new URL(stylesheet.path, page)).href)
+    const shipped = files.filter((file) => file.path.endsWith('.woff2'))
+    expect(loaded).toEqual(shipped.map((file) => new URL(file.path, page).href))
+    expect(loaded).toHaveLength(1)
   })
 })
