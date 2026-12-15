@@ -50,35 +50,92 @@ export function codeInstanceFields(component: CodeComponent): Partial<SceneNode>
   }
 }
 
-/** A hash of everything a component's render depends on: its file, its source, and its props. */
-export function codeComponentKey(component: CodeComponent): string {
-  const { framework, filename, source, props } = component
-  return bytesToHex(sha256(utf8ToBytes(JSON.stringify([framework, filename, source, props]))))
+/** The slot content goes to when it names none. */
+export const DEFAULT_CODE_SLOT = 'default'
+
+/** A layer that is slot content, as its component lays it out: a box of the layer's size. */
+export interface CodeSlotBox {
+  /** The layer's id. */
+  id: string
+  slot: string
+  width: number
+  height: number
+}
+
+/** The slot a child of a code instance is content of, or null for a layer the component rendered. */
+export function readCodeSlot(node: WithPluginData): string | null {
+  return readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeSlot) ?? null
+}
+
+/** The layer's plugin data marked as content of `slot`. */
+export function withCodeSlot(node: WithPluginData, slot: string): SceneNode['pluginData'] {
+  return withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeSlot, slot)
+}
+
+/** A code instance's slot content, in layer order: the children that are layers of their own. */
+export function codeSlotBoxes(graph: SceneGraph, instanceId: string): CodeSlotBox[] {
+  return graph.getChildren(instanceId).flatMap((child) => {
+    const slot = readCodeSlot(child)
+    return slot === null ? [] : [{ id: child.id, slot, width: child.width, height: child.height }]
+  })
+}
+
+const SLOT_PLACEHOLDER_PREFIX = 'op-slot-layer-'
+
+/**
+ * The `id` of the element that stands in for a slot layer where its component renders. The HTML
+ * importer names a layer by its element's `id`, so the layer built from it is found by this.
+ */
+export function codeSlotPlaceholderId(layerId: string): string {
+  return `${SLOT_PLACEHOLDER_PREFIX}${layerId}`
+}
+
+/** The slot layer a rendered layer named `name` stands in for, or undefined for any other. */
+export function codeSlotPlaceholderLayer(name: string): string | undefined {
+  return name.startsWith(SLOT_PLACEHOLDER_PREFIX)
+    ? name.slice(SLOT_PLACEHOLDER_PREFIX.length)
+    : undefined
 }
 
 /**
- * Whether a code instance's sublayers were drawn from another source or other props than it has
- * now, or never drawn, as when it was made where no component can render.
+ * A hash of everything a component's render depends on: its file, its source, its props, and the
+ * slot and size of each layer that is its slot content.
  */
-export function isCodeInstanceStale(node: WithPluginData): boolean {
+export function codeComponentKey(
+  component: CodeComponent,
+  slots: readonly CodeSlotBox[] = []
+): string {
+  const { framework, filename, source, props } = component
+  const content = slots.map(({ id, slot, width, height }) => [id, slot, width, height])
+  return bytesToHex(
+    sha256(utf8ToBytes(JSON.stringify([framework, filename, source, props, content])))
+  )
+}
+
+/**
+ * Whether a code instance's sublayers were drawn from another source, other props, or other slot
+ * content than it has now, or never drawn, as when it was made where no component can render.
+ */
+export function isCodeInstanceStale(graph: SceneGraph, node: SceneNode): boolean {
   const component = readCodeComponent(node)
   if (!component) return false
   const drawn = readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeRender)
-  return drawn?.key !== codeComponentKey(component)
+  return drawn?.key !== codeComponentKey(component, codeSlotBoxes(graph, node.id))
 }
 
 /**
- * The layer's plugin data marked as drawn from the component it has now, which declared `props`
- * when it rendered.
+ * The layer's plugin data marked as drawn from the component and slot content it has now, the
+ * component having declared `props` when it rendered.
  */
 export function withCodeRender(
-  node: WithPluginData,
+  graph: SceneGraph,
+  node: SceneNode,
   props: readonly CodeComponentProp[] = []
 ): SceneNode['pluginData'] {
   const component = readCodeComponent(node)
   if (!component) return node.pluginData
   return withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeRender, {
-    key: codeComponentKey(component),
+    key: codeComponentKey(component, codeSlotBoxes(graph, node.id)),
     props: [...props]
   })
 }
