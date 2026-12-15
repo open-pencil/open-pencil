@@ -1,5 +1,6 @@
 import copy from 'copy-to-clipboard'
 
+import type { CopyOptions } from '@open-pencil/core'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import type { EditorStore } from '@/app/editor/active-store'
@@ -9,11 +10,17 @@ import {
   getInMemoryClipboardHTML,
   setInMemoryClipboardPayload
 } from '@/app/editor/clipboard/memory'
-import { pasteClipboardHTML, pasteSVGText } from '@/app/editor/clipboard/paste'
+import {
+  pasteClipboardHTML,
+  pasteFigmaSpec,
+  pasteLayerText
+} from '@/app/editor/clipboard/paste/content'
+import { pasteWebClipboard } from '@/app/editor/clipboard/paste/web'
 import type {
   BrowserClipboardIO,
   BrowserClipboardReadResult,
   ClipboardPayload,
+  PasteResult,
   SystemClipboard
 } from '@/app/editor/clipboard/system/types'
 
@@ -76,10 +83,14 @@ const browserClipboardIO: BrowserClipboardIO = {
   read: readBrowserClipboard
 }
 
-async function copySelection(store: EditorStore, io: BrowserClipboardIO): Promise<boolean> {
+async function copySelection(
+  store: EditorStore,
+  io: BrowserClipboardIO,
+  options?: CopyOptions
+): Promise<boolean> {
   try {
     if (store.state.selectedIds.size === 0) return false
-    const prepared = store.prepareCopy()
+    const prepared = store.prepareCopy(options)
     const writing = io.write(prepared)
     const [payload, written] = await Promise.all([prepared, writing])
     if (!payload.html && !payload.plainText) return false
@@ -97,30 +108,38 @@ async function pasteSelection(
   store: EditorStore,
   cursorPos: Vector | undefined,
   io: BrowserClipboardIO
-): Promise<boolean> {
+): Promise<PasteResult> {
   const result = await io.read()
   if (result.available) {
-    if (result.html && isDesignClipboardHTML(result.html)) {
-      await pasteClipboardHTML(store, result.html, cursorPos)
-      return true
+    const html = result.html ?? ''
+    const text = result.text ?? ''
+    if (isDesignClipboardHTML(html)) {
+      await pasteClipboardHTML(store, html, cursorPos)
+      return 'pasted'
     }
-    return result.text !== null && (await pasteSVGText(store, result.text, cursorPos))
+    if (html && text && (await pasteFigmaSpec(store, { html, text }, cursorPos))) return 'pasted'
+    if (text && (await pasteLayerText(store, text, cursorPos))) return 'pasted'
+    // Text and web pages from elsewhere paste as text, as ⌘V pastes them.
+    if (html || text) {
+      return (await pasteWebClipboard(store, { html, text }, cursorPos)) ? 'pasted' : 'empty'
+    }
+    return 'empty'
   }
 
   const memoryHTML = getInMemoryClipboardHTML()
   if (memoryHTML && isDesignClipboardHTML(memoryHTML)) {
     await pasteClipboardHTML(store, memoryHTML, cursorPos)
-    return true
+    return 'pasted'
   }
 
-  return false
+  return 'unavailable'
 }
 
 export function createBrowserSystemClipboard(
   io: BrowserClipboardIO = browserClipboardIO
 ): SystemClipboard {
   return {
-    copy: (store) => copySelection(store, io),
+    copy: (store, options) => copySelection(store, io, options),
     paste: (store, cursorPos) => pasteSelection(store, cursorPos, io)
   }
 }

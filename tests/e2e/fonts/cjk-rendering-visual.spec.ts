@@ -2,15 +2,14 @@ import { Buffer } from 'node:buffer'
 
 import type { Page } from '@playwright/test'
 
-import type { FontManager } from '#core/text/fonts'
+import type { FontManager } from '#core/text/font/manager'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
-import { trackFontModuleResources } from '#tests/helpers/fonts/runtime'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 async function openEditor(page: Page): Promise<CanvasHelper> {
-  await trackFontModuleResources(page)
   // These tests install fixture fonts explicitly; remote arrivals must not race those fixtures.
   await mockFontsource(page, [])
   await page.goto('/?test&no-chrome&no-rulers')
@@ -53,17 +52,12 @@ async function expectCanvas(canvas: CanvasHelper, name: string): Promise<void> {
 test('international text is correct on its first visible paint', async ({ page }) => {
   await openEditor(page)
 
-  const result = await page.evaluate(async () => {
+  const managerModule = await pageModule<{
+    fontManager: FontManager
+  }>(page, '/packages/core/src/text/font/manager.ts')
+  const result = await managerModule.evaluate(async ({ fontManager }) => {
     const store = window.openPencil?.getStore?.()
     if (!store?.renderer) throw new Error('OpenPencil renderer not initialized')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/fonts.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
     const pageId = store.state.currentPageId
     const samples = [
       {
@@ -89,9 +83,10 @@ test('international text is correct on its first visible paint', async ({ page }
       }
     ]
 
+    const labelIds: string[] = []
     const sampleIds = samples.map((sample, index) => {
       const y = 70 + index * 62
-      store.graph.createNode('TEXT', pageId, {
+      const label = store.graph.createNode('TEXT', pageId, {
         name: `${sample.label} label`,
         x: 88,
         y: y + 4,
@@ -105,6 +100,7 @@ test('international text is correct on its first visible paint', async ({ page }
           { type: 'SOLID', color: { r: 0.25, g: 0.32, b: 0.45, a: 1 }, visible: true, opacity: 1 }
         ]
       })
+      labelIds.push(label.id)
       return store.graph.createNode('TEXT', pageId, {
         name: `${sample.label} sample`,
         x: 330,
@@ -132,8 +128,8 @@ test('international text is correct on its first visible paint', async ({ page }
       }).id
     })
 
-    fontManager.blockNodesUntilFontsResolve(sampleIds)
-    const blockedBeforeFonts = sampleIds.every((id) => fontManager.isNodeBlocked(id))
+    fontManager.blockNodesUntilFontsResolve(store.graph, sampleIds)
+    const blockedBeforeFonts = sampleIds.every((id) => fontManager.isNodeBlocked(store.graph, id))
     const [cjk, arabic] = await Promise.all([
       fetch('/tests/fixtures/fonts/NotoSansCJK-Test.otf').then((response) =>
         response.arrayBuffer()
@@ -142,13 +138,14 @@ test('international text is correct on its first visible paint', async ({ page }
         response.arrayBuffer()
       )
     ])
-    fontManager.markLoaded('Noto Sans CJK SC', 'Regular', cjk)
-    fontManager.markLoaded('Noto Naskh Arabic', 'Regular', arabic)
+    await fontManager.markLoaded('Noto Sans CJK SC', 'Regular', cjk)
+    await fontManager.markLoaded('Noto Naskh Arabic', 'Regular', arabic)
     fontManager.setCJKFallbackFamily('Noto Sans CJK SC')
     fontManager.setArabicFallbackFamily('Noto Naskh Arabic')
 
-    await store.loadFontsForNodes(sampleIds)
-    fontManager.unblockNodes(sampleIds)
+    // The labels are drawn too, so their face loads with the samples'.
+    await store.loadFontsForNodes([...labelIds, ...sampleIds])
+    fontManager.unblockNodes(store.graph, sampleIds)
     for (const id of sampleIds) {
       const node = store.graph.getNode(id)
       if (node?.type === 'TEXT') store.graph.updateNode(id, { text: node.text })
@@ -178,7 +175,7 @@ test('international text is correct on its first visible paint', async ({ page }
           state: node ? store.renderer?.nodeFontReadiness(node) : 'missing'
         }
       }),
-      unblockedAfterFonts: sampleIds.every((id) => !fontManager.isNodeBlocked(id))
+      unblockedAfterFonts: sampleIds.every((id) => !fontManager.isNodeBlocked(store.graph, id))
     }
   })
 
@@ -201,7 +198,10 @@ test('international text is correct on its first visible paint', async ({ page }
 test('typed and tool-created text repaint with the same resolved fallbacks', async ({ page }) => {
   const canvas = await openEditor(page)
 
-  const ids = await page.evaluate(async () => {
+  const managerModule = await pageModule<{
+    fontManager: FontManager
+  }>(page, '/packages/core/src/text/font/manager.ts')
+  const ids = await managerModule.evaluate(async ({ fontManager }) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     const pageId = store.state.currentPageId
@@ -255,15 +255,7 @@ test('typed and tool-created text repaint with the same resolved fallbacks', asy
       text: ''
     })
     const nodeIds = [tool.id, typed.id]
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/fonts.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
-    fontManager.blockNodesUntilFontsResolve(nodeIds)
+    fontManager.blockNodesUntilFontsResolve(store.graph, nodeIds)
     store.select([typed.id])
     store.startTextEditing(typed.id)
     store.requestRender()
@@ -286,104 +278,96 @@ test('typed and tool-created text repaint with the same resolved fallbacks', asy
     )
   })
   await canvas.waitForRender()
-  const pending = await page.evaluate(async (nodeIds) => {
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/fonts.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
-    return nodeIds.every((id) => fontManager.isNodeBlocked(id))
+  const pending = await managerModule.evaluate(async ({ fontManager }, nodeIds) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not found')
+    return nodeIds.every((id) => fontManager.isNodeBlocked(store.graph, id))
   }, ids.nodeIds)
   expect(pending).toBe(true)
   await expectCanvas(canvas, 'interactive-font-fallback-pending')
 
-  const resolved = await page.evaluate(async ({ nodeIds, toolId, typedId }) => {
-    const store = window.openPencil?.getStore?.()
-    if (!store?.renderer) throw new Error('OpenPencil renderer not initialized')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/fonts.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
-    const [cjk, arabic] = await Promise.all([
-      fetch('/tests/fixtures/fonts/NotoSansCJK-Test.otf').then((response) =>
-        response.arrayBuffer()
-      ),
-      fetch('/tests/fixtures/fonts/NotoNaskhArabic-Regular.ttf').then((response) =>
-        response.arrayBuffer()
+  const resolved = await managerModule.evaluate(
+    async ({ fontManager }, { nodeIds, toolId, typedId }) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store?.renderer) throw new Error('OpenPencil renderer not initialized')
+      const [cjk, arabic] = await Promise.all([
+        fetch('/tests/fixtures/fonts/NotoSansCJK-Test.otf').then((response) =>
+          response.arrayBuffer()
+        ),
+        fetch('/tests/fixtures/fonts/NotoNaskhArabic-Regular.ttf').then((response) =>
+          response.arrayBuffer()
+        )
+      ])
+      await fontManager.markLoaded('Noto Sans CJK SC', 'Regular', cjk)
+      await fontManager.markLoaded('Noto Naskh Arabic', 'Regular', arabic)
+      fontManager.setCJKFallbackFamily('Noto Sans CJK SC')
+      fontManager.setArabicFallbackFamily('Noto Naskh Arabic')
+      store.commitTextEdit()
+      await store.loadFontsForNodes(nodeIds)
+      fontManager.unblockNodes(store.graph, nodeIds)
+      // Both texts are laid out as the editor lays out an edit, measuring them in their fonts.
+      for (const id of nodeIds) {
+        const node = store.graph.getNode(id)
+        if (node?.type === 'TEXT') store.updateNode(id, { text: node.text })
+      }
+      store.clearSelection()
+      store.renderer.invalidateAllPictures()
+      store.requestRender()
+      store.renderer.renderFromEditorState(
+        store.state,
+        store.graph,
+        store.textEditor,
+        window.innerWidth,
+        window.innerHeight,
+        false,
+        'full'
       )
-    ])
-    fontManager.markLoaded('Noto Sans CJK SC', 'Regular', cjk)
-    fontManager.markLoaded('Noto Naskh Arabic', 'Regular', arabic)
-    fontManager.setCJKFallbackFamily('Noto Sans CJK SC')
-    fontManager.setArabicFallbackFamily('Noto Naskh Arabic')
-    store.commitTextEdit()
-    await store.loadFontsForNodes(nodeIds)
-    fontManager.unblockNodes(nodeIds)
-    for (const id of nodeIds) {
-      const node = store.graph.getNode(id)
-      if (node?.type === 'TEXT') store.graph.updateNode(id, { text: node.text })
-    }
-    store.clearSelection()
-    store.renderer.invalidateAllPictures()
-    store.requestRender()
-    store.renderer.renderFromEditorState(
-      store.state,
-      store.graph,
-      store.textEditor,
-      window.innerWidth,
-      window.innerHeight,
-      false,
-      'full'
-    )
 
-    const tool = store.graph.getNode(toolId)
-    const typed = store.graph.getNode(typedId)
-    const pageNode = store.graph.getNode(store.state.currentPageId)
-    const image = await store.renderExportImage(pageNode?.childIds ?? [], 2, 'PNG')
-    if (!image) throw new Error('Interactive export failed')
-    return {
-      image: Array.from(image),
-      textsMatch: tool?.type === 'TEXT' && typed?.type === 'TEXT' && tool.text === typed.text,
-      toolReady: tool ? store.renderer.isNodeFontLoaded(tool) : false,
-      typedReady: typed ? store.renderer.isNodeFontLoaded(typed) : false,
-      unblocked: nodeIds.every((id) => !fontManager.isNodeBlocked(id))
-    }
-  }, ids)
+      const tool = store.graph.getNode(toolId)
+      const typed = store.graph.getNode(typedId)
+      const pageNode = store.graph.getNode(store.state.currentPageId)
+      const image = await store.renderExportImage(pageNode?.childIds ?? [], 2, 'PNG')
+      if (!image) throw new Error('Interactive export failed')
+      return {
+        image: Array.from(image),
+        textsMatch: tool?.type === 'TEXT' && typed?.type === 'TEXT' && tool.text === typed.text,
+        sameHeights: tool?.derivedTextHeight === typed?.derivedTextHeight,
+        toolReady: tool ? store.renderer.isNodeFontLoaded(tool) : false,
+        typedReady: typed ? store.renderer.isNodeFontLoaded(typed) : false,
+        unblocked: nodeIds.every((id) => !fontManager.isNodeBlocked(store.graph, id))
+      }
+    },
+    ids
+  )
 
   const { image, ...state } = resolved
-  expect(state).toEqual({ textsMatch: true, toolReady: true, typedReady: true, unblocked: true })
+  expect(state).toEqual({
+    textsMatch: true,
+    sameHeights: true,
+    toolReady: true,
+    typedReady: true,
+    unblocked: true
+  })
   expect(Buffer.from(image)).toMatchSnapshot('interactive-font-fallback-resolved.png')
 })
 
 test('substituted fonts still request fallbacks for CJK text', async ({ page }) => {
   await openEditor(page)
 
-  const result = await page.evaluate(async () => {
+  const managerModule = await pageModule<{
+    fontManager: FontManager
+  }>(page, '/packages/core/src/text/font/manager.ts')
+  const result = await managerModule.evaluate(async ({ fontManager }) => {
     const store = window.openPencil?.getStore?.()
     if (!store?.renderer) throw new Error('OpenPencil renderer not initialized')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/fonts.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
     const cjk = await fetch('/tests/fixtures/fonts/NotoSansCJK-Test.otf').then((response) =>
       response.arrayBuffer()
     )
     // Supply the fixture only when the renderer requests a CJK fallback for the substituted text.
     const requestedScripts: string[] = []
     fontManager.ensureFallbackPack = async (scripts = ['cjk', 'arabic']) => {
-      requestedScripts.push(...scripts)
-      fontManager.markLoaded('Noto Sans CJK SC', 'Regular', cjk, 'fallback')
+      for (const script of scripts) requestedScripts.push(script)
+      await fontManager.markLoaded('Noto Sans CJK SC', 'Regular', cjk, 'fallback')
       fontManager.setCJKFallbackFamily('Noto Sans CJK SC')
       return { cjk: ['Noto Sans CJK SC'] }
     }
@@ -404,8 +388,9 @@ test('substituted fonts still request fallbacks for CJK text', async ({ page }) 
       ]
     })
 
-    const deadline = performance.now() + 10_000
-    while (performance.now() < deadline) {
+    // Redraw once a frame until the text is substituted and the fallback has loaded; the test's
+    // own timeout ends the wait if it never does.
+    for (;;) {
       store.renderer.invalidateAllPictures()
       store.requestRender()
       store.renderer.renderFromEditorState(
@@ -423,9 +408,7 @@ test('substituted fonts still request fallbacks for CJK text', async ({ page }) 
       ) {
         break
       }
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 50)
-      })
+      await new Promise(requestAnimationFrame)
     }
 
     const image = await store.renderExportImage([node.id], 2, 'PNG')

@@ -1,5 +1,9 @@
-import { hitTestIssueMarkers, type SkiaRenderer } from '@open-pencil/core/canvas'
-import type { Editor } from '@open-pencil/core/editor'
+import { stagedSlide, type Editor } from '@open-pencil/core'
+import {
+  hitTestIssueMarkers,
+  hitTestStatusLabels,
+  type SkiaRenderer
+} from '@open-pencil/core/canvas'
 
 import { useViewportKind } from '#vue/editor/viewport-kind/use'
 
@@ -17,7 +21,11 @@ export function createRulerVisibility(options?: RulerVisibilityOptions) {
 }
 
 export function createCanvasHitTests(editor: Editor, getRenderer: () => SkiaRenderer | null) {
+  // A slide on the stage hides every label around it, so none takes a click.
+  const onStage = () => stagedSlide(editor.graph, editor.state) !== null
+
   function hitTestSectionTitle(canvasX: number, canvasY: number) {
+    if (onStage()) return null
     return (
       getRenderer()?.hitTestSectionTitle(
         editor.graph,
@@ -29,6 +37,7 @@ export function createCanvasHitTests(editor: Editor, getRenderer: () => SkiaRend
   }
 
   function hitTestComponentLabel(canvasX: number, canvasY: number) {
+    if (onStage()) return null
     return (
       getRenderer()?.hitTestComponentLabel(
         editor.graph,
@@ -40,6 +49,7 @@ export function createCanvasHitTests(editor: Editor, getRenderer: () => SkiaRend
   }
 
   function hitTestFrameTitle(canvasX: number, canvasY: number) {
+    if (onStage()) return null
     return (
       getRenderer()?.hitTestFrameTitle(
         editor.graph,
@@ -56,5 +66,17 @@ export function createCanvasHitTests(editor: Editor, getRenderer: () => SkiaRend
     return renderer ? hitTestIssueMarkers(renderer.issueMarkers, screenX, screenY) : null
   }
 
-  return { hitTestSectionTitle, hitTestComponentLabel, hitTestFrameTitle, hitTestIssueMarker }
+  /** Status pill or dot under a point in canvas-element CSS pixels, from the last drawn frame. */
+  function hitTestStatusLabel(screenX: number, screenY: number) {
+    const renderer = getRenderer()
+    return renderer ? hitTestStatusLabels(renderer.statusLabels, screenX, screenY) : null
+  }
+
+  return {
+    hitTestSectionTitle,
+    hitTestComponentLabel,
+    hitTestFrameTitle,
+    hitTestIssueMarker,
+    hitTestStatusLabel
+  }
 }

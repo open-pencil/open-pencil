@@ -1,21 +1,29 @@
 import { HEADING_RESET } from '#dom-css/behaviours/reset'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
+import { reactAttribute } from '#dom-css/export/attributes'
+import { claimName } from '#dom-css/export/storybook/names'
+import { isShadowCarrier, SHADOW_CARRIER_ATTRIBUTE } from '#dom-css/shadow-carrier'
 import dedent from 'dedent'
-import { compact } from 'es-toolkit/array'
+import { compact, partition } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
-import { camelCase, upperFirst } from 'es-toolkit/string'
+import { camelCase } from 'es-toolkit/string'
 
 import { es, jsx } from '@open-pencil/emit'
-import type { ShaderComponent } from '@open-pencil/scene-graph'
+import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
 
-import type {
-  ComponentElement,
-  ComponentGenerator,
-  GeneratedComponent,
-  ComponentModel,
-  ComponentNode,
-  GeneratedKind
+import { isAccordionHeader, needsOwnHeader } from '../groups'
+import { reactLottie } from '../lottie'
+import {
+  FIELD_KINDS,
+  type ComponentElement,
+  type ComponentModel,
+  type ComponentGenerator,
+  type ComponentGeneratorOptions,
+  type ComponentNode,
+  type GeneratedKind
 } from '../model'
+import { motionDeclaration } from '../motion'
+import { holdsItemText } from '../overlays'
 import type { ComponentReference } from '../references'
 import {
   drawnEffects,
@@ -27,65 +35,42 @@ import {
   type ShaderLayer
 } from '../shaders'
 import { componentClasses } from '../styling'
+import { slotCall } from '../tailwind-variants'
 import {
+  ariaInvalid,
   INPUT_PROPS,
+  INVALID_FLAG,
   inputElement,
-  kindParameters,
   NUMBER_STATE,
   partAttributes,
   prepend,
-  STEPPERS,
-  type Parameter
+  radixPlacement,
+  STEPPERS
 } from './fields'
-import { classValue, drawing, elementLayers, moduleClass, numeric, type MarkupUses } from './shared'
-
-/**
- * The Radix primitive a kind renders, from the unified `radix-ui` package, and the component
- * of it each part uses. Its root takes the value two ways (`checked` and `onCheckedChange`,
- * `pressed`, `open`) and `disabled` itself, so the generated props extend the root's.
- */
-const RADIX: Record<GeneratedKind, { namespace: string; parts: Record<string, string> } | null> = {
-  button: null,
-  switch: { namespace: 'Switch', parts: { root: 'Root', thumb: 'Thumb' } },
-  checkbox: { namespace: 'Checkbox', parts: { root: 'Root', indicator: 'Indicator' } },
-  toggle: { namespace: 'Toggle', parts: { root: 'Root' } },
-  collapsible: {
-    namespace: 'Collapsible',
-    parts: { root: 'Root', trigger: 'Trigger', content: 'Content' }
-  },
-  tabs: {
-    namespace: 'Tabs',
-    parts: { root: 'Root', list: 'List', trigger: 'Trigger', content: 'Content' }
-  },
-  radioGroup: { namespace: 'RadioGroup', parts: { root: 'Root' } },
-  toggleGroup: { namespace: 'ToggleGroup', parts: { root: 'Root' } },
-  accordion: { namespace: 'Accordion', parts: { root: 'Root' } },
-  radioGroupItem: { namespace: 'RadioGroup', parts: { root: 'Item', indicator: 'Indicator' } },
-  toggleGroupItem: { namespace: 'ToggleGroup', parts: { root: 'Item' } },
-  accordionItem: {
-    namespace: 'Accordion',
-    parts: { root: 'Item', trigger: 'Trigger', content: 'Content' }
-  },
-  slider: {
-    namespace: 'Slider',
-    parts: { root: 'Root', track: 'Track', range: 'Range', thumb: 'Thumb' }
-  },
-  progress: { namespace: 'Progress', parts: { root: 'Root', indicator: 'Indicator' } },
-  // Radix has no number or text field; these are native inputs in the design's own elements.
-  numberField: null,
-  textField: null,
-  textarea: null,
-  // A component without a behaviour is the design's own elements.
-  plain: null
-}
-
-/** What a group's root fixes: one item chosen at a time, and an accordion that can all close. */
-const ROOT_ATTRIBUTES: Partial<Record<GeneratedKind, es.SyntaxNode[]>> = {
-  toggleGroup: [jsx.attribute('type', jsx.stringValue('single'))],
-  accordion: [jsx.attribute('type', jsx.stringValue('single')), jsx.attribute('collapsible', null)]
-}
-
-const PRIMITIVE = (namespace: string) => `${namespace}Primitive`
+import { contentPlacement, inOverlayParts, itemText, overlayDepth, selectValue } from './overlays'
+import {
+  PRIMITIVE,
+  RADIX,
+  radixImport,
+  radixNamespaceImport,
+  ROOT_ATTRIBUTES,
+  SINGLE_PROPS
+} from './radix'
+import {
+  classValue,
+  drawing,
+  elementLayers,
+  moduleClass,
+  numeric,
+  type MarkupUses,
+  type OwnClasses
+} from './shared'
+import { declaredNames, defaultOf, parameters, propsType, reactImport, valueArg } from './signature'
+import {
+  componentVariants,
+  variantsDeclarations,
+  type ComponentVariants
+} from './tailwind-variants'
 
 const HEADING_STYLE = jsx.container(
   es.object(
@@ -101,6 +86,7 @@ const CLASS_NAMES = es.parseExpression("$classes.filter(Boolean).join(' ')")
 /** Whether a layer renders as a native button: a button's root, or a number field's stepper. */
 const isNativeButton = (node: ComponentElement, kind: GeneratedKind) =>
   (kind === 'button' && node.part === 'root') ||
+  !!node.focusable ||
   (kind === 'numberField' && node.part !== null && Object.hasOwn(STEPPERS, node.part))
 
 /** A Radix primitive's part, a native button, or the design's tag. */
@@ -111,17 +97,53 @@ function tagOf(node: ComponentElement, kind: GeneratedKind): string {
   return isNativeButton(node, kind) ? 'button' : node.tag
 }
 
-/** `disabled || undefined`, so a native root sets `data-disabled` only while disabled. */
+/** Whether a layer is drawn by a Radix primitive, which plays no motion of the design's. */
+const isPrimitive = (node: ComponentElement, kind: GeneratedKind) =>
+  Boolean(node.part && RADIX[kind]?.parts[node.part])
+
+/**
+ * A layer with motion as a Motion element of its tag, playing its keyframes on its frame's
+ * timeline; a layer a Radix primitive draws keeps its tag.
+ */
+function motionElement(
+  node: ComponentElement,
+  uses: MarkupUses,
+  /** Whether the element takes the caller's props, whose `style` the turn joins. */
+  spreadsProps: boolean
+): { tag: string; attributes: es.SyntaxNode[] } {
+  const tag = tagOf(node, uses.kind)
+  if (!node.motion || isPrimitive(node, uses.kind)) return { tag, attributes: [] }
+  const { name, declaration, styled } = motionDeclaration(
+    node.motion,
+    node.className,
+    `HTMLMotionProps<'${tag}'>`,
+    uses.taken
+  )
+  uses.motions.push(declaration)
+  // The caller's style keeps its own declarations, and the layer's turn joins them.
+  const style = es.parseExpression(`({ ...props.style, ...${name}.style })`)
+  return {
+    tag: `motion.${tag}`,
+    attributes: [
+      jsx.spread(es.identifier(name)),
+      ...(styled && spreadsProps ? [jsx.attribute('style', jsx.container(style))] : [])
+    ]
+  }
+}
+
+/**
+ * `disabled || undefined`, so a native root sets `data-disabled` only while disabled: the prop
+ * a number field or a select reads itself, or else the one passed on to the root.
+ */
 const disabledFlag = (kind: GeneratedKind) =>
   es.parseExpression(
-    kind === 'numberField' ? 'disabled || undefined' : 'props.disabled || undefined'
+    kind === 'numberField' || kind === 'select'
+      ? 'disabled || undefined'
+      : 'props.disabled || undefined'
   )
 
 /** The Iconify component, named apart from any component the design calls `Icon`. */
 const ICONIFY = 'IconifyIcon'
-
-/** `defaultChecked`: Radix's uncontrolled value, which a nested control starts from. */
-const defaultOf = (model: string) => `default${upperFirst(model)}`
 
 /** A reference's prop value: a bare name for true, `{false}`, or a string. */
 function referenceValue(value: string | boolean): es.SyntaxNode | null {
@@ -132,28 +154,46 @@ function referenceValue(value: string | boolean): es.SyntaxNode | null {
 
 function reference(node: ComponentReference, uses: MarkupUses, depth: number): es.SyntaxNode {
   uses.components.add(node.component)
-  return drawing(
+  // An overlay's trigger may go on it, which then sits deeper.
+  const at = depth + overlayDepth(node, uses.component)
+  const drawn = drawing(
     jsx.element(
       node.component,
       [
         jsx.attribute('className', classValue(uses.classOf(node.className))),
         ...node.props.map((prop) => jsx.attribute(prop.name, referenceValue(prop.value))),
+        // What it swaps in is the content of the component's prop for that property.
+        ...(node.swaps ?? []).map((swap) =>
+          jsx.attribute(
+            swap.name,
+            jsx.container(
+              jsx.fragment(
+                swap.content.map((child) => element(child, uses, at + 1)),
+                at
+              )
+            )
+          )
+        ),
         ...(node.model ? [jsx.attribute(defaultOf(node.model), null)] : [])
       ],
       [],
-      depth
+      at
     ),
     node.layerId,
     uses
   )
+  return inOverlayParts(node, uses.component, drawn, depth)
 }
 
 function element(node: ComponentNode, uses: MarkupUses, depth: number): es.SyntaxNode {
   if (node.type === 'text') return jsx.text(node.value)
   if (node.type === 'textProp') return jsx.container(es.identifier(node.name))
   if (node.type === 'reference') return reference(node, uses, depth)
-  if (node.type === 'input')
-    return drawing(inputElement(node.className, uses, depth), node.layerId, uses)
+  if (node.type === 'input') {
+    // A select's label shows its value, where a field's input takes it.
+    const input = uses.component.overlay ? selectValue : inputElement
+    return drawing(input(node.className, uses, depth), node.layerId, uses)
+  }
   if (node.type === 'icon') {
     uses.icons = true
     return drawing(
@@ -178,13 +218,41 @@ function element(node: ComponentNode, uses: MarkupUses, depth: number): es.Synta
  * which the spread would otherwise lose to the generated one.
  */
 function classNameOf(node: ComponentElement, root: boolean, uses: MarkupUses): es.SyntaxNode {
-  const classes = [
-    ...(node.attrs.class ? [es.string(node.attrs.class)] : []),
-    uses.classOf(node.className),
-    ...(root ? [es.parseExpression('props.className')] : [])
-  ]
+  return uses.classOf(node.className, {
+    own: node.attrs.class,
+    caller: root ? es.parseExpression('props.className') : undefined
+  })
+}
+
+/** A layer's generated class between its own and the caller's, skipping the caller's if absent. */
+function joined(generated: es.SyntaxNode, { own, caller }: OwnClasses = {}): es.SyntaxNode {
+  const classes = [...(own ? [es.string(own)] : []), generated, ...(caller ? [caller] : [])]
   const only = classes.length === 1 ? classes.at(0) : undefined
   return only ?? es.fill(CLASS_NAMES, { $classes: es.array(classes) })
+}
+
+/** How the markup writes a layer's `className`, as the component is styled. */
+function classesOf(
+  component: ComponentModel,
+  options: ComponentGeneratorOptions,
+  variants: ComponentVariants | null
+): MarkupUses['classOf'] {
+  if (variants)
+    return (className, extra) => {
+      const found = variants.tv.classOf(className)
+      return 'slot' in found
+        ? slotCall(
+            variants.ui,
+            found.slot,
+            'className',
+            compact([extra?.own && es.string(extra.own), extra?.caller])
+          )
+        : joined(es.string(found.utilities), extra)
+    }
+  if ((options.styling ?? 'css') === 'css')
+    return (className, extra) => joined(moduleClass(className), extra)
+  const classOf = componentClasses(component, options)
+  return (className, extra) => joined(es.string(classOf(className)), extra)
 }
 
 /**
@@ -233,6 +301,12 @@ function bindingAttributes(
   return node.bindings.flatMap((binding) => {
     if (binding.type === 'prop')
       return [jsx.attribute(binding.attribute, jsx.container(es.identifier(binding.prop.name)))]
+    if (binding.type === 'invalid')
+      return [
+        // The root takes the caller's props before its bindings (`designElement`).
+        ...(FIELD_KINDS.has(kind) ? [] : [ariaInvalid(true)]),
+        jsx.attribute('data-invalid', jsx.container(INVALID_FLAG()))
+      ]
     // Radix sets `data-disabled` on its own roots; a native root needs it for the styles.
     if (binding.type === 'disabled' && native)
       return [jsx.attribute('data-disabled', jsx.container(disabledFlag(kind)))]
@@ -282,39 +356,83 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     // takes them.
     ...(root && !INPUT_PROPS[kind] ? [jsx.spread(es.identifier('props'))] : []),
     ...(node.value === undefined ? [] : [jsx.attribute('value', jsx.stringValue(node.value))]),
-    ...Object.entries(omit(node.attrs, ['class'])).map(([name, value]) =>
-      jsx.attribute(name, jsx.stringValue(value))
+    ...(node.disabled ? [jsx.attribute('disabled', null)] : []),
+    ...Object.entries(omit(node.attrs, ['class', SHADOW_CARRIER_ATTRIBUTE])).map(([name, value]) =>
+      jsx.attribute(reactAttribute(name), jsx.stringValue(value))
     ),
     ...partAttributes(node, uses),
+    ...contentPlacement(node, uses.component),
+    // The heading around the trigger keeps its level but not its own margins.
+    ...(isAccordionHeader(node, kind) ? [jsx.attribute('style', HEADING_STYLE)] : []),
     jsx.attribute('className', classValue(classNameOf(node, root, uses))),
-    ...bindingAttributes(node, kind, native)
+    ...bindingAttributes(node, kind, native),
+    ...uses.lottie.ref(node)
   ]
+  const played = motionElement(node, uses, root && !INPUT_PROPS[kind])
   const inline = wordsOnly(node)
-  // Radix puts an accordion item's trigger in a header, which carries the heading level.
-  const header = kind === 'accordionItem' && node.part === 'trigger'
-  const childDepth = depth + (header ? 2 : 1)
-  const content = node.children.map((child) => element(child, uses, childDepth))
-  const shader = node.shader ? [shaderCanvas(node.shader, uses, childDepth)] : []
+  // An overlay's Radix parts that render no element go around the design's.
+  const at = depth + overlayDepth(node, uses.component)
+  const shader = node.shader ? [shaderCanvas(node.shader, uses, at + 1)] : []
   const drawn = drawing(
     jsx.element(
-      tagOf(node, kind),
-      attributes,
-      [...shader, ...(node.slot ? [slotContent(node.slot, content, childDepth)] : content)],
-      depth + (header ? 1 : 0),
+      played.tag,
+      [...attributes, ...played.attributes],
+      [...shader, ...designChildren(node, uses, at)],
+      at,
       inline
     ),
     node.layerId,
     uses
   )
-  const shown = header
-    ? jsx.element(
-        `${PRIMITIVE('Accordion')}.Header`,
-        [jsx.attribute('style', HEADING_STYLE)],
-        [drawn],
-        depth
-      )
-    : drawn
-  return node.shownBy ? whenShown(node.shownBy, shown) : shown
+  const wrapped = inOverlayParts(node, uses.component, drawn, depth)
+  // A swapped instance is the caller's content when there is some, else the design's layer.
+  const shown = node.swap ? LOGICAL('??', es.identifier(node.swap), wrapped) : wrapped
+  if (node.shownBy) return whenShown(node.shownBy, shown)
+  return node.swap ? jsx.container(shown) : wrapped
+}
+
+function designChildren(node: ComponentElement, uses: MarkupUses, at: number): es.SyntaxNode[] {
+  const kind = uses.kind
+  const wrapsText = holdsItemText(node, uses.component)
+  const [carriers, layers] = partition(node.children, isShadowCarrier)
+  const slotted =
+    node.part === 'root' && isPrimitive(node, kind) && !INPUT_PROPS[kind] && carriers.length > 0
+  const childDepth = at + (wrapsText ? 2 : 1) + (slotted ? 1 : 0)
+  const drawnCarriers = carriers.map((child) => element(child, uses, at + 1))
+  // Radix puts an accordion item's trigger in a header, which carries the heading level: the
+  // header the design draws, or one put around it where the design draws none.
+  const content = layers.map((child) =>
+    needsOwnHeader(child, kind, uses.component.tree)
+      ? jsx.element(
+          `${PRIMITIVE('Accordion')}.Header`,
+          [jsx.attribute('style', HEADING_STYLE)],
+          [element(child, uses, childDepth + 1)],
+          childDepth
+        )
+      : element(child, uses, childDepth)
+  )
+  // A select item's content goes in Radix's item text, a level deeper.
+  const items = wrapsText ? [itemText(content, at + 1)] : content
+  const drawnLayers = [
+    ...(node.slot ? [slotContent(node.slot, content, childDepth)] : items),
+    ...callerChildren(node, kind)
+  ]
+  return [...drawnCarriers, ...(slotted ? [slottable(drawnLayers, uses, at + 1)] : drawnLayers)]
+}
+
+// Radix's `asChild` takes one child; a `Slottable` names it, and the shadows join its children.
+function slottable(children: es.SyntaxNode[], uses: MarkupUses, depth: number): es.SyntaxNode {
+  uses.slotAlias ??= claimName(PRIMITIVE('Slot'), uses.taken)
+  return jsx.element(`${uses.slotAlias}.Slottable`, [], children, depth)
+}
+
+function callerChildren(node: ComponentElement, kind: GeneratedKind): es.SyntaxNode[] {
+  const passesProps = node.part === 'root' && !INPUT_PROPS[kind]
+  const holdsOnlyCarriers =
+    node.children.length > 0 && node.children.every(isShadowCarrier) && !node.slot && !node.shader
+  return passesProps && holdsOnlyCarriers
+    ? [jsx.container(es.member(es.identifier('props'), 'children'))]
+    : []
 }
 
 const LOGICAL = (operator: '&&' | '??', left: es.SyntaxNode, right: es.SyntaxNode) => ({
@@ -346,184 +464,45 @@ const MODULE = es.parseModule(dedent`
   }
 `)
 
-const RADIX_IMPORT = es.parseModule(`import { $Namespace as $Primitive } from 'radix-ui'`)
 const ICONIFY_IMPORT = es.parseModule(`import { Icon as ${ICONIFY} } from '@iconify/react'`).body
+const MOTION_IMPORT = es.parseModule(
+  `import { motion, type HTMLMotionProps } from 'motion/react'`
+).body
 const IMPORT_COMPONENT = es.parseModule(`import { $Component } from '$path'`)
-
-/**
- * The props of a group that fixes one choice at a time, without the `type` it fixes. The
- * root's own props join the single and multiple choice, which a single value can't satisfy.
- */
-const SINGLE_PROPS: Partial<Record<GeneratedKind, string>> = {
-  toggleGroup: 'ToggleGroupSingleProps',
-  accordion: 'AccordionSingleProps'
-}
-
-const qualified = (namespace: string, name: string) => ({
-  type: 'TSQualifiedName',
-  left: es.identifier(PRIMITIVE(namespace)),
-  right: es.identifier(name)
-})
-
-/** Props a kind declares itself, where no Radix root has them. */
-const OWN_PROPS: Partial<Record<GeneratedKind, string>> = {
-  progress: "Omit<ComponentProps<typeof ProgressPrimitive.Root>, 'value'> & { value?: number }",
-  numberField:
-    "Omit<ComponentProps<'div'>, 'defaultValue' | 'onChange'> & { defaultValue?: number; onValueChange?: (value: number) => void; disabled?: boolean }",
-  textField: "ComponentProps<'input'>",
-  textarea: "ComponentProps<'textarea'>"
-}
-
-/** The root's own props, or a single choice group's. */
-function rootPropsType(kind: GeneratedKind, tag: string): es.SyntaxNode {
-  const own = OWN_PROPS[kind]
-  if (own) return es.parseType(own)
-  // A component without a behaviour takes its root element's props.
-  if (kind === 'plain') return es.parseType(`ComponentProps<'${tag}'>`)
-  const radix = RADIX[kind]
-  if (!radix) return es.parseType("ComponentProps<'button'>")
-  const single = SINGLE_PROPS[kind]
-  if (single)
-    return es.fill(es.parseType("Omit<$Props, 'type'>"), {
-      $Props: qualified(radix.namespace, single)
-    })
-  return es.fill(es.parseType('ComponentProps<typeof $Root>'), {
-    $Root: qualified(radix.namespace, radix.parts.root)
-  })
-}
-
-/** The root's own props, extended with the component's variant props when it has any. */
-function propsType(component: ComponentModel): es.SyntaxNode {
-  const base = rootPropsType(component.kind, component.tree.tag)
-  const own = [component.props, component.texts, component.booleans, component.slots]
-  if (own.every((list) => list.length === 0)) return base
-  return {
-    type: 'TSIntersectionType',
-    types: [
-      base,
-      es.objectType([
-        ...component.props.map((prop): [string, es.SyntaxNode, boolean] => [
-          prop.name,
-          es.stringUnionType(prop.options),
-          true
-        ]),
-        ...component.texts.map((text): [string, es.SyntaxNode, boolean] => [
-          text.name,
-          es.parseType('string'),
-          true
-        ]),
-        ...component.booleans.map((prop): [string, es.SyntaxNode, boolean] => [
-          prop.name,
-          es.parseType('boolean'),
-          true
-        ]),
-        ...component.slots.map((slot): [string, es.SyntaxNode, boolean] => [
-          slot.name,
-          es.parseType('ReactNode'),
-          true
-        ])
-      ])
-    ]
-  }
-}
-
-/**
- * `{ size = 'Small', label = 'Save', ...props }`: variant and text props with their defaults,
- * kept off the root, and the rest passed on.
- */
-function parameters(component: ComponentModel): es.SyntaxNode {
-  const own: Parameter[] = [
-    ...kindParameters(component),
-    ...[...component.props, ...component.texts].map((prop) => ({
-      name: prop.name,
-      default: es.string(prop.default)
-    })),
-    ...component.booleans.map((prop) => ({
-      name: prop.name,
-      default: es.parseExpression(String(prop.default))
-    })),
-    // Slots are kept off the root too, which would otherwise get them as attributes.
-    ...component.slots.map((slot) => ({ name: slot.name }))
-  ]
-  if (own.length === 0) return es.identifier('props')
-  return {
-    type: 'ObjectPattern',
-    properties: [
-      ...own.map((prop) => ({
-        type: 'Property',
-        kind: 'init',
-        key: es.identifier(prop.name),
-        value: prop.default
-          ? { type: 'AssignmentPattern', left: es.identifier(prop.name), right: prop.default }
-          : es.identifier(prop.name),
-        computed: false,
-        method: false,
-        shorthand: true
-      })),
-      { type: 'RestElement', argument: es.identifier('props') }
-    ]
-  }
-}
-
-/**
- * `import { useState, type ComponentProps, type ReactNode } from 'react'` with only what the
- * component uses: a number field's state, its root's props, and its slots' content.
- */
-function reactImport(uses: { state: boolean; props: boolean; slots: boolean }): es.SyntaxNode[] {
-  const types = [...(uses.props ? ['ComponentProps'] : []), ...(uses.slots ? ['ReactNode'] : [])]
-  if (!uses.state && types.length === 0) return []
-  const specifiers = uses.state
-    ? ['useState', ...types.map((name) => `type ${name}`)].join(', ')
-    : types.join(', ')
-  return es.parseModule(`import ${uses.state ? '' : 'type '}{ ${specifiers} } from 'react'`).body
-}
-
-/**
- * The prop a story sets the value with: Radix's uncontrolled value, so a story's control and
- * its play function can both change it, which a slider takes as a list; a progress bar's own
- * value, which nothing else changes.
- */
-function valueArg(
-  kind: GeneratedKind,
-  model: string | null
-): Pick<GeneratedComponent, 'valueArg' | 'valueList'> {
-  if (!model) return { valueArg: null }
-  if (kind === 'progress') return { valueArg: 'value' }
-  return { valueArg: defaultOf(model), ...(kind === 'slider' ? { valueList: true } : {}) }
-}
 
 /**
  * A component as a React component on Radix UI: its parts as Radix primitives from the
  * `radix-ui` package, its variants' state styles in a CSS module, and props that extend the
  * Radix root's with its other variant properties.
  */
-export const reactComponent: ComponentGenerator = async (component, options = {}) => {
+export const reactComponent: ComponentGenerator = async (drawn, options = {}) => {
+  const component = radixPlacement(drawn)
   const styling = options.styling ?? 'css'
-  const radix = RADIX[component.kind]
   const stylesPath = `${component.name}.module.css`
-  const classOf = componentClasses(component, styling)
+  const taken = declaredNames(component)
+  const variants = await componentVariants(component, options, taken)
   const uses: MarkupUses = {
+    lottie: reactLottie(component.tree, taken),
     component,
-    // Styled with Tailwind, a layer's utilities are written out; otherwise its module class.
-    classOf: (className) =>
-      styling === 'css' ? moduleClass(className) : es.string(classOf(className)),
+    classOf: classesOf(component, options, variants),
     kind: component.kind,
     choice: component.choice,
     components: new Set(),
     layers: new WeakMap(),
     icons: false,
-    shaders: new Set()
+    slotAlias: undefined,
+    shaders: new Set(),
+    motions: [],
+    // The component, its props' type, what it imports, and the props it takes apart.
+    taken
   }
   const body = element(component.tree, uses, 1)
   const imports = [
+    ...(uses.motions.length > 0 ? MOTION_IMPORT : []),
     ...(uses.icons ? ICONIFY_IMPORT : []),
     ...(uses.shaders.size > 0 ? [shaderImport('shaders/react', uses.shaders)] : []),
-    ...(radix
-      ? es.fill(RADIX_IMPORT, {
-          $Namespace: es.identifier(radix.namespace),
-          $Primitive: es.identifier(PRIMITIVE(radix.namespace))
-        }).body
-      : []),
+    ...radixImport(component.kind),
+    ...(uses.slotAlias ? radixNamespaceImport('Slot', uses.slotAlias) : []),
     ...[...uses.components].sort().flatMap(
       (name) =>
         es.fill(IMPORT_COMPONENT, {
@@ -542,7 +521,9 @@ export const reactComponent: ComponentGenerator = async (component, options = {}
   }).body
   const state =
     component.kind === 'numberField' && component.range ? NUMBER_STATE(component.range) : []
-  prepend(rest.at(-1), state)
+  const declared = variantsDeclarations(variants)
+  prepend(rest.at(-1), [...state, ...declared.ui])
+  const { lottie } = uses
   const react = reactImport({
     state: state.length > 0,
     // A single choice group's props come from Radix's own type, not `ComponentProps`.
@@ -552,7 +533,17 @@ export const reactComponent: ComponentGenerator = async (component, options = {}
   const program = {
     type: 'Program',
     sourceType: 'module',
-    body: [...react, ...imports, ...(styling === 'css' ? [stylesImport] : []), ...rest]
+    body: [
+      ...react,
+      ...imports,
+      ...declared.imports,
+      ...(styling === 'css' ? [stylesImport] : []),
+      ...lottie.imports,
+      ...declared.call,
+      ...uses.motions,
+      ...lottie.declarations,
+      ...rest
+    ]
   }
   // Tailwind styles the markup itself; a CSS module is written beside it otherwise.
   const stylesheet =

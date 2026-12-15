@@ -1,21 +1,24 @@
 import { groupBy } from 'es-toolkit/array'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { CharacterStyleOverride, DerivedTextGlyph, SceneNode } from '@open-pencil/scene-graph'
+import { faceStyleKey, normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
+import { rangeFontStyle } from '@open-pencil/scene-graph/shared-styles'
 import {
   hasTextList,
-  normalizeFontFamily,
+  lineHeightPixels,
   paragraphIndexAt,
-  textParagraphRanges,
-  weightToStyle
-} from '@open-pencil/scene-graph'
-import type { DerivedTextGlyph, SceneNode } from '@open-pencil/scene-graph'
+  textParagraphRanges
+} from '@open-pencil/scene-graph/text'
+import { maxOf, minOf } from '@open-pencil/std/arrays'
 
-import { bytesToHex } from '../bytes'
+import type { FigBlobTable } from '../blobs'
 import type { PlacedTextGlyph, TextDecorationRecord } from '../export/runtime'
-import { weightToFigmaStyle } from '../font/style'
+import { figmaStyleName, standardStyleNamer, type StyleNamer } from '../font/style'
 import { bakeGlyphScale, encodePathCommandsBlob, type OutlineCommand } from '../path/commands'
 import { characterStyleIDs } from '../text/data-export'
 import { buildDerivedTextData } from './data'
+import { emojiGlyphFields } from './glyphs'
 
 type DerivedTextData = NonNullable<NodeChange['derivedTextData']>
 type DerivedTextBaseline = NonNullable<DerivedTextData['baselines']>[number]
@@ -35,6 +38,8 @@ export interface ShapedTextGlyph {
   firstCharacter?: number
   /** Horizontal advance in pixels. */
   advance: number
+  /** The emoji the glyph stands for, when it is one: its outline is then the placeholder square. */
+  emojiCodePoints?: number[]
 }
 
 /** Text laid out at the node's width, as the renderer draws it. */
@@ -47,73 +52,69 @@ export interface ShapedText {
 
 export interface DerivedTextBuildContext {
   digestMap: Map<string, Uint8Array>
-  blobs: Uint8Array[]
-  glyphBlobMap: Map<string, number>
+  blobs: FigBlobTable
   shapeText(node: SceneNode): ShapedText | null
   textDecorations(node: SceneNode, glyphs: readonly PlacedTextGlyph[]): TextDecorationRecord[]
+  /** The name a family's font gives a face; Google Fonts' names when left out. */
+  fontStyleName?: StyleNamer
 }
 
 // Figma stores a whitespace glyph as a lone close command.
 const EMPTY_GLYPH_COMMANDS: OutlineCommand[] = [{ type: 'Z' }]
 
-function appendGlyphBlob(context: DerivedTextBuildContext, blob: Uint8Array): number {
-  const key = bytesToHex(blob)
-  const existing = context.glyphBlobMap.get(key)
-  if (existing !== undefined) return existing
-  const index = context.blobs.push(blob) - 1
-  context.glyphBlobMap.set(key, index)
-  return index
-}
-
 function fontMetaData(
   node: SceneNode,
-  digestMap: Map<string, Uint8Array>
+  digestMap: Map<string, Uint8Array>,
+  nameFace: StyleNamer
 ): DerivedTextData['fontMetaData'] {
   const fonts: NonNullable<DerivedTextData['fontMetaData']> = []
   const seen = new Set<string>()
-  const addFont = (family: string, weight: number, italic: boolean) => {
-    const normalized = normalizeFontFamily(family)
-    const key = `${normalized}|${weightToStyle(weight, italic)}`
-    if (seen.has(key)) return
-    seen.add(key)
+  const addFont = (style: CharacterStyleOverride) => {
+    const normalized = normalizeFontFamily(style.fontFamily ?? node.fontFamily)
+    const weight = style.fontWeight ?? node.fontWeight
+    const italic = style.italic ?? node.italic
+    const name = figmaStyleName(node, style, nameFace)
+    // Two faces at one weight and slant ("Roman", "Book") are fonts of their own.
+    if (seen.has(`${normalized}|${name}`)) return
+    seen.add(`${normalized}|${name}`)
     fonts.push({
-      key: { family: normalized, style: weightToFigmaStyle(weight, italic), postscript: '' },
+      key: { family: normalized, style: name, postscript: '' },
       fontLineHeight: 1.2,
-      fontDigest: digestMap.get(key),
+      fontDigest: digestMap.get(
+        `${normalized}|${faceStyleKey({ fontWeight: weight, italic, fontStyle: rangeFontStyle(node, style) })}`
+      ),
       fontStyle: italic ? 'ITALIC' : 'NORMAL',
       fontWeight: weight
     })
   }
-  addFont(node.fontFamily, node.fontWeight, node.italic)
-  for (const run of node.styleRuns) {
-    addFont(
-      run.style.fontFamily ?? node.fontFamily,
-      run.style.fontWeight ?? node.fontWeight,
-      run.style.italic ?? node.italic
-    )
-  }
+  addFont({})
+  for (const run of node.styleRuns) addFont(run.style)
   return fonts
 }
 
+type OutlinedGlyph = ShapedTextGlyph & { commands: OutlineCommand[] }
+
+function isOutlined(glyph: ShapedTextGlyph): glyph is OutlinedGlyph {
+  return glyph.commands !== null
+}
+
 function shapedGlyphRecords(
-  shaped: ShapedText,
+  glyphs: OutlinedGlyph[],
   context: DerivedTextBuildContext
 ): DerivedTextGlyphRecord[] {
-  return shaped.glyphs.map((glyph) => ({
-    commandsBlob: glyph.commands
-      ? appendGlyphBlob(
-          context,
-          encodePathCommandsBlob(
-            glyph.commands.length > 0 ? glyph.commands : EMPTY_GLYPH_COMMANDS,
-            glyph.fontSize
-          )
-        )
-      : undefined,
+  return glyphs.map((glyph) => ({
+    commandsBlob: context.blobs.add(
+      encodePathCommandsBlob(
+        glyph.commands.length > 0 ? glyph.commands : EMPTY_GLYPH_COMMANDS,
+        glyph.fontSize
+      )
+    ),
     position: { x: glyph.x, y: glyph.y },
     fontSize: glyph.fontSize,
     firstCharacter: glyph.firstCharacter,
     advance: glyph.fontSize > 0 ? glyph.advance / glyph.fontSize : 0,
-    rotation: 0
+    rotation: 0,
+    ...emojiGlyphFields(glyph)
   }))
 }
 
@@ -153,7 +154,7 @@ function savedGlyphCharacters(
  */
 function lineStart(node: SceneNode, line: SavedGlyph[], previousEnd: number | undefined): number {
   const characters = line.flatMap(({ character }) => (character === undefined ? [] : [character]))
-  if (characters.length > 0) return Math.min(...characters)
+  if (characters.length > 0) return minOf(characters)
   if (previousEnd === undefined) return 0
   const ranges = textParagraphRanges(node.text)
   return ranges[paragraphIndexAt(node.text, previousEnd) + 1]?.start ?? node.text.length
@@ -163,7 +164,8 @@ function savedGlyphLayout(
   node: SceneNode,
   glyphs: DerivedTextGlyph[]
 ): Pick<ShapedText, 'baselines' | 'logicalIndexToCharacterOffsetMap'> {
-  const lineHeight = node.lineHeight ?? Math.ceil(node.fontSize * 1.2)
+  const lineHeight =
+    lineHeightPixels(node.lineHeight, node.fontSize) ?? Math.ceil(node.fontSize * 1.2)
   const offsets = Array.from({ length: node.text.length }, () => 0)
   const characters = savedGlyphCharacters(node, glyphs)
   const lines = savedGlyphLines(
@@ -183,8 +185,8 @@ function savedGlyphLayout(
     // Markers stand before their item's text; a line starts where its characters do.
     const text = line.filter(({ character }) => character !== undefined)
     const startX = text.length
-      ? Math.min(...text.map(({ glyph }) => glyph.x))
-      : Math.max(...line.map(({ glyph }) => glyph.x + (glyph.advance ?? 0)))
+      ? minOf(text.map(({ glyph }) => glyph.x))
+      : maxOf(line.map(({ glyph }) => glyph.x + (glyph.advance ?? 0)))
     for (const { glyph, character } of text) {
       if (character !== undefined && character < offsets.length) {
         offsets[character] = glyph.x - startX
@@ -226,8 +228,7 @@ function savedGlyphRecords(
       next.y === glyph.y &&
       (next.rotation ?? 0) === (glyph.rotation ?? 0)
     return {
-      commandsBlob: appendGlyphBlob(
-        context,
+      commandsBlob: context.blobs.add(
         bakeGlyphScale(
           glyph.commandsBlob,
           glyph.scaleX ?? 1,
@@ -240,7 +241,8 @@ function savedGlyphRecords(
       firstCharacter: characters[index],
       advance: savedAdvance(glyph, sameLine ? next : undefined),
       // Preserve path-text radians; hardcoding 0 used to flatten circular text on re-export.
-      rotation: glyph.rotation ?? 0
+      rotation: glyph.rotation ?? 0,
+      ...emojiGlyphFields(glyph)
     }
   })
 }
@@ -277,13 +279,15 @@ function shapeOrNull(node: SceneNode, context: DerivedTextBuildContext): ShapedT
 /**
  * The `derivedTextData` a text node is written with. Glyphs the node already has (from Figma,
  * or placed along a path) are kept; other text is shaped at the node's width. Text that cannot
- * be shaped gets no glyphs, so readers lay it out themselves instead of drawing a guess.
+ * be shaped gets no glyphs and no baselines, so readers lay it out themselves instead of drawing
+ * a guess. Text shaped without every outline gets no `derivedTextData`: Figma draws lines without
+ * outlines as blank text. A partial set would draw gaps, so it is all or none.
  */
 export function buildNodeDerivedTextData(
   node: SceneNode,
   context: DerivedTextBuildContext
 ): NodeChange['derivedTextData'] {
-  const fonts = fontMetaData(node, context.digestMap)
+  const fonts = fontMetaData(node, context.digestMap, context.fontStyleName ?? standardStyleNamer)
   const saved = node.derivedTextGlyphs ?? []
   if (saved.length > 0) {
     return buildDerivedTextData({
@@ -295,9 +299,11 @@ export function buildNodeDerivedTextData(
     })
   }
   const shaped = node.textPathData ? null : shapeOrNull(node, context)
+  const outlined = shaped?.glyphs.filter(isOutlined) ?? []
+  if (shaped && outlined.length < shaped.glyphs.length) return undefined
   return buildDerivedTextData({
     node,
-    glyphs: shaped ? shapedGlyphRecords(shaped, context) : [],
+    glyphs: shapedGlyphRecords(outlined, context),
     decorations: shaped ? derivedDecorations(node, shaped.glyphs, context) : undefined,
     fontMetaData: fonts,
     baselines: shaped?.baselines ?? [],

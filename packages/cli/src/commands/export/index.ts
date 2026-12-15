@@ -4,25 +4,35 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { defineCommand } from 'citty'
 import { toUint8Array } from 'js-base64'
 
-import { BUILTIN_IO_FORMATS, IORegistry, type ExportResult } from '@open-pencil/core/io'
-import type { AutomationDocumentSummary } from '@open-pencil/core/rpc'
+import type { ExportResult } from '@open-pencil/core/io'
 
 import { isAppMode, requireFile, rpc } from '#cli/app/client'
-import { appTargetOptions, appTargetRPCArgs } from '#cli/app/target'
-import { ok, printError } from '#cli/format'
 import {
+  appPageOrFirstRPCArgs,
+  appPageTargetRPCArgs,
+  pageOptions,
+  requestedPage
+} from '#cli/app/target'
+import { ok, printError, warn } from '#cli/format'
+import {
+  cliIO as io,
   loadDocument,
   populateDocumentPage,
+  populateNodePage,
   populateWholeDocument,
   requirePage
 } from '#cli/headless'
 
+import { COMPONENT_FORMATS, exportComponents, isComponentFormat } from './components'
 import { applyExportFontPolicy, exportFontRoots, FONT_POLICIES } from './font-policy'
 import { exportStorybookFromFile } from './storybook'
 
-const io = new IORegistry(BUILTIN_IO_FORMATS)
-// Storybook writes a folder of stories, so it stays a CLI command beside the IO formats.
-const FORMAT_IDS = [...io.listExportFormats('node').map((format) => format.id), 'storybook']
+// Components and Storybook write folders, so they stay CLI commands beside the IO formats.
+const FORMAT_IDS = [
+  ...io.listExportFormats('node').map((format) => format.id),
+  ...COMPONENT_FORMATS,
+  'storybook'
+]
 const ALL_FORMATS = new Set(FORMAT_IDS.map((id) => id.toUpperCase()))
 const FORMAT_LIST = `${FORMAT_IDS.slice(0, -1).join(', ')}, or ${FORMAT_IDS.at(-1)}`
 
@@ -49,6 +59,8 @@ export interface ExportArgs {
   assets: string
   fonts?: string
   framework: string
+  csf: string
+  preview?: string
   'design-images': boolean
   watch?: boolean
   'font-policy': string
@@ -60,38 +72,23 @@ export interface ExportArgs {
 }
 
 async function writeAndLog(path: string, content: string | Uint8Array) {
+  await mkdir(dirname(path), { recursive: true })
   await writeFile(path, content)
   const size = typeof content === 'string' ? content.length : content.length
   console.log(ok(`Exported ${path} (${(size / 1024).toFixed(1)} KB)`))
 }
 
-/** The app addresses pages by ID, so look the `--page` name up in the target document. */
-async function appPageId(args: ExportArgs, pageName: string): Promise<string> {
-  const { documents } = await rpc<{ documents: AutomationDocumentSummary[] }>('list_documents')
-  const documentId = args['document-id']
-  const document = documents.find((doc) => (documentId ? doc.id === documentId : doc.active))
-  if (!document) {
-    printError(documentId ? `Document "${documentId}" not found.` : 'No active document.')
-    process.exit(1)
-  }
-  const page = document.pages.find((candidate) => candidate.name === pageName)
-  if (!page) {
-    const available = document.pages.map((candidate) => candidate.name).join(', ')
-    printError(`Page "${pageName}" not found. Available: ${available}`)
-    process.exit(1)
-  }
-  return page.id
+/** Exits when `--node` comes with `--page` or `--page-id`, which name what to export too. */
+function rejectNodeWithPage(args: ExportArgs) {
+  if (!args.node || !requestedPage(args)) return
+  printError(`${args.page ? '--page' : '--page-id'} and --node cannot be used together.`)
+  process.exit(1)
 }
 
 async function appExportTarget(args: ExportArgs) {
-  const target = appTargetRPCArgs(args)
-  if (!args.page) return target
-  if (args.node || args['page-id']) {
-    printError(`--page and ${args.node ? '--node' : '--page-id'} cannot be used together.`)
-    process.exit(1)
-  }
-  target.page_id = await appPageId(args, args.page)
-  return target
+  rejectNodeWithPage(args)
+  // A node is found on whichever page holds it; without one, the first page, as from a file.
+  return args.node ? appPageTargetRPCArgs(args) : appPageOrFirstRPCArgs(args)
 }
 
 async function exportViaApp(format: string, args: ExportArgs) {
@@ -130,19 +127,21 @@ async function exportViaApp(format: string, args: ExportArgs) {
     format === 'HTML' ||
     format === 'FIG' ||
     format === 'PPTX' ||
+    format === 'LOTTIE' ||
+    format === 'DOTLOTTIE' ||
     format === 'STORYBOOK'
   ) {
     printError(`${format} export is only available in file mode right now.`)
     process.exit(1)
   }
 
+  // Without a node the app exports the target page: the first unless `--page` names another.
   const result = await rpc<{ base64: string }>('export', {
     ...targetArgs,
     nodeIds: args.node ? [args.node] : undefined,
-    // Without a node or a page the app exports the selection.
-    scope: !args.node && targetArgs.page_id ? 'page' : undefined,
     scale: Number(args.scale),
-    format: format.toLowerCase()
+    format,
+    quality: args.quality ? Number(args.quality) : undefined
   })
   const data = toUint8Array(result.base64)
   const ext = format.toLowerCase() === 'jpg' ? 'jpg' : format.toLowerCase()
@@ -163,24 +162,29 @@ type FileExportTarget = { scope: 'node'; nodeId: string } | { scope: 'page'; pag
 
 /** Writes the export and the files it refers to, which sit next to it. */
 async function writeExport(output: string, result: ExportResult) {
-  await writeAndLog(output, result.data as string | Uint8Array)
+  await writeAndLog(output, result.data)
   const assets = result.assets ?? []
   for (const asset of assets) {
     const assetPath = join(dirname(output), asset.path)
     await mkdir(dirname(assetPath), { recursive: true })
-    await writeFile(assetPath, asset.content as string | Uint8Array)
+    await writeFile(assetPath, asset.content)
   }
   if (assets.length > 0) console.log(ok(`Assets: ${assets.length} files`))
+  // What the format could not write is left out of the file; say so beside it.
+  for (const warning of result.warnings ?? [])
+    console.log(warn(`${warning.nodeName}: ${warning.message}`))
 }
 
-function prepareGraphForExport(
+async function prepareGraphForExport(
   graph: Awaited<ReturnType<typeof loadDocument>>,
   pageId: string,
   format: string,
   args: ExportArgs
-): boolean {
-  const wholeDocument = (format === 'FIG' || format === 'PPTX') && !args.page && !args.node
-  if (wholeDocument || args.node) populateWholeDocument(graph)
+): Promise<boolean> {
+  const wholeDocument =
+    (format === 'FIG' || format === 'PPTX') && !requestedPage(args) && !args.node
+  if (wholeDocument) populateWholeDocument(graph)
+  else if (args.node) await populateNodePage(graph, args.node)
   else populateDocumentPage(graph, pageId)
   return wholeDocument
 }
@@ -193,10 +197,8 @@ async function executeFileExport(
   wholeDocument: boolean,
   fileName: string
 ) {
-  if (wholeDocument) {
-    if (formatId === 'fig') return io.writeDocument(formatId, graph, options)
+  if (wholeDocument)
     return io.exportContent(formatId, { graph, target: { scope: 'document' }, fileName }, options)
-  }
   return io.exportContent(formatId, { graph, target, fileName }, options)
 }
 
@@ -217,16 +219,13 @@ async function exportFromFile(format: string, args: ExportArgs) {
   const file = requireFile(args.file)
   const graph = await loadDocument(file)
   const pages = graph.getPages()
-  const page = requirePage(graph, args.page)
+  rejectNodeWithPage(args)
+  const requested = requestedPage(args)
+  const page = requirePage(graph, requested)
 
   const defaultName = basename(file, extname(file))
 
-  if (args.page && args.node) {
-    printError('--page and --node cannot be used together.')
-    process.exit(1)
-  }
-
-  const wholeDocument = prepareGraphForExport(graph, page.id, format, args)
+  const wholeDocument = await prepareGraphForExport(graph, page.id, format, args)
 
   const target = args.node
     ? { scope: 'node' as const, nodeId: args.node }
@@ -263,7 +262,7 @@ async function exportFromFile(format: string, args: ExportArgs) {
     basename(output)
   )
   await writeExport(output, result)
-  console.log(ok(`Target: ${targetLabel(args.page, args.node, wholeDocument)}`))
+  console.log(ok(`Target: ${targetLabel(requested && page.name, args.node, wholeDocument)}`))
 }
 
 export default defineCommand({
@@ -279,7 +278,7 @@ export default defineCommand({
       type: 'string',
       alias: 'o',
       description:
-        'Output file path (default: <name>.<format>); for storybook, a directory (default: <name>-stories)',
+        'Output file path (default: <name>.<format>); for vue and react, a directory (default: <name>-<format>); for storybook, a directory (default: <name>-stories)',
       required: false
     },
     format: {
@@ -295,15 +294,10 @@ export default defineCommand({
       description: 'Quality 0-100 for JPG/WEBP (default: 90)',
       required: false
     },
-    page: {
-      type: 'string',
-      description:
-        'Export a specific page by name (FIG, PPTX, and Storybook default to the whole document)',
-      required: false
-    },
+    ...pageOptions('first page; FIG, PPTX, and Storybook export the whole document'),
     node: {
       type: 'string',
-      description: 'Export a specific node by ID (cannot be combined with --page)',
+      description: 'Export a specific node by ID (cannot be combined with --page or --page-id)',
       required: false
     },
     style: {
@@ -319,7 +313,7 @@ export default defineCommand({
     css: {
       type: 'string',
       description:
-        'CSS output: inline or tailwind; for Storybook, how Vue and React components are styled (default: inline)',
+        'CSS output: inline or tailwind; for vue, react, and Storybook, how components are styled, also tailwind-variants (default: inline)',
       default: 'inline'
     },
     assets: {
@@ -336,6 +330,17 @@ export default defineCommand({
       type: 'string',
       description: 'Storybook framework: react, vue, or html (default: react)',
       default: 'react'
+    },
+    csf: {
+      type: 'string',
+      description:
+        "Storybook story format: 3, or 4 for type-safe stories from the project's definePreview(), React and Vue only (default: 3)",
+      default: '3'
+    },
+    preview: {
+      type: 'string',
+      description:
+        "Storybook CSF 4: the import stories take the project's preview from (default: #.storybook/preview)"
     },
     'design-images': {
       type: 'boolean',
@@ -362,8 +367,7 @@ export default defineCommand({
     },
     thumbnail: { type: 'boolean', description: 'Export page thumbnail instead of full render' },
     width: { type: 'string', description: 'Thumbnail width (default: 1920)', default: '1920' },
-    height: { type: 'string', description: 'Thumbnail height (default: 1080)', default: '1080' },
-    ...appTargetOptions
+    height: { type: 'string', description: 'Thumbnail height (default: 1080)', default: '1080' }
   },
   async run({ args }) {
     const format = args.format.toUpperCase()
@@ -402,7 +406,10 @@ export default defineCommand({
       process.exit(1)
     }
 
-    if (isAppMode(args.file)) {
+    const lower = args.format.toLowerCase()
+    if (isComponentFormat(lower)) {
+      await exportComponents(lower, args, isAppMode(args.file))
+    } else if (isAppMode(args.file)) {
       await exportViaApp(format, args)
     } else if (format === 'STORYBOOK') {
       await exportStorybookFromFile(args)

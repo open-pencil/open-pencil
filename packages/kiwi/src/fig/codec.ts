@@ -6,12 +6,12 @@
  * - fzstd: Browser-compatible Zstd decompression
  */
 
-import { decompress as zstdDecompress } from 'fzstd'
-
 import { compileSchema, encodeBinarySchema } from '../schema-runtime'
+import { decompressFigKiwiData, loadFigDataDecompressor } from './container'
 import { isZstdCompressed, getKiwiMessageType } from './protocol'
+import type { FigmaMessage, NodeChange } from './records'
 import figmaSchema from './schema'
-import type { Color, GUID, Matrix, Vector } from './types'
+import type { Color } from './types'
 
 interface CompiledSchema {
   encodeMessage(message: unknown): Uint8Array
@@ -27,6 +27,7 @@ let compiledSchema: CompiledSchema | null = null
  */
 export async function initCodec(): Promise<void> {
   if (compiledSchema) return
+  await loadFigDataDecompressor()
   compiledSchema = compileSchema(figmaSchema) as CompiledSchema
 }
 
@@ -58,7 +59,7 @@ export function compress(data: Uint8Array): Uint8Array {
  */
 export function decompress(data: Uint8Array): Uint8Array {
   if (!isZstdCompressed(data)) return data
-  return zstdDecompress(data)
+  return decompressFigKiwiData(data)
 }
 
 /**
@@ -96,340 +97,26 @@ export function peekMessageType(data: Uint8Array): number | null {
   }
 }
 
-// Type definitions
-
-export type { Color, GUID, Matrix, Vector } from './types'
-
-export interface ParentIndex {
-  guid: GUID
-  position: string
-}
-
-export interface ImageSource {
-  hash: string | Uint8Array
-  name?: string
-  dataBlob?: number
-}
-
-export interface Paint {
-  type:
-    | 'SOLID'
-    | 'GRADIENT_LINEAR'
-    | 'GRADIENT_RADIAL'
-    | 'GRADIENT_ANGULAR'
-    | 'GRADIENT_DIAMOND'
-    | 'IMAGE'
-    | 'VIDEO'
-    | 'PATTERN'
-    | 'NOISE'
-    | 'CUSTOM'
-  color?: Color
-  opacity?: number
-  visible?: boolean
-  blendMode?: string
-  stops?: { color: Color; position: number }[]
-  transform?: Matrix
-  image?: ImageSource
-  imageThumbnail?: ImageSource
-  animatedImage?: ImageSource
-  imageScaleMode?: string
-  sourceNodeId?: GUID
-  scale?: number
-  spacing?: number
-  patternSpacing?: Vector
-  patternTileType?: string
-  verticalAlignment?: string
-  horizontalAlignment?: string
-  id?: GUID
-  altText?: string
-  noiseType?: string
-  density?: number
-  noiseSize?: Vector
-  customEffectId?: { guid?: GUID }
-  colorVar?: {
-    value?: {
-      alias?: {
-        guid?: GUID
-        assetRef?: { key: string; version?: string }
-      }
-    }
-    dataType?: string
-    resolvedDataType?: string
-  }
-}
-
-export interface Effect {
-  type: 'DROP_SHADOW' | 'INNER_SHADOW' | 'LAYER_BLUR' | 'BACKGROUND_BLUR' | 'FOREGROUND_BLUR'
-  color?: Color
-  offset?: Vector
-  radius?: number
-  visible?: boolean
-  spread?: number
-  blendMode?: string
-  showShadowBehindNode?: boolean
-}
-
-export interface VariableAnyValue {
-  boolValue?: boolean
-  textValue?: string
-  floatValue?: number
-  colorValue?: Color
-  alias?: { guid?: GUID; assetRef?: { key: string; version?: string } }
-  symbolIdValue?: { guid?: GUID }
-  // fig.kiwi PropRefValue: the component property a parameter entry points at.
-  propRefValue?: { defId?: GUID }
-  expressionValue?: {
-    expressionFunction?: string
-    expressionArguments?: VariableDataEntry[]
-  }
-}
-
-export interface VariableDataEntry {
-  value?: VariableAnyValue
-  dataType?: string
-  resolvedDataType?: string
-}
-
-export interface VariableConsumptionEntry {
-  nodeField?: number
-  variableData?: VariableDataEntry
-  variableField?: string
-}
-
-export interface VariableDataValuesEntry {
-  modeID: GUID
-  variableData: VariableDataEntry
-}
-
-export interface PluginData {
-  pluginID: string
-  value: string
-  key: string
-}
-
-export interface PluginRelaunchData {
-  pluginID: string
-  message: string
-  command: string
-  isDeleted: boolean
-}
-
-export interface AssetRef {
-  key: string
-  version?: string
-}
-
-export type StyleReference = { guid: GUID; assetRef?: never } | { guid?: never; assetRef: AssetRef }
-
-/** One paragraph of a text: whether it is a list item, and how deeply it nests. */
-export interface TextLineData {
-  lineType?: 'PLAIN' | 'ORDERED_LIST' | 'UNORDERED_LIST' | 'BLOCKQUOTE' | 'HEADER'
-  styleId?: number
-  indentationLevel?: number
-  sourceDirectionality?: string
-  listStartOffset?: number
-  isFirstLineOfList?: boolean
-}
-
-export interface NodeChange {
-  [key: string]: unknown
-  guid?: GUID
-  phase?: 'CREATED' | 'REMOVED'
-  parentIndex?: ParentIndex
-  type?: string
-  name?: string
-  visible?: boolean
-  locked?: boolean
-  opacity?: number
-  blendMode?: string
-  size?: Vector
-  transform?: Matrix
-  cornerRadius?: number
-  fillPaints?: Paint[]
-  strokePaints?: Paint[]
-  backgroundPaints?: Paint[]
-  strokeWeight?: number
-  strokeAlign?: string
-  strokeCap?: string
-  strokeJoin?: string
-  dashPattern?: number[]
-  effects?: Effect[]
-  mask?: boolean
-  maskType?: string
-  maskIsOutline?: boolean
-  exportSettings?: unknown[]
-  layoutGrids?: unknown[]
-  // Layout
-  stackMode?: 'NONE' | 'HORIZONTAL' | 'VERTICAL'
-  stackSpacing?: number
-  stackPadding?: number
-  stackPaddingRight?: number
-  stackPaddingBottom?: number
-  stackCounterAlign?: string
-  stackJustify?: string
-  stackCounterAlignItems?: string
-  stackPrimaryAlignItems?: string
-  stackPrimarySizing?: 'FIXED' | 'RESIZE_TO_FIT' | 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE'
-  stackCounterSizing?: 'FIXED' | 'RESIZE_TO_FIT' | 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE'
-  stackVerticalPadding?: number
-  stackHorizontalPadding?: number
-  stackWrap?: string
-  stackPositioning?: string
-  stackChildPrimaryGrow?: number
-  stackChildAlignSelf?: string
-  stackCounterSpacing?: number
-  minSize?: { value?: Vector }
-  maxSize?: { value?: Vector }
-  targetAspectRatio?: { value?: Vector }
-  // Frame
-  clipsContent?: boolean
-  frameMaskDisabled?: boolean
-  resizeToFit?: boolean
-  // Vector
-  booleanOperation?: 'UNION' | 'SUBTRACT' | 'INTERSECT' | 'XOR'
-  vectorData?: unknown
-  fillGeometry?: Array<{ windingRule?: string; commandsBlob?: number; styleID?: number }>
-  strokeGeometry?: Array<{ windingRule?: string; commandsBlob?: number }>
-  // Text
-  fontSize?: number
-  fontWeight?: number
-  fontName?: { family: string; style: string; postscript?: string }
-  textAlignHorizontal?: string
-  textAlignVertical?: string
-  textAutoResize?: string
-  textData?: {
-    characters: string
-    lines?: TextLineData[]
-    characterStyleIDs?: number[]
-    styleOverrideTable?: NodeChange[]
-  }
-  derivedTextData?: {
-    layoutSize?: Vector
-    baselines?: Array<{
-      firstCharacter: number
-      endCharacter: number
-      position: Vector
-      width: number
-      lineY?: number
-      lineHeight: number
-      lineAscent: number
-    }>
-    glyphs?: Array<{
-      commandsBlob?: number
-      position: Vector
-      fontSize: number
-      /** The character the glyph draws; Figma leaves it out for list markers. */
-      firstCharacter?: number
-      advance: number
-      /** Radians along the text path; kiwi omits the field for axis-aligned text. */
-      rotation?: number
-    }>
-    /** Underlines and strikethroughs, which Figma draws saved text's decorations from. */
-    decorations?: Array<{
-      rects: Array<{ x: number; y: number; w: number; h: number }>
-      /** The override table entry of the characters decorated, or 0 for the text's own style. */
-      styleID: number
-    }>
-    fontMetaData?: Array<{
-      key: { family: string; style: string; postscript?: string }
-      fontLineHeight: number
-      fontDigest?: Uint8Array | Record<string, number>
-      fontStyle?: string
-      fontWeight?: number
-    }>
-    logicalIndexToCharacterOffsetMap?: number[]
-    derivedLines?: Array<{ directionality: 'LTR' | 'RTL' }>
-    truncationStartIndex?: number
-    truncatedHeight?: number
-  }
-  styleType?: string
-  styleIdForText?: StyleReference
-  styleIdForFill?: StyleReference
-  styleIdForStrokeFill?: StyleReference
-  styleIdForEffect?: StyleReference
-  styleIdForGrid?: StyleReference
-  textUserLayoutVersion?: number
-  textExplicitLayoutVersion?: number
-  textBidiVersion?: number
-  textDecoration?: string
-  textDecorationSkipInk?: boolean
-  textDecorationFillPaints?: Paint[]
-  textUnderlineOffset?: { value?: number; units?: string }
-  textDecorationThickness?: { value?: number; units?: string }
-  textDecorationStyle?: string
-  toggledOnOTFeatures?: string[]
-  toggledOffOTFeatures?: string[]
-  fontVariations?: Array<{ axisTag?: number; axisName?: string; value?: number }>
-  fontVariantCommonLigatures?: boolean
-  fontVariantContextualLigatures?: boolean
-  fontVariantDiscretionaryLigatures?: boolean
-  fontVariantHistoricalLigatures?: boolean
-  fontVariantOrdinal?: boolean
-  fontVariantSlashedZero?: boolean
-  fontVariantNumericFigure?: string
-  fontVariantNumericSpacing?: string
-  fontVariantNumericFraction?: string
-  fontVariantCaps?: string
-  fontVersion?: string
-  emojiImageSet?: string
-  lineHeight?: { value: number; units: string }
-  letterSpacing?: { value: number; units: string }
-  paragraphSpacing?: number
-  paragraphIndent?: number
-  listSpacing?: number
-  hangingList?: boolean
-  // Symbol/Instance
-  symbolData?: { symbolID: GUID }
-  // ComponentSet
-  isStateGroup?: boolean
-  stateGroupPropertyValueOrders?: Array<{ property: string; values: string[] }>
-  // Internal
-  internalOnly?: boolean
-  // Corners
-  rectangleTopLeftCornerRadius?: number
-  rectangleTopRightCornerRadius?: number
-  rectangleBottomLeftCornerRadius?: number
-  rectangleBottomRightCornerRadius?: number
-  rectangleCornerRadiiIndependent?: boolean
-  cornerSmoothing?: number
-  /** A polygon's sides or a star's points. */
-  count?: number
-  /** A star's inner radius as a share of its outer one. */
-  starInnerScale?: number
-  // Constraints
-  horizontalConstraint?: string
-  verticalConstraint?: string
-  // Prototype
-  prototypeStartNodeID?: GUID
-  prototypeInteractions?: unknown[]
-  transitionInfo?: unknown
-  // Variables
-  variableData?: VariableDataEntry
-  variableConsumptionMap?: { entries?: VariableConsumptionEntry[] }
-  // fig.kiwi declares this as the same VariableDataMap as variableConsumptionMap.
-  parameterConsumptionMap?: { entries?: VariableConsumptionEntry[] }
-  variableSetModes?: Array<{ id: GUID; name: string; sortPosition?: string }>
-  variableSetID?: { guid?: GUID; assetRef?: { key: string; version?: string } }
-  variableResolvedType?: string
-  variableDataValues?: { entries?: VariableDataValuesEntry[] }
-  variableScopes?: string[]
-  codeSyntax?: { entries?: Array<{ platform: string; value: string }> }
-  description?: string
-  symbolDescription?: string
-  isPublishable?: boolean
-  documentColorProfile?: 'SRGB' | 'DISPLAY_P3'
-  pluginData?: PluginData[]
-  pluginRelaunchData?: PluginRelaunchData[]
-}
-
-export interface FigmaMessage {
-  type: string
-  sessionID?: number
-  ackID?: number
-  reconnectSequenceNumber?: number
-  nodeChanges?: NodeChange[]
-  blobs?: Array<{ bytes: Uint8Array }>
-}
+export type {
+  AssetRef,
+  CodeComponentId,
+  Effect,
+  FigmaMessage,
+  ImageSource,
+  NodeChange,
+  Paint,
+  ParentIndex,
+  PluginData,
+  PluginRelaunchData,
+  StyleReference,
+  TextLineData,
+  VariableAliasValue,
+  VariableAnyValue,
+  VariableConsumptionEntry,
+  VariableDataEntry,
+  VariableDataValuesEntry,
+  VideoSource
+} from './records'
 
 /**
  * Create a NODE_CHANGES message
@@ -523,5 +210,3 @@ export function createNodeChange(opts: {
 
   return change
 }
-
-export { parseVariableId } from './variable-bindings'

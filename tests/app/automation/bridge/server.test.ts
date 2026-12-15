@@ -1,15 +1,14 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { expectDefined } from '@open-pencil/test-support/assert'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 import { agentStarted, endAgentSession, type AgentSession } from '@/app/automation/agents'
+import * as handlersModule from '@/app/automation/bridge/handlers'
 import { connectAutomation } from '@/app/automation/bridge/server'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { presenceOf } from '@/app/presence/registry'
-
-import { expectDefined } from '#tests/helpers/assert'
-import { asDouble } from '#tests/helpers/doubles'
-
 const claude: AgentSession = { session: 'bridge-session', kind: 'mcp', client: 'claude-code' }
 
 /** A browser socket: closing it reports the close later, as the WebSocket close handshake does. */
@@ -42,10 +41,14 @@ class FakeSocket {
   }
 
   /** Delivers a tool call from the agent's MCP session. */
-  async request(id: string) {
+  async request(id: string, command = 'unknown', args: object = { agent: claude }) {
     await this.onmessage?.({
-      data: JSON.stringify({ type: 'request', id, command: 'unknown', args: { agent: claude } })
+      data: JSON.stringify({ type: 'request', id, command, args })
     })
+  }
+
+  async cancel(id: string) {
+    await this.onmessage?.({ data: JSON.stringify({ type: 'cancel', id }) })
   }
 }
 
@@ -99,5 +102,72 @@ describe('automation bridge sessions', () => {
     openBridge()
     old.socket.closed()
     expect(agents()).toHaveLength(0)
+  })
+})
+
+/** A call that never finishes, as one waiting for the document does until it is cancelled. */
+function pending(): Promise<unknown> {
+  return new Promise<unknown>(() => {
+    // Never settles.
+  })
+}
+
+describe('automation bridge calls', () => {
+  test('cancelling an open request stops its file download', async () => {
+    const response = Promise.withResolvers<Response>()
+    const started = Promise.withResolvers<AbortSignal>()
+    const waitForFile = (_url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      const signal = expectDefined(init?.signal, 'file request signal')
+      signal.addEventListener('abort', () => response.reject(signal.reason), { once: true })
+      started.resolve(signal)
+      return response.promise
+    }
+    const download = spyOn(globalThis, 'fetch').mockImplementation(
+      Object.assign(waitForFile, { preconnect: fetch.preconnect })
+    )
+    const { bridge, socket } = openBridge()
+    const opening = socket.request('open', 'open_document', { path: '/root/the-plan.fig' })
+    try {
+      const downloadSignal = await started.promise
+      await socket.cancel('open')
+
+      expect(downloadSignal.aborted).toBe(true)
+      await opening
+      expect(socket.sent.map((message) => JSON.parse(message))).toContainEqual({
+        type: 'response',
+        id: 'open',
+        ok: false,
+        error: expect.any(String)
+      })
+    } finally {
+      response.reject(new Error('Download fixture released'))
+      await opening
+      bridge.disconnect()
+      socket.closed()
+      download.mockRestore()
+    }
+  })
+
+  test('closing a connection cancels the calls that came over it', async () => {
+    const signals: AbortSignal[] = []
+    const handlers = spyOn(handlersModule, 'createAutomationCommandHandlers').mockReturnValue({
+      handleRequest: (_store, _command, _args, signal) => {
+        if (signal) signals.push(signal)
+        return pending()
+      },
+      handleTargetCommand: pending
+    })
+    try {
+      const { socket } = openBridge()
+      void socket.request('1')
+      void socket.request('2')
+      expect(signals.map((signal) => signal.aborted)).toEqual([false, false])
+
+      socket.closed()
+
+      expect(signals.map((signal) => signal.aborted)).toEqual([true, true])
+    } finally {
+      handlers.mockRestore()
+    }
   })
 })

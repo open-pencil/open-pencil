@@ -3,7 +3,7 @@ import { tv } from 'tailwind-variants'
 
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import pageListTheme from '@/theme/page-list'
-import tabBarTheme from '@/theme/tab-bar'
+import tabBarTheme from '@/theme/tabs/bar'
 
 const pageStyles = tv(pageListTheme)
 const tabStyles = tv(tabBarTheme)
@@ -11,6 +11,11 @@ const panelTabsUI = { root: 'w-full' }
 const panelOptions = [
   { value: 'file', label: 'File' },
   { value: 'assets', label: 'Assets' }
+]
+// Each tab as the tab bar draws it: an item holding its trigger and close button side by side.
+const tabStates = [
+  { label: 'Active', active: true },
+  { label: 'Inactive', active: false }
 ]
 const pageStates = [
   { label: 'Normal', active: false, dragging: false },
@@ -24,7 +29,7 @@ const pageStates = [
 <template>
   <div class="grid max-w-3xl grid-cols-2 gap-6">
     <section class="rounded-lg border border-border bg-panel p-3 shadow-lg">
-      <h2 class="mb-3 text-[11px] font-semibold tracking-wider text-muted uppercase">
+      <h2 class="mb-3 text-2xs font-semibold tracking-wider text-muted uppercase">
         Page and panel states
       </h2>
       <SegmentedControl
@@ -66,27 +71,30 @@ const pageStates = [
     </section>
 
     <section class="rounded-lg border border-border bg-canvas p-3 shadow-lg">
-      <h2 class="mb-3 text-[11px] font-semibold tracking-wider text-muted uppercase">Tab states</h2>
+      <h2 class="mb-3 text-2xs font-semibold tracking-wider text-muted uppercase">Tab states</h2>
       <div :class="tabStyles().root()">
         <div :class="tabStyles().list()">
-          <button
-            aria-label="Active tab"
-            :class="tabStyles({ active: true }).trigger()"
-            data-active
+          <div
+            v-for="tab in tabStates"
+            :key="tab.label"
+            :class="tabStyles({ active: tab.active }).item()"
+            :data-active="tab.active || undefined"
           >
-            <icon-lucide-file :class="tabStyles().icon()" />
-            <span :class="tabStyles().label()">Active</span>
-            <span :class="tabStyles({ active: true }).close()" data-active>
+            <button
+              :aria-label="`${tab.label} tab`"
+              :class="tabStyles({ active: tab.active }).trigger()"
+              :data-active="tab.active || undefined"
+            >
+              <icon-lucide-file :class="tabStyles().icon()" />
+              <span :class="tabStyles().label()">{{ tab.label }}</span>
+            </button>
+            <span
+              :class="tabStyles({ active: tab.active }).close()"
+              :data-active="tab.active || undefined"
+            >
               <icon-lucide-x :class="tabStyles().closeIcon()" />
             </span>
-          </button>
-          <button aria-label="Inactive tab" :class="tabStyles({ active: false }).trigger()">
-            <icon-lucide-file :class="tabStyles().icon()" />
-            <span :class="tabStyles().label()">Inactive</span>
-            <span :class="tabStyles({ active: false }).close()">
-              <icon-lucide-x :class="tabStyles().closeIcon()" />
-            </span>
-          </button>
+          </div>
         </div>
         <button aria-label="New tab" :class="tabStyles().newTab()">
           <icon-lucide-plus :class="tabStyles().newIcon()" />

@@ -1,9 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import NumberFieldStates from './examples/States.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Vue SDK/Primitives/NumberField',
   component: NumberFieldStates,
   tags: ['autodocs'],
@@ -15,12 +16,9 @@ const meta = {
       }
     }
   }
-} satisfies Meta<typeof NumberFieldStates>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const StateMatrix: Story = {
+export const StateMatrix = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const root = canvas.getByLabelText('Interactive number field')
@@ -37,13 +35,13 @@ export const StateMatrix: Story = {
     await expect(canvas.getByLabelText('Disabled number field')).toHaveAttribute('data-disabled')
     await expect(canvas.getByLabelText('Bound number field')).toHaveAttribute('data-bound')
   }
-}
+})
 
-export const Editing: Story = {
+export const Editing = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const root = canvas.getByLabelText('Interactive number field')
     await userEvent.click(root)
     await expect(root.querySelector('input')).toBeVisible()
   }
-}
+})

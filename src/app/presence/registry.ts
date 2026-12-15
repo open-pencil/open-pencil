@@ -1,21 +1,43 @@
+import { uniqBy } from 'es-toolkit'
 import { shallowRef, type ShallowRef } from 'vue'
 
 import { AI_ACTIVE_COLOR } from '@open-pencil/core/constants'
-import { computeContentBounds } from '@open-pencil/core/io'
-import type { Color } from '@open-pencil/scene-graph/primitives'
-import { randomHex } from '@open-pencil/scene-graph/random'
+import { computeContentBounds } from '@open-pencil/core/io/formats/raster'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
+import { computeBounds } from '@open-pencil/scene-graph/geometry'
+import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
+import { randomHex } from '@open-pencil/std/random'
 
 import type { RemotePeer } from '@/app/collab/types'
 import type { EditorStore } from '@/app/editor/active-store'
 import { appPreferences } from '@/app/settings/preferences/store'
+import { PEER_COLORS } from '@/constants'
 
-import { pickCallsign } from './callsigns'
-import { glideViewTo, showCursors, stopViewGlide, type TrackedCursor } from './cursor-motion'
+import { numberedName, pickCallsign } from './callsigns'
+import { glideViewTo, showCursors, stopViewGlide, type TrackedCursor } from './motion/cursor'
 import { MAX_NAME_LENGTH } from './schema'
 import type { AgentKind, AgentPresence, FollowTarget, PersonPoint } from './types'
 
 /** Agents' color outside a room, where there is no collaborator color to inherit. */
 const SOLO_AGENT_COLOR: Color = { ...AI_ACTIVE_COLOR, a: 1 }
+
+/** Peer colors this close to the AI blue (as a distance in RGB) cannot be told apart from it. */
+const AI_BLUE_CLEARANCE = 0.2
+
+/**
+ * Outside a room each of our agents wears a color of its own, so a coding agent's subagents are
+ * told apart: the AI blue first, then the peer colors that stay clear of it. In a room, peers draw
+ * every agent of ours in our collaborator color, so ours do too, and callsigns tell them apart.
+ */
+const SOLO_AGENT_COLORS: readonly Color[] = [
+  SOLO_AGENT_COLOR,
+  ...PEER_COLORS.filter(
+    ({ r, g, b }) =>
+      Math.hypot(r - SOLO_AGENT_COLOR.r, g - SOLO_AGENT_COLOR.g, b - SOLO_AGENT_COLOR.b) >
+      AI_BLUE_CLEARANCE
+  )
+]
 
 interface Presence {
   /** Agents running in this app for the document. */
@@ -30,12 +52,16 @@ interface Presence {
   followPage: string | null
   /** The page a follow switch is on its way to, so cursor updates do not restart it. */
   switching: string | null
+  /** The frames following last put in view of an agent's work, kept there while it stays in them. */
+  framed: string | null
   /** True while following centers the view; any other viewport change is yours. */
   moving: boolean
   /** Our agents the person stopped following mid-work; following them again waits until they rest. */
   declined: Set<string>
   /** The agent Follow agents started following, which ends when it rests; null for one picked. */
   autoFollowed: string | null
+  /** The color each of our agents wears outside a room, which it keeps while others come and go. */
+  colors: Map<string, Color>
 }
 
 const presences = new WeakMap<EditorStore, Presence>()
@@ -50,9 +76,11 @@ export function presenceOf(store: EditorStore): Presence {
     following: shallowRef(null),
     followPage: null,
     switching: null,
+    framed: null,
     moving: false,
     declined: new Set(),
-    autoFollowed: null
+    autoFollowed: null,
+    colors: new Map()
   }
   presences.set(store, presence)
   store.onEditorEvent('page:changed', () => {
@@ -67,8 +95,19 @@ export function presenceOf(store: EditorStore): Presence {
   return presence
 }
 
-function localAgentColor(store: EditorStore): Color {
-  return presenceOf(store).ownerColor.value ?? SOLO_AGENT_COLOR
+/** Our agent's color: the owner's in a room, as peers see it, else the one it was given. */
+export function localAgentColor(store: EditorStore, agentId: string): Color {
+  const { ownerColor, colors } = presenceOf(store)
+  return ownerColor.value ?? colors.get(agentId) ?? SOLO_AGENT_COLOR
+}
+
+/** The first color none of our agents wears, or the next in turn once every one is taken. */
+function freeColor({ colors }: Presence): Color {
+  const taken = new Set(colors.values())
+  return (
+    SOLO_AGENT_COLORS.find((color) => !taken.has(color)) ??
+    SOLO_AGENT_COLORS[colors.size % SOLO_AGENT_COLORS.length]
+  )
 }
 
 /** Someone working on a page, as page lists show them. */
@@ -115,7 +154,7 @@ export function presenceByPage(store: EditorStore): Map<string, PagePresenceEntr
       id: `agent:${agent.id}`,
       kind: 'agent',
       name: agent.name,
-      color: localAgentColor(store)
+      color: localAgentColor(store, agent.id)
     })
   }
   return byPage
@@ -158,7 +197,7 @@ export function refreshCursors(store: EditorStore): void {
         : []),
       ...peer.agents.flatMap((agent) => agentCursor(agent, peer.color, pageId))
     ]),
-    ...agents.value.flatMap((agent) => agentCursor(agent, localAgentColor(store), pageId))
+    ...agents.value.flatMap((agent) => agentCursor(agent, localAgentColor(store, agent.id), pageId))
   ])
   autoFollow(store)
   keepFollowing(store)
@@ -195,6 +234,7 @@ function autoFollow(store: EditorStore): void {
   const next = working.find((agent) => !presence.declined.has(agent.id))
   if (next) {
     presence.following.value = { kind: 'agent', agentId: next.id }
+    presence.framed = null
     presence.autoFollowed = next.id
     presence.followPage = store.state.currentPageId
   } else if (presence.autoFollowed !== null && target?.agentId === presence.autoFollowed) {
@@ -213,7 +253,7 @@ export function followWorkingAgents(store: EditorStore): void {
  * Where the followed person or agent is: null when they left, idle while an agent rests or a
  * person has not pointed anywhere yet.
  */
-function followedPoint(store: EditorStore, target: FollowTarget): PersonPoint | 'idle' | null {
+function followedPoint(store: EditorStore, target: FollowTarget): FollowedPoint | 'idle' | null {
   const { agents, peers } = presenceOf(store)
   if (target.kind === 'person') {
     const peer = peers.value.find((entry) => entry.clientId === target.clientId)
@@ -223,7 +263,47 @@ function followedPoint(store: EditorStore, target: FollowTarget): PersonPoint | 
     (entry) => entry.id === target.agentId
   )
   if (!agent) return null
-  return agent.status === 'idle' ? 'idle' : (agent.cursor ?? 'idle')
+  if (agent.status === 'idle' || !agent.cursor) return 'idle'
+  return { ...agent.cursor, work: agent.selection }
+}
+
+/** Where the view follows someone to, with the layers an agent works on. */
+interface FollowedPoint extends PersonPoint {
+  work?: readonly string[]
+}
+
+/** A layer at the top of its page, section, or slide row: the frame a person reads as one. */
+function isTopLayer(graph: SceneGraph, node: SceneNode): boolean {
+  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  return parent?.type === 'CANVAS' || parent?.type === 'SECTION' || parent?.type === 'SLIDE_ROW'
+}
+
+/**
+ * The view that shows an agent's work: the top layers holding what it touched, at 100% or fitted
+ * to their width, read from their top. Kept while the agent stays in the same frames at the same
+ * width, so the view rests during a long build; null for work that is no layer on `pageId` here
+ * yet, such as a selection left on the page the agent's cursor just moved from.
+ */
+function agentView(
+  store: EditorStore,
+  work: readonly string[],
+  pageId: string
+): { center: Vector; zoom: number } | 'kept' | null {
+  const presence = presenceOf(store)
+  const frames = uniqBy(
+    work
+      .filter((id) => store.graph.pageOf(id) === pageId)
+      .flatMap((id) => store.graph.closest(id, (node) => isTopLayer(store.graph, node)) ?? []),
+    (node) => node.id
+  )
+  if (frames.length === 0) return null
+  const bounds = computeBounds(frames.map((node) => getAxisAlignedWorldBounds(node, store.graph)))
+  const framed = `${frames.map((node) => node.id).join(',')}@${Math.round(bounds.width)}`
+  if (presence.framed === framed) return 'kept'
+  presence.framed = framed
+  const { zoom, panX, panY } = store.viewportFollowing(bounds)
+  const { width, height } = store.getViewportSize()
+  return { center: { x: (width / 2 - panX) / zoom, y: (height / 2 - panY) / zoom }, zoom }
 }
 
 /** Move the view to the followed person or agent; stop when they are gone. */
@@ -246,13 +326,20 @@ function keepFollowing(store: EditorStore): void {
     if (presence.switching === point.pageId) return
     const pageId = point.pageId
     presence.switching = pageId
+    presence.framed = null
     void store.switchPage(pageId).finally(() => {
       if (presence.switching === pageId) presence.switching = null
       if (store.state.currentPageId === pageId) keepFollowing(store)
     })
     return
   }
-  glideViewTo(store, point, point.zoom ?? store.state.zoom, (x, y, zoom) => {
+  const view = point.work ? agentView(store, point.work, point.pageId) : null
+  if (view === 'kept') return
+  // Following the cursor leaves the frames, so coming back to them frames them again.
+  if (!view) presence.framed = null
+  const center = view?.center ?? point
+  const zoom = view?.zoom ?? point.zoom ?? store.state.zoom
+  glideViewTo(store, center, zoom, (x, y, zoom) => {
     // Following ended while the view was on its way: leave it where the person left it.
     if (!presence.following.value) return
     presence.moving = true
@@ -291,7 +378,7 @@ export interface FollowedLabel {
 }
 
 export function followedLabel(store: EditorStore): FollowedLabel | null {
-  const { agents, peers, ownerColor, following } = presenceOf(store)
+  const { agents, peers, following } = presenceOf(store)
   const target = following.value
   if (!target) return null
   if (target.kind === 'person') {
@@ -299,7 +386,7 @@ export function followedLabel(store: EditorStore): FollowedLabel | null {
     return peer ? { kind: 'person', name: peer.name, color: peer.color } : null
   }
   const own = agents.value.find((agent) => agent.id === target.agentId)
-  if (own) return { kind: 'agent', name: own.name, color: ownerColor.value ?? SOLO_AGENT_COLOR }
+  if (own) return { kind: 'agent', name: own.name, color: localAgentColor(store, own.id) }
   for (const peer of peers.value) {
     const agent = peer.agents.find((entry) => entry.id === target.agentId)
     if (agent) return { kind: 'agent', name: agent.name, owner: peer.name, color: peer.color }
@@ -312,11 +399,22 @@ function stopFollowing(store: EditorStore, byPerson: boolean): void {
   const presence = presenceOf(store)
   if (byPerson) declineFollowed(presence)
   presence.following.value = null
+  presence.framed = null
   stopViewGlide(store)
   if (presence.switching) {
     presence.switching = null
     void store.switchPage(store.state.currentPageId)
   }
+}
+
+/**
+ * Stops following in `store` for Escape, which takes it before the editor's own Escape; false when
+ * nothing is followed, so the editor's runs.
+ */
+export function stopFollowingOnEscape(store: EditorStore): boolean {
+  if (!presenceOf(store).following.value) return false
+  stopFollowing(store, true)
+  return true
 }
 
 /** Follow a person or an agent, or stop following with null. */
@@ -327,6 +425,7 @@ export function follow(store: EditorStore, target: FollowTarget | null): void {
   }
   const presence = presenceOf(store)
   presence.following.value = target
+  presence.framed = null
   // Picked by the person, so it keeps following an agent that rests.
   presence.autoFollowed = null
   presence.followPage = store.state.currentPageId
@@ -361,8 +460,16 @@ export interface AgentHandle {
   remove: () => void
 }
 
-/** Announce an agent working in this document under a callsign unique among visible agents. */
-export function addAgent(store: EditorStore, kind: AgentKind, model?: string): AgentHandle {
+/**
+ * Announce an agent working in this document under a name unique among visible agents: the one
+ * it asked for, numbered if another agent wears it, or else a callsign.
+ */
+export function addAgent(
+  store: EditorStore,
+  kind: AgentKind,
+  model?: string,
+  name?: string
+): AgentHandle {
   const presence = presenceOf(store)
   const taken = new Set([
     ...presence.agents.value.map((agent) => agent.name),
@@ -370,11 +477,12 @@ export function addAgent(store: EditorStore, kind: AgentKind, model?: string): A
   ])
   const agent: AgentPresence = {
     id: randomHex(8),
-    name: pickCallsign(taken),
+    name: name ? numberedName(name, taken, MAX_NAME_LENGTH) : pickCallsign(taken),
     kind,
     model,
     status: 'idle'
   }
+  presence.colors.set(agent.id, freeColor(presence))
   presence.agents.value = [...presence.agents.value, agent]
   const current = () => presence.agents.value.find((entry) => entry.id === agent.id)
   const replace = (next: AgentPresence | null) => {
@@ -382,6 +490,7 @@ export function addAgent(store: EditorStore, kind: AgentKind, model?: string): A
     presence.agents.value = next
       ? agents.map((entry) => (entry.id === agent.id ? next : entry))
       : agents.filter((entry) => entry.id !== agent.id)
+    if (!next) presence.colors.delete(agent.id)
     refreshCursors(store)
   }
   return {

@@ -1,10 +1,11 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends string | number">
 import { Primitive } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { normalizeClass, useAttrs, useSlots, useTemplateRef, type HTMLAttributes } from 'vue'
+import { normalizeClass, useSlots, useTemplateRef, type HTMLAttributes } from 'vue'
+
+import { inputAdornment, inputTheme } from '@open-pencil/theme'
 
 import type { ControlSize } from '@/theme/control'
-import theme, { inputAdornment } from '@/theme/input/input'
 
 interface AppInputProps {
   density?: 'compact' | 'comfortable'
@@ -40,12 +41,14 @@ const {
   max,
   step,
   tone = 'default',
-  size = 'md',
+  size = 'sm',
   state = 'idle'
 } = defineProps<AppInputProps>()
 
+/** Numbers, addresses, and passwords read left to right in a mirrored interface too. */
+const LEFT_TO_RIGHT_TYPES = new Set<AppInputProps['type']>(['number', 'url', 'email', 'password'])
+
 defineOptions({ inheritAttrs: false })
-const attrs = useAttrs()
 const input = useTemplateRef<HTMLInputElement>('input')
 defineExpose({
   focus: (options?: FocusOptions) => input.value?.focus(options),
@@ -54,7 +57,7 @@ defineExpose({
 })
 const slots = useSlots()
 function inputClass() {
-  return tv(theme)({
+  return tv(inputTheme)({
     tone,
     size,
     state,
@@ -62,14 +65,14 @@ function inputClass() {
     // An instance's own input classes come last, so they can override the adornment padding.
     class: [
       !slots.leading && !slots.trailing ? normalizeClass(className) : '',
-      slots.leading ? 'pl-10' : '',
-      slots.trailing ? 'pr-10 [&::-webkit-search-cancel-button]:appearance-none' : '',
+      slots.leading ? 'ps-10' : '',
+      slots.trailing ? 'pe-10 [&::-webkit-search-cancel-button]:appearance-none' : '',
       ui?.input
     ]
   })
 }
 
-const modelValue = defineModel<string | number>({ required: true })
+const modelValue = defineModel<T>({ required: true })
 const emit = defineEmits<{
   change: []
   enter: [event: KeyboardEvent]
@@ -92,10 +95,11 @@ const emit = defineEmits<{
     /></span>
     <input
       ref="input"
-      v-bind="attrs"
+      v-bind="$attrs"
       :id="id"
       v-model="modelValue"
       :type="type"
+      :dir="LEFT_TO_RIGHT_TYPES.has(type) ? 'ltr' : undefined"
       :placeholder="placeholder"
       :aria-label="ariaLabel"
       :readonly="readonly"

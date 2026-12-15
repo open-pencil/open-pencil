@@ -1,18 +1,32 @@
 <script setup lang="ts">
-import { MIXED, usePanelMessages, type VariableModeChoice } from '@open-pencil/vue'
+import { useId } from 'vue'
 
-import IconButton from '@/components/ui/button/IconButton.vue'
+import { MIXED } from '@open-pencil/vue/controls/node-props'
+import type { VariableModeChoice } from '@open-pencil/vue/controls/variable-modes'
+import { useMessages } from '@open-pencil/vue/i18n'
+
+import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import type { AppSelectGroup } from '@/components/ui/select/select'
 
 import { AUTO_MODE, autoModeLabel } from './labels'
 
-/** A row for each collection a mode is set for: its name, Auto or a mode, and a remove button. */
+/**
+ * A field for each collection the layers can show a mode of, such as a frame's theme: its name as
+ * the label, as the panel's other fields have, over a select of Auto (the inherited mode, which
+ * also clears one the layers set) or a mode, across the panel so long names fit.
+ */
 const { choices } = defineProps<{ choices: VariableModeChoice[] }>()
 const emit = defineEmits<{ set: [collectionId: string, modeId: string | null] }>()
 
-const panels = usePanelMessages()
+const panels = useMessages('panels')
 const MIXED_MODE = ':mixed'
+const idPrefix = useId()
+
+/** The ID that ties a collection's label to its select, so clicking the label focuses it. */
+function selectId(choice: VariableModeChoice): string {
+  return `${idPrefix}-${choice.collectionId}`
+}
 
 function groups(choice: VariableModeChoice): AppSelectGroup<string>[] {
   const mixed =
@@ -39,25 +53,21 @@ function select(choice: VariableModeChoice, value: string) {
 </script>
 
 <template>
-  <div
-    v-for="choice in choices"
-    :key="choice.collectionId"
-    class="mt-1.5 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2"
-    data-variable-mode-row
-  >
-    <span class="truncate text-[11px] text-muted">{{ choice.name }}</span>
-    <AppSelect
-      :model-value="current(choice)"
-      class="w-full"
-      :label="choice.name"
-      :groups="groups(choice)"
-      @update:model-value="(value: string) => select(choice, value)"
-    />
-    <IconButton
-      :label="panels.removeVariableMode({ collection: choice.name })"
-      @click="emit('set', choice.collectionId, null)"
+  <div v-if="choices.length > 0" class="mt-1.5 flex flex-col gap-1">
+    <PanelFieldGroup
+      v-for="choice in choices"
+      :key="choice.collectionId"
+      :label="choice.label"
+      :for="selectId(choice)"
+      data-variable-mode-row
     >
-      <icon-lucide-minus class="size-3.5" />
-    </IconButton>
+      <AppSelect
+        :id="selectId(choice)"
+        :model-value="current(choice)"
+        :label="choice.label"
+        :groups="groups(choice)"
+        @update:model-value="(value: string) => select(choice, value)"
+      />
+    </PanelFieldGroup>
   </div>
 </template>

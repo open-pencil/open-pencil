@@ -1,17 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
+import { editingWorldFixture } from '#core-tests/editor/text/helpers'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
-import { createEditor } from '@open-pencil/core/editor'
-import { initCanvasKit } from '@open-pencil/core/io'
+import { createEditor } from '@open-pencil/core'
 import type { Fill } from '@open-pencil/scene-graph'
-
-const cleanups: (() => void)[] = []
-
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup()
-})
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 const RED: Fill = {
   type: 'SOLID',
@@ -20,31 +13,7 @@ const RED: Fill = {
   visible: true
 }
 
-/** An editor editing "Hello world" with "world" selected. */
-async function editingWorld() {
-  const ck = await initCanvasKit()
-  const surface = expectDefined(ck.MakeSurface(200, 200), 'surface')
-  const renderer = new SkiaRenderer(ck, surface)
-  const editor = createEditor()
-  editor.setCanvasKit(ck, renderer)
-  await renderer.loadFonts()
-  cleanups.push(() => {
-    editor.dispose()
-    renderer.destroy()
-  })
-  const page = editor.state.currentPageId
-  const text = editor.graph.createNode('TEXT', page, {
-    text: 'Hello world',
-    width: 200,
-    height: 20
-  })
-  editor.startTextEditing(text.id)
-  const state = expectDefined(editor.textEditor?.state, 'text editor state')
-  state.selectionAnchor = 6
-  state.cursor = 11
-  const node = () => expectDefined(editor.graph.getNode(text.id), 'text')
-  return { editor, id: text.id, node }
-}
+const editingWorld = editingWorldFixture()
 
 describe('panel edits while text is edited', () => {
   test('fill the selected characters, not the layer, and undo the fill', async () => {
@@ -102,10 +71,100 @@ describe('text case while text is edited', () => {
     expect(node().styleRuns).toEqual([])
   })
 
-  test('show only the layer properties of the selected characters', async () => {
+  test("show the selected characters' styles and bindings, but not their link", async () => {
     const { editor, node } = await editingWorld()
     const style = expectDefined(editor.getTextSelectionStyle(node()), 'selection style')
-    expect(Object.keys(style)).not.toContain('boundVariables')
+    expect(style).toMatchObject({ textStyleId: null, fillStyleId: null, boundVariables: {} })
     expect(Object.keys(style)).not.toContain('hyperlink')
+  })
+})
+
+describe('panel edits to a text layer whose characters a range styled', () => {
+  const BLUE: Fill = { ...RED, color: { r: 0, g: 0, b: 1, a: 1 } }
+  const cleanups: (() => void)[] = []
+  afterEach(() => {
+    for (const cleanup of cleanups.splice(0)) cleanup()
+  })
+
+  /** "Hello" drawn at 40 and red by a range over all of it, over the layer's own 14. */
+  function rangeStyled() {
+    const editor = createEditor()
+    cleanups.push(() => editor.dispose())
+    const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
+      text: 'Hello',
+      fontSize: 14,
+      styleRuns: [{ start: 0, length: 5, style: { fontSize: 40, fills: [RED] } }]
+    })
+    const node = () => expectDefined(editor.graph.getNode(text.id), 'text')
+    return { editor, id: text.id, node }
+  }
+
+  test('show the style its characters are drawn in', () => {
+    const { editor, node } = rangeStyled()
+    expect(editor.getTextSelectionStyle(node())).toMatchObject({ fontSize: 40, fills: [RED] })
+  })
+
+  test('style every character, as Figma does, and undo to the range', () => {
+    const { editor, id, node } = rangeStyled()
+    const runs = node().styleRuns
+
+    editor.updateNodeWithUndo(id, editor.layerChanges(id, { fontSize: 24 }), 'Change fontSize')
+    expect(node().fontSize).toBe(24)
+    expect(node().styleRuns).toEqual([{ start: 0, length: 5, style: { fills: [RED] } }])
+
+    editor.updateNodeWithUndo(id, editor.layerChanges(id, { fills: [BLUE] }), 'Change fills')
+    expect(node().fills).toEqual([BLUE])
+    expect(node().styleRuns).toEqual([])
+
+    editor.undoAction()
+    editor.undoAction()
+    expect(node().fontSize).toBe(14)
+    expect(node().styleRuns).toEqual(runs)
+  })
+
+  test('leave no empty range on a copy once every character takes the style', () => {
+    const { editor, id } = rangeStyled()
+    editor.select([id])
+    editor.duplicateSelected()
+    const [copy] = editor.state.selectedIds
+    editor.updateNodeWithUndo(
+      copy,
+      editor.layerChanges(copy, { fontSize: 24, fills: [BLUE] }),
+      'Change style'
+    )
+    expect(editor.graph.getNode(copy)?.styleRuns).toEqual([])
+  })
+
+  test('leave a change that styles nothing as it is', () => {
+    const { editor, id } = rangeStyled()
+    expect(editor.layerChanges(id, { textAlignHorizontal: 'CENTER' })).toEqual({
+      textAlignHorizontal: 'CENTER'
+    })
+  })
+})
+
+describe('links', () => {
+  const LINK = { type: 'URL' as const, value: 'https://openpencil.dev' }
+
+  test('link the selected characters, and undo the link', async () => {
+    const { editor, id, node } = await editingWorld()
+
+    editor.setTextLink(id, LINK)
+
+    expect(node().styleRuns).toEqual([{ start: 6, length: 5, style: { hyperlink: LINK } }])
+    expect(editor.getTextLink(id)).toEqual(LINK)
+    editor.undoAction()
+    expect(node().styleRuns).toEqual([])
+    expect(editor.getTextLink(id)).toBeNull()
+  })
+
+  test('link the whole text when it is not being edited, and remove the link', async () => {
+    const { editor, id, node } = await editingWorld()
+    editor.commitTextEdit()
+
+    editor.setTextLink(id, LINK)
+    expect(node().styleRuns).toEqual([{ start: 0, length: 11, style: { hyperlink: LINK } }])
+    editor.setTextLink(id, null)
+    expect(editor.getTextLink(id)).toBeNull()
   })
 })

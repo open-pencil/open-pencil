@@ -1,4 +1,8 @@
+import { uniq } from 'es-toolkit'
+
+import type { SceneGraph } from '../graph'
 import type { Variable, VariableCollection, VariableValue } from '../types'
+import { isUnsupportedVariableValue, mapVariableValueReferences } from '../variables/value'
 import { requireTransferReference as mapped } from './references'
 
 export interface VariableTransferReferences {
@@ -31,8 +35,14 @@ function assertResourceOwnership(
   }
   for (const variable of variables) {
     const collection = sets.get(variable.collectionId)
-    if (!collection?.variableIds.includes(variable.id))
-      throw new Error(`Missing collection membership for ${variable.id}`)
+    if (!collection) throw new Error(`Missing collection membership for ${variable.id}`)
+    // A collection lists only its live variables; a deleted one still transfers with its bindings.
+    if (collection.variableIds.includes(variable.id) === !!variable.deleted)
+      throw new Error(
+        variable.deleted
+          ? `Deleted variable ${variable.id} listed in ${collection.id}`
+          : `Missing collection membership for ${variable.id}`
+      )
     const modes = new Set(collection.modes.map((mode) => mode.modeId))
     for (const mode of Object.keys(variable.valuesByMode)) {
       if (!modes.has(mode)) throw new Error(`Unknown mode ${mode} for ${variable.id}`)
@@ -50,12 +60,21 @@ export function prepareVariableTransfer(
   assertUniqueMappings(references.variables, 'variable')
   assertUniqueMappings(references.collections, 'collection')
   assertUniqueMappings(references.modes, 'mode')
-  const value = (input: VariableValue): VariableValue => {
-    if (typeof input === 'object' && 'aliasId' in input) {
-      return { aliasId: mapped(references.variables, input.aliasId, 'variable alias') }
-    }
-    return structuredClone(input)
-  }
+  const value = (input: VariableValue): VariableValue =>
+    mapVariableValueReferences(
+      // An expression OpenPencil keeps unread can name a variable left out of the copy, such as a
+      // PAINT one; that reference becomes unresolved, as the reader marks one it cannot resolve.
+      isUnsupportedVariableValue(input)
+        ? {
+            ...input,
+            references: input.references.map((id) =>
+              id !== null && references.variables.has(id) ? id : null
+            )
+          }
+        : input,
+      (id) => mapped(references.variables, id, 'variable alias'),
+      (id) => references.modes.get(id) ?? id
+    )
   return {
     collections: collections.map((collection) => ({
       ...structuredClone(collection),
@@ -78,5 +97,36 @@ export function prepareVariableTransfer(
         ])
       )
     }))
+  }
+}
+
+/**
+ * Copies the variables `ids` and the collections `collectionIds` into `target`, IDs kept. Each
+ * collection comes from the first of its `sources` that has it, and its variables with it; a
+ * variable it lacks there comes from the next. A collection keeps only the variables copied.
+ */
+export function copyVariableTables(
+  target: SceneGraph,
+  ids: ReadonlySet<string>,
+  collectionIds: Iterable<string>,
+  sources: (collectionId: string) => readonly SceneGraph[]
+): void {
+  for (const collectionId of collectionIds) {
+    const graphs = sources(collectionId)
+    const first = <T>(read: (graph: SceneGraph) => T | undefined): T | undefined =>
+      graphs.map(read).find((found) => found !== undefined)
+    const collection = first((graph) => graph.variableCollections.get(collectionId))
+    if (!collection) continue
+    const members = uniq(
+      graphs.flatMap((graph) => graph.variableCollections.get(collectionId)?.variableIds ?? [])
+    ).filter((id) => ids.has(id))
+    target.variableCollections.set(collectionId, {
+      ...structuredClone(collection),
+      variableIds: members
+    })
+    for (const id of members) {
+      const variable = first((graph) => graph.variables.get(id))
+      if (variable) target.variables.set(id, structuredClone(variable))
+    }
   }
 }

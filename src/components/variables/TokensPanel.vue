@@ -1,19 +1,31 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { tv } from 'tailwind-variants'
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
-import type { VariableTokenFields } from '@open-pencil/core/editor'
+import type { VariableTokenFields } from '@open-pencil/core'
 import type { TokenStylesheetFormat } from '@open-pencil/dom-css/export'
 import {
   isLibraryCollection,
+  type VariableCollection,
   type VariableType,
   type VariableValue
 } from '@open-pencil/scene-graph'
-import { useI18n, useSceneComputed, useVariables } from '@open-pencil/vue'
+import {
+  formatVariableFormula,
+  parseVariableFormula,
+  variableFormulaReference
+} from '@open-pencil/scene-graph/variables'
+import { collectionLabels } from '@open-pencil/vue/controls/variable-modes'
+import { useMessages } from '@open-pencil/vue/i18n'
+import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
+import { useVariables } from '@open-pencil/vue/variables'
 
 import {
   aliasCandidates,
+  cssReferenceCandidates,
+  referencePillName,
+  formulaCandidates,
   groupTree,
   inGroup,
   searchTokenIds,
@@ -26,9 +38,7 @@ import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import PanelDrillIn from '@/components/ui/panel/PanelDrillIn.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
-import AppTabsList from '@/components/ui/tabs/AppTabsList.vue'
-import AppTabsRoot from '@/components/ui/tabs/AppTabsRoot.vue'
-import AppTabsTrigger from '@/components/ui/tabs/AppTabsTrigger.vue'
+import { AppTabsList, AppTabsRoot, AppTabsTrigger } from '@/components/ui/tabs'
 import CollectionInspector from '@/components/variables/CollectionInspector.vue'
 import TokenAddMenu from '@/components/variables/TokenAddMenu.vue'
 import TokenBulkInspector from '@/components/variables/TokenBulkInspector.vue'
@@ -39,15 +49,23 @@ import TokenTable from '@/components/variables/TokenTable.vue'
 import TokenTypeFilter from '@/components/variables/TokenTypeFilter.vue'
 import { useTokenActions } from '@/components/variables/useTokenActions'
 import { swapTransition } from '@/theme/motion/styles'
-import tokensPanelTheme, {
+import panelTheme, {
   TOKENS_PANEL_COMPACT_WIDTH,
   TOKENS_PANEL_SIDEBAR_WIDTH
-} from '@/theme/tokens-panel'
+} from '@/theme/variables/panel'
 
-const emit = defineEmits<{ copy: [format: TokenStylesheetFormat]; export: [] }>()
+/** `focus` asks to show one variable: its collection opens and it is selected, nothing hiding it. */
+const { focus = null } = defineProps<{ focus?: { variableId: string } | null }>()
+const emit = defineEmits<{
+  copy: [format: TokenStylesheetFormat]
+  copyDesignMarkdown: []
+  placeDesignSpec: []
+  export: []
+}>()
 
-const { variables: messages, common } = useI18n()
-const ui = tv(tokensPanelTheme)()
+const messages = useMessages('variables/panel')
+const common = useMessages('common')
+const ui = tv(panelTheme)()
 
 /**
  * The panel lays out by its own width, not the window: inside a dialog, a split view, or a phone.
@@ -137,14 +155,37 @@ const bulkIds = computed(
 const candidates = computed(() =>
   editedRow.value ? aliasCandidates(editor.graph, editedRow.value.variable) : []
 )
+/** Characters, counting each pill by its name, a formula fits on one line before it breaks. */
+const FORMULA_LINE_WIDTH = 36
+
+const referenceCandidates = computed(() =>
+  editedRow.value ? formulaCandidates(editor.graph, editedRow.value.variable) : []
+)
+const cssCandidates = computed(() =>
+  editedRow.value ? cssReferenceCandidates(editor.graph, editedRow.value.variable) : []
+)
+
+const collectionNames = computed(() =>
+  collectionLabels(
+    editor.graph,
+    messages.value.numberedCollection,
+    ctx.collections.value.map((candidate) => candidate.id)
+  )
+)
+function collectionLabel(candidate: Pick<VariableCollection, 'id' | 'name'>): string {
+  return collectionNames.value.get(candidate.id) ?? candidate.name
+}
 
 const collectionOptions = computed(() =>
-  ctx.collections.value.map((candidate) => ({ value: candidate.id, label: candidate.name }))
+  ctx.collections.value.map((candidate) => ({
+    value: candidate.id,
+    label: collectionLabel(candidate)
+  }))
 )
 const sidebarCollections = computed(() =>
   ctx.collections.value.map((candidate) => ({
     id: candidate.id,
-    name: candidate.name,
+    name: collectionLabel(candidate),
     count: candidate.variableIds.length,
     library: isLibraryCollection(candidate)
   }))
@@ -215,6 +256,22 @@ watch(selectedIds, (ids) => {
   else openDetail({ kind: 'bulk' })
 })
 
+watch(
+  () => focus,
+  async (request) => {
+    const variable = request ? editor.graph.variables.get(request.variableId) : undefined
+    if (!variable) return
+    ctx.searchTerm.value = ''
+    groupFilter.value = null
+    typeFilter.value = []
+    ctx.activeCollectionId.value = variable.collectionId
+    // Switching collections clears the selection, so the variable is selected after it does.
+    await nextTick()
+    selectedIds.value = [variable.id]
+  },
+  { immediate: true }
+)
+
 function openDetail(detail: CompactDetail) {
   compactDetail.value = detail
   detailOpen.value = true
@@ -228,6 +285,7 @@ function closeDetail() {
 
 /** A new token is selected, with nothing hiding it, so its name is ready to edit. */
 function addToken(type: VariableType) {
+  if (collectionLocked.value) return
   ctx.searchTerm.value = ''
   groupFilter.value = null
   typeFilter.value = []
@@ -235,18 +293,34 @@ function addToken(type: VariableType) {
   if (id) selectedIds.value = [id]
 }
 
+/** A library's collection is the library's to change, as in Figma; the file only reads it. */
+const collectionLocked = computed(() => !!collection.value && isLibraryCollection(collection.value))
+
+/** Whether a variable is a library's own, which only the library changes; one the file added isn't. */
+function lockedVariable(id: string): boolean {
+  const variable = editor.graph.variables.get(id)
+  const owner = variable && editor.graph.variableCollections.get(variable.collectionId)
+  return !!variable?.key && !!owner && isLibraryCollection(owner)
+}
+
+function editableIds(ids: readonly string[]): string[] {
+  return ids.filter((id) => !lockedVariable(id))
+}
+
 function removeTokens(ids: readonly string[]) {
-  actions.remove(ids)
+  actions.remove(editableIds(ids))
   closeDetail()
 }
 
 function duplicateTokens(ids: readonly string[]) {
+  // A copy would be the file's variable in the library's collection, which the library owns.
+  if (collectionLocked.value) return
   selectedIds.value = actions.duplicate(ids)
 }
 
 /** The list follows tokens into their new group when it is narrowed to one. */
 function moveToGroup(ids: readonly string[], group: string) {
-  actions.moveToGroup(ids, group)
+  actions.moveToGroup(editableIds(ids), group)
   if (groupFilter.value !== null) groupFilter.value = group || null
   groupingIds.value = null
 }
@@ -257,7 +331,8 @@ function startNewGroup(ids: string[]) {
 }
 
 function reorder(sourceId: string, targetIndex: number, visibleIds: string[]) {
-  if (collection.value) actions.reorder(collection.value.id, sourceId, targetIndex, visibleIds)
+  if (collection.value && !collectionLocked.value)
+    actions.reorder(collection.value.id, sourceId, targetIndex, visibleIds)
 }
 
 function setModeAttribute(name: string) {
@@ -270,14 +345,35 @@ function setCondition(modeId: string, condition: string) {
 
 /** Props and listeners each inspector takes, the same beside the list and behind Back. */
 const tokenInspector = computed(() => {
-  const id = editedId.value
+  const shown = editedId.value
+  const readonly = !!shown && lockedVariable(shown)
+  // A library's variable shows its values, formulas included; nothing in the inspector changes it.
+  const id = readonly ? null : shown
   return {
+    readonly,
     aliasCandidates: candidates.value,
+    cssCandidates: cssCandidates.value,
+    formula: shown
+      ? {
+          candidates: referenceCandidates.value,
+          parse: (modeId: string, source: string) =>
+            parseVariableFormula(editor.graph, shown, modeId, source),
+          // A long formula reads on several lines in its field.
+          format: (value: VariableValue) =>
+            formatVariableFormula(editor.graph, value, {
+              width: FORMULA_LINE_WIDTH,
+              display: (variableId) =>
+                referencePillName(editor.graph.variables.get(variableId)?.name ?? variableId)
+            }),
+          reference: (id: string) => variableFormulaReference(editor.graph, id)
+        }
+      : undefined,
     onRename: (name: string) => id && editor.renameVariable(id, name),
     onUpdateToken: (patch: Partial<VariableTokenFields>) =>
       id && editor.updateVariableToken(id, patch),
     onUpdateValue: (modeId: string, value: VariableValue, coalesceKey?: string) =>
       id && editor.updateVariableValue(id, modeId, value, coalesceKey),
+    onUpdateCSS: (modeId: string, css: string) => id && editor.setVariableCSS(id, modeId, css),
     onAlias: (modeId: string, aliasId: string) => id && actions.alias(id, modeId, aliasId),
     onDetach: (modeId: string) => id && actions.detach(id, modeId),
     onRemove: () => id && removeTokens([id]),
@@ -295,24 +391,31 @@ const bulkInspector = computed(() => {
   }
 })
 const collectionInspector = computed(() => {
-  const current = collection.value
+  const readonly = collectionLocked.value
+  const current = readonly ? null : collection.value
+  const unlessLocked =
+    <A extends unknown[]>(action: (...args: A) => unknown) =>
+    (...args: A) => {
+      if (!readonly) action(...args)
+    }
   return {
+    readonly,
     onRename: (name: string) => current && ctx.renameCollection(current.id, name),
     onRemove: () => current && ctx.removeCollection(current.id),
-    onAddMode: ctx.addMode,
-    onRenameMode: ctx.renameMode,
-    onDuplicateMode: ctx.duplicateMode,
-    onSetDefaultMode: ctx.setDefaultMode,
-    onRemoveMode: ctx.removeMode,
-    onSetCondition: setCondition,
+    onAddMode: unlessLocked(ctx.addMode),
+    onRenameMode: unlessLocked(ctx.renameMode),
+    onDuplicateMode: unlessLocked(ctx.duplicateMode),
+    onSetDefaultMode: unlessLocked(ctx.setDefaultMode),
+    onRemoveMode: unlessLocked(ctx.removeMode),
+    onSetCondition: unlessLocked(setCondition),
     onDone: focusList,
-    onSetModeAttribute: setModeAttribute
+    onSetModeAttribute: unlessLocked(setModeAttribute)
   }
 })
 const tableActions = {
-  onRename: (id: string, name: string) => editor.renameVariable(id, name),
+  onRename: (id: string, name: string) => !lockedVariable(id) && editor.renameVariable(id, name),
   onUpdateValue: (id: string, modeId: string, value: VariableValue) =>
-    editor.updateVariableValue(id, modeId, value),
+    !lockedVariable(id) && editor.updateVariableValue(id, modeId, value),
   onDuplicate: duplicateTokens,
   onMoveToGroup: moveToGroup,
   onNewGroup: startNewGroup,
@@ -380,6 +483,8 @@ const groupOptions = computed(() => groupEntries.value.map((entry) => entry.path
           :collection-id="collection.id"
           layout="full"
           @copy="emit('copy', $event)"
+          @copy-design-markdown="emit('copyDesignMarkdown')"
+          @place-design-spec="emit('placeDesignSpec')"
           @export="emit('export')"
         />
       </template>
@@ -392,7 +497,7 @@ const groupOptions = computed(() => groupEntries.value.map((entry) => entry.path
             :label="messages.collection"
             :ui="{ trigger: 'min-w-0 flex-1' }"
           />
-          <TokenAddMenu @add="addToken" />
+          <TokenAddMenu :disabled="collectionLocked" @add="addToken" />
           <IconButton
             size="sm"
             :label="messages.createCollection"
@@ -455,7 +560,7 @@ const groupOptions = computed(() => groupEntries.value.map((entry) => entry.path
               :value="candidate.id"
               data-test-id="variables-collection-tab"
             >
-              {{ candidate.name }}
+              {{ collectionLabel(candidate) }}
             </AppTabsTrigger>
           </AppTabsList>
         </AppTabsRoot>
@@ -478,7 +583,7 @@ const groupOptions = computed(() => groupEntries.value.map((entry) => entry.path
         >
           <icon-lucide-folder-plus class="size-4" />
         </IconButton>
-        <TokenAddMenu :labelled="wide" @add="addToken" />
+        <TokenAddMenu :labelled="wide" :disabled="collectionLocked" @add="addToken" />
         <slot name="actions" />
       </div>
       <div :class="ui.body()">
@@ -502,9 +607,10 @@ const groupOptions = computed(() => groupEntries.value.map((entry) => entry.path
         />
         <Transition v-bind="swapTransition" mode="out-in">
           <TokenBulkInspector v-if="bulkIds" key="bulk" v-bind="bulkInspector" />
+          <!-- One key for every token: switching rows updates the inspector in place, unanimated. -->
           <TokenInspector
             v-else-if="editedRow"
-            :key="editedRow.variable.id"
+            key="token"
             v-bind="tokenInspector"
             :row="editedRow"
             :collection="collection"
@@ -520,6 +626,8 @@ const groupOptions = computed(() => groupEntries.value.map((entry) => entry.path
       <TokenOutput
         :collection-id="collection.id"
         @copy="emit('copy', $event)"
+        @copy-design-markdown="emit('copyDesignMarkdown')"
+        @place-design-spec="emit('placeDesignSpec')"
         @export="emit('export')"
       />
     </template>

@@ -1,12 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import {
-  applyGraphTransfer,
-  getSharedStyles,
-  prepareGraphTransfer,
-  SceneGraph,
-  CommittedGraphEventError
-} from '@open-pencil/scene-graph'
+import { SceneGraph, CommittedGraphEventError } from '@open-pencil/scene-graph'
+import { getSharedStyles } from '@open-pencil/scene-graph/shared-styles'
+import { applyGraphTransfer, prepareGraphTransfer } from '@open-pencil/scene-graph/transfer'
 
 function setup() {
   const source = new SceneGraph(),
@@ -54,7 +50,6 @@ test('transfer rolls back inserted nodes and buffered events on mutation failure
   expect(events).toBe(0)
   expect(target.variables.size).toBe(0)
   expect(target.variableCollections.size).toBe(0)
-  expect(target.activeMode.size).toBe(0)
   expect([...target.images]).toEqual([['existing', new Uint8Array([1])]])
 })
 

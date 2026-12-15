@@ -1,21 +1,23 @@
+import type { ComponentPropertyType, SceneGraph, SlotSettings } from '@open-pencil/scene-graph'
 import {
   createComponentPropertyId,
+  componentPropertyDefinitions
+} from '@open-pencil/scene-graph/components'
+import {
   DEFAULT_SLOT_SETTINGS,
   claimSlotContent,
-  componentPropertyDefinitions,
   createSlotProperty,
   resetSlotContent,
   slotLimitViolations,
   slotPropertyId,
   slotScope,
-  type ComponentPropertyType,
-  type SceneGraph,
-  type SlotLimitViolation,
-  type SlotSettings
-} from '@open-pencil/scene-graph'
+  type SlotLimitViolation
+} from '@open-pencil/scene-graph/slots'
 
-import type { NodeProxyInternals, ProxyThis } from './accessor-utils'
-import { assertProxyEditable, graph, nodeId, raw } from './accessor-utils'
+import { graphOf } from '#core/figma-api/graph'
+
+import { assertProxyEditable, nodeId, raw } from './accessors/utils'
+import type { NodeProxyInternals, ProxyThis } from './accessors/utils'
 import type { NodeProxyHost } from './proxy'
 
 /** Figma's slot limits, where an unset count reads as null. */
@@ -76,15 +78,36 @@ export function prepareSlotMove(
   childId: string,
   method: 'appendChild' | 'insertChild'
 ): void {
-  const target = slotScope(g, parentId)
-  if (target.kind === 'locked')
-    throw new Error(
-      `in ${method}: Cannot move node. New parent is an instance or is inside of an instance`
-    )
   const sourceParentId = g.getNode(childId)?.parentId
   const source = sourceParentId ? slotScope(g, sourceParentId) : undefined
-  if (target.kind === 'slot') claimSlotContent(g, target)
+  prepareSlotInsertion(g, parentId, method)
   if (source?.kind === 'slot') claimSlotContent(g, source)
+}
+
+/**
+ * Ready adding new layers under `parentId`, as a tool that builds layers in place does, by the
+ * rule appendChild follows: the locked part of an instance refuses them, since its layers come
+ * from the component, and a slot's content becomes the instance's own first.
+ */
+export function prepareSlotInsertion(g: SceneGraph, parentId: string, method: string): void {
+  const refusal = slotInsertionRefusal(g, parentId, method)
+  if (refusal) throw new Error(refusal)
+  const target = slotScope(g, parentId)
+  if (target.kind === 'slot') claimSlotContent(g, target)
+}
+
+/**
+ * Why `prepareSlotInsertion` would refuse new layers under `parentId`, or `null`, changing
+ * nothing: for a tool that checks before work it cannot take back, such as a paid generation.
+ */
+export function slotInsertionRefusal(
+  g: SceneGraph,
+  parentId: string,
+  method: string
+): string | null {
+  return slotScope(g, parentId).kind === 'locked'
+    ? `in ${method}: Cannot move node. New parent is an instance or is inside of an instance`
+    : null
 }
 
 /**
@@ -105,7 +128,7 @@ function host(target: ProxyThis, internals: NodeProxyInternals): NodeProxyHost {
 
 /** The instance slot a proxy is, if it is the frame of one. */
 function instanceSlot(target: ProxyThis, internals: NodeProxyInternals) {
-  const scope = slotScope(graph(target, internals), nodeId(target, internals))
+  const scope = slotScope(graphOf(target), nodeId(target, internals))
   return scope.kind === 'slot' && scope.frame.id === nodeId(target, internals) ? scope : undefined
 }
 
@@ -119,7 +142,7 @@ export function installSlotAccessors(prototype: object, internals: NodeProxyInte
         if (component.type !== 'COMPONENT')
           throw new Error('createSlot() can only be called on components')
         assertProxyEditable(this, internals)
-        const g = graph(this, internals)
+        const g = graphOf(this)
         const frame = g.createNode('FRAME', component.id, { name: 'Slot' })
         const definition = createSlotProperty(g, frame.id, createComponentPropertyId())
         if (!definition) throw new Error('Failed to create slot')
@@ -133,7 +156,7 @@ export function installSlotAccessors(prototype: object, internals: NodeProxyInte
           throw new Error('resetSlot() can only be called on slots')
         assertProxyEditable(this, internals)
         const scope = instanceSlot(this, internals)
-        if (scope) resetSlotContent(graph(this, internals), scope)
+        if (scope) resetSlotContent(graphOf(this), scope)
       }
     },
     limitViolations: {
@@ -142,7 +165,7 @@ export function installSlotAccessors(prototype: object, internals: NodeProxyInte
       get(this: ProxyThis): SlotLimitViolation[] {
         const scope = instanceSlot(this, internals)
         if (!scope) return []
-        const g = graph(this, internals)
+        const g = graphOf(this)
         const definition = componentPropertyDefinitions(g, scope.instance).find(
           (item) => item.id === scope.propertyId
         )

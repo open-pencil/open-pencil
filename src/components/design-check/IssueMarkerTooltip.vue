@@ -7,17 +7,22 @@ import {
   TooltipRoot,
   TooltipTrigger
 } from 'reka-ui'
+import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
 import type { PlacedIssueMarker } from '@open-pencil/core/canvas'
-import { useDesignCheckMessages } from '@open-pencil/vue'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { issueDetail, ruleTitle } from '@/app/editor/design-check/format'
 import { compareIssueSeverity, type DesignIssue } from '@/app/editor/design-check/issues'
-import { sceneNodeIcon } from '@/app/editor/icons'
+import { sceneNodeIcon } from '@/components/icons'
 import SeverityIcon from '@/components/ui/feedback/SeverityIcon.vue'
-import { issueTooltip } from '@/theme/design-check'
+import { issueTooltipTheme } from '@/theme/design-check'
+
+import { layerLocationLabel } from './rows'
+
+const issueTooltip = tv(issueTooltipTheme)
 
 /** Issues listed before the tooltip summarizes the rest. */
 const MAX_ITEMS = 4
@@ -29,7 +34,7 @@ const { marker, canvas } = defineProps<{
 
 const store = useEditorStore()
 
-const messages = useDesignCheckMessages()
+const messages = useMessages('design-check')
 const styles = issueTooltip()
 
 const reference = computed(() => {
@@ -61,19 +66,37 @@ const singleNode = computed(() =>
   marker?.nodeIds.length === 1 ? store.graph.getNode(marker.nodeIds[0]) : undefined
 )
 
+const singleNodeLocation = computed(() => locationLabel(singleNode.value?.id))
+
+function locationLabel(nodeId: string | undefined): string | null {
+  return nodeId
+    ? layerLocationLabel(nodeId, { graph: graphAsItIsNow(), messages: messages.value })
+    : null
+}
+
+function graphAsItIsNow() {
+  void store.state.sceneVersion
+  return store.graph
+}
+
+const headerNamesLayer = computed(() => !!singleNode.value && !marker?.direction)
+
 const items = computed(() =>
   issues.value.slice(0, MAX_ITEMS).map((issue) => {
     const detail = issueDetail(issue, messages.value)
-    // The header names a single layer, except on an edge pin, where it names the direction.
-    const layer =
-      singleNode.value && !marker?.direction
-        ? null
-        : (store.graph.getNode(issue.nodeId)?.name ?? issue.nodeName)
+    const node = store.graph.getNode(issue.nodeId)
+    const layer = headerNamesLayer.value ? null : (node?.name ?? issue.nodeName)
     return {
       id: issue.id,
       severity: issue.severity,
       title: ruleTitle(issue.ruleId, messages.value),
-      detail: compact([layer, detail]).join(' · ')
+      // The location comes last, so a long one is cut before the layer and the value.
+      detail: compact([
+        layer,
+        detail,
+        headerNamesLayer.value ? null : locationLabel(node?.id)
+      ]).join(' · '),
+      layerIcon: !headerNamesLayer.value && node ? sceneNodeIcon(node) : null
     }
   })
 )
@@ -128,7 +151,12 @@ const edgeHeading = computed(() => {
                 :class="styles.headerIcon()"
                 aria-hidden="true"
               />
-              <span :class="styles.headerText()">{{ singleNode.name }}</span>
+              <span :class="styles.headerText({ located: !!singleNodeLocation })">{{
+                singleNode.name
+              }}</span>
+              <span v-if="singleNodeLocation" :class="styles.headerLocation()">{{
+                singleNodeLocation
+              }}</span>
             </template>
             <span v-else :class="styles.headerText()">
               {{ messages.markerLayers({ count: marker?.nodeIds.length ?? 0 }) }}
@@ -138,7 +166,15 @@ const edgeHeading = computed(() => {
             <SeverityIcon :severity="item.severity" :class="styles.itemIcon()" />
             <div :class="styles.itemBody()">
               <div :class="styles.itemTitle()">{{ item.title }}</div>
-              <div v-if="item.detail" :class="styles.itemDetail()">{{ item.detail }}</div>
+              <div v-if="item.detail" :class="styles.itemDetail()">
+                <component
+                  :is="item.layerIcon"
+                  v-if="item.layerIcon"
+                  :class="styles.itemLayerIcon()"
+                  aria-hidden="true"
+                />
+                {{ item.detail }}
+              </div>
             </div>
           </div>
           <div v-if="remaining > 0" :class="styles.more()">

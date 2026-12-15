@@ -1,6 +1,6 @@
-import type { SceneGraph } from '../'
-import { getInstanceOverride } from '../instance-overrides'
+import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
+import { copiedComponentLayerId } from './overrides'
 
 /**
  * Walk an instance's layers beside the component layers they copy, matched the way instance
@@ -18,15 +18,12 @@ export function walkInstanceSources(
   if (!component) return
   const walk = (sourceParent: SceneNode, instanceParent: SceneNode): void => {
     const bySource = new Map<string, SceneNode>()
+    const sources = new Set(sourceParent.childIds)
     for (const child of graph.getChildren(instanceParent.id)) {
-      const mapped = getInstanceOverride(
-        instance.instanceOverrides,
-        instance.id,
-        child.id,
-        'sourceComponentId'
-      )
-      const sourceId = typeof mapped === 'string' ? mapped : child.componentId
-      if (!sourceId) continue
+      const sourceId = copiedComponentLayerId(instance.instanceOverrides, instance.id, child)
+      // Only a copy of one of the source's layers is matched. Content added to a slot names its
+      // own component, so two instances of one component there claim no layer and clash with none.
+      if (!sourceId || !sources.has(sourceId)) continue
       if (strict && bySource.has(sourceId))
         throw new Error(`Ambiguous component-property target ${sourceId}`)
       bySource.set(sourceId, child)

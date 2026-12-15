@@ -13,7 +13,8 @@ export {
 } from '#vue/controls/binding-provider/open-pencil'
 export {
   createAndBindNumberVariable,
-  useNumberBindingProvider
+  useNumberBindingProvider,
+  type NumberBindingPath
 } from '#vue/controls/binding-provider/number'
 export type {
   BindingMutationSource,
@@ -22,3 +23,5 @@ export type {
   BindingTarget,
   BoundEditPolicy
 } from '#vue/controls/binding-provider/types'
+export { useTextContentBindingProvider } from '#vue/controls/binding-provider/text'
+export { useVisibilityBindingProvider } from '#vue/controls/binding-provider/visibility'

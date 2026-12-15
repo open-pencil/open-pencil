@@ -1,6 +1,10 @@
 import * as v from 'valibot'
 
-import { shaderPresetSchema, type ShaderPreset } from '@open-pencil/scene-graph'
+import {
+  shaderPresetSchema,
+  type ShaderComponent,
+  type ShaderPreset
+} from '@open-pencil/scene-graph/shaders'
 
 /**
  * Edits of a shader preset's stack of effects. The effects at the top level draw first to last,
@@ -12,6 +16,14 @@ export const DEFAULT_SHADER_EFFECT = 'Aurora'
 
 /** The preset a new shader paint starts with. */
 export const DEFAULT_SHADER_PRESET: ShaderPreset = { components: [{ type: DEFAULT_SHADER_EFFECT }] }
+
+/** What a new Shader effect draws its layer through: a filter that shows on any content. */
+export const DEFAULT_SHADER_FILTER = 'WaveDistortion'
+
+/** The preset a new Shader effect starts with. */
+export const DEFAULT_SHADER_FILTER_PRESET: ShaderPreset = {
+  components: [{ type: DEFAULT_SHADER_FILTER }]
+}
 
 /** `preset` with the effect `type` added on top, drawn with its default props. */
 export function addShaderEffect(preset: ShaderPreset, type: string): ShaderPreset {
@@ -29,8 +41,21 @@ export function moveShaderEffect(preset: ShaderPreset, from: number, to: number)
   const last = preset.components.length - 1
   if (from < 0 || from > last || to < 0 || to > last) return preset
   const components = [...preset.components]
-  components.splice(to, 0, ...components.splice(from, 1))
+  const moved = components.splice(from, 1).at(0)
+  if (moved !== undefined) components.splice(to, 0, moved)
   return { ...preset, components }
+}
+
+/** `preset` with its effect at `index` as `component`. */
+export function withShaderComponent(
+  preset: ShaderPreset,
+  index: number,
+  component: ShaderComponent
+): ShaderPreset {
+  return {
+    ...preset,
+    components: preset.components.map((item, at) => (at === index ? component : item))
+  }
 }
 
 /** `preset` with prop `key` of its effect at `index` set to `value`. */
@@ -40,12 +65,21 @@ export function setShaderEffectProp(
   key: string,
   value: unknown
 ): ShaderPreset {
-  return {
-    ...preset,
-    components: preset.components.map((component, at) =>
-      at === index ? { ...component, props: { ...component.props, [key]: value } } : component
-    )
-  }
+  const component = preset.components.at(index)
+  if (!component) return preset
+  return withShaderComponent(preset, index, {
+    ...component,
+    props: { ...component.props, [key]: value }
+  })
+}
+
+/** `preset` with its effect at `index` changed to `type`, starting from that effect's defaults. */
+export function setShaderEffectType(
+  preset: ShaderPreset,
+  index: number,
+  type: string
+): ShaderPreset {
+  return withShaderComponent(preset, index, { type })
 }
 
 /** A preset written out as JSON, as shaders.com exports it. */

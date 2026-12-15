@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test'
-
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 test('settings tabs associate panels and support vertical keyboard navigation', async ({
@@ -17,10 +16,14 @@ test('settings tabs associate panels and support vertical keyboard navigation', 
   await expect(dialog).toHaveScreenshot('settings-tabs-general.png')
   await general.focus()
   await general.press('ArrowDown')
-  const toolbar = page.getByTestId('settings-section-toolbar')
-  await expect(toolbar).toBeFocused()
-  await expect(page.getByTestId('settings-toolbar-panel')).toBeVisible()
-  await toolbar.press('ArrowDown')
+  const editor = page.getByTestId('settings-section-editor')
+  await expect(editor).toBeFocused()
+  await expect(page.getByTestId('settings-editor-panel')).toBeVisible()
+  // Group headings sit between the tabs without taking a stop.
+  await editor.press('ArrowDown')
+  await page.getByTestId('settings-section-fonts').press('ArrowDown')
+  await page.getByTestId('settings-section-storage').press('ArrowDown')
+  await page.getByTestId('settings-section-cloud').press('ArrowDown')
   const ai = page.getByTestId('settings-section-ai')
   await expect(ai).toBeFocused()
   await expect(ai).toHaveAttribute('aria-selected', 'true')
@@ -34,7 +37,7 @@ test('settings tabs associate panels and support vertical keyboard navigation', 
   await expect(general).toBeFocused()
   await expect(page.getByTestId('settings-general-panel')).toBeVisible()
   await general.press('End')
-  await expect(page.getByTestId('settings-section-storage')).toBeFocused()
+  await expect(page.getByTestId('settings-section-diagnostics')).toBeFocused()
   await page.getByTestId('app-settings-done').click()
   await expect(dialog).not.toBeVisible()
 })

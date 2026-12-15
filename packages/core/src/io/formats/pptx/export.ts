@@ -1,8 +1,15 @@
-import { fromUint8Array } from 'js-base64'
 import type PptxGenJS from 'pptxgenjs'
 
-import type { Fill, Mat3, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { TransformMatrix, getWorldMatrix } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import { imageDataURL } from '@open-pencil/scene-graph/images'
+import TransformMatrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
+import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
+import { slideSettings } from '@open-pencil/scene-graph/slides'
+import { lineHeightPixels, styleRunPieces, textLengthPixels } from '@open-pencil/scene-graph/text'
+
+import { shownTextSlicer } from '#core/text/case'
 
 import {
   hasUnsupportedTransform,
@@ -15,7 +22,6 @@ import {
 } from './geometry'
 import { makeIsolatedRasterize } from './rasterize'
 import {
-  applyTextCase,
   effectiveRadius,
   firstVisibleFill,
   firstVisibleStroke,
@@ -128,7 +134,12 @@ export async function renderNodesToPPTX(
       stats
     }
 
-    if (root.type !== 'FRAME') {
+    // A deck's slide keeps its speaker notes, and one presenting skips stays as a hidden slide.
+    const settings = slideSettings(root)
+    if (settings?.notes) slide.addNotes(settings.notes)
+    if (settings?.skipped) slide.hidden = true
+
+    if (root.type !== 'FRAME' && root.type !== 'SLIDE') {
       // Non-frame root: export as a single image on its own slide.
       await addFallbackImage(ctx, root, root.opacity, `root node type ${root.type}`)
       continue
@@ -208,7 +219,7 @@ async function addSlideFramePaint(ctx: ExportCtx, root: SceneNode): Promise<void
   const bg = firstVisibleFill(root)
   const plainBackground =
     ctx.contentFillsSlide &&
-    !root.strokes.some((s) => s.visible) &&
+    !root.strokes.some(isDrawnPaint) &&
     !root.effects.some((e) => e.visible && e.type === 'INNER_SHADOW') &&
     effectiveRadius(root) === 0
   if (bg?.type === 'SOLID' && plainBackground) {
@@ -242,11 +253,17 @@ function rootRasterReason(root: SceneNode): string | null {
   // visible — rasterizing the whole slide for it would only cost editability.
   if (root.effects.some((e) => e.visible && e.type !== 'DROP_SHADOW' && e.type !== 'INNER_SHADOW'))
     return 'blur effect'
-  const shadowReason = getShadowFallbackReason(root)
+  // A deck's slide wears its shadows only to stand out in the grid, so they are not its paint.
+  const shadowReason = root.type === 'SLIDE' ? null : getShadowFallbackReason(root)
   if (shadowReason) return shadowReason
   if (hasAsymmetricCorners(root)) return 'asymmetric corners'
-  if (root.strokes.filter((stroke) => stroke.visible).length > 1) return 'multiple strokes'
-  const fills = root.fills.filter((f) => f.visible)
+  if (root.strokes.filter(isDrawnPaint).length > 1) {
+    return 'multiple strokes'
+  }
+  if (drawsNonSolidStroke(root)) {
+    return 'non-solid stroke'
+  }
+  const fills = root.fills.filter(isDrawnPaint)
   if (fills.length > 1) return 'multiple fills'
   if (fills[0] && fills[0].type !== 'SOLID') return 'non-solid frame background'
   return null
@@ -283,7 +300,9 @@ function getCommonFallbackReason(ctx: ExportCtx, node: SceneNode): string | null
   const shadowReason = getShadowFallbackReason(node)
   if (shadowReason) return shadowReason
   if (hasAsymmetricCorners(node)) return 'asymmetric corners'
-  if (node.strokes.filter((stroke) => stroke.visible).length > 1) return 'multiple strokes'
+  if (node.strokes.filter(isDrawnPaint).length > 1) {
+    return 'multiple strokes'
+  }
   if (node.childIds.some((id) => graph.getNode(id)?.isMask)) return 'contains mask'
   if (clipsOverflowingContent(graph, node)) return 'clipped content'
   if (isVectorOnlyContainer(graph, node)) return 'vector graphics'
@@ -291,12 +310,14 @@ function getCommonFallbackReason(ctx: ExportCtx, node: SceneNode): string | null
 }
 
 function getTextFallbackReason(node: SceneNode): string | null {
-  const fills = node.fills.filter((fill) => fill.visible)
+  const fills = node.fills.filter(isDrawnPaint)
   if (fills.length > 1) return 'multiple text fills'
   if (fills[0] && fills[0].type !== 'SOLID') return 'non-solid text fill'
-  if (node.strokes.some((stroke) => stroke.visible)) return 'text stroke'
+  if (node.strokes.some(isDrawnPaint)) {
+    return 'text stroke'
+  }
   for (const run of node.styleRuns) {
-    const runFills = run.style.fills?.filter((fill) => fill.visible) ?? []
+    const runFills = run.style.fills?.filter(isDrawnPaint) ?? []
     if (runFills.length > 1 || runFills.some((fill) => fill.type !== 'SOLID')) {
       return 'unsupported text run fill'
     }
@@ -304,10 +325,17 @@ function getTextFallbackReason(node: SceneNode): string | null {
   return null
 }
 
+function drawsNonSolidStroke(node: SceneNode): boolean {
+  return node.strokes.some((stroke) => isDrawnPaint(stroke) && stroke.type !== 'SOLID')
+}
+
 function getShapeFallbackReason(node: SceneNode): string | null {
-  const visibleFills = node.fills.filter((fill) => fill.visible)
+  const visibleFills = node.fills.filter(isDrawnPaint)
   if (visibleFills.some((fill) => fill.type.startsWith('GRADIENT'))) return 'gradient fill'
   if (visibleFills.length > 1) return 'multiple fills'
+  if (drawsNonSolidStroke(node)) {
+    return 'non-solid stroke'
+  }
   // Image-fill leaves become native pictures at the call site; containers
   // with an image background fall back so children stay aligned.
   if (visibleFills.some((fill) => fill.type === 'IMAGE') && node.childIds.length > 0) {
@@ -322,7 +350,7 @@ function isImageLeaf(node: SceneNode): boolean {
 
 /** True when `node` clips and some descendant actually reaches past its bounds. */
 function clipsOverflowingContent(graph: SceneGraph, node: SceneNode): boolean {
-  if (!node.clipsContent || !CONTAINER_TYPES.has(node.type)) return false
+  if (!clipsChildren(node) || !CONTAINER_TYPES.has(node.type)) return false
   const toNodeSpace = TransformMatrix.invert(getWorldMatrix(node, graph))
   if (!toNodeSpace) return false
 
@@ -348,7 +376,7 @@ function clipsOverflowingContent(graph: SceneGraph, node: SceneNode): boolean {
         corners[i + 1] < -CLIP_EPSILON_PX || corners[i + 1] > node.height + CLIP_EPSILON_PX
       if (outsideX || outsideY) return true
     }
-    pending.push(...child.childIds)
+    for (const childId of child.childIds) pending.push(childId)
   }
   return false
 }
@@ -433,6 +461,7 @@ function addEditableText(ctx: ExportCtx, node: SceneNode, opacity: number): void
   const singleLine = node.maxLines === 1 || node.textAutoResize === 'WIDTH_AND_HEIGHT'
 
   const runs = buildTextRuns(ctx, node, opacity)
+  const lineHeightPx = lineHeightPixels(node.lineHeight, node.fontSize)
   ctx.slide.addText(runs, {
     x: box.x,
     y: box.y,
@@ -447,7 +476,7 @@ function addEditableText(ctx: ExportCtx, node: SceneNode, opacity: number): void
     // If the receiving app reflows text past the box, shrink to avoid layout
     // breakage; otherwise this has no effect.
     fit: 'shrink',
-    lineSpacing: node.lineHeight != null ? pt(ctx, node.lineHeight) : undefined,
+    lineSpacing: lineHeightPx != null ? pt(ctx, lineHeightPx) : undefined,
     shadow: mapShadow(node, opacity)
   })
   ctx.stats.editable += 1
@@ -455,43 +484,31 @@ function addEditableText(ctx: ExportCtx, node: SceneNode, opacity: number): void
 
 /** Merges styleRuns with base style into PPT text runs (keeps partial styling editable). */
 function buildTextRuns(ctx: ExportCtx, node: SceneNode, opacity: number): PptxGenJS.TextProps[] {
-  const text = applyTextCase(node.text, node.textCase)
-
-  interface Seg {
-    start: number
-    end: number
-    style: Partial<SceneNode> & { fills?: Fill[] }
-  }
-  const segs: Seg[] = []
-  const sorted = [...node.styleRuns].sort((a, b) => a.start - b.start)
-  let cursor = 0
-  for (const run of sorted) {
-    const start = Math.max(run.start, cursor)
-    const end = Math.min(run.start + run.length, text.length)
-    if (start > cursor) segs.push({ start: cursor, end: start, style: {} })
-    if (end > start) segs.push({ start, end, style: run.style })
-    cursor = Math.max(cursor, end)
-  }
-  if (cursor < text.length) segs.push({ start: cursor, end: text.length, style: {} })
-  if (segs.length === 0) segs.push({ start: 0, end: text.length, style: {} })
+  const pieces = styleRunPieces(node.styleRuns, node.text.length)
+  const shownSlice = shownTextSlicer(node)
+  const segs = pieces.length > 0 ? pieces : [{ start: 0, end: 0, style: null }]
 
   const baseFill = firstVisibleFill(node)
   return segs.map((seg) => {
-    const s = seg.style
-    const fill = s.fills?.find((f) => f.visible && f.type === 'SOLID') ?? baseFill
+    const s = seg.style ?? {}
+    // A run's own fills replace the layer's: one whose fills draw nothing draws nothing.
+    const fill = s.fills ? (s.fills.find(isDrawnPaint) ?? null) : baseFill
     const fontSize = s.fontSize ?? node.fontSize
     const weight = s.fontWeight ?? node.fontWeight
     const deco = s.textDecoration ?? node.textDecoration
     return {
-      text: text.slice(seg.start, seg.end),
+      text: shownSlice(seg.start, seg.end),
       options: {
         fontFace: s.fontFamily ?? node.fontFamily,
         fontSize: round2(pt(ctx, fontSize)),
         bold: weight >= 600,
         italic: s.italic ?? node.italic,
         color: fill ? hex(fill.color) : '000000',
-        transparency: transparency(opacity * (fill ? fill.opacity * fill.color.a : 1)),
-        charSpacing: charSpacingPt(ctx, s.letterSpacing ?? node.letterSpacing),
+        transparency: fill ? transparency(opacity * fill.opacity * fill.color.a) : 100,
+        charSpacing: charSpacingPt(
+          ctx,
+          textLengthPixels(s.letterSpacing ?? node.letterSpacing, fontSize)
+        ),
         underline: deco === 'UNDERLINE' ? { style: 'sng' as const } : undefined,
         strike: deco === 'STRIKETHROUGH' ? ('sngStrike' as const) : undefined
       }
@@ -513,7 +530,7 @@ async function addFallbackImage(
   }
   const box = nodeBox(ctx, node)
   ctx.slide.addImage({
-    data: `data:image/png;base64,${fromUint8Array(data)}`,
+    data: imageDataURL(data),
     x: box.x,
     y: box.y,
     w: box.w,

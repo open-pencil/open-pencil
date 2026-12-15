@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { setDesignIssuesOnCanvas } from '#tests/helpers/design-check'
 
 const editor = useEditorSetup('/?test&no-rulers')
 
@@ -90,6 +91,7 @@ function cardSize(page: Page) {
 
 test('the element around the cursor marks its tags and its layer', async () => {
   await buildScene(editor.page)
+  await setDesignIssuesOnCanvas(editor.page, true)
   await openCode(editor.page)
 
   await codeLine(editor.page, 'name="Swatch"').click({ position: { x: 24, y: 8 } })
@@ -121,6 +123,7 @@ test('the element around the cursor marks its tags and its layer', async () => {
 
 test('design issues are underlined on the property that causes them', async () => {
   await buildScene(editor.page)
+  await setDesignIssuesOnCanvas(editor.page, true)
   await openCode(editor.page)
 
   const warning = editor.page.locator('[data-slot="code-editor"] .cm-lintRange-warning')
@@ -134,9 +137,13 @@ for (const [format, swatch, finePrint] of [
 ] as const) {
   test(`generated ${format} links its elements and issues to their layers`, async () => {
     await buildScene(editor.page)
+    await setDesignIssuesOnCanvas(editor.page, true)
     await openCode(editor.page)
     await editor.page.getByTestId('code-panel-source').click()
     await editor.page.getByRole('option', { name: format, exact: true }).click()
+    // Links by readable class names, which a stylesheet beside the markup gives its layers.
+    const styling = editor.page.getByTestId('code-panel-styling')
+    await styling.getByRole('button', { name: 'CSS' }).click()
 
     // Clicks the class, which is inside the element whatever the indentation.
     await codeLine(editor.page, swatch).getByText('card__swatch').click()
@@ -144,11 +151,13 @@ for (const [format, swatch, finePrint] of [
     // Generated markup names each layer by its class, which carries the offending style.
     const warning = editor.page.locator('[data-slot="code-editor"] .cm-lintRange-warning')
     await expect(warning).toHaveText(finePrint)
+    await styling.getByRole('button', { name: 'Tailwind' }).click()
   })
 }
 
 test('links follow the code after a live edit', async () => {
   await buildScene(editor.page)
+  await setDesignIssuesOnCanvas(editor.page, true)
   await openCode(editor.page)
 
   await codeLine(editor.page, 'name="Card"').click()
@@ -340,7 +349,7 @@ test('reordering layers on the canvas moves their elements and keeps them linked
     const store = window.openPencil?.getStore?.()
     const swatch = [...(store?.graph.getAllNodes() ?? [])].find((node) => node.name === 'Swatch')
     if (!store || !swatch?.parentId) throw new Error('Swatch not found')
-    store.graph.reorderChild(swatch.id, swatch.parentId, 0)
+    store.graph.insertChildAt(swatch.id, swatch.parentId, 0)
     store.requestRender()
   })
 
@@ -395,7 +404,7 @@ test('a reorder that cannot move the code still writes layers added with it', as
     const store = window.openPencil?.getStore?.()
     const swatch = [...(store?.graph.getAllNodes() ?? [])].find((node) => node.name === 'Swatch')
     if (!store || !swatch?.parentId) throw new Error('Swatch not found')
-    store.graph.reorderChild(swatch.id, swatch.parentId, 0)
+    store.graph.insertChildAt(swatch.id, swatch.parentId, 0)
     store.graph.createNode('ELLIPSE', swatch.parentId, { name: 'Dot', width: 24, height: 24 })
     store.requestRender()
   })

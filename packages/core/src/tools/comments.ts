@@ -3,7 +3,7 @@ import * as v from 'valibot'
 import { DEFAULT_COMMENT_AUTHOR, OpenPencilAPI } from '#core/openpencil-api'
 import { defineTool, toolFailure } from '#core/tools/schema'
 
-const author = v.optional(
+const authorSchema = v.optional(
   v.pipe(
     v.string(),
     v.description(
@@ -13,7 +13,7 @@ const author = v.optional(
 )
 
 export const getComments = defineTool({
-  name: 'get_comments',
+  name: 'list_comments',
   description:
     'Read the comments people left on the canvas, oldest first: each thread with its text, ' +
     'author, page, the layer it is pinned to, its position, replies, and whether it is ' +
@@ -60,7 +60,7 @@ export const addComment = defineTool({
     y: v.optional(
       v.pipe(v.number(), v.description('Canvas Y, or offset from the layer’s top edge'))
     ),
-    author
+    author: authorSchema
   }),
   execute: (figma, { text, ...options }) => {
     try {
@@ -74,13 +74,13 @@ export const addComment = defineTool({
 export const replyToComment = defineTool({
   name: 'reply_to_comment',
   description:
-    'Answer a comment thread by ID from get_comments, for example to say what you changed. A ' +
+    'Answer a comment thread by ID from list_comments, for example to say what you changed. A ' +
     'reply reopens a resolved thread. Text may use Markdown, as in add_comment.',
   execution: { kind: 'sync', mutation: 'document' },
   input: v.strictObject({
     id: v.pipe(v.string(), v.description('Comment thread ID')),
     text: v.pipe(v.string(), v.minLength(1), v.description('The reply, in Markdown')),
-    author
+    author: authorSchema
   }),
   execute: (figma, { id, text, author }) => {
     try {

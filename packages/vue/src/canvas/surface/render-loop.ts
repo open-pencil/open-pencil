@@ -1,4 +1,4 @@
-import type { Editor, EditorState } from '@open-pencil/core/editor'
+import type { Editor, EditorState } from '@open-pencil/core'
 
 import type { CanvasRenderLayer } from './types'
 
@@ -102,6 +102,8 @@ export function createCanvasRenderLoop(
 
   if (shouldScheduleForSelection(options.layer)) {
     unsubscribe.push(editor.onEditorEvent('selection:changed', scheduleFrame))
+    // An overlay animation's frame leaves the scene as it is.
+    unsubscribe.push(editor.onEditorEvent('overlays:animated', scheduleDirtyFrame))
   }
 
   function markRendered() {

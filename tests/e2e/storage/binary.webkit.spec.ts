@@ -1,4 +1,8 @@
+import type * as RecoveryIdbModule from '@/app/document/recovery/idb'
+import type * as LocalStoreIdbModule from '@/app/storage/local-store/idb'
+
 import { expect, test } from '#tests/e2e/fixtures'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 // Playwright's WebKit contexts are private, like Safari Private Browsing, where IndexedDB cannot
 // store Blobs; Chromium refuses a single value over 127 MiB unless it is a Blob. Recovery
@@ -6,45 +10,59 @@ import { expect, test } from '#tests/e2e/fixtures'
 
 test('keeps recovery snapshots and local documents in IndexedDB', async ({ page }) => {
   await page.goto('/?test')
-  const stored = await page.evaluate(async () => {
-    const recoveryPath = '/src/app/document/recovery/idb.ts'
-    const localPath = '/src/app/storage/local-store/idb.ts'
-    const { createIdbRecoveryStore } = await import(recoveryPath)
-    const { createIdbLocalCanvasStore } = await import(localPath)
-    const bytes = new Uint8Array([1, 2, 3, 4])
+  const idbModule = await pageModule<typeof RecoveryIdbModule>(
+    page,
+    '/src/app/document/recovery/idb.ts'
+  )
+  const idbModule1 = await pageModule<typeof LocalStoreIdbModule>(
+    page,
+    '/src/app/storage/local-store/idb.ts'
+  )
+  const stored = await idbModule.evaluate(
+    async ({ createIdbRecoveryStore }, { idbModule1: { createIdbLocalCanvasStore } }) => {
+      const bytes = new Uint8Array([1, 2, 3, 4])
 
-    const recovery = createIdbRecoveryStore()
-    await recovery.write({ id: 'binary-probe', documentName: 'Probe', figBytes: bytes })
-    const snapshot = await recovery.read('binary-probe')
-    await recovery.remove('binary-probe')
+      const recovery = createIdbRecoveryStore()
+      await recovery.write({
+        id: 'binary-probe',
+        sessionId: 'binary-probe-session',
+        documentName: 'Probe',
+        figBytes: bytes
+      })
+      const snapshot = await recovery.read('binary-probe')
+      await recovery.remove('binary-probe')
 
-    const local = createIdbLocalCanvasStore()
-    await local.writeCanvas({
-      id: 'binary-probe',
-      providerId: 'local',
-      name: 'Probe',
-      figBytes: bytes,
-      thumbBytes: bytes
-    })
-    await local.writeThumb('binary-probe', new Uint8Array([5, 6]))
-    const fig = await local.readFig('binary-probe')
-    const thumb = await local.readThumb('binary-probe')
-    await local.remove('binary-probe')
+      const local = createIdbLocalCanvasStore()
+      await local.writeCanvas({
+        id: 'binary-probe',
+        providerId: 'local',
+        name: 'Probe',
+        figBytes: bytes,
+        thumbBytes: bytes
+      })
+      await local.writeThumb('binary-probe', new Uint8Array([5, 6]))
+      const fig = await local.readFig('binary-probe')
+      const thumb = await local.readThumb('binary-probe')
+      await local.remove('binary-probe')
 
-    return {
-      snapshot: snapshot ? [...snapshot.figBytes] : null,
-      fig: fig ? [...fig] : null,
-      thumb: thumb ? [...thumb] : null
-    }
-  })
+      return {
+        snapshot: snapshot ? [...snapshot.figBytes] : null,
+        fig: fig ? [...fig] : null,
+        thumb: thumb ? [...thumb] : null
+      }
+    },
+    { idbModule1 }
+  )
   expect(stored).toEqual({ snapshot: [1, 2, 3, 4], fig: [1, 2, 3, 4], thumb: [5, 6] })
 })
 
 test('keeps a local document over 127 MiB in IndexedDB', async ({ page }) => {
   await page.goto('/?test')
-  const stored = await page.evaluate(async () => {
-    const localPath = '/src/app/storage/local-store/idb.ts'
-    const { createIdbLocalCanvasStore } = await import(localPath)
+  const idbModule = await pageModule<typeof LocalStoreIdbModule>(
+    page,
+    '/src/app/storage/local-store/idb.ts'
+  )
+  const stored = await idbModule.evaluate(async ({ createIdbLocalCanvasStore }) => {
     const figBytes = new Uint8Array(140 * 1024 * 1024)
     figBytes[figBytes.length - 1] = 7
 

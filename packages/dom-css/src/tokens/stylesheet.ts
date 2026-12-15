@@ -1,15 +1,22 @@
+import { isEqual } from 'es-toolkit/predicate'
+
 import type {
+  ColorProfile,
   SceneGraph,
   Variable,
   VariableCollection,
   VariableCollectionMode,
+  VariableLiteral,
   VariableValue
 } from '@open-pencil/scene-graph'
+import { isEasing, variableValueReferences } from '@open-pencil/scene-graph/variables'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { cssColor } from '../export/css'
+import { formulaToCSS } from './formula'
 import { collectionVariables, tokenSlug, variableCSSNames, variableNamespace } from './names'
 import { createTokenValidator, parseWithBrowser, type TokenValidator } from './validate'
-import { tokenNumberToCSS, variableUnit } from './values'
+import { easingToCSS, timingToCSS, tokenNumberToCSS, variableUnit } from './values'
 
 export type TokenStylesheetFormat = 'css' | 'tailwind'
 
@@ -40,7 +47,9 @@ type ModeScope = {
   declarations: Declaration[]
 }
 
-type TokenSource = Pick<SceneGraph, 'variables' | 'variableCollections'>
+/** The variables a stylesheet writes, and the profile their colors are in, sRGB unless given. */
+type TokenSource = Pick<SceneGraph, 'variables' | 'variableCollections'> &
+  Partial<Pick<SceneGraph, 'documentColorSpace'>>
 
 function isAtRuleCondition(condition: string): boolean {
   return condition.trim().startsWith('@')
@@ -95,31 +104,81 @@ function quoteString(value: string): string {
   return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('\n', '\\a ')}"`
 }
 
+interface ModeValueContext {
+  names: ReadonlyMap<string, string>
+  variables: ReadonlyMap<string, Variable>
+  profile: ColorProfile
+  modeOf: (variable: Variable) => string
+}
+
 /** One mode's value as CSS, or why it has none. */
 function modeValue(
   variable: Variable,
   value: VariableValue | undefined,
   modeId: string,
-  names: ReadonlyMap<string, string>
+  context: ModeValueContext,
+  followed: ReadonlySet<string> = new Set([variable.id])
 ): string | { issue: string } {
+  const { names, variables, profile } = context
   const expression = variable.expressions?.[modeId]
   if (expression) return expression.css
   if (value === undefined) return { issue: 'has no value in this mode' }
+  if (typeof value === 'object' && 'expression' in value) {
+    if (value.expression === 'FORMULA' && variable.type === 'FLOAT')
+      return formulaToCSS(value.value, variable, variables, names)
+    if (variable.type === 'BOOLEAN') return { issue: 'is a boolean, which CSS has no value for' }
+    return { issue: 'uses an expression that CSS token export does not support' }
+  }
   if (typeof value === 'object' && 'aliasId' in value) {
     const target = names.get(value.aliasId)
-    return target ? `var(--${target})` : { issue: 'aliases a variable that does not exist' }
+    if (target) {
+      return `var(--${target})`
+    }
+    const aliased = variables.get(value.aliasId)
+    if (!aliased?.deleted) {
+      return { issue: 'aliases a variable that does not exist' }
+    }
+    if (followed.has(aliased.id)) {
+      return { issue: 'aliases deleted variables that alias each other' }
+    }
+    return deletedAliasValue(aliased, context, new Set([...followed, aliased.id]))
   }
-  if (variable.type === 'COLOR' && typeof value === 'object') return cssColor(value)
+  return literalCSS(variable, value, profile)
+}
+
+/** A deleted variable has no declaration of its own, so an alias to it takes its value. */
+function deletedAliasValue(
+  deleted: Variable,
+  context: ModeValueContext,
+  followed: ReadonlySet<string>
+): string | { issue: string } {
+  const modeId = context.modeOf(deleted)
+  const css = modeValue(deleted, deleted.valuesByMode[modeId], modeId, context, followed)
+  if (typeof css === 'string') {
+    return css
+  }
+  return { issue: `aliases deleted ${deleted.name}, which ${css.issue}` }
+}
+
+function modeContent(variable: Variable, modeId: string) {
+  return { value: variable.valuesByMode[modeId], expression: variable.expressions?.[modeId] }
+}
+
+/** A value the variable holds as it is, as CSS, or why it has none. */
+function literalCSS(
+  variable: Variable,
+  value: VariableLiteral,
+  profile: ColorProfile
+): string | { issue: string } {
+  if (isEasing(value)) return easingToCSS(value)
+  if (variable.type === 'COLOR' && typeof value === 'object') return cssColor(value, profile)
+  if (variable.type === 'TIMING' && typeof value === 'number') return timingToCSS(value)
   if (variable.type === 'FLOAT' && typeof value === 'number')
     return tokenNumberToCSS(value, variableUnit(variable))
   if (variable.type === 'STRING' && typeof value === 'string')
     return variableNamespace(variable) === 'font' ? value : quoteString(value)
   if (variable.type === 'BOOLEAN') return { issue: 'is a boolean, which CSS has no value for' }
   return { issue: 'has a value that does not match its type' }
-}
-
-function aliasTarget(value: VariableValue | undefined): string | undefined {
-  return typeof value === 'object' && 'aliasId' in value ? value.aliasId : undefined
 }
 
 function block(selector: string, declarations: Declaration[], indent = ''): string {
@@ -154,7 +213,8 @@ function variantNames(scopes: ModeScope[]): string[] {
  * Variables as a stylesheet of custom properties. The default mode of every collection is the
  * base set, in `:root` or, for Tailwind, in `@theme` when the token has a Tailwind namespace;
  * every other mode overrides the values that differ, under its condition. Aliases stay `var()`
- * references and are declared again in each mode that changes what they point to.
+ * references, and number formulas `calc()` over them; both are declared again in each mode that
+ * changes what they point to.
  */
 export function buildTokenStylesheet(
   source: TokenSource,
@@ -172,10 +232,16 @@ export function buildTokenStylesheet(
   function declare(
     variable: Variable,
     modeId: string,
-    value: VariableValue | undefined
+    value: VariableValue | undefined,
+    modeOf: (variable: Variable) => string = defaultModeOf
   ): Declaration | undefined {
     const name = names.get(variable.id) ?? variable.id
-    const css = modeValue(variable, value, modeId, names)
+    const css = modeValue(variable, value, modeId, {
+      names,
+      variables: source.variables,
+      profile: source.documentColorSpace ?? 'srgb',
+      modeOf
+    })
     if (typeof css !== 'string') {
       issues.push({ message: `${variable.name} ${css.issue}`, variableId: variable.id, modeId })
       return undefined
@@ -205,7 +271,7 @@ export function buildTokenStylesheet(
 
   /**
    * What a mode's scope declares: the collection's values that differ from its default, and every
-   * alias, in any collection, whose chain reaches one of them. Custom properties inherit as
+   * alias or formula, in any collection, whose chain reaches one of them. Custom properties inherit as
    * computed values, so `--primary: var(--blue)` resolved at `:root` would keep the old blue
    * unless it is declared again where `--blue` changes.
    */
@@ -214,28 +280,62 @@ export function buildTokenStylesheet(
     mode: VariableCollectionMode
   ): Declaration[] {
     const own = (variable: Variable) => variable.collectionId === collection.id
-    const valueIn = (variable: Variable) =>
-      own(variable)
-        ? (variable.valuesByMode[mode.modeId] ?? variable.valuesByMode[collection.defaultModeId])
-        : variable.valuesByMode[defaultModeOf(variable)]
+    const modeOf = (variable: Variable) =>
+      own(variable) && mode.modeId in variable.valuesByMode ? mode.modeId : defaultModeOf(variable)
+    const valueIn = (variable: Variable) => variable.valuesByMode[modeOf(variable)]
+
+    function reaches(variable: Variable, followed = new Set<string>()): string[] {
+      return variableValueReferences(valueIn(variable)).flatMap((id) => {
+        const target = source.variables.get(id)
+        if (!target?.deleted || followed.has(id)) {
+          return [id]
+        }
+        followed.add(id)
+        return [id, ...reaches(target, followed)]
+      })
+    }
+
+    const changed = new Set(
+      [...source.variables.values()]
+        .filter(
+          (variable) =>
+            variable.deleted &&
+            own(variable) &&
+            !isEqual(
+              modeContent(variable, modeOf(variable)),
+              modeContent(variable, defaultModeOf(variable))
+            )
+        )
+        .map((variable) => variable.id)
+    )
     const inMode = new Map<string, Declaration>()
     const scoped = new Map<string, Declaration>()
     for (const variable of variables.filter(own)) {
-      const declaration = declare(variable, mode.modeId, valueIn(variable))
+      const declaration = declare(variable, mode.modeId, valueIn(variable), modeOf)
       if (!declaration) continue
       inMode.set(variable.id, declaration)
-      if (declaration.value !== defaults.get(variable.id)?.value)
+      if (declaration.value !== defaults.get(variable.id)?.value) {
         scoped.set(variable.id, declaration)
+        changed.add(variable.id)
+      }
     }
+    const redeclared = (variable: Variable) =>
+      own(variable)
+        ? inMode.get(variable.id)
+        : declare(variable, defaultModeOf(variable), valueIn(variable), modeOf)
+    const chains = variables.map((variable) => ({ variable, chain: reaches(variable) }))
     for (let grew = true; grew;) {
       grew = false
-      for (const variable of variables) {
-        const target = aliasTarget(valueIn(variable))
-        if (scoped.has(variable.id) || !target || !scoped.has(target)) continue
-        const declaration = inMode.get(variable.id) ?? defaults.get(variable.id)
-        if (!declaration) continue
-        scoped.set(variable.id, declaration)
+      for (const { variable, chain } of chains) {
+        if (changed.has(variable.id) || !chain.some((target) => changed.has(target))) {
+          continue
+        }
+        changed.add(variable.id)
         grew = true
+        const declaration = defaults.has(variable.id) ? redeclared(variable) : undefined
+        if (declaration) {
+          scoped.set(variable.id, declaration)
+        }
       }
     }
     return variables.flatMap((variable) => {
@@ -245,7 +345,7 @@ export function buildTokenStylesheet(
   }
 
   const scopes: ModeScope[] = []
-  for (const collection of collections) {
+  for (const collection of collections.filter((candidate) => !candidate.deleted)) {
     for (const mode of collection.modes) {
       if (mode.modeId === collection.defaultModeId) continue
       const condition = mode.condition ?? defaultModeCondition(collection, mode)
@@ -265,7 +365,7 @@ export function buildTokenStylesheet(
   const sections: string[] = []
   if (theme.length > 0) sections.push(block('@theme', theme))
   if (root.length > 0) sections.push(block(':root', root))
-  sections.push(...scopes.map(modeBlock))
+  appendAll(sections, scopes.map(modeBlock))
   if (format === 'tailwind' && scopes.length > 0) {
     const variants = variantNames(scopes)
     sections.push(

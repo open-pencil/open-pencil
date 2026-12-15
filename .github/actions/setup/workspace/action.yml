@@ -1,0 +1,150 @@
+name: Set up the workspace
+
+description: Bun, the installed workspace, optional Git LFS files, and optionally its built packages.
+
+inputs:
+  install-args:
+    description: Arguments passed to bun install.
+    required: false
+    default: --frozen-lockfile
+  lfs:
+    description: Pull Git LFS files before installing dependencies.
+    required: false
+    default: 'false'
+  lfs-include:
+    description: Comma-separated `git lfs pull --include` patterns. Empty pulls every LFS object.
+    required: false
+    default: ''
+
+  packages:
+    description: >-
+      Build the workspace packages after installing: 'true' for all of them (`bun run
+      build:packages`), or space-separated package names to build only those and their
+      dependencies, for a job that imports no others.
+    required: false
+    default: 'false'
+
+  cache-save:
+    description: >-
+      Save the dependency cache on master, the ref every other run reads caches from; set false
+      for other jobs sharing the same cache key. Other refs only restore it.
+    required: false
+    default: 'true'
+  cache-scope:
+    description: Separate dependency caches for independently running workflow groups.
+    required: false
+    default: workspace
+  pr-run:
+    description: >-
+      In the merge queue, the queued pull request's passing CI run (the changes job's `pr-run`),
+      whose WebAssembly modules fill those whose cache missed when built from the same sources.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Pull LFS files
+      if: inputs.lfs == 'true' && inputs.lfs-include == ''
+      shell: bash
+      run: git lfs install --force && git lfs pull
+
+    - name: Pull the included LFS files
+      if: inputs.lfs == 'true' && inputs.lfs-include != ''
+      shell: bash
+      env:
+        LFS_INCLUDE: ${{ inputs.lfs-include }}
+      run: git lfs install --force && git lfs pull --include="$LFS_INCLUDE"
+
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        # Avoid a second cache/upload lifecycle for the small Bun executable.
+        no-cache: true
+
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: dependencies
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ inputs.cache-scope }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+        restore-keys: bun-${{ inputs.cache-scope }}-${{ runner.os }}-${{ runner.arch }}-
+
+    # The releases of OpenPencil's forks that packages pin in release.json (tools/release/fork-releases).
+    # The install's postinstall keeps files whose hashes match their pins, so only a new pin downloads.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          packages/canvaskit/dist
+          packages/taffy/dist
+        key: fork-releases-${{ hashFiles('packages/*/release.json') }}
+        enableCrossOsArchive: true
+
+    - name: Install dependencies
+      shell: bash
+      env:
+        INSTALL_ARGS: ${{ inputs.install-args }}
+      # Unquoted: the input holds several arguments.
+      run: bun install $INSTALL_ARGS
+
+    - name: Save dependency cache
+      if: inputs.cache-save == 'true' && github.ref == 'refs/heads/master' && steps.dependencies.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.bun/install/cache
+        key: ${{ steps.dependencies.outputs.cache-primary-key }}
+
+    # The WebAssembly modules packages build from their crates, by the sources each builds from.
+    # Their build scripts skip Cargo when a module and its stamp match them, so only a change to a
+    # crate compiles Rust; the job that builds one saves it when it ends.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: html-engine-wasm
+      with:
+        path: packages/html-engine/wasm
+        key: html-engine-wasm-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/html-engine/crate/**', 'packages/html-engine/scripts/wasm.ts', 'packages/html-engine/src/exports.ts', 'tools/release/package-artifacts/src/wasm.ts', 'tools/release/package-artifacts/package.json') }}
+        enableCrossOsArchive: true
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: fig-wasm
+      with:
+        path: packages/fig/wasm
+        key: fig-wasm-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/fig/crate/**', 'packages/fig/scripts/wasm.ts', 'tools/release/package-artifacts/src/wasm.ts', 'tools/release/package-artifacts/package.json') }}
+        enableCrossOsArchive: true
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: scene-graph-wasm
+      with:
+        path: packages/scene-graph/wasm
+        # It reads documents with the fig crate, so that crate's sources count too.
+        key: scene-graph-wasm-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/scene-graph/crate/**', 'packages/fig/crate/**', 'packages/scene-graph/scripts/wasm.ts', 'tools/release/package-artifacts/src/wasm.ts', 'tools/release/package-artifacts/package.json') }}
+        enableCrossOsArchive: true
+
+    # The queue reads caches from master and its own ref only, so a pull request that changes what a
+    # module is built from finds none there. Its own CI built them (ci.yml, `wasm-modules`); one is
+    # kept only when its build script finds it built from the sources checked out here.
+    - name: Download the pull request's WebAssembly modules
+      id: pull-request-wasm
+      if: inputs.pr-run != '' && (steps.html-engine-wasm.outputs.cache-hit != 'true' || steps.fig-wasm.outputs.cache-hit != 'true' || steps.scene-graph-wasm.outputs.cache-hit != 'true')
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: wasm-modules
+        run-id: ${{ inputs.pr-run }}
+        github-token: ${{ github.token }}
+        path: ${{ runner.temp }}/pull-request-wasm
+
+    - name: Use the pull request's WebAssembly modules where a cache missed
+      if: steps.pull-request-wasm.outcome == 'success'
+      shell: bash
+      run: bun tools/ci/policy/src/wasm-modules/adopt.ts "$RUNNER_TEMP/pull-request-wasm"
+
+    - name: Build the workspace packages
+      if: inputs.packages == 'true'
+      shell: bash
+      run: bun run build:packages
+
+    - name: Build the named workspace packages
+      if: inputs.packages != 'true' && inputs.packages != 'false'
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      # Unquoted: the input holds several names.
+      run: bun run build:packages $PACKAGES

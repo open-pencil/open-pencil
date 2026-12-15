@@ -1,25 +1,30 @@
-import type { Canvas, Path } from 'canvaskit-wasm'
 import { fromUint8Array } from 'js-base64'
 
+import type { Canvas, Paint, Path } from '@open-pencil/canvaskit'
+import type {
+  ColorProfile,
+  Fill,
+  DerivedTextGlyph,
+  SceneNode,
+  Stroke
+} from '@open-pencil/scene-graph'
+import { normalizeColor, toExtendedSRGB } from '@open-pencil/scene-graph/color'
+import { isGradientFill } from '@open-pencil/scene-graph/gradient'
+import type { Color } from '@open-pencil/scene-graph/primitives'
 import {
   hasTextList,
+  styleRunAt,
   textListItems,
   textParagraphRanges,
-  type Color,
-  type Fill,
-  type DerivedTextGlyph,
-  type SceneNode,
-  type Stroke,
   type TextParagraphRange
-} from '@open-pencil/scene-graph'
+} from '@open-pencil/scene-graph/text'
 
-import { ResourceCache } from '#core/cache/resource'
-import type { SkiaRenderer } from '#core/canvas/renderer'
-import {
-  drawTextDecorations,
-  hasDecoration,
-  savedTextDecorationRects
-} from '#core/canvas/text/decorations'
+import type { ResourceCache } from '#core/cache/resource'
+import { createPathCache } from '#core/canvas/paths/cache'
+import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import { drawTextDecorations } from '#core/canvas/text/draw/decorations'
+import type { StyleRun } from '#core/text/character/face'
+import { hasDecoration, savedTextDecorationRects } from '#core/text/decorations'
 import { geometryBlobToPath } from '#core/vector'
 
 const MAX_GLYPH_SILHOUETTES = 512
@@ -28,33 +33,24 @@ const MAX_DERIVED_GLYPH_PATHS = 16384
 
 /** Decoded saved glyph outlines, by the glyph's command bytes, which a node keeps until it changes. */
 export function createDerivedGlyphPathCache(): ResourceCache<Uint8Array, Path> {
-  return new ResourceCache({
-    maxEntries: MAX_DERIVED_GLYPH_PATHS,
-    dispose: (path) => path.delete()
-  })
+  return createPathCache({ maxEntries: MAX_DERIVED_GLYPH_PATHS })
 }
 
 /** A saved glyph's outline, decoded once and borrowed from the renderer's cache. */
 function derivedGlyphPath(r: SkiaRenderer, blob: Uint8Array): Path {
-  const cached = r.derivedGlyphPathCache.get(blob)
+  const cached = r.textCaches.derivedGlyphPaths.get(blob)
   if (cached) return cached
   const path = geometryBlobToPath(r.ck, blob, 'NONZERO')
-  r.derivedGlyphPathCache.set(blob, path)
+  r.textCaches.derivedGlyphPaths.set(blob, path)
   return path
 }
 
 export function createGlyphSilhouetteCache(): ResourceCache<string, Path> {
-  return new ResourceCache({ maxEntries: MAX_GLYPH_SILHOUETTES, dispose: (path) => path.delete() })
+  return createPathCache({ maxEntries: MAX_GLYPH_SILHOUETTES })
 }
 
 export function snapDerivedGlyphBaseline(y: number): number {
   return Math.round(y)
-}
-
-export function shouldUseHardDerivedGlyphCoverage(
-  node: Pick<SceneNode, 'fontSize' | 'fontWeight'>
-): boolean {
-  return node.fontSize === 20 && node.fontWeight === 400
 }
 
 /**
@@ -106,7 +102,7 @@ function getGlyphSilhouette(
   const blob = glyph.commandsBlob
   const relativeWeight = stroke.weight / glyph.fontSize
   const key = `${fromUint8Array(blob)}:${relativeWeight.toFixed(5)}`
-  const cached = r.glyphSilhouetteCache.peek(key)
+  const cached = r.textCaches.glyphSilhouettes.peek(key)
   if (cached) return { path: cached, cached: true }
 
   const base = geometryBlobToPath(r.ck, blob, 'NONZERO')
@@ -130,8 +126,9 @@ function getGlyphSilhouette(
   stroked?.delete()
   outline.delete()
   // Preserve reset-at-capacity for stroke-weight sweeps; the cache owns path disposal.
-  if (r.glyphSilhouetteCache.size >= MAX_GLYPH_SILHOUETTES) r.glyphSilhouetteCache.clear()
-  r.glyphSilhouetteCache.set(key, merged)
+  if (r.textCaches.glyphSilhouettes.size >= MAX_GLYPH_SILHOUETTES)
+    r.textCaches.glyphSilhouettes.clear()
+  r.textCaches.glyphSilhouettes.set(key, merged)
   return { path: merged, cached: true }
 }
 
@@ -140,14 +137,54 @@ function getGlyphSilhouette(
  * font-units→px (Y-flipped). The fill and silhouette passes share it so they
  * stay registered; see drawDerivedText for the order rationale.
  */
-function applyGlyphEmTransform(canvas: Canvas, glyph: DerivedTextGlyph, glyphY: number): void {
+/** Moves to a saved glyph's pen position, in pixels: its baseline, resize scale, and rotation. */
+export function applyGlyphTransform(canvas: Canvas, glyph: DerivedTextGlyph, glyphY: number): void {
   canvas.translate(glyph.x, glyphY)
   const scaleX = glyph.scaleX ?? 1
   const scaleY = glyph.scaleY ?? 1
   if (scaleX !== 1 || scaleY !== 1) canvas.scale(scaleX, scaleY)
   const rotation = glyph.rotation ?? 0
   if (rotation !== 0) canvas.rotate((-rotation * 180) / Math.PI, 0, 0)
+}
+
+function applyGlyphEmTransform(canvas: Canvas, glyph: DerivedTextGlyph, glyphY: number): void {
+  applyGlyphTransform(canvas, glyph, glyphY)
   canvas.scale(glyph.fontSize, -glyph.fontSize)
+}
+
+function glyphLayerMatrix(r: SkiaRenderer, glyph: DerivedTextGlyph, glyphY: number): number[] {
+  const { Matrix } = r.ck
+  return Matrix.multiply(
+    Matrix.translated(glyph.x, glyphY),
+    Matrix.scaled(glyph.scaleX ?? 1, glyph.scaleY ?? 1),
+    Matrix.rotated(-(glyph.rotation ?? 0)),
+    Matrix.scaled(glyph.fontSize, -glyph.fontSize)
+  )
+}
+
+function layerSpaceGlyphPath(
+  r: SkiaRenderer,
+  path: Path,
+  glyph: DerivedTextGlyph,
+  glyphY: number
+): Path {
+  const builder = new r.ck.PathBuilder()
+  builder.addPath(path, glyphLayerMatrix(r, glyph, glyphY))
+  return builder.detachAndDelete()
+}
+
+export function savedGlyphsAtDrawnBaselines(r: SkiaRenderer, node: SceneNode): Path | null {
+  const glyphs = node.derivedTextGlyphs?.filter((glyph) => !glyph.emojiCodePoints)
+  if (!glyphs?.length) {
+    return null
+  }
+  const snapBaselines = !hasRotatedDerivedGlyphs(node)
+  const builder = new r.ck.PathBuilder()
+  for (const glyph of glyphs) {
+    const glyphY = snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y
+    builder.addPath(derivedGlyphPath(r, glyph.commandsBlob), glyphLayerMatrix(r, glyph, glyphY))
+  }
+  return builder.detachAndDelete()
 }
 
 /**
@@ -169,11 +206,11 @@ export function drawReflowedPathTextSilhouettes(
   const paint = new r.ck.Paint()
   paint.setAntiAlias(true)
   paint.setStyle(r.ck.PaintStyle.Fill)
-  paint.setColor(r.ck.Color4f(color.r, color.g, color.b, color.a))
+  paint.setColorComponents(color.r, color.g, color.b, color.a)
   paint.setAlphaf(stroke.opacity)
   try {
     for (const glyph of glyphs) {
-      if (glyph.fontSize <= 0) continue
+      if (glyph.fontSize <= 0 || glyph.emojiCodePoints) continue
       const silhouette = getGlyphSilhouette(r, glyph, stroke)
       canvas.save()
       applyGlyphEmTransform(
@@ -262,12 +299,83 @@ function savedTextEligibility(node: SceneNode): boolean {
   )
 }
 
+/** Solid and gradient fills paint saved glyph outlines as they paint shapes; images do not. */
+function paintsSavedGlyphs(fill: Fill): boolean {
+  return fill.type === 'SOLID' || isGradientFill(fill.type)
+}
+
 export function canDrawSavedText(node: SceneNode, fill?: Fill): boolean {
-  if (fill && fill.type !== 'SOLID') return false
+  if (fill && !paintsSavedGlyphs(fill)) return false
   return savedTextEligibility(node)
 }
 
-export function drawDerivedText(r: SkiaRenderer, canvas: Canvas, node: SceneNode): boolean {
+/**
+ * Whether the text is drawn from its saved glyphs whatever fills it has: every visible fill
+ * draws them, or it has none. The emoji among them are then drawn once, apart from the fills.
+ */
+export function drawsSavedText(node: SceneNode): boolean {
+  return (
+    (node.derivedTextGlyphs?.length ?? 0) > 0 &&
+    node.fills.every((fill) => !fill.visible || paintsSavedGlyphs(fill)) &&
+    savedTextEligibility(node)
+  )
+}
+
+/**
+ * The paints of each style run's solid fills, copied from the layer's fill paint once per run
+ * and shared by the run's glyphs; a text of many runs still makes one paint per fill.
+ */
+class StyleRunPaints {
+  private readonly byRun = new Map<StyleRun, Paint[]>()
+
+  constructor(
+    private readonly base: Paint,
+    private readonly space: ColorProfile
+  ) {}
+
+  for(run: StyleRun, fills: readonly Fill[]): Paint[] {
+    let paints = this.byRun.get(run)
+    if (paints) return paints
+    paints = []
+    for (const fill of fills) {
+      if (!fill.visible || fill.type !== 'SOLID') continue
+      const paint = this.base.copy()
+      const color = toExtendedSRGB(normalizeColor(fill.color), this.space)
+      paint.setColorComponents(color.r, color.g, color.b, color.a * fill.opacity)
+      paints.push(paint)
+    }
+    this.byRun.set(run, paints)
+    return paints
+  }
+
+  delete(): void {
+    for (const paints of this.byRun.values()) for (const paint of paints) paint.delete()
+    this.byRun.clear()
+  }
+}
+
+/** One glyph's outline in its style run's solid fills, or in the layer's fill paint. */
+function drawGlyphOutline(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  path: Path,
+  runPaints: StyleRunPaints,
+  run: StyleRun | undefined
+): void {
+  const fills = run?.style.fills
+  if (!run || !fills) {
+    canvas.drawPath(path, r.fillPaint)
+    return
+  }
+  for (const paint of runPaints.for(run, fills)) canvas.drawPath(path, paint)
+}
+
+export function drawDerivedText(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  node: SceneNode,
+  fill?: Fill
+): boolean {
   if (!node.derivedTextGlyphs?.length) return false
 
   // Pixel-snap is for horizontal Figma baselines only — on a curve it stair-steps
@@ -275,41 +383,42 @@ export function drawDerivedText(r: SkiaRenderer, canvas: Canvas, node: SceneNode
   const snapBaselines = !hasRotatedDerivedGlyphs(node)
   const savedTextEligible = savedTextEligibility(node)
   const markerCharacters = markerStyleCharacters(node)
-  for (const [index, glyph] of node.derivedTextGlyphs.entries()) {
-    const glyphY = snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y
-    const path = derivedGlyphPath(r, glyph.commandsBlob)
-    canvas.save()
-    applyGlyphEmTransform(canvas, glyph, glyphY)
-    const shouldUseHardCoverage = shouldUseHardDerivedGlyphCoverage(node)
-    if (shouldUseHardCoverage) r.fillPaint.setAntiAlias(false)
-    const character = glyph.firstCharacter ?? markerCharacters.get(index)
-    const run =
-      character === undefined
-        ? undefined
-        : node.styleRuns.find((run) => character >= run.start && character < run.start + run.length)
-    const fills = run?.style.fills
-    if (fills && savedTextEligible) {
-      const paint = r.fillPaint.copy()
-      try {
-        for (const fill of fills) {
-          if (!fill.visible || fill.type !== 'SOLID') continue
-          const color = fill.color
-          paint.setColor(r.ck.Color4f(color.r, color.g, color.b, color.a * fill.opacity))
-          canvas.drawPath(path, paint)
-        }
-      } finally {
-        paint.delete()
-      }
-    } else canvas.drawPath(path, r.fillPaint)
-    if (shouldUseHardCoverage) r.fillPaint.setAntiAlias(true)
-    canvas.restore()
+  // A gradient spans the layer, so its glyphs are moved into layer space rather than drawn
+  // under an em-scaled canvas that would stretch the gradient by the font size.
+  const paintsLayerSpace = fill !== undefined && fill.type !== 'SOLID'
+  const runPaints = new StyleRunPaints(r.fillPaint, r.documentColorSpace)
+  try {
+    for (const [index, glyph] of node.derivedTextGlyphs.entries()) {
+      // An emoji's outline is a placeholder square; its image is drawn apart from the fills.
+      if (glyph.emojiCodePoints) continue
+      const glyphY = snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y
+      const emPath = derivedGlyphPath(r, glyph.commandsBlob)
+      const path = paintsLayerSpace ? layerSpaceGlyphPath(r, emPath, glyph, glyphY) : emPath
+      canvas.save()
+      if (!paintsLayerSpace) applyGlyphEmTransform(canvas, glyph, glyphY)
+      const character = glyph.firstCharacter ?? markerCharacters.get(index)
+      const run =
+        savedTextEligible && character !== undefined
+          ? styleRunAt(node.styleRuns, character)
+          : undefined
+      drawGlyphOutline(r, canvas, path, runPaints, run)
+      if (path !== emPath) path.delete()
+      canvas.restore()
+    }
+  } finally {
+    runPaints.delete()
   }
 
   // Decorations follow horizontal lines; path text has none.
   if (snapBaselines && hasDecoration(node)) {
     const glyphs = node.derivedTextGlyphs
-    const rects = savedTextDecorationRects(r.derivedDecorationCache, node, glyphs, r.fontGeneration)
-    drawTextDecorations(r.ck, canvas, rects, r.fillPaint)
+    const rects = savedTextDecorationRects(
+      r.textCaches.derivedDecorations,
+      node,
+      glyphs,
+      r.fontGeneration
+    )
+    drawTextDecorations(r.ck, canvas, rects, r.fillPaint, r.documentColorSpace, node.fills)
   }
   return true
 }

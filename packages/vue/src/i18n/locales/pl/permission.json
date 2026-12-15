@@ -1,0 +1,20 @@
+{
+  "requestTitle": "Prośba o uprawnienie",
+  "runCommand": "Pozwolić, aby {agent} uruchomił to polecenie?",
+  "changeFile": "Pozwolić, aby {agent} zmienił ten plik?",
+  "deleteFile": "Pozwolić, aby {agent} usunął ten plik?",
+  "readFile": "Pozwolić, aby {agent} odczytał ten plik?",
+  "openPage": "Pozwolić, aby {agent} otworzył tę stronę?",
+  "useTool": "Pozwolić, aby {agent} użył {tool}?",
+  "modeTitle": "Uruchamiać narzędzia bez pytania?",
+  "modeRequest": "W trybie {mode} {agent} uruchamia polecenia i zmienia pliki, nie pytając cię wcześniej.",
+  "modeAllow": "Przełącz tryb",
+  "modeKeep": "Nadal pytaj",
+  "moreWaiting": "Oczekujące: jeszcze {count}",
+  "fileTitle": "Pozwolić agentowi użyć pliku?",
+  "fileRead": "{client} prosi o odczyt {path}.",
+  "fileWrite": "{client} prosi o zapis {path}.",
+  "fileSomeAgent": "Agent",
+  "fileAllow": "Zezwól",
+  "fileRefuse": "Nie zezwalaj"
+}

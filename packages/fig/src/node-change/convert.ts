@@ -1,33 +1,43 @@
-import { clamp } from 'es-toolkit'
+import { clamp, omitBy } from 'es-toolkit'
 
 import { guidToString, isUnsetGuid } from '@open-pencil/kiwi/fig/guid'
 import {
   DEFAULT_FONT_FAMILY,
   DEFAULT_STROKE_MITER_LIMIT,
   DEFAULT_STROKE_WEIGHT,
-  OPEN_PENCIL_PLUGIN_DATA,
-  styleToWeight
-} from '@open-pencil/scene-graph'
+  TRANSPARENT
+} from '@open-pencil/scene-graph/constants'
+import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import { enforcedAspectRatio, hasLayoutGridAlignment } from '@open-pencil/scene-graph/layout'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
+import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { POINT_COUNT_RANGE } from '@open-pencil/scene-graph/polygon'
+import { isShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text'
+import { pixelLength } from '@open-pencil/scene-graph/text'
 import { parseVariantName } from '@open-pencil/scene-graph/variant-name'
 /* eslint-disable max-lines -- kiwi↔scene conversion helpers are tightly coupled */
 
+import { isBlobIndexField } from './blobs'
 import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
 import { convertFontVariations } from './font/variations'
+import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
 import { expandPathTextLayoutBox } from './path/text-layout'
 import {
   extractBoundVariables,
   extractExportSettings,
+  extractLibraryLayerId,
   extractLibrarySource,
   extractTextPathBox,
   extractPluginData,
   extractPluginRelaunchData,
   readNodeChangePluginData
 } from './plugin-data'
+import { extractRelativeSizes } from './relative-size'
+import { extractSlideSettings } from './slides'
+import { extractNodeStatus } from './status'
 import { styleRefId } from './style/refs'
 import { importStyleRuns } from './style/runs'
 import { importParagraphStyles } from './text/lines'
@@ -40,19 +50,25 @@ import {
 import {
   alignGeometryWindingRules,
   resolveGeometryPaths,
-  resolveVectorNetwork,
-  resolveVectorStyleOverrideFills
+  resolveVectorNetwork
 } from './vector/geometry'
-import { decodeVectorNetworkBlob, type StyleOverride } from './vector/network'
+import { decodeVectorNetworkBlob, textPathStartSegment, type StyleOverride } from './vector/network'
 
 export { convertEffects, convertFills, convertStrokes, setVariableColorResolver } from './paint'
 export { importStyleRuns } from './style/runs'
-export { convertLetterSpacing, convertLineHeight, mapTextDecoration } from './text/values'
+export {
+  convertLetterSpacing,
+  convertLineHeight,
+  figmaLetterSpacing,
+  figmaLineHeight,
+  mapTextDecoration
+} from './text/values'
 export { resolveGeometryPaths } from './vector/geometry'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type {
   SceneNode,
+  TextLength,
   NodeType,
   Fill,
   StrokeCap,
@@ -76,23 +92,18 @@ import type {
   ComponentPropertyType,
   SymbolLink,
   VariantPropSpec,
-  VariableModeMap,
-  Vector
+  VariableModeMap
 } from '@open-pencil/scene-graph'
-import type { GUID } from '@open-pencil/scene-graph/primitives'
+import type { Vector, GUID } from '@open-pencil/scene-graph/primitives'
 
-export { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
+import { savedFace } from './font/style'
 import { numericVariableAssignmentScales, sourceVariableBindingScales } from './variable/bindings'
 export { VARIABLE_BINDING_FIELDS, VARIABLE_BINDING_FIELDS_INVERSE } from './variable/bindings'
+import { maxOf, minOf } from '@open-pencil/std/arrays'
 
-interface FigVariableModeMap {
-  entries?: Array<{
-    variableSetID?: { guid?: GUID }
-    variableModeID?: GUID
-  }>
-}
+import type { FigVariableModeMap } from './variable/maps'
 
-function extractVariableModes(nc: NodeChange): VariableModeMap {
+export function extractVariableModes(nc: NodeChange): VariableModeMap {
   const result: VariableModeMap = {}
   const modeMap = nc.variableModeBySetMap as FigVariableModeMap | undefined
   for (const entry of modeMap?.entries ?? []) {
@@ -126,6 +137,11 @@ const NODE_TYPE_MAP: Record<string, NodeType | 'DOCUMENT' | 'VARIABLE'> = {
   SYMBOL: 'COMPONENT',
   CONNECTOR: 'CONNECTOR',
   SHAPE_WITH_TEXT: 'SHAPE_WITH_TEXT',
+  STICKY: 'STICKY',
+  SLIDE: 'SLIDE',
+  SLIDE_ROW: 'SLIDE_ROW',
+  SLIDE_GRID: 'SLIDE_GRID',
+  CODE_COMPONENT: 'CODE_COMPONENT',
   // Map to TEXT while retaining a format-neutral text path for rendering/editing.
   TEXT_PATH: 'TEXT'
 }
@@ -217,7 +233,7 @@ export function mapAlignSelf(align?: string): LayoutAlignSelf {
   }
 }
 
-function mapConstraint(c?: string): ConstraintType {
+export function mapConstraint(c?: string): ConstraintType {
   switch (c) {
     case 'CENTER':
       return 'CENTER'
@@ -241,37 +257,57 @@ export function mapArcData(data?: Partial<ArcData>): ArcData | null {
   }
 }
 
+const UNSIZED_LAYER_SIDE = 100
+
+function sizeAxis(value: number | undefined): number {
+  if (value === undefined) {
+    return UNSIZED_LAYER_SIDE
+  }
+  return Number.isFinite(value) ? value : 0
+}
+
+function finiteOrZero(value: number | undefined): number {
+  return value !== undefined && Number.isFinite(value) ? value : 0
+}
+
+function hasFiniteLinearPart(transform: NonNullable<NodeChange['transform']>): boolean {
+  return [transform.m00, transform.m01, transform.m10, transform.m11].every(Number.isFinite)
+}
+
 export function convertFigmaTransformProps(
   nc: NodeChange
 ): Pick<SceneNode, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'flipX' | 'flipY'> {
-  const width = nc.size?.x ?? 100
-  const height = nc.size?.y ?? 100
+  const width = sizeAxis(nc.size?.x)
+  const height = sizeAxis(nc.size?.y)
+  const transform = nc.transform
 
-  let x = nc.transform?.m02 ?? 0
-  let y = nc.transform?.m12 ?? 0
+  let x = finiteOrZero(transform?.m02)
+  let y = finiteOrZero(transform?.m12)
   let rotation = 0
   let flipX = false
-  if (nc.transform) {
-    const t = nc.transform
+  const type = mapNodeType(nc.type)
+  // Documents and variables are not placed; every layer type is.
+  if (transform && hasFiniteLinearPart(transform) && type !== 'DOCUMENT' && type !== 'VARIABLE') {
+    const t = transform
     const det = t.m00 * t.m11 - t.m01 * t.m10
     if (det < 0) flipX = true
     rotation = Math.atan2(t.m10, flipX ? t.m11 : t.m00) * (180 / Math.PI)
 
-    // Scene nodes apply their reflection and rotation around the center. Decompose the Figma
-    // matrix into that same linear transform, then recover the node translation so recomposing
-    // it produces the original matrix. Reflected rotations need their angle read from the
-    // second row; treating them as ordinary rotations reverses connector instances by 180°.
-    const radians = (rotation * Math.PI) / 180
-    const cos = Math.cos(radians)
-    const sin = Math.sin(radians)
-    const centerX = width / 2
-    const centerY = height / 2
-    const m00 = flipX ? -cos : cos
-    const m01 = flipX ? sin : -sin
-    const m10 = sin
-    const m11 = cos
-    x = t.m02 - centerX + m00 * centerX + m01 * centerY
-    y = t.m12 - centerY + m10 * centerX + m11 * centerY
+    // Reflected rotations need their angle read from the second row; treating them as ordinary
+    // rotations reverses connector instances by 180°. The Scene Graph's placement at the origin,
+    // with its own pivot and reflection, then gives the translation Figma's matrix adds.
+    const placed = getNodeLocalMatrix({
+      type,
+      x: 0,
+      y: 0,
+      width,
+      height,
+      rotation,
+      flipX,
+      flipY: false
+    })
+    x -= placed[2]
+    y -= placed[5]
   }
 
   return { x, y, width, height, rotation, flipX, flipY: false }
@@ -320,19 +356,33 @@ function convertPolygonProps(
  * A text's line height. Figma writes auto as 100 percent, and OpenPencil once wrote none for
  * it; a text in auto lines up each line at its own font's height. Figma saves each line at the
  * larger of its line height and its tallest font's height, so a first line shorter than the
- * text's height in pixels was laid out at another one, which a style the text uses set.
+ * text's height in pixels was laid out at another one, which a style the text uses set. A first
+ * line with a range of its own line height was laid out at the range's, not the text's.
  */
-function importedTextLineHeight(nc: NodeChange): number | null {
+function importedTextLineHeight(nc: NodeChange): TextLength | null {
   if (!nc.lineHeight || isFigmaAutoLineHeight(nc.lineHeight)) return null
-  const derivedLineHeight = nc.derivedTextData?.baselines?.[0]?.lineHeight
+  const firstLine = nc.derivedTextData?.baselines?.[0]
   if (
     nc.lineHeight.units === 'PIXELS' &&
-    derivedLineHeight !== undefined &&
-    Number.isFinite(derivedLineHeight) &&
-    derivedLineHeight < nc.lineHeight.value
+    firstLine !== undefined &&
+    Number.isFinite(firstLine.lineHeight) &&
+    firstLine.lineHeight < nc.lineHeight.value &&
+    !rangeSetsLineHeight(nc, firstLine.firstCharacter, firstLine.endCharacter)
   )
-    return derivedLineHeight
-  return convertLineHeight(nc.lineHeight, nc.fontSize)
+    return pixelLength(firstLine.lineHeight)
+  return convertLineHeight(nc.lineHeight)
+}
+
+/** Whether a character from `start` up to `end` has a line height from its range's style. */
+function rangeSetsLineHeight(nc: NodeChange, start: number, end: number): boolean {
+  const ids = new Set(
+    (nc.textData?.styleOverrideTable ?? [])
+      .filter((style) => style.lineHeight)
+      .map((style) => style.styleID as number | undefined)
+  )
+  return (nc.textData?.characterStyleIDs ?? [])
+    .slice(start, end)
+    .some((id) => id !== 0 && ids.has(id))
 }
 
 type TextProps = Pick<
@@ -342,6 +392,7 @@ type TextProps = Pick<
   | 'fontFamily'
   | 'fontWeight'
   | 'italic'
+  | 'fontStyle'
   | 'textAlignHorizontal'
   | 'textAlignVertical'
   | 'textAutoResize'
@@ -361,6 +412,7 @@ type TextProps = Pick<
   | 'hangingList'
   | 'styleRuns'
   | 'fontVariations'
+  | 'opticalSizeFromFontSize'
   | 'fontFeatures'
   | 'textTruncation'
   | 'textDirection'
@@ -380,7 +432,7 @@ function convertTextDecorationProps(
   | 'textUnderlineOffset'
 > {
   return {
-    textDecoration: mapTextDecoration(nc.textDecoration as string),
+    textDecoration: mapTextDecoration(nc.textDecoration),
     textDecorationStyle: (nc.textDecorationStyle ?? 'SOLID') as SceneNode['textDecorationStyle'],
     textDecorationThickness: nc.textDecorationThickness?.value ?? null,
     textDecorationFills: convertFills(nc.textDecorationFillPaints),
@@ -404,29 +456,54 @@ function convertParagraphProps(
   }
 }
 
+/** A size a record gives, or 0 (unset) when it is missing, negative or not a finite number. */
+function givenSize(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+}
+
+/**
+ * A FigJam shape with text's kind, the height it was given and whether it keeps that height; its
+ * label is read as a sublayer.
+ */
+function convertShapeWithTextProps(
+  nc: NodeChange
+): Partial<Pick<SceneNode, 'shapeWithTextType' | 'shapeUserHeight' | 'shapeTruncates'>> {
+  if (nc.type !== 'SHAPE_WITH_TEXT') return {}
+  const kind = isShapeWithTextType(nc.shapeWithTextType) ? nc.shapeWithTextType : 'SQUARE'
+  return {
+    shapeWithTextType: kind,
+    shapeUserHeight: givenSize(nc.shapeUserHeight),
+    shapeTruncates: nc.shapeTruncates === true
+  }
+}
+
 function convertTextProps(nc: NodeChange, blobs: Uint8Array[]): TextProps {
+  const face = nc.fontName ? savedFace(nc, nc.fontName) : { fontWeight: 400, italic: false }
   return {
     text: nc.textData?.characters ?? '',
     fontSize: nc.fontSize ?? 14,
     fontFamily: nc.fontName?.family ?? DEFAULT_FONT_FAMILY,
-    fontWeight: styleToWeight(nc.fontName?.style ?? ''),
-    italic: nc.fontName?.style.toLowerCase().includes('italic') ?? false,
+    fontWeight: face.fontWeight,
+    italic: face.italic,
+    // Figma finds the face by this exact name, which the weight and slant cannot always name.
+    fontStyle: nc.fontName?.style || null,
     textAlignHorizontal: (nc.textAlignHorizontal ?? 'LEFT') as
       | 'LEFT'
       | 'CENTER'
       | 'RIGHT'
       | 'JUSTIFIED',
     textAlignVertical: (nc.textAlignVertical ?? 'TOP') as TextAlignVertical,
-    textAutoResize: (nc.textAutoResize ?? 'NONE') as TextAutoResize,
+    textAutoResize: mapTextAutoResize(nc),
     textCase: (nc.textCase ?? 'ORIGINAL') as TextCase,
     ...convertTextDecorationProps(nc),
     leadingTrim: (nc.leadingTrim ?? 'NONE') as SceneNode['leadingTrim'],
     lineHeight: importedTextLineHeight(nc),
-    letterSpacing: convertLetterSpacing(nc.letterSpacing, nc.fontSize),
+    letterSpacing: convertLetterSpacing(nc.letterSpacing),
     maxLines: (nc.maxLines ?? null) as number | null,
     ...convertParagraphProps(nc),
     styleRuns: importStyleRuns(nc),
     fontVariations: convertFontVariations(nc),
+    opticalSizeFromFontSize: nc.detachOpticalSizeFromFontSize !== true,
     fontFeatures: convertFontFeatures(nc),
     textTruncation: (nc.textTruncation as string) === 'ENDING' ? 'ENDING' : 'DISABLED',
     textDirection: readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.textDirection) ?? 'AUTO',
@@ -437,16 +514,37 @@ function convertTextProps(nc: NodeChange, blobs: Uint8Array[]): TextProps {
 function convertDerivedText(
   nc: NodeChange,
   blobs: Uint8Array[]
-): Pick<SceneNode, 'derivedLayout' | 'derivedTextGlyphs'> {
+): Pick<SceneNode, 'derivedLayout' | 'derivedTextGlyphs' | 'derivedTextHeight'> {
   const layoutSize = nc.derivedTextData?.layoutSize
   return {
     derivedLayout: layoutSize ? { width: layoutSize.x, height: layoutSize.y } : null,
+    derivedTextHeight: sizesToLines(nc) ? null : savedLinesHeight(nc),
     derivedTextGlyphs: convertFigmaDerivedTextGlyphs(
       nc.derivedTextData,
       blobs,
       nc.textData?.characters ?? ''
     )
   }
+}
+
+/** Whether a text's box grows to its lines, which then never run past it. */
+function sizesToLines(nc: NodeChange): boolean {
+  return nc.textAutoResize === 'HEIGHT' || nc.textAutoResize === 'WIDTH_AND_HEIGHT'
+}
+
+/**
+ * How tall the lines Figma saved are, from the top of the first to the bottom of the last. Figma's
+ * layout size is the box of a fixed-size text even when its lines draw past it, above it as well
+ * as below, so the lines themselves tell.
+ */
+function savedLinesHeight(nc: NodeChange): number | null {
+  const baselines = nc.derivedTextData?.baselines ?? []
+  if (baselines.length === 0) {
+    return null
+  }
+  const tops = baselines.map((line) => line.lineY ?? line.position.y - line.lineAscent)
+  const bottoms = baselines.map((line, index) => tops[index] + line.lineHeight)
+  return maxOf(bottoms) - minOf(tops)
 }
 
 function convertLayoutPadding(
@@ -473,12 +571,8 @@ function visibleContainerDerivedLayout(
     (nc.strokePaints?.some((paint) => paint.visible !== false) ?? false)
   if (layoutMode === 'NONE' || !hasHugAxis || !hasVisiblePaint) return undefined
 
-  return {
-    x: nc.transform?.m02 ?? 0,
-    y: nc.transform?.m12 ?? 0,
-    width: nc.size?.x ?? 100,
-    height: nc.size?.y ?? 100
-  }
+  const { x, y, width, height } = convertFigmaTransformProps(nc)
+  return { x, y, width, height }
 }
 
 function minimumSizeDimension(size: NodeChange['minSize'], axis: 'x' | 'y'): number | null {
@@ -495,6 +589,34 @@ function targetAspectRatio(nc: NodeChange): SceneNode['targetAspectRatio'] {
   const value = nc.targetAspectRatio?.value
   if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.y)) return null
   return { x: value.x, y: value.y }
+}
+
+function mapTextAutoResize(nc: NodeChange): TextAutoResize {
+  return (nc.textAutoResize ?? 'NONE') as TextAutoResize
+}
+
+export function recordAspectRatio(nc: NodeChange): number | null {
+  const type = mapNodeType(nc.type)
+  if (type === 'DOCUMENT' || type === 'VARIABLE' || isGroupRecord(nc)) {
+    return null
+  }
+  return enforcedAspectRatio({
+    type,
+    targetAspectRatio: targetAspectRatio(nc),
+    textAutoResize: mapTextAutoResize(nc)
+  })
+}
+
+export function convertStackSizing(
+  nc: NodeChange
+): Pick<SceneNode, 'layoutMode' | 'primaryAxisSizing' | 'counterAxisSizing'> {
+  const layoutMode = mapStackMode(nc.stackMode)
+  const primaryAxisSizing =
+    nc.stackPrimarySizing === undefined &&
+    (layoutMode === 'HORIZONTAL' || layoutMode === 'VERTICAL')
+      ? 'HUG'
+      : mapStackSizing(nc.stackPrimarySizing)
+  return { layoutMode, primaryAxisSizing, counterAxisSizing: mapStackSizing(nc.stackCounterSizing) }
 }
 
 function convertLayoutProps(
@@ -522,13 +644,7 @@ function convertLayoutProps(
   | 'layoutDirection'
 > &
   Partial<Pick<SceneNode, 'derivedLayout'>> {
-  const layoutMode = mapStackMode(nc.stackMode)
-  const primaryAxisSizing =
-    nc.stackPrimarySizing === undefined &&
-    (layoutMode === 'HORIZONTAL' || layoutMode === 'VERTICAL')
-      ? 'HUG'
-      : mapStackSizing(nc.stackPrimarySizing)
-  const counterAxisSizing = mapStackSizing(nc.stackCounterSizing)
+  const { layoutMode, primaryAxisSizing, counterAxisSizing } = convertStackSizing(nc)
   const derivedLayout = visibleContainerDerivedLayout(
     nc,
     layoutMode,
@@ -545,14 +661,15 @@ function convertLayoutProps(
     primaryAxisAlign: mapStackJustify(nc.stackPrimaryAlignItems ?? nc.stackJustify),
     counterAxisAlign: mapStackCounterAlign(nc.stackCounterAlignItems ?? nc.stackCounterAlign),
     layoutWrap: nc.stackWrap === 'WRAP' ? 'WRAP' : 'NO_WRAP',
-    counterAxisSpacing: nc.stackCounterSpacing ?? 0,
+    // Figma saves NaN while the space between wrapped lines follows the item spacing.
+    counterAxisSpacing: Number.isNaN(nc.stackCounterSpacing) ? null : (nc.stackCounterSpacing ?? 0),
     layoutPositioning: nc.stackPositioning === 'ABSOLUTE' ? 'ABSOLUTE' : 'AUTO',
     layoutGrow: nc.stackChildPrimaryGrow ?? 0,
     layoutAlignSelf: mapAlignSelf(nc.stackChildAlignSelf),
     counterAxisAlignContent:
-      (nc.stackCounterAlignContent as string) === 'SPACE_BETWEEN' ? 'SPACE_BETWEEN' : 'AUTO',
-    itemReverseZIndex: (nc.stackReverseZIndex ?? false) as boolean,
-    strokesIncludedInLayout: (nc.strokesIncludedInLayout ?? false) as boolean,
+      nc.stackCounterAlignContent === 'SPACE_BETWEEN' ? 'SPACE_BETWEEN' : 'AUTO',
+    itemReverseZIndex: nc.stackReverseZIndex ?? false,
+    strokesIncludedInLayout: nc.bordersTakeSpace ?? false,
     layoutDirection:
       readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.layoutDirection) ?? 'AUTO',
     ...(derivedLayout ? { derivedLayout } : {})
@@ -576,8 +693,15 @@ function sharedStyleType(value: string | undefined): SharedStyleType | null {
   return null
 }
 
+/**
+ * A file's guides as Figma reads them: one without an alignment is dropped, and one without a
+ * color is transparent (Figma desktop, live, pasting records that lost either field).
+ */
 function convertLayoutGrids(value: unknown): LayoutGrid[] {
-  return Array.isArray(value) ? structuredClone(value as LayoutGrid[]) : []
+  if (!Array.isArray(value)) return []
+  return structuredClone(value as LayoutGrid[])
+    .filter(hasLayoutGridAlignment)
+    .map((grid) => ({ ...grid, color: grid.color ?? { ...TRANSPARENT } }))
 }
 
 function convertTextPathData(nc: NodeChange, blobs: Uint8Array[]): SceneNode['textPathData'] {
@@ -606,7 +730,8 @@ function convertTextPathData(nc: NodeChange, blobs: Uint8Array[]): SceneNode['te
       network: decodeVectorNetworkBlob(blob, vectorData.styleOverrideTable),
       normalizedSize: { x: normalizedSize.x, y: normalizedSize.y },
       tValue: textPathStart?.tValue ?? 0,
-      forward: textPathStart?.forward ?? true
+      forward: textPathStart?.forward ?? true,
+      startSegment: textPathStartSegment(blob)
     }
   } catch {
     return null
@@ -618,7 +743,7 @@ function convertVectorAndStrokeProps(nc: NodeChange, blobs: Uint8Array[]) {
   const strokeCap = getVectorStrokeCap(nc)
   const strokeJoin = getVectorStrokeJoin(nc, vectorNetwork)
   const fillGeometry = alignGeometryWindingRules(
-    resolveGeometryPaths(nc.fillGeometry, blobs, resolveVectorStyleOverrideFills(nc)),
+    resolveGeometryPaths(nc.fillGeometry, blobs),
     vectorNetwork
   )
   return {
@@ -641,37 +766,76 @@ function convertVectorAndStrokeProps(nc: NodeChange, blobs: Uint8Array[]) {
 function resolveNodeType(nc: NodeChange): NodeType | 'DOCUMENT' | 'VARIABLE' {
   const nodeType = mapNodeType(nc.type)
   if (
-    (nodeType === 'FRAME' && isComponentSet(nc)) ||
+    (nodeType === 'FRAME' && isComponentSetRecord(nc)) ||
     readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.nodeType) === 'COMPONENT_SET'
   ) {
     return 'COMPONENT_SET'
   }
-  // Figma stores plain groups as FRAME node-changes flagged with resizeToFit.
-  // Auto-layout "hug" frames instead use stackPrimarySizing/stackCounterSizing and
-  // always carry a stackMode, so guard on the absence of auto-layout — a real group
-  // never has one. This keeps component-sets and auto-layout frames from being
-  // misclassified as groups.
+  // A spec is written as a frame marked as one, its blocks as the frame's children.
   if (
     nodeType === 'FRAME' &&
-    nc.resizeToFit === true &&
-    (nc.stackMode === undefined || nc.stackMode === 'NONE')
-  ) {
+    readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.nodeType) === 'SPEC'
+  )
+    return 'SPEC'
+  if (isFrameStoredGroup(nc)) {
     return 'GROUP'
   }
   return nodeType
 }
 
+// Figma saves a plain group as a FRAME with resizeToFit; a hugging auto-layout frame has a stackMode.
+function isFrameStoredGroup(nc: NodeChange): boolean {
+  return (
+    mapNodeType(nc.type) === 'FRAME' &&
+    nc.resizeToFit === true &&
+    (nc.stackMode === undefined || nc.stackMode === 'NONE')
+  )
+}
+
+function isGroupRecord(nc: NodeChange): boolean {
+  return mapNodeType(nc.type) === 'GROUP' || isFrameStoredGroup(nc)
+}
+
+/** Fields whose saved NaN means something: wrapped lines spaced as the items are. */
+const MEANINGFUL_NAN_FIELDS: ReadonlySet<string> = new Set(['stackCounterSpacing'])
+
+/**
+ * The record with each other top-level NaN or Infinity left out, so the layer takes the field's
+ * default. OpenPencil 0.16 saved NaN stroke weights, and one non-finite size or position hides a
+ * whole page from the renderer's spatial index. Nested values keep theirs: Figma saves Infinity
+ * for an axis without a maximum size.
+ */
+function withFiniteNumbers(nc: NodeChange): NodeChange {
+  const dropped = (value: unknown, key: string) =>
+    typeof value === 'number' &&
+    !Number.isFinite(value) &&
+    !(Number.isNaN(value) && MEANINGFUL_NAN_FIELDS.has(key))
+  // Nearly every record is finite, so look before copying: this runs once per layer.
+  const fields: Readonly<Record<string, unknown>> = nc
+  if (!Object.keys(fields).some((key) => dropped(fields[key], key))) return nc
+  return omitBy(nc, dropped)
+}
+
+/** Where a main component kept for its instances sat, as layer IDs. */
+function deletedFrom(nc: NodeChange): string[] {
+  return (nc.ancestorPathBeforeDeletion ?? []).map(guidToString)
+}
+
+/** A node change as scene node properties, with the kind of node it makes. */
+export type NodeChangeProps = Partial<SceneNode> & { nodeType: NodeType | 'DOCUMENT' | 'VARIABLE' }
+
 export function nodeChangeToProps(
-  nc: NodeChange,
+  record: NodeChange,
   blobs: Uint8Array[],
   metadata: 'source' | 'occurrence' = 'source'
-): Partial<SceneNode> & { nodeType: NodeType | 'DOCUMENT' | 'VARIABLE' } {
+): NodeChangeProps {
+  const nc = withFiniteNumbers(record)
   const nodeType = resolveNodeType(nc)
 
   const vectorAndStrokeProps = convertVectorAndStrokeProps(nc, blobs)
   const textPathData = convertTextPathData(nc, blobs)
 
-  const props: Partial<SceneNode> & { nodeType: NodeType | 'DOCUMENT' | 'VARIABLE' } = {
+  const props: NodeChangeProps = {
     nodeType,
     name: nc.name ?? nodeType,
     source:
@@ -681,6 +845,7 @@ export function nodeChangeToProps(
     visible: nc.visible ?? true,
     locked: nc.locked ?? false,
     internalOnly: nc.internalOnly === true || sharedStyleType(nc.styleType) !== null,
+    deletedFrom: deletedFrom(nc),
     blendMode: (nc.blendMode as Fill['blendMode']) ?? 'PASS_THROUGH',
     booleanOperation: mapBooleanOperation(nc),
     fills: convertFills(nc.fillPaints),
@@ -706,8 +871,9 @@ export function nodeChangeToProps(
     ...convertCornerProps(nc),
     ...convertPolygonProps(nc),
     ...convertTextProps(nc, blobs),
-    horizontalConstraint: mapConstraint(nc.horizontalConstraint as string),
-    verticalConstraint: mapConstraint(nc.verticalConstraint as string),
+    ...convertShapeWithTextProps(nc),
+    horizontalConstraint: mapConstraint(nc.horizontalConstraint),
+    verticalConstraint: mapConstraint(nc.verticalConstraint),
     ...convertLayoutProps(nc),
     ...vectorAndStrokeProps,
     minWidth: minimumSizeDimension(nc.minSize, 'x'),
@@ -716,7 +882,11 @@ export function nodeChangeToProps(
     maxHeight: maximumSizeDimension(nc.maxSize, 'y'),
     targetAspectRatio: targetAspectRatio(nc),
     isMask: nc.mask ?? false,
-    maskType: (nc.maskType ?? 'ALPHA') as 'ALPHA' | 'VECTOR' | 'LUMINANCE',
+    // A .fig file stores a vector mask as OUTLINE.
+    maskType: (nc.maskType === 'OUTLINE' ? 'VECTOR' : (nc.maskType ?? 'ALPHA')) as
+      | 'ALPHA'
+      | 'VECTOR'
+      | 'LUMINANCE',
     maskIsOutline: nc.maskIsOutline ?? false,
     expanded: true,
     autoRename: (nc.autoRename ?? true) as boolean,
@@ -725,8 +895,13 @@ export function nodeChangeToProps(
     variableBindingScales: sourceVariableBindingScales(nc),
     variableModes: extractVariableModes(nc),
     exportSettings: extractExportSettings(nc),
+    status: extractNodeStatus(nc),
+    ...extractRelativeSizes(nc),
+    slide: extractSlideSettings(nc),
+    timeline: motionTimelineOf(nc),
     pluginData: extractPluginData(nc),
     librarySource: extractLibrarySource(nc),
+    libraryLayerId: extractLibraryLayerId(nc),
     pluginRelaunchData: extractPluginRelaunchData(nc),
     clipsContent: nc.frameMaskDisabled === false && nc.resizeToFit !== true,
     componentId: extractSymbolId(nc),
@@ -847,12 +1022,17 @@ function extractComponentPropertyDefs(nc: NodeChange): ComponentPropertyDefiniti
   for (const def of defs) {
     if (!def.id || !def.name) continue
     const propType = COMPONENT_PROP_TYPE_MAP[def.type ?? ''] ?? 'VARIANT'
+    // A set saved without its values keeps their order apart, which Figma reads them in.
+    const valueOrder = nc.stateGroupPropertyValueOrders?.find(
+      (order) => order.property === def.name
+    )?.values
     const definition: ComponentPropertyDefinition = {
       id: guidToString(def.id),
       name: def.name,
       type: propType,
       defaultValue: componentPropValueToString(def.initialValue),
-      variantOptions: propType === 'VARIANT' ? def.preferredValues?.stringValues : undefined,
+      variantOptions:
+        propType === 'VARIANT' ? (def.preferredValues?.stringValues ?? valueOrder) : undefined,
       preferredValues:
         propType === 'INSTANCE_SWAP' || propType === 'SLOT'
           ? def.preferredValues?.instanceSwapValues
@@ -917,7 +1097,7 @@ function extractComponentPropertyAssignments(nc: NodeChange): Record<string, str
   )
 }
 
-function extractVariantPropSpecs(nc: NodeChange): VariantPropSpec[] {
+export function extractVariantPropSpecs(nc: NodeChange): VariantPropSpec[] {
   const specs = nc.variantPropSpecs as Array<{ propDefId?: GUID; value?: string }> | undefined
   if (!specs?.length) return []
   return specs
@@ -1000,10 +1180,17 @@ function extractComponentMetadata(nc: NodeChange): ComponentMetadataProps {
   }
 }
 
-function isComponentSet(nc: NodeChange): boolean {
+/**
+ * Whether a record is a component set: typed as one, or a frame that defines a variant property
+ * or that OpenPencil marked one.
+ */
+export function isComponentSetRecord(nc: NodeChange): boolean {
+  if (mapNodeType(nc.type) === 'COMPONENT_SET') return true
   const defs = nc.componentPropDefs as Array<{ type?: string }> | undefined
-  if (!defs?.length) return false
-  return defs.some((d) => d.type === 'VARIANT')
+  return (
+    !!defs?.some((d) => d.type === 'VARIANT') ||
+    readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.nodeType) === 'COMPONENT_SET'
+  )
 }
 
 function extractFigmaLayoutMetadata(nc: NodeChange): SceneNode['source']['fig']['layout'] {
@@ -1016,6 +1203,7 @@ function extractFigmaLayoutMetadata(nc: NodeChange): SceneNode['source']['fig'][
     stackCounterAlign: nc.stackCounterAlign,
     stackJustify: nc.stackJustify,
     stackCounterAlignItems: nc.stackCounterAlignItems,
+    stackCounterAlignContent: nc.stackCounterAlignContent,
     stackPrimaryAlignItems: nc.stackPrimaryAlignItems,
     stackPrimarySizing: nc.stackPrimarySizing,
     stackCounterSizing: nc.stackCounterSizing,
@@ -1026,8 +1214,8 @@ function extractFigmaLayoutMetadata(nc: NodeChange): SceneNode['source']['fig'][
     stackChildPrimaryGrow: nc.stackChildPrimaryGrow,
     stackChildAlignSelf: nc.stackChildAlignSelf,
     stackCounterSpacing: nc.stackCounterSpacing,
-    bordersTakeSpace: nc.bordersTakeSpace as boolean | undefined,
-    stackReverseZIndex: nc.stackReverseZIndex as boolean | undefined
+    bordersTakeSpace: nc.bordersTakeSpace,
+    stackReverseZIndex: nc.stackReverseZIndex
   }
 }
 
@@ -1046,6 +1234,8 @@ function extractSourceMetadata(nc: NodeChange, blobs: Uint8Array[]): SceneNode['
     fig: {
       ...extractFigmaRawGeometry(nc, blobs),
       ...extractFigmaSymbolMetadata(nc, blobs),
+      // The reader fills these in once it knows which slots the instance's layers show.
+      hiddenSlotAssignments: [],
       layout: extractFigmaLayoutMetadata(nc)
     }
   }
@@ -1090,7 +1280,7 @@ function preserveFigmaPayloadBlobs(value: unknown, blobs: Uint8Array[]): unknown
   if (!value || typeof value !== 'object') return value
   const result: Record<string, unknown> = {}
   for (const [key, child] of Object.entries(value)) {
-    if ((key === 'commandsBlob' || key === 'vectorNetworkBlob') && typeof child === 'number') {
+    if (isBlobIndexField(key) && typeof child === 'number') {
       const blob: unknown = blobs[child]
       if (blob == null) {
         result[key] = child
@@ -1175,9 +1365,11 @@ export const FIGMA_RAW_NODE_FIELD_KEYS = [
   'letterSpacing',
   'textTracking',
   'fontVersion',
+  'emojiImageSet',
   'textUserLayoutVersion',
   'textExplicitLayoutVersion',
   'fontVariations',
+  'detachOpticalSizeFromFontSize',
   'fontVariantCommonLigatures',
   'fontVariantContextualLigatures',
   'toggledOnOTFeatures',
@@ -1202,6 +1394,11 @@ export const FIGMA_RAW_NODE_FIELD_KEYS = [
   'codeSyntax',
   'lockMode',
   'slideThemeMap',
+  'objectAnimations',
+  'animationPresets',
+  'slideSpeakerNotes',
+  'codeObjectType',
+  'customToolArtifactRef',
   'isSoftDeleted',
   'brushType',
   'scatterStrokeSettings',
@@ -1254,8 +1451,8 @@ function extractFigmaSymbolMetadata(
   }
 }
 
-function extractSymbolId(nc: NodeChange): string {
+function extractSymbolId(nc: NodeChange): string | null {
   const sd = nc.symbolData as { symbolID?: GUID } | undefined
-  if (!sd?.symbolID) return ''
+  if (!sd?.symbolID) return null
   return guidToString(sd.symbolID)
 }

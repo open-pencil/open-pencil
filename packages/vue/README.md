@@ -14,19 +14,31 @@ The SDK is headless by design: it provides logic and structure, while your app o
 ## Install
 
 ```bash
-bun add @open-pencil/vue @open-pencil/core @open-pencil/scene-graph canvaskit-wasm
+bun add @open-pencil/vue @open-pencil/core @open-pencil/scene-graph @open-pencil/canvaskit
 ```
 
-The current development version requires Vue `^3.5.41` and, when supplying the optional CanvasKit peer, `canvaskit-wasm >=0.41.1`. See [SDK Getting Started](https://openpencil.dev/programmable/sdk/getting-started) for migration guidance; older releases may have different peer requirements.
+The current development version requires Vue `^3.5.41` and, when supplying the optional CanvasKit peer, `@open-pencil/canvaskit` of the same version as `@open-pencil/core`. See [SDK Getting Started](https://openpencil.dev/programmable/sdk/getting-started) for migration guidance; older releases may have different peer requirements.
+
+With Vite, add the plugin that serves the engine's WebAssembly and fonts; other bundlers set Core's locators instead (see the guide):
+
+```ts
+// vite.config.ts
+import vue from '@vitejs/plugin-vue'
+import { defineConfig } from 'vite'
+import { openPencil } from '@open-pencil/core/node/vite'
+
+export default defineConfig({ plugins: [vue(), openPencil()] })
+```
 
 ## Quick start
 
 ```vue
 <script setup lang="ts">
 import { reactive } from 'vue'
-import { createDefaultEditorState, createEditor } from '@open-pencil/core/editor'
+import { createDefaultEditorState, createEditor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { CanvasRoot, CanvasSurface, provideEditor } from '@open-pencil/vue'
+import { CanvasRoot, CanvasSurface } from '@open-pencil/vue/canvas'
+import { provideEditor } from '@open-pencil/vue'
 
 const graph = new SceneGraph()
 const page = graph.getPages()[0]
@@ -35,25 +47,27 @@ if (!page) throw new Error('Expected an initial page')
 const editor = createEditor({
   graph,
   state: reactive(createDefaultEditorState(page.id)),
-  getViewportSize: () => ({ width: 1200, height: 800 }),
 })
 
 editor.createShape('RECTANGLE', 100, 100, 200, 150)
-editor.zoomToFit()
 
 provideEditor(editor)
 </script>
 
 <template>
   <div class="h-screen">
-    <CanvasRoot>
+    <CanvasRoot @ready="editor.zoomToFit()">
       <CanvasSurface class="size-full" />
     </CanvasRoot>
   </div>
 </template>
 ```
 
-The fixed viewport size above is illustrative; a resizable shell should return its actual canvas container dimensions from `getViewportSize`. Pass reactive state for Vue controls, while keeping the Scene Graph itself framework-neutral.
+`CanvasRoot` draws the page and takes pointer input and typing: selecting, dragging, drawing with the active tool, panning and zooming, editing paths and text. Pass `:input="false"` for a canvas that only draws. Pass reactive state for Vue controls, while keeping the Scene Graph itself framework-neutral.
+
+## Entry points
+
+The root exports only the editor context: `provideEditor`, `useEditor`, and `EDITOR_KEY`. Everything else comes from the subpath named after its source folder, such as `@open-pencil/vue/canvas`, `@open-pencil/vue/controls/fill`, `@open-pencil/vue/editor/commands`, `@open-pencil/vue/primitives/NumberField`, and `@open-pencil/vue/i18n`; `package.json` lists them all.
 
 ## Core concepts
 
@@ -163,7 +177,8 @@ These are the main APIs most SDK consumers should start with.
 #### Variables, navigation, and localization
 
 - `usePageList()`
-- `useI18n()`
+- `useMessages()`
+- `useLocale()`
 
 #### Headless primitives
 
@@ -198,7 +213,6 @@ These exports are intentionally public, but they are lower-level or more special
 - `useEditorPropertyList()`
 - `useSceneComputed()`
 - `useColorBindingProvider()`
-- `useColorVariableBinding()`
 - `provideBindingProvider()`
 - `useBindingProvider()`
 - `useNumberBindingProvider()`
@@ -240,7 +254,7 @@ These are mostly useful when extending SDK primitives rather than building from 
 <script setup lang="ts">
 import { provideEditor } from '@open-pencil/vue'
 
-import type { Editor } from '@open-pencil/core/editor'
+import type { Editor } from '@open-pencil/core'
 
 const props = defineProps<{
   editor: Editor
@@ -257,7 +271,7 @@ provideEditor(props.editor)
 ### Read selection state
 
 ```ts
-import { useSelectionState } from '@open-pencil/vue'
+import { useSelectionState } from '@open-pencil/vue/editor/selection-state'
 
 const { hasSelection, selectedCount, selectedNode } = useSelectionState()
 ```
@@ -265,7 +279,7 @@ const { hasSelection, selectedCount, selectedNode } = useSelectionState()
 ### Build a menu
 
 ```ts
-import { useMenuModel } from '@open-pencil/vue'
+import { useMenuModel } from '@open-pencil/vue/editor/menu-model'
 
 const { appMenu, canvasMenu } = useMenuModel()
 ```
@@ -288,7 +302,7 @@ const { appMenu, canvasMenu } = useMenuModel()
 
 For fuller guides and API docs, see the documentation site:
 
-- `packages/docs/programmable/sdk/`
+- `packages/docs/developers/sdk/`
 
 ## Example app
 

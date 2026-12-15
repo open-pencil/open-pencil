@@ -5,10 +5,13 @@ import type { IncomingMessage } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { Plugin } from 'vite'
+import { delay } from 'es-toolkit'
+import type { Connect, Plugin } from 'vite'
 
 import { serializeDisabledTools } from '@open-pencil/mcp/tools'
 import { platformHasUnixSockets } from '@open-pencil/mcp/transport'
+import { errorMessage } from '@open-pencil/std/errors'
+import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 import {
   DEV_MCP_RESTART_PATH,
@@ -112,7 +115,7 @@ export async function waitForAutomationHealth(
     options.assertRunning?.()
     let healthy = false
     try {
-      const response = await fetcher(healthURL, { signal: AbortSignal.timeout(2000) })
+      const response = await fetcher(healthURL, { signal: AbortSignal.timeout(DEADLINE_MS.probe) })
       healthy = response.ok
     } catch (error) {
       if (attempt === CHILD_HEALTH_ATTEMPTS - 1) {
@@ -121,9 +124,7 @@ export async function waitForAutomationHealth(
     }
     options.assertRunning?.()
     if (healthy) return
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, CHILD_HEALTH_DELAY_MS)
-    })
+    await delay(CHILD_HEALTH_DELAY_MS)
   }
   throw new Error(`MCP server did not become healthy at ${healthURL}`)
 }
@@ -267,38 +268,51 @@ export function automationPlugin(
     await startChild()
   }
 
+  /** Answers restart requests on the server's own address and starts the automation server. */
+  async function serve(middlewares: Connect.Server): Promise<void> {
+    middlewares.use(DEV_MCP_RESTART_PATH, (request, response, next) => {
+      if (request.method !== 'POST') {
+        next()
+        return
+      }
+      if (!authToken || request.headers.authorization !== `Bearer ${authToken}`) {
+        response.statusCode = 401
+        response.end('Unauthorized')
+        return
+      }
+      void (async () => {
+        try {
+          const rawConfiguration = await readDevMCPConfiguration(request)
+          const nextConfiguration = parseDevMCPConfiguration(rawConfiguration)
+          if (!nextConfiguration) {
+            response.statusCode = 400
+            response.end('Invalid MCP configuration')
+            return
+          }
+          await enqueue(() => restartChild(nextConfiguration))
+          response.statusCode = 204
+          response.end()
+        } catch (error) {
+          response.statusCode = devMCPConfigurationErrorStatus(error)
+          response.end(errorMessage(error))
+        }
+      })()
+    })
+    await enqueue(startChild)
+  }
+
   return {
     name: 'open-pencil-automation',
     async configureServer(server) {
-      server.middlewares.use(DEV_MCP_RESTART_PATH, (request, response, next) => {
-        if (request.method !== 'POST') {
-          next()
-          return
-        }
-        if (!authToken || request.headers.authorization !== `Bearer ${authToken}`) {
-          response.statusCode = 401
-          response.end('Unauthorized')
-          return
-        }
-        void (async () => {
-          try {
-            const rawConfiguration = await readDevMCPConfiguration(request)
-            const nextConfiguration = parseDevMCPConfiguration(rawConfiguration)
-            if (!nextConfiguration) {
-              response.statusCode = 400
-              response.end('Invalid MCP configuration')
-              return
-            }
-            await enqueue(() => restartChild(nextConfiguration))
-            response.statusCode = 204
-            response.end()
-          } catch (error) {
-            response.statusCode = devMCPConfigurationErrorStatus(error)
-            response.end(error instanceof Error ? error.message : String(error))
-          }
-        })()
+      await serve(server.middlewares)
+    },
+    // The browser tests serve their build (`--mode e2e`) with `vite preview`, which never ends a
+    // build, so the automation server stops with the preview server itself.
+    async configurePreviewServer(server) {
+      server.httpServer.once('close', () => {
+        void enqueue(stopChild)
       })
-      await enqueue(startChild)
+      await serve(server.middlewares)
     },
     async buildEnd() {
       await enqueue(stopChild)

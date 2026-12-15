@@ -15,10 +15,14 @@ test('failed page mutation restores changed existing instance indexes and object
   const state: AssemblyState = {
     graph,
     nextImportedId: 10,
+    recordIds: new Set(),
     sources: new Map([['instance', instance.id]]),
     components: new Map(),
     componentIds: new Map(),
-    savedSizeNodes: new Set()
+    savedSizeNodes: new Set(),
+    propertyCopies: () => new Map(),
+    keyframeTrack: () => undefined,
+    motionPreset: () => undefined
   }
   let events = 0
   graph.onNodeEvents({
@@ -43,6 +47,7 @@ test('failed page mutation restores changed existing instance indexes and object
         state.componentIds.set('partial', b.id)
         state.savedSizeNodes.add(instance.id)
         graph.createNode('INSTANCE', page.id, { componentId: b.id })
+        graph.createNode('CONNECTOR', page.id)
         graph.updateNode(instance.id, { componentId: b.id, name: 'Partial' })
         throw new Error('Fail after update')
       }
@@ -55,6 +60,7 @@ test('failed page mutation restores changed existing instance indexes and object
   expect(state.sources.has('partial')).toBe(false)
   expect(state.componentIds.has('partial')).toBe(false)
   expect(state.savedSizeNodes.has(instance.id)).toBe(false)
+  expect(graph.connectorIds.size).toBe(0)
   expect(graph.getChildren(page.id)).toHaveLength(3)
   expect(events).toBe(0)
   expect(state.nextImportedId).toBe(10)

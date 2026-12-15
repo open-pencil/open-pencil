@@ -12,18 +12,25 @@ import {
   sep
 } from 'node:path'
 
-import { BUILTIN_IO_FORMATS, IORegistry, vectorElement } from '@open-pencil/core/io'
+import { uniq } from 'es-toolkit'
+
+import { vectorElement } from '@open-pencil/core/io'
 import {
   exportStorybook,
   STORYBOOK_FRAMEWORKS,
   type StorybookFile,
+  type StoryFormat,
   type StorybookFramework
 } from '@open-pencil/dom-css'
+import { appendAll } from '@open-pencil/std/arrays'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import { requireFile } from '#cli/app/client'
+import { requestedPage } from '#cli/app/target'
+import { COMPONENT_CSS } from '#cli/commands/export/components'
 import { applyExportFontPolicy } from '#cli/commands/export/font-policy'
 import { ok, printError } from '#cli/format'
-import { loadDocument, populateWholeDocument, requirePage } from '#cli/headless'
+import { cliIO as io, loadDocument, populateWholeDocument, requirePage } from '#cli/headless'
 
 import { documentFolder, storyFonts } from './fonts'
 import { readManifest, writeManifest, type StoryManifest, type StoryOwner } from './manifest'
@@ -36,9 +43,17 @@ interface StorybookArgs {
   output?: string
   beside?: boolean
   page?: string
+  'page-id'?: string
   node?: string
   framework: string
-  /** `tailwind` styles Vue and React components with utilities rather than a stylesheet. */
+  /** `4` writes CSF 4 stories from the project's `definePreview()`; `3`, the default, CSF 3. */
+  csf: string
+  /** Where CSF 4 stories import the project's preview from. */
+  preview?: string
+  /**
+   * `tailwind` styles Vue and React components with utilities rather than a stylesheet, and
+   * `tailwind-variants` chooses them by the variant props with Tailwind Variants.
+   */
   css: string
   'design-images': boolean
   'font-policy': string
@@ -49,7 +64,22 @@ interface StorybookArgs {
   fonts?: string
 }
 
-const io = new IORegistry(BUILTIN_IO_FORMATS)
+/** The story format each `--csf` value writes. */
+const CSF_FORMATS: Record<string, StoryFormat> = { '3': 'csf3', '4': 'csf4' }
+
+/** Why `--csf` and `--preview` cannot be used as given, if they cannot. */
+function storyFormatError(args: StorybookArgs, framework: StorybookFramework): string | null {
+  if (!Object.hasOwn(CSF_FORMATS, args.csf)) {
+    return `Invalid Storybook story format "${args.csf}". Use 3 or 4.`
+  }
+  if (args.csf === '4' && framework === 'html') {
+    return "CSF 4 stories need --framework react or vue: Storybook's HTML renderer has no definePreview."
+  }
+  if (args.preview !== undefined && args.csf !== '4') {
+    return '--preview names where CSF 4 stories import the preview from; add --csf 4.'
+  }
+  return null
+}
 
 function isStorybookFramework(value: string): value is StorybookFramework {
   return STORYBOOK_FRAMEWORKS.some((framework) => framework === value)
@@ -152,7 +182,9 @@ async function writeStories(
   outputDir: string
 ): Promise<number> {
   const graph = await loadDocument(file)
-  const pageId = args.page ? requirePage(graph, args.page).id : undefined
+  const requested = requestedPage(args)
+  const page = requested ? requirePage(graph, requested) : undefined
+  const pageId = page?.id
   populateWholeDocument(graph)
   if (args['design-images']) {
     const pageIds = pageId ? [pageId] : graph.getPages().map((page) => page.id)
@@ -164,11 +196,13 @@ async function writeStories(
   const source = toPosix(relative(outputDir, resolve(file)))
   const files = await exportStorybook(graph, {
     framework,
-    styling: args.css === 'tailwind' ? 'tailwind' : 'css',
+    format: CSF_FORMATS[args.csf],
+    preview: args.preview,
+    styling: COMPONENT_CSS[args.css] ?? 'css',
     pageId,
     plan: rules ? storyPlan(rules) : undefined,
     fonts: args.fonts === 'none' ? undefined : storyFonts,
-    folder: documentFolder(source, args.page),
+    folder: documentFolder(source, page?.name),
     // Titled by the document, so stories of documents exported together stay apart.
     document: basename(file, extname(file)),
     linkPath: linkPath(file),
@@ -186,10 +220,10 @@ async function writeStories(
       : undefined
   })
   if (files.length === 0)
-    throw new Error(`No components found in ${args.page ? `page "${args.page}"` : 'the document'}.`)
+    throw new Error(`No components found in ${page ? `page "${page.name}"` : 'the document'}.`)
 
   // Relative to the output, the document's path is the same on every machine and cwd.
-  const scope = { source, page: args.page }
+  const scope = { source, page: page?.name }
   await mkdir(outputDir, { recursive: true })
   // Staged next to the output so a failed write leaves the previous export in place,
   // and in a dot folder, which Storybook's story globs skip.
@@ -234,7 +268,7 @@ function watchDocuments(files: string[], onChange: (file: string) => Promise<voi
       clearTimeout(timers.get(file))
       timers.set(
         file,
-        setTimeout(() => enqueue(file), 200)
+        setTimeout(() => enqueue(file), SAVE_SETTLE_MS)
       )
     })
   }
@@ -261,9 +295,9 @@ async function resolveDocuments(args: StorybookArgs): Promise<string[]> {
     const matches: string[] = []
     for await (const match of glob(pattern)) matches.push(match)
     if (matches.length === 0) throw new Error(`No documents match ${pattern}.`)
-    documents.push(...matches.sort())
+    appendAll(documents, matches.sort())
   }
-  return [...new Set(documents)]
+  return uniq(documents)
 }
 
 function outputFor(args: StorybookArgs, file: string): string {
@@ -271,13 +305,14 @@ function outputFor(args: StorybookArgs, file: string): string {
   return resolve(args.output ?? `${basename(file, extname(file))}-stories`)
 }
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
+/** An editor saves a file in a few writes; it is exported once they stop for this long. */
+const SAVE_SETTLE_MS = 200
 
 export async function exportStorybookFromFile(args: StorybookArgs): Promise<void> {
   if (args.node) {
-    printError('--node is not supported for Storybook export. Use --page to limit it to one page.')
+    printError(
+      '--node is not supported for Storybook export. Use --page or --page-id to limit it to one page.'
+    )
     process.exit(1)
   }
   if (args.beside && args.output) {
@@ -291,15 +326,22 @@ export async function exportStorybookFromFile(args: StorybookArgs): Promise<void
     )
     process.exit(1)
   }
-  if (args.css !== 'inline' && args.css !== 'tailwind') {
-    printError(`Invalid Storybook CSS output "${args.css}". Use inline or tailwind.`)
+  const formatError = storyFormatError(args, framework)
+  if (formatError) {
+    printError(formatError)
+    process.exit(1)
+  }
+  if (!Object.hasOwn(COMPONENT_CSS, args.css)) {
+    printError(
+      `Invalid Storybook CSS output "${args.css}". Use ${Object.keys(COMPONENT_CSS).join(', ')}.`
+    )
     process.exit(1)
   }
   let documents: string[]
   try {
     documents = await resolveDocuments(args)
   } catch (error) {
-    printError(message(error))
+    printError(errorMessage(error))
     process.exit(1)
   }
   if (documents.length > 1 && !args.beside && !args.output) {
@@ -308,8 +350,9 @@ export async function exportStorybookFromFile(args: StorybookArgs): Promise<void
     )
     process.exit(1)
   }
-  if (documents.length > 1 && args.page) {
-    printError('--page names a page of one document; export a single document with it.')
+  if (documents.length > 1 && requestedPage(args)) {
+    const option = args.page ? '--page' : '--page-id'
+    printError(`${option} names a page of one document; export a single document with it.`)
     process.exit(1)
   }
 
@@ -325,7 +368,7 @@ export async function exportStorybookFromFile(args: StorybookArgs): Promise<void
     try {
       await run(file)
     } catch (error) {
-      printError(`${file}: ${message(error)}`)
+      printError(`${file}: ${errorMessage(error)}`)
       failed.push(file)
     }
   }
@@ -336,7 +379,7 @@ export async function exportStorybookFromFile(args: StorybookArgs): Promise<void
 
   // A save can land mid-write or break the document; report it and keep watching.
   watchDocuments(documents, (file) =>
-    run(file).catch((error: unknown) => printError(`${file}: ${message(error)}`))
+    run(file).catch((error: unknown) => printError(`${file}: ${errorMessage(error)}`))
   )
   console.log(
     ok(

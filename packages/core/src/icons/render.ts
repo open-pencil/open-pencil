@@ -1,30 +1,28 @@
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { BLACK } from '@open-pencil/scene-graph/constants'
 import {
+  centerGlyph,
   iconGlyph,
+  iconTintColor,
   iconLayerName,
   isPlacedIconName,
   readIcon,
   readIconTint,
+  retintIconPath,
+  tintEntries,
+  tintPaint,
   withIcon,
   withIconTint,
-  type IconPaint,
-  type SceneGraph,
-  type SceneNode
-} from '@open-pencil/scene-graph'
-import { parseColor } from '@open-pencil/scene-graph/color'
-import { BLACK } from '@open-pencil/scene-graph/constants'
+  type IconOptions,
+  type IconPaint
+} from '@open-pencil/scene-graph/icons'
+import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Color } from '@open-pencil/scene-graph/primitives'
-import {
-  createResizeSnapshot,
-  scaledChildRect,
-  scaledGeometryChanges
-} from '@open-pencil/scene-graph/resize'
+import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
-import { createPathStroke, pathStrokeLineStyle } from '#core/icons/path-style'
+import { createPlacedVector, vectorizedPathPaints } from '#core/vector/vectorize/placement'
 
 import type { IconData, IconPath } from './types'
-
-/** The paint an SVG uses for the icon's own color. */
-const CURRENT_COLOR = 'currentColor'
 
 export interface PlaceIconOptions {
   size: number
@@ -39,48 +37,36 @@ export interface PlaceIconOptions {
   identity?: boolean
 }
 
-function solid(color: Color) {
-  return [{ type: 'SOLID' as const, color, opacity: 1, visible: true }]
-}
-
-/** One path of an icon as a vector filling the icon's box, marked where the icon's color paints. */
-function addPath(graph: SceneGraph, frameId: string, path: IconPath, size: number, color: Color) {
-  const tint: IconPaint[] = []
-  const paint = (value: string, kind: IconPaint) => {
-    if (value !== CURRENT_COLOR) return parseColor(value)
-    tint.push(kind)
-    return color
-  }
-  const vector = graph.createNode('VECTOR', frameId, {
+/**
+ * One path of an icon as a vector at its own bounds, as SVG import places it, scaling with the
+ * frame. Its tinted paints take the icon's `color`, and the vector records which they are, with
+ * the opacity each has of its own.
+ */
+function addPath(graph: SceneGraph, frameId: string, path: IconPath, color: Color) {
+  const tinted = (kind: IconPaint) => path.tint.includes(kind)
+  const vector = createPlacedVector(graph, frameId, path.vectorNetwork, {
     name: 'path',
-    x: 0,
-    y: 0,
-    width: size,
-    height: size,
-    vectorNetwork: path.vectorNetwork,
     // Resizing the icon resizes its glyph, as the frame is the icon.
     horizontalConstraint: 'SCALE',
     verticalConstraint: 'SCALE',
-    fills: path.fill ? solid(paint(path.fill, 'fill')) : []
-  })
-  if (path.stroke) {
-    const stroke = createPathStroke(
-      paint(path.stroke, 'stroke'),
-      path.strokeWidth,
-      path.strokeCap,
-      path.strokeJoin
-    )
-    graph.updateNode(vector.id, { strokes: [stroke], ...pathStrokeLineStyle(stroke) })
-  }
-  if (tint.length > 0)
-    graph.updateNode(vector.id, {
-      pluginData: withIconTint(graph.getNode(vector.id) ?? vector, tint)
+    ...vectorizedPathPaints({
+      fills: tinted('fill')
+        ? path.fills.map((fill) => tintPaint(fill, color, fill.opacity))
+        : path.fills,
+      strokes: tinted('stroke')
+        ? path.strokes.map((stroke) => tintPaint(stroke, color, stroke.opacity))
+        : path.strokes
     })
+  })
+  if (vector && path.tint.length > 0) {
+    graph.updateNode(vector.id, { pluginData: withIconTint(vector, tintEntries(path.tint, path)) })
+  }
 }
 
 /**
  * An icon as a frame of vector paths that keeps the icon's name, so it can be swapped,
- * recolored, and exported as an icon rather than as anonymous paths.
+ * recolored, and exported as an icon rather than as anonymous paths. Its paths are drawn at
+ * `size`, whatever size the icon was built at.
  */
 export function placeIcon(
   graph: SceneGraph,
@@ -96,17 +82,53 @@ export function placeIcon(
     fills: [],
     ...overrides
   })
-  for (const path of icon.paths) addPath(graph, frame.id, path, size, color)
-  if (identity) recordIcon(graph, frame.id, name)
+  for (const path of scaledPaths(icon, size)) addPath(graph, frame.id, path, color)
+  if (identity) recordIcon(graph, frame.id, name, icon.options)
   return graph.getNode(frame.id) ?? frame
 }
 
-/** Writes the icon `name` on its frame with a fingerprint of the paths it draws now. */
-function recordIcon(graph: SceneGraph, frameId: string, name: string): void {
+/**
+ * An icon's paths, scaled from the size they were built at to `size`. Paths built at no size have
+ * nothing to scale from and stay as built.
+ */
+function scaledPaths(icon: IconData, size: number): IconPath[] {
+  const built = Math.max(icon.width, icon.height)
+  const scale = built > 0 ? size / built : 1
+  if (scale === 1) return icon.paths
+  return icon.paths.map((path) => ({
+    ...path,
+    vectorNetwork: transformVectorNetwork(Matrix.scaled(scale, scale), path.vectorNetwork),
+    strokes: path.strokes.map((stroke) => ({ ...stroke, weight: stroke.weight * scale }))
+  }))
+}
+
+/**
+ * Draws an icon into a frame that already exists, `size` square at its origin, and records the
+ * icon on it, as for one placed with {@link placeIcon}, unless `identity` is off, as for artwork
+ * with no name in a set. The icon may have been built at any size.
+ */
+export function drawIcon(
+  graph: SceneGraph,
+  frameId: string,
+  icon: IconData,
+  size: number,
+  color: Color,
+  { identity = true }: { identity?: boolean } = {}
+): void {
+  for (const path of scaledPaths(icon, size)) addPath(graph, frameId, path, color)
+  if (identity) recordIcon(graph, frameId, `${icon.prefix}:${icon.name}`, icon.options)
+}
+
+/**
+ * Writes the icon `name` on its frame with a fingerprint of the paths it draws now, and how a set
+ * we draw ourselves drew it.
+ */
+function recordIcon(graph: SceneGraph, frameId: string, name: string, options?: IconOptions): void {
   const frame = graph.getNode(frameId)
   if (!frame) return
   const glyph = iconGlyph(graph, frame)
-  graph.updateNode(frameId, { pluginData: withIcon(frame, { name, glyph }) })
+  const icon = options ? { name, glyph, options } : { name, glyph }
+  graph.updateNode(frameId, { pluginData: withIcon(frame, icon) })
 }
 
 /**
@@ -124,36 +146,25 @@ export function detachIcon(graph: SceneGraph, frameId: string): void {
 
 /** The color an icon's tinted paths have, or null when none takes the icon's color. */
 export function iconColor(graph: SceneGraph, frame: SceneNode): Color | null {
-  for (const path of graph.getChildren(frame.id)) {
-    const tint = readIconTint(path)
-    if (tint.includes('fill') && path.fills[0]) return path.fills[0].color
-    if (tint.includes('stroke') && path.strokes[0]) return path.strokes[0].color
-  }
-  return null
+  return iconTintColor(graph.getChildren(frame.id))
 }
 
 /** Sets the color of an icon's tinted paints; paths with colors of their own keep them. */
 export function recolorIcon(graph: SceneGraph, frameId: string, color: Color): void {
-  for (const path of graph.getChildren(frameId)) {
-    const tint = readIconTint(path)
-    if (tint.includes('fill'))
-      graph.updateNode(path.id, { fills: path.fills.map((fill) => ({ ...fill, color })) })
-    if (tint.includes('stroke'))
-      graph.updateNode(path.id, { strokes: path.strokes.map((stroke) => ({ ...stroke, color })) })
-  }
+  for (const path of graph.getChildren(frameId))
+    if (readIconTint(path).length > 0) graph.updateNode(path.id, retintIconPath(path, color))
 }
 
 /**
  * Draws another icon in an icon's frame, keeping its position and color, so the swap reads as
- * a change of glyph. `icon` is built square, at the frame's shorter side, and stretched to the
- * frame. Does nothing to a frame that is not an icon.
+ * a change of glyph. The glyph is drawn square at the frame's shorter side, whatever size `icon`
+ * was built at, and centered in the frame, as one placed in a frame of that shape is. Does
+ * nothing to a frame that is not an icon.
  */
 export function swapIcon(graph: SceneGraph, frameId: string, icon: IconData): void {
   const frame = graph.getNode(frameId)
   if (!frame || !readIcon(frame)) return
   const color = iconColor(graph, frame) ?? BLACK
-  // The paths are scaled to the size the icon was built at; their boxes must match it.
-  const size = icon.width
   for (const child of graph.getChildren(frameId)) graph.deleteNode(child.id)
   const name = `${icon.prefix}:${icon.name}`
   const previous = readIcon(frame)
@@ -161,30 +172,8 @@ export function swapIcon(graph: SceneGraph, frameId: string, icon: IconData): vo
     // A layer still named after its icon takes the new icon's name; a name someone gave stays.
     name: previous && isPlacedIconName(frame.name, previous.name) ? iconLayerName(name) : frame.name
   })
-  for (const path of icon.paths) addPath(graph, frameId, path, size, color)
-  fitPaths(graph, frameId, size)
-  recordIcon(graph, frameId, name)
-}
-
-/**
- * Stretches paths drawn in a `size` square to their frame, as a resize would, so an icon that
- * was resized unevenly is swapped or reset at the shape it has rather than as a square.
- */
-function fitPaths(graph: SceneGraph, frameId: string, size: number): void {
-  const frame = graph.getNode(frameId)
-  if (!frame || (frame.width === size && frame.height === size)) return
-  const square = { width: size, height: size }
-  for (const path of graph.getChildren(frameId)) {
-    const rect = scaledChildRect(path, square, frame)
-    graph.updateNode(path.id, {
-      ...rect,
-      ...scaledGeometryChanges(
-        createResizeSnapshot(path),
-        path.width,
-        path.height,
-        rect.width,
-        rect.height
-      )
-    })
-  }
+  const size = Math.min(frame.width, frame.height)
+  for (const path of scaledPaths(icon, size)) addPath(graph, frameId, path, color)
+  centerGlyph(graph, frameId, size)
+  recordIcon(graph, frameId, name, icon.options)
 }

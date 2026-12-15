@@ -5,8 +5,9 @@ import type {
   DesignStyleDeclaration
 } from '#dom-css/types'
 import cssesc from 'cssesc'
-import { compact, sortBy } from 'es-toolkit/array'
+import { compact, partition, sortBy } from 'es-toolkit/array'
 
+import { allElements, holdsLayer } from './layers'
 import { layerClassNames, propAttribute } from './names'
 import type { StateCondition, StateElement, StateNode, StateStyles } from './types'
 
@@ -26,12 +27,30 @@ export const FILLED = ':has(:is(input, textarea):not(:placeholder-shown))'
 export function conditionSelector(condition: StateCondition): string {
   if (condition.type === 'state') return `[data-state=${quoted(condition.value)}]`
   if (condition.type === 'disabled') return '[data-disabled]'
+  if (condition.type === 'invalid')
+    return condition.enabled ? '[data-invalid]:not([data-disabled])' : '[data-invalid]'
   if (condition.type === 'filled') return FILLED
   if (condition.type === 'prop')
     return `[${propAttribute(condition.name)}=${quoted(condition.value)}]`
-  if (condition.state === 'focus') return condition.within ? ':focus-within' : ':focus-visible'
+  const valid = condition.valid ? ':not([data-invalid])' : ''
+  if (condition.state === 'focus')
+    return `${condition.within ? ':focus-within' : ':focus-visible'}${valid}`
   // A disabled control keeps its disabled look under the pointer.
-  return `${condition.state === 'hover' ? ':hover' : ':active'}:not([data-disabled])`
+  return `${condition.state === 'hover' ? ':hover' : ':active'}:not([data-disabled])${valid}`
+}
+
+/**
+ * Where a rule tests the layer its state is on: around the styled layer, the layer itself, or
+ * inside it, which the styled layer is tested to hold, as a trigger frame its button.
+ */
+function testedLayer(
+  element: StateElement,
+  tested: StateElement | undefined,
+  parts: { on: string; when: string; own: string; pseudo: string }
+): string {
+  const { on, when, own, pseudo } = parts
+  if (tested && holdsLayer(element, tested)) return `${own}:has(.${on}${when})${pseudo}`
+  return ` .${on}${when}${tested === element ? '' : own}${pseudo}`
 }
 
 function designNode(node: StateNode, classes: Map<StateElement, string>): DesignNode {
@@ -42,7 +61,8 @@ function designNode(node: StateNode, classes: Map<StateElement, string>): Design
     tagName: node.tagName,
     attrs: { ...node.attrs, class: className },
     children: node.children.map((child) => designNode(child, classes)),
-    shader: node.shader
+    shader: node.shader,
+    ...(node.lottie !== undefined && { lottie: node.lottie })
   }
   return element
 }
@@ -55,22 +75,29 @@ function designNode(node: StateNode, classes: Map<StateElement, string>): Design
  */
 export async function stateStylesToCSS(styles: StateStyles): Promise<StateStylesheet> {
   const classes = layerClassNames(styles)
-  const rootClass = classes.get(styles.root) ?? ''
+  const portal = new Set(styles.portal ? allElements(styles.portal) : [])
   const rules: { order: number; selector: string; style: DesignStyleDeclaration }[] = []
   for (const [element, className] of classes) {
-    const own = element === styles.root ? '' : ` .${className}`
+    // A portal's layers are not inside the root, so they are selected from the portal.
+    const scope = styles.portal && portal.has(element) ? styles.portal : styles.root
+    const rootClass = classes.get(scope) ?? ''
+    const own = element === scope ? '' : ` .${className}`
     if (Object.keys(element.base).length > 0)
       rules.push({ order: 0, selector: `.${rootClass}${own}`, style: element.base })
     for (const rule of element.rules) {
-      const when = rule.conditions.map(conditionSelector).join('')
-      const on = rule.on && classes.get(rule.on)
+      const on = rule.on && rule.on !== scope && classes.get(rule.on)
+      // A layer that is tested carries the state; the root keeps carrying the variant props.
+      const [stated, rooted] = on
+        ? partition(rule.conditions, (condition) => condition.type === 'state')
+        : [rule.conditions, []]
+      const when = stated.map(conditionSelector).join('')
       const pseudo = rule.pseudo ? `::${rule.pseudo}` : ''
       const tested = on
-        ? ` .${on}${when}${rule.on === element ? '' : own}${pseudo}`
+        ? testedLayer(element, rule.on, { on, when, own, pseudo })
         : `${when}${own}${pseudo}`
       rules.push({
         order: rule.conditions.length,
-        selector: `.${rootClass}${tested}`,
+        selector: `.${rootClass}${rooted.map(conditionSelector).join('')}${tested}`,
         style: rule.style
       })
     }

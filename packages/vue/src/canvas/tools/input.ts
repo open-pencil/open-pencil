@@ -1,86 +1,27 @@
-import type { Ref } from 'vue'
+import type { Tool } from '@open-pencil/core'
 
-import type { Editor } from '@open-pencil/core/editor'
+import { CANVAS_TOOLS, type CanvasToolContext, type CanvasToolPointer } from './registry'
 
-import { startPenInput } from '#vue/canvas/pen/input'
-import { startPencilInput } from '#vue/canvas/pencil/input'
-import { HAND_GRAB_CURSOR } from '#vue/editor/tool-cursor'
-import { startShapeDraw, startTextDraw } from '#vue/shared/input/draw'
-import { startPanDrag } from '#vue/shared/input/pan'
-import { handleSelectDown } from '#vue/shared/input/select'
-import type { HitTestFns } from '#vue/shared/input/select'
-import type { DragState } from '#vue/shared/input/types'
-
-type ToolMouseDownOptions = {
-  event: MouseEvent
-  cx: number
-  cy: number
-  sx: number
-  sy: number
-  editor: Editor
-  hitFns: HitTestFns
-  cursorOverride: Ref<string | null>
-  setDrag: (d: DragState) => void
-  tryStartRotation: (cx: number, cy: number) => boolean
-  handleTextEditClick: (cx: number, cy: number, shiftKey: boolean) => boolean
+/** Starts what a press does: the middle button pans with any tool, others go to the active tool. */
+export function pressCanvasTool(pointer: CanvasToolPointer, context: CanvasToolContext) {
+  const tool =
+    pointer.event.button === 1 ? CANVAS_TOOLS.HAND : CANVAS_TOOLS[context.editor.state.activeTool]
+  tool.press(pointer, context)
 }
 
-export { startPanDrag }
+/** Lets the active tool show what the pointer is over while no drag is held. */
+export function hoverCanvasTool(pointer: CanvasToolPointer, context: CanvasToolContext) {
+  CANVAS_TOOLS[context.editor.state.activeTool].hover?.(pointer, context)
+}
 
-export function handleToolMouseDown({
-  event,
-  cx,
-  cy,
-  sx,
-  sy,
-  editor,
-  hitFns,
-  cursorOverride,
-  setDrag,
-  tryStartRotation,
-  handleTextEditClick
-}: ToolMouseDownOptions) {
-  const tool = editor.state.activeTool
-
-  if (event.button === 1 || tool === 'HAND') {
-    startPanDrag(event, setDrag, editor)
-    cursorOverride.value = HAND_GRAB_CURSOR
-    return
-  }
-
-  // Comments are placed by the app's comments layer above the canvas.
-  if (tool === 'COMMENT') return
-
-  if (tool === 'SELECT') {
-    handleSelectDown(
-      event,
-      cx,
-      cy,
-      sx,
-      sy,
-      editor,
-      hitFns,
-      tryStartRotation,
-      handleTextEditClick,
-      setDrag
-    )
-    return
-  }
-
-  if (tool === 'PEN') {
-    startPenInput(event, cx, cy, editor, setDrag, cursorOverride)
-    return
-  }
-
-  if (tool === 'PENCIL') {
-    startPencilInput(cx, cy, editor, setDrag)
-    return
-  }
-
-  if (tool === 'TEXT') {
-    startTextDraw(cx, cy, editor, setDrag)
-    return
-  }
-
-  startShapeDraw(cx, cy, editor, setDrag)
+/**
+ * Lets a tool show what Alt going down or up changes: the active one, or the one whose drag is
+ * held, which can outlive it, as a zoom drag outlives Z.
+ */
+export function altCanvasTool(
+  held: boolean,
+  context: CanvasToolContext,
+  tool: Tool = context.editor.state.activeTool
+) {
+  CANVAS_TOOLS[tool].alt?.(held, context)
 }

@@ -1,17 +1,20 @@
 import { omit, uniq } from 'es-toolkit'
 import { isEqual } from 'es-toolkit/predicate'
 
-import {
-  findInstanceAncestor,
-  type ComponentPropertyReferenceField,
-  type InstanceOverrideState,
-  type SceneGraph,
-  type SceneNode,
-  type Stroke
+import type {
+  ComponentPropertyReferenceField,
+  SceneGraph,
+  SceneNode,
+  Stroke
 } from '@open-pencil/scene-graph'
+import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
+import type { InstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
+import { appendAll } from '@open-pencil/std/arrays'
 
-import type { NodeProxyInternals, ProxyThis } from './accessor-utils'
-import { assertProxyEditable, graph, raw } from './accessor-utils'
+import { graphOf } from '#core/figma-api/graph'
+
+import { assertProxyEditable, raw } from './accessors/utils'
+import type { NodeProxyInternals, ProxyThis } from './accessors/utils'
 import { flushPendingLayout } from './pending-layout'
 
 /** One layer of an instance and the fields an edit changed on it, as Figma's `overrides`. */
@@ -40,6 +43,7 @@ const FIGMA_OVERRIDE_FIELDS: Readonly<Partial<Record<string, readonly string[]>>
   fontFamily: ['fontName'],
   fontWeight: ['fontName'],
   italic: ['fontName'],
+  fontStyle: ['fontName'],
   letterSpacing: ['letterSpacing'],
   lineHeight: ['lineHeight'],
   textCase: ['textCase'],
@@ -129,7 +133,10 @@ function propertyFields(node: SceneNode): Set<string> {
   return new Set(node.componentPropertyReferences.flatMap(({ field }) => PROPERTY_FIELDS[field]))
 }
 
-/** Figma sorts the names as spelled right, so its misspelled top weight sorts as `strokeTop…`. */
+/**
+ * Figma sorts the names as English does, ignoring case, and as spelled right, so its misspelled
+ * top weight sorts as `strokeTop…`.
+ */
 const sortKey = (name: string) => (name === 'stokeTopWeight' ? 'strokeTopWeight' : name)
 
 function figmaFields(fields: Iterable<string>, skipped: Set<string>): string[] {
@@ -138,7 +145,7 @@ function figmaFields(fields: Iterable<string>, skipped: Set<string>): string[] {
     if (skipped.has(field)) continue
     for (const name of FIGMA_OVERRIDE_FIELDS[field] ?? []) names.add(name)
   }
-  return [...names].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
+  return [...names].sort((a, b) => sortKey(a).localeCompare(sortKey(b), 'en'))
 }
 
 /**
@@ -165,18 +172,22 @@ function differs(node: SceneNode, source: SceneNode | undefined, field: string):
 
 /**
  * The fields recorded as edited on a node that still differ from its component layer: an edit
- * kept in the nearest instance above it, and one kept on the node itself if it is an instance.
- * Figma lists a field as overridden only while it differs.
+ * kept in an instance above it up to the root, nearest first, as a swap keeps a template's
+ * override on the copy, and one kept on the node itself if it is an instance. Figma lists a
+ * field as overridden only while it differs.
  */
 function editedFields(graph: SceneGraph, node: SceneNode, root: SceneNode): string[] {
   const owner =
     node.id === root.id || !node.parentId ? undefined : findInstanceAncestor(graph, node.parentId)
   const source =
     node.id === root.id ? graph.getNode(root.componentId ?? '') : componentLayer(graph, node, owner)
-  const fields = [
-    ...(node.type === 'INSTANCE' ? node.instanceOverrides.self.keys() : []),
-    ...(owner?.instanceOverrides.descendants.get(node.id)?.keys() ?? [])
-  ]
+  const fields = [...(node.type === 'INSTANCE' ? node.instanceOverrides.self.keys() : [])]
+  if (owner)
+    graph.closest(owner.id, (above) => {
+      if (above.type === 'INSTANCE')
+        appendAll(fields, above.instanceOverrides.descendants.get(node.id)?.keys() ?? [])
+      return above.id === root.id
+    })
   // The instance's own size counts once it differs, as a layer that grows it makes it.
   if (node.id === root.id) fields.push('width', 'height')
   return uniq(fields).filter((field) => differs(node, source, field))
@@ -238,28 +249,41 @@ function resetInstanceOverrides(graph: SceneGraph, root: SceneNode): void {
   graph.syncInstance(outermost.id)
 }
 
+/**
+ * Figma's `InstanceNode` members for overrides: the list, and `removeOverrides` with its
+ * deprecated name `resetOverrides`, which do the same. Installed on instance proxies alone, as
+ * Figma has them on no other node.
+ */
 export function installInstanceOverrideAccessors(
-  prototype: object,
-  internals: NodeProxyInternals
+  target: object,
+  internals: NodeProxyInternals,
+  type: SceneNode['type']
 ): void {
-  Object.defineProperties(prototype, {
+  if (type !== 'INSTANCE') return
+  // A proxy a script kept from before the instance was detached checks that it still is one.
+  const instance = (target: ProxyThis, method: string): SceneNode => {
+    const node = raw(target, internals)
+    if (node.type !== 'INSTANCE') throw new TypeError(`${method}() can only be called on instances`)
+    return node
+  }
+  const removal = (method: string) => ({
+    value(this: ProxyThis) {
+      const node = instance(this, method)
+      assertProxyEditable(this, internals)
+      resetInstanceOverrides(graphOf(this), node)
+    }
+  })
+  Object.defineProperties(target, {
     overrides: {
       get(this: ProxyThis): FigmaInstanceOverride[] | undefined {
         const node = raw(this, internals)
         if (node.type !== 'INSTANCE') return undefined
         // Figma lists the size its layout gives the instance.
-        flushPendingLayout(graph(this, internals))
-        return instanceOverrides(graph(this, internals), node)
+        flushPendingLayout(graphOf(this))
+        return instanceOverrides(graphOf(this), node)
       }
     },
-    resetOverrides: {
-      value(this: ProxyThis) {
-        const node = raw(this, internals)
-        if (node.type !== 'INSTANCE')
-          throw new TypeError('resetOverrides() can only be called on instances')
-        assertProxyEditable(this, internals)
-        resetInstanceOverrides(graph(this, internals), node)
-      }
-    }
+    resetOverrides: removal('resetOverrides'),
+    removeOverrides: removal('removeOverrides')
   })
 }

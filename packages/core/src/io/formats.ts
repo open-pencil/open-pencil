@@ -1,13 +1,29 @@
+import { findKey } from 'es-toolkit'
+import { filename } from 'pathe/utils'
+
 import { sceneNodeToJSX, selectionToJSX } from '@open-pencil/design-jsx'
-import { parsePenFile } from '@open-pencil/pen'
+import { isDrawIOExportFileName } from '@open-pencil/drawio'
+import type { DocumentKind, SceneGraph } from '@open-pencil/scene-graph'
 
 import { layoutAuthoredNodes } from '#core/layout'
+import { prepareGraphFonts } from '#core/text/prepare'
 
+import type { DrawIOExportTarget } from './formats/drawio/export'
 import { exportFigFile, parseFigFile } from './formats/fig'
+import { dotLottieFormat, lottieFormat } from './formats/lottie/adapter'
+import { designMarkdownFormat, markdownFormat, specBundleFormat } from './formats/markdown/adapter'
+import { planExportPDFPages } from './formats/pdf/plan'
+import { readPenDocument } from './formats/pen/read'
 import type { PPTXExportOptions } from './formats/pptx'
-import { headlessRenderNodes, renderNodesToImage, type RasterExportFormat } from './formats/raster'
-import { renderNodesToSVG } from './formats/svg'
-import { extractExportGraph, findPageId } from './subgraph'
+import { rasterFormat } from './formats/raster/adapter'
+import { withBooleanOutlines } from './formats/svg/boolean/combine'
+import { extractExportGraph } from './subgraph'
+import {
+  resolveExportNodes,
+  resolveExportSlides,
+  singleExportNode,
+  type ExportNodes
+} from './targets'
 import type {
   ExportRequest,
   ExportResult,
@@ -17,9 +33,25 @@ import type {
   IOFormatAdapter,
   IOFormatExportOptions,
   IOFormatSupport,
-  RasterExportOptions,
   SVGExportOptions
 } from './types'
+
+/** `graph` with its colors brought into sRGB, loaded on first use: most sessions never need it. */
+async function documentInSRGB(graph: SceneGraph) {
+  const { graphInSRGB } = await import('./srgb')
+  return graphInSRGB(graph)
+}
+
+/**
+ * The request with its document's colors brought into sRGB, for a format that holds no other,
+ * and whether that took a copy, which only a renderer that has not drawn the document may draw.
+ */
+async function inSRGB(
+  request: ExportRequest
+): Promise<{ request: ExportRequest; copied: boolean }> {
+  const { graph, copied } = await documentInSRGB(request.graph)
+  return { request: { ...request, graph }, copied }
+}
 
 /** Formats that export a document, page, selection, or single node alike. */
 const EXPORT_EVERY_TARGET: IOFormatSupport = {
@@ -37,119 +69,17 @@ function lowerExt(name: string): string {
   return match?.[1] ?? ''
 }
 
-function ensureSingleNode(target: ExportRequest['target']): string | null {
-  if (target.scope === 'node') return target.nodeId
-  if (target.scope === 'selection' && target.nodeIds.length === 1) return target.nodeIds[0]
-  return null
-}
+/** The file a document saves as: Figma's `.fig` for a design, `.jam` for a board, `.deck` for slides. */
+export const DOCUMENT_EXTENSIONS = {
+  design: 'fig',
+  board: 'jam',
+  slides: 'deck'
+} as const satisfies Record<DocumentKind, string>
 
-function resolveExportNodes(request: ExportRequest): { pageId: string; nodeIds: string[] } | null {
-  switch (request.target.scope) {
-    case 'document': {
-      const page = request.graph.getPages()[0]
-      return { pageId: page.id, nodeIds: page.childIds }
-    }
-    case 'page': {
-      const page = request.graph.getNode(request.target.pageId)
-      if (!page) return null
-      return { pageId: page.id, nodeIds: page.childIds }
-    }
-    case 'selection': {
-      const first = request.target.nodeIds[0]
-      if (!first) return null
-      const pageId = findPageId(request.graph, first)
-      if (!pageId) return null
-      if (!request.target.nodeIds.every((nodeId) => findPageId(request.graph, nodeId) === pageId)) {
-        throw new Error('Export selection must stay on a single page')
-      }
-      return { pageId, nodeIds: request.target.nodeIds }
-    }
-    case 'node':
-      return resolveExportNodes({
-        ...request,
-        target: { scope: 'selection', nodeIds: [request.target.nodeId] }
-      })
-    default:
-      return null
-  }
-}
-
-async function renderRaster(
-  request: ExportRequest,
-  options: RasterExportOptions,
-  context?: IOContext
-): Promise<Uint8Array | null> {
-  const target = resolveExportNodes(request)
-  if (!target) return null
-  const scale = options.scale ?? 1
-
-  if (context?.canvasKit && context.renderer) {
-    return renderNodesToImage(
-      context.canvasKit,
-      context.renderer,
-      request.graph,
-      target.pageId,
-      target.nodeIds,
-      {
-        scale,
-        format: options.format,
-        quality: options.quality,
-        trimTransparent: request.target.scope === 'page' || request.target.scope === 'document'
-      }
-    )
-  }
-
-  return headlessRenderNodes(request.graph, target.pageId, target.nodeIds, {
-    scale,
-    format: options.format,
-    quality: options.quality,
-    trimTransparent: request.target.scope === 'page' || request.target.scope === 'document'
-  })
-}
-
-function rasterFormat<F extends RasterExportFormat>(format: F): IOFormatAdapter<Lowercase<F>> {
-  const extension = format.toLowerCase() as Lowercase<F>
-  let mimeType = 'image/png'
-  if (format === 'JPG') mimeType = 'image/jpeg'
-  else if (format === 'WEBP') mimeType = 'image/webp'
-
-  return {
-    id: extension,
-    label: format,
-    role: 'derived-export',
-    category: 'raster',
-    extensions: [extension],
-    mimeTypes: [mimeType],
-    support: {
-      exportDocument: true,
-      exportPage: true,
-      exportSelection: true,
-      exportNode: true
-    },
-    exportOptions: {
-      scale: true,
-      quality: format !== 'PNG',
-      colorSpace: false
-    },
-    async exportContent(request, options?: RasterExportOptions, context?: IOContext) {
-      const data = await renderRaster(
-        request,
-        {
-          format,
-          scale: options?.scale,
-          quality: options?.quality
-        },
-        context
-      )
-      if (!data) throw new Error('Nothing to export')
-      return {
-        format: extension,
-        mimeType,
-        extension,
-        data
-      }
-    }
-  }
+/** The kind of document a file of this name holds by its extension: `.deck` slides, `.jam` a board, `.fig` a design. */
+export function documentKindOfFile(name: string): DocumentKind | undefined {
+  const extension = lowerExt(name)
+  return findKey(DOCUMENT_EXTENSIONS, (candidate) => candidate === extension)
 }
 
 export const figFormat: IOFormatAdapter<'fig'> = {
@@ -157,7 +87,7 @@ export const figFormat: IOFormatAdapter<'fig'> = {
   label: 'OpenPencil Document',
   role: 'native-document',
   category: 'document',
-  extensions: ['fig'],
+  extensions: Object.values(DOCUMENT_EXTENSIONS),
   mimeTypes: ['application/octet-stream'],
   support: {
     readDocument: true,
@@ -169,44 +99,48 @@ export const figFormat: IOFormatAdapter<'fig'> = {
   },
   exportOptions: FIXED_SIZE_EXPORT,
   matchesFile(fileName) {
-    return lowerExt(fileName) === 'fig'
+    const ext = lowerExt(fileName)
+    return Object.values<string>(DOCUMENT_EXTENSIONS).includes(ext)
   },
   async readDocument(input) {
-    const data = input.data.slice().buffer
-    const graph = await parseFigFile(data, { populate: 'first-page' })
+    const graph = await parseFigFile(input.data, { populate: 'first-page' })
     return { graph, sourceFormat: 'fig' }
   },
   async writeDocument(graph, options?: FigWriteOptions, context?: IOContext) {
-    const data = await exportFigFile(
-      graph,
-      context?.canvasKit,
-      context?.renderer,
-      options?.thumbnailPageId,
-      options?.renderThumbnail ?? false
-    )
-    return {
-      format: 'fig',
-      mimeType: 'application/octet-stream',
-      extension: 'fig',
-      data
-    }
+    return writeFig(graph, options, context, options?.thumbnailPageId)
   },
   async exportContent(request, options?: FigWriteOptions, context?: IOContext) {
+    // A whole document is written as it is, so one opened from an archive keeps that archive.
+    if (request.target.scope === 'document')
+      return writeFig(request.graph, options, context, options?.thumbnailPageId, request.fileName)
     const extracted = extractExportGraph(request.graph, request.target)
-    const data = await exportFigFile(
+    return writeFig(
       extracted.graph,
-      context?.canvasKit,
-      context?.renderer,
+      options,
+      context,
       options?.thumbnailPageId ?? extracted.pageId ?? undefined,
-      options?.renderThumbnail ?? false
+      request.fileName
     )
-    return {
-      format: 'fig',
-      mimeType: 'application/octet-stream',
-      extension: 'fig',
-      data
-    }
   }
+}
+
+/** A `.fig` named as asked, or else after the file it is written to, or else Untitled. */
+async function writeFig(
+  graph: SceneGraph,
+  options: FigWriteOptions | undefined,
+  context: IOContext | undefined,
+  pageId: string | undefined,
+  fileName?: string
+): Promise<ExportResult> {
+  const data = await exportFigFile(graph, {
+    ck: context?.canvasKit,
+    renderer: context?.renderer,
+    pageId,
+    renderHeadlessThumbnail: options?.renderThumbnail ?? false,
+    documentName: options?.documentName ?? (fileName && filename(fileName))
+  })
+  const extension = DOCUMENT_EXTENSIONS[graph.documentKind]
+  return { format: 'fig', mimeType: 'application/octet-stream', extension, data }
 }
 
 export const penFormat: IOFormatAdapter<'pen'> = {
@@ -219,18 +153,147 @@ export const penFormat: IOFormatAdapter<'pen'> = {
   support: {
     readDocument: true
   },
+  laysOutOnRead: true,
   matchesFile(fileName, mimeType) {
     return lowerExt(fileName) === 'pen' || mimeType === 'application/json'
   },
+  async readDocument(input, context) {
+    return { graph: await readPenDocument(input, context), sourceFormat: 'pen' }
+  }
+}
+
+export const sketchFormat: IOFormatAdapter<'sketch'> = {
+  id: 'sketch',
+  label: 'Sketch Document',
+  role: 'interchange-document',
+  category: 'document',
+  extensions: ['sketch'],
+  mimeTypes: [],
+  support: {
+    readDocument: true
+  },
+  // Text an instance overrides has no saved size, so reading measures it and lays out around it.
+  laysOutOnRead: true,
+  matchesFile(fileName) {
+    return lowerExt(fileName) === 'sketch'
+  },
   async readDocument(input) {
-    const text = new TextDecoder().decode(input.data)
-    const graph = parsePenFile(text)
-    // A .pen file stores its layout intent, not the sizes and positions it implies.
+    const { readSketchDocument } = await import('./formats/sketch/read')
+    return { graph: await readSketchDocument(input), sourceFormat: 'sketch' }
+  }
+}
+
+export const drawioFormat: IOFormatAdapter<'drawio'> = {
+  id: 'drawio',
+  label: 'draw.io Diagram',
+  role: 'interchange-document',
+  category: 'document',
+  // draw.io names an editable PNG or SVG export `flow.drawio.png` or `flow.drawio.svg`.
+  extensions: ['drawio', 'dio', 'drawio.png', 'drawio.svg'],
+  mimeTypes: ['application/vnd.jgraph.mxfile'],
+  support: {
+    readDocument: true,
+    writeDocument: true,
+    exportDocument: true,
+    exportPage: true,
+    exportSelection: true,
+    exportNode: true
+  },
+  exportOptions: FIXED_SIZE_EXPORT,
+  laysOutOnRead: true,
+  // A draw.io PNG or SVG export opens as its diagram when its name says it is one.
+  matchesFile(fileName, mimeType) {
+    const ext = lowerExt(fileName)
+    return (
+      ext === 'drawio' ||
+      ext === 'dio' ||
+      isDrawIOExportFileName(fileName) ||
+      mimeType === 'application/vnd.jgraph.mxfile'
+    )
+  },
+  async readDocument(input) {
+    const { readDrawIOBytes } = await import('@open-pencil/drawio')
+    const { drawioToSceneGraph } = await import('./formats/drawio')
+    const file = readDrawIOBytes(input.data)
+    if (!file) throw new Error('This file holds no draw.io diagram')
+    if (file.unreadable.length > 0) {
+      throw new Error(`Could not read the draw.io pages ${file.unreadable.join(', ')}`)
+    }
+    const graph = drawioToSceneGraph(file)
+    await prepareGraphFonts(
+      graph,
+      graph.getPages().map((page) => page.id)
+    )
+    // draw.io stores label text, not the sizes it lays out to.
     layoutAuthoredNodes(
       graph,
       graph.getPages().map((page) => page.id)
     )
-    return { graph, sourceFormat: 'pen' }
+    return { graph, sourceFormat: 'drawio' }
+  },
+  async writeDocument(source) {
+    // draw.io holds sRGB colors only.
+    const { graph } = await documentInSRGB(source)
+    const pageIds = graph.getPages().map((page) => page.id)
+    return writeDrawIO(graph, { pageIds })
+  },
+  // A page or a selection goes as a one-page diagram; the document, every page.
+  async exportContent(source) {
+    const { request } = await inSRGB(source)
+    if (request.target.scope === 'document') {
+      const pageIds = request.graph.getPages().map((page) => page.id)
+      return writeDrawIO(request.graph, { pageIds })
+    }
+    const target = resolveExportNodes(request)
+    if (!target) throw new Error('Nothing to export')
+    return writeDrawIO(request.graph, target)
+  }
+}
+
+export const mermaidFormat: IOFormatAdapter<'mermaid'> = {
+  id: 'mermaid',
+  label: 'Mermaid Diagram',
+  role: 'interchange-document',
+  category: 'document',
+  extensions: ['mmd', 'mermaid'],
+  mimeTypes: ['text/vnd.mermaid'],
+  support: {
+    readDocument: true
+  },
+  laysOutOnRead: true,
+  matchesFile(fileName, mimeType) {
+    const ext = lowerExt(fileName)
+    return ext === 'mmd' || ext === 'mermaid' || mimeType === 'text/vnd.mermaid'
+  },
+  async readDocument(input) {
+    const { detectMermaidDiagram } = await import('@open-pencil/mermaid')
+    const text = new TextDecoder().decode(input.data)
+    if (!detectMermaidDiagram(text)) throw new Error('This file holds no Mermaid flowchart')
+    // Mermaid stores a diagram's structure, which reading lays out with its text measured.
+    const { mermaidToSceneGraph } = await import('./formats/mermaid')
+    return { graph: await mermaidToSceneGraph(text), sourceFormat: 'mermaid' }
+  }
+}
+
+/** Pages or layers as a draw.io file, loading the writer only when one is saved. */
+async function writeDrawIO(graph: SceneGraph, target: DrawIOExportTarget): Promise<ExportResult> {
+  const { writeDrawIOFile } = await import('@open-pencil/drawio')
+  const { sceneGraphToDrawIO } = await import('./formats/drawio')
+  const warnings: NonNullable<ExportResult['warnings']> = []
+  const rootIds = 'pageIds' in target ? target.pageIds : target.nodeIds
+  const diagram = await withBooleanOutlines(graph, rootIds, async (booleanOutlines) =>
+    sceneGraphToDrawIO(graph, target, {
+      onWarning: (warning) => warnings.push(warning),
+      booleanOutlines
+    })
+  )
+  return {
+    format: 'drawio',
+    mimeType: 'application/vnd.jgraph.mxfile',
+    extension: 'drawio',
+    data: writeDrawIOFile(diagram),
+    encoding: 'utf8',
+    ...(warnings.length > 0 ? { warnings } : {})
   }
 }
 
@@ -250,14 +313,23 @@ export const svgFormat: IOFormatAdapter<'svg'> = {
   async exportContent(request, options?: SVGExportOptions) {
     const target = resolveExportNodes(request)
     if (!target) throw new Error('Nothing to export')
-    const data = renderNodesToSVG(request.graph, target.pageId, target.nodeIds, options)
+    const { renderNodesToLaidOutSVG } = await import('./formats/svg/text/layout')
+    const warnings: NonNullable<ExportResult['warnings']> = []
+    const data = await renderNodesToLaidOutSVG(request.graph, target.pageId, target.nodeIds, {
+      ...options,
+      onWarning: (warning) => {
+        warnings.push(warning)
+        options?.onWarning?.(warning)
+      }
+    })
     if (!data) throw new Error('Nothing to export')
     return {
       format: 'svg',
       mimeType: 'image/svg+xml',
       extension: 'svg',
       data,
-      encoding: 'utf8'
+      encoding: 'utf8',
+      ...(warnings.length > 0 ? { warnings } : {})
     }
   }
 }
@@ -271,11 +343,12 @@ export const pdfFormat: IOFormatAdapter<'pdf'> = {
   mimeTypes: ['application/pdf'],
   support: EXPORT_EVERY_TARGET,
   exportOptions: FIXED_SIZE_EXPORT,
-  async exportContent(request) {
-    const target = resolveExportNodes(request)
-    if (!target) throw new Error('Nothing to export')
-    const { renderNodesToPDF } = await import('./formats/pdf')
-    const data = await renderNodesToPDF(request.graph, target.pageId, target.nodeIds)
+  async exportContent(request, _options, context?: IOContext) {
+    const specs = planExportPDFPages(request)
+    if (!specs) throw new Error('Nothing to export')
+    const { exportPDFDocument } = await import('./formats/pdf/document')
+    const data = (await exportPDFDocument(request.graph, specs, { renderer: context?.renderer }))
+      ?.data
     if (!data) throw new Error('Nothing to export')
     return {
       format: 'pdf',
@@ -290,9 +363,11 @@ export const pdfFormat: IOFormatAdapter<'pdf'> = {
  * Every top-level frame becomes a slide, so a PPTX document export spans all
  * pages — the shared resolver only reaches the first one.
  */
-function resolvePPTXExportNodes(
-  request: ExportRequest
-): { pageId: string; nodeIds: string[] } | null {
+function resolvePPTXExportNodes(request: ExportRequest): ExportNodes | null {
+  // A deck's slides each become a slide, in the deck's order, skipped ones hidden.
+  const slides = resolveExportSlides(request)
+  const first = slides?.at(0)
+  if (slides && first) return { pageId: first.pageId, nodeIds: slides.map(({ slide }) => slide.id) }
   if (request.target.scope !== 'document') return resolveExportNodes(request)
   const pages = request.graph.getPages()
   if (!pages.length) return null
@@ -308,13 +383,16 @@ export const pptxFormat: IOFormatAdapter<'pptx'> = {
   mimeTypes: ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
   support: EXPORT_EVERY_TARGET,
   exportOptions: FIXED_SIZE_EXPORT,
-  async exportContent(request, options?: PPTXExportOptions, context?: IOContext) {
+  async exportContent(source, options?: PPTXExportOptions, context?: IOContext) {
+    // PowerPoint holds sRGB colors only.
+    const { request, copied } = await inSRGB(source)
     const target = resolvePPTXExportNodes(request)
     if (!target) throw new Error('Nothing to export')
     const { renderNodesToPPTX } = await import('./formats/pptx')
+    // A copy's fallback images are drawn by the headless renderer, not the host's.
     const data = await renderNodesToPPTX(request.graph, target.pageId, target.nodeIds, {
       ...options,
-      context: options?.context ?? context
+      context: copied ? undefined : (options?.context ?? context)
     })
     if (!data) throw new Error('Nothing to export')
     return {
@@ -339,7 +417,7 @@ export const jsxFormat: IOFormatAdapter<'jsx'> = {
   },
   exportOptions: FIXED_SIZE_EXPORT,
   async exportContent(request): Promise<ExportResult> {
-    const nodeId = ensureSingleNode(request.target)
+    const nodeId = singleExportNode(request.target)
     let data = ''
     if (nodeId) {
       data = sceneNodeToJSX(nodeId, request.graph)
@@ -400,8 +478,12 @@ export const tailwindJSXFormat: IOFormatAdapter<'tailwind-jsx'> = {
     const target = resolveExportNodes(request)
     if (!target) throw new Error('Nothing to export')
     const { sceneNodesToTailwindJSX } = await import('@open-pencil/dom-css/export')
-    const { vectorElement } = await import('#core/io/formats/html/vectors')
-    const data = sceneNodesToTailwindJSX(request.graph, target.nodeIds, { vectorElement })
+    const { vectorElementWith } = await import('#core/io/formats/html/vectors')
+    const data = await withBooleanOutlines(request.graph, target.nodeIds, async (outlines) =>
+      sceneNodesToTailwindJSX(request.graph, target.nodeIds, {
+        vectorElement: vectorElementWith(outlines)
+      })
+    )
     if (!data) throw new Error('Nothing to export')
     return {
       format: 'tailwind-jsx',
@@ -416,11 +498,20 @@ export const tailwindJSXFormat: IOFormatAdapter<'tailwind-jsx'> = {
 export const BUILTIN_IO_FORMATS = [
   figFormat,
   penFormat,
+  sketchFormat,
+  drawioFormat,
+  mermaidFormat,
+  // Before Markdown, whose reader would otherwise take a DESIGN.md as any Markdown file.
+  designMarkdownFormat,
+  markdownFormat,
+  specBundleFormat,
   pngFormat,
   jpgFormat,
   webpFormat,
   svgFormat,
   pdfFormat,
+  lottieFormat,
+  dotLottieFormat,
   pptxFormat,
   jsxFormat,
   tailwindJSXFormat,

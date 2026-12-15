@@ -1,20 +1,25 @@
-import { expect, test } from '@playwright/test'
+import type * as ThemeModule from '@/app/shell/theme'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
-for (const theme of ['light', 'dark']) {
+for (const theme of ['light', 'dark'] as const) {
   test(`letter spacing variable lifecycle in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 1200 })
     await page.goto('/?test')
     await new CanvasHelper(page).waitForInit()
-    const id = await page.evaluate(async (mode) => {
-      const path = '/src/app/shell/theme.ts'
-      const module = await import(path)
+    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+    const id = await themeModule.evaluate(async (module, mode) => {
       module.useAppTheme().setTheme(mode)
       const editor = window.openPencil?.getStore?.()
       if (!editor) throw new Error('Editor unavailable')
       const id = editor.createShape('TEXT', 100, 100, 240, 80)
-      editor.updateNode(id, { text: 'Tracking review', fontSize: 24, letterSpacing: 2 })
+      editor.updateNode(id, {
+        text: 'Tracking review',
+        fontSize: 24,
+        letterSpacing: { value: 2, unit: 'PIXELS' }
+      })
       editor.select([id])
       return id
     }, theme)
@@ -37,7 +42,7 @@ for (const theme of ['light', 'dark']) {
       .poll(() =>
         page.evaluate((id) => window.openPencil?.getStore?.().graph.getNode(id)?.letterSpacing, id)
       )
-      .toBe(3)
+      .toEqual({ value: 3, unit: 'PIXELS' })
     await expect(field).not.toHaveAttribute('data-bound')
     await section.getByRole('heading', { name: 'Typography', exact: true }).click()
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')

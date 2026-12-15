@@ -2,27 +2,51 @@ export { materializeFigFragment, type FragmentMaterializationOptions } from './d
 export {
   materializeDocument,
   materializeFigArchive,
-  figCheckpointRecords,
-  type FigSessionCheckpoint,
-  type FigSessionResume,
-  createFigDocumentSession,
   type DocumentAssemblyOptions
 } from './document/materialize'
 export {
-  compressFigDataSync,
+  figCheckpointNewLayers,
+  figCheckpointRecords,
+  type FigSessionCheckpoint,
+  type FigSessionResume,
+  createFigDocumentSession
+} from './document/session'
+export type { SavedVariant } from './document/component/set-variants'
+export type { FigDocumentPage } from './document/read'
+export { figArchiveMetaSchema, type FigArchiveMetaJSON } from './schema'
+export {
+  figArchiveKind,
+  figArchiveMetaJSON,
   parseFigBuffer,
+  readFigArchiveMeta,
+  renameFigArchive,
+  streamFigArchive,
   writeFigArchive,
+  type FigArchiveContents,
+  type FigArchiveMeta,
   type FigImageEntry,
   type FigParseResult,
   type WriteFigArchiveInput
 } from './archive'
+export { figWriteSchema } from './archive/kiwi-schema'
+export {
+  readZipDirectory,
+  zipEntryContents,
+  type FigRangeReader,
+  type ZipEntry
+} from './zip/directory'
+export { bytesStream, readStreamBytes, zipStream, type ZipStreamEntry } from './zip/stream'
 export {
   figArchiveComponentUsePages,
   figArchiveRecordInfo,
+  figArchiveRecordPages,
   figComponentUsePages,
+  figRecordPages,
   patchFigArchive,
   patchFigRecords,
   type FigArchiveRecordInfo,
+  type FigSlotContent,
+  type FigUnreadVariable,
   type FigPatchedArchiveInput,
   entryPathKey,
   type FigEntryListPatch,
@@ -30,11 +54,7 @@ export {
   type FigRecordFieldPatch,
   type FigRecordPatch
 } from './record-patch'
-export {
-  extractFigThumbnailFromReader,
-  type FigRangeReader,
-  type FigThumbnailLimits
-} from './thumbnail'
+export { extractFigThumbnailFromReader, type FigThumbnailLimits } from './thumbnail'
 export {
   effectiveFigmaRawNodeFields,
   effectiveFigmaSourcePayload,

@@ -3,12 +3,14 @@ import { useElementSize, useWindowSize } from '@vueuse/core'
 import { motion } from 'motion-v'
 import type { PanInfo } from 'motion-v'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
-import { useI18n } from '@open-pencil/vue'
+import { resolveEditorProfile } from '@open-pencil/core'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { useMotionTransition } from '@/app/shell/motion/transitions'
+import ChatPanel from '@/components/chat/ChatPanel.vue'
 import {
   DRAWER_SPRING_DAMPING,
   DRAWER_SPRING_STIFFNESS,
@@ -18,18 +20,20 @@ import {
   SWIPE_VELOCITY_THRESHOLD
 } from '@/constants'
 
-import ChatPanel from './ChatPanel.vue'
 import CodePanel from './CodePanel.vue'
 import CommentsPanel from './comments/CommentsPanel.vue'
 import DesignPanel from './DesignPanel.vue'
 import LayerTree from './LayerTree/LayerTree.vue'
 import PagesPanel from './PagesPanel.vue'
+import SlidesPanel from './slides/SlidesPanel.vue'
 
 type Snap = 'closed' | 'half' | 'full'
 type DrawerTab = 'layers' | 'design' | 'code' | 'ai'
 
 const store = useEditorStore()
-const { settings } = useI18n()
+const filmstrip = computed(() => resolveEditorProfile(store.state).filmstrip)
+const settings = useMessages('settings')
+const panels = useMessages('panels')
 
 const headerRef = ref<HTMLElement | null>(null)
 
@@ -86,6 +90,10 @@ function snapHeight(s: Snap): number {
 }
 
 const targetHeight = ref(snapHeight(snap.value))
+
+watch(headerH, () => {
+  if (snap.value === 'closed') targetHeight.value = snapHeight('closed')
+})
 
 function onPan(_e: PointerEvent, info: PanInfo) {
   const maxHeight = snapHeight('full')
@@ -177,10 +185,11 @@ const drawerTransition = useMotionTransition({
       <div data-test-id="mobile-drawer-content" class="min-h-0 flex-1 overflow-y-auto">
         <TabsContent value="layers" class="mt-0 h-full data-[state=inactive]:hidden">
           <div data-test-id="mobile-drawer-layers" class="flex h-full flex-col">
-            <PagesPanel />
+            <SlidesPanel v-if="filmstrip" />
+            <PagesPanel v-else />
             <div class="border-t border-border" />
-            <header class="shrink-0 px-3 py-2 text-[11px] tracking-wider text-muted uppercase">
-              Layers
+            <header class="shrink-0 px-3 py-2 text-2xs font-semibold text-muted">
+              {{ panels.layers }}
             </header>
             <LayerTree class="min-h-0 flex-1" />
           </div>

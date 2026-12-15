@@ -1,9 +1,9 @@
 import { compact } from 'es-toolkit/array'
-import { pick } from 'es-toolkit/object'
+import { omit, pick } from 'es-toolkit/object'
 import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
 import {
-  findInstanceAncestor,
+  isLibraryVariable,
   type CodeSyntaxPlatform,
   type SceneGraph,
   type SceneNode,
@@ -15,12 +15,27 @@ import {
   type VariableValue
 } from '@open-pencil/scene-graph'
 import { copyEffects } from '@open-pencil/scene-graph/copy'
-import { randomHex } from '@open-pencil/scene-graph/random'
+import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
+import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
+import {
+  effectBindingTarget,
+  formulaTokens,
+  parseVariableFormula,
+  VariableFormulaError
+} from '@open-pencil/scene-graph/variables'
+import { randomHex } from '@open-pencil/std/random'
 
+import { tokenCSSValue } from '#core/editor/variables/css'
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
-import type { AliasTarget, PlannedCollection, PlannedVariable, TokenImportPlan } from './plan'
-import type { PlannedStyle } from './plan-styles'
+import type {
+  AliasTarget,
+  PlannedCollection,
+  PlannedFormula,
+  PlannedVariable,
+  TokenImportPlan
+} from './plan'
+import type { PlannedStyle } from './plan/styles'
 
 /** Token fields an import sets; `undefined` clears one. */
 export interface ImportedTokenFields {
@@ -50,6 +65,7 @@ export interface TokenImportTarget {
   addStyle(style: PlannedStyle, fields: Partial<SceneNode>): SceneNode
   updateNode(nodeId: string, changes: Partial<SceneNode>): void
   bindVariable(nodeId: string, field: string, variableId: string): void
+  unbindVariable(nodeId: string, field: string): void
 }
 
 export interface TokenImportResult {
@@ -118,6 +134,47 @@ function plannedValue(
   return id ? { aliasId: id } : undefined
 }
 
+/**
+ * A planned formula over the variables it names, or undefined when it does not check, which
+ * leaves the mode the value its token holds.
+ */
+function plannedFormulaValue(
+  target: TokenImportTarget,
+  variableId: string,
+  modeId: string,
+  formula: PlannedFormula,
+  created: ReadonlyArray<ReadonlyArray<Variable>>
+): VariableValue | undefined {
+  const ids = formula.targets.map((reference) => aliasId(reference, created))
+  if (ids.some((id) => !id)) return undefined
+  // Each `{path}` becomes its variable's ID in place, keeping the gaps that separate words
+  // such as `not true`.
+  const parts: string[] = []
+  let from = 0
+  let at = 0
+  for (const token of formulaTokens(formula.source)) {
+    if (token.kind !== 'reference') continue
+    parts.push(formula.source.slice(from, token.from), `{#${ids[at++]}}`)
+    from = token.to
+  }
+  parts.push(formula.source.slice(from))
+  // The parser checks the length of the source with IDs, not the token paths a file writes.
+  const source = parts.join('')
+  try {
+    return parseVariableFormula(target.graph, variableId, modeId, source).value
+  } catch (error) {
+    if (error instanceof VariableFormulaError) return undefined
+    throw error
+  }
+}
+
+/** A library copy keeps the flag its file saved, as its publishing belongs to the library. */
+function publishingFlag(made: Variable, planned: PlannedVariable): boolean {
+  return isLibraryVariable(made)
+    ? made.hiddenFromPublishing
+    : (planned.hiddenFromPublishing ?? false)
+}
+
 function applyVariables(target: TokenImportTarget, plan: TokenImportPlan) {
   const collectionIds = plan.collections.map((planned) => targetCollection(target, planned))
   const modeIds = plan.collections.map((planned, index) =>
@@ -132,32 +189,56 @@ function applyVariables(target: TokenImportTarget, plan: TokenImportPlan) {
         : target.addVariable(variable, collectionIds[index])
     )
   )
-  plan.collections.forEach((planned, collectionIndex) => {
-    planned.variables.forEach((variable, variableIndex) => {
-      const made = created[collectionIndex][variableIndex]
-      const modes = modeIds[collectionIndex]
-      variable.values.forEach((value, modeIndex) => {
-        const next = value && plannedValue(value, created)
-        const modeId = modes[modeIndex]
-        if (next !== undefined && modeId && !isEqual(made.valuesByMode[modeId], next))
-          target.setValue(made.id, modeId, next)
-      })
-      const expressions = Object.fromEntries(
-        variable.expressions.flatMap((css, modeIndex) => {
-          const resolved = made.valuesByMode[modes[modeIndex]]
-          return css && typeof resolved === 'number' ? [[modes[modeIndex], { css, resolved }]] : []
-        })
+  const each = (
+    visit: (variable: PlannedVariable, made: Variable, modes: readonly string[]) => void
+  ) =>
+    plan.collections.forEach((planned, collectionIndex) =>
+      planned.variables.forEach((variable, variableIndex) =>
+        visit(variable, created[collectionIndex][variableIndex], modeIds[collectionIndex])
       )
-      const fields: ImportedTokenFields = {
-        unit: variable.unit,
-        scopes: variable.scopes,
-        codeSyntax: variable.codeSyntax,
-        hiddenFromPublishing: variable.hiddenFromPublishing ?? false,
-        description: variable.description ?? made.description
-      }
-      if (Object.keys(expressions).length > 0) fields.expressions = expressions
-      target.setTokenFields(made.id, fields)
+    )
+  // Every saved value and unit is in place before formulas and CSS are read, so a formula
+  // checks against what its references hold and CSS is read in its token's unit.
+  each((variable, made, modes) => {
+    variable.values.forEach((value, modeIndex) => {
+      const next = value && plannedValue(value, created)
+      const modeId = modes[modeIndex]
+      if (next !== undefined && modeId && !isEqual(made.valuesByMode[modeId], next))
+        target.setValue(made.id, modeId, next)
     })
+    target.setTokenFields(made.id, {
+      unit: variable.unit,
+      scopes: variable.scopes,
+      codeSyntax: variable.codeSyntax,
+      hiddenFromPublishing: publishingFlag(made, variable),
+      description: variable.description ?? made.description
+    })
+  })
+  each((variable, made, modes) => {
+    const saved = () => target.graph.variables.get(made.id) ?? made
+    // The import gives these modes their values, so an expression it does not give is stale.
+    const given = modes.filter((modeId, modeIndex) => modeId && variable.values[modeIndex])
+    const expressions: Record<string, TokenExpression> = omit(saved().expressions ?? {}, given)
+    modes.forEach((modeId, modeIndex) => {
+      if (!modeId || !variable.values[modeIndex]) return
+      const formula = variable.formulas[modeIndex]
+      const value = formula && plannedFormulaValue(target, made.id, modeId, formula, created)
+      if (value !== undefined) target.setValue(made.id, modeId, value)
+      const css = variable.expressions[modeIndex]
+      if (!css) return
+      // Arithmetic CSS becomes the formula it computes, unless the token keeps a formula of its
+      // own; other CSS is kept for CSS alone.
+      const written = formula ? undefined : tokenCSSValue(target.graph, made.id, modeId, css)
+      if (written?.kind === 'formula') target.setValue(made.id, modeId, written.value)
+      else {
+        const resolved = saved().valuesByMode[modeId]
+        expressions[modeId] = typeof resolved === 'number' ? { css, resolved } : { css }
+      }
+    })
+    if (!isEqual(expressions, saved().expressions ?? {}))
+      target.setTokenFields(made.id, {
+        expressions: isEmptyObject(expressions) ? undefined : expressions
+      })
   })
   return { collectionIds, created }
 }
@@ -197,6 +278,15 @@ function styleConsumers(graph: SceneGraph, style: SceneNode, kind: PlannedStyle[
   )
 }
 
+function tokenWritesLiteral(style: PlannedStyle, field: string): boolean {
+  if (Object.hasOwn(style.bindings, field)) {
+    return false
+  }
+  return style.kind === 'EFFECT'
+    ? effectBindingTarget(field) !== null
+    : Object.hasOwn(style.fields, field)
+}
+
 function applyStyles(
   target: TokenImportTarget,
   plan: TokenImportPlan,
@@ -207,10 +297,12 @@ function applyStyles(
     const node = existing ?? target.addStyle(style, { ...style.fields, name: style.name })
     const own = existing && changedFields(existing, style.fields)
     if (own) target.updateNode(node.id, own)
-    for (const [field, alias] of Object.entries(style.bindings)) {
-      const variableId = aliasId(alias, created)
-      if (variableId && node.boundVariables[field] !== variableId)
-        target.bindVariable(node.id, field, variableId)
+    if (existing) {
+      for (const field of Object.keys(node.boundVariables)) {
+        if (tokenWritesLiteral(style, field)) {
+          target.unbindVariable(node.id, field)
+        }
+      }
     }
     if (own && node.source.id) {
       const patch = consumerPatch(node, style.kind)
@@ -219,6 +311,12 @@ function applyStyles(
         // The style reference always goes along, or changing styled fields would detach it.
         if (changes)
           target.updateNode(consumer.id, { ...changes, ...pick(patch, [refKeyOf(style.kind)]) })
+      }
+    }
+    for (const [field, alias] of Object.entries(style.bindings)) {
+      const variableId = aliasId(alias, created)
+      if (variableId && node.boundVariables[field] !== variableId) {
+        target.bindVariable(node.id, field, variableId)
       }
     }
     return node.id
@@ -246,9 +344,15 @@ export function applyTokenImport(
 /** A style node: hidden from the layer list, found by its style id, as `.fig` styles are. */
 export function styleNodeProps(
   style: PlannedStyle,
-  fields: Partial<SceneNode>
+  fields: Partial<SceneNode>,
+  styleId: string
 ): Partial<SceneNode> {
-  return { ...fields, sharedStyleType: style.kind, internalOnly: true }
+  return {
+    ...fields,
+    sharedStyleType: style.kind,
+    internalOnly: true,
+    source: { ...createDefaultSourceMetadata(), id: styleId }
+  }
 }
 
 export function styleNodeType(style: PlannedStyle) {
@@ -270,9 +374,13 @@ function graphTokenImportTarget(
     setDefaultMode: (collectionId, modeId) => graph.setDefaultMode(collectionId, modeId),
     setModeCondition: (collectionId, modeId, condition) => {
       const mode = collection(collectionId)?.modes.find((entry) => entry.modeId === modeId)
-      if (mode) mode.condition = condition
+      if (!mode) return
+      graph.willChangeCollection(collectionId)
+      mode.condition = condition
     },
     setModeAttribute: (collectionId, name) => {
+      if (!collection(collectionId)) return
+      graph.willChangeCollection(collectionId)
       const found = collection(collectionId)
       if (found) found.modeAttribute = name
     },
@@ -281,30 +389,35 @@ function graphTokenImportTarget(
     setValue: (variableId, modeId, value) => {
       const variable = graph.variables.get(variableId)
       if (!variable) return
+      graph.willChangeVariable(variableId)
       variable.valuesByMode[modeId] = structuredClone(value)
       changed.add(variableId)
     },
     setTokenFields: (variableId, fields) => {
       const variable = graph.variables.get(variableId)
       if (!variable) return
+      graph.willChangeVariable(variableId)
       for (const [key, value] of Object.entries(fields))
         if (value === undefined) Reflect.deleteProperty(variable, key)
         else Object.assign(variable, { [key]: structuredClone(value) })
     },
     addStyle: (style, fields) => {
-      const node = graph.createNode(styleNodeType(style), pageId, styleNodeProps(style, fields))
-      node.source.id = `style:${randomHex(12)}`
-      return node
+      return graph.createNode(
+        styleNodeType(style),
+        pageId,
+        styleNodeProps(style, fields, `style:${randomHex(12)}`)
+      )
     },
     updateNode: (nodeId, changes) => graph.updateNode(nodeId, changes),
-    bindVariable: (nodeId, field, variableId) => graph.bindVariable(nodeId, field, variableId)
+    bindVariable: (nodeId, field, variableId) => graph.bindVariable(nodeId, field, variableId),
+    unbindVariable: (nodeId, field) => graph.unbindVariable(nodeId, field)
   }
 }
 
 /**
  * Imports straight into a graph, for scripts, tools, and the CLI working on a document without
- * an editor; the layers bound to variables whose values changed are resolved and laid out
- * afterwards.
+ * an editor; the layers bound to variables whose values changed, and the styles it touched with
+ * the layers using them, are resolved and laid out afterwards.
  */
 export function importTokensIntoGraph(
   graph: SceneGraph,
@@ -314,5 +427,8 @@ export function importTokensIntoGraph(
   const changed = new Set<string>()
   const result = applyTokenImport(graphTokenImportTarget(graph, pageId, changed), plan)
   if (changed.size > 0) reconcileVariableLayouts(graph, { variables: changed })
+  if (result.styleNodeIds.length > 0) {
+    reconcileVariableLayouts(graph, { subtrees: result.styleNodeIds })
+  }
   return result
 }

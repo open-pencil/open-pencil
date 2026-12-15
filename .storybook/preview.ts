@@ -1,16 +1,59 @@
-import { withThemeByDataAttribute } from '@storybook/addon-themes'
-import type { Preview, Renderer } from '@storybook/vue3-vite'
-import { watch } from 'vue'
+import addonA11y from '@storybook/addon-a11y'
+import addonDocs from '@storybook/addon-docs'
+import addonThemes, { withThemeByDataAttribute } from '@storybook/addon-themes'
+import { definePreview, setup, type VueRenderer } from '@storybook/vue3-vite'
+import { createHead } from '@unhead/vue/client'
+import { useTextDirection } from '@vueuse/core'
+import { ConfigProvider } from 'reka-ui'
+import { configure } from 'storybook/test'
+import { computed, watch, watchEffect } from 'vue'
 
-import { installBundledFonts } from '@/app/editor/fonts/bundled'
+// Points Core at the engine files the openPencil() Vite plugin serves.
+import '@/app/editor/canvas/canvaskit'
+import { registerInterfaceFont } from '@/app/editor/fonts/interface'
 import { useAppTheme } from '@/app/shell/theme'
 import '@/app.css'
 
-installBundledFonts()
+registerInterfaceFont()
 
-const preview: Preview = {
+// As playwright.config.ts does: test IDs are `data-test-id` throughout the app.
+configure({ testIdAttribute: 'data-test-id' })
+
+// As src/boot.ts does: pages such as the Cloud portal's set their title through useHead.
+setup((app) => {
+  app.use(createHead())
+})
+
+export default definePreview({
+  addons: [addonDocs(), addonA11y(), addonThemes()],
+  globalTypes: {
+    direction: {
+      description: 'Interface direction, as Arabic mirrors it',
+      toolbar: {
+        title: 'Direction',
+        icon: 'transfer',
+        items: [
+          { value: 'ltr', title: 'Left to right' },
+          { value: 'rtl', title: 'Right to left' }
+        ],
+        dynamicTitle: true
+      }
+    }
+  },
+  initialGlobals: { direction: 'ltr' },
   decorators: [
-    withThemeByDataAttribute<Renderer>({
+    // As App.vue does: the document's direction for CSS, and Reka's for its components.
+    (story, context) => ({
+      components: { story, ConfigProvider },
+      setup() {
+        const dir = computed(() => (context.globals.direction === 'rtl' ? 'rtl' : 'ltr'))
+        const documentDirection = useTextDirection()
+        watchEffect(() => (documentDirection.value = dir.value))
+        return { dir }
+      },
+      template: '<ConfigProvider :dir="dir"><story /></ConfigProvider>'
+    }),
+    withThemeByDataAttribute<VueRenderer>({
       themes: {
         dark: 'dark',
         light: 'light'
@@ -34,39 +77,6 @@ const preview: Preview = {
   ],
   parameters: {
     layout: 'fullscreen',
-    options: {
-      storySort: {
-        // Design System follows the families under src/components/ui; App follows product areas.
-        order: [
-          'Design System',
-          [
-            'Actions',
-            'Inputs',
-            'Selection',
-            'Feedback',
-            'Overlays',
-            'Layout',
-            'Lists',
-            'Navigation',
-            'Paint'
-          ],
-          'App',
-          [
-            'Editor',
-            ['Navigation', 'Layer Tree', 'Properties'],
-            'Chat',
-            ['Markdown', 'Message', 'Attachments'],
-            'Collaboration',
-            'Settings',
-            'Home',
-            'Shell',
-            'Brand'
-          ],
-          'Vue SDK',
-          '*'
-        ]
-      }
-    },
     controls: {
       matchers: {
         color: /(background|color)$/i,
@@ -89,6 +99,4 @@ const preview: Preview = {
       }
     }
   }
-}
-
-export default preview
+})

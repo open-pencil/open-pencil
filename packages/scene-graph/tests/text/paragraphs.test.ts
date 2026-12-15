@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import type { TextParagraphStyle } from '@open-pencil/scene-graph'
 import {
   paragraphSpacingAt,
   paragraphStylesAfterEdit,
@@ -7,9 +8,8 @@ import {
   sharedParagraphSpacing,
   trimParagraphStyles,
   withListType,
-  withParagraphSpacing,
-  type TextParagraphStyle
-} from '@open-pencil/scene-graph'
+  withParagraphSpacing
+} from '@open-pencil/scene-graph/text'
 
 const plain: TextParagraphStyle = { listType: 'NONE', indentation: 0 }
 const node = (textParagraphs: TextParagraphStyle[]) => ({
@@ -49,5 +49,21 @@ describe('paragraph spacing', () => {
     expect(withParagraphSpacing(styles[0], 'paragraphSpacing', undefined)).toEqual(plain)
     expect(paragraphStylesWithoutSpacing(styles, 'paragraphSpacing')).toEqual([])
     expect(paragraphStylesWithoutSpacing(styles, 'listSpacing')).toEqual(styles)
+  })
+})
+
+describe('checklist items', () => {
+  const ticked: TextParagraphStyle = { listType: 'CHECKLIST', indentation: 1, checked: true }
+
+  test('a new line after a ticked item starts an item with its box open', () => {
+    expect(paragraphStylesAfterEdit([ticked], 'Pay', 3, 3, '\n')).toEqual([
+      ticked,
+      { listType: 'CHECKLIST', indentation: 1 }
+    ])
+  })
+
+  test('keep their tick only while they are checklist items', () => {
+    expect(withListType(ticked, 'UNORDERED')).toEqual({ listType: 'UNORDERED', indentation: 1 })
+    expect(withListType(ticked, 'CHECKLIST')).toEqual(ticked)
   })
 })

@@ -1,6 +1,5 @@
-import { expect, test } from '@playwright/test'
-
-import { startAgent } from '#tests/helpers/collab/agent'
+import { expect, test } from '#tests/e2e/fixtures'
+import { startAgent } from '#tests/helpers/collab/agent/page'
 import {
   collaborationErrors,
   connect,
@@ -98,7 +97,7 @@ test('an MCP session shows as an agent at the layers it touches, to collaborator
     await host.page.evaluate(
       (id) =>
         window.openPencil?.test?.automation?.('tool', {
-          name: 'rename_node',
+          name: 'update_node',
           args: { id, name: 'Checkout card' },
           agent: { session: 'session-1', kind: 'mcp', client: 'claude-code' }
         }),

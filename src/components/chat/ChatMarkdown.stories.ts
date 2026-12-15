@@ -1,4 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { ref } from 'vue'
+
+import preview from '#storybook/preview'
 
 import ChatMarkdown from './ChatMarkdown.vue'
 
@@ -7,27 +10,7 @@ type ChatMarkdownStoryArgs = {
   mode?: 'static' | 'streaming'
 }
 
-/**
- * vue-stream-markdown wraps each code block in its own <header> and <main>, which its component
- * overrides cannot replace; until upstream drops them they read as page landmarks.
- */
-const codeBlockLandmarks = {
-  a11y: {
-    config: {
-      rules: [
-        'landmark-banner-is-top-level',
-        'landmark-main-is-top-level',
-        'landmark-no-duplicate-banner',
-        'landmark-no-duplicate-main',
-        'landmark-unique'
-      ].map((id) => ({ id, enabled: false }))
-    }
-  }
-}
-
-type Story = StoryObj<ChatMarkdownStoryArgs>
-
-const meta = {
+const meta = preview.type<{ args: ChatMarkdownStoryArgs }>().meta({
   title: 'App/Chat/Markdown',
   component: ChatMarkdown,
   parameters: { layout: 'centered' },
@@ -37,11 +20,9 @@ const meta = {
     template:
       '<div class="w-80 rounded-xl bg-hover px-3 py-2 text-surface"><ChatMarkdown v-bind="args" /></div>'
   })
-} satisfies Meta<ChatMarkdownStoryArgs>
+})
 
-export default meta
-
-export const Prose: Story = {
+export const Prose = meta.story({
   args: {
     content: `# Compact heading
 
@@ -56,17 +37,16 @@ A paragraph with **bold text**, *emphasis*, and [a link](https://openpencil.dev)
 
 Closing paragraph.`
   }
-}
+})
 
-export const InlineCode: Story = {
+export const InlineCode = meta.story({
   args: {
     content:
       'Rename cells using `Cell_R{row}C{col}`. Rows run from `Row_1` through `Row_4`; for example, use `Cell_R2C3`.'
   }
-}
+})
 
-export const CodeBlock: Story = {
-  parameters: codeBlockLandmarks,
+export const CodeBlock = meta.story({
   args: {
     content: `\`\`\`typescript
 const button = {
@@ -75,10 +55,9 @@ const button = {
 }
 \`\`\``
   }
-}
+})
 
-export const MixedContent: Story = {
-  parameters: codeBlockLandmarks,
+export const MixedContent = meta.story({
   args: {
     content: `## Updated layout
 
@@ -91,9 +70,9 @@ const rows = 4
 
 > Names remain stable when cells move.`
   }
-}
+})
 
-export const Table: Story = {
+export const Table = meta.story({
   args: {
     content: `The button now has these states:
 
@@ -103,21 +82,49 @@ export const Table: Story = {
 | Hover | Brighter \`#ea580c\` with a bigger glow |
 | Disabled | Muted \`#374151\` with grey text |`
   }
-}
+})
 
-export const TaskList: Story = {
+export const TaskList = meta.story({
   args: {
     content: `- [x] Variants created
 - [ ] Checked in preview
 
 See [the guide](https://openpencil.dev/guide).`
   }
-}
+})
 
-export const Streaming: Story = {
+export const Streaming = meta.story({
   args: {
     mode: 'streaming',
     content:
       'The assistant is writing **streamed content** with `inline_code` and an unfinished [link'
   }
-}
+})
+
+/** A reply that finishes, which the Finish button stands in for, keeps the text as it was drawn. */
+export const Finishing = meta.story({
+  args: {
+    content:
+      'The card now **hugs** its content, with `16px` between [its rows](https://openpencil.dev).'
+  },
+  render: (args) => ({
+    components: { ChatMarkdown },
+    setup: () => ({ args, mode: ref<'static' | 'streaming'>('streaming') }),
+    template: `<div class="w-80 space-y-2">
+      <div class="rounded-xl bg-hover px-3 py-2 text-surface"><ChatMarkdown :content="args.content" :mode="mode" /></div>
+      <button type="button" class="text-xs text-surface" @click="mode = 'static'">Finish</button>
+    </div>`
+  }),
+  play: async ({ canvasElement }) => {
+    // Comark renders inside a Suspense, so the document appears after the first paint.
+    const markdown = await waitFor(async () => {
+      const found = canvasElement.querySelector('[data-markdown-mode]')
+      await expect(found).toHaveAttribute('data-markdown-mode', 'streaming')
+      return found
+    })
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Finish' }))
+    await waitFor(() => expect(markdown).toHaveAttribute('data-markdown-mode', 'static'))
+    // Still the element that streamed: a new one would fade the read text in again.
+    await expect(canvasElement.querySelector('[data-markdown-mode]')).toBe(markdown)
+  }
+})

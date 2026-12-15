@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test'
-
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 test('storage settings keep secrets behind the credential manager', async ({ page }) => {
@@ -8,7 +7,7 @@ test('storage settings keep secrets behind the credential manager', async ({ pag
   await canvas.waitForInit()
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-storage').click()
-  const connection = page.getByRole('button', { name: /S3 storage/ })
+  const connection = page.getByRole('button', { name: /S3 bucket/ })
   await connection.click()
   await page.getByLabel('Endpoint', { exact: true }).fill('https://s3.example.com')
   await page.getByLabel('Bucket', { exact: true }).fill('designs')
@@ -22,7 +21,7 @@ test('storage settings keep secrets behind the credential manager', async ({ pag
   await expect(secret).toHaveAttribute('placeholder', /Key saved/)
   expect(
     await page.evaluate(() => {
-      // oxlint-disable-next-line open-pencil/no-direct-storage-access -- Inspect persisted bytes to detect plaintext credential leaks.
+      // oxlint-disable-next-line @open-pencil/runtime/no-direct-storage-access -- Inspect persisted bytes to detect plaintext credential leaks.
       return Object.values(localStorage).some((value) => value.includes('storage-secret'))
     })
   ).toBe(false)
@@ -57,7 +56,7 @@ test('MCP connections keep bearer tokens out of ordinary settings', async ({ pag
   await expect(section.getByLabel('MCP server URL')).toHaveAttribute('aria-invalid', 'true')
 
   await section.getByLabel('MCP server URL').fill('https://example.com/mcp')
-  await section.getByRole('switch', { name: 'Enable for ACP agents' }).click()
+  await section.getByRole('switch', { name: 'Enable in the AI chat' }).click()
   await section.getByRole('switch', { name: 'Use bearer authentication' }).click()
   await section.getByLabel('Bearer token').fill('secret-mcp-token')
   await section.getByRole('button', { name: 'Save' }).click()
@@ -149,7 +148,7 @@ test('MCP automation settings filter and persist tool availability', async ({ pa
   await page.getByTestId('settings-mcp-tool-access').click()
   await expect(createShape).toHaveAttribute('data-state', 'unchecked')
 
-  await page.getByRole('button', { name: 'Restore defaults' }).click()
+  await page.getByRole('button', { name: 'Reset to default' }).click()
   await expect(createShape).toHaveAttribute('data-state', 'checked')
 })
 
@@ -161,23 +160,24 @@ test('model library keeps reusable profiles and role assignments', async ({ page
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-ai').click()
   await page.getByTestId('settings-add-model').click()
-  await page.getByLabel('Name').fill('Fast model')
-  await page.getByTestId('settings-model-provider').click()
-  await page.getByRole('option', { name: 'Google AI' }).click()
+  await page.locator('[data-provider="google"]').click()
+  await page.getByLabel('Name').fill('Second model')
   await page.getByLabel('Model ID').click()
   await page.getByRole('option').first().click()
   await page.getByRole('button', { name: 'Save model' }).click()
 
   await page.getByTestId('settings-add-model').click()
+  // The chooser marks the provider the saved model runs on.
+  await expect(page.locator('[data-provider="google"]')).toHaveAttribute('data-set-up')
+  await expect(page.locator('[data-provider="openrouter"]')).not.toHaveAttribute('data-set-up')
+  await page.locator('[data-provider="openrouter"]').click()
   await page.getByLabel('Name').fill('Vision model')
-  await page.getByTestId('settings-model-provider').click()
-  await page.getByRole('option', { name: 'OpenRouter' }).click()
   await page.getByLabel('Model ID').first().click()
   await page.getByRole('option').first().click()
   await page.getByRole('button', { name: 'Save model' }).click()
 
-  await page.getByTestId('settings-model-assignment-fast').click()
-  await page.getByRole('option', { name: 'Fast model' }).click()
+  await page.getByTestId('settings-model-assignment-design').click()
+  await page.getByRole('option', { name: 'Second model' }).click()
   await page.getByTestId('settings-model-assignment-vision').click()
   await page.getByRole('option', { name: 'Vision model' }).click()
   await page.getByTestId('app-settings-done').click()
@@ -186,9 +186,9 @@ test('model library keeps reusable profiles and role assignments', async ({ page
   await canvas.waitForInit()
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-ai').click()
-  await expect(page.getByTestId('settings-model-list')).toContainText('Fast model')
+  await expect(page.getByTestId('settings-model-list')).toContainText('Second model')
   await expect(page.getByTestId('settings-model-list')).toContainText('Vision model')
-  await expect(page.getByTestId('settings-model-assignment-fast')).toContainText('Fast model')
+  await expect(page.getByTestId('settings-model-assignment-design')).toContainText('Second model')
   await expect(page.getByTestId('settings-model-assignment-vision')).toContainText('Vision model')
 })
 

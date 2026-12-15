@@ -1,32 +1,37 @@
-import { pick } from 'es-toolkit'
-
-import { createsComponentCycle, TRANSFORM_FIELDS, type SceneNode } from '@open-pencil/scene-graph'
+import type { SceneNode } from '@open-pencil/scene-graph'
+import { generatedFrameKind } from '@open-pencil/scene-graph/generated'
+import { createsComponentCycle } from '@open-pencil/scene-graph/instances'
+import { defaultNodeName } from '@open-pencil/scene-graph/node-defaults'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { renameChanges } from '@open-pencil/scene-graph/text'
 
 import { acceptingParent, acceptsChildren, prepareSlotEdits } from '#core/editor/components/slots'
-import { fitEnclosingGroupsWithUndo } from '#core/editor/structure/group-bounds'
+import { recordEdit } from '#core/editor/history/edit'
+import { fitEnclosingGroupsWithUndo } from '#core/editor/structure/group/bounds'
 
+import { layerTheme, newLayerDefaults } from './shapes/defaults'
 import { wrapInAutoLayout as wrapInAutoLayoutImpl } from './structure/auto-layout-wrap'
 import {
   booleanOperationSelected as booleanOperationSelectedImpl,
   type BooleanOperation
 } from './structure/boolean'
-import { wrapSelectionInContainer as wrapSelectionInContainerImpl } from './structure/container-wrap'
 import {
-  flattenSelected as flattenSelectedImpl,
-  outlineStrokeSelected as outlineStrokeSelectedImpl
-} from './structure/flatten'
-import { ungroupSelected as ungroupImpl } from './structure/group'
+  sharedParentId,
+  wrapEachParent,
+  wrapSelectionInContainer as wrapSelectionInContainerImpl
+} from './structure/container-wrap'
+import { flattenSelected as flattenSelectedImpl } from './structure/flatten'
+import { canUngroupNode, ungroupSelected as ungroupImpl } from './structure/group/ungroup'
 import { createLayerTypeActions } from './structure/layer-type'
-import {
-  defaultNodeName,
-  previewRenamedNodes,
-  type RenameSelectionOptions
-} from './structure/rename'
+import { outlineStrokeSelected as outlineStrokeSelectedImpl } from './structure/outline-stroke'
+import { previewRenamedNodes, type RenameSelectionOptions } from './structure/rename'
 import { createStructureReorderActions } from './structure/reorder'
+import { handleScaleReplay, scaleLayers } from './structure/scale'
 import { createStructureStateActions } from './structure/state'
 import type { EditorContext } from './types'
 
 export function createStructureActions(ctx: EditorContext) {
+  handleScaleReplay(ctx)
   const reorderActions = createStructureReorderActions(ctx)
   const stateActions = createStructureStateActions(ctx)
   const layerTypeActions = createLayerTypeActions(ctx)
@@ -74,30 +79,53 @@ export function createStructureActions(ctx: EditorContext) {
   }
 
   function groupSelected(selectedNodes: SceneNode[]) {
-    return wrapSelectionInContainer('GROUP', selectedNodes)
+    return wrapEachParent(ctx, 'GROUP', selectedNodes)
   }
 
   /** Figma frames a selection without a fill or clipping, unlike a drawn frame. */
   function frameSelection(selectedNodes: SceneNode[]) {
-    return wrapSelectionInContainer('FRAME', selectedNodes)
+    return wrapEachParent(ctx, 'FRAME', selectedNodes)
+  }
+
+  /**
+   * Whether layers can go in a new section: siblings on a page or in a section, where sections
+   * live. Toolbars ask while they draw, so it reads the parent without claiming anything.
+   */
+  function canWrapInSection(selectedNodes: SceneNode[]) {
+    const parentId = sharedParentId(ctx, selectedNodes)
+    const parent = parentId ? ctx.graph.getNode(parentId) : undefined
+    return parent?.type === 'CANVAS' || parent?.type === 'SECTION'
+  }
+
+  /**
+   * Wraps layers in a new section with room around them, as FigJam's selection toolbar does,
+   * painted as a drawn section is.
+   */
+  function wrapInSection(selectedNodes: SceneNode[]) {
+    if (!canWrapInSection(selectedNodes)) return null
+    return wrapSelectionInContainerImpl(
+      ctx,
+      'SECTION',
+      selectedNodes,
+      newLayerDefaults('SECTION', layerTheme(ctx.state))
+    )
   }
 
   function booleanOperationSelected(selectedNodes: SceneNode[], operation: BooleanOperation) {
     return booleanOperationSelectedImpl(ctx, selectedNodes, operation)
   }
 
-  function ungroupSelected(selectedNode: SceneNode | undefined) {
-    ungroupImpl(ctx, selectedNode)
+  function ungroupSelected(selectedNodes: SceneNode[]) {
+    return ungroupImpl(ctx, selectedNodes)
+  }
+
+  /** Whether Ungroup takes any of these layers apart: a group, frame, boolean, or section. */
+  function canUngroup(selectedNodes: SceneNode[]) {
+    return selectedNodes.some((node) => canUngroupNode(ctx, node))
   }
 
   function flattenSelected(selectedNodes: SceneNode[]) {
     return flattenSelectedImpl(ctx, selectedNodes)
-  }
-
-  function outlineTextSelected(selectedNodes: SceneNode[]) {
-    if (selectedNodes.length === 0 || selectedNodes.some((node) => node.type !== 'TEXT'))
-      return null
-    return flattenSelectedImpl(ctx, selectedNodes, { label: 'Outline text' })
   }
 
   function outlineStrokeSelected(selectedNodes: SceneNode[]) {
@@ -115,27 +143,19 @@ export function createStructureActions(ctx: EditorContext) {
         const parent = node?.parentId ? ctx.graph.getNode(node.parentId) : undefined
         if (!node || !parent || parent.id === pageId) return []
         const index = parent.childIds.indexOf(id)
-        return [{ id, parentId: parent.id, index, place: pick(node, TRANSFORM_FIELDS) }]
+        return [{ id, parentId: parent.id, index }]
       })
       .sort((a, b) => a.index - b.index)
     if (origins.length === 0) return
-    const parentIds = new Set(origins.map((origin) => origin.parentId))
-    const move = () => {
-      for (const { id } of origins) ctx.graph.reparentNode(id, pageId)
-      for (const parentId of parentIds) ctx.runLayoutForNode(parentId)
-    }
-    move()
-    ctx.setSelectedIds(new Set())
-    ctx.undo.push({
-      label: 'Move to page',
-      forward: move,
-      inverse: () => {
-        for (const { id, parentId, index, place } of origins) {
-          ctx.graph.reorderChild(id, parentId, index)
-          ctx.graph.updateNode(id, place)
-        }
-        for (const parentId of parentIds) ctx.runLayoutForNode(parentId)
-      }
+    const parentIds = origins.map((origin) => origin.parentId)
+    // Groups the layers left shrink to the rest, or go when empty, in the same undo step.
+    ctx.undo.runBatch('Move to page', () => {
+      recordEdit(ctx, { label: 'Move to page', selection: 'keep' }, () => {
+        for (const { id } of origins) ctx.graph.reparentNode(id, pageId)
+        ctx.runLayoutForParents(parentIds)
+      })
+      ctx.setSelectedIds(new Set())
+      fitEnclosingGroupsWithUndo(ctx, parentIds)
     })
   }
 
@@ -152,33 +172,26 @@ export function createStructureActions(ctx: EditorContext) {
   function renameSelected(options: RenameSelectionOptions) {
     const nodes = selectedNodes()
     if (nodes.length === 0) return
-    const before = new Map(nodes.map((node) => [node.id, node.name]))
     const preview = previewRenamedNodes(nodes, options)
     if (preview.error) return
-    const applyNames = (names: ReadonlyMap<string, string>) => {
-      for (const [id, nextName] of names) ctx.graph.updateNode(id, { name: nextName })
-    }
-
-    applyNames(preview.names)
-    ctx.undo.push({
-      label: 'Rename selection',
-      forward: () => applyNames(preview.names),
-      inverse: () => applyNames(before)
+    const renamed = nodes.filter((node) => preview.names.has(node.id))
+    recordEdit(ctx, { label: 'Rename selection', selection: 'keep' }, () => {
+      for (const node of renamed) {
+        ctx.graph.updateNode(node.id, renameChanges(node, preview.names.get(node.id) ?? node.name))
+      }
     })
   }
 
   function renameNode(id: string, name: string) {
     const node = ctx.graph.getNode(id)
     if (!node) return
-    const previous = node.name
     const next = name.trim() || defaultNodeName(node.type)
-    if (next === previous) return
-    ctx.graph.updateNode(id, { name: next })
-    ctx.undo.push({
-      label: 'Rename',
-      forward: () => ctx.graph.updateNode(id, { name: next }),
-      inverse: () => ctx.graph.updateNode(id, { name: previous })
-    })
+    if (next === node.name) return
+    // A layer named by its text, as a text layer or a sticky note is, keeps the name it is given.
+    const renamed = generatedFrameKind(node)?.namedByText
+      ? { name: next, autoRename: false }
+      : renameChanges(node, next)
+    recordEdit(ctx, { label: 'Rename', selection: 'keep' }, () => ctx.graph.updateNode(id, renamed))
   }
 
   return {
@@ -187,16 +200,21 @@ export function createStructureActions(ctx: EditorContext) {
     acceptingParent: (parentId: string) => acceptingParent(ctx, parentId),
     fitEnclosingGroups: (parentIds: Iterable<string>) => fitEnclosingGroupsWithUndo(ctx, parentIds),
     ...reorderActions,
+    /** Scales these layers evenly about a canvas point, as Figma's Scale tool does. */
+    scaleLayers: (nodes: readonly SceneNode[], scale: number, anchor: Vector) =>
+      scaleLayers(ctx, nodes, scale, anchor),
     reparentNodes,
     wrapSelectionInContainer,
     wrapInAutoLayout,
     groupSelected,
     frameSelection,
+    canWrapInSection,
+    wrapInSection,
     ...layerTypeActions,
     booleanOperationSelected,
     ungroupSelected,
+    canUngroup,
     flattenSelected,
-    outlineTextSelected,
     outlineStrokeSelected,
     ...stateActions,
     moveToPage,

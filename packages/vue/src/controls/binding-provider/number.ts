@@ -1,6 +1,6 @@
-import type { Editor } from '@open-pencil/core/editor'
+import type { Editor } from '@open-pencil/core'
 import type { VariableCollection } from '@open-pencil/scene-graph'
-import { randomHex } from '@open-pencil/scene-graph/random'
+import { randomHex } from '@open-pencil/std/random'
 
 import { useOpenPencilBindingProvider } from '#vue/controls/binding-provider/open-pencil'
 import type { BindingTarget } from '#vue/controls/binding-provider/types'
@@ -9,6 +9,34 @@ import { prepareModeEdit } from './mode-edit'
 import { resolveEffectiveBindingValue } from './resolution'
 
 const FALLBACK_NUMBER_VARIABLE_NAME = 'New number'
+
+/** The numeric fields and effect properties a number field binds to a variable. */
+export type NumberBindingPath =
+  | 'width'
+  | 'height'
+  | 'minWidth'
+  | 'maxWidth'
+  | 'minHeight'
+  | 'maxHeight'
+  | 'cornerRadius'
+  | 'topLeftRadius'
+  | 'topRightRadius'
+  | 'bottomLeftRadius'
+  | 'bottomRightRadius'
+  | 'itemSpacing'
+  | 'counterAxisSpacing'
+  | 'paddingTop'
+  | 'paddingRight'
+  | 'paddingBottom'
+  | 'paddingLeft'
+  | 'opacity'
+  | 'fontSize'
+  | 'fontWeight'
+  | 'lineHeight'
+  | 'letterSpacing'
+  | 'paragraphSpacing'
+  | 'paragraphIndent'
+  | `effects/${number}/${'radius' | 'spread' | 'offsetX' | 'offsetY'}`
 
 function numberCollection(editor: Editor): VariableCollection {
   const existing = editor
@@ -58,7 +86,7 @@ function resolveNumber(editor: Editor, id: string, target?: BindingTarget) {
 
 export function useNumberBindingProvider() {
   return useOpenPencilBindingProvider<number>({
-    type: 'FLOAT',
+    types: ['FLOAT'],
     resolve: resolveNumber,
     prepareEdit: (editor, id, target) =>
       prepareModeEdit(editor, id, target, () => resolveNumber(editor, id, target)),

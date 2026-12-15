@@ -1,9 +1,15 @@
+import { sumBy } from 'es-toolkit'
 import * as v from 'valibot'
 
+import { LibraryRevisionConflictError } from '@open-pencil/core/library'
 import { extractFigThumbnailFromReader } from '@open-pencil/fig'
+import { appendAll } from '@open-pencil/std/arrays'
+import { errorMessage } from '@open-pencil/std/errors'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { isTauri } from '@/app/tauri/env'
 
+import { StorageDocumentNotFoundError } from '../errors'
 import {
   NAMESPACE_MARKER_BODY,
   STORAGE_DOCUMENTS_PREFIX,
@@ -11,8 +17,7 @@ import {
   STORAGE_NAMESPACE_MARKER,
   documentFigKey,
   documentIdFromFigKey,
-  documentMetaKey,
-  documentThumbnailKey
+  documentMetaKey
 } from '../namespace'
 import type {
   StorageAdapter,
@@ -27,6 +32,7 @@ import {
   getObjectValue,
   getObjectRange,
   headObject,
+  headObjectETag,
   headObjectSize,
   listObjects,
   putObject
@@ -64,7 +70,7 @@ async function resolveConfig(runtime: StorageProviderRuntime): Promise<S3Compati
 }
 
 /** Each field falls back on its own; only a document with both fields is authoritative. */
-const DocumentMetadataJSON = v.pipe(
+const documentMetadataSchema = v.pipe(
   v.string(),
   v.parseJson(),
   v.object({
@@ -86,7 +92,7 @@ function parseMetadata(
   fallback: StorageDocumentMetadata
 ): { metadata: StorageDocumentMetadata; authoritative: boolean } {
   if (!bytes) return { metadata: fallback, authoritative: false }
-  const parsed = v.safeParse(DocumentMetadataJSON, new TextDecoder().decode(bytes))
+  const parsed = v.safeParse(documentMetadataSchema, new TextDecoder().decode(bytes))
   if (!parsed.success) return { metadata: fallback, authoritative: false }
   const { name, updatedAt } = parsed.output
   return {
@@ -97,7 +103,7 @@ function parseMetadata(
 
 function connectionErrorMessage(error: unknown, isCORS: boolean): string {
   if (isCORS) return formatBrowserCORSHelpMessage()
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 async function ensureNamespace(config: S3CompatibleConfig): Promise<void> {
@@ -158,8 +164,9 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
       // Bound sidecar reads so large buckets do not open hundreds of requests at once.
       for (let offset = 0; offset < entries.length; offset += 12) {
         const batch = entries.slice(offset, offset + 12)
-        documents.push(
-          ...(await Promise.all(
+        appendAll(
+          documents,
+          await Promise.all(
             batch.map(async ({ id, lastModified }) => {
               const fallback = {
                 name: id,
@@ -178,10 +185,10 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
                 metadataAuthoritative: authoritative
               } satisfies StorageDocument
             })
-          ))
+          )
         )
       }
-      return documents.sort((first, second) => second.updatedAt.localeCompare(first.updatedAt))
+      return documents.sort((first, second) => compareCodeUnits(second.updatedAt, first.updatedAt))
     },
 
     async getDocument(id, onProgress, signal) {
@@ -200,8 +207,9 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
           : undefined,
         signal
       )
-      if (!bytes) throw new Error(`Document not found: ${id}`)
-      return bytes
+      if (!bytes) throw new StorageDocumentNotFoundError(`Document not found: ${id}`)
+      // Buckets do not record which version a copy came from, so S3 documents are last-writer-wins.
+      return { bytes, revision: null }
     },
 
     async putDocument(id, bytes, metadata, onProgress) {
@@ -228,6 +236,7 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
         }),
         'application/json'
       )
+      return { revision: null }
     },
 
     async getDocumentMetadata(id) {
@@ -241,12 +250,19 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
       return parsed.authoritative ? parsed.metadata : null
     },
 
+    async getDocumentObject(id) {
+      return getObjectValue(await resolveConfig(runtime), documentFigKey(id))
+    },
+
+    async getDocumentRevision(id) {
+      return headObjectETag(await resolveConfig(runtime), documentFigKey(id))
+    },
+
     async deleteDocument(id) {
       const config = await resolveConfig(runtime)
       const results = await Promise.allSettled([
         deleteObject(config, documentFigKey(id)),
-        deleteObject(config, documentMetaKey(id)),
-        deleteObject(config, documentThumbnailKey(id))
+        deleteObject(config, documentMetaKey(id))
       ])
       const failure = results.find(
         (result): result is PromiseRejectedResult => result.status === 'rejected'
@@ -258,15 +274,10 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
       const config = await resolveConfig(runtime)
       const objects = await listObjects(config, `${STORAGE_NAMESPACE}/`)
       return {
-        bytesUsed: objects.reduce((total, object) => total + (object.size ?? 0), 0),
+        bytesUsed: sumBy(objects, (object) => object.size ?? 0),
         objectCount: objects.length,
         documentCount: objects.filter((object) => documentIdFromFigKey(object.key)).length
       }
-    },
-
-    async putThumbnail(id, bytes) {
-      const config = await resolveConfig(runtime)
-      await putObject(config, documentThumbnailKey(id), bytes, 'image/jpeg')
     },
 
     async getThumbnail(id) {
@@ -294,7 +305,7 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
           await putObject(await resolveConfig(runtime), key, bytes, contentType, undefined, options)
         } catch (error) {
           if (error instanceof S3HttpError && (error.status === 409 || error.status === 412)) {
-            throw new Error('Library revision conflict: latest revision has changed')
+            throw new LibraryRevisionConflictError()
           }
           throw error
         }

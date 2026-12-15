@@ -3,24 +3,24 @@ import { dirname, join } from 'node:path'
 
 import { defineCommand } from 'citty'
 
-import type { TokensResult } from '@open-pencil/core/rpc'
+import type { DesignTokensResult } from '@open-pencil/core/tools'
 
 import { fmtList } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { loadToolResult } from '#cli/tool-data'
 
-import { variableCommandArgs } from './variables'
+import { variableCommandArgs, variableFilters } from './variables'
 
 export default defineCommand({
   meta: {
     description:
-      'Print design variables as a stylesheet of CSS custom properties or a Tailwind v4 theme, or write them as W3C design token files'
+      'Print design variables as a stylesheet of CSS custom properties, a Tailwind v4 theme, or a DESIGN.md, or write them as W3C design token files'
   },
   args: {
     ...variableCommandArgs,
     format: {
       type: 'string',
       description:
-        'css (:root and mode scopes), tailwind (@theme, mode scopes and variants), or dtcg (W3C design token files: one per collection mode, styles, and a resolver; needs --out)',
+        'css (:root and mode scopes), tailwind (@theme, mode scopes and variants), design-md (a DESIGN.md of default-mode tokens and text styles), or dtcg (W3C design token files: one per collection mode, styles, and a resolver; needs --out)',
       default: 'css'
     },
     out: {
@@ -30,11 +30,14 @@ export default defineCommand({
     }
   },
   async run({ args }) {
-    const data = await loadRPCData<TokensResult>(
+    // Token files and DESIGN.md carry no collection or type filter, and hold text styles too.
+    const whole = args.format === 'dtcg' || args.format === 'design-md'
+    const data = await loadToolResult<DesignTokensResult>(
       args.file,
-      'tokens',
-      { format: args.format, collection: args.collection, type: args.type },
-      args
+      'export_design_tokens',
+      whole ? { format: args.format } : { format: args.format, ...variableFilters(args) },
+      args,
+      whole ? 'all' : 'none'
     )
 
     if (args.json) {
@@ -42,7 +45,7 @@ export default defineCommand({
       return
     }
 
-    if (data.files) {
+    if ('files' in data) {
       if (!args.out) throw new Error('The dtcg format writes several files: pass --out <folder>.')
       for (const file of data.files) {
         const path = join(args.out, file.path)
@@ -50,13 +53,14 @@ export default defineCommand({
         await writeFile(path, `${JSON.stringify(file.content, null, 2)}\n`)
       }
       console.error(`Wrote ${data.files.length} files to ${args.out}`)
-    } else if (data.tokenCount === 0) {
+    } else if (data.tokenCount === 0 && args.format !== 'design-md') {
       console.error('No variables found.')
       return
+    } else {
+      // A DESIGN.md of no tokens is still a DESIGN.md: its front matter and title.
+      // The stylesheet goes to stdout so it can be redirected; what was left out goes to stderr.
+      process.stdout.write(data.output)
     }
-
-    // The stylesheet goes to stdout so it can be redirected; what was left out goes to stderr.
-    if (!data.files) process.stdout.write(data.css)
     if (data.issues.length > 0) {
       console.error(
         fmtList(

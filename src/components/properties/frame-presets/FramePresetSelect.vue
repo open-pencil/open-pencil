@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useI18n, useSelectionState } from '@open-pencil/vue'
+import { useSelectionState } from '@open-pencil/vue/editor/selection-state'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import {
@@ -14,7 +15,7 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 const store = useEditorStore()
 const { selectedNode } = useSelectionState()
-const { panels } = useI18n()
+const panels = useMessages('panels')
 
 const selectedPreset = computed(() => {
   const node = selectedNode.value

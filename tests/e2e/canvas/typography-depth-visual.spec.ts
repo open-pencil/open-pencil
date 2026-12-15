@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import { probeParagraphBuilds } from '#tests/helpers/canvas/text-preparation'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -36,7 +37,7 @@ test('text case vertical alignment and ending truncation', async () => {
         height: 106,
         text: item.label,
         fontSize: 20,
-        lineHeight: 36,
+        lineHeight: { value: 36, unit: 'PIXELS' },
         textCase: item.textCase,
         textAlignVertical: item.vertical
       })
@@ -63,7 +64,7 @@ test('text case vertical alignment and ending truncation', async () => {
       height: 60,
       text: 'This paragraph demonstrates a deterministic two-line ending truncation with an ellipsis.',
       fontSize: 17,
-      lineHeight: 22,
+      lineHeight: { value: 22, unit: 'PIXELS' },
       textTruncation: 'ENDING',
       maxLines: 2,
       textAlignHorizontal: 'JUSTIFIED'
@@ -74,8 +75,7 @@ test('text case vertical alignment and ending truncation', async () => {
     store.requestRender()
     return preview.id
   })
-  await editor.canvas.waitForRender()
-  await editor.page.waitForTimeout(300)
+  await waitForSettledScene(editor.page)
   editor.canvas.assertNoErrors()
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('typography-depth.png')
 

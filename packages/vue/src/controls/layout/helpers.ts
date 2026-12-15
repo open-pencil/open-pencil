@@ -1,28 +1,47 @@
+import { mapValues } from 'es-toolkit'
 import { computed, ref } from 'vue'
-import type { ComputedRef } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 
-import type { Editor } from '@open-pencil/core/editor'
+import type { Editor } from '@open-pencil/core'
+import type {
+  GridTrack,
+  LayoutAlign,
+  LayoutCounterAlign,
+  NumericNodeProperty,
+  RelativeBasis,
+  RelativeSize,
+  SceneGraph,
+  SceneNode
+} from '@open-pencil/scene-graph'
 import {
   aspectRatioLockEditable,
+  axisSizing,
+  axisSizingOptions,
+  axisSizingUpdates,
   enforcedAspectRatio,
-  layoutSizing,
   layoutSizingOptions,
-  layoutSizingUpdates,
   lockedAspectRatioTarget,
+  MAX_LAYOUT_LENGTH,
+  MAX_RELATIVE_PERCENT,
+  relativeSizeError,
+  relativeSizeOf,
+  relativeSizeUpdates,
   sizeKeepingAspectRatio,
-  type GridTrack,
-  type LayoutAlign,
-  type LayoutCounterAlign,
-  type LayoutSizing,
-  type LayoutSizingAxis,
-  type NumericNodeProperty,
-  type SceneGraph,
-  type SceneNode
-} from '@open-pencil/scene-graph'
+  type AxisSizing,
+  type LayoutSizingAxis
+} from '@open-pencil/scene-graph/layout'
+import {
+  collectResizeDescendants,
+  computeConstrainedResizeChanges,
+  constrainedGeometryChanges,
+  createResizeSnapshot,
+  type ResizeSnapshot
+} from '@open-pencil/scene-graph/resize'
 
 import { useNodePreview } from '#vue/controls/node-preview/use'
+import { usePanelSize } from '#vue/controls/panel-size/use'
 import { useSelectedNodeState } from '#vue/editor/selection-state/nodes'
-import type { useI18n } from '#vue/i18n'
+import type { MessagesOf } from '#vue/i18n'
 
 export type AlignCell = { primary: LayoutAlign; counter: LayoutCounterAlign }
 
@@ -32,6 +51,7 @@ type LayoutPanelStrings = {
   sizingFixed: string
   sizingHug: string
   sizingFill: string
+  sizingRelative: string
 }
 
 export type LayoutAxis = 'width' | 'height'
@@ -63,10 +83,7 @@ export const ALIGN_VERTICAL: AlignCell[] = [
   { primary: 'MAX', counter: 'MAX' }
 ]
 
-export function createLayoutSelectionState(
-  editor: Editor,
-  panels: ReturnType<typeof useI18n>['panels']
-) {
+export function createLayoutSelectionState(editor: Editor, panels: Ref<MessagesOf<'panels'>>) {
   const { node } = useSelectedNodeState(editor)
   const layoutDirection = computed<SceneNode['layoutDirection']>(
     () => node.value?.layoutDirection ?? 'AUTO'
@@ -80,7 +97,7 @@ export function createLayoutSelectionState(
   return { node, layoutDirection, gapAuto, alignGrid, ...sizingState }
 }
 
-export function createTrackSizingOptions(panels: ReturnType<typeof useI18n>['panels']['value']) {
+export function createTrackSizingOptions(panels: MessagesOf<'panels'>) {
   return [
     { value: 'FR' as const, label: panels.sizingFillFr },
     { value: 'FIXED' as const, label: panels.sizingFixedPx },
@@ -186,13 +203,18 @@ function sizingAxis(axis: LayoutAxis): LayoutSizingAxis {
   return axis === 'width' ? 'HORIZONTAL' : 'VERTICAL'
 }
 
+/**
+ * The fields that size the node along `axis` as `sizing`. Relative takes the parent as its
+ * basis where the node has one, else the viewport, unless `basis` names one.
+ */
 export function axisSizingPatchForNode(
   graph: SceneGraph,
   node: SceneNode,
   axis: LayoutAxis,
-  sizing: LayoutSizing
+  sizing: AxisSizing,
+  basis: RelativeBasis = relativeSizeError(graph, node, 'PARENT') ? 'VIEWPORT' : 'PARENT'
 ): Partial<SceneNode> {
-  return layoutSizingUpdates(graph, node, sizingAxis(axis), sizing)
+  return axisSizingUpdates(graph, node, sizingAxis(axis), sizing, basis)
 }
 
 export function createLayoutActions({
@@ -203,6 +225,7 @@ export function createLayoutActions({
   node: ComputedRef<SceneNode | null>
 }) {
   const preview = useNodePreview(editor)
+  const panelSize = usePanelSize(editor)
 
   function updateProp(key: NumericNodeProperty, value: number) {
     if (node.value) preview.update([node.value.id], { [key]: value }, `Change ${key}`)
@@ -240,13 +263,76 @@ export function createLayoutActions({
     preview.commit()
   }
 
-  function setAxisSizing(axis: LayoutAxis, sizing: LayoutSizing) {
+  function setAxisSizing(axis: LayoutAxis, sizing: AxisSizing) {
     const n = node.value
     if (!n) return
     editor.updateNodeWithUndo(
       n.id,
       axisSizingPatchForNode(editor.graph, n, axis, sizing),
       `Set ${axis} sizing`
+    )
+  }
+
+  /** Measure a relative size against the parent or the viewport, keeping the layer's size. */
+  function setRelativeBasis(axis: LayoutAxis, basis: RelativeBasis) {
+    const n = node.value
+    if (!n) return
+    editor.updateNodeWithUndo(
+      n.id,
+      axisSizingPatchForNode(editor.graph, n, axis, 'RELATIVE', basis),
+      `Set ${axis} relative to ${basis === 'VIEWPORT' ? 'viewport' : 'parent'}`
+    )
+  }
+
+  /** Where a share's edit began: the layer, its own geometry, and the layers inside, which follow. */
+  let relativeEdit: {
+    id: string
+    root: ResizeSnapshot
+    inside: ReadonlyMap<string, ResizeSnapshot>
+  } | null = null
+
+  /**
+   * Preview a relative size's share as it is typed or scrubbed; `commitAxisSize` keeps it. The
+   * layer's own paths scale, and the layers inside follow their constraints, from where the edit
+   * began, in the same preview, as a typed size moves them.
+   */
+  function updateRelativePercent(axis: LayoutAxis, percent: number) {
+    const n = node.value
+    const current = n && relativeSizeOf(n, sizingAxis(axis))
+    if (!n || !current) return
+    if (relativeEdit?.id !== n.id) {
+      relativeEdit = {
+        id: n.id,
+        root: createResizeSnapshot(n),
+        inside: collectResizeDescendants(editor.graph, n.id) ?? new Map()
+      }
+    }
+    const { root, inside } = relativeEdit
+    const before = { width: root.width, height: root.height }
+    const share = Math.min(Math.max(percent, 0), MAX_RELATIVE_PERCENT)
+    const size: RelativeSize = { percent: share, basis: current.basis }
+    const shared = relativeSizeUpdates(editor.graph, n, sizingAxis(axis), size)
+    // A locked layer keeps its ratio, as a typed size does, unless its other side is a share of
+    // its own, as layout keeps it.
+    const other = axis === 'width' ? 'height' : 'width'
+    const ratio = relativeSizeOf(n, sizingAxis(other)) ? null : enforcedAspectRatio(n)
+    const length = shared[axis] ?? before[axis]
+    const kept = ratio === null ? { [axis]: length } : sizeKeepingAspectRatio(ratio, axis, length)
+    const sized = mapValues(kept, (value) => Math.min(value, MAX_LAYOUT_LENGTH))
+    const after = { ...before, ...sized }
+    const updates = {
+      ...shared,
+      ...sized,
+      ...constrainedGeometryChanges(root, editor.graph.getNode(n.id) ?? n, after)
+    }
+    const placed =
+      inside.size > 0
+        ? computeConstrainedResizeChanges(editor.graph, n.id, before, after, inside)
+        : new Map<string, Partial<SceneNode>>()
+    preview.update(
+      [n.id, ...inside.keys()],
+      (id) => (id === n.id ? updates : (placed.get(id) ?? {})),
+      `Change ${axis}`
     )
   }
 
@@ -261,13 +347,14 @@ export function createLayoutActions({
     const n = node.value
     if (!n) return
     const ratio = enforcedAspectRatio(n)
-    if (ratio === null) {
-      preview.update([n.id], { ...fixedAxisPatch(n, axis), [axis]: value }, `Change ${axis}`)
-      return
-    }
-    const size = sizeKeepingAspectRatio(ratio, axis, value)
-    const patch = { ...fixedAxisPatch(n, 'width'), ...fixedAxisPatch(n, 'height'), ...size }
-    preview.update([n.id], patch, `Change ${axis}`)
+    const size: Partial<Pick<SceneNode, LayoutAxis>> =
+      ratio === null ? { [axis]: value } : sizeKeepingAspectRatio(ratio, axis, value)
+    panelSize.update([n], size, () => {
+      // A layer with nothing inside also leaves Hug or Fill on the axes it sets.
+      const axes: LayoutAxis[] = ratio === null ? [axis] : ['width', 'height']
+      const patch = Object.assign({}, ...axes.map((each) => fixedAxisPatch(n, each)), size)
+      preview.update([n.id], patch, `Change ${axis}`)
+    })
   }
 
   function toggleAspectRatioLock() {
@@ -282,7 +369,15 @@ export function createLayoutActions({
   }
 
   function commitAxisSize(_axis: LayoutAxis, _value: number, _previous: number) {
+    relativeEdit = null
+    panelSize.commit()
     preview.commit()
+  }
+
+  function cancelPreview() {
+    relativeEdit = null
+    panelSize.cancel()
+    preview.cancel()
   }
 
   function setAlignment(primary: LayoutAlign, counter: LayoutCounterAlign) {
@@ -314,7 +409,7 @@ export function createLayoutActions({
   }
 
   return {
-    cancelPreview: preview.cancel,
+    cancelPreview,
     updateProp,
     updateSizeLimit,
     setSizeLimitToCurrent,
@@ -323,6 +418,8 @@ export function createLayoutActions({
     removeSizeLimit,
     commitProp,
     setAxisSizing,
+    setRelativeBasis,
+    updateRelativePercent,
     updateAxisSize,
     commitAxisSize,
     toggleAspectRatioLock,
@@ -336,19 +433,25 @@ export function axisSizingForNode(
   graph: SceneGraph,
   node: SceneNode | null,
   axis: LayoutAxis
-): LayoutSizing {
-  return node ? layoutSizing(graph, node, sizingAxis(axis)) : 'FIXED'
+): AxisSizing {
+  return node ? axisSizing(graph, node, sizingAxis(axis)) : 'FIXED'
 }
 
 export function sizingOptionsForNode(
   graph: SceneGraph,
   node: SceneNode | null,
-  labels: Partial<Record<LayoutSizing, string>> = {}
-): { value: LayoutSizing; label: string }[] {
+  labels: Partial<Record<AxisSizing, string>> = {}
+): { value: AxisSizing; label: string }[] {
   const allowed = node ? layoutSizingOptions(graph, node) : []
   // A node outside auto-layout still shows its fixed size.
-  const values: LayoutSizing[] = allowed.length > 0 ? allowed : ['FIXED']
-  const fallback: Record<LayoutSizing, string> = { FIXED: 'Fixed', HUG: 'Hug', FILL: 'Fill' }
+  const figma = allowed.length > 0 ? allowed : (['FIXED'] as const)
+  const values = node ? axisSizingOptions(graph, node, figma) : [...figma]
+  const fallback: Record<AxisSizing, string> = {
+    FIXED: 'Fixed',
+    HUG: 'Hug',
+    FILL: 'Fill',
+    RELATIVE: 'Relative'
+  }
   return values.map((value) => ({ value, label: labels[value] ?? fallback[value] }))
 }
 
@@ -375,10 +478,21 @@ export function createLayoutSizingState(
     return sizingOptionsForNode(editor.graph, node.value, {
       FIXED: panels.value.sizingFixed,
       HUG: panels.value.sizingHug,
-      FILL: panels.value.sizingFill
+      FILL: panels.value.sizingFill,
+      RELATIVE: panels.value.sizingRelative
     })
   }
 
+  const widthRelative = computed(() => node.value?.relativeWidth ?? null)
+  const heightRelative = computed(() => node.value?.relativeHeight ?? null)
+  /** Whether each basis a relative size can take applies to the node. */
+  const relativeBases = computed(() => {
+    const n = node.value
+    if (!n) return []
+    return (['PARENT', 'VIEWPORT'] as const).filter(
+      (basis) => relativeSizeError(editor.graph, n, basis) === undefined
+    )
+  })
   const widthSizingOptions = computed(sizingOptions)
   const heightSizingOptions = computed(sizingOptions)
   const aspectRatioLocked = computed(() => node.value?.targetAspectRatio != null)
@@ -396,6 +510,9 @@ export function createLayoutSizingState(
     widthSizing,
     heightSizing,
     widthSizingOptions,
-    heightSizingOptions
+    heightSizingOptions,
+    widthRelative,
+    heightRelative,
+    relativeBases
   }
 }

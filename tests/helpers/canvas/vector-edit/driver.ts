@@ -1,19 +1,35 @@
 import type { Page } from '@playwright/test'
 
+import { pageScene } from '#tests/helpers/canvas/page-scene'
 import type * as VectorEditScene from '#tests/helpers/canvas/vector-edit/scene'
 
 /** Builds the component vector scene, selects its layers, and reads which path is open. */
 export function vectorEditDriver(page: () => Page) {
+  const scenes = pageScene<typeof VectorEditScene>(
+    page,
+    '/tests/helpers/canvas/vector-edit/scene.ts'
+  )
   return {
-    build() {
-      return page().evaluate(async () => {
+    build: () => scenes.build('createComponentVectorScene'),
+    buildLine: () => scenes.build('createLineScene'),
+
+    /** Opens the layer's path for editing. */
+    open(id: string) {
+      return page().evaluate(
+        (nodeId) => window.openPencil?.getStore?.().enterNodeEditMode(nodeId),
+        id
+      )
+    },
+
+    /** The open path's points, rounded to whole pixels, and whether redo has a step. */
+    pathState() {
+      return page().evaluate(() => {
         const store = window.openPencil?.getStore?.()
-        if (!store) throw new Error('OpenPencil store not initialized')
-        const fixtureURL = '/tests/helpers/canvas/vector-edit/scene.ts'
-        const scene: typeof VectorEditScene = await import(fixtureURL)
-        const ids = scene.createComponentVectorScene(store.graph, store.state.currentPageId)
-        store.requestRender()
-        return ids
+        const vertices = store?.getNodeEditState()?.vertices ?? []
+        return {
+          points: vertices.map(({ x, y }) => ({ x: Math.round(x), y: Math.round(y) })),
+          canRedo: store?.undo.canRedo ?? false
+        }
       })
     },
 

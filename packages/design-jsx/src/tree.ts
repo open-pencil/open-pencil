@@ -1,7 +1,12 @@
-import type { Effect, Fill, SceneNode } from '@open-pencil/scene-graph'
+import { mapValues } from 'es-toolkit'
+
+import type { Effect, Fill } from '@open-pencil/scene-graph'
+import type { KeyframesSpec, PresetSpec, TimelineSpec } from '@open-pencil/scene-graph/motion'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
-import type { DesignVariable } from './vars'
+import type { ComponentProperty } from './components/properties'
+import type { LayerRef } from './refs'
+import type { DesignMode, DesignVariable } from './variables'
 
 export interface TreeNode {
   type: string
@@ -73,10 +78,41 @@ export function resolveToTree(element: unknown, depth = 0): TreeNode | null {
       }
     }
     const { children: _, ...props } = element.props
-    return { type: element.type, props, children: inlineFragments(children) }
+    return {
+      type: element.type,
+      props: withSlotTrees(element.type, props),
+      children: inlineFragments(children)
+    }
   }
 
   return null
+}
+
+/** The tree type `<Instance>` renders as. */
+const INSTANCE = 'instance'
+
+/**
+ * Props with each element an `<Instance>` gives a slot by name, `Body={<Text />}`, resolved to
+ * its tree, as children are: every pass that walks the tree then sees it.
+ */
+function withSlotTrees(type: string, props: Record<string, unknown>): Record<string, unknown> {
+  if (type !== INSTANCE) return props
+  return mapValues(props, (value) =>
+    isReactElement(value) ? (resolveToTree(value) ?? value) : value
+  )
+}
+
+/** The elements an `<Instance>` gives its slots by name, as `Body={<Text />}` does. */
+export function slotElements(tree: TreeNode): Array<[name: string, element: TreeNode]> {
+  if (tree.type !== INSTANCE) return []
+  return Object.entries(tree.props).filter((entry): entry is [string, TreeNode] =>
+    isTreeNode(entry[1])
+  )
+}
+
+/** The elements written under `tree`: its children, and those it gives slots by name. */
+export function childElements(tree: TreeNode): TreeNode[] {
+  return [...tree.children.filter(isTreeNode), ...slotElements(tree).map(([, element]) => element)]
 }
 
 function resolveChild(child: unknown): TreeNode | string | null {
@@ -94,7 +130,7 @@ export function node(
     .flat(Infinity)
     .map(resolveChild)
     .filter((c): c is TreeNode | string => c !== null)
-  return { type, props: rest, children: inlineFragments(processed) }
+  return { type, props: withSlotTrees(type, rest), children: inlineFragments(processed) }
 }
 
 export type PaintProp = string | Color | Fill | DesignVariable
@@ -114,8 +150,10 @@ export type StyleProps = {
   alignItems?: 'start' | 'end' | 'center' | 'stretch' | 'baseline'
   grow?: number
 
-  w?: number | 'fill' | 'hug' | DesignVariable
-  h?: number | 'fill' | 'hug' | DesignVariable
+  /** Pixels, `'hug'`, `'fill'`, or a share: `'50%'` of the parent, `'100vw'` of the viewport. */
+  w?: number | 'fill' | 'hug' | `${number}%` | `${number}vw` | DesignVariable
+  /** Pixels, `'hug'`, `'fill'`, or a share: `'50%'` of the parent, `'100vh'` of the viewport. */
+  h?: number | 'fill' | 'hug' | `${number}%` | `${number}vh` | DesignVariable
   minW?: number
   maxW?: number
   minH?: number
@@ -151,21 +189,48 @@ export type StyleProps = {
   mask?: boolean | 'alpha' | 'luminance' | 'vector'
   rotate?: number
   rotation?: number
+  /** Reflects the layer across its vertical centre line, before it turns. */
+  flipX?: boolean
+  /** Reflects the layer across its horizontal centre line, before it turns. */
+  flipY?: boolean
   overflow?: 'hidden' | 'visible'
   shadow?: string
   blur?: number
   effects?: Effect[]
+  /**
+   * Keyframes by the field they animate: a layer field (`opacity`), a motion field
+   * (`translationX`, `rotation`, `scale`), or a paint's or effect's (`fills/0/color`), each a
+   * list of `{ time, value, easing }` in seconds, or `{ operation, keyframes }`.
+   */
+  keyframes?: KeyframesSpec
+  /** The motion presets the layer applies, each with its start and the settings it changes. */
+  presets?: PresetSpec[]
+  /** On a frame: how its timeline plays, `{ duration, loop, autoplay }`. */
+  timeline?: TimelineSpec
 
   size?: number | DesignVariable
   fontSize?: number | DesignVariable
-  lineHeight?: number | 'auto' | DesignVariable
-  letterSpacing?: number | DesignVariable
+  /** Pixels, or a percent of the font size such as `'150%'`. */
+  lineHeight?: number | `${number}%` | 'auto' | DesignVariable
+  /** Pixels, or a percent of the font size such as `'5%'`. */
+  letterSpacing?: number | `${number}%` | DesignVariable
+  /** OpenType features on or off by tag, as CSS's `font-feature-settings`: `{ tnum: true }`. */
+  fontFeatures?: Record<string, boolean>
+  /** Variable-font axis values by tag, as CSS's `font-variation-settings`: `{ wght: 650 }`. */
+  fontVariations?: Record<string, number>
+  /** The language the text is in, as a BCP 47 tag such as `de` or `sr-Latn`. */
+  lang?: string | null
+  /**
+   * Whether a variable font's optical size follows the font size (`auto`, the default) or takes
+   * the `opsz` in `fontVariations` (`none`), as CSS's `font-optical-sizing`.
+   */
+  fontOpticalSizing?: 'auto' | 'none'
   font?: string
   fontFamily?: string
   weight?: number | 'bold' | 'medium' | 'normal'
   fontWeight?: number | 'bold' | 'medium' | 'normal'
   color?: PaintProp
-  text?: string
+  text?: string | ComponentProperty<string>
   characters?: string
   textAlign?: 'left' | 'center' | 'right' | 'justified'
   textAlignHorizontal?: 'LEFT' | 'CENTER' | 'RIGHT' | 'JUSTIFIED'
@@ -180,11 +245,40 @@ type NodeProps = StyleProps & {
   key?: string | number
   children?: unknown
   bind?: Record<string, unknown>
-  propertyRefs?: SceneNode['componentPropertyReferences']
+  visible?: boolean | ComponentProperty<boolean>
+  /** The modes the layer shows collections in, as the Appearance panel sets them. */
+  mode?: DesignMode | DesignMode[]
   [key: string]: unknown
 }
 
 export type BaseProps = NodeProps & { properties?: never }
+
+/** An `<Ellipse>`'s arc: angles in degrees, clockwise from three o'clock, and its hole. */
+export type EllipseProps = {
+  startAngle?: number
+  endAngle?: number
+  /** The hole as a share of the ellipse, from 0 (none) to 1. */
+  innerRadius?: number
+}
+/** A `<Star>`'s points, and its inner radius as a share of the outer one. */
+export type StarProps = {
+  points?: number
+  innerRadius?: number
+}
+
+/** A `<Polygon>`'s number of sides. */
+export type PolygonProps = {
+  pointCount?: number
+}
+
+/** A `<Vector>`'s path, in SVG's syntax as `d` or as Figma's `vectorPaths`. */
+export type VectorProps = {
+  /** Path data as SVG writes it, filled under `fillRule`; an open subpath fills only without a stroke. */
+  d?: string
+  fillRule?: 'nonzero' | 'evenodd'
+  /** Paths with their own winding rules, as export writes them; `NONE` draws an open path. */
+  paths?: Array<{ windingRule: 'NONZERO' | 'EVENODD' | 'NONE'; data: string }>
+}
 export type TextProps = BaseProps
 
 /** A `<Span>`'s props: the character styles of `<Text>`, under the same names. */
@@ -201,6 +295,9 @@ export type SpanProps = Pick<
   | 'fills'
   | 'lineHeight'
   | 'letterSpacing'
+  | 'fontFeatures'
+  | 'fontVariations'
+  | 'lang'
 > & {
   key?: string | number
   style?: Record<string, unknown>
@@ -214,10 +311,14 @@ export type SpanProps = Pick<
   children?: unknown
 }
 
-/** A `<Paragraph>`'s props: a list item at `level` 1–5, or a plain paragraph, and its spacing. */
+/**
+ * A `<Paragraph>`'s props: a list item at `level` 1–5, a checklist item `checked` or not, or a
+ * plain paragraph, and its spacing.
+ */
 export type ParagraphProps = {
   key?: string | number
-  list?: 'ordered' | 'unordered'
+  list?: 'ordered' | 'unordered' | 'checklist'
+  checked?: boolean
   level?: number
   spacing?: number
   listSpacing?: number
@@ -225,13 +326,17 @@ export type ParagraphProps = {
   children?: unknown
 }
 
-export type ComponentProps = NodeProps & {
-  properties?: SceneNode['componentPropertyDefinitions']
-}
+export type ComponentProps = BaseProps
 
 export type InstanceProps = NodeProps & {
   component?: string
   componentId?: string
-  of?: string
-  properties?: SceneNode['componentPropertyAssignments']
+  of?: string | LayerRef | ComponentProperty<string | LayerRef>
+  /** Show the instance's own properties on instances of the component it is in, as Figma does. */
+  exposed?: boolean
+  /** Values by property ID or name, or an exposed nested instance's values by its name. */
+  properties?: Record<
+    string,
+    string | boolean | number | LayerRef | Record<string, string | boolean | number>
+  >
 }

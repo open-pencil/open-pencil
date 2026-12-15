@@ -2,7 +2,7 @@
 import { useElementSize } from '@vueuse/core'
 import { onScopeDispose, useTemplateRef, watch } from 'vue'
 
-import { shaderFrames } from '#vue/canvas/surface/shader/frames'
+import { useShaderFrames } from '#vue/canvas/surface/shader/frames'
 import { useEditor } from '#vue/editor/context'
 
 /**
@@ -20,12 +20,18 @@ const { image, frame } = defineProps<{
 const host = useTemplateRef<HTMLElement>('host')
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const { width, height } = useElementSize(host)
-const frames = shaderFrames(useEditor())
+// The frames of the canvas this island is drawn over, or of its editor outside any canvas.
+const frames = useShaderFrames(useEditor())
 
-function draw(source: CanvasImageSource) {
+function draw(source: CanvasImageSource | null) {
   const target = canvas.value
   const context = target?.getContext('2d')
   if (!target || !context) return
+  // Its player stopped: the still frame underneath shows again.
+  if (!source) {
+    context.clearRect(0, 0, target.width, target.height)
+    return
+  }
   const ratio = window.devicePixelRatio || 1
   const w = Math.max(1, Math.round(width.value * ratio))
   const h = Math.max(1, Math.round(height.value * ratio))

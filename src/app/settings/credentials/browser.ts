@@ -1,13 +1,13 @@
 import type { DBSchema, IDBPDatabase } from 'idb'
 
 import { credentialKey, validateCredentialValue } from '@/app/settings/credentials/reference'
+import { CredentialStoreError } from '@/app/settings/credentials/types'
 import type {
   CredentialRef,
   CredentialStatus,
   CredentialStore,
   CredentialStoreAvailability
 } from '@/app/settings/credentials/types'
-import { CredentialStoreError } from '@/app/settings/credentials/types'
 import {
   APP_DATABASE_NAMES,
   connectAppDatabase,

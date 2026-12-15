@@ -1,16 +1,24 @@
 import type { Page, Locator } from '@playwright/test'
 
-export class CanvasHelper {
+import type { Vector } from '@open-pencil/scene-graph/primitives'
+
+import { allowAppBoot, APP_BOOT_TIMEOUT_MS } from '#tests/e2e/fixtures'
+
+import { CanvasPointer } from './canvas/pointer'
+
+export class CanvasHelper extends CanvasPointer {
   readonly page: Page
   readonly canvas: Locator
   readonly errors: string[] = []
 
   constructor(page: Page) {
+    super()
     this.page = page
     this.canvas = page.getByTestId('canvas-area')
     page.on('pageerror', (err) => this.errors.push(err.message))
     page.on('console', (msg) => {
-      if (msg.type() === 'error') this.errors.push(msg.text())
+      if (msg.type() !== 'error') return
+      this.errors.push(msg.text())
     })
   }
 
@@ -22,17 +30,25 @@ export class CanvasHelper {
     }
   }
 
+  /** Probe whether the canvas is drawing a selection marquee. */
+  hasMarquee() {
+    return this.page.evaluate(() => Boolean(window.openPencil?.getStore?.()?.state.marquee))
+  }
+
   async waitForRender() {
     await this.page.evaluate(() => new Promise(requestAnimationFrame))
   }
 
+  /** Waits for the editor to start, within its own startup budget (`allowAppBoot`). */
   async waitForInit() {
+    allowAppBoot()
+    const timeout = APP_BOOT_TIMEOUT_MS
     await this.page
       .getByTestId('canvas-element')
       .and(this.page.locator('[data-ready="1"]'))
-      .waitFor({ timeout: 30000 })
-    await this.page.getByTestId('canvas-loading').waitFor({ state: 'hidden', timeout: 30000 })
-    await this.page.locator('#loader').waitFor({ state: 'detached', timeout: 30000 })
+      .waitFor({ timeout })
+    await this.page.getByTestId('canvas-loading').waitFor({ state: 'hidden', timeout })
+    await this.page.locator('#loader').waitFor({ state: 'detached', timeout })
     await this.useLightPage()
   }
 
@@ -69,11 +85,57 @@ export class CanvasHelper {
     await this.waitForRender()
   }
 
+  async pasteSVG(markup: string, x: number, y: number) {
+    return this.page.evaluate(
+      async ({ markup, x, y }) => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        const pasted = await store.pasteSVG(markup, x, y)
+        store.clearSelection()
+        store.requestRender()
+        return pasted
+      },
+      { markup, x, y }
+    )
+  }
+
+  async setView(view: { panX: number; panY: number; zoom: number }) {
+    await this.page.evaluate((next) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) {
+        throw new Error('OpenPencil store not initialized')
+      }
+      Object.assign(store.state, next)
+      store.requestRepaint()
+    }, view)
+    await this.waitForRender()
+  }
+
+  async screenPositionOf(point: Vector): Promise<Vector> {
+    return this.page.evaluate((scenePoint) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) {
+        throw new Error('OpenPencil store not initialized')
+      }
+      const canvas = document.querySelector('[data-test-id="scene-canvas-element"]')
+      if (!canvas) {
+        throw new Error('scene canvas not found')
+      }
+      const box = canvas.getBoundingClientRect()
+      const { panX, panY, zoom } = store.state
+      return {
+        x: Math.round(box.x + panX + scenePoint.x * zoom),
+        y: Math.round(box.y + panY + scenePoint.y * zoom)
+      }
+    }, point)
+  }
+
   async screenshotCanvas() {
     return this.canvas.screenshot()
   }
 
-  async screenshotCanvasRegion(width = 900, height = 700) {
+  /** The canvas's top-left region; `mask` covers app UI drawn over it, such as a toolbar. */
+  async screenshotCanvasRegion(width = 900, height = 700, mask: Locator[] = []) {
     const box = await this.canvas.boundingBox()
     if (!box) throw new Error('Canvas has no bounding box — is it visible?')
     const viewport = this.page.viewportSize()
@@ -84,31 +146,9 @@ export class CanvasHelper {
         y: box.y,
         width: Math.min(width, viewport.width - box.x),
         height: Math.min(height, viewport.height - box.y)
-      }
+      },
+      mask
     })
-  }
-
-  private async canvasBounds() {
-    const b = await this.canvas.boundingBox()
-    if (!b) throw new Error('Canvas has no bounding box — is it visible?')
-    return b
-  }
-
-  async click(canvasX: number, canvasY: number) {
-    const box = await this.canvasBounds()
-    await this.page.mouse.click(box.x + canvasX, box.y + canvasY)
-  }
-
-  async drag(fromX: number, fromY: number, toX: number, toY: number, steps = 10) {
-    const box = await this.canvasBounds()
-    await this.page.mouse.move(box.x + fromX, box.y + fromY)
-    await this.page.mouse.down()
-    await this.page.mouse.move(box.x + toX, box.y + toY, { steps })
-    await this.page.mouse.up()
-  }
-
-  async pressKey(key: string) {
-    await this.page.keyboard.press(key)
   }
 
   async drawRect(x: number, y: number, width: number, height: number) {
@@ -160,6 +200,11 @@ export class CanvasHelper {
     await this.waitForRender()
   }
 
+  /** As in a freshly opened document: nothing to undo yet. */
+  async clearHistory() {
+    await this.page.evaluate(() => window.openPencil?.getStore?.().undo.clear())
+  }
+
   async selectAll() {
     await this.pressKey('Meta+a')
   }
@@ -170,11 +215,7 @@ export class CanvasHelper {
   }
 
   async marquee(x1: number, y1: number, x2: number, y2: number, steps = 10) {
-    const box = await this.canvasBounds()
-    await this.page.mouse.move(box.x + x1, box.y + y1)
-    await this.page.mouse.down()
-    await this.page.mouse.move(box.x + x2, box.y + y2, { steps })
-    await this.page.mouse.up()
+    await this.drag(x1, y1, x2, y2, steps)
     await this.waitForRender()
   }
 
@@ -199,24 +240,12 @@ export class CanvasHelper {
   }
 
   async altDrag(fromX: number, fromY: number, toX: number, toY: number) {
-    const box = await this.canvasBounds()
-    await this.page.keyboard.down('Alt')
-    await this.page.mouse.move(box.x + fromX, box.y + fromY)
-    await this.page.mouse.down()
-    await this.page.mouse.move(box.x + toX, box.y + toY, { steps: 10 })
-    await this.page.mouse.up()
-    await this.page.keyboard.up('Alt')
+    await this.dragWith('Alt', fromX, fromY, toX, toY)
     await this.waitForRender()
   }
 
   async shiftDrag(fromX: number, fromY: number, toX: number, toY: number) {
-    const box = await this.canvasBounds()
-    await this.page.keyboard.down('Shift')
-    await this.page.mouse.move(box.x + fromX, box.y + fromY)
-    await this.page.mouse.down()
-    await this.page.mouse.move(box.x + toX, box.y + toY, { steps: 10 })
-    await this.page.mouse.up()
-    await this.page.keyboard.up('Shift')
+    await this.dragWith('Shift', fromX, fromY, toX, toY)
     await this.waitForRender()
   }
 

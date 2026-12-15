@@ -2,12 +2,15 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   addShaderEffect,
-  loadShaderCatalog,
   moveShaderEffect,
   parseShaderPreset,
   removeShaderEffect,
+  seedStops,
   setShaderEffectProp,
-  shaderPresetJSON
+  shaderPresetJSON,
+  shaderStops,
+  fillStops,
+  stopsFill
 } from '#vue/controls/shader'
 
 const PRESET = { components: [{ type: 'Aurora' }, { type: 'FilmGrain' }] }
@@ -41,23 +44,30 @@ describe('shader presets', () => {
   })
 })
 
-describe('shader catalog', () => {
-  test('describes each effect with controls for its props', async () => {
-    const catalog = await loadShaderCatalog()
-    const aurora = catalog.find((effect) => effect.name === 'Aurora')
+describe('shader color stops', () => {
+  test('stops round-trip through the gradient fill the editor edits, in the editor’s order', () => {
+    const stops = [
+      { color: '#7c3aed', position: 0.6 },
+      { color: '#0f0f13', position: 0 },
+      { color: '#e879f980', position: 1 }
+    ]
+    const fill = stopsFill(stops)
+    expect(fill.type).toBe('GRADIENT_LINEAR')
+    expect(fill.gradientStops?.[2]?.color.a).toBeCloseTo(0.5, 2)
+    expect(fillStops(fill)).toEqual(stops)
+  })
 
-    expect(catalog.length).toBeGreaterThan(100)
-    expect(aurora?.props.find((prop) => prop.key === 'colorA')).toMatchObject({
-      kind: 'color',
-      label: 'Color A',
-      default: '#a533f8'
-    })
-    expect(aurora?.props.find((prop) => prop.key === 'curtainCount')).toMatchObject({
-      kind: 'range',
-      min: 1,
-      max: 4,
-      step: 1
-    })
-    expect(aurora?.props.find((prop) => prop.key === 'center')).toMatchObject({ kind: 'position' })
+  test('a prop holds stops only as two or more color stops; new ones start from the colors', () => {
+    expect(shaderStops(null)).toBeNull()
+    expect(shaderStops([{ color: '#000000', position: 0 }])).toBeNull()
+    expect(shaderStops('#fff')).toBeNull()
+    expect(seedStops(['#ff0000', '#00ff00', '#0000ff'])).toEqual([
+      { color: '#ff0000', position: 0 },
+      { color: '#00ff00', position: 1 }
+    ])
+    expect(seedStops([])).toEqual([
+      { color: '#000000', position: 0 },
+      { color: '#ffffff', position: 1 }
+    ])
   })
 })

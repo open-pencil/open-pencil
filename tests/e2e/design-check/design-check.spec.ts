@@ -1,8 +1,10 @@
 import type { Page } from '@playwright/test'
 
-import type { Vector } from '@open-pencil/scene-graph'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { editLayerAndCheck, setDesignIssuesOnCanvas } from '#tests/helpers/design-check'
+import { openAppMenu } from '#tests/helpers/menu'
 
 const editor = useEditorSetupWithClear('/?test&no-rulers')
 
@@ -139,6 +141,33 @@ function selectedIds(page: Page) {
 
 test.afterEach(async () => {
   await editor.page.getByRole('tab', { name: 'Design' }).click()
+  // The editor page is shared, so each test starts from a fresh profile's markers-off default.
+  await setDesignIssuesOnCanvas(editor.page, false)
+})
+
+test('a fresh profile opens with canvas markers and page badges off', async () => {
+  await buildScene(editor.page)
+  await expect
+    .poll(() =>
+      editor.page.evaluate(() => window.openPencil?.getStore?.().designCheck.enabled.value ?? null)
+    )
+    .toBe(false)
+  await expect
+    .poll(() =>
+      editor.page.evaluate(
+        () => window.openPencil?.getStore?.().state.designIssues?.markers.length ?? 0
+      )
+    )
+    .toBe(0)
+  await expect(editor.page.locator('[data-issue-severity]')).toHaveCount(0)
+
+  const view = await openAppMenu(editor.page, 'View')
+  await expect(view.getByRole('menuitemcheckbox', { name: 'Design issues' })).toHaveAttribute(
+    'aria-checked',
+    'false'
+  )
+  await editor.page.keyboard.press('Escape')
+  await expect(view).toBeHidden()
 })
 
 test('Lint lists issues by rule and connects rows to the canvas', async () => {
@@ -247,6 +276,7 @@ test('A rule can be turned off from its group and turned back on from the rules 
 
 test('Canvas markers explain themselves on hover and open Lint on click', async () => {
   const scene = await buildScene(editor.page)
+  await setDesignIssuesOnCanvas(editor.page, true)
   await waitForMarkers(editor.page)
 
   await hoverMarker(CLOSE_MARKER)
@@ -258,8 +288,10 @@ test('Canvas markers explain themselves on hover and open Lint on click', async 
   const canvas = await editor.canvas.canvas.boundingBox()
   if (!canvas) throw new Error('Canvas has no bounding box')
   expect(
+    // The tooltip fades in on the page's real clock: the shot takes it once shown.
     await editor.page.screenshot({
-      clip: { x: canvas.x + 60, y: canvas.y + 100, width: 640, height: 260 }
+      clip: { x: canvas.x + 60, y: canvas.y + 100, width: 640, height: 260 },
+      animations: 'disabled'
     })
   ).toMatchSnapshot('design-check-marker-hover.png')
 
@@ -301,6 +333,7 @@ function edgePinCenter(width: number, height: number, target: Vector): Vector {
 
 test('Issues off screen are pinned to the canvas edge and lead to the nearest most severe one', async () => {
   const scene = await buildScene(editor.page)
+  await setDesignIssuesOnCanvas(editor.page, true)
   await openLint(editor.page)
   const canvas = await editor.canvas.canvas.boundingBox()
   if (!canvas) throw new Error('Canvas has no bounding box')
@@ -336,6 +369,7 @@ test('Issues off screen are pinned to the canvas edge and lead to the nearest mo
 })
 
 test('Other pages are checked for the page list and the Document scope', async () => {
+  await setDesignIssuesOnCanvas(editor.page, true)
   await buildScene(editor.page)
   const cartCaptionId = await editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
@@ -388,6 +422,7 @@ test('Other pages are checked for the page list and the Document scope', async (
 
 test('Canvas markers and Layers panel marks can be turned off from the View menu', async () => {
   await buildScene(editor.page)
+  await setDesignIssuesOnCanvas(editor.page, true)
   await waitForMarkers(editor.page)
   // The card is collapsed in the Layers panel, so it shows the error inside it as a dot.
   const cardMark = editor.page
@@ -414,4 +449,139 @@ test('Canvas markers and Layers panel marks can be turned off from the View menu
   await editor.page.getByRole('menuitem', { name: 'View' }).click()
   await editor.page.getByRole('menuitemcheckbox', { name: 'Design issues' }).click()
   await expect.poll(markerCount).toBeGreaterThan(0)
+})
+
+/** Sixty small notes in a grid, far enough apart that each one's marker can be clicked. */
+const NOTE = { columns: 6, gapX: 100, gapY: 50, width: 40, height: 10, left: 40, top: 60 }
+
+/** Adds the notes at zoom 1 and returns their ids in order; each is too small to read. */
+function addNotes(page: Page): Promise<string[]> {
+  return page.evaluate((note) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    store.state.zoom = 1
+    store.state.panX = 0
+    store.state.panY = 0
+    return Array.from(
+      { length: 60 },
+      (_, index) =>
+        store.graph.createNode('TEXT', store.state.currentPageId, {
+          name: `Note ${index + 1}`,
+          text: 'Note',
+          fontSize: 8,
+          x: note.left + (index % note.columns) * note.gapX,
+          y: note.top + Math.floor(index / note.columns) * note.gapY,
+          width: note.width,
+          height: note.height
+        }).id
+    )
+  }, NOTE)
+}
+
+test('A marker opens an issue past the rows its group shows at first', async () => {
+  const lastNoteId = (await addNotes(editor.page)).at(-1)
+  await setDesignIssuesOnCanvas(editor.page, true)
+  await waitForMarkers(editor.page)
+
+  // The sixtieth note's row is past the fifty its group lists at first.
+  const last = 59
+  const marker = {
+    x: NOTE.left + (last % NOTE.columns) * NOTE.gapX + NOTE.width + 12,
+    y: NOTE.top + Math.floor(last / NOTE.columns) * NOTE.gapY - 12
+  }
+  await hoverMarker(marker)
+  await editor.canvas.click(marker.x, marker.y)
+
+  await expect(editor.page.getByRole('tab', { name: /^Lint/ })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  )
+  await expect(lintPanel(editor.page).locator(`[data-node-id="${lastNoteId}"]`)).toBeInViewport()
+})
+
+test('A group lists its first rows and shows the rest on request', async () => {
+  await addNotes(editor.page)
+  await editor.page.getByRole('tab', { name: /^Lint/ }).click()
+  const rows = lintPanel(editor.page).locator('[data-rule-id="min-text-size"] [data-issue-id]')
+  await expect(rows).toHaveCount(50)
+
+  await lintPanel(editor.page).getByRole('button', { name: 'Show 10 more' }).click()
+
+  await expect(rows).toHaveCount(60)
+})
+
+test('A finding can be ignored from its row and restored from the ignored filter', async () => {
+  const scene = await buildScene(editor.page)
+  await openLint(editor.page)
+  const panel = lintPanel(editor.page)
+  await panel.getByRole('button', { name: 'Page' }).click()
+  const contrastIssue = `[data-issue-id="color-contrast:${scene.captionId}:0"]`
+  const contrastRow = panel.locator(contrastIssue)
+  const captionItem = panel
+    .getByRole('listitem')
+    .filter({ has: editor.page.locator(contrastIssue) })
+  await expect(contrastRow).toContainText('Card')
+
+  await captionItem.hover()
+  await captionItem.getByRole('button', { name: 'Ignore issue' }).click()
+  await expect(contrastRow).toHaveCount(0)
+
+  const ignoredFilter = panel.getByRole('button', { name: /^Ignored: / })
+  await ignoredFilter.click()
+  const ignoredItem = panel.getByRole('listitem').filter({
+    has: editor.page.locator(
+      `[data-node-id="${scene.captionId}"][data-rule-id="color-contrast"][data-ignored]`
+    )
+  })
+  await expect(ignoredItem).toHaveCount(1)
+
+  await ignoredItem.hover()
+  await ignoredItem.getByRole('button', { name: 'Restore issue' }).click()
+  await expect(contrastRow).toBeVisible()
+  await expect(contrastRow).not.toHaveAttribute('data-ignored')
+})
+
+test('An ignore stays restorable after its layer is fixed', async () => {
+  const scene = await buildScene(editor.page)
+  await openLint(editor.page)
+  const panel = lintPanel(editor.page)
+  await panel.getByRole('button', { name: 'Page' }).click()
+  const contrastIssue = `[data-issue-id="color-contrast:${scene.captionId}:0"]`
+  const captionItem = panel
+    .getByRole('listitem')
+    .filter({ has: editor.page.locator(contrastIssue) })
+  await captionItem.hover()
+  await captionItem.getByRole('button', { name: 'Ignore issue' }).click()
+  await expect(panel.locator(contrastIssue)).toHaveCount(0)
+
+  await editLayerAndCheck(editor.page, scene.captionId, {
+    fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }]
+  })
+
+  await panel.getByRole('button', { name: /^Ignored: / }).click()
+  const ignoredItem = panel.getByRole('listitem').filter({
+    has: editor.page.locator(
+      `[data-node-id="${scene.captionId}"][data-rule-id="color-contrast"][data-ignored]`
+    )
+  })
+  await expect(ignoredItem).toContainText('Caption')
+
+  await ignoredItem.hover()
+  await ignoredItem.getByRole('button', { name: 'Restore issue' }).click()
+  await expect(ignoredItem).toHaveCount(0)
+  await expect(panel.locator(contrastIssue)).toHaveCount(0)
+})
+
+test('A marker tooltip shows where its layer sits as the container is renamed', async () => {
+  const scene = await buildScene(editor.page)
+  await setDesignIssuesOnCanvas(editor.page, true)
+  await waitForMarkers(editor.page)
+
+  await hoverMarker(CLOSE_MARKER)
+  const tooltip = editor.page.getByTestId('issue-marker-tooltip')
+  await expect(tooltip).toContainText('Card')
+
+  await editLayerAndCheck(editor.page, scene.cardId, { name: 'Sample Panel' })
+
+  await expect(tooltip).toContainText('Sample Panel')
 })

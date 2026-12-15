@@ -1,9 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 
-import { createEditor, opacityFromBuffer } from '@open-pencil/core/editor'
-
-import { getNodeOrThrow } from '../helpers/assert'
-
+import { createEditor, opacityFromBuffer } from '@open-pencil/core'
+import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 describe('editor.setOpacity', () => {
   function setup() {
     const editor = createEditor()

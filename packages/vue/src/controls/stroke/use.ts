@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 
-import { newStrokeGeometry, type Stroke } from '@open-pencil/scene-graph'
+import type { Stroke } from '@open-pencil/scene-graph'
+import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
 
 import { useNodeProps } from '#vue/controls/node-props/use'
 import {
@@ -21,7 +22,7 @@ import {
   type StrokeSides
 } from '#vue/controls/stroke/helpers'
 import { useEditor } from '#vue/editor/context'
-import { useI18n } from '#vue/i18n'
+import { useMessages } from '#vue/i18n'
 
 /**
  * Returns stroke-related helpers for property panels.
@@ -32,7 +33,7 @@ import { useI18n } from '#vue/i18n'
 export function useStrokeControls() {
   const store = useEditor()
   const { nodes, merged } = useNodeProps()
-  const { panels } = useI18n()
+  const panels = useMessages('panels')
   const sideMenuOpen = ref(false)
   const alignOptions = [
     { value: 'INSIDE' as const, label: panels.value.strokeAlignInside },

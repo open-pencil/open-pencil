@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
 
-import { useDesignCheckMessages } from '@open-pencil/vue'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { turnOffDesignCheckRule } from '@/app/settings/preferences/apply'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
-import { designCheck } from '@/theme/design-check'
 
 import DesignCheckRulesMenu from './DesignCheckRulesMenu.vue'
 import IssueGroup from './IssueGroup.vue'
 import SeverityFilters from './SeverityFilters.vue'
-import { useDesignCheckPanel, type DesignCheckScope } from './useDesignCheckPanel'
+import type { DesignCheckScope } from './types'
+import { designCheck } from './ui'
+import { useDesignCheckPanel } from './useDesignCheckPanel'
 
 const { active, initialScope = 'page' } = defineProps<{
   active: boolean
@@ -20,7 +21,7 @@ const { active, initialScope = 'page' } = defineProps<{
   initialScope?: DesignCheckScope
 }>()
 
-const messages = useDesignCheckMessages()
+const messages = useMessages('design-check')
 const styles = designCheck()
 const list = useTemplateRef<HTMLElement>('list')
 
@@ -30,13 +31,18 @@ const {
   visibleSeverities,
   counts,
   groups,
+  showIgnored,
+  ignoredCount,
   emptyState,
   documentNote,
   loading,
   isGroupOpen,
   setGroupOpen,
   clearFilters,
-  hoverRow
+  showMoreRows,
+  hoverRow,
+  ignoreRow,
+  openRow
 } = useDesignCheckPanel({ active: () => active, list, initialScope })
 
 const scopeOptions = computed(() => [
@@ -58,7 +64,12 @@ const scopeModel = computed({
     <div :class="styles.toolbar()">
       <SegmentedControl v-model="scopeModel" :label="messages.scope" :options="scopeOptions" />
       <div :class="styles.toolbarRow()">
-        <SeverityFilters v-model="visibleSeverities" :counts="counts" />
+        <SeverityFilters
+          v-model="visibleSeverities"
+          v-model:show-ignored="showIgnored"
+          :counts="counts"
+          :ignored-count="ignoredCount"
+        />
         <DesignCheckRulesMenu />
       </div>
     </div>
@@ -95,11 +106,14 @@ const scopeModel = computed({
         :group="group"
         :open="isGroupOpen(group)"
         @update:open="(open) => setGroupOpen(group.ruleId, open)"
-        @open-row="(row) => void check.openIssue(row.issue)"
+        @open-row="openRow"
         @hover-row="hoverRow"
         @fix="(row) => row.action && check.applyFixes([row.action.request])"
+        @ignore="ignoreRow"
+        @restore="(row) => check.setIgnored([row.target], false)"
         @fix-all="check.applyFixes(group.fixes)"
         @turn-off="turnOffDesignCheckRule(group.ruleId)"
+        @show-more="showMoreRows(group.ruleId)"
       />
     </div>
   </section>

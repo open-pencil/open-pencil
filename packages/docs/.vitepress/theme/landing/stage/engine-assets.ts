@@ -1,23 +1,17 @@
-import canvasKitWasm from 'canvaskit-wasm/bin/canvaskit.wasm?url'
-
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 
-import { installBundledFonts } from '@/app/editor/fonts/bundled'
+// The app's module that points Core at the files the openPencil() Vite plugin serves.
+import '@/app/editor/canvas/canvaskit'
+import { registerInterfaceFont } from '@/app/editor/fonts/interface'
 
-/**
- * Core expects CanvasKit's binary at the site root, which the app arranges by copying it
- * into `public/`. The landing imports it as an asset instead, and fonts come through the
- * app's own `installBundledFonts()`, so Vite serves both in development and emits them with
- * the build.
- */
 let ready: Promise<void> | null = null
 
 /** Loads CanvasKit from the emitted binary. Stages await it before mounting a canvas. */
 export function prepareEngine(): Promise<void> {
   if (ready) return ready
   const request = (async () => {
-    installBundledFonts()
-    await getCanvasKit({ locateFile: () => canvasKitWasm })
+    registerInterfaceFont()
+    await getCanvasKit()
   })()
   // A failed download is tried again by the next stage rather than shared.
   request.catch(() => {

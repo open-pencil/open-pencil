@@ -1,5 +1,6 @@
-import type { GUID, NodeChange } from '@open-pencil/kiwi/fig/codec'
-import type { Vector } from '@open-pencil/scene-graph'
+import type { GUID } from '@open-pencil/kiwi/fig'
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import type { BoundPropertyClaim } from '../bindings/properties'
 import type { ComponentPropAssignment } from '../types'
@@ -26,10 +27,17 @@ export interface InstanceOccurrence {
   propertyClaims: InstancePropertyClaim[]
   bindingClaims: BoundPropertyClaim[]
   derivedSize?: Vector
+  derivedPlacement?: boolean
+  /**
+   * How much larger than the component, per axis, the outlines this occurrence inherits are
+   * drawn. Saved derived outlines are already at the placed size and replace the inherited ones.
+   */
+  inheritedOutlineScale?: { fill: Vector; stroke: Vector }
   /** Cumulative scale for unresolved layout-distance variable values. */
   layoutScale?: number
   /** Per-field declaration-space multipliers, composed as owners expand. */
   variableBindingScales?: Record<string, number>
+  scaleSavedInOwnEffectBindings?: number
   /** Whether this expansion supplies a name rather than only inheriting it. */
   hasOwnName: boolean
   /**
@@ -39,6 +47,7 @@ export interface InstanceOccurrence {
    */
   slotContentId?: string
   defaultInstanceName?: string
+  ownerAssignedProperties?: string[]
 }
 
 export interface InstancePathDiagnostic {
@@ -56,6 +65,11 @@ export interface InstanceAssignmentDiagnostic extends InstancePathDiagnostic {
 export interface MissingComponentDiagnostic {
   ownerId: string
   componentId: string
+}
+
+/** An instance left out because its component would contain itself, as Figma leaves it out. */
+export interface CyclicComponentDiagnostic {
+  instanceId: string
 }
 
 /** A slot assignment naming a content frame the archive no longer contains. */
@@ -77,6 +91,10 @@ export interface InterpretInstanceOptions {
    * saved reference, the way Figma does, instead of rejecting the document.
    */
   onMissingComponent?: (diagnostic: MissingComponentDiagnostic) => void
+  /** Told of each instance left out because its component would contain itself. */
+  onCyclicComponent?: (diagnostic: CyclicComponentDiagnostic) => void
   /** Keep the component's own slot content where the assigned content frame is gone. */
   onMissingSlotContent?: (diagnostic: MissingSlotContentDiagnostic) => void
+  /** Called as each layer expands, so a caller can tell a long read from a stuck one. */
+  onProgress?: () => void
 }

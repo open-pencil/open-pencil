@@ -1,14 +1,19 @@
+import { open } from '@tauri-apps/plugin-dialog'
+import { readFile } from '@tauri-apps/plugin-fs'
 import { useFileDialog } from '@vueuse/core'
 import { uniq } from 'es-toolkit/array'
+import { basename } from 'pathe'
+import { decode } from 'ufo'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
+import { MAX_REMOTE_FILE_BYTES, readBoundedBody } from '@open-pencil/core/io/remote'
+import { errorMessage, isAbortError } from '@open-pencil/std/errors'
+import { anySignal, untilAborted } from '@open-pencil/std/timing'
 
 import { setOpenPencilOpenFileHandler } from '@/app/browser-bridge'
-import {
-  resolveBrowserFileURL,
-  MAX_REMOTE_DOCUMENT_BYTES,
-  readBoundedBody
-} from '@/app/document/io/browser'
+import { resolveBrowserFileURL } from '@/app/document/io/browser'
+import { readFileModified } from '@/app/document/io/source/modified'
+import type { EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { rememberRecentFile } from '@/app/recent-files'
 import { toast } from '@/app/shell/ui'
@@ -18,14 +23,16 @@ import { isTauri } from '@/app/tauri/env'
 import { IS_BROWSER } from '@/constants'
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
-const DOM_DOCUMENT_EXTENSIONS = ['html', 'htm', 'xhtml'] as const
+/** HTML pages, which open as documents or are placed as layers. */
+export const DOM_DOCUMENT_EXTENSIONS = ['html', 'htm', 'xhtml'] as const
 const READABLE_DOCUMENT_EXTENSIONS = uniq([
   ...io.listReadableFormats().flatMap((format) => format.extensions),
   ...DOM_DOCUMENT_EXTENSIONS
 ])
-const DESIGN_FILE_ACCEPT = READABLE_DOCUMENT_EXTENSIONS.map((extension) => `.${extension}`).join(
-  ','
+const DESIGN_FILE_SUFFIXES = READABLE_DOCUMENT_EXTENSIONS.map(
+  (extension): `.${string}` => `.${extension}`
 )
+const DESIGN_FILE_ACCEPT = DESIGN_FILE_SUFFIXES.join(',')
 
 const fileDialog = useFileDialog({
   accept: DESIGN_FILE_ACCEPT,
@@ -46,9 +53,9 @@ fileDialog.onChange((files) => {
  * Opens a picked or dropped document in a new tab, rejecting formats OpenPencil cannot read.
  * A file system handle, when the browser provides one, lets the tab save back to the file.
  */
-export function openDesignFile(file: File, handle?: FileSystemFileHandle): Promise<void> {
+export async function openDesignFile(file: File, handle?: FileSystemFileHandle): Promise<void> {
   assertSupportedDesignFile(file.name)
-  return openFileInNewTab(file, handle)
+  await openFileInNewTab(file, { handle })
 }
 
 if (IS_BROWSER && 'window' in globalThis) {
@@ -57,35 +64,54 @@ if (IS_BROWSER && 'window' in globalThis) {
   })
 }
 
+/**
+ * The file name a URL ends in, decoded, so `my%20design.fig` opens as "my design"; a malformed
+ * escape stays as written.
+ */
+function fileNameFromURL(url: URL): string {
+  return decode(basename(url.pathname)) || 'file.fig'
+}
+
 /** Fetches a document over HTTP and opens it in a new tab. Browser builds only. */
-export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Promise<void> {
+/** Opens the design file at `url` in a new tab, and resolves with that tab's store. */
+export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Promise<EditorStore> {
   // The cap needs a controller of its own, so a caller's signal is combined with it
   // rather than replaced: dropping it would leave the caller unable to cancel.
   const controller = new AbortController()
-  const signal = init?.signal
-    ? AbortSignal.any([init.signal, controller.signal])
-    : controller.signal
+  const signal = anySignal([init?.signal, controller.signal])
+  signal.throwIfAborted()
   const response = await fetch(url, { ...init, signal })
   if (!response.ok)
     throw new Error(`Failed to fetch file: ${response.status} ${response.statusText}`)
-  const bytes = await readBoundedBody(response, MAX_REMOTE_DOCUMENT_BYTES, {
+  const bytes = await readBoundedBody(response, MAX_REMOTE_FILE_BYTES, {
     onExceeded: () => controller.abort()
   })
+  signal.throwIfAborted()
   if (bytes.byteLength === 0) {
     throw new Error('Failed to fetch file: the response carried no body')
   }
-  const name = url.pathname.split('/').pop() ?? 'file.fig'
+  const name = fileNameFromURL(url)
   assertSupportedDesignFile(name)
   const file = new File([bytes], name, { type: 'application/octet-stream' })
-  await openFileInNewTab(file, undefined, url.href)
+  return openFileInNewTab(file, { path: url.href, signal: init?.signal ?? undefined })
 }
 
 function isSupportedDesignFile(fileName: string): boolean {
+  return io.findReader(fileName) !== null || isDOMDocumentFile(fileName)
+}
+
+/** Whether a file is an HTML page by its name, which opens or is placed as layers. */
+/** Markdown, which the canvas places as a spec and File → Open opens as one. */
+export const MARKDOWN_EXTENSIONS = ['md', 'markdown'] as const
+
+export function isMarkdownFile(fileName: string): boolean {
   const lowerName = fileName.toLowerCase()
-  return (
-    io.findReader(fileName) !== null ||
-    DOM_DOCUMENT_EXTENSIONS.some((extension) => lowerName.endsWith(`.${extension}`))
-  )
+  return MARKDOWN_EXTENSIONS.some((extension) => lowerName.endsWith(`.${extension}`))
+}
+
+export function isDOMDocumentFile(fileName: string): boolean {
+  const lowerName = fileName.toLowerCase()
+  return DOM_DOCUMENT_EXTENSIONS.some((extension) => lowerName.endsWith(`.${extension}`))
 }
 
 function assertSupportedDesignFile(fileName: string): void {
@@ -97,29 +123,35 @@ function assertSupportedDesignFile(fileName: string): void {
 export async function openDesignFileBatch<T>(
   items: Iterable<T>,
   displayName: (item: T) => string,
-  openItem: (item: T) => Promise<void>
+  openItem: (item: T) => Promise<unknown>
 ): Promise<void> {
   for (const item of items) {
     try {
       await openItem(item)
     } catch (error) {
       const name = displayName(item)
-      const detail = error instanceof Error ? error.message : String(error)
+      const detail = errorMessage(error)
       console.error(`Failed to open ${name}:`, error)
       toast.error(notificationMessages.get().openFileFailed({ name, error: detail }))
     }
   }
 }
 
-export async function readTauriDesignFile(path: string): Promise<File> {
+/** A design file read on desktop, and when it last changed, a time never newer than its bytes. */
+export interface TauriDesignFile {
+  file: File
+  modified: number | null
+}
+
+export async function readTauriDesignFile(path: string): Promise<TauriDesignFile> {
   assertSupportedDesignFile(path)
-  const { readFile } = await import('@tauri-apps/plugin-fs')
+  // Read before the bytes: a write in between leaves an older time, which a save checks against.
+  const modified = await readFileModified({ path })
   const bytes = await readFile(path)
-  return new File([bytes], path.split('/').pop() ?? 'file.fig')
+  return { file: new File([bytes], basename(path) || 'file.fig'), modified }
 }
 
 export async function chooseTauriOpenPaths(): Promise<string[]> {
-  const { open } = await import('@tauri-apps/plugin-dialog')
   const paths = await open({
     filters: [{ name: 'Design file', extensions: READABLE_DOCUMENT_EXTENSIONS }],
     multiple: true
@@ -128,11 +160,56 @@ export async function chooseTauriOpenPaths(): Promise<string[]> {
   return typeof paths === 'string' ? [paths] : paths
 }
 
-export async function openFileFromPath(path: string) {
-  if (!isTauri()) return
-  const file = await readTauriDesignFile(path)
-  await openFileInNewTab(file, undefined, path)
-  rememberRecentFile(path)
+/** What the fs plugin answers for a file the editor was not given. */
+function isForbiddenPath(error: unknown): boolean {
+  return errorMessage(error).startsWith('forbidden path')
+}
+
+/**
+ * The file at `path`, or the one the person picks there when the editor was not given it, as a
+ * recent file from before the editor reached only the files it was given. The Open dialog
+ * starts at the file, so one click gives it back. Null when the person cancels.
+ */
+async function readOrPickDesignFile(
+  path: string
+): Promise<(TauriDesignFile & { path: string }) | null> {
+  try {
+    return { ...(await readTauriDesignFile(path)), path }
+  } catch (error) {
+    if (!isForbiddenPath(error)) throw error
+  }
+  const picked = await open({
+    defaultPath: path,
+    filters: [{ name: 'Design file', extensions: READABLE_DOCUMENT_EXTENSIONS }]
+  })
+  if (typeof picked !== 'string') return null
+  return { ...(await readTauriDesignFile(picked)), path: picked }
+}
+
+/**
+ * Opens the design file at `path` on desktop, and resolves with its tab's store. One the person
+ * asked for, as from Open Recent, is picked again in the Open dialog when the editor was not given
+ * it; an agent's file was given when the person allowed the agent to open it.
+ */
+export async function openFileFromPath(
+  path: string,
+  { askAgain = false, signal }: { askAgain?: boolean; signal?: AbortSignal } = {}
+): Promise<EditorStore | undefined> {
+  if (!isTauri()) return undefined
+  signal?.throwIfAborted()
+  const reading = askAgain
+    ? readOrPickDesignFile(path)
+    : readTauriDesignFile(path).then((read) => ({ ...read, path }))
+  const read = await (signal ? untilAborted(reading, signal) : reading)
+  signal?.throwIfAborted()
+  if (!read) return undefined
+  const store = await openFileInNewTab(read.file, {
+    path: read.path,
+    modified: read.modified,
+    signal
+  })
+  rememberRecentFile(read.path, store.state.documentKind)
+  return store
 }
 
 /**
@@ -152,7 +229,7 @@ export async function activateTabForPath(path: string): Promise<boolean> {
 export async function openFileDialog() {
   if (isTauri()) {
     const paths = await chooseTauriOpenPaths()
-    await openDesignFileBatch(paths, (path) => path.split(/[/\\]/).pop() ?? path, openFileFromPath)
+    await openDesignFileBatch(paths, (path) => basename(path) || path, openFileFromPath)
     return
   }
 
@@ -163,13 +240,8 @@ export async function openFileDialog() {
         types: [
           {
             description: 'Design file',
-            accept: {
-              'application/octet-stream': ['.fig'],
-              'application/json': ['.pen'],
-              'text/html': ['.html', '.htm'],
-              'application/xhtml+xml': ['.xhtml'],
-              'text/plain': ['.pen']
-            }
+            // Every format the app opens, by extension, as the other pickers list them.
+            accept: { 'application/octet-stream': DESIGN_FILE_SUFFIXES }
           }
         ]
       })
@@ -179,12 +251,12 @@ export async function openFileDialog() {
         async (handle) => {
           const file = await handle.getFile()
           assertSupportedDesignFile(file.name)
-          await openFileInNewTab(file, handle)
+          await openFileInNewTab(file, { handle })
         }
       )
       return
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return
+      if (isAbortError(e)) return
     }
   }
 

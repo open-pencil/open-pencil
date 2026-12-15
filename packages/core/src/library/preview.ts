@@ -1,10 +1,20 @@
-import { cloneNodeProps, SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { compact, uniq } from 'es-toolkit/array'
+
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { resolveComponentPropertyValue } from '@open-pencil/scene-graph/components'
+import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
+import { getNodeExplicitVariableModeId } from '@open-pencil/scene-graph/variables'
 
 import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
+import { getPageBackgrounds, pageSourceWithBackgrounds } from '#core/figma-api/page-backgrounds'
+import { extractPageContext, findPageId } from '#core/io/subgraph'
+import { computeAllLayouts } from '#core/layout'
 
-import { libraryAssetKeyForComponent } from './instance-updates'
+import { isLibraryComponentAsset } from './asset-keys'
 import { libraryDependencyRoots } from './materialize'
 import type { ComponentLibraryRevision } from './types'
+import { libraryAssetKeyForComponent } from './update/instances'
+import { assetComponent } from './variants'
 
 export interface LibraryUpdatePreview {
   graph: SceneGraph
@@ -47,7 +57,7 @@ function consumerDependencyRoots(graph: SceneGraph, component: SceneNode): Scene
     visited.add(id)
     const node = graph.getNode(id)
     if (!node) continue
-    pending.push(...node.childIds)
+    for (const childId of node.childIds) pending.push(childId)
     if (!node.componentId) continue
     const dependency = graph.getNode(node.componentId)
     if (!dependency) continue
@@ -57,23 +67,6 @@ function consumerDependencyRoots(graph: SceneGraph, component: SceneNode): Scene
     pending.push(root.id)
   }
   return [...roots.values()]
-}
-
-function revisionComponents(revision: ComponentLibraryRevision, assetKey: string): SceneNode[] {
-  const descriptor = revision.manifest.assets.find((asset) => asset.key === assetKey)
-  const root = descriptor ? revision.graph.getNode(descriptor.sourceNodeId) : null
-  if (!root) return []
-  return root.type === 'COMPONENT'
-    ? [root]
-    : revision.graph.getChildren(root.id).filter((node) => node.type === 'COMPONENT')
-}
-
-function sameVariant(left: SceneNode, right: SceneNode): boolean {
-  const entries = Object.entries(left.componentPropertyValues)
-  return (
-    entries.length === Object.keys(right.componentPropertyValues).length &&
-    entries.every(([name, value]) => right.componentPropertyValues[name] === value)
-  )
 }
 
 function propertyDefinitions(graph: SceneGraph, component: SceneNode) {
@@ -112,17 +105,17 @@ export function createLibraryUpdatePreview(
   if (!currentComponent) throw new Error('Linked component not found')
   const assetKey = libraryAssetKeyForComponent(consumer, currentComponent.id)
   if (!assetKey) throw new Error('Linked library asset not found')
-  const candidates = revisionComponents(latest, assetKey)
-  const exact = candidates.find((candidate) => sameVariant(currentComponent, candidate))
-  if (candidates.length === 0) throw new Error('Updated library component not found')
-  const fallback = [...candidates].sort((left, right) => left.y - right.y || left.x - right.x)[0]
-  const updatedComponent = exact ?? fallback
+  const descriptor = latest.manifest.assets.find((asset) => asset.key === assetKey)
+  const root = descriptor ? latest.graph.getNode(descriptor.sourceId) : undefined
+  const target = root ? assetComponent(latest.graph, root, currentComponent) : undefined
+  if (!target) throw new Error('Updated library component not found')
+  const updatedComponent = target.component
 
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
-  const latestRoots = latest.manifest.assets.flatMap((descriptor) =>
-    libraryDependencyRoots(latest, descriptor)
-  )
+  const latestRoots = latest.manifest.assets
+    .filter(isLibraryComponentAsset)
+    .flatMap((descriptor) => libraryDependencyRoots(latest, descriptor))
   const currentRoots = consumerDependencyRoots(consumer, currentComponent)
   const currentMapped = copyPreviewDefinitions(consumer, graph, currentRoots, page.id)
   const currentComponentId = currentMapped.get(currentComponent.id)
@@ -142,5 +135,131 @@ export function createLibraryUpdatePreview(
   reapplyInstanceComponentProperties({ graph }, updatedNodeId)
   graph.updateNode(currentComponentId, { internalOnly: true })
   graph.updateNode(updatedComponentId, { internalOnly: true })
-  return { graph, currentNodeId, updatedNodeId, fallback: !exact }
+  return { graph, currentNodeId, updatedNodeId, fallback: target.fallback }
+}
+
+export interface ComponentPreview {
+  /** The source's page context of the component, under the source's own IDs. */
+  graph: SceneGraph
+  /**
+   * The page the instance is alone on, so a canvas shows it and nothing else, drawn on the color
+   * and in the variable modes of the page it comes from.
+   */
+  pageId: string
+  instanceId: string
+}
+
+/** What the page a preview's instance is alone on is called. */
+const STAGE_PAGE_NAME = 'Preview'
+
+/**
+ * Adds the page a preview's instance is shown alone on: the backgrounds of the page it comes
+ * from, kept as stored, and the mode each collection resolves to where it is placed, so it draws
+ * as it does there. A removed mode a layer still names is passed over, as resolution passes it.
+ */
+function addStagePage(source: SceneGraph, graph: SceneGraph, placeId: string): SceneNode {
+  const stage = graph.addPage(STAGE_PAGE_NAME)
+  const place = source.getNode(placeId)
+  const pageId = place?.type === 'CANVAS' ? place.id : findPageId(source, placeId)
+  const page = pageId ? source.getNode(pageId) : undefined
+  // A layer may name a collection the graph has not loaded, which resolution still honours.
+  const named = new Set(source.variableCollections.keys())
+  for (let node = place; node; node = source.getNode(node.parentId ?? '')) {
+    for (const collectionId of Object.keys(node.variableModes)) named.add(collectionId)
+    if (node.type === 'CANVAS') break
+  }
+  const variableModes: Record<string, string> = {}
+  for (const collectionId of named) {
+    const modeId = getNodeExplicitVariableModeId(source, placeId, collectionId)
+    if (modeId) variableModes[collectionId] = modeId
+  }
+  graph.updateNode(stage.id, {
+    variableModes,
+    ...(page ? { source: pageSourceWithBackgrounds(stage, getPageBackgrounds(page)) } : {})
+  })
+  return stage
+}
+
+/** The components the swap properties of `root` and its variants prefer, by node ID or key. */
+function preferredComponents(source: SceneGraph, root: SceneNode): SceneNode[] {
+  const values = [root, ...source.getChildren(root.id)].flatMap((node) =>
+    node.componentPropertyDefinitions.flatMap((definition) => definition.preferredValues ?? [])
+  )
+  return compact(uniq(values).map((value) => resolveComponentPropertyValue(source, value)))
+}
+
+export interface ComponentPreviewOptions {
+  /** More components or sets to bring along, such as the choices a slot may take. */
+  include?: Iterable<string>
+  /**
+   * An instance of the component in `source` to try out instead of a new one: it comes along as
+   * it is, with its property values, overrides, swap choices, and slot content.
+   */
+  instanceId?: string
+}
+
+/**
+ * The page context of a component's set, with every variant, everything its layers use, the
+ * components its swap properties prefer, and any `include`d ones, plus one instance of it, or the
+ * given instance itself. Nodes keep their source IDs, so a value read in the preview names the
+ * same layer in `source`; property changes on the instance try the component out without
+ * touching `source`.
+ */
+export function createComponentPreview(
+  source: SceneGraph,
+  componentId: string,
+  { include = [], instanceId }: ComponentPreviewOptions = {}
+): ComponentPreview {
+  const component = source.getNode(componentId)
+  if (component?.type !== 'COMPONENT') throw new Error('Preview component not found')
+  const parent = component.parentId ? source.getNode(component.parentId) : undefined
+  const root = parent?.type === 'COMPONENT_SET' ? parent : component
+  const pageId = findPageId(source, root.id) ?? source.rootId
+  const explored = instanceId ? source.getNode(instanceId) : undefined
+  if (instanceId && explored?.type !== 'INSTANCE') throw new Error('Preview instance not found')
+  const extras = [
+    ...preferredComponents(source, root).map((node) => node.id),
+    ...[...include].filter((id) => {
+      const type = source.getNode(id)?.type
+      return type === 'COMPONENT' || type === 'COMPONENT_SET'
+    })
+  ]
+  // The source's own variables and images serve it: trying properties out never changes them.
+  const graph = extractPageContext(
+    source,
+    pageId,
+    uniq([root.id, ...extras, ...(explored ? [explored.id] : [])]),
+    { componentSets: true, shareTables: true }
+  )
+  if (explored) {
+    // The copy is the preview's own, so it moves onto the stage as it is, values and content
+    // included, at the size it has where it is.
+    const stage = addStagePage(source, graph, explored.parentId ?? explored.id)
+    graph.reparentNode(explored.id, stage.id)
+    graph.updateNode(explored.id, { x: 0, y: 0 })
+    return { graph, pageId: stage.id, instanceId: explored.id }
+  }
+  const stage = addStagePage(source, graph, root.id)
+  const instance = graph.createInstance(component.id, stage.id, { x: 0, y: 0 })
+  if (!instance) throw new Error('Preview instance could not be created')
+  return { graph, pageId: stage.id, instanceId: instance.id }
+}
+
+/**
+ * Shows another variant of its set on the preview's instance, in one step, so a variant whose
+ * values differ in several properties is reached even where no variant lies between them, and
+ * lays the instance out again.
+ */
+export function showPreviewVariant(preview: ComponentPreview, variantId: string): boolean {
+  const { graph, instanceId } = preview
+  const instance = graph.getNode(instanceId)
+  const variant = graph.getNode(variantId)
+  const current = instance?.componentId ? graph.getNode(instance.componentId) : undefined
+  if (variant?.type !== 'COMPONENT' || !current || current.parentId !== variant.parentId)
+    return false
+  if (current.id === variant.id) return false
+  graph.swapInstanceComponent(instanceId, variant.id)
+  reapplyInstanceComponentProperties({ graph }, instanceId)
+  computeAllLayouts(graph, instanceId)
+  return true
 }

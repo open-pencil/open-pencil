@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 
-import {
-  useAutomationMessages,
-  useCommonMessages,
-  useCredentialMessages,
-  useSettingsMessages
-} from '@open-pencil/vue'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { MCPConnectionDraft } from '@/app/integrations/mcp'
 import type { MCPConnectionFieldErrors } from '@/app/integrations/mcp/settings/form'
@@ -17,11 +12,10 @@ import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsPage from '@/components/settings/layout/SettingsPage.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSaveFeedback from '@/components/settings/layout/SettingsSaveFeedback.vue'
-import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import ProviderSettingsField from '@/components/settings/provider/ProviderSettingsField.vue'
+import ProviderSettingsInput from '@/components/settings/provider/ProviderSettingsInput.vue'
 import ProviderSettingsKeyField from '@/components/settings/provider/ProviderSettingsKeyField.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import AppInput from '@/components/ui/input/AppInput.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
 const draft = defineModel<MCPConnectionDraft>('draft', { required: true })
@@ -46,10 +40,10 @@ defineEmits<{
   clear: []
   blurField: [field: 'name' | 'url' | 'credential']
 }>()
-const automation = useAutomationMessages()
-const common = useCommonMessages()
-const credentials = useCredentialMessages()
-const settings = useSettingsMessages()
+const automation = useMessages('automation')
+const common = useMessages('common')
+const credentials = useMessages('credentials')
+const settings = useMessages('settings')
 const formElement = useTemplateRef<HTMLFormElement>('formElement')
 defineExpose({ focusInvalid: () => focusInvalidField(formElement.value) })
 </script>
@@ -63,11 +57,7 @@ defineExpose({ focusInvalid: () => focusInvalidField(formElement.value) })
     @submit.prevent="$emit('save')"
   >
     <SettingsPage>
-      <SettingsSection>
-        <template #title>{{
-          draft.id ? automation.editConnection : automation.addServerConnection
-        }}</template>
-        <template #description>{{ automation.connectionEditorDescription }}</template>
+      <div class="flex flex-col gap-3">
         <fieldset :disabled="busy" class="flex min-w-0 flex-col gap-3">
           <ProviderSettingsField
             v-slot="{ control }"
@@ -76,10 +66,9 @@ defineExpose({ focusInvalid: () => focusInvalidField(formElement.value) })
             :error="fieldErrors.name"
             @blur="$emit('blurField', 'name')"
           >
-            <AppInput
+            <ProviderSettingsInput
               v-bind="control"
               v-model="draft.name"
-              tone="panel"
               :aria-label="automation.connectionName"
               autocomplete="off"
             />
@@ -91,11 +80,10 @@ defineExpose({ focusInvalid: () => focusInvalidField(formElement.value) })
             :error="fieldErrors.url"
             @blur="$emit('blurField', 'url')"
           >
-            <AppInput
+            <ProviderSettingsInput
               v-bind="control"
               v-model="draft.url"
               type="url"
-              tone="panel"
               :aria-label="automation.serverURL"
               placeholder="https://example.com/mcp"
               autocomplete="off"
@@ -143,17 +131,13 @@ defineExpose({ focusInvalid: () => focusInvalidField(formElement.value) })
           />
         </fieldset>
         <SettingsSaveFeedback :error="error" :result="saveResult" />
-      </SettingsSection>
+      </div>
+      <template v-if="draft.id" #footer-start>
+        <AppButton color="error" variant="link" :disabled="busy" @click="$emit('remove')">{{
+          automation.deleteConnection
+        }}</AppButton>
+      </template>
       <template #footer>
-        <AppButton
-          v-if="draft.id"
-          class="mr-auto"
-          color="error"
-          variant="link"
-          :disabled="busy"
-          @click="$emit('remove')"
-          >{{ automation.deleteConnection }}</AppButton
-        >
         <AppButton :disabled="busy" @click="$emit('cancel')">{{ common.cancel }}</AppButton>
         <AppButton type="submit" color="primary" variant="solid" :loading="busy">{{
           common.save

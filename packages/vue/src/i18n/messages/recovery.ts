@@ -1,16 +1,14 @@
-import { i18n } from '#vue/i18n/create'
-
 export const recoveryMessageDefaults = {
-  dialogTitle: 'Recover unsaved work',
-  dialogDescription: 'OpenPencil found documents from a previous session.',
+  sectionTitle: 'Unsaved work',
+  sectionDescription:
+    'Unsaved changes kept from documents closed without saving or open when OpenPencil quit. Open one to keep working on it.',
+  crashNote: 'Kept after a crash',
   restoreFailed: 'Could not restore this document.',
+  discardFailed: 'Could not discard this copy.',
   settingsTitle: 'Recovery',
   settingsDescription: 'Control local crash-recovery copies for unsaved documents.',
   preserveUnsavedWork: 'Automatically preserve unsaved work',
   preserveUnsavedWorkDescription:
-    'Store local recovery copies so documents can be restored after an unexpected shutdown.',
-  restore: 'Restore',
+    'Store local recovery copies so documents can be restored after an unexpected shutdown. Copies do not change the file; File › Auto-save to local file saves it.',
   discard: 'Discard'
 } as const
-
-export const recoveryMessages = i18n('recovery', recoveryMessageDefaults)

@@ -2,6 +2,8 @@ import type { Element, Node } from '@xmldom/xmldom'
 
 /** SVG presentation attributes as an element inherits them, still as source strings. */
 export interface PresentationAttributes {
+  /** The CSS `color` that `currentColor` paints take; empty when no element sets one. */
+  color: string
   fill: string
   stroke: string
   strokeWidth: string
@@ -17,10 +19,14 @@ export interface PresentationAttributes {
   textAnchor: string
   letterSpacing: string
   textDecoration: string
+  visibility: string
+  display: string
 }
 
 export const DEFAULT_PRESENTATION: PresentationAttributes = {
-  fill: 'currentColor',
+  color: '',
+  // No fill set: the host's color, as an icon's, never the `color` an ancestor sets.
+  fill: '',
   stroke: 'none',
   strokeWidth: '1',
   strokeCap: 'butt',
@@ -34,21 +40,35 @@ export const DEFAULT_PRESENTATION: PresentationAttributes = {
   fontStyle: 'normal',
   textAnchor: 'start',
   letterSpacing: 'normal',
-  textDecoration: 'none'
+  textDecoration: 'none',
+  visibility: 'visible',
+  display: 'inline'
 }
 
 export function isElement(node: Node): node is Element {
   return node.nodeType === node.ELEMENT_NODE
 }
 
-export function inlineStyles(element: Element): ReadonlyMap<string, string> {
+/** A declaration's `!important`, which wins over the property's later declarations. */
+const IMPORTANT = /\s*!\s*important\s*$/i
+
+/**
+ * The declarations an element's `style` attribute holds, by property, as the cascade picks them:
+ * the last of a property's declarations, or its last `!important` one, without the `!important`.
+ */
+export function inlineStyles(element: Pick<Element, 'getAttribute'>): ReadonlyMap<string, string> {
   const styles = new Map<string, string>()
+  const important = new Set<string>()
   for (const declaration of (element.getAttribute('style') ?? '').split(';')) {
     const separator = declaration.indexOf(':')
     if (separator <= 0) continue
     const name = declaration.slice(0, separator).trim()
-    const value = declaration.slice(separator + 1).trim()
-    if (name && value) styles.set(name, value)
+    const written = declaration.slice(separator + 1).trim()
+    const value = written.replace(IMPORTANT, '')
+    if (!name || !value) continue
+    if (value !== written) important.add(name)
+    else if (important.has(name)) continue
+    styles.set(name, value)
   }
   return styles
 }
@@ -72,7 +92,10 @@ export function presentationFor(
   const styles = inlineStyles(element)
   const attribute = (name: string, value: string) =>
     inheritedAttribute(element, styles, name, value)
+  const color = attribute('color', inherited.color).trim()
   return {
+    // `inherit` and `currentColor` as a color both mean the parent's.
+    color: isCurrentColor(color) || color.toLowerCase() === 'inherit' ? inherited.color : color,
     fill: attribute('fill', inherited.fill),
     stroke: attribute('stroke', inherited.stroke),
     strokeWidth: attribute('stroke-width', inherited.strokeWidth),
@@ -87,8 +110,18 @@ export function presentationFor(
     fontStyle: attribute('font-style', inherited.fontStyle),
     textAnchor: attribute('text-anchor', inherited.textAnchor),
     letterSpacing: attribute('letter-spacing', inherited.letterSpacing),
-    textDecoration: attribute('text-decoration', inherited.textDecoration)
+    textDecoration: attribute('text-decoration', inherited.textDecoration),
+    // As Figma reads them: both inherit, unlike CSS `display`; any visibility but `visible`
+    // hides, `inherit` included, and any display but `none` shows.
+    visibility:
+      attribute('visibility', inherited.visibility).trim() === 'visible' ? 'visible' : 'hidden',
+    display: attribute('display', inherited.display).trim() === 'none' ? 'none' : 'inline'
   }
+}
+
+/** Whether an element with these attributes shows: `visibility: visible`, not `display: none`. */
+export function presentationVisible(presentation: PresentationAttributes): boolean {
+  return presentation.visibility === 'visible' && presentation.display !== 'none'
 }
 
 /** An SVG opacity, a number or a percentage, clamped to 0–1. */
@@ -107,8 +140,25 @@ export function num(element: Element, attr: string, fallback = 0): number {
   return Number.isFinite(parsed) ? parsed : fallback
 }
 
-export function normalizeSVGPaint(value: string | null): string | null {
-  return value?.trim().toLowerCase() === 'none' ? null : value
+const CURRENT_COLOR = 'currentColor'
+
+/** CSS keywords match in any case, so `currentcolor` is `currentColor`. */
+function isCurrentColor(value: string): boolean {
+  return value.trim().toLowerCase() === CURRENT_COLOR.toLowerCase()
+}
+
+/**
+ * A paint as drawn: null for `none`, and `currentColor`, in any case, as the element's `color`
+ * when one is set. Without one, and for a fill no element sets, it is `currentColor`, which the
+ * host's color fills, as an icon's color does.
+ */
+export function normalizeSVGPaint(value: string | null, color = ''): string | null {
+  if (value === null) return null
+  const paint = value.trim()
+  if (paint === '') return CURRENT_COLOR
+  if (paint.toLowerCase() === 'none') return null
+  if (!isCurrentColor(paint)) return value
+  return color || CURRENT_COLOR
 }
 
 export function combinedTransform(parent: string | null, element: Element): string | null {

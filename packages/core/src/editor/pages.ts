@@ -1,6 +1,9 @@
-import { limitAsync } from 'es-toolkit/promise'
-
-import { instanceMainComponent, type SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import {
+  instanceMainComponent,
+  keepUsedMainComponents,
+  repairDoubledCopies
+} from '@open-pencil/scene-graph/instances'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -12,13 +15,16 @@ import {
   canUseFigPopulationWorker,
   createFigPopulationWorker
 } from '#core/kiwi/fig/population/client'
-import { isReaderPagePending, recoverReaderPage } from '#core/kiwi/fig/session/document-state'
+import {
+  isReaderPagePending,
+  pendingReaderPageOfNode,
+  recoverReaderPage
+} from '#core/kiwi/fig/session/document-state'
 import { computeAllLayouts } from '#core/layout'
-import { fontManager } from '#core/text/fonts'
-import { collectGraphFontRequirements } from '#core/text/requirements'
-import { missingGraphFontScripts } from '#core/text/resolved-requirements'
+import { prepareGraphFonts } from '#core/text/prepare'
 
-import { createPageViewportStore } from './page-viewports'
+import { createPageLayouts } from './pages/layouts'
+import { createPageViewportStore } from './pages/viewports'
 import type { EditorContext } from './types'
 
 export interface PageSwitchProgress {
@@ -59,30 +65,34 @@ interface PageDrawing {
 }
 
 /**
- * The other pages that hold the component sets instances on `pageId` show a variant of,
- * nested instances included. A set on Figma's internal canvas is a copy of a library's, kept
- * with only what the file uses, so its page is left out.
+ * The component sets on other pages that instances on `pageId` show a variant of, nested
+ * instances included, and the sets those sets' variants use in turn. Reading a page brings in
+ * each such set whole, so its variants can be switched to; they get fonts and layout here
+ * rather than their pages, whose other layers the page does not use.
  */
-export function componentSetPages(graph: SceneGraph, pageId: string): string[] {
-  const pages = new Set<string>()
+export function componentSetsUsed(graph: SceneGraph, pageId: string): string[] {
+  const sets = new Set<string>()
+  const pending = [pageId]
   const visit = (id: string): void => {
     for (const node of graph.getChildren(id)) {
       if (node.type === 'INSTANCE') {
         const component = instanceMainComponent(graph, node)
         const set = component?.parentId ? graph.getNode(component.parentId) : undefined
-        const setPageId = set?.type === 'COMPONENT_SET' ? graph.pageOf(set.id) : null
-        const setPage = setPageId ? graph.getNode(setPageId) : undefined
-        if (setPage && setPage.id !== pageId && !setPage.internalOnly) pages.add(setPage.id)
+        if (set?.type === 'COMPONENT_SET' && graph.pageOf(set.id) !== pageId && !sets.has(set.id)) {
+          sets.add(set.id)
+          pending.push(set.id)
+        }
       }
       visit(node.id)
     }
   }
-  visit(pageId)
-  return [...pages]
+  for (let id = pending.pop(); id !== undefined; id = pending.pop()) visit(id)
+  return [...sets]
 }
 
 export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
   const pageViewportStore = createPageViewportStore(ctx)
+  const pageLayouts = createPageLayouts(ctx)
   function syncPageColor() {
     ctx.state.pageColor = getPageColor(ctx.graph.getNode(ctx.state.currentPageId))
   }
@@ -90,6 +100,19 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
   ctx.onEditorEvent('graph:replaced', syncPageColor)
   ctx.onEditorEvent('node:updated', (id, changes) => {
     if (id === ctx.state.currentPageId && changes.source) syncPageColor()
+  })
+  // Undo or redo can take away the page on screen, as one that brings back pages an edit replaced
+  // does: the page the edit was made from opens, where it exists, else the first page.
+  ctx.onEditorEvent('history:changed', (change, step) => {
+    if (change !== 'undo' && change !== 'redo') return
+    if (ctx.graph.getNode(ctx.state.currentPageId)) return
+    const madeFrom = step?.changes.flatMap((item) =>
+      item.kind === 'document' ? [item.change.pageId] : []
+    )
+    const target =
+      madeFrom?.find((pageId) => ctx.graph.getNode(pageId)?.type === 'CANVAS') ??
+      ctx.graph.getPages().at(0)?.id
+    if (target) void switchPage(target)
   })
   let populationWorkerInstance: ReturnType<typeof createFigPopulationWorker> | undefined
   let populationWorkerGeneration = 0
@@ -104,6 +127,26 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     return populationWorkerInstance
   }
 
+  // Pages checked for instances holding a layer's copy twice, per document.
+  const repairedPages = new WeakMap<SceneGraph, Set<string>>()
+
+  /**
+   * Removes the extra copies a document can hold when an instance has two of one layer, once per
+   * page: the document cannot be saved with them. The repair is a change to save, not an edit to
+   * undo.
+   */
+  function repairPage(pageId: string): void {
+    const graph = ctx.graph
+    let repaired = repairedPages.get(graph)
+    if (!repaired) {
+      repaired = new Set()
+      repairedPages.set(graph, repaired)
+    }
+    if (repaired.has(pageId)) return
+    repaired.add(pageId)
+    graph.runOutsideEdits(() => repairDoubledCopies(graph, pageId))
+  }
+
   /** `switchGeneration` is null for a lookup, which no page switch can supersede. */
   async function populatePage(
     pageId: string,
@@ -111,9 +154,44 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     signal?: AbortSignal
   ): Promise<boolean | null> {
     throwIfAborted(signal)
+    // A page the reader has loaded, or one made here, has nothing to load.
+    if (!isReaderPagePending(ctx.graph, pageId)) {
+      repairPage(pageId)
+      return false
+    }
+    ctx.emitEditorEvent('page:loading', pageId)
+    // A load the caller stops waiting for goes on in the worker, whose layers still apply here;
+    // the page has loaded once they all have.
+    const load = { ended: false, workerLoading: false, abandoned: false }
+    const end = () => {
+      if (load.ended) return
+      load.ended = true
+      ctx.emitEditorEvent('page:loaded', pageId)
+    }
+    try {
+      return await loadFromFile(pageId, switchGeneration, signal, load, end)
+    } finally {
+      load.abandoned = true
+      if (!load.workerLoading) end()
+    }
+  }
+
+  async function loadFromFile(
+    pageId: string,
+    switchGeneration: number | null,
+    signal: AbortSignal | undefined,
+    load: { workerLoading: boolean; abandoned: boolean },
+    end: () => void
+  ): Promise<boolean | null> {
     const worker = populationWorker()
     const workerGeneration = populationWorkerGeneration
-    const workerResult = worker ? await worker.populate(pageId, signal) : null
+    if (worker) load.workerLoading = true
+    const workerResult = worker
+      ? await worker.populate(pageId, signal, () => {
+          load.workerLoading = false
+          if (load.abandoned) end()
+        })
+      : null
     throwIfAborted(signal)
     if (
       workerGeneration !== populationWorkerGeneration ||
@@ -121,75 +199,34 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     ) {
       return null
     }
-    if (workerResult !== null) return workerResult
-    worker?.terminate()
-    populationWorkerInstance = undefined
-    if (isReaderPagePending(ctx.graph, pageId)) {
-      return recoverReaderPage(ctx.graph, pageId)
+    if (workerResult === null) {
+      worker?.terminate()
+      populationWorkerInstance = undefined
     }
-    return false
+    const populated =
+      workerResult ??
+      (isReaderPagePending(ctx.graph, pageId) && recoverReaderPage(ctx.graph, pageId))
+    repairPage(pageId)
+    return populated
   }
 
-  async function resolvePageFonts(
-    pageId: string,
+  /** Loads the fonts the layers under `rootIds` use, with fallbacks for their scripts. */
+  async function resolveFonts(
+    rootIds: readonly string[],
     pageName: string,
     options: PreparePageOptions
   ): Promise<void> {
-    const childIds = ctx.graph.getChildren(pageId).map((node) => node.id)
-    const toLoad = fontManager.collectFontKeys(ctx.graph, childIds)
-    const requirements = collectGraphFontRequirements(ctx.graph, childIds)
-    options.onProgress?.({
-      phase: 'resolving-fonts',
-      detail: pageName,
-      completed: 0,
-      total: toLoad.length
-    })
-    fontManager.blockNodesUntilFontsResolve(childIds)
+    const childIds = rootIds.flatMap((id) => ctx.graph.getChildren(id).map((node) => node.id))
     try {
-      let completedFaces = 0
-      const loadFace = limitAsync(async ([family, style]: [string, string]) => {
-        throwIfAborted(options.signal)
-        const result = await ctx.loadFont(family, style, requirements.characters, options.signal)
-        throwIfAborted(options.signal)
-        completedFaces++
-        options.onProgress?.({
-          phase: 'resolving-fonts',
-          detail: `${family} ${style}`,
-          completed: completedFaces,
-          total: toLoad.length
-        })
-        return result
-      }, MAX_CONCURRENT_FONT_LOADS)
-      const results = await Promise.all(toLoad.map(loadFace))
-      throwIfAborted(options.signal)
-      const requiredFallbacks = missingGraphFontScripts(requirements)
-      options.onProgress?.({
-        phase: 'resolving-fallbacks',
-        detail: pageName,
-        completed: 0,
-        total: requiredFallbacks.length
+      await prepareGraphFonts(ctx.graph, childIds, {
+        loadFont: ctx.loadFont,
+        hide: true,
+        signal: options.signal,
+        concurrency: MAX_CONCURRENT_FONT_LOADS,
+        label: pageName,
+        onProgress: options.onProgress
       })
-      const fallbacks = await fontManager.ensureFallbackPack(
-        requiredFallbacks,
-        requirements.characters,
-        options.signal
-      )
-      throwIfAborted(options.signal)
-      options.onProgress?.({
-        phase: 'resolving-fallbacks',
-        detail: pageName,
-        completed: requiredFallbacks.length,
-        total: requiredFallbacks.length
-      })
-      const facesReady = results.every((result) => result !== null)
-      const fallbacksReady = requiredFallbacks.every(
-        (script) => (fallbacks[script]?.length ?? 0) > 0
-      )
-      if (facesReady && fallbacksReady) {
-        for (const node of requirements.nodes) if (node.type === 'TEXT') node.textPicture = null
-      }
     } finally {
-      fontManager.unblockNodes(childIds)
       ctx.getRenderer()?.invalidateAllPictures()
     }
   }
@@ -206,26 +243,22 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     options.onProgress?.({ phase: 'populating-page', detail: page.name })
     const populated = await populatePage(pageId, generation, options.signal)
     if (populated === null || generation !== pageSwitchGeneration) return null
-    // A file brings in only the variants a page uses; switching a variant, in the panel or in
-    // preview, needs the rest of its set, laid out with its fonts, so the pages holding those
-    // sets are prepared with this one, and the pages of sets their variants use in turn.
-    const seen = new Set([pageId])
-    const pending = componentSetPages(ctx.graph, pageId)
-    for (let setPageId = pending.shift(); setPageId !== undefined; setPageId = pending.shift()) {
-      if (seen.has(setPageId)) continue
-      seen.add(setPageId)
-      const ready = await preparePageNodes(setPageId)
-      throwIfAborted(options.signal)
-      if (!ready || generation !== pageSwitchGeneration) return null
-      pending.push(...componentSetPages(ctx.graph, setPageId))
-    }
-
-    await resolvePageFonts(pageId, page.name, options)
+    // Switching a variant, in the panel or in preview, needs the rest of its set laid out with
+    // its fonts. Reading the page brought each set it uses in whole; those on other pages are
+    // laid out here, without the rest of their pages.
+    const sets = componentSetsUsed(ctx.graph, pageId)
+    await resolveFonts([pageId, ...sets], page.name, options)
     throwIfAborted(options.signal)
     if (generation !== pageSwitchGeneration) return null
-    if (ctx.getRenderer() || populated) {
+    if (sets.length > 0)
+      ctx.graph.applyDerivedLayoutDuring(() => {
+        for (const setId of sets) computeAllLayouts(ctx.graph, setId)
+      })
+    // A page visited before keeps the layout it got then, unless something it depends on changed.
+    if ((ctx.getRenderer() || populated) && !pageLayouts.isCurrent(pageId)) {
       options.onProgress?.({ phase: 'layout', detail: page.name })
       ctx.graph.applyDerivedLayoutDuring(() => computeAllLayouts(ctx.graph, pageId))
+      pageLayouts.record(pageId)
     }
     throwIfAborted(options.signal)
     if (generation !== pageSwitchGeneration) return null
@@ -249,6 +282,7 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     if (previousPageId !== prepared.pageId) {
       ctx.emitEditorEvent('page:changed', prepared.pageId, previousPageId)
     }
+    ctx.emitEditorEvent('page:shown', prepared.pageId)
     ctx.requestRender()
     return true
   }
@@ -261,10 +295,17 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     if (ctx.graph.getNode(pageId)?.type === 'CANVAS') await populatePage(pageId, null)
   }
 
+  /** The page holding a layer not in the document yet because its page has not loaded. */
+  function pageHoldingNode(nodeId: string): Promise<string | null> {
+    return ctx.graph.getNode(nodeId)
+      ? Promise.resolve(null)
+      : pendingReaderPageOfNode(ctx.graph, nodeId)
+  }
+
   async function prepareOffscreenPage(graph: SceneGraph, page: SceneNode): Promise<boolean> {
     const populated = await populatePage(page.id, null)
     if (populated === null || graph !== ctx.graph) return false
-    await resolvePageFonts(page.id, page.name, {})
+    await resolveFonts([page.id], page.name, {})
     if (graph !== ctx.graph) return false
     graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph, page.id))
     return true
@@ -303,6 +344,18 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     return preparation
   }
 
+  /**
+   * Lays out the page on screen again when what sized its text has changed since, as for a page
+   * shown before any canvas could measure text, which preparing it leaves to the canvas.
+   */
+  function layOutStaleCurrentPage(): void {
+    const pageId = ctx.state.currentPageId
+    if (ctx.graph.getNode(pageId)?.type !== 'CANVAS' || pageLayouts.isCurrent(pageId)) return
+    ctx.graph.applyDerivedLayoutDuring(() => computeAllLayouts(ctx.graph, pageId))
+    pageLayouts.record(pageId)
+    ctx.requestRender()
+  }
+
   async function switchPage(pageId: string, options: SwitchPageOptions = {}): Promise<void> {
     const prepared = await preparePage(pageId, options)
     if (prepared) commitPageSwitch(prepared)
@@ -338,6 +391,8 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     const pages = ctx.graph.getPages()
     if (pages.length <= 1) return
     const idx = pages.findIndex((p) => p.id === pageId)
+    // A main component that instances on other pages use moves to the internal page.
+    keepUsedMainComponents(ctx.graph, [pageId])
     ctx.graph.deleteNode(pageId)
     pageViewportStore.deletePageViewport(pageId)
     if (ctx.state.currentPageId === pageId) {
@@ -377,13 +432,21 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     return pageSwitchGeneration
   }
 
+  /** Whether a page's layers are still in the file it was opened from, not loaded yet. */
+  function isPagePending(pageId: string): boolean {
+    return isReaderPagePending(ctx.graph, pageId)
+  }
+
   return {
+    isPagePending,
     loadPageNodes,
+    pageHoldingNode,
     preparePageNodes,
     pageSwitchCount,
     preparePage,
     commitPageSwitch,
     switchPage,
+    layOutStaleCurrentPage,
     switchToNextPage: () => switchToAdjacentPage(1),
     switchToPreviousPage: () => switchToAdjacentPage(-1),
     addPage,

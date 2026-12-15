@@ -1,62 +1,51 @@
 ---
+pageClass: guide
 title: Warstwy i strony
-description: Praca z warstwami, stronami i panelem właściwości w OpenPencil.
+description: Znajduj warstwy, zmieniaj ich nazwy i kolejność, ukrywaj je i blokuj, a plik dziel na strony.
 ---
 
 # Warstwy i strony
 
-Interfejs edytora składa się z warstw po lewej stronie, obszaru roboczego pośrodku i właściwości po prawej. Szerokość paneli bocznych można zmieniać przez przeciąganie separatorów.
+Wszystko, co rysujesz, jest warstwą: ramki, kształty, tekst i obrazy. Panel po lewej pokazuje warstwy bieżącej strony, a nad nimi strony pliku.
 
-## Warstwy
+## Znajdowanie warstwy
 
-Lewy panel przedstawia hierarchię dokumentu jako drzewo.
+<GuideLegend>
 
-- Kliknij strzałkę obok ramki, grupy lub komponentu, aby pokazać albo ukryć elementy potomne.
-- Przeciągaj warstwy, aby zmienić kolejność albo obiekt nadrzędny.
-- Kliknij ikonę oka, aby ukryć lub pokazać warstwę.
-- Kliknij nazwę dwukrotnie, aby ją zmienić.
+<GuideImage name="layers-and-pages/panel" alt="Listy stron i warstw z czterema ponumerowanymi elementami" />
 
-Wybranie warstwy na liście zaznacza odpowiadający jej obiekt na obszarze roboczym i odwrotnie.
+1. **Strony** w pliku. Kliknij stronę, aby ją otworzyć, albo **+**, aby dodać nową.
+2. Kliknij **strzałkę**, aby pokazać warstwy wewnątrz ramki.
+3. **Ikona** pokazuje rodzaj warstwy: ramkę, ramkę z auto-layoutem, tekst albo kształt.
+4. Wskaż warstwę, aby zobaczyć przyciski **blokady** i **ukrycia**.
 
-## Strony
+</GuideLegend>
 
-- Kliknij stronę, aby do niej przejść. OpenPencil przywróci zapisane położenie i powiększenie.
-- Użyj przycisku dodawania, aby utworzyć stronę.
-- Usuń bieżącą stronę za pomocą odpowiedniego działania.
-- Kliknij nazwę dwukrotnie, aby ją zmienić.
+Kliknij warstwę na liście, aby zaznaczyć ją na płótnie. Zaznaczenie na płótnie wyróżnia warstwę na liście i rozwija ramki, w których się znajduje.
 
-Każda strona ma własny kolor tła, położenie widoku i powiększenie.
+## Zmiana nazwy warstwy
 
-## Właściwości
+Kliknij dwukrotnie nazwę, wpisz nową i naciśnij <Keys mac="Enter" other="Enter" />. Naciśnij <Keys mac="Esc" other="Esc" />, aby zachować starą nazwę.
 
-### Projekt
+Aby zmienić nazwy kilku warstw naraz, zaznacz je i naciśnij <Keys mac="⌘ R" other="Ctrl R" />.
 
-Karta pokazuje właściwości zaznaczonych obiektów:
+## Zmiana kolejności warstw
 
-- **Wygląd:** przezroczystość, wspólny albo niezależny promień narożników i widoczność;
-- **Zalew:** kolor jednolity, gradienty liniowy, radialny, kątowy i diamentowy, obraz oraz powiązanie ze zmienną;
-- **Obwiednia:** kolor, grubość, zakończenia, połączenia i kreskowanie;
-- **Efekty:** cień zewnętrzny i wewnętrzny oraz rozmycie warstwy, tła i pierwszego planu;
-- **Typografia:** rodzina, rozmiar i odmiana czcionki oraz przyciski B/I/U/S;
-- **Układ:** ustawienia [automatycznego układu](./auto-layout);
-- **Eksport:** skala, format i przycisk eksportu.
+Przeciągnij warstwę w górę lub w dół listy. Warstwy wyżej na liście zasłaniają na płótnie te, które są niżej. Upuść warstwę na ramkę, aby umieścić ją w środku.
 
-Jeśli nic nie jest zaznaczone, karta pokazuje właściwości strony.
+## Ukrywanie i blokowanie warstwy
 
-### Kod
+Wskaż warstwę i kliknij oko, aby ją ukryć, albo kłódkę, aby ją zablokować. Kliknij ponownie, aby to cofnąć.
 
-Zaznaczony obiekt jest prezentowany jako JSX z wyróżnianiem składni. Dostępny jest także HTML z klasami Tailwind CSS v4.
+Ukryta warstwa nie jest rysowana, a zablokowanej nie można zaznaczyć ani przesunąć na płótnie. Obie pozostają na liście.
 
-### AI
+## Praca ze stronami
 
-Czat AI tworzy i zmienia obiekty na podstawie poleceń w zwykłym języku. Kartę można otworzyć lub zamknąć skrótem <kbd>⌘</kbd><kbd>J</kbd> albo <kbd>Ctrl</kbd><kbd>J</kbd>.
+Strony pozwalają rozdzielić różne części projektu, na przykład ekrany, komponenty i pomysły.
 
-## Małe ekrany
+- **Dodaj stronę** przyciskiem **+** obok nagłówka **Strony**.
+- **Zmień nazwę strony**, klikając dwukrotnie jej nazwę albo klikając ją prawym przyciskiem myszy i wybierając **Zmień nazwę**.
+- **Usuń stronę**, klikając ją prawym przyciskiem myszy i wybierając **Usuń**.
+- **Przenieś warstwy na inną stronę**: kliknij je prawym przyciskiem myszy na płótnie i wybierz **Przenieś na stronę**.
 
-Na telefonach i małych ekranach panele boczne zastępuje wysuwany panel dolny z kartami „Warstwy”, „Właściwości”, „Projekt” i „Kod”. Panel narzędzi staje się zwartym poziomym paskiem.
-
-## Wskazówki
-
-- Szerokość paneli jest zapisywana po ponownym załadowaniu.
-- Drzewo warstw pomaga wybrać zasłonięty obiekt.
-- Dodatkowe operacje znajdują się w [menu kontekstowym](./context-menu).
+Każda strona pamięta, w którym miejscu byłeś, gdy oglądałeś ją ostatnio. Aby otworzyć stronę po nazwie, naciśnij <Keys mac="⌘ K" other="Ctrl K" /> i wpisz ją.

@@ -1,6 +1,12 @@
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { NodeChange, TextLineData } from '@open-pencil/kiwi/fig/codec'
+import type {
+  SceneNode,
+  TextListType,
+  TextParagraphSpacingField,
+  TextParagraphStyle
+} from '@open-pencil/scene-graph'
 import {
   TEXT_PARAGRAPH_SPACING_FIELDS,
   paragraphStyleAt,
@@ -8,22 +14,20 @@ import {
   textParagraphRanges,
   trimParagraphStyles,
   withIndentation,
-  withParagraphSpacing,
-  type SceneNode,
-  type TextListType,
-  type TextParagraphSpacingField,
-  type TextParagraphStyle
-} from '@open-pencil/scene-graph'
+  withParagraphSpacing
+} from '@open-pencil/scene-graph/text'
 
 const LINE_TYPES: Record<TextListType, NonNullable<TextLineData['lineType']>> = {
   NONE: 'PLAIN',
   ORDERED: 'ORDERED_LIST',
-  UNORDERED: 'UNORDERED_LIST'
+  UNORDERED: 'UNORDERED_LIST',
+  CHECKLIST: 'CHECKLIST'
 }
 
 function listTypeOf(line: TextLineData): TextListType {
   if (line.lineType === 'ORDERED_LIST') return 'ORDERED'
   if (line.lineType === 'UNORDERED_LIST') return 'UNORDERED'
+  if (line.lineType === 'CHECKLIST') return 'CHECKLIST'
   return 'NONE'
 }
 
@@ -38,9 +42,11 @@ export function importParagraphStyles(
   if (!lines) return []
   const byId = new Map(overrides.map((override) => [override.styleID, override]))
   const styles = lines.map((line) => {
+    const listType = listTypeOf(line)
     let style: TextParagraphStyle = {
-      listType: listTypeOf(line),
-      indentation: line.indentationLevel ?? 0
+      listType,
+      indentation: line.indentationLevel ?? 0,
+      ...(listType === 'CHECKLIST' && line.isLineChecked ? { checked: true } : {})
     }
     // A list item nests 1–5 deep; plain paragraphs keep the level the file stores.
     if (style.listType !== 'NONE') style = withIndentation(style, style.indentation)
@@ -94,7 +100,8 @@ export function exportTextLines(
       indentationLevel: style.indentation,
       sourceDirectionality: 'AUTO',
       listStartOffset: 0,
-      isFirstLineOfList: starts.has(paragraph)
+      isFirstLineOfList: starts.has(paragraph),
+      ...(style.listType === 'CHECKLIST' ? { isLineChecked: style.checked === true } : {})
     }
   })
   return { lines, overrides }

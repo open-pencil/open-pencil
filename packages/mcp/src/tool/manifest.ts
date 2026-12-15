@@ -1,12 +1,9 @@
-import type { ToolDef } from '@open-pencil/core/tools'
 import { ALL_TOOLS, toolChangesDocument, isToolExposed } from '@open-pencil/core/tools'
+import type { ToolCapability, ToolDef } from '@open-pencil/core/tools'
+import { appendAll } from '@open-pencil/std/arrays'
 
-import type {
-  ToolAvailability,
-  ToolCapability,
-  ToolDescriptor,
-  ToolEffect
-} from '#mcp/tool/metadata'
+import { MCP_GUIDES } from '#mcp/guides'
+import type { ToolAvailability, ToolDescriptor, ToolEffect } from '#mcp/tool/metadata'
 
 export function coreToolEffect(def: ToolDef): ToolEffect {
   return toolChangesDocument(def) ? 'write' : 'read'
@@ -27,7 +24,8 @@ function coreToolDescriptor(def: ToolDef): ToolDescriptor {
     effect: coreToolEffect(def),
     availability: coreToolAvailability(def),
     capabilities: coreToolCapabilities(def),
-    enabled: true
+    enabled: true,
+    documentKinds: def.documentKinds ? [...def.documentKinds] : null
   }
 }
 
@@ -37,7 +35,7 @@ export function getMCPToolDefinitions() {
 
 export function createToolDescriptors(filesystemEnabled: boolean): ToolDescriptor[] {
   const descriptors = getMCPToolDefinitions().map(coreToolDescriptor)
-  descriptors.push(
+  appendAll(descriptors, [
     {
       name: 'list_documents',
       description:
@@ -48,9 +46,9 @@ export function createToolDescriptors(filesystemEnabled: boolean): ToolDescripto
       enabled: true
     },
     {
-      name: 'save_file',
+      name: 'save_document',
       description:
-        'Save the current document to disk. An optional path must stay inside the configured MCP root.',
+        'Save the current document to a .fig file, a .jam file for a board, or a .deck file for slides. An optional path must stay inside the configured MCP root.',
       effect: 'write',
       availability: 'default',
       capabilities: ['document:read', 'filesystem:write'],
@@ -59,17 +57,27 @@ export function createToolDescriptors(filesystemEnabled: boolean): ToolDescripto
     ...(filesystemEnabled
       ? [
           {
-            name: 'open_file',
-            description: 'Open a .fig or .pen file from inside the configured MCP root.',
+            name: 'open_document',
+            description:
+              'Open a .fig, .jam, .deck, or .pen file from inside the configured MCP root.',
             effect: 'read',
             availability: 'filesystem',
             capabilities: ['filesystem:read', 'document:read'],
             enabled: true
           } satisfies ToolDescriptor,
           {
-            name: 'new_document',
+            name: 'list_recent_documents',
             description:
-              'Create a new empty document with an optional save path inside the configured MCP root.',
+              'List recently opened design files inside the configured MCP root, newest first, with their paths, names, and when they were last opened. Reopen one with open_document.',
+            effect: 'read',
+            availability: 'filesystem',
+            capabilities: ['filesystem:read'],
+            enabled: true
+          } satisfies ToolDescriptor,
+          {
+            name: 'create_document',
+            description:
+              'Create a new empty design, board, or slide deck, and save it to path when given, inside the configured MCP root. A .jam path makes a board and a .deck path a slide deck.',
             effect: 'write',
             availability: 'filesystem',
             capabilities: ['document:write', 'filesystem:write'],
@@ -78,7 +86,7 @@ export function createToolDescriptors(filesystemEnabled: boolean): ToolDescripto
         ]
       : []),
     {
-      name: 'close_file',
+      name: 'close_document',
       description:
         'Close an open document tab. With unsaved changes it fails unless unsaved is "save" or "discard"; it never prompts in the app.',
       effect: 'write',
@@ -131,15 +139,14 @@ export function createToolDescriptors(filesystemEnabled: boolean): ToolDescripto
       capabilities: ['settings:write'],
       enabled: true
     },
-    {
-      name: 'get_codegen_prompt',
-      description:
-        'Get design-to-code generation guidelines. Call before generating frontend code.',
-      effect: 'read',
-      availability: 'default',
+    ...MCP_GUIDES.map(({ name, description }) => ({
+      name,
+      description,
+      effect: 'read' as const,
+      availability: 'default' as const,
       capabilities: [],
       enabled: true
-    }
-  )
+    }))
+  ])
   return descriptors
 }

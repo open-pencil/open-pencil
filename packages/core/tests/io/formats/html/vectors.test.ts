@@ -1,11 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
-import { parseColor } from '@open-pencil/scene-graph/color'
+import { moveTo } from '#core-tests/io/formats/svg/export/helpers'
 
+import type { DesignElement, DesignNode } from '@open-pencil/dom-css/export'
+import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
+import { parseColor } from '@open-pencil/scene-graph/color'
+import { easingPreset } from '@open-pencil/scene-graph/variables'
+import { expectDefined } from '@open-pencil/test-support/assert'
+
+import { buildIconData } from '#core/icons/artwork'
 import { placeIcon } from '#core/icons/render'
-import { buildIconData } from '#core/icons/svg'
 import { renderNodesToHTML } from '#core/io/formats/html'
+import { vectorElement } from '#core/io/formats/html/vectors'
 
 const gradient: Fill = {
   type: 'GRADIENT_LINEAR',
@@ -20,11 +26,47 @@ const gradient: Fill = {
 }
 
 describe('vector layers in HTML export', () => {
+  test('draw a boolean operation as its combined shape', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 60, height: 60 })
+    const blue: Fill = { ...gradient, type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 } }
+    const boolean = graph.createNode('BOOLEAN_OPERATION', frame.id, {
+      width: 40,
+      height: 40,
+      booleanOperation: 'SUBTRACT',
+      fills: [{ ...blue, color: { r: 1, g: 0, b: 0, a: 1 } }]
+    })
+    graph.createNode('RECTANGLE', boolean.id, { width: 40, height: 40, fills: [blue] })
+    graph.createNode('RECTANGLE', boolean.id, {
+      x: 10,
+      y: 10,
+      width: 20,
+      height: 20,
+      fills: [blue]
+    })
+
+    const { html } = await renderNodesToHTML(graph, [frame.id])
+    const svg = expectDefined(/<svg[\s\S]*<\/svg>/.exec(html))[0]
+    expect(svg).not.toMatch(/#0000ff/i)
+    expect(svg.match(/<path /g)).toHaveLength(1)
+    expect(svg.match(/ d="([^"]*)"/)?.[1].match(/M/g)).toHaveLength(2)
+  })
+
   test('draw their paths as inline SVG with def ids of their own', async () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card', width: 200, height: 100 })
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Card',
+      width: 200,
+      height: 100
+    })
     for (const x of [0, 100])
-      graph.createNode('STAR', frame.id, { name: 'Star', x, width: 80, height: 80, fills: [gradient] })
+      graph.createNode('STAR', frame.id, {
+        name: 'Star',
+        x,
+        width: 80,
+        height: 80,
+        fills: [gradient]
+      })
 
     const { html } = await renderNodesToHTML(graph, [frame.id])
     expect(html.match(/<svg/g)?.length).toBe(2)
@@ -39,9 +81,22 @@ describe('vector layers in HTML export', () => {
 
   test('keep def ids apart for layer ids that differ only in punctuation', async () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card', width: 200, height: 100 })
-    for (const [id, x] of [['a:b', 0], ['a-b', 100]] as const)
-      graph.createNodeWithId(id, 'STAR', frame.id, { name: 'Star', x, width: 80, height: 80, fills: [gradient] })
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Card',
+      width: 200,
+      height: 100
+    })
+    for (const [id, x] of [
+      ['a:b', 0],
+      ['a-b', 100]
+    ] as const)
+      graph.createNodeWithId(id, 'STAR', frame.id, {
+        name: 'Star',
+        x,
+        width: 80,
+        height: 80,
+        fills: [gradient]
+      })
 
     const { html } = await renderNodesToHTML(graph, [frame.id])
     const ids = [...html.matchAll(/<linearGradient[^>]* id="([^"]+)"/g)].map((match) => match[1])
@@ -50,17 +105,33 @@ describe('vector layers in HTML export', () => {
 
   test('give a straight line a viewport to draw its stroke in', async () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card', width: 200, height: 100 })
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Card',
+      width: 200,
+      height: 100
+    })
     graph.createNode('VECTOR', frame.id, {
       name: 'Rule',
       width: 120,
       height: 0,
       vectorNetwork: {
-        vertices: [{ x: 0, y: 0 }, { x: 120, y: 0 }],
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 120, y: 0 }
+        ],
         segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
         regions: []
       },
-      strokes: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true, weight: 2, align: 'CENTER' }]
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          visible: true,
+          weight: 2,
+          align: 'CENTER'
+        }
+      ]
     })
     const { html } = await renderNodesToHTML(graph, [frame.id])
     expect(html).toMatch(/<svg width="120" height="1" viewBox="0 0 120 1"/)
@@ -70,9 +141,14 @@ describe('vector layers in HTML export', () => {
 describe('icons in HTML export', () => {
   test('draw as one SVG named by the icon, recolored through CSS color', async () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card', width: 100, height: 100 })
-    const body = '<path fill="currentColor" d="M0 0h12v12H0z"/><path fill="#ff0000" d="M12 12h12v12H12z"/>'
-    const icon = buildIconData({ body }, 'test', 'icon', 24, 24, 24)
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Card',
+      width: 100,
+      height: 100
+    })
+    const body =
+      '<path fill="currentColor" d="M0 0h12v12H0z"/><path fill="#ff0000" d="M12 12h12v12H12z"/>'
+    const icon = buildIconData({ body, width: 24, height: 24 }, 'test', 'icon', 24)
     placeIcon(graph, frame.id, icon, { size: 24, color: parseColor('#4f46e5') })
 
     const { html } = await renderNodesToHTML(graph, [frame.id])
@@ -87,7 +163,12 @@ describe('icons in HTML export', () => {
   test('an icon whose paths were edited draws its paths, no longer named as the icon', async () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0].id
-    const icon = buildIconData({ body: '<path fill="currentColor" d="M0 0h24v24H0z"/>' }, 'test', 'icon', 24, 24, 24)
+    const icon = buildIconData(
+      { body: '<path fill="currentColor" d="M0 0h24v24H0z"/>', width: 24, height: 24 },
+      'test',
+      'icon',
+      24
+    )
     const frame = placeIcon(graph, page, icon, { size: 24, color: parseColor('#000000') })
     graph.createNode('RECTANGLE', frame.id, {
       width: 4,
@@ -101,5 +182,69 @@ describe('icons in HTML export', () => {
     // The added layer is drawn with the icon's own path.
     expect(html).toContain('fill="#16A34A"')
     expect(html).toContain('fill="currentColor"')
+  })
+})
+
+const trimmed = {
+  'motion/trimEnd': {
+    operation: 'SET' as const,
+    keyframes: [
+      { time: 0, value: { type: 'FLOAT' as const, value: 0 }, easing: easingPreset('LINEAR') },
+      { time: 1, value: { type: 'FLOAT' as const, value: 1 }, easing: easingPreset('LINEAR') }
+    ]
+  }
+}
+
+function shapesIn(node: DesignNode): DesignElement[] {
+  if (node.type !== 'element') return []
+  return [...(node.tagName === 'svg' ? [] : [node]), ...node.children.flatMap(shapesIn)]
+}
+
+/** The shapes the HTML vector renderer draws a layer with `fields` as. */
+function drawnShapes(type: 'VECTOR' | 'LINE', fields: Partial<SceneNode>) {
+  const graph = new SceneGraph()
+  const black = { r: 0, g: 0, b: 0, a: 1 }
+  const node = graph.createNode(type, graph.getPages()[0].id, {
+    width: 80,
+    height: 40,
+    strokes: [
+      { type: 'SOLID', color: black, opacity: 1, visible: true, weight: 3, align: 'CENTER' }
+    ],
+    ...fields
+  })
+  return shapesIn(expectDefined(vectorElement(graph, node), 'drawing'))
+}
+
+const network = {
+  vertices: [
+    { x: 0, y: 0 },
+    { x: 80, y: 40 }
+  ],
+  segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+  regions: []
+}
+const outline = [{ windingRule: 'NONZERO' as const, commandsBlob: moveTo(1, 1) }]
+const isOutline = (shape: DesignElement) => shape.attrs.d === 'M1 1'
+
+describe('a layer its timeline trims, as the HTML vector renderer draws it', () => {
+  test('a saved stroke outline draws as is while nothing trims it', () => {
+    const shapes = drawnShapes('VECTOR', { vectorNetwork: network, strokeGeometry: outline })
+    expect(shapes.some(isOutline)).toBe(true)
+  })
+
+  test('a trimmed vector strokes its path, not the outline saved for the whole stroke', () => {
+    const shapes = drawnShapes('VECTOR', {
+      vectorNetwork: network,
+      strokeGeometry: outline,
+      keyframeTracks: trimmed
+    })
+    expect(shapes.some(isOutline)).toBe(false)
+    expect(shapes.some((shape) => (shape.attrs.stroke ?? 'none') !== 'none')).toBe(true)
+  })
+
+  test('a trimmed line is stroked along its whole length', () => {
+    const [line] = drawnShapes('LINE', { height: 0, keyframeTracks: trimmed })
+    expect(line.tagName).toBe('line')
+    expect([line.attrs.x1, line.attrs.x2]).toEqual(['0', '80'])
   })
 })

@@ -1,14 +1,15 @@
 import * as v from 'valibot'
 
-import { transformVectorNetwork } from '@open-pencil/scene-graph'
 import type { VectorNetwork } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
+import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
-import { toolNumber, positionInputs } from '#core/tools/input'
-import { defineTool, nodeSummary } from '#core/tools/schema'
+import { graphOf } from '#core/figma-api/graph'
+import { prepareSlotInsertion } from '#core/figma-api/slots'
+import { layoutLength, defineTool, nodeSummary, positionInputs } from '#core/tools/schema'
 import { parseVectorNetworkJSON } from '#core/tools/vector/network'
-import { computeAccurateBounds } from '#core/vector/curve-math'
 
 interface ParsedVectorPath {
   network: VectorNetwork
@@ -24,6 +25,10 @@ function parseSVGVectorPath(path: string): VectorPathResult {
   }
 
   const bounds = computeAccurateBounds(network)
+  // Figma's vectors cannot be 0×0, so a path that never leaves its start is not one.
+  if (bounds.width === 0 && bounds.height === 0) {
+    return { error: 'SVG path data must span some width or height' }
+  }
   return {
     network: transformVectorNetwork([1, 0, -bounds.x, 0, 1, -bounds.y, 0, 0, 1], network),
     size: { width: bounds.width, height: bounds.height }
@@ -55,7 +60,7 @@ export const createVector = defineTool({
     ),
     fill: v.optional(v.pipe(v.string(), v.description('Fill color (hex)'))),
     stroke: v.optional(v.pipe(v.string(), v.description('Stroke color (hex)'))),
-    stroke_weight: v.optional(toolNumber(v.pipe(v.number(), v.description('Stroke weight')))),
+    stroke_weight: v.optional(layoutLength('Stroke weight', 0.1)),
     parent_id: v.optional(v.pipe(v.string(), v.description('Parent node ID')))
   }),
   execute: (figma, args) => {
@@ -65,24 +70,28 @@ export const createVector = defineTool({
       if ('error' in parsed) return parsed
       parsedPath = parsed
     }
+    const parent = args.parent_id ? figma.getNodeById(args.parent_id) : null
+    if (parent) prepareSlotInsertion(graphOf(figma), parent.id, 'create_vector')
 
     const node = figma.createVector()
     node.x = args.x
     node.y = args.y
     if (args.name) node.name = args.name
     if (parsedPath) {
-      figma.graph.updateNode(node.id, { vectorNetwork: parsedPath.network })
       if (parsedPath.size) node.resize(parsedPath.size.width, parsedPath.size.height)
+      graphOf(figma).updateNode(node.id, { vectorNetwork: parsedPath.network })
     }
     if (args.fill) {
-      node.fills = [{ type: 'SOLID', color: parseColor(args.fill), opacity: 1, visible: true }]
+      node.fills = [
+        { type: 'SOLID', color: parseColor(args.fill, graphOf(figma).documentColorSpace) }
+      ]
     }
     if (args.stroke) {
-      figma.graph.updateNode(node.id, {
+      graphOf(figma).updateNode(node.id, {
         strokes: [
           {
             type: 'SOLID',
-            color: parseColor(args.stroke),
+            color: parseColor(args.stroke, graphOf(figma).documentColorSpace),
             weight: args.stroke_weight ?? 1,
             opacity: 1,
             visible: true,
@@ -91,10 +100,7 @@ export const createVector = defineTool({
         ]
       })
     }
-    if (args.parent_id) {
-      const parent = figma.getNodeById(args.parent_id)
-      if (parent) parent.appendChild(node)
-    }
+    if (parent) parent.appendChild(node)
     return nodeSummary(node)
   }
 })

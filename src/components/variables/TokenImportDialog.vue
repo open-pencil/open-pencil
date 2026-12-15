@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { uniqBy } from 'es-toolkit/array'
 import { computed, ref, watch } from 'vue'
 
-import type { TokenImportResult } from '@open-pencil/core/editor'
 import {
+  type TokenImportResult,
   defaultTokenImportOptions,
   planTokenImport,
   type CollectionTarget,
@@ -13,7 +14,7 @@ import {
   type TokenImportOptions
 } from '@open-pencil/core/io/formats/design-tokens'
 import { isLibraryCollection } from '@open-pencil/scene-graph'
-import { useI18n } from '@open-pencil/vue'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
@@ -22,6 +23,7 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
 import { AppDialog } from '@/components/ui/dialog'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
+import { useHeldContent } from '@/components/ui/overlay/held'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
 
@@ -30,7 +32,8 @@ const emit = defineEmits<{ imported: [result: TokenImportResult] }>()
 const open = defineModel<boolean>('open', { default: false })
 
 const store = useEditorStore()
-const { variables, common } = useI18n()
+const variables = useMessages('variables/panel')
+const common = useMessages('common')
 
 const options = ref<TokenImportOptions | null>(null)
 watch(
@@ -56,11 +59,12 @@ function isStale(choices: TokenImportOptions): boolean {
 }
 
 // The plan reads the document, so it follows every change to it, and choices that went stale
-// start over from the defaults.
+// start over from the defaults. The import itself changes the document as the dialog closes,
+// so a closed dialog keeps its choices and the plan it showed.
 watch(
   () => store.state.sceneVersion,
   () => {
-    if (bundle && options.value && isStale(options.value))
+    if (open.value && bundle && options.value && isStale(options.value))
       options.value = defaultTokenImportOptions(store.graph, bundle)
   }
 )
@@ -69,16 +73,16 @@ function currentPlan() {
   return bundle && options.value ? planTokenImport(store.graph, bundle, options.value) : null
 }
 
-const plan = computed(() => {
+const livePlan = computed(() => {
   void store.state.sceneVersion
   return currentPlan()
 })
-const existingCollections = computed(() => {
+const plan = useHeldContent(livePlan, open)
+const liveCollections = computed(() => {
   void store.state.sceneVersion
-  return [...store.graph.variableCollections.values()].filter(
-    (collection) => !isLibraryCollection(collection)
-  )
+  return store.graph.getLiveCollections().filter((collection) => !isLibraryCollection(collection))
 })
+const existingCollections = useHeldContent(liveCollections, open)
 const styleCount = computed(
   () =>
     bundle?.composites.filter((token) => token.type === 'typography' || token.type === 'shadow')
@@ -157,14 +161,25 @@ const REASONS: Record<ImportSkipReason, () => string> = {
 }
 
 function issueText(issue: DesignTokenReadIssue): string {
-  return issue.kind === 'invalid-file'
-    ? variables.value.importInvalidFile({ file: issue.file })
-    : variables.value.importMissingFile({ file: issue.file, from: issue.from })
+  if (issue.kind === 'invalid-file') return variables.value.importInvalidFile({ file: issue.file })
+  if (issue.kind === 'unread-key')
+    return variables.value.importUnreadKey({ file: issue.file, key: issue.key })
+  if (issue.kind === 'duplicate-key')
+    return variables.value.importDuplicateKey({ file: issue.file, key: issue.key })
+  return variables.value.importMissingFile({ file: issue.file, from: issue.from })
+}
+
+/** An issue's key in the list: every field, so a file missing for two others shows for both. */
+function issueKey(issue: DesignTokenReadIssue): string {
+  return JSON.stringify(issue)
 }
 
 const changes = computed(() =>
   plan.value ? plan.value.counts.added + plan.value.counts.updated : 0
 )
+/** The reader's issues, each once: a key repeated in several blocks is reported for each. */
+const issues = computed(() => uniqBy(bundle?.issues ?? [], issueKey))
+
 const empty = computed(
   () => !bundle || (bundle.collections.length === 0 && bundle.composites.length === 0)
 )
@@ -188,16 +203,14 @@ function importTokens() {
     size="md"
     :heading="variables.importDesignTokens"
     :description="variables.importTokensDescription"
-    :close-label="common.close"
-    :ui="{ footer: 'justify-between' }"
     data-test-id="variables-import-dialog"
   >
     <div class="flex flex-col gap-3 text-xs">
       <p v-if="empty" class="text-muted">{{ variables.importNothing }}</p>
 
       <AppAlert
-        v-for="issue in bundle?.issues ?? []"
-        :key="`${issue.kind}:${issue.file}`"
+        v-for="issue in issues"
+        :key="issueKey(issue)"
         tone="warning"
         :heading="issueText(issue)"
       />
@@ -214,7 +227,11 @@ function importTokens() {
         >
           <div class="grid grid-cols-[minmax(0,1fr)_auto_10rem] items-center gap-2 px-3 py-1">
             <span class="truncate font-medium text-surface">{{ collection.name }}</span>
-            <icon-lucide-arrow-right class="size-3 text-muted" aria-hidden="true" />
+            <icon-lucide-arrow-right
+              data-direction="reading"
+              class="size-3 text-muted"
+              aria-hidden="true"
+            />
             <AppSelect
               :model-value="targetValue(options.collections[index].target)"
               :options="collectionOptions()"
@@ -226,10 +243,14 @@ function importTokens() {
             <div
               v-for="(mode, modeIndex) in collection.modes"
               :key="`${modeIndex}:${mode.name}`"
-              class="grid grid-cols-[minmax(0,1fr)_auto_10rem] items-center gap-2 py-1 pr-3 pl-6"
+              class="grid grid-cols-[minmax(0,1fr)_auto_10rem] items-center gap-2 py-1 pe-3 ps-6"
             >
               <span class="truncate text-muted">{{ mode.name }}</span>
-              <icon-lucide-arrow-right class="size-3 text-muted" aria-hidden="true" />
+              <icon-lucide-arrow-right
+                data-direction="reading"
+                class="size-3 text-muted"
+                aria-hidden="true"
+              />
               <AppSelect
                 :model-value="targetValue(options.collections[index].modes[modeIndex])"
                 :options="modeOptions(index)"
@@ -273,24 +294,24 @@ function importTokens() {
       </AppCollapsible>
     </div>
 
-    <template #footer>
+    <template #footer-start>
       <span class="text-xs text-muted" data-test-id="variables-import-summary">
         {{ plan && !empty ? variables.importSummary(plan.counts) : '' }}
       </span>
-      <div class="flex gap-2">
-        <AppButton color="neutral" variant="ghost" @click="open = false">
-          {{ common.cancel }}
-        </AppButton>
-        <AppButton
-          color="primary"
-          variant="solid"
-          :disabled="changes === 0"
-          data-test-id="variables-import-confirm"
-          @click="importTokens"
-        >
-          {{ variables.importAction }}
-        </AppButton>
-      </div>
+    </template>
+    <template #footer>
+      <AppButton color="neutral" variant="ghost" @click="open = false">
+        {{ common.cancel }}
+      </AppButton>
+      <AppButton
+        color="primary"
+        variant="solid"
+        :disabled="changes === 0"
+        data-test-id="variables-import-confirm"
+        @click="importTokens"
+      >
+        {{ variables.importAction }}
+      </AppButton>
     </template>
   </AppDialog>
 </template>

@@ -32,11 +32,20 @@
   "noResults": "Sin resultados",
   "save": "Guardar",
   "done": "Hecho",
+  "task": "Tarea",
+  "copyCode": "Copiar código",
+  "copyTable": "Copiar tabla",
+  "openLinkHeading": "¿Abrir este enlace?",
+  "openLink": "Abrir enlace",
   "back": "Atrás",
   "supported": "Compatible",
   "unsupported": "No compatible",
   "tokens": "tokens",
   "clear": "Limpiar",
   "dismiss": "Descartar",
-  "browserSupport": "Consultar compatibilidad"
+  "browserSupport": "Consultar compatibilidad",
+  "showPassword": "Mostrar contraseña",
+  "hidePassword": "Ocultar contraseña",
+  "selected": "Seleccionado",
+  "typeToConfirm": "Para confirmar, escribe «{text}»."
 }

@@ -1,7 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
-import type { Vector } from '@open-pencil/scene-graph'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 async function dragLayerAndObserveIndicator(
@@ -30,7 +31,7 @@ async function dragLayerAndObserveIndicator(
 }
 
 test('layer reorder exposes a visible drop indicator before dropping', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
   canvas.errors.length = 0
@@ -58,7 +59,7 @@ test('layer reorder exposes a visible drop indicator before dropping', async ({ 
 })
 
 test('layer child drop exposes a visible container highlight before dropping', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
   canvas.errors.length = 0

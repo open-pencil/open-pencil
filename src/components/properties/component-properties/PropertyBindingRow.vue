@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import type { ComponentBinding } from '@open-pencil/vue'
-import { usePanelMessages } from '@open-pencil/vue'
+import type { ComponentBinding } from '@open-pencil/vue/controls/component-props'
+import { useMessages } from '@open-pencil/vue/i18n'
 
-import { sceneNodeIcon } from '@/app/editor/icons'
+import { sceneNodeIcon } from '@/components/icons'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 
 const { binding, disabled } = defineProps<{ binding: ComponentBinding; disabled?: boolean }>()
 defineEmits<{ select: [id: string]; unbind: [binding: ComponentBinding] }>()
-const panels = usePanelMessages()
+const panels = useMessages('panels')
 </script>
 
 <template>
@@ -21,7 +21,7 @@ const panels = usePanelMessages()
       @click="$emit('select', binding.nodeId)"
     >
       <component :is="sceneNodeIcon(binding.node)" class="size-3.5 shrink-0" aria-hidden="true" />
-      <span class="min-w-0 truncate text-left"
+      <span class="min-w-0 truncate text-start"
         >{{ binding.variantName ? `${binding.variantName} / ` : '' }}{{ binding.name }}</span
       >
     </AppButton>

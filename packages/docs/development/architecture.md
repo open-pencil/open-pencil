@@ -12,7 +12,7 @@ graph TB
             UI["Vue 3 UI<br/>Toolbar · Panels · Properties<br/>Layers · Color Picker"]
             Skia["Skia CanvasKit (WASM, 7MB)<br/>Vector rendering · Text shaping<br/>Effects · Export"]
             subgraph Core["Core Engine (TS)"]
-                SG[SceneGraph] --- Layout[Layout - Yoga]
+                SG[SceneGraph] --- Layout[Layout - Taffy]
                 SG --- Selection
                 Undo[Undo/Redo] --- Constraints
                 Constraints --- HitTest[Hit Testing]
@@ -22,7 +22,7 @@ graph TB
                 Kiwi --- SVG[SVG export]
             end
         end
-        MCP["MCP Server (90 tools, stdio+HTTP)"]
+        MCP["MCP Server (100+ tools, stdio+HTTP)"]
         Collab["P2P Collab (Trystero + Yjs)"]
     end
 ```
@@ -52,18 +52,40 @@ The graph emits typed events via nanoevents: `node:created`, `node:updated`, `no
 
 See [Scene Graph Reference](/reference/scene-graph) for internals.
 
-### Layout Engine (Yoga WASM)
+### Variable expressions
 
-Meta's Yoga provides CSS flexbox and grid layout computation via a [fork](https://github.com/open-pencil/yoga/tree/grid) with CSS Grid support. A thin adapter maps Figma property names to Yoga equivalents:
+Scene Graph owns the canonical variable definitions: literals, stable-ID aliases, bounded formula trees that give numbers, Booleans, text or colors, and composed colors. Shared Valibot schemas validate expression structure on FIG import, FIG export, and resolution. The resolver owns mode selection, dependency traversal, cycles, and evaluation; draft validation supplies an override without mutating the document. Canvas callers treat resolution failures as unresolved values, while the inspector retains diagnostics. Core applies edits, undo, binding reconciliation, and layout.
 
-| Figma Property | Yoga Equivalent |
+Formula trees name operators in OpenPencil's own terms (`add`, `truthy`, `if`) with Figma's operand signatures and value rules: `+` joins text, `text()`, `truthy()` and `if()` convert and choose as Figma's `STRINGIFY`, `IS_TRUTHY` and `TERNARY` do, and number text follows Figma's two-decimal format. The FIG package alone maps each operator to Figma's `ExpressionFunction`, so other formats read and write the same tree. An expression the reader cannot hold as a formula, such as one naming a variable the file lacks, is kept as the file wrote it. Scene Graph parses formula text into a tree, checking operand types as it goes, and prints a tree back with only the parentheses precedence needs; references are `{name}` in text and IDs in the tree. Editors show references as pills and never ask users to type braces.
+
+A formula in `valuesByMode` is live document behavior. `expressions[modeId].css` is separate, target-specific CSS that replaces the value in CSS alone, edited in its own field. The token stylesheet writes number formulas as `calc()` over `var()` references, checking that units add and multiply as CSS allows, and declares a formula again in each mode scope that changes a variable it uses. Design-token files hold each mode's result with the formula in `$extensions`. Design JSX preserves node bindings through `designVar`, but does not yet bundle the referenced formula definitions; formulas that give Booleans, text or colors, or use `if()`, have no CSS form.
+
+### Layout Engine (Taffy WASM)
+
+[Taffy](https://github.com/DioxusLabs/taffy), a Rust implementation of CSS flexbox and CSS Grid, computes auto layout. It ships as `@open-pencil/taffy`, built to WebAssembly from OpenPencil's [fork](https://github.com/open-pencil/taffy/tree/openpencil/taffy); the same Taffy lays out HTML import through Blitz. Core builds a tree of `LayoutNode`s with CSS-named styles and lays it out with one `computeLayout(root)` call, measuring text leaves through a `measure` callback. `createLayoutNode()` sets auto layout's defaults where they differ from CSS: column direction, `flexShrink: 0`, `alignContent: flex-start`, and minimum sizes of 0. Boxes are border-box and not rounded to pixels.
+
+The adapter in `packages/core/src/layout/` maps Figma properties to CSS styles:
+
+| Figma Property | CSS Style |
 |---|---|
-| `stackMode: HORIZONTAL` | `flexDirection: row` |
-| `stackMode: VERTICAL` | `flexDirection: column` |
-| `stackSpacing` | `gap` |
-| `stackPadding` | `padding` |
-| `stackJustify` | `justifyContent` |
-| `stackChildPrimaryGrow` | `flexGrow` |
+| `layoutMode: HORIZONTAL` / `VERTICAL` | `flexDirection: row` / `column` |
+| `layoutMode: GRID` | `display: grid` |
+| `layoutWrap: WRAP` | `flexWrap: wrap` |
+| `itemSpacing`, `counterAxisSpacing` | `columnGap`, `rowGap` |
+| `paddingTop/Right/Bottom/Left` (+ included inside strokes) | `padding` |
+| `primaryAxisAlign: MIN/CENTER/MAX/SPACE_BETWEEN` | `justifyContent` |
+| `counterAxisAlign` | `alignItems` |
+| `counterAxisAlignContent: SPACE_BETWEEN` | `alignContent: space-between` |
+| `layoutGrow` | `flexGrow` |
+| `layoutAlignSelf` | `alignSelf` |
+| Sizing `FIXED` / `HUG` / `FILL` | `width`/`height` / auto / `flexGrow: 1` on the main axis, `alignSelf: stretch` across it |
+| `minWidth`, `maxWidth`, `minHeight`, `maxHeight` | `minWidth`, `maxWidth`, `minHeight`, `maxHeight` |
+| `layoutPositioning: ABSOLUTE` | `position: absolute` |
+| `layoutDirection` | `direction: ltr` / `rtl` |
+| `clipsContent` | `overflow: hidden` |
+| `gridTemplateColumns`, `gridTemplateRows` | `gridTemplateColumns`, `gridTemplateRows` (fixed, `fr`, `auto`) |
+| `gridColumnGap`, `gridRowGap` | `columnGap`, `rowGap` |
+| `gridPosition` | `gridColumn`, `gridRow` (start and span) |
 
 ### File Format (Kiwi Binary)
 
@@ -79,7 +101,7 @@ Tools are defined once in `packages/core/src/tools/`, split by domain: read, cre
 - **MCP server** — zod schemas, stdio + HTTP transports
 - **CLI** — available via the `eval` command, whose scripts get the `figma` Plugin API and the `openpencil` API
 
-90+ core tools + 3 MCP file management tools. Includes XPath query (`query_nodes`), JSX inspection (`get_jsx`, `diff_jsx`), semantic description (`describe`), and vision-based verification (`export_image` returns images to the model).
+100+ core tools + 3 MCP file management tools. Includes XPath query (`query_nodes`), JSX inspection (`get_jsx`, `diff_nodes`), semantic description (`describe`), and vision-based verification (`export_image` returns images to the model).
 
 ### Behaviours and Preview
 
@@ -105,7 +127,7 @@ When the desktop app is running, CLI commands connect to it via WebSocket instea
 
 ### Full figma-use Tool Set
 
-The MCP server currently exposes 90 tools. The reference implementation in [figma-use](https://github.com/dannote/figma-use) has 118. The remaining tools cover advanced layout constraints, prototype connections, advanced component property editing, and bulk document operations.
+The MCP server currently exposes 100+ tools. The reference implementation in [figma-use](https://github.com/dannote/figma-use) has 118. The remaining tools cover advanced layout constraints, prototype connections, advanced component property editing, and bulk document operations.
 
 ### CI Design Tooling
 

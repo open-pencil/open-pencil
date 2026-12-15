@@ -1,9 +1,11 @@
 import { fromUint8Array } from 'js-base64'
 import * as v from 'valibot'
 
+import { graphOf } from '#core/figma-api/graph'
+import { PDF_MODES, PDFPlanError, planPDFPages } from '#core/io/formats/pdf/plan'
 import type { RasterExportFormat } from '#core/io/formats/raster'
-import { toolNumber } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import type { ExportEffectWarning } from '#core/io/formats/svg'
+import { toolNumber, defineTool, nodeNotFound } from '#core/tools/schema'
 
 const exportInputs = {
   ids: v.optional(
@@ -66,37 +68,78 @@ export function boundedRasterScale(
 
 export const exportSVG = defineTool({
   name: 'export_svg',
-  description: 'Export nodes as SVG markup. Returns the SVG string.',
+  description:
+    'Export nodes as SVG markup. Returns the SVG string, and `warnings` naming each effect SVG cannot draw, such as glass, which the SVG leaves out.',
   execution: { kind: 'async', mutation: 'none' },
   exposure: { webmcp: false },
   input: v.strictObject({ ...exportInputs }),
   execute: async (figma, args) => {
-    const { renderNodesToSVG } = await import('#core/io/formats/svg')
+    const { renderNodesToLaidOutSVG } = await import('#core/io/formats/svg/text/layout')
     const pageId = figma.currentPageId
     const ids =
       args.ids && args.ids.length > 0 ? args.ids : figma.currentPage.children.map((node) => node.id)
-    const svg = renderNodesToSVG(figma.graph, pageId, ids)
+    const warnings: ExportEffectWarning[] = []
+    const svg = await renderNodesToLaidOutSVG(graphOf(figma), pageId, ids, {
+      onWarning: (warning) => warnings.push(warning)
+    })
     if (!svg) return { error: 'No visible nodes to export' }
-    return { svg }
+    return { svg, ...(warnings.length > 0 ? { warnings } : {}) }
   }
 })
 
 export const exportPDF = defineTool({
   name: 'export_pdf',
   description:
-    'Export nodes as a vector PDF document. Text remains selectable, paths stay sharp at any zoom. Returns base64-encoded PDF data.',
+    'Export nodes as a vector PDF document, with selectable text and sharp paths. Returns base64-encoded PDF data and the size of each PDF page. ' +
+    'Pages are drawn as the canvas draws them, with the fonts the text uses embedded; blurs, shadows, and shader fills are drawn as images.',
   execution: { kind: 'async', mutation: 'none' },
   exposure: { webmcp: false },
-  input: v.strictObject({ ...exportInputs }),
+  input: v.strictObject({
+    ...exportInputs,
+    mode: v.optional(
+      v.pipe(
+        v.picklist(PDF_MODES),
+        v.description(
+          'single: one PDF page for all ids. frames: one per id, or per top-level frame of the current page. pages: one per design page'
+        )
+      ),
+      'single'
+    ),
+    page_ids: v.optional(
+      v.pipe(
+        v.array(v.string()),
+        v.description('mode "pages": the design pages to export, in order (default: all pages)')
+      )
+    )
+  }),
   execute: async (figma, args) => {
-    const { renderNodesToPDF } = await import('#core/io/formats/pdf')
-    const pageId = figma.currentPageId
-    const ids =
-      args.ids && args.ids.length > 0 ? args.ids : figma.currentPage.children.map((node) => node.id)
-    const data = await renderNodesToPDF(figma.graph, pageId, ids)
-    if (!data || data.length === 0) return { error: 'No visible nodes to export' }
-    const base64 = fromUint8Array(data)
-    return { mimeType: 'application/pdf', base64, byteLength: data.length }
+    const { exportPDFDocument, readPDFPages } = await import('#core/io/formats/pdf/document')
+    try {
+      if (args.mode === 'pages') readPDFPages(graphOf(figma), args.page_ids)
+      const specs = planPDFPages(graphOf(figma), {
+        mode: args.mode,
+        ids: args.ids,
+        pageIds: args.page_ids,
+        currentPageId: figma.currentPageId
+      })
+      const result = await exportPDFDocument(graphOf(figma), specs, { renderer: figma.renderer })
+      if (!result || result.data.length === 0) return { error: 'No visible nodes to export' }
+      return {
+        mimeType: 'application/pdf',
+        base64: fromUint8Array(result.data),
+        byteLength: result.data.length,
+        pageCount: result.pages.length,
+        pages: result.pages.map((page, index) => ({
+          page: index + 1,
+          ...(page.label ? { name: page.label } : {}),
+          width: Math.round(page.width),
+          height: Math.round(page.height)
+        }))
+      }
+    } catch (error) {
+      if (error instanceof PDFPlanError) return { error: error.message }
+      throw error
+    }
   }
 })
 
@@ -123,8 +166,10 @@ export const exportImage = defineTool({
     const format = args.format.toUpperCase() as RasterExportFormat
     const requestedScale = args.scale
     const maxEdge = args.maxEdge
+    const missing = ids.find((id) => !figma.getNodeById(id))
+    if (missing) return nodeNotFound(missing)
     const nodes = ids.map((id) => figma.getNodeById(id)).filter((node) => node !== null)
-    if (nodes.length === 0) return { error: 'No visible nodes to export' }
+    if (!nodes.some((node) => node.visible)) return { error: 'No visible nodes to export' }
     const bounds = nodes.reduce(
       (result, node) => {
         const box = node.absoluteBoundingBox
@@ -149,7 +194,9 @@ export const exportImage = defineTool({
       scale: boundedScale,
       format
     })
-    if (!data || data.length === 0) return { error: 'No visible nodes to export' }
+    if (!data || data.length === 0) {
+      return { error: 'The renderer returned no image for these nodes' }
+    }
     const base64 = fromUint8Array(data)
     const mimeMap = { PNG: 'image/png', JPG: 'image/jpeg', WEBP: 'image/webp' } as const
     return {

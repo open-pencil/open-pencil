@@ -1,16 +1,18 @@
+import type { SceneNode } from '@open-pencil/scene-graph'
 import {
-  createComponentPropertyId,
-  createSlotProperty,
-  INTERACTION_STATES,
+  interactionStatesOf,
   readBehaviour,
   type Behaviour,
-  type InteractionState,
-  type SceneNode
-} from '@open-pencil/scene-graph'
+  type InteractionState
+} from '@open-pencil/scene-graph/behaviours'
+import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
+import { createSlotProperty } from '@open-pencil/scene-graph/slots'
+import { maxOf } from '@open-pencil/std/arrays'
 
 import { recordSubtreeEdit } from '#core/editor/components/slots/history'
-import { VARIANT_SET_PADDING, variantSetProps } from '#core/editor/components/variant-set'
 import type { createVariantActions } from '#core/editor/components/variants'
+import { VARIANT_SET_PADDING, variantSetProps } from '#core/editor/components/variants/set'
+import { recordEdit } from '#core/editor/history/edit'
 import { wrapSelectionInContainer } from '#core/editor/structure/container-wrap'
 import type { EditorContext } from '#core/editor/types'
 
@@ -32,7 +34,8 @@ const STATE_VALUES: Record<InteractionState, string> = {
   hover: 'Hover',
   pressed: 'Pressed',
   focus: 'Focus',
-  disabled: 'Disabled'
+  disabled: 'Disabled',
+  invalid: 'Invalid'
 }
 /** Names tried, in order, for a new states property, skipping ones the set already has. */
 const STATE_PROPERTY_NAMES = ['State', 'Interaction', 'Interaction state']
@@ -45,35 +48,21 @@ const SET_GAP = 20
  */
 function layOutRows(ctx: EditorContext, setId: string, rows: string[][]): void {
   const nodes = rows.map((row) => row.flatMap((id) => ctx.graph.getNode(id) ?? []))
-  const width = Math.max(...nodes.flat().map((node) => node.width))
-  const ids = [setId, ...nodes.flat().map((node) => node.id)]
-  const capture = () =>
-    ids.flatMap((id) => {
-      const node = ctx.graph.getNode(id)
-      return node ? [{ id, x: node.x, y: node.y, width: node.width, height: node.height }] : []
+  const width = maxOf(nodes.flat().map((node) => node.width))
+  recordEdit(ctx, { label: 'Arrange variants', selection: 'keep' }, () => {
+    let y = VARIANT_SET_PADDING
+    for (const row of nodes) {
+      for (const [column, node] of row.entries())
+        ctx.graph.updateNode(node.id, { x: VARIANT_SET_PADDING + column * (width + SET_GAP), y })
+      y += maxOf(row.map((node) => node.height)) + SET_GAP
+    }
+    const columns = maxOf(nodes.map((row) => row.length))
+    ctx.graph.updateNode(setId, {
+      width: VARIANT_SET_PADDING * 2 + columns * width + (columns - 1) * SET_GAP,
+      height: y - SET_GAP + VARIANT_SET_PADDING
     })
-  const before = capture()
-  let y = VARIANT_SET_PADDING
-  for (const row of nodes) {
-    for (const [column, node] of row.entries())
-      ctx.graph.updateNode(node.id, { x: VARIANT_SET_PADDING + column * (width + SET_GAP), y })
-    y += Math.max(...row.map((node) => node.height)) + SET_GAP
-  }
-  const columns = Math.max(...nodes.map((row) => row.length))
-  ctx.graph.updateNode(setId, {
-    width: VARIANT_SET_PADDING * 2 + columns * width + (columns - 1) * SET_GAP,
-    height: y - SET_GAP + VARIANT_SET_PADDING
   })
-  const after = capture()
-  const apply = (frames: typeof before) => {
-    for (const { id, ...frame } of frames) ctx.graph.updateNode(id, frame)
-    ctx.requestRender()
-  }
-  ctx.undo.push({
-    label: 'Arrange variants',
-    forward: () => apply(after),
-    inverse: () => apply(before)
-  })
+  ctx.requestRender()
 }
 
 /** The first text layer of a component that no text property shows yet. */
@@ -246,8 +235,8 @@ export function createBehaviourCompletionActions(
 
   /**
    * Give a control its interaction states: a new variant property with Default, Hover,
-   * Pressed, Focus, and Disabled, a copy of each variant for every state but Default, ready to
-   * restyle, and the behaviour's states bound to it. A lone main component first becomes the
+   * Pressed, Focus, Disabled, and, for a form control, Invalid, a copy of each variant for every
+   * state but Default, ready to restyle, and the behaviour's states bound to it. A lone main component first becomes the
    * only variant of a new set. Returns the new property's id.
    */
   function addBehaviourStates(ownerId: string): string | null {
@@ -260,7 +249,8 @@ export function createBehaviourCompletionActions(
       const name = STATE_PROPERTY_NAMES.find((item) => !taken.has(item))
       const id = name && variants.addPropertyDefinition(set.id, name, 'VARIANT', STATE_VALUES.rest)
       if (!id) return null
-      const others = INTERACTION_STATES.filter((state) => state !== 'rest')
+      const shown = interactionStatesOf(found.behaviour.kind)
+      const others = shown.filter((state) => state !== 'rest')
       const rows = variantsOf(ctx, set).map((variant) => [
         variant.id,
         ...others.flatMap((state) => {
@@ -271,7 +261,8 @@ export function createBehaviourCompletionActions(
       ])
       layOutRows(ctx, set.id, rows)
       const behaviour = readBehaviour(ctx.graph.getNode(set.id) ?? set) ?? found.behaviour
-      setBehaviour(set.id, { ...behaviour, states: { propertyId: id, ...STATE_VALUES } })
+      const states = Object.fromEntries(shown.map((state) => [state, STATE_VALUES[state]]))
+      setBehaviour(set.id, { ...behaviour, states: { propertyId: id, ...states } })
       ctx.setSelectedIds(new Set([set.id]))
       return id
     })

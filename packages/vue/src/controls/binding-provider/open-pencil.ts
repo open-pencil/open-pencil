@@ -1,7 +1,7 @@
 import { isEqual } from 'es-toolkit'
 import { useFilter } from 'reka-ui'
 
-import type { Editor } from '@open-pencil/core/editor'
+import type { Editor } from '@open-pencil/core'
 import type { Variable, VariableType } from '@open-pencil/scene-graph'
 
 import type {
@@ -10,13 +10,16 @@ import type {
   BindingState,
   BindingTarget
 } from '#vue/controls/binding-provider/types'
+import { useLibraryAssetSource } from '#vue/controls/library-assets/context'
+import type { LibraryAssetSource } from '#vue/controls/library-assets/types'
 import { useEditor } from '#vue/editor/context'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
 import { resolveEffectiveBindingValue } from './resolution'
 
 export interface OpenPencilBindingProviderOptions<V> {
-  type: VariableType
+  /** The variable types the field binds to, which the picker lists. */
+  types: readonly VariableType[]
   resolve(editor: Editor, variableId: string, target?: BindingTarget): V | undefined
   create?(editor: Editor, target: BindingTarget, value: V, name: string): void
   prepareEdit?(
@@ -29,10 +32,13 @@ export interface OpenPencilBindingProviderOptions<V> {
 export function createOpenPencilBindingProvider<V>(
   editor: Editor,
   options: OpenPencilBindingProviderOptions<V>,
-  revision?: BindingProvider<V>['revision']
+  revision?: BindingProvider<V>['revision'],
+  /** The file's libraries, whose variables the picker offers too. */
+  library?: LibraryAssetSource
 ): BindingProvider<V> {
   const { contains } = useFilter({ sensitivity: 'base' })
-  const variables = () => editor.getVariablesByType(options.type)
+  const variables = () =>
+    editor.graph.getLiveVariables().filter((variable) => options.types.includes(variable.type))
   const interactiveEdits: Array<{ end: () => void; stopSettling: () => void }> = []
 
   /**
@@ -66,22 +72,21 @@ export function createOpenPencilBindingProvider<V>(
 
   function getBound(target: BindingTarget): Variable | undefined {
     void revision?.value
-    const variableId = editor.getNode(target.nodeId)?.boundVariables[target.path]
+    const variableId = editor.getBoundVariable(target.nodeId, target.path)
     return variableId ? editor.getVariable(variableId) : undefined
   }
 
   function getState(targets: BindingTarget[]): BindingState {
     if (targets.length === 0) return 'unbound'
+    // A text being edited counts each binding its selected characters have.
     const variableIds = new Set(
-      targets.map(
-        (target) => editor.getNode(target.nodeId)?.boundVariables[target.path] ?? undefined
-      )
+      targets.flatMap((target) => editor.getBoundVariableIds(target.nodeId, target.path))
     )
     // Identity takes precedence: an explicit mixed edit can detach the selection.
     // edit-variable still requires every bound destination to prepare successfully.
     if (variableIds.size > 1) return 'mixed'
     const unresolved = targets.some((target) => {
-      const id = editor.getNode(target.nodeId)?.boundVariables[target.path]
+      const id = editor.getBoundVariable(target.nodeId, target.path)
       return (
         id !== undefined &&
         (resolveEffectiveBindingValue(editor, id, target) === undefined ||
@@ -91,7 +96,7 @@ export function createOpenPencilBindingProvider<V>(
     if (unresolved) return 'unresolved'
     if (variableIds.has(undefined)) return 'unbound'
     const values = targets.map((target) => {
-      const id = editor.getNode(target.nodeId)?.boundVariables[target.path]
+      const id = editor.getBoundVariable(target.nodeId, target.path)
       return id ? options.resolve(editor, id, target) : undefined
     })
     if (values.some((value) => value === undefined)) return 'unresolved'
@@ -103,7 +108,14 @@ export function createOpenPencilBindingProvider<V>(
     listVariables: variables,
     collectionName: (variable) => editor.getCollection(variable.collectionId)?.name,
     filterVariables,
-    getBindingId: (target) => editor.getNode(target.nodeId)?.boundVariables[target.path],
+    filterLibraryVariables: library
+      ? (term) => {
+          const offered = library.variables(options.types)
+          return term ? offered.filter((option) => contains(option.name, term)) : offered
+        }
+      : undefined,
+    importLibraryVariable: library ? (optionId) => library.importVariable(optionId) : undefined,
+    getBindingId: (target) => editor.getBoundVariable(target.nodeId, target.path),
     getBound,
     getState,
     resolve: (variableId, target) => options.resolve(editor, variableId, target),
@@ -127,5 +139,5 @@ export function useOpenPencilBindingProvider<V>(
 ): BindingProvider<V> {
   const editor = useEditor()
   const revision = useSceneComputed(() => editor.state.sceneVersion)
-  return createOpenPencilBindingProvider(editor, options, revision)
+  return createOpenPencilBindingProvider(editor, options, revision, useLibraryAssetSource())
 }

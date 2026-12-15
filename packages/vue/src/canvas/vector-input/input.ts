@@ -1,18 +1,24 @@
 import type { Ref } from 'vue'
 
-import type { Editor } from '@open-pencil/core/editor'
+import { editsHandlesOnly, type Editor } from '@open-pencil/core'
 
 import {
-  getCanvasNodeEditState,
+  finishBend,
   handleBendHandleMove,
-  resolveBendTargetHandle,
-  type CanvasNodeEditMethods
+  resolveBendTargetHandle
 } from '#vue/canvas/vector-input/bend'
 import type { DragState } from '#vue/shared/input/types'
-import { hitTestEditHandle, isEndpoint, NODE_HIT_THRESHOLD } from '#vue/shared/input/vector'
+import {
+  finishNodeEditMarquee,
+  hitTestEditHandle,
+  hitTestEditRegion,
+  isEndpoint,
+  finishPartClick,
+  NODE_HIT_THRESHOLD
+} from '#vue/shared/input/vector'
 
 export function updateNodeEditHover(editor: Editor, cx: number, cy: number): boolean {
-  const state = getCanvasNodeEditState(editor)
+  const state = editor.getNodeEditState()
   if (!state) return false
   const hit = hitTestEditHandle(editor, cx, cy)
   const previous = state.hoveredHandleInfo
@@ -29,25 +35,38 @@ export function updateNodeEditHover(editor: Editor, cx: number, cy: number): boo
     state.hoveredHandleInfo = null
     editor.requestRepaint()
   }
+  // The region under the pointer is hatched, as in Figma, unless a handle is under it or regions
+  // take no press because only handles may change.
+  const es = editor.getNodeEditState()
+  const region = hit || editsHandlesOnly(editor.state) ? null : hitTestEditRegion(editor, cx, cy)
+  if (es && (es.hoveredRegion ?? null) !== region) {
+    es.hoveredRegion = region
+    editor.requestRepaint()
+  }
   return true
 }
 
 export { handleBendHandleMove, resolveBendTargetHandle }
 
 export function handleNodeEditPointerUp(drag: Ref<DragState | null>, editor: Editor): boolean {
-  const methods = editor as Editor & CanvasNodeEditMethods
   const current = drag.value
   if (!current) return false
   if (current.type === 'bend-handle') {
+    finishBend(current, editor)
     editor.setSnapGuides([])
-    if (current.lockedMode === null) methods.nodeEditZeroVertexHandles?.(current.vertexIndex)
-    methods.commitNodeEditChanges?.()
+    // A click curves a corner or takes a curve's handles away; a drag that never started the
+    // bend leaves them, as in Figma.
+    if (current.lockedMode === null && !current.moved) {
+      editor.nodeEditBendClick(current.vertexIndex)
+    }
+    editor.commitNodeEditChanges()
     drag.value = null
     return true
   }
   if (current.type === 'edit-node') {
     editor.setSnapGuides([])
-    const state = getCanvasNodeEditState(editor)
+    finishPartClick(current, editor)
+    const state = editor.getNodeEditState()
     if (state && current.origPositions.size === 1) {
       const [draggedIndex] = current.origPositions.keys()
       if (isEndpoint(draggedIndex, state.segments)) {
@@ -57,21 +76,38 @@ export function handleNodeEditPointerUp(drag: Ref<DragState | null>, editor: Edi
           if (index === draggedIndex || !isEndpoint(index, state.segments)) continue
           const target = state.vertices[index]
           if (Math.hypot(vertex.x - target.x, vertex.y - target.y) < threshold) {
-            methods.nodeEditConnectEndpoints?.(draggedIndex, index)
+            editor.nodeEditConnectEndpoints(draggedIndex, index)
             break
           }
         }
       }
     }
-    methods.commitNodeEditChanges?.()
+    editor.commitNodeEditChanges()
+    drag.value = null
+    return true
+  }
+  if (current.type === 'edit-marquee') {
+    finishNodeEditMarquee(editor)
     drag.value = null
     return true
   }
   if (current.type === 'edit-handle') {
     editor.setSnapGuides([])
-    methods.commitNodeEditChanges?.()
+    editor.commitNodeEditChanges()
     drag.value = null
     return true
   }
   return false
+}
+
+/** Abandons a drag on a path being edited: puts dragged points back, or drops the marquee. */
+export function cancelNodeEditDrag(current: DragState | null, editor: Editor) {
+  if (
+    current?.type === 'edit-node' ||
+    current?.type === 'edit-handle' ||
+    current?.type === 'bend-handle'
+  ) {
+    editor.cancelGesture()
+  }
+  if (current?.type === 'edit-marquee') editor.setMarquee(null)
 }

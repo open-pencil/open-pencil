@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core/editor'
+import { createEditor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { serializeSceneGraph, deserializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
@@ -39,22 +39,25 @@ test('token edits through aliases reflow scaled layout and undo without changing
 
 test('a binding edit recomputes the saved Hug size of a placed instance root', () => {
   const { editor, variable, collection, frame, child } = setup(true)
+  const saved = { width: frame.width, x: child.x }
   editor.updateVariableValue(variable.id, collection.defaultModeId, 20)
   expect(frame.width).toBe(10)
   expect(child.x).toBe(5)
+  // Undo puts back the saved size the edit found, which the file decided, not one laid out anew.
   editor.undo.undo()
-  expect(frame.width).toBe(7.5)
-  expect(child.x).toBe(2.5)
+  expect({ width: frame.width, x: child.x }).toEqual(saved)
 })
 
-test('active and inherited explicit modes use the same numeric conversion', () => {
+test('modes inherited from the page and set on the layer use the same numeric conversion', () => {
   const { graph, editor, collection, variable, frame, child } = setup()
   graph.addMode(collection.id, 'alternate', 'Alternate')
   editor.updateVariableValue(variable.id, 'alternate', 40)
   expect(frame.paddingLeft).toBe(2.5)
-  editor.setActiveMode(collection.id, 'alternate')
-  expect(frame.paddingLeft).toBe(10)
   editor.updateNodeWithUndo(graph.getPages()[0].id, {
+    variableModes: { [collection.id]: 'alternate' }
+  })
+  expect(frame.paddingLeft).toBe(10)
+  editor.updateNodeWithUndo(frame.id, {
     variableModes: { [collection.id]: collection.defaultModeId }
   })
   expect(frame.paddingLeft).toBe(2.5)

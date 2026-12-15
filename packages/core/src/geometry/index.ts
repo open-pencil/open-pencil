@@ -1,5 +1,6 @@
 export {
   figmaRotation,
+  panelNumber,
   panelPosition,
   panelPositionChange,
   panelRotation,
@@ -14,13 +15,16 @@ export {
   cornerRadiusOf,
   dragsSingleCorner,
   hasShapeHandles,
+  isArcHandle,
   isRadiusHandle,
   pointCountAtPoint,
   shapeHandleValue,
   starRatioAtPoint,
   hitTestShapeHandles
-} from './shape-handles'
-export type { RadiusCorner, ShapeHandle, ShapeHandleKind } from './shape-handles'
+} from './handles/shape'
+export type { RadiusCorner, ShapeHandle, ShapeHandleKind } from './handles/shape'
+export { ARC_HANDLE, arcAtPoint, arcChanges, arcOf } from './handles/arc'
+export type { ArcHandleKind } from './handles/arc'
 export {
   GRADIENT_HANDLE,
   gradientHandleLayout,
@@ -30,6 +34,8 @@ export {
   hitTestGradientHandles,
   moveGradientHandle
 } from './gradient'
+export { hitTestMeshHandles, meshHandleLayout } from './mesh'
+export type { MeshHandleLayout, MeshHit } from './mesh'
 export type {
   GradientHandle,
   GradientHandleLayout,
@@ -37,9 +43,31 @@ export type {
   GradientHit,
   GradientStopLayout
 } from './gradient'
+export {
+  CONNECTOR_SEGMENT_HANDLE,
+  connectorRouteHandles,
+  connectorScreenEnds,
+  connectorScreenLabel,
+  type ConnectorRouteHandle
+} from './connectors'
+export {
+  aimLine,
+  draggedLineEnds,
+  isLineLike,
+  lineEndPoints,
+  lineWorldEnds,
+  type LineEnd
+} from './line-ends'
 export { createSceneGeometry, nodeOrientationMatrix, projectedNode, viewportMatrix } from './scene'
+export { motionAtPlayhead, motionProjectedNode } from './motion'
+export type { HeldMotion, MotionView, PlayheadMoment } from './motion'
 export type { SceneGeometry } from './scene'
-export { selectionPath, selectionHandleRect, rotationHandleLayout } from './selection'
+export {
+  selectionBounds,
+  selectionPath,
+  selectionHandleRect,
+  rotationHandleLayout
+} from './selection'
 export {
   TRANSFORM_ZONE,
   hasTransformHandles,
@@ -49,3 +77,13 @@ export {
 export type { CornerPosition, HandlePosition, TransformZone } from './transform-zones'
 export type { RotationHandleLayout } from './selection'
 export type { RotationPreview, ViewportTransform } from './types'
+export {
+  screenCenterInWorld,
+  screenToWorld,
+  screenXToWorld,
+  screenYToWorld,
+  worldRectToScreen,
+  worldToScreen,
+  worldXToScreen,
+  worldYToScreen
+} from './viewport'

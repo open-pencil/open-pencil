@@ -1,6 +1,6 @@
+import type { RoomStatus } from '@open-pencil/collab'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
-import type { RoomStatus } from '@/app/collab/room/status'
 import type { AgentPresence, PersonPoint } from '@/app/presence/types'
 
 export interface RemotePeer {
@@ -28,6 +28,8 @@ export interface VoiceMembership {
 export interface CollabState {
   /** Whether the active tab is in a room. */
   inRoom: boolean
+  /** Whether the person may leave it, which a stored document's room never offers. */
+  canLeave: boolean
   roomId: string | null
   status: RoomStatus | null
   peers: RemotePeer[]
@@ -39,6 +41,7 @@ export interface CollabState {
 
 export const DEFAULT_COLLAB_STATE: CollabState = {
   inRoom: false,
+  canLeave: false,
   roomId: null,
   status: null,
   peers: [],

@@ -26,13 +26,21 @@ const SOFTWARE_APPLICATION = {
   applicationCategory: 'DesignApplication',
   operatingSystem: 'Windows, macOS, Linux, Web',
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-  url: 'https://app.openpencil.dev',
+  url: 'https://cloud.openpencil.dev',
   description:
     'Open-source design editor that opens Figma .fig files, runs locally, and is programmable by you or your AI agent.',
   softwareVersion: version,
   license: 'https://opensource.org/licenses/MIT',
   screenshot: `${BASE}/screenshot.png`,
   downloadUrl: `${BASE}/download`,
+  // Another, unrelated project is also named OpenPencil; these profiles say which one this is.
+  sameAs: [
+    'https://github.com/open-pencil/open-pencil',
+    'https://www.npmjs.com/package/@open-pencil/cli',
+    'https://x.com/openpencildev',
+    'https://alternativeto.net/software/open-pencil/about/',
+    'https://openalternative.co/openpencil'
+  ],
   featureList: [
     'Opens and saves Figma .fig files',
     'AI agents that design on the canvas with your own provider keys',
@@ -68,13 +76,13 @@ export const siteHead: [string, Record<string, string>][] = [
   ],
   ['meta', { property: 'og:type', content: 'website' }],
   ['meta', { property: 'og:site_name', content: 'OpenPencil' }],
-  ['meta', { property: 'og:image', content: `${BASE}/screenshot.png` }],
-  ['meta', { property: 'og:image:width', content: '2784' }],
-  ['meta', { property: 'og:image:height', content: '1824' }],
-  ['meta', { property: 'og:image:alt', content: 'OpenPencil — AI-Native Design Editor' }],
+  ['meta', { property: 'og:image', content: `${BASE}/social.png` }],
+  ['meta', { property: 'og:image:width', content: '2400' }],
+  ['meta', { property: 'og:image:height', content: '1260' }],
+  ['meta', { property: 'og:image:alt', content: 'OpenPencil — Open-Source Design Editor' }],
   ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
   ['meta', { name: 'twitter:site', content: '@openpencildev' }],
-  ['meta', { name: 'twitter:image', content: `${BASE}/screenshot.png` }]
+  ['meta', { name: 'twitter:image', content: `${BASE}/social.png` }]
 ]
 
 type SitemapItem = {
@@ -88,6 +96,7 @@ type PageDataLike = {
   description?: string
   frontmatter: {
     head?: HeadConfig[]
+    translations?: string[]
   }
 }
 
@@ -107,7 +116,7 @@ function slugForPath(path: string): string {
     .replace(/\/$/, '')
 }
 
-function localizedUrl(slug: string, prefix: string): string {
+function localizedURL(slug: string, prefix: string): string {
   if (slug) return `${BASE}${prefix}/${slug}`
   return `${BASE}${prefix || ''}`
 }
@@ -144,20 +153,26 @@ export function applyPageSeo(pageData: PageDataLike): void {
   const localeKey = localeKeyForPath(pageData.relativePath)
   const locale = LOCALES[localeKey]
   const slug = slugForPath(pageData.relativePath)
-  const pageUrl = localizedUrl(slug, locale.prefix)
+  const pageURL = localizedURL(slug, locale.prefix)
   const enSlug = slug ? `${BASE}/${slug}` : BASE
 
   pageData.frontmatter.head ??= []
   const head = pageData.frontmatter.head
 
-  head.push(['link', { rel: 'canonical', href: pageUrl }])
-  head.push(['meta', { property: 'og:url', content: pageUrl }])
+  head.push(['link', { rel: 'canonical', href: pageURL }])
+  head.push(['meta', { property: 'og:url', content: pageURL }])
   head.push(['meta', { property: 'og:locale', content: locale.ogLocale }])
   if (pageData.relativePath === 'index.md') {
     head.push(['script', { type: 'application/ld+json' }, JSON.stringify(SOFTWARE_APPLICATION)])
   }
 
-  for (const localeOption of availableLocalesForPage(pageData.relativePath)) {
+  const available = availableLocalesForPage(pageData.relativePath)
+  // The locales the language menu may link this page in, by VitePress's keys (`localeLink`).
+  pageData.frontmatter.translations = available.map(
+    (localeOption) => localeOption.prefix.slice(1) || 'root'
+  )
+
+  for (const localeOption of available) {
     if (localeOption.prefix !== locale.prefix) {
       head.push(['meta', { property: 'og:locale:alternate', content: localeOption.ogLocale }])
     }
@@ -167,7 +182,7 @@ export function applyPageSeo(pageData: PageDataLike): void {
       {
         rel: 'alternate',
         hreflang: localeOption.hreflang,
-        href: localizedUrl(slug, localeOption.prefix)
+        href: localizedURL(slug, localeOption.prefix)
       }
     ])
   }

@@ -1,18 +1,23 @@
 import { es, jsx } from '@open-pencil/emit'
 
+import type { LottiePlayer } from '../lottie'
 import type { ComponentModel, GeneratedKind } from '../model'
-
-export const IDENTIFIER = /^[A-Za-z_$][\w$]*$/
 
 /** `styles.thumb`, or `styles['switch-thumb']` for a class that isn't an identifier. */
 export function moduleClass(className: string): es.SyntaxNode {
   return {
     type: 'MemberExpression',
     object: es.identifier('styles'),
-    property: IDENTIFIER.test(className) ? es.identifier(className) : es.string(className),
-    computed: !IDENTIFIER.test(className),
+    property: es.isIdentifierName(className) ? es.identifier(className) : es.string(className),
+    computed: !es.isIdentifierName(className),
     optional: false
   }
+}
+
+/** Classes a layer takes beside its generated ones: the design's own, and the caller's. */
+export interface OwnClasses {
+  own?: string
+  caller?: es.SyntaxNode
 }
 
 /** What a component's markup uses, which its module imports. */
@@ -23,12 +28,22 @@ export interface MarkupUses {
   /** Other generated components. */
   components: Set<string>
   icons: boolean
-  /** A layer's class as the component is styled: its CSS module class, or its utilities. */
-  classOf: (className: string) => es.SyntaxNode
+  slotAlias: string | undefined
+  /**
+   * A layer's class as the component is styled: its CSS module class, its utilities, or its
+   * Tailwind Variants slot, after the design's own classes and before the caller's.
+   */
+  classOf: (className: string, extra?: OwnClasses) => es.SyntaxNode
   /** The layer each JSX element draws, which code links back to. */
   layers: WeakMap<es.SyntaxNode, string>
   /** Effects of the `shaders` library its layers fill with. */
   shaders: Set<string>
+  /** The motion each layer plays with the Motion library, declared beside the component. */
+  motions: es.SyntaxNode[]
+  /** Names the module declares, which a motion's constant keeps apart from. */
+  taken: Set<string>
+  /** The player of the component's Lottie canvases. */
+  lottie: LottiePlayer<es.SyntaxNode>
 }
 
 export const numeric = (name: string, value: number) =>

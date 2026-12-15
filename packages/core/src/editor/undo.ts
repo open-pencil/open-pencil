@@ -2,25 +2,30 @@ import { isEqual } from 'es-toolkit'
 import { pick } from 'es-toolkit/object'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
-import { createResizeSnapshot, type ResizeSnapshot } from '@open-pencil/scene-graph/resize'
-import type { UndoEntry } from '@open-pencil/scene-graph/undo'
+import type { ResizeSnapshot } from '@open-pencil/scene-graph/resize'
 
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 import { assertNodeEditable } from './capabilities'
+import { type DocumentChange } from './history/document-change'
 import {
-  captureDocumentChange as startDocumentChange,
-  restoreDocumentChange as applyDocumentChangeToEditor,
-  type DocumentChange
-} from './history/document-change'
-import { collectNodePositions, pushPositionUndo } from './history/position'
+  recordEdit as recordEditIn,
+  recordFieldEdits,
+  recordLayerStates,
+  recordEditAsync as recordEditAsyncIn,
+  type AsyncRecordEditOptions,
+  type RecordEditOptions
+} from './history/edit'
+import { pushPositionUndo } from './history/position'
+import { restoreDocumentChange as applyDocumentChangeToEditor } from './history/restore'
 import {
   restorePageFromSnapshot as restorePageSnapshot,
   snapshotPage as createPageSnapshot,
   type PageSnapshot
-} from './history/snapshot'
-import { restoreSubtree, snapshotSubtree } from './history/subtree'
+} from './history/snapshot/page'
+import type { EditorUndoEntry } from './history/step'
 import type { EditorContext } from './types'
 
 /** A layer's place for a move: position, parent, and slot among the parent's children. */
@@ -31,6 +36,7 @@ type ResizeOriginal = Rect &
     Pick<
       SceneNode,
       | 'vectorNetwork'
+      | 'keyframeTracks'
       | 'fillGeometry'
       | 'strokeGeometry'
       | 'derivedTextGlyphs'
@@ -44,42 +50,41 @@ type ResizeOriginal = Rect &
  * Records root subtrees that were just created: redo re-creates any that are missing and selects
  * them, undo deletes them and restores the previous selection.
  */
+function collectSubtreeIds(ctx: EditorContext, id: string, into: string[]) {
+  const node = ctx.graph.getNode(id)
+  if (!node) return
+  into.push(id)
+  for (const childId of node.childIds) collectSubtreeIds(ctx, childId, into)
+}
+
 export function pushCreatedSubtreesUndo(
   ctx: EditorContext,
   label: string,
   rootIds: string[],
   previousSelection: Set<string>
 ) {
-  const snapshots = new Map<string, SceneNode>()
+  const created: string[] = []
+  const parents = new Map<string, SceneNode>()
   for (const id of rootIds) {
-    const subtree = snapshotSubtree(ctx.graph, id)
-    for (const [nodeId, snapshot] of subtree) snapshots.set(nodeId, snapshot)
+    collectSubtreeIds(ctx, id, created)
+    const parentId = ctx.graph.getNode(id)?.parentId
+    const parent = parentId ? (parents.get(parentId) ?? ctx.graph.getNode(parentId)) : undefined
+    if (!parent) continue
+    // Before the layers were made, their parents did not list them.
+    parents.set(parent.id, { ...parent, childIds: parent.childIds.filter((child) => child !== id) })
   }
-  const nextSelection = new Set(rootIds)
-
-  ctx.undo.push({
-    label,
-    forward: () => {
-      for (const id of rootIds) {
-        if (ctx.graph.getNode(id)) continue
-        const snapshot = snapshots.get(id)
-        if (!snapshot) continue
-        restoreSubtree(ctx.graph, snapshot, snapshot.parentId ?? ctx.state.currentPageId, snapshots)
-        ctx.runLayoutForNode(id)
-      }
-      ctx.setSelectedIds(new Set(nextSelection))
-    },
-    inverse: () => {
-      for (const id of rootIds.toReversed()) ctx.graph.deleteNode(id)
-      ctx.setSelectedIds(new Set(previousSelection))
-    }
-  })
+  recordLayerStates(
+    ctx,
+    { label, selection: { before: [...previousSelection], after: [...rootIds] } },
+    parents,
+    created
+  )
 }
 
 export function createUndoActions(ctx: EditorContext) {
   function commitMove(originals: Map<string, Vector>) {
     for (const id of originals.keys()) assertNodeEditable(ctx.graph, id)
-    pushPositionUndo(ctx, 'Move', originals, collectNodePositions(ctx, originals.keys()))
+    pushPositionUndo(ctx, 'Move', originals)
   }
 
   /**
@@ -88,33 +93,33 @@ export function createUndoActions(ctx: EditorContext) {
    */
   function commitMoveWithReparent(originals: Map<string, MovePlace>) {
     for (const id of originals.keys()) assertNodeEditable(ctx.graph, id)
-    const finals = new Map<string, MovePlace>()
-    for (const [id] of originals) {
-      const n = ctx.graph.getNode(id)
-      if (!n) continue
-      const parentId = n.parentId ?? ctx.state.currentPageId
-      finals.set(id, {
-        x: n.x,
-        y: n.y,
-        parentId,
-        index: ctx.graph.getNode(parentId)?.childIds.indexOf(id)
+    const previous = new Map<string, SceneNode>()
+    for (const [id, place] of originals) {
+      const node = ctx.graph.getNode(id)
+      if (node) previous.set(id, { ...node, x: place.x, y: place.y, parentId: place.parentId })
+    }
+    // Each parent's children as they were: the moved layers out, then back in at the slots they
+    // had, lowest slot first, so siblings keep their order.
+    const parentIds = new Set(
+      [...originals].flatMap(([id, place]) => {
+        const current = ctx.graph.getNode(id)?.parentId
+        return current ? [place.parentId, current] : [place.parentId]
       })
-    }
-    const place = (places: Map<string, MovePlace>) => {
-      const ordered = [...places].sort(([, a], [, b]) => (a.index ?? 0) - (b.index ?? 0))
-      for (const [id, pos] of ordered) {
-        ctx.graph.reparentNode(id, pos.parentId)
-        if (pos.index !== undefined && pos.index >= 0)
-          ctx.graph.reorderChild(id, pos.parentId, pos.index)
-        ctx.graph.updateNode(id, { x: pos.x, y: pos.y })
+    )
+    for (const parentId of parentIds) {
+      const parent = ctx.graph.getNode(parentId)
+      if (!parent) continue
+      const childIds = parent.childIds.filter((id) => !originals.has(id))
+      const returning = [...originals]
+        .filter(([, place]) => place.parentId === parent.id)
+        .sort(([, a], [, b]) => (a.index ?? 0) - (b.index ?? 0))
+      for (const [id, place] of returning) {
+        const index = place.index !== undefined && place.index >= 0 ? place.index : childIds.length
+        childIds.splice(Math.min(index, childIds.length), 0, id)
       }
-      for (const id of places.keys()) ctx.runLayoutForNode(id)
+      previous.set(parent.id, { ...parent, childIds })
     }
-    ctx.undo.push({
-      label: 'Move',
-      forward: () => place(finals),
-      inverse: () => place(originals)
-    })
+    recordLayerStates(ctx, { label: 'Move' }, previous)
   }
 
   function commitDuplicateMove(rootIds: string[], previousSelection: Set<string>) {
@@ -125,33 +130,9 @@ export function createUndoActions(ctx: EditorContext) {
     assertNodeEditable(ctx.graph, nodeId)
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
-    // Snapshot full geometry when the inverse payload carries any of it
-    // (vector/path-text resize); plain rect-only resize stays lightweight.
-    const hasGeometry =
-      'vectorNetwork' in original ||
-      'fillGeometry' in original ||
-      'strokeGeometry' in original ||
-      'derivedTextGlyphs' in original ||
-      'strokes' in original ||
-      'textPathData' in original ||
-      'textPathBox' in original
-    const final: ResizeOriginal = hasGeometry
-      ? createResizeSnapshot(node)
-      : { x: node.x, y: node.y, width: node.width, height: node.height }
-    ctx.undo.push({
-      label: 'Resize',
-      forward: () => {
-        assertNodeEditable(ctx.graph, nodeId)
-        // Geometric replay — keep the raw Figma payload (see commitResizePreview).
-        ctx.graph.preserveSourceMetadataDuring(() => ctx.graph.updateNode(nodeId, final))
-        ctx.runLayoutForNode(nodeId)
-      },
-      inverse: () => {
-        assertNodeEditable(ctx.graph, nodeId)
-        ctx.graph.preserveSourceMetadataDuring(() => ctx.graph.updateNode(nodeId, original))
-        ctx.runLayoutForNode(nodeId)
-      }
-    })
+    // A geometric edit keeps the raw Figma payload (see commitResizePreview): only the fields
+    // the resize changed are recorded, never source metadata.
+    recordFieldEdits(ctx, { label: 'Resize' }, [{ id: nodeId, before: original }])
   }
 
   function commitGroupResize(
@@ -163,73 +144,27 @@ export function createUndoActions(ctx: EditorContext) {
     for (const childId of origChildren.keys()) assertNodeEditable(ctx.graph, childId)
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
-    const finalRect = { x: node.x, y: node.y, width: node.width, height: node.height }
-    const finalChildren = new Map<string, ResizeSnapshot>()
-    for (const [childId] of origChildren) {
-      const child = ctx.graph.getNode(childId)
-      if (child) finalChildren.set(childId, createResizeSnapshot(child))
-    }
-    ctx.undo.push({
-      label: 'Resize',
-      forward: () => {
-        assertNodeEditable(ctx.graph, nodeId)
-        for (const childId of finalChildren.keys()) assertNodeEditable(ctx.graph, childId)
-        // Geometric replay — keep the raw Figma payload (see commitResizePreview).
-        ctx.graph.preserveSourceMetadataDuring(() => {
-          ctx.graph.updateNode(nodeId, finalRect)
-          for (const [childId, final] of finalChildren) ctx.graph.updateNode(childId, final)
-        })
-        ctx.runLayoutForNode(nodeId)
-      },
-      inverse: () => {
-        assertNodeEditable(ctx.graph, nodeId)
-        for (const childId of origChildren.keys()) assertNodeEditable(ctx.graph, childId)
-        ctx.graph.preserveSourceMetadataDuring(() => {
-          ctx.graph.updateNode(nodeId, origRect)
-          for (const [childId, orig] of origChildren) ctx.graph.updateNode(childId, orig)
-        })
-        ctx.runLayoutForNode(nodeId)
-      }
-    })
-  }
-
-  function commitRotation(nodeId: string, origRotation: number) {
-    assertNodeEditable(ctx.graph, nodeId)
-    const node = ctx.graph.getNode(nodeId)
-    if (!node) return
-    const finalRotation = node.rotation
-    ctx.undo.push({
-      label: 'Rotate',
-      forward: () => {
-        ctx.graph.updateNode(nodeId, { rotation: finalRotation })
-      },
-      inverse: () => {
-        ctx.graph.updateNode(nodeId, { rotation: origRotation })
-      }
-    })
+    const fit = fitPlacedBooleans(ctx.graph, origChildren)
+    const fittedAround = [...(fit?.before ?? [])].filter(
+      ([id]) => id !== nodeId && !origChildren.has(id)
+    )
+    recordFieldEdits(ctx, { label: 'Resize' }, [
+      { id: nodeId, before: origRect },
+      ...[...origChildren, ...fittedAround].map(([id, before]) => ({ id, before }))
+    ])
   }
 
   function commitNodeUpdate(nodeId: string, previous: Partial<SceneNode>, label = 'Update') {
     assertNodeEditable(ctx.graph, nodeId)
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
-    const restoredPrevious = { ...previous, ...textAutoResizeChanges(node, previous) }
+    const restoredPrevious = { ...previous, ...textAutoResizeChanges(ctx.graph, node, previous) }
     const current = pick(
       node,
       Object.keys(restoredPrevious) as (keyof SceneNode)[]
     ) as Partial<SceneNode>
     if (isEqual(current, restoredPrevious)) return
-    ctx.undo.push({
-      label,
-      forward: () => {
-        ctx.graph.updateNode(nodeId, current)
-        ctx.runLayoutForNode(nodeId)
-      },
-      inverse: () => {
-        ctx.graph.updateNode(nodeId, restoredPrevious)
-        ctx.runLayoutForNode(nodeId)
-      }
-    })
+    recordFieldEdits(ctx, { label }, [{ id: nodeId, before: restoredPrevious }])
   }
 
   function undoAction(validateEnteredContainer: () => void) {
@@ -252,24 +187,26 @@ export function createUndoActions(ctx: EditorContext) {
     restorePageSnapshot(ctx, snapshot)
   }
 
-  /**
-   * Starts recording an edit made from a page, wherever in the document it lands; the returned
-   * function ends it with what changed.
-   */
-  function captureDocumentChange(pageId = ctx.state.currentPageId): () => DocumentChange {
-    return startDocumentChange(ctx.graph, pageId)
-  }
-
   function restoreDocumentChange(change: DocumentChange, side: 'before' | 'after') {
     applyDocumentChangeToEditor(ctx, change, side)
   }
 
-  function pushUndoEntry(entry: UndoEntry) {
+  /** Runs a synchronous edit as one undo step of what it changed in the document. */
+  function recordEdit<T>(options: RecordEditOptions, run: () => T): T {
+    return recordEditIn(ctx, options, run)
+  }
+
+  /** Runs an edit that awaits before it finishes as one undo step, open until it ends. */
+  function recordEditAsync<T>(options: AsyncRecordEditOptions, run: () => Promise<T>): Promise<T> {
+    return recordEditAsyncIn(ctx, options, run)
+  }
+
+  function pushUndoEntry(entry: EditorUndoEntry) {
     ctx.undo.push(entry)
   }
 
   /** Records an agent's edit as its own step, even while the user is in the middle of one. */
-  function pushUndoStep(entry: UndoEntry) {
+  function pushUndoStep(entry: EditorUndoEntry) {
     ctx.undo.pushStep(entry)
   }
 
@@ -279,13 +216,13 @@ export function createUndoActions(ctx: EditorContext) {
     commitDuplicateMove,
     commitResize,
     commitGroupResize,
-    commitRotation,
     commitNodeUpdate,
     undoAction,
     redoAction,
     snapshotPage,
     restorePageFromSnapshot,
-    captureDocumentChange,
+    recordEdit,
+    recordEditAsync,
     restoreDocumentChange,
     pushUndoEntry,
     pushUndoStep

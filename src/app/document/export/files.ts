@@ -1,69 +1,42 @@
-import { zipSync, type Zippable } from 'fflate'
+import { save } from '@tauri-apps/plugin-dialog'
+import { writeFile as tauriWrite } from '@tauri-apps/plugin-fs'
 
-import type { Editor, EditorState } from '@open-pencil/core/editor'
+import type { Editor, EditorState } from '@open-pencil/core'
 import {
   findPageId,
   type ExportRequest,
+  type ExportWarning,
   type IOFormatAdapter,
-  type IORegistry,
-  type RasterExportFormat
+  type IORegistry
 } from '@open-pencil/core/io'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import { fileName } from '@open-pencil/core/io/file-names'
+import {
+  headlessRenderNodes,
+  type RasterExportFormat,
+  renderNodesToImage
+} from '@open-pencil/core/io/formats/raster'
+import type { ColorProfile, SceneGraph } from '@open-pencil/scene-graph'
+import { isAbortError } from '@open-pencil/std/errors'
 
 import type { ExportOptions } from '@/app/document/export/types'
-import { pickBrowserSaveFile, supportsFileSystemAccess } from '@/app/document/io/capability'
+import type { ZipEntryFile } from '@/app/document/export/zip'
+import {
+  isFileWriteRefused,
+  pickBrowserSaveFile,
+  supportsFileSystemAccess
+} from '@/app/document/io/capability'
 import { isTauri } from '@/app/tauri/env'
 
 type ExportData = string | ArrayBuffer | Uint8Array
 
 type DownloadBlob = (data: Uint8Array, filename: string, mime: string) => void
 
-export interface ExportedFile {
-  bytes: Uint8Array
-  fileName: string
+export interface ExportedFile extends ZipEntryFile {
   format: string
   ext: string
   mime: string
-}
-
-// Layer/page names flow into zip entry keys; flatten them to a single safe
-// segment so separators, parent refs (`..`), or control chars can't escape the
-// archive or corrupt it.
-function sanitizeZipEntryName(name: string): string {
-  const withoutControl = Array.from(name)
-    .filter((ch) => {
-      const code = ch.charCodeAt(0)
-      return code >= 0x20 && code !== 0x7f
-    })
-    .join('')
-  const flat = withoutControl
-    .replace(/[/\\]+/g, '_') // path separators
-    .replace(/\.{2,}/g, '_') // parent-dir refs / repeated dots
-    .replace(/^[.\s]+/, '') // leading dots / whitespace
-    .trim()
-  return flat.length > 0 ? flat : 'export'
-}
-
-// Bundle several exported files into a single zip, disambiguating any
-// duplicate file names (e.g. two layers both producing "Frame@1x.png").
-export function bundleExportFiles(files: ExportedFile[]): Uint8Array {
-  const entries: Zippable = {}
-  const used = new Set<string>()
-  for (const file of files) {
-    let name = sanitizeZipEntryName(file.fileName)
-    if (used.has(name)) {
-      const dot = name.lastIndexOf('.')
-      const stem = dot === -1 ? name : name.slice(0, dot)
-      const tail = dot === -1 ? '' : name.slice(dot)
-      let i = 2
-      while (used.has(`${stem} (${i})${tail}`)) i++
-      name = `${stem} (${i})${tail}`
-    }
-    used.add(name)
-    entries[name] = file.bytes
-  }
-  return zipSync(entries)
+  /** What the format left out of the file, such as an effect it cannot write. */
+  warnings?: readonly ExportWarning[]
 }
 
 export function getExportBaseName(graph: SceneGraph, target: ExportRequest['target']): string {
@@ -88,9 +61,10 @@ export function getExportFileName(
   extension: string,
   options?: ExportOptions
 ): string {
-  return format.exportOptions?.scale
-    ? `${baseName}@${options?.scale ?? 1}x.${extension}`
-    : `${baseName}.${extension}`
+  const tail = format.exportOptions?.scale
+    ? `@${options?.scale ?? 1}x.${extension}`
+    : `.${extension}`
+  return fileName(baseName, { tail, fallback: 'Export' })
 }
 
 export function getExportBytes(data: ExportData): Uint8Array {
@@ -100,23 +74,31 @@ export function getExportBytes(data: ExportData): Uint8Array {
 export function createExportTargetActions(editor: Editor, state: EditorState, io: IORegistry) {
   /**
    * Renders `nodeIds` on the page that holds them, which need not be the page on screen;
-   * without IDs, renders every layer of `pageId`.
+   * without IDs, renders every layer of `pageId`. A document whose canvas is not on screen,
+   * such as one in a background tab, draws with the headless renderer, as file exports do; one
+   * that just came on screen draws once it has its fonts.
    */
   async function renderExportImage(
     nodeIds: string[],
     scale: number,
     format: RasterExportFormat,
-    pageId = state.currentPageId
-  ): Promise<Uint8Array | null> {
-    const renderer = editor.renderer
-    if (!renderer) return null
+    pageId = state.currentPageId,
+    {
+      useAbsoluteBounds = false,
+      colorSpace,
+      quality
+    }: { useAbsoluteBounds?: boolean; colorSpace?: ColorProfile; quality?: number } = {}
+  ): Promise<Uint8Array<ArrayBuffer> | null> {
     const ids = nodeIds.length > 0 ? nodeIds : editor.graph.getChildren(pageId).map((n) => n.id)
     if (ids.length === 0) return null
     const ownerPageId = findPageId(editor.graph, ids[0]) ?? pageId
-    return renderNodesToImage(renderer.ck, renderer, editor.graph, ownerPageId, ids, {
-      scale,
-      format
-    })
+    const options = { scale, format, useAbsoluteBounds, colorSpace, quality }
+    // A canvas just put on screen draws no text until its fonts load, so its export waits for
+    // them; one gone meanwhile leaves the export to the headless renderer.
+    await editor.renderer?.whenFontsLoaded()
+    const renderer = editor.renderer
+    if (!renderer?.fontsLoaded) return headlessRenderNodes(editor.graph, ownerPageId, ids, options)
+    return renderNodesToImage(renderer.ck, renderer, editor.graph, ownerPageId, ids, options)
   }
 
   function getSelectionExportTarget(): ExportRequest['target'] {
@@ -133,7 +115,6 @@ export function createExportTargetActions(editor: Editor, state: EditorState, io
 }
 
 export async function chooseTauriExportPath(fileName: string, format: string, ext: string) {
-  const { save } = await import('@tauri-apps/plugin-dialog')
   return save({
     defaultPath: fileName,
     filters: [{ name: format, extensions: [ext.slice(1)] }]
@@ -141,7 +122,6 @@ export async function chooseTauriExportPath(fileName: string, format: string, ex
 }
 
 export async function writeTauriExportFile(path: string, data: Uint8Array) {
-  const { writeFile: tauriWrite } = await import('@tauri-apps/plugin-fs')
   await tauriWrite(path, data)
 }
 
@@ -162,8 +142,9 @@ export async function saveExportedFile(
   }
 
   if (supportsFileSystemAccess()) {
+    let handle: FileSystemFileHandle | null = null
     try {
-      const handle = await pickBrowserSaveFile({
+      handle = await pickBrowserSaveFile({
         suggestedName: fileName,
         types: [
           {
@@ -173,15 +154,30 @@ export async function saveExportedFile(
         ]
       })
       if (!handle) return false
-      const writable = await handle.createWritable()
-      await writable.write(new Uint8Array(data))
-      await writable.close()
-      return true
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return false
+      // Dismissing the picker cancels; a picker that fails otherwise falls back to a download.
+      if (isAbortError(e)) return false
     }
+    if (handle && (await writePickedFile(handle, data))) return true
   }
 
   downloadBlob(data, fileName, mime)
   return true
+}
+
+/**
+ * Writes into the file the person picked, or returns false when the browser refuses to write to
+ * it, as embedded browsers do, so the caller downloads instead. Any other failure, such as an
+ * aborted commit, throws: the person chose this file and must learn it was not saved.
+ */
+async function writePickedFile(handle: FileSystemFileHandle, data: Uint8Array): Promise<boolean> {
+  try {
+    const writable = await handle.createWritable()
+    await writable.write(new Uint8Array(data))
+    await writable.close()
+    return true
+  } catch (error) {
+    if (isFileWriteRefused(error)) return false
+    throw error
+  }
 }

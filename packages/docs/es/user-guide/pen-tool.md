@@ -1,30 +1,38 @@
 ---
-title: Pluma
-description: Dibujar rutas vectoriales y curvas de Bézier con la herramienta Pluma.
+pageClass: guide
+title: Herramienta pluma
+description: Dibuja trazados de líneas rectas y curvas con la pluma, o dibuja a mano alzada con el lápiz.
 ---
 
-# Pluma
+# Herramienta pluma
 
-La herramienta Pluma crea rutas mediante el modelo de red vectorial compatible con Figma.
+La pluma dibuja un trazado punto a punto: líneas rectas, curvas o ambas. El lápiz dibuja a mano alzada, como lo harías sobre papel.
 
-Pulsa <kbd>P</kbd> para activarla.
+## Dibujar un trazado
 
-## Dibujar
+1. Pulsa <Keys mac="P" other="P" />.
+2. Haz clic para colocar un punto. Cada clic añade una línea recta desde el último punto.
+3. Arrastra en lugar de hacer clic para crear una curva. La dirección y la longitud del arrastre definen su forma. Mantén pulsada <Keys mac="Space" other="Space" /> mientras arrastras para mover el propio punto.
+4. Termina el trazado:
+   - Haz clic en el primer punto para cerrarlo en una forma, que puede tener relleno.
+   - Pulsa <Keys mac="Esc" other="Esc" /> o <Keys mac="Enter" other="Enter" /> para dejarlo abierto, como una línea.
 
-- Un clic crea un punto de esquina y un segmento recto.
-- Haz clic y arrastra para crear un punto con tiradores de Bézier.
-- Mantén <kbd>Space</kbd> durante el arrastre para mover el punto antes de soltarlo.
+<GuidePair>
 
-Cada punto amplía la ruta. Una línea de vista previa conecta el último punto con el puntero.
+<GuideImage name="pen-tool/drawing" alt="Un trazado mientras se dibuja: dos puntos colocados, una curva con sus tiradores y una línea hasta el puntero" caption="Mientras dibujas" />
+<GuideImage name="pen-tool/done" alt="El trazado abierto terminado, seleccionado" caption="El trazado terminado" />
 
-## Cerrar o terminar
+</GuidePair>
 
-Haz clic en el primer punto para cerrar la ruta. Pulsa <kbd>Enter</kbd> o <kbd>Escape</kbd> para terminarla abierta.
+Mientras dibujas, <Keys mac="⌘ Z" other="Ctrl Z" /> quita el último punto. Para cambiar un trazado más adelante, [edita sus puntos](./vector-edit).
 
-## Continuar una ruta
+## Dibujar a mano alzada
 
-Selecciona una ruta abierta y activa Pluma. Haz clic en uno de sus extremos para seguir dibujando desde él.
+Pulsa <Keys mac="⇧ P" other="Shift P" />, o elige **Lápiz** en el menú de la pluma de la barra de herramientas, y arrastra.
 
-## Curvas
-
-Al arrastrar un punto aparecen dos tiradores opuestos que generan una curva suave. Durante la [edición vectorial](./vector-edit) puedes moverlos juntos o separarlos.
+- Cada trazo se convierte en un trazado propio, suavizado en curvas que puedes editar como cualquier otro trazado. El lápiz sigue activo para el siguiente trazo.
+- Mantén pulsada <Keys mac="⇧" other="Shift" /> para dibujar en línea recta en horizontal o en vertical desde donde la pulsaste.
+- Termina un trazo donde empezó para cerrarlo en una forma.
+- Acerca el zoom para conservar más detalle: la curva sigue tu mano con una precisión de unos pocos píxeles en pantalla.
+- Un trazo va al marco que lo contiene por completo; si no, a la página.
+- El color de un trazo nuevo destaca sobre aquello en lo que se dibuja. Cambia el trazo del último que dibujaste y los siguientes conservarán ese estilo.

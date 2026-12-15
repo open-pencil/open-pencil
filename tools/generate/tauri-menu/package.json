@@ -6,7 +6,7 @@
     "test": "bun test tests"
   },
   "dependencies": {
-    "es-toolkit": "^1.52.0"
+    "es-toolkit": "^1.53.2"
   },
   "devDependencies": {
     "@open-pencil/package-artifacts-tools": "workspace:*",

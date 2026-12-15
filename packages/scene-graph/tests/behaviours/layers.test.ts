@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { findLayerByPath, layerPath, SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph } from '@open-pencil/scene-graph'
+import { findLayerByPath, layerPath } from '@open-pencil/scene-graph/behaviours'
 
 describe('layer paths', () => {
   test('round-trip names that contain the path separators', () => {
@@ -13,6 +14,18 @@ describe('layer paths', () => {
       expect(findLayerByPath(graph, root.id, path)?.id).toBe(node.id)
     }
     expect(layerPath(graph, root.id, group.id)).toBe('Row%2F1')
+  })
+
+  test('find no layer for a twin suffix that is not an index, even beside an unnamed layer', () => {
+    const graph = new SceneGraph()
+    const root = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card' })
+    graph.createNode('TEXT', root.id, { name: '' })
+    const twin = graph.createNode('FRAME', root.id, { name: 'Box' })
+    graph.createNode('FRAME', root.id, { name: 'Box' })
+    expect(findLayerByPath(graph, root.id, 'Box#0')?.id).toBe(twin.id)
+    for (const path of ['#shadow0', 'Box#', 'Box#-1', 'Box#1.5']) {
+      expect(findLayerByPath(graph, root.id, path)).toBeUndefined()
+    }
   })
 
   test('stops on a parent cycle in bad data', () => {

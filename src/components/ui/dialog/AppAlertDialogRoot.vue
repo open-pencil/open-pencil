@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { AlertDialogContent, AlertDialogOverlay, AlertDialogPortal, AlertDialogRoot } from 'reka-ui'
-import { computed, useAttrs } from 'vue'
+import { computed } from 'vue'
+
+import { useOverlayOpen } from '@open-pencil/vue/lifecycle/overlays'
 
 import { useDialogUI, type DialogUI, type DialogVariants } from '@/components/ui/dialog/ui'
 
@@ -22,7 +24,7 @@ const emit = defineEmits<{
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
-const attrs = useAttrs()
+useOverlayOpen(open)
 const cls = computed(() => useDialogUI(ui, { size, height }))
 </script>
 
@@ -35,7 +37,7 @@ const cls = computed(() => useDialogUI(ui, { size, height }))
         @click="emit('overlayClick', $event)"
       />
       <AlertDialogContent
-        v-bind="attrs"
+        v-bind="$attrs"
         data-slot="alert-dialog-content"
         :class="cls.content"
         @escape-key-down="emit('escapeKeyDown', $event)"

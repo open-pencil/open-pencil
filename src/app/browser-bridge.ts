@@ -1,7 +1,8 @@
 import type { ChatTransport, UIMessage } from 'ai'
 
+import type { RoomStatus } from '@open-pencil/collab'
+
 import type { CollabReturn } from '@/app/collab/context'
-import type { RoomStatus } from '@/app/collab/room/status'
 import type { EditorStore } from '@/app/editor/session/create'
 import { createNavigationBenchmarkHooks } from '@/app/performance/navigation/hooks'
 import type { NavigationBenchmarkHooks } from '@/app/performance/navigation/hooks'
@@ -27,6 +28,11 @@ export interface OpenPencilTestHooks {
   }
   /** Sends a request through the MCP bridge's command handler, as an MCP client's call arrives. */
   automation?: (command: string, args: unknown) => Promise<unknown>
+  /**
+   * Loads a module the browser tests' build bundles with the editor, by its path from the
+   * repository root (`tests/helpers/runner/browser/modules.ts`); only that build sets it.
+   */
+  modules?: (path: string) => Promise<unknown>
 }
 
 export interface OpenPencilWindowAPI {

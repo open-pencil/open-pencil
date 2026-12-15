@@ -1,29 +1,53 @@
 <script setup lang="ts">
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
-import { computed } from 'vue'
+import { tv } from 'tailwind-variants'
+import { computed, watchEffect } from 'vue'
 
-import { useDesignCheckMessages, useI18n } from '@open-pencil/vue'
+import { resolveEditorProfile } from '@open-pencil/core'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useAIChat } from '@/app/ai/chat/use'
+import { isVersionHistoryOpen } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
 import { countIssues } from '@/app/editor/design-check/issues'
-import { propertiesTabs } from '@/theme/panel/properties-tabs'
+import ChatPanel from '@/components/chat/ChatPanel.vue'
+import { CloudVersionHistory } from '@/components/cloud/integration'
+import propertiesTabsTheme from '@/theme/panel/properties-tabs'
 
-import ChatPanel from './ChatPanel.vue'
 import CodePanel from './CodePanel.vue'
 import CommentsPanel from './comments/CommentsPanel.vue'
 import DesignCheckPanel from './design-check/DesignCheckPanel.vue'
 import DesignPanel from './DesignPanel.vue'
 import ZoomDropdown from './editor/ZoomDropdown.vue'
+import MotionPanel from './motion/panel/MotionPanel.vue'
+import AnimatePanel from './slides/animate/AnimatePanel.vue'
+
+const propertiesTabs = tv(propertiesTabsTheme)
 
 const { activeTab } = useAIChat()
-const { panels } = useI18n()
-const checkMessages = useDesignCheckMessages()
+const panels = useMessages('panels')
+const checkMessages = useMessages('design-check')
+const slideMessages = useMessages('slides')
+const motionMessages = useMessages('panels/motion')
 const store = useEditorStore()
 
 const tabStyles = propertiesTabs()
 /** The Comment tool turns the sidebar into the comments list, as in Figma; the tabs keep their state. */
 const commenting = computed(() => store.state.activeTool === 'COMMENT')
+/** Version history takes the sidebar while it is open, for the document and a version alike. */
+const history = computed(() => isVersionHistoryOpen(store))
+
+/** Whether the document has design lint: a board has none, as FigJam has none. */
+const lints = computed(() => resolveEditorProfile(store.state).lint)
+/** Whether the document is a deck, whose slides and layers animate. */
+const animates = computed(() => resolveEditorProfile(store.state).filmstrip)
+// A board opened on the Lint tab, or a design on the Animate tab, shows Design instead.
+watchEffect(() => {
+  if (!lints.value && activeTab.value === 'lint') activeTab.value = 'design'
+  if (!animates.value && activeTab.value === 'animate') activeTab.value = 'design'
+  // A deck animates on its Animate tab, which takes Motion's place.
+  if (animates.value && activeTab.value === 'motion') activeTab.value = 'design'
+})
 
 /** Errors and warnings on the current page; suggestions do not earn an indicator. */
 const problemCount = computed(() => {
@@ -37,11 +61,16 @@ const problemCount = computed(() => {
 <template>
   <aside
     data-test-id="properties-panel"
-    class="flex min-w-0 flex-1 flex-col overflow-hidden border-l border-border bg-panel"
+    class="flex min-w-0 flex-1 flex-col overflow-hidden border-s border-border bg-panel"
     style="contain: paint layout style"
   >
-    <CommentsPanel v-if="commenting" />
-    <TabsRoot v-show="!commenting" v-model="activeTab" class="flex min-h-0 flex-1 flex-col">
+    <CloudVersionHistory v-if="history" />
+    <CommentsPanel v-else-if="commenting" />
+    <TabsRoot
+      v-show="!commenting && !history"
+      v-model="activeTab"
+      class="flex min-h-0 flex-1 flex-col"
+    >
       <TabsList :class="tabStyles.list()">
         <TabsTrigger
           value="design"
@@ -49,6 +78,24 @@ const problemCount = computed(() => {
           :class="tabStyles.trigger()"
         >
           {{ panels.design }}
+        </TabsTrigger>
+        <TabsTrigger
+          v-if="!animates"
+          value="motion"
+          data-test-id="properties-tab-motion"
+          :class="tabStyles.trigger()"
+        >
+          <icon-lucide-diamond :class="tabStyles.icon()" aria-hidden="true" />
+          <span :class="tabStyles.label()">{{ motionMessages.motion }}</span>
+        </TabsTrigger>
+        <TabsTrigger
+          v-if="animates"
+          value="animate"
+          data-test-id="properties-tab-animate"
+          :class="tabStyles.trigger()"
+        >
+          <icon-lucide-wand-sparkles :class="tabStyles.icon()" aria-hidden="true" />
+          <span :class="tabStyles.label()">{{ slideMessages.animate }}</span>
         </TabsTrigger>
         <TabsTrigger value="code" data-test-id="properties-tab-code" :class="tabStyles.trigger()">
           <icon-lucide-code :class="tabStyles.icon()" aria-hidden="true" />
@@ -59,6 +106,7 @@ const problemCount = computed(() => {
           <span :class="tabStyles.label()">{{ panels.ai }}</span>
         </TabsTrigger>
         <TabsTrigger
+          v-if="lints"
           value="lint"
           data-test-id="properties-tab-lint"
           :aria-label="
@@ -86,6 +134,23 @@ const problemCount = computed(() => {
         :hidden="activeTab !== 'design'"
       >
         <DesignPanel />
+      </TabsContent>
+
+      <TabsContent
+        value="motion"
+        class="flex min-h-0 flex-1 flex-col"
+        :hidden="activeTab !== 'motion'"
+      >
+        <MotionPanel v-if="activeTab === 'motion'" />
+      </TabsContent>
+
+      <TabsContent
+        v-if="animates"
+        value="animate"
+        class="flex min-h-0 flex-1 flex-col"
+        :hidden="activeTab !== 'animate'"
+      >
+        <AnimatePanel v-if="activeTab === 'animate'" />
       </TabsContent>
 
       <TabsContent

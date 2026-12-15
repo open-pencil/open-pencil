@@ -1,6 +1,7 @@
 import * as v from 'valibot'
 
 import type { FigmaAPI } from '#core/figma-api'
+import { graphOf } from '#core/figma-api/graph'
 import {
   allRules,
   applyLintFixes,
@@ -14,7 +15,7 @@ import {
 } from '#core/lint'
 import { defineTool } from '#core/tools/schema'
 
-import { analysisLimitInput } from './input'
+import { analysisLimitInputSchema } from './schema'
 
 const lintScopeInput = {
   ids: v.optional(
@@ -44,11 +45,17 @@ type LintScope = v.InferOutput<v.ObjectSchema<typeof lintScopeInput, undefined>>
 
 function runLint(figma: FigmaAPI, scope: LintScope): LintResult {
   const roots = scope.ids?.length ? scope.ids : [figma.currentPage.id]
-  return createLinter({ preset: scope.preset, rules: scope.rules }).lintGraph(figma.graph, roots)
+  return createLinter({ preset: scope.preset, rules: scope.rules }).lintGraph(graphOf(figma), roots)
 }
 
 function summarize(result: LintResult) {
-  return { errors: result.errorCount, warnings: result.warningCount, info: result.infoCount }
+  const ignored = result.ignored.reduce((count, entry) => count + entry.messages.length, 0)
+  return {
+    errors: result.errorCount,
+    warnings: result.warningCount,
+    info: result.infoCount,
+    ...(ignored > 0 ? { ignored } : {})
+  }
 }
 
 function describeMessage(message: LintMessage) {
@@ -70,9 +77,10 @@ export const lint = defineTool({
   description:
     'Check the design for accessibility and consistency issues: low text contrast, small touch targets and text, ' +
     'off-scale spacing and radius, colors that match a variable but are not bound, and structure hygiene. ' +
-    'Findings are sorted by severity. A `fix` is safe to apply with lint_fix; `suggestions` change values and need judgment.',
+    'Findings are sorted by severity. A `fix` is safe to apply with lint_fix; `suggestions` change values and need judgment. ' +
+    'Findings a layer ignores on purpose, from the design check, are left out and counted as `ignored`.',
   execution: { kind: 'sync', mutation: 'none' },
-  input: v.strictObject({ ...lintScopeInput, limit: analysisLimitInput }),
+  input: v.strictObject({ ...lintScopeInput, limit: analysisLimitInputSchema }),
   execute: (figma, args) => {
     const result = runLint(figma, args)
     const rank = { error: 0, warning: 1, info: 2 }
@@ -106,7 +114,7 @@ export const lintFix = defineTool({
       const fix = message.fix ?? (args.suggestions ? message.suggestions?.[0] : undefined)
       return fix ? [{ nodeId: message.nodeId, fix }] : []
     })
-    const applied = applyLintFixes(graphFixTarget(figma.graph), requests)
+    const applied = applyLintFixes(graphFixTarget(graphOf(figma)), requests)
     return { applied, remaining: summarize(runLint(figma, args)) }
   }
 })

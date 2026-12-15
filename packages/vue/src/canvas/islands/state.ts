@@ -1,8 +1,8 @@
 import { reactive } from 'vue'
 
-import type { InstanceState } from '@open-pencil/core/editor'
+import type { InstanceState } from '@open-pencil/core'
 import { booleanOf, type ControlModel } from '@open-pencil/dom-css/export'
-import { numberSettings, type InteractionState } from '@open-pencil/scene-graph'
+import { numberSettings, type InteractionState } from '@open-pencil/scene-graph/behaviours'
 
 /** What one control of an island holds while it runs. */
 export interface ControlState {
@@ -17,10 +17,15 @@ export interface ControlState {
   focused: boolean
 }
 
-const TEXT_INPUTS = new Set(['textField', 'textarea', 'numberField'])
+export const TEXT_INPUTS: ReadonlySet<string> = new Set(['textField', 'textarea', 'numberField'])
 
 function initialChoice(control: ControlModel): string {
-  if (control.kind === 'tabs') return '0'
+  if (control.kind === 'tabs') {
+    // The tab drawn selected, at its place among the triggers; else the first, as Reka starts.
+    const tab = control.items.find((item) => booleanOf(item, 'value')?.designed)
+    const index = tab ? control.triggers.indexOf(tab.path) : -1
+    return String(Math.max(index, 0))
+  }
   const index = control.items.findIndex((item) => {
     const value = booleanOf(item, 'value') ?? booleanOf(item, 'open')
     return value?.designed ?? false
@@ -41,23 +46,28 @@ function initialTexts(control: ControlModel): Record<string, string> {
   )
 }
 
+/** A control as it starts: as its instance is drawn. */
+function initialState(control: ControlModel): ControlState {
+  return {
+    booleans: Object.fromEntries(
+      Object.entries(control.booleans).map(([valueId, model]) => [valueId, model.designed])
+    ),
+    choice: initialChoice(control),
+    number: numberSettings(control.behaviour, 'value')?.default ?? 0,
+    texts: initialTexts(control),
+    hovered: false,
+    pressed: false,
+    focused: false
+  }
+}
+
 /** The island's controls as they start: each as its instance is drawn. */
 export function createIslandState(controls: ReadonlyMap<string, ControlModel>) {
   return reactive(
     new Map(
       [...controls.values()].map((control): [string, ControlState] => [
         control.path,
-        {
-          booleans: Object.fromEntries(
-            Object.entries(control.booleans).map(([valueId, model]) => [valueId, model.designed])
-          ),
-          choice: initialChoice(control),
-          number: numberSettings(control.behaviour, 'value')?.default ?? 0,
-          texts: initialTexts(control),
-          hovered: false,
-          pressed: false,
-          focused: false
-        }
+        initialState(control)
       ])
     )
   )
@@ -70,9 +80,27 @@ export function isDisabled(control: ControlModel, state: ControlState | undefine
   return !!state?.booleans.disabled || !!control.states?.designedDisabled
 }
 
+/** Whether a control is invalid: its invalid value is on, or it is drawn invalid. */
+function isInvalid(control: ControlModel, state: ControlState): boolean {
+  return !!state.booleans.invalid || !!control.states?.designedInvalid
+}
+
+/**
+ * The state a control's states property shows: disabled, then invalid, which the pointer and
+ * focus leave as it is, then the interactions. A disabled control the property draws no
+ * disabled value for shows its invalid value, if any, or its rest value, never an interaction.
+ * Focus the property draws shows over hover, as a focused field keeps its ring under the
+ * pointer; a button only counts as focused from the keyboard, so a click does not leave it
+ * showing focus.
+ */
 function interactionState(control: ControlModel, state: ControlState): InteractionState {
-  if (isDisabled(control, state)) return 'disabled'
+  const values = control.states?.values
+  const disabled = isDisabled(control, state)
+  if (disabled && values?.disabled !== undefined) return 'disabled'
+  if (isInvalid(control, state) && values?.invalid !== undefined) return 'invalid'
+  if (disabled) return 'rest'
   if (state.pressed) return 'pressed'
+  if (state.focused && values?.focus !== undefined) return 'focus'
   if (state.hovered) return 'hover'
   if (state.focused) return 'focus'
   return 'rest'
@@ -102,6 +130,12 @@ function instanceState(control: ControlModel, state: ControlState): InstanceStat
     if (value) prefer[control.states.name] = value
   }
   return { variants, prefer, properties, reveal: control.reveal }
+}
+
+/** How an overlay is shown open, as it is drawn otherwise. */
+export function openState(control: ControlModel): InstanceState {
+  const state = initialState(control)
+  return instanceState(control, { ...state, booleans: { ...state.booleans, open: true } })
 }
 
 /** How each instance of the island is shown, by layer path, for `resolvePlayState`. */

@@ -4,7 +4,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuPortal,
-  DropdownMenuRoot,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from 'reka-ui'
@@ -12,23 +11,32 @@ import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
 import type { TokenStylesheetFormat } from '@open-pencil/dom-css/export'
-import { useEditor, useI18n, useSceneComputed } from '@open-pencil/vue'
+import { useEditor } from '@open-pencil/vue'
+import { useMessages } from '@open-pencil/vue/i18n'
+import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
+import { variablesStylesheet } from '@/app/editor/tokens/stylesheet'
 import CodeViewer from '@/components/code-editor/CodeViewer.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
-import tokensPanelTheme from '@/theme/tokens-panel'
+import outputTheme from '@/theme/variables/output'
 
 const { collectionId, layout = 'side' } = defineProps<{
   collectionId: string
   /** `full` fills the panel behind a back button on narrow screens. */
   layout?: 'side' | 'full'
 }>()
-const emit = defineEmits<{ copy: [format: TokenStylesheetFormat]; export: [] }>()
+const emit = defineEmits<{
+  copy: [format: TokenStylesheetFormat]
+  copyDesignMarkdown: []
+  placeDesignSpec: []
+  export: []
+}>()
 
-const { variables } = useI18n()
-const ui = computed(() => tv(tokensPanelTheme)({ layout }))
+const variables = useMessages('variables/panel')
+const ui = computed(() => tv(outputTheme)({ layout }))
 const menu = useMenuUI({ content: 'w-60', item: 'justify-start gap-2' })
 const editor = useEditor()
 
@@ -43,8 +51,7 @@ const collectionVariables = useSceneComputed(() => [
  */
 const stylesheet = computedAsync(async () => {
   const ids = new Set(collectionVariables.value.map((variable) => variable.id))
-  const { tokenStylesheet } = await import('@open-pencil/dom-css/export')
-  const { css } = await tokenStylesheet(editor.graph, {
+  const { css } = await variablesStylesheet(editor.graph, {
     format: 'css',
     include: (variable) => ids.has(variable.id)
   })
@@ -53,11 +60,11 @@ const stylesheet = computedAsync(async () => {
 </script>
 
 <template>
-  <section :class="ui.output()" data-test-id="token-output">
+  <section :class="ui.root()" data-test-id="token-output">
     <div class="flex items-center gap-2 px-4 py-1.5">
-      <span v-if="layout === 'side'" :class="ui.sectionTitle()">{{ variables.stylesheet }}</span>
+      <span v-if="layout === 'side'" :class="ui.title()">{{ variables.stylesheet }}</span>
       <span class="flex-1" />
-      <DropdownMenuRoot>
+      <AppDropdownMenuRoot>
         <DropdownMenuTrigger as-child>
           <IconButton :label="variables.copyStylesheet" data-test-id="variables-copy-stylesheet">
             <icon-lucide-copy class="size-3.5" />
@@ -82,6 +89,22 @@ const stylesheet = computedAsync(async () => {
                 <icon-lucide-wind :class="menu.icon" />
                 {{ variables.copyAsTailwindTheme }}
               </DropdownMenuItem>
+              <DropdownMenuItem
+                :class="menu.item"
+                data-test-id="variables-copy-design-md"
+                @select="emit('copyDesignMarkdown')"
+              >
+                <icon-lucide-file-text :class="menu.icon" />
+                {{ variables.copyAsDesignMarkdown }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                :class="menu.item"
+                data-test-id="variables-place-design-md"
+                @select="emit('placeDesignSpec')"
+              >
+                <icon-lucide-file-plus :class="menu.icon" />
+                {{ variables.placeDesignMarkdownSpec }}
+              </DropdownMenuItem>
               <DropdownMenuSeparator :class="menu.separator" />
               <DropdownMenuItem
                 :class="menu.item"
@@ -94,7 +117,7 @@ const stylesheet = computedAsync(async () => {
             </MenuScrollArea>
           </DropdownMenuContent>
         </DropdownMenuPortal>
-      </DropdownMenuRoot>
+      </AppDropdownMenuRoot>
     </div>
     <CodeViewer
       class="min-h-0 flex-1"

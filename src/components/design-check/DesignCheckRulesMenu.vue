@@ -8,13 +8,13 @@ import {
   DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuRoot,
   DropdownMenuSeparator,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
+  type AcceptableValue
 } from 'reka-ui'
 import { computed } from 'vue'
 
-import { useDesignCheckMessages } from '@open-pencil/vue'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import {
   setDesignCheckPreset,
@@ -23,12 +23,13 @@ import {
 } from '@/app/settings/preferences/apply'
 import { appPreferences, DESIGN_CHECK_PRESETS } from '@/app/settings/preferences/store'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 import { usePresetLabels } from './usePresetLabels'
 
-const messages = useDesignCheckMessages()
+const messages = useMessages('design-check')
 const presetLabels = usePresetLabels()
 const menuCls = useMenuUI({ content: 'min-w-56' })
 const itemCls = menuItem({ justify: 'start', class: 'relative pl-7' })
@@ -36,7 +37,7 @@ const preferences = computed(() => appPreferences.value.designCheck)
 
 const presetModel = computed({
   get: () => preferences.value.preset,
-  set: (value: string) => {
+  set: (value: AcceptableValue) => {
     const preset = DESIGN_CHECK_PRESETS.find((candidate) => candidate === value)
     if (preset) setDesignCheckPreset(preset)
   }
@@ -44,7 +45,7 @@ const presetModel = computed({
 </script>
 
 <template>
-  <DropdownMenuRoot :modal="false">
+  <AppDropdownMenuRoot :modal="false">
     <DropdownMenuTrigger as-child>
       <IconButton size="xs" :label="messages.rules">
         <icon-lucide-settings-2 class="size-3.5" />
@@ -61,7 +62,7 @@ const presetModel = computed({
               :value="preset"
               :class="itemCls"
             >
-              <DropdownMenuItemIndicator class="absolute left-2">
+              <DropdownMenuItemIndicator class="absolute inset-s-2">
                 <icon-lucide-check class="size-3.5" />
               </DropdownMenuItemIndicator>
               {{ presetLabels[preset] }}
@@ -79,7 +80,7 @@ const presetModel = computed({
             :class="itemCls"
             @update:model-value="setDesignIssuesOnCanvas"
           >
-            <DropdownMenuItemIndicator class="absolute left-2">
+            <DropdownMenuItemIndicator class="absolute inset-s-2">
               <icon-lucide-check class="size-3.5" />
             </DropdownMenuItemIndicator>
             {{ messages.showOnCanvas }}
@@ -87,5 +88,5 @@ const presetModel = computed({
         </MenuScrollArea>
       </DropdownMenuContent>
     </DropdownMenuPortal>
-  </DropdownMenuRoot>
+  </AppDropdownMenuRoot>
 </template>

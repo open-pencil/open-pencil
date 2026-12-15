@@ -1,11 +1,12 @@
 import { computed } from 'vue'
 
+import { readIcon } from '@open-pencil/scene-graph/icons'
 import {
   canCreateSlot as canBecomeSlot,
-  readIcon,
   slotOwner,
   slotPropertyId
-} from '@open-pencil/scene-graph'
+} from '@open-pencil/scene-graph/slots'
+import { canBeDocumentThumbnail } from '@open-pencil/scene-graph/thumbnail'
 
 import { useEditor } from '#vue/editor/context'
 import { useSelectedNodeState } from '#vue/editor/selection-state/nodes'
@@ -54,6 +55,25 @@ export function useSelectionState() {
     return !!slotOwner(editor.graph, first)
   })
 
+  /**
+   * What Set as thumbnail does with the selection: `set` for one layer that can be the document's
+   * thumbnail, `restore` for the layer that already is, and null otherwise.
+   */
+  const thumbnailAction = useSceneComputed((): 'set' | 'restore' | null => {
+    const node = selectedIds.value.size === 1 ? selectedNode.value : null
+    if (!node) return null
+    if (editor.getDocumentThumbnail() === node.id) return 'restore'
+    return canBeDocumentThumbnail(editor.graph, node) ? 'set' : null
+  })
+
+  /** Whether Ungroup takes any selected layer apart: a group, frame, boolean, or section. */
+  const canUngroup = useSceneComputed(
+    () => selectedIds.value.size > 0 && editor.canUngroupSelection()
+  )
+
+  /** Whether the selection holds layers the Auto Arrange layouts take. */
+  const canAutoArrange = useSceneComputed(() => editor.canAutoArrangeNodes([...selectedIds.value]))
+
   return {
     editor,
     selectedIds,
@@ -66,6 +86,9 @@ export function useSelectionState() {
     isComponent,
     isGroup,
     canCreateComponentSet,
-    canCreateSlot
+    canCreateSlot,
+    canUngroup,
+    canAutoArrange,
+    thumbnailAction
   }
 }

@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { expect, test, openPage } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { propertyItems, propertySection } from '#tests/helpers/properties'
 
@@ -10,8 +11,8 @@ let targetId = ''
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  await page.goto('/')
+  page = await openPage(browser)
+  await page.goto('/?test')
   canvas = new CanvasHelper(page)
   await canvas.waitForInit()
   targetId = await page.evaluate(() => {
@@ -37,7 +38,7 @@ test.beforeAll(async ({ browser }) => {
       fontFamily: 'Inter',
       fontSize: 30,
       fontWeight: 700,
-      lineHeight: 38,
+      lineHeight: { value: 38, unit: 'PIXELS' },
       sharedStyleType: 'TEXT',
       internalOnly: true
     })

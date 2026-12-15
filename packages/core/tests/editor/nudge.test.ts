@@ -1,9 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core/editor'
-
-import { getNodeOrThrow } from '../helpers/assert'
-
+import { createEditor, gridNudge } from '@open-pencil/core'
+import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 describe('nudgeSelected', () => {
   function setup() {
     const editor = createEditor()
@@ -101,6 +99,66 @@ describe('nudgeSelected', () => {
     expect(getNodeOrThrow(editor.graph, rect2.id).y).toBe(403)
   })
 
+  test('an edit made before the keys pause follows the nudge, and undo takes both back in order', () => {
+    const editor = createEditor()
+    const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 500,
+      height: 400,
+      clipsContent: true
+    })
+    const rect = editor.graph.createNode('RECTANGLE', frame.id, {
+      x: 200,
+      y: 40,
+      width: 120,
+      height: 80
+    })
+    editor.select([rect.id])
+
+    editor.nudgeSelected(0, 1)
+    editor.groupSelected()
+    const group = getNodeOrThrow(editor.graph, getNodeOrThrow(editor.graph, rect.id).parentId ?? '')
+    expect(group.type).toBe('GROUP')
+
+    editor.undoAction()
+    expect(getNodeOrThrow(editor.graph, rect.id).parentId).toBe(frame.id)
+    expect(getNodeOrThrow(editor.graph, rect.id)).toMatchObject({ x: 200, y: 41 })
+
+    editor.undoAction()
+    expect(getNodeOrThrow(editor.graph, rect.id)).toMatchObject({ x: 200, y: 40 })
+    expect(editor.undo.canUndo).toBe(false)
+    editor.dispose()
+  })
+
+  test('a run of keys that comes back to where it started records no step', () => {
+    const { editor, rect } = setup()
+    const changes: string[] = []
+    editor.onEditorEvent('history:changed', (change) => changes.push(change))
+
+    editor.nudgeSelected(1, 0)
+    editor.nudgeSelected(-1, 0)
+    editor.flushNudge()
+
+    expect(getNodeOrThrow(editor.graph, rect.id)).toMatchObject({ x: 100, y: 200 })
+    expect(editor.undo.canUndo).toBe(false)
+    expect(changes).toEqual(['record', 'drop'])
+    editor.dispose()
+  })
+
+  test('a nudge does not join a step of a history loaded from another editor', () => {
+    const first = setup()
+    first.editor.nudgeSelected(1, 0)
+    first.editor.flushNudge()
+    const { editor } = setup()
+    editor.undo.load(structuredClone(first.editor.undo.stacks))
+
+    editor.nudgeSelected(1, 0)
+    editor.flushNudge()
+
+    expect(editor.undo.stacks.undo).toHaveLength(2)
+    first.editor.dispose()
+    editor.dispose()
+  })
+
   test('separate nudge sequences create separate undo entries', () => {
     const { editor, rect } = setup()
 
@@ -191,5 +249,15 @@ describe('arrow keys in an auto layout flow', () => {
     editor.redoAction()
     expect(order()).toBe('ACDB')
     editor.dispose()
+  })
+})
+
+describe('Shift+arrow on a board', () => {
+  // FigJam: Shift+arrow moves a layer to the next multiple of 16 that way, not by 10.
+  test('moves the top-left corner to the next grid line in the arrow’s direction', () => {
+    expect(gridNudge({ x: 37, y: 40 }, { x: 1, y: 0 }, 16)).toEqual({ x: 11, y: 0 })
+    expect(gridNudge({ x: 37, y: 40 }, { x: -1, y: 0 }, 16)).toEqual({ x: -5, y: 0 })
+    expect(gridNudge({ x: 32, y: 48 }, { x: 0, y: 1 }, 16)).toEqual({ x: 0, y: 16 })
+    expect(gridNudge({ x: 32, y: 48 }, { x: 0, y: -1 }, 16)).toEqual({ x: 0, y: -16 })
   })
 })

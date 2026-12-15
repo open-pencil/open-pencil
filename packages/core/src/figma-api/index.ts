@@ -1,75 +1,117 @@
+import type {
+  Image,
+  MotionAPI,
+  PageNode,
+  UtilAPI
+} from '@figma/plugin-typings/plugin-api-standalone'
+import { noop } from 'es-toolkit'
 import { fromUint8Array, isValid, toUint8Array } from 'js-base64'
 
-import type {
-  GroupFitOptions,
-  SceneGraph,
-  SceneNode as CoreSceneNode,
-  NodeType,
-  Variable,
-  VariableCollection,
-  VariableType,
-  VariableValue
-} from '@open-pencil/scene-graph'
-import { copyFills } from '@open-pencil/scene-graph/copy'
-import { computeBounds } from '@open-pencil/scene-graph/geometry'
-import { computeImageHash } from '@open-pencil/scene-graph/images'
-import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
+import type { SceneGraph, SceneNode as CoreSceneNode } from '@open-pencil/scene-graph'
+import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
 
 import type { SkiaRenderer } from '#core/canvas'
-import { canMakeBooleanSourceNode, groupFitOptions } from '#core/canvas/boolean'
-import { flattenNodesToVectorProps } from '#core/canvas/flatten'
-import { IS_BROWSER, type InterfaceTheme } from '#core/constants'
-import { newLayerDefaults } from '#core/editor/shapes/defaults'
-import { booleanOperationPaints, createBooleanOperation } from '#core/editor/structure/boolean'
-import { wrapNodes } from '#core/editor/structure/container-wrap'
-import { ungroupNode } from '#core/editor/structure/group'
-import { setDefaultPageBackground } from '#core/figma-api/page-backgrounds'
-import { iconify, type IconProvider } from '#core/icons'
+import { groupFitOptions } from '#core/canvas/boolean'
+import type { InterfaceTheme } from '#core/constants'
+import {
+  invalidateBooleanAncestors,
+  rendererInvalidationForChanges
+} from '#core/editor/graph-events'
+import { defaultIcons, type IconProvider } from '#core/icons'
 import type { RasterCodec } from '#core/io/formats/raster'
-import { createSVGNodes } from '#core/io/formats/svg'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
-import { reconcileVariableLayouts } from '#core/layout/variables'
-import { documentFontStatus, type DocumentFontStatus } from '#core/text/font/status'
-import { fontManager } from '#core/text/fonts'
+import { fontManager } from '#core/text/font/manager'
 
-import { combineComponentsAsVariants, componentFromNode, exposeInstanceSwap } from './components'
-import type {
-  FigmaBooleanOperationNode,
-  FigmaComponentNode,
-  FigmaComponentSetNode,
-  FigmaEllipseNode,
-  FigmaFrameNode,
-  FigmaGroupNode,
-  FigmaLineNode,
-  FigmaPolygonNode,
-  FigmaRectangleNode,
-  FigmaSectionNode,
-  FigmaStarNode,
-  FigmaTextNode,
-  FigmaVectorNode
-} from './node-types'
+import { listFigmaFonts } from './fonts/list'
+import { loadFigmaFont } from './fonts/load'
+import type { FigmaFontNameInput } from './fonts/names'
+import { variationAxisTags } from './fonts/variations'
+import { bindGraph } from './graph'
+import * as images from './images'
+import { figmaMotion } from './motion/styles'
 import { startPendingLayout } from './pending-layout'
+import { flushPendingComponentSync, startPendingComponentSync } from './pending-sync'
 import {
   FigmaNodeProxy,
   INTERNAL_ID,
+  loadPage,
   MIXED,
+  pageOfNode,
+  setPageHost,
   type FigmaFont,
-  type FigmaFontName,
   type NodeProxyHost
 } from './proxy'
+import { importShaderById, listAvailableShaders, type FigmaShader } from './shaders'
+import { FigmaStructureMethods, nodeIdOf, sceneNodeOf } from './structure'
 import type { ExportImageOptions } from './types'
+import { figmaUtil } from './util'
+import { FigmaVariablesAPI } from './variables'
+import { detachedViewport, Viewport, type FigmaViewport, type FigmaViewportHost } from './viewport'
+import { cancelScriptWaits, waitOutsideScript } from './waits'
 
-const noop = () => undefined
+/** What a host passes to `FigmaAPI` beyond the document. */
+/** A page's proxy, which also carries the page's selection, as a Figma page does. */
+type FigmaPageProxy = FigmaNodeProxy & { selection: FigmaNodeProxy[] }
+
+export interface FigmaAPIOptions {
+  /** Fetches the HTTP(S) URLs `figma.createImageAsync` loads; the global `fetch` by default. */
+  fetch?: images.ImageFetch
+  /**
+   * Loads a page's layers, for a host that loads pages as they are visited, as the editor does a
+   * file it opens: `page.loadAsync`, `figma.loadAllPagesAsync`, and `setCurrentPageAsync` call
+   * it, as they load pages in Figma's dynamic-page mode. Without one every page is in memory.
+   */
+  loadPage?: (pageId: string) => Promise<void>
+  /** The page holding a layer not loaded yet, which `getNodeByIdAsync` loads to find it. */
+  pageOfNode?: (nodeId: string) => Promise<string | null>
+  /**
+   * Cancels the script using this API: once it aborts, a font, image, or page load the script
+   * waits on, or starts, rejects with its reason. Code the script runs without waiting goes on.
+   */
+  signal?: AbortSignal
+  /** Reads the fonts the host has installed, before `listAvailableFontsAsync` lists them. */
+  prepareFontList?: () => Promise<void>
+  /**
+   * Brings instances in line with the component edits made so far, for a host that syncs them
+   * after edits itself, as the editor does; reading a layer calls it first. Without one the API
+   * records edits and syncs their instances itself.
+   */
+  flushComponentSync?: () => void
+  /**
+   * The renderer that measures for the API, for a host that already tells its renderers about
+   * edits, as the editor does. The API reads it on each use and does not listen to the graph,
+   * so an API made for one call holds nothing once the call ends. `setRenderer` replaces it.
+   */
+  renderer?: () => SkiaRenderer | null
+  /**
+   * The view of a host that shows the document, which `figma.viewport` reads and moves. Without
+   * one nothing shows the document, so the API keeps a center and zoom of its own and fitting
+   * layers only centres them: there is no screen to size a zoom to (`detachedViewport`).
+   */
+  viewport?: FigmaViewportHost
+}
 
 export { FigmaNodeProxy } from './proxy'
-export { getPageBackgrounds, setPageBackgrounds } from './page-backgrounds'
+export { graphOf } from './graph'
+export { getPageBackgrounds, getPageColor, setPageBackgrounds } from './page-backgrounds'
 export { flushPendingLayout } from './pending-layout'
+export { flushPendingComponentSync, startPendingComponentSync } from './pending-sync'
 export type { FigmaEffect } from './effects'
 export type { ExportImageOptions } from './types'
+export { MAX_IMAGE_FETCH_BYTES, type ImageFetch } from './images'
+export type { FigmaViewport, FigmaViewportHost } from './viewport'
+export {
+  FigmaVariable,
+  FigmaVariableCollection,
+  FigmaVariablesAPI,
+  type FigmaComposedColor,
+  type FigmaVariableAlias,
+  type FigmaVariableValue
+} from './variables'
 export type {
   FigmaBooleanOperationNode,
   FigmaComponentNode,
   FigmaComponentSetNode,
+  FigmaConnectorNode,
   FigmaEllipseNode,
   FigmaFrameNode,
   FigmaGroupNode,
@@ -78,495 +120,243 @@ export type {
   FigmaPolygonNode,
   FigmaRectangleNode,
   FigmaSectionNode,
+  FigmaShapeWithTextNode,
   FigmaSlotNode,
   FigmaStarNode,
   FigmaTextNode,
   FigmaVectorNode
 } from './node-types'
 export type { FigmaFont, FigmaFontName } from './proxy'
-
-export { computeImageHash }
+export type { FigmaFontNameInput } from './fonts/names'
+export type { FigmaVariationSettings } from './fonts/variations'
 
 // TODO(figma-api): Implement the full official PluginAPI interface once our compatibility
 // layer covers all required node-specific return types and unsupported APIs are modeled explicitly.
-export class FigmaAPI implements NodeProxyHost {
-  readonly graph: SceneGraph
-  private _currentPageId: string
-  private _selection: FigmaNodeProxy[] = []
-  private _nodeCache = new Map<string, FigmaNodeProxy>()
-  private _pageProxies = new WeakSet<FigmaNodeProxy>()
-  private _renderer: SkiaRenderer | null = null
+export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
+  readonly #graph: SceneGraph
+  #currentPageId: string
+  /** Counts page switches, so a switch whose page loads after a later one does not undo it. */
+  #pageSwitch = 0
+  #selection: FigmaNodeProxy[] = []
+  #nodeCache = new Map<string, FigmaNodeProxy>()
+  #nodeTypes = new Map<string, string | undefined>()
+  #pageProxies = new WeakSet<FigmaNodeProxy>()
+  #renderer: () => SkiaRenderer | null = () => null
+  #unbindRendererEvents: (() => void) | null = null
   /** The interface theme new sections take their fill from, as in Figma. */
   theme: InterfaceTheme = 'light'
 
   readonly mixed = MIXED
+  /** Figma's color and Markdown helpers, as `figma.util`. */
+  readonly util: UtilAPI = figmaUtil
+  /** The document's variables and collections, as Figma's `figma.variables`. */
+  readonly variables: FigmaVariablesAPI
+  /** Figma's motion presets and spring conversion, as `figma.motion`. */
+  readonly motion: MotionAPI = figmaMotion
 
-  constructor(graph: SceneGraph) {
-    this.graph = graph
+  /** How `createImageAsync` fetches HTTP(S) URLs; a host passes one that gets past CORS. */
+  readonly #fetch: images.ImageFetch
+  readonly #prepareFontList: (() => Promise<void>) | undefined
+  readonly #viewport: Viewport
+
+  constructor(graph: SceneGraph, options: FigmaAPIOptions = {}) {
+    super()
+    this.#graph = graph
+    this.#viewport = new Viewport(
+      options.viewport ?? detachedViewport(),
+      () => this.#currentPageId,
+      (node) => this.wrapNode(nodeIdOf(node)).absoluteBoundingBox
+    )
+    bindGraph(this, graph)
+    this.#fetch = options.fetch ?? ((input, init) => fetch(input, init))
+    if (options.signal) cancelScriptWaits(this, options.signal)
+    this.#prepareFontList = options.prepareFontList
+    if (options.renderer) this.#renderer = options.renderer
+    if (options.loadPage)
+      setPageHost(this, { load: options.loadPage, pageOfNode: options.pageOfNode })
+    this.variables = new FigmaVariablesAPI(graph)
+    startPendingComponentSync(graph, options.flushComponentSync)
     startPendingLayout(graph)
     const pages = graph.getPages()
-    this._currentPageId = pages[0]?.id ?? graph.rootId
+    this.#currentPageId = pages[0]?.id ?? graph.rootId
   }
 
+  get renderer(): SkiaRenderer | null {
+    return this.#renderer()
+  }
+
+  /**
+   * The renderer that measures for the API: geometry, boolean results, and flattened vectors. It
+   * keeps paths between readings, so the API tells it when a layer's shape changes or a change
+   * lands inside a boolean operation, as the editor does for its renderers. A host whose
+   * renderers it already tells passes `FigmaAPIOptions.renderer` instead.
+   */
   setRenderer(renderer: SkiaRenderer | null): void {
-    this._renderer = renderer
+    this.#unbindRendererEvents?.()
+    this.#unbindRendererEvents = null
+    this.#renderer = () => renderer
+    if (!renderer) return
+    const graph = this.#graph
+    const invalidate = (id: string | null | undefined) =>
+      invalidateBooleanAncestors(graph, [renderer], id)
+    // A layer's own paths are kept too, so an edit to its shape drops them, as the editor's do.
+    const changed = (id: string, changes: Partial<CoreSceneNode>) => {
+      invalidate(id)
+      const { geometryCache } = rendererInvalidationForChanges(changes, { preview: false })
+      if (geometryCache) renderer.invalidateVectorPath(id)
+    }
+    this.#unbindRendererEvents = graph.onNodeEvents({
+      created: (node) => invalidate(node.parentId),
+      updated: (id, changes) => changed(id, changes),
+      previewUpdated: (id, changes) => changed(id, changes),
+      deleted: (_id, parentId) => invalidate(parentId),
+      reparented: (id, oldParentId) => {
+        invalidate(oldParentId)
+        invalidate(graph.getNode(id)?.parentId)
+      },
+      reordered: (_id, parentId, _index, previousParentId) => {
+        invalidate(parentId)
+        invalidate(previousParentId)
+      }
+    })
   }
 
   get groupFitOptions(): GroupFitOptions {
-    return groupFitOptions(this._renderer, this.graph)
+    return groupFitOptions(this.#renderer(), this.#graph)
   }
 
   get currentPageId(): string {
-    return this._currentPageId
+    return this.#currentPageId
   }
 
   wrapNode(id: string): FigmaNodeProxy {
-    let proxy = this._nodeCache.get(id)
-    if (!proxy) {
-      proxy = new FigmaNodeProxy(id, this.graph, this)
-      this._nodeCache.set(id, proxy)
+    const type = this.#graph.getNode(id)?.type
+    let proxy = this.#nodeCache.get(id)
+    // A node that changed type, such as a detached instance, gets the members of its new type.
+    if (!proxy || this.#nodeTypes.get(id) !== type) {
+      proxy = new FigmaNodeProxy(id, this.#graph, this)
+      this.#nodeCache.set(id, proxy)
+      this.#nodeTypes.set(id, type)
     }
     return proxy
   }
 
-  private _ensurePageProxy(
-    proxy: FigmaNodeProxy
-  ): FigmaNodeProxy & { selection: FigmaNodeProxy[] } {
-    if (!this._pageProxies.has(proxy)) {
+  #ensurePageProxy(proxy: FigmaNodeProxy): FigmaPageProxy {
+    if (!this.#pageProxies.has(proxy)) {
       Object.defineProperty(proxy, 'selection', {
-        get: () => this._selection,
+        get: () => this.#selection,
         set: (nodes: FigmaNodeProxy[]) => {
-          this._selection = nodes
+          this.#selection = nodes
         },
         enumerable: true,
         configurable: true
       })
-      this._pageProxies.add(proxy)
+      this.#pageProxies.add(proxy)
     }
-    return proxy as FigmaNodeProxy & { selection: FigmaNodeProxy[] }
+    return proxy as FigmaPageProxy
   }
 
   get root(): FigmaNodeProxy {
-    return this.wrapNode(this.graph.rootId)
+    return this.wrapNode(this.#graph.rootId)
   }
 
-  get currentPage(): FigmaNodeProxy & { selection: FigmaNodeProxy[] } {
-    return this._ensurePageProxy(this.wrapNode(this._currentPageId))
+  get currentPage(): FigmaPageProxy {
+    return this.#ensurePageProxy(this.wrapNode(this.#currentPageId))
   }
 
   set currentPage(page: FigmaNodeProxy) {
-    this._currentPageId = page[INTERNAL_ID]
+    this.#pageSwitch++
+    this.#currentPageId = page[INTERNAL_ID]
   }
 
   getNodeById(id: string): FigmaNodeProxy | null {
-    const node = this.graph.getNode(id)
+    flushPendingComponentSync(this.#graph)
+    const node = this.#graph.getNode(id)
     return node ? this.wrapNode(id) : null
   }
 
   /** The async lookup that Figma requires in dynamic-page mode; same result as getNodeById. */
+  /** As in Figma's dynamic-page mode, a layer on a page not loaded yet loads that page. */
   async getNodeByIdAsync(id: string): Promise<FigmaNodeProxy | null> {
+    const node = this.getNodeById(id)
+    if (node) return node
+    const pageId = await pageOfNode(this, id)
+    if (!pageId) return null
+    await loadPage(this, pageId)
     return this.getNodeById(id)
   }
 
-  // --- Node Creation ---
-
-  /** New layers start as the editor's tools make them, which is how Figma's plugin API makes them. */
-  private _createNode(type: NodeType): FigmaNodeProxy {
-    const defaults = newLayerDefaults(type, this.theme)
-    // Figma's plugin API makes a line with no height, a 496 px section, and a hugging frame.
-    if (type === 'LINE') defaults.height = 0
-    if (type === 'SECTION') Object.assign(defaults, { width: 496, height: 496 })
-    if (type === 'FRAME' || type === 'COMPONENT') defaults.primaryAxisSizing = 'HUG'
-    const node = this.graph.createNode(type, this._currentPageId, defaults)
-    return this.wrapNode(node.id)
-  }
-
-  createFrame(): FigmaFrameNode {
-    return this._createNode('FRAME') as FigmaFrameNode
-  }
-
-  createRectangle(): FigmaRectangleNode {
-    return this._createNode('RECTANGLE') as FigmaRectangleNode
-  }
-
-  createEllipse(): FigmaEllipseNode {
-    return this._createNode('ELLIPSE') as FigmaEllipseNode
-  }
-
-  createText(): FigmaTextNode {
-    const text = this._createNode('TEXT') as FigmaTextNode
-    // Figma's plugin text starts empty at 12px and sizes itself to its content: no width, one
-    // line tall.
-    const node = this.graph.getNode(text.id)
-    const defaults = { fontSize: 12, textAutoResize: 'WIDTH_AND_HEIGHT' as const, width: 0 }
-    this.graph.updateNode(text.id, { ...defaults, ...textAutoResizeChanges(node, defaults) })
-    return text
-  }
-
-  createLine(): FigmaLineNode {
-    return this._createNode('LINE') as FigmaLineNode
-  }
-
-  createPolygon(): FigmaPolygonNode {
-    return this._createNode('POLYGON') as FigmaPolygonNode
-  }
-
-  createStar(): FigmaStarNode {
-    return this._createNode('STAR') as FigmaStarNode
-  }
-
-  createVector(): FigmaVectorNode {
-    return this._createNode('VECTOR') as FigmaVectorNode
-  }
-
-  /** The layers Figma makes from SVG markup, on the current page at its origin. */
-  // eslint-disable-next-line open-pencil/no-mixed-case-acronym-identifiers -- Figma Plugin API name.
-  createNodeFromSvg(svg: string): FigmaFrameNode {
-    const node = createSVGNodes(this.graph, this._currentPageId, svg, { keepEmpty: true })
-    if (!node) throw new Error('in createNodeFromSvg: Failed to convert SVG file')
-    return this.wrapNode(node.id) as FigmaFrameNode
-  }
-
-  createComponent(): FigmaComponentNode {
-    return this._createNode('COMPONENT') as FigmaComponentNode
-  }
-
-  createSection(): FigmaSectionNode {
-    return this._createNode('SECTION') as FigmaSectionNode
-  }
-
-  createPage(): FigmaNodeProxy {
-    const page = this.graph.addPage('Page')
-    setDefaultPageBackground(this.graph, page, this.theme)
-    return this.wrapNode(page.id)
-  }
-
-  // --- Grouping ---
-
-  private _nodeId(node: BaseNode | FigmaNodeProxy): string {
-    return (node as BaseNode & { [INTERNAL_ID]: string })[INTERNAL_ID]
-  }
-
-  private _rawNode(node: BaseNode | FigmaNodeProxy): CoreSceneNode {
-    const id = this._nodeId(node)
-    const raw = this.graph.getNode(id)
-    if (!raw) throw new Error(`Node ${id} not found`)
-    return raw
-  }
-
-  group(
-    nodes: ReadonlyArray<FigmaNodeProxy>,
-    parent: FigmaNodeProxy,
-    index?: number
-  ): FigmaGroupNode
-  group(nodes: ReadonlyArray<BaseNode>, parent: BaseNode & ChildrenMixin, index?: number): GroupNode
-  group(
-    nodes: ReadonlyArray<BaseNode | FigmaNodeProxy>,
-    parent: (BaseNode & ChildrenMixin) | FigmaNodeProxy,
-    index?: number
-  ): FigmaGroupNode {
-    const parentId = this._nodeId(parent)
-    const members = nodes.map((node) => this._rawNode(node))
-    const groupNode = wrapNodes(this.graph, 'GROUP', members, parentId, index)
-    return this.wrapNode(groupNode.id) as FigmaGroupNode
-  }
-
-  ungroup(node: FigmaNodeProxy): FigmaNodeProxy[]
-  ungroup(node: SceneNode & ChildrenMixin): Array<SceneNode>
-  ungroup(node: (SceneNode & ChildrenMixin) | FigmaNodeProxy): Array<SceneNode> | FigmaNodeProxy[] {
-    const children = ungroupNode(this.graph, this._nodeId(node)) ?? []
-    return children.map((id) => this.wrapNode(id))
-  }
-
-  createComponentFromNode(node: FigmaNodeProxy): FigmaNodeProxy {
-    const raw = this.graph.getNode(node[INTERNAL_ID])
-    if (!raw) throw new Error('Node not found')
-    return this.wrapNode(componentFromNode(this.graph, raw, raw.parentId ?? this._currentPageId).id)
-  }
-
-  combineAsVariants(
-    nodes: ReadonlyArray<FigmaComponentNode>,
-    parent: FigmaNodeProxy,
-    index?: number
-  ): FigmaComponentSetNode
-  combineAsVariants(
-    nodes: ReadonlyArray<ComponentNode>,
-    parent: BaseNode & ChildrenMixin,
-    index?: number
-  ): ComponentSetNode
-  combineAsVariants(
-    nodes: ReadonlyArray<ComponentNode | FigmaComponentNode>,
-    parent: (BaseNode & ChildrenMixin) | FigmaNodeProxy,
-    index?: number
-  ): FigmaComponentSetNode {
-    const componentSet = combineComponentsAsVariants(
-      this.graph,
-      nodes.map((node) => this._nodeId(node)),
-      this._nodeId(parent),
-      index
-    )
-    return this.wrapNode(componentSet.id) as FigmaComponentSetNode
-  }
-
-  exposeInstanceSwap(
-    slots: ReadonlyArray<FigmaNodeProxy>,
-    candidates: ReadonlyArray<FigmaNodeProxy>,
-    propertyName = 'Instance'
-  ): FigmaNodeProxy {
-    const host = exposeInstanceSwap(this.graph, slots, candidates, propertyName)
-    return this.wrapNode(host.id)
-  }
-
-  getVariableById(id: string): Variable | null {
-    return this.graph.variables.get(id) ?? null
-  }
-
-  getLocalVariables(type?: string): Variable[] {
-    const vars = [...this.graph.variables.values()]
-    if (type) return vars.filter((v) => v.type === type)
-    return vars
-  }
-
-  getLocalVariableCollections(): VariableCollection[] {
-    return [...this.graph.variableCollections.values()]
-  }
-
-  getVariableCollectionById(id: string): VariableCollection | null {
-    return this.graph.variableCollections.get(id) ?? null
-  }
-
-  // --- Variable/Collection CRUD ---
-
-  createVariable(
-    name: string,
-    type: VariableType,
-    collectionId: string,
-    value?: VariableValue
-  ): Variable {
-    return this.graph.createVariable(name, type, collectionId, value)
-  }
-
-  setVariableValue(variableId: string, modeId: string, value: VariableValue): void {
-    const variable = this.graph.variables.get(variableId)
-    if (!variable) throw new Error(`Variable "${variableId}" not found`)
-    variable.valuesByMode[modeId] = structuredClone(value)
-    reconcileVariableLayouts(this.graph, { variables: [variableId] })
-  }
-
-  deleteVariable(id: string): void {
-    this.graph.removeVariable(id)
-  }
-
-  createVariableCollection(name: string): VariableCollection {
-    return this.graph.createCollection(name)
-  }
-
-  deleteVariableCollection(id: string): void {
-    this.graph.removeCollection(id)
-  }
-
-  bindVariable(nodeId: string, field: string, variableId: string): void {
-    this.graph.bindVariable(nodeId, field, variableId)
-    reconcileVariableLayouts(this.graph, { subtrees: [nodeId] })
-  }
-
-  unbindVariable(nodeId: string, field: string): void {
-    this.graph.unbindVariable(nodeId, field)
-    reconcileVariableLayouts(this.graph, { subtrees: [nodeId] })
-  }
-
-  // --- Boolean Operations ---
-
-  private _booleanOperation(
-    operation: 'UNION' | 'SUBTRACT' | 'INTERSECT' | 'EXCLUDE',
-    nodes: ReadonlyArray<BaseNode | FigmaNodeProxy>,
-    parent: (BaseNode & ChildrenMixin) | FigmaNodeProxy,
-    index?: number
-  ): FigmaBooleanOperationNode {
-    if (nodes.length < 2) throw new Error('Need at least 2 nodes for boolean operation')
-    const parentId = this._nodeId(parent)
-    const members = nodes.map((node) => this._rawNode(node))
-    const { node: group } = createBooleanOperation(
-      this.graph,
-      members,
-      parentId,
-      operation,
-      index,
-      booleanOperationPaints(operation, members, 'script'),
-      this.groupFitOptions
-    )
-    return this.wrapNode(group.id) as FigmaBooleanOperationNode
-  }
-
-  private _nodesById(nodeIds: string[]) {
-    return nodeIds.map((id) => {
-      const node = this.getNodeById(id)
-      if (!node) throw new Error(`Node ${id} not found`)
-      return node
+  /**
+   * The page switch Figma requires in dynamic-page mode, which sets `currentPage`. As in Figma, a
+   * missing node throws at once and a node that is no page rejects.
+   */
+  setCurrentPageAsync(page: FigmaNodeProxy): Promise<void>
+  setCurrentPageAsync(page: PageNode): Promise<void>
+  // Scripts are not type-checked, so the call checks for a missing node as Figma does.
+  setCurrentPageAsync(page: PageNode | FigmaNodeProxy | null | undefined): Promise<void> {
+    if (page == null) throw new Error(`in setCurrentPageAsync: Expected node, got ${String(page)}`)
+    if (sceneNodeOf(this.#graph, page).type !== 'CANVAS') {
+      return Promise.reject(new Error('figma.setCurrentPageAsync expects a PageNode'))
+    }
+    const pageId = nodeIdOf(page)
+    const pageSwitch = ++this.#pageSwitch
+    return loadPage(this, pageId).then(() => {
+      if (pageSwitch !== this.#pageSwitch) return undefined
+      if (this.#graph.getNode(pageId)?.type !== 'CANVAS')
+        throw new Error('in setCurrentPageAsync: The page was removed while it loaded')
+      this.#currentPageId = pageId
+      return undefined
     })
-  }
-
-  booleanOperation(
-    operation: 'UNION' | 'SUBTRACT' | 'INTERSECT' | 'EXCLUDE',
-    nodeIds: string[]
-  ): FigmaBooleanOperationNode {
-    const first = this.graph.getNode(nodeIds[0])
-    const parent = this.wrapNode(first?.parentId ?? this._currentPageId)
-    return this._booleanOperation(operation, this._nodesById(nodeIds), parent)
-  }
-
-  union(
-    nodes: ReadonlyArray<BaseNode>,
-    parent: BaseNode & ChildrenMixin,
-    index?: number
-  ): BooleanOperationNode {
-    return this._booleanOperation('UNION', nodes, parent, index)
-  }
-
-  subtract(
-    nodes: ReadonlyArray<BaseNode>,
-    parent: BaseNode & ChildrenMixin,
-    index?: number
-  ): BooleanOperationNode {
-    return this._booleanOperation('SUBTRACT', nodes, parent, index)
-  }
-
-  intersect(
-    nodes: ReadonlyArray<BaseNode>,
-    parent: BaseNode & ChildrenMixin,
-    index?: number
-  ): BooleanOperationNode {
-    return this._booleanOperation('INTERSECT', nodes, parent, index)
-  }
-
-  exclude(
-    nodes: ReadonlyArray<BaseNode>,
-    parent: BaseNode & ChildrenMixin,
-    index?: number
-  ): BooleanOperationNode {
-    return this._booleanOperation('EXCLUDE', nodes, parent, index)
-  }
-
-  // --- Flatten ---
-
-  flatten(
-    nodes: ReadonlyArray<FigmaNodeProxy>,
-    parent?: FigmaNodeProxy,
-    index?: number
-  ): FigmaVectorNode
-  flatten(
-    nodes: ReadonlyArray<BaseNode>,
-    parent?: BaseNode & ChildrenMixin,
-    index?: number
-  ): VectorNode
-  flatten(
-    nodes: ReadonlyArray<BaseNode | FigmaNodeProxy>,
-    parent?: (BaseNode & ChildrenMixin) | FigmaNodeProxy,
-    index?: number
-  ): FigmaVectorNode {
-    if (nodes.length === 0) throw new Error('Need at least 1 node to flatten')
-    const parentId = this._nodeId(parent ?? this.currentPage)
-    const sourceNodes: CoreSceneNode[] = []
-    for (const node of nodes) {
-      const raw = this.graph.getNode(this._nodeId(node))
-      if (!raw) throw new Error('Node not found')
-      sourceNodes.push(raw)
-    }
-    const vector = this._renderer
-      ? this._flattenWithRenderer(sourceNodes, parentId)
-      : this._flattenPlaceholder(sourceNodes, parentId)
-    if (index != null) this.graph.reorderChild(vector.id, parentId, index)
-    for (const node of nodes) {
-      this.graph.deleteNode(this._nodeId(node))
-    }
-    return this.wrapNode(vector.id) as FigmaVectorNode
-  }
-
-  private _flattenPlaceholder(nodes: CoreSceneNode[], parentId: string): CoreSceneNode {
-    const first = nodes[0]
-    return this.graph.createNode('VECTOR', parentId, {
-      name: 'Flatten',
-      x: first.x,
-      y: first.y,
-      width: first.width,
-      height: first.height,
-      fills: copyFills(first.fills)
-    })
-  }
-
-  private _flattenWithRenderer(nodes: CoreSceneNode[], parentId: string): CoreSceneNode {
-    const renderer = this._renderer
-    if (!renderer) return this._flattenPlaceholder(nodes, parentId)
-    if (nodes.some((node) => !canMakeBooleanSourceNode(node, this.graph))) {
-      throw new Error('Cannot flatten unsupported node type')
-    }
-
-    const vectorProps = flattenNodesToVectorProps(renderer, this.graph, nodes)
-    if (!vectorProps) throw new Error('Cannot flatten empty node path')
-    return this.graph.createNode('VECTOR', parentId, vectorProps)
-  }
-
-  flattenNode(nodeIds: string[]): FigmaVectorNode {
-    const first = this.graph.getNode(nodeIds[0])
-    const parent = this.wrapNode(first?.parentId ?? this._currentPageId)
-    return this.flatten(this._nodesById(nodeIds), parent)
   }
 
   // --- Viewport ---
 
-  private _viewport = { x: 0, y: 0, zoom: 1 }
-
-  get viewport(): {
-    center: Vector
-    zoom: number
-    scrollAndZoomIntoView: (nodes: readonly { absoluteBoundingBox: Rect }[]) => void
-  } {
-    return {
-      center: { x: this._viewport.x, y: this._viewport.y },
-      zoom: this._viewport.zoom,
-      scrollAndZoomIntoView: (nodes) => {
-        const b = computeBounds(nodes.map((n) => n.absoluteBoundingBox))
-        if (b.width === 0 && b.height === 0 && nodes.length === 0) return
-
-        const padding = 80
-        const contentW = b.width + padding * 2
-        const contentH = b.height + padding * 2
-        const viewW = IS_BROWSER ? window.innerWidth : 1280
-        const viewH = IS_BROWSER ? window.innerHeight : 720
-        const zoom = Math.min(viewW / contentW, viewH / contentH, 1)
-        this._viewport = { x: b.x + b.width / 2, y: b.y + b.height / 2, zoom }
-      }
-    }
+  get viewport(): FigmaViewport {
+    return this.#viewport
   }
 
-  set viewport(v: { center: Vector; zoom: number }) {
-    this._viewport = { x: v.center.x, y: v.center.y, zoom: v.zoom }
+  createImage(data: Uint8Array): Image {
+    return images.createImage(this.#graph, data)
   }
 
-  createImage(data: Uint8Array): { hash: string } {
-    const hash = computeImageHash(data)
-    this.graph.images.set(hash, data)
-    return { hash }
+  getImageByHash(hash: string): Image | null {
+    return images.imageByHash(this.#graph, hash)
+  }
+
+  /** Fetches the image at `src` through the host's `fetch` and stores it as `createImage` does. */
+  createImageAsync(src: string): Promise<Image> {
+    return images.fetchImage(this, src, this.#fetch)
   }
 
   // --- Stubs ---
 
+  /** Loads the font so text measures and draws with it from then on; rejects as Figma does. */
+  async loadFontAsync(fontName: FigmaFontNameInput): Promise<void> {
+    await waitOutsideScript(this, () => loadFigmaFont(fontName))
+  }
+
   /**
-   * Loads the font so text measures and draws with it from then on. Hosts with their own font
-   * sources replace this; a font that cannot load is skipped, where Figma would reject.
+   * The axis tags a variable family takes in `variationSettings`, or `null` for a static family.
+   * Figma answers for any family it lists; OpenPencil reads the axes from a file the family has
+   * loaded, so a family has to be loaded first.
    */
-  async loadFontAsync(fontName: FigmaFontName): Promise<void> {
-    await fontManager.loadFont(fontName.family, fontName.style).catch(() => null)
+  getFontFamilyVariationAxes(family: string): string[] | null {
+    const variation = fontManager.familyVariation(family)
+    if (variation === undefined) {
+      throw new Error(
+        `in getFontFamilyVariationAxes: Font family "${family}" is not available. Load it with figma.loadFontAsync({ family: "${family}" }) first.`
+      )
+    }
+    return variation ? variationAxisTags(variation.axes) : null
   }
 
-  async listAvailableFontsAsync(): Promise<FigmaFont[]> {
-    // Default: pure browser / test contexts have no enumeration surface.
-    // Desktop hosts override this to return system + bundled fonts.
-    return []
-  }
-
-  getFontStatus(): DocumentFontStatus {
-    return documentFontStatus(this.graph, this.currentPageId)
+  /** Every face a script can set, by family; see {@link listFigmaFonts}. */
+  listAvailableFontsAsync(): Promise<FigmaFont[]> {
+    const prepare = this.#prepareFontList
+    return waitOutsideScript(this, async () => {
+      await prepare?.()
+      return listFigmaFonts()
+    })
   }
 
   base64Encode(data: Uint8Array): string {
@@ -583,6 +373,34 @@ export class FigmaAPI implements NodeProxyHost {
     return { cancel: noop }
   }
 
+  /**
+   * A script is one call rather than a plugin with a lifetime, so nothing closes; the message is
+   * shown as Figma shows it, through `notify`.
+   */
+  closePlugin(message?: string): void {
+    if (message) this.notify(message)
+  }
+
+  /**
+   * The shaders a script can apply: Figma's whose definitions the document holds, by their library
+   * key and version, and OpenPencil's own, the `shaders` library's components, as
+   * `openpencil.<Type>`. OpenPencil's are ready to apply once this or `importShaderById` has loaded
+   * them.
+   */
+  listAvailableShaders(): Promise<FigmaShader[]> {
+    return listAvailableShaders(this.#graph)
+  }
+
+  /** The shader `id` names, loaded so a paint or effect can apply it, as Figma imports one. */
+  importShaderById(id: string): Promise<FigmaShader> {
+    return importShaderById(this.#graph, id)
+  }
+
+  /** Loads every page's layers, one page after another, as Figma does in dynamic-page mode. */
+  async loadAllPagesAsync(): Promise<void> {
+    for (const page of this.#graph.getPages()) await loadPage(this, page.id)
+  }
+
   commitUndo(): void {
     return undefined
   }
@@ -593,7 +411,7 @@ export class FigmaAPI implements NodeProxyHost {
 
   exportImage?: (nodeIds: string[], options: ExportImageOptions) => Promise<Uint8Array | null>
   /** Where icon tools search and fetch icons; hosts may pass a self-hosted or bundled set. */
-  icons: IconProvider = iconify
+  icons: IconProvider = defaultIcons
   rasterCodec?: RasterCodec
   /** The document as it was before the current AI run first edited `pageId`, or null if unedited. */
   changeBaseline?: (pageId: string) => SceneGraph | null

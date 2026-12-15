@@ -22,6 +22,7 @@ export interface OverrideField {
     | 'size'
     | 'layout-distance'
     | 'layout-mode'
+    | 'variable-modes'
     | 'node'
   /** A placed-space distance that an instance's uniform scale multiplies. */
   readonly length?: true
@@ -38,6 +39,7 @@ export const OVERRIDE_FIELDS = {
   opacity: { scene: ['opacity'], kind: 'scalar' },
   fontSize: { scene: ['fontSize'], kind: 'scalar', length: true },
   visible: { scene: ['visible'], kind: 'visible' },
+  variableModeBySetMap: { scene: ['variableModes'], kind: 'variable-modes' },
   // Figma claims styled ranges and list lines with the characters (desktop 126).
   textData: { scene: ['text', 'styleRuns', 'textParagraphs'], kind: 'text' },
   styleIdForText: { scene: ['textStyleId'], kind: 'text-style' },
@@ -78,6 +80,14 @@ export const OVERRIDE_FIELDS = {
   },
   rectangleCornerRadiiIndependent: { scene: ['independentCorners'], kind: 'node', absent: false },
   cornerSmoothing: { scene: ['cornerSmoothing'], kind: 'node', absent: 0 },
+  // A copy that makes its ellipse whole again claims the whole turn, which it stores as no arc.
+  arcData: {
+    scene: ['arcData'],
+    kind: 'node',
+    absent: { startingAngle: 0, endingAngle: 2 * Math.PI, innerRadius: 0 }
+  },
+  count: { scene: ['pointCount'], kind: 'node' },
+  starInnerScale: { scene: ['starInnerRadius'], kind: 'node' },
   strokeWeight: { scene: ['strokeWeight'], kind: 'node', length: true },
   strokeAlign: { scene: ['strokeAlign'], kind: 'node', absent: 'CENTER' },
   borderTopWeight: { scene: ['borderTopWeight'], kind: 'node', length: true },
@@ -104,13 +114,20 @@ export const OVERRIDE_FIELDS = {
   stackPrimaryAlignItems: { scene: ['primaryAxisAlign'], kind: 'node' },
   stackCounterAlignItems: { scene: ['counterAxisAlign'], kind: 'node' },
   stackPositioning: { scene: ['layoutPositioning'], kind: 'node' },
-  fontName: { scene: ['fontFamily', 'fontWeight', 'italic'], kind: 'node' },
+  bordersTakeSpace: { scene: ['strokesIncludedInLayout'], kind: 'scalar' },
+  fontName: { scene: ['fontFamily', 'fontWeight', 'italic', 'fontStyle'], kind: 'node' },
   fontVariations: { scene: ['fontVariations'], kind: 'node', absent: [] },
+  detachOpticalSizeFromFontSize: {
+    scene: ['opticalSizeFromFontSize'],
+    kind: 'node',
+    absent: false
+  },
   lineHeight: { scene: ['lineHeight'], kind: 'node', absent: { value: 100, units: 'PERCENT' } },
   letterSpacing: { scene: ['letterSpacing'], kind: 'node' },
   paragraphSpacing: { scene: ['paragraphSpacing'], kind: 'node', length: true, absent: 0 },
   textCase: { scene: ['textCase'], kind: 'node', absent: 'ORIGINAL' },
   textDecoration: { scene: ['textDecoration'], kind: 'node', absent: 'NONE' },
+  leadingTrim: { scene: ['leadingTrim'], kind: 'node', absent: 'NONE' },
   textAlignHorizontal: { scene: ['textAlignHorizontal'], kind: 'node' },
   textAlignVertical: { scene: ['textAlignVertical'], kind: 'node' },
   textTruncation: { scene: ['textTruncation'], kind: 'node', absent: 'DISABLED' },
@@ -170,4 +187,23 @@ export const COMPONENT_IDENTITY_FIELDS = [
   'variantPropSpecs',
   'componentPropDefs',
   'overrideKey'
+] as const
+
+/**
+ * How a layer sits in its parent. Figma writes these on an instance record whenever they differ
+ * from the default, even when they equal the component's, so a missing one is the default: in
+ * saved files, 54 resized nested instances that omit grow, of a growing component, did not grow.
+ */
+export const PARENT_PLACEMENT_FIELDS = [
+  'stackChildAlignSelf',
+  'stackChildPrimaryGrow',
+  'stackPositioning',
+  'horizontalConstraint',
+  'verticalConstraint'
+] as const
+
+/** A component's fields an instance occurrence never takes from it. */
+export const UNINHERITED_COMPONENT_FIELDS = [
+  ...COMPONENT_IDENTITY_FIELDS,
+  ...PARENT_PLACEMENT_FIELDS
 ] as const

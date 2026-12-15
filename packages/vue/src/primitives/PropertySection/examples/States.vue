@@ -17,7 +17,10 @@ import PropertySectionTitle from '#vue/primitives/PropertySection/PropertySectio
 import SegmentedControlItem from '#vue/primitives/SegmentedControl/SegmentedControlItem.vue'
 import SegmentedControlRoot from '#vue/primitives/SegmentedControl/SegmentedControlRoot.vue'
 
-const alignment = ref('left')
+const alignment = ref<string | undefined>('left')
+function setAlignment(value: string | string[] | undefined) {
+  if (!Array.isArray(value)) alignment.value = value
+}
 const empty = ref(true)
 const lastAction = ref('None')
 const defaultFill: Fill = {
@@ -48,7 +51,7 @@ function toggleFill(index: number) {
 
 <template>
   <div
-    class="grid w-full max-w-[620px] gap-4 rounded-lg border border-[var(--vp-c-divider)] bg-[var(--vp-c-bg-soft)] p-5 text-xs text-[var(--vp-c-text-1)] sm:grid-cols-2"
+    class="grid w-full max-w-155 gap-4 rounded-lg border border-[var(--vp-c-divider)] bg-[var(--vp-c-bg-soft)] p-5 text-xs text-[var(--vp-c-text-1)] sm:grid-cols-2"
   >
     <div class="space-y-3">
       <PropertySectionRoot
@@ -85,9 +88,10 @@ function toggleFill(index: number) {
 
     <div class="space-y-3">
       <SegmentedControlRoot
-        v-model="alignment"
+        :model-value="alignment"
         aria-label="Alignment"
         class="grid grid-cols-3 rounded bg-[var(--vp-c-bg-alt)] p-0.5"
+        @update:model-value="setAlignment"
       >
         <SegmentedControlItem
           v-for="value in ['left', 'center', 'right']"

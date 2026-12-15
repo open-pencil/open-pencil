@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core/editor'
+import { createEditor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 /** A layer saved at 24 while its binding resolves to 40, as layers in imported files can be. */
@@ -55,10 +55,12 @@ test('a value edit leaves layers bound to other variables as saved', () => {
   expect(avatar.width).toBe(24)
 })
 
-test('switching the mode of a collection resolves every layer bound to its variables', () => {
+test("setting a page's mode resolves every layer on it bound to the collection", () => {
   const { editor, collection, avatar } = drifted()
 
-  editor.setActiveMode(collection.id, collection.defaultModeId)
+  editor.updateNodeWithUndo(editor.graph.getPages()[0].id, {
+    variableModes: { [collection.id]: collection.defaultModeId }
+  })
 
   expect(avatar.width).toBe(40)
 })
@@ -77,4 +79,13 @@ test('renaming or reordering variables refreshes the views and leaves the canvas
 
   editor.updateVariableValue(size.id, collection.defaultModeId, 48)
   expect(editor.state.canvasVersion).toBeGreaterThan(canvasVersion)
+})
+
+test('a deleted variable cannot be duplicated', () => {
+  const { editor, collection, size } = drifted()
+  editor.removeVariable(size.id)
+
+  expect(editor.duplicateVariable(size.id, 'Icon/Large copy')).toBeUndefined()
+  expect(editor.graph.variables.size).toBe(1)
+  expect(collection.variableIds).toEqual([])
 })

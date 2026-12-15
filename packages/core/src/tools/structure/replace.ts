@@ -1,9 +1,12 @@
 import * as v from 'valibot'
 
-import { defineTool } from '#core/tools/schema'
+import { finishRenderPlacement, resolveRenderPlacement } from '#core/design-jsx/placement'
+import { graphOf } from '#core/figma-api/graph'
+import { prepareSlotInsertion } from '#core/figma-api/slots'
+import { defineTool, nodeNotFound } from '#core/tools/schema'
 
 export const nodeReplaceWith = defineTool({
-  name: 'node_replace_with',
+  name: 'replace_node',
 
   description: 'Replace a node with JSX content.',
   execution: { kind: 'async', mutation: 'document' },
@@ -12,15 +15,17 @@ export const nodeReplaceWith = defineTool({
     jsx: v.pipe(v.string(), v.description('JSX string for the replacement'))
   }),
   execute: async (figma, args) => {
-    const node = figma.getNodeById(args.id)
-    if (!node) return { error: `Node "${args.id}" not found` }
-    const parentId = node.parent?.id ?? figma.currentPageId
-    const x = node.x
-    const y = node.y
-    node.remove()
-    const { designJSXRenderer } = await import('#core/design-jsx')
+    const { designJSXRenderer } = await graphOf(figma).waitOutsideEdit(import('#core/design-jsx'))
+    if (!figma.getNodeById(args.id)) return nodeNotFound(args.id)
+    const graph = graphOf(figma)
+    // As render's replace_id does: the original goes only once the replacement has rendered, so a
+    // render that fails leaves it where it was.
+    const placement = resolveRenderPlacement(graph, { replace_id: args.id }, figma.currentPageId)
+    // As render does: a slot's content becomes the instance's own, so a sync keeps the replacement.
+    prepareSlotInsertion(graph, placement.parentId, 'replace_node')
     const { renderJSX } = designJSXRenderer(figma.icons)
-    const results = await renderJSX(figma.graph, args.jsx, { parentId, x, y })
+    const results = await renderJSX(graph, args.jsx, placement)
+    finishRenderPlacement(graph, results, placement)
     const result = results[0]
     return {
       id: result.id,

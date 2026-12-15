@@ -1,3 +1,4 @@
+import type { CommentThread, SceneGraph } from '@open-pencil/scene-graph'
 import {
   byCreatedAt,
   commentPosition,
@@ -13,10 +14,8 @@ import {
   resolveCommentThread,
   takesPartInThread,
   writeComments,
-  type CommentAuthor,
-  type CommentThread,
-  type SceneGraph
-} from '@open-pencil/scene-graph'
+  type CommentAuthor
+} from '@open-pencil/scene-graph/comments'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { nodeOf, type NodeRef } from './behaviours'
@@ -44,8 +43,10 @@ export interface NewComment {
   author?: string
 }
 
+/** Scripts and agents comment as themselves, marked as an agent so Cloud names whom it wrote for. */
 function author(name: string | undefined): CommentAuthor {
-  return { name: name?.trim() || DEFAULT_COMMENT_AUTHOR }
+  const agent = name?.trim() || DEFAULT_COMMENT_AUTHOR
+  return { name: agent, agent }
 }
 
 function pageOf(graph: SceneGraph, nodeId: string): string {

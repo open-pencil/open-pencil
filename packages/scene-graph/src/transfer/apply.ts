@@ -1,7 +1,7 @@
 import { isEqual } from 'es-toolkit/predicate'
 
-import type { SceneGraph } from '../index'
-import { variableIdentityReferences } from './identity'
+import type { SceneGraph } from '../graph'
+import { heldTransferCollections, variableIdentityReferences } from './identity'
 import type { prepareGraphTransfer } from './plan'
 import { validateTransferReferences } from './validation'
 import { prepareVariableTransfer } from './variables'
@@ -19,19 +19,12 @@ function validate(target: SceneGraph, plan: GraphTransferPlan): void {
     if (reserved.has(id)) throw new Error(`Transfer identity collision ${id}`)
     reserved.add(id)
   }
+  const collections = [...plan.collections, ...heldTransferCollections(target, plan)]
   prepareVariableTransfer(
     plan.variables,
-    plan.collections,
-    variableIdentityReferences(plan.variables, plan.collections)
+    collections,
+    variableIdentityReferences(plan.variables, collections, plan.reused.variables)
   )
-  for (const [id, mode] of plan.activeModes) {
-    if (
-      !plan.collections
-        .find((collection) => collection.id === id)
-        ?.modes.some((entry) => entry.modeId === mode)
-    )
-      throw new Error(`Invalid transferred active mode ${id}:${mode}`)
-  }
   for (const collection of plan.collections) claim(collection.id)
   for (const variable of plan.variables) claim(variable.id)
   const parents = new Set(target.nodes.keys())
@@ -55,6 +48,16 @@ function validate(target: SceneGraph, plan: GraphTransferPlan): void {
   }
 }
 
+/** Takes the variables a plan added out of the target's library collections again. */
+export function leaveHeldCollections(target: SceneGraph, plan: GraphTransferPlan): void {
+  for (const { collectionId, variableId } of plan.joined) {
+    const collection = target.variableCollections.get(collectionId)
+    if (!collection?.variableIds.includes(variableId)) continue
+    target.willChangeCollection(collectionId)
+    collection.variableIds = collection.variableIds.filter((id) => id !== variableId)
+  }
+}
+
 /** Revalidate at insertion time. Event-delivery failures after commit are not rollback failures. */
 export function applyGraphTransfer(target: SceneGraph, input: GraphTransferPlan): void {
   const plan = structuredClone(input)
@@ -63,8 +66,8 @@ export function applyGraphTransfer(target: SceneGraph, input: GraphTransferPlan)
   target.withBufferedEvents(() => {
     try {
       for (const collection of plan.collections) target.addCollection(collection)
+      // Adding a variable lists it in its collection, the target's own included.
       for (const variable of plan.variables) target.addVariable(variable)
-      for (const [id, mode] of plan.activeModes) target.activeMode.set(id, mode)
       for (const [hash, bytes] of plan.images)
         if (!target.images.has(hash)) target.images.set(hash, bytes)
       for (const node of plan.nodes)
@@ -72,11 +75,9 @@ export function applyGraphTransfer(target: SceneGraph, input: GraphTransferPlan)
     } catch (error) {
       for (const node of plan.nodes.toReversed())
         if (target.getNode(node.id)) target.deleteNode(node.id)
+      leaveHeldCollections(target, plan)
       for (const variable of plan.variables) target.variables.delete(variable.id)
-      for (const collection of plan.collections) {
-        target.variableCollections.delete(collection.id)
-        target.activeMode.delete(collection.id)
-      }
+      for (const collection of plan.collections) target.variableCollections.delete(collection.id)
       for (const hash of imageIds) target.images.delete(hash)
       throw error
     }

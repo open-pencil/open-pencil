@@ -1,3 +1,5 @@
+import { escapeAttribute, escapeText } from 'entities'
+import { htmlVoidElements } from 'html-void-elements'
 import { twirl } from 'twirlwind'
 
 import type { DesignDocument, DesignElement, DesignNode, DesignText } from '../types'
@@ -14,22 +16,11 @@ export interface SerializeHTMLOptions {
   indent?: boolean
 }
 
-const VOID_ELEMENTS = new Set([
-  'area',
-  'base',
-  'br',
-  'col',
-  'embed',
-  'hr',
-  'img',
-  'input',
-  'link',
-  'meta',
-  'param',
-  'source',
-  'track',
-  'wbr'
-])
+/**
+ * The elements HTML writes without a closing tag, as the HTML standard lists them, but SVG's
+ * `<image>`, which the list has as HTML's old spelling of `<img>` and which closes in SVG.
+ */
+const VOID_ELEMENTS = new Set<string>(htmlVoidElements.filter((tag) => tag !== 'image'))
 
 export function splitWhitespace(value: string): string[] {
   const parts: string[] = []
@@ -44,14 +35,6 @@ export function splitWhitespace(value: string): string[] {
   }
   if (current.length > 0) parts.push(current)
   return parts
-}
-
-function escapeText(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-}
-
-function escapeAttr(value: string): string {
-  return escapeText(value).replaceAll('"', '&quot;')
 }
 
 function serializeText(node: DesignText): string {
@@ -97,9 +80,11 @@ function serializeAttrs(node: DesignElement, options: SerializeHTMLOptions): str
   const attrs: Record<string, string | undefined> = { ...sourceAttrs }
   if (tailwindClass) attrs.class = mergeClassNames(node.attrs.class, tailwindClass)
   if (style && options.style !== 'tailwind') attrs.style = style
+  // An attribute without a value, such as `hidden` or a scoped style's `data-v-1a2b3c`, keeps its
+  // name: selectors such as `[data-v-1a2b3c]` match it, and dropping it unstyles the element.
   const serialized = Object.entries(attrs)
-    .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '')
-    .map(([name, value]) => `${name}="${escapeAttr(value)}"`)
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+    .map(([name, value]) => (value === '' ? name : `${name}="${escapeAttribute(value)}"`))
 
   if (serialized.length === 0) return ''
   return ` ${serialized.join(' ')}`
@@ -111,7 +96,7 @@ const SHADER_FRAME_STYLE =
 
 function shaderFrame(node: DesignElement): string {
   const frame = node.shader?.frame
-  return frame ? `<img src="${escapeAttr(frame)}" alt="" style="${SHADER_FRAME_STYLE}">` : ''
+  return frame ? `<img src="${escapeAttribute(frame)}" alt="" style="${SHADER_FRAME_STYLE}">` : ''
 }
 
 function serializeElement(

@@ -1,342 +1,132 @@
 import { pick } from 'es-toolkit'
-import { isValid, toUint8Array } from 'js-base64'
 
-import {
-  SceneGraph,
-  type Fill,
-  type ImageScaleMode,
-  type SceneNode,
-  type Stroke
-} from '@open-pencil/scene-graph'
-import { TRANSPARENT } from '@open-pencil/scene-graph/constants'
-import { parseCSSAlignSelf, parseCSSNumber, parseCSSShadows } from '@open-pencil/scene-graph/css'
-import { computeImageHash } from '@open-pencil/scene-graph/images'
+import { SceneGraph, type Effect, type SceneNode } from '@open-pencil/scene-graph'
+import { parseCSSAlignSelf, parseCSSNumber } from '@open-pencil/scene-graph/css'
+import { maxOf } from '@open-pencil/std/arrays'
 
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
-import { colorToFillFromCSS, colorToStrokeFromCSS, mergedStyle, pickStyle } from './css-values'
+import { COMPONENT_ATTRIBUTES, isMarked, isRekaPart } from './attributes/component'
 import {
+  applyBorder,
+  applyBoxSizing,
+  applyCornerRadii,
+  applyFlexGap,
+  clipsOverflow,
+  applyPadding,
+  applyPositioning,
+  fillsFromStyle,
+  setNodeBox
+} from './box'
+import { hasBoxStyle } from './boxes'
+import { flattenContentsBoxes } from './contents'
+import { mergedStyle, pickStyle } from './css-values'
+import {
+  alignBlocksInFlow,
+  type FlowBlock,
+  alignBlockLines,
   applyContainerLayout,
   applyFlowSizing,
   elementDisplay,
   flowOf,
+  hasContent,
   inheritedTextStyle,
+  isInlineLevel,
+  hiddenByVisibility,
+  hiddenPart,
+  splitOutOfFlow,
+  isRightToLeft,
+  isUnseen,
+  textLayerAlign,
+  type FlowKind,
   type ParentFlow
 } from './flow'
+import { alignGridItems, isGrid } from './grid'
+import {
+  applyImageFill,
+  backgroundImageFills,
+  recordRasterMask,
+  type BackgroundPicture
+} from './image-fills'
+import { isSVGArtwork, maskSVG } from './pictures'
+import {
+  applyCapturedLines,
+  capturedLayerBox,
+  capturedTextBox,
+  ownTextBox,
+  capturedRunBox,
+  splitIndentedRuns,
+  placeTopLevelLayers,
+  type CapturedBox,
+  type CapturedBoxes
+} from './placement'
+import { applyRing, spreadsByClipping } from './rings'
+import { boxShadows, cssShadows, foldShadowCarriers, type CarriedShadows } from './shadow-carriers'
+import { stackingOf, type Stackings } from './stacking'
+import { applySVGSize, isInlineSVG } from './svg'
+import {
+  applyCollapsedBorders,
+  applyTableLayout,
+  collapsesBorders,
+  isTable,
+  isTableColumn,
+  isTableRow,
+  layOutRowSpans,
+  paintSharedBordersOnce,
+  wrapTableGrid
+} from './table'
 import {
   blockRichText,
   characterStyleFromCSS,
-  elementLink,
+  linkText,
   holdsTextBlocks,
   inlineRichText,
   isInlineContent,
   applyParagraphs,
+  keepsSpaces,
   type CSSCharacterStyle
 } from './text'
-
-const DOM_CSS_PLUGIN_ID = 'open-pencil-dom-css'
-const IMAGE_SOURCE_URL_KEY = 'image-source-url'
+import { decoratedStyle } from './text/decoration'
+import { isTextLikeElement, textBoxStyle, textContent, trimCollapsible } from './text/elements'
+import { recordCSSTransform, type CSSTransforms } from './transform'
+import type { LayerSources } from './variables/bindings'
 
 export interface DesignDocumentToSceneGraphOptions {
   pageName?: string
-}
-
-function textContent(node: DesignNode): string {
-  if (node.type === 'text') return node.text
-  return node.children.map(textContent).join('')
-}
-
-function isTextLikeElement(node: DesignElement): boolean {
-  return [
-    'span',
-    'p',
-    'label',
-    'strong',
-    'em',
-    'button',
-    'a',
-    'h1',
-    'h2',
-    'h3',
-    'h4',
-    'h5',
-    'h6'
-  ].includes(node.tagName.toLowerCase())
-}
-
-function firstCSSNumber(style: DesignStyleDeclaration, ...properties: string[]): number | null {
-  for (const property of properties) {
-    const parsed = parseCSSNumber(pickStyle(style, property))
-    if (parsed !== null) return parsed
-  }
-  return null
-}
-
-function fillsFromStyle(style: DesignStyleDeclaration, property: string): Fill[] {
-  return colorToFillFromCSS(pickStyle(style, property))
-}
-
-function aspectRatioFromCSS(value: string | undefined): number | null {
-  if (!value || value === 'auto') return null
-  const parts = value
-    .split('/')
-    .map((part) => Number.parseFloat(part.trim()))
-    .filter(Number.isFinite)
-  if (parts.length === 1 && parts[0] > 0) return parts[0]
-  if (parts.length === 2 && parts[0] > 0 && parts[1] > 0) return parts[0] / parts[1]
-  return null
-}
-
-function setNodeBox(node: SceneNode, style: DesignStyleDeclaration): void {
-  const width = firstCSSNumber(style, 'width')
-  const height = firstCSSNumber(style, 'height')
-  const minWidth = firstCSSNumber(style, 'min-width')
-  const maxWidth = firstCSSNumber(style, 'max-width')
-  const minHeight = firstCSSNumber(style, 'min-height')
-  const maxHeight = firstCSSNumber(style, 'max-height')
-  const aspectRatio = aspectRatioFromCSS(pickStyle(style, 'aspect-ratio'))
-  if (width !== null) node.width = width
-  if (height !== null) node.height = height
-  if (height === null && width !== null && aspectRatio !== null) node.height = width / aspectRatio
-  if (width === null && height !== null && aspectRatio !== null) node.width = height * aspectRatio
-  if (minWidth !== null) node.minWidth = minWidth
-  if (maxWidth !== null) node.maxWidth = maxWidth
-  if (minHeight !== null) node.minHeight = minHeight
-  if (maxHeight !== null) node.maxHeight = maxHeight
-}
-
-function firstStrokeColor(style: DesignStyleDeclaration) {
-  return (
-    pickStyle(style, 'border-color') ??
-    pickStyle(style, 'border-top-color') ??
-    pickStyle(style, 'border-right-color') ??
-    pickStyle(style, 'border-bottom-color') ??
-    pickStyle(style, 'border-left-color')
-  )
-}
-
-function strokeWeightFromStyle(style: DesignStyleDeclaration) {
-  const borderWidth = firstCSSNumber(style, 'border-width')
-  if (borderWidth !== null) return borderWidth
-
-  const sideWeights = [
-    firstCSSNumber(style, 'border-top-width'),
-    firstCSSNumber(style, 'border-right-width'),
-    firstCSSNumber(style, 'border-bottom-width'),
-    firstCSSNumber(style, 'border-left-width')
-  ].filter((weight): weight is number => weight !== null)
-  if (sideWeights.length === 0) return null
-  return Math.max(...sideWeights)
-}
-
-function borderStyleFromCSS(style: DesignStyleDeclaration): string | undefined {
-  return (
-    pickStyle(style, 'border-style') ??
-    pickStyle(style, 'border-top-style') ??
-    pickStyle(style, 'border-right-style') ??
-    pickStyle(style, 'border-bottom-style') ??
-    pickStyle(style, 'border-left-style')
-  )
-}
-
-function dashPatternFromCSS(style: DesignStyleDeclaration, strokeWeight: number): number[] {
-  const borderStyle = borderStyleFromCSS(style)
-  if (borderStyle === 'dashed') return [strokeWeight * 3, strokeWeight * 2]
-  if (borderStyle === 'dotted') return [strokeWeight, strokeWeight]
-  return []
-}
-
-function setBorderWeights(node: SceneNode, style: DesignStyleDeclaration, stroke: Stroke): void {
-  const top = firstCSSNumber(style, 'border-top-width') ?? stroke.weight
-  const right = firstCSSNumber(style, 'border-right-width') ?? stroke.weight
-  const bottom = firstCSSNumber(style, 'border-bottom-width') ?? stroke.weight
-  const left = firstCSSNumber(style, 'border-left-width') ?? stroke.weight
-  node.borderTopWeight = top
-  node.borderRightWeight = right
-  node.borderBottomWeight = bottom
-  node.borderLeftWeight = left
-  node.independentStrokeWeights = [top, right, bottom, left].some(
-    (weight) => weight !== stroke.weight
-  )
-}
-
-function applyCornerRadii(node: SceneNode, style: DesignStyleDeclaration): void {
-  const cornerRadius = firstCSSNumber(style, 'border-radius')
-  const topLeft = firstCSSNumber(style, 'border-top-left-radius')
-  const topRight = firstCSSNumber(style, 'border-top-right-radius')
-  const bottomRight = firstCSSNumber(style, 'border-bottom-right-radius')
-  const bottomLeft = firstCSSNumber(style, 'border-bottom-left-radius')
-
-  if (cornerRadius !== null) node.cornerRadius = cornerRadius
-  if (topLeft === null && topRight === null && bottomRight === null && bottomLeft === null) return
-
-  const fallback = cornerRadius ?? 0
-  node.topLeftRadius = topLeft ?? fallback
-  node.topRightRadius = topRight ?? fallback
-  node.bottomRightRadius = bottomRight ?? fallback
-  node.bottomLeftRadius = bottomLeft ?? fallback
-  node.independentCorners = [
-    node.topLeftRadius,
-    node.topRightRadius,
-    node.bottomRightRadius,
-    node.bottomLeftRadius
-  ].some((radius) => radius !== fallback)
-}
-
-function applyFlexGap(node: SceneNode, style: DesignStyleDeclaration): void {
-  const gap = firstCSSNumber(style, 'gap')
-  const rowGap = firstCSSNumber(style, 'row-gap')
-  const columnGap = firstCSSNumber(style, 'column-gap')
-  const isHorizontal = node.layoutMode === 'HORIZONTAL'
-  const isWrapped = node.layoutWrap === 'WRAP'
-
-  node.itemSpacing = (isHorizontal ? columnGap : rowGap) ?? gap ?? 0
-  node.counterAxisSpacing = (isHorizontal ? rowGap : columnGap) ?? (isWrapped ? (gap ?? 0) : 0)
-}
-
-function applyPositioning(node: SceneNode, style: DesignStyleDeclaration): void {
-  const position = pickStyle(style, 'position')
-  if (position === 'absolute' || position === 'fixed') node.layoutPositioning = 'ABSOLUTE'
-
-  const left = firstCSSNumber(style, 'left')
-  const top = firstCSSNumber(style, 'top')
-  if (left !== null) node.x = left
-  if (top !== null) node.y = top
-}
-
-/**
- * What CSS adds outside an explicit size: padding and borders, unless `box-sizing: border-box`
- * puts them inside it as auto layout does.
- */
-function contentBoxExtras(style: DesignStyleDeclaration): { width: number; height: number } {
-  if (pickStyle(style, 'box-sizing')?.trim() === 'border-box') return { width: 0, height: 0 }
-  // A border takes room once it has a style other than none, its CSS default, whatever its color.
-  const borderStyle = borderStyleFromCSS(style)
-  const bordered = borderStyle !== undefined && borderStyle !== 'none' && borderStyle !== 'hidden'
-  const side = (name: 'top' | 'right' | 'bottom' | 'left', axis: 'block' | 'inline') =>
-    (firstCSSNumber(style, `padding-${name}`, `padding-${axis}`, 'padding') ?? 0) +
-    (bordered ? (firstCSSNumber(style, `border-${name}-width`, 'border-width') ?? 0) : 0)
-  return {
-    width: side('left', 'inline') + side('right', 'inline'),
-    height: side('top', 'block') + side('bottom', 'block')
-  }
-}
-
-/** Explicit sizes count the padding and borders CSS places outside them. */
-function applyBoxSizing(node: SceneNode, style: DesignStyleDeclaration): void {
-  const extras = contentBoxExtras(style)
-  const width = firstCSSNumber(style, 'width')
-  const height = firstCSSNumber(style, 'height')
-  // A size `aspect-ratio` derives from the other is a content size too.
-  const ratio = aspectRatioFromCSS(pickStyle(style, 'aspect-ratio')) !== null
-  if (extras.width > 0) {
-    if (width !== null || (ratio && height !== null)) node.width += extras.width
-    if (node.minWidth !== null) node.minWidth += extras.width
-    if (node.maxWidth !== null) node.maxWidth += extras.width
-  }
-  if (extras.height > 0) {
-    if (height !== null || (ratio && width !== null)) node.height += extras.height
-    if (node.minHeight !== null) node.minHeight += extras.height
-    if (node.maxHeight !== null) node.maxHeight += extras.height
-  }
-}
-
-function applyPadding(node: SceneNode, style: DesignStyleDeclaration): void {
-  node.paddingTop = firstCSSNumber(style, 'padding-top', 'padding-block', 'padding') ?? 0
-  node.paddingRight = firstCSSNumber(style, 'padding-right', 'padding-inline', 'padding') ?? 0
-  node.paddingBottom = firstCSSNumber(style, 'padding-bottom', 'padding-block', 'padding') ?? 0
-  node.paddingLeft = firstCSSNumber(style, 'padding-left', 'padding-inline', 'padding') ?? 0
-}
-
-function imageScaleModeFromObjectFit(value: string | undefined): ImageScaleMode | null {
-  if (value === 'contain' || value === 'scale-down') return 'FIT'
-  if (value === 'cover') return 'FILL'
-  return null
-}
-
-function bytesFromDataURL(value: string | undefined): Uint8Array | null {
-  if (!value?.startsWith('data:')) return null
-  const commaIndex = value.indexOf(',')
-  if (commaIndex === -1) return null
-  const metadata = value.slice(0, commaIndex)
-  const body = value.slice(commaIndex + 1)
-  // Invalid Base64 in imported HTML drops that image instead of the whole import.
-  if (!metadata.endsWith(';base64') || !isValid(body)) return null
-  return toUint8Array(body)
-}
-
-function applyImageFill(
-  graph: SceneGraph,
-  node: SceneNode,
-  element: DesignElement,
-  style: DesignStyleDeclaration
-): void {
-  if (element.tagName.toLowerCase() !== 'img') return
-  const source = element.attrs.src
-  const bytes = bytesFromDataURL(source)
-  if (!bytes) {
-    if (source) {
-      node.pluginData.push({
-        pluginId: DOM_CSS_PLUGIN_ID,
-        key: IMAGE_SOURCE_URL_KEY,
-        value: source
-      })
-    }
-    return
-  }
-
-  const imageHash = computeImageHash(bytes)
-  graph.images.set(imageHash, bytes)
-  node.fills = [
-    {
-      type: 'IMAGE',
-      imageHash,
-      imageScaleMode: imageScaleModeFromObjectFit(pickStyle(style, 'object-fit')) ?? 'FILL',
-      color: TRANSPARENT,
-      opacity: 1,
-      visible: true
-    }
-  ]
 }
 
 function applyElementStyle(
   graph: SceneGraph,
   node: SceneNode,
   element: DesignElement,
-  style: DesignStyleDeclaration
+  style: DesignStyleDeclaration,
+  pictures: BackgroundPicture[],
+  carried: readonly Effect[] = []
 ): void {
   setNodeBox(node, style)
   applyBoxSizing(node, style)
   applyPositioning(node, style)
   applyPadding(node, style)
 
-  const fills = fillsFromStyle(style, 'background-color')
+  const fills = [
+    ...fillsFromStyle(style, 'background-color'),
+    ...backgroundImageFills(graph, node, element, style, pictures)
+  ]
   if (fills.length > 0) node.fills = fills
   applyImageFill(graph, node, element, style)
+  recordRasterMask(graph, node, element, style, pictures)
 
-  const strokes = colorToStrokeFromCSS(
-    firstStrokeColor(style),
-    strokeWeightFromStyle(style)?.toString()
-  )
-  if (strokes.length > 0) {
-    const dashPattern = dashPatternFromCSS(style, strokes[0].weight)
-    if (dashPattern.length > 0) {
-      strokes[0].dashPattern = dashPattern
-      node.dashPattern = dashPattern
-    }
-    node.strokes = strokes
-    setBorderWeights(node, style, strokes[0])
-  }
+  applyBorder(node, element, style)
 
-  const effects = parseCSSShadows(pickStyle(style, 'box-shadow'))
+  const shadows = [...boxShadows(pickStyle(style, 'box-shadow')), ...carried]
+  const effects = applyRing(node, element, style, shadows)
   if (effects.length > 0) node.effects = effects
 
   const opacity = parseCSSNumber(pickStyle(style, 'opacity'))
   if (opacity !== null) node.opacity = opacity
 
-  applyCornerRadii(node, style)
+  applyCornerRadii(node, style, element.layout?.box ?? node)
 
-  const overflow = pickStyle(style, 'overflow')
-  if (overflow === 'hidden' || overflow === 'clip') node.clipsContent = true
+  if (clipsOverflow(style) || spreadsByClipping(node, element, style)) node.clipsContent = true
 
   const alignSelf = parseCSSAlignSelf(pickStyle(style, 'align-self')) ?? 'AUTO'
   if (alignSelf !== 'AUTO') node.layoutAlignSelf = alignSelf
@@ -346,6 +136,8 @@ const CHARACTER_FIELDS = [
   'fontFamily',
   'fontSize',
   'fontWeight',
+  'fontVariations',
+  'opticalSizeFromFontSize',
   'italic',
   'letterSpacing',
   'lineHeight',
@@ -367,15 +159,21 @@ function applyTextStyle(node: SceneNode, style: DesignStyleDeclaration): void {
   const opacity = parseCSSNumber(pickStyle(style, 'opacity'))
   if (opacity !== null) node.opacity = opacity
 
-  const effects = parseCSSShadows(pickStyle(style, 'text-shadow'))
+  const effects = cssShadows(pickStyle(style, 'text-shadow'))
   if (effects.length > 0) node.effects = effects
 
-  const textAlign = pickStyle(style, 'text-align')?.toUpperCase()
-  if (textAlign === 'CENTER' || textAlign === 'RIGHT' || textAlign === 'JUSTIFIED') {
-    node.textAlignHorizontal = textAlign
-  }
+  if (isRightToLeft(style)) node.textDirection = 'RTL'
+  const align = textLayerAlign(style)
+  if (align) node.textAlignHorizontal = align
 
+  // Lays out as one line through its sizing; the line limit is for truncating it, as an
+  // export writes it back as `nowrap`.
   if (pickStyle(style, 'white-space') === 'nowrap') node.maxLines = 1
+
+  // An element of text aligns across its flow as a box does; text that runs in a box has only
+  // the styles it inherits, which this is not.
+  const alignSelf = parseCSSAlignSelf(pickStyle(style, 'align-self')) ?? 'AUTO'
+  if (alignSelf !== 'AUTO') node.layoutAlignSelf = alignSelf
 }
 
 /**
@@ -405,12 +203,13 @@ function createRichTextNode(
 
 /** Whether an element draws nothing of its own, so its text can join the text around it. */
 function isPlainElement(element: DesignElement): boolean {
-  return !hasBoxStyle(mergedStyle(element))
+  return !isMarked(element) && !hasBoxStyle(element, mergedStyle(element))
 }
 
 function isInlineElement(element: DesignElement): boolean {
+  if (isRekaPart(element)) return false
   const style = mergedStyle(element)
-  return elementDisplay(element, style) === 'inline' && !hasBoxStyle(style)
+  return elementDisplay(element, style) === 'inline' && !hasBoxStyle(element, style)
 }
 
 /** Whether the element's children are text in one layer: inline content, or text blocks. */
@@ -434,108 +233,246 @@ function createTextNode(
   return node
 }
 
-/** A link of text alone links all of it. */
-function linkText(node: SceneNode, element: DesignElement): void {
-  const hyperlink = elementLink(element)
-  if (hyperlink && node.text.length > 0) {
-    node.styleRuns = [{ start: 0, length: node.text.length, style: { hyperlink } }]
+/** What building the layers records for laying them out: captured boxes and transforms. */
+interface Recorded {
+  boxes: CapturedBoxes
+  transforms: CSSTransforms
+  /**
+   * Inline SVG, and images showing SVG, by the frame built for each, for the caller to draw once
+   * laid out.
+   */
+  svgs: Map<string, DesignElement>
+  /** The element each layer was built from. */
+  sources: LayerSources
+  /** Cells of tables with collapsed borders, until their table draws each shared border once. */
+  collapsedCells: SceneNode[]
+  /** Containers whose children paint in `z-index` order, for `applyStacking` once laid out. */
+  stackings: Stackings
+  /** Background pictures to place once laid out, by `placeBackgroundPictures`. */
+  backgroundPictures: BackgroundPicture[]
+  carriedShadows: CarriedShadows
+}
+
+/** Remembers where the layer's element was laid out, and how many lines its text took. */
+function record(
+  graph: SceneGraph,
+  recorded: Recorded,
+  node: SceneNode,
+  captured: CapturedBox | undefined
+) {
+  if (!captured) return
+  recorded.boxes.set(node.id, captured)
+  applyCapturedLines(graph, node, captured)
+}
+
+/** Remembers the element's box, and its transform, for the layer built for it. */
+function recordElement(
+  graph: SceneGraph,
+  recorded: Recorded,
+  node: SceneNode,
+  element: DesignElement,
+  style: DesignStyleDeclaration
+) {
+  const captured = capturedLayerBox(element, node.type === 'TEXT')
+  record(graph, recorded, node, captured)
+  recorded.sources.set(node.id, element)
+  recordCSSTransform(recorded.transforms, node.id, style, captured)
+}
+
+/**
+ * The text layer an element is when it only styles its words, or null when it draws a box. A
+ * part of a control, such as a dialog's title, is a slot, which needs a box of its own.
+ */
+function textLayer(
+  graph: SceneGraph,
+  parentId: string,
+  element: DesignElement,
+  at: { style: DesignStyleDeclaration; display: string; parentFlow: ParentFlow; recorded: Recorded }
+): SceneNode | null {
+  const { style, display, parentFlow, recorded } = at
+  if (isRekaPart(element) || recorded.carriedShadows.has(element)) return null
+  if (
+    isTextLikeElement(element) &&
+    !hasBoxStyle(element, textBoxStyle(element, style), parentFlow) &&
+    element.children.every((child) => child.type === 'text')
+  ) {
+    const text = createTextNode(graph, parentId, textContent(element), style, display, parentFlow)
+    linkText(text, element)
+    recordElement(graph, recorded, text, element, style)
+    return text
   }
-}
-
-function hasBoxStyle(style: DesignStyleDeclaration): boolean {
-  return [
-    'aspect-ratio',
-    'background-color',
-    'border-color',
-    'border-style',
-    'border-width',
-    'border-top-style',
-    'border-top-width',
-    'border-right-style',
-    'border-right-width',
-    'border-bottom-style',
-    'border-bottom-width',
-    'border-left-style',
-    'border-left-width',
-    'border-radius',
-    'box-shadow',
-    'display',
-    'height',
-    'padding',
-    'padding-top',
-    'padding-right',
-    'padding-bottom',
-    'padding-left',
-    'padding-block',
-    'padding-inline',
-    'width',
-    'min-width',
-    'max-width',
-    'min-height',
-    'max-height',
-    'object-fit',
-    'overflow',
-    'position',
-    'top',
-    'right',
-    'bottom',
-    'left',
-    'flex-wrap',
-    'align-self'
-  ].some((property) => pickStyle(style, property) !== undefined)
-}
-
-function hasContent(element: DesignElement): boolean {
-  return element.children.some((child) => child.type !== 'text' || child.text.trim().length > 0)
+  if (hasBoxStyle(element, style, parentFlow) || !holdsRichText(element)) return null
+  const text = createRichTextNode(graph, parentId, element, style, display, parentFlow)
+  recordElement(graph, recorded, text, element, style)
+  return text
 }
 
 function createElementNode(
   graph: SceneGraph,
   parentId: string,
   element: DesignElement,
-  parentFlow: ParentFlow
+  parentFlow: ParentFlow,
+  recorded: Recorded,
+  around: DesignStyleDeclaration
 ): SceneNode | null {
-  const style = mergedStyle(element)
+  const style = decoratedStyle(element, around)
   const display = elementDisplay(element, style)
-  if (display === 'none') return null
-  if (
-    isTextLikeElement(element) &&
-    !hasBoxStyle(style) &&
-    element.children.every((child) => child.type === 'text')
-  ) {
-    const text = createTextNode(graph, parentId, textContent(element), style, display, parentFlow)
-    linkText(text, element)
-    return text
-  }
-  if (!hasBoxStyle(style) && holdsRichText(element)) {
-    return createRichTextNode(graph, parentId, element, style, display, parentFlow)
-  }
+  if (display === 'none' || isTableColumn(display) || isUnseen(element)) return null
+  if (isInlineSVG(element) || isSVGArtwork(element))
+    return createSVGFrame(graph, parentId, element, parentFlow, recorded)
+  const text = textLayer(graph, parentId, element, { style, display, parentFlow, recorded })
+  if (text) return text
 
   const node = graph.createNode('FRAME', parentId, {
     name: element.attrs.id || element.attrs.class || element.tagName,
     clipsContent: false
   })
-  applyElementStyle(graph, node, element, style)
+  const carried = recorded.carriedShadows.get(element)
+  applyElementStyle(graph, node, element, style, recorded.backgroundPictures, carried)
+  applyCollapsedBorders(node, element, style, display)
+  recordElement(graph, recorded, node, element, style)
   // A box without content keeps its own size, as an image does, unless it declares a layout.
   const flow = hasContent(element) || flowOf(display) === 'flex' ? flowOf(display) : null
   if (flow) {
     applyContainerLayout(node, element, style, flow)
     if (flow === 'flex') applyFlexGap(node, style)
+    applyTableLayout(node, style, display)
   }
   applyFlowSizing(graph, node, style, display, parentFlow)
 
-  // Blocks of text in a box's own flow are one text; a flex box's children are items.
-  if (flow !== 'flex' && holdsRichText(element)) {
-    const textStyle = inheritedTextStyle(element, style)
-    const textDisplay = flow === 'inline' ? 'inline' : 'block'
-    createRichTextNode(graph, node.id, element, textStyle, textDisplay, flow ?? 'none')
-    return node
-  }
-  for (const child of element.children) {
-    createDesignNode(graph, node.id, child, flow ?? 'none', inheritedTextStyle(element, style))
-  }
-
+  if (display === 'table-cell' && collapsesBorders(style)) recorded.collapsedCells.push(node)
+  const ownCells = recorded.collapsedCells.length
+  const parts = createChildLayers(graph, node, element, style, flow, recorded, isGrid(display))
+  layOutTablesAndGrids(graph, node, style, display, parts, recorded, ownCells)
+  const stacking = stackingOf(node, style, parts)
+  if (stacking) recorded.stackings.push(stacking)
   return node
+}
+
+/**
+ * What tables and grids add once their children are layers: a table draws each collapsed border
+ * once, its cells' from `cellsFrom` on, and boxes its captions; a row lays out cells that span
+ * rows; a grid aligns its items.
+ */
+function layOutTablesAndGrids(
+  graph: SceneGraph,
+  node: SceneNode,
+  style: DesignStyleDeclaration,
+  display: string,
+  parts: FlowBlock[],
+  recorded: Recorded,
+  cellsFrom: number
+): void {
+  if (isTable(display)) {
+    const cells = recorded.collapsedCells.splice(cellsFrom)
+    if (collapsesBorders(style)) paintSharedBordersOnce(cells, recorded.boxes)
+    wrapTableGrid(graph, node, parts, recorded.boxes)
+  }
+  if (isTableRow(display)) layOutRowSpans(node, parts, recorded.boxes)
+  if (isGrid(display)) alignGridItems(graph, node, parts, style, recorded.boxes)
+}
+
+/**
+ * Inline SVG as a frame with the element's box and style and none of its shapes, recorded for
+ * the caller to draw into once layout has sized it.
+ */
+function createSVGFrame(
+  graph: SceneGraph,
+  parentId: string,
+  element: DesignElement,
+  parentFlow: ParentFlow,
+  recorded: Recorded
+): SceneNode {
+  const style = mergedStyle(element)
+  const node = graph.createNode('FRAME', parentId, {
+    name: element.attrs.id || element.attrs.class || element.tagName,
+    clipsContent: false
+  })
+  applyElementStyle(graph, node, element, style, recorded.backgroundPictures)
+  // A mask's background shows through its shapes only, which the artwork paints.
+  if (maskSVG(element)) node.fills = []
+  applySVGSize(node, element, style)
+  recordElement(graph, recorded, node, element, style)
+  recorded.svgs.set(node.id, element)
+  applyFlowSizing(graph, node, style, elementDisplay(element, style), parentFlow)
+  return node
+}
+
+/**
+ * An element's text as one layer, the boxes out of the flow inside it as layers of their own, or
+ * null when its children are not text: a flex container's and a grid's children are items, each
+ * a layer its container aligns, so only outside them is the element split.
+ */
+function createTextChildLayers(
+  graph: SceneGraph,
+  node: SceneNode,
+  element: DesignElement,
+  style: DesignStyleDeclaration,
+  flow: FlowKind | null,
+  recorded: Recorded
+): FlowBlock[] | null {
+  const { inFlow, outOfFlow } = splitOutOfFlow(element)
+  if (!holdsRichText(inFlow)) return null
+  const textStyle = inheritedTextStyle(style)
+  const textDisplay = flow === 'inline' ? 'inline' : 'block'
+  const text = createRichTextNode(graph, node.id, inFlow, textStyle, textDisplay, flow ?? 'none')
+  record(graph, recorded, text, capturedTextBox(element))
+  recorded.sources.set(text.id, element)
+  if (flow === 'block') alignBlockLines(graph, node, style, true)
+  return outOfFlow.flatMap((box) => {
+    const layer = createDesignNode(graph, node.id, box, flow ?? 'none', recorded, style)
+    return layer ? [{ layer, element: box, style: mergedStyle(box) }] : []
+  })
+}
+
+/**
+ * A box's children as layers: blocks of text in its own flow as one text, since a flex box's
+ * children are items, or each child as a layer of its own. Returns the layers of its child
+ * elements, with their styles.
+ */
+function createChildLayers(
+  graph: SceneGraph,
+  node: SceneNode,
+  element: DesignElement,
+  style: DesignStyleDeclaration,
+  flow: FlowKind | null,
+  recorded: Recorded,
+  grid = false
+): FlowBlock[] {
+  const text =
+    flow !== 'flex' && !grid
+      ? createTextChildLayers(graph, node, element, style, flow, recorded)
+      : null
+  if (text) return text
+  const textBox = ownTextBox(element, flow === 'flex' || grid)
+  // Whether everything the element holds sits in its lines, which its `text-align` aligns.
+  let inlineContent = true
+  const blocks: FlowBlock[] = []
+  const parts: FlowBlock[] = []
+  // A box hidden by `visibility` hides the text it holds itself, though a child may show again.
+  const textHidden = hiddenByVisibility(style)
+  for (const child of textBox ? element.children : splitIndentedRuns(element.children)) {
+    const layer = createDesignNode(graph, node.id, child, flow ?? 'none', recorded, style)
+    // Text the element holds directly sits in its lines; an element that became text has its own box.
+    if (layer?.type === 'TEXT' && child.type === 'text') {
+      record(graph, recorded, layer, textBox ?? capturedRunBox(child))
+      recorded.sources.set(layer.id, element)
+      if (textHidden) layer.visible = false
+    }
+    if (child.type !== 'element' || !layer) continue
+    const childStyle = mergedStyle(child)
+    parts.push({ layer, element: child, style: childStyle })
+    // An absolutely positioned box is out of the flow, in no line and no block of its own.
+    if (layer.layoutPositioning === 'ABSOLUTE') continue
+    if (isInlineLevel(elementDisplay(child, childStyle))) continue
+    inlineContent = false
+    if (layer.type === 'FRAME') blocks.push({ layer, element: child, style: childStyle })
+  }
+  if (flow === 'block') {
+    alignBlocksInFlow(graph, node, blocks, style)
+    alignBlockLines(graph, node, style, inlineContent)
+  }
+  return parts
 }
 
 function createDesignNode(
@@ -543,40 +480,118 @@ function createDesignNode(
   parentId: string,
   node: DesignNode,
   parentFlow: ParentFlow,
-  inheritedStyle: DesignStyleDeclaration = {}
+  recorded: Recorded,
+  around: DesignStyleDeclaration = {}
 ): SceneNode | null {
   if (node.type === 'text') {
     if (node.text.trim().length === 0) return null
     // Text runs in block flow and flex containers are blocks of their own, as CSS boxes them.
     const display = parentFlow === 'inline' ? 'inline' : 'block'
-    return createTextNode(graph, parentId, node.text, inheritedStyle, display, parentFlow)
+    const style = inheritedTextStyle(around)
+    // A run placed at its words starts and ends with them, without the spaces CSS collapses there.
+    const text = node.lines && !keepsSpaces(style) ? trimCollapsible(node.text) : node.text
+    return createTextNode(graph, parentId, text, style, display, parentFlow)
   }
+  // A line break moves the text after it to the next line, which its own box places.
+  if (node.tagName.toLowerCase() === 'br') return null
 
-  return createElementNode(graph, parentId, node, parentFlow)
+  const layer = createElementNode(graph, parentId, node, parentFlow, recorded, around)
+  // A box CSS hides keeps its room and its layers, hidden, as a layer is hidden; one a child
+  // shows inside paints nothing of its own.
+  const hidden = layer ? hiddenPart(node) : 'none'
+  if (layer && hidden === 'all') layer.visible = false
+  if (layer && hidden === 'own') {
+    Object.assign(layer, { fills: [], strokes: [], effects: [] })
+    // Its background pictures are its own paint too, which placement would add back.
+    recorded.backgroundPictures = recorded.backgroundPictures.filter(
+      (picture) => picture.nodeId !== layer.id
+    )
+  }
+  return layer
 }
 
 function fitPageToChildren(page: SceneNode, graph: SceneGraph): void {
   const children = graph.getChildren(page.id)
   if (children.length === 0) return
-  page.width = Math.max(...children.map((child) => child.x + child.width))
-  page.height = Math.max(...children.map((child) => child.y + child.height))
+  page.width = maxOf(children.map((child) => child.x + child.width))
+  page.height = maxOf(children.map((child) => child.y + child.height))
+}
+
+/** Layers built from a styled document, with the boxes its layout was captured at. */
+export interface DesignLayers {
+  graph: SceneGraph
+  /** Empty unless the document's layout was recorded; see `placeLayersFromLayout`. */
+  boxes: CapturedBoxes
+  /** The elements' transforms, for `applyCSSTransforms` once the layers are laid out. */
+  transforms: CSSTransforms
+  /**
+   * Inline SVG elements by the frame built for each. The frame takes the element's box and
+   * style but none of its shapes, which the caller draws into it at the size layout gives it.
+   */
+  svgs: Map<string, DesignElement>
+  /** The element each layer was built from; a text layer's is the element that holds it. */
+  sources: LayerSources
+  /** Containers whose children paint in `z-index` order, for `applyStacking` once laid out. */
+  stackings: Stackings
+  /** Background pictures to place once laid out, by `placeBackgroundPictures`. */
+  backgroundPictures: BackgroundPicture[]
+}
+
+/**
+ * The layers a styled document describes. Where its layout was recorded, top-level layers sit
+ * at their captured boxes, and `boxes` lets the caller check auto layout against the rest once
+ * it has laid the layers out.
+ */
+export function designDocumentToLayers(
+  styled: DesignDocument,
+  options: DesignDocumentToSceneGraphOptions = {}
+): DesignLayers {
+  const { document, carried, originalOf } = foldShadowCarriers(styled)
+  const graph = new SceneGraph()
+  const page = graph.getPages().find((node) => node.type === 'CANVAS') ?? graph.addPage('DesignDOM')
+  const recorded: Recorded = {
+    boxes: new Map(),
+    transforms: new Map(),
+    svgs: new Map(),
+    sources: new Map(),
+    collapsedCells: [],
+    stackings: [],
+    backgroundPictures: [],
+    carriedShadows: carried
+  }
+
+  page.name = options.pageName ?? 'DesignDOM'
+
+  flattenContentsBoxes(document)
+  for (const child of document.children) {
+    createDesignNode(graph, page.id, child, 'none', recorded)
+  }
+  placeTopLevelLayers(graph, page.id, recorded.boxes)
+
+  fitPageToChildren(page, graph)
+  const { boxes, transforms, svgs, stackings, backgroundPictures } = recorded
+  const sources = new Map(
+    [...recorded.sources].map(([id, element]) => [id, originalOf(element)] as const)
+  )
+  return { graph, boxes, transforms, svgs, sources, stackings, backgroundPictures }
 }
 
 export function designDocumentToSceneGraph(
   document: DesignDocument,
   options: DesignDocumentToSceneGraphOptions = {}
 ): SceneGraph {
-  const graph = new SceneGraph()
-  const page = graph.getPages().find((node) => node.type === 'CANVAS') ?? graph.addPage('DesignDOM')
-
-  page.name = options.pageName ?? 'DesignDOM'
-
-  for (const child of document.children) {
-    createDesignNode(graph, page.id, child, 'none')
-  }
-
-  fitPageToChildren(page, graph)
-  return graph
+  return designDocumentToLayers(document, options).graph
 }
+
+export { elementSVG, imagePicture, type ElementSVG, type ImagePicture } from './pictures'
+export { placeLayersFromLayout, type CapturedBox, type CapturedBoxes } from './placement'
+export { COMPONENT_ATTRIBUTES, isMarked, isUnseen }
+export { bindThemeVariables, type LayerSources } from './variables/bindings'
+export type { HTMLTheme, ThemeMode } from './variables/theme'
+export { applyCSSTransforms, type CSSTransform, type CSSTransforms } from './transform'
+export { applyStacking, type Stacking, type Stackings } from './stacking'
+export { pictureRect, placeBackgroundPictures } from './background-placement'
+export type { BackgroundArtwork, SVGPictureSize } from './background-placement'
+export type { BackgroundPicture } from './image-fills'
 
 export type { DesignDocumentToSceneGraphOptions as ToSceneGraphOptions }

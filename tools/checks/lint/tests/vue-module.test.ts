@@ -17,6 +17,13 @@ test.each(['app-first', 'sdk-first'])(
     try {
       const declarations = [join(root, 'src/env.d.ts'), join(root, 'packages/vue/src/global.d.ts')]
       if (order === 'sdk-first') declarations.reverse()
+      // A story imports the preview, which reaches the app and these globals of its own.
+      const globals = [
+        'src/global.d.ts',
+        'packages/core/src/global.d.ts',
+        'packages/dom-css/src/cssom.d.ts',
+        'packages/design-jsx/src/global.d.ts'
+      ].map((path) => join(root, path))
       const project = join(directory, 'tsconfig.json')
       await writeFile(
         project,
@@ -25,18 +32,14 @@ test.each(['app-first', 'sdk-first'])(
           include: [],
           files: [
             ...declarations,
+            ...globals,
             join(root, 'src/components/ui/paint/FillSwatchTrigger.stories.ts')
           ]
         })
       )
       const result = await execute(
         process.execPath,
-        [
-          join(root, 'node_modules/@typescript/native-preview/bin/tsgo'),
-          '--noEmit',
-          '--project',
-          project
-        ],
+        [join(root, 'node_modules/@typescript/native/bin/tsc'), '--noEmit', '--project', project],
         { cwd: root, timeout: 20_000, maxBuffer: 2 * 1024 * 1024 }
       )
       expect(result.stdout).toBe('')

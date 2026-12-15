@@ -21,22 +21,21 @@ export interface AppCollapsibleSlots {
 
 <script setup lang="ts">
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
-import { computed, normalizeClass, useAttrs } from 'vue'
+import { computed, normalizeClass } from 'vue'
 
-import { collapsible } from '@/theme/collapsible/collapsible'
+import { collapsible } from './collapsible'
 
 const { ui, class: className } = defineProps<AppCollapsibleProps>()
 defineSlots<AppCollapsibleSlots>()
 defineOptions({ inheritAttrs: false })
 
-const attrs = useAttrs()
 const open = defineModel<boolean>('open', { default: false })
 const styles = computed(() => collapsible())
 </script>
 
 <template>
   <CollapsibleRoot
-    v-bind="attrs"
+    v-bind="$attrs"
     v-model:open="open"
     data-slot="root"
     :class="styles.root({ class: [ui?.root, normalizeClass(className)] })"
@@ -48,6 +47,7 @@ const styles = computed(() => collapsible())
         data-slot="trigger"
       >
         <icon-lucide-chevron-right
+          data-direction="reading"
           :class="styles.icon({ class: ui?.icon })"
           data-slot="icon"
           aria-hidden="true"

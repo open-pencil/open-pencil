@@ -1,30 +1,46 @@
+import { BaseDirectory, readFile, mkdir, writeFile, remove, rename } from '@tauri-apps/plugin-fs'
+import { dirname } from 'pathe'
 import * as v from 'valibot'
 
-import { IS_TAURI } from '@open-pencil/core/constants'
+import { randomHex } from '@open-pencil/std/random'
 
-const APP_CACHE_DIR = 'cache/v1'
+import { isTauri } from '@/app/tauri/env'
+
+/** The app's cache folder under AppLocalData on desktop. */
+export const APP_CACHE_DIR = 'cache/v1'
 const STORAGE_PREFIX = 'open-pencil:cache:v1:'
 
 const textEncoder = new TextEncoder()
 const textDecoder = new TextDecoder()
 
-function isTauriRuntime() {
-  return IS_TAURI || ('window' in globalThis && '__TAURI_INTERNALS__' in window)
-}
-
 function isStorageAvailable() {
   return 'window' in globalThis && !!window.localStorage
 }
 
-function cachePath(key: string) {
+/** Where a cache key lives under AppLocalData: each segment encoded, as every reader and writer uses. */
+export function cachePath(key: string) {
   return `${APP_CACHE_DIR}/${key.split('/').map(encodeURIComponent).join('/')}`
 }
 
 function cacheDirectoryPath(key: string) {
-  const segments = key.split('/').slice(0, -1)
-  return segments.length > 0
-    ? `${APP_CACHE_DIR}/${segments.map(encodeURIComponent).join('/')}`
-    : APP_CACHE_DIR
+  return dirname(cachePath(key))
+}
+
+/** Writes through a temporary file, so a reader never meets one cut short by a crash. */
+async function writeCacheFile(key: string, data: Uint8Array): Promise<void> {
+  const options = { baseDir: BaseDirectory.AppLocalData }
+  await mkdir(cacheDirectoryPath(key), { ...options, recursive: true })
+  const temporary = `${cachePath(key)}.${randomHex(8)}.tmp`
+  try {
+    await writeFile(temporary, data, options)
+    await rename(temporary, cachePath(key), {
+      oldPathBaseDir: BaseDirectory.AppLocalData,
+      newPathBaseDir: BaseDirectory.AppLocalData
+    })
+  } catch (error) {
+    await remove(temporary, options).catch(() => undefined)
+    throw error
+  }
 }
 
 function storageKey(key: string) {
@@ -40,9 +56,8 @@ function removeStorageEntriesWithPrefix(prefix: string): void {
 }
 
 export async function readCacheText(key: string): Promise<string | null> {
-  if (isTauriRuntime()) {
+  if (isTauri()) {
     try {
-      const { BaseDirectory, readFile } = await import('@tauri-apps/plugin-fs')
       return textDecoder.decode(
         await readFile(cachePath(key), { baseDir: BaseDirectory.AppLocalData })
       )
@@ -56,12 +71,8 @@ export async function readCacheText(key: string): Promise<string | null> {
 }
 
 export async function writeCacheText(key: string, value: string): Promise<void> {
-  if (isTauriRuntime()) {
-    const { BaseDirectory, mkdir, writeFile } = await import('@tauri-apps/plugin-fs')
-    await mkdir(cacheDirectoryPath(key), { baseDir: BaseDirectory.AppLocalData, recursive: true })
-    await writeFile(cachePath(key), textEncoder.encode(value), {
-      baseDir: BaseDirectory.AppLocalData
-    })
+  if (isTauri()) {
+    await writeCacheFile(key, textEncoder.encode(value))
     return
   }
 
@@ -70,9 +81,8 @@ export async function writeCacheText(key: string, value: string): Promise<void> 
 }
 
 export async function removeCacheEntry(key: string): Promise<void> {
-  if (isTauriRuntime()) {
+  if (isTauri()) {
     try {
-      const { BaseDirectory, remove } = await import('@tauri-apps/plugin-fs')
       await remove(cachePath(key), { baseDir: BaseDirectory.AppLocalData })
     } catch (error) {
       console.warn(`Cache delete skipped for "${key}":`, error)
@@ -85,10 +95,9 @@ export async function removeCacheEntry(key: string): Promise<void> {
 }
 
 export async function readCacheBytes(key: string): Promise<ArrayBuffer | null> {
-  if (!isTauriRuntime()) return null
+  if (!isTauri()) return null
 
   try {
-    const { BaseDirectory, readFile } = await import('@tauri-apps/plugin-fs')
     const data = await readFile(cachePath(key), { baseDir: BaseDirectory.AppLocalData })
     return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
   } catch {
@@ -97,17 +106,14 @@ export async function readCacheBytes(key: string): Promise<ArrayBuffer | null> {
 }
 
 export async function writeCacheBytes(key: string, value: ArrayBuffer): Promise<void> {
-  if (!isTauriRuntime()) return
+  if (!isTauri()) return
 
-  const { BaseDirectory, mkdir, writeFile } = await import('@tauri-apps/plugin-fs')
-  await mkdir(cacheDirectoryPath(key), { baseDir: BaseDirectory.AppLocalData, recursive: true })
-  await writeFile(cachePath(key), new Uint8Array(value), { baseDir: BaseDirectory.AppLocalData })
+  await writeCacheFile(key, new Uint8Array(value))
 }
 
 export async function removeCachePrefix(prefix: string): Promise<void> {
-  if (isTauriRuntime()) {
+  if (isTauri()) {
     try {
-      const { BaseDirectory, remove } = await import('@tauri-apps/plugin-fs')
       await remove(cachePath(prefix), { baseDir: BaseDirectory.AppLocalData, recursive: true })
     } catch (error) {
       console.warn(`Cache prefix delete skipped for "${prefix}":`, error)
@@ -118,7 +124,7 @@ export async function removeCachePrefix(prefix: string): Promise<void> {
   removeStorageEntriesWithPrefix(prefix)
 }
 
-const CacheEnvelopeJSON = v.pipe(
+const cacheEnvelopeSchema = v.pipe(
   v.string(),
   v.parseJson(),
   v.object({ updatedAt: v.number(), value: v.unknown() })
@@ -136,7 +142,7 @@ export async function readCacheJSON<TSchema extends v.GenericSchema>(
   const raw = await readCacheText(key)
   if (!raw) return null
 
-  const envelope = v.safeParse(CacheEnvelopeJSON, raw)
+  const envelope = v.safeParse(cacheEnvelopeSchema, raw)
   if (!envelope.success) return null
   if (maxAgeMs !== undefined && Date.now() - envelope.output.updatedAt > maxAgeMs) return null
   const value = v.safeParse(schema, envelope.output.value)

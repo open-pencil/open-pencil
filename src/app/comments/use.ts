@@ -1,5 +1,5 @@
 import { createEventHook, createGlobalState } from '@vueuse/core'
-import { computed, ref, type WritableComputedRef } from 'vue'
+import { computed, ref, watch, type WritableComputedRef } from 'vue'
 
 import {
   commentAnchor,
@@ -10,10 +10,11 @@ import {
   deleteCommentThread,
   replyToCommentThread,
   resolveCommentThread
-} from '@open-pencil/scene-graph'
+} from '@open-pencil/scene-graph/comments'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { useCollabIdentity } from '@/app/collab/identity'
+import { roomForStore } from '@/app/collab/rooms'
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import type { PagePoint } from '@/app/editor/pages/point'
 import { setCommentsOnCanvas } from '@/app/settings/preferences/apply'
@@ -23,7 +24,9 @@ import {
   type CommentPreferences
 } from '@/app/settings/preferences/store'
 
-import { followDocumentComments } from './document'
+import { commentsKeptElsewhere, followDocumentComments } from './document'
+import type { MentionPerson } from './mentions/links'
+import { createOpenComments } from './open'
 
 /** A comment preference the list and menus read and change in place. */
 function preference<K extends keyof CommentPreferences>(
@@ -41,14 +44,14 @@ function preference<K extends keyof CommentPreferences>(
  * Changes are document changes but never undo steps, as in Figma.
  *
  * Escape closes things in order: the composer and the card's popover close themselves, and the
- * editor's Escape asks `closeCard` before it leaves the Comment tool.
+ * app's Escape shortcut asks `closeCard` before the editor's Escape leaves the Comment tool.
  */
 export const useComments = createGlobalState(() => {
   const identity = useCollabIdentity()
   const storeRef = useActiveEditorStoreRef()
 
-  const activeThreadId = ref<string | null>(null)
-  const draft = ref<PagePoint | null>(null)
+  const open = createOpenComments()
+  const { activeThreadId, draft, draftText, draftPicked, replyDraftOf, setReplyDraft } = open
   /** Deleting asks first; the confirmation dialog listens for which thread. */
   const deleteRequested = createEventHook<string>()
   const listQuery = ref('')
@@ -58,18 +61,54 @@ export const useComments = createGlobalState(() => {
   const listOnlyMine = preference('onlyMine')
   const listSort = preference('sort')
 
-  // Another document is open: nothing from the last one stays open or half-written.
-  const documentComments = followDocumentComments(storeRef, () => {
-    activeThreadId.value = null
-    draft.value = null
-  })
+  const documentComments = followDocumentComments(storeRef, open.swap)
   const { threads, mutate, update, pinPosition } = documentComments
 
-  function me() {
-    return { name: identity.name.value, color: identity.color }
+  /**
+   * Who writes here: who the document's tab is in its room, such as a Cloud member under their
+   * account, or this device's own identity outside one.
+   */
+  const me = computed(() => {
+    const store = storeRef.value
+    const own = store ? roomForStore(store)?.identity : undefined
+    return { name: own?.name.value ?? identity.name.value, color: own?.color ?? identity.color }
+  })
+
+  /**
+   * Whether this tab may write comments: anywhere the document keeps them, and where a server
+   * keeps them, as it allows, which a guest on a link never is.
+   */
+  const kept = computed(() => {
+    const store = storeRef.value
+    return store ? commentsKeptElsewhere.value.get(store) : undefined
+  })
+  const canComment = computed(() => kept.value?.canComment ?? true)
+
+  /** Whether someone else wrote in the thread since this account read it, where a server keeps. */
+  function isUnread(threadId: string): boolean {
+    return kept.value?.unread.has(threadId) ?? false
   }
 
+  /** Whether this tab may delete the thread, or a reply of it; anything where the file keeps them. */
+  function canDelete(threadId: string, replyId?: string): boolean {
+    return kept.value ? kept.value.canDelete(threadId, replyId) : true
+  }
+
+  /** Whom a comment may name: the people the server lets see the document; nobody elsewhere. */
+  function mentionable(): Promise<readonly MentionPerson[]> {
+    return kept.value?.people() ?? Promise.resolve([])
+  }
+
+  // An open thread is read, including what arrives while it is open.
+  watch(
+    () => [activeThreadId.value, kept.value] as const,
+    ([threadId, current]) => {
+      if (threadId && current?.unread.has(threadId)) current.markRead(threadId)
+    }
+  )
+
   function startDraft(at: PagePoint) {
+    if (!canComment.value) return
     activeThreadId.value = null
     draft.value = at
   }
@@ -91,11 +130,11 @@ export const useComments = createGlobalState(() => {
     const place = draft.value
     const body = text.trim()
     const store = documentComments.store()
-    if (!store || !place || !body) return
+    if (!store || !place || !body || !canComment.value) return
     const thread = createCommentThread(store.graph, {
       pageId: place.pageId,
       at: place,
-      author: me(),
+      author: me.value,
       text: body,
       now: now()
     })
@@ -107,18 +146,19 @@ export const useComments = createGlobalState(() => {
   /** A dragged pin lands on whatever is under it now, as in Figma. */
   function movePin(threadId: string, at: Vector) {
     const store = documentComments.store()
-    if (!store) return
+    if (!store || !canComment.value) return
     update(threadId, (thread) => ({ ...thread, ...commentAnchor(store.graph, thread.pageId, at) }))
   }
 
   function reply(threadId: string, text: string) {
     const body = text.trim()
-    if (!body) return
-    const entry = createCommentReply(me(), body, now())
+    if (!body || !canComment.value) return
+    const entry = createCommentReply(me.value, body, now())
     update(threadId, (thread) => replyToCommentThread(thread, entry))
   }
 
   function setResolved(threadId: string, resolved: boolean) {
+    if (!canComment.value) return
     update(threadId, (thread) => resolveCommentThread(thread, resolved, now()))
     // A resolved thread leaves the canvas unless resolved comments are shown.
     if (resolved && !listShowResolved.value && activeThreadId.value === threadId) {
@@ -132,11 +172,13 @@ export const useComments = createGlobalState(() => {
   }
 
   function confirmDelete(threadId: string) {
+    if (!canComment.value) return
     update(threadId, deleteCommentThread)
     if (activeThreadId.value === threadId) activeThreadId.value = null
   }
 
   function deleteReply(threadId: string, replyId: string) {
+    if (!canComment.value) return
     update(threadId, (thread) => deleteCommentReply(thread, replyId))
   }
 
@@ -162,8 +204,16 @@ export const useComments = createGlobalState(() => {
     threads,
     activeThreadId,
     draft,
+    draftText,
+    draftPicked,
+    replyDraftOf,
+    setReplyDraft,
     onDeleteRequested: deleteRequested.on,
-    author: identity.name,
+    author: computed(() => me.value.name),
+    canComment,
+    isUnread,
+    canDelete,
+    mentionable,
     showOnCanvas,
     listQuery,
     listShowResolved,

@@ -1,13 +1,14 @@
-import type { Editor } from '@open-pencil/core/editor'
-import { canCreateInstance } from '@open-pencil/scene-graph'
+import type { Editor } from '@open-pencil/core'
 import type {
   ComponentPropertyDefinition,
   ComponentPropertyType,
   SceneGraph,
   SceneNode
 } from '@open-pencil/scene-graph'
+import { canCreateInstance } from '@open-pencil/scene-graph/instances'
 
 import { MIXED, type MixedValue } from '#vue/controls/node-props/helpers'
+import { locale } from '#vue/i18n/locale'
 
 export interface ComponentPropertyOption {
   value: string
@@ -74,7 +75,8 @@ export function instanceSwapOptions(
     }))
     .sort(
       (left, right) =>
-        Number(right.preferred) - Number(left.preferred) || left.label.localeCompare(right.label)
+        Number(right.preferred) - Number(left.preferred) ||
+        left.label.localeCompare(right.label, locale.get())
     )
   if (value && !options.some((option) => option.value === value)) {
     const current = graph.getNode(value)

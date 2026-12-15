@@ -1,23 +1,33 @@
 import { isEmptyObject } from 'es-toolkit/predicate'
 
-import type { GUID, NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { GUID } from '@open-pencil/kiwi/fig'
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString, isUnsetGuid } from '@open-pencil/kiwi/fig/guid'
-import { styleToWeight } from '@open-pencil/scene-graph'
 import type {
   CharacterStyleOverride,
   HyperlinkTarget,
   StyleRun,
   TextCase
 } from '@open-pencil/scene-graph'
+import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 
 import { convertFontFeatures } from '../font/features'
+import { savedFace } from '../font/style'
 import { convertFontVariations } from '../font/variations'
 import { convertFills } from '../paint'
+import { readNodeChangePluginData } from '../plugin-data'
 import { convertLetterSpacing, convertLineHeight, mapTextDecoration } from '../text/values'
 import { textRunVariableBindings } from '../variable/bindings'
 import { styleRefId } from './refs'
 
-const TEXT_CASES = new Set<unknown>(['ORIGINAL', 'UPPER', 'LOWER', 'TITLE'] satisfies TextCase[])
+const TEXT_CASES = new Set<unknown>([
+  'ORIGINAL',
+  'UPPER',
+  'LOWER',
+  'TITLE',
+  'SMALL_CAPS',
+  'SMALL_CAPS_FORCED'
+] satisfies TextCase[])
 
 /** A link Figma keeps on characters: to a URL, or to a node by its GUID. */
 export function importHyperlink(value: unknown): HyperlinkTarget | undefined {
@@ -32,10 +42,20 @@ export function importHyperlink(value: unknown): HyperlinkTarget | undefined {
  * What a range refers to beyond its look: its case, link, styles, and bindings. A style the
  * text uses itself is the range's own only when the range names another.
  */
+/** The colour variables a range's own fills are bound to, as a layer's paints carry them. */
+function rangePaintBindings(override: NodeChange): Record<string, string> {
+  const bound: Record<string, string> = {}
+  override.fillPaints?.forEach((paint, index) => {
+    const guid = paint.colorVar?.value?.alias?.guid
+    if (guid) bound[`fills/${index}/color`] = guidToString(guid)
+  })
+  return bound
+}
+
 function applyRangeReferences(
   style: CharacterStyleOverride,
   override: NodeChange,
-  text: Pick<NodeChange, 'styleIdForText' | 'styleIdForFill'>
+  text: Pick<NodeChange, 'styleIdForText' | 'styleIdForFill' | 'pluginData'>
 ): void {
   if (TEXT_CASES.has(override.textCase)) style.textCase = override.textCase as TextCase
   const hyperlink = importHyperlink(override.hyperlink)
@@ -48,7 +68,14 @@ function applyRangeReferences(
     const id = styleRefId(override[field])
     if (id !== styleRefId(text[field])) style[key] = id
   }
-  const boundVariables = textRunVariableBindings(override)
+  const boundVariables = {
+    // Bindings Figma has no field for, which OpenPencil keeps on the text's own record.
+    ...readNodeChangePluginData(text, OPEN_PENCIL_PLUGIN_DATA.textRunBindings)?.[
+      String(override.styleID)
+    ],
+    ...textRunVariableBindings(override),
+    ...rangePaintBindings(override)
+  }
   if (!isEmptyObject(boundVariables)) style.boundVariables = boundVariables
 }
 
@@ -71,33 +98,30 @@ function applyTextDecorationOverride(style: CharacterStyleOverride, override: No
 }
 
 function convertStyleOverride(override: NodeChange, text: NodeChange): CharacterStyleOverride {
-  const fallbackFontSize = text.fontSize
   const style: CharacterStyleOverride = {}
   if (override.fontName) {
     style.fontFamily = override.fontName.family
-    style.fontWeight = styleToWeight(override.fontName.style)
-    style.italic = override.fontName.style.toLowerCase().includes('italic')
+    const face = savedFace(text, override.fontName)
+    style.fontWeight = face.fontWeight
+    style.italic = face.italic
+    style.fontStyle = override.fontName.style || null
   }
   if (override.fontSize !== undefined) style.fontSize = override.fontSize
   const fontVariations = convertFontVariations(override)
   if (fontVariations.length > 0) style.fontVariations = fontVariations
+  // Figma detaches a range's optical size from its font size in the range's own override.
+  if (override.detachOpticalSizeFromFontSize !== undefined)
+    style.opticalSizeFromFontSize = !override.detachOpticalSizeFromFontSize
   const fontFeatures = convertFontFeatures(override)
   if (fontFeatures.length > 0) style.fontFeatures = fontFeatures
-  if (override.letterSpacing) {
-    style.letterSpacing = convertLetterSpacing(
-      override.letterSpacing,
-      override.fontSize ?? fallbackFontSize
-    )
-  }
+  if (override.letterSpacing) style.letterSpacing = convertLetterSpacing(override.letterSpacing)
   if (override.lineHeight) {
     // A run in auto lines up at its own font's height, even in text with a fixed one.
-    style.lineHeight = convertLineHeight(override.lineHeight, override.fontSize ?? fallbackFontSize)
+    style.lineHeight = convertLineHeight(override.lineHeight)
   }
   applyTextDecorationOverride(style, override)
-  if (override.fillPaints) {
-    const fills = convertFills(override.fillPaints)
-    if (fills.length > 0) style.fills = fills
-  }
+  // An empty list is the range's own: Figma draws a range whose fills were all removed as nothing.
+  if (override.fillPaints) style.fills = convertFills(override.fillPaints)
   applyRangeReferences(style, override, text)
   return style
 }

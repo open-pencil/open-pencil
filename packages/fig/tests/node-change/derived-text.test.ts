@@ -1,10 +1,10 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
-import { expectDefined } from '#fig-tests/helpers/assert'
 import {
   buildNodeDerivedTextData,
   convertFigmaDerivedTextGlyphs,
   type DerivedTextBuildContext,
+  FigBlobTable,
   type ShapedText,
   type TextDecorationRecord
 } from '#fig/node-change/index'
@@ -12,6 +12,7 @@ import {
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 const SQUARE = [
   { type: 'M', x: 0, y: 0 },
@@ -34,11 +35,10 @@ function textNode(props: Partial<SceneNode> = {}): SceneNode {
 function context(
   shaped: ShapedText | null,
   decorations: TextDecorationRecord[] = []
-): DerivedTextBuildContext & { blobs: Uint8Array[] } {
+): DerivedTextBuildContext {
   return {
     digestMap: new Map(),
-    blobs: [],
-    glyphBlobMap: new Map(),
+    blobs: new FigBlobTable(),
     shapeText: () => shaped,
     textDecorations: () => decorations
   }
@@ -88,17 +88,28 @@ describe('derived text writer', () => {
     expect(data.logicalIndexToCharacterOffsetMap).toEqual([0, 8, 16, 0])
     expect(glyphs[0].commandsBlob).toBe(glyphs[1].commandsBlob)
     // Figma writes whitespace as a lone close command.
-    expect([...writer.blobs[expectDefined(glyphs[2].commandsBlob, 'space blob')]]).toEqual([0])
-    expect(writer.blobs).toHaveLength(2)
+    expect([...writer.blobs.blobs[expectDefined(glyphs[2].commandsBlob, 'space blob')]]).toEqual([
+      0
+    ])
+    expect(writer.blobs.blobs).toHaveLength(2)
   })
 
-  test('writes the layout without outlines when the shaper has none', () => {
+  test('writes no derived text when the shaper has no outlines', () => {
     const writer = context(twoLines(null))
-    const data = expectDefined(buildNodeDerivedTextData(textNode(), writer), 'derived text')
 
-    expect(data.baselines).toHaveLength(2)
-    expect(data.glyphs?.every((glyph) => glyph.commandsBlob === undefined)).toBe(true)
-    expect(writer.blobs).toHaveLength(0)
+    expect(buildNodeDerivedTextData(textNode(), writer)).toBeUndefined()
+    expect(writer.blobs.blobs).toHaveLength(0)
+  })
+
+  test('writes no derived text when any shaped glyph has no outline', () => {
+    // Figma draws baselines without outlines as blank text, whether the glyphs lack outlines or
+    // are left out; without derivedTextData it lays the text out itself.
+    const shaped = twoLines(SQUARE)
+    shaped.glyphs[1] = { ...shaped.glyphs[1], commands: null }
+    const writer = context(shaped)
+
+    expect(buildNodeDerivedTextData(textNode(), writer)).toBeUndefined()
+    expect(writer.blobs.blobs).toHaveLength(0)
   })
 
   test('writes decorations by the style of the characters they decorate', () => {
@@ -321,5 +332,67 @@ describe('derived text reader', () => {
     }
 
     expect(convertFigmaDerivedTextGlyphs(data, blobs, characters)).toEqual([])
+  })
+  /**
+   * Figma saves an emoji as a placeholder square with the emoji's code points, measured in
+   * Figma desktop, and draws the emoji over the square; without the code points it draws the
+   * square, so they survive reading and saving.
+   */
+  test("keeps an emoji glyph's code points and image set through reading and saving", () => {
+    const characters = 'H🖥️👍🏽'
+    const data: DerivedTextData = {
+      glyphs: [
+        {
+          commandsBlob: 0,
+          position: { x: 0, y: 97 },
+          fontSize: 100,
+          firstCharacter: 0,
+          advance: 0.74
+        },
+        {
+          commandsBlob: 0,
+          position: { x: 74, y: 97 },
+          fontSize: 100,
+          firstCharacter: 1,
+          advance: 1,
+          emojiCodePoints: [0x1f5a5, 0xfe0f]
+        },
+        {
+          commandsBlob: 0,
+          position: { x: 174, y: 97 },
+          fontSize: 100,
+          firstCharacter: 4,
+          advance: 1,
+          emojiCodePoints: [0x1f44d, 0x1f3fd],
+          emojiImageSet: 'NOTO'
+        }
+      ],
+      logicalIndexToCharacterOffsetMap: [0, 74, 74, 74, 174, 174, 174, 174]
+    }
+
+    const glyphs = convertFigmaDerivedTextGlyphs(data, blobs, characters)
+    expect(glyphs.map((glyph) => glyph.emojiCodePoints)).toEqual([
+      undefined,
+      [0x1f5a5, 0xfe0f],
+      [0x1f44d, 0x1f3fd]
+    ])
+    expect(glyphs.map((glyph) => glyph.emojiImageSet)).toEqual([undefined, undefined, 'NOTO'])
+    const saved = expectDefined(
+      buildNodeDerivedTextData(
+        textNode({ text: characters, derivedTextGlyphs: glyphs }),
+        context(null)
+      ),
+      'derived text'
+    )
+    expect(saved.glyphs?.map((glyph) => glyph.emojiCodePoints)).toEqual([
+      undefined,
+      [0x1f5a5, 0xfe0f],
+      [0x1f44d, 0x1f3fd]
+    ])
+    expect(saved.glyphs?.map((glyph) => glyph.emojiImageSet)).toEqual([
+      undefined,
+      undefined,
+      'NOTO'
+    ])
   })
 })

@@ -1,9 +1,12 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { TooltipProvider } from 'reka-ui'
 import { expect, userEvent, within } from 'storybook/test'
 
+import { provideChatChoices } from '@/app/ai/chat/document'
+import { createChatChoices } from '@/app/ai/chat/thinking'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+
+import preview from '#storybook/preview'
 
 import ChatComposer from './ChatComposer.vue'
 import ChatHistory from './ChatHistory.vue'
@@ -15,7 +18,7 @@ interface Args {
   initialChat: string
   narrow: boolean
 }
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Chat/Playground',
   args: { initialChat: 'dashboard', narrow: false },
   parameters: {
@@ -37,12 +40,13 @@ const meta = {
       AppButton
     },
     setup() {
+      provideChatChoices(createChatChoices())
       return { args, ...useConversations(args.initialChat) }
     },
     template: `
       <TooltipProvider>
         <div class="max-w-full space-y-3">
-          <fieldset class="max-w-[420px] space-y-2 rounded border border-border p-3 text-xs">
+          <fieldset class="max-w-105 space-y-2 rounded border border-border p-3 text-xs">
             <legend class="px-1 text-muted">Story controls — not saved</legend>
             <AppSelect v-model="selectedId" label="Test conversation" :options="options" />
             <div class="flex gap-2">
@@ -53,7 +57,7 @@ const meta = {
               <input v-model="selected.title" class="min-w-0 flex-1 rounded border border-border bg-input p-1" />
             </label>
           </fieldset>
-          <section aria-label="Chat preview" :data-narrow="args.narrow" class="flex h-[620px] w-[420px] max-w-full flex-col overflow-hidden rounded-xl border border-border bg-panel data-[narrow=true]:w-[300px]">
+          <section aria-label="Chat preview" :data-narrow="args.narrow" class="flex h-155 w-105 max-w-full flex-col overflow-hidden rounded-xl border border-border bg-panel data-[narrow=true]:w-75">
             <ChatHistory
               :saved="hasSavedConversation"
               :conversations="conversationOptions"
@@ -80,7 +84,6 @@ const meta = {
               :status="selected?.status ?? 'ready'"
               @submit="submit"
               @stop="stop"
-              @settings="showProfileNotice"
             >
               <template #model>
                 <div class="@container flex min-w-0 items-center">
@@ -98,11 +101,9 @@ const meta = {
         </div>
       </TooltipProvider>`
   })
-} satisfies Meta<Args>
-export default meta
-type Story = StoryObj<typeof meta>
-export const Conversations: Story = {}
-export const Interaction: Story = {
+})
+export const Conversations = meta.story()
+export const Interaction = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'New fixture' }))
@@ -120,12 +121,12 @@ export const Interaction: Story = {
     await expect(title).toHaveValue('Monthly expense dashboard')
     await expect(canvas.getByRole('button', { name: /^Done Create Frame\b/ })).toBeVisible()
   }
-}
-export const Empty: Story = { args: { initialChat: 'empty' } }
-export const Streaming: Story = { args: { initialChat: 'streaming' } }
-export const ToolError: Story = { args: { initialChat: 'error' } }
-export const RevertedReply: Story = { args: { initialChat: 'reverted' } }
-export const FailedRequest: Story = {
+})
+export const Empty = meta.story({ args: { initialChat: 'empty' } })
+export const Streaming = meta.story({ args: { initialChat: 'streaming' } })
+export const ToolError = meta.story({ args: { initialChat: 'error' } })
+export const RevertedReply = meta.story({ args: { initialChat: 'reverted' } })
+export const FailedRequest = meta.story({
   args: { initialChat: 'failed-request' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -136,6 +137,6 @@ export const FailedRequest: Story = {
     await expect(await canvas.findByRole('button', { name: 'Regenerate' })).toBeVisible()
     await expect(canvas.queryByRole('button', { name: 'Retry' })).toBeNull()
   }
-}
-export const Narrow: Story = { args: { narrow: true } }
-export const LongTitle: Story = { args: { initialChat: 'long-title', narrow: true } }
+})
+export const Narrow = meta.story({ args: { narrow: true } })
+export const LongTitle = meta.story({ args: { initialChat: 'long-title', narrow: true } })

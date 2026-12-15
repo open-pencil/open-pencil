@@ -1,5 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 
 import {
   aiModelSettings,
@@ -9,12 +8,16 @@ import {
 } from '@/app/ai/models'
 import { AppDialogRoot } from '@/components/ui/dialog'
 
+import preview from '#storybook/preview'
+
 import AISetupFlow from './AISetupFlow.vue'
 
 interface Args {
   entry: 'welcome' | 'guided'
   offersTour?: boolean
+  tourFailed?: boolean
   agentsAvailable: boolean
+  subscriptionsAvailable?: boolean
 }
 
 const freshInstall: AIModelSettings = {
@@ -43,7 +46,7 @@ const freshInstall: AIModelSettings = {
   assignments: { design: 'model-default', review: 'design', fast: 'design', vision: null }
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Settings/AI Setup/Guided Setup',
   args: { entry: 'guided', agentsAvailable: false },
   parameters: {
@@ -64,10 +67,7 @@ const meta = {
     setup: () => ({ args }),
     template: '<AppDialogRoot :open="true" size="md"><AISetupFlow v-bind="args" /></AppDialogRoot>'
   })
-} satisfies Meta<Args>
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 const page = () => within(document.body)
 
@@ -79,28 +79,55 @@ async function next() {
   await userEvent.click(page().getByRole('button', { name: 'Continue' }))
 }
 
-export const Welcome: Story = { args: { entry: 'welcome' } }
+export const Welcome = meta.story({ args: { entry: 'welcome' } })
 
 /** Offered over the demo, which is the tour, so it does not point to it. */
-export const WelcomeInTour: Story = { args: { entry: 'welcome', offersTour: false } }
-export const Goals: Story = {}
-export const AccessInBrowser: Story = {
+export const WelcomeInTour = meta.story({ args: { entry: 'welcome', offersTour: false } })
+
+/** The tour could not load; the welcome stays open so the person can try again. */
+export const WelcomeTourFailed = meta.story({
+  args: { entry: 'welcome', tourFailed: true },
+  play: async () => {
+    // Behaviour, not copy: the alert shows and the tour can be tried again.
+    // The dialog fades in, so the alert is visible once that ends.
+    await waitFor(() => expect(page().getByRole('alert')).toBeVisible())
+    const tour = document.querySelector<HTMLElement>('[data-test-id="ai-setup-tour"]')
+    await expect(tour && within(tour).getByRole('button')).toBeEnabled()
+  }
+})
+export const Goals = meta.story()
+export const AccessInBrowser = meta.story({
   play: async () => {
     await next()
     await expect(page().getByRole('checkbox', { name: 'OpenRouter' })).toBeVisible()
     await expect(page().queryByRole('checkbox', { name: 'Claude Code' })).toBeNull()
   }
-}
-export const AccessOnDesktop: Story = {
-  args: { agentsAvailable: true },
+})
+export const AccessOnDesktop = meta.story({
+  args: { agentsAvailable: true, subscriptionsAvailable: true },
   play: async () => {
     await next()
     await expect(page().getByRole('checkbox', { name: 'Claude Code' })).toBeVisible()
+    await expect(page().getByRole('checkbox', { name: 'ChatGPT' })).toBeVisible()
   }
-}
+})
 
-export const ConnectAgentAndFinish: Story = {
-  args: { agentsAvailable: true },
+/** A Snap or Flatpak that cannot start agents still signs in to a ChatGPT subscription. */
+export const AccessInSandboxedPackage = meta.story({
+  args: { agentsAvailable: false, subscriptionsAvailable: true },
+  play: async () => {
+    await next()
+    await expect(page().getByRole('checkbox', { name: 'ChatGPT' })).toBeVisible()
+    await expect(page().queryByRole('checkbox', { name: 'Claude Code' })).toBeNull()
+    // The notice says this install cannot start agents, not that only the desktop app can.
+    const notice = document.querySelector<HTMLElement>('[data-agents-unavailable]')
+    await expect(notice).toHaveAttribute('data-agents-unavailable', 'sandboxed')
+    await expect(notice && within(notice).getByRole('link')).toBeVisible()
+  }
+})
+
+export const ConnectAgentAndFinish = meta.story({
+  args: { agentsAvailable: true, subscriptionsAvailable: true },
   play: async () => {
     await next()
     await choose('Codex')
@@ -114,9 +141,9 @@ export const ConnectAgentAndFinish: Story = {
     await expect(page().getByRole('heading', { name: 'AI is ready' })).toBeVisible()
     await expect(aiModelSettings.value.models.map((profile) => profile.name)).toEqual(['Codex'])
   }
-}
+})
 
-export const RecommendOpenRouter: Story = {
+export const RecommendOpenRouter = meta.story({
   play: async () => {
     await choose(/Review designs visually/)
     await next()
@@ -125,9 +152,9 @@ export const RecommendOpenRouter: Story = {
     await expect(page().getByRole('button', { name: 'Sign in with OpenRouter' })).toBeVisible()
     await expect(page().getByRole('button', { name: 'Continue' })).toBeDisabled()
   }
-}
+})
 
-export const NothingCovered: Story = {
+export const NothingCovered = meta.story({
   play: async () => {
     await next()
     await next()
@@ -136,9 +163,9 @@ export const NothingCovered: Story = {
       page().getByRole('button', { name: 'Add OpenRouter (pay as you go)' })
     ).toBeVisible()
   }
-}
+})
 
-export const ServerWithoutVision: Story = {
+export const ServerWithoutVision = meta.story({
   play: async () => {
     await choose(/Review designs visually/)
     await next()
@@ -150,4 +177,4 @@ export const ServerWithoutVision: Story = {
     await choose('This model can read images')
     await expect(addOpenRouter()).toBeNull()
   }
-}
+})

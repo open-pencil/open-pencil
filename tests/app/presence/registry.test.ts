@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto'
 import { afterEach, expect, spyOn, test } from 'bun:test'
 
-import { createEditorStore } from '@/app/editor/session/create'
+import { expectDefined } from '@open-pencil/test-support/assert'
+
+import { createEditorStore, type EditorStore } from '@/app/editor/session/create'
 import {
   addAgent,
   follow,
@@ -10,7 +12,8 @@ import {
   presenceOf,
   renameAgent,
   setOwnerColor,
-  setPeers
+  setPeers,
+  type AgentHandle
 } from '@/app/presence/registry'
 
 const stores: ReturnType<typeof createEditorStore>[] = []
@@ -55,6 +58,65 @@ test('hides idle agents and gives each a different callsign', () => {
   expect(store.state.presenceCursors).toEqual([])
 })
 
+/** The color each agent's cursor is drawn in, as comparable strings. */
+function cursorColors(store: EditorStore, agents: readonly AgentHandle[]): string[] {
+  return agents.map((agent) => {
+    const cursor = store.state.presenceCursors.find((entry) => entry.id === `agent:${agent.id}`)
+    return JSON.stringify(expectDefined(cursor, `a cursor for ${agent.name}`).color)
+  })
+}
+
+function startWorking(store: EditorStore, pageId: string, count: number): AgentHandle[] {
+  return Array.from({ length: count }, (_, index) => {
+    const agent = addAgent(store, 'acp')
+    agent.update({ status: 'editing', cursor: { x: index * 10, y: 0, pageId } })
+    return agent
+  })
+}
+
+test('outside a room, each of our agents is drawn in a color of its own', () => {
+  const { store, pageId } = setup()
+  const agents = startWorking(store, pageId, 4)
+  expect(new Set(cursorColors(store, agents)).size).toBe(4)
+})
+
+test('an agent keeps its color while others come and go, and a newcomer takes a free one', () => {
+  const { store, pageId } = setup()
+  const [leaving, ...staying] = startWorking(store, pageId, 3)
+  const before = cursorColors(store, staying)
+  leaving?.remove()
+  expect(cursorColors(store, staying)).toEqual(before)
+
+  const newcomer = startWorking(store, pageId, 1)
+  expect(before).not.toContain(cursorColors(store, newcomer)[0])
+})
+
+test('more agents than colors are all still drawn in one', () => {
+  const { store, pageId } = setup()
+  const agents = startWorking(store, pageId, 20)
+  expect(cursorColors(store, agents).every(Boolean)).toBe(true)
+})
+
+test('in a room, all of our agents wear our color, as our peers see them', () => {
+  const { store, pageId } = setup()
+  setOwnerColor(store, red)
+  startWorking(store, pageId, 3)
+  expect(store.state.presenceCursors.map((cursor) => cursor.color)).toEqual([red, red, red])
+})
+
+test('page lists and the follow label show an agent in the color of its cursor', () => {
+  const { store, pageId } = setup()
+  const agents = startWorking(store, pageId, 3)
+  const entries = presenceByPage(store).get(pageId) ?? []
+  for (const agent of agents) {
+    const [color] = cursorColors(store, [agent])
+    const entry = entries.find((candidate) => candidate.id === `agent:${agent.id}`)
+    expect(JSON.stringify(entry?.color)).toBe(color)
+    follow(store, { kind: 'agent', agentId: agent.id })
+    expect(JSON.stringify(followedLabel(store)?.color)).toBe(color)
+  }
+})
+
 test('draws people and their agents with the person color', () => {
   const { store, pageId } = setup()
   setPeers(store, [
@@ -80,20 +142,27 @@ test('follows the page on screen', async () => {
   const { store, other } = setup()
   addAgent(store, 'chat').update({ status: 'editing', cursor: { x: 1, y: 1, pageId: other } })
   expect(store.state.presenceCursors).toHaveLength(0)
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
+  store.preparationController.acknowledgePresentation({
+    renderVersion: Number.MAX_SAFE_INTEGER,
+    sceneVersion: Number.MAX_SAFE_INTEGER
+  })
   await store.switchPage(other)
   expect(store.state.presenceCursors).toHaveLength(1)
 })
 
-/** In app tests the viewport falls back to 1920 × 1080. */
+/** The canvas point at the middle of the viewport. */
 function centered(store: ReturnType<typeof createEditorStore>) {
   const { panX, panY, zoom } = store.state
-  return { x: (960 - panX) / zoom, y: (540 - panY) / zoom }
+  const { width, height } = store.getViewportSize()
+  return { x: (width / 2 - panX) / zoom, y: (height / 2 - panY) / zoom }
 }
 
 test('following an agent takes the view to its page and keeps its cursor centered', async () => {
   const { store, other } = setup()
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
+  store.preparationController.acknowledgePresentation({
+    renderVersion: Number.MAX_SAFE_INTEGER,
+    sceneVersion: Number.MAX_SAFE_INTEGER
+  })
   const agent = addAgent(store, 'chat')
   agent.update({ status: 'editing', cursor: { x: 300, y: 200, pageId: other } })
   const switched = new Promise<string>((resolve) => {
@@ -105,6 +174,97 @@ test('following an agent takes the view to its page and keeps its cursor centere
 
   agent.update({ cursor: { x: 500, y: 100, pageId: other } })
   expect(centered(store)).toEqual({ x: 500, y: 100 })
+})
+
+/** Where the world point (x, y) is on screen. */
+function screenOf(store: EditorStore, x: number, y: number) {
+  const { panX, panY, zoom } = store.state
+  return { x: x * zoom + panX, y: y * zoom + panY }
+}
+
+/** A page with a tall frame holding two layers and a small frame beside it, in an 800 × 600 view. */
+function withFrames() {
+  const { store, pageId } = setup()
+  store.setViewportSize(800, 600)
+  const tall = store.graph.createNode('FRAME', pageId, {
+    x: 100,
+    y: 100,
+    width: 1400,
+    height: 3000
+  })
+  const header = store.graph.createNode('RECTANGLE', tall.id, {
+    x: 0,
+    y: 0,
+    width: 1400,
+    height: 80
+  })
+  const footer = store.graph.createNode('TEXT', tall.id, { x: 20, y: 2900, width: 200, height: 40 })
+  const small = store.graph.createNode('FRAME', pageId, {
+    x: 2000,
+    y: 100,
+    width: 300,
+    height: 200
+  })
+  return { store, pageId, tall, header, footer, small }
+}
+
+test('following an agent frames the top-level frame it works on, read from its top', () => {
+  const { store, pageId, header } = withFrames()
+  store.zoomToLevel(0.1)
+  const agent = addAgent(store, 'chat')
+  agent.update({ status: 'editing', cursor: { x: 100, y: 100, pageId }, selection: [header.id] })
+  follow(store, { kind: 'agent', agentId: agent.id })
+  // Zoom to selection's insets with the toolbar's leave a 700 × 440 area at (60, 60).
+  expect(store.state.zoom).toBe(0.5)
+  expect(screenOf(store, 800, 100)).toEqual({ x: 60 + 700 / 2, y: 60 })
+})
+
+test('the view rests while the agent stays in a frame and moves when it goes to another', () => {
+  const { store, pageId, header, footer, small } = withFrames()
+  const agent = addAgent(store, 'chat')
+  agent.update({ status: 'editing', cursor: { x: 100, y: 100, pageId }, selection: [header.id] })
+  follow(store, { kind: 'agent', agentId: agent.id })
+  const framed = { panX: store.state.panX, panY: store.state.panY, zoom: store.state.zoom }
+
+  agent.update({ cursor: { x: 120, y: 3000, pageId }, selection: [footer.id] })
+  expect({ panX: store.state.panX, panY: store.state.panY, zoom: store.state.zoom }).toEqual(framed)
+
+  agent.update({ cursor: { x: 2000, y: 100, pageId }, selection: [small.id] })
+  expect(store.state.zoom).toBe(1)
+  expect(screenOf(store, 2150, 200)).toEqual({ x: 60 + 700 / 2, y: 60 + 440 / 2 })
+})
+
+test('the view frames the work again after following the cursor in between', () => {
+  const { store, pageId, header } = withFrames()
+  const agent = addAgent(store, 'chat')
+  agent.update({ status: 'editing', cursor: { x: 100, y: 100, pageId }, selection: [header.id] })
+  follow(store, { kind: 'agent', agentId: agent.id })
+  const framed = { panX: store.state.panX, panY: store.state.panY, zoom: store.state.zoom }
+
+  agent.update({ cursor: { x: 5000, y: 5000, pageId }, selection: [] })
+  expect(centered(store)).toEqual({ x: 5000, y: 5000 })
+
+  agent.update({ cursor: { x: 100, y: 100, pageId }, selection: [header.id] })
+  expect({ panX: store.state.panX, panY: store.state.panY, zoom: store.state.zoom }).toEqual(framed)
+})
+
+test('a selection left on another page does not frame the page the cursor moved to', async () => {
+  const { store, pageId, header } = withFrames()
+  const other = store.graph.addPage('Other').id
+  store.preparationController.acknowledgePresentation({
+    renderVersion: Number.MAX_SAFE_INTEGER,
+    sceneVersion: Number.MAX_SAFE_INTEGER
+  })
+  const agent = addAgent(store, 'chat')
+  agent.update({ status: 'editing', cursor: { x: 100, y: 100, pageId }, selection: [header.id] })
+  follow(store, { kind: 'agent', agentId: agent.id })
+  const switched = new Promise<string>((resolve) => {
+    store.onEditorEvent('page:changed', resolve)
+  })
+  // A cursor-only update keeps the selection, which is still on the first page.
+  agent.update({ cursor: { x: 300, y: 200, pageId: other } })
+  expect(await switched).toBe(other)
+  expect(centered(store)).toEqual({ x: 300, y: 200 })
 })
 
 test('an idle agent keeps its followers; a departed one releases them', () => {
@@ -131,7 +291,10 @@ test('following a person matches their zoom, and stops when they leave', () => {
 
 test('switching to another page yourself stops following', async () => {
   const { store, pageId, other } = setup()
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
+  store.preparationController.acknowledgePresentation({
+    renderVersion: Number.MAX_SAFE_INTEGER,
+    sceneVersion: Number.MAX_SAFE_INTEGER
+  })
   const ana = { clientId: 4, name: 'Ana', color: red, agents: [] }
   setPeers(store, [{ ...ana, cursor: { x: 40, y: 50, pageId, zoom: 1 } }])
   follow(store, { kind: 'person', clientId: 4 })
@@ -142,7 +305,10 @@ test('switching to another page yourself stops following', async () => {
 
 test('following survives the target moving on while its page switch is in flight', async () => {
   const { store, other } = setup()
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
+  store.preparationController.acknowledgePresentation({
+    renderVersion: Number.MAX_SAFE_INTEGER,
+    sceneVersion: Number.MAX_SAFE_INTEGER
+  })
   const third = store.graph.addPage('Third').id
   const agent = addAgent(store, 'chat')
   agent.update({ status: 'editing', cursor: { x: 10, y: 10, pageId: other } })
@@ -161,7 +327,10 @@ test('following survives the target moving on while its page switch is in flight
 
 test('switching pages yourself stops following a resting agent too', async () => {
   const { store, other } = setup()
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
+  store.preparationController.acknowledgePresentation({
+    renderVersion: Number.MAX_SAFE_INTEGER,
+    sceneVersion: Number.MAX_SAFE_INTEGER
+  })
   const agent = addAgent(store, 'chat')
   follow(store, { kind: 'agent', agentId: agent.id })
   await store.switchPage(other)
@@ -189,9 +358,23 @@ test('zooming yourself stops following', () => {
   expect(presenceOf(store).following.value).toBeNull()
 })
 
+test('the layout moving the canvas keeps following, panning yourself stops it', () => {
+  const { store, pageId } = setup()
+  const ana = { clientId: 4, name: 'Ana', color: red, agents: [] }
+  setPeers(store, [{ ...ana, cursor: { x: 40, y: 50, pageId, zoom: 1 } }])
+  follow(store, { kind: 'person', clientId: 4 })
+  store.shiftPane(store.activePaneId.value, 230, 0)
+  expect(presenceOf(store).following.value).toEqual({ kind: 'person', clientId: 4 })
+  store.pan(10, 0)
+  expect(presenceOf(store).following.value).toBeNull()
+})
+
 test('cursor updates while heading to a page do not restart the switch', async () => {
   const { store, other } = setup()
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
+  store.preparationController.acknowledgePresentation({
+    renderVersion: Number.MAX_SAFE_INTEGER,
+    sceneVersion: Number.MAX_SAFE_INTEGER
+  })
   const switchPage = spyOn(store, 'switchPage')
   const agent = addAgent(store, 'chat')
   agent.update({ status: 'editing', cursor: { x: 10, y: 10, pageId: other } })
@@ -226,7 +409,10 @@ test('a cursor on a page this document lacks is waited out, not switched to', ()
 
 test('stopping while following heads to another page stays where you are', async () => {
   const { store, pageId, other } = setup()
-  store.preparationController.acknowledgePresentation(Number.MAX_SAFE_INTEGER)
+  store.preparationController.acknowledgePresentation({
+    renderVersion: Number.MAX_SAFE_INTEGER,
+    sceneVersion: Number.MAX_SAFE_INTEGER
+  })
   const agent = addAgent(store, 'chat')
   agent.update({ status: 'editing', cursor: { x: 10, y: 10, pageId: other } })
   follow(store, { kind: 'agent', agentId: agent.id })

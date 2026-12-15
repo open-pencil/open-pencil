@@ -9,30 +9,24 @@ import type {
 } from '@open-pencil/scene-graph'
 import {
   applyComponentPropertyValue,
+  recordAssignmentOverride,
   componentPropertyDefinitions as sharedComponentPropertyDefinitions,
   removeComponentProperty,
   createComponentPropertyId,
   exposedInstances,
   instanceExposureIssue,
-  resolveComponentPropertyValue
-} from '@open-pencil/scene-graph'
+  resolveComponentPropertyValue,
+  resolvedVariantDefinition
+} from '@open-pencil/scene-graph/components'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
 
 import { becomesComponent, componentWrapProps } from '#core/editor/components/create'
-import {
-  measurePropertyText,
-  reapplyInstanceComponentProperties
-} from '#core/editor/components/properties'
-import { applyVariantProperties, variantSetProps } from '#core/editor/components/variant-set'
-import {
-  findExactVariant,
-  getComponentSet,
-  variantValues
-} from '#core/editor/components/variants/model'
+import { measurePropertyText } from '#core/editor/components/properties'
 import { wrapNodes } from '#core/editor/structure/container-wrap'
+import { graphOf } from '#core/figma-api/graph'
 
-import type { NodeProxyInternals, ProxyThis } from './accessor-utils'
-import { graph, raw, updateNode } from './accessor-utils'
+import { assertProxyEditable, raw, updateNode } from './accessors/utils'
+import type { NodeProxyInternals, ProxyThis } from './accessors/utils'
 import type { FigmaNodeProxy } from './proxy'
 import {
   assertSlotSettings,
@@ -40,6 +34,9 @@ import {
   mergeSlotSettings,
   type FigmaSlotSettings
 } from './slots'
+import { addVariantAxis, editVariantAxis, switchVariant, variantPropertiesOf } from './variants'
+
+export { combineComponentsAsVariants } from './variants'
 
 type InstanceSwapPreferredValue = { type: 'COMPONENT' | 'COMPONENT_SET'; key: string }
 
@@ -131,19 +128,6 @@ function findPropertyHost(graph: SceneGraph, nodeId: string | null): SceneNode |
   return fallback
 }
 
-function requireDistinctComponents(graph: SceneGraph, nodeIds: ReadonlyArray<string>): SceneNode[] {
-  if (nodeIds.length === 0) throw new Error('Need at least 1 component to combine as variants')
-  if (new Set(nodeIds).size !== nodeIds.length) {
-    throw new Error('combineAsVariants requires distinct COMPONENT nodes')
-  }
-
-  const nodes = nodeIds.map((id) => graph.getNode(id))
-  if (!nodes.every((node): node is SceneNode => node?.type === 'COMPONENT')) {
-    throw new Error('combineAsVariants requires COMPONENT nodes')
-  }
-  return nodes
-}
-
 function propertyName(definition: ComponentPropertyDefinition): string {
   return definition.type === 'VARIANT' ? definition.name : `${definition.name}#${definition.id}`
 }
@@ -159,7 +143,6 @@ function preferredValues(graph: SceneGraph, ids: string[]): InstanceSwapPreferre
 
 function propertyMetadata(
   target: ProxyThis,
-  internals: NodeProxyInternals,
   definition: ComponentPropertyDefinition,
   includeVariantOptions: boolean
 ): Pick<
@@ -173,7 +156,7 @@ function propertyMetadata(
   if (definition.description) metadata.description = definition.description
   if (definition.slotSettings) metadata.slotSettings = figmaSlotSettings(definition.slotSettings)
   if (definition.preferredValues) {
-    metadata.preferredValues = preferredValues(graph(target, internals), definition.preferredValues)
+    metadata.preferredValues = preferredValues(graphOf(target), definition.preferredValues)
   }
   if (includeVariantOptions && definition.variantOptions) {
     metadata.variantOptions = [...definition.variantOptions]
@@ -186,8 +169,15 @@ function definitions(
 ): Record<string, FigmaComponentPropertyDefinition> {
   const node = raw(target, internals)
   if (node.type !== 'COMPONENT' && node.type !== 'COMPONENT_SET') return {}
+  const scene = graphOf(target)
+  const resolved =
+    node.type === 'COMPONENT_SET'
+      ? node.componentPropertyDefinitions.map((item) =>
+          resolvedVariantDefinition(scene, node, item)
+        )
+      : node.componentPropertyDefinitions
   return Object.fromEntries(
-    node.componentPropertyDefinitions.map((definition) => [
+    resolved.map((definition) => [
       propertyName(definition),
       {
         type: definition.type,
@@ -195,7 +185,7 @@ function definitions(
           definition.type === 'BOOLEAN'
             ? definition.defaultValue === 'true'
             : definition.defaultValue,
-        ...propertyMetadata(target, internals, definition, true)
+        ...propertyMetadata(target, definition, true)
       }
     ])
   )
@@ -207,15 +197,22 @@ function componentProperties(
 ): FigmaComponentProperties {
   const node = raw(target, internals)
   if (node.type !== 'INSTANCE') return {}
+  // A variant value is the instance's own variant, as Figma reports it, not an assignment.
+  const variant = variantPropertiesOf(graphOf(target), node)
   return Object.fromEntries(
-    sharedComponentPropertyDefinitions(graph(target, internals), node).map((definition) => {
-      const value = node.componentPropertyAssignments[definition.id] ?? definition.defaultValue
+    sharedComponentPropertyDefinitions(graphOf(target), node).map((definition) => {
+      const own =
+        definition.type === 'VARIANT' && variant && Object.hasOwn(variant, definition.name)
+          ? variant[definition.name]
+          : undefined
+      const assigned = node.componentPropertyAssignments[definition.id] ?? definition.defaultValue
+      const value = own ?? assigned
       return [
         propertyName(definition),
         {
           type: definition.type,
           value: definition.type === 'BOOLEAN' ? value === 'true' : value,
-          ...propertyMetadata(target, internals, definition, false)
+          ...propertyMetadata(target, definition, false)
         }
       ]
     })
@@ -230,7 +227,7 @@ function findDefinition(
   const node = raw(target, internals)
   const defs =
     node.type === 'INSTANCE'
-      ? sharedComponentPropertyDefinitions(graph(target, internals), node)
+      ? sharedComponentPropertyDefinitions(graphOf(target), node)
       : node.componentPropertyDefinitions
   return (
     defs.find(
@@ -257,7 +254,13 @@ function editPropertyDefinitions(
   if (node.type !== 'COMPONENT' && node.type !== 'COMPONENT_SET')
     throw new Error('editComponentProperty() can only be called on components')
   const definition = findDefinition(target, internals, propertyNameValue)
+  if (!definition && node.type === 'COMPONENT_SET')
+    throw new Error('in editComponentProperty: Invalid variant property name')
   if (!definition) throw new Error(`Unknown component property: ${propertyNameValue}`)
+  if (definition.type === 'VARIANT') {
+    assertProxyEditable(target, internals)
+    return editVariantAxis(graphOf(target), node, definition, changes)
+  }
   if (
     changes.defaultValue !== undefined &&
     !['BOOLEAN', 'TEXT', 'INSTANCE_SWAP'].includes(definition.type)
@@ -320,44 +323,16 @@ function propertyReferenceName(field: ComponentPropertyReferenceField): string {
   if (field === 'SLOT_CONTENT') return 'slotContentId'
   return field === 'TEXT' ? 'characters' : 'visible'
 }
-interface PropertyValue {
-  definition: ComponentPropertyDefinition
-  value: string | boolean
-}
-
-/**
- * Switches an instance to the variant with the given values, the rest kept, as Figma's
- * `setProperties` does; a combination no variant has fails without changing anything.
- */
-function switchVariant(scene: SceneGraph, instance: SceneNode, values: PropertyValue[]): void {
-  const component = instance.componentId ? scene.getNode(instance.componentId) : undefined
-  const setId = component?.parentId
-  const target =
-    component && setId && getComponentSet(scene, setId)
-      ? findExactVariant(scene, setId, {
-          ...variantValues(scene, setId, component),
-          ...Object.fromEntries(
-            values.map(({ definition, value }) => [definition.name, String(value)])
-          )
-        })
-      : undefined
-  if (!target)
-    throw new Error('in setProperties: Unable to find a variant with those property values')
-  if (target.id === instance.componentId) return
-  scene.swapInstanceComponent(instance.id, target.id)
-  reapplyInstanceComponentProperties({ graph: scene }, instance.id)
-}
-
 function applyProperty(
   target: ProxyThis,
-  internals: NodeProxyInternals,
   node: SceneNode,
   definition: ComponentPropertyDefinition,
   value: string | boolean
 ): void {
-  const scene = graph(target, internals)
+  const scene = graphOf(target)
   const result = applyComponentPropertyValue(scene, node.id, definition, String(value))
   if (!result) throw new Error(`Unable to apply component property: ${propertyName(definition)}`)
+  recordAssignmentOverride(scene, node.id, definition.id)
   measurePropertyText({ graph: scene }, node.id, definition)
 }
 export function installComponentPropertyAccessors(
@@ -373,15 +348,17 @@ export function installComponentPropertyAccessors(
     componentPropertyReferences: {
       get(this: ProxyThis) {
         const node = raw(this, internals)
-        if (
-          node.type !== 'INSTANCE' &&
-          node.type !== 'COMPONENT' &&
-          node.type !== 'FRAME' &&
-          node.type !== 'TEXT'
-        )
-          return null
+        // Any layer in a component or instance, and a component itself, has references, as in
+        // Figma (desktop 126); anything else, a placed instance included, has none.
+        const holder = node.parentId
+          ? graphOf(this).closest(
+              node.parentId,
+              (ancestor) => ancestor.type === 'COMPONENT' || ancestor.type === 'INSTANCE'
+            )
+          : undefined
+        if (node.type !== 'COMPONENT' && !holder) return null
         // References name properties by key, `Name#id`, as componentPropertyDefinitions does.
-        const definitions = referableDefinitions(graph(this, internals), node)
+        const definitions = referableDefinitions(graphOf(this), node)
         return Object.fromEntries(
           node.componentPropertyReferences.map((reference) => {
             const definition = definitions.find((item) => item.id === reference.propertyId)
@@ -397,7 +374,7 @@ export function installComponentPropertyAccessors(
           updateNode(this, internals, { componentPropertyReferences: [] })
           return
         }
-        const definitions = referableDefinitions(graph(this, internals), raw(this, internals))
+        const definitions = referableDefinitions(graphOf(this), raw(this, internals))
         updateNode(this, internals, {
           componentPropertyReferences: Object.entries(value).map(([field, key]) => ({
             propertyId:
@@ -412,6 +389,11 @@ export function installComponentPropertyAccessors(
         return componentProperties(this, internals)
       }
     },
+    variantProperties: {
+      get(this: ProxyThis) {
+        return variantPropertiesOf(graphOf(this), raw(this, internals))
+      }
+    },
     isExposedInstance: {
       get(this: ProxyThis) {
         const node = raw(this, internals)
@@ -419,15 +401,15 @@ export function installComponentPropertyAccessors(
         if (node.isExposedInstance) return true
         // A copy inside an instance reports what its source in the component says.
         const owner = node.parentId
-          ? graph(this, internals).closest(node.parentId, (item) => item.type === 'INSTANCE')
+          ? graphOf(this).closest(node.parentId, (item) => item.type === 'INSTANCE')
           : undefined
-        return !!owner && exposedInstances(graph(this, internals), owner).includes(node)
+        return !!owner && exposedInstances(graphOf(this), owner).includes(node)
       },
       set(this: ProxyThis, value: boolean) {
         const node = raw(this, internals)
         if (node.type !== 'INSTANCE')
           throw new Error('isExposedInstance is only supported on instances')
-        const issue = instanceExposureIssue(graph(this, internals), node)
+        const issue = instanceExposureIssue(graphOf(this), node)
         if (issue === 'not-in-component')
           throw new Error(
             'Instance must be contained within a component or component set to be exposed.'
@@ -444,7 +426,7 @@ export function installComponentPropertyAccessors(
       get(this: ProxyThis) {
         const node = raw(this, internals)
         const api = this[internals.api] as { wrapNode(id: string): FigmaNodeProxy }
-        return exposedInstances(graph(this, internals), node).map((item) => api.wrapNode(item.id))
+        return exposedInstances(graphOf(this), node).map((item) => api.wrapNode(item.id))
       }
     },
     setProperties: {
@@ -461,7 +443,7 @@ export function installComponentPropertyAccessors(
             )
           return { definition, value }
         })
-        const scene = graph(this, internals)
+        const scene = graphOf(this)
         const unresolved = values.find(
           ({ definition, value }) =>
             definition.type === 'INSTANCE_SWAP' &&
@@ -474,7 +456,7 @@ export function installComponentPropertyAccessors(
         const variant = values.filter(({ definition }) => definition.type === 'VARIANT')
         if (variant.length > 0) switchVariant(scene, node, variant)
         for (const { definition, value } of values) {
-          if (definition.type !== 'VARIANT') applyProperty(this, internals, node, definition, value)
+          if (definition.type !== 'VARIANT') applyProperty(this, node, definition, value)
         }
       }
     },
@@ -491,8 +473,18 @@ export function installComponentPropertyAccessors(
         }
       ) {
         const node = raw(this, internals)
+        if (type === 'VARIANT') {
+          assertProxyEditable(this, internals)
+          return addVariantAxis(graphOf(this), node, name.trim(), String(defaultValue)).name
+        }
         if (node.type !== 'COMPONENT' && node.type !== 'COMPONENT_SET')
           throw new Error('addComponentProperty() can only be called on components')
+        // A variant's properties are its set's, as Figma keeps them (desktop 126).
+        const parent = node.parentId ? graphOf(this).getNode(node.parentId) : undefined
+        if (node.type === 'COMPONENT' && parent?.type === 'COMPONENT_SET')
+          throw new Error(
+            'in addComponentProperty: Can only set component property definitions on a product component'
+          )
         const definition: ComponentPropertyDefinition = {
           id: createComponentPropertyId(),
           name: name.trim(),
@@ -538,36 +530,14 @@ export function installComponentPropertyAccessors(
         if (node.type !== 'COMPONENT' && node.type !== 'COMPONENT_SET')
           throw new Error('deleteComponentProperty() can only be called on components')
         const definition = findDefinition(this, internals, name)
-        if (!definition) throw new Error(`Unknown component property: ${name}`)
-        removeComponentProperty(graph(this, internals), node.id, definition.id)
+        // Figma keeps a variant axis: deleting one reads as a name it does not know.
+        if (!definition || definition.type === 'VARIANT')
+          throw new Error('in deleteComponentProperty: Invalid component property name')
+        removeComponentProperty(graphOf(this), node.id, definition.id)
       }
     }
   })
 }
-export function combineComponentsAsVariants(
-  graph: SceneGraph,
-  nodeIds: ReadonlyArray<string>,
-  parentId: string,
-  index?: number
-): SceneNode {
-  const components = requireDistinctComponents(graph, nodeIds)
-  const parent = graph.getNode(parentId)
-  if (!parent) throw new Error('Parent node not found')
-
-  // The plugin API wraps the variants exactly; see `variantSetProps`.
-  const componentSet = wrapNodes(
-    graph,
-    'COMPONENT_SET',
-    components,
-    parentId,
-    index,
-    variantSetProps(graph, components, parentId, 'script')
-  )
-  applyVariantProperties(graph, components, componentSet.id)
-
-  return componentSet
-}
-
 /**
  * Makes a component from a layer as Figma's `createComponentFromNode` does: a frame or group
  * becomes a new component with its look and children in its place in the stack, and any other

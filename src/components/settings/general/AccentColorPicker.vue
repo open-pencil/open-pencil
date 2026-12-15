@@ -3,23 +3,28 @@ import { RadioGroupItem, RadioGroupRoot } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed, shallowRef } from 'vue'
 
-import { colorToHex } from '@open-pencil/scene-graph/color'
+import { colorToHex, contrastRatio } from '@open-pencil/scene-graph/color'
+import { BLACK, WHITE } from '@open-pencil/scene-graph/constants'
 import type { Color } from '@open-pencil/scene-graph/primitives'
-import { useSettingsMessages } from '@open-pencil/vue'
+import { provideColorSpace } from '@open-pencil/vue/controls/color-model'
+import { useMessages } from '@open-pencil/vue/i18n'
+import type { PickerCancelCause } from '@open-pencil/vue/primitives/ColorPicker'
 
 import { accentPreference } from '@/app/shell/accent'
 import {
   ACCENT_PRESET_COLORS,
-  ACCENT_PRESETS,
   accentBaseColor,
-  type AccentPreference,
-  type AccentPreset
+  DEFAULT_ACCENT_PRESET
 } from '@/app/shell/accent/palette'
+import { ACCENT_PRESETS, type AccentPreference, type AccentPreset } from '@/app/shell/accent/schema'
+import { SYSTEM_ACCENT_AVAILABLE, systemAccentColor } from '@/app/shell/accent/system'
 import ColorPicker from '@/components/ColorPicker/ColorPicker.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import theme from '@/theme/settings/accent'
 
-const messages = useSettingsMessages()
+const messages = useMessages('settings')
+// The accent is an interface color, sRGB whatever profile the open document has.
+provideColorSpace('srgb')
 const styles = tv(theme)()
 
 const presetLabels = computed<Record<AccentPreset, string>>(() => ({
@@ -33,34 +38,68 @@ const presetLabels = computed<Record<AccentPreset, string>>(() => ({
   graphite: messages.value.accentGraphite
 }))
 
-const selectedPreset = computed(() =>
-  accentPreference.value.kind === 'preset' ? accentPreference.value.preset : undefined
-)
+/**
+ * The value the swatches show as chosen: a preset's name, `system`, or none for a custom one. A
+ * browser has no system swatch, and its system accent is the default, so that one shows chosen.
+ */
+const SYSTEM = 'system'
+const selectedPreset = computed(() => {
+  const preference = accentPreference.value
+  if (preference.kind === 'preset') return preference.preset
+  if (preference.kind !== 'system') return undefined
+  return SYSTEM_ACCENT_AVAILABLE ? SYSTEM : DEFAULT_ACCENT_PRESET
+})
+/** The system swatch shows the accent it follows, the default one where the desktop sets none. */
+const systemColor = computed(() => accentBaseColor({ kind: 'system' }, systemAccentColor.value))
+/** Its display glyph in white or black, whichever stands out more on a light or dark accent. */
+const systemSwatchStyle = computed(() => ({
+  background: colorToHex(systemColor.value),
+  color: colorToHex(
+    contrastRatio(WHITE, systemColor.value) >= contrastRatio(BLACK, systemColor.value)
+      ? WHITE
+      : BLACK
+  )
+}))
 const custom = computed(() => accentPreference.value.kind === 'custom')
 const customBackground = computed(() =>
   accentPreference.value.kind === 'custom' ? accentPreference.value.color : undefined
 )
-const customColor = computed(() => accentBaseColor(accentPreference.value))
+const customColor = computed(() => accentBaseColor(accentPreference.value, systemAccentColor.value))
 
 function selectPreset(value: unknown): void {
+  if (value === SYSTEM) {
+    accentPreference.value = { kind: 'system' }
+    return
+  }
   const preset = ACCENT_PRESETS.find((candidate) => candidate === value)
   if (preset) accentPreference.value = { kind: 'preset', preset }
 }
 
-/** The accent before the custom picker opened, restored when the edit is cancelled. */
+/** The accent before the custom picker opened, restored when Escape closes it. */
 const beforeEdit = shallowRef<AccentPreference | null>(null)
+/** The accent as the last finished change left it, a preset or a custom colour. */
+const settled = shallowRef<AccentPreference | null>(null)
 
 function onPickerOpenChange(open: boolean): void {
-  if (open) beforeEdit.value = { ...accentPreference.value }
-  else beforeEdit.value = null
+  beforeEdit.value = open ? { ...accentPreference.value } : null
+  settled.value = beforeEdit.value
 }
 
 function onCustomColor(color: Color): void {
   accentPreference.value = { kind: 'custom', color: colorToHex(color) }
 }
 
-function onCancel(): void {
-  if (beforeEdit.value) accentPreference.value = beforeEdit.value
+function onCommit(): void {
+  settled.value = { ...accentPreference.value }
+}
+
+/**
+ * A press put back returns to the accent the last finished change left, so a preset stays a
+ * preset; Escape closing the picker returns to the accent it opened with.
+ */
+function onCancel(cause: PickerCancelCause): void {
+  const restore = cause === 'escape' ? beforeEdit.value : settled.value
+  if (restore) accentPreference.value = restore
 }
 </script>
 
@@ -73,6 +112,17 @@ function onCancel(): void {
       :class="styles.presets()"
       @update:model-value="selectPreset"
     >
+      <Tip v-if="SYSTEM_ACCENT_AVAILABLE" as-child :label="messages.accentSystem">
+        <RadioGroupItem
+          :value="SYSTEM"
+          :aria-label="messages.accentSystem"
+          data-test-id="settings-accent-system"
+          :class="[styles.swatch(), styles.system()]"
+          :style="systemSwatchStyle"
+        >
+          <icon-lucide-monitor :class="styles.systemIcon()" aria-hidden="true" />
+        </RadioGroupItem>
+      </Tip>
       <Tip v-for="preset in ACCENT_PRESETS" :key="preset" as-child :label="presetLabels[preset]">
         <RadioGroupItem
           :value="preset"
@@ -87,8 +137,11 @@ function onCancel(): void {
     <Tip :label="messages.accentCustom">
       <ColorPicker
         :color="customColor"
+        :eyedropper="false"
+        escape-reverts
         @update="onCustomColor"
         @open-change="onPickerOpenChange"
+        @commit="onCommit"
         @cancel="onCancel"
       >
         <template #trigger>

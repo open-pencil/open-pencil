@@ -1,11 +1,19 @@
-import { randomBytes } from 'node:crypto'
-import { access, constants, lstat, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { access, constants, lstat, readFile, unlink } from 'node:fs/promises'
 import { Socket } from 'node:net'
 
 import * as v from 'valibot'
 
+import { writeFileAtomic } from '@open-pencil/core/node/fs'
+import { errorMessage } from '@open-pencil/std/errors'
+import { DEADLINE_MS, SECOND_MS } from '@open-pencil/std/timing'
+
 import { MCP_TOOL_SCOPES, type MCPToolScope } from '#mcp/tool/scope'
-import { getDiscoveryPath, getSocketPath, platformHasUnixSockets } from '#mcp/transport/paths'
+import {
+  getDiscoveryPath,
+  getSocketPath,
+  mcpFilesPort,
+  platformHasUnixSockets
+} from '#mcp/transport/paths'
 
 /**
  * Metadata written to the discovery file so clients can auto-locate
@@ -22,6 +30,11 @@ export interface DiscoveryInfo {
   httpPort: number
   authRequired: boolean
   authToken: string | null
+  /**
+   * The token to give an MCP client: it opens `/mcp` and nothing `authToken` opens besides. Null
+   * without auth, and absent from a file an older server wrote.
+   */
+  clientToken?: string | null
   version: string
   startedAt: string
   disabledTools?: string[]
@@ -29,7 +42,7 @@ export interface DiscoveryInfo {
   scope?: MCPToolScope
 }
 
-const DiscoveryInfoJSON = v.pipe(
+const discoveryInfoSchema = v.pipe(
   v.string(),
   v.parseJson(),
   v.object({
@@ -40,6 +53,7 @@ const DiscoveryInfoJSON = v.pipe(
     startedAt: v.string(),
     socketPath: v.nullable(v.pipe(v.string(), v.nonEmpty())),
     authToken: v.nullable(v.string()),
+    clientToken: v.optional(v.nullable(v.string())),
     disabledTools: v.optional(v.array(v.string()), () => []),
     scope: v.optional(v.picklist(MCP_TOOL_SCOPES), 'document')
   })
@@ -47,7 +61,7 @@ const DiscoveryInfoJSON = v.pipe(
 
 /** Parse discovery file contents, or null when the file is not valid discovery JSON. */
 export function parseDiscoveryInfo(raw: string): DiscoveryInfo | null {
-  const result = v.safeParse(DiscoveryInfoJSON, raw)
+  const result = v.safeParse(discoveryInfoSchema, raw)
   return result.success ? result.output : null
 }
 
@@ -55,55 +69,56 @@ export function parseDiscoveryInfo(raw: string): DiscoveryInfo | null {
  * Writes the discovery JSON file at the platform-appropriate location.
  * Overwrites any existing file (from a previous server instance).
  *
- * The write is atomic: a sibling temp file is written first with `0o600`
- * permissions, then renamed over the final path. This avoids leaving
- * a half-written file visible to readers if the process is killed
- * mid-write, and prevents concurrent writers from corrupting the file
- * by interleaving their writes.
+ * The file is written all at once with `0o600` permissions, replacing a symlink at the path
+ * rather than writing through it, so readers never see half a file and concurrent writers never
+ * interleave.
  *
  * WARNING: The auth token is written in plaintext. Do not sync the discovery
  * file to cloud storage or include it in backups without encryption.
+ *
+ * `port` names the server's files: a server off the default port keeps its own.
  */
-export async function writeDiscoveryFile(info: DiscoveryInfo): Promise<void> {
-  const path = await getDiscoveryPath()
+export async function writeDiscoveryFile(
+  info: DiscoveryInfo,
+  port: number = mcpFilesPort()
+): Promise<void> {
+  const path = await getDiscoveryPath(port)
   const json = JSON.stringify(info, null, 2)
-  // Add a random component to guarantee uniqueness
-  const random = randomBytes(6).toString('hex')
-  const tmpPath = `${path}.${process.pid}.${random}.tmp`
-  await writeFile(tmpPath, json, { mode: 0o600, encoding: 'utf-8' })
-  try {
-    await rename(tmpPath, path)
-  } catch (err) {
-    // Best-effort cleanup of the temp file on rename failure
-    await unlink(tmpPath).catch(() => undefined)
-    throw err
-  }
+  await writeFileAtomic(path, json, { mode: 0o600 })
 }
 
 /**
  * Reads the discovery file. Returns null if:
  * - The file does not exist
  * - The file cannot be parsed
- * - The recorded PID is no longer running (stale file)
+ * - Neither the recorded PID, a connected Unix socket, nor, when the socket refuses access, the
+ *   server's TCP port confirms a live server
  *
  * On success, returns the parsed DiscoveryInfo.
  */
-export async function readDiscoveryFile(): Promise<DiscoveryInfo | null> {
-  const path = await getDiscoveryPath()
+export async function readDiscoveryFile(
+  port: number = mcpFilesPort()
+): Promise<DiscoveryInfo | null> {
+  const path = await getDiscoveryPath(port)
   let raw: string
   try {
     raw = await readFile(path, 'utf-8')
   } catch (e) {
-    if (!isEnoent(e))
-      process.stderr.write(
-        `  Discovery: read warning (${e instanceof Error ? e.message : String(e)})\n`
-      )
+    if (!isEnoent(e)) process.stderr.write(`  Discovery: read warning (${errorMessage(e)})\n`)
     return null
   }
 
   const info = parseDiscoveryInfo(raw)
   if (!info) return null
-  if (!isProcessAlive(info.pid)) return null
+  // A sandbox may share the server's Unix socket without sharing its PID namespace, or refuse
+  // the socket too; a refused socket is not a dead server, so its TCP port then decides.
+  if (!isProcessAlive(info.pid)) {
+    if (!platformHasUnixSockets() || !info.socketPath) return null
+    const socket = await probeSocket(info.socketPath)
+    if (socket === 'denied' ? !(await answersOverTcp(info.httpPort)) : socket !== 'connected') {
+      return null
+    }
+  }
 
   return info
 }
@@ -111,8 +126,8 @@ export async function readDiscoveryFile(): Promise<DiscoveryInfo | null> {
 /**
  * Removes the discovery file. Does not throw if the file does not exist.
  */
-export async function removeDiscoveryFile(): Promise<void> {
-  const path = await getDiscoveryPath()
+export async function removeDiscoveryFile(port: number = mcpFilesPort()): Promise<void> {
+  const path = await getDiscoveryPath(port)
   try {
     await unlink(path)
   } catch (e) {
@@ -124,10 +139,10 @@ export async function removeDiscoveryFile(): Promise<void> {
 // runtimes (Bun on Linux). We read the discovery file directly instead of
 // using readDiscoveryFile() to bypass the isProcessAlive PID check — the
 // TCP fetch is a stronger liveness probe than process.kill(pid, 0).
-async function isSocketLiveViaTcp(socketPath: string): Promise<boolean> {
+async function isSocketLiveViaTcp(socketPath: string, port: number): Promise<boolean> {
   let discoveryPath: string
   try {
-    discoveryPath = await getDiscoveryPath()
+    discoveryPath = await getDiscoveryPath(port)
   } catch {
     return false
   }
@@ -142,7 +157,7 @@ async function isSocketLiveViaTcp(socketPath: string): Promise<boolean> {
   }
 
   return fetch(`http://127.0.0.1:${info.httpPort}/health`, {
-    signal: AbortSignal.timeout(2000)
+    signal: AbortSignal.timeout(DEADLINE_MS.probe)
   })
     .then(() => true)
     .catch((e) => {
@@ -152,6 +167,24 @@ async function isSocketLiveViaTcp(socketPath: string): Promise<boolean> {
     })
 }
 
+const healthSchema = v.object({ status: v.picklist(['ok', 'no_app']) })
+
+/**
+ * Whether the server answers its health check on `port`, as a live one does at once. Another
+ * service on a port the server once had answers with something else, or an error.
+ */
+async function answersOverTcp(port: number): Promise<boolean> {
+  if (port <= 0) return false
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/health`, {
+      signal: AbortSignal.timeout(DEADLINE_MS.probe)
+    })
+    return response.ok && v.is(healthSchema, await response.json())
+  } catch {
+    return false
+  }
+}
+
 /**
  * Direct Unix-socket connection probe. A server binds the socket before
  * writeDiscovery(), so isSocketLiveViaTcp() can return false during that
@@ -159,11 +192,11 @@ async function isSocketLiveViaTcp(socketPath: string): Promise<boolean> {
  * connection or timeout means the socket is live; only ECONNREFUSED means
  * no process is listening.
  */
-function probeSocketLive(socketPath: string): Promise<boolean> {
+function probeSocket(socketPath: string): Promise<'connected' | 'refused' | 'denied' | 'unknown'> {
   return new Promise((resolve) => {
     let settled = false
     const socket = new Socket()
-    const finish = (result: boolean) => {
+    const finish = (result: 'connected' | 'refused' | 'denied' | 'unknown') => {
       if (settled) return
       settled = true
       clearTimeout(timer)
@@ -171,13 +204,21 @@ function probeSocketLive(socketPath: string): Promise<boolean> {
       // oxlint-disable-next-line no-multiple-resolved -- settled flag guarantees single resolution
       resolve(result)
     }
-    const timer = setTimeout(() => finish(true), 1000)
-    socket.once('connect', () => finish(true))
+    // A socket that neither connects nor refuses in this long has something behind it.
+    const timer = setTimeout(() => finish('unknown'), SECOND_MS)
+    socket.once('connect', () => finish('connected'))
     socket.once('error', (err) => {
       const code = (err as NodeJS.ErrnoException).code
-      finish(code !== 'ECONNREFUSED')
+      if (code === 'ECONNREFUSED') finish('refused')
+      // Something is there that this process may not reach, as in a sandbox: never stale.
+      else if (code === 'EPERM' || code === 'EACCES') finish('denied')
+      else finish('unknown')
     })
-    socket.connect(socketPath)
+    try {
+      socket.connect(socketPath)
+    } catch {
+      finish('unknown')
+    }
   })
 }
 
@@ -185,10 +226,13 @@ function probeSocketLive(socketPath: string): Promise<boolean> {
  * Removes a stale Unix domain socket file if it exists and is not live.
  * A socket is considered stale if no process is listening on it.
  */
-export async function removeStaleSocket(socketPathOverride?: string): Promise<void> {
+export async function removeStaleSocket(
+  socketPathOverride?: string,
+  port: number = mcpFilesPort()
+): Promise<void> {
   if (!platformHasUnixSockets()) return
 
-  const socketPath = socketPathOverride ?? (await getSocketPath())
+  const socketPath = socketPathOverride ?? (await getSocketPath(port))
   let exists: boolean
   try {
     await access(socketPath, constants.F_OK)
@@ -211,8 +255,8 @@ export async function removeStaleSocket(socketPathOverride?: string): Promise<vo
     throw new Error(`Refusing to remove non-socket path: ${socketPath}`)
   }
 
-  if (await probeSocketLive(socketPath)) return
-  if (await isSocketLiveViaTcp(socketPath)) return
+  if ((await probeSocket(socketPath)) !== 'refused') return
+  if (await isSocketLiveViaTcp(socketPath, port)) return
 
   // No live server claims this socket — remove the stale file.
   try {

@@ -1,6 +1,7 @@
 import { computed } from 'vue'
 
-import { useComponentPropertyAuthoring, usePanelMessages } from '@open-pencil/vue'
+import { useComponentPropertyAuthoring } from '@open-pencil/vue/controls/component-props'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 export type BindableField = 'TEXT' | 'VISIBLE' | 'INSTANCE_SWAP'
 
@@ -9,7 +10,7 @@ const FIELD_TYPES = { TEXT: 'TEXT', VISIBLE: 'BOOLEAN', INSTANCE_SWAP: 'INSTANCE
 /** How the selected component layer's field links to a property of its component. */
 export function usePropertyBinding(field: BindableField) {
   const authoring = useComponentPropertyAuthoring()
-  const panels = usePanelMessages()
+  const panels = useMessages('panels')
   const context = authoring.context
   const propertyId = computed(
     () =>
@@ -44,6 +45,8 @@ export function usePropertyBinding(field: BindableField) {
       authoring.definitions.value.filter((item) => item.type === FIELD_TYPES[field])
     ),
     fieldLabel: computed(() => fieldLabels.value[field]),
+    /** The component whose properties the layer can link to. */
+    ownerName: computed(() => context.value?.owner.name),
     create: () => {
       const node = context.value?.node
       if (node) authoring.expose(node.id, field, suggestedName())

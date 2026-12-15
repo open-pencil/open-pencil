@@ -1,72 +1,39 @@
 <script setup lang="ts">
 import { useHead } from '@unhead/vue'
-import { useEventListener } from '@vueuse/core'
 import { MotionConfig } from 'motion-v'
-import { TooltipProvider } from 'reka-ui'
-import { computed, onMounted } from 'vue'
+import { ConfigProvider, TooltipProvider } from 'reka-ui'
+import { computed } from 'vue'
 
-import { provideEditor, useI18n } from '@open-pencil/vue'
+import { useLocale } from '@open-pencil/vue/i18n'
 
-import { useDocumentCloseProtection } from '@/app/document/close/use'
-import { useFollowingEditorStore } from '@/app/editor/active-store'
+import { useInterfaceDirection } from '@/app/i18n/direction'
+import { interfaceScalePreference } from '@/app/shell/interface-scale'
 import { animationsEnabled } from '@/app/shell/motion'
-import { useAppTheme } from '@/app/shell/theme'
-import { toast } from '@/app/shell/ui'
-import { useRestartApprovals } from '@/app/shell/updater/approvals'
-import { scheduleStartupUpdateCheck } from '@/app/shell/updater/check'
-import { kickSyncEngine } from '@/app/storage/sync'
-import { prepareForReload } from '@/app/tabs'
-import UnsavedChangesDialog from '@/components/document/UnsavedChangesDialog.vue'
-import PublishLibraryDialog from '@/components/libraries/PublishLibraryDialog.vue'
-import LibraryUpdateReviewDialog from '@/components/libraries/review/LibraryUpdateReviewDialog.vue'
-import RecoveryDialog from '@/components/recovery/RecoveryDialog.vue'
-import AISetupDialog from '@/components/settings/ai-setup/AISetupDialog.vue'
-import SettingsDialog from '@/components/settings/SettingsDialog.vue'
-import UsageStatsPrompt from '@/components/sharing/UsageStatsPrompt.vue'
-import AppShell from '@/components/shell/AppShell.vue'
-import Toaster from '@/components/shell/Toaster.vue'
-import VoiceCallAudio from '@/components/voice-call/VoiceCallAudio.vue'
 
-const { updates, locale } = useI18n()
+/**
+ * What every page of the app shares: the document's language, direction, interface size, and
+ * motion policy. The editor's services and dialogs belong to its layout, which embeds never load.
+ */
+const { locale } = useLocale()
+const dir = useInterfaceDirection()
 
 useHead({
   titleTemplate: (title) => (title ? `${title} — OpenPencil` : 'OpenPencil'),
   htmlAttrs: {
     lang: locale,
+    dir,
+    'data-interface-scale': interfaceScalePreference,
     'data-motion': computed(() => (animationsEnabled.value ? 'full' : 'off'))
   }
-})
-
-provideEditor(useFollowingEditorStore())
-useAppTheme()
-useDocumentCloseProtection()
-useRestartApprovals()
-useEventListener(window, 'pagehide', () => {
-  void prepareForReload()
-})
-
-onMounted(() => {
-  toast.setupGlobalErrorHandler()
-  scheduleStartupUpdateCheck(updates)
-  void kickSyncEngine()
 })
 </script>
 
 <template>
   <MotionConfig :reduced-motion="animationsEnabled ? 'never' : 'always'">
-    <TooltipProvider :delay-duration="400">
-      <AppShell>
+    <ConfigProvider :dir="dir">
+      <TooltipProvider :delay-duration="400">
         <RouterView />
-      </AppShell>
-      <SettingsDialog />
-      <AISetupDialog />
-      <RecoveryDialog />
-      <UnsavedChangesDialog />
-      <PublishLibraryDialog />
-      <LibraryUpdateReviewDialog />
-      <UsageStatsPrompt />
-      <Toaster />
-      <VoiceCallAudio />
-    </TooltipProvider>
+      </TooltipProvider>
+    </ConfigProvider>
   </MotionConfig>
 </template>

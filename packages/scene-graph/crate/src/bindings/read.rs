@@ -1,0 +1,321 @@
+//! The variables a record binds its fields, paints, and effects to, as the reader reads them
+//! from its consumption maps and paints (`extractBoundVariables` in
+//! `packages/fig/src/node-change/`).
+
+use open_pencil_fig::model::{
+    Effect, ExpressionFunction, NodeChange, VariableData, VariableDataMapEntry, VariableField,
+    VariableResolvedDataType,
+};
+
+use super::fields::{EffectProperty, Field, PaintList, Target};
+use crate::records::{DataType, data_type, id_of, is_modeled_effect, is_shadow};
+use crate::variables::Id;
+use crate::variables::formula::MAX_FORMULA_DEPTH;
+
+/// One binding: the variable a target takes its value from, and the constant it is multiplied
+/// by, as Figma writes a binding scaled with an instance.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Binding {
+    pub target: Target,
+    pub variable: Id,
+    pub multiplier: f64,
+}
+
+/// A record's bindings, one per target, in the order they were last set.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Bindings(Vec<Binding>);
+
+impl Bindings {
+    /// Binds a target, replacing what bound it before.
+    fn set(&mut self, binding: Binding) {
+        self.clear(binding.target);
+        self.0.push(binding);
+    }
+
+    fn clear(&mut self, target: Target) {
+        self.0.retain(|known| known.target != target);
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Binding> {
+        self.0.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a Bindings {
+    type Item = &'a Binding;
+    type IntoIter = std::slice::Iter<'a, Binding>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl IntoIterator for Bindings {
+    type Item = Binding;
+    type IntoIter = std::vec::IntoIter<Binding>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+
+/// A record's consumption entries, its legacy map's then its parameter map's, each field once
+/// with the last entry for it (`variableConsumptionEntries`).
+pub fn consumption_entries(record: &NodeChange) -> Vec<&VariableDataMapEntry> {
+    let mut unkeyed = Vec::new();
+    let mut keyed: Vec<(&VariableField, &VariableDataMapEntry)> = Vec::new();
+    let maps = [
+        record.variable_consumption_map(),
+        record.parameter_consumption_map(),
+    ];
+    for entry in maps
+        .into_iter()
+        .flatten()
+        .flat_map(|map| map.entries.iter().flatten())
+    {
+        match &entry.variable_field {
+            Some(field) => match keyed.iter_mut().find(|(known, _)| *known == field) {
+                Some((_, kept)) => *kept = entry,
+                None => keyed.push((field, entry)),
+            },
+            None => unkeyed.push(entry),
+        }
+    }
+    unkeyed.extend(keyed.into_iter().map(|(_, entry)| entry));
+    unkeyed
+}
+
+/// The layer field an entry binds, if a layer's table names it.
+fn entry_field(entry: &VariableDataMapEntry) -> Option<Field> {
+    Field::from_kiwi(entry.variable_field.as_ref()?)
+}
+
+/// A constant times at most one variable, the only bindings the reader decodes exactly.
+struct Linear {
+    multiplier: f64,
+    /// The variable, by its GUID where the reference has one.
+    reference: Option<Option<Id>>,
+}
+
+impl Linear {
+    fn alias(alias: &open_pencil_fig::model::VariableID) -> Self {
+        Self {
+            multiplier: 1.0,
+            reference: Some(alias.guid.as_ref().map(id_of)),
+        }
+    }
+}
+
+/// A binding's value as a constant times a variable: an alias, a number, a product of them, or
+/// an alias Figma turns into text or tests for visibility; `Err` for anything else
+/// (`linearVariableExpression`).
+fn linear(data: &VariableData, depth: usize) -> Result<Option<Linear>, ()> {
+    if depth > MAX_FORMULA_DEPTH {
+        return Err(());
+    }
+    let value = data.value.as_deref();
+    let expression = value.and_then(|value| value.expression_value.as_deref());
+    if data_type(data) == DataType::Expression && expression.is_none() {
+        return Err(());
+    }
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    if let Some(alias) = value.alias.as_deref() {
+        return Ok(Some(Linear::alias(alias)));
+    }
+    if let Some(number) = value.float_value.filter(|number| number.is_finite()) {
+        return Ok(Some(Linear {
+            multiplier: number,
+            reference: None,
+        }));
+    }
+    let Some(expression) = expression else {
+        return Ok(None);
+    };
+    let arguments = expression
+        .expression_arguments
+        .as_deref()
+        .unwrap_or_default();
+    match (&expression.expression_function, arguments) {
+        // Figma binds a number or boolean to text content as its text, and a boolean or text to
+        // visibility as its truth: the variable itself, converted as the binding resolves.
+        (Some(ExpressionFunction::Stringify | ExpressionFunction::IsTruthy), [only]) => only
+            .value
+            .as_ref()
+            .and_then(|value| value.alias.as_deref())
+            .map(|alias| Some(Linear::alias(alias)))
+            .ok_or(()),
+        (Some(ExpressionFunction::Multiply), [_, ..]) => {
+            let mut product = Linear {
+                multiplier: 1.0,
+                reference: None,
+            };
+            for argument in arguments {
+                let term = linear(argument, depth + 1)?.ok_or(())?;
+                if product.reference.is_some() && term.reference.is_some() {
+                    return Err(());
+                }
+                product.multiplier *= term.multiplier;
+                if term.reference.is_some() {
+                    product.reference = term.reference;
+                }
+            }
+            if product.multiplier.is_finite() {
+                Ok(Some(product))
+            } else {
+                Err(())
+            }
+        }
+        _ => Err(()),
+    }
+}
+
+/// The variable a binding names by GUID, if it decodes to one.
+fn named_variable(data: &VariableData) -> Option<Id> {
+    linear(data, 0).ok()??.reference?
+}
+
+/// The field an entry binds and the variable it names, if it names one by GUID
+/// (`resolveVariableConsumptionEntry`). An entry the reader cannot decode binds nothing.
+fn entry_binding(entry: &VariableDataMapEntry) -> Option<Binding> {
+    let field = entry_field(entry)?;
+    let linear = linear(entry.variable_data.as_deref()?, 0).ok()??;
+    Some(Binding {
+        target: Target::Field(field),
+        variable: linear.reference??,
+        multiplier: linear.multiplier,
+    })
+}
+
+/// The variable an alias of a paint or an effect names by GUID.
+fn alias_of(data: Option<&VariableData>) -> Option<Id> {
+    let alias = data?.value.as_ref()?.alias.as_ref()?;
+    Some(id_of(alias.guid.as_ref()?))
+}
+
+/// The alias of an effect's property.
+fn effect_variable(effect: &Effect, property: EffectProperty) -> Option<Id> {
+    alias_of(
+        match property {
+            EffectProperty::Color => &effect.color_var,
+            EffectProperty::Radius => &effect.radius_var,
+            EffectProperty::Spread => &effect.spread_var,
+            EffectProperty::OffsetX => &effect.x_var,
+            EffectProperty::OffsetY => &effect.y_var,
+        }
+        .as_deref(),
+    )
+}
+
+/// The variables a record binds its fields, paints, and effects to. A later entry for a field
+/// replaces an earlier one, and an entry naming no variable clears it.
+pub fn bindings(record: &NodeChange) -> Bindings {
+    let mut bindings = Bindings::default();
+    for entry in consumption_entries(record) {
+        if let Some(binding) = entry_binding(entry) {
+            bindings.set(binding);
+        } else if let Some(field) = entry_field(entry) {
+            let names_variable = entry.variable_data.as_deref().is_some_and(|data| {
+                matches!(data_type(data), DataType::Alias | DataType::Expression)
+            });
+            if !names_variable {
+                bindings.clear(Target::Field(field));
+            }
+        }
+    }
+    for list in PaintList::ALL {
+        for (index, paint) in list.of(record).into_iter().flatten().enumerate() {
+            if let Some(variable) = alias_of(paint.color_var.as_deref()) {
+                bindings.set(Binding {
+                    target: Target::Paint { list, index },
+                    variable,
+                    multiplier: 1.0,
+                });
+            }
+        }
+    }
+    // Effects bind by their index among the effects the scene graph models; a shadow binds
+    // every property, any other effect its radius (`effectBindingsFromKiwi`).
+    let modeled = record
+        .effects()
+        .into_iter()
+        .flatten()
+        .filter(|effect| is_modeled_effect(effect.r#type.as_ref()));
+    for (index, effect) in modeled.enumerate() {
+        for property in EffectProperty::ALL {
+            if property != EffectProperty::Radius && !is_shadow(effect.r#type.as_ref()) {
+                continue;
+            }
+            if let Some(variable) = effect_variable(effect, property) {
+                bindings.set(Binding {
+                    target: Target::Effect { index, property },
+                    variable,
+                    multiplier: 1.0,
+                });
+            }
+        }
+    }
+    bindings
+}
+
+/// The text fields a text style's record binds: those a layer's table names, and its weight,
+/// which `FONT_STYLE` binds when it names a number variable (`textStyleBoundVariables`).
+pub fn text_style_bindings(style: &NodeChange) -> Bindings {
+    let mut found = bindings(style);
+    for entry in consumption_entries(style) {
+        let Some(data) = entry.variable_data.as_deref() else {
+            continue;
+        };
+        let weight = entry.variable_field == Some(VariableField::FontStyle)
+            && data.resolved_data_type == Some(VariableResolvedDataType::Float);
+        if let (true, Some(variable)) = (weight, named_variable(data)) {
+            found.set(Binding {
+                target: Target::Field(Field::FontWeight),
+                variable,
+                multiplier: 1.0,
+            });
+        }
+    }
+    found.0.retain(|binding| {
+        matches!(
+            binding.target,
+            Target::Field(
+                Field::FontFamily
+                    | Field::FontWeight
+                    | Field::FontSize
+                    | Field::LineHeight
+                    | Field::LetterSpacing
+            )
+        )
+    });
+    found
+}
+
+/// The units each numeric binding a record declares records: its multiplier, opacity as a
+/// fraction of a percentage, and, where the record writes an expression, the record's own
+/// scale undone, since Figma writes expressions in placed units (`declareVariableBindingUnits`).
+pub fn declared_units(record: &NodeChange, own_scale: f64) -> Vec<(Field, f64)> {
+    let mut units: Vec<(Field, f64)> = Vec::new();
+    for entry in consumption_entries(record) {
+        let Some(field) = entry_field(entry) else {
+            continue;
+        };
+        let data = entry.variable_data.as_deref();
+        let multiplier = data
+            .and_then(|data| linear(data, 0).ok().flatten())
+            .filter(|linear| linear.reference.is_some())
+            .map_or(1.0, |linear| linear.multiplier);
+        let unit = if field == Field::Opacity { 0.01 } else { 1.0 };
+        let placed = data
+            .and_then(|data| data.value.as_ref())
+            .is_some_and(|value| value.expression_value.is_some())
+            && !matches!(field, Field::Opacity | Field::Rotation);
+        let scale = multiplier * unit / if placed { own_scale } else { 1.0 };
+        match units.iter_mut().find(|(known, _)| *known == field) {
+            Some((_, known)) => *known = scale,
+            None => units.push((field, scale)),
+        }
+    }
+    units
+}

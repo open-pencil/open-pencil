@@ -1,12 +1,14 @@
 import type { CSSFontFaceRule } from '@acemir/cssom'
-import { isValid, toUint8Array } from 'js-base64'
 import { parseFragment, serialize, type DefaultTreeAdapterTypes } from 'parse5'
 
-import { normalizeFontFamily } from '@open-pencil/scene-graph'
+import { normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
+import { parseDataURL } from '@open-pencil/scene-graph/images'
+import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import { tokenStylesheet, type TokenStylesheetFormat } from '../tokens/stylesheet'
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
 import { mergeClassNames, serializeHTML, splitWhitespace } from './html'
+import { LOTTIE_SOURCE_ATTRIBUTE } from './lottie'
 
 /** A font face the exported text uses. */
 export interface WebFontFaceRequest {
@@ -84,6 +86,9 @@ function cloneNode(node: DesignNode): DesignNode {
   }
 }
 
+/** The displays that place their children by layout, as auto layout and grids export. */
+const LAID_OUT = new Set(['flex', 'inline-flex', 'grid', 'inline-grid'])
+
 function standaloneStyleForNode(
   node: DesignElement,
   parent: DesignElement | undefined,
@@ -92,6 +97,10 @@ function standaloneStyleForNode(
   const style = { ...node.inlineStyle }
   const source = node.sourceSceneNode
   if (!source) return style
+  // A layer in its parent's auto layout stays in the flow that places it, and sizes its parent
+  // when that hugs it; only a layer placed on its own is pinned where the canvas has it.
+  if (parent && LAID_OUT.has(parent.inlineStyle?.display ?? '') && style.position !== 'absolute')
+    return style
 
   style.position = 'absolute'
   style.left = `${source.x - (parent ? 0 : origin.minX)}px`
@@ -129,10 +138,10 @@ function standaloneSize(document: DesignDocument): StandaloneBounds {
   const bounds = document.children
     .map(nodeBounds)
     .filter((value): value is NonNullable<typeof value> => value !== undefined)
-  const minX = bounds.length > 0 ? Math.min(...bounds.map((bound) => bound.minX)) : 0
-  const minY = bounds.length > 0 ? Math.min(...bounds.map((bound) => bound.minY)) : 0
-  const maxX = bounds.length > 0 ? Math.max(...bounds.map((bound) => bound.minX + bound.width)) : 1
-  const maxY = bounds.length > 0 ? Math.max(...bounds.map((bound) => bound.minY + bound.height)) : 1
+  const minX = bounds.length > 0 ? minOf(bounds.map((bound) => bound.minX)) : 0
+  const minY = bounds.length > 0 ? minOf(bounds.map((bound) => bound.minY)) : 0
+  const maxX = bounds.length > 0 ? maxOf(bounds.map((bound) => bound.minX + bound.width)) : 1
+  const maxY = bounds.length > 0 ? maxOf(bounds.map((bound) => bound.minY + bound.height)) : 1
   return { minX, minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) }
 }
 
@@ -218,25 +227,11 @@ async function compileTailwindClasses(classNames: string[], tokens: string): Pro
   return compiler.build(classNames)
 }
 
-function stripFontFamilyQuotes(value: string): string {
-  if (value.length < 2) return value
-  const first = value[0]
-  const last = value[value.length - 1]
-  if ((first === '"' && last === '"') || (first === "'" && last === "'")) return value.slice(1, -1)
-  return value
-}
-
-function firstFontFamily(value: string): string {
-  const commaIndex = value.indexOf(',')
-  const raw = commaIndex !== -1 ? value.slice(0, commaIndex) : value
-  return stripFontFamilyQuotes(raw.trim())
-}
-
 function collectFontRequests(node: DesignNode, fonts: Map<string, WebFontFaceRequest>): void {
   if (node.type === 'text') return
   const source = node.sourceSceneNode
   if (source?.type === 'TEXT') {
-    const family = normalizeFontFamily(firstFontFamily(source.fontFamily))
+    const family = normalizeFontFamily(source.fontFamily)
     const style = source.italic ? 'italic' : 'normal'
     const key = `${family}|${source.fontWeight}|${style}`
     fonts.set(key, { family, weight: source.fontWeight, style })
@@ -312,26 +307,33 @@ async function fontFaceAssets(
   return { css: await fontFaceStylesheet(assets, { from: '' }), files: assets }
 }
 
-function dataImageParts(value: string): { mime: string; base64: string } | undefined {
-  if (!value.startsWith('data:image/')) return undefined
-  const marker = ';base64,'
-  const markerIndex = value.indexOf(marker)
-  if (markerIndex === -1) return undefined
-  const base64 = value.slice(markerIndex + marker.length)
-  // Documents can come from parsed HTML; an invalid payload stays inline rather than decoding to other bytes.
-  if (!isValid(base64)) return undefined
-  return { mime: value.slice('data:'.length, markerIndex), base64 }
+/** The file extension of each raster type a bundle moves out of the page. */
+const IMAGE_EXTENSIONS: Partial<Record<string, string>> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/avif': 'avif'
 }
 
-function extensionForMime(mime: string): string {
-  if (mime === 'image/jpeg') return 'jpg'
-  if (mime === 'image/webp') return 'webp'
-  if (mime === 'image/gif') return 'gif'
-  if (mime === 'image/svg+xml') return 'svg'
-  return 'png'
+/** The file extension of each animation type a bundle moves out of the page. */
+const ANIMATION_EXTENSIONS: Partial<Record<string, string>> = {
+  'application/json': 'json',
+  'application/zip+dotlottie': 'lottie'
 }
 
-/** Inline images moved into files under `assetBasePath`, the HTML pointing at them. */
+/** The files a bundle moves out of the page: each by the attribute naming it and its types. */
+const FILE_ATTRIBUTES = [
+  { attribute: 'src', folder: 'images', name: 'image', extensions: IMAGE_EXTENSIONS },
+  {
+    attribute: LOTTIE_SOURCE_ATTRIBUTE,
+    folder: 'animations',
+    name: 'animation',
+    extensions: ANIMATION_EXTENSIONS
+  }
+] as const
+
+/** Inline images and animations moved into files under `assetBasePath`, the HTML pointing at them. */
 export function extractImageAssets(
   html: string,
   assetBasePath: string
@@ -339,20 +341,29 @@ export function extractImageAssets(
   const fragment = parseFragment(html)
   const files: ExportHTMLFile[] = []
   const sources = new Map<string, string>()
+  const counts = new Map<string, number>()
   walkParseTree(fragment, (element) => {
-    const src = element.attrs.find((attr) => attr.name === 'src')
-    if (!src) return
-    const parts = dataImageParts(src.value)
-    if (!parts) return
-    const cachedPath = sources.get(src.value)
-    if (cachedPath) {
-      src.value = cachedPath
-      return
+    for (const { attribute, folder, name, extensions } of FILE_ATTRIBUTES) {
+      const src = element.attrs.find((attr) => attr.name === attribute)
+      if (!src) continue
+      const cachedPath = sources.get(src.value)
+      if (cachedPath) {
+        src.value = cachedPath
+        continue
+      }
+      // Documents can come from parsed HTML. Only a type a file extension names moves to a
+      // file: an SVG could run script when its file is opened on the site's origin, and the
+      // rest, such as a data URL that does not decode, stays inline.
+      const file = parseDataURL(src.value)
+      const extension = file && extensions[file.mimeType]
+      if (!file || !extension) continue
+      const count = (counts.get(folder) ?? 0) + 1
+      counts.set(folder, count)
+      const path = `${assetBasePath}/${folder}/${name}-${count}.${extension}`
+      sources.set(src.value, path)
+      files.push({ path, content: file.bytes })
+      src.value = path
     }
-    const path = `${assetBasePath}/images/image-${sources.size + 1}.${extensionForMime(parts.mime)}`
-    sources.set(src.value, path)
-    files.push({ path, content: toUint8Array(parts.base64) })
-    src.value = path
   })
   return { html: serialize(fragment), files }
 }
@@ -365,15 +376,23 @@ function styleTag(css: string): string {
   return css ? `<style>${css}</style>` : ''
 }
 
+/** The scripts the page runs, such as the one that plays slides' builds on clicks. */
+function scriptTags(document: DesignDocument): string {
+  return (document.scripts ?? []).map((script) => `<script>${script}</script>`).join('')
+}
+
 async function exportStandaloneHTML(
   document: DesignDocument,
   options: Required<ExportHTMLBundleOptions>
 ): Promise<ExportHTMLBundle> {
   const size = standaloneSize(document)
-  const doc = standaloneDocument(document, size)
-  const stageCSS = `.op-stage{position:relative;width:${size.width}px;height:${size.height}px;overflow:hidden;background:transparent}`
+  // A presentation lays out its own page; other layers are fitted into a stage of their bounds.
+  const doc = document.presentation ? document : standaloneDocument(document, size)
+  const stageCSS =
+    document.presentation?.css ??
+    `.op-stage{position:relative;width:${size.width}px;height:${size.height}px;overflow:hidden;background:transparent}`
   let body: string
-  let css = `${RESET_CSS}${stageCSS}`
+  let css = `${RESET_CSS}${stageCSS}${document.keyframes?.join('') ?? ''}`
 
   if (options.style === 'tailwind') {
     body = serializeHTML(doc, { style: 'tailwind' })
@@ -400,7 +419,7 @@ async function exportStandaloneHTML(
     ])
     body = extracted.html
     const cssPath = `${options.assetBasePath}/openpencil.css`
-    const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${stylesheetLink(cssPath)}</head><body><main data-open-pencil-html="standalone" class="op-stage">${body}</main></body></html>`
+    const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${stylesheetLink(cssPath)}</head><body><main data-open-pencil-html="standalone" class="op-stage">${body}</main>${scriptTags(document)}</body></html>`
     return {
       entrypoint: 'index.html',
       files: [
@@ -412,7 +431,7 @@ async function exportStandaloneHTML(
     }
   }
 
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${styleTag(css)}</head><body><main data-open-pencil-html="standalone" class="op-stage">${body}</main></body></html>`
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${styleTag(css)}</head><body><main data-open-pencil-html="standalone" class="op-stage">${body}</main>${scriptTags(document)}</body></html>`
   return { entrypoint: 'index.html', files: [{ path: 'index.html', content: html }] }
 }
 
@@ -430,10 +449,9 @@ export async function exportHTMLBundle(
 
   if (resolvedOptions.html === 'standalone') return exportStandaloneHTML(document, resolvedOptions)
 
-  return {
-    entrypoint: 'index.html',
-    files: [
-      { path: 'index.html', content: serializeHTML(document, { style: resolvedOptions.style }) }
-    ]
-  }
+  // A fragment has no stylesheet of its own, so its layers' keyframes come with it.
+  const keyframes = styleTag(document.keyframes?.join('') ?? '')
+  const html = serializeHTML(document, { style: resolvedOptions.style })
+  const content = `${keyframes}${html}${scriptTags(document)}`
+  return { entrypoint: 'index.html', files: [{ path: 'index.html', content }] }
 }

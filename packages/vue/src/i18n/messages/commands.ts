@@ -1,5 +1,3 @@
-import { i18n } from '#vue/i18n/create'
-
 export const commandMessageDefaults = {
   undo: 'Undo',
   redo: 'Redo',
@@ -10,6 +8,7 @@ export const commandMessageDefaults = {
   group: 'Group',
   groupSelection: 'Group selection',
   frameSelection: 'Frame selection',
+  wrapInSection: 'Wrap in new section',
   ungroup: 'Ungroup',
   createComponent: 'Create component',
   createSlot: 'Create slot',
@@ -17,6 +16,8 @@ export const commandMessageDefaults = {
   createInstance: 'Create instance',
   detachInstance: 'Detach instance',
   detachIcon: 'Detach icon',
+  setAsThumbnail: 'Set as thumbnail',
+  restoreDefaultThumbnail: 'Restore default thumbnail',
   goToMainComponent: 'Go to main component',
   addAutoLayout: 'Add auto layout',
   useAsMask: 'Use as mask',
@@ -32,15 +33,26 @@ export const commandMessageDefaults = {
   intersectSelection: 'Intersect selection',
   excludeSelection: 'Exclude selection',
   flattenSelection: 'Flatten',
-  outlineText: 'Outline text',
   outlineStroke: 'Outline stroke',
   booleanOperations: 'Boolean operations',
   flipHorizontal: 'Flip horizontal',
   flipVertical: 'Flip vertical',
   distributeHorizontal: 'Distribute horizontal spacing',
   distributeVertical: 'Distribute vertical spacing',
+  tidyUp: 'Tidy up',
+  packHorizontal: 'Pack horizontal',
+  packVertical: 'Pack vertical',
+  arrangeSpread: 'Spread apart',
+  arrangeCompact: 'Spread and compact',
+  arrangePack: 'Pack into rows',
+  arrangeFlowDown: 'Flow, top to bottom',
+  arrangeFlowRight: 'Flow, left to right',
+  arrangeTreeDown: 'Tree, top to bottom',
+  arrangeTreeRight: 'Tree, left to right',
+  arrangeRadial: 'Radial map',
+  arrangeNetwork: 'Network',
   moveToPage: 'Move to page',
-  setOpacity: 'Set opacity',
+  layoutGuides: 'Layout guides',
   zoomTo50: 'Zoom to 50%',
   zoomTo100: 'Zoom to 100%',
   zoomTo200: 'Zoom to 200%',
@@ -61,5 +73,3 @@ export const commandMessageDefaults = {
   paletteNoCommands: 'No commands found.',
   paletteBack: 'Back'
 } as const
-
-export const commandMessages = i18n('commands', commandMessageDefaults)

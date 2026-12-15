@@ -1,38 +1,77 @@
+import type { SkPicture } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
-import type { SkiaRenderer } from '#core/canvas/renderer'
+import { clearPatternTiles, invalidatePatternTargets } from '#core/canvas/patterns/tiles'
+import type { PageKey } from '#core/canvas/renderer/page-key'
+import { type SampledPicture, SamplingSlots } from '#core/canvas/renderer/sampling-slots'
+import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { changesShaping } from '#core/canvas/text/paragraph/inputs'
+import {
+  AI_DONE_DURATION_MS,
+  FLASH_ATTACK_MS,
+  FLASH_HOLD_MS,
+  FLASH_RELEASE_MS
+} from '#core/constants'
 
-export function invalidateScenePicture(r: SkiaRenderer): void {
-  r.scenePicture?.delete()
-  r.scenePicture = null
-  r.scenePictureVersion = -1
-  r.scenePictureFontGeneration = -1
-  r.sceneBacking?.image.delete()
-  r.sceneBacking = null
-  r.sceneBackingBuild?.surface.delete()
-  r.sceneBackingBuild = null
+export interface NodeFlash {
+  nodeId: string
+  startTime: number
 }
 
-export function clearSubtreePictureCache(r: SkiaRenderer): void {
-  for (const entry of r.subtreePictureCache.values()) entry.picture.delete()
-  r.subtreePictureCache.clear()
-  r.subtreePictureCachePageId = null
-  r.subtreePictureCacheSceneVersion = -1
-  r.subtreePictureCachePositionPreviewVersion = -1
-  r.subtreePictureCacheFontGeneration = -1
+/** Layers flashing for attention, and those the AI is working on or has just finished. */
+export interface FeedbackMarks {
+  readonly flashes: NodeFlash[]
+  readonly aiActive: Set<string>
+  readonly aiDone: NodeFlash[]
+}
+
+export function createFeedbackMarks(): FeedbackMarks {
+  return { flashes: [], aiActive: new Set(), aiDone: [] }
+}
+
+/** A node's picture of itself with its effects, good while the font generation holds. */
+export interface NodePictureEntry extends SampledPicture {
+  picture: SkPicture
+  fontGeneration: number
+  dithered: boolean
+}
+
+export interface ScenePicture extends SampledPicture {
+  picture: SkPicture
+}
+
+export interface WholeScenePicture {
+  readonly pictures: SamplingSlots<ScenePicture>
+  /** The page the pictures show, or null before any is recorded and once they are let go. */
+  page: PageKey | null
+  fontGeneration: number
+}
+
+export function createWholeScenePicture(): WholeScenePicture {
+  return { pictures: new SamplingSlots(), page: null, fontGeneration: -1 }
+}
+
+export function invalidateScenePicture(r: SkiaRenderer): void {
+  r.wholeScene.pictures.release()
+  r.wholeScene.page = null
+  r.wholeScene.fontGeneration = -1
+}
+
+export function clearNodePictures(r: Pick<SkiaRenderer, 'nodePictures'>): void {
+  for (const slots of r.nodePictures.values()) {
+    slots.release()
+  }
+  r.nodePictures.clear()
 }
 
 export function invalidateAllPictures(r: SkiaRenderer): void {
   r.textPreparationCache.clear()
+  r.textFonts.readiness.clear()
   invalidateScenePicture(r)
   r.tiledScene.invalidateStructure()
-  for (const pic of r.nodePictureCache.values()) pic?.delete()
-  r.nodePictureCache.clear()
-  r.nodePictureCacheGenerations.clear()
-  r.nodePictureCacheDependencies.clear()
-  r.effectRasterCache.clear()
-  clearSubtreePictureCache(r)
+  clearNodePictures(r)
+  r.renderedBounds.clear()
+  clearPatternTiles(r)
 }
 
 export function invalidateNodePicture(
@@ -43,42 +82,27 @@ export function invalidateNodePicture(
   r.textPreparationCache.deleteNode(nodeId, {
     keepShaping: changedKeys !== undefined && !changesShaping(changedKeys)
   })
-  r.effectRasterCache.delete(nodeId)
-  r.effectRasterCache.deleteDependencies(nodeId)
-  for (const [ownerId, dependencyIds] of r.nodePictureCacheDependencies) {
-    if (!dependencyIds.includes(nodeId)) continue
-    r.nodePictureCache.get(ownerId)?.delete()
-    r.nodePictureCache.delete(ownerId)
-    r.nodePictureCacheGenerations.delete(ownerId)
-    r.nodePictureCacheDependencies.delete(ownerId)
-  }
-  const pic = r.nodePictureCache.get(nodeId)
-  if (pic) {
-    pic.delete()
-    r.nodePictureCache.delete(nodeId)
-    r.nodePictureCacheGenerations.delete(nodeId)
-    r.nodePictureCacheDependencies.delete(nodeId)
-  }
-  const subtree = r.subtreePictureCache.get(nodeId)
-  if (subtree) {
-    subtree.picture.delete()
-    r.subtreePictureCache.delete(nodeId)
-  }
+  r.textFonts.readiness.delete(nodeId)
+  invalidatePatternTargets(r, nodeId)
+  r.renderedBounds.forget(nodeId)
+  r.layoutGrids.forget(nodeId)
+  r.nodePictures.get(nodeId)?.release()
+  r.nodePictures.delete(nodeId)
 }
 
 export function flashNode(r: SkiaRenderer, nodeId: string): void {
-  r._flashes.push({ nodeId, startTime: performance.now() })
+  r.feedback.flashes.push({ nodeId, startTime: performance.now() })
 }
 
 export function aiMarkActive(r: SkiaRenderer, nodeIds: string[]): void {
-  for (const id of nodeIds) r._aiActiveNodes.add(id)
+  for (const id of nodeIds) r.feedback.aiActive.add(id)
 }
 
 export function aiMarkDone(r: SkiaRenderer, nodeIds: string[]): void {
   const now = performance.now()
   for (const id of nodeIds) {
-    if (r._aiActiveNodes.delete(id)) {
-      r._aiDoneFlashes.push({ nodeId: id, startTime: now })
+    if (r.feedback.aiActive.delete(id)) {
+      r.feedback.aiDone.push({ nodeId: id, startTime: now })
     }
   }
 }
@@ -86,19 +110,39 @@ export function aiMarkDone(r: SkiaRenderer, nodeIds: string[]): void {
 export function aiFlashDone(r: SkiaRenderer, nodeIds: string[]): void {
   const now = performance.now()
   for (const id of nodeIds) {
-    r._aiDoneFlashes.push({ nodeId: id, startTime: now })
+    r.feedback.aiDone.push({ nodeId: id, startTime: now })
   }
 }
 
-export function aiClearActive(r: SkiaRenderer): void {
-  r._aiActiveNodes.clear()
+/** Stops the pulse on the layers named, or on every layer. */
+export function aiClearActive(r: SkiaRenderer, nodeIds?: readonly string[]): void {
+  if (!nodeIds) {
+    r.feedback.aiActive.clear()
+    return
+  }
+  for (const id of nodeIds) r.feedback.aiActive.delete(id)
 }
 
 export function aiClearAll(r: SkiaRenderer): void {
-  r._aiActiveNodes.clear()
-  r._aiDoneFlashes = []
+  r.feedback.aiActive.clear()
+  r.feedback.aiDone.length = 0
 }
 
-export function hasActiveFlashes(r: SkiaRenderer): boolean {
-  return r._flashes.length > 0 || r._aiActiveNodes.size > 0 || r._aiDoneFlashes.length > 0
+function dropExpired(flashes: NodeFlash[], durationMs: number, now: number): void {
+  for (let i = flashes.length - 1; i >= 0; i--) {
+    if (now - flashes[i].startTime > durationMs) flashes.splice(i, 1)
+  }
+}
+
+/**
+ * Whether feedback is still showing. Timed flashes past their end are dropped here as well as
+ * when drawn, since a canvas that never draws overlays would otherwise keep them for good.
+ */
+export function hasActiveFlashes(r: Pick<SkiaRenderer, 'feedback'>): boolean {
+  const now = performance.now()
+  dropExpired(r.feedback.flashes, FLASH_ATTACK_MS + FLASH_HOLD_MS + FLASH_RELEASE_MS, now)
+  dropExpired(r.feedback.aiDone, AI_DONE_DURATION_MS, now)
+  return (
+    r.feedback.flashes.length > 0 || r.feedback.aiActive.size > 0 || r.feedback.aiDone.length > 0
+  )
 }

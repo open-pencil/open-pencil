@@ -1,4 +1,4 @@
-import type { Editor } from '@open-pencil/core/editor'
+import type { Editor } from '@open-pencil/core'
 import type { VariableValue } from '@open-pencil/scene-graph'
 
 import type { BindingTarget } from './types'
@@ -19,6 +19,10 @@ export function resolveEffectiveBindingValue(
   const value = variable.valuesByMode[mode]
   if (value && typeof value === 'object' && 'aliasId' in value) {
     return resolveEffectiveBindingValue(editor, value.aliasId, target, visited)
+  }
+  // A formula, such as `spacing * 96`, is worked out in the layer's modes, as the canvas draws it.
+  if (value && typeof value === 'object' && 'expression' in value) {
+    return editor.graph.resolveVariableForNode(target.nodeId, variableId)
   }
   return value
 }

@@ -1,11 +1,14 @@
-import { canCreateSlot, slotOwner, slotPropertyId } from '@open-pencil/scene-graph'
-import type {
-  ComponentPropertyDefinition,
-  SceneNode,
-  SlotPropertyPatch
-} from '@open-pencil/scene-graph'
+import type { ComponentPropertyDefinition, SceneNode } from '@open-pencil/scene-graph'
+import { propertyOwner } from '@open-pencil/scene-graph/components'
+import {
+  canCreateSlot,
+  slotOwner,
+  slotPropertyId,
+  type SlotPropertyPatch
+} from '@open-pencil/scene-graph/slots'
 
 import { useEditor } from '#vue/editor/context'
+import { useLocale } from '#vue/i18n/use'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
 import { slotInstanceOptions, type SlotInstanceOption } from './instance'
@@ -33,11 +36,13 @@ function preferredValue(component: SceneNode): string {
  */
 export function useSlotAuthoring() {
   const editor = useEditor()
+  const { locale } = useLocale()
   const target = useSceneComputed(() => {
     const nodes = editor.getSelectedNodes()
     if (nodes.length !== 1) return undefined
     const [node] = nodes
-    if (node.type === 'COMPONENT') return { owner: node, frame: undefined, propertyId: undefined }
+    if (node.type === 'COMPONENT')
+      return { owner: propertyOwner(editor.graph, node), frame: undefined, propertyId: undefined }
     const owner = slotOwner(editor.graph, node)
     if (!owner) return undefined
     const propertyId = slotPropertyId(node)
@@ -45,6 +50,8 @@ export function useSlotAuthoring() {
     return { owner, frame: node, propertyId }
   })
   const slots = useSceneComputed<SlotDefinitionControl[]>(() => {
+    // Instance options sort in the app's language, so a language change sorts them again.
+    void locale.value
     const current = target.value
     if (!current) return []
     return current.owner.componentPropertyDefinitions

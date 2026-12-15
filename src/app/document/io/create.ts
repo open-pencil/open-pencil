@@ -1,23 +1,26 @@
-import type { Editor, EditorState } from '@open-pencil/core/editor'
-import { prefetchFigmaSchema } from '@open-pencil/core/kiwi'
+import type { Editor, EditorState } from '@open-pencil/core'
+import { prefetchFigmaSchema } from '@open-pencil/core/clipboard'
 
-import { createDocumentViewportActions, downloadBlob } from '@/app/document/io/browser'
+import { downloadBlob, fitPageToViewport } from '@/app/document/io/browser'
 import { createDOMOpenActions } from '@/app/document/io/dom'
 import { createOpenActions, createReloadActions } from '@/app/document/io/read'
-import { createDocumentSourceActions, createDocumentSourceState } from '@/app/document/io/source'
-import type { ViewportSize } from '@/app/document/io/types'
-import { createFileWatcher } from '@/app/document/io/watch'
+import {
+  createDocumentSourceActions,
+  createDocumentSourceState
+} from '@/app/document/io/source/actions'
+import { createFileWatcher } from '@/app/document/io/watch/watcher'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 
 type DocumentIOState = EditorState & {
   documentName: string
   autosaveEnabled: boolean
+  roomKeepsEdits: boolean
+  showUI: boolean
 }
 
 export function createDocumentIOActions(
   editor: Editor,
   state: DocumentIOState,
-  viewportSize: ViewportSize,
   preparationController: EditorPreparationController
 ) {
   const sourceState = createDocumentSourceState()
@@ -29,7 +32,11 @@ export function createDocumentIOActions(
     state,
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
-    markDocumentSaved: () => sourceActions.markDocumentSaved(),
+    hasUnsavedChanges: () => sourceActions.hasUnsavedChanges(),
+    markDocumentSaved: (modified) => {
+      sourceActions.markDocumentSaved()
+      sourceActions.noteSourceRead(modified)
+    },
     preparationController
   })
   const { startWatchingFile, stopWatchingFile } = createFileWatcher({
@@ -40,8 +47,7 @@ export function createDocumentIOActions(
       void reloadFromDisk()
     }
   })
-  const { setViewportSize, getViewportSize, fitCurrentPageToViewport } =
-    createDocumentViewportActions(editor, viewportSize)
+  const fitCurrentPageToViewport = (signal?: AbortSignal) => fitPageToViewport(editor, signal)
   const sourceActions = createDocumentSourceActions({
     editor,
     state,
@@ -66,34 +72,45 @@ export function createDocumentIOActions(
   })
 
   return {
+    renameDocument: sourceActions.renameDocument,
+    onDocumentRenamed: sourceActions.onDocumentRenamed,
+    onAutosaveFailed: sourceActions.onAutosaveFailed,
+    setAutosave: sourceActions.setAutosave,
     downloadBlob,
-    setViewportSize,
-    getViewportSize,
     fitCurrentPageToViewport,
     getDocumentFilePath: sourceState.getFilePath,
+    getDocumentFileHandle: sourceState.getFileHandle,
     getSourceIdentity: sourceState.getSourceIdentity,
     getStorageBinding: sourceState.getStorageBinding,
-    /** Whether saving writes in place rather than asking for a location. */
-    hasWritableSource: () =>
-      !!sourceState.getFilePath() ||
-      !!sourceState.getFileHandle() ||
-      !!sourceState.getStorageBinding(),
+    hasWritableSource: sourceState.hasWritableSource,
     getRecoveryId: sourceActions.getRecoveryId,
     adoptRecoverySnapshot: sourceActions.adoptRecoverySnapshot,
     persistRecoveryNow: sourceActions.persistRecoveryNow,
     discardRecovery: sourceActions.discardRecovery,
     setDocumentSource: sourceActions.setDocumentSource,
     setStorageDocumentSource: sourceActions.setStorageDocumentSource,
+    setKeptDocumentSource: sourceActions.setKeptDocumentSource,
     setPlannedFilePath: sourceActions.setPlannedFilePath,
     saveFigFileToPath: sourceActions.saveFigFileToPath,
+    saveFigFileCopy: sourceActions.saveFigFileCopy,
     saveFigFileToStorage: sourceActions.saveFigFileToStorage,
     startWatchingCurrentFile: sourceActions.startWatchingCurrentFile,
+    /** Reloads the file, or with unsaved changes offers to, as when it changed on disk. */
+    reloadFromDisk: () => void reloadFromDisk(),
     disposeDocumentIO: sourceActions.disposeDocumentIO,
     openFigFile,
     openDOMFile,
     importDOMText,
     hasUnsavedChanges: sourceActions.hasUnsavedChanges,
+    hasUnsavedDocumentEdits: sourceActions.hasUnsavedDocumentEdits,
+    /**
+     * When the document was last changed: by an edit here, or else as its file last was. Null for
+     * a document nothing changed since it was made or opened from storage.
+     */
+    lastEditedAt: () => sourceActions.lastEditedAt() ?? sourceState.getSourceModified(),
     markDocumentSaved: () => sourceActions.markDocumentSaved(),
+    markDocumentChanged: sourceActions.markDocumentChanged,
+    adoptChanges: sourceActions.adoptChanges,
     saveFigFile: sourceActions.saveFigFile,
     saveFigFileAs: sourceActions.saveFigFileAs
   }

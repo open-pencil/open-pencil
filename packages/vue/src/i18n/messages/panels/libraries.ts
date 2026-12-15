@@ -1,0 +1,112 @@
+import { count, params } from '@nanostores/i18n'
+
+/** Messages for the assets panel and the library manager, update review, and publish dialogs. */
+export const libraryPanelMessageDefaults = {
+  searchLocalComponents: 'Search local components',
+  assetView: 'Asset view',
+  gridView: 'Grid view',
+  listView: 'List view',
+  viewDetails: 'View details',
+  assetLibraryBadge: 'Library',
+  manageLibraries: 'Manage libraries',
+  manageLibrariesDescription: 'Browse libraries and review updates available in this file.',
+  reviewLibraryUpdates: 'Review library updates',
+  libraryUpdatesAvailable: count({
+    one: 'A library this file uses has an update',
+    many: '{count} libraries this file uses have updates'
+  }),
+  enableLibrary: 'Enable library',
+  disableLibrary: 'Disable library',
+  noLibraries: 'No published libraries',
+  libraryAssetCount: count({ one: '{count} asset', many: '{count} assets' }),
+  libraryLicense: params('{license} License'),
+  libraryInstanceCount: params('Instances: {count}'),
+  libraryChangeCount: params('Changes: {count}'),
+  libraryUpdateAvailable: 'Update available',
+  applyLibraryUpdate: 'Apply update',
+  browseLibraries: 'Browse libraries',
+  libraryUpdates: 'Updates',
+  updateLibraryAsset: 'Update',
+  updateAll: 'Update all',
+  noLibraryUpdates: 'No library updates',
+  showUpdatesForAllPages: 'Show updates for all pages',
+  updateSelectedInstance: 'Update selected instance',
+  currentVersion: 'Current',
+  updatedVersion: 'Updated',
+  sideBySide: 'Side by side',
+  overlay: 'Overlay',
+  comparisonMode: 'Comparison mode',
+  overlayOpacity: 'Overlay opacity',
+  loadingUpdatePreview: 'Loading update preview…',
+  updateInstance: 'Update instance',
+  libraryInstancePosition: params('{current} of {total} instances'),
+  previousLibraryInstance: 'Previous instance',
+  nextLibraryInstance: 'Next instance',
+  libraryVariantFallbackWarning:
+    'The exact variant is unavailable in the updated library. The default variant will be used.',
+  reviewLibraryUpdate: 'Review library update',
+  reviewLibraryUpdateDescription: 'Compare current and updated instances before accepting changes.',
+  noLibraryAssetChanges: 'No asset changes',
+  libraryUpdateImpact: params('{affected} affected instances · {fallback} variant fallbacks'),
+  publishLibrary: 'Publish library',
+  publishingLibrary: 'Publishing…',
+  publishLibraryHelp:
+    'Publish this file’s components, styles, and variables as an immutable revision.',
+  libraryId: 'Library ID',
+  libraryIdTaken: 'Another file publishes this file’s library. Give it an ID of its own.',
+  libraryName: 'Library name',
+  revisionDescription: 'Revision description',
+  libraryPublishFailed: 'Failed to publish library',
+  libraryChanges: 'Changes',
+  searchLibraryChanges: 'Search changes',
+  noLibraryChangesFound: 'No matching changes',
+  libraryDestination: 'Destination',
+  libraryChangeAdded: 'Added',
+  libraryChangeModified: 'Modified',
+  libraryChangeRenamed: 'Renamed',
+  libraryChangeRemoved: 'Removed',
+  loading: 'Loading…',
+  cancel: 'Cancel',
+  libraryDestinationFile: 'This file',
+  libraryDestinationBucket: 'This file, listed in its bucket',
+  libraryDestinationWorkspace: 'This file, listed in its workspace',
+  addLibraryFile: 'Add library file…',
+  libraryFiles: 'Library files',
+  noLibraryFiles: 'No library files yet',
+  libraryFilesDescription:
+    'Libraries published from files on this computer. A file that uses one remembers where it is.',
+  libraryFileNotPublished: 'That file has not published a library yet',
+  libraryInBucket: 'In this bucket',
+  libraryInWorkspace: 'In this workspace',
+  libraryStatusOne: params(
+    '{name} can’t be read. Its components draw from the copies in this file.'
+  ),
+  libraryStatusMany: count({
+    one: '{count} library can’t be read. Its components draw from the copies in this file.',
+    many: '{count} libraries can’t be read. Their components draw from the copies in this file.'
+  }),
+  libraryProblemAccess: params('OpenPencil needs your permission to read {file}'),
+  libraryProblemMissing: params('{file} isn’t where this file expects it'),
+  libraryProblemUnplaced: 'This file doesn’t say where the library is',
+  libraryProblemGone: 'The library isn’t where this file expects it any more',
+  libraryProblemElsewhere: 'This file is kept where it can’t reach that library',
+  libraryProblemUnavailable: 'The library can’t be reached right now',
+  allowLibraryAccess: 'Allow access',
+  locateLibrary: 'Locate…',
+  retryLibrary: 'Retry',
+  libraryFileIsAnother: params('That file publishes another library: {name}'),
+  libraryFileNameTaken: params(
+    'This browser already uses another {name} for this library. Rename one of them and try again.'
+  ),
+  communityLibraries: 'Community',
+  communityLibrariesDescription:
+    'Published by the OpenPencil Cloud gallery for any document to use. New versions the gallery publishes show up as updates.',
+  preferLibrary: 'Prefer this library',
+  viewLibraryInCommunity: 'View library in Community',
+  libraryPublishedNotSaved:
+    'The library is published, but the file couldn’t be saved. Save it to keep the version in the file.',
+  libraryIdTakenInBucket: params(
+    'Another document in this bucket publishes {id}. Publish this library under another ID.'
+  ),
+  libraryNotNoted: params('Other documents in the bucket can’t see this version of {name} yet')
+} as const

@@ -1,81 +1,47 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph, type Color, type Variable } from '@open-pencil/scene-graph'
+import type { Variable } from '@open-pencil/scene-graph'
+import { parseVariableFormula } from '@open-pencil/scene-graph/variables'
+import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
-import { openRoomSession, type RoomSession } from '@/app/collab/session'
-import { createEditorStore, type EditorStore } from '@/app/editor/session'
+import type { EditorStore } from '@/app/editor/session'
 
-import { expectDefined, getNodeOrThrow } from '#tests/helpers/assert'
-import { createMemoryRooms } from '#tests/helpers/collab/memory-transport'
-
-const ROOM = 'cccccccccccccccccccccccccccccccc'
-const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
-const BLUE: Color = { r: 0, g: 0, b: 1, a: 1 }
-const GREEN: Color = { r: 0, g: 1, b: 0, a: 1 }
-
-const noSavedCopy = () => ({ whenSynced: Promise.resolve(), destroy: () => undefined })
-
-type Room = {
-  host: EditorStore
-  guest: EditorStore
-  settle: () => Promise<void>
-  ids: { collection: string; light: string; dark: string; brand: string; card: string }
-}
-
-/**
- * A host shares a document with a Theme collection, Light and Dark modes, a Brand color, and a
- * card filled with it; a guest joins.
- */
-async function withRoom(run: (room: Room) => Promise<void>) {
-  const rooms = createMemoryRooms()
-  const sessions: RoomSession[] = []
-  const host = createEditorStore(new SceneGraph())
-  const guest = createEditorStore(new SceneGraph())
-  try {
-    const collection = host.graph.createCollection('Theme')
-    const light = collection.defaultModeId
-    const dark = expectDefined(host.graph.createMode(collection.id, 'Dark'), 'Dark mode')
-    const brand = host.graph.createVariable('Brand', 'COLOR', collection.id, RED)
-    brand.valuesByMode[dark] = BLUE
-    const page = expectDefined(host.graph.getPages()[0], 'first page').id
-    const card = host.graph.createNode('RECTANGLE', page, {
-      name: 'Card',
-      fills: [{ type: 'SOLID', color: RED, opacity: 1, visible: true }],
-      boundVariables: { 'fills/0/color': brand.id }
-    })
-
-    const open = (store: EditorStore, origin: 'shared' | 'joined') => {
-      const session = openRoomSession({
-        roomId: ROOM,
-        store,
-        origin,
-        joinRoom: rooms.join,
-        openSavedCopy: noSavedCopy
-      })
-      sessions.push(session)
-      return session
-    }
-    open(host, 'shared').shareDocument()
-    open(guest, 'joined')
-    await rooms.settle()
-    await run({
-      host,
-      guest,
-      settle: rooms.settle,
-      ids: { collection: collection.id, light, dark, brand: brand.id, card: card.id }
-    })
-  } finally {
-    for (const session of sessions) session.dispose()
-    host.preparationController.dispose()
-    guest.preparationController.dispose()
-  }
-}
+import { BLUE, GREEN, RED, withRoom } from '#tests/helpers/collab/theme-room'
 
 function brandOf(store: EditorStore, id: string): Variable {
   return expectDefined(store.graph.variables.get(id), 'Brand')
 }
 
 describe('variables in a room', () => {
+  test('formula definitions and edits to their dependencies reach both peers', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      const base = host.graph.createVariable('space/base', 'FLOAT', ids.collection, 4)
+      const gap = host.graph.createVariable('space/gap', 'FLOAT', ids.collection, 8)
+      const enabled = host.graph.createVariable('enabled', 'BOOLEAN', ids.collection, true)
+      const visible = host.graph.createVariable('visible', 'BOOLEAN', ids.collection, false)
+      host.updateVariableValue(
+        gap.id,
+        ids.light,
+        parseVariableFormula(host.graph, gap.id, ids.light, '{space/base} * 2').value
+      )
+      host.updateVariableValue(
+        visible.id,
+        ids.light,
+        parseVariableFormula(host.graph, visible.id, ids.light, 'NOT {enabled}').value
+      )
+      await settle()
+      expect(guest.graph.resolveVariable(gap.id)).toBe(8)
+      expect(guest.graph.resolveVariable(visible.id)).toBe(false)
+      guest.updateVariableValue(base.id, ids.light, 6)
+      guest.updateVariableValue(enabled.id, ids.light, false)
+      await settle()
+      for (const store of [host, guest]) {
+        expect(store.graph.resolveVariable(gap.id)).toBe(12)
+        expect(store.graph.resolveVariable(visible.id)).toBe(true)
+      }
+    })
+  })
+
   test('a joined tab receives the collections, modes, and values of the shared document', async () => {
     await withRoom(async ({ guest, ids }) => {
       const collection = expectDefined(guest.graph.variableCollections.get(ids.collection), 'Theme')
@@ -148,12 +114,70 @@ describe('variables in a room', () => {
     })
   })
 
-  test('a removed collection is removed for everyone, with its variables', async () => {
+  test('a removed collection is deleted for everyone, with its variables, bindings kept', async () => {
     await withRoom(async ({ host, guest, settle, ids }) => {
       host.removeCollection(ids.collection)
       await settle()
-      expect(guest.graph.variableCollections.has(ids.collection)).toBe(false)
-      expect(guest.graph.variables.has(ids.brand)).toBe(false)
+      expect(guest.graph.variableCollections.get(ids.collection)?.deleted).toBe(true)
+      expect(brandOf(guest, ids.brand).deleted).toBe(true)
+      expect(guest.graph.getLiveCollections()).toEqual([])
+      expect(getNodeOrThrow(guest.graph, ids.card).boundVariables['fills/0/color']).toBe(ids.brand)
+      expect(guest.graph.resolveColorVariableForNode(ids.card, ids.brand)).toEqual(RED)
+    })
+  })
+
+  test('undoing a removed variable brings it back for everyone in its place', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      host.removeVariable(ids.brand)
+      await settle()
+      expect(brandOf(guest, ids.brand).deleted).toBe(true)
+      expect(guest.graph.variableCollections.get(ids.collection)?.variableIds).toEqual([])
+      host.undoAction()
+      await settle()
+      expect(brandOf(guest, ids.brand).deleted).toBeUndefined()
+      expect(guest.graph.variableCollections.get(ids.collection)?.variableIds).toEqual([ids.brand])
+    })
+  })
+
+  test('a layer bound to a deleted variable follows a change of mode on both peers', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      host.removeVariable(ids.brand)
+      await settle()
+      host.setDefaultMode(ids.collection, ids.dark)
+      await settle()
+      for (const store of [host, guest]) {
+        const fill = getNodeOrThrow(store.graph, ids.card).fills[0]
+        expect(fill?.color).toEqual(BLUE)
+      }
+    })
+  })
+
+  test('a variable deleted while a peer adds to its collection leaves the list on both peers', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      host.removeVariable(ids.brand)
+      const other = guest.graph.createVariable('Other', 'COLOR', ids.collection, RED)
+      guest.graph.removeVariable(other.id)
+      guest.addVariable(other)
+      await settle()
+      for (const store of [host, guest]) {
+        expect(store.graph.variableCollections.get(ids.collection)?.variableIds).toEqual([other.id])
+        expect(store.getVariablesForCollection(ids.collection).map((v) => v.name)).toEqual([
+          'Other'
+        ])
+      }
+    })
+  })
+
+  test('a delete not yet sent stays out of the list when a peer changes the collection', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      guest.graph.deleteVariable(ids.brand)
+      host.renameCollection(ids.collection, 'Palette')
+      await settle()
+      expect(guest.getVariablesForCollection(ids.collection)).toEqual([])
+      guest.renameCollection(ids.collection, 'Colors')
+      await settle()
+      expect(host.getVariablesForCollection(ids.collection)).toEqual([])
+      expect(brandOf(host, ids.brand).deleted).toBe(true)
     })
   })
 
@@ -167,15 +191,6 @@ describe('variables in a room', () => {
       host.updateVariableValue(ids.brand, ids.dark, GREEN)
       await settle()
       expect(guest.graph.variableCollections.get(ids.collection)?.name).toBe('Palette')
-    })
-  })
-
-  test('which mode a collection shows stays each viewer’s own', async () => {
-    await withRoom(async ({ host, guest, settle, ids }) => {
-      host.setActiveMode(ids.collection, ids.dark)
-      await settle()
-      expect(host.graph.activeMode.get(ids.collection)).toBe(ids.dark)
-      expect(guest.graph.activeMode.get(ids.collection)).toBeUndefined()
     })
   })
 })

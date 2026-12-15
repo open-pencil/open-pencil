@@ -1,20 +1,17 @@
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 
-import type { Editor } from '@open-pencil/core/editor'
+import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import type { IORegistry } from '@open-pencil/core/io'
-import { createSelectedNodeState } from '@open-pencil/vue'
+import { createSelectedNodeState } from '@open-pencil/vue/editor/selection-state'
 
 import { createDocumentExportActions } from '@/app/document/export'
 import { createDocumentIOActions } from '@/app/document/io'
-import type { ViewportSize } from '@/app/document/io/types'
 import { createDesignCheck } from '@/app/editor/design-check/session'
 import { createFlashActions } from '@/app/editor/flash'
 import { createMobileClipboardActions } from '@/app/editor/mobile-clipboard'
-import { createPenActions } from '@/app/editor/pen'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import { createProfilerActions } from '@/app/editor/profiler'
-import type { AppEditorState } from '@/app/editor/session/types'
-import { createVectorEditActions } from '@/app/editor/vector'
+import type { AppEditorState, AppSwitchPage } from '@/app/editor/session/types'
 
 export function defineEditorStoreAccessors(store: object, editor: Editor) {
   Object.defineProperties(store, {
@@ -56,34 +53,54 @@ export function createEditorStoreModules(
   editor: Editor,
   state: AppEditorState,
   io: IORegistry,
-  viewportSize: ViewportSize,
-  preparationController: EditorPreparationController
+  preparationController: EditorPreparationController,
+  switchPage: AppSwitchPage
 ) {
-  const flash = createFlashActions(editor, state)
-  const pen = createPenActions(editor, state)
-  const vectorEdit = createVectorEditActions(editor, state)
-  const documentIO = createDocumentIOActions(editor, state, viewportSize, preparationController)
+  const flash = createFlashActions(editor)
+  const documentIO = createDocumentIOActions(editor, state, preparationController)
   const documentExport = createDocumentExportActions(editor, state, io, documentIO.downloadBlob)
   const mobileClipboard = createMobileClipboardActions(editor)
   const profiler = createProfilerActions(editor)
-  const designCheck = createDesignCheck(editor, state)
+  const designCheck = createDesignCheck(editor, state, switchPage)
+  // A document opens with the panels its kind starts with: a board on the canvas alone.
+  watch(
+    () => state.documentKind,
+    () => {
+      state.showUI = resolveEditorProfile(state).panelsOpen
+    },
+    { immediate: true }
+  )
 
   return {
     ...flash,
-    ...pen,
-    ...vectorEdit,
     openFigFile: documentIO.openFigFile,
     openDOMFile: documentIO.openDOMFile,
     importDOMText: documentIO.importDOMText,
-    setViewportSize: documentIO.setViewportSize,
-    getViewportSize: documentIO.getViewportSize,
     fitCurrentPageToViewport: documentIO.fitCurrentPageToViewport,
     hasUnsavedChanges: documentIO.hasUnsavedChanges,
+    /** Unsaved edits to the visible graph, excluding the installation of imported layers. */
+    hasUnsavedDocumentEdits: documentIO.hasUnsavedDocumentEdits,
+    lastEditedAt: documentIO.lastEditedAt,
+    renameDocument: documentIO.renameDocument,
+    /** Calls back with each name the person gives the document. */
+    onDocumentRenamed: documentIO.onDocumentRenamed,
+    /** Calls back with the error of each automatic save that failed. */
+    onAutosaveFailed: documentIO.onAutosaveFailed,
+    /**
+     * Turns autosave on or off; for a document that saves to a file, as the choice for every file
+     * document, open or opened later.
+     */
+    setAutosave: documentIO.setAutosave,
     /** Takes the document as it is now as its saved state, so closing it asks nothing. */
     markDocumentSaved: documentIO.markDocumentSaved,
+    /** Counts the document changed by something outside its history, so it gets saved. */
+    markDocumentChanged: documentIO.markDocumentChanged,
+    /** Applies changes the document already has elsewhere, such as its room's, as no edit. */
+    adoptChanges: documentIO.adoptChanges,
     saveFigFile: documentIO.saveFigFile,
     saveFigFileAs: documentIO.saveFigFileAs,
     getDocumentFilePath: documentIO.getDocumentFilePath,
+    getDocumentFileHandle: documentIO.getDocumentFileHandle,
     hasWritableSource: documentIO.hasWritableSource,
     getSourceIdentity: documentIO.getSourceIdentity,
     getStorageBinding: documentIO.getStorageBinding,
@@ -93,10 +110,13 @@ export function createEditorStoreModules(
     discardRecovery: documentIO.discardRecovery,
     setDocumentSource: documentIO.setDocumentSource,
     setStorageDocumentSource: documentIO.setStorageDocumentSource,
+    setKeptDocumentSource: documentIO.setKeptDocumentSource,
     setPlannedFilePath: documentIO.setPlannedFilePath,
     saveFigFileToPath: documentIO.saveFigFileToPath,
+    saveFigFileCopy: documentIO.saveFigFileCopy,
     saveFigFileToStorage: documentIO.saveFigFileToStorage,
     startWatchingCurrentFile: documentIO.startWatchingCurrentFile,
+    reloadFromDisk: documentIO.reloadFromDisk,
     designCheck,
     dispose: () => {
       designCheck.dispose()

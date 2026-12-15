@@ -1,5 +1,8 @@
 import type { UIMessage } from 'ai'
-import { ref, shallowRef } from 'vue'
+import { omit } from 'es-toolkit'
+import { computed, ref, shallowRef } from 'vue'
+
+import { createMutex } from '@open-pencil/std/async'
 
 import { chatDocumentId, resolveChatDocumentId, type ChatDocumentEditor } from './document'
 import { createConversationStore } from './idb'
@@ -7,6 +10,7 @@ import { restoreMessages } from './messages'
 import { createHistoryPersistence } from './persistence'
 import { createHistorySession } from './session'
 import type {
+  AgentSessionRef,
   Conversation,
   ConversationMeta,
   ConversationStore,
@@ -23,11 +27,21 @@ export function createConversationHistory<TChat extends HistoryChat>(
   const messages = shallowRef<UIMessage[]>([])
   const conversations = ref<ConversationMeta[]>([])
   const readOnly = ref(false)
-  const busy = ref(false)
+  /** The live chat's agent could not continue the saved session, so that chat takes no more. */
+  const chatEnded = ref(false)
+  const holds = ref(0)
+  /**
+   * The history is changing what the chat shows: a person's action or a switch to another
+   * conversation. A check that finds the open conversation still current does not count, so a
+   * page switch mid-reply does not flash the message field disabled.
+   */
+  const busy = computed(() => holds.value > 0)
   let ownerRecoveryId: string | null = null
   // Weak, so the history does not keep a closed document's editor alive.
   let owner: WeakRef<ChatDocumentEditor> | null = null
-  let operation: Promise<unknown> = Promise.resolve()
+  const operations = createMutex()
+  let disposed = false
+  let disposal: Promise<void> | null = null
   const session = createHistorySession(() => runtime.resetChat())
   const { flush, storageError } = createHistoryPersistence({
     store,
@@ -41,23 +55,25 @@ export function createConversationHistory<TChat extends HistoryChat>(
     })
   })
 
+  async function holding<T>(run: () => Promise<T>): Promise<T> {
+    holds.value++
+    try {
+      return await run()
+    } finally {
+      holds.value--
+    }
+  }
+
+  /** Runs an action after the ones before it, holding the history busy meanwhile. */
   function serialize<T>(run: () => Promise<T>): Promise<T> {
-    const next = operation.then(async () => {
-      busy.value = true
-      try {
-        return await run()
-      } finally {
-        busy.value = false
-      }
-    })
-    operation = next.catch(() => undefined)
-    return next
+    return operations.run(() => holding(run))
   }
 
   async function refresh() {
     conversations.value = await store.list()
   }
   function detach() {
+    chatEnded.value = false
     return session.detach(flush)
   }
 
@@ -121,39 +137,118 @@ export function createConversationHistory<TChat extends HistoryChat>(
       ownerRecoveryId = editor.getRecoveryId()
       return
     }
-    await detach()
-    const id = await store.getSelected(documentId)
-    const conversation = id ? await store.read(id) : null
-    if (conversation?.documentId === documentId) await activate(conversation)
-    else await createDraft()
-    await refresh()
+    await holding(async () => {
+      await detach()
+      const id = await store.getSelected(documentId)
+      const conversation = id ? await store.read(id) : null
+      if (conversation?.documentId === documentId) await activate(conversation)
+      else await createDraft()
+      await refresh()
+    })
+  }
+
+  /** The saved agent session the chat's agent continues, when it is that agent's. */
+  function resumableSession(conversation: Conversation | null): string | null {
+    const saved = conversation?.agentSession
+    return saved && saved.agent === runtime.resumingAgent() ? saved.id : null
+  }
+  const continuesAgentSession = computed(() => resumableSession(current.value) !== null)
+  /**
+   * A saved transcript no chat can continue: it ran on an external agent, or the chat now runs on
+   * one, and that agent does not continue its saved session.
+   */
+  const agentReadOnly = computed(() => {
+    const conversation = current.value
+    if (!conversation?.messages.length || continuesAgentSession.value) return false
+    return runtime.backend() !== 'direct' || conversation.backend !== 'direct'
+  })
+
+  /** Saves or forgets the session a conversation's agent runs in, while it is current. */
+  function recordAgentSession(conversationId: string, agentSession: AgentSessionRef | null) {
+    const conversation = current.value
+    if (!conversation || conversation.id !== conversationId) return
+    const saved = conversation.agentSession
+    if (saved?.agent === agentSession?.agent && saved?.id === agentSession?.id) return
+    current.value = agentSession
+      ? { ...conversation, agentSession }
+      : omit(conversation, ['agentSession'])
+    void flush().catch(() => undefined)
+  }
+
+  /** The conversations a title was asked for, so each is named at most once. */
+  const named = new Set<string>()
+
+  /**
+   * Names the conversation after its first reply, unless it has a title of its own already. The
+   * title is asked for outside the serialized actions, so a slow answer holds nothing up, and is
+   * dropped when the conversation changed or was renamed meanwhile.
+   */
+  async function nameConversation(): Promise<void> {
+    const conversation = current.value
+    const chat = session.chat
+    if (!runtime.title || !conversation || !chat || readOnly.value) return
+    if (conversation.titleSource !== 'fallback' || named.has(conversation.id)) return
+    named.add(conversation.id)
+    const title = await runtime.title(chat.messages).catch(() => null)
+    if (!title) return
+    // Naming changes nothing the field depends on, so it waits its turn without holding it.
+    await operations.run(async () => {
+      const latest = current.value
+      if (latest?.id !== conversation.id || latest.titleSource !== 'fallback') return
+      current.value = { ...latest, title, titleSource: 'generated' }
+      await flush()
+    })
   }
 
   function ensureChat() {
     return serialize(async () => {
+      if (disposed) return null
       if (readOnly.value && owner?.deref() === runtime.getEditor()) return null
       await loadDocument()
-      // A restored transcript does not restore an external agent session.
-      if (
-        current.value?.messages.length &&
-        !session.chat &&
-        (runtime.backend() !== 'direct' || current.value.backend !== 'direct')
-      )
-        return null
+      const resume = resumableSession(current.value)
+      if (chatEnded.value) await detach()
+      if (!session.chat && agentReadOnly.value) return null
       const editor = runtime.getEditor()
-      const next = await runtime.ensureChat(messages.value, current.value?.id)
+      const conversation = current.value
+      // Only a session that sees the whole conversation is saved to continue it.
+      const recordsFor =
+        conversation && (resume !== null || !messages.value.length) ? conversation.id : null
+      const next = await runtime.ensureChat(messages.value, conversation?.id, {
+        resume,
+        record: (agentSession) => {
+          if (recordsFor !== null) recordAgentSession(recordsFor, agentSession)
+          // The resume failed; the conversation turns read-only once its failure is shown.
+          if (agentSession === null && conversation?.id === current.value?.id)
+            chatEnded.value = true
+        }
+      })
       if (runtime.getEditor() !== editor) {
         await next?.stop()
         await runtime.resetChat()
         return null
       }
-      if (next) session.attach(next, flush)
+      if (!next) return null
+      session.attach(next, flush, () => void nameConversation())
+      // A session that missed what this chat adds must not be continued; kept until the chat starts.
+      if (conversation?.agentSession && resume === null) recordAgentSession(conversation.id, null)
       return next
     })
   }
 
+  /** Opens the document's conversation; holds the history only when that changes it. */
   function initialize() {
-    return serialize(loadDocument)
+    return operations.run(loadDocument)
+  }
+  /**
+   * Saves the conversation and releases its agent before this runtime is replaced. No chat starts
+   * afterwards; a save that failed is tried again by the next call.
+   */
+  function dispose(): Promise<void> {
+    disposed = true
+    return (disposal ??= serialize(detach).catch((error: unknown) => {
+      disposal = null
+      throw error
+    }))
   }
   function newChat() {
     return serialize(async () => {
@@ -199,9 +294,13 @@ export function createConversationHistory<TChat extends HistoryChat>(
     messages,
     conversations,
     readOnly,
+    continuesAgentSession,
+    agentReadOnly,
+    chatEnded,
     busy,
     storageError,
     initialize,
+    dispose,
     ensureChat,
     flush,
     newChat,

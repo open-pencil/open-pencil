@@ -29,8 +29,10 @@ Full Figma-compatible shortcut map. ✅ = implemented.
 | <kbd>P</kbd> | Pen | ✅ |
 | <kbd>⇧</kbd><kbd>P</kbd> | Pencil | ✅ |
 | <kbd>T</kbd> | Text | ✅ |
+| — | Sticky note (FigJam) | ✅ (toolbar, hidden by default) |
+| — | Connector (FigJam) | ✅ (toolbar, hidden by default) |
 | <kbd>C</kbd> | Comment | ✅ |
-| <kbd>I</kbd> | Eyedropper | 🔲 |
+| <kbd>I</kbd> | Eyedropper | ✅ |
 
 ## File
 
@@ -43,6 +45,16 @@ Full Figma-compatible shortcut map. ✅ = implemented.
 | <kbd>⌘</kbd><kbd>S</kbd> | Save | ✅ |
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>S</kbd> | Save As | ✅ |
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>E</kbd> | Export… | ✅ |
+
+## Main Menu
+
+On Windows, and on Linux with the compact title bar, the app's menus open from the button at the start of the tab bar.
+
+| Shortcut | Action | Status |
+|----------|--------|--------|
+| <kbd>F10</kbd> | Open or close the main menu | ✅ |
+| <kbd>Alt</kbd><kbd>F</kbd> | Open the main menu | ✅ |
+| <kbd>Alt</kbd>, pressed and released on its own | Focus the main menu button; <kbd>Enter</kbd> opens it, <kbd>Alt</kbd> or <kbd>Escape</kbd> goes back | ✅ |
 
 ## Edit
 
@@ -60,8 +72,8 @@ Full Figma-compatible shortcut map. ✅ = implemented.
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>A</kbd> | Select Inverse | ✅ |
 | <kbd>⌘</kbd><kbd>F</kbd> | Find and Replace | ✅ |
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd> | Copy as PNG | ✅ |
-| <kbd>⌥</kbd><kbd>⌘</kbd><kbd>C</kbd> | Copy Properties | 🔲 |
-| <kbd>⌥</kbd><kbd>⌘</kbd><kbd>V</kbd> | Paste Properties | 🔲 |
+| <kbd>⌥</kbd><kbd>⌘</kbd><kbd>C</kbd> | Copy Properties | ✅ |
+| <kbd>⌥</kbd><kbd>⌘</kbd><kbd>V</kbd> | Paste Properties | ✅ |
 
 ## View
 

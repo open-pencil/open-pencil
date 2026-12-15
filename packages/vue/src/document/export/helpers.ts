@@ -1,17 +1,22 @@
+import { omit } from 'es-toolkit/object'
+import { isEqual } from 'es-toolkit/predicate'
 import { computed } from 'vue'
 import type { ComputedRef } from 'vue'
 
-import type { Editor } from '@open-pencil/core/editor'
+import type { Editor } from '@open-pencil/core'
 import { BUILTIN_IO_FORMATS, IORegistry, type BuiltinIOFormatId } from '@open-pencil/core/io'
+import type { ExportSetting, PluginDataEntry } from '@open-pencil/scene-graph'
 import {
+  compactExportSetting,
   EXPORT_FORMAT_IDS,
+  type ExportFormatId
+} from '@open-pencil/scene-graph/export-format'
+import {
   MAX_EXPORT_SCALE,
   MIN_EXPORT_SCALE,
-  OPEN_PENCIL_PLUGIN_DATA,
-  clampExportScale,
-  withPluginData
-} from '@open-pencil/scene-graph'
-import type { ExportFormatId, ExportSetting, PluginDataEntry } from '@open-pencil/scene-graph'
+  clampExportScale
+} from '@open-pencil/scene-graph/export-scale'
+import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-graph/plugin-data'
 
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
@@ -32,10 +37,19 @@ export { MIN_EXPORT_SCALE, MAX_EXPORT_SCALE, clampExportScale }
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
 
+/** Formats known by a product name rather than their extension. */
+const PRODUCT_LABELS: Partial<Record<ExportFormatId, string>> = {
+  drawio: 'draw.io',
+  lottie: 'Lottie',
+  dotlottie: 'dotLottie',
+  'design-md': 'DESIGN.md',
+  spec: 'Spec bundle'
+}
+
 /** Short, extension-style labels for the node export formats (PNG, PDF, PPTX, …). */
 export const EXPORT_FORMAT_OPTIONS: ExportFormatOption[] = EXPORT_FORMATS.map((id) => ({
   value: id,
-  label: (io.getFormat(id)?.extensions[0] ?? id).toUpperCase()
+  label: PRODUCT_LABELS[id] ?? (io.getFormat(id)?.extensions[0] ?? id).toUpperCase()
 }))
 
 export function createDefaultExportSetting(): ExportSetting {
@@ -75,6 +89,21 @@ export function createExportTargetState(editor: Editor, selectedIds: ComputedRef
       ? (selectedNodeName.value ?? 'Export')
       : currentPageName.value
   )
+  /**
+   * The formats every target exports: a format for some kinds of layer only, such as Markdown
+   * for a spec, is offered when each selected layer is one, and never for a page.
+   */
+  const formatOptions = useSceneComputed(() =>
+    EXPORT_FORMAT_OPTIONS.filter(({ value }) => {
+      const format = io.getFormat(value)
+      if (!format?.exportsNode) return true
+      if (activeTarget.value === 'page') return false
+      return targetIds.value.every((id) => {
+        const node = editor.graph.getNode(id)
+        return !!node && !!format.exportsNode?.(node)
+      })
+    })
+  )
   const activeSettings = useSceneComputed(() => {
     const firstId = targetIds.value[0]
     return firstId ? [...(editor.graph.getNode(firstId)?.exportSettings ?? [])] : []
@@ -85,7 +114,7 @@ export function createExportTargetState(editor: Editor, selectedIds: ComputedRef
     const first = editor.graph.getNode(firstId)?.exportSettings ?? []
     return otherIds.some((id) => {
       const settings = editor.graph.getNode(id)?.exportSettings ?? []
-      return !exportSettingsEqual(first, settings)
+      return !isEqual(first.map(compactExportSetting), settings.map(compactExportSetting))
     })
   })
 
@@ -97,16 +126,9 @@ export function createExportTargetState(editor: Editor, selectedIds: ComputedRef
     currentPageName,
     activeName,
     activeSettings,
+    formatOptions,
     mixed
   }
-}
-
-function exportSettingsEqual(a: ExportSetting[], b: ExportSetting[]) {
-  if (a.length !== b.length) return false
-  return a.every((setting, index) => {
-    const other = b[index]
-    return setting.scale === other.scale && setting.format === other.format
-  })
 }
 
 function nextExportSetting(settings: ExportSetting[]): ExportSetting {
@@ -170,7 +192,8 @@ export function createExportSettingActions(editor: Editor, targetIds: ComputedRe
   function updateScale(index: number, scale: number) {
     updateEveryTarget(editor, targetIds, 'Update export scale', (settings) =>
       settings.map((setting, i) =>
-        i === index ? { ...setting, scale: clampExportScale(scale) } : setting
+        // A scale replaces a fixed width or height, which the panel has no field for.
+        i === index ? { ...omit(setting, ['size']), scale: clampExportScale(scale) } : setting
       )
     )
   }

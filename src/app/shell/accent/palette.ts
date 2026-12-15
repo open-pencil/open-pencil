@@ -1,5 +1,4 @@
 import { maxBy } from 'es-toolkit'
-import * as v from 'valibot'
 
 import type { SelectionTheme } from '@open-pencil/core/canvas'
 import { SELECTION_COLOR } from '@open-pencil/core/constants'
@@ -12,30 +11,15 @@ import {
 } from '@open-pencil/scene-graph/color'
 import { WHITE } from '@open-pencil/scene-graph/constants'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { minOf } from '@open-pencil/std/arrays'
 
-export const ACCENT_PRESETS = [
-  'blue',
-  'purple',
-  'pink',
-  'red',
-  'orange',
-  'yellow',
-  'green',
-  'graphite'
-] as const
-export type AccentPreset = (typeof ACCENT_PRESETS)[number]
+import type { AccentPreference, AccentPreset } from './schema'
 
-/** A named accent, or any color the user picked, stored as `#RRGGBB`. */
-export const accentPreferenceSchema = v.variant('kind', [
-  v.object({ kind: v.literal('preset'), preset: v.picklist(ACCENT_PRESETS) }),
-  v.object({
-    kind: v.literal('custom'),
-    color: v.pipe(v.string(), v.hexColor(), v.length(7), v.toUpperCase())
-  })
-])
-export type AccentPreference = v.InferOutput<typeof accentPreferenceSchema>
-
-export const DEFAULT_ACCENT: Readonly<AccentPreference> = { kind: 'preset', preset: 'blue' }
+export const DEFAULT_ACCENT_PRESET: AccentPreset = 'blue'
+export const DEFAULT_ACCENT: Readonly<AccentPreference> = {
+  kind: 'preset',
+  preset: DEFAULT_ACCENT_PRESET
+}
 
 /** Base colors dark enough that white text reads on every accent surface in both themes. */
 export const ACCENT_PRESET_COLORS: Readonly<Record<AccentPreset, string>> = {
@@ -93,13 +77,22 @@ export const ACCENT_LIGHTNESS_RANGE = { min: 0.4, max: 0.75 } as const
 /** WCAG AA contrast for normal text, which every accent's text keeps against its surface. */
 export const ACCENT_TEXT_CONTRAST = 4.5
 
-/** Lightness steps tried, nearest first, when a color's text would fall short of that contrast. */
-const LIGHTNESS_SHIFTS = Array.from({ length: 61 }, (_, index) =>
+/** Lightness steps tried, nearest first and up to 0.3, when a color's text would fall short of that contrast. */
+const LIGHTNESS_SHIFTS = Array.from({ length: 121 }, (_, index) =>
   index % 2 === 0 ? index / 2 / 200 : -(index + 1) / 2 / 200
 )
 
 /** The interface's dark text, `--color-inverted` in the dark theme and `--color-surface` in light. */
 const INK = parseColor('#1F2328')
+
+/**
+ * The surfaces primary text such as a link sits on in each theme, from `packages/theme/src/tokens.css`:
+ * the panel, the secondary panel, a hovered row or table header, and a field.
+ */
+const TEXT_SURFACES: Readonly<Record<AccentTheme, readonly Color[]>> = {
+  dark: ['#2A2A2A', '#242424', '#353535', '#383838'].map((hex) => parseColor(hex)),
+  light: ['#FFFFFF', '#F7F8FA', '#EEF1F5', '#F0F1F3'].map((hex) => parseColor(hex))
+}
 
 export interface AccentPalette {
   /** Hex values for each recolored CSS custom property. */
@@ -108,8 +101,14 @@ export interface AccentPalette {
   selection: SelectionTheme
 }
 
-export function accentBaseColor(preference: AccentPreference): Color {
+/**
+ * The color an accent family derives from; the system accent is `system`, the desktop's accent,
+ * or the default where the desktop has none.
+ */
+export function accentBaseColor(preference: AccentPreference, system: Color | null = null): Color {
   if (preference.kind === 'preset') return parseColor(ACCENT_PRESET_COLORS[preference.preset])
+  if (preference.kind === 'system')
+    return system ?? parseColor(ACCENT_PRESET_COLORS[DEFAULT_ACCENT_PRESET])
   return parseColor(preference.color)
 }
 
@@ -142,7 +141,7 @@ function relateTo(base: Color, shift: number): (reference: Color, tint?: boolean
 }
 
 function worstContrast(text: Color, surfaces: Color[]): number {
-  return Math.min(...surfaces.map((surface) => contrastRatio(text, surface)))
+  return minOf(surfaces.map((surface) => contrastRatio(text, surface)))
 }
 
 /** White or ink, whichever reads worst-case better on every surface the text sits on. */
@@ -162,11 +161,16 @@ function surfaces(base: Color, theme: AccentTheme, shift: number) {
   }
 }
 
-/** How readable a family's text is: the lower of its accent and primary text contrasts. */
-function textContrast({ accent, selected, primary }: ReturnType<typeof surfaces>): number {
-  const accentSurfaces = [accent, selected]
+/** How readable a family's fills are: the text on its accent and on a selected row. */
+function fillContrast({ accent, selected }: ReturnType<typeof surfaces>): number {
+  const fills = [accent, selected]
+  return worstContrast(accentForeground(fills), fills)
+}
+
+/** How readable primary is, both as text on the panels and as a fill under its own text. */
+function primaryContrast(primary: Color, theme: AccentTheme): number {
   return Math.min(
-    worstContrast(accentForeground(accentSurfaces), accentSurfaces),
+    worstContrast(primary, [...TEXT_SURFACES[theme]]),
     worstContrast(accentForeground([primary]), [primary])
   )
 }
@@ -174,14 +178,18 @@ function textContrast({ accent, selected, primary }: ReturnType<typeof surfaces>
 /**
  * The accent family for `theme`, derived from one base color. When its text would fall short of
  * {@link ACCENT_TEXT_CONTRAST}, the family moves by the smallest lightness shift that reaches it.
+ * Primary moves on its own, since it is also text on the panel: a light accent's fills can stay
+ * light while its links darken enough to read on a white panel.
  */
 export function deriveAccentPalette(base: Color, theme: AccentTheme): AccentPalette {
   const families = LIGHTNESS_SHIFTS.map((shift) => surfaces(base, theme, shift))
-  const family =
-    families.find((candidate) => textContrast(candidate) >= ACCENT_TEXT_CONTRAST) ??
-    maxBy(families, textContrast) ??
+  const readable = (contrast: (candidate: ReturnType<typeof surfaces>) => number) =>
+    families.find((candidate) => contrast(candidate) >= ACCENT_TEXT_CONTRAST) ??
+    maxBy(families, contrast) ??
     surfaces(base, theme, 0)
-  const { relate, reference, accent, selected, primary } = family
+  const family = readable(fillContrast)
+  const { primary } = readable((candidate) => primaryContrast(candidate.primary, theme))
+  const { relate, reference, accent, selected } = family
   const foreground = accentForeground([accent, selected])
   return {
     tokens: {

@@ -19,13 +19,14 @@ import {
 } from '@open-pencil/package-artifacts-tools/tarball'
 import { verifyArtifactConsumers } from '@open-pencil/package-quality-tools/consumer'
 
+import { assertNoticesPrepared } from './notices/artifacts'
 import { NPM_RELEASE_POLICY } from './policy'
 import {
   discoverPublishPackages,
   preparePublishDirectories,
   type PackageFileLister
 } from './publish-dirs'
-import { isPrerelease, PRERELEASE_DIST_TAG } from './version'
+import { npmDistTag } from './version'
 
 export interface PublicationPlanEntry {
   package: WorkspacePackage
@@ -91,8 +92,13 @@ async function npmPackDirectory(directory: string, destination: string): Promise
   return parseNpmPack(result.stdout).filename
 }
 
-async function packageIsPublished(pkg: WorkspacePackage, root: string): Promise<boolean> {
-  const specifier = `${pkg.manifest.name}@${pkg.manifest.version}`
+/** Whether npm has `name@version`, under any dist-tag. */
+export async function isVersionPublished(
+  name: string,
+  version: string,
+  root: string
+): Promise<boolean> {
+  const specifier = `${name}@${version}`
   try {
     const result = await runCommand({
       command: 'npm',
@@ -100,7 +106,7 @@ async function packageIsPublished(pkg: WorkspacePackage, root: string): Promise<
       cwd: root,
       timeoutMs: 30_000
     })
-    validateRegistryVersion(result.stdout, pkg.manifest.version)
+    validateRegistryVersion(result.stdout, version)
     return true
   } catch (error) {
     if (error instanceof CommandError && isRegistryNotFound(error.stdout)) return false
@@ -110,7 +116,8 @@ async function packageIsPublished(pkg: WorkspacePackage, root: string): Promise<
 
 export async function createPublicationPlan(
   root: string,
-  isPublished: PackagePublicationLookup = (pkg) => packageIsPublished(pkg, root)
+  isPublished: PackagePublicationLookup = (pkg) =>
+    isVersionPublished(pkg.manifest.name, pkg.manifest.version, root)
 ): Promise<PublicationPlanEntry[]> {
   const packages = orderPackagesByDependencies(await discoverPublicPackages(root))
   const statuses = await Promise.all(packages.map(isPublished))
@@ -128,6 +135,10 @@ export async function packReleasePackages(
   const paths = releasePaths(root)
   const packDirectory = options.packDirectory ?? npmPackDirectory
   const plan = await createPublicationPlan(root, isPublished)
+  await assertNoticesPrepared(
+    paths.prepared,
+    plan.map(({ package: pkg }) => pkg.directory)
+  )
   await rm(paths.artifacts, { recursive: true, force: true })
   await mkdir(paths.artifacts, { recursive: true })
 
@@ -142,7 +153,7 @@ export async function packReleasePackages(
   return plan
 }
 
-async function artifactsByPackage(directory: string): Promise<Map<string, string>> {
+export async function artifactsByPackage(directory: string): Promise<Map<string, string>> {
   const artifacts = new Map<string, string>()
   for (const filename of (await readdir(directory)).filter((name) => name.endsWith('.tgz'))) {
     const path = join(directory, filename)
@@ -217,6 +228,7 @@ export async function publishReleasePackages(
     const key = `${manifest.name}@${manifest.version}`
     const artifact = artifacts.get(key)
     if (!artifact) throw new Error(`Publication artifact disappeared for ${key}`)
+    const distTag = npmDistTag(manifest.version)
     await operations.execute({
       command: 'npm',
       args: [
@@ -227,7 +239,7 @@ export async function publishReleasePackages(
         '--provenance',
         '--registry',
         NPM_RELEASE_POLICY.registry,
-        ...(isPrerelease(manifest.version) ? ['--tag', PRERELEASE_DIST_TAG] : [])
+        ...(distTag ? ['--tag', distTag] : [])
       ],
       cwd: root,
       output: 'inherit',

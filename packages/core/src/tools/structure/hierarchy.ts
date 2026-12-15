@@ -1,6 +1,12 @@
 import * as v from 'valibot'
 
-import { defineTool, nodeSummary, requireNodes } from '#core/tools/schema'
+import {
+  defineTool,
+  nodeSummary,
+  requireNodes,
+  toolFailure,
+  nodeNotFound
+} from '#core/tools/schema'
 
 export const reparentNode = defineTool({
   name: 'reparent_node',
@@ -14,7 +20,7 @@ export const reparentNode = defineTool({
   execute: (figma, { id, parent_id }) => {
     const node = figma.getNodeById(id)
     const parent = figma.getNodeById(parent_id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return nodeNotFound(id)
     if (!parent) return { error: `Parent "${parent_id}" not found` }
     parent.appendChild(node)
     return { id, parent_id }
@@ -38,19 +44,23 @@ export const groupNodes = defineTool({
   }
 })
 
-export const ungroupNode = defineTool({
-  name: 'ungroup_node',
+export const ungroupNodes = defineTool({
+  name: 'ungroup_nodes',
 
-  description: 'Ungroup a group node.',
+  description: 'Ungroup groups, keeping their children in place.',
   execution: { kind: 'sync', mutation: 'document' },
   input: v.strictObject({
-    id: v.pipe(v.string(), v.description('Group node ID'))
+    ids: v.pipe(v.array(v.string()), v.minLength(1), v.description('Group node IDs'))
   }),
-  execute: (figma, { id }) => {
-    const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
-    figma.ungroup(node)
-    return { ungrouped: id }
+  execute: (figma, { ids }) => {
+    const nodes = requireNodes(figma, ids)
+    if (!nodes) return { error: 'One or more node IDs were not found' }
+    try {
+      for (const node of nodes) figma.ungroup(node)
+    } catch (error) {
+      return toolFailure(error)
+    }
+    return { ungrouped: ids }
   }
 })
 
@@ -63,13 +73,14 @@ export const flattenNodes = defineTool({
     ids: v.pipe(v.array(v.string()), v.minLength(1), v.description('Node IDs to flatten'))
   }),
   execute: (figma, { ids }) => {
-    const result = figma.flattenNode(ids)
-    return nodeSummary(result)
+    const nodes = requireNodes(figma, ids)
+    if (!nodes) return { error: 'One or more node IDs were not found' }
+    return nodeSummary(figma.flatten(nodes, nodes[0].parent ?? figma.currentPage))
   }
 })
 
 export const nodeToComponent = defineTool({
-  name: 'node_to_component',
+  name: 'convert_to_components',
 
   description: 'Convert one or more frames/groups into components.',
   execution: { kind: 'sync', mutation: 'document' },

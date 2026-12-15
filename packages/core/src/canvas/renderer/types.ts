@@ -1,10 +1,19 @@
-import type { VectorRegion, VectorVertex } from '@open-pencil/scene-graph'
+import type { AnimatedLayer } from '@open-pencil/scene-graph/motion'
 import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { SnapGuide } from '@open-pencil/scene-graph/snap'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
-import type { ShapeHandleHover, GradientEdit, PencilState } from '#core/editor/types'
+import type { NodeEditOverlayState } from '#core/canvas/overlays/node-edit'
+import type { ConnectorTarget } from '#core/editor/connectors/attach'
+import type {
+  BlurRampEdit,
+  GradientEdit,
+  MeshEdit,
+  PencilState,
+  ShaderEdit,
+  ShapeHandleHover
+} from '#core/editor/types'
 import type { RotationPreview } from '#core/geometry'
 import type { TextEditor } from '#core/text/editor'
 
@@ -37,21 +46,53 @@ export interface PresenceCursor {
   outline?: Rect[]
 }
 
+/** Where a presentation draws an animating layer, relative to where it is. */
+export interface LayerMotion {
+  x: number
+  y: number
+  opacity: number
+}
+
 export interface RenderOverlays {
   /** Whether the canvas previews: it draws the design without labels or editing outlines. */
   playing?: boolean
   /** Nodes a previewing canvas draws from its preview session instead of the document. */
   /** Layers a previewing canvas leaves to its live islands. */
   playIslands?: ReadonlySet<string>
+  /**
+   * Layers a presentation moves or fades as they animate onto or off their slide, by ID: an offset
+   * in their parent's coordinates and an opacity the layer's own is multiplied by.
+   */
+  layerMotion?: ReadonlyMap<string, LayerMotion>
+  /**
+   * Layers a playing timeline animates, by ID: the fields their keyframes change at the moment
+   * drawn, and the move, turn, and scale they have only while animating.
+   */
+  motion?: ReadonlyMap<string, AnimatedLayer>
+  /**
+   * Where each playing timeline is, in seconds, by its frame's ID: what a layer that plays a file
+   * of its own, such as a Lottie frame, seeks to. A frame not here is at its timeline's start.
+   */
+  moments?: ReadonlyMap<string, number>
   hoveredNodeId?: string | null
   /** Draw the pixel grid when zoomed in far enough. */
   showPixelGrid?: boolean
+  /** Show authored guides in the editor overlay unless explicitly hidden. */
+  showGuides?: boolean
+  /** Draw the selection's size under it; drawn unless false. */
+  showSizeLabels?: boolean
   /** The gradient whose handles to draw in place of the selection. */
   gradientEdit?: GradientEdit | null
+  /** The progressive blur whose start and end handles to draw in place of the selection. */
+  blurRampEdit?: BlurRampEdit | null
+  shaderEdit?: ShaderEdit | null
+  /** The mesh gradient whose points and handles to draw in place of the selection. */
+  meshEdit?: MeshEdit | null
   transforming?: boolean
   measurementMode?: MeasurementMode
-  enteredContainerId?: string | null
   editingTextId?: string | null
+  /** The layer whose name a field over the canvas renames, whose title the canvas leaves out. */
+  renamingLabelId?: string | null
   textEditor?: TextEditor | null
   marquee?: Rect | null
   snapGuides?: SnapGuide[]
@@ -72,6 +113,8 @@ export interface RenderOverlays {
   } | null
   /** The selected shape's handles and the label of the one in use. */
   shapeHandleHover?: ShapeHandleHover | null
+  /** The layer a connector end would attach to, outlined with its magnets. */
+  connectorTarget?: ConnectorTarget | null
   penState?: {
     vertices: Vector[]
     segments: Array<{
@@ -84,25 +127,15 @@ export interface RenderOverlays {
     oppositeDragTangent?: Vector | null
     closingToFirst: boolean
     pendingClose?: boolean
+    closeTangent?: Vector | null
     cursorX?: number
     cursorY?: number
   } | null
   pencilState?: PencilState | null
-  nodeEditState?: {
-    nodeId: string
-    vertices: VectorVertex[]
-    segments: Array<{
-      start: number
-      end: number
-      tangentStart: Vector
-      tangentEnd: Vector
-    }>
-    regions: VectorRegion[]
-    selectedVertexIndices: Set<number>
-    selectedHandles?: Set<number>
-    hoveredHandleInfo?: { segmentIndex: number; tangentField: 'tangentStart' | 'tangentEnd' } | null
-  } | null
+  nodeEditState?: NodeEditOverlayState | null
   presenceCursors?: PresenceCursor[]
   designIssues?: DesignIssueOverlay | null
   codeFocusNodeId?: string | null
+  /** The Scale tool hides the rotation handle, since it only scales. */
+  scaleTool?: boolean
 }

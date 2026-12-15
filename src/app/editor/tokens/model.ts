@@ -4,31 +4,52 @@ import {
   collectionVariables,
   defaultModeCondition,
   modeAttribute,
+  timingToCSS,
   tokenNumberToCSS,
   variableCSSNames,
   variableUnit
 } from '@open-pencil/dom-css/export'
-import {
-  tokenNumberFromUnit,
-  tokenNumberInUnit,
-  type Color,
-  type SceneGraph,
-  type Variable,
-  type VariableCollection,
-  type VariableValue
+import type {
+  Easing,
+  SceneGraph,
+  Variable,
+  VariableCollection,
+  VariableColorExpression,
+  VariableValue,
+  VariableFormula,
+  VariableLiteral
 } from '@open-pencil/scene-graph'
 import { colorToHex } from '@open-pencil/scene-graph/color'
-import { fuzzyFilter } from '@open-pencil/vue'
+import { parseCSSTime } from '@open-pencil/scene-graph/css'
+import type { Color } from '@open-pencil/scene-graph/primitives'
+import {
+  easingText,
+  formulaTypeOf,
+  isEasing,
+  tokenNumberFromUnit,
+  tokenNumberInUnit,
+  variableValueReferences,
+  printFormula
+} from '@open-pencil/scene-graph/variables'
+import { fuzzyFilter } from '@open-pencil/vue/shared/search'
 
 /** One mode's value as the stylesheet writes it, with what the panel previews beside it. */
 export interface TokenModeValue {
   modeId: string
   css: string
   color?: Color
+  /** An easing's curve or spring, which the panel draws beside its name. */
+  easing?: Easing
+  /** A formula as it reads, with variable names; `css` holds what it gives in this mode. */
+  formula?: string
   /** The aliased variable's name, when the value points at another token. */
   alias?: string
+  /** What an alias gives in this mode, in the token's unit; a color shows as its swatch. */
+  result?: string
   /** A CSS expression written instead of the stored number, such as `clamp(…)`. */
   expression?: string
+  /** A function from the file OpenPencil cannot evaluate, such as `VAR_MODE_LOOKUP`. */
+  unsupported?: string
 }
 
 export interface TokenRow {
@@ -39,10 +60,70 @@ export interface TokenRow {
   values: TokenModeValue[]
 }
 
+export interface TokenFormulaActions {
+  /** Variables a formula can use, which may be of other types than the one it gives. */
+  candidates: AliasCandidate[]
+  parse: (modeId: string, source: string) => { value: VariableValue; resolved: VariableLiteral }
+  format: (value: VariableValue) => string
+  reference: (id: string) => string
+}
+
 export interface TokenGroup {
   /** The name path above the rows, `Blue` for `Blue/500`; empty for top-level tokens. */
   path: string
   rows: TokenRow[]
+}
+
+function colorExpressionMode(
+  graph: SceneGraph,
+  variable: Variable,
+  modeId: string,
+  value: VariableColorExpression
+): TokenModeValue {
+  const resolved = graph.resolveVariable(variable.id, modeId)
+  const color = typeof resolved === 'object' && 'r' in resolved ? resolved : undefined
+  const base =
+    'aliasId' in value.color
+      ? (graph.variables.get(value.color.aliasId)?.name ?? value.color.aliasId)
+      : colorToHex(value.color)
+  const opacity =
+    typeof value.opacity === 'number'
+      ? `${tokenNumberToCSS(value.opacity, 'none')}%`
+      : (graph.variables.get(value.opacity.aliasId)?.name ?? value.opacity.aliasId)
+  const label = `${base} · ${opacity}`
+  return { modeId, css: label, alias: label, color }
+}
+
+/** A literal as the table writes it: a number in its unit, a timing in ms, an easing by name. */
+function literalText(variable: Variable, value: number | Easing): string {
+  if (isEasing(value)) return easingText(value)
+  if (variable.type === 'TIMING') return timingToCSS(value)
+  return tokenNumberToCSS(value, variableUnit(variable))
+}
+
+function aliasResult(variable: Variable, resolved: VariableValue | undefined) {
+  if (typeof resolved === 'number' || isEasing(resolved)) return literalText(variable, resolved)
+  if (typeof resolved === 'boolean' || typeof resolved === 'string') return String(resolved)
+  return undefined
+}
+
+/** A formula's result in this mode, a color's as its hex, with the formula as it reads. */
+function formulaMode(
+  graph: SceneGraph,
+  variable: Variable,
+  modeId: string,
+  value: VariableFormula
+): TokenModeValue {
+  const resolved = graph.resolveVariable(variable.id, modeId)
+  const color = typeof resolved === 'object' && 'r' in resolved ? resolved : undefined
+  return {
+    modeId,
+    css: (color ? colorToHex(color) : aliasResult(variable, resolved)) ?? '',
+    color,
+    formula: printFormula(value.value, (id) => graph.variables.get(id)?.name ?? id, {
+      type: (id) => formulaTypeOf(graph.variables.get(id)?.type)
+    })
+  }
 }
 
 function modeValue(
@@ -52,16 +133,30 @@ function modeValue(
   value: VariableValue | undefined
 ): TokenModeValue {
   const expression = variable.expressions?.[modeId]?.css
+  if (typeof value === 'object' && 'expression' in value) {
+    if (value.expression === 'UNSUPPORTED') return { modeId, css: '', unsupported: value.function }
+    if (value.expression === 'COMPOSE_COLOR')
+      return colorExpressionMode(graph, variable, modeId, value)
+    return { ...formulaMode(graph, variable, modeId, value), expression }
+  }
   if (typeof value === 'object' && 'aliasId' in value) {
     const target = graph.variables.get(value.aliasId)
     // The column's own mode, so Dark previews what the alias gives in Dark.
-    const resolved = graph.resolveVariable(value.aliasId, modeId)
+    const resolved = graph.resolveVariable(variable.id, modeId)
     const color = typeof resolved === 'object' && 'r' in resolved ? resolved : undefined
-    return { modeId, css: target?.name ?? value.aliasId, alias: target?.name, color, expression }
+    return {
+      modeId,
+      css: target?.name ?? value.aliasId,
+      alias: target?.name,
+      result: aliasResult(variable, resolved),
+      color,
+      easing: isEasing(resolved) ? resolved : undefined,
+      expression
+    }
   }
+  if (isEasing(value)) return { modeId, css: literalText(variable, value), easing: value }
   if (typeof value === 'object') return { modeId, css: colorToHex(value), color: value, expression }
-  if (typeof value === 'number')
-    return { modeId, css: tokenNumberToCSS(value, variableUnit(variable)), expression }
+  if (typeof value === 'number') return { modeId, css: literalText(variable, value), expression }
   return { modeId, css: value === undefined ? '' : String(value), expression }
 }
 
@@ -121,6 +216,7 @@ export function modeAttributeText(collection: VariableCollection, modeId: string
  */
 export function parseTokenValueText(variable: Variable, text: string): VariableValue | undefined {
   if (variable.type === 'STRING') return text
+  if (variable.type === 'TIMING') return parseTimingText(text)
   if (variable.type !== 'FLOAT') return undefined
   const number = Number(text)
   return text.trim() && Number.isFinite(number)
@@ -128,8 +224,22 @@ export function parseTokenValueText(variable: Variable, text: string): VariableV
     : undefined
 }
 
-/** A number or text value as it is typed back, numbers in the token's unit. */
+/**
+ * A timing as typed, in seconds: a plain number is milliseconds, as the list shows timings, and
+ * `0.25s` or `250ms` say their unit.
+ */
+function parseTimingText(text: string): number | undefined {
+  const trimmed = text.trim()
+  if (!trimmed) return undefined
+  const ms = Number(trimmed)
+  const seconds = Number.isFinite(ms) ? ms / 1000 : parseCSSTime(trimmed)
+  return seconds === null || seconds < 0 ? undefined : seconds
+}
+
+/** A number or text value as it is typed back, numbers in the token's unit and timings in ms. */
 export function tokenValueText(variable: Variable, value: VariableValue | undefined): string {
+  if (variable.type === 'TIMING' && typeof value === 'number')
+    return String(Number((value * 1000).toFixed(2)))
   if (typeof value === 'number')
     return String(Number(tokenNumberInUnit(value, variableUnit(variable)).toFixed(6)))
   return typeof value === 'object' ? '' : String(value ?? '')
@@ -165,7 +275,9 @@ export function searchTokenIds(rows: readonly TokenRow[], query: string): Set<st
     name: row.variable.name,
     css: `--${row.cssName}`,
     description: row.variable.description,
-    values: row.values.flatMap((value) => compact([value.css, value.alias, value.expression]))
+    values: row.values.flatMap((value) =>
+      compact([value.css, value.alias, value.expression, value.formula])
+    )
   }))
   return new Set(fuzzyFilter(entries, TOKEN_SEARCH_KEYS, query).map((entry) => entry.id))
 }
@@ -229,6 +341,44 @@ export interface AliasCandidate {
   name: string
   collection: string
   color?: Color
+  text?: string
+}
+
+/** A reference pill shows the last part of a variable's name, as its group row does. */
+export function referencePillName(name: string) {
+  return name.split('/').at(-1) ?? name
+}
+
+/** A number token a CSS expression can name as `var(--name)`. */
+export interface CSSReferenceCandidate {
+  id: string
+  name: string
+  cssName: string
+  collection: string
+  /** The token's value in its unit, as the list shows it. */
+  text: string
+}
+
+/** Every other number token, by the CSS name the stylesheet declares it under. */
+export function cssReferenceCandidates(
+  graph: SceneGraph,
+  variable: Variable
+): CSSReferenceCandidate[] {
+  const names = variableCSSNames(collectionVariables(graph))
+  return graph.getLiveVariables().flatMap((candidate) => {
+    const cssName = names.get(candidate.id)
+    if (candidate.id === variable.id || candidate.type !== 'FLOAT' || !cssName) return []
+    const number = graph.resolveNumberVariable(candidate.id)
+    return [
+      {
+        id: candidate.id,
+        name: candidate.name,
+        cssName,
+        collection: graph.variableCollections.get(candidate.collectionId)?.name ?? '',
+        text: number === undefined ? '—' : tokenNumberToCSS(number, variableUnit(candidate))
+      }
+    ]
+  })
 }
 
 /** Whether `fromId` reaches `targetId` through aliases in any mode. */
@@ -242,11 +392,8 @@ function aliasesTo(
   if (seen.has(fromId)) return false
   seen.add(fromId)
   const from = graph.variables.get(fromId)
-  return Object.values(from?.valuesByMode ?? {}).some(
-    (value) =>
-      typeof value === 'object' &&
-      'aliasId' in value &&
-      aliasesTo(graph, value.aliasId, targetId, seen)
+  return Object.values(from?.valuesByMode ?? {}).some((value) =>
+    variableValueReferences(value).some((id) => aliasesTo(graph, id, targetId, seen))
   )
 }
 
@@ -255,14 +402,38 @@ function aliasesTo(
  * points back at it, which would make the two resolve to nothing.
  */
 export function aliasCandidates(graph: SceneGraph, variable: Variable): AliasCandidate[] {
-  return [...graph.variables.values()].flatMap((candidate) => {
-    if (candidate.type !== variable.type || aliasesTo(graph, candidate.id, variable.id)) return []
+  return referenceCandidates(graph, variable, [variable.type])
+}
+
+/**
+ * Variables a formula can refer to. Numbers, text and true/false values mix through comparisons,
+ * `+`, `text()`, `truthy()` and `if()`; colors only fill an `if()` that gives a color.
+ */
+export function formulaCandidates(graph: SceneGraph, variable: Variable): AliasCandidate[] {
+  const mixed = ['FLOAT', 'BOOLEAN', 'STRING'] as const
+  return referenceCandidates(
+    graph,
+    variable,
+    variable.type === 'COLOR' ? [...mixed, 'COLOR'] : mixed
+  )
+}
+
+function referenceCandidates(
+  graph: SceneGraph,
+  variable: Variable,
+  types: readonly Variable['type'][]
+): AliasCandidate[] {
+  return graph.getLiveVariables().flatMap((candidate) => {
+    if (!types.includes(candidate.type) || aliasesTo(graph, candidate.id, variable.id)) return []
+    const number =
+      candidate.type === 'FLOAT' ? graph.resolveNumberVariable(candidate.id) : undefined
     return [
       {
         id: candidate.id,
         name: candidate.name,
         collection: graph.variableCollections.get(candidate.collectionId)?.name ?? '',
-        color: variable.type === 'COLOR' ? graph.resolveColorVariable(candidate.id) : undefined
+        color: candidate.type === 'COLOR' ? graph.resolveColorVariable(candidate.id) : undefined,
+        text: number === undefined ? undefined : tokenNumberToCSS(number, variableUnit(candidate))
       }
     ]
   })

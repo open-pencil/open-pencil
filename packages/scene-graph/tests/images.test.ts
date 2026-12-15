@@ -1,6 +1,18 @@
 import { describe, expect, test } from 'bun:test'
 
-import { computeImageHash, imageMimeType } from '@open-pencil/scene-graph'
+import { fromUint8Array, toUint8Array } from 'js-base64'
+
+import {
+  computeImageHash,
+  coverImageTransform,
+  imageDataURL,
+  imageHeader,
+  imageMimeType,
+  imageSize,
+  isSVGFile,
+  parseDataURL,
+  svgDataURL
+} from '@open-pencil/scene-graph/images'
 
 describe('computeImageHash', () => {
   test('names bytes by their SHA-1, as Figma names images', () => {
@@ -11,18 +23,202 @@ describe('computeImageHash', () => {
   })
 })
 
-describe('imageMimeType', () => {
-  test('reads the type from the bytes', () => {
-    expect(imageMimeType(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(
-      'image/png'
-    )
-    expect(imageMimeType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg')
-    expect(imageMimeType(new TextEncoder().encode('GIF89a'))).toBe('image/gif')
-    expect(imageMimeType(new TextEncoder().encode('RIFF\0\0\0\0WEBPVP8 '))).toBe('image/webp')
+describe('coverImageTransform', () => {
+  test('crops the image to cover the layer, centred, as Figma starts a crop', () => {
+    // Measured in Figma: a 412 × 364 image cropped on a 160 × 120 layer.
+    const crop = coverImageTransform(160, 120, 412, 364)
+    expect(crop.m00).toBeCloseTo(1)
+    expect(crop.m02).toBeCloseTo(0)
+    expect(crop.m11).toBeCloseTo(0.848901093006134)
+    expect(crop.m12).toBeCloseTo(0.07554945349693298)
+    const tall = coverImageTransform(100, 300, 200, 200)
+    expect([tall.m00, tall.m02, tall.m11, tall.m12].map((v) => Math.round(v * 1000))).toEqual([
+      333, 333, 1000, 0
+    ])
+  })
+})
+
+// 37 × 21 images, encoded by Pillow, and AVIF by avifenc.
+const IMAGES = [
+  [
+    'PNG',
+    'image/png',
+    'iVBORw0KGgoAAAANSUhEUgAAACUAAAAVCAIAAABOhrD5AAAANklEQVR4nO3NMREAAAzCQIp/z60EllwnXkAyq1f+3ak/luFe0h/LcC/pj2W4l/THMtxL+hPqAPB4ASnUWyUUAAAAAElFTkSuQmCC'
+  ],
+  [
+    'GIF',
+    'image/gif',
+    'R0lGODdhJQAVAIEAAP8AAAAAAAAAAAAAACwAAAAAJQAVAEAILwABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqRJkgEBADs='
+  ],
+  ['lossless WebP', 'image/webp', 'UklGRhwAAABXRUJQVlA4TA8AAAAvJAAFAAcQ/Y/+ByKi/wEA'],
+  [
+    'lossy WebP',
+    'image/webp',
+    'UklGRk4AAABXRUJQVlA4IEIAAACQAwCdASolABUAPm02l0ikIyIhJWgAgA2JZwDPkoB+AAAr98NwAP7wm0P/5BcsLrka//yA/5Af8gP/498Ql180AAA='
+  ],
+  [
+    'AVIF',
+    'image/avif',
+    'AAAAHGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZgAAAOltZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAAQ0AAAAaAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGhpcHJwAAAASWlwY28AAAAUaXNwZQAAAAAAAAAlAAAAFQAAAA5waXhpAAAAAAEIAAAADGF2MUOBABwAAAAAE2NvbHJuY2x4AAEAAgAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAIm1kYXQSAAoGGBUkowqAMg4f8P/xQOlFjYHjUiqlgA=='
+  ]
+] as const
+
+/** A JPEG whose frame header, declaring 37 × 21, follows a segment before it. */
+const JPEG = new Uint8Array([
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc4, 0x00, 0x02, 0xff, 0xc0, 0x00, 0x11,
+  0x08, 0x00, 0x15, 0x00, 0x25, 0x03
+])
+
+/** A VP8X WebP header, declaring a 37 × 21 canvas as width and height less one. */
+const EXTENDED_WEBP = new Uint8Array([
+  0x52, 0x49, 0x46, 0x46, 0x16, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x58,
+  0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x24, 0x00, 0x00, 0x14, 0x00, 0x00
+])
+
+/** An AVIF header whose clean aperture (`clap`) box makes `image-size` read a width of −8192. */
+const NEGATIVE_WIDTH_AVIF = new Uint8Array([
+  0x00, 0x00, 0x00, 0x10, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x40, 0x6d, 0x65, 0x74, 0x61, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x34,
+  0x69, 0x70, 0x72, 0x70, 0x00, 0x00, 0x00, 0x2c, 0x69, 0x70, 0x63, 0x6f, 0x00, 0x00, 0x00, 0x14,
+  0x69, 0x73, 0x70, 0x65, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x10, 0x00,
+  0x00, 0x00, 0x00, 0x10, 0x63, 0x6c, 0x61, 0x70, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x01
+])
+
+describe('imageHeader', () => {
+  test.each(IMAGES)('reads a %s header', (_format, type, base64) => {
+    expect(imageHeader(toUint8Array(base64))).toEqual({ type, width: 37, height: 21 })
   })
 
-  test('reports bytes with no known signature as PNG', () => {
+  test('reads a JPEG frame header past the segments before it', () => {
+    expect(imageHeader(JPEG)).toEqual({ type: 'image/jpeg', width: 37, height: 21 })
+  })
+
+  test('reads an extended WebP canvas size', () => {
+    expect(imageHeader(EXTENDED_WEBP)).toEqual({ type: 'image/webp', width: 37, height: 21 })
+  })
+
+  test('gives null for headers cut short before the size', () => {
+    const cut = [
+      toUint8Array(IMAGES[0][2]).slice(0, 20),
+      toUint8Array(IMAGES[1][2]).slice(0, 8),
+      JPEG.slice(0, 20),
+      EXTENDED_WEBP.slice(0, 26)
+    ]
+    for (const bytes of cut) {
+      expect(imageHeader(bytes)).toBeNull()
+    }
+  })
+
+  test('gives null for a size that is not positive', () => {
+    expect(imageHeader(NEGATIVE_WIDTH_AVIF)).toBeNull()
+  })
+
+  test('gives null for bytes it cannot read and for formats documents do not store', () => {
+    const svg = new TextEncoder().encode(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"/>'
+    )
+    const signatureOnly = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    for (const bytes of [
+      new TextEncoder().encode('not an image'),
+      new Uint8Array(),
+      svg,
+      signatureOnly
+    ]) {
+      expect(imageHeader(bytes)).toBeNull()
+    }
+  })
+})
+
+describe('imageMimeType', () => {
+  test('reads the type from the header', () => {
+    expect(IMAGES.map(([, , base64]) => imageMimeType(toUint8Array(base64)))).toEqual(
+      IMAGES.map(([, type]) => type)
+    )
+    expect(imageMimeType(JPEG)).toBe('image/jpeg')
+  })
+
+  test('reports bytes it cannot read as PNG', () => {
     expect(imageMimeType(new TextEncoder().encode('RIFF\0\0\0\0WAVEfmt '))).toBe('image/png')
     expect(imageMimeType(new Uint8Array())).toBe('image/png')
+  })
+})
+
+describe('imageSize', () => {
+  test('gives the size from the header, or null for bytes it cannot read', () => {
+    expect(imageSize(toUint8Array(IMAGES[0][2]))).toEqual({ width: 37, height: 21 })
+    expect(imageSize(new TextEncoder().encode('not an image'))).toBeNull()
+  })
+})
+
+describe('isSVGFile', () => {
+  test('takes the SVG media type, or an .svg name when the system gives no type', () => {
+    expect(isSVGFile({ name: 'icon', type: 'image/svg+xml' })).toBe(true)
+    expect(isSVGFile({ name: 'Icon.SVG', type: '' })).toBe(true)
+    expect(isSVGFile({ name: 'icon.svg', type: 'image/png' })).toBe(false)
+  })
+})
+
+describe('parseDataURL', () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  const text = (url: string) => {
+    const parsed = parseDataURL(url)
+    return parsed && { mimeType: parsed.mimeType, text: new TextDecoder().decode(parsed.bytes) }
+  }
+
+  test('decodes a Base64 body with its media type', () => {
+    const parsed = parseDataURL(imageDataURL(PNG))
+    expect(parsed?.mimeType).toBe('image/png')
+    expect(parsed?.bytes).toEqual(PNG)
+  })
+
+  test('reads the scheme, type, and encoding without regard to case or line breaks', () => {
+    const base64 = fromUint8Array(PNG)
+    const parsed = parseDataURL(
+      `DATA:Image/PNG;charset=x;BASE64,${base64.slice(0, 5)}\n${base64.slice(5)}`
+    )
+    expect(parsed?.mimeType).toBe('image/png')
+    expect(parsed?.bytes).toEqual(PNG)
+  })
+
+  test('unescapes a percent-encoded body', () => {
+    expect(text('data:image/svg+xml,%3Csvg%2F%3E')).toEqual({
+      mimeType: 'image/svg+xml',
+      text: '<svg/>'
+    })
+    expect(text('data:,caf%C3%A9')).toEqual({ mimeType: 'text/plain', text: 'café' })
+  })
+
+  test('keeps a percent sign that starts no escape', () => {
+    expect(text('data:text/plain,100% done')).toEqual({ mimeType: 'text/plain', text: '100% done' })
+    expect(text('data:image/svg+xml,<svg width="100%"/>')?.text).toBe('<svg width="100%"/>')
+  })
+
+  test('refuses escapes that are bytes rather than UTF-8 text', () => {
+    const escaped = Array.from(PNG, (byte) => `%${byte.toString(16).padStart(2, '0')}`).join('')
+    expect(parseDataURL(`data:image/png,${escaped}`)).toBeNull()
+  })
+
+  test('refuses Base64 cut short or not Base64 at all', () => {
+    expect(parseDataURL('data:image/png;base64,iVBORw0KG')).toBeNull()
+    expect(parseDataURL('data:image/png;base64,not*base64')).toBeNull()
+  })
+
+  test('refuses anything that is not a data URL', () => {
+    expect(parseDataURL(fromUint8Array(PNG))).toBeNull()
+    expect(parseDataURL('https://example.com/a.png')).toBeNull()
+    expect(parseDataURL('data:image/png;base64')).toBeNull()
+  })
+})
+
+describe('imageDataURL and svgDataURL', () => {
+  test('write data URLs parseDataURL reads back', () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1#"/></svg>'
+    const parsedSVG = parseDataURL(svgDataURL(svg))
+    expect(parsedSVG?.mimeType).toBe('image/svg+xml')
+    expect(new TextDecoder().decode(parsedSVG?.bytes)).toBe(svg)
+
+    const parsedJPEG = parseDataURL(imageDataURL(JPEG))
+    expect(parsedJPEG?.mimeType).toBe('image/jpeg')
+    expect(parsedJPEG?.bytes).toEqual(JPEG)
   })
 })

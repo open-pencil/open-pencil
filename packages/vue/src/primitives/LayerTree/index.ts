@@ -7,12 +7,17 @@ export type {
   LayerRow,
   LayerSelectionMode,
   LayerTreeContext,
+  LayerOutline,
+  LayerRole,
   LayerTreeVirtualizer
 } from '#vue/primitives/LayerTree/context'
 export {
   buildLayerTreeModel,
   indexLayerNodes,
+  layerRole,
   layerSelectionForTarget,
   patchLayerNode,
   visibleLayerRows
 } from '#vue/primitives/LayerTree/model'
+export { useLayerDrag } from './useLayerDrag'
+export { stickyTopLevelRow, type StickyLayerRow } from './sticky'

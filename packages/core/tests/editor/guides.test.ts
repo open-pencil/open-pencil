@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core/editor'
-
-import { expectDefined } from '../helpers/assert'
-
+import { createEditor } from '@open-pencil/core'
+import { expectDefined } from '@open-pencil/test-support/assert'
 function setup() {
   const editor = createEditor()
   const pageId = editor.state.currentPageId

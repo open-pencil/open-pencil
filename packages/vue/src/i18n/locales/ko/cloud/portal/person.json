@@ -1,0 +1,32 @@
+{
+  "backToPeople": "모든 사용자",
+  "personAccount": "계정",
+  "emailVerified": "확인됨",
+  "emailNotVerified": "미확인",
+  "joinedRow": "가입일",
+  "lastActiveRow": "마지막 활동",
+  "signInMethods": "로그인 방법",
+  "twoStepRow": "2단계 인증",
+  "twoStepNone": "설정되지 않음",
+  "passkeyCount": {
+    "many": "패스키 {count}개"
+  },
+  "personWorkspaces": "워크스페이스",
+  "personWorkspacesEmpty": "참여 중인 워크스페이스가 없습니다.",
+  "workspaceMembers": {
+    "many": "멤버 {count}명"
+  },
+  "workspaceRoleAdmin": "관리자",
+  "workspaceRoleEditor": "편집자",
+  "workspaceRoleViewer": "뷰어",
+  "personSessions": "세션",
+  "noSessions": "로그인된 기기가 없습니다.",
+  "personNotFound": "해당 계정이 없습니다",
+  "personNotFoundDescription": "삭제되었을 수 있습니다. 사용자 목록으로 돌아가세요.",
+  "removeSignInMethod": "제거",
+  "removeSignInMethodHeading": "{name} 님의 로그인 방법에서 {provider} 항목을 제거하시겠습니까?",
+  "removeSignInMethodDescription": "다시 추가하기 전까지는 해당 방법으로 로그인할 수 없으며, 본인에게 안내 이메일이 발송됩니다. 이미 로그인된 기기는 모든 위치에서 로그아웃시킬 때까지 로그인 상태가 유지됩니다.",
+  "deletePersonAccount": "계정 삭제",
+  "deletePersonAccountHeading": "{name} 님의 계정을 삭제하시겠습니까?",
+  "deletePersonAccountDescription": "참여 요청이 승인되지 않았으므로 계정, 로그인 방법, 요청이 모두 삭제됩니다. 활동 로그에는 이름과 이메일이 남습니다. 다시 가입할 수 있습니다."
+}

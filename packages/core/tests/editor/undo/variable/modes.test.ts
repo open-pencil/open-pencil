@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core/editor'
+import { createEditor } from '@open-pencil/core'
 
 describe('variable mode undo', () => {
   test('setting a default mode moves it first, and undo restores the order', () => {
@@ -52,5 +52,17 @@ describe('variable mode undo', () => {
     const restored = editor.graph.variableCollections.get('theme')
     expect(restored?.defaultModeId).toBe('light')
     expect(restored?.modes.map((m) => m.modeId)).toEqual(['light', 'dark'])
+  })
+
+  test('undoing a collection removal puts it back in its place among the others', () => {
+    const editor = createEditor()
+    const ids = ['Theme', 'Density', 'Theme'].map((name) => editor.graph.createCollection(name).id)
+    const order = () => editor.getCollections().map((collection) => collection.id)
+
+    editor.removeCollection(ids[0])
+    expect(order()).toEqual(ids.slice(1))
+
+    editor.undo.undo()
+    expect(order()).toEqual(ids)
   })
 })

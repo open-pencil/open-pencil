@@ -1,5 +1,5 @@
-import type { ComputedRef, InjectionKey } from 'vue'
 import { inject, provide } from 'vue'
+import type { ComputedRef, InjectionKey } from 'vue'
 
 import type { ChannelSliderOrientation } from '#vue/primitives/ChannelSlider/types'
 

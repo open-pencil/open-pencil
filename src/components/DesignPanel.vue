@@ -1,14 +1,25 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
-import { getNodeEditCapability } from '@open-pencil/core/editor'
-import { readIcon } from '@open-pencil/scene-graph'
-import { useI18n, useSceneComputed, useSelectionState, useEditorCommands } from '@open-pencil/vue'
+import { getNodeEditCapability, resolveEditorProfile } from '@open-pencil/core'
+import { isGeneratedFrame, layerMoves, layerResizes } from '@open-pencil/scene-graph/generated'
+import { readIcon } from '@open-pencil/scene-graph/icons'
+import { useEditorCommands } from '@open-pencil/vue/editor/commands'
+import { useEditorEvent } from '@open-pencil/vue/editor/events'
+import { useSelectionState } from '@open-pencil/vue/editor/selection-state'
+import { useMessages } from '@open-pencil/vue/i18n'
+import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { COMPONENT_TYPES, sceneNodeIcon } from '@/app/editor/icons'
 import { openVariablesDialog } from '@/app/editor/tokens/dialog'
 import { openLibraryReview, useLibraryService } from '@/app/libraries'
+import { openLibraryBrowser } from '@/app/libraries/browser/request'
+import { instanceCommunityLibrary } from '@/app/libraries/main-component'
+import ConnectorSection from '@/components/figjam/connector/ConnectorSection.vue'
+import ShapeWithTextSection from '@/components/figjam/shape-with-text/ShapeWithTextSection.vue'
+import StickySection from '@/components/figjam/sticky/StickySection.vue'
+import { COMPONENT_TYPES, sceneNodeIcon } from '@/components/icons'
+import SpecSection from '@/components/spec/SpecSection.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelHeader from '@/components/ui/panel/PanelHeader.vue'
@@ -23,7 +34,9 @@ import PropertyBoundField from './properties/component-properties/PropertyBoundF
 import SlotAuthoringSection from './properties/component-properties/slot/SlotAuthoringSection.vue'
 import { usePropertyBinding } from './properties/component-properties/usePropertyBinding'
 import VariantAuthoringSection from './properties/component-properties/variant/VariantAuthoringSection.vue'
+import ComponentsSection from './properties/ComponentsSection.vue'
 import ConstraintsSection from './properties/constraints/ConstraintsSection.vue'
+import DocumentSection from './properties/DocumentSection.vue'
 import EffectsSection from './properties/EffectsSection.vue'
 import ExportSection from './properties/ExportSection.vue'
 import FillSection from './properties/FillSection.vue'
@@ -33,16 +46,23 @@ import IconSection from './properties/IconSection.vue'
 import LayerTypeMenu from './properties/LayerTypeMenu.vue'
 import LayoutGridSection from './properties/layout/guides/LayoutGridSection.vue'
 import LayoutSection from './properties/layout/LayoutSection.vue'
+import LottieSection from './properties/LottieSection.vue'
 import MaskSection from './properties/MaskSection.vue'
 import PageSection from './properties/PageSection.vue'
 import RetainedPanel from './properties/panel/RetainedPanel.vue'
 import PositionSection from './properties/PositionSection.vue'
+import ScaleSection from './properties/ScaleSection.vue'
 import SelectionColorsSection from './properties/selection/SelectionColorsSection.vue'
 import SelectionLayoutSection from './properties/selection/SelectionLayoutSection.vue'
 import SelectionActionsControl from './properties/SelectionActionsControl.vue'
+import StatusesSection from './properties/status/StatusesSection.vue'
+import StatusSection from './properties/status/StatusSection.vue'
 import StrokeSection from './properties/stroke/StrokeSection.vue'
+import TextContentControl from './properties/text-content/TextContentControl.vue'
+import TextContentSection from './properties/text-content/TextContentSection.vue'
 import TypographySection from './properties/TypographySection.vue'
 import VariablesSection from './properties/VariablesSection.vue'
+import SlideSizeSection from './slides/SlideSizeSection.vue'
 
 const store = useEditorStore()
 const libraryService = useLibraryService()
@@ -82,15 +102,29 @@ const supportsLayoutGuides = useSceneComputed(() => {
   const nodes = store.getSelectedNodes()
   return nodes.length > 0 && nodes.every((selected) => LAYOUT_GUIDE_TYPES.has(selected.type))
 })
-const { panels } = useI18n()
+// Sticky notes, shapes, and connectors keep FigJam's fixed choices, which their own sections
+// offer, so a selection holding one offers no free-form appearance, type, fill, stroke, or effects.
+const freeStyle = useSceneComputed(() =>
+  store.getSelectedNodes().every((selected) => !isGeneratedFrame(selected))
+)
+const filmstrip = computed(() => resolveEditorProfile(store.state).filmstrip)
+const selectionMoves = useSceneComputed(() => store.getSelectedNodes().every(layerMoves))
+const panels = useMessages('panels')
+const libraryMessages = useMessages('panels/libraries')
+// Library bindings are no reactive state, so a change to them, such as a file located for the
+// library, is counted here for what reads them.
+const librariesChanged = ref(0)
+useEditorEvent('document:libraries-changed', () => librariesChanged.value++)
+/** A community library's instance views its library, which has no file to go to. */
+const communityLibrary = computed(() => {
+  void librariesChanged.value
+  return node.value?.type === 'INSTANCE' ? instanceCommunityLibrary(store, node.value.id) : null
+})
 </script>
 
 <template>
   <!-- Frame tool presets replace selection properties, matching Figma. -->
-  <div
-    v-if="activeTool === 'FRAME'"
-    class="scrollbar-thin flex-1 overflow-x-hidden overflow-y-auto pb-4"
-  >
+  <div v-if="activeTool === 'FRAME'" class="flex-1 overflow-x-hidden overflow-y-auto pb-4">
     <FramePresetsSection />
   </div>
 
@@ -98,7 +132,7 @@ const { panels } = useI18n()
   <div
     v-else-if="multiCount > 1"
     data-test-id="design-panel-multi"
-    class="scrollbar-thin flex-1 overflow-x-hidden overflow-y-auto pb-4"
+    class="flex-1 overflow-x-hidden overflow-y-auto pb-4"
   >
     <PanelHeader>
       <template #icon>
@@ -111,16 +145,23 @@ const { panels } = useI18n()
         <SelectionActionsControl :show-boolean-operations="showBooleanOperations" />
       </template>
     </PanelHeader>
+    <StatusSection />
     <ComponentPropertiesSection />
-    <PositionSection />
-    <ConstraintsSection />
-    <SelectionLayoutSection />
-    <AppearanceSection />
-    <TypographySection />
-    <FillSection />
-    <StrokeSection />
-    <EffectsSection />
-    <SelectionColorsSection />
+    <!-- A deck places and sizes its slides. -->
+    <template v-if="selectionMoves">
+      <PositionSection />
+      <ConstraintsSection />
+      <SelectionLayoutSection />
+    </template>
+    <ScaleSection v-if="activeTool === 'SCALE'" />
+    <template v-if="freeStyle">
+      <AppearanceSection />
+      <TypographySection />
+      <FillSection />
+      <StrokeSection />
+      <EffectsSection />
+      <SelectionColorsSection />
+    </template>
     <LayoutGridSection v-if="supportsLayoutGuides" />
     <ExportSection />
   </div>
@@ -130,7 +171,7 @@ const { panels } = useI18n()
     <div
       v-if="node"
       data-test-id="design-panel-single"
-      class="scrollbar-thin flex-1 overflow-x-hidden overflow-y-auto pb-4"
+      class="flex-1 overflow-x-hidden overflow-y-auto pb-4"
     >
       <PanelHeader :component="isComponentType">
         <template #icon>
@@ -161,6 +202,7 @@ const { panels } = useI18n()
             <icon-lucide-diamond-plus class="size-3.5" />
           </IconButton>
           <PropertyBindButton v-if="node.type === 'INSTANCE'" field="INSTANCE_SWAP" />
+          <TextContentControl v-if="node.type === 'TEXT'" :node-id="node.id" :text="node.text" />
           <InstanceUpdateAction
             v-if="node.type === 'INSTANCE'"
             :node="node"
@@ -171,6 +213,15 @@ const { panels } = useI18n()
           <SelectionActionsControl />
           <template v-if="node.type === 'INSTANCE'">
             <IconButton
+              v-if="communityLibrary"
+              :label="libraryMessages.viewLibraryInCommunity"
+              data-test-id="instance-view-library"
+              @click="openLibraryBrowser({ libraryId: communityLibrary })"
+            >
+              <icon-lucide-library class="size-3.5" />
+            </IconButton>
+            <IconButton
+              v-else
               :label="goToMainComponent.label"
               data-test-id="instance-go-to-main"
               @click="goToMainComponent.run()"
@@ -188,7 +239,13 @@ const { panels } = useI18n()
         </template>
       </PanelHeader>
 
-      <ComponentPropertiesSection v-if="node.type === 'INSTANCE'" />
+      <TextContentSection v-if="node.type === 'TEXT'" :node-id="node.id" />
+      <StatusSection />
+      <ComponentPropertiesSection
+        v-if="node.type === 'INSTANCE'"
+        explorable
+        @explore="openLibraryBrowser({ instanceId: node.id })"
+      />
       <VariantAuthoringSection
         v-if="
           node.type === 'COMPONENT_SET' ||
@@ -200,22 +257,35 @@ const { panels } = useI18n()
 
       <ComponentPropertyListSection />
       <SlotAuthoringSection />
-      <BehaviourPanel v-if="node.type === 'COMPONENT' || node.type === 'COMPONENT_SET'" />
+      <!-- A main component's behaviour, or the role a layer has in a menu's or select's listing. -->
+      <BehaviourPanel />
 
       <!-- Presets size artboards; an icon is a glyph. -->
       <FramePresetSelect v-if="node.type === 'FRAME' && !readIcon(node)" />
 
       <IconSection />
-      <PositionSection />
-      <ConstraintsSection />
-      <LayoutSection />
-      <AppearanceSection />
-      <MaskSection />
-      <TypographySection v-if="node.type === 'TEXT'" />
-      <FillSection />
-      <StrokeSection />
-      <EffectsSection />
-      <SelectionColorsSection />
+      <LottieSection />
+      <StickySection />
+      <SpecSection v-if="node.type === 'SPEC'" :node-id="node.id" />
+      <ShapeWithTextSection />
+      <ConnectorSection />
+      <!-- A connector is placed and shaped by its ends, and styled by its line; a deck places its slides. -->
+      <template v-if="node.type !== 'CONNECTOR' && layerMoves(node)">
+        <PositionSection />
+        <ConstraintsSection />
+        <!-- A sticky note's size follows its text and its scale; Figma leaves W and H read-only. -->
+        <LayoutSection v-if="layerResizes(node)" />
+      </template>
+      <ScaleSection v-if="activeTool === 'SCALE'" />
+      <template v-if="freeStyle">
+        <AppearanceSection />
+        <MaskSection />
+        <TypographySection v-if="node.type === 'TEXT'" />
+        <FillSection />
+        <StrokeSection />
+        <EffectsSection />
+        <SelectionColorsSection />
+      </template>
       <LayoutGridSection v-if="supportsLayoutGuides" />
 
       <ExportSection />
@@ -225,10 +295,14 @@ const { panels } = useI18n()
   <div
     v-if="activeTool !== 'FRAME' && multiCount <= 1 && !node"
     data-test-id="design-panel-empty"
-    class="scrollbar-thin flex-1 overflow-x-hidden overflow-y-auto pb-4"
+    class="flex-1 overflow-x-hidden overflow-y-auto pb-4"
   >
     <PageSection />
+    <SlideSizeSection v-if="filmstrip" />
     <VariablesSection @open-dialog="openVariablesDialog(store)" />
+    <ComponentsSection @open-browser="openLibraryBrowser()" />
+    <StatusesSection />
+    <DocumentSection />
     <ExportSection />
   </div>
 </template>

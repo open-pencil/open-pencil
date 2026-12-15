@@ -1,0 +1,20 @@
+{
+  "requestTitle": "Berechtigungsanfrage",
+  "runCommand": "{agent} diesen Befehl ausführen lassen?",
+  "changeFile": "{agent} diese Datei ändern lassen?",
+  "deleteFile": "{agent} diese Datei löschen lassen?",
+  "readFile": "{agent} diese Datei lesen lassen?",
+  "openPage": "{agent} diese Seite öffnen lassen?",
+  "useTool": "{agent} {tool} verwenden lassen?",
+  "modeTitle": "Tools ohne Nachfrage ausführen?",
+  "modeRequest": "Im Modus {mode} führt {agent} Befehle aus und ändert Dateien, ohne dich vorher zu fragen.",
+  "modeAllow": "Modus wechseln",
+  "modeKeep": "Weiter fragen",
+  "moreWaiting": "{count} weitere warten",
+  "fileTitle": "Einem Agenten eine Datei überlassen?",
+  "fileRead": "{client} möchte {path} lesen.",
+  "fileWrite": "{client} möchte {path} schreiben.",
+  "fileSomeAgent": "Ein Agent",
+  "fileAllow": "Erlauben",
+  "fileRefuse": "Nicht erlauben"
+}

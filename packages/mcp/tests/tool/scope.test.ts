@@ -7,6 +7,15 @@ import {
   type ToolDescriptor
 } from '@open-pencil/mcp/tools'
 
+import { scopeRPC } from '#mcp/tool/scope'
+
+test('selection scope forwards both session lifecycle notices', async () => {
+  const send = scopeRPC(async (msg) => msg, 'selection')
+  for (const command of ['agent_session_opened', 'agent_session_closed']) {
+    expect(await send({ command })).toEqual({ command })
+  }
+})
+
 function tool(name: string): ToolDescriptor {
   return {
     name,
@@ -29,7 +38,7 @@ describe('MCP tool scope', () => {
   test('keeps only the selection tools in selection scope', () => {
     const policy = { allowEval: false, disabledTools: ['describe'], scope: 'selection' as const }
     expect(isToolEnabled(tool('get_node'), policy)).toBe(true)
-    expect(isToolEnabled(tool('delete_node'), policy)).toBe(false)
+    expect(isToolEnabled(tool('delete_nodes'), policy)).toBe(false)
     expect(isToolEnabled(tool('list_documents'), policy)).toBe(false)
     // Turning a tool off still applies inside the scope.
     expect(isToolEnabled(tool('describe'), policy)).toBe(false)

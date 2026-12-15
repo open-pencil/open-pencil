@@ -3,47 +3,47 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuPortal,
-  DropdownMenuRoot,
   DropdownMenuTrigger
 } from 'reka-ui'
 import { computed, ref } from 'vue'
 
-import { useDesignCheckMessages } from '@open-pencil/vue'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
+import { useInlineSide } from '@/components/ui/direction/inline-side'
 import SeverityIcon from '@/components/ui/feedback/SeverityIcon.vue'
+import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
-import { designCheck } from '@/theme/design-check'
 
 import IssueRow from './IssueRow.vue'
 import type { IssueGroupView, IssueRowView } from './types'
+import { designCheck } from './ui'
 
-/** Rows rendered before a group asks to show the rest. */
-const ROW_PAGE_SIZE = 50
-
+const startSide = useInlineSide('start')
 const { group } = defineProps<{ group: IssueGroupView }>()
 const open = defineModel<boolean>('open', { default: true })
 const emit = defineEmits<{
   openRow: [row: IssueRowView]
   hoverRow: [row: IssueRowView | null]
   fix: [row: IssueRowView]
+  ignore: [row: IssueRowView]
+  restore: [row: IssueRowView]
   fixAll: []
   turnOff: []
+  showMore: []
 }>()
 
-const messages = useDesignCheckMessages()
+const messages = useMessages('design-check')
 const styles = designCheck()
 const menuCls = useMenuUI({ content: 'min-w-40' })
 const itemCls = menuItem({ justify: 'start' })
 const menuOpen = ref(false)
-const limit = ref(ROW_PAGE_SIZE)
 
-const visibleRows = computed(() => group.rows.slice(0, limit.value))
-const hiddenCount = computed(() => group.rows.length - visibleRows.value.length)
+const hiddenCount = computed(() => group.count - group.rows.length)
 </script>
 
 <template>
@@ -62,10 +62,10 @@ const hiddenCount = computed(() => group.rows.length - visibleRows.value.length)
   >
     <template #label>
       <SeverityIcon :severity="group.severity" />
-      <Tip :label="group.help ?? undefined" side="left">
+      <Tip :label="group.help ?? undefined" :side="startSide">
         <span :class="styles.groupTitle()">{{ group.title }}</span>
       </Tip>
-      <span :class="styles.groupCount()">{{ group.rows.length }}</span>
+      <span :class="styles.groupCount()">{{ group.count }}</span>
     </template>
     <template #actions>
       <AppButton v-if="group.fixes.length > 1" color="primary" size="xs" @click="emit('fixAll')">
@@ -75,7 +75,7 @@ const hiddenCount = computed(() => group.rows.length - visibleRows.value.length)
             : messages.fixAll({ count: group.fixes.length })
         }}
       </AppButton>
-      <DropdownMenuRoot v-model:open="menuOpen" :modal="false">
+      <AppDropdownMenuRoot v-model:open="menuOpen" :modal="false">
         <DropdownMenuTrigger as-child>
           <IconButton size="xs" :label="messages.ruleActions">
             <icon-lucide-ellipsis class="size-3.5" />
@@ -91,17 +91,19 @@ const hiddenCount = computed(() => group.rows.length - visibleRows.value.length)
             </MenuScrollArea>
           </DropdownMenuContent>
         </DropdownMenuPortal>
-      </DropdownMenuRoot>
+      </AppDropdownMenuRoot>
     </template>
 
     <ul :class="styles.rows()">
       <IssueRow
-        v-for="row in visibleRows"
-        :key="row.issue.id"
+        v-for="row in group.rows"
+        :key="row.key"
         :row="row"
         @open="emit('openRow', row)"
         @hover="(hovered) => emit('hoverRow', hovered ? row : null)"
         @fix="emit('fix', row)"
+        @ignore="emit('ignore', row)"
+        @restore="emit('restore', row)"
       />
     </ul>
     <AppButton
@@ -109,7 +111,7 @@ const hiddenCount = computed(() => group.rows.length - visibleRows.value.length)
       color="primary"
       size="xs"
       :class="styles.more()"
-      @click="limit += ROW_PAGE_SIZE * 4"
+      @click="emit('showMore')"
     >
       {{ messages.showMore({ count: hiddenCount }) }}
     </AppButton>

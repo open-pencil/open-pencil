@@ -1,11 +1,20 @@
+import { sumBy } from 'es-toolkit'
+import { filename } from 'pathe/utils'
+
 import type { Fill } from '@open-pencil/scene-graph'
-import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import {
+  computeImageHash,
+  IMPORTABLE_RASTER_TYPES,
+  isLottieFileName,
+  isSVGFile
+} from '@open-pencil/scene-graph/images'
+import { maxOf } from '@open-pencil/std/arrays'
 
 import { TRANSPARENT } from '#core/constants'
-import { resolvePasteTarget } from '#core/editor/clipboard/paste/target'
+import { parentLocalPoint, resolvePasteTarget } from '#core/editor/clipboard/paste/target'
 import type { EditorContext } from '#core/editor/types'
-import { computeImageHash } from '#core/figma-api'
+import { importLottie } from '#core/io/formats/lottie/import'
+import { readLottieSource, type LottieSource } from '#core/io/formats/lottie/source'
 import {
   createSVGNodesFromImport,
   isSVGMarkup,
@@ -13,18 +22,11 @@ import {
   svgImportFonts,
   type SVGImportData
 } from '#core/io/formats/svg'
+import { prepareSVGStyles } from '#core/io/formats/svg/styles/engine'
 import { computeAllLayouts } from '#core/layout'
 
 const IMAGE_MAX_DIMENSION = 4096
 const ASSET_GAP = 20
-
-const RASTER_IMAGE_TYPES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'image/gif',
-  'image/avif'
-])
 
 interface PreparedRasterAsset {
   kind: 'raster'
@@ -43,19 +45,21 @@ interface PreparedSVGAsset {
   height: number
 }
 
-type PreparedAsset = PreparedRasterAsset | PreparedSVGAsset
+interface PreparedLottieAsset {
+  kind: 'lottie'
+  source: LottieSource
+  name: string
+  width: number
+  height: number
+}
+
+type PreparedAsset = PreparedRasterAsset | PreparedSVGAsset | PreparedLottieAsset
 
 type PushCreatedNodesUndo = (
   created: string[],
   previousSelection: Set<string>,
   label?: string
 ) => void
-
-function isSVGFile(file: Pick<File, 'name' | 'type'>): boolean {
-  return (
-    file.type === 'image/svg+xml' || (file.type === '' && file.name.toLowerCase().endsWith('.svg'))
-  )
-}
 
 export function createClipboardAssetActions(
   ctx: EditorContext,
@@ -85,28 +89,35 @@ export function createClipboardAssetActions(
 
   async function prepareAsset(file: File): Promise<PreparedAsset | null> {
     if (isSVGFile(file)) {
-      const data = prepareSVGImport(await file.text())
+      const markup = await file.text()
+      await prepareSVGStyles(markup)
+      const data = prepareSVGImport(markup)
       return data
         ? {
             kind: 'svg',
             data,
-            name: file.name.replace(/\.svg$/i, '') || undefined,
+            name: filename(file.name) || undefined,
             width: data.width,
             height: data.height
           }
         : null
     }
-    if (!RASTER_IMAGE_TYPES.has(file.type)) return null
+    if (isLottieFileName(file.name)) {
+      const source = readLottieSource(new Uint8Array(await file.arrayBuffer()))
+      return source
+        ? {
+            kind: 'lottie',
+            source,
+            name: filename(file.name) ?? file.name,
+            width: source.width,
+            height: source.height
+          }
+        : null
+    }
+    if (!IMPORTABLE_RASTER_TYPES.has(file.type)) return null
     const bytes = new Uint8Array(await file.arrayBuffer())
     const dimensions = decodeImageDimensions(bytes)
     return dimensions ? { kind: 'raster', bytes, name: file.name, ...dimensions } : null
-  }
-
-  function parentLocalPoint(parentId: string, x: number, y: number) {
-    const parent = ctx.graph.getNode(parentId)
-    if (!parent) return { x, y }
-    const inverse = Matrix.invert(getWorldMatrix(parent, ctx.graph))
-    return inverse ? Matrix.mapPoint(inverse, { x, y }) : { x, y }
   }
 
   function createRasterNode(
@@ -125,7 +136,7 @@ export function createClipboardAssetActions(
       visible: true
     }
     return ctx.graph.createNode('RECTANGLE', parentId, {
-      name: asset.name.replace(/\.[^.]+$/, ''),
+      name: filename(asset.name) ?? asset.name,
       x,
       y,
       width: asset.width,
@@ -134,29 +145,39 @@ export function createClipboardAssetActions(
     }).id
   }
 
+  function createAssetNode(
+    asset: PreparedAsset,
+    parentId: string,
+    x: number,
+    y: number
+  ): string | undefined {
+    if (asset.kind === 'raster') return createRasterNode(asset, parentId, x, y)
+    // A Lottie animation becomes layers that Motion plays, in a frame of its size.
+    if (asset.kind === 'lottie')
+      return importLottie(ctx.graph, parentId, asset.source.animation, {
+        name: asset.name,
+        x,
+        y,
+        source: asset.source
+      }).nodeId
+    return createSVGNodesFromImport(ctx.graph, parentId, asset.data, { name: asset.name, x, y })?.id
+  }
+
   function placeAssets(prepared: PreparedAsset[], cx: number, cy: number, label: string): boolean {
     if (prepared.length === 0) return false
 
     const previousSelection = new Set(ctx.state.selectedIds)
     const parentId = resolvePasteTarget(ctx)
-    const center = parentLocalPoint(parentId, cx, cy)
-    const totalWidth =
-      prepared.reduce((total, asset) => total + asset.width, 0) + ASSET_GAP * (prepared.length - 1)
-    const maxHeight = Math.max(...prepared.map((asset) => asset.height))
+    const center = parentLocalPoint(ctx, parentId, cx, cy)
+    const totalWidth = sumBy(prepared, (asset) => asset.width) + ASSET_GAP * (prepared.length - 1)
+    const maxHeight = maxOf(prepared.map((asset) => asset.height))
     let x = center.x - totalWidth / 2
     const y = center.y - maxHeight / 2
     const created: string[] = []
 
     try {
       for (const asset of prepared) {
-        const id =
-          asset.kind === 'raster'
-            ? createRasterNode(asset, parentId, x, y)
-            : createSVGNodesFromImport(ctx.graph, parentId, asset.data, {
-                name: asset.name,
-                x,
-                y
-              })?.id
+        const id = createAssetNode(asset, parentId, x, y)
         if (id) created.push(id)
         x += asset.width + ASSET_GAP
       }
@@ -183,30 +204,57 @@ export function createClipboardAssetActions(
     )
   }
 
-  async function placeFiles(files: File[], cx: number, cy: number) {
+  /**
+   * Places pictures, SVG files, and Lottie animations around a point; false when none of them
+   * could be read.
+   */
+  async function placeFiles(files: File[], cx: number, cy: number): Promise<boolean> {
     const prepared = (await Promise.all(files.map(prepareAsset))).filter(
       (asset): asset is PreparedAsset => asset !== null
     )
     await loadSVGFonts(prepared)
-    placeAssets(prepared, cx, cy, 'Place files')
+    return placeAssets(prepared, cx, cy, 'Place files')
   }
 
   /** Paste SVG markup as layers, as Figma does; false when the text is not SVG. */
   async function pasteSVG(markup: string, cx: number, cy: number): Promise<boolean> {
-    const data = isSVGMarkup(markup) ? prepareSVGImport(markup) : null
+    if (!isSVGMarkup(markup)) return false
+    await prepareSVGStyles(markup)
+    const data = prepareSVGImport(markup)
     if (!data) return false
     const asset: PreparedAsset = { kind: 'svg', data, width: data.width, height: data.height }
     await loadSVGFonts([asset])
     return placeAssets([asset], cx, cy, 'Paste SVG')
   }
 
+  /**
+   * Paste a Mermaid flowchart as FigJam shapes, sections, and connectors, laid out and centred on
+   * the point; false when the text is not one.
+   */
+  async function pasteMermaid(text: string, cx: number, cy: number): Promise<boolean> {
+    const { detectMermaidDiagram, parseFlowchart } = await import('@open-pencil/mermaid')
+    if (!detectMermaidDiagram(text)) return false
+    const chart = parseFlowchart(text)
+    const { addFlowchart } = await import('#core/io/formats/mermaid')
+    const previousSelection = new Set(ctx.state.selectedIds)
+    const parentId = resolvePasteTarget(ctx)
+    const { ids: created } = await addFlowchart(ctx.graph, parentId, chart, {
+      center: parentLocalPoint(ctx, parentId, cx, cy)
+    })
+    if (created.length === 0) return false
+    ctx.setSelectedIds(new Set(created))
+    pushCreatedNodesUndo(created, previousSelection, 'Paste Mermaid')
+    ctx.requestRender()
+    return true
+  }
+
   function placeImageFiles(files: File[], cx: number, cy: number) {
     return placeFiles(
-      files.filter((file) => RASTER_IMAGE_TYPES.has(file.type)),
+      files.filter((file) => IMPORTABLE_RASTER_TYPES.has(file.type)),
       cx,
       cy
     )
   }
 
-  return { storeImage, placeFiles, placeImageFiles, pasteSVG }
+  return { storeImage, placeFiles, placeImageFiles, pasteSVG, pasteMermaid }
 }

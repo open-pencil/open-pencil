@@ -68,6 +68,8 @@ describe('countDescendants', () => {
     // Directly inject children into the node map to avoid O(N^2) createNode overhead
     const frameNode = graph.nodes.get(frame)
     if (!frameNode) throw new Error('frame not found')
+    // A layer without children shares the frozen empty list; this one gets its own to fill.
+    frameNode.childIds = []
     for (let i = 0; i < CHILD_COUNT; i++) {
       const childId = `bulk:${i}`
       graph.nodes.set(childId, {

@@ -1,9 +1,17 @@
 import { readFile } from 'node:fs/promises'
 
-import { shaderPresetKey } from '@open-pencil/scene-graph'
+import type * as FigNodeChange from '@open-pencil/fig/node-change'
+import type { Fill } from '@open-pencil/scene-graph'
+import { stillContentKey } from '@open-pencil/scene-graph/paints'
+import { repoPath } from '@open-pencil/test-support/paths'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import type * as FigmaShaderScenes from '#tests/helpers/canvas/figma-shader-paints/scene'
+import type * as ImageAdjustmentScenes from '#tests/helpers/canvas/image-adjustments/scene'
+import { pageScene, showView } from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
+import { contrastingBlocksPNG, exportedPNG } from '#tests/helpers/canvas/raster-images'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -14,7 +22,7 @@ async function expectCanvas(name: string) {
 }
 
 test('FIT avatar preserves the full clipboard fixture image', async () => {
-  const bytes = await readFile('tests/fixtures/vectorize/pilot_avatar.png')
+  const bytes = await readFile(repoPath('tests/fixtures/vectorize/pilot_avatar.png'))
   await editor.page.evaluate(
     (data) => {
       const store = window.openPencil?.getStore?.()
@@ -63,7 +71,11 @@ test('FIT avatar preserves the full clipboard fixture image', async () => {
 })
 
 test('gradients and image fill modes', async () => {
-  await editor.page.evaluate(async () => {
+  const nodeChangeModule = await pageModule<typeof FigNodeChange>(
+    editor.page,
+    '@open-pencil/fig/node-change'
+  )
+  await nodeChangeModule.evaluate(async ({ convertFills, nodeChangeToProps }) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     const pageId = store.state.currentPageId
@@ -157,29 +169,39 @@ test('gradients and image fill modes', async () => {
       ]
     })
 
-    const scaleModes = ['FILL', 'FIT', 'TILE', 'CROP'] as const
+    const scaleModes = ['FILL', 'FIT', 'TILE', 'CROP', 'STRETCH'] as const
     for (const [index, imageScaleMode] of scaleModes.entries()) {
       store.graph.createNode('RECTANGLE', pageId, {
         name: `${imageScaleMode} image visual`,
-        x: 84 + index * 116,
+        x: imageScaleMode === 'STRETCH' ? 660 : 84 + index * 116,
         y: 184,
         width: 92,
         height: 72,
         cornerRadius: 14,
-        fills: [
-          {
-            type: 'IMAGE',
-            color: { r: 0, g: 0, b: 0, a: 1 },
-            visible: true,
-            opacity: 1,
-            imageHash,
-            imageScaleMode,
-            imageTransform:
-              imageScaleMode === 'CROP'
-                ? { m00: 0.5, m01: 0, m02: 0.25, m10: 0, m11: 0.5, m12: 0.25 }
-                : undefined
-          }
-        ],
+        fills:
+          imageScaleMode === 'STRETCH'
+            ? convertFills([
+                {
+                  type: 'IMAGE',
+                  image: { hash: imageHash },
+                  imageScaleMode,
+                  transform: { m00: 2, m01: 0, m02: -0.25, m10: 0, m11: 2, m12: 0.125 }
+                }
+              ])
+            : [
+                {
+                  type: 'IMAGE',
+                  color: { r: 0, g: 0, b: 0, a: 1 },
+                  visible: true,
+                  opacity: 1,
+                  imageHash,
+                  imageScaleMode,
+                  imageTransform:
+                    imageScaleMode === 'CROP'
+                      ? { m00: 0.5, m01: 0, m02: 0.25, m10: 0, m11: 0.5, m12: 0.25 }
+                      : undefined
+                }
+              ],
         strokes: [
           {
             type: 'SOLID',
@@ -193,6 +215,66 @@ test('gradients and image fill modes', async () => {
       })
     }
 
+    // Figma tiles by scale and turns Fill, Fit and Tile images; a Tile ignores a crop it kept.
+    const placements: Partial<Fill>[] = [
+      { imageScaleMode: 'TILE', scale: 0.5 },
+      { imageScaleMode: 'TILE', imageRotation: 90 },
+      { imageScaleMode: 'FILL', imageRotation: 90 },
+      {
+        imageScaleMode: 'TILE',
+        imageTransform: { m00: 0.5, m01: 0, m02: 0.25, m10: 0, m11: 0.5, m12: 0.25 }
+      }
+    ]
+    for (const [index, placement] of placements.entries()) {
+      store.graph.createNode('RECTANGLE', pageId, {
+        name: `Image placement ${index}`,
+        x: 84 + index * 116,
+        y: 320,
+        width: 92,
+        height: 72,
+        fills: [
+          {
+            type: 'IMAGE',
+            color: { r: 0, g: 0, b: 0, a: 1 },
+            visible: true,
+            opacity: 1,
+            imageHash,
+            ...placement
+          }
+        ]
+      })
+    }
+
+    for (const [index, rotation] of [90, -90].entries()) {
+      const line = nodeChangeToProps(
+        {
+          type: 'LINE',
+          size: { x: 70, y: 0 },
+          transform: {
+            m00: 0,
+            m01: rotation === 90 ? -1 : 1,
+            m02: 730 + index * 20,
+            m10: rotation === 90 ? 1 : -1,
+            m11: 0,
+            m12: rotation === 90 ? 100 : 170
+          }
+        },
+        []
+      )
+      store.graph.createNode('LINE', pageId, {
+        ...line,
+        strokes: [
+          {
+            type: 'SOLID',
+            color: { r: 0.1, g: 0.2, b: 0.6, a: 1 },
+            weight: 3,
+            align: 'CENTER',
+            opacity: 1,
+            visible: true
+          }
+        ]
+      })
+    }
     store.clearSelection()
     store.requestRender()
   })
@@ -206,6 +288,26 @@ test('gradients and image fill modes', async () => {
     expect(Math.min(r, g, b)).toBeLessThan(200)
   }
   await editor.canvas.waitForRender()
+  // A line is stroked to its upper side: the one turned down covers 730–733, the one turned up
+  // 747–750.
+  const [cropPixel, ...linePixels] = await readScenePixels(editor.page, [
+    { x: 706, y: 235 },
+    { x: 731, y: 130 },
+    { x: 748, y: 130 }
+  ])
+  expect(cropPixel.slice(0, 3)).toEqual([17, 24, 39])
+  for (const [r, g, b] of linePixels) {
+    expect(Math.abs(r - 26)).toBeLessThanOrEqual(4)
+    expect(Math.abs(g - 51)).toBeLessThanOrEqual(4)
+    expect(Math.abs(b - 153)).toBeLessThanOrEqual(4)
+  }
+  const [turnedFill, keptCrop] = await readScenePixels(editor.page, [
+    { x: 316 + 70, y: 320 + 20 },
+    { x: 432 + 20, y: 320 + 10 }
+  ])
+  // The red top-left quarter turns to the top right, and a kept crop leaves the tile at full size.
+  expect(turnedFill.slice(0, 3)).toEqual([239, 68, 68])
+  expect(keptCrop.slice(0, 3)).toEqual([239, 68, 68])
   await expectCanvas('gradients-and-image-fill-modes')
 })
 
@@ -224,7 +326,7 @@ test('a shader paint draws its saved frame, and its live frame while one plays',
     }, color)
   const saved = await square('#f97316')
   const preset = { components: [{ type: 'Aurora' }] }
-  const presetKey = shaderPresetKey(preset)
+  const presetKey = stillContentKey(preset)
   await editor.page.evaluate(
     ({ frame, preset, presetKey }) => {
       const store = window.openPencil?.getStore?.()
@@ -287,4 +389,41 @@ test('a shader paint draws its saved frame, and its live frame while one plays',
   })
   await editor.canvas.waitForRender()
   await expectCanvas('shader-saved-frame')
+})
+
+test('a Figma shader paint adds no pixels to the paints beside it', async () => {
+  await showView(editor.page, { zoom: 1, panX: 0, panY: 0 })
+  const { tileProbes, backgroundProbe } = await pageScene<typeof FigmaShaderScenes>(
+    () => editor.page,
+    '/tests/helpers/canvas/figma-shader-paints/scene.ts'
+  ).build('createFigmaShaderTilesScene')
+  const [solid, underShader, shaderOnly, shaderStroke, background] = await readScenePixels(
+    editor.page,
+    [...tileProbes, backgroundProbe]
+  )
+  expect(underShader).toEqual(solid)
+  expect(shaderStroke).toEqual(solid)
+  expect(shaderOnly).toEqual(background)
+  await expectCanvas('figma-shader-paints')
+})
+
+test('image adjustments', async () => {
+  const bytes = await readFile(repoPath('tests/fixtures/vectorize/pilot_avatar.png'))
+  await showView(editor.page, { zoom: 1, panX: 0, panY: 0 })
+  await pageScene<typeof ImageAdjustmentScenes>(
+    () => editor.page,
+    '/tests/helpers/canvas/image-adjustments/scene.ts'
+  ).build('createImageAdjustmentsScene', [...bytes])
+  await expectCanvas('image-adjustments')
+})
+
+test('image adjustments in a PNG export at 1.5x', async () => {
+  const ids = await pageScene<typeof ImageAdjustmentScenes>(
+    () => editor.page,
+    '/tests/helpers/canvas/image-adjustments/scene.ts'
+  ).build('createImageAdjustmentsScene', await contrastingBlocksPNG(editor.page))
+  expect(await exportedPNG(editor.page, ids, 1.5)).toMatchSnapshot('image-adjustments-export.png', {
+    maxDiffPixelRatio: 0,
+    threshold: 0
+  })
 })

@@ -1,11 +1,37 @@
+export { computeContentBounds } from '#core/canvas/renderer/visual-bounds'
 export {
-  computeContentBounds,
+  exportBounds,
+  fittedLayerRenderer,
+  rasterSize,
   renderNodesToImage,
-  renderThumbnail,
+  renderNodesToPixels,
   type RasterExportFormat,
+  type ScaledLayerRender,
   type ExportFormat
 } from './render'
-export { initCanvasKit, headlessRenderNodes, headlessRenderThumbnail } from './headless'
-export { createCanvasKitRasterCodec, type RasterCodec, type RGBAImage } from './pixels'
+export { MAX_RASTER_PIXELS, oversizedRaster, type RasterPixels } from './surface'
+export {
+  coverFrame,
+  renderCover,
+  renderThumbnail,
+  thumbnailFrame,
+  type ThumbnailFit,
+  type ThumbnailFrame
+} from './thumbnail'
+export {
+  headlessRenderer,
+  withHeadlessExport,
+  headlessRenderCover,
+  headlessRenderNodes,
+  headlessRenderThumbnail
+} from './headless'
+export { measureDocumentText, measureTextHeadlessly, stopMeasuringTextHeadlessly } from './measure'
+export {
+  createCanvasKitRasterCodec,
+  reencodeImage,
+  type RasterCodec,
+  type RGBAImage
+} from './pixels'
 export { comparePNGs, type PixelComparison, type PixelComparisonOptions } from './compare'
 export { renderRegionToImage, type RegionRenderOptions } from './region'
+export { renderCachedThumbnail } from './cached'

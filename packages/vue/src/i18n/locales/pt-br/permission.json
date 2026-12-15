@@ -1,0 +1,20 @@
+{
+  "requestTitle": "Solicitação de permissão",
+  "runCommand": "Permitir que {agent} execute este comando?",
+  "changeFile": "Permitir que {agent} altere este arquivo?",
+  "deleteFile": "Permitir que {agent} exclua este arquivo?",
+  "readFile": "Permitir que {agent} leia este arquivo?",
+  "openPage": "Permitir que {agent} abra esta página?",
+  "useTool": "Permitir que {agent} use {tool}?",
+  "modeTitle": "Executar ferramentas sem perguntar?",
+  "modeRequest": "No modo {mode}, {agent} executa comandos e altera arquivos sem perguntar antes.",
+  "modeAllow": "Mudar de modo",
+  "modeKeep": "Continuar perguntando",
+  "moreWaiting": "Mais {count} aguardando",
+  "fileTitle": "Permitir que um agente use um arquivo?",
+  "fileRead": "{client} pede para ler {path}.",
+  "fileWrite": "{client} pede para gravar {path}.",
+  "fileSomeAgent": "Um agente",
+  "fileAllow": "Permitir",
+  "fileRefuse": "Não permitir"
+}

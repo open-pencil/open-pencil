@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core/editor'
+import { createEditor } from '@open-pencil/core'
 
 function setup() {
   const editor = createEditor()
@@ -118,15 +118,15 @@ describe('manual component property authoring', () => {
     editor.setInstanceComponentProperty(instance.id, id, 'Custom')
     editor.bindComponentProperty(second.id, 'TEXT', id)
     await Promise.resolve()
-    expect(editor.graph.getChildren(instance.id).find((node) => node.name === 'Second')?.text).toBe(
-      'Custom'
-    )
+    expect(
+      editor.graph.getChildren(instance.id).find((node) => node.componentId === second.id)?.text
+    ).toBe('Custom')
     editor.undo.undo()
     await Promise.resolve()
     expect(second.componentPropertyReferences).toEqual([])
-    expect(editor.graph.getChildren(instance.id).find((node) => node.name === 'Second')?.text).toBe(
-      'Second'
-    )
+    expect(
+      editor.graph.getChildren(instance.id).find((node) => node.componentId === second.id)?.text
+    ).toBe('Second')
     expect(instance.componentPropertyAssignments[id]).toBe('Custom')
   })
 
@@ -161,14 +161,16 @@ describe('manual component property authoring', () => {
     const nested = defined(editor.graph.createInstance(icon.id, component.id))
     await Promise.resolve()
     const id = defined(editor.exposeComponentProperty(nested.id, 'INSTANCE_SWAP', 'Icon'))
+    const copy = () =>
+      editor.graph.getChildren(instance.id).find((node) => node.type === 'INSTANCE')
+    const original = copy()?.componentId
     editor.setInstanceComponentProperty(instance.id, id, otherIcon.id)
     expect(
       editor.graph.getChildren(instance.id).find((node) => node.type === 'INSTANCE')?.componentId
     ).toBe(otherIcon.id)
+    // Undo puts the copy back as the instance had it.
     editor.undo.undo()
-    expect(
-      editor.graph.getChildren(instance.id).find((node) => node.type === 'INSTANCE')?.componentId
-    ).toBe(icon.id)
+    expect(copy()?.componentId).toBe(original)
     const inherited = defined(
       editor.graph.getChildren(instance.id).find((node) => node.name === label.name)
     )
@@ -275,7 +277,9 @@ describe('manual component property authoring', () => {
     editor.undo.undo()
     expect(nested.isExposedInstance).toBe(false)
     await Promise.resolve()
-    const copy = defined(editor.graph.getChildren(instance.id).find((node) => node.type === 'INSTANCE'))
+    const copy = defined(
+      editor.graph.getChildren(instance.id).find((node) => node.type === 'INSTANCE')
+    )
     expect(editor.setInstanceExposed(copy.id, true)).toBe(false)
   })
 })

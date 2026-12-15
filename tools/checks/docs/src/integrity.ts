@@ -103,14 +103,42 @@ function validateMarkdownLinks(docsRoot: string, markdownFiles: string[]): strin
   return errors
 }
 
+/** What a redirect from `from` would hide here: a page, or a section's pages for `/section/*`. */
+function shadowedBy(docsRoot: string, from: string): string | null {
+  const section = from.endsWith('/*') ? from.slice(0, -'*'.length) : null
+  if (section) {
+    return existsSync(join(docsRoot, section))
+      ? `Redirect source '${from}' still has pages and would shadow them.`
+      : null
+  }
+  return routeExists(docsRoot, from)
+    ? `Redirect source '${from}' still has a page and would shadow it.`
+    : null
+}
+
+/**
+ * Cloudflare counts every rule after the first wildcard as dynamic and reads at most 100 of those,
+ * so plain rules placed after one are silently dropped once the count runs out.
+ */
+function validateRedirectOrder(redirects: { from: string }[]): string[] {
+  const wildcard = redirects.find((redirect) => /[*:]/.test(redirect.from))?.from
+  if (!wildcard) return []
+  return redirects
+    .slice(redirects.findIndex((redirect) => redirect.from === wildcard))
+    .filter((redirect) => !/[*:]/.test(redirect.from))
+    .map(
+      (redirect) =>
+        `Redirect '${redirect.from}' follows the wildcard rule '${wildcard}'; put wildcard rules last.`
+    )
+}
+
 function validateRedirects(docsRoot: string, redirectsPath: string): string[] {
   if (!existsSync(redirectsPath)) return [`Missing redirects file '${redirectsPath}'.`]
 
-  const errors: string[] = []
   const source = readFileSync(redirectsPath, 'utf8')
   const redirects = parseCloudflareRedirects(source)
+  const errors = validateRedirectOrder(redirects)
   const seenSources = new Set<string>()
-
   for (const redirect of redirects) {
     const status = redirect.status ?? 302
     if (seenSources.has(redirect.from)) {
@@ -121,8 +149,28 @@ function validateRedirects(docsRoot: string, redirectsPath: string): string[] {
     if (!REDIRECT_STATUSES.has(status)) {
       errors.push(`Redirect '${redirect.from}' has unsupported status '${status}'.`)
     }
-    if (!redirect.from.startsWith('/') || !redirect.to.startsWith('/')) {
+    // A page that moved to another site, such as Cloud's pricing to its billing service, goes
+    // there by its HTTPS address; there is no page here to check it against.
+    const elsewhere = URL.canParse(redirect.to) && new URL(redirect.to).protocol === 'https:'
+    if (!redirect.from.startsWith('/') || (!redirect.to.startsWith('/') && !elsewhere)) {
       errors.push(`Redirect '${redirect.from}' must use root-relative paths.`)
+      continue
+    }
+    if (elsewhere) {
+      const shadowing = shadowedBy(docsRoot, redirect.from)
+      if (shadowing) errors.push(shadowing)
+      continue
+    }
+    // `/old/*` to `/new/:splat` moves a whole section: the new folder must exist and the old must not.
+    if (redirect.from.endsWith('/*') && redirect.to.endsWith('/:splat')) {
+      const from = redirect.from.slice(0, -'*'.length)
+      const to = redirect.to.slice(0, -':splat'.length)
+      if (existsSync(join(docsRoot, from))) {
+        errors.push(`Redirect source '${redirect.from}' still has pages and would shadow them.`)
+      }
+      if (!existsSync(join(docsRoot, to))) {
+        errors.push(`Redirect '${redirect.from}' targets missing section '${to}'.`)
+      }
       continue
     }
     if (routeExists(docsRoot, redirect.from)) {
@@ -227,6 +275,56 @@ function localeSuspectPages(
   )
 }
 
+const GUIDE_IMAGE = /<GuideImage\b[^>]*>/g
+
+/** Guide pictures need alt text, and a file for each theme of every picture they name. */
+function validateGuideImages(docsRoot: string, markdownFiles: readonly string[]): string[] {
+  const errors: string[] = []
+  for (const file of markdownFiles) {
+    const page = relative(docsRoot, file)
+    // The tags the page renders, not those its code examples show.
+    const markup: string[] = []
+    visit(fromMarkdown(readFileSync(file, 'utf8')) as Root, 'html', (node) => {
+      markup.push(node.value)
+    })
+    for (const [tag] of markup.join('\n').matchAll(GUIDE_IMAGE)) {
+      if (!/\salt="[^"]+"/.test(tag)) errors.push(`${page} has a guide picture without alt text.`)
+      for (const [, name] of tag.matchAll(/\s(?:name|other)="([^"]+)"/g)) {
+        for (const theme of ['light', 'dark']) {
+          const image = `public/guide/${name}/${theme}.webp`
+          if (!existsSync(join(docsRoot, image))) errors.push(`${page} shows missing '${image}'.`)
+        }
+      }
+    }
+  }
+  return errors
+}
+
+const KEYS = /<Keys\b[^>]*>/g
+/** Key names of two words; `Keys` splits on spaces, so they take a non-breaking space. */
+const TWO_WORD_KEY = /\b(?:Page (?:Up|Down)|Caps Lock|Num Lock|Scroll Lock|Print Screen)\b/
+
+/** `Keys` shows one key per space-separated name, so a two-word key must not contain a space. */
+function validateKeys(docsRoot: string, markdownFiles: readonly string[]): string[] {
+  const errors: string[] = []
+  for (const file of markdownFiles) {
+    const markup: string[] = []
+    // A block body: a number returned to `visit` is read as the index to go on from.
+    visit(fromMarkdown(readFileSync(file, 'utf8')) as Root, 'html', (node) => {
+      markup.push(node.value)
+    })
+    for (const [tag] of markup.join('\n').matchAll(KEYS)) {
+      const key = TWO_WORD_KEY.exec(tag)?.[0]
+      if (key) {
+        errors.push(
+          `${relative(docsRoot, file)} splits '${key}' into two keys; join it with a non-breaking space.`
+        )
+      }
+    }
+  }
+  return errors
+}
+
 function validateSidebarLinks(docsRoot: string, sidebarLinks: readonly string[]): string[] {
   const errors: string[] = []
   for (const link of new Set(sidebarLinks)) {
@@ -259,6 +357,8 @@ export function checkDocsIntegrity(options: DocsIntegrityOptions): DocsIntegrity
     ...validateMarkdownLinks(docsRoot, markdownFiles),
     ...validateSidebarLinks(docsRoot, options.sidebarLinks),
     ...validateRedirects(docsRoot, options.redirectsPath),
+    ...validateGuideImages(docsRoot, markdownFiles),
+    ...validateKeys(docsRoot, markdownFiles),
     ...placeholderErrors,
     ...suspectErrors
   ].sort()

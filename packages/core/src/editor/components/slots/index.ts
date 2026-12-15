@@ -5,8 +5,9 @@ import {
   resetSlotContent,
   slotScope,
   type SlotScope
-} from '@open-pencil/scene-graph'
+} from '@open-pencil/scene-graph/slots'
 
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 import { recordSubtreeEdit } from './history'
@@ -37,13 +38,13 @@ export function acceptsChildren(ctx: Pick<EditorContext, 'graph'>, parentId: str
   return slotScope(ctx.graph, parentId).kind !== 'locked'
 }
 
-/** The parent itself, or the nearest one outside the locked part of an instance. */
+/** The parent itself, or the nearest one outside the locked part of an instance or generated frame. */
 export function acceptingParent(ctx: Pick<EditorContext, 'graph'>, parentId: string): string {
   let id = parentId
   for (;;) {
     const scope = slotScope(ctx.graph, id)
-    if (scope.kind !== 'locked' || !scope.instance.parentId) return id
-    id = scope.instance.parentId
+    if (scope.kind !== 'locked' || !scope.owner.parentId) return id
+    id = scope.owner.parentId
   }
 }
 
@@ -73,22 +74,14 @@ export function createSlotActions(ctx: EditorContext) {
   function addInstanceToSlot(frameId: string, componentId: string): string | null {
     const scope = slotAt(frameId)
     if (!scope || ctx.graph.getNode(componentId)?.type !== 'COMPONENT') return null
-    const previousSelection = new Set(ctx.state.selectedIds)
     const created: { id: string | null } = { id: null }
-    ctx.undo.runBatch('Add instance', () => {
+    // Undo removes the new instance, so it must not stay selected.
+    recordEdit(ctx, { label: 'Add instance', selection: 'restore' }, () => {
       recordSubtreeEdit(ctx, 'Add instance', scope.instance.id, () => {
         claimSlotContent(ctx.graph, scope)
         created.id = ctx.graph.createInstance(componentId, frameId)?.id ?? null
       })
-      const id = created.id
-      if (!id) return
-      // Undo removes the new instance, so it must not stay selected.
-      ctx.setSelectedIds(new Set([id]))
-      ctx.undo.push({
-        label: 'Add instance',
-        forward: () => ctx.setSelectedIds(new Set([id])),
-        inverse: () => ctx.setSelectedIds(new Set(previousSelection))
-      })
+      if (created.id) ctx.setSelectedIds(new Set([created.id]))
     })
     return created.id
   }

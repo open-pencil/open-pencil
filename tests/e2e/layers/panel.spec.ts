@@ -1,6 +1,11 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { openTour } from '#tests/helpers/demo'
 
-const editor = useEditorSetup('/demo')
+const editor = useEditorSetup('/demo?test')
+
+test.beforeAll(async ({ tour }) => {
+  await openTour(editor.page, tour)
+})
 
 function layerRows() {
   return editor.page.locator('[data-node-id]')
@@ -57,8 +62,9 @@ const NUMBERED_GROUP = /^Group \d+$/
 
 test('demo layers visible in panel', async () => {
   const names = await getLayerNames()
-  expect(names).toContain('Announcement system')
-  expect(names).toContain('Components')
+  const sections = (await getSceneTree()).children.map((child) => child.name)
+  expect(sections.length).toBeGreaterThan(0)
+  for (const name of sections) expect(names).toContain(name)
 })
 
 test('clicking a node inside a frame does not reparent it', async () => {
@@ -66,9 +72,9 @@ test('clicking a node inside a frame does not reparent it', async () => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     const nodes = [...store.graph.nodes.values()]
-    const root = nodes.find((node) => node.name === 'Announcement system')
-    const nested = nodes.find((node) => node.name === 'Source components')
-    if (!root || !nested?.parentId) throw new Error('Demo announcement structure not found')
+    const root = nodes.find((node) => node.name === '1 · Hello')
+    const nested = nodes.find((node) => node.name === 'Hero' && node.parentId === root?.id)
+    if (!root || !nested?.parentId) throw new Error('Demo Hello chapter not found')
     const origin = store.graph.getAbsolutePosition(nested.id)
     return {
       id: nested.id,
@@ -104,16 +110,21 @@ test('clicking a node inside a frame does not reparent it', async () => {
 })
 
 test('creating a shape updates layers', async () => {
-  const before = await getLayerNames()
   await editor.canvas.drawRect(600, 500, 50, 50)
-  const names = await getLayerNames()
-  expect(names).toContain('Rectangle 1')
-  expect(names.length).toBe(before.length + 1)
+  // Drawing inside a frame of the tour also expands that frame, so the new layer's own row is what
+  // appears, not one row more.
+  const id = await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const [selected] = store.state.selectedIds
+    return selected
+  })
+  const row = editor.page.locator(`[data-node-id="${id}"]`)
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('Rectangle')
 
   await editor.canvas.undo()
-  const after = await getLayerNames()
-  expect(after.length).toBe(before.length)
-  expect(after).not.toContain('Rectangle 1')
+  await expect(row).toHaveCount(0)
 })
 
 test('Shift+A wraps selection in auto-layout frame', async () => {
@@ -247,7 +258,7 @@ test('clearing a layer name keeps the name it had', async () => {
 test('double-click does not toggle tree expand', async () => {
   const rowCountBefore = await layerRows().count()
 
-  const containerRow = layerRows().filter({ hasText: 'Components' }).first()
+  const containerRow = layerRows().filter({ hasText: '8 · Yours' }).first()
   await containerRow.dblclick()
   await editor.canvas.waitForRender()
 

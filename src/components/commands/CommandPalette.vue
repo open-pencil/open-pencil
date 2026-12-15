@@ -1,16 +1,14 @@
 <script setup lang="ts">
+import { matchesKeyboardEvent, type HotkeyChord } from '@tanstack/hotkeys'
 import { useEventListener } from '@vueuse/core'
 import { DialogDescription, DialogTitle, VisuallyHidden } from 'reka-ui'
 import { computed } from 'vue'
 import Search from '~icons/lucide/search'
 import X from '~icons/lucide/x'
 
-import {
-  CommandPaletteRoot,
-  shortcutPlatform,
-  useCommandMessages,
-  useCommonMessages
-} from '@open-pencil/vue'
+import { isInputElement } from '@open-pencil/vue/editor/keyboard'
+import { useMessages } from '@open-pencil/vue/i18n'
+import { CommandPaletteRoot } from '@open-pencil/vue/primitives/CommandPalette'
 
 import { usePagePaletteGroup } from '@/app/editor/pages/palette'
 import { useAppMenu } from '@/app/shell/menu/app-menu'
@@ -20,13 +18,15 @@ import { IS_BROWSER } from '@/constants'
 
 import { useCommandPaletteUI } from './ui'
 
+const COMMAND_PALETTE_SHORTCUT: HotkeyChord = 'Mod+K'
+
 const { commandGroups } = useAppMenu()
 const pageGroup = usePagePaletteGroup()
 const groups = computed(() =>
   pageGroup.value ? [pageGroup.value, ...commandGroups.value] : commandGroups.value
 )
-const commands = useCommandMessages()
-const common = useCommonMessages()
+const commands = useMessages('commands')
+const common = useMessages('common')
 const paletteUI = useCommandPaletteUI()
 const labels = computed(() => ({
   searchPlaceholder: commands.value.paletteSearchPlaceholder,
@@ -42,14 +42,26 @@ function close() {
 }
 
 if (IS_BROWSER) {
-  const isMac = shortcutPlatform() === 'mac'
-  useEventListener(window, 'keydown', (event) => {
-    const hasPlatformModifier = isMac
-      ? event.metaKey && !event.ctrlKey
-      : event.ctrlKey && !event.metaKey
-    if (!hasPlatformModifier || event.altKey || event.shiftKey || event.code !== 'KeyK') return
+  const openOnShortcut = (event: KeyboardEvent) => {
     event.preventDefault()
     open.value = true
+  }
+  // Outside a text field, before the editor's keyboard, which stops the browser's own action for
+  // Mod+K and so marks every press there handled.
+  useEventListener(
+    window,
+    'keydown',
+    (event) => {
+      if (!matchesKeyboardEvent(event, COMMAND_PALETTE_SHORTCUT)) return
+      if (!isInputElement(document.activeElement)) openOnShortcut(event)
+    },
+    { capture: true }
+  )
+  // In a text field the field goes first: text being edited on the canvas and a comment being
+  // written take Mod+K to add a link, as in Figma; the editor's keyboard leaves it alone there.
+  useEventListener(window, 'keydown', (event) => {
+    if (!matchesKeyboardEvent(event, COMMAND_PALETTE_SHORTCUT) || event.defaultPrevented) return
+    if (isInputElement(document.activeElement)) openOnShortcut(event)
   })
 }
 </script>
@@ -73,7 +85,7 @@ if (IS_BROWSER) {
         <Search class="mx-2 size-5 shrink-0 text-muted" />
       </template>
       <template #search-trailing>
-        <IconButton class="ml-2" size="md" :label="common.close" @click="close">
+        <IconButton class="ms-2" size="md" :label="common.close" @click="close">
           <X class="size-5" />
         </IconButton>
       </template>

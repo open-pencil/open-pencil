@@ -1,14 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 
+import { SceneGraph } from '@open-pencil/scene-graph'
 import {
   behaviourOwner,
   emptyBehaviour,
   guessInteractionStates,
+  interactionStatesOf,
+  listingPart,
   missingBindings,
   readBehaviour,
-  SceneGraph,
+  recommendedBindings,
   withBehaviour
-} from '@open-pencil/scene-graph'
+} from '@open-pencil/scene-graph/behaviours'
 
 /** A Switch set with a State variant property and a Thumb slot. */
 function switchSet() {
@@ -69,6 +72,33 @@ describe('behaviour model', () => {
     ).toEqual(['track'])
   })
 
+  test("a dialog's title and description and a select's viewport are optional parts that list items", () => {
+    const { graph, set } = switchSet()
+    const dialog = emptyBehaviour('dialog')
+    expect(missingBindings(graph, set, dialog)).toEqual(['trigger', 'content'])
+    const listing = (kind: 'select' | 'dropdownMenu', bound: string[]) =>
+      listingPart(kind, (part) => bound.includes(part))?.id
+    expect(listing('select', ['content', 'viewport'])).toBe('viewport')
+    // Reka's viewport is optional: without one, a select's content lists its items.
+    expect(listing('select', ['content'])).toBe('content')
+    expect(listing('dropdownMenu', ['content'])).toBe('content')
+    expect(missingBindings(graph, set, emptyBehaviour('select'))).toEqual(['trigger', 'content'])
+  })
+
+  test('a dialog recommends a title slot without requiring it, and other kinds recommend none', () => {
+    const { graph, set } = switchSet()
+    const dialog = emptyBehaviour('dialog')
+    expect(recommendedBindings(graph, set, dialog)).toEqual(['title'])
+    expect(recommendedBindings(graph, set, { ...dialog, parts: { title: 'thumb' } })).toEqual([])
+    // A title bound to a property that is no slot is still unbound.
+    expect(recommendedBindings(graph, set, { ...dialog, parts: { title: 'state' } })).toEqual([
+      'title'
+    ])
+    expect(missingBindings(graph, set, dialog)).not.toContain('title')
+    for (const kind of ['popover', 'select', 'switch'] as const)
+      expect(recommendedBindings(graph, set, emptyBehaviour(kind))).toEqual([])
+  })
+
   test('a number range that cannot be stepped through reads as no behaviour', () => {
     const { graph, set } = switchSet()
     const slider = emptyBehaviour('slider')
@@ -83,6 +113,19 @@ describe('behaviour model', () => {
     }
   })
 
+  test('a stored invalid state reads only on a kind that can be invalid', () => {
+    const { graph, set } = switchSet()
+    const states = { propertyId: 'state', rest: 'Off', invalid: 'On' }
+    graph.updateNode(set.id, {
+      pluginData: withBehaviour(set, { ...emptyBehaviour('button'), states })
+    })
+    expect(readBehaviour(set)?.states).toEqual({ propertyId: 'state', rest: 'Off' })
+    graph.updateNode(set.id, {
+      pluginData: withBehaviour(set, { ...emptyBehaviour('switch'), states })
+    })
+    expect(readBehaviour(set)?.states).toEqual(states)
+  })
+
   test('unreadable plugin data reads as no behaviour', () => {
     const { graph, set } = switchSet()
     graph.updateNode(set.id, {
@@ -93,7 +136,14 @@ describe('behaviour model', () => {
 
   test('interaction states are guessed from variant value names', () => {
     expect(
-      guessInteractionStates('interaction', ['Idle', 'Hovered', 'Active', 'Focus visible', 'Big'])
+      guessInteractionStates('button', 'interaction', [
+        'Idle',
+        'Hovered',
+        'Active',
+        'Focus visible',
+        'Error',
+        'Big'
+      ])
     ).toEqual({
       propertyId: 'interaction',
       rest: 'Idle',
@@ -101,5 +151,22 @@ describe('behaviour model', () => {
       pressed: 'Active',
       focus: 'Focus visible'
     })
+  })
+
+  // The shadcn/ui kit draws Checkbox and RadioGroup invalid as `Invalid`, and Radio as `Error`,
+  // beside Disabled on one property; a button has no invalid state, so its Error is left alone.
+  test('only a form control is guessed invalid', () => {
+    const values = ['Default', 'Focus', 'Disabled', 'Invalid']
+    expect(guessInteractionStates('checkbox', 'state', values)).toEqual({
+      propertyId: 'state',
+      rest: 'Default',
+      focus: 'Focus',
+      disabled: 'Disabled',
+      invalid: 'Invalid'
+    })
+    expect(guessInteractionStates('radio', 'state', ['Default', 'Error']).invalid).toBe('Error')
+    expect(guessInteractionStates('tabs', 'state', values).invalid).toBeUndefined()
+    expect(interactionStatesOf('textField')).toContain('invalid')
+    expect(interactionStatesOf('toggle')).not.toContain('invalid')
   })
 })

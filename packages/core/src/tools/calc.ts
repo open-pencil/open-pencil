@@ -1,5 +1,7 @@
 import * as v from 'valibot'
 
+import { errorMessage } from '@open-pencil/std/errors'
+
 import { CALC_FUNCTIONS, evaluateExpression } from './calc/expression'
 import { defineTool } from './schema'
 
@@ -13,12 +15,12 @@ function evalExpr(
     }
     return { expr, result }
   } catch (e) {
-    return { expr, error: e instanceof Error ? e.message : String(e) }
+    return { expr, error: errorMessage(e) }
   }
 }
 
 /** A JSON array of expressions; anything that is not a JSON array is one expression. */
-const ExpressionListJSON = v.pipe(v.string(), v.parseJson(), v.array(v.string()))
+const expressionListSchema = v.pipe(v.string(), v.parseJson(), v.array(v.string()))
 
 export const calc = defineTool({
   name: 'calc',
@@ -28,12 +30,13 @@ export const calc = defineTool({
     `Supports: + - * / % ** ( ) ${CALC_FUNCTIONS.join(' ')}. ` +
     'Examples: "844 - 56 - 96 - 82", \'["1440 * 8 / 12", "(952 - 16) / 2", "floor(390 * 0.6)"]\'',
   execution: { kind: 'sync', mutation: 'none' },
-  exposure: { webmcp: false },
+  // Coding agents connected over MCP do arithmetic in their own shell.
+  exposure: { mcp: false, webmcp: false },
   input: v.strictObject({
     expr: v.pipe(v.string(), v.description('Single expression or JSON array of expressions'))
   }),
   execute: (_figma, { expr }) => {
-    const parsed = v.safeParse(ExpressionListJSON, expr)
+    const parsed = v.safeParse(expressionListSchema, expr)
     // An issue with a path is a non-string array element; the rest mean "not a JSON array".
     if (!parsed.success && parsed.issues.some((issue) => issue.path !== undefined))
       return { expr, error: 'A JSON array of expressions must contain only strings' }

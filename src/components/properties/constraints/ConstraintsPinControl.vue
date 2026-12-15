@@ -2,13 +2,14 @@
 import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
-import { constraintPins, useI18n } from '@open-pencil/vue'
-import type {
-  ConstraintsControlActions,
-  ConstraintAxis,
-  ConstraintEdge,
-  ConstraintValue
-} from '@open-pencil/vue'
+import {
+  constraintPins,
+  type ConstraintAxis,
+  type ConstraintEdge,
+  type ConstraintValue
+} from '@open-pencil/vue/controls/constraints'
+import { useMessages } from '@open-pencil/vue/i18n'
+import type { ConstraintsControlActions } from '@open-pencil/vue/primitives/ConstraintsControl'
 
 import Tip from '@/components/ui/overlay/Tip.vue'
 import constraintsTheme from '@/theme/constraints'
@@ -28,7 +29,7 @@ const { horizontal, vertical, actions } = defineProps<{
   actions: ConstraintsControlActions
 }>()
 
-const { panels } = useI18n()
+const panels = useMessages('panels')
 const constraintStyles = tv(constraintsTheme)
 const horizontalPins = computed(() => constraintPins(horizontal))
 const verticalPins = computed(() => constraintPins(vertical))
@@ -93,6 +94,7 @@ function activate(pin: PinItem, event: MouseEvent) {
 <template>
   <div
     role="group"
+    dir="ltr"
     :aria-label="panels.constraints"
     data-slot="diagram"
     :data-scale="horizontal === 'SCALE' || vertical === 'SCALE' || undefined"

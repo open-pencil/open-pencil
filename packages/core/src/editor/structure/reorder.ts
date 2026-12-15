@@ -1,11 +1,10 @@
-import { pick } from 'es-toolkit'
-
-import { createsComponentCycle, TRANSFORM_FIELDS } from '@open-pencil/scene-graph'
+import { createsComponentCycle } from '@open-pencil/scene-graph/instances'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { prepareSlotEdits } from '#core/editor/components/slots'
+import { recordEdit } from '#core/editor/history/edit'
+import { fitEnclosingGroupsWithUndo } from '#core/editor/structure/group/bounds'
 import type { EditorContext } from '#core/editor/types'
-import { computeLayout } from '#core/layout'
 
 export function createStructureReorderActions(ctx: EditorContext) {
   function doReorderChild(nodeId: string, parentId: string, insertIndex: number) {
@@ -20,41 +19,28 @@ export function createStructureReorderActions(ctx: EditorContext) {
       ctx.graph.updateNode(nodeId, { x: absPos.x - parentAbs.x, y: absPos.y - parentAbs.y })
     }
 
-    ctx.graph.reorderChild(nodeId, parentId, insertIndex)
-    computeLayout(ctx.graph, parentId)
-    ctx.runLayoutForNode(parentId)
+    ctx.graph.insertChildAt(nodeId, parentId, insertIndex)
+    ctx.runLayoutForParents([parentId])
   }
 
   function reorderInAutoLayout(nodeId: string, parentId: string, insertIndex: number) {
+    // One undo step for the move, any slot it claims, and the group it leaves.
+    ctx.undo.runBatch('Reorder', () => reorderInFlow(nodeId, parentId, insertIndex))
+  }
+
+  function reorderInFlow(nodeId: string, parentId: string, insertIndex: number) {
     const parent = ctx.graph.getNode(parentId)
     if (!parent || parent.layoutMode === 'NONE') return
 
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
     const origParentId = node.parentId ?? ctx.state.currentPageId
-    const origX = node.x
-    const origY = node.y
-    const origIndex = ctx.graph.getNode(origParentId)?.childIds.indexOf(nodeId) ?? -1
     if (!prepareSlotEdits(ctx, [origParentId, parentId])) return
 
-    doReorderChild(nodeId, parentId, insertIndex)
-
-    ctx.undo.push({
-      label: 'Reorder',
-      forward: () => {
-        doReorderChild(nodeId, parentId, insertIndex)
-      },
-      inverse: () => {
-        ctx.graph.reorderChild(nodeId, origParentId, origIndex >= 0 ? origIndex : 0)
-        ctx.graph.updateNode(nodeId, { x: origX, y: origY })
-        computeLayout(ctx.graph, origParentId)
-        ctx.runLayoutForNode(origParentId)
-        if (origParentId !== parentId) {
-          computeLayout(ctx.graph, parentId)
-          ctx.runLayoutForNode(parentId)
-        }
-      }
-    })
+    recordEdit(ctx, { label: 'Reorder', selection: 'keep' }, () =>
+      doReorderChild(nodeId, parentId, insertIndex)
+    )
+    fitEnclosingGroupsWithUndo(ctx, [origParentId])
   }
 
   /**
@@ -63,6 +49,11 @@ export function createStructureReorderActions(ctx: EditorContext) {
    * is refused when it would put a component inside itself.
    */
   function reorderChildWithUndo(nodeId: string, newParentId: string, insertIndex: number) {
+    // One undo step for the move, any slot it claims, and the groups it changes.
+    ctx.undo.runBatch('Reorder', () => reorderChild(nodeId, newParentId, insertIndex))
+  }
+
+  function reorderChild(nodeId: string, newParentId: string, insertIndex: number) {
     assertNodeEditable(ctx.graph, nodeId)
     assertNodeEditable(ctx.graph, newParentId)
     const node = ctx.graph.getNode(nodeId)
@@ -71,27 +62,16 @@ export function createStructureReorderActions(ctx: EditorContext) {
     const reparents = origParentId !== newParentId
     if (reparents && createsComponentCycle(ctx.graph, nodeId, newParentId)) return
     if (!prepareSlotEdits(ctx, [origParentId, newParentId])) return
-    const origIndex = ctx.graph.getNode(origParentId)?.childIds.indexOf(nodeId) ?? 0
-    const origPlace = pick(node, TRANSFORM_FIELDS)
-
-    const place = () => {
+    recordEdit(ctx, { label: 'Reorder', selection: 'keep' }, () => {
       if (reparents) ctx.graph.reparentNode(nodeId, newParentId)
-      ctx.graph.reorderChild(nodeId, newParentId, insertIndex)
-      ctx.runLayoutForNode(newParentId)
-      if (reparents) ctx.runLayoutForNode(origParentId)
-    }
-    place()
-
-    ctx.undo.push({
-      label: 'Reorder',
-      forward: place,
-      inverse: () => {
-        ctx.graph.reorderChild(nodeId, origParentId, origIndex)
-        ctx.graph.updateNode(nodeId, origPlace)
-        ctx.runLayoutForNode(origParentId)
-        if (reparents) ctx.runLayoutForNode(newParentId)
-      }
+      ctx.graph.insertChildAt(nodeId, newParentId, insertIndex)
+      // A new parent can change what the layer inherits, such as its layout direction.
+      if (reparents) ctx.runLayoutForNode(nodeId)
+      ctx.runLayoutForParents([newParentId, origParentId])
     })
+    // Groups the layer left or joined fit their layers; a stacking change can move a group's box
+    // too, when a mask changes what it clips.
+    fitEnclosingGroupsWithUndo(ctx, [origParentId, newParentId])
   }
 
   /**
@@ -107,22 +87,20 @@ export function createStructureReorderActions(ctx: EditorContext) {
       if (ctx.graph.getNode(parentId)?.childIds[index] === childId) continue
       ctx.graph.insertChildAt(childId, parentId, index)
     }
-    ctx.runLayoutForNode(parentId)
+    ctx.runLayoutForParents([parentId])
     ctx.requestRender()
   }
 
-  /** Puts a frame's children in `order` as one undo step, laying the frame out once. */
+  /**
+   * Puts a frame's children in `order` as one undo step with any slot it claims, laying the frame
+   * out once.
+   */
   function setChildOrder(parentId: string, order: readonly string[], label = 'Reorder') {
     const before = ctx.graph.getNode(parentId)?.childIds
     if (!before || order.every((id, index) => id === before[index])) return
-    if (!prepareSlotEdits(ctx, [parentId])) return
-    const previous = [...before]
-    const next = [...order]
-    applyChildOrder(parentId, next)
-    ctx.undo.push({
-      label,
-      forward: () => applyChildOrder(parentId, next),
-      inverse: () => applyChildOrder(parentId, previous)
+    ctx.undo.runBatch(label, () => {
+      if (!prepareSlotEdits(ctx, [parentId])) return
+      recordEdit(ctx, { label, selection: 'keep' }, () => applyChildOrder(parentId, order))
     })
   }
 
@@ -138,26 +116,13 @@ export function createStructureReorderActions(ctx: EditorContext) {
       if (parentId) parentIds.add(parentId)
     }
 
-    const before = new Map<string, string[]>()
-    const after = new Map<string, string[]>()
-    for (const parentId of parentIds) {
-      const childIds = ctx.graph.getNode(parentId)?.childIds
-      if (!childIds) continue
-      const next = reorder(childIds, selectedIds)
-      if (next.every((id, index) => id === childIds[index])) continue
-      before.set(parentId, [...childIds])
-      after.set(parentId, next)
-      applyChildOrder(parentId, next)
-    }
-    if (after.size === 0) return
-
-    ctx.undo.push({
-      label,
-      forward: () => {
-        for (const [parentId, childIds] of after) applyChildOrder(parentId, childIds)
-      },
-      inverse: () => {
-        for (const [parentId, childIds] of before) applyChildOrder(parentId, childIds)
+    recordEdit(ctx, { label, selection: 'keep' }, () => {
+      for (const parentId of parentIds) {
+        const childIds = ctx.graph.getNode(parentId)?.childIds
+        if (!childIds) continue
+        const next = reorder(childIds, selectedIds)
+        if (next.every((id, index) => id === childIds[index])) continue
+        applyChildOrder(parentId, next)
       }
     })
   }

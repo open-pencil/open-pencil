@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import type { Color, Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { colorToHexRaw } from '@open-pencil/scene-graph/color'
+import { SIDE_STROKE_TYPES } from '@open-pencil/scene-graph/node-defaults'
+import type { Color } from '@open-pencil/scene-graph/primitives'
+import { useColorBindingProvider } from '@open-pencil/vue/controls/binding-provider'
+import { applySolidStrokeColor, applyStrokePaint } from '@open-pencil/vue/controls/color-model'
+import { MIXED, useNodeProps } from '@open-pencil/vue/controls/node-props'
+import { useOkHCL } from '@open-pencil/vue/controls/okhcl'
+import { useStrokeControls } from '@open-pencil/vue/controls/stroke'
 import {
-  applySolidStrokeColor,
-  applyStrokePaint,
   BindableValueRoot,
-  MIXED,
-  useColorBindingProvider,
-  useI18n,
-  useNodeProps,
-  useOkHCL,
-  useStrokeControls
-} from '@open-pencil/vue'
-import type { BindableValueActions } from '@open-pencil/vue'
+  type BindableValueActions
+} from '@open-pencil/vue/primitives/BindableValue'
 
 import FillPicker from '@/components/fill-picker/FillPicker.vue'
 import NumberField from '@/components/inputs/NumberField.vue'
@@ -27,7 +26,8 @@ import {
   commitPaintMutation,
   paintBindingTargets
 } from '@/components/properties/paint/binding'
-import { useGradientEditing } from '@/components/properties/paint/gradient-edit'
+import DeletedVariableMark from '@/components/properties/paint/DeletedVariableMark.vue'
+import { useGradientEditing } from '@/components/properties/paint/edit/gradient'
 import { createStrokeOkhclAdapter } from '@/components/properties/paint/okhcl'
 import PaintValue from '@/components/properties/paint/PaintValue.vue'
 import PropertyListRoot from '@/components/properties/PropertyListRoot.vue'
@@ -40,9 +40,11 @@ const {
   visible: stylesVisible,
   hasStyle,
   value: styleValue,
-  options: styleOptions,
+  groups: styleGroups,
   update: updateStyle
 } = useSharedStylePicker('stroke')
+
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import StrokeSettingsPopover from './StrokeSettingsPopover.vue'
 
@@ -68,8 +70,16 @@ function onPickerOpenChange(
   gradients.setOpen(gradients.target(nodeIds, 'strokes', index), open)
   if (!open) commitPaintMutation(binding)
 }
-const { panels, common } = useI18n()
+const panels = useMessages('panels')
+const common = useMessages('common')
 const expandedSides = ref(false)
+/** Figma strokes each side apart only on rectangles, frames, components, and instances. */
+const sidesOffered = computed(
+  () =>
+    selectedNodes.value.length > 0 &&
+    selectedNodes.value.every((node) => SIDE_STROKE_TYPES.has(node.type))
+)
+const sidesShown = computed(() => sidesOffered.value && expandedSides.value)
 
 /** A bound variable colours the swatch, but only a solid stroke has one colour to replace. */
 function displayStroke(stroke: Stroke, resolvedColor: Color | undefined): Fill {
@@ -117,7 +127,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
         <AppSelect
           v-if="stylesVisible && !hasStyle"
           :model-value="styleValue"
-          :options="styleOptions"
+          :groups="styleGroups"
           @update:model-value="updateStyle"
         >
           <template #trigger>
@@ -134,14 +144,14 @@ function onToggleSides(nodes: readonly SceneNode[]) {
       <AppSelect
         v-if="stylesVisible && hasStyle"
         :model-value="styleValue"
-        :options="styleOptions"
+        :groups="styleGroups"
         :label="panels.strokeStyle"
         data-property="stroke-style"
         class="mb-1.5"
         @update:model-value="updateStyle"
       />
 
-      <p v-if="isMixed" class="text-[11px] text-muted">{{ panels.mixedStrokesHelp }}</p>
+      <p v-if="isMixed" class="text-2xs text-muted">{{ panels.mixedStrokesHelp }}</p>
 
       <PropertyItemRow
         v-for="(stroke, index) in items"
@@ -164,10 +174,20 @@ function onToggleSides(nodes: readonly SceneNode[]) {
             @update:opacity="actions.patch(index, { opacity: $event })"
           >
             <template #preview>
+              <DeletedVariableMark
+                v-if="binding.variable?.deleted"
+                :label="panels.variableDeleted"
+              />
               <FillPicker
+                v-else
                 :label="panels.stroke"
                 :fill="displayStroke(stroke, binding.resolvedValue)"
-                :okhcl="createStrokeOkhclAdapter(okhcl, activeNode, index)"
+                :okhcl="
+                  createStrokeOkhclAdapter(okhcl, activeNode, index, (update) =>
+                    applyPaintMutation(binding.actions, flush, update)
+                  )
+                "
+                :layer-size="selectedNodeIds.length === 1 ? activeNode : null"
                 :keep-open="gradients.pressesHandle"
                 :active-stop="gradients.stop(gradients.target(selectedNodeIds, 'strokes', index))"
                 @update:active-stop="
@@ -179,6 +199,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
                   )
                 "
                 @open-change="onPickerOpenChange(selectedNodeIds, index, $event, binding.actions)"
+                @commit="commitPaintMutation(binding.actions)"
                 @cancel="cancelPaintMutation(binding.actions)"
               />
             </template>
@@ -225,7 +246,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
       <div v-if="!isMixed && items.length > 0" class="mt-1 flex items-center gap-1.5">
         <AppSelect
           :label="panels.strokeType"
-          :ui="{ trigger: 'w-[88px] flex-none' }"
+          :ui="{ trigger: 'w-22 flex-none' }"
           :model-value="alignValue"
           :placeholder="panels.mixed"
           :options="strokeCtx.alignOptions"
@@ -234,7 +255,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
         />
         <Tip :label="panels.strokeWeight">
           <NumberField
-            v-if="!expandedSides"
+            v-if="!sidesShown"
             class="flex-1"
             icon="W"
             :model-value="items[0]?.weight ?? 1"
@@ -249,9 +270,10 @@ function onToggleSides(nodes: readonly SceneNode[]) {
           @patch="actions.patch(0, $event)"
         />
         <IconButton
+          v-if="sidesOffered"
           :label="panels.strokeSides"
           size="xs"
-          class="size-[26px] shrink-0"
+          class="size-6.5 shrink-0"
           :active="expandedSides"
           data-property="stroke-sides"
           @click="onToggleSides(selectedNodes)"
@@ -263,7 +285,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
       <StrokeSettingsPopover v-if="isMixed && advancedActive" />
 
       <div
-        v-if="!isMixed && items.length > 0 && expandedSides"
+        v-if="!isMixed && items.length > 0 && sidesShown"
         class="mt-1.5 grid grid-cols-2 gap-1.5"
       >
         <NumberField

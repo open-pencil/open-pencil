@@ -1,14 +1,17 @@
 export {
   canMakeBooleanSourceNode,
   canMakeBooleanSourcePath,
-  hasVisibleStrokeSourceNode,
+  measureBooleanResult,
   nodeHasVisibleStroke
 } from './boolean'
+export { flattenNodesToVectorProps, type VectorFlattenProps } from './flatten'
 export {
-  flattenNodesToVectorProps,
-  outlineStrokeNodesToVectorProps,
-  type VectorFlattenProps
-} from './flatten'
+  canOutlineStroke,
+  layersToOutline,
+  outlineStrokeLayer,
+  type OutlinedLayer,
+  type OutlinePiece
+} from './outline-stroke'
 export {
   distanceToGuideSegment,
   getGuideScreenSegment,
@@ -26,7 +29,8 @@ export {
   type RenderOverlays,
   type RulerTheme,
   type SelectionTheme
-} from './renderer'
+} from './renderer/skia'
+export { createOffscreenRenderer, withOffscreenRenderer } from './renderer/offscreen'
 export {
   hitTestIssueMarkers,
   issueMarkerLabel,
@@ -42,3 +46,6 @@ export type {
   DesignIssueSeverity,
   PlacedIssueMarker
 } from './issues/types'
+export { groupMarks, marksOverlap, type MarkGroup, type ScreenMark } from './marks/group'
+export { hitTestStatusLabels, type PlacedStatusLabel } from './labels/status'
+export { LabelCache, type CachedComponent, type CachedSection } from './labels/cache'

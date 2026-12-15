@@ -1,4 +1,5 @@
-import type { GUID, NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { GUID } from '@open-pencil/kiwi/fig'
+import type { AssetRef, NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
 import { isUnsupportedFigFragmentType } from '../node-classification'
@@ -7,15 +8,21 @@ import {
   type AssemblyState,
   type DocumentAssemblyOptions
 } from './materialize'
+import { withoutHeldShaderDefinitions } from './shaders/definitions'
 
 export interface FragmentOptions {
   /** Only empty instances with no saved claims may lose an unavailable component. */
   missingComponent?: 'error' | 'detach-empty'
+  /** Whether the destination already holds a shader's definition, which the fragment then leaves out. */
+  holdsShader?: (asset: AssetRef) => boolean
 }
 
-export interface FragmentMaterializationOptions extends FragmentOptions {
-  images?: DocumentAssemblyOptions['images']
-}
+/**
+ * A fragment is read as a document is: the reader's diagnostic handlers decide whether a stale
+ * record is skipped and reported or refuses the fragment, exactly as they do for a file.
+ */
+export interface FragmentMaterializationOptions
+  extends FragmentOptions, Omit<DocumentAssemblyOptions, 'pageIds' | 'derivedBounds'> {}
 
 export interface MaterializedFigFragment extends AssemblyState {
   rootIds: string[]
@@ -29,10 +36,7 @@ export function materializeFigFragment(
   options: FragmentMaterializationOptions = {}
 ): MaterializedFigFragment {
   const changes = normalizeFigFragment(source, options)
-  const result = materializeDocument(changes, blobs, {
-    derivedBounds: true,
-    images: options.images
-  })
+  const result = materializeDocument(changes, blobs, { ...options, derivedBounds: true })
   const rootIds: string[] = []
   const dependencyPageIds: string[] = []
   for (const page of changes) {
@@ -40,7 +44,7 @@ export function materializeFigFragment(
     const id = result.sources.get(guidToString(page.guid))
     if (!id) continue
     if (page.internalOnly) dependencyPageIds.push(id)
-    else rootIds.push(...result.graph.getChildren(id).map((node) => node.id))
+    else for (const child of result.graph.getChildren(id)) rootIds.push(child.id)
   }
   return { ...result, rootIds, dependencyPageIds }
 }
@@ -105,9 +109,12 @@ export function normalizeFigFragment(
   source: readonly NodeChange[],
   options: FragmentOptions = {}
 ): NodeChange[] {
-  const changes = source
+  const cloned = source
     .filter((node) => !isUnsupportedFigFragmentType(node.type))
     .map((node) => structuredClone(node))
+  const changes = options.holdsShader
+    ? withoutHeldShaderDefinitions(cloned, options.holdsShader)
+    : cloned
   const { ids, children, allocate } = indexFragment(changes)
   const documents = changes.filter((node) => node.type === 'DOCUMENT')
   if (documents.length > 1) throw new Error('Multiple fragment documents')

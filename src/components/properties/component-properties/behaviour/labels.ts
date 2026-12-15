@@ -1,13 +1,17 @@
 import { computed } from 'vue'
 
-import type { BehaviourKind, InteractionState } from '@open-pencil/scene-graph'
-import { useI18n } from '@open-pencil/vue'
+import type {
+  BehaviourKind,
+  InteractionState,
+  ListingPart
+} from '@open-pencil/scene-graph/behaviours'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 /** Translated names of behaviour kinds, values, parts, and interaction states. */
 export function useBehaviourLabels() {
-  const { panels } = useI18n()
+  const behaviours = useMessages('panels/behaviours')
   return computed(() => {
-    const p = panels.value
+    const p = behaviours.value
     const kinds: Record<BehaviourKind, { label: string; description: string }> = {
       button: { label: p.behaviourButton, description: p.behaviourButtonDescription },
       textField: { label: p.behaviourTextField, description: p.behaviourTextFieldDescription },
@@ -28,18 +32,29 @@ export function useBehaviourLabels() {
       slider: { label: p.behaviourSlider, description: p.behaviourSliderDescription },
       progress: { label: p.behaviourProgress, description: p.behaviourProgressDescription },
       tabs: { label: p.behaviourTabs, description: p.behaviourTabsDescription },
+      tab: { label: p.behaviourTab, description: p.behaviourTabDescription },
       collapsible: {
         label: p.behaviourCollapsible,
         description: p.behaviourCollapsibleDescription
       },
-      accordion: { label: p.behaviourAccordion, description: p.behaviourAccordionDescription }
+      accordion: { label: p.behaviourAccordion, description: p.behaviourAccordionDescription },
+      popover: { label: p.behaviourPopover, description: p.behaviourPopoverDescription },
+      tooltip: { label: p.behaviourTooltip, description: p.behaviourTooltipDescription },
+      hoverCard: { label: p.behaviourHoverCard, description: p.behaviourHoverCardDescription },
+      dropdownMenu: {
+        label: p.behaviourDropdownMenu,
+        description: p.behaviourDropdownMenuDescription
+      },
+      select: { label: p.behaviourSelect, description: p.behaviourSelectDescription },
+      dialog: { label: p.behaviourDialog, description: p.behaviourDialogDescription }
     }
     const values: Record<string, string> = {
       value: p.behaviourValue,
       open: p.behaviourOpen,
       filled: p.behaviourFilled,
       text: p.behaviourText,
-      disabled: p.behaviourDisabled
+      disabled: p.behaviourDisabled,
+      invalid: p.behaviourInvalid
     }
     const parts: Record<string, string> = {
       track: p.behaviourTrack,
@@ -50,6 +65,9 @@ export function useBehaviourLabels() {
       trigger: p.behaviourTrigger,
       content: p.behaviourContent,
       panels: p.behaviourPanels,
+      title: p.behaviourTitle,
+      description: p.behaviourDescription,
+      viewport: p.behaviourViewport,
       items: p.behaviourItems,
       increment: p.behaviourIncrement,
       decrement: p.behaviourDecrement
@@ -59,7 +77,8 @@ export function useBehaviourLabels() {
       hover: p.behaviourStateHover,
       pressed: p.behaviourStatePressed,
       focus: p.behaviourStateFocus,
-      disabled: p.behaviourStateDisabled
+      disabled: p.behaviourStateDisabled,
+      invalid: p.behaviourStateInvalid
     }
     /** What a control's main value is called, which code calls its `value`. */
     const mainValue: Partial<Record<BehaviourKind, string>> = {
@@ -67,11 +86,19 @@ export function useBehaviourLabels() {
       checkbox: p.behaviourChecked,
       radio: p.behaviourChecked,
       toggle: p.behaviourPressed,
+      tab: p.behaviourSelected,
       textField: p.behaviourText,
       textarea: p.behaviourText
     }
+    const listingRoles: Record<ListingPart | 'item', string> = {
+      item: p.listingItem,
+      group: p.listingGroup,
+      label: p.listingLabel,
+      separator: p.listingSeparator
+    }
     return {
       state: (state: InteractionState) => states[state],
+      listingRole: (role: ListingPart | 'item') => listingRoles[role],
       /** A value's name for this kind of control. */
       valueOf: (kind: BehaviourKind, id: string) =>
         (id === 'value' ? mainValue[kind] : undefined) ??

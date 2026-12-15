@@ -1,13 +1,17 @@
 import { isEqual } from 'es-toolkit/predicate'
 
+import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   applyComponentPropertyValue,
-  cloneInstanceOverrideState,
   componentPropertyDefinitions,
-  findComponentPropertyTargets
-} from '@open-pencil/scene-graph'
-import type { SceneNode } from '@open-pencil/scene-graph'
+  findComponentPropertyTargets,
+  recordAssignmentOverride
+} from '@open-pencil/scene-graph/components'
+import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
+import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 
+import { recordEdit } from '#core/editor/history/edit'
+import { refitGroupsAroundLayers } from '#core/editor/structure/group/bounds'
 import type { EditorContext } from '#core/editor/types'
 
 /** Whether a boolean property drives the layer's visibility. */
@@ -47,30 +51,22 @@ export function applyBoundVisibilityEdit(
   const layers = findComponentPropertyTargets(ctx.graph, instance, propertyId).flatMap((target) =>
     target.field === 'VISIBLE' ? [target.node.id] : []
   )
+  const owner = instance.parentId ? findInstanceAncestor(ctx.graph, instance.parentId) : undefined
   const snapshot = () => ({
     componentPropertyAssignments: { ...instance.componentPropertyAssignments },
     instanceOverrides: cloneInstanceOverrideState(instance.instanceOverrides),
+    ownerOverrides: owner && cloneInstanceOverrideState(owner.instanceOverrides),
     layers: layers.map((id) => [id, ctx.graph.getNode(id)?.visible ?? true] as const)
   })
-  const before = snapshot()
-  applyComponentPropertyValue(ctx.graph, instance.id, definition, String(visible))
-  const after = snapshot()
-  // The property already had the value, as when another layer it drives was just shown.
-  if (isEqual(before, after)) return true
-  const apply = (values: typeof before) => {
-    ctx.graph.updateNode(instance.id, {
-      componentPropertyAssignments: { ...values.componentPropertyAssignments },
-      instanceOverrides: cloneInstanceOverrideState(values.instanceOverrides)
-    })
-    for (const [id, shown] of values.layers) ctx.graph.updateNode(id, { visible: shown })
+  recordEdit(ctx, { label: visible ? 'Show layer' : 'Hide layer', selection: 'keep' }, () => {
+    const before = snapshot()
+    applyComponentPropertyValue(ctx.graph, instance.id, definition, String(visible))
+    // The property already had the value, as when another layer it drives was just shown.
+    if (isEqual(before, snapshot())) return
+    recordAssignmentOverride(ctx.graph, instance.id, propertyId)
+    refitGroupsAroundLayers(ctx, layers)
     ctx.runLayoutForNode(instance.id)
-    ctx.requestRender()
-  }
-  ctx.runLayoutForNode(instance.id)
-  ctx.undo.push({
-    label: visible ? 'Show layer' : 'Hide layer',
-    forward: () => apply(after),
-    inverse: () => apply(before)
   })
+  ctx.requestRender()
   return true
 }

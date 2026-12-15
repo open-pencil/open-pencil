@@ -1,0 +1,10 @@
+{
+  "opening": "正在打开文档…",
+  "unavailable": "无法在此显示此文档。",
+  "fullScreen": "全屏",
+  "exitFullScreen": "退出全屏",
+  "copyLink": "复制链接",
+  "copied": "已复制",
+  "openInEditor": "在 OpenPencil 中打开",
+  "linkFailed": "无法在此打开链接。请改为复制链接。"
+}

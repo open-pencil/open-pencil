@@ -1,79 +1,147 @@
-import {
-  Align,
-  Direction,
-  Display,
-  FlexDirection,
-  Gutter,
-  Edge,
-  MeasureMode,
-  Overflow,
-  Wrap,
-  type Node as YogaNode
-} from 'yoga-layout'
+import { once, pick, uniq } from 'es-toolkit'
 
-import { resolveNodeLayoutDirection } from '@open-pencil/scene-graph/text-direction'
+import { generatedFrameOwner } from '@open-pencil/scene-graph/generated'
+import { resolveNodeLayoutDirection } from '@open-pencil/scene-graph/text/direction'
+import { computeLayout as computeBoxes, type LayoutNode } from '@open-pencil/taffy'
 
-import { applyYogaLayout } from './layout/apply'
 import {
-  asFlatLeaf,
+  applyComputedLayout,
+  type ComputeLayoutFn,
+  laysOutOwnChildrenAlone,
+  resizedSince
+} from './layout/apply'
+import {
   asLaidOutIn,
   fillKeepsSizeInHuggingParent,
-  heldHugAxis,
+  holdFillMinimum,
   ownAxisSizing,
   setCrossAxisSizing,
   setMainAxisSizing
 } from './layout/axis-sizing'
-import { keepsSavedLayout, usesDetachedDerivedLayout } from './layout/derived'
+import { routeShownConnectors } from './layout/connectors'
+import { usesDetachedDerivedLayout } from './layout/derived'
 import { applyEffectiveGeneratedTextLayout } from './layout/effective-generated-text'
+import { derivedMainAxisFitsParent } from './layout/fills-parent'
+import { insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
 import { buildGridTree, createGridChildNode } from './layout/grid'
-import { sizeAutoResizingText } from './layout/text-auto-resize'
+import { configureChildAsLeaf } from './layout/leaf'
+import { sizeAutoResizingText } from './layout/text/auto-resize'
+import { measuringTextOf } from './layout/text/measurement'
+import { asTurnedInLayout, measureTurnedText } from './layout/turn/child'
+export { routeShownConnectors } from './layout/connectors'
+export { sizeAutoResizingText } from './layout/text/auto-resize'
+export {
+  flowGaps,
+  gapTick,
+  PADDING_SIDES,
+  paddingOf,
+  paddingRect,
+  paddingTick,
+  type FlowGap,
+  type PaddingSide
+} from './layout/spacing-marks'
 export {
   estimateTextSize,
+  autoLineHeight,
   getTextMeasurer,
+  installTextBaselineMeasurer,
   installTextMeasurer,
   setTextMeasurer,
+  withTextBaselineMeasurer,
+  type TextBaselineMeasurer,
   type TextMeasurer
-} from './layout/text-measurement'
+} from './layout/text/measurement'
+import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { connectorsAffectedBy, layoutConnector } from '@open-pencil/scene-graph/connectors'
+import { heldHugAxes, inLayoutFlow, layoutSizing } from '@open-pencil/scene-graph/layout'
 import {
-  layoutSizing,
-  type LayoutSizing,
-  type SceneGraph,
-  type SceneNode
-} from '@open-pencil/scene-graph'
+  createSceneMutationImpact,
+  recordSceneMutations
+} from '@open-pencil/scene-graph/mutation-impact'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 
-import { estimateTextSize, getTextMeasurer } from './layout/text-measurement'
 import {
+  alignCappedFill,
   applyMinMaxConstraints,
   applyLockedAspectRatio,
+  applyRelativeSize,
+  atObliqueShares,
   configureAbsoluteChild,
-  configureNonTextLeaf,
-  createYogaNode,
-  freeYogaTree,
-  mapAlign,
+  createLayoutNode,
   mapAlignSelf,
   mapGridTrack,
-  mapJustify,
-  parentStretchedAxis
-} from './layout/yoga-helpers'
+  parentSizedAcross,
+  parentStretchedAxis,
+  setLayoutPadding,
+  turnedFrameGrownAxis
+} from './layout/node'
+import { fitShapeWithTextFrame } from './layout/shape-with-text'
 
 export function computeLayout(graph: SceneGraph, frameId: string): void {
-  graph.withLayoutMutations(() => computeLayoutInternal(graph, frameId))
+  graph.withLayoutMutations(() =>
+    measuringTextOf(graph, () => computeLayoutInternal(graph, frameId))
+  )
 }
+
+type SizeAlone = (child: SceneNode) => SceneNode
+
+type LayoutPass = 'final' | 'turned-frame-resized-after-placing'
+
+const sizedAlready: SizeAlone = (child) => child
 
 function computeLayoutInternal(graph: SceneGraph, frameId: string): void {
+  const sizeAlone: SizeAlone = (child) => sizedOnItsOwn(graph, child)
+  layOutToTheFinalSizes(graph, frameId, sizeAlone, computeLayoutInternal)
+}
+
+function relayOutSizedAlone(graph: SceneGraph, frameId: string): void {
+  layOutToTheFinalSizes(graph, frameId, sizedAlready, relayOutSizedAlone)
+}
+
+function layOutToTheFinalSizes(
+  graph: SceneGraph,
+  frameId: string,
+  sizeAlone: SizeAlone,
+  computeLayout: ComputeLayoutFn
+): void {
+  if (layOut(graph, frameId, sizeAlone, computeLayout) !== 'final') {
+    layOut(graph, frameId, sizedAlready, computeLayout)
+  }
+}
+
+function layOut(
+  graph: SceneGraph,
+  frameId: string,
+  sizeAlone: SizeAlone,
+  computeLayout: ComputeLayoutFn
+): LayoutPass {
   const frame = graph.getNode(frameId)
-  if (!frame || frame.layoutMode === 'NONE') return
+  if (!frame || frame.layoutMode === 'NONE') return 'final'
+  // A shape with text takes its size from its label before laying the label out in it.
+  fitShapeWithTextFrame(graph, frame)
 
   const rootDirection = resolveComputedLayoutDirection(graph, frame)
-  const yogaDirection = rootDirection === 'RTL' ? Direction.RTL : Direction.LTR
-  const yogaRoot =
+  const root =
     frame.layoutMode === 'GRID'
-      ? buildGridTree(graph, frame, rootDirection)
-      : buildYogaTree(graph, frame, rootDirection)
-  yogaRoot.calculateLayout(undefined, undefined, yogaDirection)
-  applyYogaLayout(graph, frame, yogaRoot, computeLayoutInternal)
-  freeYogaTree(yogaRoot)
+      ? buildGridTree(graph, frame, rootDirection, sizeAlone)
+      : buildFlexTree(graph, frame, rootDirection, sizeAlone)
+  computeBoxes(root)
+  let pass: LayoutPass = 'final'
+  const relayOut: ComputeLayoutFn = (layoutGraph, id) => {
+    const placed = layoutGraph.getNode(id)
+    if (!placed) {
+      return
+    }
+    const placedSize = pick(placed, ['width', 'height'])
+    relayOutSizedAlone(layoutGraph, id)
+    if (resizedSince(layoutGraph, id, placedSize)) {
+      pass = 'turned-frame-resized-after-placing'
+    }
+  }
+  applyComputedLayout(graph, frame, root, computeLayout, relayOut)
+  return pass
 }
+
 function resolveComputedLayoutDirection(
   graph: SceneGraph,
   node: Pick<SceneNode, 'layoutDirection' | 'parentId'>
@@ -84,14 +152,98 @@ function resolveComputedLayoutDirection(
 }
 
 export function computeAllLayouts(graph: SceneGraph, scopeId?: string): void {
-  graph.withLayoutMutations(() => {
-    const rootId = scopeId ?? graph.rootId
-    const visited = new Set<string>()
-    computeLayoutsBottomUp(graph, rootId, visited)
-    if (applyEffectiveGeneratedTextLayout(graph, rootId)) {
-      computeLayoutsBottomUp(graph, rootId, new Set())
+  computeSubtreeLayouts(graph, scopeId ?? graph.rootId, new Set())
+}
+
+/** Lays out `id` and the layers inside it, then each auto layout around it, which its size moves. */
+export function computeLayoutsAround(graph: SceneGraph, id: string): void {
+  const node = graph.getNode(id)
+  if (!node) return
+  computeAllLayouts(graph, id)
+  let parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  while (parent) {
+    if (parent.layoutMode !== 'NONE') computeLayout(graph, parent.id)
+    parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
+  }
+}
+
+/**
+ * Lays text out again once its fonts are prepared, since text whose fonts were not keeps the size
+ * it had. Layout measures text only in auto layout, so text that sizes itself is measured here,
+ * unless it keeps the glyphs its file saved, whose size is the file's; then the frames around it
+ * and the sticky note, shape, or connector it names are laid out, by `layOutAround` when given.
+ * Without it, each frame is laid out once however many of the texts it holds, and an imported
+ * instance keeps its saved layout, as a document's own layout leaves it.
+ */
+export function layOutPreparedText(
+  graph: SceneGraph,
+  ids: Iterable<string>,
+  layOutAround?: (id: string) => void
+): void {
+  const scopes: string[] = []
+  for (const id of ids) {
+    const node = graph.getNode(id)
+    if (!node) continue
+    if (!node.derivedTextGlyphs?.length) sizeAutoResizingText(graph, id)
+    scopes.push(id)
+    const owner = generatedFrameOwner(graph, node)
+    if (owner) scopes.push(owner.id)
+    if (layOutAround) for (const scope of scopes.splice(0)) layOutAround(scope)
+  }
+  if (scopes.length > 0) graph.withLayoutMutations(() => layOutScopesOnce(graph, uniq(scopes)))
+}
+
+/**
+ * Lays out each scope's layers, then each auto layout around them once, the deepest first. An
+ * imported instance keeps the layout its file saved unless `relaidInstances` names it.
+ */
+export function layOutScopesOnce(
+  graph: SceneGraph,
+  scopes: readonly string[],
+  relaidInstances: ReadonlySet<string> = new Set()
+): void {
+  const depths = new Map<string, number>()
+  for (const id of scopes) {
+    computeSubtreeLayouts(graph, id, relaidInstances)
+    const chain: SceneNode[] = []
+    for (let node = graph.getNode(id); node?.parentId;) {
+      const parent = graph.getNode(node.parentId)
+      // An imported instance keeps the layout its file saved, so nothing above it moves either.
+      if (!parent || (preservesImportedInstanceLayout(parent) && !relaidInstances.has(parent.id)))
+        break
+      chain.push(parent)
+      node = parent
     }
-  })
+    for (const parent of chain) {
+      if (parent.layoutMode !== 'NONE' && !depths.has(parent.id))
+        depths.set(parent.id, depthOf(graph, parent))
+    }
+  }
+  const frames = [...depths].sort(([, a], [, b]) => b - a).map(([id]) => id)
+  for (const id of frames) computeLayout(graph, id)
+}
+
+function depthOf(graph: SceneGraph, node: SceneNode): number {
+  let depth = 0
+  for (let parentId = node.parentId; parentId; parentId = graph.getNode(parentId)?.parentId ?? null)
+    depth++
+  return depth
+}
+
+export function computeSubtreeLayouts(
+  graph: SceneGraph,
+  rootId: string,
+  relaidInstances: ReadonlySet<string>
+): void {
+  graph.withLayoutMutations(() =>
+    measuringTextOf(graph, () => {
+      computeLayoutsBottomUp(graph, rootId, startBottomUpPass(relaidInstances))
+      if (applyEffectiveGeneratedTextLayout(graph, rootId)) {
+        computeLayoutsBottomUp(graph, rootId, startBottomUpPass(relaidInstances))
+      }
+      routeShownConnectors(graph, rootId)
+    })
+  )
 }
 
 /**
@@ -101,34 +253,95 @@ export function computeAllLayouts(graph: SceneGraph, scopeId?: string): void {
  */
 export function layoutAuthoredNodes(graph: SceneGraph, rootIds: Iterable<string>): void {
   const roots = [...rootIds]
-  const pageIds = new Set<string>()
   let outsidePages = false
   for (const id of roots) {
     sizeAutoResizingText(graph, id)
-    const page = graph.pageOf(id)
-    if (page !== null) pageIds.add(page)
-    else outsidePages = true
+    if (graph.pageOf(id) === null) outsidePages = true
   }
+  // Only the new layers and the auto layouts around them move, each laid out once; an imported
+  // instance keeps the layout its file saved, as the page's own layout leaves it.
   const layout = () => {
     if (outsidePages) computeAllLayouts(graph)
-    else for (const pageId of pageIds) computeAllLayouts(graph, pageId)
+    else graph.withLayoutMutations(() => layOutScopesOnce(graph, roots))
   }
-  layout()
-  // Layout gives wrapping text its width, which its height follows.
-  if (roots.map((id) => sizeAutoResizingText(graph, id, true)).some(Boolean)) layout()
+  const impact = createSceneMutationImpact()
+  const stopRecording = recordSceneMutations(graph, impact)
+  try {
+    layout()
+    // Layout gives wrapping text its width, which its height follows.
+    if (roots.map((id) => sizeAutoResizingText(graph, id, true)).some(Boolean)) layout()
+  } finally {
+    stopRecording()
+  }
+  // Connectors authored with the layers they join route once those layers are in place, and those
+  // joining or beside a layer the layout moved route again, as an edit's layout routes them.
+  const moved = new Set([...roots, ...impact.layoutNodeIds])
+  for (const connector of connectorsAffectedBy(graph, moved)) layoutConnector(graph, connector)
 }
 
-function computeLayoutsBottomUp(graph: SceneGraph, nodeId: string, visited: Set<string>): void {
+interface BottomUpPass {
+  visited: Set<string>
+  relaidInstances: ReadonlySet<string>
+  sizesLaidOutBeforeParent: Map<string, Size>
+}
+
+function startBottomUpPass(relaidInstances: ReadonlySet<string>): BottomUpPass {
+  return { visited: new Set(), relaidInstances, sizesLaidOutBeforeParent: new Map() }
+}
+
+function computeLayoutsBottomUp(graph: SceneGraph, nodeId: string, pass: BottomUpPass): void {
   const node = graph.getNode(nodeId)
-  if (!node || visited.has(nodeId)) return
-  visited.add(nodeId)
+  if (!node || pass.visited.has(nodeId)) {
+    return
+  }
+  pass.visited.add(nodeId)
 
   for (const childId of node.childIds) {
-    computeLayoutsBottomUp(graph, childId, visited)
+    computeLayoutsBottomUp(graph, childId, pass)
   }
 
-  if (node.layoutMode !== 'NONE' && !preservesImportedInstanceLayout(node)) {
-    computeLayout(graph, nodeId)
+  const keepsSavedInstanceLayout =
+    preservesImportedInstanceLayout(node) && !pass.relaidInstances.has(nodeId)
+  if (node.layoutMode !== 'NONE' && !keepsSavedInstanceLayout) {
+    const changedBefore = graph.layoutChangedInputCount
+    layOutAfterItsChildren(graph, node, pass.sizesLaidOutBeforeParent)
+    const settled = graph.layoutChangedInputCount === changedBefore
+    if (settled && !inGridCell(graph, node)) {
+      pass.sizesLaidOutBeforeParent.set(nodeId, pick(node, ['width', 'height']))
+    }
+  }
+}
+
+function inGridCell(graph: SceneGraph, node: SceneNode): boolean {
+  return node.parentId !== null && graph.getNode(node.parentId)?.layoutMode === 'GRID'
+}
+
+function layOutAfterItsChildren(
+  graph: SceneGraph,
+  frame: SceneNode,
+  sizesLaidOutBeforeParent: Map<string, Size>
+): void {
+  const laidOutAtThisSize = (id: string) => {
+    const size = sizesLaidOutBeforeParent.get(id)
+    if (size && !resizedSince(graph, id, size)) {
+      return true
+    }
+    sizesLaidOutBeforeParent.delete(id)
+    return false
+  }
+  const sizeAlone: SizeAlone = (child) => sizedOnItsOwn(graph, child)
+  const layOutUnlessLaidOut: ComputeLayoutFn = (layoutGraph, id) => {
+    if (!laidOutAtThisSize(id)) {
+      computeLayoutInternal(layoutGraph, id)
+    }
+  }
+  graph.withLayoutMutations(() =>
+    measuringTextOf(graph, () =>
+      layOutToTheFinalSizes(graph, frame.id, sizeAlone, layOutUnlessLaidOut)
+    )
+  )
+  for (const childId of frame.childIds) {
+    sizesLaidOutBeforeParent.delete(childId)
   }
 }
 
@@ -136,116 +349,137 @@ function preservesImportedInstanceLayout(node: SceneNode): boolean {
   return node.type === 'INSTANCE' && node.source.format === 'fig'
 }
 
-function buildYogaTree(
+function buildFlexTree(
   graph: SceneGraph,
   frame: SceneNode,
-  inheritedDirection: 'LTR' | 'RTL'
-): YogaNode {
-  const root = createYogaNode()
+  inheritedDirection: 'LTR' | 'RTL',
+  sizeAlone: SizeAlone
+): LayoutNode {
+  const root = createLayoutNode()
   const direction = resolveNodeLayoutDirection(frame, inheritedDirection)
 
   if (frame.primaryAxisSizing === 'FIXED') {
-    if (frame.layoutMode === 'HORIZONTAL') root.setWidth(frame.width)
-    else root.setHeight(frame.height)
+    if (frame.layoutMode === 'HORIZONTAL') root.style.width = frame.width
+    else root.style.height = frame.height
   }
   if (frame.counterAxisSizing === 'FIXED') {
-    if (frame.layoutMode === 'HORIZONTAL') root.setHeight(frame.height)
-    else root.setWidth(frame.width)
+    if (frame.layoutMode === 'HORIZONTAL') root.style.height = frame.height
+    else root.style.width = frame.width
   }
   // Laid out on its own, a frame its parent stretches keeps the size the parent gave it on
   // that axis, so its content aligns within that size rather than within a hug.
   const stretchedAxis = parentStretchedAxis(graph, frame)
-  if (stretchedAxis === 'width') root.setWidth(frame.width)
-  if (stretchedAxis === 'height') root.setHeight(frame.height)
-  const heldAxis = heldHugAxis(graph, frame)
-  if (heldAxis === 'width') root.setWidth(frame.width)
-  if (heldAxis === 'height') root.setHeight(frame.height)
+  if (stretchedAxis === 'width') root.style.width = frame.width
+  if (stretchedAxis === 'height') root.style.height = frame.height
+  const grownAxis = turnedFrameGrownAxis(graph, frame)
+  if (grownAxis === 'width') {
+    root.style.width = frame.width
+  }
+  if (grownAxis === 'height') {
+    root.style.height = frame.height
+  }
+  const heldAxes = heldHugAxes(graph, frame)
+  if (heldAxes.includes('width')) root.style.width = frame.width
+  if (heldAxes.includes('height')) root.style.height = frame.height
 
   configureFlexContainer(root, frame, direction)
-
-  const children = graph.getChildren(frame.id).map((child) => asLaidOutIn(graph, child, frame))
-  for (const child of children) {
-    const yogaChild = createYogaNode()
-
-    if (child.layoutPositioning === 'ABSOLUTE') {
-      configureAbsoluteChild(yogaChild, child)
-    } else if (!child.visible) {
-      yogaChild.setDisplay(Display.None)
-    } else if (child.layoutMode === 'GRID') {
-      configureChildAsGrid(yogaChild, child, frame, graph, direction)
-    } else if (child.layoutMode !== 'NONE') {
-      configureChildAsAutoLayout(yogaChild, child, frame, graph, direction)
-    } else {
-      configureChildAsLeaf(yogaChild, child, frame, graph)
-    }
-
-    root.insertChild(yogaChild, root.getChildCount())
-  }
+  insertFlexChildren(root, frame, graph, direction, sizeAlone)
 
   return root
 }
 
-function configureFlexContainer(
-  yogaNode: YogaNode,
-  node: SceneNode,
-  direction: Exclude<SceneNode['layoutDirection'], 'AUTO'>
+function insertFlexChildren(
+  parentNode: LayoutNode,
+  parent: SceneNode,
+  graph: SceneGraph,
+  direction: 'LTR' | 'RTL',
+  sizeAlone: SizeAlone
 ): void {
-  yogaNode.setDirection(direction === 'RTL' ? Direction.RTL : Direction.LTR)
-  yogaNode.setFlexDirection(
-    node.layoutMode === 'HORIZONTAL' ? FlexDirection.Row : FlexDirection.Column
-  )
-  yogaNode.setFlexWrap(node.layoutWrap === 'WRAP' ? Wrap.Wrap : Wrap.NoWrap)
-  yogaNode.setJustifyContent(mapJustify(node.primaryAxisAlign))
-  yogaNode.setAlignItems(mapAlign(node.counterAxisAlign))
-  if (node.clipsContent) yogaNode.setOverflow(Overflow.Hidden)
+  const box = insertFlowBox(parentNode, parent)
+  const flow: LayoutNode[] = []
+  const sizedAcross = once(() => parentSizedAcross(graph, parent))
+  for (const listed of graph.getChildren(parent.id)) {
+    const node = sizeAlone(listed)
+    const child = asLaidOutIn(graph, node, parent)
+    const item = createLayoutNode()
 
-  if (node.layoutWrap === 'WRAP' && node.counterAxisAlignContent === 'SPACE_BETWEEN') {
-    yogaNode.setAlignContent(Align.SpaceBetween)
+    if (child.layoutPositioning === 'ABSOLUTE') {
+      configureAbsoluteChild(item, child)
+    } else if (!inLayoutFlow(child)) {
+      item.style.display = 'none'
+    } else {
+      const laidOut = asTurnedInLayout(atObliqueShares(item, graph, child), parent)
+      configureInFlowChild(item, laidOut, parent, graph, direction, sizeAlone)
+      applyRelativeSize(item, graph, child)
+      measureTurnedText(item, child)
+      holdFillMinimum(item, laidOut, parent)
+      alignCappedFill(item, laidOut, parent, sizedAcross)
+      flow.push(item)
+    }
+
+    box.append(item)
   }
-
-  yogaNode.setPadding(Edge.Top, node.paddingTop)
-  yogaNode.setPadding(Edge.Right, node.paddingRight)
-  yogaNode.setPadding(Edge.Bottom, node.paddingBottom)
-  yogaNode.setPadding(Edge.Left, node.paddingLeft)
-
-  const primaryGap = node.primaryAxisAlign === 'SPACE_BETWEEN' ? 0 : node.itemSpacing
-  yogaNode.setGap(
-    Gutter.Column,
-    node.layoutMode === 'HORIZONTAL' ? primaryGap : node.counterAxisSpacing
-  )
-  yogaNode.setGap(
-    Gutter.Row,
-    node.layoutMode === 'HORIZONTAL' ? node.counterAxisSpacing : primaryGap
-  )
-
-  applyMinMaxConstraints(yogaNode, node)
+  setFlowEdges(parentNode, box, parent, flow, direction)
 }
 
-function configureChildAsGrid(
-  yogaChild: YogaNode,
+function sizedOnItsOwn(graph: SceneGraph, child: SceneNode): SceneNode {
+  if (!laysOutOwnChildrenAlone(child)) {
+    return child
+  }
+  computeLayoutInternal(graph, child.id)
+  return graph.getNode(child.id) ?? child
+}
+
+function configureInFlowChild(
+  item: LayoutNode,
   child: SceneNode,
   parent: SceneNode,
   graph: SceneGraph,
-  inheritedDirection: 'LTR' | 'RTL'
+  direction: 'LTR' | 'RTL',
+  sizeAlone: SizeAlone
+): void {
+  if (child.layoutMode === 'GRID') {
+    configureChildAsGrid(item, child, parent, graph, direction, sizeAlone)
+  } else if (child.layoutMode !== 'NONE') {
+    configureChildAsAutoLayout(item, child, parent, graph, direction, sizeAlone)
+  } else {
+    configureChildAsLeaf(item, child, parent, graph)
+  }
+}
+
+function configureFlexContainer(
+  layoutNode: LayoutNode,
+  node: SceneNode,
+  direction: Exclude<SceneNode['layoutDirection'], 'AUTO'>
+): void {
+  layoutNode.style.direction = direction === 'RTL' ? 'rtl' : 'ltr'
+  setFlexFlow(layoutNode, node)
+  if (node.clipsContent) layoutNode.style.overflow = 'hidden'
+  setLayoutPadding(layoutNode, node)
+  applyMinMaxConstraints(layoutNode, node)
+}
+
+function configureChildAsGrid(
+  item: LayoutNode,
+  child: SceneNode,
+  parent: SceneNode,
+  graph: SceneGraph,
+  inheritedDirection: 'LTR' | 'RTL',
+  sizeAlone: SizeAlone
 ): void {
   const direction = resolveNodeLayoutDirection(child, inheritedDirection)
-  yogaChild.setDisplay(Display.Grid)
-  yogaChild.setDirection(direction === 'RTL' ? Direction.RTL : Direction.LTR)
+  item.style.display = 'grid'
+  item.style.direction = direction === 'RTL' ? 'rtl' : 'ltr'
 
-  if (child.gridTemplateColumns.length > 0) {
-    yogaChild.setGridTemplateColumns(child.gridTemplateColumns.map(mapGridTrack))
-  }
-  if (child.gridTemplateRows.length > 0) {
-    yogaChild.setGridTemplateRows(child.gridTemplateRows.map(mapGridTrack))
-  }
+  if (child.gridTemplateColumns.length > 0)
+    item.style.gridTemplateColumns = child.gridTemplateColumns.map(mapGridTrack)
+  if (child.gridTemplateRows.length > 0)
+    item.style.gridTemplateRows = child.gridTemplateRows.map(mapGridTrack)
 
-  yogaChild.setGap(Gutter.Column, child.gridColumnGap)
-  yogaChild.setGap(Gutter.Row, child.gridRowGap)
+  item.style.columnGap = child.gridColumnGap
+  item.style.rowGap = child.gridRowGap
 
-  yogaChild.setPadding(Edge.Top, child.paddingTop)
-  yogaChild.setPadding(Edge.Right, child.paddingRight)
-  yogaChild.setPadding(Edge.Bottom, child.paddingBottom)
-  yogaChild.setPadding(Edge.Left, child.paddingLeft)
+  setLayoutPadding(item, child)
 
   const isParentRow = parent.layoutMode === 'HORIZONTAL'
   const selfOverride = child.layoutAlignSelf !== 'AUTO'
@@ -254,82 +488,43 @@ function configureChildAsGrid(
     : parent.counterAxisAlign === 'STRETCH'
 
   if (child.layoutGrow > 0) {
-    yogaChild.setFlexGrow(child.layoutGrow)
-    yogaChild.setFlexShrink(1)
-    yogaChild.setFlexBasis(0)
+    item.style.flexGrow = child.layoutGrow
+    item.style.flexShrink = 1
+    item.style.flexBasis = 0
     if (!stretchCross) {
-      if (isParentRow) yogaChild.setHeight(child.height)
-      else yogaChild.setWidth(child.width)
+      if (isParentRow) item.style.height = child.height
+      else item.style.width = child.width
     }
   } else {
     if (isParentRow) {
-      yogaChild.setWidth(child.width)
-      if (!stretchCross) yogaChild.setHeight(child.height)
+      item.style.width = child.width
+      if (!stretchCross) item.style.height = child.height
     } else {
-      if (child.gridTemplateRows.length > 0) yogaChild.setHeight(child.height)
-      if (!stretchCross) yogaChild.setWidth(child.width)
+      if (child.gridTemplateRows.length > 0) item.style.height = child.height
+      if (!stretchCross) item.style.width = child.width
     }
   }
 
   const selfAlign = mapAlignSelf(child.layoutAlignSelf)
-  if (selfAlign != null) yogaChild.setAlignSelf(selfAlign)
+  if (selfAlign != null) item.style.alignSelf = selfAlign
 
-  applyLockedAspectRatio(yogaChild, child, parent)
-  applyMinMaxConstraints(yogaChild, child)
+  applyLockedAspectRatio(item, child, parent)
+  applyMinMaxConstraints(item, child)
 
   const grandchildren = graph.getChildren(child.id)
   for (const gc of grandchildren) {
     if (gc.layoutPositioning === 'ABSOLUTE') {
-      const yogaGC = createYogaNode()
-      configureAbsoluteChild(yogaGC, gc)
-      yogaChild.insertChild(yogaGC, yogaChild.getChildCount())
+      const grandchild = createLayoutNode()
+      configureAbsoluteChild(grandchild, gc)
+      item.append(grandchild)
     } else {
-      yogaChild.insertChild(createGridChildNode(graph, gc), yogaChild.getChildCount())
+      item.append(createGridChildNode(graph, sizeAlone(gc)))
     }
   }
 }
 
-function sizesFitParent(
-  parent: SceneNode,
-  childCount: number,
-  sizes: Array<number | undefined>,
-  axis: 'width' | 'height'
-): boolean {
-  if (sizes.some((size) => size === undefined)) return false
-  const padding =
-    axis === 'width'
-      ? parent.paddingLeft + parent.paddingRight
-      : parent.paddingTop + parent.paddingBottom
-  const gap =
-    parent.primaryAxisAlign === 'SPACE_BETWEEN'
-      ? 0
-      : parent.itemSpacing * Math.max(0, childCount - 1)
-  const available = axis === 'width' ? parent.width : parent.height
-  const total = sizes.reduce<number>((sum, size) => sum + (size ?? 0), padding + gap)
-  return Math.abs(total - available) < 0.001
-}
-
-function derivedMainAxisFitsParent(
-  graph: SceneGraph,
-  parent: SceneNode,
-  child: SceneNode,
-  axis: 'width' | 'height'
-): boolean {
-  if (!keepsSavedLayout(graph, parent)) return false
-  const children = graph
-    .getChildren(parent.id)
-    .filter((candidate) => candidate.visible && candidate.layoutPositioning !== 'ABSOLUTE')
-  if (children.length === 0) return false
-
-  const sizes = children.map((candidate) => candidate.derivedLayout?.[axis])
-  return (
-    sizesFitParent(parent, children.length, sizes, axis) &&
-    child.derivedLayout?.[axis] !== undefined
-  )
-}
-
 function configureAutoLayoutChildSizing(
-  yogaChild: YogaNode,
+  item: LayoutNode,
   child: SceneNode,
   parent: SceneNode,
   graph: SceneGraph,
@@ -342,256 +537,52 @@ function configureAutoLayoutChildSizing(
     : derivedMainAxisFitsParent(graph, parent, child, 'height')
 
   if (isParentRow) {
-    if (fixedDerivedMainAxis) yogaChild.setWidth(child.derivedLayout?.width ?? child.width)
-    else setMainAxisSizing(yogaChild, 'width', widthSizing, child.width, child.layoutGrow)
+    if (fixedDerivedMainAxis) item.style.width = child.derivedLayout?.width ?? child.width
+    else setMainAxisSizing(item, 'width', widthSizing, child.width, child.layoutGrow)
     const keepsSize = fillKeepsSizeInHuggingParent(child, parent, 'height')
-    setCrossAxisSizing(yogaChild, 'height', heightSizing, child.height, keepsSize)
+    setCrossAxisSizing(item, 'height', heightSizing, child.height, keepsSize)
     return
   }
 
   const keepsSize = fillKeepsSizeInHuggingParent(child, parent, 'width')
-  setCrossAxisSizing(yogaChild, 'width', widthSizing, child.width, keepsSize)
-  if (fixedDerivedMainAxis) yogaChild.setHeight(child.derivedLayout?.height ?? child.height)
-  else setMainAxisSizing(yogaChild, 'height', heightSizing, child.height, child.layoutGrow)
+  setCrossAxisSizing(item, 'width', widthSizing, child.width, keepsSize)
+  if (fixedDerivedMainAxis) item.style.height = child.derivedLayout?.height ?? child.height
+  else setMainAxisSizing(item, 'height', heightSizing, child.height, child.layoutGrow)
 }
 
 function configureChildAsAutoLayout(
-  yogaChild: YogaNode,
+  item: LayoutNode,
   child: SceneNode,
   parent: SceneNode,
   graph: SceneGraph,
-  inheritedDirection: 'LTR' | 'RTL'
+  inheritedDirection: 'LTR' | 'RTL',
+  sizeAlone: SizeAlone
 ): void {
   const direction = resolveNodeLayoutDirection(child, inheritedDirection)
   const widthSizing = layoutSizing(graph, child, 'HORIZONTAL')
   const heightSizing = layoutSizing(graph, child, 'VERTICAL')
 
-  configureAutoLayoutChildSizing(yogaChild, child, parent, graph, widthSizing, heightSizing)
+  configureAutoLayoutChildSizing(item, child, parent, graph, widthSizing, heightSizing)
 
   const selfAlign = mapAlignSelf(child.layoutAlignSelf)
-  if (selfAlign != null) yogaChild.setAlignSelf(selfAlign)
-  applyLockedAspectRatio(yogaChild, child, parent)
+  if (selfAlign != null) item.style.alignSelf = selfAlign
+  applyLockedAspectRatio(item, child, parent)
 
   if (usesDetachedDerivedLayout(graph, child)) {
     // The imported size is what the child's own hug produced, whether or not it also fills.
     const derived = child.derivedLayout
-    if (ownAxisSizing(child, 'width') === 'HUG') yogaChild.setWidth(derived?.width ?? child.width)
+    if (ownAxisSizing(child, 'width') === 'HUG') item.style.width = derived?.width ?? child.width
     if (ownAxisSizing(child, 'height') === 'HUG') {
-      yogaChild.setHeight(derived?.height ?? child.height)
+      item.style.height = derived?.height ?? child.height
     }
-    applyMinMaxConstraints(yogaChild, child)
+    applyMinMaxConstraints(item, child)
     return
   }
 
-  configureFlexContainer(yogaChild, child, direction)
-  const heldAxis = heldHugAxis(graph, child)
-  if (heldAxis === 'width' && widthSizing === 'HUG') yogaChild.setWidth(child.width)
-  if (heldAxis === 'height' && heightSizing === 'HUG') yogaChild.setHeight(child.height)
+  configureFlexContainer(item, child, direction)
+  const heldAxes = heldHugAxes(graph, child)
+  if (heldAxes.includes('width') && widthSizing === 'HUG') item.style.width = child.width
+  if (heldAxes.includes('height') && heightSizing === 'HUG') item.style.height = child.height
 
-  const grandchildren = graph.getChildren(child.id).map((gc) => asLaidOutIn(graph, gc, child))
-  for (const gc of grandchildren) {
-    const yogaGC = createYogaNode()
-    if (gc.layoutPositioning === 'ABSOLUTE') {
-      configureAbsoluteChild(yogaGC, gc)
-    } else if (!gc.visible) {
-      yogaGC.setDisplay(Display.None)
-    } else if (gc.layoutMode === 'GRID') {
-      configureChildAsGrid(yogaGC, gc, child, graph, direction)
-    } else if (gc.layoutMode !== 'NONE') {
-      configureChildAsAutoLayout(yogaGC, gc, child, graph, direction)
-    } else {
-      configureChildAsLeaf(yogaGC, gc, child, graph)
-    }
-    yogaChild.insertChild(yogaGC, yogaChild.getChildCount())
-  }
-}
-
-function derivedGrowingLeafFitsParent(
-  graph: SceneGraph,
-  parent: SceneNode,
-  child: SceneNode,
-  axis: 'width' | 'height'
-): boolean {
-  if (child.type !== 'TEXT' || child.layoutGrow <= 0 || child.derivedLayout?.[axis] === undefined) {
-    return false
-  }
-  const children = graph
-    .getChildren(parent.id)
-    .filter((candidate) => candidate.visible && candidate.layoutPositioning !== 'ABSOLUTE')
-  const sizes = children.map((candidate) => {
-    if (candidate.layoutGrow > 0) return candidate.derivedLayout?.[axis]
-    return axis === 'width' ? candidate.width : candidate.height
-  })
-  return sizesFitParent(parent, children.length, sizes, axis)
-}
-
-/**
- * Fill text shares its parent's main axis like a fill frame: it grows and shrinks from a zero
- * basis, so its stored width (100px for new text) never decides its share. Returns whether
- * it fills the row's width, where its stored width must not constrain it either.
- */
-function configureGrowingText(
-  yogaChild: YogaNode,
-  child: SceneNode,
-  parent: SceneNode,
-  fixedDerivedMainAxis: boolean
-): boolean {
-  if (child.layoutGrow <= 0 || fixedDerivedMainAxis) return false
-  yogaChild.setFlexGrow(child.layoutGrow)
-  yogaChild.setFlexShrink(1)
-  yogaChild.setFlexBasis(0)
-  return parent.layoutMode === 'HORIZONTAL'
-}
-
-function configureTextLeafWithoutMeasurer(
-  yogaChild: YogaNode,
-  child: SceneNode,
-  parent: SceneNode,
-  fixedDerivedMainAxis: boolean
-): void {
-  const hasStoredSize =
-    child.width > 0 && child.height > 0 && !(child.width === 100 && child.height === 100)
-
-  if (child.textAutoResize === 'WIDTH_AND_HEIGHT') {
-    if (hasStoredSize) {
-      yogaChild.setWidth(child.width)
-      yogaChild.setHeight(child.height)
-    } else {
-      const estimated = estimateTextSize(child)
-      yogaChild.setWidth(estimated.width)
-      yogaChild.setHeight(estimated.height)
-    }
-    return
-  }
-  if (child.textAutoResize !== 'HEIGHT') return
-
-  const growsWidth = configureGrowingText(yogaChild, child, parent, fixedDerivedMainAxis)
-  const isRow = parent.layoutMode === 'HORIZONTAL'
-  const measurementWidth = fixedDerivedMainAxis
-    ? (child.derivedLayout?.width ?? child.width)
-    : child.width
-  const stretches =
-    child.layoutAlignSelf === 'STRETCH' ||
-    (child.layoutAlignSelf === 'AUTO' && parent.counterAxisAlign === 'STRETCH')
-  if (!(!isRow && stretches) && !fixedDerivedMainAxis && !growsWidth) {
-    yogaChild.setWidth(child.width)
-  }
-  if (hasStoredSize) yogaChild.setHeight(child.height)
-  else yogaChild.setHeight(estimateTextSize(child, measurementWidth).height)
-}
-
-function configureChildAsLeaf(
-  yogaChild: YogaNode,
-  node: SceneNode,
-  parent: SceneNode,
-  graph: SceneGraph
-): void {
-  const child = asFlatLeaf(node, parent)
-  const isRow = parent.layoutMode === 'HORIZONTAL'
-  const selfOverride = child.layoutAlignSelf !== 'AUTO'
-  const stretchCross = selfOverride
-    ? child.layoutAlignSelf === 'STRETCH'
-    : parent.counterAxisAlign === 'STRETCH'
-
-  const isText = child.type === 'TEXT'
-  const textMeasurer = getTextMeasurer()
-  const needsMeasureFunc = isText && textMeasurer && child.textAutoResize !== 'NONE'
-
-  const fixedDerivedMainAxis = isRow
-    ? derivedGrowingLeafFitsParent(graph, parent, child, 'width')
-    : derivedGrowingLeafFitsParent(graph, parent, child, 'height')
-
-  if (fixedDerivedMainAxis) {
-    if (isRow) yogaChild.setWidth(child.derivedLayout?.width ?? child.width)
-    else yogaChild.setHeight(child.derivedLayout?.height ?? child.height)
-  }
-
-  if (needsMeasureFunc) {
-    configureTextLeaf(yogaChild, child, parent, fixedDerivedMainAxis)
-  } else if (isText && !textMeasurer && child.textAutoResize !== 'NONE') {
-    configureTextLeafWithoutMeasurer(yogaChild, child, parent, fixedDerivedMainAxis)
-  } else {
-    configureNonTextLeaf(yogaChild, child, isRow, stretchCross)
-    // Fixed text still contributes its box to a HUG cross axis. Without
-    // an intrinsic minimum, stretch collapses the text to its siblings.
-    if (isText && stretchCross && parent.counterAxisSizing === 'HUG') {
-      if (isRow) yogaChild.setMinHeight(child.height)
-      else yogaChild.setMinWidth(child.width)
-    }
-  }
-
-  const selfAlign = mapAlignSelf(child.layoutAlignSelf)
-  if (selfAlign != null) yogaChild.setAlignSelf(selfAlign)
-
-  applyLockedAspectRatio(yogaChild, child, parent)
-  applyMinMaxConstraints(yogaChild, child)
-}
-
-function configureTextLeaf(
-  yogaChild: YogaNode,
-  child: SceneNode,
-  parent: SceneNode,
-  fixedDerivedMainAxis = false
-): void {
-  const autoResize = child.textAutoResize
-  const isRow = parent.layoutMode === 'HORIZONTAL'
-  const growsWidth = configureGrowingText(yogaChild, child, parent, fixedDerivedMainAxis)
-
-  const cache = new Map<number, { width: number; height: number }>()
-  const UNCONSTRAINED_KEY = -1
-
-  if (autoResize === 'WIDTH_AND_HEIGHT') {
-    const importedSize = child.derivedLayout
-    if (importedSize?.width !== undefined && importedSize.height !== undefined) {
-      yogaChild.setWidth(child.width)
-      yogaChild.setHeight(child.height)
-      return
-    }
-
-    yogaChild.setMeasureFunc((width, widthMode, _height, _heightMode) => {
-      const maxW = widthMode === MeasureMode.Undefined ? undefined : width
-      const cacheKey = maxW === undefined ? UNCONSTRAINED_KEY : Math.round(maxW)
-      const cached = cache.get(cacheKey)
-      if (cached) return cached
-
-      const measured = getTextMeasurer()?.(child, maxW)
-      const result = measured ?? estimateTextSize(child, maxW)
-      cache.set(cacheKey, result)
-      return result
-    })
-  } else if (autoResize === 'HEIGHT') {
-    const stretchesCross =
-      child.layoutAlignSelf === 'STRETCH' ||
-      (child.layoutAlignSelf === 'AUTO' && parent.counterAxisAlign === 'STRETCH')
-    // Let Yoga stretch or grow fill-width text instead of fixing its stored width.
-    const fillsWidth = (!isRow && stretchesCross) || growsWidth
-    const fixedWidth = fixedDerivedMainAxis
-      ? (child.derivedLayout?.width ?? child.width)
-      : child.width
-    if (child.layoutGrow <= 0 && !fillsWidth) {
-      yogaChild.setWidth(fixedWidth)
-    }
-    yogaChild.setMeasureFunc((width, widthMode, _height, _heightMode) => {
-      let constraintW = fixedWidth
-      if (fillsWidth) {
-        if (widthMode !== MeasureMode.Undefined) constraintW = width
-      } else if (widthMode !== MeasureMode.Undefined) {
-        constraintW = Math.min(width, fixedWidth || width)
-      }
-      const cacheKey = Math.round(constraintW)
-      const cached = cache.get(cacheKey)
-      if (cached) return cached
-
-      if (constraintW === child.width && (child.derivedTextGlyphs?.length ?? 0) > 0) {
-        return { width: constraintW, height: child.height }
-      }
-      const measured = getTextMeasurer()?.(child, constraintW)
-      const result = {
-        width: constraintW,
-        height: measured?.height ?? estimateTextSize(child, constraintW).height
-      }
-      cache.set(cacheKey, result)
-      return result
-    })
-  }
+  insertFlexChildren(item, child, graph, direction, sizeAlone)
 }

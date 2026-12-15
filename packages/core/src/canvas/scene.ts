@@ -1,55 +1,64 @@
-/* eslint-disable max-lines -- scene dispatch stays together while shape domains live in sibling modules */
-import type { Canvas, Path } from 'canvaskit-wasm'
-
+import type { Canvas } from '@open-pencil/canvaskit'
 import { type SceneNode, type SceneGraph, type Fill } from '@open-pencil/scene-graph'
-import type { ArrowEndpoint } from '@open-pencil/scene-graph/arrow-caps'
-import {
-  arrowCapOverflow,
-  collectArrowEndpoints,
-  lineArrowEndpoints
-} from '@open-pencil/scene-graph/arrow-caps'
-import { computeDescendantVisualBounds } from '@open-pencil/scene-graph/geometry'
-import Matrix from '@open-pencil/scene-graph/matrix'
-import type { Color } from '@open-pencil/scene-graph/primitives'
+import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import { intersectVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
+import { paintOrder } from '@open-pencil/scene-graph/layout'
+import { asMaskShape, isVisibleMask } from '@open-pencil/scene-graph/masks'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import { clipsChildren, isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
 
-import { createSceneGeometry, nodeOrientationMatrix, projectedNode } from '#core/geometry'
-import { shownText } from '#core/text/case'
-import { fontManager } from '#core/text/fonts'
-import { addStrokeRunToPath, strokeRuns, vectorNetworkToCenterlinePath } from '#core/vector'
+import { nodeOrientationMatrix, projectedNode } from '#core/geometry'
+import { drawnLayerBlurReach, mapVisualBounds } from '#core/geometry/render-bounds'
+import { fontManager } from '#core/text/font/manager'
 
-import { figmaBlendModeToSkia, needsIsolatedBlendLayer } from './blend'
+import { needsIsolatedBlendLayer } from './blend/modes'
+import { withNodeLayer } from './blend/node-layer'
+import { beginLayerBlur, blurredContent, endLayerBlur, layerBlurFilter } from './blur/layer'
 import { renderBooleanOperation } from './boolean'
-import { blurSigma } from './effects'
-import { drawVectorMultiStyleFills, paintFills } from './fills'
-import { drawLayoutGrids } from './layout-grids'
+import { renderLeafWithEffects } from './effects'
+import { drawVectorMultiStyleFills, paintFills } from './fills/paint'
+import { drawLayerAt } from './images/sampling'
+import {
+  applyLayerMotion,
+  drawnNode,
+  heldBackByMotion,
+  holdsMovingLayer,
+  layerMotionOffset,
+  layerMotionMatrix,
+  turnsOrScales,
+  withStrokeTrim
+} from './layer-motion'
+import { drawLottieFrame } from './lottie/frames'
 import { renderMaskedChildIds } from './masks'
-import type { SkiaRenderer, RenderOverlays } from './renderer'
+import { withNoiseEffects } from './noise/render'
+import { drawShapeThroughNodePicture } from './renderer/node-pictures'
+import type { SkiaRenderer, RenderOverlays } from './renderer/skia'
 import {
-  canCacheEffectRaster,
-  effectRasterScale,
-  effectRasterScaleMatches
-} from './renderer/effect-raster-cache'
-import { makeSmoothRRectPath, nodeHasRadius, nodeHasSmoothCorners } from './shapes'
+  mapLayerBounds,
+  subtreeVisualRectInParent,
+  visibleLayerBlur
+} from './renderer/visual-bounds'
+import { drawShaderEffectFrame } from './shader-effect'
+import { isolatesInnerShadows, renderLayerShadows } from './shadows/render'
 import {
-  configureStrokePaint,
-  drawArrowHeads,
-  applyStrokeShader,
-  drawDashedRRectWithSolidCorners,
-  drawStyledRRectStroke,
-  getStrokeCapEntity,
-  getStrokeJoinEntity,
-  normalizeDashPattern
-} from './strokes'
-import { textVerticalOffset, withTextParagraph } from './text'
-import { drawTextLayout } from './text/decorations'
+  isPathTextWithStrokeGeometry,
+  paintNodeStrokes,
+  vectorStrokePaths
+} from './strokes/dispatch'
+import { forVisibleStrokes } from './strokes/draw'
+import { drawReflowedPathTextSilhouettes, isReflowedPathText } from './text/derived'
 import {
-  canDrawSavedText,
-  drawDerivedText,
-  drawReflowedPathTextSilhouettes,
-  isReflowedPathText
-} from './text/derived'
+  drawTextEmoji,
+  drawTextOwnPaints,
+  hasOverflowPathTextPaint,
+  renderText
+} from './text/draw/text'
+import { stickyPlaceholderNode } from './text/placeholder'
+import { withTextStagger } from './text/stagger'
+import { beginTexture, endTexture, visibleTexture } from './texture/render'
 
-function drawVisibleFills(
+/** Draws each visible fill a layer has, its shader and blend mode set, with `draw`. */
+export function drawVisibleFills(
   r: SkiaRenderer,
   node: SceneNode,
   graph: SceneGraph,
@@ -62,58 +71,99 @@ function hasNodeTransform(node: SceneNode): boolean {
   return node.rotation !== 0 || node.flipX || node.flipY
 }
 
-function hasOverflowPathTextPaint(node: SceneNode): boolean {
-  return (
-    node.textPathData != null &&
-    ((node.derivedTextGlyphs?.length ?? 0) > 0 ||
-      (Array.isArray(node.strokeGeometry) && node.strokeGeometry.length > 0))
+/**
+ * The frame a node's children are placed in, composed on the way down: null while every ancestor
+ * is an unrotated, unflipped translation, which `absX`/`absY` carry more cheaply; from the first
+ * transformed layer on, its world matrix, so no node below it walks to the root to find its own.
+ */
+function childFrame(
+  frame: Mat3 | null,
+  node: SceneNode,
+  parentAbsX: number,
+  parentAbsY: number,
+  preview?: RenderOverlays['rotationPreview']
+): Mat3 | null {
+  const projected = projectedNode(node, preview)
+  if (frame) return Matrix.multiply(frame, getNodeLocalMatrix(projected))
+  if (!hasNodeTransform(projected)) return null
+  return Matrix.multiply(Matrix.translated(parentAbsX, parentAbsY), getNodeLocalMatrix(projected))
+}
+
+/**
+ * The frame a layer's children are placed in as a presentation or a playing timeline draws them:
+ * moved, turned and scaled with the layer, so they are culled where they land. A layer that is only
+ * moved and has no transform of its own or above it keeps the cheaper `absX`/`absY` placement.
+ */
+function animatedChildFrame(
+  frame: Mat3 | null,
+  node: SceneNode,
+  parentAbsX: number,
+  parentAbsY: number,
+  overlays: RenderOverlays
+): Mat3 | null {
+  const motion = layerMotionMatrix(node, overlays)
+  const projected = projectedNode(node, overlays.rotationPreview)
+  if (!motion || (!frame && !hasNodeTransform(projected) && !turnsOrScales(node, overlays)))
+    return childFrame(frame, node, parentAbsX, parentAbsY, overlays.rotationPreview)
+  return Matrix.multiply(
+    frame ?? Matrix.translated(parentAbsX, parentAbsY),
+    Matrix.translated(projected.x, projected.y),
+    motion,
+    getNodeLocalMatrix(projected, { x: 0, y: 0 })
   )
 }
 
+/** The node's world matrix from its frame, or from its absolute position when it has none. */
+function worldMatrixIn(
+  frame: Mat3 | null,
+  node: SceneNode,
+  parentAbsX: number,
+  parentAbsY: number,
+  preview?: RenderOverlays['rotationPreview']
+): Mat3 {
+  return (
+    childFrame(frame, node, parentAbsX, parentAbsY, preview) ??
+    Matrix.translated(parentAbsX + node.x, parentAbsY + node.y)
+  )
+}
+
+/**
+ * Whether nothing a node and its subtree draw reaches the viewport: their rendered bounds
+ * (`RenderedBoundsCache`), strokes, shadows, and blurs included, placed where the node lands.
+ * Text set on a path draws its glyphs along the path, which those bounds do not follow.
+ */
 function isCulled(
   r: SkiaRenderer,
   graph: SceneGraph,
   node: SceneNode,
   absX: number,
   absY: number,
-  hasTransformedAncestor: boolean,
+  frame: Mat3 | null,
   preview?: RenderOverlays['rotationPreview']
 ): boolean {
-  const canCull =
-    node.childIds.length === 0 ||
-    ((node.type === 'FRAME' || node.type === 'COMPONENT' || node.type === 'INSTANCE') &&
-      node.clipsContent)
-  if (!canCull || hasOverflowPathTextPaint(node)) return false
-
+  if (hasOverflowPathTextPaint(node)) return false
+  const own = r.renderedBounds.ownAxes(graph, node, preview)
+  const bounds =
+    frame || hasNodeTransform(projectedNode(node, preview))
+      ? mapLayerBounds(worldMatrixIn(frame, node, absX - node.x, absY - node.y, preview), own)
+      : {
+          minX: absX + own.minX,
+          minY: absY + own.minY,
+          maxX: absX + own.maxX,
+          maxY: absY + own.maxY
+        }
   const vp = r.worldViewport
-  if (hasTransformedAncestor) {
-    const bounds = createSceneGeometry(graph, preview).bounds(node)
-    return (
-      bounds.x > vp.x + vp.w ||
-      bounds.y > vp.y + vp.h ||
-      bounds.x + bounds.width < vp.x ||
-      bounds.y + bounds.height < vp.y
-    )
-  }
-  const bw = node.width
-  const bh = node.height
-  if (projectedNode(node, preview).rotation !== 0) {
-    const diag = Math.hypot(bw, bh)
-    const { x: cx, y: cy } = createSceneGeometry(graph, preview).toWorld(node, {
-      x: bw / 2,
-      y: bh / 2
-    })
-    return (
-      cx - diag / 2 > vp.x + vp.w ||
-      cy - diag / 2 > vp.y + vp.h ||
-      cx + diag / 2 < vp.x ||
-      cy + diag / 2 < vp.y
-    )
-  }
-  return absX > vp.x + vp.w || absY > vp.y + vp.h || absX + bw < vp.x || absY + bh < vp.y
+  return (
+    bounds.minX > vp.x + vp.w ||
+    bounds.minY > vp.y + vp.h ||
+    bounds.maxX < vp.x ||
+    bounds.maxY < vp.y
+  )
 }
 
 function applyNodeTransforms(canvas: Canvas, node: SceneNode, overlays: RenderOverlays): void {
+  // Most layers are neither rotated nor flipped: their orientation is the identity, not a call.
+  if (!hasNodeTransform(projectedNode(node, overlays.rotationPreview))) return
   canvas.concat(nodeOrientationMatrix(node, overlays.rotationPreview))
 }
 function renderNodeContent(
@@ -142,52 +192,57 @@ function renderMaskNodeContent(
   node: SceneNode,
   overlays: RenderOverlays,
   absX: number,
-  absY: number
+  absY: number,
+  frame: Mat3 | null
 ): void {
+  // A mask whose fonts are still prepared masks nothing in yet, so what it masks stays hidden too.
+  if (fontManager.isNodeBlocked(graph, node.id)) return
   canvas.save()
   canvas.translate(node.x, node.y)
   // As in Figma, a mask's opacity and layer blur reach what it masks; its blend mode does not.
-  const blur = node.effects.find(
-    (effect) =>
-      effect.visible && (effect.type === 'LAYER_BLUR' || effect.type === 'FOREGROUND_BLUR')
-  )
-  const layered = node.opacity < 1 || blur !== undefined
+  const opacity = applyLayerMotion(canvas, node, overlays) // as a presentation moves and fades it
+  const blur = visibleLayerBlur(node)
+  const layered = opacity < 1 || blur !== undefined
   if (layered) {
-    const padding = (blur?.radius ?? 0) * 2
-    r.opacityPaint.setAlphaf(node.opacity)
+    const world = () => worldMatrixIn(frame, node, absX, absY, overlays.rotationPreview)
+    r.opacityPaint.setAlphaf(opacity)
     r.opacityPaint.setBlendMode(r.ck.BlendMode.SrcOver)
-    r.opacityPaint.setImageFilter(blur ? r.getCachedBlur(blurSigma(blur.radius)) : null)
-    canvas.saveLayer(
-      r.opacityPaint,
-      r.ck.LTRBRect(-padding, -padding, node.width + padding, node.height + padding)
-    )
+    const content = blurredContent(graph, node, overlays)
+    r.opacityPaint.setImageFilter(blur ? layerBlurFilter(r, node, blur, overlays, content) : null)
+    canvas.saveLayer(r.opacityPaint, nodeLayerBounds(r, graph, node, world, overlays))
     r.opacityPaint.setImageFilter(null)
   }
   applyNodeTransforms(canvas, node, overlays)
-  renderNodeContent(r, canvas, graph, node.maskType === 'VECTOR' ? opaqueFills(node) : node, {})
+  // A mask's strokes trim and its text's pieces move as they do where it is drawn.
+  withStrokeTrim(r, node, overlays, () =>
+    withTextStagger(r, canvas, node, overlays, () =>
+      renderNodeContent(r, canvas, graph, asMaskShape(node), {})
+    )
+  )
   // A group or frame used as a mask masks with what its layers draw, as in Figma.
-  renderChildren(r, canvas, graph, node, overlays, absX + node.x, absY + node.y, true)
+  renderChildren(
+    r,
+    canvas,
+    graph,
+    node,
+    overlays,
+    absX + node.x,
+    absY + node.y,
+    animatedChildFrame(frame, node, absX, absY, overlays)
+  )
   if (layered) canvas.restore()
   canvas.restore()
-}
-
-/** An outline mask masks with its shape alone, so Figma ignores how opaque its fills are. */
-function opaqueFills(node: SceneNode): SceneNode {
-  return {
-    ...node,
-    fills: node.fills.map((fill) => ({ ...fill, opacity: 1, color: { ...fill.color, a: 1 } }))
-  }
 }
 
 function renderChildIds(
   r: SkiaRenderer,
   canvas: Canvas,
   graph: SceneGraph,
-  childIds: string[],
+  childIds: readonly string[],
   overlays: RenderOverlays,
   absX: number,
   absY: number,
-  hasTransformedAncestor: boolean
+  frame: Mat3 | null
 ): void {
   renderMaskedChildIds(
     r,
@@ -195,18 +250,32 @@ function renderChildIds(
     childIds,
     (childId) => {
       const child = graph.getNode(childId)
-      return child?.visible && child.isMask ? child.maskType : null
+      return child && isVisibleMask(child) ? child.maskType : null
     },
-    (childId) => r.renderNode(canvas, graph, childId, overlays, absX, absY, hasTransformedAncestor),
+    (childId) => r.renderNode(canvas, graph, childId, overlays, absX, absY, frame),
     (childId) => {
       const child = graph.getNode(childId)
-      if (child) renderMaskNodeContent(r, canvas, graph, child, overlays, absX, absY)
+      if (child)
+        renderMaskNodeContent(
+          r,
+          canvas,
+          graph,
+          drawnNode(r, child, overlays),
+          overlays,
+          absX,
+          absY,
+          frame
+        )
     },
-    (childId) => {
-      const child = graph.getNode(childId)
-      if (!child) return null
-      return { x: child.x, y: child.y, width: child.width, height: child.height }
-    }
+    // A playing timeline may move the mask or what it masks past their stored bounds.
+    overlays.motion?.size || overlays.layerMotion?.size
+      ? undefined
+      : (childId) => {
+          const child = graph.getNode(childId)
+          return child
+            ? subtreeVisualRectInParent(r.renderedBounds, graph, child, overlays.rotationPreview)
+            : null
+        }
   )
 }
 
@@ -218,26 +287,21 @@ function renderChildren(
   overlays: RenderOverlays,
   absX: number,
   absY: number,
-  hasTransformedAncestor: boolean
+  frame: Mat3 | null
 ): void {
   if (node.type === 'BOOLEAN_OPERATION') return
-  const isClippableContainer =
-    node.type === 'FRAME' || node.type === 'COMPONENT' || node.type === 'INSTANCE'
-  if (isClippableContainer && node.clipsContent && node.childIds.length > 0) {
+  // A Lottie frame still as imported is drawn as its file, its layers kept for editing.
+  const draw = () => {
+    if (!drawLottieFrame(r, canvas, graph, node, overlays.moments))
+      renderChildIds(r, canvas, graph, paintOrder(node), overlays, absX, absY, frame)
+  }
+  if (clipsChildren(node) && node.childIds.length > 0) {
     canvas.save()
-    if (nodeHasSmoothCorners(node)) {
-      const clipPath = makeSmoothRRectPath(r, node)
-      canvas.clipPath(clipPath, r.ck.ClipOp.Intersect, true)
-      clipPath.delete()
-    } else if (nodeHasRadius(node)) {
-      canvas.clipRRect(r.makeRRect(node), r.ck.ClipOp.Intersect, true)
-    } else {
-      canvas.clipRect(r.ck.LTRBRect(0, 0, node.width, node.height), r.ck.ClipOp.Intersect, true)
-    }
-    renderChildIds(r, canvas, graph, node.childIds, overlays, absX, absY, hasTransformedAncestor)
+    r.clipNodeShape(canvas, node)
+    draw()
     canvas.restore()
   } else {
-    renderChildIds(r, canvas, graph, node.childIds, overlays, absX, absY, hasTransformedAncestor)
+    draw()
   }
 }
 export function renderNodeSelf(
@@ -253,7 +317,7 @@ export function renderNodeSelf(
     node.internalOnly ||
     !node.visible ||
     node.isMask ||
-    fontManager.isNodeBlocked(nodeId)
+    fontManager.isNodeBlocked(graph, nodeId)
   ) {
     return
   }
@@ -261,72 +325,95 @@ export function renderNodeSelf(
   canvas.translate(node.x, node.y)
   applyNodeTransforms(canvas, node, overlays)
   renderNodeContent(r, canvas, graph, node, overlays)
-  drawLayoutGrids(r, canvas, node)
   canvas.restore()
 }
 
+/**
+ * The viewport in the axes a node's layers open in, `world` without its `orientation`, grown by
+ * `padding` so ink blurred in from past it stays.
+ */
 function viewportLayerBounds(
   r: SkiaRenderer,
-  graph: SceneGraph,
-  node: SceneNode,
-  padding: number,
-  preview?: RenderOverlays['rotationPreview']
-): Float32Array | null {
-  if (!r.boundEffectLayersToViewport) return null
-  const inverse = Matrix.invert(createSceneGeometry(graph, preview).worldMatrix(node))
+  world: Mat3,
+  orientation: Mat3,
+  padding: number
+): VisualBounds | null {
+  const inverseOrientation = Matrix.invert(orientation)
+  const layerWorld = inverseOrientation ? Matrix.multiply(world, inverseOrientation) : world
+  const inverse = Matrix.invert(layerWorld)
   if (!inverse) return null
   const viewport = r.worldViewport
-  const points = Matrix.mapPoints(inverse, [
-    viewport.x,
-    viewport.y,
-    viewport.x + viewport.w,
-    viewport.y,
-    viewport.x + viewport.w,
-    viewport.y + viewport.h,
-    viewport.x,
-    viewport.y + viewport.h
-  ])
-  const xs = [points[0], points[2], points[4], points[6]]
-  const ys = [points[1], points[3], points[5], points[7]]
-  return r.ck.LTRBRect(
-    Math.min(...xs) - padding,
-    Math.min(...ys) - padding,
-    Math.max(...xs) + padding,
-    Math.max(...ys) + padding
-  )
+  const bounds = mapVisualBounds(inverse, {
+    minX: viewport.x,
+    minY: viewport.y,
+    maxX: viewport.x + viewport.w,
+    maxY: viewport.y + viewport.h
+  })
+  return {
+    minX: bounds.minX - padding,
+    minY: bounds.minY - padding,
+    maxX: bounds.maxX + padding,
+    maxY: bounds.maxY + padding
+  }
 }
 
-function nodeIsolationLayerBounds(
+const NOTHING: VisualBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 }
+
+/**
+ * The bounds every layer a node opens shares: what its subtree puts on screen, cut to the
+ * viewport when the renderer bounds layers to it. The layers open after the node's x/y
+ * translation and before its rotation and flips, so the subtree is measured through its
+ * orientation matrix, and the viewport through the world matrix without it. A subtree a
+ * playing timeline moves may draw past where it rests, so only the viewport bounds it, if
+ * anything.
+ */
+function nodeLayerBounds(
   r: SkiaRenderer,
   graph: SceneGraph,
   node: SceneNode,
-  nodeId: string,
-  absX: number,
-  absY: number,
-  preview?: RenderOverlays['rotationPreview']
-): Float32Array {
-  const viewportBounds = viewportLayerBounds(r, graph, node, 0, preview)
-  if (viewportBounds) return viewportBounds
-  const bounds = computeDescendantVisualBounds(
-    [nodeId],
-    (id) => graph.getNode(id) ?? undefined,
-    (id) => graph.getAbsolutePosition(id)
-  )
-  return bounds
-    ? r.ck.LTRBRect(bounds.minX - absX, bounds.minY - absY, bounds.maxX - absX, bounds.maxY - absY)
-    : r.ck.LTRBRect(0, 0, node.width, node.height)
+  world: () => Mat3,
+  overlays: RenderOverlays
+): Float32Array | null {
+  const preview = overlays.rotationPreview
+  const orientation = nodeOrientationMatrix(node, preview)
+  const moving = turnsOrScales(node, overlays) || holdsMovingLayer(graph, node, overlays)
+  const subtree = moving
+    ? null
+    : mapLayerBounds(orientation, r.renderedBounds.ownAxes(graph, node, preview))
+  const viewport = r.boundEffectLayersToViewport
+    ? viewportLayerBounds(r, world(), orientation, drawnLayerBlurReach(node))
+    : null
+  const bounds =
+    viewport && subtree
+      ? (intersectVisualBounds(viewport, subtree) ?? NOTHING)
+      : (viewport ?? subtree)
+  return bounds && r.ck.LTRBRect(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY)
 }
 
 /**
  * Whether the canvas draws a node itself: not hidden, a mask, blocked on fonts, drawn live by
- * node-edit mode, or left to a live island while the canvas previews.
+ * node-edit mode, left to a live island while the canvas previews, or not yet on its slide.
  */
-function drawsNode(node: SceneNode, overlays: RenderOverlays): boolean {
-  if (node.internalOnly || !node.visible || node.isMask || fontManager.isNodeBlocked(node.id))
+function drawsNode(graph: SceneGraph, node: SceneNode, overlays: RenderOverlays): boolean {
+  if (
+    node.internalOnly ||
+    !node.visible ||
+    node.isMask ||
+    fontManager.isNodeBlocked(graph, node.id)
+  )
     return false
-  return overlays.nodeEditState?.nodeId !== node.id && !overlays.playIslands?.has(node.id)
+  return (
+    overlays.nodeEditState?.nodeId !== node.id &&
+    !overlays.playIslands?.has(node.id) &&
+    !heldBackByMotion(node, overlays)
+  )
 }
 
+/**
+ * Draws a layer and its subtree. `frame` is the world matrix of the nearest transformed ancestor,
+ * or null when `parentAbsX`/`parentAbsY` place the layer; a chunk recorded in world space passes
+ * its parent's transform.
+ */
 export function renderNode(
   r: SkiaRenderer,
   canvas: Canvas,
@@ -335,181 +422,106 @@ export function renderNode(
   overlays: RenderOverlays,
   parentAbsX = 0,
   parentAbsY = 0,
-  hasTransformedAncestor = false
+  frame: Mat3 | null = null
 ): void {
-  const node = graph.getNode(nodeId)
-  if (!node || !drawsNode(node, overlays)) return
+  const found = graph.getNode(nodeId)
+  if (!found || !drawsNode(graph, found, overlays)) return
+  const node = drawnNode(
+    r,
+    stickyPlaceholderNode(graph, found, r.stickyPlaceholder) ?? found,
+    overlays
+  )
+  r.drawCounts.nodes++
+  const moved = layerMotionOffset(node, overlays) // culled and placed where a presentation draws it
+  const absX = parentAbsX + node.x + moved.x
+  const absY = parentAbsY + node.y + moved.y
 
-  r._nodeCount++
-
-  const absX = parentAbsX + node.x
-  const absY = parentAbsY + node.y
-
-  if (isCulled(r, graph, node, absX, absY, hasTransformedAncestor, overlays.rotationPreview)) {
-    r._culledCount++
+  // A layer a timeline turns or scales may reach past its box, and one holding a layer a timeline
+  // moves may reach past its stored subtree, so neither is culled by them.
+  if (
+    !turnsOrScales(node, overlays) &&
+    !holdsMovingLayer(graph, node, overlays) &&
+    isCulled(r, graph, node, absX, absY, frame, overlays.rotationPreview)
+  ) {
+    r.drawCounts.culled++
     return
   }
 
-  canvas.save()
-  canvas.translate(node.x, node.y)
-
-  const needsNodeLayer = node.opacity < 1 || needsIsolatedBlendLayer(node.blendMode)
-  if (needsNodeLayer) {
-    const layerBounds = nodeIsolationLayerBounds(
-      r,
-      graph,
-      node,
-      nodeId,
-      absX,
-      absY,
-      overlays.rotationPreview
-    )
-    r.opacityPaint.setAlphaf(node.opacity)
-    r.opacityPaint.setBlendMode(figmaBlendModeToSkia(r.ck, node.blendMode))
-    canvas.saveLayer(r.opacityPaint, layerBounds)
-  }
-
-  const layerBlur = node.effects.find(
-    (e) => e.visible && (e.type === 'LAYER_BLUR' || e.type === 'FOREGROUND_BLUR')
-  )
-  if (layerBlur) {
-    // Entry guard: reset shared paint to known state
-    r.effectLayerPaint.setImageFilter(null)
-    r.effectLayerPaint.setColorFilter(null)
-    r.effectLayerPaint.setBlendMode(r.ck.BlendMode.SrcOver)
-
-    r.effectLayerPaint.setImageFilter(r.getCachedBlur(blurSigma(layerBlur.radius)))
-    const blurPadding = layerBlur.radius * 2
-    canvas.saveLayer(
-      r.effectLayerPaint,
-      viewportLayerBounds(r, graph, node, blurPadding, overlays.rotationPreview) ??
-        r.ck.LTRBRect(
-          -blurPadding,
-          -blurPadding,
-          node.width + blurPadding,
-          node.height + blurPadding
-        )
-    )
-  }
-
-  applyNodeTransforms(canvas, node, overlays)
-  renderNodeContent(r, canvas, graph, node, overlays)
-  drawLayoutGrids(r, canvas, node)
-  renderChildren(
-    r,
-    canvas,
-    graph,
-    node,
-    overlays,
-    absX,
-    absY,
-    hasTransformedAncestor || hasNodeTransform(projectedNode(node, overlays.rotationPreview))
-  )
-
-  if (layerBlur) {
-    canvas.restore()
-    // Exit guard: ensure shared paint is in clean state
-    r.effectLayerPaint.setImageFilter(null)
-    r.effectLayerPaint.setColorFilter(null)
-    r.effectLayerPaint.setBlendMode(r.ck.BlendMode.SrcOver)
-  }
-  if (needsNodeLayer) {
-    canvas.restore()
-    r.opacityPaint.setAlphaf(1)
-    r.opacityPaint.setBlendMode(r.ck.BlendMode.SrcOver)
-  }
-  canvas.restore()
-}
-
-function makeNodeRRect(r: SkiaRenderer, node: SceneNode, radius: number): Float32Array {
-  const rect = r.ck.LTRBRect(0, 0, node.width, node.height)
-  return r.ck.RRectXY(rect, radius, radius)
-}
-
-/**
- * Every stroke a node draws passes through here, so a gradient or image stroke gets its shader
- * here rather than in each draw helper, and the shader is cleared before the next stroke.
- */
-function forVisibleStrokes(
-  r: SkiaRenderer,
-  node: SceneNode,
-  graph: SceneGraph,
-  draw: (stroke: SceneNode['strokes'][number], color: Color) => void
-): void {
-  for (let index = 0; index < node.strokes.length; index++) {
-    const stroke = node.strokes[index]
-    if (!stroke.visible) continue
-    applyStrokeShader(r, stroke, index, node, graph)
-    try {
-      draw(stroke, r.resolveStrokeColor(stroke, index, node, graph))
-    } finally {
-      r.strokePaint.setShader(null)
-      r.fillPaint.setShader(null)
+  const entrySaves = canvas.save()
+  try {
+    canvas.translate(node.x, node.y)
+    const opacity = applyLayerMotion(canvas, node, overlays)
+    const needsNodeLayer = opacity < 1 || needsIsolatedBlendLayer(node.blendMode)
+    const layerBlur = visibleLayerBlur(node)
+    const layerBounds =
+      needsNodeLayer || layerBlur
+        ? nodeLayerBounds(
+            r,
+            graph,
+            node,
+            () => worldMatrixIn(frame, node, parentAbsX, parentAbsY, overlays.rotationPreview),
+            overlays
+          )
+        : null
+    const drawLayer = () => {
+      if (layerBlur) {
+        beginLayerBlur(r, canvas, graph, node, overlays, layerBlur, layerBounds)
+      }
+      try {
+        applyNodeTransforms(canvas, node, overlays)
+        renderLayerShadows(r, canvas, graph, node, 'behind')
+        // A Shader effect's frame stands in for the layer, with its shadows still behind it.
+        if (drawShaderEffectFrame(r, canvas, graph, node)) return
+        // A frame or group's texture roughens what it and its children draw, not its shadows, and
+        // its noise grains the roughened result and its inner shadows, as in Figma. A shape does
+        // both itself.
+        const container = isLayerContainer(node)
+        const texture = container ? visibleTexture(node) : undefined
+        const drawnFrame = animatedChildFrame(frame, node, parentAbsX, parentAbsY, overlays)
+        const drawContent = () => {
+          const textureSaves = texture ? beginTexture(r, canvas, node, texture) : 0
+          try {
+            drawLayerAt(r, node, drawnFrame, () =>
+              withStrokeTrim(r, node, overlays, () =>
+                withTextStagger(r, canvas, node, overlays, () =>
+                  renderNodeContent(r, canvas, graph, node, overlays)
+                )
+              )
+            )
+            renderChildren(r, canvas, graph, node, overlays, absX, absY, drawnFrame)
+          } finally {
+            endTexture(canvas, textureSaves)
+          }
+          renderLayerShadows(r, canvas, graph, node, 'front')
+        }
+        if (container) {
+          withNoiseEffects(r, canvas, node, graph, drawContent)
+        } else {
+          drawContent()
+        }
+      } finally {
+        if (layerBlur) {
+          endLayerBlur(r, canvas)
+        }
+      }
     }
-  }
-}
-
-/** Fill a section's or set's rounded bounds and return them, for its strokes to follow. */
-function fillRoundedBounds(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  graph: SceneGraph
-): Float32Array {
-  const rrect = makeNodeRRect(r, node, node.cornerRadius)
-  drawVisibleFills(r, node, graph, () => canvas.drawRRect(rrect, r.fillPaint))
-  return rrect
-}
-
-export function renderSection(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  graph: SceneGraph
-): void {
-  const rrect = fillRoundedBounds(r, canvas, node, graph)
-  forVisibleStrokes(r, node, graph, (stroke, color) => {
-    configureStrokePaint(r, node, stroke, color)
-
-    if (node.independentStrokeWeights) r.drawIndividualSideStrokes(canvas, node, stroke.align)
-    else r.drawRRectStrokeWithAlign(canvas, rrect, node, stroke)
-  })
-}
-
-export function renderComponentSet(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  graph: SceneGraph
-): void {
-  const rrect = fillRoundedBounds(r, canvas, node, graph)
-  // A set without a stroke gets its dashed editing border from the overlay pass.
-  forVisibleStrokes(r, node, graph, (stroke, color) => {
-    const dashPhase = stroke.dashPattern?.[1] ?? 0
-    if (stroke.dashPattern && stroke.dashPattern.length > 0) {
-      drawDashedRRectWithSolidCorners(
-        r,
-        canvas,
-        node,
-        stroke,
-        color,
-        // Skia fits a rounded rect's radii to its bounds; the dashed outline must match the fill.
-        Math.min(node.cornerRadius, node.width / 2, node.height / 2),
-        dashPhase
-      )
+    if (needsNodeLayer) {
+      withNodeLayer(r, canvas, graph, node, opacity, layerBounds, drawLayer)
     } else {
-      drawStyledRRectStroke(r, canvas, rrect, node, stroke, color, dashPhase)
+      drawLayer()
     }
-  })
+  } finally {
+    canvas.restoreToCount(entrySaves)
+  }
 }
 
-function canRasterCacheEffects(node: SceneNode): boolean {
-  const visibleEffects = node.effects.filter((effect) => effect.visible)
-  return (
-    visibleEffects.length > 0 &&
-    visibleEffects.every(
-      (effect) => effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW'
-    )
+/** The effects `renderShape` draws: a container's shadows are drawn around its children instead. */
+function shapeEffects(node: SceneNode): SceneNode['effects'] {
+  const ownShadows = !isLayerContainer(node)
+  return node.effects.filter(
+    (effect) =>
+      effect.visible &&
+      (ownShadows || (effect.type !== 'DROP_SHADOW' && effect.type !== 'INNER_SHADOW'))
   )
 }
 
@@ -519,350 +531,40 @@ export function renderShape(
   node: SceneNode,
   graph: SceneGraph
 ): void {
-  const hasEffects = node.effects.some((effect) => effect.visible)
-  if (r.viewportImageRendering || !hasEffects) {
+  const effects = shapeEffects(node)
+  // A layer drawn as a timeline animates it is a copy with other fields at each moment, which a
+  // picture recorded for the layer would not show.
+  const standIn = graph.getNode(node.id) !== node
+  if (r.viewportImageRendering || effects.length === 0 || standIn) {
     r.renderShapeUncached(canvas, node, graph)
     return
   }
 
-  const canRasterCache = r.renderingSceneBacking && canRasterCacheEffects(node)
-  const targetScale = effectRasterScale(r.zoom * r.dpr)
-  const cachedRaster = canRasterCache ? r.effectRasterCache.get(node.id) : null
-  if (
-    cachedRaster &&
-    (cachedRaster.fontGeneration !== r.fontGeneration ||
-      !effectRasterScaleMatches(cachedRaster.scale, targetScale))
-  ) {
-    r.effectRasterCache.delete(node.id)
-  } else if (cachedRaster) {
-    canvas.drawImageRectOptions(
-      cachedRaster.image,
-      r.ck.LTRBRect(0, 0, cachedRaster.image.width(), cachedRaster.image.height()),
-      r.ck.LTRBRect(
-        cachedRaster.left,
-        cachedRaster.top,
-        cachedRaster.left + cachedRaster.width,
-        cachedRaster.top + cachedRaster.height
-      ),
-      r.ck.FilterMode.Linear,
-      r.ck.MipmapMode.None,
-      null
-    )
-    return
-  }
-
-  const margin = Math.max(
-    r.effectOverflow(node),
-    arrowCapOverflow(node.strokes, node.strokeCap, node.vectorNetwork)
-  )
-  const width = node.width + margin * 2
-  const height = node.height + margin * 2
-  const scale = targetScale
-  if (canRasterCache && canCacheEffectRaster(width, height, scale)) {
-    const surface = r.surface.makeSurface({
-      width: Math.ceil(width * scale),
-      height: Math.ceil(height * scale),
-      colorType: r.ck.ColorType.RGBA_8888,
-      alphaType: r.ck.AlphaType.Premul,
-      colorSpace: r.ck.ColorSpace.SRGB
-    })
-    const rasterCanvas = surface.getCanvas()
-    try {
-      rasterCanvas.clear(r.ck.TRANSPARENT)
-      rasterCanvas.scale(scale, scale)
-      rasterCanvas.translate(margin, margin)
-      r.renderShapeUncached(rasterCanvas, node, graph)
-      surface.flush()
-      const image = surface.makeImageSnapshot()
-      const retained = r.effectRasterCache.set(node.id, {
-        image,
-        left: -margin,
-        top: -margin,
-        width,
-        height,
-        scale,
-        pixels: image.width() * image.height(),
-        fontGeneration: r.fontGeneration,
-        dependencyIds: node.childIds.slice(0, 1)
-      })
-      try {
-        canvas.drawImageRectOptions(
-          image,
-          r.ck.LTRBRect(0, 0, image.width(), image.height()),
-          r.ck.LTRBRect(-margin, -margin, node.width + margin, node.height + margin),
-          r.ck.FilterMode.Linear,
-          r.ck.MipmapMode.None,
-          null
-        )
-      } finally {
-        if (!retained) image.delete()
-      }
-      return
-    } finally {
-      surface.delete()
-    }
-  }
-
-  const cached = r.nodePictureCache.get(node.id)
-  const cachedGeneration = r.nodePictureCacheGenerations.get(node.id)
-  if (cached && cachedGeneration === r.fontGeneration) {
-    canvas.drawPicture(cached)
-    return
-  }
-  if (cached) cached.delete()
-  r.nodePictureCache.delete(node.id)
-  r.nodePictureCacheGenerations.delete(node.id)
-  r.nodePictureCacheDependencies.delete(node.id)
-
-  const bounds = r.ck.LTRBRect(-margin, -margin, node.width + margin, node.height + margin)
-  const recorder = new r.ck.PictureRecorder()
-  try {
-    const recCanvas = recorder.beginRecording(bounds)
-    r.renderShapeUncached(recCanvas, node, graph)
-    const picture = recorder.finishRecordingAsPicture()
-    r.nodePictureCache.set(node.id, picture)
-    r.nodePictureCacheGenerations.set(node.id, r.fontGeneration)
-    const shadowChild = getShadowShapeChild(node, graph)
-    r.nodePictureCacheDependencies.set(node.id, shadowChild ? [shadowChild.id] : [])
-    canvas.drawPicture(picture)
-  } finally {
-    recorder.delete()
-  }
-}
-
-function getShadowShapeChild(node: SceneNode, graph: SceneGraph): SceneNode | null {
-  if (node.fills.some((f) => f.visible)) return null
-  if (node.strokes.some((stroke) => stroke.visible)) return null
-  if (node.childIds.length === 0) return null
-  const child = graph.getNode(node.childIds[0])
-  if (!child?.visible) return null
-  return child
-}
-
-function drawVectorStrokeGeometry(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  sg: Path[],
-  sc: Color,
-  opacity: number
-): void {
-  r.fillPaint.setColor(r.ck.Color4f(sc.r, sc.g, sc.b, sc.a))
-  r.fillPaint.setAlphaf(opacity)
-  for (const p of sg) canvas.drawPath(p, r.fillPaint)
-}
-
-function vectorStrokePaths(r: SkiaRenderer, node: SceneNode): Path[] | null {
-  if (!node.vectorNetwork) return null
-  const cached = r.vectorStrokePathCache.get(node.id)
-  if (cached) return cached
-
-  // A path per run, so the corners inside a run join and only its open ends take caps.
-  const { segments, vertices } = node.vectorNetwork
-  const paths = strokeRuns(segments).map((run) => {
-    const path = new r.ck.PathBuilder()
-    addStrokeRunToPath(path, run, segments, vertices)
-    return path.detachAndDelete()
-  })
-
-  if (paths.length === 0) return null
-  r.vectorStrokePathCache.set(node.id, paths)
-  return paths
-}
-
-function drawVectorPathStrokes(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  vectorPaths: Path[],
-  stroke: SceneNode['strokes'][0],
-  sc: Color,
-  miterLimit: number,
-  outlineCacheKey?: string
-): void {
-  const dash = normalizeDashPattern(stroke.dashPattern)
-  if (dash.length > 0) {
-    r.strokePaint.setColor(r.ck.Color4f(sc.r, sc.g, sc.b, sc.a))
-    r.strokePaint.setAlphaf(stroke.opacity)
-    r.strokePaint.setStrokeWidth(stroke.weight)
-    r.strokePaint.setStrokeCap(getStrokeCapEntity(r, stroke.cap ?? 'NONE'))
-    r.strokePaint.setStrokeJoin(getStrokeJoinEntity(r, stroke.join ?? 'MITER'))
-    r.strokePaint.setStrokeMiter(miterLimit)
-    const effect = r.ck.PathEffect.MakeDash(dash, 0)
-    r.strokePaint.setPathEffect(effect)
-    for (const vp of vectorPaths) canvas.drawPath(vp, r.strokePaint)
-    r.strokePaint.setPathEffect(null)
-    effect.delete()
-    return
-  }
-  const strokeOpts = {
-    width: stroke.weight,
-    miter_limit: miterLimit,
-    cap: getStrokeCapEntity(r, stroke.cap ?? 'NONE'),
-    join: getStrokeJoinEntity(r, stroke.join ?? 'MITER')
-  }
-  r.fillPaint.setColor(r.ck.Color4f(sc.r, sc.g, sc.b, sc.a))
-  r.fillPaint.setAlphaf(stroke.opacity)
-
-  let outlines = outlineCacheKey ? r.vectorStrokeOutlineCache.get(outlineCacheKey) : undefined
-  if (!outlines) {
-    outlines = []
-    for (const vp of vectorPaths) {
-      const outline = vp.makeStroked(strokeOpts)
-      if (outline) outlines.push(outline)
-    }
-    if (outlineCacheKey) r.vectorStrokeOutlineCache.set(outlineCacheKey, outlines)
-  }
-  for (const outline of outlines) canvas.drawPath(outline, r.fillPaint)
-}
-
-function drawRegularStroke(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  rect: Float32Array,
-  hasRadius: boolean,
-  stroke: SceneNode['strokes'][0],
-  sc: Color
-): void {
-  configureStrokePaint(r, node, stroke, sc)
-  if (stroke.dashPattern && stroke.dashPattern.length > 0) {
-    r.strokePaint.setPathEffect(r.ck.PathEffect.MakeDash(stroke.dashPattern, 0))
-  } else {
-    r.strokePaint.setPathEffect(null)
-  }
-
-  if (node.independentStrokeWeights && r.isRectangularType(node.type)) {
-    r.drawIndividualSideStrokes(canvas, node, stroke.align)
-  } else {
-    r.drawStrokeWithAlign(canvas, node, rect, hasRadius, stroke.align)
-  }
-}
-
-function drawNodeStroke(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  rect: Float32Array,
-  hasRadius: boolean,
-  stroke: SceneNode['strokes'][0],
-  sc: Color,
-  sg: Path[] | null,
-  vectorPaths: Path[] | null,
-  vectorStroke: Path[] | null
-): void {
-  const shouldStrokeVectorCenterline =
-    vectorStroke &&
-    stroke.align === 'CENTER' &&
-    node.cornerRadius === 0 &&
-    node.type === 'VECTOR' &&
-    !node.fills.some((fill) => fill.visible)
-  if (shouldStrokeVectorCenterline) {
-    const outlineKey = `${node.id}|${stroke.weight}|${stroke.cap ?? node.strokeCap}|${stroke.join ?? node.strokeJoin}|${node.strokeMiterLimit}`
-    drawVectorPathStrokes(r, canvas, vectorStroke, stroke, sc, node.strokeMiterLimit, outlineKey)
-    return
-  }
-  if (!sg) {
-    if (vectorPaths) {
-      drawVectorPathStrokes(r, canvas, vectorPaths, stroke, sc, node.strokeMiterLimit)
-    } else drawRegularStroke(r, canvas, node, rect, hasRadius, stroke, sc)
-    return
-  }
-  if (stroke.align !== 'INSIDE') {
-    if (node.type === 'VECTOR' || node.type === 'TEXT') {
-      drawVectorStrokeGeometry(r, canvas, sg, sc, stroke.opacity)
-    } else drawRegularStroke(r, canvas, node, rect, hasRadius, stroke, sc)
-    return
-  }
-
-  const clipPaths = node.type === 'VECTOR' ? r.getFillGeometry(node) : null
-  if (node.type === 'VECTOR' && !clipPaths) {
-    drawVectorStrokeGeometry(r, canvas, sg, sc, stroke.opacity)
-    return
-  }
-
-  canvas.save()
-  if (clipPaths) {
-    for (const path of clipPaths) canvas.clipPath(path, r.ck.ClipOp.Intersect, true)
-  } else {
-    r.clipNodeShape(canvas, node, rect, hasRadius)
-  }
-  drawVectorStrokeGeometry(r, canvas, sg, sc, stroke.opacity)
-  canvas.restore()
-}
-
-function isPathTextWithStrokeGeometry(node: SceneNode): boolean {
-  return (
-    node.type === 'TEXT' &&
-    node.textPathData !== null &&
-    (node.derivedTextGlyphs?.length ?? 0) > 0 &&
-    node.strokeGeometry.length > 0
+  drawShapeThroughNodePicture(r, canvas, node, (target) =>
+    r.renderShapeUncached(target, node, graph)
   )
 }
 
-/**
- * Draws arrow-cap heads for a stroke on the node types that carry open path
- * ends. Runs after the shaft regardless of which branch painted it, so heads
- * survive fills, non-center alignment, corner radii, and dashed shafts.
- */
-function drawNodeArrowHeads(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  stroke: SceneNode['strokes'][0],
-  color: Color
-): void {
-  const cap = stroke.cap ?? node.strokeCap
-  let endpoints: ArrowEndpoint[] = []
-  if (node.type === 'LINE') {
-    endpoints = lineArrowEndpoints(node.width, node.height, cap)
-  } else if (node.type === 'VECTOR' && node.vectorNetwork) {
-    endpoints = collectArrowEndpoints(node.vectorNetwork, cap)
-  }
-  if (endpoints.length > 0) {
-    drawArrowHeads(r, canvas, endpoints, stroke.weight, color, stroke.opacity)
-  }
-}
-
-function paintNodeStrokes(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  graph: SceneGraph,
-  rect: Float32Array,
-  hasRadius: boolean,
-  sg: Path[] | null,
-  vectorPaths: Path[] | null,
-  vectorStroke: Path[] | null
-): void {
-  forVisibleStrokes(r, node, graph, (stroke, color) => {
-    if (
-      stroke.dashPattern &&
-      stroke.dashPattern.length > 0 &&
-      node.type === 'VECTOR' &&
-      node.vectorNetwork
-    ) {
-      const centerline = vectorNetworkToCenterlinePath(r.ck, node.vectorNetwork)
-      drawVectorPathStrokes(r, canvas, [centerline], stroke, color, node.strokeMiterLimit)
-      centerline.delete()
-      drawNodeArrowHeads(r, canvas, node, stroke, color)
-      return
-    }
-    drawNodeStroke(r, canvas, node, rect, hasRadius, stroke, color, sg, vectorPaths, vectorStroke)
-    drawNodeArrowHeads(r, canvas, node, stroke, color)
-  })
-}
-
+/** Draws a shape with its own effects: Figma puts inner shadows over fills and under strokes. */
 export function renderShapeUncached(
   r: SkiaRenderer,
   canvas: Canvas,
   node: SceneNode,
   graph: SceneGraph
 ): void {
-  const rect = r.ck.LTRBRect(0, 0, node.width, node.height)
-  const hasRadius = nodeHasRadius(node)
+  renderLeafWithEffects(r, canvas, node, graph, (inner) =>
+    paintShapeContent(r, canvas, node, graph, inner)
+  )
+}
 
-  const shadowChild = getShadowShapeChild(node, graph)
-  r.renderEffects(canvas, node, rect, hasRadius, 'behind', shadowChild)
-
+/** Draws a shape's fills and strokes without its effects; `afterFills` runs between the two. */
+export function paintShapeContent(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  node: SceneNode,
+  graph: SceneGraph,
+  afterFills?: () => void
+): void {
   const sg = node.strokeGeometry.length > 0 ? r.getStrokeGeometry(node) : null
   const vectorPaths = node.type === 'VECTOR' ? r.getVectorPaths(node) : null
   const vectorStroke = node.type === 'VECTOR' ? vectorStrokePaths(r, node) : null
@@ -870,7 +572,7 @@ export function renderShapeUncached(
   const reflowedPathText = isReflowedPathText(node)
 
   if (pathTextStrokeFirst) {
-    paintNodeStrokes(r, canvas, node, graph, rect, hasRadius, sg, vectorPaths, vectorStroke)
+    paintNodeStrokes(r, canvas, node, graph, sg, vectorPaths, vectorStroke)
   }
   if (reflowedPathText) {
     forVisibleStrokes(r, node, graph, (stroke, color) =>
@@ -878,121 +580,21 @@ export function renderShapeUncached(
     )
   }
 
+  const isolated = afterFills !== undefined && isolatesInnerShadows(node)
+  if (isolated) canvas.saveLayer()
   if (!drawVectorMultiStyleFills(r, canvas, node, graph)) {
-    drawVisibleFills(r, node, graph, (fill) => r.drawNodeFill(canvas, node, rect, hasRadius, fill))
+    drawVisibleFills(r, node, graph, (fill) => r.drawNodeFill(canvas, node, fill))
   }
+  if (node.type === 'TEXT') {
+    drawTextOwnPaints(r, canvas, node, graph)
+    drawTextEmoji(r, canvas, node)
+  }
+  afterFills?.()
+  if (isolated) canvas.restore()
 
   if (!pathTextStrokeFirst && !reflowedPathText) {
-    paintNodeStrokes(r, canvas, node, graph, rect, hasRadius, sg, vectorPaths, vectorStroke)
+    paintNodeStrokes(r, canvas, node, graph, sg, vectorPaths, vectorStroke)
   }
-  r.renderEffects(canvas, node, rect, hasRadius, 'front', shadowChild)
 }
 
-function hasComplexTextFill(fill?: Fill): boolean {
-  return fill !== undefined && fill.type !== 'SOLID'
-}
-
-function drawPaintedText(r: SkiaRenderer, canvas: Canvas, node: SceneNode): boolean {
-  if (!r.fontsLoaded || !r.fontProvider) return false
-  // Apply the shader directly to native glyphs: coverage layers add another rounding pass.
-  return withTextParagraph(
-    r,
-    node,
-    r.ck.Color4f(0, 0, 0, 1),
-    {
-      halfLeading: true,
-      foregroundPaint: r.fillPaint
-    },
-    (paragraph, prepared) => {
-      const y = textVerticalOffset(node, paragraph.getHeight())
-      drawTextLayout(r.ck, canvas, node, prepared, y, r.fillPaint)
-      return true
-    }
-  )
-}
-
-function shouldClipTextToLayoutBox(node: SceneNode): boolean {
-  return (
-    !hasOverflowPathTextPaint(node) &&
-    (node.textAutoResize === 'NONE' || node.textAutoResize === 'TRUNCATE')
-  )
-}
-
-function drawResolvedPathText(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  fontReadiness: ReturnType<SkiaRenderer['nodeFontReadiness']>
-): boolean {
-  return (
-    // Resolving the exact face must not replace curved glyph placement with a straight paragraph.
-    fontReadiness !== 'exhausted' && node.textPathData !== null && drawDerivedText(r, canvas, node)
-  )
-}
-
-function drawSavedText(r: SkiaRenderer, canvas: Canvas, node: SceneNode, fill?: Fill): boolean {
-  return canDrawSavedText(node, fill) && drawDerivedText(r, canvas, node)
-}
-
-export function renderText(r: SkiaRenderer, canvas: Canvas, node: SceneNode, fill?: Fill): void {
-  const text = node.text
-  if (!text) return
-
-  canvas.save()
-  if (shouldClipTextToLayoutBox(node)) {
-    canvas.clipRect(r.ck.LTRBRect(0, 0, node.width, node.height), r.ck.ClipOp.Intersect, false)
-  }
-
-  if (drawSavedText(r, canvas, node, fill)) {
-    canvas.restore()
-    return
-  }
-  const fontReadiness = r.nodeFontReadiness(node)
-  if (fontReadiness === 'pending') {
-    canvas.restore()
-    return
-  }
-  if (drawResolvedPathText(r, canvas, node, fontReadiness)) {
-    canvas.restore()
-    return
-  }
-  if (fontReadiness === 'exhausted') {
-    if (node.textPicture && r.isTextPictureCurrent(node)) {
-      const pic = r.ck.MakePicture(node.textPicture)
-      if (pic) {
-        canvas.drawPicture(pic)
-        pic.delete()
-        canvas.restore()
-        return
-      }
-    }
-    if (drawDerivedText(r, canvas, node)) {
-      canvas.restore()
-      return
-    }
-    canvas.restore()
-    return
-  }
-  if (hasComplexTextFill(fill) && drawPaintedText(r, canvas, node)) {
-    canvas.restore()
-    return
-  }
-  if (r.fontsLoaded && r.fontProvider) {
-    withTextParagraph(
-      r,
-      node,
-      r.fillPaint.getColor(),
-      { halfLeading: true },
-      (paragraph, prepared) => {
-        const paragraphY = textVerticalOffset(node, paragraph.getHeight())
-        drawTextLayout(r.ck, canvas, node, prepared, paragraphY, r.fillPaint)
-      }
-    )
-  } else if (r.textFont) {
-    const fontSize = node.fontSize || r.DEFAULT_FONT_SIZE
-    const paragraphY = textVerticalOffset(node, fontSize)
-    canvas.drawText(shownText(node), 0, paragraphY + fontSize, r.fillPaint, r.textFont)
-  }
-
-  canvas.restore()
-}
+export { renderText }

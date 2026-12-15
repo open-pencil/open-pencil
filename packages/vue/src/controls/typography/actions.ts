@@ -1,19 +1,24 @@
 import { computed } from 'vue'
 import type { ComputedRef } from 'vue'
 
-import type { Editor } from '@open-pencil/core/editor'
+import type { Editor } from '@open-pencil/core'
 import {
-  FONT_WEIGHT_NAMES,
+  faceForStyle,
+  fontFeaturesSync,
   fontManager,
-  nearestFamilyFace,
-  weightToStyle
+  nearestFamilyFace
 } from '@open-pencil/core/text'
 import type {
+  Fill,
+  LeadingTrim,
   SceneNode,
-  TextDecoration,
+  TextDecorationStyle,
+  TextLength,
   TextListType,
   TextParagraphSpacingField
 } from '@open-pencil/scene-graph'
+import { faceLoadKey, faceStyleKey } from '@open-pencil/scene-graph/font-style'
+import { generatedFrameText } from '@open-pencil/scene-graph/generated'
 
 import {
   createTextListActions,
@@ -22,8 +27,16 @@ import {
   paragraphSpacingOf
 } from '#vue/canvas/text-edit/paragraphs'
 import { MIXED, type MixedValue } from '#vue/controls/node-props/use'
+import { styleFontVariations } from '#vue/controls/typography/axes'
 import { useFamilyFaces } from '#vue/controls/typography/faces'
+import {
+  featureEnabled,
+  fontFeatureSections,
+  withFeatures,
+  type FontFeatureSections
+} from '#vue/controls/typography/features'
 import type { UseTypographyOptions } from '#vue/controls/typography/use'
+import { useUndoBatch } from '#vue/controls/undo-batch/use'
 import { selectedNodesAsShown } from '#vue/editor/selection-state/nodes'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 import { useNodeFontStatus } from '#vue/shared/font-status/use'
@@ -33,6 +46,9 @@ type TextDirection = SceneNode['textDirection']
 type TextVerticalAlign = SceneNode['textAlignVertical']
 type TextCase = SceneNode['textCase']
 type TextTruncation = SceneNode['textTruncation']
+/** A value the panel previews and commits on every selected text. */
+/** A value a field previews: a number or length, or a paint list such as a decoration's colour. */
+type PropValue = number | string | TextLength | Fill[] | null
 
 function sharedValue<T>(values: readonly T[]): MixedValue<T> {
   const [first] = values
@@ -50,24 +66,31 @@ function sharedFormatting(nodes: readonly SceneNode[]) {
   return result
 }
 
+/** The text a selected layer's typography edits: its own, or the text a sticky note or shape is named by. */
+function typographyTargets(editor: Editor): SceneNode[] {
+  return selectedNodesAsShown(editor).flatMap((n) => {
+    if (n.type === 'TEXT') return [n]
+    const text = generatedFrameText(editor.graph, n)
+    return text ? [text] : []
+  })
+}
+
 /**
- * Typography of the selected text layers. With other layers selected too, Figma shows the text's
- * typography and edits only the text, so `nodes` holds just the text layers.
+ * Typography of the selected text layers and the text of sticky notes and shapes. With other layers selected too,
+ * Figma shows the text's typography and edits only the text, so `nodes` holds just the text.
  */
 export function createTypographyState(editor: Editor) {
-  const nodes = useSceneComputed<SceneNode[]>(() =>
-    selectedNodesAsShown(editor).filter((n) => n.type === 'TEXT')
-  )
+  const nodes = useSceneComputed<SceneNode[]>(() => typographyTargets(editor))
   const node = computed<SceneNode | null>(() => nodes.value.at(0) ?? null)
   const { missingFonts, hasMissingFonts } = useNodeFontStatus(() => node.value)
   const fontFamily = computed(() => node.value?.fontFamily ?? '')
   const fontWeight = computed(() => node.value?.fontWeight ?? 400)
   const fontSize = computed(() => node.value?.fontSize ?? 16)
-  const currentWeightLabel = computed(
-    () => FONT_WEIGHT_NAMES[node.value?.fontWeight ?? 400] ?? 'Regular'
-  )
+  const { faces, supports, styleName } = useFamilyFaces(nodes)
+  const currentWeightLabel = computed(() => (node.value ? styleName(node.value) : 'Regular'))
+  /** The face every selected text layer is set in, by its name, or MIXED when they differ. */
+  const faceName = computed(() => sharedValue(nodes.value.map((text) => styleName(text))))
   const activeFormatting = computed(() => sharedFormatting(nodes.value))
-  const { weights, supports } = useFamilyFaces(nodes)
   /**
    * The list style every selected text shares, or that of the paragraphs being edited; `null`
    * when they differ.
@@ -93,10 +116,15 @@ export function createTypographyState(editor: Editor) {
 
   /** Whether one OpenType feature is on for every text layer, MIXED when they differ. */
   function fontFeature(tag: string): MixedValue<boolean> {
-    return sharedValue(
-      nodes.value.map((n) => n.fontFeatures.find((feature) => feature.tag === tag)?.enabled ?? true)
-    )
+    return sharedValue(nodes.value.map((n) => featureEnabled(n.fontFeatures, tag)))
   }
+
+  /** The features the first text's font offers, by section, once the font is loaded. */
+  const fontFeatures = useSceneComputed<FontFeatureSections | null>(() => {
+    const first = node.value
+    const available = first && fontFeaturesSync(first.fontFamily, faceStyleKey(first))
+    return available ? fontFeatureSections(available) : null
+  })
 
   return {
     node,
@@ -104,13 +132,15 @@ export function createTypographyState(editor: Editor) {
     merged,
     paragraphSpacing,
     fontFeature,
+    fontFeatures,
     fontFamily,
     fontWeight,
     fontSize,
     currentWeightLabel,
+    faceName,
     activeFormatting,
     listType,
-    weights,
+    faces,
     supports,
     missingFonts,
     hasMissingFonts
@@ -134,7 +164,13 @@ export function createTypographyActions({
   options
 }: TypographyActionOptions) {
   const lists = createTextListActions(editor)
-  type Preview = { value: SceneNode[keyof SceneNode]; textStyleId: string | null }
+  // A dragged field's previews belong to the step its commit records, so they are not edits of
+  // their own that keep the document unsaved after that step is undone.
+  const batch = useUndoBatch(editor.undo, () => editor.beginInteractiveEdit())
+  /** A layer's own values before a preview, with the ranges a preview over the whole text clears. */
+  type Preview = Pick<SceneNode, 'textStyleId' | 'styleRuns'> & {
+    value: SceneNode[keyof SceneNode]
+  }
   let previewKey: keyof SceneNode | undefined
   const beforePreview = new Map<string, Preview>()
 
@@ -146,7 +182,8 @@ export function createTypographyActions({
   ) {
     if (targets.length === 0) return
     editor.undo.runBatch(label, () => {
-      for (const target of targets) editor.updateNodeWithUndo(target.id, changes(target), label)
+      for (const target of targets)
+        editor.updateNodeWithUndo(target.id, editor.layerChanges(target.id, changes(target)), label)
     })
   }
 
@@ -187,6 +224,17 @@ export function createTypographyActions({
   }
 
   /**
+   * The family and style the face's own font names it with, where the browser lists it under
+   * other names, as Windows lists Segoe UI Variable's "Bold Display" as "Segoe UI Variable
+   * Display" / "Display Bold": saved so, the text opens in that face on every platform and in
+   * Figma. Nothing where the face is listed by its own names.
+   */
+  function ownFaceFields(family: string, loadKey: string): Partial<SceneNode> {
+    const own = fontManager.ownFaceName(family, loadKey)
+    return own ? { fontFamily: own.family, fontStyle: own.style } : {}
+  }
+
+  /**
    * Keeps each layer's weight and slant where the family has them, otherwise takes the nearest
    * face, as Figma does: Black goes to Bold in a family that ends at Bold.
    */
@@ -194,14 +242,23 @@ export function createTypographyActions({
     const faces = fontManager.familyFaces(family)
     await updateAfterLoading(
       'Change font',
-      ['fontFamily', 'fontWeight', 'italic'],
+      ['fontFamily', 'fontWeight', 'italic', 'fontStyle'],
       async (target) => {
-        const known = await faces
+        await faces
+        // Asked again, so faces forgotten while loading (a catalog arriving) are read anew.
+        const known = await fontManager.familyFaces(family)
         const face = known ? nearestFamilyFace(known, target.fontWeight, target.italic) : null
         const fontWeight = face?.weight ?? target.fontWeight
         const italic = face?.italic ?? target.italic
-        await options.fontLoader?.load(family, weightToStyle(fontWeight, italic))
-        return { fontFamily: family, fontWeight, italic }
+        const loadKey = faceLoadKey(fontWeight, italic)
+        await options.fontLoader?.load(family, loadKey)
+        return {
+          fontFamily: family,
+          fontWeight,
+          italic,
+          ...ownFaceFields(family, loadKey),
+          fontVariations: styleFontVariations(target)
+        }
       }
     )
   }
@@ -212,8 +269,32 @@ export function createTypographyActions({
       'Change font weight',
       ['fontWeight'],
       async (target) => {
-        await options.fontLoader?.load(target.fontFamily, weightToStyle(weight, target.italic))
-        return { fontWeight: weight }
+        await options.fontLoader?.load(target.fontFamily, faceLoadKey(weight, target.italic))
+        return { fontWeight: weight, fontVariations: styleFontVariations(target) }
+      },
+      targets
+    )
+  }
+
+  /**
+   * Sets the face `style` names in each layer's family, as the style menu sets one: its weight,
+   * slant, and name, loaded first so the text is laid out once with it.
+   */
+  async function setFace(style: string, targets = nodes.value) {
+    await updateAfterLoading(
+      'Change font style',
+      ['fontWeight', 'italic', 'fontStyle'],
+      async (target) => {
+        // The menu lists the faces of the layer's slant, so a name in both slants is that one.
+        const face = faceForStyle(target.fontFamily, style, target.italic)
+        const fields = { fontWeight: face.weight, italic: face.italic, fontStyle: face.style }
+        const loadKey = faceStyleKey(fields)
+        await options.fontLoader?.load(target.fontFamily, loadKey)
+        return {
+          ...fields,
+          ...ownFaceFields(target.fontFamily, loadKey),
+          fontVariations: styleFontVariations(target)
+        }
       },
       targets
     )
@@ -239,13 +320,26 @@ export function createTypographyActions({
     update('Change text truncation', { textTruncation })
   }
 
+  /** Trims the text's box to its cap height and baseline, or back to its full line height. */
+  function setLeadingTrim(leadingTrim: LeadingTrim) {
+    update('Change vertical trim', { leadingTrim })
+  }
+
+  function setDecorationStyle(textDecorationStyle: TextDecorationStyle) {
+    update('Change underline style', { textDecorationStyle })
+  }
+
+  function setDecorationSkipInk(textDecorationSkipInk: boolean) {
+    update('Change underline skip ink', { textDecorationSkipInk })
+  }
+
   function setFontFeature(tag: string, enabled: boolean) {
-    updateEach(`Change ${tag} feature`, (target) => ({
-      fontFeatures: [
-        ...target.fontFeatures.filter((feature) => feature.tag !== tag),
-        { tag, enabled }
-      ]
-    }))
+    setFontFeatures(`Change ${tag} feature`, { [tag]: enabled })
+  }
+
+  /** Turns features on or off, or with `null` back to the font's default, in one undo step. */
+  function setFontFeatures(label: string, changes: Readonly<Record<string, boolean | null>>) {
+    updateEach(label, (target) => ({ fontFeatures: withFeatures(target.fontFeatures, changes) }))
   }
 
   function setListType(listType: TextListType) {
@@ -332,8 +426,8 @@ export function createTypographyActions({
       'Toggle italic',
       ['italic'],
       async (target) => {
-        await options.fontLoader?.load(target.fontFamily, weightToStyle(target.fontWeight, italic))
-        return { italic }
+        await options.fontLoader?.load(target.fontFamily, faceLoadKey(target.fontWeight, italic))
+        return { italic, fontVariations: styleFontVariations(target) }
       },
       nodes.value.filter((target) => supports(target, target.fontWeight, italic))
     )
@@ -342,7 +436,7 @@ export function createTypographyActions({
   function toggleDecoration(deco: 'UNDERLINE' | 'STRIKETHROUGH') {
     const on = activeFormatting.value.includes(deco.toLowerCase())
     update(`Toggle ${deco.toLowerCase()}`, {
-      textDecoration: (on ? 'NONE' : deco) as TextDecoration
+      textDecoration: on ? 'NONE' : deco
     })
   }
 
@@ -358,52 +452,77 @@ export function createTypographyActions({
     }
   }
 
-  function updateProp(key: keyof SceneNode, value: number | string | null) {
+  function updateProp(key: keyof SceneNode, value: PropValue) {
+    batch.ensure(`typography:${String(key)}`, `Change ${String(key)}`)
     if (previewKey !== key) {
       previewKey = key
       beforePreview.clear()
     }
     for (const target of nodes.value) {
-      if (!beforePreview.has(target.id))
-        beforePreview.set(target.id, { value: target[key], textStyleId: target.textStyleId })
-      editor.updateNode(target.id, { [key]: value } as Partial<SceneNode>)
+      // The panel shows a text's characters' style, so what it replaces is read from the layer.
+      const own = editor.graph.getNode(target.id) ?? target
+      if (!beforePreview.has(target.id)) {
+        const { textStyleId, styleRuns } = own
+        beforePreview.set(target.id, { value: own[key], textStyleId, styleRuns })
+      }
+      editor.updateNode(target.id, editor.layerChanges(target.id, { [key]: value }))
     }
   }
 
-  function commitProp(
-    key: keyof SceneNode,
-    _value: number | string | null,
-    previous: number | string | null
-  ) {
+  function commitProp(key: keyof SceneNode, _value: PropValue, previous: PropValue) {
     const targets = nodes.value
     if (targets.length === 0) return
     const snapshots = previewKey === key ? beforePreview : new Map<string, Preview>()
     editor.undo.runBatch(`Change ${String(key)}`, () => {
       for (const target of targets) {
         const snapshot = snapshots.get(target.id)
+        // While text is edited, the editor records the selected characters' ranges itself.
+        const ranges =
+          snapshot && editor.state.editingTextId !== target.id
+            ? { styleRuns: snapshot.styleRuns }
+            : {}
         editor.commitNodeUpdate(
           target.id,
           {
             [key]: snapshot ? snapshot.value : previous,
-            ...(snapshot ? { textStyleId: snapshot.textStyleId } : {})
-          } as Partial<SceneNode>,
+            ...(snapshot ? { textStyleId: snapshot.textStyleId } : {}),
+            ...ranges
+          },
           `Change ${String(key)}`
         )
       }
     })
     previewKey = undefined
     beforePreview.clear()
+    batch.flush()
+  }
+
+  /** Puts back what a cancelled field previewed, as `cancelAxis` does for a font axis. */
+  function cancelProp(key: keyof SceneNode) {
+    if (previewKey === key) {
+      for (const [id, { value, textStyleId, styleRuns }] of beforePreview)
+        editor.updateNode(id, { [key]: value, textStyleId, styleRuns })
+    }
+    previewKey = undefined
+    beforePreview.clear()
+    batch.flush()
+    editor.requestRender()
   }
 
   return {
     setFamily,
     setWeight,
+    setFace,
     setAlign,
     setDirection,
     setVerticalAlign,
     setTextCase,
     setTruncation,
+    setLeadingTrim,
+    setDecorationStyle,
+    setDecorationSkipInk,
     setFontFeature,
+    setFontFeatures,
     setListType,
     previewParagraphSpacing,
     setParagraphSpacing,
@@ -413,6 +532,7 @@ export function createTypographyActions({
     toggleDecoration,
     onFormattingChange,
     updateProp,
-    commitProp
+    commitProp,
+    cancelProp
   }
 }

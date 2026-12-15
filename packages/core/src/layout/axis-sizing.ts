@@ -1,11 +1,9 @@
-import { Align, type Node as YogaNode } from 'yoga-layout'
+import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
+import { layoutSizing, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
+import type { LayoutNode } from '@open-pencil/taffy'
 
-import {
-  layoutSizing,
-  type LayoutSizing,
-  type SceneGraph,
-  type SceneNode
-} from '@open-pencil/scene-graph'
+import { keepsOwnAxes } from './turn/kind'
 
 type Axis = 'width' | 'height'
 
@@ -28,41 +26,57 @@ export function asLaidOutIn(graph: SceneGraph, child: SceneNode, parent: SceneNo
  */
 export function asFlatLeaf(child: SceneNode, parent: SceneNode): SceneNode {
   if (child.type !== 'LINE' && child.type !== 'VECTOR') return child
-  // A turned layer's own width and height do not run along the layout's axes.
-  if (child.rotation !== 0) return child
+  if (!keepsOwnAxes(child)) {
+    return child
+  }
   const isRow = parent.layoutMode === 'HORIZONTAL'
   const main = isRow ? child.width : child.height
   const cross = isRow ? child.height : child.width
   if (main !== 0 && cross !== 0) return child
+  const [mainExtent, crossExtent] = geometryExtents(child, isRow)
+  const flatMain = main === 0 && mainExtent === 0
+  const flatCross = cross === 0 && crossExtent === 0
+  if (!flatMain && !flatCross) return child
   const align = parent.counterAxisAlign === 'STRETCH' ? 'MIN' : parent.counterAxisAlign
   return {
     ...child,
-    layoutGrow: main === 0 ? 0 : child.layoutGrow,
-    layoutAlignSelf: cross === 0 ? align : child.layoutAlignSelf
+    layoutGrow: flatMain ? 0 : child.layoutGrow,
+    layoutAlignSelf: flatCross ? align : child.layoutAlignSelf
+  }
+}
+
+/** The least size Figma lays a layer out at on an axis it fills. */
+const FILL_MIN_SIZE = 1
+
+/**
+ * A layer keeps 1 px on each axis it fills, as Figma lays it out: past its parent's room, as when
+ * the parent is narrower than its padding, and over a smaller minimum of its own. A flat line or
+ * vector does not fill its flat axis, so it keeps no size there.
+ */
+export function holdFillMinimum(item: LayoutNode, child: SceneNode, parent: SceneNode): void {
+  const sized = asFlatLeaf(child, parent)
+  for (const [axis, key] of [
+    ['HORIZONTAL', 'minWidth'],
+    ['VERTICAL', 'minHeight']
+  ] as const) {
+    if (layoutSizingInParent(parent, sized, axis) !== 'FILL') continue
+    const min = item.style[key]
+    item.style[key] = typeof min === 'number' ? Math.max(min, FILL_MIN_SIZE) : FILL_MIN_SIZE
   }
 }
 
 /**
- * The counter axis a frame hugs but keeps its size on, because every child in its flow fills
- * that axis and none has content of its own to hug, as Figma keeps it.
+ * How far a vector's own geometry reaches along its parent's main and cross axes. A layout pass
+ * can leave a Fill vector at no size, as when its parent is first laid out at a fallback size too
+ * small for its padding; its geometry still has extent there, so it is not a flat line and fills
+ * again once its parent has room.
  */
-export function heldHugAxis(graph: SceneGraph, frame: SceneNode): 'width' | 'height' | null {
-  if (frame.counterAxisSizing !== 'HUG') return null
-  if (frame.layoutMode !== 'HORIZONTAL' && frame.layoutMode !== 'VERTICAL') return null
-  const flow = graph
-    .getChildren(frame.id)
-    .filter((child) => child.visible && child.layoutPositioning !== 'ABSOLUTE')
-  const holds =
-    flow.length > 0 &&
-    flow.every(
-      (child) =>
-        child.layoutMode === 'NONE' &&
-        child.type !== 'TEXT' &&
-        (child.layoutAlignSelf === 'STRETCH' ||
-          (child.layoutAlignSelf === 'AUTO' && frame.counterAxisAlign === 'STRETCH'))
-    )
-  if (!holds) return null
-  return frame.layoutMode === 'HORIZONTAL' ? 'height' : 'width'
+function geometryExtents(child: SceneNode, isRow: boolean): [number, number] {
+  const network = child.vectorNetwork
+  if (!network || network.vertices.length === 0) return [0, 0]
+  // A curve reaches past its points, so a curve between points on one line is not flat.
+  const { width, height } = computeAccurateBounds(network)
+  return isRow ? [width, height] : [height, width]
 }
 
 /** The fields that set how a layer sizes in its parent's layout. */
@@ -92,41 +106,48 @@ export function fillKeepsSizeInHuggingParent(
 
 /** An auto-layout frame's own sizing along a screen axis, before any fill from its parent. */
 export function ownAxisSizing(child: SceneNode, axis: Axis): SceneNode['primaryAxisSizing'] {
+  return child[ownAxisSizingField(child, axis)]
+}
+
+export function ownAxisSizingField(
+  child: SceneNode,
+  axis: Axis
+): 'primaryAxisSizing' | 'counterAxisSizing' {
   const childPrimary = child.layoutMode === 'VERTICAL' ? 'height' : 'width'
-  return axis === childPrimary ? child.primaryAxisSizing : child.counterAxisSizing
+  return axis === childPrimary ? 'primaryAxisSizing' : 'counterAxisSizing'
 }
 
 export function setMainAxisSizing(
-  yogaNode: YogaNode,
+  layoutNode: LayoutNode,
   axis: Axis,
   sizing: LayoutSizing,
   fixedValue: number,
   grow: number
 ): void {
   if (grow > 0) {
-    yogaNode.setFlexGrow(grow)
-    yogaNode.setFlexShrink(1)
-    yogaNode.setFlexBasis(0)
+    layoutNode.style.flexGrow = grow
+    layoutNode.style.flexShrink = 1
+    layoutNode.style.flexBasis = 0
     return
   }
 
   switch (sizing) {
     case 'FIXED':
-      if (axis === 'width') yogaNode.setWidth(fixedValue)
-      else yogaNode.setHeight(fixedValue)
+      if (axis === 'width') layoutNode.style.width = fixedValue
+      else layoutNode.style.height = fixedValue
       break
     case 'HUG':
       break
     case 'FILL':
-      yogaNode.setFlexGrow(1)
-      yogaNode.setFlexShrink(1)
-      yogaNode.setFlexBasis(0)
+      layoutNode.style.flexGrow = 1
+      layoutNode.style.flexShrink = 1
+      layoutNode.style.flexBasis = 0
       break
   }
 }
 
 export function setCrossAxisSizing(
-  yogaNode: YogaNode,
+  layoutNode: LayoutNode,
   axis: Axis,
   sizing: LayoutSizing,
   fixedValue: number,
@@ -134,16 +155,16 @@ export function setCrossAxisSizing(
 ): void {
   switch (sizing) {
     case 'FIXED':
-      if (axis === 'width') yogaNode.setWidth(fixedValue)
-      else yogaNode.setHeight(fixedValue)
+      if (axis === 'width') layoutNode.style.width = fixedValue
+      else layoutNode.style.height = fixedValue
       break
     case 'HUG':
       break
     case 'FILL':
-      yogaNode.setAlignSelf(Align.Stretch)
+      layoutNode.style.alignSelf = 'stretch'
       if (fillKeepsSize) {
-        if (axis === 'width') yogaNode.setMinWidth(fixedValue)
-        else yogaNode.setMinHeight(fixedValue)
+        if (axis === 'width') layoutNode.style.minWidth = fixedValue
+        else layoutNode.style.minHeight = fixedValue
       }
       break
   }

@@ -2,6 +2,8 @@ import { resolve } from 'node:path'
 
 import { defineCommand } from 'citty'
 
+import { DOCUMENT_KINDS } from '@open-pencil/scene-graph'
+
 import { runAppCommand } from '#cli/app/command'
 import { appTargetOptions, appTargetRPCArgs } from '#cli/app/target'
 import { ok, printError } from '#cli/format'
@@ -14,41 +16,59 @@ function absolutePath(path: string | undefined): { path?: string } {
 }
 
 export const open = defineCommand({
-  meta: { description: 'Open a .fig or .pen file in a new tab of the running app' },
+  meta: { description: 'Open a .fig, .jam, .deck, or .pen file in a new tab of the running app' },
   args: {
     file: { type: 'positional', description: 'Design file to open', required: true },
     json
   },
   run: ({ args }) =>
-    runAppCommand('open_file', absolutePath(args.file), {
+    runAppCommand('open_document', absolutePath(args.file), {
       json: args.json,
       message: () => ok(`Opened ${args.file}`)
     })
 })
 
 export const create = defineCommand({
-  meta: { description: 'Create an empty document in a new tab of the running app' },
+  meta: {
+    description: 'Create an empty design, board, or slide deck in a new tab of the running app'
+  },
   args: {
-    path: { type: 'string', description: 'Save the new document to this .fig path' },
+    path: {
+      type: 'string',
+      description: 'Save the new document to this .fig path, .jam for a board, or .deck for slides'
+    },
+    kind: {
+      type: 'enum',
+      options: [...DOCUMENT_KINDS],
+      description: 'Document kind; by default the kind --path saves as, or else a design'
+    },
     json
   },
   run: ({ args }) =>
-    runAppCommand('new_document', absolutePath(args.path), {
-      json: args.json,
-      message: () => ok('Created document')
-    })
+    runAppCommand(
+      'create_document',
+      { ...absolutePath(args.path), kind: args.kind },
+      {
+        json: args.json,
+        message: () => ok('Created document')
+      }
+    )
 })
 
 export const save = defineCommand({
   meta: { description: 'Save a document open in the running app' },
   args: {
-    path: { type: 'string', description: 'Save to this .fig path instead of the current one' },
+    path: {
+      type: 'string',
+      description:
+        'Save to this path instead of the current one: .fig, .jam for a board, .deck for slides'
+    },
     ...appTargetOptions,
     json
   },
   run: ({ args }) =>
     runAppCommand(
-      'save_file',
+      'save_document',
       { ...appTargetRPCArgs(args), ...absolutePath(args.path) },
       {
         json: args.json,
@@ -65,7 +85,10 @@ export const close = defineCommand({
   args: {
     save: { type: 'boolean', description: 'Save unsaved changes first' },
     discard: { type: 'boolean', description: 'Close without saving, losing unsaved changes' },
-    path: { type: 'string', description: 'With --save: .fig path for a document never saved' },
+    path: {
+      type: 'string',
+      description: 'With --save: path for a document never saved (.fig, .jam, or .deck by kind)'
+    },
     ...appTargetOptions,
     json
   },
@@ -80,7 +103,7 @@ export const close = defineCommand({
     }
     if (args.save) rpcArgs.unsaved = 'save'
     if (args.discard) rpcArgs.unsaved = 'discard'
-    return runAppCommand('close_file', rpcArgs, {
+    return runAppCommand('close_document', rpcArgs, {
       json: args.json,
       message: (result) =>
         (result as { closed?: boolean }).closed ? ok('Closed document') : 'Document stayed open'

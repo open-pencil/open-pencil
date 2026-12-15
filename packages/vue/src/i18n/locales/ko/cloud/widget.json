@@ -1,0 +1,10 @@
+{
+  "opening": "문서를 여는 중…",
+  "unavailable": "이 문서는 여기에 표시할 수 없습니다.",
+  "fullScreen": "전체 화면",
+  "exitFullScreen": "전체 화면 종료",
+  "copyLink": "링크 복사",
+  "copied": "복사됨",
+  "openInEditor": "OpenPencil에서 열기",
+  "linkFailed": "여기서 링크를 열 수 없습니다. 대신 복사하세요."
+}

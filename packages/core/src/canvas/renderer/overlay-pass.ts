@@ -1,22 +1,47 @@
-import type { Canvas } from 'canvaskit-wasm'
-
+import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { drawGuides } from '#core/canvas/guides/draw'
 import { drawIssueHighlight, drawIssueMarkers } from '#core/canvas/issues/draw'
-import { layoutIssueMarkers } from '#core/canvas/issues/layout'
+import { placeIssueMarkers } from '#core/canvas/issues/layout'
+import { drawComponentLabels, drawFrameTitles, drawSectionTitles } from '#core/canvas/labels/draw'
+import { cachedGlyphWidth } from '#core/canvas/labels/paragraphs'
+import {
+  drawAutoLayoutHover,
+  drawFlashes,
+  drawHoverHighlight,
+  drawLayoutInsertIndicator,
+  drawMarquee,
+  drawMeasurements,
+  drawPresenceCursors,
+  drawSelection,
+  drawSnapGuides,
+  drawSnapMarks
+} from '#core/canvas/overlays'
+import { drawAIOverlays } from '#core/canvas/overlays/ai'
 import { drawComponentSetBorders } from '#core/canvas/overlays/component-sets'
+import { drawConnectorTarget } from '#core/canvas/overlays/connectors'
 import { drawDropTarget, drawEditingText } from '#core/canvas/overlays/feedback'
-import { drawGradientHandles } from '#core/canvas/overlays/gradient-handles'
+import { drawBlurRampHandles } from '#core/canvas/overlays/handles/blur-ramp'
+import { drawGradientHandles } from '#core/canvas/overlays/handles/gradient'
+import { drawMeshHandles } from '#core/canvas/overlays/handles/mesh'
+import { drawShaderHandles } from '#core/canvas/overlays/handles/shader'
+import { drawShapeHandles } from '#core/canvas/overlays/handles/shape'
 import { drawLayoutOutlines } from '#core/canvas/overlays/layout-outlines'
 import { drawMeasurementSegment } from '#core/canvas/overlays/measurement'
+import { drawNodeEditOverlay } from '#core/canvas/overlays/node-edit'
+import { drawPenOverlay, drawPencilOverlay } from '#core/canvas/overlays/pen'
 import { drawPixelGrid } from '#core/canvas/overlays/pixel-grid'
 import { drawCodeFocus } from '#core/canvas/overlays/selection'
-import { drawShapeHandles } from '#core/canvas/overlays/shape-handles'
 import { drawSlotOutlines } from '#core/canvas/overlays/slots'
-import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer'
+import type { PageKey } from '#core/canvas/renderer/page-key'
+import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
+import { drawRulers } from '#core/canvas/rulers'
 import { RULER_SIZE } from '#core/constants'
-import { editedGradient } from '#core/editor/gradient-edit'
+import { editedBlurRamp } from '#core/editor/handles/blur-ramp'
+import { editedGradient } from '#core/editor/handles/gradient'
+import { editedMesh } from '#core/editor/handles/mesh'
+import { hasShaderHandles } from '#core/editor/handles/shader'
 
 function measurementVisible(overlays: RenderOverlays): boolean {
   return (
@@ -37,13 +62,13 @@ export function drawLabelPass(
 ): void {
   const profiler = r.profiler
   profiler.beginPhase('render:frameTitles')
-  r.drawFrameTitles(canvas, graph, selectedIds, overlays)
+  drawFrameTitles(r, canvas, graph, selectedIds, overlays)
   profiler.endPhase('render:frameTitles')
   profiler.beginPhase('render:sectionTitles')
-  r.drawSectionTitles(canvas, graph, overlays)
+  drawSectionTitles(r, canvas, graph, overlays)
   profiler.endPhase('render:sectionTitles')
   profiler.beginPhase('render:componentLabels')
-  r.drawComponentLabels(canvas, graph, overlays)
+  drawComponentLabels(r, canvas, graph, overlays)
   profiler.endPhase('render:componentLabels')
 }
 
@@ -55,25 +80,66 @@ function suppressedIssueIds(overlays: RenderOverlays): Set<string> {
 }
 
 /**
+ * The selection and its handles, or, while a gradient, a mesh gradient, or a progressive blur is
+ * edited, that paint's or blur's handles in their place, as Figma shows them. A previewing canvas shows neither.
+ */
+function drawSelectionOrEditHandles(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  graph: SceneGraph,
+  selectedIds: Set<string>,
+  overlays: RenderOverlays
+): void {
+  if (!overlays.playing && editedGradient(graph, overlays.gradientEdit)) {
+    drawGradientHandles(r, canvas, graph, overlays.gradientEdit, overlays.rotationPreview)
+    return
+  }
+  // A mesh's points take the selection's place only where its handles can be dragged.
+  if (!overlays.playing && r.editHandles && editedMesh(graph, overlays.meshEdit)) {
+    drawMeshHandles(r, canvas, graph, overlays.meshEdit, overlays.rotationPreview)
+    return
+  }
+  if (!overlays.playing && editedBlurRamp(graph, overlays.blurRampEdit)) {
+    drawBlurRampHandles(r, canvas, graph, overlays.blurRampEdit, overlays.rotationPreview)
+    return
+  }
+  if (!overlays.playing && hasShaderHandles(graph, overlays.shaderEdit)) {
+    drawShaderHandles(r, canvas, graph, overlays.shaderEdit, overlays.rotationPreview)
+    return
+  }
+  drawSelection(r, canvas, graph, selectedIds, overlays)
+  if (!overlays.transforming && r.editHandles)
+    drawShapeHandles(
+      r,
+      canvas,
+      graph,
+      selectedIds,
+      overlays.shapeHandleHover,
+      overlays.rotationPreview
+    )
+}
+
+/**
  * Lays out markers for this frame and keeps them for hit testing, so the pointer always targets
  * what is drawn. Markers stay attached to their layers through edits and hide while drawing a path.
+ * The layers are staged in world space once per change; a frame places the stage in its viewport.
  */
-function updateIssueMarkers(r: SkiaRenderer, graph: SceneGraph, overlays: RenderOverlays): void {
+function updateIssueMarkers(r: SkiaRenderer, overlays: RenderOverlays, page: PageKey): void {
   const markers = overlays.designIssues?.markers
   if (!markers || markers.length === 0 || overlays.penState) {
     r.issueMarkers = []
+    r.issueMarkerStage.clear()
     return
   }
-  const measureText = (text: string) => {
-    const font = r.sizeFont
-    if (!font) return 0
-    let width = 0
-    for (const glyph of font.getGlyphWidths(font.getGlyphIDs(text))) width += glyph
-    return width
-  }
+  const staged = r.issueMarkerStage.update(page, markers, {
+    pageId: page.pageId ?? '',
+    suppressedIds: suppressedIssueIds(overlays),
+    preview: overlays.rotationPreview
+  })
+  const measureText = (text: string) =>
+    r.chromeFonts.size ? cachedGlyphWidth(r, r.chromeFonts.size, text) : 0
   const inset = r.showRulers ? RULER_SIZE : 0
-  r.issueMarkers = layoutIssueMarkers(graph, markers, {
-    pageId: r.pageId ?? '',
+  r.issueMarkers = placeIssueMarkers(staged, {
     view: {
       panX: r.panX,
       panY: r.panY,
@@ -83,8 +149,6 @@ function updateIssueMarkers(r: SkiaRenderer, graph: SceneGraph, overlays: Render
       insetTop: inset,
       insetLeft: inset
     },
-    suppressedIds: suppressedIssueIds(overlays),
-    preview: overlays.rotationPreview,
     measureText,
     obstacles: r.overlayObstacles
   })
@@ -95,7 +159,8 @@ export function drawOverlayPass(
   canvas: Canvas,
   graph: SceneGraph,
   selectedIds: Set<string>,
-  overlays: RenderOverlays
+  overlays: RenderOverlays,
+  page: PageKey
 ): void {
   const measuring = measurementVisible(overlays)
   const hoveredNodeId =
@@ -109,46 +174,35 @@ export function drawOverlayPass(
   if (!measuring)
     drawSlotOutlines(r, canvas, graph, selectedIds, hoveredNodeId, overlays.rotationPreview)
   if (!measuring) drawLayoutOutlines(r, canvas, graph, selectedIds, hoveredNodeId, overlays)
-  r.drawHoverHighlight(canvas, graph, hoveredNodeId, overlays.rotationPreview)
+  drawHoverHighlight(r, canvas, graph, hoveredNodeId, overlays.rotationPreview)
   drawIssueHighlight(r, canvas, graph, overlays.designIssues?.highlight, overlays.rotationPreview)
-  r.drawEnteredContainer(canvas, graph, overlays.enteredContainerId, overlays.rotationPreview)
   drawDropTarget(r, canvas, graph, overlays.dropTargetId, overlays.rotationPreview)
+  drawConnectorTarget(r, canvas, graph, overlays.connectorTarget, overlays.rotationPreview)
   drawEditingText(r, canvas, graph, overlays)
   r.profiler.beginPhase('render:selection')
-  // While a gradient is edited, Figma shows its handles instead of the layer's selection; a
-  // previewing canvas shows neither.
-  if (!overlays.playing && editedGradient(graph, overlays.gradientEdit))
-    drawGradientHandles(r, canvas, graph, overlays.gradientEdit, overlays.rotationPreview)
-  else {
-    r.drawSelection(canvas, graph, selectedIds, overlays)
-    if (!overlays.transforming)
-      drawShapeHandles(
-        r,
-        canvas,
-        graph,
-        selectedIds,
-        overlays.shapeHandleHover,
-        overlays.rotationPreview
-      )
-  }
-  if (measuring) r.drawMeasurements(canvas, graph, selectedIds, overlays.hoveredNodeId)
+  drawSelectionOrEditHandles(r, canvas, graph, selectedIds, overlays)
+  if (measuring) drawMeasurements(r, canvas, graph, selectedIds, overlays.hoveredNodeId)
   r.profiler.endPhase('render:selection')
 
-  r.drawFlashes(canvas, graph)
-  if (overlays.guides?.redline) drawMeasurementSegment(r, canvas, overlays.guides.redline.segment)
-  drawGuides(r, canvas, graph, overlays.guides)
-  r.drawSnapGuides(canvas, overlays.snapGuides)
-  r.drawMarquee(canvas, overlays.marquee)
-  r.drawLayoutInsertIndicator(canvas, overlays.layoutInsertIndicator)
-  if (!measuring && !overlays.transforming) {
-    r.drawAutoLayoutHover(canvas, graph, overlays.autoLayoutHover)
+  drawFlashes(r, canvas, graph)
+  drawAIOverlays(r, canvas, graph)
+  if (overlays.showGuides !== false) {
+    if (overlays.guides?.redline) drawMeasurementSegment(r, canvas, overlays.guides.redline.segment)
+    drawGuides(r, canvas, graph, overlays.guides)
   }
-  r.drawNodeEditOverlay(canvas, graph, overlays.nodeEditState)
-  r.drawPenOverlay(canvas, overlays.penState)
-  r.drawPencilOverlay(canvas, overlays.pencilState)
-  updateIssueMarkers(r, graph, overlays)
+  drawSnapGuides(r, canvas, overlays.snapGuides)
+  drawMarquee(r, canvas, overlays.marquee)
+  drawLayoutInsertIndicator(r, canvas, overlays.layoutInsertIndicator)
+  if (!measuring && !overlays.transforming && r.editHandles) {
+    drawAutoLayoutHover(r, canvas, graph, overlays.autoLayoutHover, overlays.rotationPreview)
+  }
+  drawNodeEditOverlay(r, canvas, graph, overlays.nodeEditState)
+  drawPenOverlay(r, canvas, overlays.penState)
+  drawPencilOverlay(r, canvas, overlays.pencilState)
+  drawSnapMarks(r, canvas, overlays.snapGuides)
+  updateIssueMarkers(r, overlays, page)
   drawIssueMarkers(r, canvas, r.issueMarkers, overlays.designIssues?.hoveredMarkerKey)
-  r.drawPresenceCursors(canvas, graph, overlays.presenceCursors)
+  drawPresenceCursors(r, canvas, graph, overlays.presenceCursors)
 }
 
 export function drawChromePass(
@@ -159,7 +213,10 @@ export function drawChromePass(
   overlays: RenderOverlays
 ): void {
   r.profiler.beginPhase('render:rulers')
-  if (r.showRulers) r.drawRulers(canvas, graph, selectedIds, overlays.guides)
+  if (r.showRulers) {
+    const guides = overlays.playing || overlays.showGuides === false ? undefined : overlays.guides
+    drawRulers(r, canvas, graph, selectedIds, guides, overlays.rotationPreview)
+  }
   r.profiler.endPhase('render:rulers')
   r.profiler.drawHUD(canvas, r.showRulers)
 }

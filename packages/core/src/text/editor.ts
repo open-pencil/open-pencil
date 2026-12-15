@@ -1,11 +1,32 @@
-import type { CanvasKit } from 'canvaskit-wasm'
-
-import type { SceneNode } from '@open-pencil/scene-graph'
-import type { Rect } from '@open-pencil/scene-graph/primitives'
-import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text-direction'
+import type { CanvasKit } from '@open-pencil/canvaskit'
+import type { CharacterStyleOverride, DerivedTextGlyph, SceneNode } from '@open-pencil/scene-graph'
+import { faceStyleKey } from '@open-pencil/scene-graph/font-style'
+import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
+import { textVerticalOffset } from '@open-pencil/scene-graph/text'
+import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
 
 import type { SkiaRenderer } from '#core/canvas'
+import { checklistBoxIn } from '#core/canvas/text/checklist'
 import type { TextLayout } from '#core/canvas/text/layout'
+import { fontVerticalMetricsSync } from '#core/text/font/glyphs'
+import { nextGraphemeBoundary, previousGraphemeBoundary } from '#core/text/graphemes'
+import {
+  pathTextCaret,
+  pathTextIndexAt,
+  pathTextSelectionQuads,
+  type PathTextCaret,
+  type PathTextLineMetrics
+} from '#core/text/path/caret'
+
+/**
+ * The line a caret at `pos` is on. The layout finds no line past the text, but the caret after
+ * the last character stands on the last line: after a closing line break, the empty line it opens.
+ */
+function caretLine(paragraph: TextLayout, pos: number, textLength: number): number {
+  const line = paragraph.getLineNumberAt(pos)
+  if (line >= 0 || pos !== textLength) return line
+  return paragraph.getLineMetrics().length - 1
+}
 
 export interface TextCaret {
   x: number
@@ -40,14 +61,29 @@ export class TextEditor {
     const s = this.current()
     const node = this.paragraphNode
     if (!s?.paragraph || !node) return 0
-    const available = Math.max(0, node.height - s.paragraph.getHeight())
-    if (node.textAlignVertical === 'CENTER') return available / 2
-    if (node.textAlignVertical === 'BOTTOM') return available
-    return 0
+    return textVerticalOffset(node, s.paragraph.getHeight())
   }
 
   private paragraphY(y: number): number {
     return y - this.paragraphVerticalOffset()
+  }
+
+  /**
+   * Text on a path is edited on its glyphs rather than the flat paragraph: the caret, the
+   * selection and the character a point hits follow the path, as in Figma.
+   */
+  private pathText(): { glyphs: DerivedTextGlyph[]; metrics: PathTextLineMetrics } | null {
+    const node = this.paragraphNode
+    if (!node?.textPathData || !node.derivedTextGlyphs?.length) return null
+    const metrics = fontVerticalMetricsSync(node.fontFamily, faceStyleKey(node))
+    return metrics ? { glyphs: node.derivedTextGlyphs, metrics } : null
+  }
+
+  /** The character boundary at a node-local point. */
+  private indexAt(s: TextEditorState, x: number, y: number): number | null {
+    const path = this.pathText()
+    if (path) return pathTextIndexAt(path.glyphs, s.text.length, { x, y }, path.metrics)
+    return s.paragraph?.getGlyphPositionAtCoordinate(x, this.paragraphY(y)).pos ?? null
   }
 
   private prepareMove(extend: boolean): TextEditorState | null {
@@ -70,7 +106,7 @@ export class TextEditor {
   private currentLineMetrics() {
     const s = this.current()
     if (!s?.paragraph) return null
-    const lineNum = s.paragraph.getLineNumberAt(s.cursor)
+    const lineNum = caretLine(s.paragraph, s.cursor, s.text.length)
     return lineNum < 0 ? null : s.paragraph.getLineMetricsAt(lineNum)
   }
 
@@ -178,6 +214,50 @@ export class TextEditor {
     return this._state?.cursor ?? null
   }
 
+  /**
+   * The style the next characters typed at the caret take, where it is not the style of the
+   * character before the caret, as after a typed mark ends; it holds while the caret stays put.
+   */
+  private typing: { state: TextEditorState; index: number; style: CharacterStyleOverride } | null =
+    null
+
+  /** Sets the style the next characters typed at the caret, where it is now, take. */
+  setTypingStyle(style: CharacterStyleOverride): void {
+    const s = this.current()
+    this.typing = s ? { state: s, index: s.cursor, style } : null
+  }
+
+  /**
+   * The style characters typed at `index` take, when one was set for the caret there. A
+   * composition keeps its start while the caret moves through what it composes, so the index,
+   * not the caret, says where the style holds.
+   */
+  typingStyleAt(index: number): CharacterStyleOverride | null {
+    const s = this._state
+    const typing = this.typing
+    if (!s || !typing || typing.state !== s || typing.index !== index) return null
+    return this.hasSelection() ? null : typing.style
+  }
+
+  /** Puts the caret at character `index`, kept in the text, with nothing selected. */
+  setCaret(index: number): void {
+    const s = this.current()
+    if (!s) return
+    s.cursor = Math.max(0, Math.min(index, s.text.length))
+    s.selectionAnchor = null
+  }
+
+  /**
+   * Whether the caret sits on the text's first or last line, where moving up or down cannot take
+   * it further within the text.
+   */
+  caretOnEdgeLine(edge: 'first' | 'last'): boolean {
+    const s = this.current()
+    if (!s?.paragraph) return false
+    const line = caretLine(s.paragraph, s.cursor, s.text.length)
+    return edge === 'first' ? line <= 0 : line >= s.paragraph.getLineMetrics().length - 1
+  }
+
   getSelectionRange(): [number, number] | null {
     const s = this.current()
     if (!s || s.selectionAnchor === null || s.selectionAnchor === s.cursor) return null
@@ -211,10 +291,20 @@ export class TextEditor {
     s.cursor = end
   }
 
+  /**
+   * The paragraph whose checklist box is at `x, y` in the text's own space, with a little room
+   * around the box for a pointer; null where there is none.
+   */
+  checklistBoxAt(x: number, y: number): number | null {
+    const s = this.current()
+    return s?.paragraph ? checklistBoxIn(s.paragraph, s.text, x, this.paragraphY(y)) : null
+  }
+
   setCursorAt(x: number, y: number, extend = false): void {
     const s = this.current()
-    if (!s?.paragraph) return
-    const pos = s.paragraph.getGlyphPositionAtCoordinate(x, this.paragraphY(y)).pos
+    if (!s) return
+    const pos = this.indexAt(s, x, y)
+    if (pos === null) return
     if (extend) {
       if (s.selectionAnchor === null) s.selectionAnchor = s.cursor
     } else {
@@ -226,7 +316,7 @@ export class TextEditor {
   selectLine(pos: number): void {
     const s = this.current()
     if (!s?.paragraph) return
-    const lineNum = s.paragraph.getLineNumberAt(pos)
+    const lineNum = caretLine(s.paragraph, pos, s.text.length)
     if (lineNum < 0) return
     const metrics = s.paragraph.getLineMetricsAt(lineNum)
     if (!metrics) return
@@ -236,16 +326,14 @@ export class TextEditor {
 
   selectWordAt(x: number, y: number): void {
     const s = this.current()
-    if (!s?.paragraph) return
-    const pos = s.paragraph.getGlyphPositionAtCoordinate(x, this.paragraphY(y)).pos
-    this.selectWord(pos)
+    const pos = s && this.indexAt(s, x, y)
+    if (pos !== null) this.selectWord(pos)
   }
 
   selectLineAt(x: number, y: number): void {
     const s = this.current()
-    if (!s?.paragraph) return
-    const pos = s.paragraph.getGlyphPositionAtCoordinate(x, this.paragraphY(y)).pos
-    this.selectLine(pos)
+    const pos = s && this.indexAt(s, x, y)
+    if (pos !== null) this.selectLine(pos)
   }
 
   insert(text: string, node: SceneNode): void {
@@ -259,7 +347,9 @@ export class TextEditor {
   backspace(node: SceneNode): void {
     const s = this.current()
     if (!s) return
-    const range = this.getSelectionRange() ?? (s.cursor > 0 ? [s.cursor - 1, s.cursor] : null)
+    const range =
+      this.getSelectionRange() ??
+      (s.cursor > 0 ? [previousGraphemeBoundary(s.text, s.cursor), s.cursor] : null)
     if (range) this.replaceRange(range[0], range[1], '')
     this.rebuildParagraph(node)
   }
@@ -268,7 +358,8 @@ export class TextEditor {
     const s = this.current()
     if (!s) return
     const range =
-      this.getSelectionRange() ?? (s.cursor < s.text.length ? [s.cursor, s.cursor + 1] : null)
+      this.getSelectionRange() ??
+      (s.cursor < s.text.length ? [s.cursor, nextGraphemeBoundary(s.text, s.cursor)] : null)
     if (range) this.replaceRange(range[0], range[1], '')
     this.rebuildParagraph(node)
   }
@@ -279,9 +370,9 @@ export class TextEditor {
     if (!extend && this.collapseSelectionTo(visualDirection === 'left' ? 0 : 1)) return
     this.prepareMove(extend)
     const movesForward = (visualDirection === 'left') === (s.textDirection === 'RTL')
-    const step = movesForward ? 1 : -1
-    const next = s.cursor + step
-    if (next >= 0 && next <= s.text.length) s.cursor = next
+    s.cursor = movesForward
+      ? nextGraphemeBoundary(s.text, s.cursor)
+      : previousGraphemeBoundary(s.text, s.cursor)
   }
 
   moveLeft(extend = false): void {
@@ -386,22 +477,45 @@ export class TextEditor {
     const probe = this.renderer.buildParagraph({ ...node, text: ' ' })
     const height = probe.getLineMetrics()[0]?.height ?? probe.getHeight()
     probe.delete()
-    const available = Math.max(0, node.height - height)
-    let offsetY = 0
-    if (node.textAlignVertical === 'CENTER') offsetY = available / 2
-    if (node.textAlignVertical === 'BOTTOM') offsetY = available
+    const offsetY = textVerticalOffset(node, height)
     let x = 0
     if (node.textAlignHorizontal === 'CENTER') x = node.width / 2
     if (node.textAlignHorizontal === 'RIGHT') x = node.width
     return { x, y0: offsetY, y1: offsetY + height }
   }
 
-  getCaretRect(): TextCaret | null {
+  /** The caret along the path, for text on a path. */
+  getPathCaret(): PathTextCaret | null {
+    const s = this.current()
+    const path = this.pathText()
+    if (!s || !path) return null
+    return pathTextCaret(path.glyphs, s.text.length, s.cursor, path.metrics)
+  }
+
+  /** The boxes of every glyph along the path, for outlining the lettering while it is edited. */
+  getPathTextQuads(): Vector[][] {
+    const s = this.current()
+    const path = this.pathText()
+    if (!s || !path) return []
+    return pathTextSelectionQuads(path.glyphs, s.text.length, 0, s.text.length, path.metrics)
+  }
+
+  /** The selection along the path, one box per glyph, for text on a path. */
+  getPathSelectionQuads(): Vector[][] {
+    const s = this.current()
+    const path = this.pathText()
+    const range = this.getSelectionRange()
+    if (!s || !path || !range) return []
+    return pathTextSelectionQuads(path.glyphs, s.text.length, range[0], range[1], path.metrics)
+  }
+
+  /** The caret's rect in the text's own space, or the rect a caret at `index` would have. */
+  getCaretRect(index?: number): TextCaret | null {
     const s = this.current()
     if (!s?.paragraph) return null
 
     const text = s.text
-    const cursor = s.cursor
+    const cursor = index ?? s.cursor
 
     if (text.length === 0) return this.emptyCaret(s.paragraph)
 

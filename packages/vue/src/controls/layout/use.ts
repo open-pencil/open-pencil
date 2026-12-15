@@ -7,7 +7,7 @@ import {
   trackLabel
 } from '#vue/controls/layout/helpers'
 import { useEditor } from '#vue/editor/context'
-import { useI18n } from '#vue/i18n'
+import { useMessages } from '#vue/i18n'
 
 /**
  * Returns layout-related state and actions for the current selection.
@@ -17,7 +17,7 @@ import { useI18n } from '#vue/i18n'
  */
 export function useLayout() {
   const editor = useEditor()
-  const { panels } = useI18n()
+  const panels = useMessages('panels')
 
   const {
     node,
@@ -31,6 +31,9 @@ export function useLayout() {
     heightSizing,
     widthSizingOptions,
     heightSizingOptions,
+    widthRelative,
+    heightRelative,
+    relativeBases,
     aspectRatioLocked,
     aspectRatioLockable
   } = createLayoutSelectionState(editor, panels)
@@ -63,6 +66,9 @@ export function useLayout() {
     heightSizing,
     widthSizingOptions,
     heightSizingOptions,
+    widthRelative,
+    heightRelative,
+    relativeBases,
     aspectRatioLocked,
     aspectRatioLockable,
     alignGrid,
@@ -82,6 +88,8 @@ export function useLayout() {
     removeSizeLimit: layoutActions.removeSizeLimit,
     commitProp: layoutActions.commitProp,
     setAxisSizing: layoutActions.setAxisSizing,
+    setRelativeBasis: layoutActions.setRelativeBasis,
+    updateRelativePercent: layoutActions.updateRelativePercent,
     updateAxisSize: layoutActions.updateAxisSize,
     commitAxisSize: layoutActions.commitAxisSize,
     toggleAspectRatioLock: layoutActions.toggleAspectRatioLock,

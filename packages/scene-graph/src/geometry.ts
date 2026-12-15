@@ -1,6 +1,21 @@
-import { arrowCapOverflow } from './arrow-caps'
-import type { Effect, Stroke, StrokeCap, StrokeJoin, VectorNetwork } from './index'
+import { arrowCapOverflow, hasTrimmedShaft } from './arrow-caps'
+import { drawnBlurRadius, widestBlurRadius } from './blur'
+import Matrix, { type Mat3 } from './matrix'
+import { isVisibleNonZeroPaint } from './paints/shows'
+import { miterRatio } from './paths/miters'
 import type { Rect, Vector } from './primitives'
+import type {
+  ArcData,
+  Effect,
+  Fill,
+  SceneNode,
+  Stroke,
+  StrokeCap,
+  StrokeJoin,
+  VectorNetwork
+} from './types'
+
+export { computeAccurateBounds, cubicExtrema, cubicPoint } from './cubic'
 
 export function degToRad(degrees: number): number {
   return (degrees * Math.PI) / 180
@@ -8,6 +23,50 @@ export function degToRad(degrees: number): number {
 
 export function radToDeg(radians: number): number {
   return (radians * 180) / Math.PI
+}
+
+/** Bezier handle length, as a share of the radius, for a quarter circle. */
+export const KAPPA = (4 / 3) * (Math.SQRT2 - 1)
+
+const FULL_TURN = 2 * Math.PI
+
+/** Layers whose shadows Figma never spreads: a text, boolean, star, polygon or vector. */
+const UNSPREAD_TYPES: ReadonlySet<SceneNode['type']> = new Set<SceneNode['type']>([
+  'TEXT',
+  'BOOLEAN_OPERATION',
+  'STAR',
+  'POLYGON',
+  'VECTOR'
+])
+
+/**
+ * Whether a layer's shadows take their spread. Figma spreads those of boxes and ellipses, arcs
+ * among them, and frames, and counts it in their render bounds; a text, boolean, star, polygon or
+ * vector never spreads (Figma desktop, live).
+ */
+export function shadowSpreads(node: Pick<SceneNode, 'type'>): boolean {
+  return !UNSPREAD_TYPES.has(node.type)
+}
+
+/** The spread a shadow on `node` takes: its own, or none on a layer Figma never spreads. */
+export function shadowSpreadOf(
+  node: Pick<SceneNode, 'type'>,
+  effect: Pick<Effect, 'spread'>
+): number {
+  return shadowSpreads(node) ? effect.spread : 0
+}
+
+/**
+ * Whether a sweep from `start` to `end` is a whole turn: less than 0.001 rad short of one draws the
+ * whole ellipse in Figma (desktop, live: 0.00095 short is whole, 0.001 short an arc).
+ */
+export function sweepsWholeTurn(start: number, end: number): boolean {
+  return FULL_TURN - Math.abs(end - start) < 0.001
+}
+
+/** Whether an arc sweeps a whole turn, so it is drawn and edited as a whole ellipse or ring. */
+export function isWholeArc(arc: Pick<ArcData, 'startingAngle' | 'endingAngle'>): boolean {
+  return sweepsWholeTurn(arc.startingAngle, arc.endingAngle)
 }
 
 export function rotatePoint(px: number, py: number, cx: number, cy: number, rad: number): Vector {
@@ -93,15 +152,56 @@ function includeRect(bounds: BoundsAccumulator, rect: Rect): void {
   includePoint(bounds, rect.x + rect.width, rect.y + rect.height)
 }
 
+/** `rect` as the bounds of its corners. */
+export function rectToVisualBounds(rect: Rect): VisualBounds {
+  return { minX: rect.x, minY: rect.y, maxX: rect.x + rect.width, maxY: rect.y + rect.height }
+}
+
+/** `bounds` as a rect at its top-left corner. */
+export function visualBoundsToRect(bounds: VisualBounds): Rect {
+  return {
+    x: bounds.minX,
+    y: bounds.minY,
+    width: bounds.maxX - bounds.minX,
+    height: bounds.maxY - bounds.minY
+  }
+}
+
 function boundsToRect(bounds: BoundsAccumulator): Rect {
-  return bounds.minX === Infinity
-    ? { x: 0, y: 0, width: 0, height: 0 }
-    : {
-        x: bounds.minX,
-        y: bounds.minY,
-        width: bounds.maxX - bounds.minX,
-        height: bounds.maxY - bounds.minY
-      }
+  return bounds.minX === Infinity ? { x: 0, y: 0, width: 0, height: 0 } : visualBoundsToRect(bounds)
+}
+
+/** The box around interleaved `x, y` coordinates, or null when there are none. */
+export function coordinateBounds(coords: readonly number[]): VisualBounds | null {
+  const bounds = createBoundsAccumulator()
+  for (let i = 0; i < coords.length; i += 2) includePoint(bounds, coords[i], coords[i + 1])
+  return bounds.minX === Infinity ? null : bounds
+}
+
+/** The box around `points`, or null when there are none. */
+export function pointBounds(points: Iterable<Vector>): VisualBounds | null {
+  const bounds = createBoundsAccumulator()
+  for (const point of points) includePoint(bounds, point.x, point.y)
+  return bounds.minX === Infinity ? null : bounds
+}
+
+/** The axis-aligned box around `rect` once `matrix` maps it, so rotation and skew count. */
+export function transformedRectBounds(matrix: Mat3, rect: Rect): VisualBounds {
+  const right = rect.x + rect.width
+  const bottom = rect.y + rect.height
+  const corners = Matrix.mapPoints(matrix, [
+    rect.x,
+    rect.y,
+    right,
+    rect.y,
+    right,
+    bottom,
+    rect.x,
+    bottom
+  ])
+  const bounds = createBoundsAccumulator()
+  for (let i = 0; i < corners.length; i += 2) includePoint(bounds, corners[i], corners[i + 1])
+  return bounds
 }
 
 export function computeBounds(items: Iterable<Rect>): Rect {
@@ -138,70 +238,217 @@ export function polygonVertices(node: {
   })
 }
 
-/** A layer's stroke join and miter limit, for the tips mitered path corners reach. */
-export interface StrokeCorners {
+/** A rectangle's stroke weights, side by side: top, right, bottom, left. */
+export type SideWeights = readonly [top: number, right: number, bottom: number, left: number]
+
+type SideStrokeNode = Pick<
+  SceneNode,
+  | 'independentStrokeWeights'
+  | 'borderTopWeight'
+  | 'borderRightWeight'
+  | 'borderBottomWeight'
+  | 'borderLeftWeight'
+>
+
+/** What deciding on per-side strokes reads: the side weights, and the node's type when known. */
+type StrokeSidesInput = Partial<SideStrokeNode> & { type?: string }
+
+/** The layers the canvas strokes side by side when their sides have weights of their own. */
+const SIDE_STROKE_TYPES: ReadonlySet<string> = new Set<SceneNode['type']>([
+  'FRAME',
+  'RECTANGLE',
+  'ROUNDED_RECTANGLE',
+  'COMPONENT',
+  'INSTANCE',
+  'SECTION',
+  'GROUP',
+  'SLIDE'
+])
+
+/**
+ * Whether `node` strokes each side by its own weight. A line or vector keeps one weight whatever
+ * the flag says, since its outline has no sides.
+ */
+export function drawsStrokeSides(node: StrokeSidesInput): boolean {
+  return node.independentStrokeWeights === true && (!node.type || SIDE_STROKE_TYPES.has(node.type))
+}
+
+/**
+ * Whether `stroke` draws anything on `node`. A zero weight draws nothing, as in Figma, unless the
+ * node strokes each side by its own weight.
+ */
+export function drawsStroke(
+  node: StrokeSidesInput,
+  stroke: Pick<Stroke, 'visible' | 'weight'>
+): boolean {
+  return stroke.visible && (stroke.weight > 0 || drawsStrokeSides(node))
+}
+
+/**
+ * Whether `stroke` is visible, above 0% opacity, and has a weight above 0. Unlike
+ * {@link drawsStroke}, a node that strokes each side by its own weight gets no exception.
+ */
+export function isVisibleNonZeroStroke(
+  stroke: Pick<Stroke, 'visible' | 'opacity' | 'weight'>
+): boolean {
+  return isVisibleNonZeroPaint(stroke) && stroke.weight > 0
+}
+
+/** The share of a stroke's weight that lies outside the shape it outlines. */
+export function strokeAlignShare(align: Stroke['align']): number {
+  if (align === 'OUTSIDE') return 1
+  if (align === 'CENTER') return 0.5
+  return 0
+}
+
+/** A layer's own side weights: top, right, bottom, left. */
+export function borderWeights(node: SideStrokeNode): SideWeights {
+  return [
+    node.borderTopWeight,
+    node.borderRightWeight,
+    node.borderBottomWeight,
+    node.borderLeftWeight
+  ]
+}
+
+/** The weight of each side of `node` under `stroke`, its own when its sides have their own. */
+export function strokeSideWeights(
+  node: SideStrokeNode & { type?: string },
+  stroke: Pick<Stroke, 'weight'>
+): SideWeights {
+  if (!drawsStrokeSides(node)) return [stroke.weight, stroke.weight, stroke.weight, stroke.weight]
+  return borderWeights(node)
+}
+
+/** A stroke's weight, or with sides of their own the widest side, for what is not drawn per side. */
+export function strokeWeightOf(node: StrokeSidesInput, stroke: Pick<Stroke, 'weight'>): number {
+  if (!drawsStrokeSides(node)) return stroke.weight
+  return Math.max(
+    node.borderTopWeight ?? 0,
+    node.borderRightWeight ?? 0,
+    node.borderBottomWeight ?? 0,
+    node.borderLeftWeight ?? 0
+  )
+}
+
+/**
+ * How far a layer's visible strokes reach past each side of its box: top, right, bottom, left.
+ * With sides of their own each side reaches by its own weight (Figma desktop, live: a 1px outside
+ * stroke with a 20px right side bounds a 100 × 100 rectangle at 121 × 102).
+ */
+export function strokeSideReach(
+  node: SideStrokeNode & Pick<SceneNode, 'strokes'> & { type?: string }
+): SideWeights {
+  let reach: SideWeights = [0, 0, 0, 0]
+  for (const stroke of node.strokes) {
+    if (!stroke.visible) continue
+    const share = strokeAlignShare(stroke.align)
+    const sides = strokeSideWeights(node, stroke)
+    reach = [
+      Math.max(reach[0], sides[0] * share),
+      Math.max(reach[1], sides[1] * share),
+      Math.max(reach[2], sides[2] * share),
+      Math.max(reach[3], sides[3] * share)
+    ]
+  }
+  return reach
+}
+
+/**
+ * What shapes how far a layer's stroke reaches past its box: its type, since a line is stroked to
+ * one side, and its join and miter limit, for the tips mitered path corners reach.
+ */
+export interface StrokeShape extends Partial<SideStrokeNode> {
+  type?: string
   strokeJoin?: StrokeJoin
   strokeMiterLimit?: number
+  cornerRadius?: number
+  fills?: readonly Pick<Fill, 'visible'>[]
+  strokeGeometry?: readonly unknown[]
+}
+
+/**
+ * How the canvas strokes a vector's network: a dashed stroke along its centerline; a centred stroke
+ * whose open ends carry heads the line stops short of, with no saved stroke geometry, along a copy
+ * of its region outlines and open chains pulled back from those heads; an unfilled centred stroke
+ * on a layer without corner radius along its stroke runs, which stop at junctions of three or more
+ * segments and take caps there; and any other along its region outlines and open chains, or its
+ * saved stroke geometry.
+ */
+export type VectorStrokeMode = 'dashed' | 'trimmed' | 'runs' | 'outline'
+
+export function vectorStrokeMode(
+  shape: StrokeShape,
+  network: VectorNetwork,
+  stroke: Pick<Stroke, 'align' | 'dashPattern' | 'cap'>,
+  fallbackCap: StrokeCap | undefined
+): VectorStrokeMode {
+  if (shape.type !== 'VECTOR') {
+    return 'outline'
+  }
+  if ((stroke.dashPattern?.length ?? 0) > 0) {
+    return 'dashed'
+  }
+  if (stroke.align !== 'CENTER') {
+    return 'outline'
+  }
+  const savedGeometry = (shape.strokeGeometry?.length ?? 0) > 0
+  if (!savedGeometry && hasTrimmedShaft(network, stroke.cap ?? fallbackCap ?? 'NONE')) {
+    return 'trimmed'
+  }
+  const filled = (shape.fills ?? []).some((fill) => fill.visible)
+  return (shape.cornerRadius ?? 0) === 0 && !filled ? 'runs' : 'outline'
+}
+
+/** How far past a path a stroke of `weight` reaches, before mitered corners: a line's stroke lies wholly to one side. */
+function strokeExtent(
+  weight: number,
+  align: Stroke['align'],
+  line: boolean,
+  open: boolean
+): number {
+  if (line || align === 'OUTSIDE') return weight
+  if (align === 'CENTER' || open) return weight / 2
+  return 0
 }
 
 export function strokeOverflow(
   strokes?: Stroke[],
   fallbackCap?: StrokeCap,
   network?: VectorNetwork | null,
-  corners?: StrokeCorners
+  shape?: StrokeShape
 ): number {
+  const line = shape?.type === 'LINE'
+  // Open segments enclose nothing to take a side of, so their strokes draw centred; a network
+  // with closed regions still strokes those on their side.
+  const enclosed = new Set(network?.regions.flatMap((region) => region.loops.flat()))
+  const open = network?.segments.some((_, index) => !enclosed.has(index)) ?? false
+  const sided = !network || network.regions.length > 0
   let overflow = 0
   for (const stroke of strokes ?? []) {
     if (!stroke.visible) continue
-    let extra = 0
-    if (stroke.align === 'OUTSIDE') extra = stroke.weight
-    else if (stroke.align === 'CENTER') extra = stroke.weight / 2
+    const weight = strokeWeightOf(shape ?? {}, stroke)
+    const extra = strokeExtent(weight, sided ? stroke.align : 'CENTER', line, open)
     const miter = network
-      ? miterRatio(network, stroke.join ?? corners?.strokeJoin, corners?.strokeMiterLimit)
+      ? miterRatio(
+          network,
+          vectorStrokeMode(shape ?? {}, network, stroke, fallbackCap) === 'runs',
+          stroke.join ?? shape?.strokeJoin,
+          shape?.strokeMiterLimit
+        )
       : 1
     overflow = Math.max(overflow, extra * miter)
   }
-  return Math.max(overflow, arrowCapOverflow(strokes, fallbackCap, network))
-}
-
-/** The direction a segment leaves `vertex` in, along its handle when it has one. */
-function leaving(network: VectorNetwork, index: number, vertex: number): Vector {
-  const segment = network.segments[index]
-  const atStart = segment.start === vertex
-  const handle = atStart ? segment.tangentStart : segment.tangentEnd
-  if (handle.x !== 0 || handle.y !== 0) return handle
-  const from = network.vertices[vertex]
-  const to = network.vertices[atStart ? segment.end : segment.start]
-  return { x: to.x - from.x, y: to.y - from.y }
+  // A line's heads sit on its stroke's middle, half a weight off the line.
+  const heads = arrowCapOverflow(strokes, fallbackCap, network)
+  return Math.max(overflow, heads > 0 && line ? heads + overflow / 2 : heads)
 }
 
 /**
- * How far past half the stroke the sharpest mitered corner reaches, as a multiple: a corner of
- * angle θ mitres out to 1/sin(θ/2), unless that passes the miter limit and it bevels instead.
- * Corners are the vertices exactly two segments meet at, as the stroke joins them.
+ * How far a layer's shadows and blurs reach past each side as Figma's render bounds count them:
+ * a blur by its radius, a shadow by its radius and spread, moved by its offset. Ink on screen
+ * reaches further, to `blurReach`.
  */
-function miterRatio(network: VectorNetwork, join: StrokeJoin | undefined, limit = 4): number {
-  const meeting = new Map<number, number[]>()
-  for (const [index, segment] of network.segments.entries()) {
-    for (const vertex of new Set([segment.start, segment.end])) {
-      meeting.set(vertex, [...(meeting.get(vertex) ?? []), index])
-    }
-  }
-  let ratio = 1
-  for (const [vertex, indices] of meeting) {
-    if (indices.length !== 2) continue
-    if ((network.vertices[vertex].strokeJoin ?? join ?? 'MITER') !== 'MITER') continue
-    const a = leaving(network, indices[0], vertex)
-    const b = leaving(network, indices[1], vertex)
-    const lengths = Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y)
-    if (lengths === 0) continue
-    const angle = Math.acos(Math.max(-1, Math.min(1, (a.x * b.x + a.y * b.y) / lengths)))
-    const miter = 1 / Math.sin(angle / 2)
-    if (miter <= limit) ratio = Math.max(ratio, miter)
-  }
-  return ratio
-}
-
 export function effectOverflow(effects?: Effect[]) {
   let left = 0
   let right = 0
@@ -217,7 +464,7 @@ export function effectOverflow(effects?: Effect[]) {
     ) {
       continue
     }
-    const blurSpread = effect.radius + effect.spread
+    const blurSpread = drawnBlurRadius(widestBlurRadius(effect)) + effect.spread
     left = Math.max(left, blurSpread + Math.max(0, -effect.offset.x))
     right = Math.max(right, blurSpread + Math.max(0, effect.offset.x))
     top = Math.max(top, blurSpread + Math.max(0, -effect.offset.y))
@@ -237,58 +484,6 @@ export function computeAbsoluteBounds(
     includeRect(bounds, { x: abs.x, y: abs.y, width: n.width, height: n.height })
   }
   return boundsToRect(bounds)
-}
-
-export function computeVisualBounds(
-  nodes: Iterable<
-    {
-      id: string
-      width: number
-      height: number
-      rotation?: number
-      strokes?: Stroke[]
-      strokeCap?: StrokeCap
-      vectorNetwork?: VectorNetwork | null
-      effects?: Effect[]
-    } & StrokeCorners
-  >,
-  getAbsolutePosition: (id: string) => Vector
-): Rect {
-  const bounds = createBoundsAccumulator()
-
-  for (const n of nodes) {
-    const abs = getAbsolutePosition(n.id)
-    const bbox = rotatedBBox(abs.x, abs.y, n.width, n.height, n.rotation ?? 0)
-    const stroke = strokeOverflow(n.strokes, n.strokeCap, n.vectorNetwork, n)
-    const effects = effectOverflow(n.effects)
-    includePoint(bounds, bbox.left - stroke - effects.left, bbox.top - stroke - effects.top)
-    includePoint(bounds, bbox.right + stroke + effects.right, bbox.bottom + stroke + effects.bottom)
-  }
-
-  return boundsToRect(bounds)
-}
-
-export interface VisualBoundsNode {
-  id: string
-  width: number
-  height: number
-  rotation?: number
-  flipX?: boolean
-  flipY?: boolean
-  strokes?: Stroke[]
-  strokeCap?: StrokeCap
-  vectorNetwork?: VectorNetwork | null
-  effects?: Effect[]
-  fillGeometry?: Array<{ commandsBlob: Uint8Array }>
-  strokeGeometry?: Array<{ commandsBlob: Uint8Array }>
-  childIds?: string[]
-  visible?: boolean
-  type?: string
-  clipsContent?: boolean
-  fontSize?: number
-  textDecoration?: string
-  textUnderlineOffset?: number | null
-  textDecorationThickness?: number | null
 }
 
 export function unionVisualBounds(
@@ -313,268 +508,71 @@ export function intersectVisualBounds(a: VisualBounds, b: VisualBounds): VisualB
   return minX < maxX && minY < maxY ? { minX, minY, maxX, maxY } : null
 }
 
+/** The path commands of a Figma geometry blob, by their byte code. */
+export const GeometryCommand = { CLOSE: 0, MOVE: 1, LINE: 2, QUAD: 3, CUBIC: 4 } as const
+export type GeometryCommand = (typeof GeometryCommand)[keyof typeof GeometryCommand]
+
 /**
- * Coordinate pairs per path blob command: 0=close, 1=move, 2=line,
- * 3=quad (glyph-derived blobs are quad-heavy), 4=cubic. Unknown → null so
- * walkers stop instead of desyncing into coordinate bytes.
+ * Coordinate pairs per command: glyph-derived blobs are quad-heavy, so every code needs its
+ * count. Unknown codes are null, so readers stop instead of desyncing into coordinate bytes.
  */
-export function geometryCommandCoordCount(command: number): number | null {
-  if (command === 0) return 0
-  if (command === 1 || command === 2) return 1
-  if (command === 3) return 2
-  if (command === 4) return 3
+function commandCoordCount(command: number): number | null {
+  if (command === GeometryCommand.CLOSE) return 0
+  if (command === GeometryCommand.MOVE || command === GeometryCommand.LINE) return 1
+  if (command === GeometryCommand.QUAD) return 2
+  if (command === GeometryCommand.CUBIC) return 3
   return null
+}
+
+/**
+ * Walks a Figma geometry blob: `visit` gets each command, its coordinates as x, y pairs in one
+ * array reused between calls, and the byte offset of the first coordinate. It stops at an
+ * unknown command or one cut short.
+ */
+export function readGeometryBlob(
+  blob: Uint8Array,
+  visit: (command: GeometryCommand, coords: readonly number[], offset: number) => void
+): void {
+  const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength)
+  const coords: number[] = []
+  let offset = 0
+  while (offset < blob.length) {
+    const command = blob[offset]
+    const count = commandCoordCount(command)
+    if (count === null || offset + 1 + count * 8 > blob.length) return
+    offset += 1
+    coords.length = 0
+    for (let i = 0; i < count; i++) {
+      coords.push(view.getFloat32(offset + i * 8, true), view.getFloat32(offset + i * 8 + 4, true))
+    }
+    visit(command as GeometryCommand, coords, offset)
+    offset += count * 8
+  }
 }
 
 export function geometryBlobBounds(paths: Array<{ commandsBlob: Uint8Array }>): Rect | null {
   const bounds = createBoundsAccumulator()
-
   for (const path of paths) {
-    const blob = path.commandsBlob
-    const dv = new DataView(blob.buffer, blob.byteOffset, blob.byteLength)
-    let offset = 0
-    while (offset < blob.length) {
-      const command = blob[offset++]
-      const coords = geometryCommandCoordCount(command)
-      if (coords == null) break
-      for (let i = 0; i < coords; i++) {
-        if (offset + 8 > blob.length) break
-        const x = dv.getFloat32(offset, true)
-        const y = dv.getFloat32(offset + 4, true)
-        includePoint(bounds, x, y)
-        offset += 8
-      }
-    }
+    readGeometryBlob(path.commandsBlob, (_, coords) => {
+      for (let i = 0; i < coords.length; i += 2) includePoint(bounds, coords[i], coords[i + 1])
+    })
   }
 
   return bounds.minX === Infinity ? null : boundsToRect(bounds)
 }
 
-function transformLocalPoint(node: VisualBoundsNode, point: Vector): Vector {
-  let x = node.flipX ? node.width - point.x : point.x
-  let y = node.flipY ? node.height - point.y : point.y
-  const rotation = node.rotation ?? 0
-  if (rotation !== 0) {
-    const rotated = rotatePoint(x, y, node.width / 2, node.height / 2, degToRad(rotation))
-    x = rotated.x
-    y = rotated.y
+/** How far a text node's underline or strikethrough reaches below its box. */
+export function textDecorationOverflow(
+  node: Pick<
+    SceneNode,
+    'type' | 'fontSize' | 'textDecoration' | 'textUnderlineOffset' | 'textDecorationThickness'
+  >
+): number {
+  if (node.type !== 'TEXT' || node.textDecoration === 'NONE') {
+    return 0
   }
-  return { x, y }
-}
-
-function transformedLocalBounds(node: VisualBoundsNode, local: Rect, abs: Vector): VisualBounds {
-  const points = [
-    { x: local.x, y: local.y },
-    { x: local.x + local.width, y: local.y },
-    { x: local.x + local.width, y: local.y + local.height },
-    { x: local.x, y: local.y + local.height }
-  ].map((point) => transformLocalPoint(node, point))
-
-  return {
-    minX: abs.x + Math.min(...points.map((point) => point.x)),
-    minY: abs.y + Math.min(...points.map((point) => point.y)),
-    maxX: abs.x + Math.max(...points.map((point) => point.x)),
-    maxY: abs.y + Math.max(...points.map((point) => point.y))
-  }
-}
-
-export function nodeVisualBounds(
-  node: VisualBoundsNode,
-  getAbsolutePosition: (id: string) => Vector
-): VisualBounds {
-  const abs = getAbsolutePosition(node.id)
-  const base = computeVisualBounds([node], getAbsolutePosition)
-  let bounds: VisualBounds = {
-    minX: base.x,
-    minY: base.y,
-    maxX: base.x + base.width,
-    maxY: base.y + base.height
-  }
-
-  const hasNonInsideStroke = node.strokes?.some(
-    (stroke) => stroke.visible && stroke.align !== 'INSIDE'
-  )
-  const localGeometry = geometryBlobBounds([
-    ...(node.fillGeometry ?? []),
-    ...(hasNonInsideStroke ? (node.strokeGeometry ?? []) : [])
-  ])
-  if (localGeometry) {
-    bounds = unionVisualBounds(bounds, transformedLocalBounds(node, localGeometry, abs)) ?? bounds
-  }
-
-  if (node.type === 'TEXT' && node.textDecoration && node.textDecoration !== 'NONE') {
-    const fontSize = node.fontSize ?? 14
-    const underlineOffset = node.textUnderlineOffset ?? fontSize * 0.18
-    const thickness = node.textDecorationThickness ?? Math.max(1, fontSize / 16)
-    bounds.maxY += underlineOffset + thickness + fontSize * 0.35
-  }
-
-  return bounds
-}
-
-function collectDescendantVisualBounds(
-  nodeId: string,
-  getNode: (id: string) => VisualBoundsNode | undefined,
-  getAbsolutePosition: (id: string) => Vector,
-  clip: VisualBounds | null = null
-): VisualBounds | null {
-  const node = getNode(nodeId)
-  if (!node?.visible) return null
-
-  const own = nodeVisualBounds(node, getAbsolutePosition)
-  let bounds = clip ? intersectVisualBounds(own, clip) : own
-
-  const isClippableContainer =
-    node.type === 'FRAME' || node.type === 'COMPONENT' || node.type === 'INSTANCE'
-  let childClip = clip
-  if (isClippableContainer && node.clipsContent) {
-    const abs = getAbsolutePosition(node.id)
-    const nodeClip = {
-      minX: abs.x,
-      minY: abs.y,
-      maxX: abs.x + node.width,
-      maxY: abs.y + node.height
-    }
-    childClip = childClip ? intersectVisualBounds(childClip, nodeClip) : nodeClip
-    if (!childClip) return bounds
-  }
-
-  for (const childId of node.childIds ?? []) {
-    bounds = unionVisualBounds(
-      bounds,
-      collectDescendantVisualBounds(childId, getNode, getAbsolutePosition, childClip)
-    )
-  }
-
-  return bounds
-}
-
-export function computeDescendantVisualBounds(
-  nodeIds: string[],
-  getNode: (id: string) => VisualBoundsNode | undefined,
-  getAbsolutePosition: (id: string) => Vector
-): VisualBounds | null {
-  let bounds: VisualBounds | null = null
-  for (const nodeId of nodeIds) {
-    bounds = unionVisualBounds(
-      bounds,
-      collectDescendantVisualBounds(nodeId, getNode, getAbsolutePosition)
-    )
-  }
-  return bounds
-}
-
-// ── Rotated-rectangle clipping ──
-
-function crossProduct(a: Vector, b: Vector, p: Vector): number {
-  return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
-}
-
-function lineSegmentIntersect(p1: Vector, p2: Vector, p3: Vector, p4: Vector): Vector {
-  const dx1 = p2.x - p1.x
-  const dy1 = p2.y - p1.y
-  const dx2 = p4.x - p3.x
-  const dy2 = p4.y - p3.y
-  const denom = dx1 * dy2 - dy1 * dx2
-  if (denom === 0) return p1
-  const t = ((p3.x - p1.x) * dy2 - (p3.y - p1.y) * dx2) / denom
-  return { x: p1.x + t * dx1, y: p1.y + t * dy1 }
-}
-
-function clipHalfPlane(polygon: Vector[], a: Vector, b: Vector, wantPositive: boolean): Vector[] {
-  const output: Vector[] = []
-  const isInside = (p: Vector): boolean => {
-    const cross = crossProduct(a, b, p)
-    return wantPositive ? cross >= 0 : cross <= 0
-  }
-  for (let i = 0; i < polygon.length; i++) {
-    const curr = polygon[i]
-    const prev = polygon[i === 0 ? polygon.length - 1 : i - 1]
-    const currInside = isInside(curr)
-    const prevInside = isInside(prev)
-    if (currInside) {
-      if (!prevInside) output.push(lineSegmentIntersect(prev, curr, a, b))
-      output.push(curr)
-    } else if (prevInside) {
-      output.push(lineSegmentIntersect(prev, curr, a, b))
-    }
-  }
-  return output
-}
-
-/**
- * Clip a subject polygon against a convex polygon (e.g. the 4 canvas-space
- * corners of a rotated clipping ancestor).
- *
- * Uses Sutherland–Hodgman polygon clipping with centroid-based interior
- * detection, making it robust to either winding order of the clip polygon.
- * Returns the clipped polygon, or null if the subject is fully outside the
- * clip polygon. When `clipCorners` has fewer than 3 points the subject is
- * returned unchanged (no clipping).
- *
- * Preserving the polygon (rather than collapsing to an AABB) lets callers
- * chain multiple clips without reintroducing corners removed by an inner clip.
- */
-export function clipPolygon(subject: Vector[], clipCorners: Vector[]): Vector[] | null {
-  if (clipCorners.length < 3) return subject
-
-  let cx = 0
-  let cy = 0
-  for (const c of clipCorners) {
-    cx += c.x
-    cy += c.y
-  }
-  cx /= clipCorners.length
-  cy /= clipCorners.length
-
-  let polygon: Vector[] = subject
-
-  for (let i = 0; i < clipCorners.length; i++) {
-    if (polygon.length === 0) return null
-    const a = clipCorners[i]
-    const b = clipCorners[(i + 1) % clipCorners.length]
-    const centroidCross = crossProduct(a, b, { x: cx, y: cy })
-    polygon = clipHalfPlane(polygon, a, b, centroidCross >= 0)
-  }
-
-  return polygon.length === 0 ? null : polygon
-}
-
-/**
- * Clip an axis-aligned VisualBounds rectangle against a convex polygon
- * (e.g. the 4 canvas-space corners of a rotated clipping ancestor).
- *
- * Returns the AABB of the intersection, or null if the bounds are fully
- * outside the clip polygon. Delegates to {@link clipPolygon}.
- *
- * For a non-rotated clip (axis-aligned corners) the result is identical
- * to `intersectVisualBounds`.
- */
-export function clipBoundsToPolygon(
-  bounds: VisualBounds,
-  clipCorners: Vector[]
-): VisualBounds | null {
-  if (clipCorners.length < 3) return bounds
-
-  const subject: Vector[] = [
-    { x: bounds.minX, y: bounds.minY },
-    { x: bounds.maxX, y: bounds.minY },
-    { x: bounds.maxX, y: bounds.maxY },
-    { x: bounds.minX, y: bounds.maxY }
-  ]
-
-  const polygon = clipPolygon(subject, clipCorners)
-  if (!polygon) return null
-
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const p of polygon) {
-    if (p.x < minX) minX = p.x
-    if (p.y < minY) minY = p.y
-    if (p.x > maxX) maxX = p.x
-    if (p.y > maxY) maxY = p.y
-  }
-  return minX < maxX && minY < maxY ? { minX, minY, maxX, maxY } : null
+  const { fontSize } = node
+  const underlineOffset = node.textUnderlineOffset ?? fontSize * 0.18
+  const thickness = node.textDecorationThickness ?? Math.max(1, fontSize / 16)
+  return underlineOffset + thickness + fontSize * 0.35
 }

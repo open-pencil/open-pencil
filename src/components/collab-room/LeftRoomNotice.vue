@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { useCollaborationMessages } from '@open-pencil/vue'
+import { tv } from 'tailwind-variants'
+
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
-import { roomNotice } from '@/theme/collaboration/room-screen'
+import { roomNoticeTheme } from '@/theme/collaboration/room-screen'
+
+const roomNotice = tv(roomNoticeTheme)
 
 const emit = defineEmits<{ dismiss: [] }>()
 
-const messages = useCollaborationMessages()
+const messages = useMessages('collaboration')
 const ui = roomNotice()
 </script>
 

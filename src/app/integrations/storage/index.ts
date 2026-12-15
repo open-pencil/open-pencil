@@ -5,13 +5,29 @@ export {
   writeStoragePreference
 } from './preferences'
 export type { StoragePreferences } from './preferences'
-export { S3_STORAGE_PROVIDER, storageProviderRegistry } from './providers'
+export { S3_STORAGE_PROVIDER, storageKeepsComments, storageProviderRegistry } from './providers'
 export { defineStorageProvider, StorageProviderRegistry } from './registry'
 export { createS3StorageAdapter } from './s3/adapter'
 export type { S3StorageAdapter } from './s3/adapter'
 export type { S3CompatibleConfig, S3ConnectionResult } from './s3/types'
 export {
+  StorageDocumentInTrashError,
+  StorageDocumentNotFoundError,
+  StorageRevisionConflictError,
+  StorageUnavailableError
+} from './errors'
+export {
+  DEFAULT_STORAGE_PROFILE,
+  sameStorageDocument,
+  sameStorageLocation,
+  storageLocationOf,
+  storageProfileId
+} from './location'
+export {
   createActiveStorageAdapter,
+  createStorageAdapter,
+  openStorageAdapter,
+  resetStorageProviderRegistryForTests,
   isStorageConfigured,
   storageCredentialRefs,
   storageCredentialStatuses
@@ -23,6 +39,10 @@ export type {
   StorageCredentialField,
   StorageDocument,
   StorageDocumentBinding,
+  StorageDocumentContent,
+  StorageLocation,
+  StoragePutOptions,
+  StoragePutResult,
   StorageDocumentMetadata,
   StorageFieldID,
   LibraryObjectStore,

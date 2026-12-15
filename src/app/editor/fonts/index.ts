@@ -1,28 +1,36 @@
-import { useLocalStorage } from '@vueuse/core'
+import { listen } from '@tauri-apps/api/event'
+import { platform } from '@tauri-apps/plugin-os'
+import { createEventHook, useEventListener, useLocalStorage } from '@vueuse/core'
 import { watch } from 'vue'
 
+import type { GenericFontFamily } from '@open-pencil/core/io/formats/html/layers'
 import {
   DEFAULT_WEB_FONT_PROVIDER_SETTINGS,
   WEB_FONT_PROVIDER_IDS,
-  collectGraphFontRequirements,
   fontManager,
-  missingGraphFontScripts,
+  prepareGraphFonts,
   type FontFamilyOption,
+  type HostFontFamily,
   type LocalFontAccessState,
-  type WebFontProviderId,
-  UnsupportedFontFormatError
+  type WebFontProviderId
 } from '@open-pencil/core/text'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { locale } from '@open-pencil/vue/i18n'
 
 import { browserWebFontFetch } from '@/app/editor/fonts/browser-fetch'
+import { appWebFontStore } from '@/app/editor/fonts/cache'
 import {
-  clearDownloadedFontCache as clearTauriDownloadedFontCache,
-  createTauriDownloadedFontCache,
-  downloadedFontCacheSummary as tauriDownloadedFontCacheSummary
-} from '@/app/editor/fonts/cache'
+  findSystemPostScriptFace,
+  forgetSystemFaces,
+  listSystemFonts,
+  loadSystemFont,
+  systemGenericFamily
+} from '@/app/editor/fonts/system'
 import { isTauri } from '@/app/tauri/env'
 import { tauriFetch } from '@/app/tauri/http'
-import { IS_TAURI } from '@/constants'
+import { IS_BROWSER, IS_TAURI } from '@/constants'
+
+export { clearDownloadedFontCache, downloadedFontCacheSummary } from '@/app/editor/fonts/cache'
 
 if (typeof navigator !== 'undefined') {
   fontManager.setFallbackUserAgent(navigator.userAgent)
@@ -30,7 +38,23 @@ if (typeof navigator !== 'undefined') {
 
 export type FontProviderSettings = Record<WebFontProviderId, boolean>
 
-export const onlineFontsEnabled = useLocalStorage('op-online-fonts-enabled', true)
+/**
+ * The families HTML import sets CSS generic families in. On desktop they are the ones the
+ * platform draws them in, as the webview that lays pages out does; elsewhere the importer's own.
+ */
+export const genericFontFamily: GenericFontFamily | undefined = IS_TAURI
+  ? systemGenericFamily
+  : undefined
+
+/**
+ * Whether the webview that lays pages out spaces text by its font's `trak` table, as WebKit does
+ * on macOS through CoreText; HTML import then gives the layers that spacing.
+ */
+export const appliesFontTracking = IS_TAURI && platform() === 'macos'
+
+/** Online fonts are on until turned off in Settings. */
+export const DEFAULT_ONLINE_FONTS = true
+export const onlineFontsEnabled = useLocalStorage('op-online-fonts-enabled', DEFAULT_ONLINE_FONTS)
 export const fontProviderSettings = useLocalStorage<FontProviderSettings>(
   'op-font-providers',
   DEFAULT_WEB_FONT_PROVIDER_SETTINGS
@@ -58,45 +82,86 @@ let tauriFontCacheConfigured = false
 function configureTauriFontCache() {
   if (tauriFontCacheConfigured || !isTauri()) return
   tauriFontCacheConfigured = true
-  fontManager.setDownloadedFontCache(createTauriDownloadedFontCache())
   fontManager.setWebFontFetch(tauriFetch)
   fontManager.setHostFontLoader(loadSystemFont)
+  fontManager.setHostPostScriptLookup(findSystemPostScriptFace)
 }
 
+fontManager.setWebFontStore(appWebFontStore())
 configureTauriFontCache()
 if (!isTauri()) fontManager.setWebFontFetch(browserWebFontFetch)
 
-interface TauriFontFamily {
-  family: string
-  styles: string[]
-}
+let tauriFontsCache: HostFontFamily[] | null = null
+let tauriFontsPromise: Promise<HostFontFamily[]> | null = null
 
-let tauriFontsCache: TauriFontFamily[] | null = null
-let tauriFontsPromise: Promise<TauriFontFamily[]> | null = null
-
-async function getTauriFonts(): Promise<TauriFontFamily[]> {
+async function getTauriFonts(): Promise<HostFontFamily[]> {
   if (tauriFontsCache) return tauriFontsCache
   if (!tauriFontsPromise) {
-    tauriFontsPromise = import('@tauri-apps/api/core')
-      .then(({ invoke }) => invoke<TauriFontFamily[]>('list_system_fonts'))
+    const request: Promise<HostFontFamily[]> = listSystemFonts()
       .then((fonts) => {
+        // A list asked for before the fonts changed again may answer after the newer one.
+        if (tauriFontsPromise !== request) return tauriFontsCache ?? fonts
         tauriFontsCache = fonts
         // The weight list and family switches read each family's faces from these.
         fontManager.setHostFontCatalog(fonts)
         return fonts
       })
       .catch(() => [])
+    tauriFontsPromise = request
   }
   return tauriFontsPromise
 }
 
 export function preloadFonts(): void {
   configureTauriFontCache()
+  watchInstalledFonts()
+  // The installed families are listed ahead for the font picker. The page draws them by name
+  // already; a face registered under a family's name would stand in for all of its faces.
   if (isTauri()) {
-    void getTauriFonts().then(registerFontFaces)
+    void getTauriFonts()
     return
   }
   if (onlineFontsEnabled.value) fontManager.preloadWebFontFamilies()
+}
+
+/** The event the desktop host sends once it has listed the system fonts again. */
+const FONTS_CHANGED_EVENT = 'fonts:changed'
+
+const installedFonts = createEventHook()
+let watchingInstalledFonts = false
+
+/** Hears fonts installed or removed while the app runs, until the caller's scope ends. */
+export const onInstalledFontsChanged = installedFonts.on
+
+function installedFontsChanged() {
+  void installedFonts.trigger()
+}
+
+/**
+ * Lists the installed fonts again when they change: the desktop host says so once it has read
+ * them anew; a browser can only be asked again, which costs no font reads, so it is asked when
+ * the window comes back, as it does after a font is installed in another app.
+ */
+function watchInstalledFonts() {
+  if (watchingInstalledFonts) return
+  watchingInstalledFonts = true
+  if (isTauri()) {
+    void listen(FONTS_CHANGED_EVENT, () => {
+      forgetSystemFaces()
+      tauriFontsCache = null
+      tauriFontsPromise = null
+      void getTauriFonts().then(installedFontsChanged)
+    })
+    return
+  }
+  if (!IS_BROWSER) return
+  useEventListener(window, 'focus', () => {
+    if (fontManager.localAccessState() !== 'granted') return
+    void fontManager.refreshLocalFonts().then((changed) => {
+      if (changed) installedFontsChanged()
+      return undefined
+    })
+  })
 }
 
 export function localFontAccessState(): LocalFontAccessState {
@@ -109,46 +174,17 @@ export async function requestLocalFontAccess(): Promise<FontFamilyOption[]> {
   return listFamilies()
 }
 
-export async function downloadedFontCacheSummary() {
-  configureTauriFontCache()
-  if (!isTauri()) return { count: 0, byteLength: 0, updatedAt: null }
-  return tauriDownloadedFontCacheSummary()
-}
-
-export async function clearDownloadedFontCache(): Promise<void> {
-  configureTauriFontCache()
-  if (!isTauri()) return
-  await clearTauriDownloadedFontCache()
-}
-
 export async function predownloadFallbackFonts() {
   return fontManager.ensureFallbackPack()
 }
 
-function registerFontFaces(fonts: TauriFontFamily[]): void {
-  if (typeof document === 'undefined') return
-  for (const { family } of fonts) {
-    const face = new FontFace(family, `local("${family}")`)
-    document.fonts.add(face)
-  }
-}
-
 export async function listFamilies(): Promise<FontFamilyOption[]> {
-  configureTauriFontCache()
-  if (isTauri()) {
-    const [systemFonts, webFonts] = await Promise.all([
-      getTauriFonts(),
-      fontManager.listFamilyOptions()
-    ])
-    const byFamily = new Map(webFonts.map((font) => [font.family, font]))
-    for (const font of systemFonts)
-      byFamily.set(font.family, { family: font.family, source: 'local' })
-    return [...byFamily.values()].sort((a, b) => a.family.localeCompare(b.family))
-  }
-  return fontManager.listFamilyOptions()
+  // The font manager lists the installed families once the host has read them.
+  await listFonts()
+  return fontManager.listFamilyOptions(locale.get())
 }
 
-export async function listFonts(): Promise<TauriFontFamily[]> {
+export async function listFonts(): Promise<HostFontFamily[]> {
   configureTauriFontCache()
   if (isTauri()) {
     return getTauriFonts()
@@ -157,63 +193,29 @@ export async function listFonts(): Promise<TauriFontFamily[]> {
 }
 
 interface FontRenderInvalidator {
-  invalidateAllPictures(): void
+  invalidateNodesForFonts(graph: SceneGraph, nodeIds: readonly string[]): void
 }
 
+/**
+ * Prepares the fonts of `nodeIds` with the app's loader, keeping them off the canvas meanwhile
+ * unless `hide` is false, as for a picture drawn once they are ready; resolves to whether that
+ * changed any face their text draws with.
+ */
 export async function ensureGraphFonts(
   graph: SceneGraph,
   nodeIds: string[],
-  renderer?: FontRenderInvalidator | null
+  renderer?: FontRenderInvalidator | null,
+  { hide = true }: { hide?: boolean } = {}
 ): Promise<boolean> {
-  fontManager.blockNodesUntilFontsResolve(nodeIds)
   try {
-    const generationBefore = fontManager.generation()
-    const fontKeys = fontManager.collectFontKeys(graph, nodeIds)
-    const requirements = collectGraphFontRequirements(graph, nodeIds)
-    const { characters } = requirements
-    await Promise.all(fontKeys.map(([family, style]) => loadFont(family, style, characters)))
-    const fallbackScripts = missingGraphFontScripts(requirements, {
+    const prepared = await prepareGraphFonts(graph, nodeIds, {
+      loadFont,
+      hide,
       treatUnknownCoverageAsMissing: IS_TAURI
     })
-    if (fallbackScripts.length > 0) {
-      const fallbacks = await fontManager.ensureFallbackPack(fallbackScripts, characters)
-      if (Object.values(fallbacks).some((families) => families.length > 0)) {
-        clearTextPictures(graph, nodeIds)
-      }
-    } else if (fontManager.generation() !== generationBefore) {
-      clearTextPictures(graph, nodeIds)
-    }
-    return fontManager.generation() !== generationBefore || fallbackScripts.length > 0
+    return prepared.changed
   } finally {
-    fontManager.unblockNodes(nodeIds)
-    renderer?.invalidateAllPictures()
-  }
-}
-
-function clearTextPictures(graph: SceneGraph, nodeIds: string[]): void {
-  const clear = (id: string) => {
-    const node = graph.getNode(id)
-    if (!node) return
-    if (node.type === 'TEXT') node.textPicture = null
-    for (const childId of node.childIds) clear(childId)
-  }
-  for (const id of nodeIds) clear(id)
-}
-
-type NativeFontLoadError = { code?: 'not-found' | 'unsupported-format' | 'failed' }
-
-async function loadSystemFont(family: string, style = 'Regular'): Promise<ArrayBuffer | null> {
-  if (!isTauri()) return null
-  try {
-    const { invoke } = await import('@tauri-apps/api/core')
-    const data = await invoke<ArrayBuffer>('load_system_font', { family, style })
-    if (data.byteLength === 0) return null
-    return data
-  } catch (error) {
-    if ((error as NativeFontLoadError | null)?.code === 'unsupported-format') {
-      throw new UnsupportedFontFormatError(family, style)
-    }
-    return null
+    renderer?.invalidateNodesForFonts(graph, nodeIds)
   }
 }
 

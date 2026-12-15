@@ -2,6 +2,9 @@ import {
   FRAGMENT,
   node,
   type BaseProps,
+  type EllipseProps,
+  type PolygonProps,
+  type StarProps,
   type ParagraphProps,
   type SpanProps,
   type TreeNode,
@@ -32,10 +35,10 @@ export namespace JSX {
     'text-span': SpanProps
     'text-paragraph': ParagraphProps
     rectangle: BaseProps
-    ellipse: BaseProps
+    ellipse: BaseProps & EllipseProps
     line: BaseProps
-    star: BaseProps & { points?: number; innerRadius?: number }
-    polygon: BaseProps & { pointCount?: number }
+    star: BaseProps & StarProps
+    polygon: BaseProps & PolygonProps
     vector: BaseProps
     group: BaseProps
     section: BaseProps

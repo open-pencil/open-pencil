@@ -1,20 +1,25 @@
-import { useI18n } from '@open-pencil/vue'
+import { useMessages } from '@open-pencil/vue/i18n'
 
-import { openTour } from '@/app/demo/document'
 import { requestAppExit } from '@/app/document/close/exit'
+import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { openSettingsDialog } from '@/app/settings/dialog'
-import { setDesignIssuesOnCanvas, setSnappingPreference } from '@/app/settings/preferences/apply'
 import {
+  setDesignIssuesOnCanvas,
+  setMinimapShown,
+  setSnappingPreference
+} from '@/app/settings/preferences/apply'
+import {
+  followNativeDocumentMenu,
   syncNativeCommentsMenu,
+  syncNativeMinimapMenu,
   syncNativeDesignIssuesMenu,
   syncNativeSnappingMenu
 } from '@/app/settings/preferences/native-menu'
 import { appPreferences } from '@/app/settings/preferences/store'
+import { createHelpMenuActions } from '@/app/shell/menu/help'
 import { useNativeMenuEvents } from '@/app/shell/menu/native-events'
-import { openStorageWorkspace } from '@/app/shell/menu/navigation'
 import { APP_MENU_SCHEMA, type AppMenuEntry } from '@/app/shell/menu/schema'
 import { useAppTheme } from '@/app/shell/theme'
-import { checkForAppUpdate } from '@/app/shell/updater/check'
 import { isTauri } from '@/app/tauri/env'
 
 function shellMenuIds(entries: readonly AppMenuEntry[]): string[] {
@@ -50,16 +55,19 @@ export function useShellMenu() {
     }
   )
 
+  void syncNativeMinimapMenu(appPreferences.value.navigation.showMinimap).catch(
+    (error: unknown) => {
+      console.error('[Menu] Failed to synchronize the native minimap menu:', error)
+    }
+  )
+
+  followNativeDocumentMenu(useActiveEditorStoreRef())
+
   const { setTheme } = useAppTheme()
-  const { updates } = useI18n()
+  const updates = useMessages('updates')
   const actions: Partial<Record<string, () => void>> = {
-    'open-storage-workspace': () => {
-      void import('@/router').then(({ default: router }) => openStorageWorkspace(router))
-    },
-    'open-tour': () => {
-      openTour().catch((error: unknown) => console.error('[Tour] Could not open the tour:', error))
-    },
     settings: openSettingsDialog,
+    ...createHelpMenuActions(updates),
     'snap-geometry': () => {
       const current = appPreferences.value.editing.snapping.geometry
       setSnappingPreference('geometry', !current)
@@ -74,10 +82,10 @@ export function useShellMenu() {
     },
     'view-design-issues': () =>
       setDesignIssuesOnCanvas(!appPreferences.value.designCheck.showOnCanvas),
+    'view-minimap': () => setMinimapShown(!appPreferences.value.navigation.showMinimap),
     'theme-light': () => setTheme('light'),
     'theme-dark': () => setTheme('dark'),
     'theme-auto': () => setTheme('auto'),
-    'check-updates': () => void checkForAppUpdate({ messages: updates }),
     quit: () => void requestAppExit()
   }
 

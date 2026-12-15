@@ -1,16 +1,24 @@
-import type { SceneGraph } from '../index'
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
+import type { SceneGraph } from '../graph'
 import type { Color, Vector } from '../primitives'
-import { randomHex } from '../random'
 import type { CommentReply, CommentThread, SceneNode } from '../types'
 
 /** Who writes a comment: their name and, in a collaboration room, their color. */
 export interface CommentAuthor {
   name: string
   color?: Color
+  /** The agent writing, when one writes rather than the person. */
+  agent?: string
 }
 
-function newCommentId(prefix: 'c' | 'r'): string {
-  return `${prefix}_${randomHex(8)}`
+/**
+ * A new thread's or reply's ID: a UUID, so a server that keeps comments, as Cloud does, takes the
+ * ID the editor chose and a retried request finds the comment it already made. Files from older
+ * versions keep their own IDs.
+ */
+function newCommentId(): string {
+  return crypto.randomUUID()
 }
 
 /** When a comment is written or changed, as stored: an ISO timestamp. */
@@ -20,7 +28,7 @@ export function commentTimestamp(): string {
 
 /** Oldest first, the order threads and replies are shown and numbered in. */
 export function byCreatedAt(a: { createdAt: string }, b: { createdAt: string }): number {
-  return a.createdAt.localeCompare(b.createdAt)
+  return compareCodeUnits(a.createdAt, b.createdAt)
 }
 
 /** A thread's replies, without the deleted ones kept as tombstones. */
@@ -43,9 +51,16 @@ export function findLiveCommentThread(
 
 /**
  * The layer a comment on `node` is kept on: its top-level layer, as Figma attaches comments, or
- * within a section the section's own child, as frames move about inside it.
+ * within a section the section's own child, as frames move about inside it. On a spec it is the
+ * block, as a spec's blocks move as the blocks above them change.
  */
 function commentLayer(graph: SceneGraph, node: SceneNode, pageId: string): SceneNode {
+  // A spec keeps its comments wherever it sits, nested in a frame or not.
+  const spec = graph.closest(node.id, (layer) => layer.type === 'SPEC')
+  if (spec) {
+    if (spec.id === node.id) return spec
+    return graph.closest(node.id, (layer) => layer.parentId === spec.id) ?? spec
+  }
   const isSection = (id: string | null) => !!id && graph.getNode(id)?.type === 'SECTION'
   return (
     graph.closest(node.id, (layer) => layer.parentId === pageId || isSection(layer.parentId)) ??
@@ -94,12 +109,13 @@ export function createCommentThread(
 ): CommentThread {
   const { pageId, at, node, author, text, now } = options
   return {
-    id: newCommentId('c'),
+    id: newCommentId(),
     pageId,
     pageName: graph.getNode(pageId)?.name,
     ...commentAnchor(graph, pageId, at, node),
     author: author.name,
     authorColor: author.color,
+    ...(author.agent ? { agent: author.agent } : {}),
     text,
     createdAt: now,
     updatedAt: now,
@@ -110,9 +126,10 @@ export function createCommentThread(
 
 export function createCommentReply(author: CommentAuthor, text: string, now: string): CommentReply {
   return {
-    id: newCommentId('r'),
+    id: newCommentId(),
     author: author.name,
     authorColor: author.color,
+    ...(author.agent ? { agent: author.agent } : {}),
     text,
     createdAt: now
   }

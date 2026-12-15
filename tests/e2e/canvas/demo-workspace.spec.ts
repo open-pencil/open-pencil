@@ -1,20 +1,24 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import type * as ThemeModule from '@/app/shell/theme'
+
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { waitForDemo } from '#tests/helpers/demo'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import { openTour } from '#tests/helpers/demo'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
-async function openDemo(page: Page) {
+async function openDemo(page: Page, tour: readonly number[]) {
   const canvas = new CanvasHelper(page)
-  await page.goto('/demo?no-chrome&no-rulers')
+  await page.goto('/demo?test&no-chrome&no-rulers')
   await canvas.waitForInit()
-  await waitForDemo(page)
+  await openTour(page, tour)
   return canvas
 }
 
 async function setAppTheme(page: Page, theme: 'dark' | 'light') {
-  await page.evaluate(async (value) => {
-    const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await import(themeModulePath)
+  const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+  await themeModule.evaluate(async (themeModule, value) => {
     themeModule.useAppTheme().setTheme(value)
   }, theme)
   await page.waitForFunction((value) => document.documentElement.dataset.theme === value, theme)
@@ -22,8 +26,33 @@ async function setAppTheme(page: Page, theme: 'dark' | 'light') {
 
 test.use({ viewport: { width: 1200, height: 900 } })
 
-test('the tour opens on its first chapter, the rest below it', async ({ page }) => {
-  const canvas = await openDemo(page)
+// The tour screenshot includes an off-screen issue pin, which follows the canvas marker preference.
+test.use({
+  storageState: async ({ baseURL }, use) => {
+    if (!baseURL) throw new Error('Browser test baseURL is required')
+    await use({
+      cookies: [],
+      origins: [
+        {
+          origin: new URL(baseURL).origin,
+          localStorage: [
+            {
+              name: 'open-pencil:preferences:v1',
+              value: JSON.stringify({
+                version: 1,
+                onboarding: { aiSetup: 'done' },
+                designCheck: { showOnCanvas: true }
+              })
+            }
+          ]
+        }
+      ]
+    })
+  }
+})
+
+test('the tour opens on its first chapter, the rest below it', async ({ page, tour }) => {
+  const canvas = await openDemo(page, tour)
   const opened = await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Editor unavailable')
@@ -67,15 +96,15 @@ test('the tour opens on its first chapter, the rest below it', async ({ page }) 
   expect(opened.first.y).toBeGreaterThanOrEqual(0)
   expect(opened.first.x + opened.first.width).toBeLessThanOrEqual(box.width)
   expect(opened.first.y + opened.first.height).toBeLessThanOrEqual(box.height)
-  await canvas.waitForRender()
+  await waitForSettledScene(page)
   canvas.assertNoErrors()
   expect(await canvas.screenshotCanvasRegion(1200, 900)).toMatchSnapshot('demo-tour-dark.png', {
     maxDiffPixels: 100
   })
 })
 
-test('the tour follows the app theme without becoming an edit', async ({ page }) => {
-  const canvas = await openDemo(page)
+test('the tour follows the app theme without becoming an edit', async ({ page, tour }) => {
+  const canvas = await openDemo(page, tour)
   const read = () =>
     page.evaluate(() => {
       const store = window.openPencil?.getStore?.()
@@ -101,7 +130,7 @@ test('the tour follows the app theme without becoming an edit', async ({ page })
   const light = await read()
   expect(light).toMatchObject({ chrome: 'Light', unsaved: false, undo: false })
   expect(light.page.r).toBeGreaterThan(0.9)
-  await canvas.waitForRender()
+  await waitForSettledScene(page)
   expect(await canvas.screenshotCanvasRegion(1200, 900)).toMatchSnapshot('demo-tour-light.png', {
     maxDiffPixels: 100
   })
@@ -111,8 +140,8 @@ test('the tour follows the app theme without becoming an edit', async ({ page })
   expect((await read()).page.r).toBeLessThan(0.1)
 })
 
-test('tour tokens and main-component edits survive undo', async ({ page }) => {
-  await openDemo(page)
+test('tour tokens and main-component edits survive undo', async ({ page, tour }) => {
+  await openDemo(page, tour)
   const result = await page.evaluate(async () => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Editor unavailable')
@@ -147,7 +176,9 @@ test('tour tokens and main-component edits survive undo', async ({ page }) => {
         node.componentId === component.id &&
         Object.keys(node.componentPropertyAssignments).length === 0
     )
-    const artists = () => following.map((instance) => artist(instance.id)?.text)
+    // The edit renames the layer, since its name follows its text, so read the layers by id.
+    const artistIds = following.map((instance) => artist(instance.id)?.id)
+    const artists = () => artistIds.map((id) => (id ? graph.getNode(id)?.text : undefined))
     store.updateNodeWithUndo(headline.id, { text: 'Lumen & friends' }, 'Edit tour artist')
     await store.loadFontsForNodes([component.id])
     const edited = artists()

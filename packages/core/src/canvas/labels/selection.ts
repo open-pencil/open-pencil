@@ -1,9 +1,8 @@
-import type { Canvas } from 'canvaskit-wasm'
-
+import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneNode, SceneGraph } from '@open-pencil/scene-graph'
-import { computeBounds } from '@open-pencil/scene-graph/geometry'
+import { rectToVisualBounds } from '@open-pencil/scene-graph/geometry'
 
-import type { SkiaRenderer, RenderOverlays } from '#core/canvas/renderer'
+import type { SkiaRenderer, RenderOverlays } from '#core/canvas/renderer/skia'
 import {
   SIZE_PILL_PADDING_X,
   SIZE_PILL_PADDING_Y,
@@ -11,9 +10,15 @@ import {
   SIZE_PILL_RADIUS,
   SIZE_PILL_TEXT_OFFSET_Y
 } from '#core/constants'
-import { createSceneGeometry, hasTransformHandles } from '#core/geometry'
+import {
+  createSceneGeometry,
+  hasTransformHandles,
+  panelNumber,
+  selectionBounds
+} from '#core/geometry'
+import { worldXToScreen, worldYToScreen } from '#core/geometry/viewport'
 
-import { measureGlyphWidth } from './paragraph-cache'
+import { drawTextPill } from './pill'
 import { frameLabelPlacement, labelScreenMatrix } from './transform'
 
 function accumulateSelectionBounds(
@@ -24,46 +29,33 @@ function accumulateSelectionBounds(
   const nodes = [...selectedIds]
     .map((id) => graph.getNode(id))
     .filter((node): node is SceneNode => node !== undefined)
-  const geometry = createSceneGeometry(graph, overlays?.rotationPreview)
-  const bounds = computeBounds(nodes.map(geometry.bounds))
-  return {
-    nodes,
-    minX: bounds.x,
-    minY: bounds.y,
-    maxX: bounds.x + bounds.width,
-    maxY: bounds.y + bounds.height
-  }
+  const geometry = createSceneGeometry(graph, overlays?.rotationPreview, overlays?.motion)
+  const bounds = selectionBounds(geometry, nodes)
+  return { nodes, ...rectToVisualBounds(bounds) }
 }
 
 function drawSizePill(
   r: SkiaRenderer,
   canvas: Canvas,
-  sizeFont: NonNullable<SkiaRenderer['sizeFont']>,
+  sizeFont: NonNullable<SkiaRenderer['chromeFonts']['size']>,
   text: string,
   x: number,
   y: number,
   color: ReturnType<SkiaRenderer['selColor']>,
   textColor: ReturnType<SkiaRenderer['selColor']>
 ): void {
-  const pillW = measureGlyphWidth(sizeFont, text) + SIZE_PILL_PADDING_X * 2
-  const pillX = x - pillW / 2
-  const pillY = y + SIZE_PILL_PADDING_Y
-  r.auxFill.setColor(color)
-  const rrect = r.ck.RRectXY(
-    r.ck.LTRBRect(pillX, pillY, pillX + pillW, pillY + SIZE_PILL_HEIGHT),
-    SIZE_PILL_RADIUS,
-    SIZE_PILL_RADIUS
-  )
-  canvas.drawRRect(rrect, r.auxFill)
-
-  r.auxFill.setColor(textColor)
-  canvas.drawText(
+  drawTextPill(r, canvas, {
     text,
-    pillX + SIZE_PILL_PADDING_X,
-    pillY + SIZE_PILL_TEXT_OFFSET_Y,
-    r.auxFill,
-    sizeFont
-  )
+    font: sizeFont,
+    centerX: x,
+    top: y + SIZE_PILL_PADDING_Y,
+    height: SIZE_PILL_HEIGHT,
+    paddingX: SIZE_PILL_PADDING_X,
+    radius: SIZE_PILL_RADIUS,
+    baseline: SIZE_PILL_TEXT_OFFSET_Y,
+    fill: color,
+    textColor
+  })
 }
 
 export function drawSingleSelectionSize(
@@ -72,14 +64,19 @@ export function drawSingleSelectionSize(
   graph: SceneGraph,
   node: SceneNode,
   overlays: RenderOverlays,
-  sizeFont: NonNullable<SkiaRenderer['sizeFont']>
+  sizeFont: NonNullable<SkiaRenderer['chromeFonts']['size']>
 ): void {
-  const sizeText = `${Math.round(node.width)} × ${Math.round(node.height)}`
+  // The size the layer is drawn at, as the open timeline animates it.
+  const drawn = r.sceneGeometry(graph, overlays.rotationPreview).node(node)
+  const sizeText = `${panelNumber(drawn.width)} × ${panelNumber(drawn.height)}`
   const pillColor = r.outlineColor(node, graph)
-  const transform = frameLabelPlacement(node, graph, overlays.rotationPreview, {
-    x: 0.5,
-    y: 1
-  })
+  const transform = frameLabelPlacement(
+    node,
+    graph,
+    overlays.rotationPreview,
+    { x: 0.5, y: 1 },
+    r.chromeMotion
+  )
 
   // Keep the label's typography and gap in screen pixels rather than scaling them.
   canvas.save()
@@ -98,12 +95,12 @@ function drawMultiSelectionSize(
   minY: number,
   maxX: number,
   maxY: number,
-  sizeFont: NonNullable<SkiaRenderer['sizeFont']>
+  sizeFont: NonNullable<SkiaRenderer['chromeFonts']['size']>
 ): void {
-  const sizeText = `${Math.round(maxX - minX)} × ${Math.round(maxY - minY)}`
-  const sx1 = minX * r.zoom + r.panX
-  const sx2 = maxX * r.zoom + r.panX
-  const sy2 = maxY * r.zoom + r.panY
+  const sizeText = `${panelNumber(maxX - minX)} × ${panelNumber(maxY - minY)}`
+  const sx1 = worldXToScreen(r, minX)
+  const sx2 = worldXToScreen(r, maxX)
+  const sy2 = worldYToScreen(r, maxY)
   const smx = (sx1 + sx2) / 2
   const allComponents = nodes.length > 0 && nodes.every((n) => r.isInComponent(n, graph))
   const pillColor = allComponents ? r.compColor() : r.selColor()
@@ -119,10 +116,11 @@ export function drawSelectionLabels(
   selectedIds: Set<string>,
   overlays?: RenderOverlays
 ): void {
-  const labelFont = r.labelFont
-  const sizeFont = r.sizeFont
+  const labelFont = r.chromeFonts.label
+  const sizeFont = r.chromeFonts.size
   if (!labelFont || !sizeFont) return
   const activeOverlays = overlays ?? {}
+  if (activeOverlays.showSizeLabels === false) return
   const { nodes, minX, minY, maxX, maxY } = accumulateSelectionBounds(
     graph,
     selectedIds,

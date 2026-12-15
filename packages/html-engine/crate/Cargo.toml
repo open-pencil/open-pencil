@@ -1,0 +1,31 @@
+[package]
+name = "open-pencil-html-engine"
+version = "0.0.0"
+description = "Lays HTML out with Blitz and captures every node's box, computed styles, and text lines."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Blitz from open-pencil/blitz's `openpencil/blitz`: Blitz main merged into DioxusLabs/blitz#1370
+# (tables on Taffy's table layout), carrying #1279 (atomic inline baselines), #1396 (the table
+# `border` attribute) and part of #799 (`:focus-visible`) until they merge upstream.
+[dependencies]
+blitz-dom = { git = "https://github.com/open-pencil/blitz", rev = "a9e4dfc8434367f9b2c5f1ad1d833f321c434526", default-features = false, features = ["svg", "woff", "floats"] }
+blitz-html = { git = "https://github.com/open-pencil/blitz", rev = "a9e4dfc8434367f9b2c5f1ad1d833f321c434526" }
+blitz-traits = { git = "https://github.com/open-pencil/blitz", rev = "a9e4dfc8434367f9b2c5f1ad1d833f321c434526" }
+# Stylo as Blitz builds it, for computed values Blitz resolves to used ones; keep it at Blitz's version.
+style = { version = "0.25.0", package = "stylo" }
+style_traits = { version = "0.25.0", package = "stylo_traits" }
+style_prefs = { version = "0.25.0", package = "stylo_static_prefs" }
+style_dom = { version = "0.25.0", package = "stylo_dom" }
+parley = { version = "0.14", default-features = false, features = ["std"] }
+# The CSS tokenizer and URL parser Stylo uses, to report `url()` values as browsers do.
+cssparser = "0.38"
+url = "2"
+serde_json = "1"
+
+[lints]
+workspace = true

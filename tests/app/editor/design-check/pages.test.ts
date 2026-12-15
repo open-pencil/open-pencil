@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 
-import type { DesignIssue } from '@/app/editor/design-check/issues'
+import type { DesignIssue, PageCheck } from '@/app/editor/design-check/issues'
 import { createPageChecks, pageOf } from '@/app/editor/design-check/pages'
 
 /** Lets every scheduled zero-delay check run. */
@@ -27,6 +27,10 @@ function issue(nodeId: string, pageId: string, severity: DesignIssue['severity']
   }
 }
 
+function found(...issues: DesignIssue[]): PageCheck {
+  return { issues, ignored: [] }
+}
+
 /** `pendingNames`: pages a large file has not loaded yet, by name. */
 function setup(pendingNames: string[] = []) {
   const graph = new SceneGraph()
@@ -41,7 +45,7 @@ function setup(pendingNames: string[] = []) {
     isBusy: () => false,
     check: (pageId) => {
       checked.push(pageId)
-      return [issue(`layer-on-${pageId}`, pageId, 'error')]
+      return found(issue(`layer-on-${pageId}`, pageId, 'error'))
     },
     delays: { idle: 0, step: 0 }
   })
@@ -53,7 +57,7 @@ describe('background page checks', () => {
     const { first, second, third, checked, checks } = setup()
 
     checks.start()
-    checks.report(first.id, [issue('live', first.id, 'warning')])
+    checks.report(first.id, found(issue('live', first.id, 'warning')))
     await settle()
 
     expect(checked.toSorted()).toEqual([second.id, third.id].toSorted())
@@ -78,11 +82,24 @@ describe('background page checks', () => {
     checks.stop()
   })
 
+  test("give a page's last result only while nothing on it has changed", () => {
+    const { first, checks } = setup()
+    checks.start()
+    const result = found(issue('live', first.id, 'warning'))
+    checks.report(first.id, result)
+
+    expect(checks.fresh(first.id)).toEqual(result)
+
+    checks.invalidate(first.id)
+    expect(checks.fresh(first.id)).toBeNull()
+    checks.stop()
+  })
+
   test('leave pages a large file has not loaded unchecked', async () => {
     const { first, second, third, checked, checks } = setup(['Third'])
 
     checks.start()
-    checks.report(first.id, [])
+    checks.report(first.id, found())
     await settle()
 
     expect(checked).toEqual([second.id])

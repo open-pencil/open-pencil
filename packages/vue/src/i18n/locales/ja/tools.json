@@ -10,6 +10,14 @@
   "pen": "ペンツール",
   "pencil": "鉛筆",
   "text": "テキスト",
+  "sticky": "付箋",
+  "spec": "仕様",
+  "shape": "シェイプ",
+  "connector": "コネクタ",
   "hand": "手のひらツール",
-  "comment": "コメント"
+  "comment": "コメント",
+  "eyedropper": "スポイト",
+  "eyedropperSample": "キャンバスから色を取得",
+  "scale": "拡大縮小",
+  "zoom": "ズーム"
 }

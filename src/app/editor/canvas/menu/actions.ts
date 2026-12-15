@@ -2,9 +2,15 @@ import type { Ref } from 'vue'
 
 import { nodeToXPath } from '@open-pencil/core/xpath'
 
+import { useComments } from '@/app/comments/use'
 import type { EditorStore } from '@/app/editor/active-store'
-import { pasteClipboardToReplace } from '@/app/editor/clipboard/paste-to-replace'
-import { executeClipboardCommand } from '@/app/editor/clipboard/system'
+import { pasteClipboardToReplace } from '@/app/editor/clipboard/paste/replace'
+import { pasteClipboardAsLayers } from '@/app/editor/clipboard/paste/web'
+import {
+  copySelectionProperties,
+  pasteClipboardProperties
+} from '@/app/editor/clipboard/properties'
+import { executeClipboardCommand, pasteFromClipboard } from '@/app/editor/clipboard/system'
 import { createTextClipboard } from '@/app/editor/clipboard/text'
 import { canVectorizeImageNode, vectorizeImageNode } from '@/app/editor/vectorize'
 import { notificationMessages } from '@/app/i18n/notifications'
@@ -18,15 +24,19 @@ function toArrayBuffer(data: Uint8Array): ArrayBuffer {
 
 export function createCanvasMenuActions(store: EditorStore, selectedIds: Ref<Set<string>>) {
   const copyText = createTextClipboard()
+  const comments = useComments()
 
   function ids() {
     return [...selectedIds.value]
   }
 
   function execCommand(cmd: 'copy' | 'cut' | 'paste') {
-    const { cursorCanvasX: ccx, cursorCanvasY: ccy } = store.state
-    const cursorPos = ccx != null && ccy != null ? { x: ccx, y: ccy } : undefined
-    void executeClipboardCommand(store, cmd, cursorPos).then((ok) => {
+    if (cmd === 'paste') {
+      const { cursorCanvasX: ccx, cursorCanvasY: ccy } = store.state
+      void pasteFromClipboard(store, ccx != null && ccy != null ? { x: ccx, y: ccy } : undefined)
+      return
+    }
+    void executeClipboardCommand(store, cmd).then((ok) => {
       if (!ok) toast.error(notificationMessages.get().clipboardAccessBlocked)
       return undefined
     })
@@ -69,10 +79,29 @@ export function createCanvasMenuActions(store: EditorStore, selectedIds: Ref<Set
     toast.info(notificationMessages.get().copiedAs({ format: 'PNG' }))
   }
 
+  function removeSelectedGuide() {
+    const guide = store.state.guides.selected
+    if (!guide) return
+    store.removeGuide(guide.ownerId, guide.guideId)
+    store.setSelectedGuide(null)
+  }
+
   return {
     ids,
     execCommand,
+    removeSelectedGuide,
+    toggleUI: () => {
+      store.state.showUI = !store.state.showUI
+    },
+    toggleCommentsOnCanvas: comments.toggleOnCanvas,
     pasteToReplace: () => pasteClipboardToReplace(store),
+    // Pastes where the menu was opened, as Paste here does.
+    pasteAsLayers: () => {
+      const { cursorCanvasX: x, cursorCanvasY: y } = store.state
+      void pasteClipboardAsLayers(store, x != null && y != null ? { x, y } : undefined)
+    },
+    copyProperties: () => copySelectionProperties(store),
+    pasteProperties: () => pasteClipboardProperties(store),
     clipboardWrite,
     copyNodeId,
     copyXPath,

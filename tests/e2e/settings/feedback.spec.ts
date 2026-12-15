@@ -1,6 +1,11 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import type * as ModelsModule from '@/app/ai/models/index'
+import type * as AppModule from '@/app/settings/credentials/app'
+
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 async function openSettings(page: Page) {
   await page.goto('/?test')
@@ -13,6 +18,7 @@ test('model Save and Test explain missing fields and focus the first error', asy
   await openSettings(page)
   await page.getByTestId('settings-section-ai').click()
   await page.getByTestId('settings-add-model').click()
+  await page.locator('[data-provider="openrouter"]').click()
   const editor = page.getByTestId('settings-model-editor')
   const name = editor.getByRole('textbox', { name: 'Name', exact: true })
   const save = page.getByRole('button', { name: 'Save model', exact: true })
@@ -53,7 +59,7 @@ test('storage validates preferences and test credentials without saving', async 
   await expect(
     page.getByText('Configure the connection before opening the workspace.')
   ).toBeVisible()
-  await page.getByRole('button', { name: /S3 storage/ }).click()
+  await page.getByRole('button', { name: /S3 bucket/ }).click()
   const endpoint = page.getByRole('textbox', { name: 'Endpoint', exact: true })
   const bucket = page.getByRole('textbox', { name: 'Bucket', exact: true })
   await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -74,9 +80,8 @@ test('storage validates preferences and test credentials without saving', async 
 })
 
 async function failCredentialWrites(page: Page) {
-  return page.evaluateHandle(async () => {
-    const path = '/src/app/settings/credentials/app.ts'
-    const { appCredentialServices } = await import(path)
+  const appModule = await pageModule<typeof AppModule>(page, '/src/app/settings/credentials/app.ts')
+  return appModule.evaluateHandle(async ({ appCredentialServices }) => {
     const original = appCredentialServices.manager.set
     appCredentialServices.manager.set = async () => {
       throw new Error('Test credential write failure')
@@ -91,7 +96,7 @@ async function failCredentialWrites(page: Page) {
 
 test('media explains optional keys and preserves input after a failed save', async ({ page }) => {
   await openSettings(page)
-  await page.getByTestId('settings-section-media').click()
+  await page.getByTestId('settings-section-services').click()
   await page.getByRole('button', { name: /Pexels/ }).click()
   const key = page.getByRole('textbox', { name: 'API key', exact: true })
   await expect(page.getByRole('link', { name: 'Get API key' })).toHaveAttribute(
@@ -121,6 +126,34 @@ test('media explains optional keys and preserves input after a failed save', asy
   await expect(page.getByRole('button', { name: /Pexels/ })).toBeVisible()
 })
 
+test('Test connection tries the photo key typed against the service and says what it answered', async ({
+  page
+}) => {
+  await page.route('https://api.unsplash.com/photos?**', (route) =>
+    route.request().headers().authorization === 'Client-ID working-key'
+      ? route.fulfill({ json: [] })
+      : route.fulfill({ status: 401, body: 'OAuth error: The access token is invalid' })
+  )
+  await openSettings(page)
+  await page.getByTestId('settings-section-services').click()
+  await page.getByRole('button', { name: /Unsplash/ }).click()
+  const test = page.getByRole('button', { name: 'Test connection' })
+  const result = page.getByTestId('provider-test-connection-result')
+
+  await test.click()
+  await expect(result).toHaveText('Enter an API key before testing.')
+  await page.getByLabel('Access key').fill('secret-key')
+  await expect(result).toHaveCount(0)
+  await test.click()
+  await expect(result).toHaveText(
+    'Unsplash refused this key. Paste your app’s Access Key, not its Secret key.'
+  )
+  await page.getByLabel('Access key').fill('working-key')
+  await test.click()
+  await expect(result).toHaveText('Unsplash accepted this key.')
+  await expect(result).toHaveAttribute('data-tone', 'success')
+})
+
 test('MCP requires a token only for enabled bearer connections and preserves failed saves', async ({
   page
 }) => {
@@ -131,7 +164,7 @@ test('MCP requires a token only for enabled bearer connections and preserves fai
   await page
     .getByRole('textbox', { name: 'MCP server URL', exact: true })
     .fill('https://example.com/mcp')
-  await page.getByRole('switch', { name: 'Enable for ACP agents' }).click()
+  await page.getByRole('switch', { name: 'Enable in the AI chat' }).click()
   await page.getByRole('switch', { name: 'Use bearer authentication' }).click()
   const key = page.getByRole('textbox', { name: 'Bearer token', exact: true })
   await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -148,6 +181,8 @@ test('MCP requires a token only for enabled bearer connections and preserves fai
       })
     ).toBeVisible()
     await expect(key).toHaveValue('test-only-replacement')
+    // Says why, not only that the save failed.
+    await expect(page.getByText('Test credential write failure', { exact: false })).toBeVisible()
     await expect(
       page.getByText('Some changes may already be saved. Review the settings and try again.')
     ).toBeVisible()
@@ -164,9 +199,8 @@ test('a partial model save is explained and retry does not duplicate the profile
   await openSettings(page)
   await page.getByTestId('settings-section-ai').click()
   await page.getByTestId('settings-add-model').click()
+  await page.locator('[data-provider="google"]').click()
   await page.getByLabel('Name', { exact: true }).fill('Partial model')
-  await page.getByTestId('settings-model-provider').click()
-  await page.getByRole('option', { name: 'Google AI', exact: true }).click()
   await page.getByLabel('Model ID', { exact: true }).click()
   await page.getByRole('option').first().click()
   await page.getByTestId('provider-settings-api-key').fill('test-only-key')
@@ -189,9 +223,8 @@ test('the sole design-capable profile cannot be deleted even with other profiles
   page
 }) => {
   await openSettings(page)
-  const designId = await page.evaluate(async () => {
-    const path = '/src/app/ai/models/index.ts'
-    const models = await import(path)
+  const modelsModule = await pageModule<typeof ModelsModule>(page, '/src/app/ai/models/index.ts')
+  const designId = await modelsModule.evaluate(async (models) => {
     const design = models.resolveAIModelRole('design')
     if (!design) throw new Error('Missing Design profile')
     const draft = models.createModelProfileDraft()

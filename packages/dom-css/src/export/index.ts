@@ -2,17 +2,21 @@
 export {
   sceneGraphToDesignDocument,
   sceneNodeToDesignDocument,
+  sceneNodesToDesignDocument,
   type SceneGraphToDesignOptions,
   type VectorElementRenderer
 } from './projection'
+export { LOTTIE_SOURCE_ATTRIBUTE, type LottieFileSource } from './lottie'
 export { exportHTMLBundle } from './bundle'
+export { deckDocument, isWholeDeck } from './deck'
 export {
   designDocumentToTailwindJSX,
   sceneNodesToTailwindJSX,
   sceneNodesToTailwindJSXWithLayers,
   type TailwindJSXWithLayers
 } from './tailwind-jsx'
-export { serializeHTML } from './html'
+export { serializeHTML, serializeNode } from './html'
+export { isShadowCarrier, SHADOW_CARRIER_ATTRIBUTE } from '../shadow-carrier'
 export {
   LAYER_COMPONENT_FRAMEWORKS,
   layerComponents,
@@ -32,4 +36,4 @@ export type {
   WebFontFaceRequest,
   WebFontFaceResolver
 } from './bundle'
-export type { DesignDocument, DesignElement, DesignNode } from '../types'
+export type { DesignDocument, DesignElement, DesignNode, LayerMotion, MotionEase } from '../types'

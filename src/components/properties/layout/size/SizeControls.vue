@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useI18n, useLayoutControlsContext } from '@open-pencil/vue'
+import { useMessages } from '@open-pencil/vue/i18n'
+import { useLayoutControlsContext } from '@open-pencil/vue/primitives/LayoutControls'
 
 import SizeAxisField from '@/components/properties/layout/size/SizeAxisField.vue'
 import SizeLimitField from '@/components/properties/layout/size/SizeLimitField.vue'
@@ -10,7 +11,7 @@ import IconButton from '@/components/ui/button/IconButton.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 
 const ctx = useLayoutControlsContext()
-const { panels } = useI18n()
+const panels = useMessages('panels')
 
 const sizeLimits = computed<SizeLimitItem[]>(() => [
   {

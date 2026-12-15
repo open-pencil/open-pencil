@@ -1,37 +1,51 @@
-import {
-  captureGraphCheckpoint,
-  type SceneGraph,
-  type SceneNode,
-  type Variable
-} from '@open-pencil/scene-graph'
+import { captureTouchedCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 
 import type { Editor } from '#core/editor/create'
+import { layerEditRefusal } from '#core/editor/read-only'
+import { resolveEditorProfile, type EditorProfileInputs } from '#core/editor/views'
 import type { FigmaAPI } from '#core/figma-api'
+import { graphOf } from '#core/figma-api/graph'
 import { isAtomicTool, type ToolDef } from '#core/tools/schema'
 
-import { diffFields, type FieldChanges } from './diff'
+import { layoutAtomicChange, replayAtomicChange } from './atomic-layout'
+import {
+  countChangedLayers,
+  documentChangeFromCheckpoint,
+  emptyDocumentChange,
+  recordChanges,
+  type DocumentChange
+} from './document-change'
 
-// Capture property changes across pages. Component synchronization remains editor-owned.
-const MAX_TRANSACTION_NODES = 10_000
+/**
+ * The most layers one atomic edit may change. Layout that follows it is not counted, and neither
+ * is a write of the value a layer already had.
+ */
+const MAX_ATOMIC_CHANGED_LAYERS = 10_000
 
-type MutationEditor = Pick<Editor, 'graph' | 'runLayoutForNode' | 'requestRender' | 'pushUndoStep'>
+type MutationEditor = Pick<
+  Editor,
+  'graph' | 'runLayoutForNode' | 'requestRender' | 'pushUndoStep'
+> & {
+  state: EditorProfileInputs
+}
 
-function changes<T extends object>(
-  before: Map<string, T>,
-  after: Map<string, T>
-): FieldChanges<T>[] {
-  const result: FieldChanges<T>[] = []
-  for (const [id, previous] of before) {
-    const current = after.get(id)
-    if (!current) throw new Error('Atomic tools must not remove nodes or variables')
-    const change = diffFields(id, previous, current)
-    if (change) result.push(change)
-  }
-  if (before.size !== after.size) throw new Error('Atomic tools must not create nodes or variables')
-  return result
+export interface AtomicToolOptions {
+  signal?: AbortSignal
+  isLive?: () => boolean
+  label?: string
+  /**
+   * Called once after preflight: the committed step's change, or an empty change for no-op,
+   * source-only or rolled-back calls.
+   */
+  onRecorded?: (change: DocumentChange) => void
 }
 
 /**
+ * Runs a tool that only changes properties of layers and variables, anywhere in the document, as
+ * one undo step, and rolls it back whole when it fails. It records the layers the graph reports
+ * it changing (`SceneGraph.observeNodeChanges`), so its cost follows what it touches rather than
+ * the document's size. Component synchronization remains editor-owned.
+ *
  * No await is permitted between snapshot and commit. Browser events, other agents and
  * cancellation cannot interleave with this bounded transaction. Async tools use their
  * existing execution path and are not exposed through WebMCP.
@@ -41,51 +55,19 @@ export function executeAtomicTool(
   figma: FigmaAPI,
   def: ToolDef,
   args: Record<string, unknown>,
-  options: { signal?: AbortSignal; isLive?: () => boolean; label?: string } = {}
+  options: AtomicToolOptions = {}
 ): unknown {
   if (!isAtomicTool(def)) throw new Error(`Not an atomic tool: ${def.name}`)
+  const refused = layerEditRefusal(resolveEditorProfile(editor.state))
+  if (refused) throw refused
   options.signal?.throwIfAborted()
-  if (editor.graph !== figma.graph || options.isLive?.() === false) {
+  if (editor.graph !== graphOf(figma) || options.isLive?.() === false) {
     throw new Error('The target document is no longer open')
   }
-  const graph = figma.graph
-  if (graph.nodes.size + graph.variables.size > MAX_TRANSACTION_NODES) {
-    throw new Error('Document too large for atomic agent editing (maximum 10000 nodes)')
-  }
-  const checkpoint = captureGraphCheckpoint(graph)
-  const { nodes, variables } = checkpoint
+  const graph = graphOf(figma)
   const pageId = figma.currentPageId
-
-  const replay = (
-    nodeChanges: FieldChanges<SceneNode>[],
-    variableChanges: FieldChanges<Variable>[],
-    direction: 'before' | 'after'
-  ) => {
-    if (editor.graph !== graph) throw new Error('The target document has been replaced')
-    for (const change of variableChanges) {
-      const variable = graph.variables.get(change.id)
-      if (variable) {
-        Object.assign(variable, structuredClone(change[direction]))
-        for (const key of change.absent[direction]) Reflect.deleteProperty(variable, key)
-      }
-    }
-    graph.preserveSourceMetadataDuring(() => {
-      for (const change of nodeChanges)
-        graph.restoreNodeProperties(
-          change.id,
-          structuredClone(change[direction]),
-          change.absent[direction]
-        )
-    })
-    layout(
-      graph,
-      editor,
-      pageId,
-      variableChanges.length > 0,
-      nodeChanges.map((change) => change.id)
-    )
-    editor.requestRender()
-  }
+  const checkpoint = captureTouchedCheckpoint(graph)
+  let recorded = emptyDocumentChange(pageId)
 
   try {
     const result = def.execute(figma, args)
@@ -94,25 +76,27 @@ export function executeAtomicTool(
       throw new Error(String(result.error))
     }
     checkpoint.assertPropertiesOnly()
-    const variableChanges = changes(variables, graph.variables)
-    layout(
-      graph,
-      editor,
-      pageId,
-      variableChanges.length > 0,
-      changes(nodes, graph.nodes).map((change) => change.id)
-    )
-    const nodeChanges = changes(nodes, graph.nodes)
+    const changed = countChangedLayers(graph, checkpoint)
+    if (changed > MAX_ATOMIC_CHANGED_LAYERS) {
+      throw new Error(
+        `This edit changes ${changed} layers; one atomic agent edit may change at most ${MAX_ATOMIC_CHANGED_LAYERS}. Change fewer layers per call.`
+      )
+    }
+    const records = recordChanges(graph, checkpoint)
+    layoutAtomicChange(graph, editor, records.variables.length > 0, checkpoint.reported)
+    // Layout must not restructure the document either.
+    checkpoint.assertPropertiesOnly()
+    checkpoint.stop()
+    const change = documentChangeFromCheckpoint(graph, pageId, checkpoint, records)
     const contentChanged =
-      variableChanges.length > 0 ||
-      nodeChanges.some((change) => Object.keys(change.after).some((key) => key !== 'source'))
-    if (!contentChanged && nodeChanges.length) replay(nodeChanges, [], 'before')
+      change.variables.length > 0 || change.updated.some((update) => update.fields)
+    if (!contentChanged && change.updated.length) replayAtomicChange(editor, change, 'before')
     if (contentChanged) {
       editor.pushUndoStep({
         label: `${options.label ?? 'Agent'}: ${def.name}`,
-        inverse: () => replay(nodeChanges, variableChanges, 'before'),
-        forward: () => replay(nodeChanges, variableChanges, 'after')
+        changes: [{ kind: 'document', change, selection: 'keep', layout: 'changed' }]
       })
+      recorded = change
       editor.requestRender()
     }
     return result
@@ -120,22 +104,7 @@ export function executeAtomicTool(
     checkpoint.restore()
     editor.requestRender()
     throw error
+  } finally {
+    options.onRecorded?.(recorded)
   }
-}
-
-function layout(
-  graph: SceneGraph,
-  editor: MutationEditor,
-  pageId: string,
-  allPages: boolean,
-  changedIds: string[]
-): void {
-  const scopes = new Set(allPages ? graph.getPages().map((page) => page.id) : [pageId])
-  for (const id of changedIds) {
-    let node = graph.getNode(id)
-    while (node && node.type !== 'CANVAS')
-      node = node.parentId ? graph.getNode(node.parentId) : undefined
-    if (node) scopes.add(node.id)
-  }
-  for (const id of scopes) editor.runLayoutForNode(id)
 }

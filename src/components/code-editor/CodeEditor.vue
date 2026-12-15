@@ -1,6 +1,18 @@
 <script setup lang="ts">
-import { closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap, redo, undo } from '@codemirror/commands'
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  completionKeymap
+} from '@codemirror/autocomplete'
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  redo,
+  undo
+} from '@codemirror/commands'
 import { html } from '@codemirror/lang-html'
 import { javascript } from '@codemirror/lang-javascript'
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from '@codemirror/language'
@@ -19,11 +31,18 @@ import {
 import { useTemplateRef, watch } from 'vue'
 
 import { DESIGN_JSX_ELEMENTS, type DesignJSXElement } from '@open-pencil/design-jsx'
-import { useI18n } from '@open-pencil/vue'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { LayerIssue } from '@/app/code/layers/issues'
 import type { LayerLinkSource } from '@/app/code/layers/links'
+import { appMenuShortcuts } from '@/app/shell/menu/shortcut'
 import { designJSXExtensions } from '@/components/code-editor/extensions'
+import { withoutMenuKeys } from '@/components/code-editor/keys'
+import {
+  blockLinks as blockLinksExtension,
+  setBlockLinks,
+  type BlockLines
+} from '@/components/code-editor/layers/blocks'
 import type { LayerSnippet } from '@/components/code-editor/layers/context'
 import { layerIssueDiagnostics, setLayerIssues } from '@/components/code-editor/layers/issues'
 import {
@@ -32,6 +51,11 @@ import {
 } from '@/components/code-editor/layers/links'
 import { fromLayers, layerPatch } from '@/components/code-editor/layers/patch'
 import { staleAttributes } from '@/components/code-editor/layers/stale'
+import {
+  specMarkdown,
+  specMarkdownCompletion,
+  type SpecMarkdownNames
+} from '@/components/code-editor/markdown'
 import type { CodeEditorLanguage } from '@/components/code-editor/types'
 import { useCodeMirror } from '@/components/code-editor/useCodeMirror'
 import { codeEditorTheme } from '@/theme/code/editor'
@@ -45,7 +69,9 @@ const {
   layerIssues = [],
   autofocus = false,
   describeLayer,
-  layerSnippet
+  layerSnippet,
+  completionNames,
+  blockLinks = null
 } = defineProps<{
   modelValue: string
   language?: CodeEditorLanguage
@@ -61,6 +87,10 @@ const {
   describeLayer?: (nodeId: string) => DesignJSXElement | null
   /** Design JSX for a layer added on the canvas, with the layer of each element. */
   layerSnippet?: LayerSnippet
+  /** The document's names Markdown completes, such as the components a spec's blocks name. */
+  completionNames?: () => SpecMarkdownNames
+  /** The lines of each Markdown block and the layer drawing it; `null` when none is linked. */
+  blockLinks?: readonly BlockLines[] | null
 }>()
 
 const emit = defineEmits<{
@@ -70,7 +100,7 @@ const emit = defineEmits<{
   activeLayers: [nodeIds: readonly string[] | null]
 }>()
 
-const { code } = useI18n()
+const code = useMessages('code')
 
 const RUNTIME_TYPES = new Map(
   DESIGN_JSX_ELEMENTS.map(({ name, runtimeType }) => [name, runtimeType])
@@ -79,6 +109,13 @@ const RUNTIME_TYPES = new Map(
 let externalUpdate = false
 
 function languageExtensions(language: CodeEditorLanguage): Extension {
+  if (language === 'markdown')
+    return [
+      specMarkdown(),
+      autocompletion({
+        override: completionNames ? [specMarkdownCompletion(completionNames)] : []
+      })
+    ]
   if (language === 'html-css' || language === 'vue') return html()
   return [
     javascript({ jsx: true, typescript: true }),
@@ -110,17 +147,24 @@ const view = useCodeMirror(useTemplateRef('host'), {
     bracketMatching(),
     closeBrackets(),
     highlightActiveLine(),
-    keymap.of([
-      { key: 'Ctrl-z', run: undo },
-      { key: 'Ctrl-Shift-z', run: redo },
-      ...closeBracketsKeymap,
-      ...defaultKeymap,
-      ...searchKeymap,
-      ...historyKeymap,
-      ...foldKeymap,
-      ...completionKeymap,
-      ...lintKeymap
-    ]),
+    keymap.of(
+      withoutMenuKeys(
+        [
+          { key: 'Ctrl-z', run: undo },
+          { key: 'Ctrl-Shift-z', run: redo },
+          ...closeBracketsKeymap,
+          ...defaultKeymap,
+          ...searchKeymap,
+          ...historyKeymap,
+          ...foldKeymap,
+          ...completionKeymap,
+          ...lintKeymap,
+          indentWithTab
+        ],
+        appMenuShortcuts()
+      )
+    ),
+    blockLinksExtension((nodeIds) => emit('activeLayers', nodeIds)),
     layerLinksExtension({
       typeOf: (tagName) => RUNTIME_TYPES.get(tagName),
       onActive: (nodeIds) => emit('activeLayers', nodeIds),
@@ -145,7 +189,11 @@ const view = useCodeMirror(useTemplateRef('host'), {
 /** Links and issues describe the current text, so they follow a text replacement. */
 function syncLayers() {
   view.value?.dispatch({
-    effects: [setLayerLinks.of(layerLinks), setLayerIssues.of(layerIssues)]
+    effects: [
+      setLayerLinks.of(layerLinks),
+      setLayerIssues.of(layerIssues),
+      setBlockLinks.of(blockLinks ?? [])
+    ]
   })
 }
 
@@ -207,6 +255,10 @@ watch(
   (links) => view.value?.dispatch({ effects: setLayerLinks.of(links) })
 )
 watch(
+  () => blockLinks,
+  (blocks) => view.value?.dispatch({ effects: setBlockLinks.of(blocks ?? []) })
+)
+watch(
   () => layerIssues,
   (issues) => view.value?.dispatch({ effects: setLayerIssues.of(issues) })
 )
@@ -234,7 +286,8 @@ defineExpose({ patchFromLayers })
 <template>
   <div
     ref="host"
+    dir="ltr"
     data-slot="code-editor"
-    class="min-h-0 flex-1 overflow-hidden text-xs [&_.cm-scroller]:scrollbar-thin"
+    class="min-h-0 flex-1 overflow-hidden text-xs"
   />
 </template>

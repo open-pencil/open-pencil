@@ -1,30 +1,73 @@
 import { describe, expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
-
-import { SkiaRenderer } from '@open-pencil/core'
-import {
-  exportFigFile,
-  initCanvasKit,
-  parseFigFile,
-  renderNodesToImage
-} from '@open-pencil/core/io'
-import { readIcon, readIconTint, SceneGraph } from '@open-pencil/scene-graph'
+import { withOffscreenRenderer } from '@open-pencil/core/canvas'
+import { getCanvasKit } from '@open-pencil/core/canvaskit'
+import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
+import { readIcon, readIconTint } from '@open-pencil/scene-graph/icons'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { buildIconData } from '#core/icons/artwork'
 import { iconColor, placeIcon, recolorIcon, swapIcon } from '#core/icons/render'
-import { buildIconData } from '#core/icons/svg'
 
 const BLACK = parseColor('#000000')
 
 function insertIcon(graph: SceneGraph, body: string, viewBox = 24, size = 24) {
-  const icon = buildIconData({ body }, 'test', 'icon', viewBox, viewBox, size)
+  const icon = buildIconData({ body, width: viewBox, height: viewBox }, 'test', 'icon', size)
   const page = graph.getPages()[0]
   const frame = placeIcon(graph, page.id, icon, { size, color: BLACK })
   return { page, frame, vectors: graph.getChildren(frame.id) }
 }
 
+/** The alpha the icon `frameId` draws at each point, rendered at its own size. */
+async function drawnAlphas(
+  graph: SceneGraph,
+  pageId: string,
+  frameId: string,
+  ...points: [number, number][]
+): Promise<number[]> {
+  const ck = await getCanvasKit()
+  const alphas = await withOffscreenRenderer(ck, async (renderer) => {
+    const png = expectDefined(
+      renderNodesToImage(ck, renderer, graph, pageId, [frameId], {
+        scale: 1,
+        format: 'PNG',
+        trimTransparent: false
+      })
+    )
+    const image = expectDefined(ck.MakeImageFromEncoded(png))
+    try {
+      return points.map(([x, y]) => {
+        const pixel = expectDefined(
+          image.readPixels(x, y, {
+            width: 1,
+            height: 1,
+            alphaType: ck.AlphaType.Unpremul,
+            colorType: ck.ColorType.RGBA_8888,
+            colorSpace: ck.ColorSpace.SRGB
+          })
+        )
+        return pixel[3]
+      })
+    } finally {
+      image.delete()
+    }
+  })
+  return expectDefined(alphas, 'offscreen renderer')
+}
+
 describe('placeIcon', () => {
+  test('leaves out shapes the SVG hides', () => {
+    const body = (hidden: string, none: string) =>
+      `<g ${hidden}><path d="M2 2h8v8H2z"/></g><path ${none} d="M14 2h8v8h-8z"/><path d="M2 14h8v8H2z"/>`
+    expect(insertIcon(new SceneGraph(), body('', '')).vectors).toHaveLength(3)
+    expect(
+      insertIcon(new SceneGraph(), body('visibility="hidden"', 'display="none"')).vectors
+    ).toHaveLength(1)
+  })
+
   test('keeps round stroke caps and joins after a .fig round trip', async () => {
     const graph = new SceneGraph()
     insertIcon(
@@ -54,38 +97,20 @@ describe('placeIcon', () => {
       '<path fill="currentColor" d="M0 0h24v24H0M6 6v12h12V6z"/>'
     )
 
-    const ck = await initCanvasKit()
-    const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-    try {
-      const png = expectDefined(
-        renderNodesToImage(ck, renderer, graph, page.id, [frame.id], {
-          scale: 1,
-          format: 'PNG',
-          trimTransparent: false
-        })
-      )
-      const image = expectDefined(ck.MakeImageFromEncoded(png))
-      const alphaAt = (x: number, y: number) => {
-        const pixel = expectDefined(
-          image.readPixels(x, y, {
-            width: 1,
-            height: 1,
-            alphaType: ck.AlphaType.Unpremul,
-            colorType: ck.ColorType.RGBA_8888,
-            colorSpace: ck.ColorSpace.SRGB
-          })
-        )
-        return pixel[3]
-      }
-      try {
-        expect(alphaAt(3, 3)).toBe(255)
-        expect(alphaAt(12, 12)).toBe(0)
-      } finally {
-        image.delete()
-      }
-    } finally {
-      renderer.destroy()
-    }
+    expect(await drawnAlphas(graph, page.id, frame.id, [3, 3], [12, 12])).toEqual([255, 0])
+  })
+
+  test('paints gradient fills and strokes as gradients, kept out of the icon color', () => {
+    const { vectors } = insertIcon(
+      new SceneGraph(),
+      '<defs><linearGradient id="a"><stop offset="0" stop-color="#f00"/><stop offset="1" stop-color="#00f"/></linearGradient></defs>' +
+        '<path fill="url(#a)" stroke="url(#a)" stroke-width="2" stroke-linecap="round" d="M2 2h20v20H2z"/>'
+    )
+    const vector = expectDefined(vectors[0], 'vector')
+
+    expect(vector.fills[0]?.type).toBe('GRADIENT_LINEAR')
+    expect(vector.strokes[0]).toMatchObject({ type: 'GRADIENT_LINEAR', weight: 2, cap: 'ROUND' })
+    expect(readIconTint(vector)).toEqual([])
   })
 })
 
@@ -116,12 +141,47 @@ describe('icon identity', () => {
     expect(iconColor(graph, frame)).toEqual(blue)
   })
 
+  test("holds a translucent color's alpha in its tinted paints' opacity, beside their own", () => {
+    const graph = new SceneGraph()
+    const body = `<path fill="currentColor" fill-opacity="0.5" d="M0 0h12v12H0z"/>${BODY}`
+    const icon = buildIconData({ body, width: 24, height: 24 }, 'test', 'icon', 24)
+    const red = parseColor('#ff000066')
+    const frame = placeIcon(graph, graph.getPages()[0].id, icon, { size: 24, color: red })
+    const paints = () => graph.getChildren(frame.id).map((path) => path.fills[0])
+    expect(paints().map((fill) => [fill?.color.a, fill?.opacity])).toEqual([
+      [1, 0.5 * red.a],
+      [1, red.a],
+      [1, 1]
+    ])
+    expect(iconColor(graph, frame)).toEqual(red)
+
+    // Through no alpha and back, each path keeps the opacity it has of its own.
+    const blue = parseColor('#0000ff')
+    recolorIcon(graph, frame.id, { ...blue, a: 0 })
+    recolorIcon(graph, frame.id, blue)
+    recolorIcon(graph, frame.id, blue)
+    expect(paints().map((fill) => fill?.opacity)).toEqual([0.5, 1, 1])
+    expect(iconColor(graph, frame)).toEqual(blue)
+  })
+
+  test('draws in a translucent color at its alpha', async () => {
+    const graph = new SceneGraph()
+    const { page, frame } = insertIcon(graph, '<path fill="currentColor" d="M0 0h24v24H0z"/>')
+    recolorIcon(graph, frame.id, parseColor('#00000066'))
+    expect(await drawnAlphas(graph, page.id, frame.id, [12, 12])).toEqual([0x66])
+  })
+
   test('swaps the glyph, keeping the frame, its size, and its color', () => {
     const graph = new SceneGraph()
     const { frame } = insertIcon(graph, BODY, 24, 32)
     const green = parseColor('#00ff00')
     recolorIcon(graph, frame.id, green)
-    const other = buildIconData({ body: '<path fill="currentColor" d="M0 0h24v24H0z"/>' }, 'test', 'square', 24, 24, 32)
+    const other = buildIconData(
+      { body: '<path fill="currentColor" d="M0 0h24v24H0z"/>', width: 24, height: 24 },
+      'test',
+      'square',
+      32
+    )
     swapIcon(graph, frame.id, other)
 
     const swapped = expectDefined(graph.getNode(frame.id), 'swapped icon')
@@ -134,8 +194,12 @@ describe('icon identity', () => {
 
   test('leaves artwork without a name in a set unnamed', () => {
     const graph = new SceneGraph()
-    const icon = buildIconData({ body: BODY }, 'svg', 'custom', 24, 24, 24)
-    const frame = placeIcon(graph, graph.getPages()[0].id, icon, { size: 24, color: BLACK, identity: false })
+    const icon = buildIconData({ body: BODY, width: 24, height: 24 }, 'svg', 'custom', 24)
+    const frame = placeIcon(graph, graph.getPages()[0].id, icon, {
+      size: 24,
+      color: BLACK,
+      identity: false
+    })
     expect(readIcon(frame)).toBeNull()
   })
 })

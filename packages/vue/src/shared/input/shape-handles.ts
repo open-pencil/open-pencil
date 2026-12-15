@@ -1,19 +1,22 @@
-import type { Editor, ShapeHandleHover } from '@open-pencil/core/editor'
+import type { Editor, ShapeHandleHover } from '@open-pencil/core'
+import { HANDLE_HALF_SIZE } from '@open-pencil/core/constants'
 import {
+  arcChanges,
   cornerRadiusAtPoint,
   cornerRadiusChanges,
   createSceneGeometry,
   dragsSingleCorner,
   hitTestShapeHandles,
-  isRadiusHandle,
+  isArcHandle,
   pointCountAtPoint,
   shapeHandleLayout,
   starRatioAtPoint,
   type ShapeHandleKind
 } from '@open-pencil/core/geometry'
-import type { SceneNode, Vector } from '@open-pencil/scene-graph'
+import type { SceneNode } from '@open-pencil/scene-graph'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
 
-import { editorMessages } from '#vue/i18n/messages/editor'
+import { messageStores } from '#vue/i18n'
 import { isPastPointerDragThreshold } from '#vue/shared/input/drag-threshold'
 import type { DragShapeHandle, DragState } from '#vue/shared/input/types'
 
@@ -21,13 +24,19 @@ import type { DragShapeHandle, DragState } from '#vue/shared/input/types'
 const HANDLE_DRAG_THRESHOLD_PX = 5
 
 function handleLabel(handle: ShapeHandleKind | null): string {
-  const messages = editorMessages.get()
+  const messages = messageStores.editor.get()
+  if (handle === 'arcStart') return messages.arcStart
+  if (handle === 'arcEnd') return messages.arcSweep
+  if (handle === 'arcRatio') return messages.arcRatio
   if (handle === 'count') return messages.pointCount
   if (handle === 'ratio') return messages.starRatio
   return messages.cornerRadius
 }
 
 function undoLabel(handle: ShapeHandleKind): string {
+  if (handle === 'arcStart') return 'Change arc start'
+  if (handle === 'arcEnd') return 'Change arc sweep'
+  if (handle === 'arcRatio') return 'Change arc ratio'
   if (handle === 'count') return 'Change point count'
   if (handle === 'ratio') return 'Change star ratio'
   return 'Change corner radius'
@@ -63,8 +72,15 @@ export function resolveShapeHandleHover(
   const handle = hitTestShapeHandles(handles, pointer)
   if (!handle) {
     const local = geometry.screenToLocal(node, pointer, state)
+    // As far as a selection handle reaches, so the pointer left on a corner by drawing or
+    // resizing counts at any zoom, where the size it lands on rounds a fraction inside it.
+    const reach = HANDLE_HALF_SIZE / state.zoom
     const inside =
-      local && local.x >= 0 && local.y >= 0 && local.x <= node.width && local.y <= node.height
+      local &&
+      local.x >= -reach &&
+      local.y >= -reach &&
+      local.x <= node.width + reach &&
+      local.y <= node.height + reach
     if (!inside) return null
   }
   return {
@@ -84,6 +100,7 @@ function handleChanges(
   single: boolean,
   shiftKey: boolean
 ): Partial<SceneNode> {
+  if (isArcHandle(handle)) return arcChanges(node, handle, local, shiftKey)
   if (handle === 'count') return { pointCount: pointCountAtPoint(node, local) }
   if (handle === 'ratio') return { starInnerRadius: starRatioAtPoint(node, local) }
   const radius = cornerRadiusAtPoint(node, handle, local, shiftKey)
@@ -92,7 +109,7 @@ function handleChanges(
 
 /** How far a count or ratio handle's centre lies from where it was grabbed, in the node's pixels. */
 function grabOffset(editor: Editor, node: SceneNode, handle: ShapeHandleKind, screen: Vector) {
-  if (isRadiusHandle(handle)) return { x: 0, y: 0 }
+  if (handle !== 'count' && handle !== 'ratio') return { x: 0, y: 0 }
   const geometry = createSceneGeometry(editor.graph, editor.state.rotationPreview)
   const centre = shapeHandleLayout(node, geometry, editor.state)?.find(
     (candidate) => candidate.handle === handle
@@ -103,8 +120,8 @@ function grabOffset(editor: Editor, node: SceneNode, handle: ShapeHandleKind, sc
 }
 
 /**
- * Starts dragging the shape handle under the pointer, if any, as in Figma desktop. A radius
- * follows the pointer rather than the distance dragged and Shift rounds it to tens; the count and
+ * Starts dragging the shape handle under the pointer, if any, as in Figma desktop. A radius or an
+ * arc follows the pointer rather than the distance dragged and Shift rounds it; the count and
  * ratio handles keep where they were grabbed. Each drag is one undo step.
  */
 export function tryStartShapeHandleDrag(

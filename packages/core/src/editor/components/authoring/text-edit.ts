@@ -1,13 +1,12 @@
-import { pick } from 'es-toolkit/object'
-
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   applyComponentPropertyValue,
-  cloneInstanceOverrideState,
   componentPropertyDefinitions,
-  findComponentPropertyTargets
-} from '@open-pencil/scene-graph'
-import type { SceneNode } from '@open-pencil/scene-graph'
+  findComponentPropertyTargets,
+  recordAssignmentOverride
+} from '@open-pencil/scene-graph/components'
 
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 import { componentAuthoringContext, componentPropertySources } from './context'
@@ -28,22 +27,12 @@ export function applyBoundTextEdit(ctx: EditorContext, nodeId: string, text: str
   else setInstanceValue(ctx, node, propertyId, text)
 }
 
-interface LayerChanges {
-  id: string
-  changes: Partial<SceneNode>
-}
-
-/** What showing `text` changes on each layer, resizing included, and what it changes back. */
-function layerTextChanges(layers: SceneNode[], text: string) {
-  const after: LayerChanges[] = layers.map((layer) => ({
+/** What showing `text` changes on each layer, resizing included. */
+function layerTextChanges(graph: SceneGraph, layers: SceneNode[], text: string) {
+  return layers.map((layer) => ({
     id: layer.id,
-    changes: componentPropertyTextChanges(layer, text)
+    changes: componentPropertyTextChanges(graph, layer, text)
   }))
-  const before: LayerChanges[] = after.map(({ id, changes }, index) => ({
-    id,
-    changes: pick(layers[index], Object.keys(changes) as (keyof SceneNode)[])
-  }))
-  return { before, after }
 }
 
 function setDefault(ctx: EditorContext, node: SceneNode, propertyId: string, text: string) {
@@ -53,28 +42,21 @@ function setDefault(ctx: EditorContext, node: SceneNode, propertyId: string, tex
   )
   const definition = owner?.componentPropertyDefinitions.find((item) => item.id === propertyId)
   if (!owner || !definition || definition.defaultValue === text) return
-  const before = structuredClone(owner.componentPropertyDefinitions)
-  const after = before.map((item) =>
+  const definitions = owner.componentPropertyDefinitions.map((item) =>
     item.id === propertyId ? { ...item, defaultValue: text } : item
   )
   // Every other layer the property drives shows the same default, resized as an edit would be.
   const others = componentPropertySources(ctx.graph, owner.id, propertyId).flatMap((source) =>
     source.node.id !== node.id && source.node.type === 'TEXT' ? [source.node] : []
   )
-  const { before: othersBefore, after: othersAfter } = layerTextChanges(others, text)
-  const apply = (definitions: typeof before, layers: LayerChanges[]) => {
-    ctx.graph.updateNode(owner.id, { componentPropertyDefinitions: structuredClone(definitions) })
-    for (const layer of layers) {
-      ctx.graph.updateNode(layer.id, structuredClone(layer.changes))
+  recordEdit(ctx, { label: 'Edit text', selection: 'keep' }, () => {
+    ctx.graph.updateNode(owner.id, { componentPropertyDefinitions: definitions })
+    for (const layer of layerTextChanges(ctx.graph, others, text)) {
+      ctx.graph.updateNode(layer.id, layer.changes)
       ctx.runLayoutForNode(layer.id)
     }
-    ctx.requestRender()
-  }
-  ctx.undo.execute({
-    label: 'Edit text',
-    forward: () => apply(after, othersAfter),
-    inverse: () => apply(before, othersBefore)
   })
+  ctx.requestRender()
 }
 
 function setInstanceValue(ctx: EditorContext, node: SceneNode, propertyId: string, text: string) {
@@ -92,30 +74,16 @@ function setInstanceValue(ctx: EditorContext, node: SceneNode, propertyId: strin
     ? componentPropertyDefinitions(ctx.graph, instance).find((item) => item.id === propertyId)
     : undefined
   if (!instance || !definition) return
-  const before = {
-    componentPropertyAssignments: { ...instance.componentPropertyAssignments },
-    instanceOverrides: cloneInstanceOverrideState(instance.instanceOverrides)
-  }
   // Other layers the property drives in this instance change and resize with it, and undo with it.
   const others = findComponentPropertyTargets(ctx.graph, instance, propertyId).flatMap((target) =>
     target.node.id !== node.id && target.node.type === 'TEXT' ? [target.node] : []
   )
-  const { before: othersBefore, after: othersAfter } = layerTextChanges(others, text)
-  const apply = (values: typeof before, layers: LayerChanges[]) => {
-    ctx.graph.updateNode(instance.id, structuredClone(values))
-    for (const layer of layers) ctx.graph.updateNode(layer.id, structuredClone(layer.changes))
+  const changes = layerTextChanges(ctx.graph, others, text)
+  recordEdit(ctx, { label: 'Edit text', selection: 'keep' }, () => {
+    applyComponentPropertyValue(ctx.graph, instance.id, definition, text)
+    recordAssignmentOverride(ctx.graph, instance.id, propertyId)
+    for (const layer of changes) ctx.graph.updateNode(layer.id, layer.changes)
     ctx.runLayoutForNode(instance.id)
-    ctx.requestRender()
-  }
-  applyComponentPropertyValue(ctx.graph, instance.id, definition, text)
-  const after = {
-    componentPropertyAssignments: { ...instance.componentPropertyAssignments },
-    instanceOverrides: cloneInstanceOverrideState(instance.instanceOverrides)
-  }
-  apply(after, othersAfter)
-  ctx.undo.push({
-    label: 'Edit text',
-    forward: () => apply(after, othersAfter),
-    inverse: () => apply(before, othersBefore)
   })
+  ctx.requestRender()
 }

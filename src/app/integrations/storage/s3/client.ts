@@ -1,5 +1,10 @@
 import type { S3Client } from '@aws-sdk/client-s3'
 
+import {
+  CloudCORSError,
+  formatBrowserCORSHelpMessage,
+  isLikelyCORSOrNetworkError
+} from '@/app/integrations/storage/s3/cors'
 import { asFetch, storageFetch } from '@/app/integrations/storage/s3/fetch'
 import type * as S3SDK from '@/app/integrations/storage/s3/sdk'
 import type { S3CompatibleConfig } from '@/app/integrations/storage/s3/types'
@@ -81,8 +86,6 @@ async function send<Output>(
       )
     }
     // Re-export as a typed error so UI can detect CORS/network blocks.
-    const { CloudCORSError, isLikelyCORSOrNetworkError, formatBrowserCORSHelpMessage } =
-      await import('@/app/integrations/storage/s3/cors')
     if (isLikelyCORSOrNetworkError(error)) {
       throw new CloudCORSError(formatBrowserCORSHelpMessage())
     }
@@ -109,6 +112,14 @@ function headObjectOutput(config: S3CompatibleConfig, key: string) {
 
 export async function headObject(config: S3CompatibleConfig, key: string): Promise<boolean> {
   return (await headObjectOutput(config, key)) != null
+}
+
+/** The object's ETag, read without its bytes; null when there is no such object. */
+export async function headObjectETag(
+  config: S3CompatibleConfig,
+  key: string
+): Promise<string | null> {
+  return (await headObjectOutput(config, key))?.ETag ?? null
 }
 
 export async function headObjectSize(

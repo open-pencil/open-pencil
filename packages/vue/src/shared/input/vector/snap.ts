@@ -1,33 +1,23 @@
-import type { Editor } from '@open-pencil/core/editor'
+import type { Editor, NodeEditState } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { pointBounds, visualBoundsToRect } from '@open-pencil/scene-graph/geometry'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
-import { explicitSnapTargets } from '#vue/shared/input/explicit-snap-targets'
+import { explicitSnapTargets } from '#vue/shared/input/snap/explicit-targets'
 import {
   resolveObjectPixelSnap,
   type GeometrySnapTarget,
   worldBoundsNode
-} from '#vue/shared/input/snap'
+} from '#vue/shared/input/snap/resolve'
 import type { DragEditNode } from '#vue/shared/input/types'
-import type { NodeEditState } from '#vue/shared/input/vector/hit-test'
 
 function draggedVertexBounds(drag: DragEditNode, dx: number, dy: number): Rect | null {
-  if (drag.origPositions.size === 0) return null
-
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const position of drag.origPositions.values()) {
-    const x = position.x + dx
-    const y = position.y + dy
-    minX = Math.min(minX, x)
-    minY = Math.min(minY, y)
-    maxX = Math.max(maxX, x)
-    maxY = Math.max(maxY, y)
-  }
-
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+  const moved = Array.from(drag.origPositions.values(), (position) => ({
+    x: position.x + dx,
+    y: position.y + dy
+  }))
+  const bounds = pointBounds(moved)
+  return bounds && visualBoundsToRect(bounds)
 }
 
 function siblingSnapTargets(editor: Editor, editedNode: SceneNode): SceneNode[] {
@@ -65,6 +55,14 @@ function geometrySnapTargets(
   })
 }
 
+/** Lines through the points the host adds (`setSnapTargets`), which snap whatever the preferences. */
+function hostSnapTargets(editor: Editor): GeometrySnapTarget[] {
+  return editor.state.snapTargets.points.flatMap((point) => [
+    { kind: 'geometry', axis: 'x', position: point.x, from: point.y, to: point.y },
+    { kind: 'geometry', axis: 'y', position: point.y, from: point.x, to: point.x }
+  ])
+}
+
 export function applyNodeEditSnap(
   drag: DragEditNode,
   dx: number,
@@ -86,7 +84,10 @@ export function applyNodeEditSnap(
     siblingSnapTargets(editor, editedNode),
     editor,
     explicitSnapTargets(parentId, editor),
-    geometrySnapTargets(editor, editState, new Set(drag.origPositions.keys()))
+    [
+      ...geometrySnapTargets(editor, editState, new Set(drag.origPositions.keys())),
+      ...hostSnapTargets(editor)
+    ]
   )
   editor.setSnapGuides(snap.guides)
   return { x: dx + snap.correction.x, y: dy + snap.correction.y }

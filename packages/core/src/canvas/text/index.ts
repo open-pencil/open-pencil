@@ -1,8 +1,11 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
+import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
+import { textLanguageAt, textVerticalOffset } from '@open-pencil/scene-graph/text'
 
 import { DEFAULT_FONT_FAMILY } from '#core/constants'
 import { shownCharacters, shownText } from '#core/text/case'
-import { fontManager, weightToStyle } from '#core/text/fonts'
+import { fontManager } from '#core/text/font/manager'
+import { textFontFace } from '#core/text/requirements/collect'
 import {
   fontCoverageDemand,
   fontFaceDemand,
@@ -12,7 +15,8 @@ import {
   missingGlyphsByScript
 } from '#core/text/resolver'
 
-import { drawTextLayout } from './decorations'
+import { drawTextLayout } from './draw/decorations'
+import { textInkBounds } from './ink-bounds'
 import { buildParagraph } from './layout/build'
 import { resolveParagraphLayoutWidth } from './paragraph'
 import { withPreparedText } from './preparation'
@@ -21,7 +25,7 @@ import type { FontReadinessRenderer, TextRenderer } from './renderer'
 export { buildParagraph } from './layout/build'
 export type { TextLayout } from './layout'
 export type { ParagraphBuildOptions } from './paint'
-export { textFontFeatures, textFontVariations, textHeightBehaviorValue } from './paragraph'
+export { textFontFeatures, textFontVariations } from './paragraph'
 export { withTextParagraph } from './preparation'
 
 function demandFace(
@@ -41,21 +45,11 @@ function requiredNodeFaces(node: SceneNode): Array<{ family: string; style: stri
   const baseFamily = node.fontFamily || DEFAULT_FONT_FAMILY
   const faces = new Map<string, { family: string; style: string }>()
   const add = (family: string, style: string) => faces.set(`${family}\0${style}`, { family, style })
-  add(baseFamily, weightToStyle(node.fontWeight, node.italic))
+  add(baseFamily, textFontFace(node).style)
   for (const run of node.styleRuns) {
-    const family = run.style.fontFamily ?? baseFamily
-    const weight = run.style.fontWeight ?? node.fontWeight
-    const italic = run.style.italic ?? node.italic
-    add(family, weightToStyle(weight, italic))
+    add(run.style.fontFamily ?? baseFamily, textFontFace(node, run.style).style)
   }
   return Array.from(faces.values())
-}
-
-function languageForCharacter(node: SceneNode, sourceIndex: number): string | null {
-  const run = node.styleRuns.find(
-    (item) => sourceIndex >= item.start && sourceIndex < item.start + item.length
-  )
-  return run?.style.textLanguage ?? node.textLanguage
 }
 
 function transformedSourceOffsets(node: SceneNode): number[] {
@@ -69,12 +63,17 @@ function requiredFacesReadiness(r: FontReadinessRenderer, node: SceneNode): Node
   let exhausted = false
   for (const { family, style } of requiredNodeFaces(node)) {
     if (fontManager.isStyleLoaded(family, style)) continue
+    // A face a load found nowhere draws in another face of the family, or the substitute.
+    if (fontManager.isFaceMissing(family, style)) {
+      if (!fontManager.isLoaded(family)) exhausted = true
+      continue
+    }
     const demand = fontFaceDemand(family, style, node.text)
     const state = fontResolver.state(demand).state
     demandFace(r, node, family, style)
     if (state === 'failed' || state === 'exhausted') {
-      // CanvasKit can synthesize a missing slant or weight from another loaded face in the same
-      // family. Keep the text visible when an exact face (for example, Italic) is unavailable.
+      // A missing face is drawn in another loaded face of the family, as Figma draws it, and
+      // reported missing; the text stays visible when an exact face (Italic) is unavailable.
       if (fontManager.isLoaded(family)) continue
       exhausted = true
     } else {
@@ -127,12 +126,12 @@ function observedGlyphReadiness(r: TextRenderer, node: SceneNode): NodeFontReadi
     }
   )
   if (missingOccurrences.length === 0) {
-    r.textPreparationCache?.recordGlyphCoverage(node)
+    r.textPreparationCache?.recordGlyphCoverage(node, 'coverage')
     return 'ready'
   }
 
   const charactersByScript = missingGlyphsByScript(missingOccurrences, (offset) =>
-    languageForCharacter(node, offset)
+    textLanguageAt(node, offset)
   )
 
   let pending = false
@@ -161,7 +160,9 @@ function observedGlyphReadiness(r: TextRenderer, node: SceneNode): NodeFontReadi
     }
   }
   if (pending) return 'pending'
-  return exhausted ? 'exhausted' : 'ready'
+  // Once no fallback is left for a character, the text draws with the fonts it has, the font's
+  // missing-glyph box standing in for that character, rather than not at all.
+  return exhausted ? 'substituted' : 'ready'
 }
 
 function canObserveGlyphCoverage(r: FontReadinessRenderer): r is TextRenderer {
@@ -191,6 +192,19 @@ export function measureTextNode(
   maxWidth?: number
 ): { width: number; height: number } | null {
   if (!r.fontsLoaded || !r.fontProvider || !isNodeFontLoaded(r, node)) return null
+  return measureTextAsDrawn(r, node, maxWidth)
+}
+
+/**
+ * `node`'s size in the fonts the canvas draws it with now, ready or not: what a text being typed
+ * shows, which its edit draws from the same fonts.
+ */
+export function measureTextAsDrawn(
+  r: TextRenderer,
+  node: SceneNode,
+  maxWidth?: number
+): { width: number; height: number } | null {
+  if (!r.fontsLoaded || !r.fontProvider) return null
   if (node.type !== 'TEXT' || !node.text) return null
 
   const layoutWidth = resolveParagraphLayoutWidth(node, maxWidth)
@@ -214,6 +228,22 @@ export function measureTextNode(
     : measure()
 }
 
+/**
+ * How far down `node`'s box its first line's baseline is drawn, which aligns it by baseline in an
+ * auto layout row; `undefined` while its fonts are not ready, or for empty text.
+ */
+export function measureTextBaseline(r: TextRenderer, node: SceneNode): number | undefined {
+  if (!r.fontsLoaded || !r.fontProvider || !isNodeFontLoaded(r, node)) return undefined
+  if (node.type !== 'TEXT' || !node.text) return undefined
+  const layout = buildParagraph(r, node)
+  try {
+    const first = layout.getLineMetrics().at(0)
+    return first ? first.baseline + textVerticalOffset(node, layout.getHeight()) : undefined
+  } finally {
+    layout.delete()
+  }
+}
+
 export function buildTextPicture(r: TextRenderer, node: SceneNode): Uint8Array | null {
   if (!r.fontsLoaded || !r.fontProvider || !isNodeFontLoaded(r, node)) return null
   if (node.type !== 'TEXT' || !node.text) return null
@@ -226,7 +256,15 @@ export function buildTextPicture(r: TextRenderer, node: SceneNode): Uint8Array |
   const layout = buildParagraph(r, node)
   const paint = new ck.Paint()
   try {
-    drawTextLayout(ck, recCanvas, node, { paragraph: layout }, 0, paint)
+    drawTextLayout(
+      ck,
+      recCanvas,
+      node,
+      { paragraph: layout },
+      0,
+      paint,
+      r.documentColorSpace ?? 'srgb'
+    )
   } finally {
     paint.delete()
     layout.delete()
@@ -240,10 +278,29 @@ export function buildTextPicture(r: TextRenderer, node: SceneNode): Uint8Array |
   return bytes ?? null
 }
 
-/** Offset that places laid-out text of `contentHeight` in the node box by vertical alignment. */
-export function textVerticalOffset(node: SceneNode, contentHeight: number): number {
-  const available = Math.max(0, node.height - contentHeight)
-  if (node.textAlignVertical === 'CENTER') return available / 2
-  if (node.textAlignVertical === 'BOTTOM') return available
-  return 0
+/**
+ * Where `node`'s glyphs draw ink in its box (`textInkBounds`), measured once per shaping, box,
+ * and alignment; `undefined` while its fonts are not ready or for text set on a path.
+ */
+export function measureTextInkAsDrawn(
+  r: TextRenderer,
+  node: SceneNode
+): VisualBounds | null | undefined {
+  if (!r.fontsLoaded || !r.fontProvider) return undefined
+  if (node.type !== 'TEXT' || node.textPathData) return undefined
+  const readiness = nodeFontReadiness(r, node)
+  if (readiness === 'pending' || readiness === 'exhausted') return undefined
+  if (!node.text) return null
+  const compute = () => {
+    const layout = buildParagraph(r, node, undefined, { halfLeading: true })
+    try {
+      return textInkBounds(node, layout, textVerticalOffset(node, layout.getHeight()))
+    } finally {
+      layout.delete()
+    }
+  }
+  const key = `${node.width}:${node.height}:${node.textAlignVertical}`
+  return r.textPreparationCache
+    ? r.textPreparationCache.ink(node, key, fontManager.generation(), r.fontProvider, compute)
+    : compute()
 }

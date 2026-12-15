@@ -32,11 +32,20 @@
   "noResults": "Brak wyników",
   "save": "Zapisz",
   "done": "Gotowe",
+  "task": "Zadanie",
+  "copyCode": "Kopiuj kod",
+  "copyTable": "Kopiuj tabelę",
+  "openLinkHeading": "Otworzyć ten link?",
+  "openLink": "Otwórz link",
   "back": "Wstecz",
   "supported": "Obsługiwane",
   "unsupported": "Nieobsługiwane",
   "tokens": "tokenów",
   "clear": "Wyczyść",
   "dismiss": "Zamknij",
-  "browserSupport": "Sprawdź obsługę w przeglądarkach"
+  "browserSupport": "Sprawdź obsługę w przeglądarkach",
+  "showPassword": "Pokaż hasło",
+  "hidePassword": "Ukryj hasło",
+  "selected": "Wybrane",
+  "typeToConfirm": "Aby potwierdzić, wpisz „{text}”."
 }

@@ -11,8 +11,11 @@ export function documentMetaKey(documentId: string): string {
   return `${STORAGE_DOCUMENTS_PREFIX}${documentId}.meta.json`
 }
 
-export function documentThumbnailKey(documentId: string): string {
-  return `${STORAGE_DOCUMENTS_PREFIX}${documentId}.thumb.jpg`
+/** Where a bucket says which of its documents publishes a library, one small object a library. */
+export const STORAGE_LIBRARIES_PREFIX = `${STORAGE_NAMESPACE}/libraries/`
+
+export function libraryPointerKey(libraryId: string): string {
+  return `${STORAGE_LIBRARIES_PREFIX}${libraryId}.json`
 }
 
 export function documentIdFromFigKey(key: string): string | null {

@@ -1,118 +1,81 @@
 <script setup lang="ts">
-import { SelectRoot, SelectSeparator, SelectTrigger } from 'reka-ui'
+import { SelectLabel, SelectSeparator } from 'reka-ui'
 
-import type { LayoutSizing } from '@open-pencil/scene-graph'
-import { useI18n, useLayoutControlsContext, useRetainedPopup } from '@open-pencil/vue'
-import type { SizeLimitProp } from '@open-pencil/vue'
+import { panelNumber } from '@open-pencil/core/geometry'
+import { useMessages } from '@open-pencil/vue/i18n'
+import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
 
 import type { SizeAxisFieldProps } from '@/components/properties/layout/size/types'
+import { useSizeAxisField } from '@/components/properties/layout/size/use'
 import VariableNumberField from '@/components/properties/VariableNumberField.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import AppSelectContent from '@/components/ui/select/AppSelectContent.vue'
 import AppSelectItem from '@/components/ui/select/AppSelectItem.vue'
+import AppSelectRoot from '@/components/ui/select/AppSelectRoot.vue'
 import { useSelectUI } from '@/components/ui/select/select'
-
-type SizeSelectValue = LayoutSizing | `add-${SizeLimitProp}` | `remove-${SizeLimitProp}`
+import SelectFieldTrigger from '@/components/ui/select/SelectFieldTrigger.vue'
 
 const { axis, icon, label } = defineProps<SizeAxisFieldProps>()
 
-const ctx = useLayoutControlsContext()
 const { open: popupOpen, portalActive } = useRetainedPopup()
-const { panels } = useI18n()
+const panels = useMessages('panels')
 const selectUI = useSelectUI()
-
-const sizing = () => (axis === 'width' ? ctx.widthSizing : ctx.heightSizing)
-const sizingOptions = () => (axis === 'width' ? ctx.widthSizingOptions : ctx.heightSizingOptions)
-const sizingLabel = () => {
-  if (sizing() === 'HUG') return panels.value.sizingHugShort
-  if (sizing() === 'FILL') return panels.value.sizingFillShort
-  return ''
-}
-const limitItems = () =>
-  axis === 'width'
-    ? [
-        {
-          prop: 'minWidth' as const,
-          addLabel: panels.value.addMinWidth,
-          removeLabel: panels.value.removeMinWidth
-        },
-        {
-          prop: 'maxWidth' as const,
-          addLabel: panels.value.addMaxWidth,
-          removeLabel: panels.value.removeMaxWidth
-        }
-      ]
-    : [
-        {
-          prop: 'minHeight' as const,
-          addLabel: panels.value.addMinHeight,
-          removeLabel: panels.value.removeMinHeight
-        },
-        {
-          prop: 'maxHeight' as const,
-          addLabel: panels.value.addMaxHeight,
-          removeLabel: panels.value.removeMaxHeight
-        }
-      ]
-
-function handleSelect(value: SizeSelectValue) {
-  if (value === 'FIXED' || value === 'HUG' || value === 'FILL') {
-    ctx.setAxisSizing(axis, value)
-    return
-  }
-
-  const [action, prop] = value.split('-') as ['add' | 'remove', SizeLimitProp]
-  if (action === 'add') ctx.addSizeLimit(prop)
-  else ctx.removeSizeLimit(prop)
-}
+const {
+  ctx,
+  sizing,
+  sizingLabel,
+  relative,
+  relativeUnit,
+  sizingItems,
+  basisItems,
+  limitItems,
+  select,
+  update
+} = useSizeAxisField(() => axis)
 </script>
 
 <template>
   <Tip :label="label">
     <VariableNumberField
+      :round="panelNumber"
       :icon="icon"
       :aria-label="label"
-      :model-value="Math.round(ctx.node[axis])"
+      :model-value="relative?.percent ?? panelNumber(ctx.node[axis])"
+      :suffix="relative ? relativeUnit : undefined"
+      :units="relative ? [relativeUnit] : undefined"
       :min="0"
       :node-id="ctx.node.id"
       :binding-path="axis"
-      @update:model-value="ctx.updateAxisSize(axis, $event)"
+      :bindable="!relative"
+      @update:model-value="update($event)"
       @commit="(value: number, previous: number) => ctx.commitAxisSize(axis, value, previous)"
       @cancel="ctx.cancelPreview"
     >
-      <template #after-variable>
-        <SelectRoot
-          v-model:open="popupOpen"
-          :model-value="sizing()"
-          @update:model-value="handleSelect($event as SizeSelectValue)"
-        >
-          <SelectTrigger
-            data-slot="sizing-trigger"
-            :aria-label="label"
-            class="flex shrink-0 cursor-pointer items-center gap-0.5 self-stretch border-none bg-transparent px-1.5 text-[10px] text-muted outline-none data-[state=open]:text-surface"
-            @pointerdown.stop
-          >
-            <span v-if="sizingLabel()">{{ sizingLabel() }}</span>
-            <icon-lucide-chevron-down class="size-3" />
-          </SelectTrigger>
+      <template #menu>
+        <AppSelectRoot v-model:open="popupOpen" :model-value="sizing" @update:model-value="select">
+          <SelectFieldTrigger data-slot="sizing-trigger" :label="label" :text="sizingLabel" />
           <AppSelectContent v-if="portalActive" align="end">
-            <AppSelectItem
-              v-for="option in sizingOptions()"
-              :key="option.value"
-              :value="option.value"
-            >
-              {{ option.label }}
+            <AppSelectItem v-for="item in sizingItems" :key="item.value" :value="item.value">
+              {{ item.label }}
             </AppSelectItem>
+            <template v-if="basisItems.length > 0">
+              <SelectSeparator :class="selectUI.separator" />
+              <SelectLabel :class="selectUI.label">{{ panels.relativeBasisHeading }}</SelectLabel>
+              <AppSelectItem
+                v-for="item in basisItems"
+                :key="item.value"
+                :value="item.value"
+                :checked="item.checked"
+              >
+                {{ item.label }}
+              </AppSelectItem>
+            </template>
             <SelectSeparator :class="selectUI.separator" />
-            <AppSelectItem
-              v-for="item in limitItems()"
-              :key="item.prop"
-              :value="`${ctx.node[item.prop] == null ? 'add' : 'remove'}-${item.prop}`"
-            >
-              {{ ctx.node[item.prop] == null ? item.addLabel : item.removeLabel }}
+            <AppSelectItem v-for="item in limitItems" :key="item.value" :value="item.value">
+              {{ item.label }}
             </AppSelectItem>
           </AppSelectContent>
-        </SelectRoot>
+        </AppSelectRoot>
       </template>
     </VariableNumberField>
   </Tip>

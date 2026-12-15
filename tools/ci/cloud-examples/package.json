@@ -1,0 +1,21 @@
+{
+  "name": "@open-pencil/cloud-examples-tools",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#cloud-examples/*": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "bun test tests"
+  },
+  "dependencies": {
+    "@open-pencil/cloud": "workspace:*",
+    "@open-pencil/core": "workspace:*",
+    "@open-pencil/demo-tools": "workspace:*",
+    "@open-pencil/fig": "workspace:*",
+    "@open-pencil/kit-tools": "workspace:*",
+    "@open-pencil/scene-graph": "workspace:*",
+    "es-toolkit": "^1.53.2",
+    "fflate": "^0.8.3"
+  }
+}

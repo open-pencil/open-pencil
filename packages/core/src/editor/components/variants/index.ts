@@ -1,9 +1,11 @@
+import { uniq } from 'es-toolkit/array'
+
 import type { ComponentPropertyDefinition, ComponentPropertyType } from '@open-pencil/scene-graph'
 import { buildVariantName, parseVariantName } from '@open-pencil/scene-graph/variant-name'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
-import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 import { addVariant, appendVariant } from './add'
@@ -24,6 +26,7 @@ import {
   getComponentSetVariantConflicts,
   getComponentSetVariants,
   getDefaultVariantForComponentSet,
+  getVariantDefinitions,
   getVariantOptions,
   validateComponentSet,
   variantValues,
@@ -31,6 +34,12 @@ import {
   type VariantTransitionResult
 } from './model'
 import { addVariantValue, removeVariantValue } from './options'
+import {
+  findOrBuildVariant,
+  loadSavedVariants,
+  savedVariantValues,
+  unbuiltVariantWith
+} from './saved'
 
 export type {
   VariantConflict,
@@ -59,17 +68,24 @@ export function createVariantActions(ctx: EditorContext) {
     if (instance?.type !== 'INSTANCE' || component?.type !== 'COMPONENT' || !componentSetId) {
       return []
     }
-    const options =
-      collectVariantOptions(ctx.graph, componentSetId).get(propertyName) ?? new Set<string>()
-    return [...options].map((value) => ({
-      value,
-      available: Boolean(
-        findExactVariant(ctx.graph, componentSetId, {
-          ...variantValues(ctx.graph, componentSetId, component),
-          [propertyName]: value
-        })
+    const definitions = getVariantDefinitions(ctx.graph, componentSetId)
+    const saved = savedVariantValues(ctx.graph, componentSetId)
+    const unbuilt = saved.filter((variant) => !variant.built)
+    const options = uniq([
+      ...saved.flatMap(({ values }) => values[propertyName] || []),
+      ...(collectVariantOptions(ctx.graph, componentSetId).get(propertyName) ?? [])
+    ])
+    const current = variantValues(ctx.graph, componentSetId, component)
+    return options.map((value) => {
+      const requested = { ...current, [propertyName]: value }
+      const unbuiltMatch = unbuilt.some(({ values }) =>
+        definitions.every(({ name }) => values[name] === requested[name])
       )
-    }))
+      return {
+        value,
+        available: Boolean(findExactVariant(ctx.graph, componentSetId, requested)) || unbuiltMatch
+      }
+    })
   }
 
   function switchInstanceVariant(
@@ -94,23 +110,42 @@ export function createVariantActions(ctx: EditorContext) {
       ...variantValues(ctx.graph, componentSetId, component),
       [propertyName]: newValue
     }
-    const target = findExactVariant(ctx.graph, componentSetId, requested)
+    const target = findOrBuildVariant(ctx.graph, componentSetId, requested)
     if (!target) return { kind: 'unavailable', requested }
     if (target.id === instance.componentId) return { kind: 'unchanged', componentId: target.id }
 
-    const previousComponentId = instance.componentId
-    const applyComponent = (componentId: string) => {
-      ctx.graph.swapInstanceComponent(instanceId, componentId)
+    // Undo and redo leave nothing selected, as the switch may replace the selected layers.
+    recordEdit(ctx, { label: 'Switch variant', selection: 'clear' }, () => {
+      ctx.graph.swapInstanceComponent(instanceId, target.id)
       reapplyInstanceComponentProperties(ctx, instanceId)
-      ctx.requestRender()
-    }
-    applyComponent(target.id)
-    ctx.undo.push({
-      label: 'Switch variant',
-      forward: () => applyComponent(target.id),
-      inverse: () => applyComponent(previousComponentId)
+      ctx.runLayoutForNode(instanceId)
     })
+    ctx.requestRender()
     return { kind: 'changed', componentId: target.id }
+  }
+
+  /**
+   * The saved variants setting an instance's variant property to `value` would build first:
+   * none when that variant is built, or the property is not a variant property. Loading them with
+   * `loadSavedVariants` before the switch builds them in the reader worker instead of on this
+   * thread.
+   */
+  function variantsToLoad(instanceId: string, propertyId: string, value: string): string[] {
+    const instance = ctx.graph.getNode(instanceId)
+    const component = instance?.componentId ? ctx.graph.getNode(instance.componentId) : undefined
+    const componentSetId = component?.parentId
+    if (component?.type !== 'COMPONENT' || !componentSetId) return []
+    const definition = getVariantDefinitions(ctx.graph, componentSetId).find(
+      (item) => item.id === propertyId
+    )
+    if (!definition) return []
+    const requested = {
+      ...variantValues(ctx.graph, componentSetId, component),
+      [definition.name]: value
+    }
+    if (findExactVariant(ctx.graph, componentSetId, requested)) return []
+    const unbuilt = unbuiltVariantWith(ctx.graph, componentSetId, requested)
+    return unbuilt ? [unbuilt.id] : []
   }
 
   /** A copy of a variant with its values, below the set's last variant, for the caller to set. */
@@ -128,22 +163,10 @@ export function createVariantActions(ctx: EditorContext) {
     const componentSetId = variant?.parentId
     if (variant?.type !== 'COMPONENT' || !componentSetId) return false
     if (getComponentSetVariants(ctx.graph, componentSetId).length <= 1) return false
-    const snapshots = snapshotSubtree(ctx.graph, variantId)
-    ctx.graph.deleteNode(variantId)
-    ctx.setSelectedIds(new Set([componentSetId]))
-    ctx.undo.push({
-      label: 'Remove variant',
-      forward: () => {
-        ctx.graph.deleteNode(variantId)
-        ctx.setSelectedIds(new Set([componentSetId]))
-        ctx.requestRender()
-      },
-      inverse: () => {
-        const root = snapshots.get(variantId)
-        if (root) restoreSubtree(ctx.graph, root, componentSetId, snapshots)
-        ctx.setSelectedIds(new Set([variantId]))
-        ctx.requestRender()
-      }
+    // Undo brings the variant back selected, ready to edit; redo selects the set.
+    recordEdit(ctx, { label: 'Remove variant', selection: { before: [variantId] } }, () => {
+      ctx.graph.deleteNode(variantId)
+      ctx.setSelectedIds(new Set([componentSetId]))
     })
     ctx.requestRender()
     return true
@@ -187,6 +210,8 @@ export function createVariantActions(ctx: EditorContext) {
       validateComponentSet(ctx.graph, componentSetId),
     getVariantOptionAvailability,
     switchInstanceVariant,
+    variantsToLoad,
+    loadSavedVariants: (variantIds: readonly string[]) => loadSavedVariants(ctx.graph, variantIds),
     addVariant: (nodeId: string) => addVariant(ctx, nodeId),
     getVariantOptions: (componentSetId: string, propertyId: string) =>
       getVariantOptions(ctx.graph, componentSetId, propertyId),

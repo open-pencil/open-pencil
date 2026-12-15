@@ -1,12 +1,9 @@
-import { uniq } from 'es-toolkit/array'
-
+import type { ComponentPropertyDefinition, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
-  compareCanvasPosition,
   defaultVariant,
-  type ComponentPropertyDefinition,
-  type SceneGraph,
-  type SceneNode
-} from '@open-pencil/scene-graph'
+  firstVariantRead,
+  variantOptions
+} from '@open-pencil/scene-graph/components'
 
 export type VariantConflict = {
   values: Record<string, string>
@@ -93,12 +90,9 @@ export function collectVariantOptions(
 
 /** Declared values stay available even before a component uses them. */
 export function getVariantOptions(graph: SceneGraph, setId: string, propertyId: string): string[] {
+  const set = getComponentSet(graph, setId)
   const definition = getVariantDefinitions(graph, setId).find((item) => item.id === propertyId)
-  if (!definition) return []
-  return uniq([
-    ...(definition.variantOptions ?? []),
-    ...(collectVariantOptions(graph, setId).get(definition.name) ?? [])
-  ])
+  return set && definition ? variantOptions(graph, set, definition) : []
 }
 
 export function findVariantByValues(
@@ -106,13 +100,16 @@ export function findVariantByValues(
   componentSetId: string,
   values: Record<string, string>
 ): SceneNode | undefined {
-  return getComponentSetVariants(graph, componentSetId)
-    .sort(compareCanvasPosition)
-    .find((variant) =>
-      Object.entries(values).every(
-        ([propertyName, value]) => variant.componentPropertyValues[propertyName] === value
-      )
+  const hasValues = (variant: SceneNode) =>
+    Object.entries(values).every(
+      ([propertyName, value]) => variant.componentPropertyValues[propertyName] === value
     )
+  const set = getComponentSet(graph, componentSetId)
+  const setDefault = set ? defaultVariant(graph, set) : undefined
+  if (setDefault && hasValues(setDefault)) {
+    return setDefault
+  }
+  return firstVariantRead(getComponentSetVariants(graph, componentSetId).filter(hasValues))
 }
 
 export function findExactVariant(

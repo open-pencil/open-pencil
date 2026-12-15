@@ -1,50 +1,65 @@
-import type { Editor, EditorState } from '@open-pencil/core/editor'
-import { sceneGraphFromStyledHTML } from '@open-pencil/core/io/formats/html/layers'
-import { browserHTMLToDesignDocument } from '@open-pencil/dom-css/browser'
+import { basename, extname } from 'pathe'
+
+import { resolveEditorProfile } from '@open-pencil/core'
+import { htmlImportPageName } from '@open-pencil/core/io/formats/html/naming'
+import type { DesignViewport } from '@open-pencil/dom-css'
+import { errorMessage } from '@open-pencil/std/errors'
+import { untilAborted } from '@open-pencil/std/timing'
+import { nextFrame } from '@open-pencil/vue/shared/frame'
 
 import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
-import { yieldToUI } from '@/app/document/io/browser'
 import { applyImportedDocument } from '@/app/document/io/imported-document'
+import { buildHTMLLayers } from '@/app/document/io/importer'
+import type { OpenFileOptions } from '@/app/document/io/state'
+import { webPageSource } from '@/app/document/io/url/source'
+import { importIconMatcher } from '@/app/editor/icons/provider'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
-
-type OpenDOMDocumentState = EditorState & {
-  documentName: string
-}
-
-type OpenDOMFileOptions = {
-  editor: Editor
-  state: OpenDOMDocumentState
-  setDocumentSource: (
-    fileName: string,
-    sourceFormat: string,
-    handle?: FileSystemFileHandle,
-    path?: string
-  ) => void
-  fitCurrentPageToViewport: () => Promise<void>
-  preparationController: EditorPreparationController
-}
+import type { OpenedWebPage } from '@/app/tabs/open/file'
 
 type DOMImportOptions = {
   cssText?: string
   handle?: FileSystemFileHandle
   path?: string
+  /** The web page the file is, whose address its links resolve against and whose title it takes. */
+  webPage?: OpenedWebPage
   preparation?: EditorPreparationHandle
+  beforeReplace?: () => void
+  setName?: (name: string) => void
 }
 
 type DOMTextImportOptions = {
   cssText?: string
   documentName?: string
+  /** The web address the page came from, which its stylesheets and images resolve against. */
+  baseURL?: string
+  /** The window a web page is laid out in. */
+  viewport?: DesignViewport
+  beforeReplace?: () => void
+  setName?: (name: string) => void
 }
 
-function errorDetail(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+/**
+ * The HTML to import, what its document is called, and the address its links resolve against: a
+ * web page's as its scripts built it when it is rendered, or else the file's own.
+ */
+async function pageSource(
+  file: File,
+  webPage: OpenedWebPage | undefined,
+  load: EditorPreparationHandle
+): Promise<{ html: string; title: string; url: string | undefined }> {
+  const html = () => untilAborted(file.text(), load.signal)
+  if (!webPage) return { html: await html(), title: documentNameFor(file), url: undefined }
+  return webPageSource({ ...webPage, html }, load.signal, () =>
+    load.update({ phase: 'rendering-page', detail: webPage.title })
+  )
 }
 
+/** A page file's name without its extension, as `card.html` is the page `card`. */
 function documentNameFor(file: File): string {
-  return file.name.replace(/\.(html?|xhtml)$/i, '')
+  return basename(file.name, extname(file.name))
 }
 
 export function createDOMOpenActions({
@@ -53,25 +68,32 @@ export function createDOMOpenActions({
   setDocumentSource,
   fitCurrentPageToViewport,
   preparationController
-}: OpenDOMFileOptions) {
+}: OpenFileOptions) {
   async function applyDOMText(
     html: string,
     options: DOMTextImportOptions,
     load: ReturnType<EditorPreparationController['begin']>
   ) {
-    await yieldToUI()
-    const pageName = options.documentName ?? 'DOM Import'
-    load.update({ phase: 'decoding', detail: pageName })
-    const styled = await browserHTMLToDesignDocument(html, {
+    await untilAborted(nextFrame(), load.signal)
+    const pageName = htmlImportPageName(options.documentName)
+    const graph = await buildHTMLLayers(html, {
+      pageName,
       cssText: options.cssText,
-      signal: load.signal
+      baseURL: options.baseURL,
+      viewport: options.viewport,
+      matchIcon: importIconMatcher(editor, load.signal),
+      signal: load.signal,
+      update: (update) => load.update(update)
     })
+    await untilAborted(nextFrame(), load.signal)
+    await applyImportedDocument(editor, graph, load, { beforeReplace: options.beforeReplace })
+    // Into a reused tab too, the document opens with the panels its kind starts with.
+    state.showUI = resolveEditorProfile(editor.state).panelsOpen
+    if (options.setName) options.setName(pageName)
+    else state.documentName = pageName
+    // A later open supersedes this one while it waits for a hidden tab to be shown.
+    await fitCurrentPageToViewport(load.signal)
     load.signal.throwIfAborted()
-    const graph = sceneGraphFromStyledHTML(styled, { pageName })
-    await yieldToUI()
-    await applyImportedDocument(editor, graph, load)
-    state.documentName = pageName
-    await fitCurrentPageToViewport()
     editor.requestRender()
     return pageName
   }
@@ -79,7 +101,7 @@ export function createDOMOpenActions({
   async function importDOMText(html: string, options: DOMTextImportOptions = {}) {
     const load = preparationController.begin({
       kind: 'dom-import',
-      subject: options.documentName ?? 'DOM Import'
+      subject: htmlImportPageName(options.documentName)
     })
     let succeeded = false
     try {
@@ -92,7 +114,7 @@ export function createDOMOpenActions({
       const diagnostic = describeDiagnosticError(e)
       load.fail({
         code: 'decode-failed',
-        message: errorDetail(e),
+        message: errorMessage(e),
         retryable: diagnostic.retryable ?? true
       })
       recordDocumentFailure({
@@ -102,7 +124,7 @@ export function createDOMOpenActions({
         retryable: diagnostic.retryable
       })
       console.error('Failed to import DOM/CSS:', e)
-      toast.error(notificationMessages.get().importDOMCSSFailed({ error: errorDetail(e) }))
+      toast.error(notificationMessages.get().importDOMCSSFailed({ error: errorMessage(e) }))
       throw e
     } finally {
       if (succeeded) load.complete()
@@ -115,23 +137,29 @@ export function createDOMOpenActions({
     const ownsLoad = options.preparation === undefined
     let succeeded = false
     try {
-      const html = await file.text()
+      const page = await pageSource(file, options.webPage, load)
       await applyDOMText(
-        html,
+        page.html,
         {
           cssText: options.cssText,
-          documentName: documentNameFor(file)
+          documentName: page.title,
+          baseURL: page.url,
+          viewport: options.webPage?.viewport,
+          beforeReplace: options.beforeReplace,
+          setName: options.setName
         },
         load
       )
-      setDocumentSource(file.name, 'html', options.handle, options.path)
+      // A web page is the HTML file its title names, so a save downloads `<title>.fig`.
+      const sourceName = options.webPage ? `${page.title}.html` : file.name
+      setDocumentSource(sourceName, 'html', options.handle, options.path)
       succeeded = true
     } catch (e) {
       if (load.signal.aborted || !ownsLoad) throw e
       const diagnostic = describeDiagnosticError(e)
       load.fail({
         code: 'decode-failed',
-        message: errorDetail(e),
+        message: errorMessage(e),
         retryable: diagnostic.retryable ?? true
       })
       recordDocumentFailure({
@@ -141,7 +169,7 @@ export function createDOMOpenActions({
         retryable: diagnostic.retryable
       })
       console.error('Failed to open DOM/CSS file:', e)
-      toast.error(notificationMessages.get().openDOMCSSFailed({ error: errorDetail(e) }))
+      toast.error(notificationMessages.get().openDOMCSSFailed({ error: errorMessage(e) }))
     } finally {
       if (ownsLoad && succeeded) load.complete()
     }

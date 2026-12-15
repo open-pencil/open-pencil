@@ -2,9 +2,10 @@
 import { tv } from 'tailwind-variants'
 import { computed, useTemplateRef, watch } from 'vue'
 
-import { useI18n, type LayerNode } from '@open-pencil/vue'
+import { useMessages } from '@open-pencil/vue/i18n'
+import type { LayerNode } from '@open-pencil/vue/primitives/LayerTree'
 
-import { nodeIcon } from '@/app/editor/icons'
+import { nodeIcon } from '@/components/icons'
 import layerTreeTheme from '@/theme/layer-tree'
 
 import LayerTreeDisclosure from './LayerTreeDisclosure.vue'
@@ -22,7 +23,7 @@ const { renameControls, expanded } = defineProps<{
 }>()
 
 const renameInput = useTemplateRef<HTMLInputElement>('renameInput')
-const { rename } = useI18n()
+const rename = useMessages('rename')
 const ui = useLayerTreeUI()
 const layerTree = tv(layerTreeTheme)
 const styles = computed(() => layerTree({ expanded }))
@@ -35,6 +36,7 @@ watch(renameInput, (input) => {
 <template>
   <LayerTreeRowShell
     :pad-left="padLeft"
+    :content-class="styles.content({ class: ui?.content })"
     data-slot="rename-row"
     :class="styles.renameRow({ class: ui?.renameRow })"
   >

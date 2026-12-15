@@ -1,12 +1,10 @@
-import { DEFAULT_SLOT_CONTENT } from '#fig/instance-overrides/types'
+import { DEFAULT_SLOT_CONTENT, type ComponentPropAssignment } from '#fig/instance-overrides/types'
 
-import {
-  ownsSlotContent,
-  slotPropertyId,
-  type ComponentPropertyDefinition,
-  type SceneNode
-} from '@open-pencil/scene-graph'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
+import type { ComponentPropertyDefinition, SceneNode } from '@open-pencil/scene-graph'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
+import { ownsSlotContent, slotPropertyId } from '@open-pencil/scene-graph/slots'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import type { KiwiNodeChange, SceneNodeToKiwiContext } from './context'
 
@@ -84,17 +82,34 @@ export function slotContentAssignment(
   const root = records.at(0)
   if (!root?.guid) return null
   markSlotContent(root)
-  sink.push(...records)
+  appendAll(sink, records)
   return { defID, varValue: slotContentValue(root.guid) }
+}
+
+/**
+ * The saved slot assignments of an instance whose content none of its layers shows, written back
+ * as the file had them unless the instance now writes that property itself or names another
+ * component, whose properties they may not belong to.
+ */
+export function hiddenSlotAssignments(
+  instance: SceneNode,
+  written: ReadonlyArray<{ defID?: GUID }>
+): ComponentPropAssignment[] {
+  if (instance.source.editedFields.includes('componentId')) return []
+  const shown = new Set(written.flatMap(({ defID }) => (defID ? [guidToString(defID)] : [])))
+  return (instance.source.fig.hiddenSlotAssignments as ComponentPropAssignment[]).flatMap(
+    (assignment) =>
+      assignment.defID && !shown.has(guidToString(assignment.defID))
+        ? [structuredClone(assignment)]
+        : []
+  )
 }
 
 /** A content frame holds the content; the binding that made its source a slot stays behind. */
 function markSlotContent(record: KiwiNodeChange): void {
   record.isSlotContent = true
   Reflect.deleteProperty(record, 'componentPropRefs')
-  const parameters = record.parameterConsumptionMap as
-    | { entries?: Array<{ variableField?: string }> }
-    | undefined
+  const parameters = record.parameterConsumptionMap
   const entries = parameters?.entries?.filter((entry) => entry.variableField !== 'SLOT_CONTENT_ID')
   if (entries?.length) record.parameterConsumptionMap = { entries }
   else Reflect.deleteProperty(record, 'parameterConsumptionMap')

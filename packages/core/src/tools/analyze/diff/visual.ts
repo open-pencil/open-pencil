@@ -1,12 +1,13 @@
+import { round } from 'es-toolkit'
 import { fromUint8Array } from 'js-base64'
 import pixelmatch from 'pixelmatch'
 import * as v from 'valibot'
 
 import type { FigmaAPI } from '#core/figma-api'
+import { graphOf } from '#core/figma-api/graph'
 import { computeContentBounds, type RGBAImage } from '#core/io/formats/raster'
 import { findPageId } from '#core/io/subgraph'
-import { nodeComparisonInput, toolNumber } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { nodeComparisonInputSchema, toolNumber, defineTool, nodeNotFound } from '#core/tools/schema'
 import { boundedRasterScale, rasterScaleInputs } from '#core/tools/vector/export'
 
 /** pixelmatch paints mismatches in this color over a faded grayscale copy of the source. */
@@ -24,8 +25,8 @@ async function renderNode(
   id: string,
   scale: number
 ): Promise<Rendered | { error: string }> {
-  const pageId = findPageId(figma.graph, id)
-  const bounds = computeContentBounds(figma.graph, [id])
+  const pageId = findPageId(graphOf(figma), id)
+  const bounds = computeContentBounds(graphOf(figma), [id])
   if (!pageId || !bounds) return { error: `Node "${id}" has no visible content` }
   const bytes = await figma.exportImage?.([id], { scale, format: 'PNG', pageId })
   const image = bytes ? figma.rasterCodec?.decode(bytes) : null
@@ -68,17 +69,13 @@ function changedPixelBounds(output: Uint8Array, width: number, height: number) {
   return maxX < 0 ? null : { minX, minY, maxX, maxY }
 }
 
-function round(value: number): number {
-  return Math.round(value * 100) / 100
-}
-
 export const diffVisual = defineTool({
-  name: 'diff_visual',
+  name: 'diff_pixels',
   description:
     'Pixel diff between two rendered nodes. Returns a PNG with changed pixels in red over a faded copy of the source, the changed pixel ratio, and the changed region in source-node coordinates. Use it to confirm an edit only touched the intended area.',
   execution: { kind: 'async', mutation: 'none' },
   input: v.strictObject({
-    ...nodeComparisonInput.entries,
+    ...nodeComparisonInputSchema.entries,
     ...rasterScaleInputs,
     threshold: v.optional(
       toolNumber(
@@ -96,12 +93,12 @@ export const diffVisual = defineTool({
     if (!figma.exportImage || !figma.rasterCodec) {
       return { error: 'Visual diff is not available in this environment' }
     }
-    const fromNode = figma.graph.getNode(args.from)
-    if (!fromNode) return { error: `Node "${args.from}" not found` }
-    if (!figma.graph.getNode(args.to)) return { error: `Node "${args.to}" not found` }
+    const fromNode = graphOf(figma).getNode(args.from)
+    if (!fromNode) return nodeNotFound(args.from)
+    if (!graphOf(figma).getNode(args.to)) return nodeNotFound(args.to)
 
-    const fromBounds = computeContentBounds(figma.graph, [args.from])
-    const toBounds = computeContentBounds(figma.graph, [args.to])
+    const fromBounds = computeContentBounds(graphOf(figma), [args.from])
+    const toBounds = computeContentBounds(graphOf(figma), [args.to])
     if (!fromBounds || !toBounds) return { error: 'Both nodes need visible content to compare' }
     // One scale for both sides, so equal designs produce equal pixels.
     const scale = boundedRasterScale(
@@ -132,7 +129,7 @@ export const diffVisual = defineTool({
     if (!png) return { error: 'Visual diff image could not be encoded' }
 
     const pixels = changedPixelBounds(output, width, height)
-    const origin = figma.graph.getAbsolutePosition(args.from)
+    const origin = graphOf(figma).getAbsolutePosition(args.from)
     const totalPixels = width * height
     return {
       mimeType: 'image/png',
@@ -143,14 +140,13 @@ export const diffVisual = defineTool({
       scale,
       changedPixels,
       totalPixels,
-      changedRatio:
-        totalPixels > 0 ? Math.round((changedPixels / totalPixels) * 10_000) / 10_000 : 0,
+      changedRatio: totalPixels > 0 ? round(changedPixels / totalPixels, 4) : 0,
       changedBounds: pixels
         ? {
-            x: round(before.originX - origin.x + pixels.minX / scale),
-            y: round(before.originY - origin.y + pixels.minY / scale),
-            width: round((pixels.maxX - pixels.minX) / scale),
-            height: round((pixels.maxY - pixels.minY) / scale)
+            x: round(before.originX - origin.x + pixels.minX / scale, 2),
+            y: round(before.originY - origin.y + pixels.minY / scale, 2),
+            width: round((pixels.maxX - pixels.minX) / scale, 2),
+            height: round((pixels.maxY - pixels.minY) / scale, 2)
           }
         : null,
       sizeChanged:

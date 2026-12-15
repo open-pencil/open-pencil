@@ -1,15 +1,17 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { onUnmounted } from 'vue'
 
 import { accentPreference } from '@/app/shell/accent'
-import { DEFAULT_ACCENT, type AccentPreference } from '@/app/shell/accent/palette'
+import { DEFAULT_ACCENT } from '@/app/shell/accent/palette'
+import { type AccentPreference } from '@/app/shell/accent/schema'
+
+import preview from '#storybook/preview'
 
 import AccentColorPicker from './AccentColorPicker.vue'
 
 type Args = { accent: AccentPreference }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Settings/Accent Color',
   args: { accent: { ...DEFAULT_ACCENT } },
   render: (args) => ({
@@ -24,17 +26,15 @@ const meta = {
     },
     template: '<div class="flex max-w-lg justify-end bg-panel p-4"><AccentColorPicker /></div>'
   })
-} satisfies Meta<Args>
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
-export const Preset: Story = {}
+export const Preset = meta.story()
 
-export const Custom: Story = {
+export const Custom = meta.story({
   args: { accent: { kind: 'custom', color: '#0F766E' } }
-}
+})
 
-export const ChoosingAPreset: Story = {
+export const ChoosingAPreset = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const presets = canvas.getByRole('radiogroup')
@@ -46,4 +46,4 @@ export const ChoosingAPreset: Story = {
       'false'
     )
   }
-}
+})

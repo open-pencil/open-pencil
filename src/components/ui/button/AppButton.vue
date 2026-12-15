@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { compact } from 'es-toolkit/array'
-import { computed, normalizeClass, useAttrs, type HTMLAttributes } from 'vue'
+import { computed, normalizeClass, type HTMLAttributes } from 'vue'
 
 import {
   useAppButtonUI,
@@ -8,7 +8,7 @@ import {
   type AppButtonShape,
   type AppButtonSize,
   type AppButtonVariant
-} from '@/theme/button/button'
+} from '@/components/ui/button/button'
 import { motionStyles } from '@/theme/motion/styles'
 
 const {
@@ -34,7 +34,6 @@ const {
 }>()
 
 defineOptions({ inheritAttrs: false })
-const attrs = useAttrs()
 const styles = computed(() =>
   useAppButtonUI({
     color,
@@ -49,7 +48,7 @@ const isDisabled = computed(() => disabled || loading)
 
 <template>
   <button
-    v-bind="attrs"
+    v-bind="$attrs"
     data-slot="button"
     :type="type"
     :disabled="isDisabled"
@@ -58,7 +57,8 @@ const isDisabled = computed(() => disabled || loading)
     :class="styles.base"
   >
     <span v-if="loading" data-slot="loading-icon" :class="styles.icon">
-      <icon-lucide-loader-2 :class="motionStyles.spinner" />
+      <!-- Fills the slot: at its own 1.2em it overflows larger buttons and sits off center. -->
+      <icon-lucide-loader-2 :class="['block size-full', motionStyles.spinner]" />
     </span>
     <span v-else-if="$slots.leading" data-slot="leading-icon" :class="styles.icon">
       <slot name="leading" />

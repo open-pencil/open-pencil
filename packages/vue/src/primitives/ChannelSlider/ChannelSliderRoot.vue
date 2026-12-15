@@ -41,7 +41,7 @@ defineOptions({ inheritAttrs: false })
 
 const sliderValue = computed({
   get: () => [modelValue],
-  set: (values: number[]) => emit('update:modelValue', values[0] ?? min)
+  set: (values: number[] | undefined) => emit('update:modelValue', values?.[0] ?? min)
 })
 const value = computed(() => modelValue)
 const labelRef = computed(() => label)
@@ -88,6 +88,7 @@ function commit(values: number[]) {
     :orientation="orientation"
     :disabled="disabled"
     :inverted="inverted"
+    dir="ltr"
     data-slot="root"
     @value-commit="commit"
   >

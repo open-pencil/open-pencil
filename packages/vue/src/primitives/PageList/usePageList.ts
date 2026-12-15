@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 
 import { useEditor } from '#vue/editor/context'
-import { useSceneComputed } from '#vue/internal/scene-computed/use'
+import { usePageListPages } from '#vue/primitives/PageList/pages'
 
 /**
  * Returns reactive page state and page-management actions.
@@ -12,7 +12,7 @@ import { useSceneComputed } from '#vue/internal/scene-computed/use'
 export function usePageList() {
   const editor = useEditor()
 
-  const pages = useSceneComputed(() => editor.graph.getPages())
+  const pages = usePageListPages(editor)
   const currentPageId = computed(() => editor.state.currentPageId)
 
   return {

@@ -1,6 +1,8 @@
-import { expect, test } from '@playwright/test'
+import type * as ThemeModule from '@/app/shell/theme'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 for (const deviceScaleFactor of [1, 2]) {
   test.describe(`brand at ${deviceScaleFactor}x`, () => {
@@ -11,9 +13,8 @@ for (const deviceScaleFactor of [1, 2]) {
       const logo = page.getByTestId('app-logo')
       await expect(logo).toHaveAttribute('alt', 'OpenPencil')
       for (const appearance of ['light', 'dark'] as const) {
-        await page.evaluate(async (appearance) => {
-          const path = '/src/app/shell/theme.ts'
-          const module = await import(path)
+        const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+        await themeModule.evaluate(async (module, appearance) => {
           module.useAppTheme().setTheme(appearance)
         }, appearance)
         await expect(logo).toHaveAttribute('src', '/brand/app-icon.svg')

@@ -1,9 +1,13 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
-import type { RenderOverlays } from '#core/canvas/renderer'
+import { type PageKey, pageKeyFor } from '#core/canvas/renderer/page-key'
+import type { RenderOverlays } from '#core/canvas/renderer/skia'
 import { createSceneGeometry } from '#core/geometry'
 
 import { hasFrameTitle } from './layout'
+
+/** A cached label's node where it now is, with what `metadata` adds. */
+type PlacedLabel<U> = { node: SceneNode; absX: number; absY: number } & U
 
 export interface CachedSection {
   nodeId: string
@@ -34,7 +38,8 @@ interface Viewport {
 }
 
 const LABEL_TYPES = new Set(['COMPONENT', 'COMPONENT_SET'])
-const COMPONENT_LABEL_PARENT_TYPES = new Set(['CANVAS', 'SECTION', 'COMPONENT_SET'])
+/** Variants inside a component set go unnamed on the canvas, as in Figma; only the set is named. */
+const COMPONENT_LABEL_PARENT_TYPES = new Set(['CANVAS', 'SECTION'])
 
 function isInViewport(absX: number, absY: number, w: number, h: number, vp: Viewport): boolean {
   return absX + w >= vp.x && absY + h >= vp.y && absX <= vp.x + vp.w && absY <= vp.y + vp.h
@@ -49,8 +54,8 @@ function collectVisibleLabels<
   cachedItems: T[],
   metadata: (cached: T) => U,
   preview: RenderOverlays['rotationPreview']
-): Array<{ node: SceneNode; absX: number; absY: number } & U> {
-  const result: Array<{ node: SceneNode; absX: number; absY: number } & U> = []
+): Array<PlacedLabel<U>> {
+  const result: Array<PlacedLabel<U>> = []
   const geometry = createSceneGeometry(graph, preview)
   for (const cached of cachedItems) {
     const node = graph.getNode(cached.nodeId)
@@ -68,9 +73,7 @@ export class LabelCache {
   private components: CachedComponent[] = []
   private frames: CachedFrame[] = []
   private componentSets: CachedFrame[] = []
-  private cachedSceneVersion = -1
-  private cachedPositionPreviewVersion = -1
-  private cachedPageId: string | null = null
+  private key: PageKey | null = null
 
   update(
     graph: SceneGraph,
@@ -78,23 +81,14 @@ export class LabelCache {
     sceneVersion: number,
     positionPreviewVersion = graph.positionPreviewVersion
   ): void {
-    if (
-      sceneVersion === this.cachedSceneVersion &&
-      positionPreviewVersion === this.cachedPositionPreviewVersion &&
-      pageId === this.cachedPageId
-    ) {
-      return
-    }
+    const key = pageKeyFor(this.key, graph, pageId, sceneVersion, positionPreviewVersion)
+    if (key === this.key) return
     this.rebuild(graph, pageId)
-    this.cachedSceneVersion = sceneVersion
-    this.cachedPositionPreviewVersion = positionPreviewVersion
-    this.cachedPageId = pageId
+    this.key = key
   }
 
   invalidate(): void {
-    this.cachedSceneVersion = -1
-    this.cachedPositionPreviewVersion = -1
-    this.cachedPageId = null
+    this.key = null
     this.sections = []
     this.components = []
     this.frames = []

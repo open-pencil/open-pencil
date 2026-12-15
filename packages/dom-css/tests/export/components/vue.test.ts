@@ -1,73 +1,49 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
 
 import {
-  accordionComponent,
   buttonSet,
   collapsibleSet,
+  invalidCheckboxSet,
   labelledButtonSet,
+  settingsSectionSet,
+  switchSet
+} from '#dom-css-tests/behaviours/fixtures/controls'
+import {
   numberFieldComponent,
-  plainBadgeSet,
   progressComponent,
   sliderComponent,
   textareaComponent,
-  textFieldSet,
+  textFieldSet
+} from '#dom-css-tests/behaviours/fixtures/fields'
+import {
+  accordionComponent,
   radioGroupComponent,
-  settingsSectionSet,
-  switchSet,
   tabsComponent,
+  tabsOfTabSets,
   toggleGroupComponent
-} from '#dom-css-tests/behaviours/fixtures'
+} from '#dom-css-tests/behaviours/fixtures/groups'
+import {
+  booleanPopoverSet,
+  dialogSet,
+  placedPopoverSet,
+  popoverSet,
+  selectSet,
+  sizedPopoverSet,
+  titledDialogSet,
+  tooltipSet
+} from '#dom-css-tests/behaviours/fixtures/overlays'
+import { plainBadgeSet } from '#dom-css-tests/behaviours/fixtures/plain'
+import { componentSet, withBlendedShadow } from '#dom-css-tests/behaviours/fixtures/sets'
+import { generate, removeApp, render, withoutComments } from '#dom-css-tests/export/components/sfc'
 import { shaderBackdropSet, shaderHeroSet } from '#dom-css-tests/export/components/shader-fixtures'
-import { cssRules, fileText } from '#dom-css-tests/helpers'
-import type { ComponentStyling } from '#dom-css/export'
 import { exportStorybook } from '#dom-css/index'
 import { createSSRApp, h, type Component } from 'vue'
-import { compileScript, parse } from 'vue/compiler-sfc'
 import { renderToString } from 'vue/server-renderer'
 
-/** The packages generated code imports, linked so it resolves them as an app would. */
-const APP_PACKAGES = ['vue', 'reka-ui', '@iconify/vue', 'storybook', 'shaders']
+import { emptyBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { cssRules, fileText } from '@open-pencil/test-support/dom-css'
 
-const output = await mkdtemp(join(tmpdir(), 'open-pencil-vue-'))
-await mkdir(join(output, 'node_modules'))
-await mkdir(join(output, 'node_modules', '@iconify'))
-for (const name of APP_PACKAGES)
-  await symlink(
-    dirname(Bun.resolveSync(`${name}/package.json`, import.meta.dir)),
-    join(output, 'node_modules', name)
-  )
-afterAll(() => rm(output, { recursive: true, force: true }))
-
-/** Exports a fixture's set to Vue stories and loads the component and stories it writes. */
-async function generate(fixture: ReturnType<typeof switchSet>, styling?: ComponentStyling) {
-  const files = await exportStorybook(fixture.graph, { framework: 'vue', styling })
-  const source = (suffix: string) =>
-    String(files.find((file) => file.path.endsWith(suffix))?.content)
-  const name = fixture.set.name
-  // Bun caches a folder's listing once it imports from it, so each export gets its own.
-  const folder = await mkdtemp(join(output, `${name}-`))
-  // `./Name.vue` resolves to `Name.vue.ts`, so components and stories import compiled ones.
-  for (const file of files.filter((item) => item.path.endsWith('.vue'))) {
-    const id = file.path.slice(0, -'.vue'.length)
-    const { descriptor, errors } = parse(String(file.content), { filename: file.path })
-    expect(errors).toEqual([])
-    const script = compileScript(descriptor, { id, inlineTemplate: true })
-    await writeFile(join(folder, `${file.path}.ts`), script.content)
-  }
-  await writeFile(join(folder, `${name}.stories.ts`), source('.stories.ts'))
-  const component: { default: Component } = await import(join(folder, `${name}.vue.ts`))
-  const stories: Record<string, { args?: Record<string, unknown>; play?: unknown }> = await import(
-    join(folder, `${name}.stories.ts`)
-  )
-  return { files, component: component.default, stories }
-}
-
-function render(component: Component, props: Record<string, unknown> = {}): Promise<string> {
-  return renderToString(createSSRApp({ render: () => h(component, props) }))
-}
+afterAll(removeApp)
 
 describe('generated Vue components', () => {
   test('a switch is a Reka switch whose state follows its model', async () => {
@@ -92,6 +68,117 @@ describe('generated Vue components', () => {
     const open = await render(component, { open: true })
     expect(open).toMatch(/^<div data-state="open" class="disclosure"/)
     expect(content(open)).not.toContain(' hidden ')
+  })
+
+  test('an overlay is the design element inside the Reka root, its trigger the button it holds', async () => {
+    const { component } = await generate(popoverSet())
+    const trigger = (html: string) => /<button[^>]*>/.exec(html)?.[0] ?? ''
+    // Reka's root renders no element, so the design's root takes the caller's attributes.
+    const closed = withoutComments(await render(component, { id: 'details' }))
+    expect(closed).toMatch(/^<div class="popover" id="details"/)
+    // The button is the trigger, which takes focus back when the content closes.
+    expect(trigger(closed)).toContain('aria-expanded="false"')
+    expect(closed).toMatch(/<div class="popover__trigger"><button/)
+    expect(closed.match(/<button/g)).toHaveLength(1)
+    const open = await render(component, { open: true })
+    expect(trigger(open)).toContain('aria-expanded="true"')
+    expect(trigger(open)).toContain('data-state="open"')
+  })
+
+  test("a trigger holding no button is one itself, its open look kept for each prop's value", async () => {
+    const { files, component } = await generate(sizedPopoverSet())
+    const source = fileText(files, 'Popover.vue')
+    expect(source).toMatch(
+      /<PopoverTrigger :as-child="true">\s*<button type="button" class="popover__trigger">/
+    )
+    const css = cssRules(source.slice(source.indexOf('<style')))
+    // A native button, so Enter and Space open the popover, drawn as the frame was.
+    const button = css.get('.popover .popover__trigger')
+    expect(button).toMatchObject({ border: 'none', background: 'none', display: 'block' })
+    expect(css.get('.popover .popover__trigger[data-state="open"]')).toMatchObject({
+      'background-color': '#4F45E6'
+    })
+    // A look drawn for one size and open tests the size on the root, and the state on the trigger.
+    expect(
+      css.get('.popover[data-size="Large"] .popover__trigger[data-state="open"]')
+    ).toMatchObject({ 'background-color': '#DB2626' })
+    const open = await render(component, { open: true, size: 'Large' })
+    expect(/<button[^>]*popover__trigger[^>]*>/.exec(open)?.[0]).toContain('data-state="open"')
+  })
+
+  test('the content opens where the variant prop that moves it draws it', async () => {
+    const { files } = await generate(placedPopoverSet())
+    expect(fileText(files, 'Popover.vue')).toContain(
+      `:side="placement === 'Below' ? 'bottom' : 'top'" :side-offset="8" align="start"`
+    )
+  })
+
+  test('an overlay opens its content in a portal, placed by Reka where the design draws it', async () => {
+    const { files } = await generate(popoverSet())
+    const source = fileText(files, 'Popover.vue')
+    expect(source).toMatch(
+      /<PopoverPortal>\s*<PopoverContent class="popover__content" side="bottom" :side-offset="8" align="start">/
+    )
+    // Outside the root in a portal, the content is styled from itself, and shown whenever open.
+    const content = cssRules(source.slice(source.indexOf('<style'))).get('.popover__content')
+    expect(content).toMatchObject({ width: '160px', position: 'relative' })
+    expect(content).not.toHaveProperty('top')
+    expect(content).not.toHaveProperty('display')
+    expect(source).not.toContain('popover__place')
+    expect(
+      fileText(await exportStorybook(tooltipSet().graph, { framework: 'vue' }), 'Tooltip.vue')
+    ).toMatch(/<TooltipProvider>\s*<TooltipRoot v-model:open="open">/)
+  })
+
+  test('a boolean property that opens the overlay is its open model, not a gate on the content', async () => {
+    const source = fileText((await generate(booleanPopoverSet())).files, 'Popover.vue')
+    expect(source).toContain('<PopoverRoot v-model:open="open">')
+    // Reka mounts the content while open, so no prop of its own hides it then.
+    expect(source).toMatch(/<PopoverContent class="popover__content" :data-size="size">/)
+    expect(source).not.toContain('v-if')
+  })
+
+  test('a dialog opens its content in a portal the app places', async () => {
+    const { files, component } = await generate(dialogSet())
+    const source = fileText(files, 'Dialog.vue')
+    expect(source).toMatch(/<DialogPortal>\s*<DialogContent class="dialog__content">/)
+    expect(await render(component, { open: true })).toContain('aria-expanded="true"')
+  })
+
+  test("a dialog's title and description name it, as the design's own elements", async () => {
+    const source = fileText((await generate(titledDialogSet())).files, 'Dialog.vue')
+    expect(source).toMatch(
+      /<DialogTitle :as-child="true">\s*<div class="dialog__title">\s*<span class="dialog__words">Edit profile<\/span>/
+    )
+    expect(source).toMatch(
+      /<DialogDescription :as-child="true">\s*<div class="dialog__description">/
+    )
+  })
+
+  test('a select shows its value in its trigger, the placeholder until one is chosen', async () => {
+    const { files, component } = await generate(selectSet())
+    const html = withoutComments(await render(component))
+    expect(html).toContain('role="combobox"')
+    expect(html).toMatch(/<span [^>]*class="select__value"[^>]*>Pick a fruit<\/span>/)
+    const source = fileText(files, 'Select.vue')
+    expect(source).toContain('<SelectRoot v-model:open="open" v-model="value">')
+    expect(source).toMatch(/<SelectContent [^>]*position="popper" side="bottom" :side-offset="4"/)
+    // Each item of the viewport stands for the words it reads, which the trigger shows once chosen.
+    expect(source).toMatch(/<SelectViewport class="select__viewport">\s*<SelectItem /)
+    expect(source).toMatch(
+      /<SelectItem class="select__banana" value="Banana">\s*<SelectItemText :as-child="true">\s*<span class="select__words-2">Banana<\/span>\s*<\/SelectItemText>/
+    )
+    // Without a viewport, which Reka leaves optional, the content lists the items itself.
+    const flat = fileText((await generate(selectSet({ viewport: false }))).files, 'Select.vue')
+    expect(flat).toMatch(/<SelectContent [^>]*>\s*<SelectItem class="select__apple" value="Apple">/)
+  })
+
+  test("a select's value shows in every state, though a state draws it in another layer", async () => {
+    const source = fileText((await generate(selectSet({ relabel: true }))).files, 'Select.vue')
+    const css = cssRules(source.slice(source.indexOf('<style')))
+    const value = [...css].filter(([selector]) => selector.includes('select__value'))
+    expect(value.length).toBeGreaterThan(0)
+    for (const [, style] of value) expect(style).not.toHaveProperty('display')
   })
 
   test('a text property is a prop the bound layer draws, the design value by default', async () => {
@@ -128,6 +215,20 @@ describe('generated Vue components', () => {
     const second = await render(component, { value: 'password' })
     expect(second).toContain('Password settings')
     expect(second).not.toContain('Account settings')
+  })
+
+  test('tabs drawn as Tab instances take the selected look when active and keep a disabled tab disabled', async () => {
+    const { files, component } = await generate(tabsOfTabSets())
+    const html = await render(component)
+    const trigger = (name: string) =>
+      new RegExp(`<button class="settings__${name}"[^>]*>`).exec(html)?.[0] ?? ''
+    expect(trigger('account')).toContain('data-state="active"')
+    expect(trigger('billing')).toContain('data-disabled')
+    expect(trigger('password')).not.toContain('data-disabled')
+    const css = cssRules(String(files.find((file) => file.path === 'Settings.vue')?.content))
+    expect(css.get('.settings .settings__password[data-state="active"]')).toEqual(
+      css.get('.settings .settings__account[data-state="active"]')
+    )
   })
 
   test('a radio group writes an item component and chooses among its labelled items', async () => {
@@ -211,6 +312,14 @@ describe('generated Vue components', () => {
     expect(await render(component)).toMatch(/<h3[^>]*style="margin:0;font:inherit;?"/)
   })
 
+  test('an accordion item’s header part is the heading its trigger is in', async () => {
+    const { component } = await generate(accordionComponent({ header: 'part' }))
+    const html = await render(component)
+    // One heading per item, the row the design draws, holding the trigger itself.
+    expect(html.match(/<h3/g)).toHaveLength(2)
+    expect(html).toMatch(/<h3[^>]*style="margin:0;font:inherit;?"[^>]*class="disclosure__header"/)
+  })
+
   test('a button sets its other variant properties as data attributes', async () => {
     const { component } = await generate(buttonSet())
     const large = await render(component, { size: 'Large' })
@@ -226,30 +335,6 @@ const styleOf = (files: { path: string; content: string | Uint8Array }[], path: 
       String(files.find((file) => file.path === path)?.content)
     )?.[1] ?? ''
   )
-
-describe('generated Vue components styled with Tailwind', () => {
-  test('carry their states as variants in place of a style block', async () => {
-    const { files, component } = await generate(switchSet(), 'tailwind')
-    const sfc = fileText(files, 'Switch.vue')
-
-    expect(sfc).not.toContain('<style')
-    expect(sfc).toMatch(
-      /<SwitchRoot class="group\/switch [^"]*data-\[state=checked\]:bg-\[#4F45E6\]/
-    )
-    expect(sfc).toContain('group-data-[state=checked]/switch:left-5')
-    const on = await render(component, { checked: true })
-    expect(on).toContain('data-state="checked"')
-    expect(on).toMatch(/class="group\/switch [^"]*"/)
-  })
-
-  test('play a shader behind the layer, placed by utilities', async () => {
-    const { files } = await generate(shaderHeroSet(), 'tailwind')
-
-    expect(fileText(files, 'Hero.vue')).toMatch(
-      /<Shader[^>]* class="pointer-events-none absolute inset-0 -z-10 rounded-\[inherit\]"/
-    )
-  })
-})
 
 describe('generated Vue plain components', () => {
   test('take variant, text, and boolean properties as props, and slots as slots', async () => {
@@ -320,6 +405,14 @@ describe('generated Vue form controls', () => {
     expect(css.get('.volume .volume__thumb')?.['box-sizing']).toBe('border-box')
   })
 
+  test('a slider thumb keeps its offset across the track, which Reka does not set', async () => {
+    const slider = sliderComponent()
+    const thumb = [...slider.graph.getAllNodes()].find(({ name }) => name === 'Thumb')
+    if (thumb) slider.graph.updateNode(thumb.id, { y: -4 })
+    const css = styleOf((await generate(slider)).files, 'Volume.vue')
+    expect(css.get('.volume .volume__thumb')).toMatchObject({ position: 'absolute', top: '-4px' })
+  })
+
   test("a progress bar's indicator reaches the value's share of its range", async () => {
     const { component } = await generate(progressComponent())
     expect(await render(component)).toMatch(
@@ -353,9 +446,128 @@ describe('generated Vue form controls', () => {
     expect(placeholder?.color).toBe('#9CA3B0')
   })
 
+  // As the React field spreads its props on the input and gives its root the caller's className.
+  test("a field's input takes the caller's attributes, and its root the caller's class", async () => {
+    for (const fixture of [textFieldSet(), textFieldSet({ invalid: true }), textareaComponent()]) {
+      const { component } = await generate(fixture)
+      const html = await render(component, {
+        name: 'email',
+        required: true,
+        placeholder: 'you@example.com',
+        'aria-invalid': 'true',
+        class: 'wide'
+      })
+      const root = /^<div[^>]*>/.exec(html)?.[0] ?? ''
+      const input = /<(?:input|textarea)[^>]*>/.exec(html)?.[0] ?? ''
+      expect(root).toContain('wide')
+      expect(root).not.toContain('name=')
+      expect(root).not.toContain('aria-invalid')
+      expect(input).toContain('name="email"')
+      expect(input).toContain('required')
+      expect(input).toContain('aria-invalid="true"')
+      expect(input).not.toContain('wide')
+      if (fixture.set.name === 'Email') expect(input).toContain('placeholder="you@example.com"')
+    }
+  })
+
+  test('a field with no text bound yet draws no input, and its root takes the attributes', async () => {
+    const fixture = componentSet(
+      'Message',
+      { Size: ['Default'] },
+      emptyBehaviour('textarea'),
+      (graph, variant) => {
+        graph.createNode('TEXT', variant, { name: 'Hint', text: 'Tell us more' })
+      }
+    )
+    const { files, component } = await generate(fixture)
+    expect(fileText(files, 'Message.vue')).not.toContain('inheritAttrs')
+    const html = await render(component, { 'data-testid': 'message', class: 'wide' })
+    expect(html).toMatch(/^<div[^>]*data-testid="message"/)
+    expect(html).toMatch(/^<div[^>]*class="[^"]*wide/)
+  })
+
+  test('a field whose input sits in a slot keeps its attributes on the root', async () => {
+    const fixture = componentSet(
+      'Message',
+      { Size: ['Default'] },
+      { ...emptyBehaviour('textarea'), texts: { value: { propertyId: 'message' } } },
+      (graph, variant) => {
+        const body = graph.createNode('FRAME', variant, {
+          name: 'Body',
+          width: 200,
+          height: 60,
+          componentPropertyReferences: [{ propertyId: 'body', field: 'SLOT_CONTENT' }]
+        })
+        graph.createNode('TEXT', body.id, {
+          name: 'Value',
+          text: 'Tell us more',
+          componentPropertyReferences: [{ propertyId: 'message', field: 'TEXT' }]
+        })
+      }
+    )
+    fixture.graph.updateNode(fixture.set.id, {
+      componentPropertyDefinitions: [
+        ...fixture.set.componentPropertyDefinitions,
+        { id: 'message', name: 'Message', type: 'TEXT', defaultValue: 'Tell us more' },
+        { id: 'body', name: 'Body', type: 'SLOT', defaultValue: '' }
+      ]
+    })
+    const { files, component } = await generate(fixture)
+    const source = fileText(files, 'Message.vue')
+    // The slot's own content replaces the input, so the attributes stay where Vue puts them.
+    expect(source).toContain('<slot name="body">')
+    expect(source).not.toContain('inheritAttrs')
+    expect(await render(component, { 'data-testid': 'message' })).toMatch(
+      /^<div[^>]*data-testid="message"/
+    )
+  })
+
   test('a textarea starts with its words', async () => {
     const { component } = await generate(textareaComponent())
     expect(await render(component)).toMatch(/<textarea[^>]*>Tell us more<\/textarea>/)
+  })
+
+  test('an invalid checkbox is marked for assistive technology and its styles', async () => {
+    const { component, stories } = await generate(invalidCheckboxSet())
+    const valid = await render(component)
+    expect(valid).not.toContain('aria-invalid')
+    expect(valid).not.toContain('data-invalid')
+    const invalid = await render(component, { invalid: true })
+    expect(invalid).toMatch(/<button[^>]*aria-invalid="true"[^>]*role="checkbox"/)
+    expect(invalid).toContain('data-invalid="true"')
+    expect(Object.keys(stories)).toContain('Invalid')
+  })
+
+  test("an invalid field marks its input, and its root for the field's styles", async () => {
+    const { component } = await generate(textFieldSet({ invalid: true }))
+    const html = await render(component, { invalid: true })
+    expect(html).toMatch(/^<div[^>]*data-invalid="true"/)
+    expect(html).toMatch(/<input[^>]*aria-invalid="true"/)
+    expect(html.match(/aria-invalid/g)).toHaveLength(1)
+    // An `aria-invalid` the caller sets reaches the input too, not just the root it falls to.
+    const passed = await render(component, { 'aria-invalid': 'true' })
+    expect(passed).toMatch(/<input[^>]*aria-invalid="true"/)
+  })
+})
+
+describe('generated Vue components with a blended shadow on a part', () => {
+  test('tabs still pair triggers and panels by their labels', async () => {
+    for (const part of ['List', 'Panels']) {
+      const { component } = await generate(withBlendedShadow(tabsComponent(), part))
+      const second = await render(component, { value: 'password' })
+      expect(second).toContain('Password settings')
+      expect(second).not.toContain('Account settings')
+      expect(second).toContain('aria-hidden="true"')
+    }
+  })
+
+  test('a slot keeps its shadow when the caller fills it', async () => {
+    const { component } = await generate(withBlendedShadow(plainBadgeSet(), 'Extra'))
+    const filled = await renderToString(
+      createSSRApp({ render: () => h(component, {}, { extra: () => h('b', 'Custom') }) })
+    )
+    expect(filled).toMatch(/aria-hidden="true"[\s\S]*<b>Custom<\/b>/)
+    expect(filled).toContain('class="badge__extra-shadow"')
   })
 })
 

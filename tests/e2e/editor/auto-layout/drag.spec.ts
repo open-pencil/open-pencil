@@ -1,11 +1,10 @@
-import { expect, test } from '@playwright/test'
-
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 test('dragging selected nested instance content reorders its auto-layout item', async ({
   page
 }) => {
-  await page.goto('/')
+  await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
   canvas.errors.length = 0
@@ -73,7 +72,8 @@ test('dragging selected nested instance content reorders its auto-layout item', 
   })
   await canvas.waitForRender()
 
-  await canvas.drag(310, 140, 170, 140, 12)
+  // From the label's middle: its edges, a few pixels in, resize it instead.
+  await canvas.drag(298, 130, 158, 130, 12)
   await canvas.waitForRender()
 
   const childIds = await page.evaluate((frameId) => {
@@ -89,7 +89,7 @@ test('dragging selected nested instance content reorders its auto-layout item', 
 test('auto-layout drag does not show an insert indicator before order changes', async ({
   page
 }) => {
-  await page.goto('/')
+  await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
   canvas.errors.length = 0
@@ -145,9 +145,9 @@ test('auto-layout drag does not show an insert indicator before order changes', 
 
   const box = await canvas.canvas.boundingBox()
   if (!box) throw new Error('Canvas has no bounding box')
-  await page.mouse.move(box.x + 310, box.y + 140)
+  await page.mouse.move(box.x + 298, box.y + 130)
   await page.mouse.down()
-  await page.mouse.move(box.x + 305, box.y + 140, { steps: 3 })
+  await page.mouse.move(box.x + 293, box.y + 130, { steps: 3 })
   await canvas.waitForRender()
 
   const indicator = await page.evaluate(() => {

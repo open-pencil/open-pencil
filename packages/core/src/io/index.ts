@@ -3,8 +3,11 @@ export { extractExportGraph, findPageId } from './subgraph'
 export {
   BUILTIN_IO_FORMATS,
   type BuiltinIOFormatId,
+  DOCUMENT_EXTENSIONS,
+  documentKindOfFile,
   figFormat,
   penFormat,
+  sketchFormat,
   pngFormat,
   jpgFormat,
   webpFormat,
@@ -13,30 +16,14 @@ export {
   htmlFormat,
   tailwindJSXFormat
 } from './formats'
-export { exportFigFile, parseFigFile, readFigFile, type ParseFigFileOptions } from './formats/fig'
-export { parsePenFile, readPenFile } from '@open-pencil/pen'
-export {
-  computeContentBounds,
-  renderNodesToImage,
-  renderThumbnail,
-  initCanvasKit,
-  headlessRenderNodes,
-  headlessRenderThumbnail,
-  type RasterExportFormat,
-  type ExportFormat
-} from './formats/raster'
-export {
-  createSVGNodes,
-  createSVGNodesFromImport,
-  isSVGMarkup,
-  prepareSVGImport,
-  renderNodesToSVG,
-  geometryBlobToSVGPath,
-  vectorNetworkToSVGPaths,
-  type SVGImportData,
-  type SVGImportOptions
-} from './formats/svg'
 export { vectorElement } from './formats/html/vectors'
+export {
+  CODE_FRAMEWORKS,
+  layerCode,
+  type CodeFile,
+  type CodeFramework,
+  type LayerCodeOptions
+} from './code'
 export {
   renderNodesToPPTX,
   type PPTXExportOptions,
@@ -56,6 +43,8 @@ export type {
   ExportRequest,
   ExportAsset,
   ExportResult,
+  ExportFeatureWarning,
+  ExportWarning,
   HTMLExportOptions,
   IOContext,
   FigWriteOptions,
