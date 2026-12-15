@@ -101,9 +101,9 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
   }
 
   /** Goes to the next match, or to the previous by -1; opens Find first where it is closed. */
-  function step(by: 1 | -1) {
-    if (isOpen.value) return goTo(index.value + by)
-    open()
+  async function step(by: 1 | -1) {
+    if (isOpen.value) await goTo(index.value + by)
+    else open()
   }
 
   /** Reads the pages not loaded yet, so a search of the document covers them. */
