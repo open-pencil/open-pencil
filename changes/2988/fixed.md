@@ -1,0 +1,1 @@
+- Several MCP agents can edit one document at once: an edit's 20-second limit starts when its turn comes, after up to 5 minutes waiting for other agents' edits ahead of it.
