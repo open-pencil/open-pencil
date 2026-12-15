@@ -3,11 +3,14 @@ import {
   codeComponentFramework,
   codeComponentName,
   codeInstanceFields,
+  DEFAULT_CODE_SLOT,
   readCodeComponent,
-  withCodeComponent
+  withCodeComponent,
+  withCodeSlot
 } from '@open-pencil/scene-graph/code-components'
 
 import { codeComponentPropsSchema, readElementProps } from './schema'
+import type { DesignJSXServices } from './services'
 import type { TreeNode } from './tree'
 
 /**
@@ -16,6 +19,35 @@ import type { TreeNode } from './tree'
  * draws what the component renders, where components can run.
  */
 export const CODE_COMPONENT_ELEMENT = 'code-component'
+
+/** The prop a layer between `<CodeComponent>`'s tags names its slot by; without it, the default. */
+export const CODE_SLOT_PROP = 'slot'
+
+/**
+ * Marks `layers`, rendered from `content` between a `<CodeComponent>`'s tags, as its slot content,
+ * each in the slot its `slot` prop names, sizes them, since the component lays out a box of each
+ * one's size, and has the engine draw the instance; false where components cannot run.
+ */
+export async function drawCodeComponent<Artwork>(
+  services: DesignJSXServices<Artwork>,
+  graph: SceneGraph,
+  instance: SceneNode,
+  content: readonly TreeNode[],
+  layers: readonly SceneNode[]
+): Promise<boolean> {
+  layers.forEach((layer, index) => {
+    const slot = content[index].props[CODE_SLOT_PROP]
+    graph.updateNode(layer.id, {
+      pluginData: withCodeSlot(layer, typeof slot === 'string' ? slot : DEFAULT_CODE_SLOT)
+    })
+  })
+  if (layers.length > 0) {
+    const ids = layers.map((layer) => layer.id)
+    await services.prepareFonts?.(graph, ids)
+    services.layout(graph, ids)
+  }
+  return (await services.codeComponent?.(graph, instance.id)) ?? false
+}
 
 /** The code instance an element describes, with `layer`'s fields, its sublayers not drawn yet. */
 export function renderCodeComponentNode(

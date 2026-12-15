@@ -2,40 +2,27 @@ import { compact } from 'es-toolkit'
 
 import { jsx, type SyntaxNode } from '@open-pencil/emit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import {
-  isGeneratedFrame,
-  shapeWithTextLabel,
-  type GeneratedFrameType
-} from '@open-pencil/scene-graph/generated'
 
 import { rekaExport, type RekaExport } from '../behaviours/export'
-import { codeComponentProps, hasCodeComponentName } from '../code-components'
 import { elementNodeTypeByName, elementTag } from '../elements'
-import {
-  connectorExportScope,
-  connectorLabelLayer,
-  connectorProps,
-  type ConnectorExportScope
-} from '../figjam/connectors'
-import { shapeWithTextProps } from '../figjam/shapes-with-text'
-import { stickyBodyLayer, stickyProps } from '../figjam/stickies'
+import { connectorExportScope, type ConnectorExportScope } from '../figjam/connectors'
 import { refDeclarations } from '../refs'
 import { updatesInPlaceAs } from '../render/reconcile'
-import { specProps } from '../specs'
 import { instanceProps, instanceSlotLayers } from './components/instances'
 
 export { instanceElementProps } from './components/instances'
 export { componentReferences, type ComponentReference } from './components/references'
-import { propertyBindingProps, withPropertyBindings } from './components/properties'
+import { propertyBindingProps } from './components/properties'
 import {
   componentReferences,
   componentRefs,
   type ComponentReference
 } from './components/references'
 import { iconProps } from './icons'
-import { collectProps, positionProps, presenceProps } from './props'
+import { codeSlotLayers, namedSlotProps, ownChildren, ownElement, type OwnElement } from './own'
+import { collectProps } from './props'
 import { textChildren } from './text'
-import { plainValue, propAttribute, Reference, type JSXProp } from './value'
+import { propAttribute, Reference, type JSXProp } from './value'
 import { variableExport, variableReferences, type VariableExport } from './variables'
 
 /** Design JSX with the layer behind each element, in the order elements open. */
@@ -74,103 +61,6 @@ function elementCount(nodes: readonly SyntaxNode[]): number {
  * A layer and the layers below it as JSX elements. A component with a behaviour is written as
  * Reka UI elements; a container JSX leaves implicit is written as its children alone.
  */
-/** What an element written its own way holds: its props, and the text layer it writes as children. */
-interface OwnElement {
-  props: JSXProp[]
-  textLayer: SceneNode | null
-}
-
-/** An own element's text as children: plain, or with the `<Span>`s and `<Paragraph>`s `<Text>` writes. */
-function ownChildren(own: OwnElement, depth: number): { children: SyntaxNode[]; inline: boolean } {
-  if (!own.textLayer?.text) return { children: [], inline: true }
-  return textChildren(own.textLayer, depth)
-}
-
-/**
- * The name an element named by its text writes: none while the layer still follows its text, and
- * its name once renamed, even to its text, so reading it back keeps the name from following it.
- */
-function textNamedName(node: SceneNode): JSXProp[] {
-  return node.autoRename ? [] : [['name', node.name]]
-}
-
-/**
- * The layers whose elements take props of their own rather than the layer props: every generated
- * frame, whose sublayers its element writes as props and text.
- */
-/** What an own element reads from the export around it. */
-interface OwnElementScope {
-  connectors?: ConnectorExportScope
-  /** Each spec's Markdown by its ID, where the exporter read it fresh. */
-  specMarkdown?: ReadonlyMap<string, string>
-}
-
-const OWN_ELEMENTS: Record<
-  GeneratedFrameType,
-  (graph: SceneGraph, node: SceneNode, scope: OwnElementScope) => OwnElement
-> = {
-  STICKY: (graph, node) => ({
-    props: [
-      ...textNamedName(node),
-      ...positionProps(node, graph),
-      ...stickyProps(graph, node).map(([key, value]): JSXProp => [key, plainValue(value)]),
-      ...presenceProps(node)
-    ],
-    textLayer: stickyBodyLayer(graph, node)
-  }),
-  SHAPE_WITH_TEXT: (graph, node) => ({
-    props: [
-      ...textNamedName(node),
-      ...positionProps(node, graph),
-      ...shapeWithTextProps(graph, node),
-      ...presenceProps(node)
-    ],
-    textLayer: shapeWithTextLabel(graph, node)
-  }),
-  // A spec writes its Markdown, which its blocks are drawn from.
-  SPEC: (graph, node, scope) => ({
-    props: [
-      ...(node.name === 'Spec' ? [] : [['name', node.name] satisfies JSXProp]),
-      ...positionProps(node, graph),
-      ...specProps(graph, node, scope.specMarkdown?.get(node.id)).map(([key, value]): JSXProp => [
-        key,
-        plainValue(value)
-      ]),
-      ...presenceProps(node)
-    ],
-    textLayer: null
-  }),
-  // A code instance writes its component, which its sublayers are drawn from.
-  COMPONENT_RENDER: (graph, node) => ({
-    props: [
-      ...(hasCodeComponentName(node) ? [] : [['name', node.name] satisfies JSXProp]),
-      ...positionProps(node, graph),
-      ...codeComponentProps(node).map(([key, value]): JSXProp => [key, plainValue(value)]),
-      ...presenceProps(node)
-    ],
-    textLayer: null
-  }),
-  CONNECTOR: (graph, node, scope) => ({
-    props: connectorProps(graph, node, scope.connectors).map(([key, value]): JSXProp => [
-      key,
-      plainValue(value)
-    ]),
-    textLayer: connectorLabelLayer(graph, node)
-  })
-}
-
-/** What a layer whose element takes props of its own writes, or undefined for another layer. */
-function ownElement(
-  graph: SceneGraph,
-  node: SceneNode,
-  scope: OwnElementScope = {}
-): OwnElement | undefined {
-  if (!isGeneratedFrame(node)) return undefined
-  const own = OWN_ELEMENTS[node.type](graph, node, scope)
-  // Its visibility can be a component property, as any layer's can.
-  return { ...own, props: withPropertyBindings(own.props, node, graph, componentReferences(graph)) }
-}
-
 /**
  * The element a layer is written as. An instance whose props cannot be written is written as
  * the frame it draws.
@@ -272,6 +162,24 @@ function descendantCount(graph: SceneGraph, node: SceneNode): number {
     .reduce((count, child) => count + 1 + descendantCount(graph, child), 0)
 }
 
+/**
+ * An element written its own way: its slot content between its tags when it has any, else its
+ * text, whose `<Span>`s and `<Paragraph>`s are elements of no layer, as a text's are.
+ */
+function ownElementSyntax(
+  own: OwnElement,
+  tag: string,
+  attributes: SyntaxNode[],
+  content: SyntaxNode[],
+  depth: number,
+  layerIds?: Array<string | null>
+): SyntaxNode {
+  if (content.length > 0) return jsx.element(tag, attributes, content, depth)
+  const { children, inline } = ownChildren(own, depth)
+  for (let index = 0; index < elementCount(children); index++) layerIds?.push(null)
+  return jsx.element(tag, attributes, children, depth, inline)
+}
+
 /** The layers an export writes, by the roots it starts from. */
 function nodeToJSX(
   node: SceneNode,
@@ -284,9 +192,13 @@ function nodeToJSX(
   const { variables, reference } = scope
   const reka = mergeReka(outer, rekaExport(graph, node, reference))
   const ref = scope.refs.get(node.id)
-  // A layer a connector or `of` names by a ref is marked with it, after its own props.
-  const withRef = (props: JSXProp[]): JSXProp[] =>
-    ref ? [...props, ['ref', new Reference(ref)]] : props
+  // A layer a connector or `of` names by a ref is marked with it, after its own props, and one
+  // that is content of a code component's named slot with the slot.
+  const withRef = (props: JSXProp[]): JSXProp[] => [
+    ...props,
+    ...namedSlotProps(node),
+    ...(ref ? [['ref', new Reference(ref)] satisfies JSXProp] : [])
+  ]
   // Hidden children export with `visible={false}` rather than disappearing.
   const children = (childDepth: number, childScope = scope) =>
     graph
@@ -311,10 +223,12 @@ function nodeToJSX(
     specMarkdown: scope.specMarkdown
   })
   if (own) {
-    const { children, inline } = ownChildren(own, depth)
-    // Its label's `<Span>`s and `<Paragraph>`s are elements of no layer, as a text's are.
-    for (let index = 0; index < elementCount(children); index++) layerIds?.push(null)
-    return [jsx.element(tag, withRef(own.props).map(propAttribute), children, depth, inline)]
+    const attributes = withRef(own.props).map(propAttribute)
+    // A code component's slot content is layers of their own, written between its tags.
+    const content = codeSlotLayers(graph, node).flatMap((child) =>
+      nodeToJSX(child, graph, depth + 1, scope, layerIds, reka)
+    )
+    return [ownElementSyntax(own, tag, attributes, content, depth, layerIds)]
   }
   const ownProps = reka.props.get(node.id)
   // An item names its component; the instance's own layers are the component's to write.
@@ -457,7 +371,12 @@ export function designJSXElement(nodeId: string, graph: SceneGraph): DesignJSXEl
   if (node.type === 'TEXT') return { tag, attributes, text: null, childIds: [] }
   if (own) {
     const { children, inline } = ownChildren(own, 0)
-    return { tag, attributes, text: contentBetween(tag, children, inline), childIds: [] }
+    return {
+      tag,
+      attributes,
+      text: contentBetween(tag, children, inline),
+      childIds: codeSlotLayers(graph, node).map((child) => child.id)
+    }
   }
   const childIds = graph
     .getChildren(node.id)

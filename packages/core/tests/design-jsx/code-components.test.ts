@@ -9,11 +9,14 @@ import { renderJSX } from '@open-pencil/core/design-jsx'
 import { sceneNodeToJSX } from '@open-pencil/design-jsx'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import {
+  codeSlotPlaceholderId,
   isCodeInstanceStale,
+  readCodeSlot,
   UNDRAWN_COMPONENT_RENDER_SIZE,
   readCodeComponent,
   withCodeComponent,
-  type CodeComponent
+  type CodeComponent,
+  type CodeSlotBox
 } from '@open-pencil/scene-graph/code-components'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 import { makeSceneGraph } from '@open-pencil/test-support/scene'
@@ -30,6 +33,34 @@ function labelRenderer(component: CodeComponent): Promise<CodeComponentRender> {
     width: 120,
     height: 20
   })
+  return Promise.resolve({ layers: graph, props: [] })
+}
+
+const WITH_SLOTS = `<CodeComponent file="Card.vue" source={"<template><div><slot /><slot name='footer' /></div></template>"}>
+  <Frame name="Badge" w={80} h={24} bg="#EEF" />
+  <Frame name="Actions" slot="footer" w={200} h={40} flex="row" gap={8}>
+    <Text>Buy</Text>
+  </Frame>
+</CodeComponent>`
+
+/** A renderer that stacks each slot layer's stand-in below the last, 10 from the left. */
+function slotRenderer(
+  _component: CodeComponent,
+  slots: readonly CodeSlotBox[]
+): Promise<CodeComponentRender> {
+  const graph = makeSceneGraph()
+  const root = graph.createNode('FRAME', graph.getPages()[0].id, { width: 300, height: 200 })
+  let y = 10
+  for (const box of slots) {
+    graph.createNode('FRAME', root.id, {
+      name: codeSlotPlaceholderId(box.id),
+      x: 10,
+      y,
+      width: box.width,
+      height: box.height
+    })
+    y += box.height + 10
+  }
   return Promise.resolve({ layers: graph, props: [] })
 }
 
@@ -71,7 +102,7 @@ describe('code components in design JSX', () => {
     expect(result.warnings).toBeUndefined()
     expect(graph.getChildren(instance.id).map((child) => child.text)).toEqual(['Team'])
     expect(instance).toMatchObject({ width: 120, height: 20 })
-    expect(isCodeInstanceStale(instance)).toBe(false)
+    expect(isCodeInstanceStale(graph, instance)).toBe(false)
 
     const component = readCodeComponent(instance)
     if (!component) throw new Error('The instance lost its component')
@@ -95,6 +126,36 @@ describe('code components in design JSX', () => {
     expect(readCodeComponent(getNodeOrThrow(again, reread.id))).toEqual(
       readCodeComponent(getNodeOrThrow(graph, result.id))
     )
+  })
+
+  test('the layers between its tags are its slot content, placed by the render', async () => {
+    uninstall = installCodeComponentRenderer(slotRenderer)
+    const graph = new SceneGraph()
+    const [result] = await renderJSX(graph, WITH_SLOTS)
+    expect(result.warnings).toBeUndefined()
+    const [drawn, badge, actions] = graph.getChildren(result.id)
+    expect(graph.getChildren(drawn.id)).toHaveLength(2)
+    expect([badge.name, readCodeSlot(badge), badge.x, badge.y]).toEqual([
+      'Badge',
+      'default',
+      10,
+      10
+    ])
+    expect([actions.name, readCodeSlot(actions), actions.x, actions.y]).toEqual([
+      'Actions',
+      'footer',
+      10,
+      44
+    ])
+    expect(graph.getChildren(actions.id).map((child) => child.text)).toEqual(['Buy'])
+    expect(isCodeInstanceStale(graph, getNodeOrThrow(graph, result.id))).toBe(false)
+
+    const jsx = sceneNodeToJSX(result.id, graph)
+    expect(jsx).toContain('<Frame name="Badge"')
+    expect(jsx).toMatch(/<Frame name="Actions"[^>]* slot="footer"/)
+    const again = new SceneGraph()
+    const [reread] = await renderJSX(again, jsx)
+    expect(sceneNodeToJSX(reread.id, again)).toBe(jsx)
   })
 
   test('a component that fails to render leaves no layer behind', async () => {
