@@ -7,8 +7,8 @@ import { transformVectorNetwork } from '../vector-network'
 /** How far apart two paths' points may be and still count as one path, in pixels. */
 const PATH_TOLERANCE = 1e-3
 
-/** The stroke fields a vector's or a lettering's stroke outline is drawn from. */
-export const STROKE_OUTLINE_FIELDS = [
+/** The stroke fields a vector's stroke outline is drawn from. */
+const STROKE_OUTLINE_FIELDS = [
   'strokes',
   'strokeWeight',
   'strokeAlign',

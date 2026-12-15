@@ -92,11 +92,17 @@ test('lists a row per match and walks them from the field or the list', async ()
 })
 
 test('marks every match on the canvas, the current one in its own color', async () => {
-  await seedTexts(['Pencil and pencil', 'a PENCIL', 'große pencil', 'a turned pencil'])
+  const [first] = await seedTexts([
+    'Pencil and pencil',
+    'a PENCIL',
+    'große pencil',
+    'a turned pencil'
+  ])
   await find('pencil')
   await expect(results()).toHaveCount(5)
+  // Rows can be listed before the search selects the first match and moves the view to it.
+  await expect.poll(selectedIds).toEqual([first])
   await editor.page.evaluate(() => window.openPencil?.getStore?.()?.clearSelection())
-  // Finding a match brings it to the middle of the canvas.
   await showView(editor.page, { panX: 0, panY: 0, zoom: 1 })
   await waitForSettledScene(editor.page)
   expect(await editor.canvas.screenshotCanvasRegion(360, 280)).toMatchSnapshot('marks.png', {

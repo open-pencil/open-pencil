@@ -101,10 +101,9 @@ test('an instance whose variable says something else takes none of its component
   expect(letters(copy)).toEqual({ text: 'brush', onPath: false, glyphs: undefined })
 })
 
-test('an instance stroked its own way leaves its component’s stroke outlines', async () => {
+test('an instance draws its stroke from its letters, not from its component’s outlines', async () => {
   const { editor, main, copy } = await lettering()
   const { graph } = editor
-  editor.updateNodeWithUndo(copy.id, { strokeWeight: 8 })
   const outline = { windingRule: 'NONZERO' as const, commandsBlob: new Uint8Array([0]) }
   graph.updateNode(main.id, {
     text: 'pen',
@@ -116,4 +115,13 @@ test('an instance stroked its own way leaves its component’s stroke outlines',
 
   const { text, derivedTextGlyphs, strokeGeometry } = getNodeOrThrow(graph, copy.id)
   expect([text, derivedTextGlyphs?.length, strokeGeometry]).toEqual(['pen', 3, []])
+})
+
+test('an instance in a face of its own takes none of its component’s letters', async () => {
+  const { editor, main, copy, letters } = await lettering()
+  editor.updateNodeWithUndo(copy.id, { fontStyle: 'Condensed Bold' })
+  editor.updateNodeWithUndo(main.id, { text: 'pen' })
+  editor.flushComponentSync()
+  expect(letters(main)).toMatchObject({ text: 'pen', onPath: true })
+  expect(letters(copy)).toEqual({ text: 'pen', onPath: false, glyphs: undefined })
 })
