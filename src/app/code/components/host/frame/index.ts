@@ -55,7 +55,7 @@ async function run(action: HostAction): Promise<Pick<HostSuccess, 'snapshot' | '
   if (action.action === 'update') {
     const mount = mounts.get(action.mount)
     if (!mount) throw new Error('The component is not mounted.')
-    await mount.component.update(action.props)
+    await mount.component.update(action.props, action.slots ?? [])
     await settled(mount.element)
     return { snapshot: snapshot(mount.element), props: mount.component.props }
   }
@@ -76,7 +76,13 @@ async function run(action: HostAction): Promise<Pick<HostSuccess, 'snapshot' | '
   const element = document.createElement('div')
   root.append(element)
   try {
-    const mounted = await mountComponent(action.framework, component, element, action.props)
+    const mounted = await mountComponent(
+      action.framework,
+      component,
+      element,
+      action.props,
+      action.slots ?? []
+    )
     mounts.set(action.mount, { element, style, component: mounted })
     await settled(element)
     return { snapshot: snapshot(element), props: mounted.props }
