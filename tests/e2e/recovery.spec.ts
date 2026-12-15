@@ -55,7 +55,11 @@ test('keeps recovery independent from cancelling an unsaved-document close', asy
   const kept = page.getByTestId('home-recovery').locator('[data-slot="document-entry"]')
   await expect(kept).toHaveCount(1, { timeout: APP_BOOT_TIMEOUT_MS })
   await expect(kept).not.toContainText('Kept after a crash')
-  await kept.locator('[data-slot="trigger"]').click()
+  // Both clicks arrive before the first copy is read.
+  await kept.locator('[data-slot="trigger"]').evaluate((button: HTMLButtonElement) => {
+    button.click()
+    button.click()
+  })
   await expect(page.getByText('Retained recovery rectangle')).toBeVisible()
   await expect(page.getByTestId('home-recovery')).toHaveCount(0)
 

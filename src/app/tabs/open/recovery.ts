@@ -18,6 +18,9 @@ import {
 } from '@/app/tabs/open/show'
 import { getTabsSnapshot } from '@/app/tabs/state'
 
+/** The restores under way, by recovery copy. */
+const restoring = new Map<string, Promise<EditorStore>>()
+
 export async function listRecoverySnapshots(): Promise<RecoverySnapshotMeta[]> {
   return getRecoveryStore().list()
 }
@@ -44,9 +47,17 @@ async function fileToRestore(source: RecoverySource | null | undefined) {
  * and this window's, so no other window offers it while it is open here. A copy of a document
  * saved to a file goes back to that file with its changes unsaved, as VS Code restores a backup;
  * when the file changed since, the tab offers to reload it as for any change on disk. Resolves
- * to the tab's store.
+ * to the tab's store, which restoring the same copy again meanwhile shares.
  */
-export async function restoreRecoverySnapshot(id: string): Promise<EditorStore> {
+export function restoreRecoverySnapshot(id: string): Promise<EditorStore> {
+  const pending = restoring.get(id)
+  if (pending) return pending
+  const restore = openRecoverySnapshot(id).finally(() => restoring.delete(id))
+  restoring.set(id, restore)
+  return restore
+}
+
+async function openRecoverySnapshot(id: string): Promise<EditorStore> {
   const snapshot = await getRecoveryStore().read(id)
   if (!snapshot) throw new Error('Recovery snapshot is no longer available')
 

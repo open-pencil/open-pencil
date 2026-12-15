@@ -55,6 +55,49 @@ describe('restoring a recovery copy', () => {
     resetRecoveryStoreForTests()
   })
 
+  test('restoring a copy again while it opens shares its tab', async () => {
+    resetRecoveryStoreForTests(createMemoryRecoveryStore())
+    await getRecoveryStore().write({
+      id: 'draft',
+      sessionId: 'closed',
+      documentName: 'Draft',
+      figBytes: new Uint8Array([1])
+    })
+    createHomeTab()
+    const count = tabCount()
+    const both = Promise.all([restoreRecoverySnapshot('draft'), restoreRecoverySnapshot('draft')])
+
+    await settle(both)
+
+    const [first, second] = await both
+    expect(first === second).toBe(true)
+    expect(first.getRecoveryId()).toBe('draft')
+    expect(tabCount()).toBe(count + 1)
+  })
+
+  test('restores different copies at once in tabs of their own', async () => {
+    resetRecoveryStoreForTests(createMemoryRecoveryStore())
+    for (const id of ['sketch', 'spec']) {
+      await getRecoveryStore().write({
+        id,
+        sessionId: 'closed',
+        documentName: id,
+        figBytes: new Uint8Array([1])
+      })
+    }
+    ;(figModule.readFigFile as ReturnType<typeof vi.fn>).mockImplementation(
+      async () => new SceneGraph()
+    )
+    createHomeTab()
+    const count = tabCount()
+    const both = Promise.all([restoreRecoverySnapshot('sketch'), restoreRecoverySnapshot('spec')])
+
+    await settle(both)
+
+    expect((await both).map((store) => store.getRecoveryId())).toEqual(['sketch', 'spec'])
+    expect(tabCount()).toBe(count + 2)
+  })
+
   test('opens a file beside a restored Untitled copy, never over it', async () => {
     resetRecoveryStoreForTests(createMemoryRecoveryStore())
     await getRecoveryStore().write({
