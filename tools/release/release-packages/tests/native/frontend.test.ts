@@ -77,8 +77,9 @@ test.each(['valid', 'beta', 'nightly', 'legacy', 'source', 'version', 'digest'])
           build: { beforeBuildCommand: null },
           bundle: {
             resources: {
-              '../dist/THIRD-PARTY-NOTICES.md': 'licenses/THIRD-PARTY-NOTICES-JAVASCRIPT.md',
-              'generated/THIRD-PARTY-NOTICES.md': 'licenses/THIRD-PARTY-NOTICES-RUST.md'
+              [join('..', 'dist', 'THIRD-PARTY-NOTICES.md')]:
+                'licenses/THIRD-PARTY-NOTICES-JAVASCRIPT.md',
+              [join('generated', 'THIRD-PARTY-NOTICES.md')]: 'licenses/THIRD-PARTY-NOTICES-RUST.md'
             }
           }
         })

@@ -31,7 +31,7 @@ Bilder in eingefügten Ebenen werden von Figma geladen, daher musst du die Figma
 
 ## Was anders funktioniert
 
-- **Bibliotheken.** Figmas Team-Bibliotheken lassen sich nicht mit OpenPencil verbinden. Um hier Komponenten zwischen Dateien zu teilen, [veröffentliche eine OpenPencil-Bibliothek](./component-libraries).
+- **Bibliotheken.** Figmas Team-Bibliotheken lassen sich nicht mit OpenPencil verbinden. Um hier Komponenten zwischen Dateien zu teilen, [veröffentliche eine OpenPencil-Bibliothek](/user-guide/component-libraries).
 - **Stile.** Du kannst Stile anwenden und lösen, aber noch nicht erstellen oder bearbeiten. Nimm für neue Farben und Größen [Variablen](./variables).
 - **Variablenmodi** werden an einem Rahmen oder einer Seite unter **Darstellung** festgelegt, wo jede Sammlung immer eine Zeile hat.
 - **Schriften.** Die Desktop-App verwendet die Schriften auf deinem Computer. Im Browser können Chrome und Edge sie ebenfalls verwenden, sobald du es erlaubst. Siehe [Schrift wählen](./text-editing#eine-schrift-wahlen).

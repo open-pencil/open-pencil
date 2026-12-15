@@ -1,5 +1,7 @@
+import { resizedInPlace } from './constrained-axis'
 import type { SceneGraph } from './graph'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
+import type { Rect } from './primitives'
 import type { ConstraintType, SceneNode } from './types'
 
 type ConstraintGraph = Pick<SceneGraph, 'getNode' | 'closest'>
@@ -58,4 +60,16 @@ export function sharedConstraint(
   const first = layers.at(0)?.[key]
   if (first === undefined) return null
   return layers.every((layer) => layer[key] === first) ? first : null
+}
+
+/** Keep a placed box's constrained edges or center when its content determines its size. */
+export function resizedChildRect(
+  placed: Rect,
+  size: Pick<Rect, 'width' | 'height'>,
+  horizontal: ConstraintType,
+  vertical: ConstraintType
+): Rect {
+  const x = resizedInPlace({ position: placed.x, size: placed.width }, size.width, horizontal)
+  const y = resizedInPlace({ position: placed.y, size: placed.height }, size.height, vertical)
+  return { x: x.position, y: y.position, width: x.size, height: y.size }
 }

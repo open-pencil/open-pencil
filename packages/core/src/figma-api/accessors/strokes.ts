@@ -2,6 +2,10 @@ import * as v from 'valibot'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
+import {
+  STROKE_SIDE_WEIGHT_FIELDS,
+  type StrokeSideWeightField
+} from '@open-pencil/scene-graph/strokes'
 
 import {
   assertProxyEditable,
@@ -36,23 +40,19 @@ const strokeCapSchema = v.picklist([
 
 const strokeJoinSchema = v.picklist(['MITER', 'BEVEL', 'ROUND'])
 
-type IndependentWeightField =
-  | 'borderTopWeight'
-  | 'borderRightWeight'
-  | 'borderBottomWeight'
-  | 'borderLeftWeight'
-
 const INDEPENDENT_WEIGHT_PROPERTIES = {
   borderTopWeight: 'strokeTopWeight',
   borderRightWeight: 'strokeRightWeight',
   borderBottomWeight: 'strokeBottomWeight',
   borderLeftWeight: 'strokeLeftWeight'
-} as const satisfies Record<IndependentWeightField, string>
+} as const satisfies Record<StrokeSideWeightField, string>
 
-function independentWeight(internals: NodeProxyInternals, field: IndependentWeightField) {
+function independentWeight(internals: NodeProxyInternals, field: StrokeSideWeightField) {
   return {
     get(this: ProxyThis): number {
-      return raw(this, internals)[field]
+      // Strokes not set apart by side draw the layer's weight on every side.
+      const node = raw(this, internals)
+      return node.independentStrokeWeights ? node[field] : newStrokeGeometry(node).weight
     },
     set(this: ProxyThis, value: unknown) {
       const weight = finiteNumber(value, INDEPENDENT_WEIGHT_PROPERTIES[field])
@@ -64,13 +64,18 @@ function independentWeight(internals: NodeProxyInternals, field: IndependentWeig
 
 export function installStrokeNodeProxyAccessors(
   prototype: object,
-  internals: NodeProxyInternals
+  internals: NodeProxyInternals,
+  mixed: symbol
 ): void {
   Object.defineProperties(prototype, {
     // Figma keeps stroke weight and alignment on the node, with or without strokes.
     strokeWeight: {
-      get(this: ProxyThis): number {
-        return newStrokeGeometry(raw(strokeOwner(this, internals), internals)).weight
+      get(this: ProxyThis): number | symbol {
+        const node = raw(strokeOwner(this, internals), internals)
+        if (!node.independentStrokeWeights) return newStrokeGeometry(node).weight
+        // Sides set or bound one by one read as one weight while they agree, as in Figma.
+        const [first, ...rest] = STROKE_SIDE_WEIGHT_FIELDS.map((side) => node[side])
+        return rest.every((weight) => weight === first) ? first : mixed
       },
       set(this: ProxyThis, value: unknown) {
         const weight = finiteNumber(value, 'strokeWeight')

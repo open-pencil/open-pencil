@@ -2,7 +2,10 @@ import { expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { readBehaviour, withBehaviour } from '@open-pencil/scene-graph/behaviours'
-import { variableModeOverrideField } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  bindingOverrideField,
+  variableModeOverrideField
+} from '@open-pencil/scene-graph/instances/overrides'
 import { prepareNodeTransfer, type NodeTransferReferences } from '@open-pencil/scene-graph/transfer'
 
 const references = (): NodeTransferReferences => ({
@@ -56,6 +59,34 @@ test('node preparation fails on missing runtime references before destination mu
   const graph = new SceneGraph()
   const node = graph.createNode('INSTANCE', graph.getPages()[0].id, { componentId: 'missing' })
   expect(() => prepareNodeTransfer(node, references())).toThrow('Missing node transfer mapping')
+})
+
+test('node preparation lets go of bindings to variables the transfer does not carry, when asked', () => {
+  const graph = new SceneGraph()
+  const node = graph.createNode('INSTANCE', graph.getPages()[0].id, {
+    componentId: 'component',
+    boundVariables: { paddingLeft: 'token', opacity: 'gone' },
+    styleRuns: [
+      { start: 0, length: 2, style: { boundVariables: { 'fills/0/color': 'gone' } } },
+      { start: 2, length: 2, style: { boundVariables: { fontSize: 'token' } } }
+    ]
+  })
+  node.instanceOverrides.self.set(bindingOverrideField('opacity'), 'gone')
+  node.instanceOverrides.self.set(bindingOverrideField('paddingLeft'), 'token')
+  expect(() => prepareNodeTransfer(node, references())).toThrow('Missing variable transfer mapping')
+  const result = prepareNodeTransfer(node, references(), { releaseUncarriedVariables: true })
+  expect(result.boundVariables).toEqual({ paddingLeft: 'new-token' })
+  expect(result.styleRuns?.map((run) => run.style.boundVariables)).toEqual([
+    {},
+    { fontSize: 'new-token' }
+  ])
+  // The released override stays as an unbound claim, as unbinding in the instance leaves one.
+  expect(result.instanceOverrides?.self).toEqual(
+    new Map<string, unknown>([
+      [bindingOverrideField('opacity'), null],
+      [bindingOverrideField('paddingLeft'), 'new-token']
+    ])
+  )
 })
 
 test('node preparation remaps the collection a mode override is keyed by', () => {

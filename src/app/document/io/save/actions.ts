@@ -1,3 +1,4 @@
+import { isAbortError } from '@open-pencil/std/errors'
 import { messageStores } from '@open-pencil/vue/i18n'
 
 import { downloadBlob } from '@/app/document/io/browser'
@@ -12,7 +13,10 @@ import type { StorageCoverDrawer } from '@/app/integrations/storage/types'
 import { rememberRecentFile } from '@/app/recent-files'
 import { IS_TAURI } from '@/constants'
 
-type SaveActionsOptions = Omit<DocumentSourceAccess, 'getSavedVersion'> & {
+type SaveActionsOptions = Omit<
+  DocumentSourceAccess,
+  'getSavedVersion' | 'getSourceModified' | 'setSourceModified'
+> & {
   state: NamedDocumentState
   /** The document's content revision, recorded as the saved version. */
   version: () => number
@@ -23,6 +27,8 @@ type SaveActionsOptions = Omit<DocumentSourceAccess, 'getSavedVersion'> & {
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
   onWriteSuccess?: (version: number) => void | Promise<void>
   onDownloadSuccess?: (version: number) => void | Promise<void>
+  /** After Save As writes the document to a new file, which it now saves to. */
+  onSavedToNewFile?: () => void
 }
 
 export function createSaveActions({
@@ -46,7 +52,8 @@ export function createSaveActions({
   startWatchingFile,
   buildCover,
   onWriteSuccess,
-  onDownloadSuccess
+  onDownloadSuccess,
+  onSavedToNewFile
 }: SaveActionsOptions) {
   const writeFile = createDocumentWriter({
     state,
@@ -118,13 +125,20 @@ export function createSaveActions({
         setSourceIdentity({ handle: null, path })
         // A file saved to disk is listed on Home like one opened from there.
         rememberRecentFile(path, state.documentKind)
+        onSavedToNewFile?.()
       }
       startWatchingFile()
       return wrote
     }
 
-    // The picker helper returns null when the browser has no File System Access API.
-    const handle = await chooseBrowserFigSaveHandle(state.documentKind)
+    // A missing picker falls back to downloading. Cancelling a picker ends the save.
+    let handle: FileSystemFileHandle | null
+    try {
+      handle = await chooseBrowserFigSaveHandle(state.documentKind)
+    } catch (error) {
+      if (isAbortError(error)) return false
+      throw error
+    }
     if (handle) {
       setStorageBinding(null)
       setDocumentKeeper(null)
@@ -136,7 +150,10 @@ export function createSaveActions({
           const { stream, version } = await buildVersionedFigStream()
           return writeFile(progress.track(stream), version)
         })
-        if (wrote) setSourceIdentity({ handle, path: null })
+        if (wrote) {
+          setSourceIdentity({ handle, path: null })
+          onSavedToNewFile?.()
+        }
         startWatchingFile()
         return wrote
       } catch (error) {

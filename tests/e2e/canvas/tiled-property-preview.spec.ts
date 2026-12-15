@@ -158,14 +158,30 @@ for (const [property, label] of [
   })
 }
 
-test('font arrival invalidates tiled text and matches a fresh direct render', async ({ page }) => {
+/** Inter's italic face, under its own name from the dev server and a hashed one from a build. */
+const INTER_ITALIC = /\/InterVariable-Italic(-[\w-]{8})?\.ttf(\?|$)/
+
+/** Holds Inter's italic face back until `release`; `requested` settles once the page asks for it. */
+async function holdItalicFont(page: Page) {
   const requested = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()
-  await page.route('**/InterVariable-Italic.ttf', async (route) => {
+  await page.route(INTER_ITALIC, async (route) => {
     requested.resolve(undefined)
     await release.promise
     await route.continue()
   })
+  return {
+    requested: requested.promise,
+    release: () => release.resolve(undefined),
+    async dispose() {
+      release.resolve(undefined)
+      await page.unroute(INTER_ITALIC)
+    }
+  }
+}
+
+test('font arrival invalidates tiled text and matches a fresh direct render', async ({ page }) => {
+  const font = await holdItalicFont(page)
   try {
     await page.evaluate(() => {
       const store = window.openPencil?.getStore?.()
@@ -175,11 +191,11 @@ test('font arrival invalidates tiled text and matches a fresh direct render', as
       if (!textId) throw new Error('Text fixture missing')
       store.updateNode(textId, { italic: true })
     })
-    await requested.promise
+    await font.requested
     await settle(page)
     const waiting = await crop(page)
     await takeRecording(page)
-    release.resolve(undefined)
+    font.release()
     await expect
       .poll(async () => {
         await settle(page)
@@ -190,19 +206,12 @@ test('font arrival invalidates tiled text and matches a fresh direct render', as
     expectTiledSubmission(await takeRecording(page))
     expect(tiled.equals(await directReference(page))).toBe(true)
   } finally {
-    release.resolve(undefined)
-    await page.unroute('**/InterVariable-Italic.ttf')
+    await font.dispose()
   }
 })
 
 test('text held back while its font loads joins the tiles drawn meanwhile', async ({ page }) => {
-  const requested = Promise.withResolvers<undefined>()
-  const release = Promise.withResolvers<undefined>()
-  await page.route('**/InterVariable-Italic.ttf', async (route) => {
-    requested.resolve(undefined)
-    await release.promise
-    await route.continue()
-  })
+  const font = await holdItalicFont(page)
   try {
     const before = await crop(page)
     await page.evaluate(() => {
@@ -227,11 +236,11 @@ test('text held back while its font loads joins the tiles drawn meanwhile', asyn
       })
       void store.loadFontsForNodes([text.id])
     })
-    await requested.promise
+    await font.requested
     await settle(page)
     // The tiles drawn while the font loads leave the text out.
     expect((await crop(page)).equals(before)).toBe(true)
-    release.resolve(undefined)
+    font.release()
     await expect
       .poll(async () => {
         await settle(page)
@@ -240,8 +249,7 @@ test('text held back while its font loads joins the tiles drawn meanwhile', asyn
       .toBe(false)
     expect((await crop(page)).equals(await directReference(page))).toBe(true)
   } finally {
-    release.resolve(undefined)
-    await page.unroute('**/InterVariable-Italic.ttf')
+    await font.dispose()
   }
 })
 
@@ -251,13 +259,7 @@ test('text held back while its font loads joins the tiles drawn meanwhile', asyn
  * arrival redraws them: it once only dropped the layer's picture, so the text never showed.
  */
 test('text whose font the canvas fetches joins the tiles when it arrives', async ({ page }) => {
-  const requested = Promise.withResolvers<undefined>()
-  const release = Promise.withResolvers<undefined>()
-  await page.route('**/InterVariable-Italic.ttf', async (route) => {
-    requested.resolve(undefined)
-    await release.promise
-    await route.continue()
-  })
+  const font = await holdItalicFont(page)
   try {
     const before = await crop(page)
     await page.evaluate(() => {
@@ -282,11 +284,11 @@ test('text whose font the canvas fetches joins the tiles when it arrives', async
       })
       store.requestRender()
     })
-    await requested.promise
+    await font.requested
     await settle(page)
     // The tiles drawn while the font loads leave the text out.
     expect((await crop(page)).equals(before)).toBe(true)
-    release.resolve(undefined)
+    font.release()
     await expect
       .poll(async () => {
         await settle(page)
@@ -295,7 +297,6 @@ test('text whose font the canvas fetches joins the tiles when it arrives', async
       .toBe(false)
     expect((await crop(page)).equals(await directReference(page))).toBe(true)
   } finally {
-    release.resolve(undefined)
-    await page.unroute('**/InterVariable-Italic.ttf')
+    await font.dispose()
   }
 })

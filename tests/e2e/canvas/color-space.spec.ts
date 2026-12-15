@@ -6,6 +6,7 @@ import {
   sceneBufferState,
   showWideGamutScene
 } from '#tests/helpers/canvas/color-space/driver'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
 
 for (const colorSpace of ['srgb', 'display-p3'] as const) {
@@ -68,7 +69,11 @@ for (const colorSpace of ['srgb', 'display-p3'] as const) {
       },
       { colorSpace, samples }
     )
-    await canvas.waitForRender()
+    // A P3 document's notice moves the canvas, and the view with it: the scene goes back to the
+    // origin the samples are read at once the notice has gone.
+    if (colorSpace === 'display-p3') await dismissWideGamutBanner(page)
+    await canvas.setView({ panX: 0, panY: 0, zoom: 1 })
+    await waitForSettledScene(page)
     const shown = await readScenePixels(
       page,
       samples.map((_, index) => ({ x: 56 + index * 32, y: 56 }))

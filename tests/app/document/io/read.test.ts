@@ -12,6 +12,8 @@ import * as reloadState from '@/app/document/io/reload-state'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import { toast } from '@/app/shell/ui'
 
+import { clearToasts } from '#tests/helpers/toasts'
+
 function reloadHarness(
   unsaved: boolean,
   source: { path: string | null } = { path: null },
@@ -41,7 +43,7 @@ function reloadHarness(
 
 afterEach(() => {
   vi.restoreAllMocks()
-  for (const entry of toast.toasts.value) toast.remove(entry.id)
+  clearToasts()
 })
 
 describe('reloading a document that changed on disk', () => {
@@ -76,6 +78,24 @@ describe('reloading a document that changed on disk', () => {
     expect(calls).toEqual(['saved', 'restore'])
     expect(load.fail).not.toHaveBeenCalled()
     expect(load.complete).toHaveBeenCalledTimes(1)
+  })
+
+  test('drops a reload when a save attaches the document to another file meanwhile', async () => {
+    vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
+    const source = { path: '/designs/design.fig' }
+    vi.spyOn(reloadSource, 'readReloadSource').mockImplementation(async () => {
+      source.path = '/designs/copy.fig'
+      return new SceneGraph()
+    })
+    const apply = vi.spyOn(importedDocument, 'applyImportedDocument').mockResolvedValue(undefined)
+    const markDocumentSaved = vi.fn()
+    const { actions, load } = reloadHarness(false, source, markDocumentSaved)
+
+    await actions.reloadFromDisk()
+
+    expect(apply).not.toHaveBeenCalled()
+    expect(markDocumentSaved).not.toHaveBeenCalled()
+    expect(load.fail).not.toHaveBeenCalled()
   })
 
   test('keeps unsaved edits and offers to reload, which discards them', async () => {

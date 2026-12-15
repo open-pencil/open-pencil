@@ -30,6 +30,7 @@ export const commonMessageDefaults = {
   connect: 'Connect',
   showPassword: 'Show password',
   hidePassword: 'Hide password',
+  selected: 'Selected',
   testConnection: 'Test connection',
   testingConnection: 'Testing…',
   search: 'Search…',

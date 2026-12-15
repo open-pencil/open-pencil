@@ -17,6 +17,10 @@ type RecordHead = Omit<RecordEntry<Uint8Array>, 'value'> & {
   guid?: GUID
   /** Read only when asked for: what an instance shows, for finding where components are used. */
   symbolData?: unknown
+  /** Read with `symbolData`: the slot content and swaps an instance's properties assign. */
+  componentPropAssignments?: NodeChange['componentPropAssignments']
+  /** Read with `symbolData`: the components a component's swap properties default to. */
+  componentPropDefs?: NodeChange['componentPropDefs']
 }
 export type EncodedPart =
   | { kind: 'bytes'; bytes: Uint8Array }
@@ -58,6 +62,11 @@ function scanRecord(
     } else if (name === 'type') {
       head.type = field.definition?.names[bb.readVarUint()]
     } else if (name === 'symbolData' && readSymbolData) head.symbolData = schema.read(field, bb)
+    // The lists read: `name` leaves lists out.
+    else if (field.isArray && field.name === 'componentPropAssignments' && readSymbolData)
+      head.componentPropAssignments = schema.read(field, bb)
+    else if (field.isArray && field.name === 'componentPropDefs' && readSymbolData)
+      head.componentPropDefs = schema.read(field, bb)
     else schema.skip(field, bb)
   }
   return head
@@ -108,7 +117,7 @@ export function scanMessage(
 }
 
 /** The runtime codec of an archive's own schema. */
-export function archiveCodec(schemaDeflated: Uint8Array): RuntimeCodec {
+function archiveCodec(schemaDeflated: Uint8Array): RuntimeCodec {
   return compileSchema(decodeBinarySchema(new ByteBuffer(inflateSync(schemaDeflated))))
 }
 
@@ -123,7 +132,9 @@ export function scannedRecords(bytes: ArrayBuffer): NodeChange[] {
         guid: entry.guid,
         parentIndex: entry.parentIndex,
         type: entry.type,
-        symbolData: entry.symbolData
+        symbolData: entry.symbolData,
+        componentPropAssignments: entry.componentPropAssignments,
+        componentPropDefs: entry.componentPropDefs
       }) as NodeChange
   )
 }

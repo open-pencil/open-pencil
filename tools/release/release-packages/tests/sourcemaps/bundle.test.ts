@@ -35,8 +35,8 @@ test('source maps are listed relative to dist, nested ones included', async () =
     },
     async (dist) => {
       expect(await listSourceMaps(dist)).toEqual([
-        'assets/index-a1.js.map',
-        'assets/workers/render-b2.js.map'
+        join('assets', 'index-a1.js.map'),
+        join('assets', 'workers', 'render-b2.js.map')
       ])
     }
   )

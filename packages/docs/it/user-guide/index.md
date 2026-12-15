@@ -38,7 +38,8 @@ Alcune pagine mostrano le scorciatoie per la tua tastiera, che puoi cambiare in 
 
 - [Auto-layout](./auto-layout) — livelli che si dispongono e si ridimensionano da soli
 - [Componenti](./components) — parti riutilizzabili, le loro istanze, varianti e proprietà
-- [Librerie di componenti](./component-libraries) — condividere componenti, stili e variabili tra file
+- [Comportamenti](./behaviours) — far funzionare i componenti come veri controlli e provarli nell’anteprima
+- [Librerie di componenti](/user-guide/component-libraries) — condividere componenti, stili e variabili tra file
 - [Variabili](./variables) — colori, dimensioni e testi da impostare una volta e usare ovunque, con modalità come scura e chiara
 
 ## Progettare con l’IA
@@ -50,11 +51,12 @@ Alcune pagine mostrano le scorciatoie per la tua tastiera, che puoi cambiare in 
 ## Verificare e condividere
 
 - [Verificare i design](./checking-designs) — trovare testo difficile da leggere, controlli troppo piccoli da toccare e colori che dovrebbero usare una variabile
+- [Stati](./statuses) — indicare cosa è una bozza, in revisione o pronto per lo sviluppo
 - [Esportazione](./exporting) — immagini, PDF, slide e copia in altre app
 - [Diapositive](./slides) — creare una presentazione, animarla e presentarla con le note del relatore
 - [Collaborazione](./collaboration) — modificare un file insieme ad altre persone
 - [OpenPencil Cloud](/cloud/) — file su OpenPencil Cloud o sul server del tuo team
-- [Archiviazione cloud](./cloud-storage) — file e librerie nel tuo bucket compatibile con S3
+- [Archiviazione cloud](/user-guide/cloud-storage) — file e librerie nel tuo bucket compatibile con S3
 
 ## Informazioni su OpenPencil
 

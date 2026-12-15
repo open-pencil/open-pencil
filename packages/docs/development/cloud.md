@@ -708,7 +708,9 @@ call names. Both use the
 catalog's default model, only when the Design model runs on the services and the catalog lists
 them; a catalog that cannot be read offers neither, since a request needs the model and aspect
 ratios it names. Neither has a key of one's own, and a WebMCP page cannot call them. A generated
-image is stored with the document like any other, and uploaded with the next save.
+image is stored with the document like any other, and uploaded with the next save. A ChatGPT Design
+model draws `generate_image`'s images through the person's plan instead
+(`src/app/ai/providers/chatgpt/generation.ts`), with up to five reference layers.
 
 Image and vector generation are priced one of two ways, named alike for both. A `fixed` price is
 `creditsPerRequest`, as a search's is: the service holds it before generating and charges exactly

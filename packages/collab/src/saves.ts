@@ -6,6 +6,12 @@ import { readCounter } from './shared-tree/fields'
 export type EditCounts = ReadonlyMap<string, number>
 
 const EDITS_KEY = 'edits'
+
+/**
+ * The origin of a transaction that sends layers a peer loaded from the stored document, as a page
+ * of a large file loads when first shown. The stored revisions hold them already: no edit.
+ */
+export const FILE_LOAD_ORIGIN = Symbol('file load')
 const SAVED_KEY = 'saved'
 
 function readCounts(map: Y.Map<unknown>): Map<string, number> {
@@ -36,7 +42,7 @@ export function trackRoomSaves(ydoc: Y.Doc, content: readonly object[]) {
 
   // A count written here is a transaction of its own, which Yjs runs right after this one.
   const countEdit = (transaction: Y.Transaction) => {
-    if (!transaction.local) return
+    if (!transaction.local || transaction.origin === FILE_LOAD_ORIGIN) return
     const changed: ReadonlyMap<object, unknown> = transaction.changedParentTypes
     if (!content.some((type) => changed.has(type))) return
     edits.set(client, (readCounter(edits.get(client)) ?? 0) + 1)

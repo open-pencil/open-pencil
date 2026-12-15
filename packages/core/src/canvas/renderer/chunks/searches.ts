@@ -14,7 +14,8 @@ export interface ChunkSearchLimits {
 
 export type ChunkSearchCache = ResourceCache<string, ChunkSearch>
 
-// Up to 8 MB of chunk references on a 64-bit engine, half that under pointer compression.
+// Up to 8 MB of chunk references on a 64-bit engine, half that under pointer compression. A
+// tile's search also keeps a painter-ordered copy while it is remembered, up to as much again.
 const DEFAULT_LIMITS: ChunkSearchLimits = { searches: 4096, chunkReferences: 1 << 20 }
 
 export function createChunkSearchCache({

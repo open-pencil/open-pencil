@@ -62,11 +62,24 @@ export interface LintMessage {
   suggestions?: LintFix[]
 }
 
+/** A layer and one rule checked on it, as an ignore names them. */
+export type LintTarget = Pick<LintMessage, 'nodeId' | 'ruleId'>
+
+/** A rule a layer ignores, with what the rule reports on it now. */
+export interface LintIgnored extends LintTarget {
+  severity: Exclude<Severity, 'off'>
+  /** The findings the ignore hides; none once the layer no longer has them. */
+  messages: LintMessage[]
+}
+
 export interface LintResult {
+  /** Findings to show; those a layer ignores are in `ignored` instead, and left out of counts. */
   messages: LintMessage[]
   errorCount: number
   warningCount: number
   infoCount: number
+  /** Every enabled rule a checked layer ignores, in walk order. */
+  ignored: LintIgnored[]
 }
 
 export interface LintConfig {

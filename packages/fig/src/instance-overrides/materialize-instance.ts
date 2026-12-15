@@ -1,7 +1,7 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { Effect as KiwiEffect, NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { scaleGeometryPaths } from '@open-pencil/scene-graph/copy'
 import {
   assignmentOverrideField,
@@ -9,8 +9,10 @@ import {
   setInstanceOverride,
   variableModeOverrideField
 } from '@open-pencil/scene-graph/instances/overrides'
+import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scene-graph/variables'
+import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
 import { nodeChangeToProps } from '../node-change'
 import { modeledEffectIndexes } from '../node-change/paint'
@@ -77,9 +79,9 @@ function shareUnchanged(node: SceneNode, source: SceneNode): void {
   for (const field of Object.keys(node)) {
     if (OWN_FIELDS.has(field)) continue
     const value: unknown = Reflect.get(node, field)
+    if (value === null || typeof value !== 'object') continue
     const original: unknown = Reflect.get(source, field)
-    if (value === original || value === null || typeof value !== 'object') continue
-    if (original === null || typeof original !== 'object') continue
+    if (value === original || original === null || typeof original !== 'object') continue
     // Most of a layer's lists are empty, and two empty lists need no deep comparison.
     const bothEmpty =
       Array.isArray(value) && Array.isArray(original) && value.length + original.length === 0
@@ -123,6 +125,28 @@ function scaleInheritedOutlines(
       scale.stroke.y
     )
   }
+  // A path that changes shape plays at the instance's size, as its outline is drawn.
+  const shape = converted.keyframeTracks?.[SHAPE_ADDRESS]
+  if (shape && converted.keyframeTracks) {
+    const scaled = [scale.fill.x, 0, 0, 0, scale.fill.y, 0, 0, 0, 1] as const
+    converted.keyframeTracks = {
+      ...converted.keyframeTracks,
+      [SHAPE_ADDRESS]: {
+        ...shape,
+        keyframes: shape.keyframes.map((keyframe) =>
+          keyframe.value.type === 'PATH'
+            ? {
+                ...keyframe,
+                value: {
+                  type: 'PATH',
+                  value: transformVectorNetwork([...scaled], keyframe.value.value)
+                }
+              }
+            : keyframe
+        )
+      }
+    }
+  }
 }
 
 /** What an occurrence tree needs beyond the graph it is written into. */
@@ -137,8 +161,14 @@ export interface MaterializeInstanceOptions {
    * its saved GUID, so it keeps one id across loads. Undefined creates it under a fresh id.
    */
   recordId?: (occurrence: InstanceOccurrence) => string | undefined
-  /** The motion a record's layer plays, read from records apart from it, such as its tracks. */
-  motion?: (record: InstanceOccurrence['properties']) => Partial<SceneNode>
+  /**
+   * The motion a record's layer plays, read from records apart from it, such as its tracks, and
+   * beside its path `own`, which a shape track is read onto.
+   */
+  motion?: (
+    record: InstanceOccurrence['properties'],
+    own: VectorNetwork | null
+  ) => Partial<SceneNode>
 }
 
 /** A document or a variable is a resource record, never a node in an expansion. */
@@ -169,7 +199,8 @@ export function materializeInstance(
   const validate = (current: InstanceOccurrence): void => {
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
     const converted = nodeChangeToProps(current.properties, blobs, 'occurrence')
-    if (motion) Object.assign(converted, motion(current.properties))
+    if (motion)
+      Object.assign(converted, motion(current.properties, converted.vectorNetwork ?? null))
     scaleInheritedOutlines(converted, current)
     if (converted.nodeType === 'TEXT' && current.derivedSize) {
       converted.derivedLayout = { width: current.derivedSize.x, height: current.derivedSize.y }
@@ -209,7 +240,21 @@ export function materializeInstance(
       }
     }
   }
-  /** A record of its own takes its saved GUID, and a copy inside an instance a fresh id. */
+  /**
+   * A copy inside an instance takes the ID its place spells, as Figma names it: the instance it
+   * sits in and its own GUID, `I<instance>;<GUID>`, a copy in a nested instance adding its GUID
+   * to that instance's ID. A component's layers have GUIDs of their own, so no two copies in one
+   * instance spell the same ID. Every reading of the file names the copy alike, whatever order
+   * its pages load in, so the copy another reading sent to a room is the same layer as this one.
+   * A place another layer took already gets a fresh ID.
+   */
+  const copyId = (current: InstanceOccurrence, parent: string): string | undefined => {
+    const instance = graph.closest(parent, (node) => node.type === 'INSTANCE')?.id
+    if (instance === undefined) return undefined
+    const id = `${instance.startsWith('I') ? instance : `I${instance}`};${current.sourceId}`
+    return graph.isEntityIdTaken(id) ? undefined : id
+  }
+  /** A record of its own takes its saved GUID, and a copy inside an instance its place's ID. */
   const createLayer = (
     current: InstanceOccurrence,
     nodeType: SceneNode['type'],
@@ -217,7 +262,7 @@ export function materializeInstance(
     props: Partial<SceneNode>,
     owner: SceneNode | undefined
   ): SceneNode => {
-    const id = owner ? undefined : recordId?.(current)
+    const id = owner ? copyId(current, parent) : recordId?.(current)
     return id
       ? graph.createNodeWithId(id, nodeType, parent, props)
       : graph.createNode(nodeType, parent, props)

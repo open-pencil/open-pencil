@@ -1,8 +1,9 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, within } from 'storybook/test'
 
 import { planOnboarding, roleOptions } from '@/app/ai/models/settings/onboarding/plan'
 import type { AIModelRole } from '@/app/ai/models/types'
+
+import preview from '#storybook/preview'
 
 import AISetupRoles from './AISetupRoles.vue'
 
@@ -15,7 +16,7 @@ const plan = planOnboarding(
   { agentsAvailable: false }
 )
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Settings/AI Setup/Roles',
   args: { isRecommended: true },
   render: (args) => ({
@@ -28,12 +29,9 @@ const meta = {
     template:
       '<div class="flex w-[34rem] max-w-full flex-col gap-3"><AISetupRoles v-bind="args" :plan="plan" :options="options" /></div>'
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const RecommendedOpenRouter: Story = {
+export const RecommendedOpenRouter = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('combobox', { name: 'Fast tasks' })).not.toHaveTextContent(
@@ -41,5 +39,5 @@ export const RecommendedOpenRouter: Story = {
     )
     await expect(canvas.queryByRole('button', { name: 'Use recommended setup' })).toBeNull()
   }
-}
-export const ChangedFromRecommended: Story = { args: { isRecommended: false } }
+})
+export const ChangedFromRecommended = meta.story({ args: { isRecommended: false } })

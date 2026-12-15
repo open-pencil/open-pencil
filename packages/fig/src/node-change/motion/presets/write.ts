@@ -1,5 +1,9 @@
-import type { KiwiNodeChange, SceneNodeToKiwiContext } from '#fig/node-change/export/context'
-import { bindPresetTrack, mintMotionGuid, trackRecords } from '#fig/node-change/motion/write'
+import {
+  claimNewGuid,
+  type KiwiNodeChange,
+  type SceneNodeToKiwiContext
+} from '#fig/node-change/export/context'
+import { bindPresetTrack, trackRecords } from '#fig/node-change/motion/write'
 import { easingToKiwi } from '#fig/node-change/variable/easing'
 import { isEqual } from 'es-toolkit/predicate'
 
@@ -203,7 +207,7 @@ function definitionRecords(
 ): KiwiNodeChange {
   const library = LIBRARY[kind]
   return {
-    guid: mintMotionGuid(context, localIdCounter),
+    guid: claimNewGuid(1, localIdCounter, context.assignedGuidValues),
     phase: 'CREATED',
     type: 'CODE_COMPONENT',
     name: `${NAME_PREFIX}${kind}`,
@@ -406,7 +410,7 @@ export function serializeMotionPresets(
   node.motionPresets.forEach((preset, index) => {
     const properties = definitionOf(context, sink, preset.kind, localIdCounter)
     const library = LIBRARY[preset.kind]
-    const guid = mintMotionGuid(context, localIdCounter)
+    const guid = claimNewGuid(1, localIdCounter, context.assignedGuidValues)
     sink.push({
       guid,
       phase: 'CREATED',
@@ -430,7 +434,7 @@ export function serializeMotionPresets(
           time: keyframe.time - preset.offset
         }))
       }
-      const trackGuid = mintMotionGuid(context, localIdCounter)
+      const trackGuid = claimNewGuid(1, localIdCounter, context.assignedGuidValues)
       if (address !== null && !bindPresetTrack(node, nc, address, local, guid, trackGuid)) return
       const [trackRecord, ...keyframes] = trackRecords(
         context,

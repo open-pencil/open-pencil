@@ -1,5 +1,6 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import type { Keyframe } from '@open-pencil/scene-graph/motion'
+import { SHAPE_ADDRESS, type Keyframe } from '@open-pencil/scene-graph/motion'
+import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 
 import { solid } from '../paints'
 
@@ -71,6 +72,40 @@ export function createSecondFrame(graph: SceneGraph, pageId: string): string {
     fills: [solid(0.3, 0.7, 0.4)],
     keyframeTracks: {
       'motion/translationX': { operation: 'OFFSET', keyframes: [at(0, 0), at(1, 200)] }
+    }
+  })
+  return frame.id
+}
+
+/**
+ * A 240 × 160 frame holding a blue vector that changes shape over a second: a diamond whose
+ * corners pull out to a square, keyed linearly.
+ */
+export function createMorphingFrame(graph: SceneGraph, pageId: string): string {
+  const frame = graph.createNode('FRAME', pageId, {
+    name: 'Morph',
+    width: 240,
+    height: 160,
+    fills: [solid(1, 1, 1)]
+  })
+  const diamond = parseSVGPath('M40 0 L80 40 L40 80 L0 40 Z', 'NONZERO')
+  const square = parseSVGPath('M0 0 L80 0 L80 80 L0 80 Z', 'NONZERO')
+  graph.createNode('VECTOR', frame.id, {
+    name: 'Shape',
+    x: 80,
+    y: 40,
+    width: 80,
+    height: 80,
+    vectorNetwork: diamond,
+    fills: [solid(0.2, 0.4, 1)],
+    keyframeTracks: {
+      [SHAPE_ADDRESS]: {
+        operation: 'SET',
+        keyframes: [
+          { time: 0, value: { type: 'PATH', value: diamond }, easing: linear },
+          { time: 1, value: { type: 'PATH', value: square }, easing: linear }
+        ]
+      }
     }
   })
   return frame.id

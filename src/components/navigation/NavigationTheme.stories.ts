@@ -1,9 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import NavigationStates from './examples/States.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Editor/Navigation',
   tags: ['autodocs'],
   parameters: {
@@ -14,12 +15,9 @@ const meta = {
     }
   },
   component: NavigationStates
-} satisfies Meta<typeof NavigationStates>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Dark: Story = {
+export const Dark = meta.story({
   globals: { theme: 'dark' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -31,8 +29,8 @@ export const Dark: Story = {
     )
     await expect(canvas.getByLabelText('Active tab')).toHaveAttribute('data-active')
   }
-}
+})
 
-export const Light: Story = {
+export const Light = meta.story({
   globals: { theme: 'light' }
-}
+})

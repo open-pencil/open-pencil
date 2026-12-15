@@ -35,6 +35,11 @@ export function motionDriver(page: () => Page) {
       return built
     },
 
+    /** Builds a frame whose vector changes shape, and returns the frame's ID. */
+    addMorphingFrame(): Promise<string> {
+      return scenes.build('createMorphingFrame')
+    },
+
     /** Builds a second animated frame beside the first, and returns its ID. */
     addSecondFrame(): Promise<string> {
       return scenes.build('createSecondFrame')
@@ -103,6 +108,41 @@ export function motionDriver(page: () => Page) {
         ([frame, seconds]) => window.openPencil?.getStore?.().setMotionPlayhead(frame, seconds),
         [frame, seconds] as const
       )
+    },
+
+    /** Places a Lottie file centred on (200, 150), as a drop does, and returns the frame's ID. */
+    async placeLottie(animation: object, name: string): Promise<string> {
+      return page().evaluate(
+        async ([json, fileName]) => {
+          const store = window.openPencil?.getStore?.()
+          if (!store) throw new Error('No editor')
+          store.select([])
+          await store.placeFiles([new File([json], fileName)], 200, 150)
+          const placed = store.graph.getChildren(store.state.currentPageId).at(-1)
+          if (!placed) throw new Error('Nothing placed')
+          store.select([])
+          return placed.id
+        },
+        [JSON.stringify(animation), name] as const
+      )
+    },
+
+    /** Changes the opacity of the first layer inside `frameId`, as an edit would. */
+    async fadeFirstLayer(frameId: string, opacity: number): Promise<void> {
+      await page().evaluate(
+        ([id, value]) => {
+          const store = window.openPencil?.getStore?.()
+          const layer = store?.graph.getChildren(id)[0]
+          if (store && layer)
+            store.updateNodeWithUndo(layer.id, { opacity: value }, 'Change opacity')
+        },
+        [frameId, opacity] as const
+      )
+    },
+
+    /** Leaves the Motion timeline, the frames kept, so the canvas draws them at rest. */
+    async clearPlayhead(): Promise<void> {
+      await page().evaluate(() => window.openPencil?.getStore?.().clearMotionPlayhead())
     },
 
     /** Takes the last step back. */

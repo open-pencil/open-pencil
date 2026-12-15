@@ -13,7 +13,7 @@ import {
   pageOptions,
   requestedPage
 } from '#cli/app/target'
-import { ok, printError } from '#cli/format'
+import { ok, printError, warn } from '#cli/format'
 import {
   cliIO as io,
   loadDocument,
@@ -59,6 +59,8 @@ export interface ExportArgs {
   assets: string
   fonts?: string
   framework: string
+  csf: string
+  preview?: string
   'design-images': boolean
   watch?: boolean
   'font-policy': string
@@ -70,6 +72,7 @@ export interface ExportArgs {
 }
 
 async function writeAndLog(path: string, content: string | Uint8Array) {
+  await mkdir(dirname(path), { recursive: true })
   await writeFile(path, content)
   const size = typeof content === 'string' ? content.length : content.length
   console.log(ok(`Exported ${path} (${(size / 1024).toFixed(1)} KB)`))
@@ -124,6 +127,8 @@ async function exportViaApp(format: string, args: ExportArgs) {
     format === 'HTML' ||
     format === 'FIG' ||
     format === 'PPTX' ||
+    format === 'LOTTIE' ||
+    format === 'DOTLOTTIE' ||
     format === 'STORYBOOK'
   ) {
     printError(`${format} export is only available in file mode right now.`)
@@ -165,6 +170,9 @@ async function writeExport(output: string, result: ExportResult) {
     await writeFile(assetPath, asset.content)
   }
   if (assets.length > 0) console.log(ok(`Assets: ${assets.length} files`))
+  // What the format could not write is left out of the file; say so beside it.
+  for (const warning of result.warnings ?? [])
+    console.log(warn(`${warning.nodeName}: ${warning.message}`))
 }
 
 async function prepareGraphForExport(
@@ -322,6 +330,17 @@ export default defineCommand({
       type: 'string',
       description: 'Storybook framework: react, vue, or html (default: react)',
       default: 'react'
+    },
+    csf: {
+      type: 'string',
+      description:
+        "Storybook story format: 3, or 4 for type-safe stories from the project's definePreview(), React and Vue only (default: 3)",
+      default: '3'
+    },
+    preview: {
+      type: 'string',
+      description:
+        "Storybook CSF 4: the import stories take the project's preview from (default: #.storybook/preview)"
     },
     'design-images': {
       type: 'boolean',

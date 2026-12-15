@@ -15,7 +15,7 @@ const COVER_PAGE_NAME = 'cover'
 export function figThumbnailPageId(pages: readonly ThumbnailPage[]): string | undefined {
   const normalizedNames = pages.map((page) => ({
     page,
-    name: page.name.trim().toLocaleLowerCase()
+    name: page.name.trim().toLowerCase()
   }))
   return (
     normalizedNames.find(({ name }) => name === COVER_PAGE_NAME)?.page.id ??

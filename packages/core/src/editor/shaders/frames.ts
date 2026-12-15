@@ -380,5 +380,17 @@ export function createShaderFrames(
     await drain()
   }
 
-  return { setShaderRasterizer, hasShaderRasterizer, settleShaderFrames, drawPageShaderFrames }
+  /**
+   * Whether a frame is being stored, which follows the preset and size an edit set, as layout
+   * follows the layers: no edit of its own, though a save or recovery copy keeps it.
+   */
+  const isStoringShaderFrame = () => storing !== null
+
+  return {
+    setShaderRasterizer,
+    hasShaderRasterizer,
+    settleShaderFrames,
+    drawPageShaderFrames,
+    isStoringShaderFrame
+  }
 }

@@ -462,3 +462,48 @@ describe('a boolean in a resized frame', () => {
     expect(changes.get(boolean.id)).toEqual({ x: 40, y: 40, width: 30, height: 60 })
   })
 })
+
+describe('a boolean whose operands a resize moves', () => {
+  function subtraction(constraint: ConstraintType, operandsAt = 0) {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 300, height: 220 })
+    const boolean = graph.createNode('BOOLEAN_OPERATION', frame.id, {
+      x: 40,
+      y: 40,
+      width: 30,
+      height: 60,
+      booleanOperation: 'SUBTRACT'
+    })
+    const pinned = { horizontalConstraint: constraint, verticalConstraint: constraint }
+    graph.createNode('RECTANGLE', boolean.id, { x: operandsAt, width: 60, height: 60, ...pinned })
+    graph.createNode('RECTANGLE', boolean.id, {
+      x: operandsAt + 30,
+      width: 30,
+      height: 60,
+      ...pinned
+    })
+    const originals = collectResizeDescendants(graph, frame.id)
+    if (!originals) throw new Error('Expected the boolean')
+    const changes = computeConstrainedResizeChanges(
+      graph,
+      frame.id,
+      { width: 300, height: 220 },
+      { width: 400, height: 300 },
+      originals
+    )
+    return changes.get(boolean.id)
+  }
+
+  test('moves its box with them when they all move by the same offset', () => {
+    expect(subtraction('CENTER')).toEqual({ x: 90, y: 80, width: 30, height: 60 })
+    expect(subtraction('MAX')).toEqual({ x: 140, y: 120, width: 30, height: 60 })
+  })
+
+  test('fits its operands when they change size, as only the renderer measures the result', () => {
+    expect(subtraction('STRETCH')).toEqual({ x: 40, y: 40, width: 160, height: 140 })
+  })
+
+  test('fits its operands when its saved box lies outside them, as a stale box would stay so', () => {
+    expect(subtraction('CENTER', 20)).toEqual({ x: 110, y: 80, width: 60, height: 60 })
+  })
+})

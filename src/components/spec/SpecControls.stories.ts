@@ -1,13 +1,14 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 
 import type { SpecMark } from '@open-pencil/core'
 import type { SpecBlockType } from '@open-pencil/core/specs'
 
+import preview from '#storybook/preview'
+
 import SpecControls from './SpecControls.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Editor/Properties/Spec',
   tags: ['autodocs'],
   parameters: {
@@ -40,13 +41,11 @@ const meta = {
         />
       </div>`
   })
-} satisfies Meta
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
-export const Default: Story = {}
+export const Default = meta.story()
 
-export const ToggleMarksAndTurnInto: Story = {
+export const ToggleMarksAndTurnInto = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const bold = canvas.getByRole('button', { name: /Bold/ })
@@ -58,4 +57,4 @@ export const ToggleMarksAndTurnInto: Story = {
     await userEvent.click(within(document.body).getByRole('option', { name: 'Heading 2' }))
     await expect(canvas.getByRole('combobox', { name: 'Block' })).toHaveTextContent('Heading 2')
   }
-}
+})

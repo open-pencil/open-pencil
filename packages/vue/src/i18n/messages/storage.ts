@@ -5,7 +5,9 @@ export const storageMessageDefaults = {
   emptyStorageWorkspace: 'No stored documents yet.',
   loadingDocuments: 'Loading documents…',
   notConfigured: 'Configure storage before using this workspace.',
-  providerS3: 'S3 storage',
+  providerS3: 'S3 bucket',
+  notAServer:
+    'Documents and libraries are kept in your bucket, with no server in between. To host OpenPencil for a team, run OpenPencil Cloud.',
   providerR2: 'Cloudflare R2',
   providerAmazonS3: 'Amazon S3',
   providerBackblaze: 'Backblaze B2',

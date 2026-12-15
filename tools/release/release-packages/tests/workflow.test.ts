@@ -85,8 +85,8 @@ describe('release workflow', () => {
   test('uses conventional release artifact locations', () => {
     expect(releasePaths('/repo')).toEqual({
       root: '/repo',
-      artifacts: '/repo/.npm-packages',
-      prepared: '/repo/.publish'
+      artifacts: join('/repo', '.npm-packages'),
+      prepared: join('/repo', '.publish')
     })
   })
 

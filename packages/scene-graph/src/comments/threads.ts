@@ -1,3 +1,5 @@
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
 import type { SceneGraph } from '../graph'
 import type { Color, Vector } from '../primitives'
 import type { CommentReply, CommentThread, SceneNode } from '../types'
@@ -26,7 +28,7 @@ export function commentTimestamp(): string {
 
 /** Oldest first, the order threads and replies are shown and numbered in. */
 export function byCreatedAt(a: { createdAt: string }, b: { createdAt: string }): number {
-  return a.createdAt.localeCompare(b.createdAt)
+  return compareCodeUnits(a.createdAt, b.createdAt)
 }
 
 /** A thread's replies, without the deleted ones kept as tombstones. */

@@ -236,3 +236,24 @@ describe('decorations of style runs with fills of their own', () => {
     expectUnderlineInRangePaints([black], [gradient(), solid(1, 0, 0, 0.5)])
   })
 })
+
+describe('style runs with pattern fills', () => {
+  test("a range whose pattern has no source draws Figma's placeholder grid, not its colour", () => {
+    const unsourced: Fill = { ...black, type: 'PATTERN', sourceNodeId: '4294967295:4294967295' }
+    const start = rangeStart(draw([black]))
+    const rgba = draw([black], [unsourced])
+    const darkPixels = (from: number, to: number) => {
+      let count = 0
+      for (let y = 0; y < HEIGHT; y++) {
+        for (let x = from; x < to; x++) {
+          const index = (y * WIDTH + x) * 4
+          if ((rgba[index + 3] ?? 0) > 0 && (rgba[index] ?? 0) < 200) count++
+        }
+      }
+      return count
+    }
+    // The layer's characters stay black; the range's show only the grid's light squares.
+    expect(darkPixels(0, start)).toBeGreaterThan(0)
+    expect(darkPixels(start, WIDTH)).toBe(0)
+  })
+})

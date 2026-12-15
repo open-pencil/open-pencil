@@ -3,9 +3,10 @@ import { isEmptyObject, isUndefined, mapValues, omitBy, partition, pick } from '
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { INSTANCE_OVERRIDE_FIELDS } from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { autoLayoutSizingField } from '@open-pencil/scene-graph/layout'
 
-import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '../definitions'
-import { propsToOverrides } from '../overrides'
+import { DESIGN_JSX_SUPPORTED_PROPERTIES, designJSXProp } from '../definitions'
+import { explicitSize, propsToOverrides } from '../overrides'
 import { isLayerRef, type LayerRefs } from '../refs'
 import type { RenderContext } from '../render/node'
 import { applyBindings, layerMetadata, preparePropsForRender } from '../render/props'
@@ -104,6 +105,38 @@ export function componentPropNames(
   return component ? namesOnInstance(graph, component) : []
 }
 
+/** The sizing an instance's own side asks for: fixed for a number, hug for `hug` or `fill`. */
+function authoredSizing(value: unknown, pixels: number | undefined): 'FIXED' | 'HUG' | null {
+  if (pixels !== undefined) return 'FIXED'
+  return value === 'hug' || value === 'fill' ? 'HUG' : null
+}
+
+/**
+ * What an instance's own `w` and `h` change from its component, read as any layer's are. A
+ * number, `hug`, or `fill` takes the side from the component's share, now and after later syncs;
+ * any authored dimension replaces the sizing mode the instance inherits on that axis.
+ */
+function authoredSizeOverrides(
+  props: Record<string, unknown>,
+  component: SceneNode,
+  overrides: Partial<SceneNode>
+): void {
+  const size = explicitSize(props)
+  const sides = [
+    ['w', size.width, 'relativeWidth', 'HORIZONTAL'],
+    ['h', size.height, 'relativeHeight', 'VERTICAL']
+  ] as const
+  // Instances inherit their container layout, but explicitly authored dimensions
+  // must also replace the inherited sizing mode on that axis.
+  const layout = overrides.layoutMode ?? component.layoutMode
+  for (const [name, pixels, share, axis] of sides) {
+    const mode = authoredSizing(designJSXProp(props, name), pixels)
+    if (!mode) continue
+    overrides[share] = null
+    if (layout !== 'NONE') overrides[autoLayoutSizingField(layout, axis)] = mode
+  }
+}
+
 /** The error for an `<Instance>` whose component no name, ID, or ref finds. */
 function componentNotFound(props: Record<string, unknown>): Error {
   const ref = props.component ?? props.componentId ?? props.of
@@ -130,23 +163,7 @@ export async function renderInstanceNode(
     ...propsToOverrides(props, false, parentLayout, graph.documentColorSpace),
     ...layerMetadata(modes, bound.references)
   }
-  // Instances inherit their container layout, but explicitly authored dimensions
-  // must also replace the inherited sizing mode on that axis.
-  const layout = overrides.layoutMode ?? component.layoutMode
-  if (layout !== 'NONE') {
-    const axes =
-      layout === 'HORIZONTAL'
-        ? (['primaryAxisSizing', 'counterAxisSizing'] as const)
-        : (['counterAxisSizing', 'primaryAxisSizing'] as const)
-    for (const [dimension, field] of [
-      ['w', axes[0]],
-      ['h', axes[1]]
-    ] as const) {
-      const value = props[dimension]
-      if (typeof value === 'number') overrides[field] = 'FIXED'
-      else if (value === 'hug' || value === 'fill') overrides[field] = 'HUG'
-    }
-  }
+  authoredSizeOverrides(props, component, overrides)
   const instance = graph.createInstance(component.id, parentId, overrides)
   if (!instance)
     throw new Error(`<Instance> of ${component.name} would put the component inside itself`)

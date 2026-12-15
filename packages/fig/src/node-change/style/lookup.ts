@@ -75,11 +75,20 @@ export function createTextStyleLookup(
   }
 }
 
-/** The fields a text style gives a layer; a style without a decoration clears the layer's. */
+/** The values a text style record leaves out, as Figma omits a field at its default. */
+export const TEXT_STYLE_DEFAULTS: Partial<Pick<NodeChange, TextStyleField>> = {
+  textDecoration: 'NONE',
+  textCase: 'ORIGINAL',
+  paragraphSpacing: 0,
+  paragraphIndent: 0,
+  listSpacing: 0,
+  leadingTrim: 'NONE'
+}
+
 export function textStyleValues(
   style: Partial<StyleSource>
 ): Partial<Pick<NodeChange, TextStyleField>> {
-  const values: Partial<Pick<NodeChange, TextStyleField>> = { textDecoration: style.textDecoration }
+  const values: Partial<Pick<NodeChange, TextStyleField>> = { ...TEXT_STYLE_DEFAULTS }
   for (const field of TEXT_STYLE_FIELDS) {
     if (style[field] !== undefined) {
       Object.assign(values, { [field]: style[field] })

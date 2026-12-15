@@ -228,6 +228,116 @@ test('a swapped nested instance takes the mode of the component that replaced it
   expect(nestedWidth(fixture({ [OUTER]: outer }))).toBe(WIDTH_BY_MODE[WIDE])
 })
 
+function swappedToWide(nested: Partial<NodeChange>, outer: Partial<NodeChange> = {}): Patches {
+  const swap = at([NESTED], { overriddenSymbolID: guid(WIDE_LEAF) })
+  return {
+    [LEAF]: modes([SIZES, COMPACT]),
+    [NESTED]: nested,
+    [OUTER]: { ...outer, ...instanceOf(CARD, [swap]) }
+  }
+}
+
+test('a swapped nested instance drops the mode it copied from the component it replaced', () => {
+  const { nested } = nestedNode(fixture(swappedToWide(modes([SIZES, COMPACT]))))
+
+  expect(nested.width).toBe(WIDTH_BY_MODE[WIDE])
+  expect(nested.variableModes).toEqual({ [`1:${SIZES}`]: `1:${WIDE}` })
+})
+
+test('a swapped nested instance drops the copied mode its own root override repeats', () => {
+  const nested = {
+    ...modes([SIZES, COMPACT]),
+    ...instanceOf(LEAF, [at([LEAF], modes([SIZES, COMPACT]))])
+  }
+  const { nested: node } = nestedNode(fixture(swappedToWide(nested)))
+
+  expect(node.width).toBe(WIDTH_BY_MODE[WIDE])
+  expect(node.variableModes).toEqual({ [`1:${SIZES}`]: `1:${WIDE}` })
+})
+
+const DOT = 42
+const WIDE_LEAF_DOT = 43
+
+function withDotInWideLeaf(changes: NodeChange[]): NodeChange[] {
+  const dot: NodeChange = {
+    guid: guid(DOT),
+    type: 'SYMBOL',
+    size: { x: 40, y: 10 },
+    ...child(2, 'h')
+  }
+  const placed: NodeChange = {
+    guid: guid(WIDE_LEAF_DOT),
+    type: 'INSTANCE',
+    size: { x: WIDTH_BY_MODE[WIDE], y: 10 },
+    ...child(WIDE_LEAF, 'a'),
+    ...instanceOf(DOT),
+    variableConsumptionMap: {
+      entries: [
+        {
+          variableField: 'WIDTH',
+          variableData: { dataType: 'ALIAS', value: { alias: { guid: guid(WIDTH) } } }
+        }
+      ]
+    }
+  }
+  return [...changes, dot, placed]
+}
+
+test('a swapped nested instance lays the replacement out in the mode its root override pins', () => {
+  const nested = instanceOf(LEAF, [at([LEAF], modes([SIZES, COMPACT]))])
+  const patches = { ...swappedToWide(nested), [LEAF]: {} }
+  const { graph, nested: dot } = nestedNode(withDotInWideLeaf(fixture(patches)), OUTER, 2)
+
+  expect(graph.getNodeVariableModeId(dot.parentId ?? '', `1:${SIZES}`)).toBe(`1:${COMPACT}`)
+  expect(dot.width).toBe(WIDTH_BY_MODE[COMPACT])
+})
+
+test('a nested instance swapped for a missing component keeps the saved size of its copied mode', () => {
+  const patches = {
+    [LEAF]: modes([SIZES, WIDE]),
+    [NESTED]: { ...modes([SIZES, WIDE]), size: { x: SAVED_IN_WIDE, y: 10 } },
+    [OUTER]: instanceOf(CARD, [at([NESTED], { overriddenSymbolID: guid(99) })])
+  }
+  const outer = createOccurrenceInterpreter(fixture(patches)).instance(`1:${OUTER}`, {
+    onMissingComponent: ({ componentId }) => expect(componentId).toBe('1:99')
+  })
+  const nested = [...occurrences(outer)].find(({ sourceId }) => sourceId === `1:${NESTED}`)
+
+  expect(nested?.derivedSize).toEqual({ x: SAVED_IN_WIDE, y: 10 })
+})
+
+test('a swapped nested instance keeps a mode it set itself next to the replacement mode', () => {
+  const nestedModes = modes([SIZES, COMPACT], [THEME, DARK])
+  const { nested } = nestedNode(fixture(swappedToWide(nestedModes)))
+
+  expect(nested.width).toBe(WIDTH_BY_MODE[WIDE])
+  expect(nested.variableModes).toEqual({
+    [`1:${SIZES}`]: `1:${WIDE}`,
+    [`1:${THEME}`]: `1:${DARK}`
+  })
+})
+
+test('a swapped nested instance whose replacement pins no mode takes the outer mode', () => {
+  const patches = {
+    ...swappedToWide(modes([SIZES, COMPACT]), modes([SIZES, WIDE])),
+    [WIDE_LEAF]: { variableModeBySetMap: undefined }
+  }
+  const { graph, nested } = nestedNode(fixture(patches))
+
+  expect(nested.variableModes).toEqual({})
+  expect(graph.getNodeVariableModeId(nested.id, `1:${SIZES}`)).toBe(`1:${WIDE}`)
+})
+
+test('a mode the swap sets on the nested instance wins over the replacement mode', () => {
+  const swap = { overriddenSymbolID: guid(WIDE_LEAF), ...modes([SIZES, COMPACT]) }
+  const patches = {
+    [LEAF]: modes([SIZES, COMPACT]),
+    [NESTED]: modes([SIZES, COMPACT]),
+    [OUTER]: instanceOf(CARD, [at([NESTED], swap)])
+  }
+  expect(nestedWidth(fixture(patches))).toBe(WIDTH_BY_MODE[COMPACT])
+})
+
 test('a mode of a collection the nested instance does not bind keeps its saved size', () => {
   expect(nestedWidth(fixture({ [OUTER]: modes([THEME, DARK]) }))).toBe(SAVED_WIDTH)
 })

@@ -115,6 +115,64 @@ export async function dotSet(): Promise<SceneGraph> {
   return graph
 }
 
+/** `dotSet` saved with its Show dot boolean under a GUID past 31 bits, as Figma makes them. */
+export async function wideBooleanArchive(): Promise<Uint8Array> {
+  const parsed = parseFigBuffer((await exportFigFile(await dotSet())).slice().buffer)
+  const set = setRecord(parsed.nodeChanges)
+  const property = expectDefined(
+    definitionsOf(set).find((definition) => definition.type === 'BOOL'),
+    'boolean property'
+  )
+  const saved = guidOf(property.id)
+  property.id = KIT_PROPERTY
+  for (const variant of variantRecords(parsed.nodeChanges, set))
+    for (const copy of (variant.componentPropDefs ?? []) as SavedCopy[])
+      if (guidOf(copy.parentPropDefId) === saved) copy.parentPropDefId = KIT_PROPERTY
+  return encodeArchive(parsed)
+}
+
+/** The ID a property made in OpenPencil has, which spells no GUID. */
+export const FRESH_PROPERTY = 'prop:fresh'
+
+/**
+ * A card saved under `cardId`, whose Wide boolean keeps the GUID `wideId` past 31 bits beside
+ * Fresh, made in OpenPencil, with an instance that sets both and, unless `variables` is false, a
+ * variable collection, which takes an internal canvas.
+ */
+export function wideCard(cardId: string, wideId: string, { variables = true } = {}): SceneGraph {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const card = graph.createNode('COMPONENT', page.id, {
+    name: 'Card',
+    componentPropertyDefinitions: [
+      { id: wideId, name: 'Wide', type: 'BOOLEAN', defaultValue: 'true' },
+      { id: FRESH_PROPERTY, name: 'Fresh', type: 'BOOLEAN', defaultValue: 'true' }
+    ]
+  })
+  card.source.id = cardId
+  graph.createNode('RECTANGLE', card.id, { name: 'Dot' })
+  graph.createInstance(card.id, page.id, {
+    name: 'Card instance',
+    componentPropertyAssignments: { [wideId]: 'false', [FRESH_PROPERTY]: 'false' }
+  })
+  if (variables) graph.createVariable('Gap', 'FLOAT', graph.createCollection('Theme').id, 4)
+  return graph
+}
+
+/** The GUIDs a written card's definitions and its instance's assignments name, and every record's. */
+export function cardPropertyGuids(records: NodeChange[]) {
+  const named = (name: string) => records.find((record) => record.name === name)
+  return {
+    definitions: definitionsOf(expectDefined(named('Card'), 'card')).map((definition) =>
+      guidOf(definition.id)
+    ),
+    assignments: (
+      (named('Card instance')?.componentPropAssignments ?? []) as { defID?: GUID }[]
+    ).map((assignment) => guidOf(assignment.defID)),
+    records: records.map((record) => guidOf(record.guid))
+  }
+}
+
 /** Each variant's copies, by the name of the set property each copies, and its dot's binding. */
 export function savedCopies(records: NodeChange[]) {
   const set = setRecord(records)

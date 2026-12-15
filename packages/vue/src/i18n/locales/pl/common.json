@@ -46,5 +46,6 @@
   "browserSupport": "Sprawdź obsługę w przeglądarkach",
   "showPassword": "Pokaż hasło",
   "hidePassword": "Ukryj hasło",
+  "selected": "Wybrane",
   "typeToConfirm": "Aby potwierdzić, wpisz „{text}”."
 }

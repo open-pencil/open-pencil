@@ -11,6 +11,7 @@ export function createDefaultEditorSharedState(): EditorSharedState {
     documentKind: 'design',
     snappingPreferences: { ...DEFAULT_SNAPPING_PREFERENCES },
     showPixelGrid: true,
+    showGuides: true,
     showSizeLabels: true,
     gradientEdit: null,
     blurRampEdit: null,

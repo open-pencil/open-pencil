@@ -3,6 +3,8 @@ import * as v from 'valibot'
 
 import type { ACPAgentID } from '@open-pencil/core/constants'
 
+import type { MCPDirectory } from '@/app/automation/mcp/preferences'
+
 /**
  * A package the desktop app installs globally: an agent's ACP adapter, or one of OpenPencil's
  * companions pinned to a release version.
@@ -28,6 +30,7 @@ export type HostProgram =
       /** MCP clients may connect without a token; the desktop app makes the tokens itself. */
       tokenlessClients: boolean
       root: string
+      directories: MCPDirectory[]
       disabledTools: string[]
       scope: 'document' | 'selection'
     }
