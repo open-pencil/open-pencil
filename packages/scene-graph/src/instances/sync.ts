@@ -43,8 +43,8 @@ import {
   unplacedCopy,
   type InstanceSyncContext
 } from './copies'
+import { sourceWithEffectiveComponent } from './effective-source'
 import { INSTANCE_SYNC_FIELD_OWNERS, INSTANCE_SYNC_FIELDS } from './fields'
-import { sourceWithEffectiveComponent } from './main-component'
 import { matchFallbackChildren, matchLinkedChildren } from './matching'
 import {
   copiedComponentLayerId,
