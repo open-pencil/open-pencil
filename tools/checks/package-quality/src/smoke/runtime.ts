@@ -65,7 +65,10 @@ export async function verifyPublicImports(
     // A project's host page, which starts answering its editor when it loads.
     '@open-pencil/code-components/host/vue',
     '@open-pencil/code-components/host/react',
-    '@open-pencil/code-components/host/start'
+    '@open-pencil/code-components/host/start',
+    // A framework's adapter, which imports the framework a project installs as an optional peer.
+    '@open-pencil/code-components/frame/vue',
+    '@open-pencil/code-components/frame/react'
   ])
   const specifiers = manifests
     .flatMap(concreteImportSpecifiers)
