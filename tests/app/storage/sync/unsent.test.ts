@@ -448,6 +448,56 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     expect(frameNames(second)).toEqual(['Elsewhere'])
   })
 
+  test('keeping both leaves the conflict of a save that conflicted while the stored one downloads', async () => {
+    const window = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    const mine = await editAndSave(window, 'Mine')
+    await drain()
+
+    const held = storage.provider.holdNextRead()
+    const keeping = resolveCloudConflict(window, 'keep-both', 'Design (mine)')
+    await held.reached
+    // The window saves on the conflicting save, which uploads and conflicts in turn.
+    const latest = await editAndSave(window, 'Mine, more')
+    await drain()
+    held.release()
+    await keeping
+    await drain()
+
+    expect(copies()).toEqual([mine])
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict',
+      conflictRevision: 'r2'
+    })
+    await resolveCloudConflict(window, 'keep-both', 'Design (mine, more)')
+    await drain()
+    expect(copies()).toEqual([mine, latest])
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+    expect(await queued()).toBe(0)
+  })
+
+  test('taking the stored version leaves the conflict of a save that conflicted while it downloads', async () => {
+    const window = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    await editAndSave(window, 'Mine')
+    await drain()
+
+    const held = storage.provider.holdNextRead()
+    const taking = takeStoredVersion(binding.documentId)
+    await held.reached
+    await editAndSave(window, 'Mine, more')
+    await drain()
+    held.release()
+    await taking
+    await drain()
+
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict',
+      conflictRevision: 'r2'
+    })
+    expect(await queued()).toBe(1)
+  })
+
   test('keeping both copies the conflicting save, then the waiting one conflicts in turn', async () => {
     const { secondWork, firstWork } = await conflictWithSaveBehind()
 

@@ -8,7 +8,12 @@ import {
   seedStorageCanvasFromRemote
 } from '@/app/storage/sync/persist'
 import { queuedSaves, readQueuedSave } from '@/app/storage/sync/queued'
-import type { OutboxJob, StorageContentWithBase, StorageSaveBase } from '@/app/storage/sync/types'
+import {
+  isParkedJob,
+  type OutboxJob,
+  type StorageContentWithBase,
+  type StorageSaveBase
+} from '@/app/storage/sync/types'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 /**
@@ -69,9 +74,9 @@ async function takeStoredOver(
     await store.dropKeptSaves(canvasId, conflicting.revision)
     await outbox.remove(conflicting.id)
   }
-  const waiting = (await queuedSaves(outbox, canvasId)).length > 0
+  const next = (await queuedSaves(outbox, canvasId)).at(0)
   // Only over the copy as the conflict left it: a save made since keeps it.
-  const localRevision = waiting
+  const localRevision = next
     ? null
     : await seedStorageCanvasFromRemote({
         ...location,
@@ -82,7 +87,9 @@ async function takeStoredOver(
         remoteRevision: content.revision,
         ifRevision: meta.revision
       })
-  if (localRevision === null) {
+  // A save made since that waits on the person in turn, as one that conflicted too, keeps the
+  // state it left for them to resolve.
+  if (localRevision === null && !(next && isParkedJob(next))) {
     await store.updateMeta(canvasId, {
       syncStatus: 'pending',
       conflictRevision: null,
