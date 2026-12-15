@@ -441,6 +441,28 @@ describe('a page loads only for a peer’s edit to the file’s layers on it', (
     })
   })
 
+  test('a frame added with a layer inside, in a frame of an unloaded page, waits whole', async () => {
+    await withPeers(await editsFile(), async (open, settle) => {
+      const first = await open()
+      const second = await open()
+      await first.store.loadPageNodes(pageOf(first, 'Screens'))
+      await settle()
+      const group = first.store.graph.createNode('FRAME', layerNamed(first, 'Panel').id, {
+        name: 'Group'
+      })
+      first.store.graph.createNode('RECTANGLE', group.id, { name: 'Note' })
+      await settle()
+
+      expect(second.loaded).toEqual(['Screens'])
+      const children = (graph: SceneGraph, name: string) =>
+        graph.getChildren(expectDefined(named(graph, name)[0], name).id).map((l) => l.name)
+      for (const graph of [second.store.graph, await saved(second)]) {
+        expect(children(graph, 'Panel')).toEqual(['Field', 'Group'])
+        expect(children(graph, 'Group')).toEqual(['Note'])
+      }
+    })
+  })
+
   test('a layer added on a page neither peer loaded joins at once, and once', async () => {
     await withPeers(await editsFile(), async (open, settle) => {
       const first = await open()

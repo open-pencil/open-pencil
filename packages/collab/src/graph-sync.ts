@@ -4,6 +4,7 @@ import * as Y from 'yjs'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import type { CollabEditor } from './editor'
 import {
@@ -299,17 +300,32 @@ export function createYjsGraphSync({
     // Moves go first, so a layer moved out of a deleted parent survives the deletion.
     applySharedTree(sharedTreeOf(ydoc), editor.graph, ynodes, ydoc.getMap('meta'), changed, gone)
     for (const nodeId of gone) editor.graph.deleteNode(nodeId)
-    for (const nodeId of changed) holdIfUnplaced(editor.graph, nodeId, ynodes.get(nodeId))
+    for (const nodeId of changed) holdIfUnplaced(editor.graph, nodeId, ynodes, ynodes.get(nodeId))
     onApplied?.()
   }
 
-  /** A new layer under a file layer that waits for its page waits with it. */
-  function holdIfUnplaced(graph: SceneGraph, nodeId: string, ynode: Y.Map<unknown> | undefined) {
+  /**
+   * A new layer under a file layer that waits for its page waits with it, and so do the room's
+   * layers already placed under it, which leave the graph with it.
+   */
+  function holdIfUnplaced(
+    graph: SceneGraph,
+    nodeId: string,
+    ynodes: YNodes,
+    ynode: Y.Map<unknown> | undefined
+  ) {
     const pageId = ynode && readPage(ynode)
     const placed = nodeId === graph.rootId || graph.getNode(nodeId)?.parentId !== null
     if (placed || !isPagePending(pageId)) return
+    const subtree = new Map<string, string | undefined>()
+    const pending = [nodeId]
+    for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+      const layer = ynodes.get(id)
+      if (layer) subtree.set(id, readPage(layer))
+      appendAll(pending, graph.getNode(id)?.childIds ?? [])
+    }
     graph.deleteNode(nodeId)
-    hold(nodeId, pageId)
+    for (const [id, page] of subtree) hold(id, page)
   }
 
   function hold(nodeId: string, pageId: string | undefined) {
