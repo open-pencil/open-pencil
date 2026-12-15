@@ -1,5 +1,6 @@
 import { describe, test } from 'bun:test'
 
+import { propertyBinding } from '#fig-tests/helpers/component-props'
 import { expectSameFields, readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { nestedScaledText } from '#fig-tests/helpers/instance-overrides/nested-scale'
@@ -150,10 +151,7 @@ function bindPlacedText(records: NodeChange[], initial: string) {
     text.parameterConsumptionMap = {
       entries: [
         ...(text.parameterConsumptionMap?.entries ?? []),
-        {
-          variableField: 'TEXT_DATA',
-          variableData: { dataType: 'PROP_REF', value: { propRefValue: { defId: definition } } }
-        }
+        ...(propertyBinding(definition, 'TEXT_DATA').parameterConsumptionMap?.entries ?? [])
       ]
     }
     return { text: text.guid, instance, definition }
