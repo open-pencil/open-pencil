@@ -418,6 +418,36 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     expect(await keptSaves()).toBe(0)
   })
 
+  test('keeping both leaves a tab that took the stored version on the original', async () => {
+    const first = await openWindow()
+    const second = await openWindow()
+    const elsewhere = await openWindow()
+    await editAndSave(elsewhere, 'Elsewhere')
+    await drain()
+    setOnline(false)
+    await editAndSave(second, 'Second')
+    const firstWork = await editAndSave(first, 'First')
+    setOnline(true)
+    await drain()
+
+    // The second window takes the stored version while the first window's save waits behind.
+    await resolveCloudConflict(second, 'use-cloud', 'Design (copy)')
+    expect(second.getStorageSaveBase()).toMatchObject({ localRevision: null })
+    expect(frameNames(second)).toEqual(['Elsewhere'])
+    await drain()
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict'
+    })
+
+    // Keeping both from it copies the first window's save, which it does not show.
+    await resolveCloudConflict(second, 'keep-both', 'Design (first window)')
+    await drain()
+
+    expect(copies()).toEqual([firstWork])
+    expect(second.getStorageBinding()).toBe(binding)
+    expect(frameNames(second)).toEqual(['Elsewhere'])
+  })
+
   test('keeping both copies the conflicting save, then the waiting one conflicts in turn', async () => {
     const { secondWork, firstWork } = await conflictWithSaveBehind()
 

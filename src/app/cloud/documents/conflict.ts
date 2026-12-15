@@ -22,7 +22,7 @@ export function requestConflictChoice(store: EditorStore): void {
 
 /**
  * Resolves the open document's conflict. Keeping both moves the tab to the copy when the copy is
- * its own save, which the tab already shows; taking the server's version reloads the tab with
+ * its own last save, which the tab already shows; taking the server's version reloads the tab with
  * it; replacing it uploads the conflicting version over the newer one.
  */
 export async function resolveCloudConflict(
@@ -37,9 +37,9 @@ export async function resolveCloudConflict(
     // The tab moves to the copy when the copy holds its own last save, so its edits since go on
     // there. A save another window made stays that window's: this tab, a document moved to
     // meanwhile, or one of its own saves still waiting, made before or while the copy was
-    // made, stay as they are.
-    const madeFrom = store.getStorageSaveBase()?.localRevision ?? null
-    const own = madeFrom === null || madeFrom === copy.savedRevision
+    // made, stay as they are. So does a tab showing no save of this device, such as the stored
+    // version it took while another window's save waited.
+    const own = store.getStorageSaveBase()?.localRevision === copy.savedRevision
     if (own && store.getStorageBinding() === binding) {
       const copyBinding = { ...binding, documentId: copy.id }
       store.setStorageDocumentSource(copyBinding, copyName, copy.base)
