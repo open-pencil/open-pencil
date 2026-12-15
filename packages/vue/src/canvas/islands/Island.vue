@@ -8,6 +8,7 @@ import { controlRoles, sceneNodeToDesignDocument } from '@open-pencil/dom-css/ex
 
 import { useEditor } from '#vue/editor/context'
 
+import { useCodeComponentView } from './code-components'
 import { fieldInputLayers } from './controls/fields'
 import { DIALOG_BACKDROP, dialogOpen } from './controls/overlays'
 import { islandModel } from './model'
@@ -37,6 +38,7 @@ const { rootId, revision, tokens, faded, view } = defineProps<{
   faded?: ReadonlySet<string>
 }>()
 const editor = useEditor()
+const codeComponentView = useCodeComponentView()
 
 const container = useShadowContainer(useTemplateRef<HTMLElement>('host'), [tokens])
 
@@ -110,7 +112,9 @@ function Layers() {
           state: state.value,
           transitions: transitions.value,
           hidden: faded,
-          timeline
+          timeline,
+          codeComponentView,
+          revision
         },
         root,
         ''
