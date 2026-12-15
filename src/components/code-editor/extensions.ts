@@ -9,7 +9,8 @@ import {
   DESIGN_JSX_ELEMENTS,
   DESIGN_JSX_HELPERS,
   DESIGN_JSX_PROPERTIES,
-  elementPropsByName
+  elementPropsByName,
+  slotContentProps
 } from '@open-pencil/design-jsx'
 import type { MessagesOf } from '@open-pencil/vue/i18n'
 
@@ -75,12 +76,31 @@ function attributeTagName(view: EditorView, attribute: SyntaxNode | null): strin
   return null
 }
 
+/** The nodes that open an element: its tag with its attributes. */
+const OPEN_TAG_NODES: ReadonlySet<string> = new Set(['JSXOpenTag', 'JSXSelfClosingTag'])
+
+/** The name of the tag of the element that holds the element an attribute is written on. */
+function parentTagName(view: EditorView, attribute: SyntaxNode | null): string | null {
+  const tag = attribute?.parent
+  // A self-closing tag is its element; an open tag is the first node of one.
+  const element = tag?.name === 'JSXSelfClosingTag' ? tag : tag?.parent
+  const opening = element?.parent?.firstChild
+  if (!opening || !OPEN_TAG_NODES.has(opening.name)) return null
+  for (let child = opening.firstChild; child; child = child.nextSibling) {
+    if (TAG_NAME_NODES.has(child.name)) return view.state.doc.sliceString(child.from, child.to)
+  }
+  return null
+}
+
 /**
  * Whether the element an attribute is written on takes it, as the renderer checks it: each
  * element its own props, and an instance or a local component whatever it is given.
  */
 function knownAttribute(view: EditorView, name: string, attribute: SyntaxNode | null): boolean {
   if (RUNTIME_PROPS.has(name)) return true
+  // What an element takes for where it is written, as slot content names its slot.
+  const parent = parentTagName(view, attribute)
+  if (parent && slotContentProps(parent).includes(name)) return true
   const tag = attributeTagName(view, attribute)
   if (!tag) return PROPERTY_SET.has(name)
   const props = elementPropsByName(tag)

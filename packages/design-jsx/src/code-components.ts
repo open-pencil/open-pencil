@@ -24,6 +24,14 @@ export const CODE_COMPONENT_ELEMENT = 'code-component'
 export const CODE_SLOT_PROP = 'slot'
 
 /**
+ * The props an element takes for being written between the tags of an element named `parent`,
+ * besides its own: `slot` inside a `<CodeComponent>`, whose children are its slot content.
+ */
+export function slotContentProps(parent: string): readonly string[] {
+  return parent === 'CodeComponent' ? [CODE_SLOT_PROP] : []
+}
+
+/**
  * Marks `layers`, rendered from `content` between a `<CodeComponent>`'s tags, as its slot content,
  * each in the slot its `slot` prop names, sizes them, since the component lays out a box of each
  * one's size, and has the engine draw the instance; false where components cannot run.
