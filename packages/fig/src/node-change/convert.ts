@@ -144,8 +144,20 @@ const NODE_TYPE_MAP: Record<string, NodeType | 'DOCUMENT' | 'VARIABLE'> = {
   SLIDE_ROW: 'SLIDE_ROW',
   SLIDE_GRID: 'SLIDE_GRID',
   CODE_COMPONENT: 'CODE_COMPONENT',
+  // A Figma code layer, whose code is a project on Figma's servers: the picture of its last
+  // render the record keeps (`recordFillPaints`), in a rectangle.
+  CODE_INSTANCE: 'RECTANGLE',
   // Map to TEXT while retaining a format-neutral text path for rendering/editing.
   TEXT_PATH: 'TEXT'
+}
+
+/**
+ * A record's fill paints. A Figma code layer has none of its own: the picture of its last render
+ * stands in for them.
+ */
+function recordFillPaints(nc: NodeChange): NodeChange['fillPaints'] {
+  if (nc.fillPaints) return nc.fillPaints
+  return nc.type === 'CODE_INSTANCE' ? nc.codeSnapshot?.paints : undefined
 }
 
 function mapNodeType(type?: string): NodeType | 'DOCUMENT' | 'VARIABLE' {
@@ -839,7 +851,7 @@ export function nodeChangeToProps(
     deletedFrom: deletedFrom(nc),
     blendMode: (nc.blendMode as Fill['blendMode']) ?? 'PASS_THROUGH',
     booleanOperation: mapBooleanOperation(nc),
-    fills: convertFills(nc.fillPaints),
+    fills: convertFills(recordFillPaints(nc)),
     strokes: convertStrokes(
       nc.strokePaints,
       nc.strokeWeight,
