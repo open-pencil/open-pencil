@@ -36,5 +36,6 @@ export {
   parsePaintFallback,
   parseFragmentReference,
   splitCSSLayers,
-  splitCSSValue
+  splitCSSValue,
+  trimCSSWhitespace
 } from './values'

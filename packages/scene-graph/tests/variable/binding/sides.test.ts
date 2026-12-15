@@ -47,7 +47,8 @@ describe('binding a corner or a stroke side draws them apart, as Figma does', ()
   test('a stroke side bound on uniform strokes keeps the others at the weight', () => {
     const { layer } = boundLayer(UNIFORM_STROKE, 'borderTopWeight')
     expect(layer.independentStrokeWeights).toBe(true)
-    expect(sideWeights(layer)).toEqual([2, 2, 2, 2])
+    // The bound side takes its variable's value once the binding resolves.
+    expect(sideWeights(layer).slice(1)).toEqual([2, 2, 2])
   })
 
   test('a stroke weight bound on sides apart gives every side that weight', () => {

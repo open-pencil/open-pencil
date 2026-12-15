@@ -14,14 +14,17 @@ import { PGliteDialect } from 'kysely-pglite-dialect'
 
 const USER_ID = '55555555-5555-4555-8555-555555555555'
 
-async function insertOwner(database: CloudTestDatabase['database']): Promise<void> {
+async function insertOwner(
+  database: CloudTestDatabase['database'],
+  emailVerified = true
+): Promise<void> {
   await database
     .insertInto('user')
     .values({
       id: USER_ID,
       name: 'Owner',
       email: 'owner@example.com',
-      emailVerified: true,
+      emailVerified,
       image: null,
       role: 'user',
       banned: false
@@ -104,9 +107,58 @@ describe('Admin bootstrap', () => {
     try {
       await expect(
         grantDeploymentAdminByEmail(runtime.database, 'nobody@example.com')
-      ).rejects.toThrow('signs in once first')
+      ).rejects.toThrow('verifies it first')
       const events = await runtime.database.selectFrom('adminAuditEvent').select('id').execute()
       expect(events).toEqual([])
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('gives an account that never verified the address neither the approval nor admin', async () => {
+    const runtime = await createCloudTestDatabase()
+    try {
+      const enrollment = createEnrollmentService(runtime.database)
+      await insertOwner(runtime.database, false)
+      await approveEnrollmentByEmail(runtime.database, 'owner@example.com')
+      const [approved] = (await enrollment.list({ filter: 'approved' })).enrollments
+      expect(approved).toMatchObject({ email: 'owner@example.com', approvedUserId: null })
+      expect(await enrollment.statusForAccount(USER_ID)).toBe('unverified')
+      expect(await enrollment.isApproved(USER_ID)).toBe(false)
+      await expect(
+        grantDeploymentAdminByEmail(runtime.database, 'owner@example.com')
+      ).rejects.toThrow('verifies it first')
+      const user = await runtime.database
+        .selectFrom('user')
+        .select('role')
+        .where('id', '=', USER_ID)
+        .executeTakeFirstOrThrow()
+      expect(user.role).toBe('user')
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('keeps a console approval from following an account that never verified the address', async () => {
+    const runtime = await createCloudTestDatabase()
+    try {
+      const enrollment = createEnrollmentService(runtime.database)
+      await insertOwner(runtime.database, false)
+      await enrollment.request({ email: 'owner@example.com', name: 'Owner' })
+      const [pending] = (await enrollment.list()).enrollments
+      if (!pending) throw new Error('Expected a pending enrollment')
+      expect(await enrollment.review('admin-user', pending.id, 'approved', {})).toMatchObject({
+        status: 'approved',
+        approvedUserId: null
+      })
+      await runtime.database
+        .updateTable('user')
+        .set({ email: 'other@example.com', emailVerified: true })
+        .where('id', '=', USER_ID)
+        .execute()
+      await enrollment.followEmailChange(USER_ID, 'other@example.com')
+      expect(await enrollment.isApproved(USER_ID)).toBe(false)
+      expect(await enrollment.statusForEmail('owner@example.com')).toBe('approved')
     } finally {
       await runtime.close()
     }

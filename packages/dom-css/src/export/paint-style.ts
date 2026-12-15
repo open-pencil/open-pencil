@@ -19,8 +19,11 @@ import {
 } from './css'
 import { effectsAroundShaderFrame, shaderEffectFrameBytes } from './shaders'
 
-/** A field's CSS: its token reference where one is faithful, otherwise the literal value. */
-export type FieldCSS = (field: string, literal: string) => string
+/**
+ * A field's CSS: its token reference where one is faithful, otherwise the literal value. The
+ * field is the layer's own, or `layer`'s, one its style depends on, such as its parent's border.
+ */
+export type FieldCSS = (field: string, literal: string, layer?: SceneNode) => string
 
 const px = (value: number) => `${value}px`
 

@@ -5,6 +5,7 @@ import {
   isPrerelease,
   msiVersion,
   nightlyVersion,
+  npmDistTag,
   upcomingRelease
 } from '#release/version'
 
@@ -54,4 +55,13 @@ test.each([
   '0.17.0-nightly.20261116.0'
 ])('%s is no nightly', (version) => {
   expect(isNightlyVersion(version)).toBe(false)
+})
+
+test.each<[string, ReturnType<typeof npmDistTag>]>([
+  ['0.19.0', undefined],
+  ['0.19.0-beta.2', 'next'],
+  ['0.19.0-nightly.20261214', 'nightly'],
+  ['0.19.0-nightly.20261214.2', 'nightly']
+])('%s publishes to npm under %s', (version, tag) => {
+  expect(npmDistTag(version)).toBe(tag)
 })

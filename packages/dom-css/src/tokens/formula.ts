@@ -1,6 +1,15 @@
-import type { Variable, VariableFormulaNode } from '@open-pencil/scene-graph'
-import { foldFormula } from '@open-pencil/scene-graph/variables'
+import valueParser, { type Node } from 'postcss-value-parser'
 
+import type { TokenUnit, Variable, VariableFormulaNode } from '@open-pencil/scene-graph'
+import { trimCSSWhitespace } from '@open-pencil/scene-graph/css'
+import {
+  foldFormula,
+  MAX_FORMULA_DEPTH,
+  MAX_FORMULA_LENGTH,
+  tokenNumberFromUnit
+} from '@open-pencil/scene-graph/variables'
+
+import { parseCSSName } from './names'
 import { tokenNumberToCSS, variableUnit } from './values'
 
 /**
@@ -137,4 +146,84 @@ function fold(operator: Arithmetic, a: number, b: number) {
   if (operator === 'subtract') return a - b
   if (operator === 'multiply') return a * b
   return a / b
+}
+
+const LENGTH_UNITS = new Set<string>(['px', 'rem'])
+
+/** Whether numbers in `a` and `b` are stored alike: the same unit, or both lengths in pixels. */
+function sameStorage(a: string, b: string) {
+  return a === b || (LENGTH_UNITS.has(a) && LENGTH_UNITS.has(b))
+}
+
+/** A CSS number as the token stores it, or undefined when its unit is not the token's kind. */
+function storedNumber(word: string, unit: TokenUnit): number | undefined {
+  const dimension = valueParser.unit(word)
+  if (!dimension) return undefined
+  const number = Number(dimension.number)
+  if (!Number.isFinite(number)) return undefined
+  const written = dimension.unit.toLowerCase()
+  if (!written) return number
+  if (!sameStorage(written, unit)) return undefined
+  return written === 'rem' ? tokenNumberFromUnit(number, 'rem') : number
+}
+
+/** `var(--name)` with nothing else inside, as the custom property it names. */
+function referencedProperty(node: valueParser.FunctionNode): string | undefined {
+  if (node.value !== 'var' || node.nodes.length !== 1) return undefined
+  return parseCSSName(valueParser.stringify(node))
+}
+
+/**
+ * The formula a CSS expression computes, as formula source that names each variable by its ID,
+ * when the expression is arithmetic a formula can compute: plain numbers, numbers in the token's
+ * unit (`px` and `rem` for a length), `var()` of a known token, `+ - * /` and parentheses, bare or
+ * inside `calc()`. Anything that depends on where the value is used, such as `%`, `vw`, `clamp()`
+ * or `min()`, has no formula and gives undefined, and so does a token stored in another unit,
+ * such as `s` in an `ms` token, as a formula adds stored numbers as they are. `variableFor` finds
+ * a token by its custom property name without `--`.
+ */
+export function cssFormulaSource(
+  css: string,
+  unit: TokenUnit,
+  variableFor: (name: string) => Variable | undefined
+): string | undefined {
+  // CSS longer or deeper than a formula may be has none, and is not walked.
+  if (css.length > MAX_FORMULA_LENGTH) return undefined
+  const write = (nodes: Node[], depth: number): string | undefined => {
+    if (depth > MAX_FORMULA_DEPTH) return undefined
+    const parts: string[] = []
+    for (const node of nodes) {
+      let part: string | undefined
+      if (node.type === 'space') part = ' '
+      else if (node.type === 'div') part = node.value === '/' ? ` ${node.value} ` : undefined
+      else if (node.type === 'word')
+        part = ARITHMETIC.has(node.value) ? node.value : numberSource(node.value, unit)
+      else if (node.type === 'function') part = functionSource(node, depth + 1)
+      if (part === undefined) return undefined
+      parts.push(part)
+    }
+    return parts.join('')
+  }
+  const functionSource = (node: valueParser.FunctionNode, depth: number): string | undefined => {
+    if (node.unclosed) return undefined
+    const property = referencedProperty(node)
+    if (property !== undefined) {
+      const variable = variableFor(property)
+      if (!variable) return undefined
+      const stored = variableUnit(variable)
+      return stored === 'none' || sameStorage(stored, unit) ? `{#${variable.id}}` : undefined
+    }
+    if (node.value !== 'calc' && node.value !== '') return undefined
+    const inner = write(node.nodes, depth)
+    return inner === undefined ? undefined : `(${inner})`
+  }
+  const source = write(valueParser(trimCSSWhitespace(css)).nodes, 0)?.trim()
+  return source ? source : undefined
+}
+
+const ARITHMETIC = new Set(['+', '-', '*', '/'])
+
+function numberSource(word: string, unit: TokenUnit): string | undefined {
+  const number = storedNumber(word, unit)
+  return number === undefined ? undefined : String(number)
 }

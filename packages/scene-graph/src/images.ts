@@ -44,6 +44,17 @@ export const IMPORTABLE_RASTER_TYPES: ReadonlySet<string> = new Set([
   'image/avif'
 ])
 
+/**
+ * Whether a file may be a Lottie animation by its name: a `.lottie` archive, or JSON other than
+ * the design token files the W3C format names `.tokens.json` and `.resolver.json`. JSON may be
+ * anything, so its content decides.
+ */
+export function isLottieFileName(name: string): boolean {
+  return (
+    /\.lottie$/i.test(name) || (/\.json$/i.test(name) && !/\.(tokens|resolver)\.json$/i.test(name))
+  )
+}
+
 /** Whether a file is an SVG image, which some systems report without a media type. */
 export function isSVGFile(file: { name: string; type: string }): boolean {
   return (
@@ -117,7 +128,12 @@ export function parseDataURL(url: string): DataURL | null {
 
 /** Encoded image bytes as a Base64 data URL of the type their header names. */
 export function imageDataURL(data: Uint8Array): string {
-  return `data:${imageMimeType(data)};base64,${fromUint8Array(data)}`
+  return dataURL(data, imageMimeType(data))
+}
+
+/** A file's bytes as a Base64 data URL of `mimeType`, such as an animation a page loads. */
+export function dataURL(data: Uint8Array, mimeType: string): string {
+  return `data:${mimeType};base64,${fromUint8Array(data)}`
 }
 
 /** SVG markup as a percent-encoded data URL, as CSS `url()` and `<img src>` take one. */

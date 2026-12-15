@@ -9,6 +9,7 @@ import {
   type IOFormatAdapter,
   type IORegistry
 } from '@open-pencil/core/io'
+import { fileName } from '@open-pencil/core/io/file-names'
 import {
   headlessRenderNodes,
   type RasterExportFormat,
@@ -60,9 +61,10 @@ export function getExportFileName(
   extension: string,
   options?: ExportOptions
 ): string {
-  return format.exportOptions?.scale
-    ? `${baseName}@${options?.scale ?? 1}x.${extension}`
-    : `${baseName}.${extension}`
+  const tail = format.exportOptions?.scale
+    ? `@${options?.scale ?? 1}x.${extension}`
+    : `.${extension}`
+  return fileName(baseName, { tail, fallback: 'Export' })
 }
 
 export function getExportBytes(data: ExportData): Uint8Array {

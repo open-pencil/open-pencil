@@ -7,10 +7,11 @@ import { figThumbnailSize } from '#cli-tests/helpers/fig'
 import { runCLI } from '#cli-tests/helpers/run'
 import * as v from 'valibot'
 
+import { measureDocumentText } from '@open-pencil/core/io/formats/raster'
 import { getTextMeasurer } from '@open-pencil/core/layout'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
-import { loadDocument, measureDocumentText } from '#cli/headless'
+import { loadDocument } from '#cli/headless'
 
 setDefaultTimeout(60_000)
 

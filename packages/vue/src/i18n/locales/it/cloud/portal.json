@@ -45,6 +45,7 @@
   "failureUnavailable": "Si è verificato un problema sul server. Riprova tra un momento.",
   "failureCancelled": "Accesso annullato.",
   "failureEnrollmentClosed": "Questo server non accetta nuovi account.",
+  "failureEmailUnverified": "Il tuo provider non ha verificato questo indirizzo email. Verificalo lì, poi accedi di nuovo.",
   "checkEmailTitle": "Controlla la tua email",
   "checkEmailDescription": "Abbiamo inviato un link a {email}. Aprilo su questo dispositivo per completare la creazione dell’account.",
   "sendAgain": "Invia di nuovo",
