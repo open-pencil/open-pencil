@@ -14,6 +14,11 @@ const OPENING_KINDS: ReadonlySet<EditorPreparationKind> = new Set([
   'demo-load'
 ])
 
+/** Whether a preparation of `kind` puts a document into the tab. */
+export function opensDocument(kind: EditorPreparationKind): boolean {
+  return OPENING_KINDS.has(kind)
+}
+
 /** Failures before the document reaches the tab; later ones, such as drawing it, leave it in. */
 const UNOPENED_FAILURES: ReadonlySet<EditorPreparationFailure['code']> = new Set([
   'read-failed',

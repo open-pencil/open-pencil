@@ -1,11 +1,13 @@
 import { useFileDialog } from '@vueuse/core'
 
 import type { Editor } from '@open-pencil/core'
+import { CODE_COMPONENT_EXTENSIONS } from '@open-pencil/scene-graph/code-components'
 import { IMPORTABLE_RASTER_TYPES } from '@open-pencil/scene-graph/images'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { errorMessage } from '@open-pencil/std/errors'
 import { filterCanvasFiles } from '@open-pencil/vue/canvas/drop'
 
+import { isCodeComponentFile, placeCodeComponent } from '@/app/code/components/instances'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import { pastePoint } from '@/app/editor/clipboard/paste/content'
 import { pasteHTMLAsLayers } from '@/app/editor/clipboard/paste/web'
@@ -26,7 +28,8 @@ const PLACED_SPEC_GAP = 40
 /**
  * Places files on the current page at `point`: images, SVG, and Lottie animations as the canvas
  * places them, HTML pages as their layers, laid out as HTML import lays them out, as pasting HTML
- * does, and Markdown as a spec. Other files are left out.
+ * does, Markdown as a spec, and Vue and React component files as code instances. Other files are
+ * left out.
  */
 export async function placeFiles(
   editor: Editor,
@@ -69,6 +72,19 @@ export async function placeFiles(
       reportFailure(file.name, error)
     }
   }
+  // A component file becomes a code instance, placed after the specs so nothing covers it.
+  for (const file of files.filter((candidate) => isCodeComponentFile(candidate.name))) {
+    try {
+      const id = await placeCodeComponent(
+        editor,
+        { name: file.name, source: await file.text() },
+        { x, y: point.y }
+      )
+      x += (editor.graph.getNode(id)?.width ?? 0) + PLACED_SPEC_GAP
+    } catch (error) {
+      reportFailure(file.name, error)
+    }
+  }
 }
 
 function reportFailure(name: string, error: unknown): void {
@@ -79,14 +95,16 @@ function reportFailure(name: string, error: unknown): void {
 
 /**
  * What File → Place… offers: the images, SVG, and Lottie animations the canvas places, HTML
- * pages, and Markdown.
+ * pages, Markdown, and Vue and React component files.
  */
 const PLACEABLE = [
   ...IMPORTABLE_RASTER_TYPES,
   '.svg',
   '.json',
   '.lottie',
-  ...[...DOM_DOCUMENT_EXTENSIONS, ...MARKDOWN_EXTENSIONS].map((extension) => `.${extension}`)
+  ...[...DOM_DOCUMENT_EXTENSIONS, ...MARKDOWN_EXTENSIONS, ...CODE_COMPONENT_EXTENSIONS].map(
+    (extension) => `.${extension}`
+  )
 ].join(',')
 
 const placeDialog = useFileDialog({ accept: PLACEABLE, multiple: true, reset: true })

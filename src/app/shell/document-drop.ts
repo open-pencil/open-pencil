@@ -2,6 +2,7 @@ import { useEventListener } from '@vueuse/core'
 
 import { filterCanvasFiles } from '@open-pencil/vue/canvas/drop'
 
+import { isCodeComponentFile } from '@/app/code/components/instances'
 import { placeFiles } from '@/app/document/io/place'
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 import { isDesignTokenFileName } from '@/app/editor/tokens/design-tokens'
@@ -57,9 +58,10 @@ function canvasUnder(event: DragEvent): HTMLCanvasElement | null {
 
 /**
  * Opens documents dropped anywhere on the window in new tabs, as File → Open does. Images, SVG,
- * and Lottie files dropped on the canvas stay with it, which places them; HTML pages and Markdown dropped on the canvas
- * of an open document are placed there too, as layers and as a spec, a DESIGN.md as one whose front
- * matter and the document's tokens stay in step; design token files open the variables import of
+ * and Lottie files dropped on the canvas stay with it, which places them; HTML pages, Markdown and
+ * Vue and React component files dropped on the canvas of an open document are placed there too, as
+ * layers, as a spec and as code instances, a DESIGN.md as a spec whose front matter and the
+ * document's tokens stay in step; design token files open the variables import of
  * the document in view; any other file reports that it cannot be opened
  * instead of being ignored.
  */
@@ -82,10 +84,16 @@ export function useDocumentDrop() {
     )
     const tokens = dropped.filter(({ file }) => isDesignTokenFileName(file.name))
     const store = getActiveEditorStoreOrNull()
-    // HTML and Markdown dropped on an open document's canvas join it, as images and SVG do.
+    // HTML, Markdown and component files dropped on an open document's canvas join it, as images
+    // and SVG do.
     const pages =
       store && canvas
-        ? dropped.filter(({ file }) => isDOMDocumentFile(file.name) || isMarkdownFile(file.name))
+        ? dropped.filter(
+            ({ file }) =>
+              isDOMDocumentFile(file.name) ||
+              isMarkdownFile(file.name) ||
+              isCodeComponentFile(file.name)
+          )
         : []
     // Token files are imported into the open document's variables, as its Import button does.
     if (tokens.length > 0 && store)
