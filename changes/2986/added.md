@@ -1,0 +1,1 @@
+- `@open-pencil/code-components` is a new package: its Vite plugin, `codeComponents()` from `@open-pencil/code-components/vite`, makes a project's dev server serve a page that mounts the project's Vue and React components for the editor with the project's own styles and dependencies, and it holds the messages a component host and the editor exchange with both sides of them.
