@@ -42,14 +42,14 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
     },
 
     async writeCanvas(input: LocalCanvasWriteInput) {
-      const existing = metas.get(input.id) ?? null
-      checkWriteOver(input, existing)
-      figs.set(
-        input.id,
+      // Read before the copy is: a write that lands meanwhile is what this one checks against.
+      const fig =
         input.figBytes instanceof Blob
           ? new Uint8Array(await input.figBytes.arrayBuffer())
           : new Uint8Array(input.figBytes)
-      )
+      const existing = metas.get(input.id) ?? null
+      checkWriteOver(input, existing)
+      figs.set(input.id, fig)
 
       let hasThumb = existing?.hasThumb ?? false
       if (input.thumbBytes != null) {

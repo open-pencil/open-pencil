@@ -8,6 +8,7 @@ import {
   resetLocalCanvasStoreForTests
 } from '@/app/storage/local-store'
 import { createIdbLocalCanvasStore } from '@/app/storage/local-store/idb'
+import { LocalCopyChangedError } from '@/app/storage/local-store/meta'
 describe('local canvas store (memory)', () => {
   test('writes and reads fig bytes outside localStorage', async () => {
     const store = createMemoryLocalCanvasStore()
@@ -167,5 +168,40 @@ describe.each([
     expect(await store.listKeptSaves()).toEqual([{ id: 'kept', revision: second.revision }])
     await store.remove('kept')
     expect(await store.listKeptSaves()).toEqual([])
+  })
+})
+
+describe.each([
+  ['memory', createMemoryLocalCanvasStore],
+  ['IndexedDB', createIdbLocalCanvasStore]
+] as const)('local canvas conditional writes (%s)', (_kind, createStore) => {
+  test('never stores a file handed over as a Blob over a write that landed meanwhile', async () => {
+    const store = createStore()
+    const write = (figBytes: Uint8Array | Blob, ifRevision?: number) =>
+      store.writeCanvas({
+        id: 'raced',
+        providerId: 'openpencil-cloud',
+        name: 'Raced',
+        figBytes,
+        ifRevision
+      })
+    const opened = await write(new Uint8Array([1]))
+
+    // A write over the opened revision, whose file is read from a Blob, and another write at once.
+    const [conditional, other] = await Promise.allSettled([
+      write(new Blob([new Uint8Array([2])]), opened.revision),
+      write(new Uint8Array([3]))
+    ])
+
+    // Whichever went first, the other write is the copy now; the conditional one went in before it
+    // or was refused.
+    if (other.status === 'rejected') throw other.reason
+    expect(await store.getMeta('raced')).toMatchObject({ revision: other.value.revision })
+    expect([...expectDefined(await store.readFig('raced'))]).toEqual([3])
+    expect(
+      conditional.status === 'fulfilled'
+        ? conditional.value.revision < other.value.revision
+        : conditional.reason instanceof LocalCopyChangedError
+    ).toBe(true)
   })
 })
