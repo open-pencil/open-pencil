@@ -195,15 +195,13 @@ export function createDocumentRecovery({
         requestedVersion = currentVersion()
         return
       }
-      lifecycleGeneration++
-      const cleanupGeneration = lifecycleGeneration
       const snapshotId = id
       requestedVersion = currentVersion()
       protectedVersion = currentVersion()
-      const activeWrite = writing
-      cleanup = cleanup
+      const writeEnded = invalidateActiveWrite()
+      const cleanupGeneration = lifecycleGeneration
+      cleanup = writeEnded
         .then(async () => {
-          await activeWrite?.catch(() => undefined)
           await store.remove(snapshotId)
           if (cleanupGeneration === lifecycleGeneration) persistedVersion = null
           return undefined
@@ -213,9 +211,12 @@ export function createDocumentRecovery({
     { flush: 'sync' }
   )
 
+  /**
+   * Makes the copy being written obsolete and waits for it to end. Its failure is left to whoever
+   * asked for that copy, so it never stops the removal that follows.
+   */
   async function invalidateActiveWrite(): Promise<void> {
     lifecycleGeneration++
-    // The writer still reports its failure to the callers awaiting it. Cleanup waits for it to end.
     await Promise.all([writing?.catch(() => undefined), cleanup])
   }
 

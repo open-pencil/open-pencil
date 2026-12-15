@@ -74,8 +74,7 @@ describe('document recovery controller', () => {
     expect(await store.list()).toHaveLength(1)
 
     setEnabled(false)
-    await Promise.resolve()
-    await Promise.resolve()
+    await settle()
     expect(await store.list()).toEqual([])
 
     version.value = 2
@@ -99,7 +98,7 @@ describe('document recovery controller', () => {
     setEnabled(true)
     version.value = 2
     const nextWrite = recovery.persistNow()
-    await Promise.resolve()
+    await settle()
     expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
 
     deferred.release()
@@ -223,6 +222,7 @@ describe('document recovery controller', () => {
           discard: () => recovery.discardRecovery(),
           disable: () => {
             setEnabled(false)
+            // Writes nothing while disabled, but waits for the cleanup.
             return recovery.persistNow()
           }
         }
