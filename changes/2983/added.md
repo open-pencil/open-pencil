@@ -1,1 +1,3 @@
 - The layers a code component rendered are listed in the layers panel and selected on the canvas to be read, and the Code tab shows the component's own file: typing there renders the component again, a line marks the layer it rendered, and a selected layer shows its line.
+- A code component is read where it runs: its layers take the styles and boxes of the document it rendered in, and a layer it rendered shows what rendered it and its styles in the Design tab.
+- `@open-pencil/dom-css/runtime/live` has `liveElementToDesignDocument`, which reads a live element's content as a styled document in the page it is in.
