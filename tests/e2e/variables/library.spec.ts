@@ -7,10 +7,12 @@ const editor = useEditorSetup()
 test('library copies are told apart from local variables in the page panel and the inspector', async () => {
   await seedLibraryCopies(editor.page)
 
-  const rows = editor.page.locator('[data-variable-mode-row]')
-  await expect(rows).toHaveCount(1)
-  await expect(rows).toContainText('Theme')
-  await expect(rows).not.toContainText('Theme (')
+  await propertySection(editor.page, 'Page')
+    .getByRole('button', { name: 'Apply variable mode' })
+    .click()
+  const collections = editor.page.getByRole('menuitem')
+  await expect(collections).toHaveText(['Theme'])
+  await editor.page.keyboard.press('Escape')
 
   const variables = propertySection(editor.page, 'Variables')
   await expect(variables).toContainText('2 / 1')
