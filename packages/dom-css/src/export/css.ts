@@ -1,4 +1,4 @@
-import cssesc from 'cssesc'
+import { string } from 'css-tree'
 
 import type {
   ColorProfile,
@@ -429,7 +429,9 @@ export function sumLengths(a: string, b: string): string {
 /**
  * A family name as `font-family` writes it: a quoted string, which CSS reads back as the name
  * whatever it holds, where unquoted words could read as a generic family or end the declaration.
+ * Letters such as `É` stay as they are and a name with an apostrophe takes double quotes, since
+ * Tailwind's class for the declaration would double the backslash of an escape.
  */
 export function cssFontFamily(name: string): string {
-  return cssesc(name, { quotes: 'single', wrap: true })
+  return string.encode(name, !name.includes("'"))
 }
