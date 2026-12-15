@@ -129,6 +129,9 @@ function componentSetItems({ commandMenuItem, selection }: CanvasMenuOptions): M
 }
 
 function instanceItems({ commandMenuItem, selection }: CanvasMenuOptions): MenuEntry[] {
+  // A code instance detaches as an instance does, and has no main component to go to.
+  if (selection.selectedNodeType.value === 'COMPONENT_RENDER')
+    return [commandMenuItem('selection.detachInstance')]
   return selection.isInstance.value
     ? [commandMenuItem('selection.goToMainComponent'), commandMenuItem('selection.detachInstance')]
     : []

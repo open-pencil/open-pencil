@@ -10,6 +10,7 @@ import { clearSlotContent } from '@open-pencil/scene-graph/slots'
 
 import type { RekaScope } from '../behaviours'
 import { renderRekaNode } from '../behaviours/render'
+import { CODE_COMPONENT_ELEMENT } from '../code-components'
 import { componentIdNamed, renderInstanceNode } from '../components/instances'
 import { bindProperties, inferComponentSetProperties } from '../components/properties'
 import { instanceSlotFills } from '../components/slots'
@@ -436,6 +437,35 @@ async function renderSpecElement<Artwork>(
 }
 
 /**
+ * `<CodeComponent>`: the code instance with its component, its sublayers drawn by the engine's
+ * `codeComponent` service. Where components cannot run it stays without them, to be drawn by an
+ * editor that opens the document.
+ */
+async function renderCodeComponentElement<Artwork>(
+  services: DesignJSXServices<Artwork>,
+  graph: SceneGraph,
+  tree: TreeNode,
+  parentId: string,
+  context?: RenderContext
+): Promise<SceneNode> {
+  const element = elementOwnLayer(CODE_COMPONENT_ELEMENT)
+  if (!element) throw new Error('<CodeComponent> is not defined')
+  const instance = renderOwnLayerElement(graph, tree, parentId, element, context)
+  try {
+    const drawn = (await services.codeComponent?.(graph, instance.id)) ?? false
+    if (!drawn)
+      context?.warnings.push(
+        `<CodeComponent> "${instance.name}" is not drawn here: components render in the editor, which draws it when the document opens.`
+      )
+  } catch (error) {
+    // A component that fails to compile or mount leaves no layer behind, as a failed binding.
+    graph.deleteNode(instance.id)
+    throw error
+  }
+  return instance
+}
+
+/**
  * The elements rendered their own way rather than as the layer their definition names, or null
  * for any other element.
  */
@@ -457,6 +487,8 @@ function renderOwnElement<Artwork>(
       )
     case SPEC_ELEMENT:
       return renderSpecElement(services, graph, tree, parentId, context)
+    case CODE_COMPONENT_ELEMENT:
+      return renderCodeComponentElement(services, graph, tree, parentId, context)
     default: {
       const element = elementOwnLayer(tree.type)
       return element

@@ -164,6 +164,12 @@ export type NodeType =
    */
   | 'SPEC'
   /**
+   * A code component on the canvas: a Vue or React component rendered with this layer's props,
+   * drawn as generated sublayers built from what it rendered. The component and props are its
+   * `codeComponent` plugin data (`generated/component-render.ts`).
+   */
+  | 'COMPONENT_RENDER'
+  /**
    * A Figma shader's definition on the internal page, which a shader paint names: its library key,
    * version and property definitions. OpenPencil keeps it for Figma and never draws it.
    */

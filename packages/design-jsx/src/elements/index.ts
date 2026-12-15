@@ -4,6 +4,7 @@ import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { shapeWithTextLabel } from '@open-pencil/scene-graph/generated'
 
 import { BEHAVIOUR_PROPS, REKA_ELEMENTS, rekaRole } from '../behaviours'
+import { renderCodeComponentNode } from '../code-components'
 import {
   DESIGN_JSX_PARAGRAPH_PROPERTY_NAMES,
   DESIGN_JSX_SHAPE_ARTWORK_PROPERTY_NAMES,
@@ -20,6 +21,7 @@ import {
 import { renderShapeNode } from '../figjam/shapes-with-text'
 import { renderStickyNode, stickyBodyLayer } from '../figjam/stickies'
 import {
+  codeComponentPropsSchema,
   connectorPropsSchema,
   ownLayerPropsSchema,
   placedOwnLayerPropsSchema,
@@ -264,6 +266,19 @@ export const DESIGN_JSX_ELEMENTS: DesignJSXElementDefinition[] = [
       textLayer: () => null
     },
     writes: ['SPEC']
+  },
+  {
+    name: 'CodeComponent',
+    runtimeType: 'code-component',
+    description:
+      'A Vue or React component drawn as layers; `file` names it, `source` is its text, and `props` what it renders with.',
+    schema: codeComponentPropsSchema,
+    ownLayer: {
+      layer: placedOwnLayerPropsSchema,
+      render: renderCodeComponentNode,
+      textLayer: () => null
+    },
+    writes: ['COMPONENT_RENDER']
   },
   ...rekaElementDefinitions()
 ]

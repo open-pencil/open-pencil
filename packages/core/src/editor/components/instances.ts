@@ -1,4 +1,5 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { detachCodeInstance } from '@open-pencil/scene-graph/code-components'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { canCreateInstance } from '@open-pencil/scene-graph/instances'
 import Matrix from '@open-pencil/scene-graph/matrix'
@@ -89,11 +90,13 @@ export function createComponentInstanceActions(ctx: EditorContext) {
   }
 
   function detachInstance(selectedNode: SceneNode | undefined) {
-    if (selectedNode?.type !== 'INSTANCE') return
+    if (selectedNode?.type !== 'INSTANCE' && selectedNode?.type !== 'COMPONENT_RENDER') return
 
-    recordEdit(ctx, { label: 'Detach instance', selection: 'keep' }, () =>
-      ctx.graph.detachInstance(selectedNode.id)
-    )
+    recordEdit(ctx, { label: 'Detach instance', selection: 'keep' }, () => {
+      // A code instance keeps the layers its component rendered, as a plain frame.
+      if (selectedNode.type === 'COMPONENT_RENDER') detachCodeInstance(ctx.graph, selectedNode.id)
+      else ctx.graph.detachInstance(selectedNode.id)
+    })
     ctx.setSelectedIds(new Set([selectedNode.id]))
     ctx.requestRender()
   }

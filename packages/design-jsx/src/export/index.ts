@@ -9,6 +9,7 @@ import {
 } from '@open-pencil/scene-graph/generated'
 
 import { rekaExport, type RekaExport } from '../behaviours/export'
+import { codeComponentProps, hasCodeComponentName } from '../code-components'
 import { elementNodeTypeByName, elementTag } from '../elements'
 import {
   connectorExportScope,
@@ -135,6 +136,16 @@ const OWN_ELEMENTS: Record<
         key,
         plainValue(value)
       ]),
+      ...presenceProps(node)
+    ],
+    textLayer: null
+  }),
+  // A code instance writes its component, which its sublayers are drawn from.
+  COMPONENT_RENDER: (graph, node) => ({
+    props: [
+      ...(hasCodeComponentName(node) ? [] : [['name', node.name] satisfies JSXProp]),
+      ...positionProps(node, graph),
+      ...codeComponentProps(node).map(([key, value]): JSXProp => [key, plainValue(value)]),
       ...presenceProps(node)
     ],
     textLayer: null
