@@ -234,7 +234,7 @@ export function createYjsGraphSync({
           tree.tree.deleteLayer(id)
         }
         keepSharedLayers(tree, graph, edit)
-        if (!load) markEditedLayers(ydoc, edit)
+        if (!load) markEditedLayers(ydoc, graph, edit)
         for (const id of edit.changed) writeNode(graph, ynodes, id)
         for (const id of edit.placed) if (!ynodes.has(id)) writeNode(graph, ynodes, id)
         writeLocalPlacement(tree, graph, ynodes, ydoc.getMap('meta'), edit)

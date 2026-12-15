@@ -61,11 +61,19 @@ function editedLayers(ydoc: Y.Doc): Y.Map<boolean> {
   return ydoc.getMap<boolean>('editedLayers')
 }
 
-/** Records the layers a local edit changed, deleted ones included. Call inside a transaction. */
-export function markEditedLayers(ydoc: Y.Doc, edit: LocalEdit): void {
+/**
+ * Records the layers a local edit changed, deleted ones included, and the children of a layer
+ * whose child list it wrote, whose order it changed. Call inside a transaction.
+ */
+export function markEditedLayers(ydoc: Y.Doc, graph: SceneGraph, edit: LocalEdit): void {
   const layers = editedLayers(ydoc)
+  const mark = (id: string) => {
+    if (!layers.has(id)) layers.set(id, true)
+  }
   for (const key of ['changed', 'placed', 'reordered', 'deleted'] as const)
-    for (const id of edit[key]) if (!layers.has(id)) layers.set(id, true)
+    for (const id of edit[key]) mark(id)
+  for (const id of edit.reordered)
+    for (const childId of graph.getNode(id)?.childIds ?? []) mark(childId)
 }
 
 export function isLayerEdited(ydoc: Y.Doc, id: string): boolean {
