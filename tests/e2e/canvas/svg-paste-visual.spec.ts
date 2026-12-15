@@ -2,6 +2,7 @@ import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { expect, test, useEditorSetupWithClear, openContext } from '#tests/e2e/fixtures'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import { getPageTexts } from '#tests/helpers/store'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -20,7 +21,7 @@ const CLIPPED_SVG = `<svg viewBox="0 0 200 120" width="200" height="120">
 test('pasted SVG clip paths draw through their mask groups', async () => {
   const pasted = await editor.canvas.pasteSVG(CLIPPED_SVG, 220, 160)
   expect(pasted).toBe(true)
-  await editor.canvas.waitForRender()
+  await waitForSettledScene(editor.page)
   editor.canvas.assertNoErrors()
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('svg-clip-mask-groups.png')
 })
@@ -34,7 +35,7 @@ const STYLESHEET_SVG = `<svg viewBox="0 0 200 120" width="200" height="120">
 
 test('pasted SVG draws the paints its stylesheet gives its shapes', async () => {
   expect(await editor.canvas.pasteSVG(STYLESHEET_SVG, 220, 160)).toBe(true)
-  await editor.canvas.waitForRender()
+  await waitForSettledScene(editor.page)
   editor.canvas.assertNoErrors()
   expect(await editor.canvas.screenshotCanvasRegion(440, 300)).toMatchSnapshot(
     'svg-stylesheet-paints.png'
@@ -69,7 +70,7 @@ test('pasted SVG text measures and draws as Figma lays it out', async () => {
   }
   const mid = layers[2]
   expect(mid.x + mid.width / 2).toBeCloseTo(100, 0)
-  await editor.canvas.waitForRender()
+  await waitForSettledScene(editor.page)
   editor.canvas.assertNoErrors()
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('svg-text-layers.png')
 })
@@ -91,7 +92,7 @@ const RTL_ANCHORS_SVG = `<svg viewBox="0 0 250 172" width="250" height="172" dir
 
 test('pasted SVG draws RTL anchors and stylesheet direction around the guide', async () => {
   expect(await editor.canvas.pasteSVG(RTL_ANCHORS_SVG, 220, 160)).toBe(true)
-  await editor.canvas.waitForRender()
+  await waitForSettledScene(editor.page)
   editor.canvas.assertNoErrors()
   expect(await editor.canvas.screenshotCanvasRegion(365, 255)).toMatchSnapshot(
     'svg-rtl-text-anchors.png',
@@ -112,7 +113,7 @@ test('pasted SVG text draws Regular below weight 600 and Bold from 600', async (
     ['Medium', 400],
     ['Semi', 700]
   ])
-  await editor.canvas.waitForRender()
+  await waitForSettledScene(editor.page)
   editor.canvas.assertNoErrors()
   // Medium and SemiBold differ from Regular and Bold in under the 1% of pixels the config allows.
   expect(await editor.canvas.screenshotCanvasRegion(340, 220)).toMatchSnapshot(
@@ -142,7 +143,7 @@ function exportedStyledText(): string {
 test('exported SVG text keeps characters outside the style run', async () => {
   const pasted = await editor.canvas.pasteSVG(exportedStyledText(), 220, 160)
   expect(pasted).toBe(true)
-  await editor.canvas.waitForRender()
+  await waitForSettledScene(editor.page)
   editor.canvas.assertNoErrors()
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('svg-export-style-runs.png')
 })
@@ -205,7 +206,7 @@ function exportedSVGWithBackdropBlur(panelFillOpacity = 1): string {
 test('exported SVG with a background blur pastes its layers', async () => {
   const pasted = await editor.canvas.pasteSVG(exportedSVGWithBackdropBlur(), 220, 160)
   expect(pasted).toBe(true)
-  await editor.canvas.waitForRender()
+  await waitForSettledScene(editor.page)
   editor.canvas.assertNoErrors()
   const canvasBounds = await editor.canvas.canvas.boundingBox()
   if (!canvasBounds) throw new Error('Canvas has no bounding box')
