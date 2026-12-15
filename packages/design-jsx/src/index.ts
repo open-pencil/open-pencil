@@ -45,6 +45,7 @@ export {
   type RekaProps
 } from './behaviours/elements'
 
+export { slotContentProps } from './code-components'
 export { SPEC_ELEMENT } from './specs'
 
 export {
