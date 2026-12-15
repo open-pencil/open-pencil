@@ -1,4 +1,5 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { layoutSizingInParent } from '@open-pencil/scene-graph/layout'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import type { AlignContent, Edges, LayoutNode } from '@open-pencil/taffy'
 
@@ -37,58 +38,105 @@ export function setFlexFlow(layoutNode: LayoutNode, frame: SceneNode): void {
   layoutNode.style.rowGap = horizontal ? counterGap : primaryGap
 }
 
-/**
- * Which padding a flow box, the inner node a frame's children are laid out in, takes as margins.
- * CSS clamps negative padding, while Figma lets it grow the box children align, stretch, grow, and
- * wrap within past the frame's edges, so the box takes the `negative` sides. CSS also never sizes a
- * frame below its padding, while older Figma auto layout does, so there the box takes `all` sides.
- */
-type FlowBoxPadding = 'negative' | 'all'
+type Axis = 'width' | 'height'
 
-const flowBoxes = new WeakMap<LayoutNode, FlowBoxPadding>()
+/** The axes on which a frame's padding does not hold or add to its size. */
+type AxesFreeOfPadding = Readonly<Record<Axis, boolean>>
+
+const NO_AXES: AxesFreeOfPadding = { width: false, height: false }
+
+/**
+ * The flow boxes, inner nodes a frame's children are laid out in, with the axes whose padding they
+ * take as margins. CSS clamps negative padding, while Figma lets it grow the box children align,
+ * stretch, grow, and wrap within past the frame's edges, so a flow box takes negative sides on any
+ * axis. CSS also adds padding to a frame's share and never sizes a frame below it, while older
+ * Figma auto layout does neither, so the box takes every side of an axis free of padding.
+ */
+const flowBoxes = new WeakMap<LayoutNode, AxesFreeOfPadding>()
 
 function hasNegativePadding(frame: SceneNode): boolean {
   return Object.values(layoutPadding(frame)).some((length) => length < 0)
+}
+
+function paddingAlong(frame: SceneNode): Record<Axis, number> {
+  const padding = layoutPadding(frame)
+  return { width: padding.left + padding.right, height: padding.top + padding.bottom }
 }
 
 // Figma saves sizes as 32-bit floats, so one saved at its padding can read slightly below it.
 const SAVED_SIZE_NOISE = 0.01
 
 /**
- * Whether layout may size a frame below its padding, as older Figma auto layout allows
- * (`shrinksPastPadding`): on an axis fixed below it, or one the frame fills, whose size is not
- * known until its parent is laid out. A hugging axis always holds its padding.
+ * The axes on which older Figma auto layout (`shrinksPastPadding`) sizes a frame apart from its
+ * padding. A size of the frame's own follows the frame's version. One it fills follows its
+ * parent's: an older parent shares its room equally whatever the padding, and lets the frame be
+ * smaller than its padding when the frame is older too. A hugging axis always holds its padding.
  */
-export function mayShrinkPastPadding(
+export function axesFreeOfPadding(
   frameNode: LayoutNode,
   frame: SceneNode,
-  fills: (axis: 'width' | 'height') => boolean
-): boolean {
-  if (!frame.shrinksPastPadding || frame.layoutMode === 'GRID') {
-    return false
+  parent?: SceneNode
+): AxesFreeOfPadding {
+  if (frame.layoutMode === 'GRID' || !(frame.shrinksPastPadding || parent?.shrinksPastPadding)) {
+    return NO_AXES
   }
-  const padding = layoutPadding(frame)
-  const along = { width: padding.left + padding.right, height: padding.top + padding.bottom }
-  return (['width', 'height'] as const).some((axis) => {
+  const along = paddingAlong(frame)
+  const isFree = (axis: Axis): boolean => {
     if (along[axis] <= 0) {
       return false
     }
     const size = frameNode.style[axis]
-    return typeof size === 'number' ? size < along[axis] - SAVED_SIZE_NOISE : fills(axis)
-  })
+    if (typeof size === 'number') {
+      return frame.shrinksPastPadding && size < along[axis] - SAVED_SIZE_NOISE
+    }
+    if (!parent) {
+      return false
+    }
+    const relative = axis === 'width' ? frame.relativeWidth : frame.relativeHeight
+    if (relative?.basis === 'PARENT') {
+      return frame.shrinksPastPadding
+    }
+    const direction = axis === 'width' ? 'HORIZONTAL' : 'VERTICAL'
+    return (
+      parent.shrinksPastPadding &&
+      layoutSizingInParent(parent, frame, direction) === 'FILL' &&
+      (frame.shrinksPastPadding || parent.layoutMode === direction)
+    )
+  }
+  return { width: isFree('width'), height: isFree('height') }
+}
+
+/** A frame of the current version still holds its padding on an axis where its share ignores it. */
+function holdPadding(frameNode: LayoutNode, frame: SceneNode, free: AxesFreeOfPadding): void {
+  if (frame.shrinksPastPadding) {
+    return
+  }
+  const along = paddingAlong(frame)
+  for (const [axis, key] of [
+    ['width', 'minWidth'],
+    ['height', 'minHeight']
+  ] as const) {
+    if (!free[axis]) {
+      continue
+    }
+    const min = frameNode.style[key]
+    frameNode.style[key] = typeof min === 'number' ? Math.max(min, along[axis]) : along[axis]
+  }
 }
 
 /** The layout node a frame's children go into: the frame's own, or its flow box. */
 export function insertFlowBox(
   frameNode: LayoutNode,
   frame: SceneNode,
-  takesPadding: boolean
+  free: AxesFreeOfPadding
 ): LayoutNode {
+  const takesPadding = free.width || free.height
   if (frame.layoutMode === 'GRID' || (!takesPadding && !hasNegativePadding(frame))) {
     return frameNode
   }
   const box = createLayoutNode()
-  flowBoxes.set(box, takesPadding ? 'all' : 'negative')
+  flowBoxes.set(box, free)
+  holdPadding(frameNode, frame, free)
   // Direction is not inherited from the frame's node, as each node takes its own.
   box.style.direction = frameNode.style.direction
   setFlexFlow(box, frame)
@@ -127,14 +175,12 @@ export function flowOriginOf(
   flowBox: { node: LayoutNode; origin: Vector },
   child: SceneNode
 ): Vector {
-  if (flowBoxes.get(flowBox.node) !== 'all') {
-    return flowBox.origin
-  }
+  const free = flowBoxes.get(flowBox.node) ?? NO_AXES
   const padding = layoutPadding(frame)
   const roomX = frameNode.layout.width - padding.left - padding.right
   const roomY = frameNode.layout.height - padding.top - padding.bottom
-  const lacksX = roomX < -SAVED_SIZE_NOISE
-  const lacksY = roomY < -SAVED_SIZE_NOISE
+  const lacksX = free.width && roomX < -SAVED_SIZE_NOISE
+  const lacksY = free.height && roomY < -SAVED_SIZE_NOISE
   if (!lacksX && !lacksY) {
     return flowBox.origin
   }
@@ -154,8 +200,7 @@ export function flowOriginOf(
 /**
  * Lays out what CSS clamps: each in-flow child gives up a negative gap's overlap after it, and the
  * frame takes it back on its trailing side, so a hugging frame ends at its last child; a negative
- * side, or every side where the frame may shrink past its padding, becomes a margin of the flow
- * box. Margins go on physical edges, as a child reads logical ones in its own direction.
+ * side, or every side of an axis free of padding, becomes a margin of the flow box. Margins go on physical edges, as a child reads logical ones in its own direction.
  */
 export function setFlowEdges(
   frameNode: LayoutNode,
@@ -172,8 +217,9 @@ export function setFlowEdges(
   const sides: Side[] = ['top', 'right', 'bottom', 'left']
   const outer: Edges = {}
   const inner: Edges = {}
-  const takesPadding = flowBoxes.get(box) === 'all'
+  const free = flowBoxes.get(box) ?? NO_AXES
   for (const side of sides) {
+    const takesPadding = side === 'top' || side === 'bottom' ? free.height : free.width
     outer[side] = takesPadding ? 0 : Math.max(0, padding[side])
     inner[side] = takesPadding ? padding[side] : Math.min(0, padding[side])
   }
