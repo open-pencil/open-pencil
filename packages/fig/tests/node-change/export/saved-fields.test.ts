@@ -74,4 +74,16 @@ describe('a field the file saved', () => {
     // The layer always writes its join, so the saved one never replaces it.
     expect(record({ strokeJoin: 'ROUND' }).strokeJoin).toBe('MITER')
   })
+
+  test('keeps one outline while an edit replaces the other', () => {
+    const savedOutline = [{ windingRule: 'NONZERO', commandsBlob: 7 }]
+    const written = record({ fillGeometry: savedOutline, strokeGeometry: savedOutline }, (node) => {
+      node.strokeGeometry = [{ windingRule: 'EVENODD', commandsBlob: new Uint8Array([1, 2]) }]
+      return ['strokeGeometry']
+    })
+
+    expect(written.fillGeometry).toEqual(savedOutline)
+    expect(written.strokeGeometry).toHaveLength(1)
+    expect(written.strokeGeometry?.[0].windingRule).toBe('ODD')
+  })
 })

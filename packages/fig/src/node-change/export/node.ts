@@ -569,16 +569,18 @@ function withUnmodeledRawEffects(
 
 /**
  * The node its geometry is written from: without the outlines and network its file saved, which
- * are written as the file has them.
+ * are written as the file has them. Each is taken on its own, so an outline an edit replaced is
+ * written beside the other the file still has.
  */
 function nodeForGeometryExport(node: SceneNode, saved: SavedFields): SceneNode {
-  const outlines = saved.has('fillGeometry') || saved.has('strokeGeometry')
+  const fill = saved.has('fillGeometry')
+  const stroke = saved.has('strokeGeometry')
   const network = saved.has('vectorData')
-  if (!outlines && !network) return node
+  if (!fill && !stroke && !network) return node
   return {
     ...node,
-    fillGeometry: outlines ? [] : node.fillGeometry,
-    strokeGeometry: outlines ? [] : node.strokeGeometry,
+    fillGeometry: fill ? [] : node.fillGeometry,
+    strokeGeometry: stroke ? [] : node.strokeGeometry,
     vectorNetwork: network ? null : node.vectorNetwork
   }
 }
