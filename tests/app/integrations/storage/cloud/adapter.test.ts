@@ -9,6 +9,7 @@ import { repoPath } from '@open-pencil/test-support/paths'
 
 import {
   StorageDocumentInTrashError,
+  StorageDocumentNotFoundError,
   StorageRevisionConflictError
 } from '@/app/integrations/storage'
 import { createCloudStorageAdapter } from '@/app/integrations/storage/cloud/adapter'
@@ -341,6 +342,17 @@ describe('Cloud storage adapter', () => {
     expect(await storage.listDocuments()).toMatchObject([{ id, name: 'Checkout' }])
   })
 
+  test('reads the revision a document is at with its name, so a local copy is judged by it', async () => {
+    const storage = adapter(cloudServer())
+    const id = crypto.randomUUID()
+    const bytes = new TextEncoder().encode('design')
+    const first = await storage.putDocument(id, bytes, { name: 'Kit', updatedAt: '' })
+    const next = await storage.putDocument(id, bytes, { name: 'Kit', updatedAt: '' }, undefined, {
+      baseRevision: first.revision
+    })
+    expect((await storage.getDocumentMetadata?.(id))?.revision).toBe(next.revision)
+  })
+
   test('saves a name Cloud accepts, whatever the editor calls the document', async () => {
     const storage = adapter(cloudServer())
     const id = crypto.randomUUID()
@@ -451,6 +463,13 @@ describe('Cloud storage adapter', () => {
     server.moveToTrash(id)
     const save = storage.putDocument(id, new Uint8Array([1]), { name: 'Doc', updatedAt: '' })
     await expect(save).rejects.toBeInstanceOf(StorageDocumentInTrashError)
+  })
+
+  test('says when a document it opens is no longer stored', async () => {
+    const storage = adapter(cloudServer())
+    await expect(storage.getDocument(crypto.randomUUID())).rejects.toBeInstanceOf(
+      StorageDocumentNotFoundError
+    )
   })
 
   test('rejects bytes that do not match what the server stored', async () => {

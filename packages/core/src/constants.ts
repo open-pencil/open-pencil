@@ -4,10 +4,23 @@ import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import type { SelectionTheme } from '#core/canvas/renderer/types'
 
+export * from './ai/agents'
 export * from './ai/providers'
 
 export const IS_BROWSER = typeof window !== 'undefined'
 export const IS_TAURI = IS_BROWSER && '__TAURI_INTERNALS__' in window
+
+/**
+ * Whether a browser is WebKitGTK: the Linux desktop app's webview, and Epiphany. It scrolls
+ * with its own wheel deltas and sizes image cursors in screen pixels.
+ */
+export function isWebKitGTK({ platform, userAgent }: Pick<Navigator, 'platform' | 'userAgent'>) {
+  return (
+    /Linux/.test(platform) && /AppleWebKit\//.test(userAgent) && !/Chrom(?:e|ium)\//.test(userAgent)
+  )
+}
+
+export const IS_WEBKITGTK = typeof navigator !== 'undefined' && isWebKitGTK(navigator)
 
 export const BLACK: Color = { r: 0, g: 0, b: 0, a: 1 }
 export const TRANSPARENT: Color = { r: 0, g: 0, b: 0, a: 0 }
@@ -190,6 +203,12 @@ export const OPEN_PENCIL_MCP_SERVER = 'open-pencil'
  * this chat's agent reached its tools before it sends the prompt.
  */
 export const MCP_CHAT_HEADER = 'x-openpencil-chat'
+
+/**
+ * Request header a stdio bridge sends when it opens a session in place of one the server gave up,
+ * naming that one, so the app keeps the document the client worked on.
+ */
+export const MCP_RESUMES_HEADER = 'x-openpencil-resumes'
 
 /**
  * Request header an app chat sends, set to `1`, for an agent that loads MCP tools only up to a

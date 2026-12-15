@@ -1,8 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import preview from '#storybook/preview'
 
 import CanvasRootExample from './examples/CanvasRootExample.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Vue SDK/Canvas/Canvas Root',
   component: CanvasRootExample,
   parameters: {
@@ -13,17 +13,14 @@ const meta = {
       }
     }
   }
-} satisfies Meta<typeof CanvasRootExample>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Default: Story = {}
+export const Default = meta.story()
 
 /** Draws without taking pointer input, as a thumbnail or a preview beside an editor does. */
-export const DrawOnly: Story = {
+export const DrawOnly = meta.story({
   render: () => ({
     components: { CanvasRootExample },
     template: '<CanvasRootExample :input="false" />'
   })
-}
+})

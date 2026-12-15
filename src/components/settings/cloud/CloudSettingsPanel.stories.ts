@@ -1,7 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { fn } from 'storybook/test'
 
 import AppConfirmationDialog from '@/components/ui/dialog/AppConfirmationDialog.vue'
+
+import preview from '#storybook/preview'
 
 import CloudSettingsPanel from './CloudSettingsPanel.vue'
 import type { CloudServerEntry } from './types'
@@ -30,7 +31,7 @@ const team: CloudServerEntry = {
   onHome: false
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Settings/Cloud',
   tags: ['autodocs'],
   parameters: { layout: 'fullscreen' },
@@ -53,16 +54,13 @@ const meta = {
         />
       </div>`
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const TwoServers: Story = {}
-export const SignInExpired: Story = {
+export const TwoServers = meta.story()
+export const SignInExpired = meta.story({
   args: { servers: [official, { ...team, session: 'expired' }] }
-}
-export const NoServers: Story = { args: { servers: [] } }
+})
+export const NoServers = meta.story({ args: { servers: [] } })
 /** Before the hosted service takes this editor, only a self-hosted server is offered. */
-export const BeforeLaunch: Story = { args: { servers: [], listed: false } }
-export const RemoveWithUnsavedChanges: Story = { args: { confirmRemove: true } }
+export const BeforeLaunch = meta.story({ args: { servers: [], listed: false } })
+export const RemoveWithUnsavedChanges = meta.story({ args: { confirmRemove: true } })

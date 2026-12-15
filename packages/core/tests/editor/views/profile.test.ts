@@ -98,13 +98,13 @@ describe('canvas view profiles', () => {
 })
 
 describe('host restrictions', () => {
-  test('a read-only document offers no edits and keeps Move and Hand in every view', () => {
+  test('a read-only document offers no edits and keeps Move, Hand, and Zoom in every view', () => {
     const editor = createEditor()
     editor.setReadOnly(true)
     const editing = resolveEditorProfile(editor.state)
     expect([editing.edits, editing.tools && [...editing.tools]]).toEqual([
       false,
-      ['SELECT', 'HAND']
+      ['SELECT', 'HAND', 'ZOOM']
     ])
     editor.startPlay()
     const previewing = resolveEditorProfile(editor.state)
@@ -113,7 +113,7 @@ describe('host restrictions', () => {
       'pan',
       0
     ])
-    expect(previewing.tools && [...previewing.tools]).toEqual(['SELECT', 'HAND'])
+    expect(previewing.tools && [...previewing.tools]).toEqual(['SELECT', 'HAND', 'ZOOM'])
   })
 
   test('going read-only drops a tool it does not offer, and refuses picking one', () => {
@@ -143,6 +143,7 @@ describe('document kinds', () => {
     expect(profile.tools && [...profile.tools]).toEqual([
       'SELECT',
       'HAND',
+      'ZOOM',
       'STICKY',
       'SHAPE_WITH_TEXT',
       'CONNECTOR',
@@ -203,14 +204,14 @@ describe('document kinds', () => {
     expect(editor.state.activeTool).toBe('SELECT')
   })
 
-  test('a read-only board keeps only Move and Hand of its tools', () => {
+  test('a read-only board keeps only Move, Hand, and Zoom of its tools', () => {
     const editor = createEditor()
     editor.setDocumentKind('board')
     editor.setReadOnly(true)
     const profile = resolveEditorProfile(editor.state)
     expect([profile.edits, profile.tools && [...profile.tools], profile.snapGrid]).toEqual([
       false,
-      ['SELECT', 'HAND'],
+      ['SELECT', 'HAND', 'ZOOM'],
       16
     ])
   })

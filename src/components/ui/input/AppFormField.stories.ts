@@ -1,17 +1,15 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, within } from 'storybook/test'
 import { ref } from 'vue'
+
+import preview from '#storybook/preview'
 
 import AppFormField from './AppFormField.vue'
 import AppInput from './AppInput.vue'
 import AppTextarea from './AppTextarea.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Inputs/Form Field'
-} satisfies Meta
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 const fields = `
   <AppFormField label="Workspace name" hint="Everyone in the workspace sees it.">
@@ -30,7 +28,7 @@ const fields = `
 `
 
 /** A hint, an error in place of the hint, and a plain field, at the size dialogs use. */
-export const Standard: Story = {
+export const Standard = meta.story({
   render: () => ({
     components: { AppFormField, AppInput, AppTextarea },
     setup: () => ({ name: ref('Design'), email: ref('designer@'), reason: ref('') }),
@@ -45,10 +43,10 @@ export const Standard: Story = {
       'Everyone in the workspace sees it.'
     )
   }
-}
+})
 
 /** The larger size of a Cloud server's own sign-in pages. */
-export const Large: Story = {
+export const Large = meta.story({
   render: () => ({
     components: { AppFormField, AppInput, AppTextarea },
     setup: () => ({ name: ref('Design'), email: ref('designer@'), reason: ref('') }),
@@ -56,4 +54,4 @@ export const Large: Story = {
       .replaceAll('<AppFormField ', '<AppFormField size="lg" ')
       .replaceAll('<AppInput ', '<AppInput size="lg" ')}</div>`
   })
-}
+})

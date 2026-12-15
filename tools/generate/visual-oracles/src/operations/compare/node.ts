@@ -229,15 +229,15 @@ async function diff() {
 
   console.log(`   → ${diffPath}`)
   console.log(
-    `   ${diffPixels.toLocaleString()} different pixels (${pct.toFixed(2)}% of ${total.toLocaleString()})`
+    `   ${diffPixels.toLocaleString('en-US')} different pixels (${pct.toFixed(2)}% of ${total.toLocaleString('en-US')})`
   )
   console.log(
-    `   ${fuzzPixels.toLocaleString()} different pixels with ${opts.fuzz} fuzz (${fuzzPct.toFixed(2)}%)`
+    `   ${fuzzPixels.toLocaleString('en-US')} different pixels with ${opts.fuzz} fuzz (${fuzzPct.toFixed(2)}%)`
   )
   console.log(`   RMSE ${rmse}`)
   if (alphaMetrics) {
     console.log(
-      `   Alpha AE ${alphaMetrics.differentPixels.toLocaleString()} pixels (${alphaMetrics.differentPercent.toFixed(2)}%)`
+      `   Alpha AE ${alphaMetrics.differentPixels.toLocaleString('en-US')} pixels (${alphaMetrics.differentPercent.toFixed(2)}%)`
     )
   }
   console.log(`   Metrics → ${metricsPath}`)

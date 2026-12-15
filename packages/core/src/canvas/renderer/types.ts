@@ -69,9 +69,16 @@ export interface RenderOverlays {
    * drawn, and the move, turn, and scale they have only while animating.
    */
   motion?: ReadonlyMap<string, AnimatedLayer>
+  /**
+   * Where each playing timeline is, in seconds, by its frame's ID: what a layer that plays a file
+   * of its own, such as a Lottie frame, seeks to. A frame not here is at its timeline's start.
+   */
+  moments?: ReadonlyMap<string, number>
   hoveredNodeId?: string | null
   /** Draw the pixel grid when zoomed in far enough. */
   showPixelGrid?: boolean
+  /** Show authored guides in the editor overlay unless explicitly hidden. */
+  showGuides?: boolean
   /** Draw the selection's size under it; drawn unless false. */
   showSizeLabels?: boolean
   /** The gradient whose handles to draw in place of the selection. */

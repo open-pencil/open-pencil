@@ -28,6 +28,7 @@ function setup(overrides: Partial<MCPRuntimeDependencies> = {}) {
     setToolDescriptors: (tools) => catalogs.push(tools),
     getStartupFailure: () => null,
     getHealthFailure: () => null,
+    checkCompatibility: () => null,
     spawn: async () => ({
       authToken: 'token',
       managed: true,
@@ -100,6 +101,45 @@ describe('MCP runtime service', () => {
       code: 'not-installed',
       detail: '@open-pencil/mcp@0.15.0'
     })
+  })
+
+  test('a server the start stopped for its version does not read as running while it exits', async () => {
+    const { service } = setup({
+      spawn: async () => null,
+      readHealth: async () => ({ status: 'no_app', version: '0.18.0' }),
+      getStartupFailure: () => ({ code: 'outdated', detail: '0.18.0' })
+    })
+
+    expect((await service.start(getStore)).ok).toBe(false)
+    expect(service.state.status).toBe('error')
+    expect(service.state.version).toBeNull()
+    expect(service.state.failure).toEqual({ code: 'outdated', detail: '0.18.0' })
+  })
+
+  test('refresh keeps a server stopped for its version stopped until a compatible one answers', async () => {
+    let version = '0.18.0'
+    const { service } = setup({
+      spawn: async () => null,
+      readHealth: async () => ({ status: 'no_app', version }),
+      getStartupFailure: () => ({ code: 'outdated', detail: '0.18.0' }),
+      checkCompatibility: (health) =>
+        health.version?.startsWith('0.19.') ? null : { code: 'outdated', detail: health.version }
+    })
+    await service.start(getStore)
+
+    await service.refresh()
+    expect(service.state.status).toBe('error')
+    expect(service.state.failure).toEqual({ code: 'outdated', detail: '0.18.0' })
+
+    version = '0.18.1'
+    await service.refresh()
+    expect(service.state.status).toBe('error')
+    expect(service.state.failure).toEqual({ code: 'outdated', detail: '0.18.1' })
+
+    version = '0.19.0'
+    await service.refresh()
+    expect(service.state.status).toBe('running')
+    expect(service.state.failure).toBeNull()
   })
 
   test('distinguishes a rejected token from a missing server', async () => {

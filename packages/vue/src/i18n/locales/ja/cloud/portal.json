@@ -45,6 +45,7 @@
   "failureUnavailable": "サーバーで問題が発生しました。しばらくしてからもう一度お試しください。",
   "failureCancelled": "サインインはキャンセルされました。",
   "failureEnrollmentClosed": "このサーバーは新しいアカウントを受け付けていません。",
+  "failureEmailUnverified": "プロバイダーでこのメールアドレスが確認されていません。プロバイダーで確認してから、もう一度サインインしてください。",
   "checkEmailTitle": "メールを確認してください",
   "checkEmailDescription": "{email} にリンクを送信しました。このデバイスでリンクを開いて、アカウントの作成を完了してください。",
   "sendAgain": "再送信",

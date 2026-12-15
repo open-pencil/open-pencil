@@ -15,7 +15,7 @@ use crate::model::{
 pub type Lookup<'l> = dyn Fn(&StyleId) -> Option<Rc<NodeChange>> + 'l;
 
 /// The fields a text style gives a layer (`TEXT_STYLE_FIELDS`).
-const TEXT_STYLE_FIELDS: &[NodeField] = &[
+pub const TEXT_STYLE_FIELDS: &[NodeField] = &[
     NodeField::FontSize,
     NodeField::FontName,
     NodeField::LineHeight,
@@ -41,8 +41,8 @@ fn bindings_of(field: NodeField) -> &'static [VariableField] {
     }
 }
 
-/// Sets a field to what a text style record leaves out, as Figma omits a field at its default
-/// (`STYLE_DEFAULTS`); `false` for a field without one.
+/// Sets a field to what a text style record leaves out, as Figma omits a field at its default;
+/// `false` for a field without one.
 fn set_style_default(node: &mut NodeChange, field: NodeField) -> bool {
     match field {
         NodeField::TextDecoration => node.set_text_decoration(Some(TextDecoration::None)),
@@ -87,9 +87,9 @@ fn clear(node: &mut NodeChange, field: NodeField, cleared: Option<&mut Cleared>)
     }
 }
 
-/// Gives a record the fields of the styles it names (`applyStyleRefsToFields`). A text style
-/// without a decoration clears the record's.
-fn apply(node: &mut NodeChange, lookup: &Lookup, cleared: Option<&mut Cleared>) {
+/// Gives a record the fields of the styles it names (`applyStyleRefsToFields`), and the default of
+/// each text style field its text style leaves out.
+fn apply(node: &mut NodeChange, lookup: &Lookup) {
     if let Some(fill) = styled(named(node.style_id_for_fill(), lookup), &StyleType::Fill)
         && let Some(paints) = fill.fill_paints()
     {
@@ -113,12 +113,11 @@ fn apply(node: &mut NodeChange, lookup: &Lookup, cleared: Option<&mut Cleared>) 
         node.set_layout_grids(Some(grids.clone()));
     }
     if let Some(style) = text_style(named(node.style_id_for_text(), lookup)) {
-        if style.text_decoration().is_none() {
-            clear(node, NodeField::TextDecoration, cleared);
-        }
         for &field in TEXT_STYLE_FIELDS {
             if style.has(field) {
                 node.copy_from(&style, field);
+            } else {
+                set_style_default(node, field);
             }
         }
     }
@@ -164,11 +163,11 @@ fn detach(node: &mut NodeChange, lookup: &Lookup, mut cleared: Option<&mut Clear
 /// overrides the fields of the styles they name, and detaches them from deleted styles
 /// (`resolveStyleFields` in `document/read.ts`). A style's own record keeps its fields: Figma
 /// ignores the style references it carries. `cleared` collects what a layer's own fields clear.
-pub fn resolve(node: &mut NodeChange, lookup: &Lookup, mut cleared: Option<&mut Cleared>) {
+pub fn resolve(node: &mut NodeChange, lookup: &Lookup, cleared: Option<&mut Cleared>) {
     if node.style_type().is_some() {
         return;
     }
-    apply(node, lookup, cleared.as_deref_mut());
+    apply(node, lookup);
     let ranges = node
         .text_data_mut()
         .and_then(|text| text.style_override_table.as_mut());
@@ -184,7 +183,7 @@ pub fn resolve(node: &mut NodeChange, lookup: &Lookup, mut cleared: Option<&mut 
         .vector_data_mut()
         .and_then(|vector| vector.style_override_table.as_mut());
     for region in regions.into_iter().flatten() {
-        apply(region, lookup, None);
+        apply(region, lookup);
     }
     detach(node, lookup, cleared);
     let ranges = node

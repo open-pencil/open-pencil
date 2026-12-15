@@ -53,12 +53,13 @@ export const DECK_TOOL_SHORTCUTS: Partial<Record<string, Tool>> = Object.fromEnt
 )
 
 /**
- * The tools a board offers, as FigJam's toolbar does: moving and panning, sticky notes, shapes,
- * connectors, sections, text, and comments, without Figma Design's drawing tools.
+ * The tools a board offers, as FigJam's toolbar does: moving, panning, and zooming, sticky notes,
+ * shapes, connectors, sections, text, and comments, without Figma Design's drawing tools.
  */
 export const BOARD_TOOLS: ReadonlySet<Tool> = new Set<Tool>([
   'SELECT',
   'HAND',
+  'ZOOM',
   'STICKY',
   'SHAPE_WITH_TEXT',
   'CONNECTOR',

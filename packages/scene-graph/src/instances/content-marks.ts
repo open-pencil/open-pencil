@@ -1,6 +1,7 @@
 // The content plugin data a copy takes from its component's layer when an instance syncs.
 import { isEqual } from 'es-toolkit/predicate'
 
+import { tintedPaintKind } from '../icons/model'
 import { imagePaintHashes } from '../images'
 import {
   isPluginDataEntry,
@@ -52,12 +53,18 @@ const okhclColors: MarkRule = ({ copy, layer, kept }) => {
   )
 }
 
-/** Which paint lists an icon path's color sets, each as its list is synced. */
+/**
+ * Which paint lists an icon path's color sets, with their own opacity, each as its list is
+ * synced.
+ */
 const iconTint: MarkRule = ({ copy, layer, kept }) => {
   const field = OPEN_PENCIL_PLUGIN_DATA.iconTint
-  const tint = PAINT_KINDS.filter((kind) => {
+  const tint = PAINT_KINDS.flatMap((kind) => {
     const from = kept(PAINT_LISTS[kind]) ? copy : layer
-    return readPluginData(from.pluginData, field)?.includes(kind) ?? false
+    const entry = readPluginData(from.pluginData, field)?.find(
+      (paint) => tintedPaintKind(paint) === kind
+    )
+    return entry === undefined ? [] : [entry]
   })
   return tint.length > 0 ? [pluginDataEntry(field, tint)] : []
 }
@@ -88,6 +95,13 @@ function stillPaints(
   }
 }
 
+/** A Lottie frame's mark, unless the copy was made plain layers, which it then stays. */
+const lottieMark: MarkRule = ({ copy, layer }) => {
+  const field = OPEN_PENCIL_PLUGIN_DATA.lottie
+  const own = entriesOf(copy, field)
+  return own.some((entry) => field.decode(entry.value)?.detached) ? own : entriesOf(layer, field)
+}
+
 /**
  * Content fields whose value belongs to a property an instance can override; every other one
  * follows the layer. A new content field follows unless it is listed here.
@@ -96,7 +110,8 @@ const PROPERTY_MARKS: ReadonlyMap<string, MarkRule> = new Map([
   [OPEN_PENCIL_PLUGIN_DATA.okhcl.key, okhclColors],
   [OPEN_PENCIL_PLUGIN_DATA.iconTint.key, iconTint],
   [OPEN_PENCIL_PLUGIN_DATA.shader.key, stillPaints(OPEN_PENCIL_PLUGIN_DATA.shader, true)],
-  [OPEN_PENCIL_PLUGIN_DATA.mesh.key, stillPaints(OPEN_PENCIL_PLUGIN_DATA.mesh, false)]
+  [OPEN_PENCIL_PLUGIN_DATA.mesh.key, stillPaints(OPEN_PENCIL_PLUGIN_DATA.mesh, false)],
+  [OPEN_PENCIL_PLUGIN_DATA.lottie.key, lottieMark]
 ])
 
 /**

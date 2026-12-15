@@ -8,6 +8,7 @@ import {
 } from '@open-pencil/scene-graph/slots'
 
 import { useEditor } from '#vue/editor/context'
+import { locale } from '#vue/i18n/locale'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
 /** One configured limit of a slot and whether the instance's content meets it. */
@@ -94,15 +95,19 @@ export function slotInstanceOptions(
     }))
     .sort(
       (left, right) =>
-        Number(right.preferred) - Number(left.preferred) || left.name.localeCompare(right.name)
+        Number(right.preferred) - Number(left.preferred) ||
+        left.name.localeCompare(right.name, locale.get())
     )
 }
 
-/** Slot properties of the single selected instance, and the actions on their content. */
-export function useSlotProperties() {
+/**
+ * Slot properties of the single selected instance, or of `target` when given, such as an instance
+ * on a private preview graph, and the actions on their content.
+ */
+export function useSlotProperties(target?: () => SceneNode | undefined) {
   const editor = useEditor()
   const instance = useSceneComputed(() => {
-    const nodes = editor.getSelectedNodes()
+    const nodes = target ? [target()].flatMap((node) => node ?? []) : editor.getSelectedNodes()
     return nodes.length === 1 && nodes[0].type === 'INSTANCE' ? nodes[0] : undefined
   })
   const definitions = useSceneComputed(() =>

@@ -1,8 +1,8 @@
 import { pick } from 'es-toolkit/object'
 
 import { cloneVectorNetwork, copyDerivedGlyphs, scaleGeometryPaths } from '../copy'
+import { scaledShapeTracks } from '../motion/shape'
 import { scaledTextLength } from '../text/lengths'
-import { TEXT_PARAGRAPH_SPACING_FIELDS } from '../text/paragraphs'
 import { followsPath } from '../text/path'
 import {
   type Effect,
@@ -15,6 +15,8 @@ import {
   type TextLength,
   type TextParagraphStyle
 } from '../types'
+import { transformVectorNetwork } from '../vector-network'
+import { scaledAtFloat32 } from './precision'
 
 function scaledOptional(value: number | null, scale: number): number | null {
   return value == null ? null : value * scale
@@ -68,6 +70,13 @@ const TEXT_STYLE_LENGTH_FIELDS = [
   'listSpacing'
 ] as const satisfies readonly (keyof SceneNode)[]
 
+/** The lengths a range of characters sets for itself, which scale as the text's own do. */
+const RUN_LENGTH_FIELDS = [
+  'fontSize',
+  'lineHeight',
+  'letterSpacing'
+] as const satisfies readonly (keyof StyleRun['style'])[]
+
 const TEXT_STYLE_LENGTHS: ReadonlySet<string> = new Set(TEXT_STYLE_LENGTH_FIELDS)
 
 export function isTextStyleLength(field: string): boolean {
@@ -80,7 +89,7 @@ function isTextLength(value: unknown): value is TextLength {
 
 function lengthAtScale(value: unknown, scale: number): unknown {
   if (typeof value === 'number') {
-    return value * scale
+    return scaledAtFloat32(value, scale)
   }
   return isTextLength(value) ? scaledTextLength(value, scale) : value
 }
@@ -89,10 +98,18 @@ export function scaledTextStyleLengths<Values extends object>(
   values: Values,
   scale: number
 ): Values {
+  return textStyleLengthsThrough(values, [scale])
+}
+
+/** `values`' text lengths taken through nested instances' scales, innermost first. */
+export function textStyleLengthsThrough<Values extends object>(
+  values: Values,
+  factors: readonly number[]
+): Values {
   const scaled = { ...values }
   for (const [field, value] of Object.entries(values)) {
     if (isTextStyleLength(field)) {
-      Object.assign(scaled, { [field]: lengthAtScale(value, scale) })
+      Object.assign(scaled, { [field]: factors.reduce(lengthAtScale, value) })
     }
   }
   return scaled
@@ -103,9 +120,7 @@ function scaledStyleRuns(styleRuns: readonly StyleRun[], scale: number): StyleRu
     ...structuredClone(run),
     style: {
       ...structuredClone(run.style),
-      fontSize: run.style.fontSize == null ? undefined : run.style.fontSize * scale,
-      letterSpacing: run.style.letterSpacing && scaledTextLength(run.style.letterSpacing, scale),
-      lineHeight: run.style.lineHeight && scaledTextLength(run.style.lineHeight, scale),
+      ...scaledTextStyleLengths(pick(run.style, RUN_LENGTH_FIELDS), scale),
       textDecorationThickness: scaledOptional(run.style.textDecorationThickness ?? null, scale),
       textUnderlineOffset: scaledOptional(run.style.textUnderlineOffset ?? null, scale)
     }
@@ -116,14 +131,7 @@ function scaledParagraphStyles(
   paragraphs: readonly TextParagraphStyle[],
   scale: number
 ): TextParagraphStyle[] {
-  return paragraphs.map((style) => {
-    const scaled = { ...style }
-    for (const field of TEXT_PARAGRAPH_SPACING_FIELDS) {
-      const value = style[field]
-      if (value !== undefined) scaled[field] = value * scale
-    }
-    return scaled
-  })
+  return paragraphs.map((style) => scaledTextStyleLengths(style, scale))
 }
 
 function scaledLayoutGrids(grids: readonly LayoutGrid[], scale: number): LayoutGrid[] {
@@ -140,6 +148,13 @@ function scaledGridTracks(tracks: readonly GridTrack[], scale: number): GridTrac
     ...track,
     value: track.sizing === 'FIXED' ? track.value * scale : track.value
   }))
+}
+
+function scaledKeyframeTracks(node: SceneNode, scale: number): Partial<SceneNode> {
+  const tracks = scaledShapeTracks(node.keyframeTracks, (network) =>
+    transformVectorNetwork([scale, 0, 0, 0, scale, 0, 0, 0, 1], network)
+  )
+  return tracks ? { keyframeTracks: tracks } : {}
 }
 
 function scaledVectorNetwork(node: SceneNode, scale: number): SceneNode['vectorNetwork'] {
@@ -173,7 +188,7 @@ function scaledPathText(node: SceneNode, scale: number): Partial<SceneNode> {
         ...glyph,
         x: glyph.x * scale,
         y: glyph.y * scale,
-        fontSize: glyph.fontSize * scale,
+        fontSize: scaledAtFloat32(glyph.fontSize, scale),
         ...(glyph.advance === undefined ? {} : { advance: glyph.advance * scale })
       })) ?? null,
     textPathBox: box && {
@@ -232,6 +247,8 @@ export function scaleNodeChanges(
     fills: scaledFills(node.fills, scale),
     layoutGrids: scaledLayoutGrids(node.layoutGrids, scale),
     vectorNetwork: scaledVectorNetwork(node, scale),
+    // A path that changes shape keeps fitting the path it scales with.
+    ...scaledKeyframeTracks(node, scale),
     fillGeometry: scaleGeometryPaths(node.fillGeometry, scale, scale),
     strokeGeometry: scaleGeometryPaths(node.strokeGeometry, scale, scale),
     ...scaledPathText(node, scale)

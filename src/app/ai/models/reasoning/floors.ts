@@ -129,12 +129,12 @@ export async function resolveProviderModel(
   const listed = (await listProviderModels(providerID, fetcher)).find(
     (model) => model.id === modelID
   )
-  // A profile saved with a model the list has since dropped keeps what that model accepts.
-  return (
-    listed ??
-    AI_PROVIDERS.find((provider) => provider.id === providerID)?.retiredModels?.find(
-      (model) => model.id === modelID
-    )
+  if (listed) return listed
+  // A list cached before a model shipped lacks it, and a profile saved with a model the list
+  // has since dropped keeps what that model accepts.
+  const provider = AI_PROVIDERS.find((candidate) => candidate.id === providerID)
+  return [...(provider?.models ?? []), ...(provider?.retiredModels ?? [])].find(
+    (model) => model.id === modelID
   )
 }
 

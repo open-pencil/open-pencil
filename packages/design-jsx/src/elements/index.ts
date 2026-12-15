@@ -61,6 +61,11 @@ export type DesignJSXElementDefinition = {
   ownLayer?: OwnLayerRenderer
   /** The layers export writes as this element. */
   writes?: readonly NodeType[]
+  /**
+   * The string prop a streaming preview shows while it is still being written, such as a spec's
+   * Markdown; any other element waits for its opening tag to end.
+   */
+  streamedProp?: string
 }
 
 function rekaDescription(namespace: string, part: string): string {
@@ -238,6 +243,7 @@ export const DESIGN_JSX_ELEMENTS: DesignJSXElementDefinition[] = [
     description:
       'A Markdown document on the canvas, one layer per block; `markdown` is its Comark source.',
     schema: specPropsSchema,
+    streamedProp: 'markdown',
     ownLayer: {
       layer: placedOwnLayerPropsSchema,
       render: renderSpecNode,

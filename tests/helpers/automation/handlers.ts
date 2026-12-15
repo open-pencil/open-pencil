@@ -59,12 +59,25 @@ export function useAutomationHandlerGlobals(): void {
   })
 }
 
-/** Page switches wait for the canvas to present; nothing renders here, so acknowledge it. */
-export async function settle<T>(pending: Promise<T>): Promise<T> {
+type TabStore = ReturnType<typeof getTabsSnapshot>[number]['store']
+
+/** Stands in for a tab's canvas: shows the page it waits to present. */
+export function acknowledgePresentation(store: TabStore): void {
+  store.preparationController.acknowledgePresentation(store.state)
+}
+
+/**
+ * Page switches wait for the canvas to present; nothing renders here, so `present` stands in for
+ * each waiting tab's canvas until `pending` settles.
+ */
+export async function settle<T>(
+  pending: Promise<T>,
+  present: (store: TabStore) => void = acknowledgePresentation
+): Promise<T> {
   const idle = Symbol('idle')
   for (const tab of getTabsSnapshot()) {
     if (tab.store.state.preparation?.phase !== 'preparing-render') continue
-    tab.store.preparationController.acknowledgePresentation(tab.store.state)
+    present(tab.store)
   }
   const result = await Promise.race([
     pending,
@@ -72,7 +85,7 @@ export async function settle<T>(pending: Promise<T>): Promise<T> {
       setTimeout(() => resolve(idle), 0)
     })
   ])
-  return result === idle ? settle(pending) : (result as T)
+  return result === idle ? settle(pending, present) : (result as T)
 }
 
 /** Runs an automation command against the tab in front, as the MCP server sends it. */

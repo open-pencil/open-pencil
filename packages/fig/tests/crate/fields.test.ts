@@ -1,7 +1,8 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, test } from 'bun:test'
 
-import { readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
+import { expectSameFields, readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
+import { nestedScaledText } from '#fig-tests/helpers/instance-overrides/nested-scale'
 import { parseFigBuffer } from '#fig/archive/index'
 import { symbolDataOf, type SymbolOverride } from '#fig/instance-overrides/types'
 import { isEqual } from 'es-toolkit'
@@ -29,12 +30,6 @@ async function fieldsAfter(fixture: string, edit: (records: NodeChange[]) => voi
   const records = parseFigBuffer(readFixtureArrayBuffer(fixture)).nodeChanges
   edit(records)
   return readFieldsWithBoth(new Uint8Array(await figArchiveOf(records)))
-}
-
-function expectSameFields(pages: Awaited<ReturnType<typeof readFieldsWithBoth>>): void {
-  for (const { id, differences } of pages)
-    expect({ id, differences }).toEqual({ id, differences: [] })
-  expect(pages.reduce((sum, page) => sum + page.values, 0)).toBeGreaterThan(0)
 }
 
 /** Lookups over one document's records. */
@@ -114,6 +109,15 @@ describe('field values from the Rust reader', () => {
       expectSameFields(await readFieldsWithBoth(readFixtureBytes(name)))
     })
   }
+
+  test("scale a text's lengths at float32 through nested instances", async () => {
+    const records = nestedScaledText(
+      { fontSize: 12, letterSpacing: 1.1, lineHeight: 18 },
+      1.37,
+      1.6
+    )
+    expectSameFields(await readFieldsWithBoth(new Uint8Array(await figArchiveOf(records))))
+  })
 
   test("keep a locked aspect ratio when an instance's size moves its layers", async () => {
     const pages = await fieldsAfter('gold-preview.fig', (records) => {

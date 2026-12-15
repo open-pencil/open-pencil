@@ -11,7 +11,7 @@ import {
   getTextMeasurer,
   measureAutoWidthText,
   measureTextForLayout
-} from '#core/layout/text-measurement'
+} from '#core/layout/text/measurement'
 
 import { type Turn, turnOf } from './kind'
 

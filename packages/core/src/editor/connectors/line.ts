@@ -1,13 +1,16 @@
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { ConnectorEndpoint, SceneNode } from '@open-pencil/scene-graph'
 import {
   connectorLabelPositionAt,
   connectorRoute,
+  connectorSides,
   connectorSublayers,
   curveControlPoints,
   dragCurve,
   dragElbowSegment,
   elbowJoints,
-  type ConnectorPiece
+  type ConnectorPiece,
+  type ConnectorRoute,
+  type ConnectorSide
 } from '@open-pencil/scene-graph/connectors'
 import { getParentWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
@@ -38,10 +41,61 @@ interface LineDrag {
   /** The route as the drag found it, in the connector's parent's axes. */
   pieces: ConnectorPiece[]
   joints: [Vector, Vector]
+  /** Sides an elbow round other layers takes, which its dragged ends are pinned to. */
+  pins: [SidePin | null, SidePin | null]
   handles: [Vector, Vector] | null
   /** The label's plate as the drag found it, in the connector's parent's axes. */
   plate: Rect | null
   preview: NodePreview
+}
+
+/** An end's side pinned for a drag: the layer it follows when the drag began, and the side. */
+interface SidePin {
+  nodeId: string
+  side: ConnectorSide
+}
+
+/** Magnets that leave the side to the route; any other end keeps its own side or point. */
+const SIDE_CHOOSING: ReadonlySet<ConnectorEndpoint['magnet']> = new Set(['AUTO', 'AUTO_HORIZONTAL'])
+
+/** An end that chooses its side, pinned to `side` when the route leaves or arrives by another. */
+function sidePin(
+  endpoint: ConnectorEndpoint | null,
+  side: ConnectorSide,
+  usual: ConnectorSide
+): SidePin | null {
+  if (!endpoint?.nodeId || !SIDE_CHOOSING.has(endpoint.magnet) || side === usual) return null
+  return { nodeId: endpoint.nodeId, side }
+}
+
+/**
+ * The ends to pin when a route's segment is dragged: an elbow round other layers may leave or
+ * arrive by other sides than the usual ones, which only a magnet keeps once it has control points.
+ */
+function routePins(connector: SceneNode, { sides, start, end }: ConnectorRoute): LineDrag['pins'] {
+  const usual = connectorSides(start, end)
+  return [
+    sidePin(connector.connectorStart, sides[0], usual[0]),
+    sidePin(connector.connectorEnd, sides[1], usual[1])
+  ]
+}
+
+/**
+ * The ends as pinned, of those still on the layer they followed when the drag began and still
+ * choosing their side, or on the side the drag pinned them to; another edit's end is kept.
+ */
+function pinnedEnds(
+  connector: SceneNode,
+  [start, end]: LineDrag['pins']
+): Partial<Pick<SceneNode, 'connectorStart' | 'connectorEnd'>> {
+  const keeps = (endpoint: ConnectorEndpoint, at: SidePin) =>
+    endpoint.nodeId === at.nodeId &&
+    (SIDE_CHOOSING.has(endpoint.magnet) || endpoint.magnet === at.side)
+  const pin = (endpoint: ConnectorEndpoint | null, at: SidePin | null) =>
+    endpoint && at && keeps(endpoint, at) ? { ...endpoint, magnet: at.side } : null
+  const connectorStart = pin(connector.connectorStart, start)
+  const connectorEnd = pin(connector.connectorEnd, end)
+  return { ...(connectorStart && { connectorStart }), ...(connectorEnd && { connectorEnd }) }
 }
 
 function shifted(point: Vector, by: Vector): Vector {
@@ -77,6 +131,7 @@ export function createConnectorLineActions(ctx: EditorContext, beginNodePreview:
       press: inParent(connector, x, y),
       pieces: route.pieces,
       joints: elbowJoints(route.start, route.end, route.sides),
+      pins: routePins(connector, route),
       handles: route.controls.curve ?? (curve ? curveControlPoints(curve) : null),
       plate: plate
         ? {
@@ -121,6 +176,7 @@ export function createConnectorLineActions(ctx: EditorContext, beginNodePreview:
     const offset = Math.round(vertical ? piece.from.x + delta.x : piece.from.y + delta.y)
     const points = dragElbowSegment(current.pieces, current.joints, current.part.index, offset)
     current.preview.update(connector.id, {
+      ...pinnedEnds(connector, current.pins),
       connectorControlPoints: points.map((control) => ({
         ...control,
         position: shifted(control.position, local)

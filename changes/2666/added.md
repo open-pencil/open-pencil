@@ -1,1 +1,0 @@
-- Vue and React components can be exported styled with Tailwind Variants: one `tv()` call with a slot per layer, each variant prop's values under `variants`, and looks drawn for several props under `compoundVariants`, from the Code panel's `tv()` option, `--css tailwind-variants` in `export -f vue|react` and Storybook export, or the `export_code` tool (#2666).

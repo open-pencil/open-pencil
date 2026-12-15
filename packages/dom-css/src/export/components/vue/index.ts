@@ -1,8 +1,9 @@
 import { HEADING_RESET } from '#dom-css/behaviours/reset'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
 import { claimName } from '#dom-css/export/storybook/names'
+import { isShadowCarrier, SHADOW_CARRIER_ATTRIBUTE } from '#dom-css/shadow-carrier'
 import dedent from 'dedent'
-import { compact } from 'es-toolkit/array'
+import { compact, partition } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
 import { camelCase, kebabCase, upperFirst } from 'es-toolkit/string'
 
@@ -11,6 +12,7 @@ import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
 
 import { progressWidth } from '../fields'
 import { isAccordionHeader, needsOwnHeader } from '../groups'
+import { vueLottie, type LottiePlayer } from '../lottie'
 import {
   drawsInput,
   FIELD_KINDS,
@@ -22,7 +24,7 @@ import {
   type GeneratedKind
 } from '../model'
 import { motionDeclaration } from '../motion'
-import type { ComponentReference } from '../references'
+import { referencedComponents, type ComponentReference } from '../references'
 import {
   drawnEffects,
   SHADER_CANVAS,
@@ -32,6 +34,7 @@ import {
   type ShaderLayer
 } from '../shaders'
 import { contentPlacement, inOverlayParts, itemText, overlayModels, selectValue } from './overlays'
+import { hasDefaults, propsDeclaration } from './props'
 import { REKA } from './reka'
 import {
   classAttributes,
@@ -202,6 +205,8 @@ interface TemplateUses {
   /** A ref per nested control drawn on, which its `v-model` binds. */
   models: { name: string }[]
   taken: Set<string>
+  /** The player of the component's Lottie canvases. */
+  lottie: LottiePlayer<vue.VueAttribute>
 }
 
 /** The Iconify component, named apart from any component the design calls `Icon`. */
@@ -250,7 +255,7 @@ function elementAttributes(
     ...(uses.kind === 'progress' && node.part === 'indicator' ? progressStyle(uses.component) : []),
     // The heading around the trigger keeps its level but not its own margins.
     ...(isAccordionHeader(node, uses.kind) ? [vue.attribute('style', HEADING_STYLE)] : []),
-    ...Object.entries(omit(node.attrs, ['class'])).map(([name, value]) =>
+    ...Object.entries(omit(node.attrs, ['class', SHADOW_CARRIER_ATTRIBUTE])).map(([name, value]) =>
       vue.attribute(name, value)
     ),
     ...classAttributesOf(node, uses),
@@ -258,7 +263,8 @@ function elementAttributes(
     ...contentPlacement(node, uses.component),
     ...(node.value === undefined ? [] : [vue.attribute('value', node.value)]),
     ...(node.disabled ? [vue.bound('disabled', es.parseExpression('true'))] : []),
-    ...node.bindings.flatMap((binding) => bindingAttributes(binding, uses, native))
+    ...node.bindings.flatMap((binding) => bindingAttributes(binding, uses, native)),
+    ...uses.lottie.ref(node)
   ]
 }
 
@@ -295,16 +301,15 @@ function designElement(node: ComponentElement, uses: TemplateUses): vue.VueEleme
   const native = node.part === 'root' && !reka
   // A trigger frame that holds no button is one, so Enter and Space open its overlay.
   const button = (native && uses.kind === 'button') || !!node.focusable
+  const [carriers, layers] = partition(node.children, isShadowCarrier)
+  const drawnCarriers = carriers.map((child) => templateNode(child, uses))
   // Where the design draws no header around the trigger, one of Reka's goes around it.
-  const content = node.children.map((child) =>
+  const content = layers.map((child) =>
     needsOwnHeader(child, uses.kind, uses.component.tree)
       ? accordionHeader([templateNode(child, uses)], uses)
       : templateNode(child, uses)
   )
-  const children = [
-    ...(node.shader ? [shaderCanvas(node.shader, uses)] : []),
-    ...itemText(node, uses.component, content, uses.reka)
-  ]
+  const shader = node.shader ? [shaderCanvas(node.shader, uses)] : []
   const tag = reka ?? (button ? 'button' : node.tag)
   // A layer with motion is a Motion element of its tag; one Reka draws keeps its part.
   const played =
@@ -320,12 +325,13 @@ function designElement(node: ComponentElement, uses: TemplateUses): vue.VueEleme
         ...(played ? [vue.spread(identifier(played.name))] : [])
       ],
       // A slot frame shows what the caller passes, or the design's content.
-      node.slot
-        ? [
-            ...(node.shader ? [shaderCanvas(node.shader, uses)] : []),
-            vue.element('slot', [vue.attribute('name', node.slot)], content)
-          ]
-        : children
+      [
+        ...shader,
+        ...drawnCarriers,
+        ...(node.slot
+          ? [vue.element('slot', [vue.attribute('name', node.slot)], content)]
+          : itemText(node, uses.component, content, uses.reka))
+      ]
     ),
     node.layerId,
     uses
@@ -365,55 +371,6 @@ function templateNode(node: ComponentNode, uses: TemplateUses): vue.VueNode {
   return vue.element('slot', [...shown, vue.attribute('name', swap)], [designElement(layer, uses)])
 }
 
-function propsType(component: ComponentModel): es.SyntaxNode {
-  const members: [string, es.SyntaxNode, boolean][] = component.props.map((prop) => [
-    prop.name,
-    es.stringUnionType(prop.options),
-    true
-  ])
-  if (component.invalid) members.unshift(['invalid', es.parseType('boolean'), true])
-  if (component.disabled) members.unshift(['disabled', es.parseType('boolean'), true])
-  // A group's item always stands for a value, which has no default.
-  if (component.valueProp) members.unshift(['value', es.parseType('string'), false])
-  for (const text of component.texts) members.push([text.name, es.parseType('string'), true])
-  for (const prop of component.booleans) members.push([prop.name, es.parseType('boolean'), true])
-  return es.objectType(members)
-}
-
-/** `defineProps`, with `withDefaults` when any prop has a default to give. */
-/** Whether any prop has a default to give: a flag, a variant, a text, or a boolean. */
-const hasDefaults = (component: ComponentModel) =>
-  component.disabled ||
-  component.invalid ||
-  component.props.length > 0 ||
-  component.texts.length > 0 ||
-  component.booleans.length > 0
-
-/** The props' declaration, kept as `name` when the script reads them. */
-function propsDeclaration(component: ComponentModel, name: string | null): es.SyntaxNode[] {
-  const $Props = propsType(component)
-  if (!hasDefaults(component)) return es.fill(REQUIRED_PROPS, { $Props }).body
-  const $defaults = propsDefaults(component)
-  return name
-    ? es.fill(NAMED_PROPS, { $name: identifier(name), $Props, $defaults }).body
-    : es.fill(PROPS, { $Props, $defaults }).body
-}
-
-function propsDefaults(component: ComponentModel): es.SyntaxNode {
-  return es.object([
-    ...(component.disabled ? [['disabled', es.parseExpression('false')] as const] : []),
-    ...(component.invalid ? [['invalid', es.parseExpression('false')] as const] : []),
-    ...component.props.map((prop) => [prop.name, es.string(prop.default)] as const),
-    ...component.texts.map((text) => [text.name, es.string(text.default)] as const),
-    ...component.booleans.map(
-      (prop) => [prop.name, es.parseExpression(String(prop.default))] as const
-    )
-  ])
-}
-
-const PROPS = es.parseModule('withDefaults(defineProps<$Props>(), $defaults)')
-const REQUIRED_PROPS = es.parseModule('defineProps<$Props>()')
-const NAMED_PROPS = es.parseModule('const $name = withDefaults(defineProps<$Props>(), $defaults)')
 const MODEL = es.parseModule('const $model = defineModel<boolean>($name, { default: false })')
 const CHOICE_MODEL = es.parseModule(
   'const $model = defineModel<$Type>($name, { default: $default })'
@@ -517,11 +474,13 @@ function script(component: ComponentModel, uses: TemplateUses): es.SyntaxNode {
     (item) => es.fill(MODEL_REF, { $name: identifier(item.name) }).body
   )
   const options = ownAttrs(component) ? NO_ATTRS_FALLTHROUGH.body : []
+  const { lottie } = uses
   return {
     type: 'Program',
     sourceType: 'module',
     body: [
       ...scriptImports(uses),
+      ...lottie.imports,
       ...(variants ? variantsDeclaration(variants) : []),
       ...options,
       ...props,
@@ -529,7 +488,8 @@ function script(component: ComponentModel, uses: TemplateUses): es.SyntaxNode {
       ...modelDeclaration(component, uses),
       ...overlayModels(component),
       ...refs,
-      ...uses.motions
+      ...uses.motions,
+      ...lottie.declarations
     ]
   }
 }
@@ -548,10 +508,13 @@ export const vueComponent: ComponentGenerator = async (component, options = {}) 
     ...component.slots.map((slot) => slot.name),
     ...(component.model ? [component.model] : []),
     'disabled',
-    'invalid'
+    'invalid',
+    // The components the script imports, which the Lottie player's names keep apart from.
+    ...referencedComponents(component.tree)
   ])
   const variants = await componentVariants(component, options, taken)
   const uses: TemplateUses = {
+    lottie: vueLottie(component.tree, taken),
     component,
     classAttribute: classAttributes(component, options, variants),
     variants,

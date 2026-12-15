@@ -34,6 +34,25 @@ test('repainting and selection do not dirty a document; content mutations do', (
   }
 })
 
+test('opening a graph is not an edit, but a variable collection added after it is', () => {
+  const editor = createEditor()
+  const changes = createDocumentChanges(editor)
+  try {
+    editor.replaceGraph(new SceneGraph())
+    editor.undo.clear()
+    expect(changes.hasUnsavedDocumentEdits()).toBe(false)
+
+    editor.recordEdit({ label: 'Add collection' }, () => editor.graph.createCollection('Tokens'))
+    expect(changes.hasUnsavedChanges()).toBe(true)
+    expect(changes.hasUnsavedDocumentEdits()).toBe(true)
+    editor.undo.undo()
+    expect(changes.hasUnsavedDocumentEdits()).toBe(false)
+  } finally {
+    changes.dispose()
+    editor.dispose()
+  }
+})
+
 test('saving an earlier revision cannot clear edits made while exporting or picking a file', () => {
   const editor = createEditor()
   const changes = createDocumentChanges(editor)
@@ -47,6 +66,24 @@ test('saving an earlier revision cannot clear edits made while exporting or pick
     expect(changes.hasUnsavedChanges()).toBe(false)
     changes.markChanged()
     expect(changes.hasUnsavedChanges()).toBe(true)
+  } finally {
+    changes.dispose()
+    editor.dispose()
+  }
+})
+
+test("layout's changes count apart from edits, as text measured once its fonts arrive", () => {
+  const editor = createEditor()
+  const changes = createDocumentChanges(editor)
+  try {
+    const id = editor.createShape('TEXT', 0, 0, 100, 100)
+    changes.markSaved()
+    const revision = changes.revision()
+    const layout = changes.layoutRevision()
+    editor.graph.withLayoutMutations(() => editor.graph.updateNode(id, { height: 24 }))
+    expect(changes.layoutRevision()).toBeGreaterThan(layout)
+    expect(changes.revision()).toBe(revision)
+    expect(changes.hasUnsavedChanges()).toBe(false)
   } finally {
     changes.dispose()
     editor.dispose()

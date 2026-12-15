@@ -10,11 +10,13 @@ import { compactionOf } from '@/app/ai/chat/compaction/marker'
 import { useChatCompaction } from '@/app/ai/chat/compaction/use'
 import { documentChat, provideDocumentChat } from '@/app/ai/chat/document'
 import { chatDocumentId } from '@/app/ai/chat/history/document'
+import { planBuildSubmission } from '@/app/ai/chat/plan/build'
 import { leadingCommand, type LeadingCommand } from '@/app/ai/chat/references/command'
 import { useChatRunLocation } from '@/app/ai/chat/run-location'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
 import { useChatSubmission } from '@/app/ai/chat/submission/use'
 import { useChatSuggestions } from '@/app/ai/chat/suggestions/use'
+import { waitsInLastReply } from '@/app/ai/chat/tool-calls/approval'
 import { saveChatTrace } from '@/app/ai/chat/trace/export'
 import { useAIChat } from '@/app/ai/chat/use'
 import { ModelQuestionUnsupportedError } from '@/app/ai/models/ask'
@@ -44,7 +46,7 @@ import ChatTranscript from '@/components/chat/ChatTranscript.vue'
 import ChatSubagentHeader from '@/components/chat/subagent/ChatSubagentHeader.vue'
 import ChatSubagentThread from '@/components/chat/subagent/ChatSubagentThread.vue'
 import { useSubagentThread } from '@/components/chat/subagent/useSubagentThread'
-import { CHAT_CHANGE_REVIEW } from '@/components/chat/tool/context'
+import { CHAT_CHANGE_REVIEW, CHAT_TOOL_APPROVAL } from '@/components/chat/tool/context'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { useImageDrop } from '@/components/ui/drop/useImageDrop'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
@@ -63,10 +65,18 @@ const { ensureChat } = history
 const { compactAgent, failure: chatFailure, clearFailure: clearChatFailure } = session
 const { queuedMessages, removeQueuedMessage, enqueueMessage, takeNextMessage } = queue
 const ai = useMessages('ai')
+const plans = useMessages('ai/plan')
 const dates = useDateFormat()
 const runLocation = useChatRunLocation()
 
-const compaction = useChatCompaction({ chat, ensureChat, flush: history.flush, compactAgent })
+const compaction = useChatCompaction({
+  chat,
+  ensureChat,
+  flush: history.flush,
+  compactAgent,
+  // An answer to a tool call sends the reply on, which a summary written meanwhile would miss.
+  held: () => submission.answering.value
+})
 const review = useChatReview({
   chat,
   ensureChat,
@@ -212,6 +222,22 @@ function fixReview(messageId: string): void {
   void submitMessage({ modelText: text, displayText: text, images: [], nodes: [] })
 }
 
+/**
+ * Builds a plan: leaves Plan mode and sends the plan as the spec reads now, with the person's
+ * edits, as their message.
+ */
+async function buildPlan(specId: string): Promise<void> {
+  const message = await planBuildSubmission(store, specId, (plan) =>
+    plans.value.buildRequest({ plan })
+  )
+  if (!message) {
+    toast.error(plans.value.specMissing)
+    return
+  }
+  documentChatState.choices.planMode.value = false
+  void submitMessage(message)
+}
+
 /** What a review that failed tells the person, by why it failed. */
 function reviewFailure(error: unknown): string {
   if (error instanceof ReviewModelMissingError) return ai.value.reviewNoModel
@@ -238,6 +264,20 @@ const reviewReady = computed(
 provide(CHAT_CHANGE_REVIEW, {
   review: (toolCallId) => void review.reviewToolChange(toolCallId),
   ready: reviewReady
+})
+// A tool call that waits for the person is answered in the chat, which then sends the reply on.
+provide(CHAT_TOOL_APPROVAL, {
+  // Also after a failed reply, which keeps its waiting calls; never while a message is on its way
+  // or the conversation is compacted, whose summary the reply going on would leave out of date.
+  answerable: (approvalId) =>
+    isConfigured.value &&
+    (status.value === 'ready' || status.value === 'error') &&
+    !submission.busy.value &&
+    submission.sending.value === null &&
+    !compaction.compacting.value &&
+    !history.readOnly.value &&
+    waitsInLastReply(messages.value, approvalId),
+  answer: (approvalId, approved) => void submission.answer(approvalId, approved)
 })
 
 watch(
@@ -566,6 +606,7 @@ function handleStop() {
           @suggest="(text) => chatInput?.writeDraft(text)"
           @remove-queued="removeQueuedMessage"
           @fix-review="fixReview"
+          @build-plan="buildPlan"
           :nodes-live="!history.readOnly.value"
           :interactive="
             chat !== null &&

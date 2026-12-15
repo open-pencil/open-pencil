@@ -113,6 +113,8 @@ export interface DesignElement {
    * them, each by the address its computed `url()` names.
    */
   backgroundImages?: DesignResource[]
+  /** The picture its `mask-image` shows, as the runtime that styled the page loaded it. */
+  maskImage?: DesignResource
   sourceSceneNodeId?: string
   sourceSceneNode?: SceneNode
   /**
@@ -120,6 +122,8 @@ export interface DesignElement {
    * the `shaders` library, static HTML shows `frame`, its still frame as a data URL.
    */
   shader?: { preset: ShaderPreset; frame?: string }
+  /** The Lottie file a `<canvas>` plays in place of its layer's layers, as a URL a player loads. */
+  lottie?: string
 }
 
 /** A file a page loads, such as a stylesheet, a font, or a picture, as its host fetched it. */
@@ -143,6 +147,13 @@ export type DesignResourceFetch = (
 export interface DesignText {
   type: 'text'
   text: string
+  /**
+   * When the runtime recorded layout, the boxes of the text's words, one on each line they are on,
+   * in CSS pixels from the top-left of the document, without the spaces at their ends.
+   */
+  lines?: Rect[]
+  /** Where in `text` the first word of each of `lines` starts, in UTF-16 code units. */
+  lineStarts?: number[]
 }
 
 export interface DesignStyleSheet {

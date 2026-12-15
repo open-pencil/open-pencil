@@ -1,6 +1,6 @@
 import { pick } from 'es-toolkit'
 
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { RelativeSize, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   parseCSSAlignItems,
   parseCSSFlexDirection,
@@ -13,11 +13,12 @@ import {
   fillSizingFields,
   layoutSizing,
   layoutSizingUpdates,
+  parseRelativeSize,
   textAutoResizeFor
 } from '@open-pencil/scene-graph/layout'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
-import { paintsBox } from './box'
+import { contentBoxExtras, paintsBox } from './box'
 import { mergedStyle, pickStyle } from './css-values'
 import { isTableRow } from './table'
 
@@ -57,22 +58,39 @@ const INLINE_BLOCK_TAGS = new Set(['button', 'img', 'input', 'select', 'textarea
 const CENTERED_TAGS = new Set(['button'])
 
 /** What a run of text takes from its element: the properties CSS inherits, and decoration. */
-const TEXT_PROPERTIES = [
+/**
+ * What characters take from the elements around them: the properties CSS inherits, and the
+ * decoration, which CSS draws through descendants.
+ */
+export const CHARACTER_PROPERTIES = [
   'color',
-  'direction',
   'font-family',
   'font-size',
   'font-style',
   'font-weight',
+  'font-stretch',
+  'font-optical-sizing',
   'letter-spacing',
   'line-height',
-  'text-align',
-  'text-decoration-line',
-  'text-shadow',
+  'white-space',
   'text-transform',
   'font-variant-caps',
+  'text-decoration-line',
+  'text-decoration-style',
+  'text-decoration-color',
+  'text-decoration-thickness',
+  'text-underline-offset',
+  'text-decoration-skip-ink'
+]
+
+/** What a run of text takes from its element: its characters' style and how its lines are set. */
+const TEXT_PROPERTIES = [
+  ...CHARACTER_PROPERTIES,
+  'direction',
+  'text-align',
+  'text-shadow',
   'text-wrap-mode',
-  'white-space'
+  'text-wrap-style'
 ]
 
 /**
@@ -429,10 +447,18 @@ export function applyFlowSizing(
   display: string,
   parentFlow: ParentFlow
 ): void {
+  const percentWidth = parentShare(style, 'width')
+  const percentHeight = parentShare(style, 'height')
+  // A share of the parent is a size of the box's own, as a fixed one is.
   const size: BoxSize = {
-    fixedWidth: parseCSSNumber(pickStyle(style, 'width')) !== null,
-    fixedHeight: parseCSSNumber(pickStyle(style, 'height')) !== null
+    fixedWidth: percentWidth !== null || parseCSSNumber(pickStyle(style, 'width')) !== null,
+    fixedHeight: percentHeight !== null || parseCSSNumber(pickStyle(style, 'height')) !== null
   }
+  // Padding and borders CSS adds outside a content-box share are no share of the parent, so such
+  // a box keeps the size it was laid out at.
+  const extras = contentBoxExtras(style)
+  const relativeWidth = extras.width === 0 ? percentWidth : null
+  const relativeHeight = extras.height === 0 ? percentHeight : null
   if (node.layoutMode !== 'NONE' && node.layoutMode !== 'GRID') {
     const own = (fixed: boolean) => (fixed ? 'FIXED' : 'HUG')
     Object.assign(
@@ -442,6 +468,24 @@ export function applyFlowSizing(
   }
   applyParentFill(graph, node, style, display, parentFlow, size)
   if (node.type === 'TEXT') applyTextSizing(graph, node, style, size)
+  if (relativeWidth) node.relativeWidth = relativeWidth
+  if (relativeHeight) node.relativeHeight = relativeHeight
+}
+
+/**
+ * The share of its parent a percentage size gives a box, as a relative size, which layout keeps
+ * as the parent resizes. `100%` fills instead, as Figma would.
+ */
+function parentShare(
+  style: DesignStyleDeclaration,
+  property: 'width' | 'height'
+): RelativeSize | null {
+  if (isFullSize(style, property)) return null
+  const share = parseRelativeSize(
+    pickStyle(style, property) ?? '',
+    property === 'width' ? 'HORIZONTAL' : 'VERTICAL'
+  )
+  return share?.basis === 'PARENT' ? share : null
 }
 
 /** Whether a style places its box by its own position rather than in the lines. */

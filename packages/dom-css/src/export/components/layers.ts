@@ -12,9 +12,10 @@ import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { extractImageAssets, type ExportHTMLFile } from '../bundle'
+import { assetFiles, type ExportHTMLFile } from '../bundle/files'
 import { serializedElements, serializeHTML } from '../html'
-import type { SceneGraphToDesignOptions } from '../projection'
+import { containsLottie, LOTTIE_SCRIPT } from '../lottie'
+import type { ProjectionServices } from '../projection'
 import { claimName, identifierName } from '../storybook/names'
 import { drawsAsMain } from './drawn'
 import {
@@ -93,7 +94,7 @@ export async function layerComponents(
   graph: SceneGraph,
   layerIds: readonly string[],
   framework: LayerComponentFramework,
-  options: Pick<SceneGraphToDesignOptions, 'vectorElement'> & ComponentGeneratorOptions = {}
+  options: ProjectionServices & ComponentGeneratorOptions = {}
 ): Promise<LayerComponent[]> {
   const generate = framework === 'vue' ? vueComponent : reactComponent
   const requested = layerIds.flatMap((id) => graph.getNode(id) ?? [])
@@ -109,6 +110,7 @@ export async function layerComponents(
   const model = (layer: SceneNode, references?: ReadonlyMap<string, ComponentModel>) =>
     componentModel(graph, layer, {
       vectorElement: options.vectorElement,
+      lottieFile: options.lottieFile,
       name: names.get(layer.id),
       references
     })
@@ -141,6 +143,8 @@ export interface LayerMarkup {
   layerIds: (string | null)[]
   css: string
   images: ExportHTMLFile[]
+  /** The scripts the page runs after its markup, such as the one that plays its animations. */
+  scripts: string[]
 }
 
 /** The state element each element of markup built from it draws, which it builds one for one. */
@@ -172,14 +176,15 @@ function markupLayers(graph: SceneGraph, styles: StateStyles, document: DesignDo
 export async function layerMarkup(
   graph: SceneGraph,
   layerIds: readonly string[],
-  options: Pick<SceneGraphToDesignOptions, 'vectorElement'> &
-    ComponentGeneratorOptions & { assetBasePath?: string } = {}
+  options: ProjectionServices & ComponentGeneratorOptions & { assetBasePath?: string } = {}
 ): Promise<LayerMarkup> {
   const theme = options.themeVariables ?? themeVariables(graph)
   const taken = new Set<string>()
   const html: string[] = []
   const layers: (string | null)[] = []
   const css: string[] = []
+  const assets = assetFiles(options.assetBasePath ?? 'assets')
+  let plays = false
   for (const layerId of layerIds) {
     const layer = graph.getNode(layerId)
     const styles = layer && stateStyles(graph, layer, options)
@@ -194,13 +199,19 @@ export async function layerMarkup(
             css: ''
           }
         : await stateStylesToCSS(named)
-    html.push(serializeHTML(sheet.document, { indent: true }))
-    appendAll(layers, markupLayers(graph, named, sheet.document))
+    const { document } = sheet
+    // Images and animations become files before the markup is written, as one set for the page.
+    const children = document.children.map(assets.extract)
+    html.push(serializeHTML({ ...document, children }, { indent: true }))
+    plays ||= containsLottie(document.children)
+    appendAll(layers, markupLayers(graph, named, document))
     if (sheet.css) css.push(sheet.css)
   }
-  const { html: page, files } = extractImageAssets(
-    html.join('\n\n'),
-    options.assetBasePath ?? 'assets'
-  )
-  return { html: page, layerIds: layers, css: css.join('\n'), images: files }
+  return {
+    html: html.join('\n\n'),
+    layerIds: layers,
+    css: css.join('\n'),
+    images: assets.files,
+    scripts: plays ? [LOTTIE_SCRIPT] : []
+  }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { serializeHTML } from '#dom-css/export/html'
+import { serializeHTML, serializeNode } from '#dom-css/export/html'
 import type { DesignDocument, DesignElement } from '#dom-css/types'
 
 const element = (tagName: string, children: DesignElement[] = []): DesignElement => ({
@@ -24,4 +24,15 @@ describe('HTML serialization', () => {
     expect(html).not.toContain('</img>')
     expect(html).toContain('<image></image>')
   })
+})
+
+test('a node serialized alone takes Tailwind utilities too', () => {
+  const node: DesignElement = {
+    type: 'element',
+    tagName: 'div',
+    attrs: {},
+    inlineStyle: { display: 'flex' },
+    children: []
+  }
+  expect(serializeNode(node, { style: 'tailwind' })).toBe('<div class="flex"></div>')
 })

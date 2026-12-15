@@ -1,3 +1,4 @@
+import { releaseLottieFrames } from '#core/canvas/lottie/frames'
 import { releaseMeshCache } from '#core/canvas/mesh/fill'
 import { disposeNodeEditPaints } from '#core/canvas/overlays/node-edit'
 import { clearPatternTiles } from '#core/canvas/patterns/tiles'
@@ -44,6 +45,7 @@ export function destroyRenderer(r: SkiaRenderer): void {
   releaseDocumentSurface(r)
   disposePathCaches(r)
   r.renderedBounds.dispose()
+  r.layoutGrids.release()
   r.fillPaint.delete()
   releaseCompiledShaders(r.shaders)
   r.strokePaint.delete()
@@ -68,6 +70,7 @@ export function destroyRenderer(r: SkiaRenderer): void {
   r.effectLayerPaint.delete()
   r.glassMaps.clear()
   releaseMeshCache(r.meshes)
+  releaseLottieFrames(r)
   r.imageFilterCache.clear()
   r.maskFilterCache.clear()
   r.dashEffects.clear()

@@ -17,7 +17,6 @@ import { pixelLength } from '@open-pencil/scene-graph/text'
 import { parseVariantName } from '@open-pencil/scene-graph/variant-name'
 /* eslint-disable max-lines -- kiwi↔scene conversion helpers are tightly coupled */
 
-import { isBlobIndexField } from './blobs'
 import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
@@ -25,6 +24,7 @@ import { convertFontVariations } from './font/variations'
 import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
 import { expandPathTextLayoutBox } from './path/text-layout'
+import { preserveFigmaPayloadBlobs } from './payload'
 import {
   extractBoundVariables,
   extractExportSettings,
@@ -35,6 +35,7 @@ import {
   extractPluginRelaunchData,
   readNodeChangePluginData
 } from './plugin-data'
+import { extractRelativeSizes } from './relative-size'
 import { extractSlideSettings } from './slides'
 import { extractNodeStatus } from './status'
 import { styleRefId } from './style/refs'
@@ -606,6 +607,18 @@ export function recordAspectRatio(nc: NodeChange): number | null {
   })
 }
 
+export function convertStackSizing(
+  nc: NodeChange
+): Pick<SceneNode, 'layoutMode' | 'primaryAxisSizing' | 'counterAxisSizing'> {
+  const layoutMode = mapStackMode(nc.stackMode)
+  const primaryAxisSizing =
+    nc.stackPrimarySizing === undefined &&
+    (layoutMode === 'HORIZONTAL' || layoutMode === 'VERTICAL')
+      ? 'HUG'
+      : mapStackSizing(nc.stackPrimarySizing)
+  return { layoutMode, primaryAxisSizing, counterAxisSizing: mapStackSizing(nc.stackCounterSizing) }
+}
+
 function convertLayoutProps(
   nc: NodeChange
 ): Pick<
@@ -631,13 +644,7 @@ function convertLayoutProps(
   | 'layoutDirection'
 > &
   Partial<Pick<SceneNode, 'derivedLayout'>> {
-  const layoutMode = mapStackMode(nc.stackMode)
-  const primaryAxisSizing =
-    nc.stackPrimarySizing === undefined &&
-    (layoutMode === 'HORIZONTAL' || layoutMode === 'VERTICAL')
-      ? 'HUG'
-      : mapStackSizing(nc.stackPrimarySizing)
-  const counterAxisSizing = mapStackSizing(nc.stackCounterSizing)
+  const { layoutMode, primaryAxisSizing, counterAxisSizing } = convertStackSizing(nc)
   const derivedLayout = visibleContainerDerivedLayout(
     nc,
     layoutMode,
@@ -660,9 +667,9 @@ function convertLayoutProps(
     layoutGrow: nc.stackChildPrimaryGrow ?? 0,
     layoutAlignSelf: mapAlignSelf(nc.stackChildAlignSelf),
     counterAxisAlignContent:
-      (nc.stackCounterAlignContent as string) === 'SPACE_BETWEEN' ? 'SPACE_BETWEEN' : 'AUTO',
-    itemReverseZIndex: (nc.stackReverseZIndex ?? false) as boolean,
-    strokesIncludedInLayout: (nc.strokesIncludedInLayout ?? false) as boolean,
+      nc.stackCounterAlignContent === 'SPACE_BETWEEN' ? 'SPACE_BETWEEN' : 'AUTO',
+    itemReverseZIndex: nc.stackReverseZIndex ?? false,
+    strokesIncludedInLayout: nc.bordersTakeSpace ?? false,
     layoutDirection:
       readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.layoutDirection) ?? 'AUTO',
     ...(derivedLayout ? { derivedLayout } : {})
@@ -889,6 +896,7 @@ export function nodeChangeToProps(
     variableModes: extractVariableModes(nc),
     exportSettings: extractExportSettings(nc),
     status: extractNodeStatus(nc),
+    ...extractRelativeSizes(nc),
     slide: extractSlideSettings(nc),
     timeline: motionTimelineOf(nc),
     pluginData: extractPluginData(nc),
@@ -1195,6 +1203,7 @@ function extractFigmaLayoutMetadata(nc: NodeChange): SceneNode['source']['fig'][
     stackCounterAlign: nc.stackCounterAlign,
     stackJustify: nc.stackJustify,
     stackCounterAlignItems: nc.stackCounterAlignItems,
+    stackCounterAlignContent: nc.stackCounterAlignContent,
     stackPrimaryAlignItems: nc.stackPrimaryAlignItems,
     stackPrimarySizing: nc.stackPrimarySizing,
     stackCounterSizing: nc.stackCounterSizing,
@@ -1205,8 +1214,8 @@ function extractFigmaLayoutMetadata(nc: NodeChange): SceneNode['source']['fig'][
     stackChildPrimaryGrow: nc.stackChildPrimaryGrow,
     stackChildAlignSelf: nc.stackChildAlignSelf,
     stackCounterSpacing: nc.stackCounterSpacing,
-    bordersTakeSpace: nc.bordersTakeSpace as boolean | undefined,
-    stackReverseZIndex: nc.stackReverseZIndex as boolean | undefined
+    bordersTakeSpace: nc.bordersTakeSpace,
+    stackReverseZIndex: nc.stackReverseZIndex
   }
 }
 
@@ -1259,35 +1268,6 @@ export function sortChildren(
 
     return 0
   })
-}
-
-interface PreservedFigmaBlob {
-  __openPencilFigmaBlob: Uint8Array
-}
-
-function preserveFigmaPayloadBlobs(value: unknown, blobs: Uint8Array[]): unknown {
-  if (value instanceof Uint8Array) return value
-  if (Array.isArray(value)) return value.map((item) => preserveFigmaPayloadBlobs(item, blobs))
-  if (!value || typeof value !== 'object') return value
-  const result: Record<string, unknown> = {}
-  for (const [key, child] of Object.entries(value)) {
-    if (isBlobIndexField(key) && typeof child === 'number') {
-      const blob: unknown = blobs[child]
-      if (blob == null) {
-        result[key] = child
-      } else {
-        result[key] = {
-          __openPencilFigmaBlob:
-            blob instanceof Uint8Array
-              ? blob
-              : new Uint8Array(Object.values(blob as Record<string, number>))
-        } satisfies PreservedFigmaBlob
-      }
-    } else {
-      result[key] = preserveFigmaPayloadBlobs(child, blobs)
-    }
-  }
-  return result
 }
 
 export const FIGMA_RAW_NODE_FIELD_KEYS = [

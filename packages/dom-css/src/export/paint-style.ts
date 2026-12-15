@@ -11,6 +11,7 @@ import {
   fillToCSS,
   gradientToCSS,
   projectedStroke,
+  SIDE_WEIGHT_FIELDS,
   strokeIsDashed,
   strokeColorToCSS,
   strokeDrawsAsShadows,
@@ -18,8 +19,11 @@ import {
 } from './css'
 import { effectsAroundShaderFrame, shaderEffectFrameBytes } from './shaders'
 
-/** A field's CSS: its token reference where one is faithful, otherwise the literal value. */
-export type FieldCSS = (field: string, literal: string) => string
+/**
+ * A field's CSS: its token reference where one is faithful, otherwise the literal value. The
+ * field is the layer's own, or `layer`'s, one its style depends on, such as its parent's border.
+ */
+export type FieldCSS = (field: string, literal: string, layer?: SceneNode) => string
 
 const px = (value: number) => `${value}px`
 
@@ -83,9 +87,9 @@ export function strokeShadows(
   }
   // A band along each side: a shadow moved off the box by the band's width, inside or out.
   const widths = borderWidths(node)
-  return SIDE_BANDS.flatMap(({ side, field, dx, dy }) => {
+  return SIDE_BANDS.flatMap(({ side, dx, dy }) => {
     const literal = px(widths[side])
-    const weight = css(field, literal)
+    const weight = css(SIDE_WEIGHT_FIELDS[side], literal)
     // The weight times `share`, which carries the direction the shadow moves in.
     const scaled = (share: number) => {
       if (weight === literal) return px(widths[side] * share)
@@ -117,12 +121,11 @@ export function strokeAsShadows(
   return strokeShadows(node, css, profile)
 }
 
-/** Each side's weight field, and the way a shadow moves to show a band along that side. */
 const SIDE_BANDS = [
-  { side: 'top', field: 'borderTopWeight', dx: 0, dy: -1 },
-  { side: 'right', field: 'borderRightWeight', dx: 1, dy: 0 },
-  { side: 'bottom', field: 'borderBottomWeight', dx: 0, dy: 1 },
-  { side: 'left', field: 'borderLeftWeight', dx: -1, dy: 0 }
+  { side: 'top', dx: 0, dy: -1 },
+  { side: 'right', dx: 1, dy: 0 },
+  { side: 'bottom', dx: 0, dy: 1 },
+  { side: 'left', dx: -1, dy: 0 }
 ] as const
 
 /**
@@ -191,13 +194,17 @@ export function addStrokeAndEffects(
   node: SceneNode,
   css: FieldCSS,
   profile: ColorProfile,
-  { preview, image }: { preview: boolean; image: boolean }
+  {
+    preview,
+    image,
+    withoutCarriedShadows
+  }: { preview: boolean; image: boolean; withoutCarriedShadows: boolean }
 ): boolean {
   const framed = shaderEffectFrameBytes(graph, node) !== undefined
   const shadows = framed ? undefined : strokeAsShadows(node, css, profile, { preview, image })
   if (!shadows) addStroke(style, node, css, profile)
   const effects = framed ? effectsAroundShaderFrame(node) : node.effects
-  Object.assign(style, effectsToCSS(effects, css, profile))
+  Object.assign(style, effectsToCSS(effects, css, profile, withoutCarriedShadows))
   // The stroke paints over the layer's inner shadows, as on the canvas.
   if (shadows?.length) style['box-shadow'] = compact([...shadows, style['box-shadow']]).join(', ')
   return shadows !== undefined

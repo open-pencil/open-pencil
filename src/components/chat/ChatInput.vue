@@ -18,6 +18,7 @@ import { useComposerCompletions } from '@/components/chat/composer/useComposerCo
 import ChatAgentAccess from '@/components/chat/input/ChatAgentAccess.vue'
 import ChatAgentModelMenu from '@/components/chat/input/ChatAgentModelMenu.vue'
 import ChatAgentModeSelect from '@/components/chat/input/ChatAgentModeSelect.vue'
+import ChatPlanModeSelect from '@/components/chat/input/ChatPlanModeSelect.vue'
 import { useAttachmentDrafts } from '@/components/chat/input/useAttachments'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
@@ -215,6 +216,7 @@ const selectedProfileName = computed(
           </div>
         </template>
         <template v-else>
+          <ChatPlanModeSelect v-if="!isAgentProvider" />
           <ChatProfileSelect>
             <template #value>
               <span class="min-w-0 truncate">{{ selectedProfileName }}</span>

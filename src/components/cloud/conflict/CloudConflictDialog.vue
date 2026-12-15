@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RadioGroupItem, RadioGroupRoot } from 'reka-ui'
+import { RadioGroupItem, RadioGroupRoot, type AcceptableValue } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
@@ -54,6 +54,10 @@ const options = computed(() => [
       : t.value.conflictUseMineDescription
   }
 ])
+function choose(value: AcceptableValue) {
+  const option = options.value.find((candidate) => candidate.value === value)
+  if (option) choice.value = option.value
+}
 const confirmLabel = computed(
   () =>
     ({
@@ -92,7 +96,12 @@ const confirmLabel = computed(
           </figcaption>
         </figure>
       </div>
-      <RadioGroupRoot v-model="choice" :aria-label="t.conflictWhichVersion" :class="ui.options()">
+      <RadioGroupRoot
+        :model-value="choice"
+        :aria-label="t.conflictWhichVersion"
+        :class="ui.options()"
+        @update:model-value="choose"
+      >
         <RadioGroupItem
           v-for="option in options"
           :key="option.value"

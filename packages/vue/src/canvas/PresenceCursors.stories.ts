@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import preview from '#storybook/preview'
 
 import PresenceCursors from './examples/PresenceCursors.vue'
 
@@ -11,7 +11,7 @@ type Args = {
   zoom: number
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'Vue SDK/Canvas/Presence Cursors',
   component: PresenceCursors,
   parameters: {
@@ -35,20 +35,17 @@ const meta = {
     otherColor: { control: 'color' },
     zoom: { control: { type: 'range', min: 0.25, max: 4, step: 0.25 } }
   }
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<Meta<Args>>
+export const Room = meta.story()
 
-export const Room: Story = {}
-
-export const LongNames: Story = {
+export const LongNames = meta.story({
   args: {
     person: 'A collaborator with a very long display name',
     agent: 'An agent callsign far longer than any we hand out'
   }
-}
+})
 
-export const ZoomedIn: Story = {
+export const ZoomedIn = meta.story({
   args: { zoom: 2 }
-}
+})

@@ -1,9 +1,28 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { readFileSync } from 'node:fs'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers&navigation-benchmark')
+import { repoPath } from '@open-pencil/test-support/paths'
 
-test('draws a token run with its swatch, and a tokens table by mode', async () => {
-  await editor.page.evaluate(async () => {
+import { expect, test } from '#tests/e2e/fixtures'
+import { CanvasHelper } from '#tests/helpers/canvas'
+import { loadSceneFonts } from '#tests/helpers/canvas/page-scene'
+import { mockFontsource } from '#tests/helpers/fonts/fontsource'
+
+test('draws a token run with its swatch, and a tokens table by mode', async ({ page }) => {
+  // The table's values are set in the spec's monospace face, which comes from Fontsource: the
+  // file is served here, so the drawing never depends on the service or its latest release.
+  await mockFontsource(page, [
+    {
+      family: 'Roboto Mono',
+      subset: 'latin',
+      data: readFileSync(repoPath('tests/fixtures/fonts/RobotoMono-Latin-wght.woff2')),
+      format: 'woff2',
+      axes: { wght: { min: 100, max: 700, default: 400 } }
+    }
+  ])
+  await page.goto('/?test&no-chrome&no-rulers&navigation-benchmark')
+  const canvas = new CanvasHelper(page)
+  await canvas.waitForInit()
+  const texts = await page.evaluate(async () => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Missing editor')
     const graph = store.graph
@@ -25,37 +44,30 @@ test('draws a token run with its swatch, and a tokens table by mode', async () =
     )
     store.clearSelection()
     store.requestRender()
+    return [...graph.getAllNodes()].filter((node) => node.type === 'TEXT').map((node) => node.id)
   })
-  // Text in faces the canvas has not loaded, such as the table's semibold header and monospace
-  // values, is laid out once they load, so the drawing settles only after every face is ready.
-  const textLayout = () =>
-    editor.page.evaluate(() => {
+  // The table's semibold header and monospace values are laid out again once their faces load.
+  await loadSceneFonts(page, texts)
+  expect(
+    await page.evaluate((ids) => {
       const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('Missing editor')
-      const renderer = store.renderer
-      const texts = [...store.graph.getAllNodes()].filter((node) => node.type === 'TEXT')
-      if (!renderer || texts.some((node) => renderer.nodeFontReadiness(node) !== 'ready'))
-        return null
-      return texts.map((node) => [node.width, node.height])
-    })
-  let settled: unknown = null
-  await expect
-    .poll(async () => {
-      const previous = settled
-      settled = await textLayout()
-      return settled !== null && JSON.stringify(settled) === JSON.stringify(previous)
-    })
-    .toBe(true)
-  await editor.page.evaluate(async () => {
+      const renderer = store?.renderer
+      return ids.map((id) => {
+        const node = store?.graph.getNode(id)
+        return node && renderer ? renderer.nodeFontReadiness(node) : null
+      })
+    }, texts)
+  ).toEqual(texts.map(() => 'ready'))
+  await page.evaluate(async () => {
     const hooks = window.openPencil?.test?.navigation
     if (!hooks) throw new Error('Navigation hooks unavailable')
     await hooks.waitForSettlement()
   })
-  await editor.page.evaluate(
+  await page.evaluate(
     () =>
       new Promise<void>((resolve) => {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       })
   )
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('spec-tokens.png')
+  expect(await canvas.screenshotCanvasRegion()).toMatchSnapshot('spec-tokens.png')
 })

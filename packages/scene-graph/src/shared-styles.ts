@@ -6,7 +6,8 @@ import { BLACK } from './constants'
 import { copyEffects, copyFills, copyLayoutGrids } from './copy'
 import type { SceneGraph } from './graph'
 import { newStrokeGeometry } from './node-defaults'
-import { scaledTextStyleLengths } from './scaling/node'
+import { instanceScaleFactors } from './scaling/levels'
+import { textStyleLengthsThrough } from './scaling/node'
 import { STROKE_LINE_KEYS } from './strokes'
 import { styleRunReferences } from './text/references'
 import type {
@@ -61,20 +62,21 @@ export const SHARED_TEXT_STYLE_FIELDS = [
 ] as const satisfies readonly (keyof SceneNode)[]
 
 /**
- * The paragraph fields a text style also gives the whole text; a range takes only the character
- * ones. Changing one leaves the style, and a cleared style resets them (live-verified).
+ * The paragraph fields and leading trim a text style also gives the whole text; a range takes only
+ * the character ones. Changing one leaves the style, and a cleared style resets them (live-verified).
  */
-const TEXT_STYLE_PARAGRAPH_FIELDS = [
+const TEXT_STYLE_WHOLE_TEXT_FIELDS = [
   'paragraphSpacing',
   'paragraphIndent',
-  'listSpacing'
+  'listSpacing',
+  'leadingTrim'
 ] as const satisfies readonly (keyof SceneNode)[]
 
 /** The fields each kind of shared style gives what uses it; changing one leaves the style. */
 export const SHARED_STYLE_FIELDS = {
   fill: ['fills'],
   stroke: ['strokes'],
-  text: [...SHARED_TEXT_STYLE_FIELDS, ...TEXT_STYLE_PARAGRAPH_FIELDS],
+  text: [...SHARED_TEXT_STYLE_FIELDS, ...TEXT_STYLE_WHOLE_TEXT_FIELDS],
   effect: ['effects'],
   grid: ['layoutGrids']
 } as const satisfies Record<SharedStyleKind, readonly (keyof SceneNode)[]>
@@ -121,7 +123,7 @@ export function getSharedStyles(graph: SceneGraph, kind: SharedStyleKind): Share
     if (node.sharedStyleType !== type || !node.source.id) continue
     styles.push({ id: node.source.id, nodeId: node.id, name: node.name, type })
   }
-  return styles.sort((left, right) => left.name.localeCompare(right.name))
+  return styles.sort((left, right) => left.name.localeCompare(right.name, 'en'))
 }
 
 /**
@@ -202,6 +204,7 @@ function strokesFromStyle(target: SceneNode, style: SceneNode): SceneNode['strok
  * that keeps it attached. Without the style's node, the reference alone.
  */
 export function sharedStylePatch(
+  graph: SceneGraph,
   kind: SharedStyleKind,
   target: SceneNode,
   styleId: string,
@@ -215,7 +218,7 @@ export function sharedStylePatch(
   else if (kind === 'grid') patch.layoutGrids = copyLayoutGrids(style.layoutGrids)
   else {
     const fields = structuredClone(pick(style, SHARED_STYLE_FIELDS.text))
-    Object.assign(patch, scaledTextStyleLengths(fields, target.componentScale))
+    Object.assign(patch, textStyleLengthsThrough(fields, instanceScaleFactors(graph, target)))
     // A text starting to use a text style lets go of its own bindings of the style's fields.
     const dropped =
       target.textStyleId === styleId

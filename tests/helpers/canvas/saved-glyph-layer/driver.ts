@@ -1,12 +1,19 @@
 import type { Page } from '@playwright/test'
 
-import { pageScene, showView, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import { expect } from '#tests/e2e/fixtures'
+import {
+  loadSceneFonts,
+  pageScene,
+  showView,
+  waitForSettledScene
+} from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
 import {
   SAVED_GLYPH_LAYER_BOX,
   SAVED_GLYPH_LAYER_FONT_SIZE
 } from '#tests/helpers/canvas/saved-glyph-layer/scene'
 import type * as SavedGlyphLayerScenes from '#tests/helpers/canvas/saved-glyph-layer/scene'
+import { fontNotice } from '#tests/helpers/fonts/notice'
 
 function samePixel(a: readonly number[], b: readonly number[]): boolean {
   return a.every((channel, index) => channel === b[index])
@@ -19,13 +26,15 @@ export function savedGlyphLayerDriver(page: () => Page) {
   )
 
   return {
-    async show() {
+    async show(): Promise<string[]> {
       await showView(page(), { zoom: 1, panX: 0, panY: 0 })
       const texts = await scenes.build('createSavedGlyphLayerScene')
-      await page().evaluate(async (ids) => {
-        await window.openPencil?.getStore?.().loadFontsForNodes(ids)
-      }, texts)
+      await loadSceneFonts(page(), texts)
+      // The family is missing, so its notice shows and moves the canvas: the view goes back.
+      await expect(fontNotice(page())).toBeVisible()
+      await showView(page(), { zoom: 1, panX: 0, panY: 0 })
       await waitForSettledScene(page())
+      return texts
     },
 
     /** Whether a copy draws the same pixel above, inside, and below its box, and draws one at all. */

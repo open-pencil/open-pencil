@@ -16,6 +16,7 @@ import { cloudAPIClient, recheckedCloudConnection } from '@/app/cloud/sessions/c
 
 import {
   StorageDocumentInTrashError,
+  StorageDocumentNotFoundError,
   StorageRevisionConflictError,
   StorageUnavailableError
 } from '../errors'
@@ -114,7 +115,12 @@ export function createCloudStorageAdapter(
     },
 
     async getDocument(id, onProgress, signal) {
-      const download = await (await client()).getDocument(id)
+      const download = await (await client()).getDocument(id).catch((error: unknown) => {
+        if (error instanceof CloudAPIError && error.code === 'not_found') {
+          throw new StorageDocumentNotFoundError(error.message)
+        }
+        throw error
+      })
       const bytes = await downloadCloudDocument(
         download,
         (input, init) => dependencies.objectFetch(input, init),
@@ -182,7 +188,13 @@ export function createCloudStorageAdapter(
 
     async getDocumentMetadata(id) {
       const document = await listed(id)
-      return document ? { name: document.name, updatedAt: document.updatedAt } : null
+      return document
+        ? {
+            name: document.name,
+            updatedAt: document.updatedAt,
+            revision: document.currentRevisionId
+          }
+        : null
     },
 
     async getUsage() {

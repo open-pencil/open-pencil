@@ -5,6 +5,8 @@ export const LINKS = {
   /** Every release file on GitHub, where the download page falls back. */
   download: 'https://github.com/open-pencil/open-pencil/releases/latest',
   github: 'https://github.com/open-pencil/open-pencil',
+  /** The launch post on Product Hunt, where OpenPencil was #4 Product of the Day. */
+  productHunt: 'https://www.producthunt.com/posts/openpencil-2',
   docs: '/getting-started',
   roadmap: '/development/roadmap',
   /** The official Cloud's editor, where a visitor signs up. */

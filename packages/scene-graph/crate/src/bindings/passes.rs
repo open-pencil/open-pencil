@@ -7,7 +7,7 @@
 use open_pencil_fig::Document;
 use open_pencil_fig::expand::{Expansion, OccurrenceId};
 use open_pencil_fig::model::{Paint, StyleType};
-use open_pencil_fig::properties::Properties;
+use open_pencil_fig::properties::{Properties, scaled_length, scaled_through};
 use serde::Serialize;
 
 use super::context::Context;
@@ -50,10 +50,7 @@ impl Context<'_> {
     /// (`applyDocumentLayoutBindings`).
     fn numbers(&self, occurrence: OccurrenceId, values: &mut Vec<(Target, BoundValue)>) {
         let layer = self.layer(occurrence);
-        let sizes_overridden = layer
-            .overrides
-            .iter()
-            .any(|(_, field)| *field == Overridden::Size);
+        let sizes_overridden = self.overridden_in_instance(occurrence, Overridden::Size);
         for binding in &layer.bindings {
             let Target::Field(field) = binding.target else {
                 continue;
@@ -66,22 +63,23 @@ impl Context<'_> {
             {
                 continue;
             }
-            let Some(variable) = self.variables.variable(&binding.variable) else {
-                continue;
-            };
-            let mode = self.mode(occurrence, &variable.collection_id);
-            let Some(Literal::Number(value)) = self.variables.resolve(&variable.id, Some(&mode))
+            // Each collection an alias reaches resolves in the mode the layer is in for it.
+            let Some(Literal::Number(value)) = self.resolve_for(occurrence, &binding.variable)
             else {
                 continue;
             };
             let value = if field == Field::Opacity {
                 BoundValue::Number((value * 0.01).clamp(0.0, 1.0))
             } else {
-                let scale = layer.units.get(&field).copied().unwrap_or(match field {
-                    Field::Rotation => 1.0,
-                    _ => layer.layout_scale,
-                });
-                let value = value * scale;
+                // A bound length takes each instance's scale in turn, innermost first, as Figma
+                // scales it unbound; the unit, such as an expression's multiplier, comes first.
+                let value = match (layer.units.get(&field), field) {
+                    (Some(unit), _) => {
+                        scaled_through(scaled_length(value, unit.unit), &unit.scales)
+                    }
+                    (None, Field::Rotation) => value,
+                    (None, _) => scaled_through(value, &layer.scales),
+                };
                 if field.is_text_length() {
                     BoundValue::Length {
                         value,
@@ -91,7 +89,16 @@ impl Context<'_> {
                     BoundValue::Number(value)
                 }
             };
+            let follower = match value {
+                BoundValue::Number(size) => {
+                    self.size_following_locked_ratio(occurrence, field, size)
+                }
+                _ => None,
+            };
             values.push((binding.target, value));
+            if let Some((follower, size)) = follower {
+                values.push((Target::Field(follower), BoundValue::Number(size)));
+            }
         }
     }
 
@@ -127,12 +134,11 @@ impl Context<'_> {
             else {
                 continue;
             };
-            let scale = if field.is_text_style_length() {
-                layer.layout_scale
+            let value = if field.is_text_style_length() {
+                scaled_through(value, &layer.scales)
             } else {
-                1.0
+                value
             };
-            let value = value * scale;
             if !value.is_finite() {
                 continue;
             }
@@ -149,15 +155,16 @@ impl Context<'_> {
         }
     }
 
-    /// The colors of bound paints an instance copies from its component, in the instance's own
-    /// modes (`applyDocumentPaintBindings`). Other bound paints keep the colors Figma saved.
+    /// The colors of bound paints of an instance and the layers inside it, overridden ones too,
+    /// in the instance's own modes (`applyDocumentPaintBindings`). Other bound paints keep the
+    /// colors Figma saved.
     fn paints(&self, occurrence: OccurrenceId, values: &mut Vec<(Target, BoundValue)>) {
         let layer = self.layer(occurrence);
         for binding in &layer.bindings {
             let Target::Paint { list, index } = binding.target else {
                 continue;
             };
-            if !self.copies_component_paints(occurrence, list) {
+            if !self.in_instance(occurrence) {
                 continue;
             }
             let Some(paint) = list.of(&layer.record).and_then(|paints| paints.get(index)) else {
@@ -190,7 +197,7 @@ impl Context<'_> {
                 (EffectProperty::Color, Some(Literal::Color(color))) => BoundValue::Color(color),
                 (EffectProperty::Color, _) | (_, None) => continue,
                 (_, Some(Literal::Number(length))) => {
-                    let length = length * layer.layout_scale;
+                    let length = scaled_through(length, &layer.scales);
                     if !length.is_finite() {
                         continue;
                     }

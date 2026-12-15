@@ -19,5 +19,17 @@ export default {
     actions: 'ms-auto flex min-w-0 items-center justify-end gap-2',
     option: 'min-w-0 shrink',
     optionLabel: 'min-w-0 truncate'
+  },
+  variants: {
+    /** Many answers: a column of full-width answers, each label whole, as the agent's prompt lists them. */
+    stacked: {
+      true: {
+        footer: 'flex-col items-stretch',
+        waiting: 'self-start',
+        actions: 'ms-0 flex-col items-stretch',
+        option: 'h-auto min-h-8 w-full justify-start py-1.5',
+        optionLabel: 'text-start whitespace-normal'
+      }
+    }
   }
 } as const

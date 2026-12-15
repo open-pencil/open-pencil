@@ -18,6 +18,7 @@ export const notificationMessageDefaults = {
   copiedAs: params('Copied as {format}.'),
   copiedProperties: 'Copied properties.',
   tokensLeftOut: params('Left out of the stylesheet: {names}.'),
+  exportLeftOut: params('Left out of {file}: parts of {layers}.'),
   designTokensLeftOut: params('Left out of the design tokens: {names}.'),
   designTokensAmbiguous: params(
     'These styles refer to a variable whose path another collection also has, so other tools may read the wrong one: {names}.'

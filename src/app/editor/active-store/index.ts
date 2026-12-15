@@ -27,6 +27,16 @@ export function getActiveEditorStoreOrNull(): EditorStore | null {
   return storeRef.value ?? null
 }
 
+/**
+ * The store of `store`'s own document. App-level UI such as Manage libraries is handed a stand-in
+ * that follows the active tab; work started for a document keeps the store this returns, since the
+ * stand-in reads another document once the tab changes.
+ */
+export function ownEditorStore(store: EditorStore): EditorStore {
+  const active = storeRef.value
+  return active && active !== store && active.graph === store.graph ? active : store
+}
+
 const storeProxy = new Proxy({} as EditorStore, {
   get(_, prop) {
     return Reflect.get(getActiveEditorStore(), prop)

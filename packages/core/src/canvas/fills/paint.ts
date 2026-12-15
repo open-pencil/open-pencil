@@ -6,13 +6,14 @@ import Matrix from '@open-pencil/scene-graph/matrix'
 import { fillGeometryMatchesRegions, hasRegionFills } from '@open-pencil/scene-graph/vector-network'
 
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
+import { makeDitheredGradient } from '#core/canvas/dither/render'
 import { hasImageAdjustments, makeAdjustedImageShader } from '#core/canvas/images/adjustments'
 import { withAdjustedImageForExport } from '#core/canvas/images/exporting'
 import { magnifiedImageShader } from '#core/canvas/images/magnified'
 import { previewEdge } from '#core/canvas/images/previews'
 import { imageSampling, makeImageShader } from '#core/canvas/images/sampling'
 import { applyMeshFill, drawnMeshOf } from '#core/canvas/mesh/fill'
-import { applyPatternFill } from '#core/canvas/patterns/fill'
+import { applyPatternFill, applyPatternPlaceholder } from '#core/canvas/patterns/fill'
 import { drawnColor } from '#core/canvas/renderer/colors'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { drawOutline, makeShapeWithTextFillCut, withNodeOutline } from '#core/canvas/shapes'
@@ -124,8 +125,8 @@ export function applyFill(
 
 /**
  * A paint of its own for `fill` on `node`, set as `paintFills` sets the shared fill paint, or null
- * when the fill has nothing to draw yet. A pattern takes its colour, as `applyFill` draws one
- * whose source is missing. The caller deletes it.
+ * when the fill has nothing to draw yet. A pattern takes its colour, or Figma's placeholder grid
+ * when its source is missing, as `applyFill` draws it. The caller deletes it.
  */
 export function makeFillPaint(
   r: SkiaRenderer,
@@ -140,6 +141,7 @@ export function makeFillPaint(
     paint.delete()
     return null
   }
+  if (fill.type === 'PATTERN') applyPatternPlaceholder(r, fill, node, graph, paint)
   paint.setAlphaf(fill.opacity)
   if (fill.blendMode !== undefined && fill.blendMode !== 'NORMAL') {
     setPaintBlendMode(r, paint, fill.blendMode)
@@ -184,6 +186,11 @@ function makeGradientLocalMatrix(
   return r.ck.Matrix.multiply(r.ck.Matrix.scaled(width || 1, height || 1), Matrix.fromAffine(t))
 }
 
+// Skia sets glyph edge contrast from a gradient's colours, which a runtime shader hides.
+function ditheredUnlessGlyphs(r: SkiaRenderer, node: SceneNode, gradient: Shader): Shader {
+  return node.type === 'TEXT' ? gradient : makeDitheredGradient(r, gradient)
+}
+
 /**
  * Sets `paint`'s shader to `fill`'s gradient on `node` and returns whether it did. CanvasKit
  * builds no shader when the local matrix cannot be inverted, as for a transform that holds no
@@ -211,10 +218,14 @@ export function applyGradientFill(
   /** The paint keeps its own reference, so the caller's handle has to go or WASM memory grows. */
   const setShader = (shader: Shader | null): boolean => {
     if (!shader) return false
+    const dithered = ditheredUnlessGlyphs(r, node, shader)
     try {
-      paint.setShader(shader)
+      paint.setShader(dithered)
       markShaded(r, paint)
     } finally {
+      if (dithered !== shader) {
+        dithered.delete()
+      }
       shader.delete()
     }
     return true

@@ -28,9 +28,12 @@ import { appendAll } from '@open-pencil/std/arrays'
 import { randomInt } from '@open-pencil/std/random'
 
 import {
+  assignComponentPropertyGuids,
   collectComponentPropertyIds,
   firstUnclaimedLocalId,
-  layerSourceGuids
+  layerSourceGuids,
+  partitionWholePropertyIds,
+  renamedBehaviourPluginData
 } from '#core/io/formats/fig/export/setup'
 import {
   appendVariableNodeChanges,
@@ -153,9 +156,8 @@ async function writeFigmaClipboardHTML(
   const docGuid = { sessionID: 0, localID: 0 }
   const canvasGuid = { sessionID: 0, localID: 1 }
   // Above every GUID the graph claims, as the document exporter starts, so no record collides.
-  const localIdCounter = {
-    value: Math.max(100, firstUnclaimedLocalId(graph, collectComponentPropertyIds(graph)))
-  }
+  const propertyIds = collectComponentPropertyIds(graph)
+  const localIdCounter = { value: Math.max(100, firstUnclaimedLocalId(graph, propertyIds)) }
 
   const nodeChanges: KiwiNodeChange[] = [
     makeDocumentNodeChange(docGuid, graph.documentColorSpace),
@@ -178,14 +180,23 @@ async function writeFigmaClipboardHTML(
   const blobs = new FigBlobTable()
   const variableIds = new Map<string, GUID>()
   const modeIds = new Map<string, GUID>()
-  assignVariableGuids(
-    graph,
-    localIdCounter,
-    variableIds,
-    modeIds,
-    assignedGuidValues,
-    layerSourceGuids(graph)
-  )
+  const sourceGuids = layerSourceGuids(graph)
+  // One for every layer written, so a component and its instances name a property alike.
+  const propertyIdToGuid = new Map<string, GUID>()
+  const assignPropertyGuids = (ids: readonly string[]) =>
+    assignComponentPropertyGuids(
+      ids,
+      localIdCounter,
+      propertyIdToGuid,
+      assignedGuidValues,
+      sourceGuids
+    )
+  const [wholePropertyIds, laterPropertyIds] = partitionWholePropertyIds(propertyIds)
+  assignPropertyGuids(wholePropertyIds)
+  assignVariableGuids(graph, localIdCounter, variableIds, modeIds, assignedGuidValues, sourceGuids)
+  assignPropertyGuids(laterPropertyIds)
+  // Behaviours name the properties and variables by the GUIDs just assigned, as a save writes them.
+  const pluginDataOverrides = renamedBehaviourPluginData(graph, propertyIdToGuid, variableIds)
   assignSharedStyleGuids(
     [...graph.nodes.values()].filter((node) => node.sharedStyleType !== null),
     localIdCounter,
@@ -207,6 +218,8 @@ async function writeFigmaClipboardHTML(
         slotContentRecords,
         keyframeRecords,
         propertyCopyGuids,
+        propertyIdToGuid,
+        pluginDataOverrides,
         runtime
       })
     )
@@ -275,6 +288,8 @@ async function writeFigmaClipboardHTML(
         slotContentRecords,
         keyframeRecords,
         propertyCopyGuids,
+        propertyIdToGuid,
+        pluginDataOverrides,
         runtime
       })
     )

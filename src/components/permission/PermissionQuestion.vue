@@ -9,6 +9,7 @@ import { ALLOW_MODE, type PermissionQuestion } from '@/app/shell/permission/ques
 import { summarizeToolCall } from '@/app/shell/permission/tool-call'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import MarkdownContent from '@/components/markdown/MarkdownContent.vue'
+import PermissionFields from '@/components/permission/PermissionFields.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import permissionStyles from '@/theme/permission'
@@ -24,7 +25,7 @@ const emit = defineEmits<{
   answer: [option: string | null]
 }>()
 
-const ui = tv(permissionStyles)()
+const permissionTheme = tv(permissionStyles)
 const ai = useMessages('ai')
 const t = useMessages('permission')
 
@@ -61,6 +62,12 @@ const rejectOptions = computed(() => options.value.filter((o) => o.kind.startsWi
 const allowOptions = computed(() => options.value.filter((o) => o.kind.startsWith('allow')))
 const mainOption = computed(() => allowOptions.value[0] ?? null)
 const otherAllowOptions = computed(() => allowOptions.value.slice(1))
+/**
+ * More than one other allowing answer, as Claude Code offers to approve a plan, stack in full
+ * from the main one down, as the agent's own prompt lists them, rather than shortening in a row.
+ */
+const stacked = computed(() => otherAllowOptions.value.length > 1)
+const ui = computed(() => permissionTheme({ stacked: stacked.value }))
 </script>
 
 <template>
@@ -85,12 +92,11 @@ const otherAllowOptions = computed(() => allowOptions.value.slice(1))
           <div v-else-if="summary.subject.kind === 'page'" :class="ui.detail()">
             <code dir="ltr" :class="ui.code()">{{ summary.subject.url }}</code>
           </div>
-          <dl v-else-if="summary.subject.fields.length > 0" :class="ui.detail()">
-            <div v-for="field in summary.subject.fields" :key="field.name" :class="ui.field()">
-              <dt :class="ui.fieldName()">{{ field.name }}</dt>
-              <dd dir="ltr" :class="ui.fieldValue()">{{ field.value }}</dd>
-            </div>
-          </dl>
+          <PermissionFields
+            v-else-if="summary.subject.fields.length > 0"
+            :fields="summary.subject.fields"
+            :class="ui.detail()"
+          />
         </template>
         <template v-else-if="question.kind === 'file'">
           <h1 :class="ui.title()">{{ t.fileTitle }}</h1>
@@ -117,7 +123,41 @@ const otherAllowOptions = computed(() => allowOptions.value.slice(1))
         {{ t.moreWaiting({ count: String(waiting) }) }}
       </p>
       <div :class="ui.actions()">
-        <template v-if="question.kind === 'tool'">
+        <template v-if="question.kind === 'tool' && stacked">
+          <AppButton
+            v-if="mainOption"
+            v-test-id="acpPermissionOptionTestId(mainOption.kind)"
+            color="primary"
+            variant="solid"
+            :class="ui.option()"
+            @click="emit('answer', mainOption.optionId)"
+          >
+            <span :class="ui.optionLabel()">{{ mainOption.name }}</span>
+          </AppButton>
+          <AppButton
+            v-for="option in otherAllowOptions"
+            :key="option.optionId"
+            v-test-id="acpPermissionOptionTestId(option.kind)"
+            color="neutral"
+            variant="outline"
+            :class="ui.option()"
+            @click="emit('answer', option.optionId)"
+          >
+            <span :class="ui.optionLabel()">{{ option.name }}</span>
+          </AppButton>
+          <AppButton
+            v-for="option in rejectOptions"
+            :key="option.optionId"
+            v-test-id="acpPermissionOptionTestId(option.kind)"
+            color="neutral"
+            variant="ghost"
+            :class="ui.option()"
+            @click="emit('answer', option.optionId)"
+          >
+            <span :class="ui.optionLabel()">{{ option.name }}</span>
+          </AppButton>
+        </template>
+        <template v-else-if="question.kind === 'tool'">
           <AppButton
             v-for="option in rejectOptions"
             :key="option.optionId"
