@@ -502,7 +502,11 @@
       }
     },
     {
-      "files": ["src/app/code/sandbox/evaluate.ts", "src/app/code/sandbox/frame.ts"],
+      "files": [
+        "src/app/code/components/host/index.ts",
+        "src/app/code/sandbox/evaluate.ts",
+        "src/app/code/sandbox/frame.ts"
+      ],
       "rules": {
         "import/default": "off"
       }
