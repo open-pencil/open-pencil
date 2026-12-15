@@ -332,6 +332,9 @@ export const panelMessageDefaults = {
 
   codeComponentResetProps: 'Reset properties',
   codeComponentAddSlotFrame: 'Add a frame to the slot',
+  codeRenderedBy: params('Rendered by {component}'),
+  codeRenderedHint: 'Read only. To change it, change the component’s source or props.',
+  codeRenderedStyles: 'Styles',
   spec: 'Spec',
   specEditMarkdown: 'Edit Markdown',
   specCopyMarkdown: 'Copy Markdown',
