@@ -1,6 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import { uniq } from 'es-toolkit'
+import { parseFilename } from 'ufo'
 import * as v from 'valibot'
 
 import type { SceneGraph } from '../graph'
@@ -32,6 +33,19 @@ export function codeComponentFramework(filename: string): CodeComponentFramework
   return Object.hasOwn(FRAMEWORK_BY_EXTENSION, extension)
     ? FRAMEWORK_BY_EXTENSION[extension]
     : undefined
+}
+
+/**
+ * The component a project's `module` is, drawn with `props`: its file is the module's, which
+ * says its framework; nothing for a module that is no component file.
+ */
+export function projectCodeComponent(
+  module: string,
+  props: CodeComponent['props'] = {}
+): CodeComponent | undefined {
+  const filename = parseFilename(module, { strict: false })
+  const framework = filename === undefined ? undefined : codeComponentFramework(filename)
+  return filename && framework ? { framework, filename, source: '', module, props } : undefined
 }
 
 /** What a code instance is called until it is named: its file's name without the extension. */
@@ -165,18 +179,19 @@ export function codeSlotPlaceholderLayer(name: string): string | undefined {
 }
 
 /**
- * A hash of everything a component's render depends on: its file, its source, its props, and the
- * slot and size of each layer that is its slot content.
+ * A hash of everything a component's render depends on that the document holds: its file and
+ * source or the project module it is, its props, and the slot and size of each layer that is its
+ * slot content. A project's module can change without it; its host says when.
  */
 export function codeComponentKey(
   component: CodeComponent,
   slots: readonly CodeSlotBox[] = []
 ): string {
-  const { framework, filename, source, props } = component
+  const { framework, filename, source, props, module } = component
   const content = slots.map(({ id, slot, width, height }) => [id, slot, width, height])
-  return bytesToHex(
-    sha256(utf8ToBytes(JSON.stringify([framework, filename, source, props, content])))
-  )
+  // A component with no module hashes as it did before modules were kept.
+  const file = module === undefined ? [framework, filename, source] : [framework, module]
+  return bytesToHex(sha256(utf8ToBytes(JSON.stringify([...file, props, content]))))
 }
 
 /**
