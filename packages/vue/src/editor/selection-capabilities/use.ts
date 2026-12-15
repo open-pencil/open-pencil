@@ -44,7 +44,9 @@ export function useSelectionCapabilities() {
     canUngroup: selection.canUngroup,
     canCreateComponent: computed(() => hasSelection.value),
     canCreateComponentSet: selection.canCreateComponentSet,
-    canDetachInstance: computed(() => selection.isInstance.value),
+    canDetachInstance: computed(
+      () => selection.isInstance.value || selection.selectedNodeType.value === 'COMPONENT_RENDER'
+    ),
     canDetachIcon: computed(() => selection.isIcon.value),
     canWrapInAutoLayout: computed(() => hasSelection.value),
     canToggleMask: computed(() => hasSelection.value),

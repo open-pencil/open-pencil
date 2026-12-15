@@ -86,6 +86,11 @@
       "import": "./dist/design-jsx/index.js",
       "default": "./dist/design-jsx/index.js"
     },
+    "./code-components": {
+      "types": "./dist/code-components/index.d.ts",
+      "import": "./dist/code-components/index.js",
+      "default": "./dist/code-components/index.js"
+    },
     "./specs": {
       "types": "./dist/specs/index.d.ts",
       "import": "./dist/specs/index.js",

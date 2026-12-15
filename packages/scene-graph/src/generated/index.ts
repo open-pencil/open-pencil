@@ -1,6 +1,7 @@
 import { CONNECTOR_KIND } from '../connectors/sublayers'
 import type { SceneGraph } from '../graph'
 import type { NodeType, SceneNode } from '../types'
+import { COMPONENT_RENDER_KIND } from './component-render'
 import type { GeneratedFrameKind } from './kind'
 import { SHAPE_WITH_TEXT_KIND } from './shape-with-text'
 import { SPEC_KIND } from './spec'
@@ -19,7 +20,8 @@ const GENERATED_FRAME_KINDS = {
   SHAPE_WITH_TEXT: SHAPE_WITH_TEXT_KIND,
   STICKY: STICKY_KIND,
   CONNECTOR: CONNECTOR_KIND,
-  SPEC: SPEC_KIND
+  SPEC: SPEC_KIND,
+  COMPONENT_RENDER: COMPONENT_RENDER_KIND
 } satisfies Partial<Record<NodeType, GeneratedFrameKind>>
 
 /** The layer types that are generated frames, for tables that must cover each of them. */
