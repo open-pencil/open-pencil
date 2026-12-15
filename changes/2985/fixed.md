@@ -1,0 +1,1 @@
+- The right panel's tabs show as icons until all their labels fit, so Lint and the zoom are no longer cut off in a narrow panel.
