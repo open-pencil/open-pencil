@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { HOST_RESULT, hostFrameMessageSchema } from '#code-components/schema'
+import {
+  HOST_CHANGED,
+  HOST_READY,
+  HOST_RESULT,
+  hostFrameMessageSchema
+} from '#code-components/schema'
 import * as v from 'valibot'
 
 /** A render's answer whose snapshot is one element holding `children`. */
@@ -65,4 +70,10 @@ describe('what a component host frame reports', () => {
     expect(v.safeParse(hostFrameMessageSchema, answer(unknown)).success).toBe(false)
     expect(v.safeParse(hostFrameMessageSchema, answer(unsized)).success).toBe(false)
   })
+})
+
+test('a frame says it is ready and that its components changed, and nothing else unasked', () => {
+  expect(v.safeParse(hostFrameMessageSchema, { type: HOST_READY }).success).toBe(true)
+  expect(v.safeParse(hostFrameMessageSchema, { type: HOST_CHANGED }).success).toBe(true)
+  expect(v.safeParse(hostFrameMessageSchema, { type: 'open-pencil-other' }).success).toBe(false)
 })

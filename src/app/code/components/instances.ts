@@ -11,7 +11,7 @@ import {
   staleCodeInstances
 } from '@open-pencil/core/code-components'
 import { computeAllLayouts } from '@open-pencil/core/layout'
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   codeComponentFramework,
   codePropControls,
@@ -34,6 +34,15 @@ export function isCodeComponentFile(fileName: string): boolean {
   return codeComponentFramework(fileName) !== undefined
 }
 
+/** What hears that a project's files changed, so its components may render otherwise now. */
+const projectListeners = new Set<() => void>()
+
+/** Calls `listener` whenever a project whose components were rendered changes; returns a stop. */
+export function onProjectChanged(listener: () => void): () => void {
+  projectListeners.add(listener)
+  return () => projectListeners.delete(listener)
+}
+
 /** The session's hosts by name, each started with the first component it renders. */
 const hosts = new Map<string, ComponentHost>()
 
@@ -50,7 +59,13 @@ async function componentHost(component: CodeComponent): Promise<ComponentHost> {
     host.dispose()
     hosts.delete(other)
   }
-  const host = hosts.get(name) ?? createNamedHost(name)
+  const host =
+    hosts.get(name) ??
+    createNamedHost(name, {
+      onChanged: () => {
+        for (const listener of projectListeners) listener()
+      }
+    })
   hosts.set(name, host)
   return host
 }
@@ -287,6 +302,18 @@ export interface DrawStaleOptions {
   joinStep?: EditorUndoStep
   /** Instances to leave, as those whose component failed with what they have now. */
   skip?: (instance: SceneNode) => boolean
+  /**
+   * Draws every component of a project again, stale or not: its files changed, which nothing in
+   * the document says.
+   */
+  project?: boolean
+}
+
+/** The code instances whose component is a project's module. */
+function projectCodeInstances(graph: SceneGraph): SceneNode[] {
+  return [...graph.getAllNodes()].filter(
+    (node) => node.type === 'COMPONENT_RENDER' && readCodeComponent(node)?.module !== undefined
+  )
 }
 
 /** A code instance whose component failed to render, and why. */
@@ -311,6 +338,8 @@ export function drawStaleCodeInstances(
     for (let pass = 0; pass < MAX_DRAW_PASSES; pass++) {
       const drawn = await drawStalePass(editor, {
         ...options,
+        // A project's components are all drawn once; what that makes stale follows as usual.
+        project: options.project === true && pass === 0,
         skip: (instance) => failures.has(instance.id) || (options.skip?.(instance) ?? false)
       })
       for (const failure of drawn.failures) failures.set(failure.id, failure)
@@ -331,7 +360,8 @@ async function drawStalePass(
   const graph = editor.graph
   const drawn = new Map<string, CodeComponentRender>()
   const failures: CodeInstanceFailure[] = []
-  for (const instance of staleCodeInstances(graph)) {
+  const instances = options.project ? projectCodeInstances(graph) : staleCodeInstances(graph)
+  for (const instance of instances) {
     const component = readCodeComponent(instance)
     if (!component || options.skip?.(instance)) continue
     try {

@@ -8,3 +8,4 @@ How a Vue or React component gets onto the canvas: a host frame mounts it, reads
 - A project's page imports modules of its own origin only (`projectModule` in `src/host/project.ts`).
 - The plugin serves in development only and adds nothing to a build (`apply: 'serve'` in `src/vite.ts`).
 - Verify a change to the plugin or the host page from packed tarballs installed in a project outside the workspace, with a cold `vite dev` (`AGENTS.md`, Package boundaries).
+- A project's page says its components changed only after Vite's client applied the update (`vite:afterUpdate`), through a module the dev server transforms, since this package's own modules are pre-bundled and have no hot context (`UPDATES_SOURCE` in `src/vite.ts`); a page that loads again counts as a change on the editor's side (`src/page.ts`).

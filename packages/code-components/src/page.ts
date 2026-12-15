@@ -4,6 +4,7 @@ import { createDeferred, type Deferred } from '@open-pencil/std/async'
 import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
 import {
+  HOST_CHANGED,
   HOST_READY,
   HOST_REQUEST,
   hostFrameMessageSchema,
@@ -65,6 +66,11 @@ export type ComponentHostFrame = { srcdoc: string } | { url: string }
 
 export interface ComponentHostOptions {
   frame: ComponentHostFrame
+  /**
+   * Called when what the frame's components render from changed, as a project's files do while
+   * its dev server runs: what was rendered before may render otherwise now.
+   */
+  onChanged?: () => void
   /** How wide the frame is while it is out of sight, in CSS pixels. */
   width?: number
   /**
@@ -94,6 +100,7 @@ export function createComponentHost(options: ComponentHostOptions): ComponentHos
   else iframe.src = frame.url
 
   const ready = createDeferred<undefined>()
+  let loaded = false
   /** Requests not answered yet, each with what was asked, to ask again of a page that reloaded. */
   const pending = new Map<string, { answer: Deferred<HostSuccess>; request: HostAction }>()
   // A sandboxed document has no address to post to; a project's page is named by its own.
@@ -107,7 +114,14 @@ export function createComponentHost(options: ComponentHostOptions): ComponentHos
     const parsed = v.safeParse(hostFrameMessageSchema, event.data)
     if (!parsed.success) return
     const message = parsed.output
+    if (message.type === HOST_CHANGED) {
+      options.onChanged?.()
+      return
+    }
     if (message.type === HOST_READY) {
+      // A page that loaded again runs other code than the one before it.
+      if (loaded) options.onChanged?.()
+      loaded = true
       ready.resolve(undefined)
       // Ready a second time is a page that loaded again, as a dev server's does once it has
       // bundled the page's dependencies: what the last page was asked is asked of this one.
