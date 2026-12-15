@@ -4,6 +4,11 @@
  */
 import * as v from 'valibot'
 
+import {
+  codeComponentPropSchema,
+  type CodeComponentProp
+} from '@open-pencil/scene-graph/code-components'
+
 export const HOST_READY = 'open-pencil-component-host-ready'
 export const HOST_REQUEST = 'open-pencil-component-host-request'
 export const HOST_RESULT = 'open-pencil-component-host-result'
@@ -14,15 +19,7 @@ export type ComponentFramework = v.InferOutput<typeof componentFrameworkSchema>
 const propsSchema = v.record(v.string(), v.unknown())
 
 /** A prop as the component declares it at run time; a framework that declares none gives none. */
-const componentPropSchema = v.object({
-  name: v.string(),
-  /** The constructors a value may be made by, such as `String` or `Number`. */
-  types: v.array(v.string()),
-  required: v.boolean(),
-  /** The default, when it is plain data. */
-  default: v.optional(v.unknown())
-})
-export type ComponentProp = v.InferOutput<typeof componentPropSchema>
+export type ComponentProp = CodeComponentProp
 
 /** A mounted component as static markup: what it rendered and every style rule in its document. */
 const componentSnapshotSchema = v.object({ html: v.string(), css: v.string() })
@@ -58,7 +55,7 @@ const resultSchema = v.variant('ok', [
     ok: v.literal(true),
     /** What a mount or update rendered; an unmount has none. */
     snapshot: v.optional(componentSnapshotSchema),
-    props: v.optional(v.array(componentPropSchema))
+    props: v.optional(v.array(codeComponentPropSchema))
   }),
   v.object({
     type: v.literal(HOST_RESULT),
