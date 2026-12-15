@@ -1,0 +1,1 @@
+- Opening or editing a page full of blurs and images no longer freezes the window while the tab's hover preview is drawn.
