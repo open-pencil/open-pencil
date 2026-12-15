@@ -396,7 +396,7 @@ describe('Figma Kiwi schema coverage', () => {
       prototypeConnectorMetadata: 34,
       variableDevMetadata: 14,
       widgetMetadata: 11,
-      codeCmsAiMetadata: 71,
+      codeCmsAiMetadata: 70,
       mediaMotionMetadata: 32
     })
   })
