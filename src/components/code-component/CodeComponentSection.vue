@@ -1,15 +1,22 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
-import { codePropControls, readCodeComponent } from '@open-pencil/scene-graph/code-components'
+import {
+  codePropControls,
+  codeSlotBoxes,
+  DEFAULT_CODE_SLOT,
+  readCodeComponent
+} from '@open-pencil/scene-graph/code-components'
 import { errorMessage } from '@open-pencil/std/errors'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { setCodeInstanceProp } from '@/app/code/components/instances'
+import { addCodeSlotFrame, setCodeInstanceProp } from '@/app/code/components/instances'
 import { useEditorStore } from '@/app/editor/active-store'
 import { toast } from '@/app/shell/ui'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import AppInput from '@/components/ui/input/AppInput.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
+import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
 import CodePropField from './CodePropField.vue'
@@ -36,6 +43,23 @@ const controls = computed(() => {
   const node = readNode()
   return node ? codePropControls(node) : []
 })
+
+/** The layers that are the component's slot content, each with the slot it goes to. */
+const slotLayers = computed(() => {
+  readNode()
+  return codeSlotBoxes(store.graph, nodeId).map((box) => ({
+    ...box,
+    name: store.graph.getNode(box.id)?.name ?? ''
+  }))
+})
+
+/** The slot a new frame goes to; the default one while this is empty. */
+const slotName = ref('')
+
+function addSlotFrame() {
+  addCodeSlotFrame(store, nodeId, slotName.value.trim() || DEFAULT_CODE_SLOT)
+  slotName.value = ''
+}
 
 /** Renders with the prop set, or without it for `undefined`; a component that fails says why. */
 async function setProp(name: string, value: unknown) {
@@ -68,6 +92,37 @@ async function setProp(name: string, value: unknown) {
             @click="void setProp(control.name, undefined)"
           >
             <icon-lucide-rotate-ccw class="size-3" />
+          </IconButton>
+        </div>
+      </PanelFieldGroup>
+      <PanelFieldGroup :label="panels.codeComponentSlots">
+        <PanelItemRow
+          v-for="layer in slotLayers"
+          :key="layer.id"
+          data-test-id="code-slot-layer"
+          @click="store.select([layer.id])"
+        >
+          <icon-lucide-frame class="size-3.5 shrink-0 text-muted" />
+          <span class="min-w-0 flex-1 truncate text-xs">{{ layer.name }}</span>
+          <span class="shrink-0 text-2xs text-muted">{{ layer.slot }}</span>
+        </PanelItemRow>
+        <div class="flex min-w-0 items-center gap-1">
+          <AppInput
+            v-model="slotName"
+            class="min-w-0 flex-1"
+            size="sm"
+            tone="panel"
+            :aria-label="panels.codeComponentSlotName"
+            :placeholder="DEFAULT_CODE_SLOT"
+            data-test-id="code-slot-name"
+            @enter="addSlotFrame"
+          />
+          <IconButton
+            :label="panels.codeComponentAddSlotFrame"
+            data-test-id="code-slot-add"
+            @click="addSlotFrame"
+          >
+            <icon-lucide-plus class="size-3.5" />
           </IconButton>
         </div>
       </PanelFieldGroup>

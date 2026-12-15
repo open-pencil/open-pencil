@@ -1,3 +1,4 @@
+import { groupBy, mapValues } from 'es-toolkit'
 /** Mounts a compiled component with its framework, behind one contract for both. */
 import * as React from 'react'
 import * as ReactDOM from 'react-dom'
@@ -8,15 +9,27 @@ import * as Vue from 'vue'
 import { toError } from '@open-pencil/std/errors'
 import { isRecord } from '@open-pencil/std/records'
 
-import type { ComponentFramework, ComponentProp } from '@/app/code/components/host/schema'
+import type { ComponentFramework, ComponentProp, SlotBox } from '@/app/code/components/host/schema'
 
 type Props = Record<string, unknown>
 
 export interface MountedComponent {
   /** The props the component declares, where its framework knows them at run time. */
   props: ComponentProp[]
-  update(props: Props): Promise<void>
+  update(props: Props, slots: readonly SlotBox[]): Promise<void>
   unmount(): void
+}
+
+/** The slot content goes to when it names none: a Vue default slot, React's `children`. */
+const DEFAULT_SLOT = 'default'
+
+/** An element that stands in for a slot layer: a box of its size that keeps it in a flex row. */
+function slotElement(box: SlotBox) {
+  return {
+    key: box.id,
+    id: box.id,
+    style: { width: `${box.width}px`, height: `${box.height}px`, flex: 'none' }
+  }
 }
 
 /** What a component may import, by framework. */
@@ -82,15 +95,25 @@ function vueProps(component: unknown): ComponentProp[] {
   })
 }
 
+/** Each slot's content as Vue takes it: a function that gives the slot's elements. */
+function vueSlots(slots: readonly SlotBox[]): Record<string, () => Vue.VNode[]> {
+  return mapValues(
+    groupBy(slots, (box) => box.slot),
+    (boxes) => () => boxes.map((box) => Vue.h('div', slotElement(box)))
+  )
+}
+
 async function mountVue(
   component: unknown,
   element: Element,
-  props: Props
+  props: Props,
+  slots: readonly SlotBox[]
 ): Promise<MountedComponent> {
-  const current = Vue.shallowRef(props)
+  const current = Vue.shallowRef({ props, slots })
   let failure: unknown
   const app = Vue.createApp({
-    render: () => Vue.h(component as Vue.Component, current.value)
+    render: () =>
+      Vue.h(component as Vue.Component, current.value.props, vueSlots(current.value.slots))
   })
   app.config.errorHandler = (error) => {
     failure = error
@@ -103,42 +126,68 @@ async function mountVue(
   await rendered()
   return {
     props: vueProps(component),
-    async update(next) {
-      current.value = next
+    async update(nextProps, nextSlots) {
+      current.value = { props: nextProps, slots: nextSlots }
       await rendered()
     },
     unmount: () => app.unmount()
   }
 }
 
-function mountReact(component: unknown, element: Element, props: Props): MountedComponent {
+/**
+ * A component's props with its slot content as React takes it: the default slot as `children`,
+ * a named one as the prop of its name.
+ */
+function reactProps(props: Props, slots: readonly SlotBox[]): Props {
+  const content = mapValues(
+    groupBy(slots, (box) => box.slot),
+    (boxes) => boxes.map((box) => React.createElement('div', slotElement(box)))
+  )
+  const { [DEFAULT_SLOT]: children, ...named } = content
+  return Object.hasOwn(content, DEFAULT_SLOT)
+    ? { ...props, ...named, children }
+    : { ...props, ...named }
+}
+
+function mountReact(
+  component: unknown,
+  element: Element,
+  props: Props,
+  slots: readonly SlotBox[]
+): MountedComponent {
   let failure: unknown
   const root = createRoot(element, {
     onUncaughtError: (error) => {
       failure = error
     }
   })
-  const render = (next: Props) => {
+  const render = (nextProps: Props, nextSlots: readonly SlotBox[]) => {
     ReactDOM.flushSync(() =>
-      root.render(React.createElement(component as React.ComponentType<Props>, next))
+      root.render(
+        React.createElement(
+          component as React.ComponentType<Props>,
+          reactProps(nextProps, nextSlots)
+        )
+      )
     )
     if (failure !== undefined) throw toError(failure)
   }
-  render(props)
+  render(props, slots)
   return {
     props: [],
-    update: (next) => Promise.resolve(render(next)),
+    update: (nextProps, nextSlots) => Promise.resolve(render(nextProps, nextSlots)),
     unmount: () => root.unmount()
   }
 }
 
-/** Mounts `component` in `element` and waits until it has rendered. */
+/** Mounts `component` in `element` with its slot content and waits until it has rendered. */
 export async function mountComponent(
   framework: ComponentFramework,
   component: unknown,
   element: Element,
-  props: Props
+  props: Props,
+  slots: readonly SlotBox[]
 ): Promise<MountedComponent> {
-  if (framework === 'vue') return mountVue(component, element, props)
-  return mountReact(component, element, props)
+  if (framework === 'vue') return mountVue(component, element, props, slots)
+  return mountReact(component, element, props, slots)
 }

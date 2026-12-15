@@ -1,6 +1,6 @@
 import { omit } from 'es-toolkit'
 
-import type { Editor } from '@open-pencil/core'
+import type { Editor, EditorUndoStep } from '@open-pencil/core'
 import {
   createCodeInstance,
   type CodeComponentRender,
@@ -11,10 +11,15 @@ import {
   withCodeInstanceProps
 } from '@open-pencil/core/code-components'
 import { computeAllLayouts } from '@open-pencil/core/layout'
+import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   codeComponentFramework,
+  codeSlotBoxes,
+  codeSlotPlaceholderId,
   readCodeComponent,
-  type CodeComponent
+  withCodeSlot,
+  type CodeComponent,
+  type CodeSlotBox
 } from '@open-pencil/scene-graph/code-components'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { createMutex } from '@open-pencil/std/async'
@@ -39,9 +44,16 @@ async function componentHost(): Promise<ComponentHost> {
 }
 
 /** The layers of what `component` renders with its props, in the session's host. */
-async function hostRender(component: CodeComponent): Promise<CodeComponentRender> {
+async function hostRender(
+  component: CodeComponent,
+  slots: readonly CodeSlotBox[]
+): Promise<CodeComponentRender> {
   const host = await componentHost()
-  const mount = await host.mount(component, component.props)
+  const mount = await host.mount(
+    component,
+    component.props,
+    slots.map((box) => ({ ...box, id: codeSlotPlaceholderId(box.id) }))
+  )
   try {
     const layers = await componentLayers(mount.rendered.snapshot, component.filename)
     return { layers, props: mount.rendered.props }
@@ -60,8 +72,11 @@ export function installComponentHost(): void {
 }
 
 /** The layers of what `component` renders with its props. */
-async function renderedLayers(component: CodeComponent): Promise<CodeComponentRender> {
-  const layers = await renderCodeComponent(component)
+async function renderedLayers(
+  component: CodeComponent,
+  slots: readonly CodeSlotBox[] = []
+): Promise<CodeComponentRender> {
+  const layers = await renderCodeComponent(component, slots)
   if (!layers) throw new Error('Nothing here renders components')
   return layers
 }
@@ -114,7 +129,7 @@ async function changeCodeInstanceProps(
     const component = before && readCodeComponent(before)
     if (!component) throw new Error('The layer is not a code instance')
     const props = change(component.props)
-    const render = await renderedLayers({ ...component, props })
+    const render = await renderedLayers({ ...component, props }, codeSlotBoxes(editor.graph, id))
     editor.recordEdit({ label: 'Change component props', selection: 'keep', ownStep: true }, () => {
       const instance = editor.graph.getNode(id)
       // Deleted while its component rendered.
@@ -152,27 +167,90 @@ export function setCodeInstanceProp(
   )
 }
 
+/** The size of a frame added as slot content, before it is given layers. */
+const NEW_SLOT_FRAME = { width: 120, height: 40 }
+
+/**
+ * Adds an empty frame to a code instance as content of `slot` and selects it; the id of the
+ * frame. The component gives it a place when the instance is drawn again, within the same step.
+ */
+export function addCodeSlotFrame(editor: Editor, instanceId: string, slot: string): string {
+  return editor.recordEdit({ label: 'Add slot content', selection: 'restore' }, () => {
+    const frame = editor.graph.createNode('FRAME', instanceId, {
+      name: slot,
+      ...NEW_SLOT_FRAME,
+      fills: [],
+      clipsContent: false
+    })
+    editor.graph.updateNode(frame.id, { pluginData: withCodeSlot(frame, slot) })
+    editor.select([frame.id])
+    return frame.id
+  })
+}
+
+/** How stale code instances are drawn again. */
+export interface DrawStaleOptions {
+  /** The step the redraw answers, which it joins; without one it is a step of its own. */
+  joinStep?: EditorUndoStep
+  /** Instances to leave, as those whose component failed with what they have now. */
+  skip?: (instance: SceneNode) => boolean
+}
+
+/** A code instance whose component failed to render, and why. */
+export interface CodeInstanceFailure {
+  id: string
+  message: string
+}
+
 /**
  * Draws again every code instance of the document whose sublayers are not drawn from the
- * component and props it has, as one made where components cannot render is, in one undo step.
- * An instance whose component fails to render is left as it is and named in what is returned.
+ * component, props, and slot content it has: one made where components cannot render, or whose
+ * slot content changed size. An instance whose component fails to render is left as it is and
+ * returned with why.
  */
-export async function drawStaleCodeInstances(editor: Editor): Promise<string[]> {
+export function drawStaleCodeInstances(
+  editor: Editor,
+  options: DrawStaleOptions = {}
+): Promise<CodeInstanceFailure[]> {
+  return propChanges.run(async () => {
+    const failures = new Map<string, CodeInstanceFailure>()
+    // A component that is slot content of another changes that one's slot when it is drawn.
+    for (let pass = 0; pass < MAX_DRAW_PASSES; pass++) {
+      const drawn = await drawStalePass(editor, {
+        ...options,
+        skip: (instance) => failures.has(instance.id) || (options.skip?.(instance) ?? false)
+      })
+      for (const failure of drawn.failures) failures.set(failure.id, failure)
+      if (!drawn.changed) break
+    }
+    return [...failures.values()]
+  })
+}
+
+/** How deep code components nest as each other's slot content before drawing stops following. */
+const MAX_DRAW_PASSES = 4
+
+/** Draws the instances stale now; whether any was drawn, and those whose component failed. */
+async function drawStalePass(
+  editor: Editor,
+  options: DrawStaleOptions
+): Promise<{ changed: boolean; failures: CodeInstanceFailure[] }> {
   const graph = editor.graph
   const drawn = new Map<string, CodeComponentRender>()
-  const failures: string[] = []
+  const failures: CodeInstanceFailure[] = []
   for (const instance of staleCodeInstances(graph)) {
     const component = readCodeComponent(instance)
-    if (!component) continue
+    if (!component || options.skip?.(instance)) continue
     try {
-      drawn.set(instance.id, await renderedLayers(component))
+      drawn.set(instance.id, await renderedLayers(component, codeSlotBoxes(graph, instance.id)))
     } catch (error) {
-      failures.push(`${instance.name}: ${errorMessage(error)}`)
+      failures.push({ id: instance.id, message: `${instance.name}: ${errorMessage(error)}` })
     }
   }
   // Another document opened while these rendered.
-  if (drawn.size === 0 || editor.graph !== graph) return failures
-  editor.recordEdit({ label: 'Draw components', selection: 'keep', ownStep: true }, () => {
+  if (drawn.size === 0 || editor.graph !== graph) return { changed: false, failures }
+  const step = options.joinStep ? { joinStep: options.joinStep } : { ownStep: true }
+  editor.recordEdit({ label: 'Draw components', selection: 'keep', ...step }, () => {
     const pages = new Set<string>()
     for (const [id, layers] of drawn) {
       if (!graph.getNode(id)) continue
@@ -183,5 +261,5 @@ export async function drawStaleCodeInstances(editor: Editor): Promise<string[]> 
     for (const pageId of pages) computeAllLayouts(graph, pageId)
   })
   editor.requestRender()
-  return failures
+  return { changed: true, failures }
 }
