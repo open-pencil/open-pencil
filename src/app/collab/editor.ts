@@ -15,6 +15,7 @@ export function collabEditor(store: EditorStore): RoomEditor {
     refreshDocumentSettings: () => store.refreshDocumentSettings(),
     isPagePending: (pageId) => store.isPagePending(pageId),
     isLayerPending: (nodeId) => store.isLayerPending(nodeId),
+    pageOfPendingLayer: (nodeId) => store.pageHoldingNode(nodeId),
     loadPage: (pageId) => store.loadPageNodes(pageId),
     adoptChanges: (apply) => store.adoptChanges(apply),
     get currentPageId() {

@@ -1,13 +1,25 @@
 import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, populateFigPage, readFigFile } from '@open-pencil/core/io/formats/fig'
+import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { getSharedStyles, sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { withFileTabs, type FileTab } from '#tests/helpers/collab/file-room'
+import {
+  editsFile,
+  FILE_SCREENS,
+  layerNamed,
+  layout,
+  named,
+  pageOf,
+  saved,
+  savedScreens,
+  withFileTabs,
+  type FileTab,
+  type Layout
+} from '#tests/helpers/collab/file-room'
 
 /**
  * A cover and a page of screens, the screens loading when first shown; with styles, the file
@@ -30,10 +42,6 @@ type Peer = FileTab
 /** Opens the file in peers that share one room; the first shares what it has loaded. */
 const withPeers = withFileTabs
 
-function named(graph: SceneGraph, name: string): SceneNode[] {
-  return [...graph.nodes.values()].filter((node) => node.name === name)
-}
-
 function styleNames(graph: SceneGraph): string[] {
   return getSharedStyles(graph, 'fill').map((style) => style.name)
 }
@@ -43,14 +51,6 @@ function fillStyleOf(graph: SceneGraph, name: string): string | null {
   const layer = expectDefined(named(graph, name)[0], name)
   if (!layer.fillStyleId) return null
   return sharedStyleLayers(graph).get(layer.fillStyleId)?.name ?? null
-}
-
-/** What a peer's save holds, every page loaded. */
-async function saved(peer: Peer): Promise<SceneGraph> {
-  const bytes = await exportFigFile(peer.store.graph)
-  const graph = await readFigFile(new File([bytes.slice()], 'Saved.fig'), { populate: 'all' })
-  for (const page of graph.getPages(true)) populateFigPage(graph, page.id)
-  return graph
 }
 
 /** Creates a fill style and fills the cover's title with it, as the styles panel does. */
@@ -172,50 +172,7 @@ describe('layers the room brings for a page a peer has not loaded', () => {
   })
 })
 
-/** The kit with layers and a frame on the screens and two styles, for edits to them. */
-async function editsFile(): Promise<Uint8Array> {
-  await initCodec()
-  const graph = new SceneGraph()
-  const [cover] = graph.getPages()
-  graph.updateNode(cover.id, { name: 'Cover' })
-  graph.createNode('RECTANGLE', cover.id, { name: 'Title' })
-  const screens = graph.addPage('Screens')
-  graph.createNode('RECTANGLE', screens.id, { name: 'Backdrop' })
-  graph.createNode('RECTANGLE', screens.id, { name: 'Card' })
-  const panel = graph.createNode('FRAME', screens.id, { name: 'Panel' })
-  graph.createNode('RECTANGLE', panel.id, { name: 'Field' })
-  const figma = new FigmaAPI(graph)
-  figma.createPaintStyle().name = 'Brand'
-  figma.createPaintStyle().name = 'Muted'
-  return exportFigFile(graph)
-}
-
 const RED = { r: 1, g: 0, b: 0, a: 1 }
-
-type Layout = Record<'cover' | 'screens' | 'internal', string[]>
-
-/** Each page's layers by name, the internal page's styles included. */
-function layout(graph: SceneGraph): Layout {
-  const page = (find: (page: SceneNode) => boolean) =>
-    graph.getChildren(expectDefined(graph.getPages(true).find(find), 'page').id)
-  const names = (layers: SceneNode[]) => layers.map((layer) => layer.name)
-  return {
-    cover: names(page((candidate) => candidate.name === 'Cover')),
-    screens: names(page((candidate) => candidate.name === 'Screens')),
-    internal: names(page((candidate) => candidate.internalOnly))
-  }
-}
-
-function layerNamed(peer: Peer, name: string): SceneNode {
-  return expectDefined(named(peer.store.graph, name)[0], name)
-}
-
-function pageOf(peer: Peer, name: string): string {
-  return expectDefined(
-    peer.store.graph.getPages(true).find((page) => page.name === name),
-    name
-  ).id
-}
 
 /**
  * The first peer edits layers the file already has; the second never opens the page they are
@@ -364,13 +321,6 @@ describe('edits to a file’s layers on a page a peer never opens reach that pee
     })
   })
 })
-
-/** The screens' layers in a peer's saved file. */
-async function savedScreens(peer: Peer): Promise<string[]> {
-  return layout(await saved(peer)).screens
-}
-
-const FILE_SCREENS = ['Backdrop', 'Card', 'Panel']
 
 /** Shows a page, as clicking it in the pages panel does, with nothing to draw it on. */
 async function openPage(peer: Peer, name: string) {

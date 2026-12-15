@@ -247,7 +247,8 @@ export function openCollabRoom({
     applyYjsToGraph: (events) => {
       adopt(() => sync.applyYjsToGraph(events))
       refreshDocument()
-    }
+    },
+    followEditedLayers: sync.followEditedLayers
   })
   meta.observe(refreshDocument)
   // A rename reaches the room once the editor shows the room's copy; before that the room's name

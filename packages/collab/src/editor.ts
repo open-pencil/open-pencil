@@ -53,6 +53,13 @@ export interface CollabEditor {
    */
   isLayerPending?(nodeId: string): boolean
   /**
+   * The pending page whose load builds a layer of the editor's file, as the file says, or null
+   * when no pending page does. The room asks only for a layer a peer moved off that page or
+   * deleted before this peer saw it, whose room copy names no page or another one; without it,
+   * such a layer waits until something else loads its page.
+   */
+  pageOfPendingLayer?(nodeId: string): Promise<string | null>
+  /**
    * Loads a pending page's layers from the file, with `page:loading` and `page:loaded` around the
    * load. The room asks for a page whose waiting layers a peer changed; without it they wait until
    * something else loads the page.

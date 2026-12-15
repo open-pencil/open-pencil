@@ -4,7 +4,6 @@ import * as Y from 'yjs'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
-import { appendAll } from '@open-pencil/std/arrays'
 
 import type { CollabEditor } from './editor'
 import {
@@ -13,6 +12,7 @@ import {
   isLayerEdited,
   markEditedLayers,
   markRoomPages,
+  observeEditedLayers,
   settleFileLoad,
   type FileLoad,
   type FileLoadOutcome
@@ -58,6 +58,8 @@ type YjsObserverOptions = {
   getSuppressYjsEvents: () => boolean
   setSuppressGraphSync: (value: boolean) => void
   applyYjsToGraph: (events: Y.YEvent<Y.Map<unknown>>[]) => void
+  /** Called with the layers the room newly records as edited by a peer. */
+  followEditedLayers?: (ids: string[]) => void
 }
 
 type YjsGraphSyncOptions = {
@@ -86,7 +88,8 @@ export function registerYjsObservers({
   hasImageRef,
   getSuppressYjsEvents,
   setSuppressGraphSync,
-  applyYjsToGraph
+  applyYjsToGraph,
+  followEditedLayers
 }: YjsObserverOptions): () => void {
   function onNodes(events: Y.YEvent<Y.Map<unknown>>[]) {
     if (getSuppressYjsEvents()) return
@@ -120,11 +123,23 @@ export function registerYjsObservers({
     }
   }
 
+  function onEditedLayers(ids: string[]) {
+    if (getSuppressYjsEvents()) return
+    try {
+      followEditedLayers?.(ids)
+    } catch (error) {
+      logCollabSyncError('Failed to follow edited layers', error)
+    }
+  }
+
   ynodes.observeDeep(onNodes)
   yimages.observe(onImages)
+  const stopEditedLayers =
+    followEditedLayers && ynodes.doc ? observeEditedLayers(ynodes.doc, onEditedLayers) : undefined
   return () => {
     ynodes.unobserveDeep(onNodes)
     yimages.unobserve(onImages)
+    stopEditedLayers?.()
   }
 }
 
@@ -148,9 +163,24 @@ export function createYjsGraphSync({
     return editor.isLayerPending ? editor.isLayerPending(id) : isPagePending(pageId)
   }
   /** The room's file layers on pages this peer has not loaded from its file yet. */
-  const waiting = createHeldBackLayers((pageId) =>
-    getYdoc() && isPagePending(pageId) ? getEditor().loadPage?.(pageId) : undefined
-  )
+  const waiting = createHeldBackLayers({
+    loadPage: (pageId) =>
+      getYdoc() && isPagePending(pageId) ? getEditor().loadPage?.(pageId) : undefined,
+    askFile: (id) => {
+      const editor = getEditor()
+      const ydoc = getYdoc()
+      if (!ydoc || !editor.pageOfPendingLayer) return undefined
+      const graph = editor.graph
+      const current = () => getYdoc() === ydoc && getEditor().graph === graph
+      return { page: editor.pageOfPendingLayer(id), current }
+    },
+    isUnbuilt: (id) => fileBuilds(id, undefined),
+    isEdited: (id) => {
+      const ydoc = getYdoc()
+      return ydoc !== null && isLayerEdited(ydoc, id)
+    },
+    inRoom: (id) => getYnodes()?.has(id) === true
+  })
 
   function sharedTreeOf(ydoc: Y.Doc): SharedTree {
     if (shared?.ydoc !== ydoc) {
@@ -300,37 +330,16 @@ export function createYjsGraphSync({
     // Moves go first, so a layer moved out of a deleted parent survives the deletion.
     applySharedTree(sharedTreeOf(ydoc), editor.graph, ynodes, ydoc.getMap('meta'), changed, gone)
     for (const nodeId of gone) editor.graph.deleteNode(nodeId)
-    for (const nodeId of changed) holdIfUnplaced(editor.graph, nodeId, ynodes, ynodes.get(nodeId))
+    for (const nodeId of changed) holdIfUnplaced(editor.graph, nodeId, ynodes)
     onApplied?.()
   }
 
-  /**
-   * A new layer under a file layer that waits for its page waits with it, and so do the room's
-   * layers already placed under it, which leave the graph with it.
-   */
-  function holdIfUnplaced(
-    graph: SceneGraph,
-    nodeId: string,
-    ynodes: YNodes,
-    ynode: Y.Map<unknown> | undefined
-  ) {
-    const pageId = ynode && readPage(ynode)
+  /** A new layer under a file layer that waits for its page waits with it, children and all. */
+  function holdIfUnplaced(graph: SceneGraph, nodeId: string, ynodes: YNodes) {
+    const ynode = ynodes.get(nodeId)
     const placed = nodeId === graph.rootId || graph.getNode(nodeId)?.parentId !== null
-    if (placed || !isPagePending(pageId)) return
-    const subtree = new Map<string, string | undefined>()
-    const pending = [nodeId]
-    for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
-      const layer = ynodes.get(id)
-      if (layer) subtree.set(id, readPage(layer))
-      appendAll(pending, graph.getNode(id)?.childIds ?? [])
-    }
-    graph.deleteNode(nodeId)
-    for (const [id, page] of subtree) hold(id, page)
-  }
-
-  function hold(nodeId: string, pageId: string | undefined) {
-    const ydoc = getYdoc()
-    waiting.hold(nodeId, pageId, ydoc !== null && isLayerEdited(ydoc, nodeId))
+    if (placed || !ynode || !isPagePending(readPage(ynode))) return
+    waiting.holdSubtree(graph, ynodes, nodeId)
   }
 
   /**
@@ -365,7 +374,10 @@ export function createYjsGraphSync({
     const pageId = readPage(ynode)
     if (wait && fileBuilds(nodeId, pageId)) {
       // The file builds it on the page it waited for, or on the room's while that is pending.
-      hold(nodeId, waiting.pageOf(nodeId) ?? pageId)
+      const waitsFor = waiting.pageOf(nodeId) ?? pageId
+      waiting.hold(nodeId, waitsFor)
+      // Placed on a page this peer has, a peer moved it off its own: the file says which.
+      if (!isPagePending(waitsFor)) waiting.locate(nodeId)
       const ydoc = getYdoc()
       const entries = readParentEntries(ynode)
       if (ydoc && entries) sharedTreeOf(ydoc).tree.setLayer(nodeId, entries, readOrderKey(ynode))
@@ -410,8 +422,7 @@ export function createYjsGraphSync({
     const shared = sharedTreeOf(ydoc)
     const built = new Set(outcome.fromRoom)
     const parentOf = (id: string) => shared.tree.parentOf(id)
-    const isUnbuilt = (id: string) => fileBuilds(id, undefined)
-    const options = { parentOf, isPagePending, isUnbuilt, built }
+    const options = { parentOf, isPagePending, built }
     for (const id of waiting.takeReady(graph, ynodes, options)) {
       const ynode = ynodes.get(id)
       if (!ynode) continue
@@ -489,6 +500,7 @@ export function createYjsGraphSync({
     syncLocalEdit,
     syncAllNodesToYjs,
     applyYjsToGraph,
+    followEditedLayers: (ids: string[]) => waiting.followEdited(ids),
     syncHeldBackEdits,
     dropLayersOutsideRoom,
     settleLoad,
