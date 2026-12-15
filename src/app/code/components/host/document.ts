@@ -34,7 +34,7 @@ function contentSecurityPolicy(scriptSource: string): string {
  */
 export function hostDocument(script: HostFrameScript, base: string): string {
   const page = (source: string, tag: string) =>
-    `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${escapeAttribute(contentSecurityPolicy(source))}"></head><body><div id="${HOST_ROOT_ID}"></div>${tag}</body></html>`
+    `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${escapeAttribute(contentSecurityPolicy(source))}"></head><body style="margin:0"><div id="${HOST_ROOT_ID}"></div>${tag}</body></html>`
   if ('src' in script) {
     const src = new URL(script.src, base).href
     return page(src, `<script src="${escapeAttribute(src)}"></script>`)
