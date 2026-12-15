@@ -6,12 +6,30 @@ export const MAX_CODE_COMPONENT_SOURCE_LENGTH = 256_000
 /** The frameworks a code component may be written for. */
 export const CODE_COMPONENT_FRAMEWORKS = ['vue', 'react'] as const
 
+/** The longest address of a project's module, in characters. */
+const MAX_CODE_MODULE_LENGTH = 2048
+
+/** A module of a project as its dev server names it: a path from the server's root. */
+export const codeModuleSchema = v.pipe(
+  v.string(),
+  v.startsWith('/'),
+  v.maxLength(MAX_CODE_MODULE_LENGTH)
+)
+
 export const codeComponentSchema = v.object({
   framework: v.picklist(CODE_COMPONENT_FRAMEWORKS),
   /** The file's name, which says how it compiles: `.vue`, `.tsx` or `.jsx`. */
   filename: v.pipe(v.string(), v.minLength(1), v.maxLength(255)),
-  /** The component's source: one file that imports nothing but its framework. */
+  /**
+   * The component's source: one file that imports nothing but its framework. Empty for a
+   * component of a project (`module`), whose source is the project's own.
+   */
   source: v.pipe(v.string(), v.maxLength(MAX_CODE_COMPONENT_SOURCE_LENGTH)),
+  /**
+   * The module the component is in a project, as the project's dev server names it, such as
+   * `/src/components/Button.vue`. The project renders it, with its own styles and dependencies.
+   */
+  module: v.optional(codeModuleSchema),
   /** The props this layer renders the component with, as plain data. */
   props: v.record(v.string(), v.unknown())
 })

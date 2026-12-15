@@ -6,7 +6,7 @@ import { codeSlotPlaceholderId } from '@open-pencil/scene-graph/code-components'
 import { errorMessage } from '@open-pencil/std/errors'
 import type { CodeComponentViewProps } from '@open-pencil/vue/canvas'
 
-import { createBuiltInHost } from '@/app/code/components/host'
+import { componentHostName, createNamedHost } from '@/app/code/components/host'
 
 /**
  * A code component running live: mounted in a sandboxed frame that fills its layer's box, so it
@@ -17,22 +17,29 @@ const { component, slots } = defineProps<CodeComponentViewProps>()
 
 const frame = useTemplateRef<HTMLElement>('frame')
 const failure = ref<string | null>(null)
-let host: ComponentHost | undefined
+/** The frame the component runs in, with the name of the host it is. */
+let host: { name: string; frame: ComponentHost } | undefined
 let mount: ComponentMount | undefined
-/** The file mounted, by its name and text: other props reach it as an update. */
+/** The file mounted, by its name and text or its module: other props reach it as an update. */
 let mounted = ''
 
 const boxes = () => slots.map((box) => ({ ...box, id: codeSlotPlaceholderId(box.id) }))
 
 async function show(container: HTMLElement) {
   try {
-    host ??= createBuiltInHost({ container })
-    const file = `${component.filename}\0${component.source}`
+    const name = componentHostName(component)
+    if (host?.name !== name) {
+      // Another host's frame takes the place of this one, with whatever it had mounted.
+      host?.frame.dispose()
+      mount = undefined
+      host = { name, frame: createNamedHost(name, { container }) }
+    }
+    const file = `${component.filename}\0${component.source}\0${component.module ?? ''}`
     if (mount && mounted === file) {
       await mount.update(component.props, boxes())
     } else {
       await mount?.unmount()
-      mount = await host.mount(component, component.props, boxes())
+      mount = await host.frame.mount(component, component.props, boxes())
       mounted = file
     }
     failure.value = null
@@ -48,7 +55,7 @@ watch(
   },
   { immediate: true, flush: 'post' }
 )
-onScopeDispose(() => host?.dispose())
+onScopeDispose(() => host?.frame.dispose())
 </script>
 
 <template>
