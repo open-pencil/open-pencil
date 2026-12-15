@@ -1,13 +1,14 @@
 import { watchDebounced } from '@vueuse/core'
-import { uniq } from 'es-toolkit'
+import { countBy, uniq } from 'es-toolkit'
 import { computed, effectScope, reactive, ref, shallowRef, watch } from 'vue'
 
 import {
-  findTextOnPage,
+  findOnPage,
   resolveEditorProfile,
   textSearchPattern,
   type Editor,
-  type TextMatch,
+  type FindLayerKind,
+  type FindMatch,
   type TextSearchOptions
 } from '@open-pencil/core'
 
@@ -22,10 +23,12 @@ interface FindOptions extends TextSearchOptions {
   query: string
   replacement: string
   scope: FindScope
+  /** The layers listed, by their group; replacing is always in text. */
+  kind: FindLayerKind | 'all'
 }
 
-function samePlace(a: TextMatch, b: TextMatch): boolean {
-  return a.nodeId === b.nodeId && a.start === b.start
+function samePlace(a: FindMatch, b: FindMatch): boolean {
+  return a.nodeId === b.nodeId && a.field === b.field && a.start === b.start
 }
 
 /**
@@ -45,31 +48,46 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
     replacement: '',
     matchCase: false,
     wholeWord: false,
-    scope: 'page'
+    scope: 'page',
+    kind: 'all'
   })
-  const matches = shallowRef<readonly TextMatch[]>([])
+  /** Everything found, before the kind of layer narrows it. */
+  const allMatches = shallowRef<readonly FindMatch[]>([])
+  const canReplace = computed(() => resolveEditorProfile(state).edits)
+  /** Whether the Replace field shows, which leaves names out and lists text alone, as in Figma. */
+  const inReplace = computed(() => replacing.value && canReplace.value)
+  const matches = computed(() =>
+    inReplace.value || options.kind === 'all'
+      ? allMatches.value
+      : allMatches.value.filter((match) => match.kind === options.kind)
+  )
+  const kindCounts = computed<Partial<Record<FindLayerKind, number>>>(() =>
+    countBy(allMatches.value, (match) => match.kind)
+  )
+  const textMatches = computed(() => matches.value.filter((match) => match.field === 'text'))
   const index = ref(0)
   const current = computed(() => matches.value.at(index.value) ?? null)
   /** Set while pages a large file has not read yet are read to be searched. */
   const loadingPages = ref(false)
   const replaceRunning = ref(false)
   let disposed = false
-  const canReplace = computed(() => resolveEditorProfile(state).edits)
 
-  function found(): TextMatch[] {
+  function found(): FindMatch[] {
     const pattern = textSearchPattern(options.query, options)
     if (!pattern) return []
     const pageIds =
       options.scope === 'page'
         ? [state.currentPageId]
         : editor.graph.getPages().map((page) => page.id)
-    return pageIds.flatMap((pageId) => findTextOnPage(editor.graph, pageId, pattern))
+    return pageIds.flatMap((pageId) =>
+      findOnPage(editor.graph, pageId, pattern, { names: !inReplace.value })
+    )
   }
 
   /** Searches again, staying on the match it was on, or on the one that took its place. */
   function refresh() {
     const last = current.value
-    matches.value = found()
+    allMatches.value = found()
     const kept = last ? matches.value.findIndex((match) => samePlace(match, last)) : -1
     if (kept !== -1) index.value = kept
     else if (last?.pageId !== state.currentPageId) index.value = 0
@@ -78,12 +96,12 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
 
   /** Searches for what was just asked, starting at the first match and showing it on this page. */
   function search() {
-    matches.value = found()
+    allMatches.value = found()
     index.value = 0
     if (current.value?.pageId === state.currentPageId) showMatch(current.value)
   }
 
-  function showMatch(match: TextMatch) {
+  function showMatch(match: FindMatch) {
     if (!editor.graph.getNode(match.nodeId)) return
     editor.select([match.nodeId])
     editor.revealNodes([match.nodeId])
@@ -127,7 +145,7 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
    * Replaces `targets` as one undo step. Their pages are prepared first, so the new text is
    * measured in its fonts. Returns how many were replaced.
    */
-  async function replace(targets: readonly TextMatch[]): Promise<number> {
+  async function replace(targets: readonly FindMatch[]): Promise<number> {
     const { graph } = editor
     for (const pageId of uniq(targets.map((match) => match.pageId))) {
       await editor.preparePageNodes(pageId)
@@ -162,7 +180,7 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
       const next = matches.value.at(at + 1)
       const lengthBefore = match.text.length
       await replace([match])
-      matches.value = found()
+      allMatches.value = found()
       const grown = (editor.graph.getNode(match.nodeId)?.text.length ?? 0) - lengthBefore
       const nextStart = next && next.nodeId === match.nodeId ? next.start + grown : next?.start
       const following = matches.value.findIndex(
@@ -201,7 +219,14 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
 
   effects.run(() => {
     watchDebounced(
-      () => [options.query, options.matchCase, options.wholeWord, options.scope],
+      () => [
+        options.query,
+        options.matchCase,
+        options.wholeWord,
+        options.scope,
+        options.kind,
+        inReplace.value
+      ],
       () => isOpen.value && search(),
       { debounce: SEARCH_DELAY_MS }
     )
@@ -212,15 +237,15 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
     )
     watch([isOpen, () => state.currentPageId], ([shown]) => {
       if (shown) refresh()
-      else matches.value = []
+      else allMatches.value = []
     })
     watch(
       () => isOpen.value && options.scope === 'document',
       (wholeDocument) => wholeDocument && void loadPages()
     )
-    watch([matches, current], () =>
+    watch([textMatches, current], () =>
       editor.setTextMatches(
-        matches.value.length > 0 ? { matches: matches.value, current: current.value } : null
+        textMatches.value.length > 0 ? { matches: textMatches.value, current: current.value } : null
       )
     )
   })
@@ -236,10 +261,12 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
     focusRequest,
     options,
     matches,
+    kindCounts,
     index,
     loadingPages,
     replaceRunning,
     canReplace,
+    inReplace,
     open,
     close,
     goTo,

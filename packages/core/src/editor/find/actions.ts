@@ -9,7 +9,7 @@ import { followTextChange } from '#core/editor/text/follow'
 import type { EditorContext } from '#core/editor/types'
 
 import { replacedText, type TextReplaceOptions } from './replacement'
-import type { TextMatch } from './search'
+import type { FindMatch } from './search'
 
 const REPLACE_TEXT_LABEL = 'Replace text'
 
@@ -27,7 +27,7 @@ export function createFindActions(
 
   function replaceInLayer(
     nodeId: string,
-    matches: readonly TextMatch[],
+    matches: readonly FindMatch[],
     replacement: string,
     options: TextReplaceOptions
   ) {
@@ -42,18 +42,19 @@ export function createFindActions(
   }
 
   /**
-   * Replaces `matches` as one undo step and returns how many it replaced. Main components
+   * Replaces the matches in text as one undo step and returns how many it replaced. Main components
    * go first and reach their instances, so a layer that only shows its component's text follows it
    * rather than taking an override; one with text of its own is replaced there.
    */
   function replaceTextMatches(
-    matches: readonly TextMatch[],
+    matches: readonly FindMatch[],
     replacement: string,
     options: TextReplaceOptions
   ): number {
     const textOf = (nodeId: string) => ctx.graph.getNode(nodeId)?.text
     // Text changed since the search has no match at these places.
-    const layers = Object.entries(groupBy(matches, (match) => match.nodeId)).filter(
+    const inText = matches.filter((match) => match.field === 'text')
+    const layers = Object.entries(groupBy(inText, (match) => match.nodeId)).filter(
       ([nodeId, [match]]) => textOf(nodeId) === match.text
     )
     const [inInstances, own] = partition(

@@ -59,9 +59,9 @@ The buttons under **Resizing** in the Layout section choose how the box follows 
 
 ## Find and Replace
 
-Press <kbd>⌘</kbd><kbd>F</kbd> (<kbd>Ctrl</kbd><kbd>F</kbd> on Windows and Linux), or choose **Edit → Find**, to search the text on this page or on all pages. Every match is marked on the canvas and listed in the left panel; click one, or press <kbd>Enter</kbd> and <kbd>Shift</kbd><kbd>Enter</kbd>, to go from match to match. **Match case** and **Whole word** are in the options beside the field. Hidden layers are skipped.
+Press <kbd>⌘</kbd><kbd>F</kbd> (<kbd>Ctrl</kbd><kbd>F</kbd> on Windows and Linux), or choose **Edit → Find**, to search text and layer names on this page or on all pages. Every match is listed in the left panel, and matches in text are marked on the canvas; click one, or press <kbd>Enter</kbd> and <kbd>Shift</kbd><kbd>Enter</kbd>, to go from match to match. The options beside the field narrow the list to one type of layer, such as text, frames, or components, and hold **Match case** and **Whole word**. Hidden layers are skipped.
 
-Choose **Edit → Find and replace**, or turn on **Replace** in the same options, to replace the current match or all of them. Each is one undo step. New text takes the style of the text it replaces and follows its capitals, so replacing "pencil" with "pen" turns "PENCIL" into "PEN"; with **Match case** on, it goes in exactly as you typed it.
+Choose **Edit → Find and replace**, or turn on **Replace** in the same options, to replace the current match or all of them. Replacing changes text only, never layer names. Each is one undo step. New text takes the style of the text it replaces and follows its capitals, so replacing "pencil" with "pen" turns "PENCIL" into "PEN"; with **Match case** on, it goes in exactly as you typed it.
 
 ## Choose a Font
 

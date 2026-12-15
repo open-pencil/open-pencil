@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { findTextOnPage, textSearchPattern, type TextSearchOptions } from '#core/editor/find'
+import { findOnPage, textSearchPattern, type TextSearchOptions } from '#core/editor/find'
 
 const ANY_CASE = { matchCase: false, wholeWord: false }
 const WHOLE_WORD = { matchCase: false, wholeWord: true }
@@ -13,7 +13,7 @@ function ranges(text: string, query: string, options: TextSearchOptions) {
   const [page] = graph.getPages()
   graph.createNode('TEXT', page.id, { text })
   const pattern = expectDefined(textSearchPattern(query, options), 'pattern')
-  return findTextOnPage(graph, page.id, pattern).map(({ start, end }) => [start, end])
+  return findOnPage(graph, page.id, pattern, { names: false }).map(({ start, end }) => [start, end])
 }
 
 describe('searching text', () => {
@@ -61,8 +61,35 @@ test('a page lists its visible text in document order, locked layers included', 
   graph.createNode('TEXT', other.id, { text: 'pencil' })
 
   const pattern = expectDefined(textSearchPattern('pencil', ANY_CASE), 'pattern')
-  expect(findTextOnPage(graph, page.id, pattern).map(({ nodeId }) => nodeId)).toEqual([
-    title.id,
-    locked.id
+  expect(findOnPage(graph, page.id, pattern, { names: false }).map(({ nodeId }) => nodeId)).toEqual(
+    [title.id, locked.id]
+  )
+})
+
+test('names are found beside text, one match a layer, each in its group', () => {
+  const graph = new SceneGraph()
+  const [page] = graph.getPages()
+  page.name = 'pencil page'
+  const image = {
+    type: 'IMAGE',
+    color: { r: 0, g: 0, b: 0, a: 1 },
+    opacity: 1,
+    visible: true
+  } as const
+  const card = graph.createNode('FRAME', page.id, { name: 'pencil and pencil' })
+  const own = graph.createNode('TEXT', card.id, { name: 'pencil', text: 'pencil' })
+  const named = graph.createNode('TEXT', card.id, { name: 'pencil label', text: 'Buy' })
+  const photo = graph.createNode('FRAME', card.id, { name: 'pencil photo', fills: [image] })
+  const section = graph.createNode('SECTION', page.id, { name: 'pencil section' })
+  graph.createNode('LINE', card.id, { name: 'pencil line', visible: false })
+
+  const pattern = expectDefined(textSearchPattern('pencil', ANY_CASE), 'pattern')
+  const found = findOnPage(graph, page.id, pattern, { names: true })
+  expect(found.map(({ nodeId, field, kind }) => [nodeId, field, kind])).toEqual([
+    [card.id, 'name', 'frame'],
+    [own.id, 'text', 'text'],
+    [named.id, 'name', 'text'],
+    [photo.id, 'name', 'image'],
+    [section.id, 'name', 'other']
   ])
 })

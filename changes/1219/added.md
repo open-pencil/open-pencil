@@ -1,1 +1,1 @@
-- Find and replace searches the text on a page or in the whole document with Cmd/Ctrl+F, marks every match on the canvas, lists them in the left panel, and replaces one or all of them, keeping their style and capitals.
+- Find and replace searches text and layer names on a page or in the whole document with Cmd/Ctrl+F, lists the matches in the left panel by layer type, marks matching text on the canvas, and replaces one match or all of them, keeping their style and capitals.

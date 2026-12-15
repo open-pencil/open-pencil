@@ -1,16 +1,28 @@
 <script setup lang="ts">
 import { useVirtualList } from '@vueuse/core'
+import { sum, sumBy } from 'es-toolkit/math'
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItemIndicator,
   DropdownMenuPortal,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, nextTick, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, useTemplateRef, watch, type Component } from 'vue'
+import IconComponent from '~icons/lucide/component'
+import IconDiamond from '~icons/lucide/diamond'
+import IconEllipsis from '~icons/lucide/ellipsis'
+import IconFrame from '~icons/lucide/frame'
+import IconImage from '~icons/lucide/image'
+import IconLayers from '~icons/lucide/layers'
+import IconShapes from '~icons/lucide/shapes'
+import IconType from '~icons/lucide/type'
 
+import { FIND_LAYER_KINDS, type FindLayerKind } from '@open-pencil/core'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
@@ -24,10 +36,33 @@ import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import { findPanelTheme } from '@/theme/find'
 
-import { findRows, matchExcerpt } from './rows'
+import FindMatchRow from './FindMatchRow.vue'
+import { findRows, type FindRow } from './rows'
 
-/** The height of `h-7`, which every row has and the virtual list counts in. */
+/** The heights of `h-7` and, for a row of two lines, `h-11`, which the virtual list counts in. */
 const ROW_HEIGHT_REM = 1.75
+const TALL_ROW_HEIGHT_REM = 2.75
+
+/** The type filter's icons; components take their sets' icon, which instances do not share. */
+const KIND_ICONS = {
+  text: IconType,
+  frame: IconFrame,
+  component: IconComponent,
+  instance: IconDiamond,
+  image: IconImage,
+  shape: IconShapes,
+  other: IconEllipsis
+} satisfies Record<FindLayerKind, Component>
+
+const KIND_MESSAGES = {
+  text: 'kindText',
+  frame: 'kindFrame',
+  component: 'kindComponent',
+  instance: 'kindInstance',
+  image: 'kindImage',
+  shape: 'kindShape',
+  other: 'kindOther'
+} as const satisfies Record<FindLayerKind, string>
 
 const store = useEditorStore()
 const messages = useMessages('find')
@@ -39,7 +74,7 @@ const field = useTemplateRef('field')
 const replacementField = useTemplateRef('replacement')
 
 const { find } = store
-const { options, matches, index, replacing, canReplace, loadingPages } = find
+const { options, matches, kindCounts, index, replacing, canReplace, inReplace, loadingPages } = find
 
 const scopeModel = computed({
   get: () => options.scope,
@@ -51,8 +86,20 @@ const scopeOptions = computed(() => [
   { value: 'page', label: messages.value.scopePage },
   { value: 'document', label: messages.value.scopeDocument }
 ])
-const narrowed = computed(() => options.matchCase || options.wholeWord)
-const showsReplace = computed(() => replacing.value && canReplace.value)
+const kinds = computed(() => [
+  { value: 'all' as const, icon: IconLayers, label: messages.value.kindAll },
+  ...FIND_LAYER_KINDS.map((value) => ({
+    value,
+    icon: KIND_ICONS[value],
+    label: messages.value[KIND_MESSAGES[value]]
+  }))
+])
+function countOf(kind: FindLayerKind | 'all'): number {
+  return kind === 'all' ? sum(Object.values(kindCounts.value)) : (kindCounts.value[kind] ?? 0)
+}
+const narrowed = computed(
+  () => options.matchCase || options.wholeWord || (options.kind !== 'all' && !inReplace.value)
+)
 const empty = computed(() => matches.value.length === 0)
 
 const status = computed(() => {
@@ -63,9 +110,11 @@ const status = computed(() => {
 })
 
 const rows = computed(() => findRows(matches.value, store.graph, options.scope === 'document'))
-const rowHeight = computed(() => remToPx(ROW_HEIGHT_REM))
+function rowHeight(row: FindRow): number {
+  return remToPx(row.kind === 'match' && row.tall ? TALL_ROW_HEIGHT_REM : ROW_HEIGHT_REM)
+}
 const { list, containerProps, wrapperProps } = useVirtualList(rows, {
-  itemHeight: () => rowHeight.value,
+  itemHeight: (at) => rowHeight(rows.value[at]),
   overscan: 10
 })
 
@@ -75,8 +124,8 @@ async function revealRow() {
   const viewport = containerProps.ref.value
   const row = rows.value.findIndex((item) => item.kind === 'match' && item.index === index.value)
   if (!viewport || row === -1) return
-  const top = row * rowHeight.value
-  const bottom = top + rowHeight.value
+  const top = sumBy(rows.value.slice(0, row), rowHeight)
+  const bottom = top + rowHeight(rows.value[row])
   if (top < viewport.scrollTop) viewport.scrollTop = top
   else if (bottom > viewport.scrollTop + viewport.clientHeight)
     viewport.scrollTop = bottom - viewport.clientHeight
@@ -161,6 +210,26 @@ async function replaceAll() {
                   </DropdownMenuCheckboxItem>
                   <DropdownMenuSeparator :class="menuCls.separator" />
                 </template>
+                <template v-if="!inReplace">
+                  <DropdownMenuRadioGroup v-model="options.kind">
+                    <DropdownMenuRadioItem
+                      v-for="kind in kinds"
+                      :key="kind.value"
+                      :value="kind.value"
+                      :class="itemCls"
+                    >
+                      <DropdownMenuItemIndicator :class="styles.menuIndicator()">
+                        <icon-lucide-check class="size-3.5" />
+                      </DropdownMenuItemIndicator>
+                      <component :is="kind.icon" class="size-3.5 text-muted" aria-hidden="true" />
+                      <span class="flex-1">{{ kind.label }}</span>
+                      <span v-if="countOf(kind.value)" class="text-muted tabular-nums">{{
+                        countOf(kind.value)
+                      }}</span>
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                  <DropdownMenuSeparator :class="menuCls.separator" />
+                </template>
                 <DropdownMenuCheckboxItem v-model="options.matchCase" :class="itemCls">
                   <DropdownMenuItemIndicator :class="styles.menuIndicator()">
                     <icon-lucide-check class="size-3.5" />
@@ -182,7 +251,7 @@ async function replaceAll() {
         </IconButton>
       </div>
 
-      <div v-if="showsReplace" :class="styles.toolbarRow()">
+      <div v-if="inReplace" :class="styles.toolbarRow()">
         <AppInput
           ref="replacement"
           v-model="options.replacement"
@@ -228,21 +297,13 @@ async function replaceAll() {
       <ul v-bind="wrapperProps">
         <li v-for="{ data: row } in list" :key="row.key">
           <div v-if="row.kind === 'page'" :class="styles.page()">{{ row.name }}</div>
-          <button
+          <FindMatchRow
             v-else
-            type="button"
-            data-test-id="find-result"
-            :class="styles.row()"
-            :aria-current="row.index === index ? 'true' : undefined"
-            @click="find.goTo(row.index)"
-          >
-            <icon-lucide-type :class="styles.rowIcon()" aria-hidden="true" />
-            <span :class="styles.rowText()"
-              >{{ matchExcerpt(row.match).before
-              }}<span :class="styles.matched()">{{ matchExcerpt(row.match).matched }}</span
-              >{{ matchExcerpt(row.match).after }}</span
-            >
-          </button>
+            :match="row.match"
+            :tall="row.tall"
+            :current="row.index === index"
+            @open="find.goTo(row.index)"
+          />
         </li>
       </ul>
     </div>

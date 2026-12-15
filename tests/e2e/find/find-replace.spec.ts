@@ -66,7 +66,7 @@ test.afterEach(async () => {
     if (!search) return
     search.close()
     search.replacing.value = false
-    Object.assign(search.options, { query: '', replacement: '' })
+    Object.assign(search.options, { query: '', replacement: '', kind: 'all' })
   })
 })
 
@@ -100,6 +100,23 @@ test('marks every match on the canvas, the current one in its own color', async 
   expect(await editor.canvas.screenshotCanvasRegion(360, 280)).toMatchSnapshot('marks.png', {
     maxDiffPixelRatio: 0.002
   })
+})
+
+test('finds layers by name and narrows them to a type', async () => {
+  const [first] = await seedTexts(['Pencil', 'unrelated'])
+  const card = await editor.page.evaluate((id) => {
+    const store = window.openPencil?.getStore?.()
+    const parent = store?.graph.getNode(id)?.parentId
+    if (!store || !parent) throw new Error('No card')
+    store.renameNode(parent, 'Pencil card')
+    return parent
+  }, first)
+  await find('pencil')
+  await expect(results()).toHaveCount(2)
+  await panel().getByRole('button', { name: 'Find options' }).click()
+  await editor.page.getByRole('menuitemradio', { name: 'Frame / Group' }).click()
+  await expect(results()).toHaveCount(1)
+  await expect.poll(selectedIds).toEqual([card])
 })
 
 test('replaces one match and goes to the next, or all of them in one undo step', async () => {

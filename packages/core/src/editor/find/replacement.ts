@@ -3,7 +3,7 @@ import { paragraphStylesAfterEdit } from '@open-pencil/scene-graph/text'
 
 import { runsAfterTyping } from '#core/text/style-runs'
 
-import type { TextMatch } from './search'
+import type { FindMatch } from './search'
 
 export type TextContent = Pick<SceneNode, 'text' | 'styleRuns' | 'textParagraphs'>
 
@@ -33,7 +33,7 @@ function inCaseOf(matched: string, replacement: string): string {
  */
 export function replacedText(
   content: TextContent,
-  matches: readonly Pick<TextMatch, 'start' | 'end'>[],
+  matches: readonly Pick<FindMatch, 'start' | 'end'>[],
   replacement: string,
   { keepCase }: TextReplaceOptions
 ): TextContent {

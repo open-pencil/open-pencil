@@ -84,6 +84,42 @@ describe('finding', () => {
   })
 })
 
+describe('layers found by name', () => {
+  async function withNames() {
+    const doc = documentWith('pencil')
+    const page = doc.store.state.currentPageId
+    const frame = doc.store.graph.createNode('FRAME', page, { name: 'Pencil card' })
+    await searchFor(doc, 'pencil')
+    return { ...doc, frame }
+  }
+
+  test('are listed and selected, with no mark on the canvas', async () => {
+    const { store, find, nodes, frame, places } = await withNames()
+    expect(places()).toEqual([`${nodes[0].id}@0`, `${frame.id}@0`])
+    await find.goTo(1)
+    expect([...store.state.selectedIds]).toEqual([frame.id])
+    expect(store.state.textMatches?.matches.map(({ nodeId }) => nodeId)).toEqual([nodes[0].id])
+  })
+
+  test('are narrowed to a kind, and left out while replacing', async () => {
+    const doc = await withNames()
+    const { find, nodes, frame, places } = doc
+    find.options.kind = 'frame'
+    await settle()
+    expect(places()).toEqual([`${frame.id}@0`])
+    expect(find.kindCounts.value).toEqual({ text: 1, frame: 1 })
+
+    find.replacing.value = true
+    find.options.replacement = 'pen'
+    await settle()
+    expect(places()).toEqual([`${nodes[0].id}@0`])
+    jest.useRealTimers()
+    expect(await find.replaceAll()).toBe(1)
+    expect(doc.texts()).toEqual(['pen'])
+    expect(doc.store.graph.getNode(frame.id)?.name).toBe('Pencil card')
+  })
+})
+
 describe('replacing', () => {
   test('one match goes at a time, even when its replacement holds the query', async () => {
     const doc = documentWith('red and red', 'red')

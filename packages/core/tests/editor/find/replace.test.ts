@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { SceneNode, StyleRun } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
-import { createEditor, findTextOnPage, textSearchPattern } from '#core/editor'
+import { createEditor, findOnPage, textSearchPattern } from '#core/editor'
 
 const BOLD = { fontWeight: 700 }
 
@@ -19,10 +19,11 @@ function setup() {
       graph.createNode('TEXT', parentId, { text, ...props }),
     textOf: (id: string) => getNodeOrThrow(graph, id).text,
     find: (query: string) =>
-      findTextOnPage(
+      findOnPage(
         graph,
         pageId,
-        expectDefined(textSearchPattern(query, { matchCase: false, wholeWord: false }), 'pattern')
+        expectDefined(textSearchPattern(query, { matchCase: false, wholeWord: false }), 'pattern'),
+        { names: true }
       )
   }
 }
