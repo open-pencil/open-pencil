@@ -5,11 +5,13 @@ function focusedCodeEditor(): Element | null {
   return document.activeElement?.closest('.cm-editor') ? document.activeElement : null
 }
 
-/** Opens Find for the shortcut, or leaves the key to a focused code editor's own search. */
+/**
+ * Opens Find for the shortcut. The key is left to a focused code editor's own search, and to the
+ * browser where Find cannot open.
+ */
 export function openFindFromKey(store: EditorStore): boolean {
   if (focusedCodeEditor()) return false
-  store.find.open()
-  return true
+  return store.find.open()
 }
 
 /**

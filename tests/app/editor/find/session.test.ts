@@ -144,4 +144,17 @@ describe('replacing', () => {
     doc.store.undo.undo()
     expect(doc.texts()).toEqual(['my pencil', 'Pencil'])
   })
+
+  test('it goes in as asked, and a panel closed meanwhile stays closed', async () => {
+    const doc = documentWith('pencil', 'pencil')
+    await searchFor(doc, 'pencil', { replacement: 'pen' })
+    jest.useRealTimers()
+    const done = doc.find.replaceAll()
+    doc.find.options.replacement = 'brush'
+    doc.find.close()
+    expect(await done).toBe(2)
+    expect(doc.texts()).toEqual(['pen', 'pen'])
+    expect(doc.find.matches.value).toEqual([])
+    expect(doc.store.state.textMatches).toBeNull()
+  })
 })

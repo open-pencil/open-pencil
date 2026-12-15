@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import type { SceneNode, StyleRun } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
@@ -7,8 +7,14 @@ import { createEditor, findOnPage, textSearchPattern } from '#core/editor'
 
 const BOLD = { fontWeight: 700 }
 
+const editors: ReturnType<typeof createEditor>[] = []
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
+
 function setup() {
   const editor = createEditor()
+  editors.push(editor)
   const { graph } = editor
   const pageId = editor.state.currentPageId
   return {
@@ -118,5 +124,20 @@ describe('replacing text', () => {
     editor.replaceTextMatches(find('pencil'), 'pen', { keepCase: true })
     const { text, boundVariables } = getNodeOrThrow(graph, node.id)
     expect([text, boundVariables]).toEqual(['pen', {}])
+  })
+
+  test('lettering on a path keeps its text where its font is missing', () => {
+    const { editor, add, find, textOf } = setup()
+    const node = add('pencil', {
+      fontFamily: 'No Such Font',
+      textPathData: {
+        network: { vertices: [], segments: [], regions: [] },
+        normalizedSize: { x: 1, y: 1 },
+        tValue: 0,
+        forward: true
+      }
+    })
+    expect(editor.replaceTextMatches(find('pencil'), 'pen', { keepCase: true })).toBe(0)
+    expect(textOf(node.id)).toBe('pencil')
   })
 })

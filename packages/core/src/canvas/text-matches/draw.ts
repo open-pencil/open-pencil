@@ -44,14 +44,19 @@ export function drawTextMatches(
   }
   const geometry = r.sceneGeometry(graph, rotationPreview)
   const pad = TEXT_MATCH_PADDING / r.zoom
-  const groups = r.textMatchStage.update(page, textMatches.matches, rotationPreview)
+  const groups = r.textMatchStage.update(page, {
+    matches: textMatches.matches,
+    preview: rotationPreview,
+    editingTextId: overlays.editingTextId,
+    fontsLoaded: r.fontsLoaded
+  })
   for (const group of groups) {
     const plain = group.maxFontSize * r.zoom <= PLAIN_MARK_FONT_PIXELS
     if (plain) drawPlainMarks(r, canvas, group)
-    for (const { node, marks, bounds, clip } of group.layers) {
-      if (node.id === overlays.editingTextId || !inView(bounds, r.worldViewport)) continue
+    for (const { node, marks, bounds, clip, cut } of group.layers) {
+      if (!inView(bounds, r.worldViewport)) continue
       // The current match keeps its own color and edge at every size.
-      const own = plain ? marks.filter((mark) => mark === textMatches.current) : marks
+      const own = plain && !cut ? marks.filter((mark) => mark === textMatches.current) : marks
       if (own.length === 0) continue
       canvas.save()
       if (clip) {

@@ -3,6 +3,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 /** How much of the text before a match its row shows, so the match itself stays in view. */
 const CONTEXT_BEFORE = 24
+/** Past what the widest panel fits on a line, which its row then cuts with an ellipsis. */
 const CONTEXT_AFTER = 80
 
 export type FindRow =

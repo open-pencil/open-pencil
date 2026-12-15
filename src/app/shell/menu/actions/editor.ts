@@ -75,7 +75,7 @@ export function createSharedEditorMenuActions(
     find: () => openFindFromMenu(store),
     'find-next': () => void store.find.step(1),
     'find-previous': () => void store.find.step(-1),
-    'find-and-replace': () => store.find.open({ replace: true }),
+    'find-and-replace': () => void store.find.open({ replace: true }),
     'zoom-in': () => store.applyZoom(-100, window.innerWidth / 2, window.innerHeight / 2),
     'zoom-out': () => store.applyZoom(100, window.innerWidth / 2, window.innerHeight / 2),
     'view-split-right': () => store.splitPane(store.activePaneId.value, 'horizontal'),

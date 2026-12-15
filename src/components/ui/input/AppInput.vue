@@ -48,6 +48,9 @@ const {
 /** Numbers, addresses, and passwords read left to right in a mirrored interface too. */
 const LEFT_TO_RIGHT_TYPES = new Set<AppInputProps['type']>(['number', 'url', 'email', 'password'])
 
+/** The key code of a key an input method took. */
+const COMPOSING_KEY_CODE = 229
+
 defineOptions({ inheritAttrs: false })
 const input = useTemplateRef<HTMLInputElement>('input')
 defineExpose({
@@ -75,6 +78,12 @@ function inputClass() {
 }
 
 const modelValue = defineModel<T>({ required: true })
+/** Enter that only confirms text an input method is composing is not the field's. */
+function onEnter(event: KeyboardEvent) {
+  // Safari sends that Enter once composing has ended, told apart by its key code alone.
+  if (!event.isComposing && event.keyCode !== COMPOSING_KEY_CODE) emit('enter', event)
+}
+
 const emit = defineEmits<{
   change: []
   enter: [event: KeyboardEvent]
@@ -119,7 +128,7 @@ const emit = defineEmits<{
       :step="step"
       :class="inputClass()"
       @change="emit('change')"
-      @keydown.enter="emit('enter', $event)"
+      @keydown.enter="onEnter"
       @focus="emit('focus', $event)"
       @paste="emit('paste', $event)"
       @copy="emit('copy', $event)"

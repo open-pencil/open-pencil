@@ -11,6 +11,8 @@ import type { PageKey } from '#core/canvas/renderer/page-key'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { withTextParagraph } from '#core/canvas/text'
 import { createSceneGeometry, type RotationPreview } from '#core/geometry'
+import { covers } from '#core/geometry/viewport'
+import { shownSourceIndices, shownText } from '#core/text/case'
 import { fontManager } from '#core/text/font/manager'
 
 import type { TextRangeMark } from './types'
@@ -24,6 +26,8 @@ export interface StagedTextMarks {
   /** What the frames that clip the layer leave of it; null where none does. */
   clip: Rect | null
   toWorld: Mat3
+  /** Whether a frame cuts through the layer, so its marks are drawn clipped, on their own. */
+  cut: boolean
 }
 
 /** Layers whose text is at most `maxFontSize`, which one path in world space can mark together. */
@@ -32,11 +36,30 @@ export interface StagedTextMarkGroup {
   layers: readonly StagedTextMarks[]
 }
 
-interface StageKey {
-  page: PageKey
+/** What decides the marks besides the page: what is found, and how the canvas shows it now. */
+export interface TextMatchStageOptions {
   matches: readonly TextRangeMark[]
   preview: RotationPreview | null | undefined
+  /** Text being typed, which is left unmarked. */
+  editingTextId: string | null | undefined
+  /** Whether text can be laid out yet; until then a mark covers its whole layer. */
+  fontsLoaded: boolean
+}
+
+interface StageKey extends TextMatchStageOptions {
+  page: PageKey
   fonts: number
+}
+
+function sameKey(a: StageKey, b: StageKey): boolean {
+  return (
+    a.page === b.page &&
+    a.matches === b.matches &&
+    a.preview === b.preview &&
+    a.editingTextId === b.editingTextId &&
+    a.fontsLoaded === b.fontsLoaded &&
+    a.fonts === b.fonts
+  )
 }
 
 /**
@@ -50,19 +73,9 @@ export class TextMatchStage {
   private readonly paths = new Map<StagedTextMarkGroup, Path>()
   private key: StageKey | null = null
 
-  update(
-    page: PageKey,
-    matches: readonly TextRangeMark[],
-    preview: RotationPreview | null | undefined
-  ): readonly StagedTextMarkGroup[] {
-    const key: StageKey = { page, matches, preview, fonts: fontManager.generation() }
-    const { key: last } = this
-    const current =
-      last?.page === page &&
-      last.matches === matches &&
-      last.preview === preview &&
-      last.fonts === key.fonts
-    if (!current) {
+  update(page: PageKey, options: TextMatchStageOptions): readonly StagedTextMarkGroup[] {
+    const key: StageKey = { ...options, page, fonts: fontManager.generation() }
+    if (!this.key || !sameKey(this.key, key)) {
       this.clear()
       this.staged = stage(key)
       this.key = key
@@ -85,8 +98,9 @@ export class TextMatchStage {
     if (known) return known
     const path = new r.ck.PathBuilder()
     for (const layer of group.layers) {
+      if (layer.cut) continue
       for (const mark of layer.marks) {
-        for (const rect of this.rectsOf(r, layer.node, mark)) addShown(path, rect, layer)
+        for (const rect of this.rectsOf(r, layer.node, mark)) addMark(path, rect, layer.toWorld)
       }
     }
     const built = path.detachAndDelete()
@@ -103,32 +117,45 @@ export class TextMatchStage {
   }
 }
 
-/** Adds a mark's corners where they lie in the world, unless a frame clips the mark away. */
-function addShown(path: PathBuilder, rect: Rect, { toWorld, clip }: StagedTextMarks): void {
+/** Adds a mark's corners where they lie in the world. */
+function addMark(path: PathBuilder, rect: Rect, toWorld: Mat3): void {
   const [left, top, right, bottom] = [rect.x, rect.y, rect.x + rect.width, rect.y + rect.height]
-  const corners = [left, top, right, top, right, bottom, left, bottom]
-  const [ax, ay, bx, by, cx, cy, dx, dy] = Matrix.mapPoints(toWorld, corners)
-  if (clip) {
-    const shown =
-      Math.max(ax, bx, cx, dx) > clip.x &&
-      Math.min(ax, bx, cx, dx) < clip.x + clip.width &&
-      Math.max(ay, by, cy, dy) > clip.y &&
-      Math.min(ay, by, cy, dy) < clip.y + clip.height
-    if (!shown) return
-  }
-  path.addPolygon([ax, ay, bx, by, cx, cy, dx, dy], true)
+  path.addPolygon(
+    Matrix.mapPoints(toWorld, [left, top, right, top, right, bottom, left, bottom]),
+    true
+  )
 }
 
-function stage({ page, matches, preview }: StageKey): StagedTextMarkGroup[] {
+/** A mark's range in the text as it is shown, whose case can lengthen it, as `ß` does in capitals. */
+function shownRange(node: SceneNode, { start, end }: TextRangeMark): [start: number, end: number] {
+  if (shownText(node).length === node.text.length) return [start, end]
+  const sources = shownSourceIndices(node)
+  const from = sources.findIndex((source) => source >= start)
+  const to = sources.findIndex((source) => source >= end)
+  return [from === -1 ? sources.length : from, to === -1 ? sources.length : to]
+}
+
+function stage({ page, matches, preview, editingTextId }: StageKey): StagedTextMarkGroup[] {
   const geometry = createSceneGeometry(page.graph, preview)
-  const onPage = matches.filter((mark) => mark.pageId === page.pageId)
+  const onPage = matches.filter(
+    (mark) => mark.pageId === page.pageId && mark.nodeId !== editingTextId
+  )
   const layers = Object.entries(groupBy(onPage, (mark) => mark.nodeId)).flatMap(
     ([nodeId, marks]): StagedTextMarks[] => {
       const node = page.graph.getNode(nodeId)
       const place = node && stageTargets(page.graph, node, page.pageId ?? '', geometry)
       if (!place) return []
       const toWorld = geometry.worldMatrix(node)
-      return [{ node, marks, bounds: place.targets[0], clip: place.clip, toWorld }]
+      return [
+        {
+          node,
+          marks,
+          bounds: place.targets[0],
+          clip: place.clip,
+          toWorld,
+          cut: place.clip !== null && !covers(place.clip, geometry.bounds(node))
+        }
+      ]
     }
   )
   const bySize = groupBy(layers, ({ node }) => Math.ceil(Math.log2(node.fontSize)))
@@ -138,7 +165,7 @@ function stage({ page, matches, preview }: StageKey): StagedTextMarkGroup[] {
   }))
 }
 
-function rangeRects(r: SkiaRenderer, node: SceneNode, { start, end }: TextRangeMark): Rect[] {
+function rangeRects(r: SkiaRenderer, node: SceneNode, mark: TextRangeMark): Rect[] {
   // Letters on a path stand apart from any straight layout, so the whole text is marked.
   if (node.textPathData !== null || !r.fontsLoaded) {
     return [{ x: 0, y: 0, width: node.width, height: node.height }]
@@ -146,6 +173,7 @@ function rangeRects(r: SkiaRenderer, node: SceneNode, { start, end }: TextRangeM
   return withTextParagraph(r, node, r.ck.BLACK, { halfLeading: true }, (paragraph) => {
     const offset = textVerticalOffset(node, paragraph.getHeight())
     const { RectHeightStyle, RectWidthStyle } = r.ck
+    const [start, end] = shownRange(node, mark)
     const ranges = paragraph.getRectsForRange(start, end, RectHeightStyle.Max, RectWidthStyle.Tight)
     return joinedOnLine(
       ranges.map(({ rect: [left, top, right, bottom] }) => ({

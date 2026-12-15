@@ -107,15 +107,29 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
     editor.revealNodes([match.nodeId])
   }
 
-  /** Goes to a match, round past either end, on its own page. */
+  /** How many page switches to a match are under way. */
+  let switching = 0
+
+  /**
+   * Goes to a match, round past either end, on its own page. A switch still under way gives way to
+   * the new one, so going back to this page's match switches to this page again.
+   */
   async function goTo(target: number) {
     const count = matches.value.length
     if (count === 0) return
     index.value = ((target % count) + count) % count
     const match = matches.value[index.value]
-    if (match.pageId === state.currentPageId) showMatch(match)
-    else if (editor.graph.getNode(match.pageId))
+    if (match.pageId === state.currentPageId && switching === 0) {
+      showMatch(match)
+      return
+    }
+    if (!editor.graph.getNode(match.pageId)) return
+    switching++
+    try {
       await switchPage(match.pageId, { beforePresentation: () => showMatch(match) })
+    } finally {
+      switching--
+    }
   }
 
   /** Goes to the next match, or to the previous by -1; opens Find first where it is closed. */
@@ -147,13 +161,13 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
    */
   async function replace(targets: readonly FindMatch[]): Promise<number> {
     const { graph } = editor
+    // As asked: the fields can change while the pages are prepared.
+    const { replacement, matchCase } = options
     for (const pageId of uniq(targets.map((match) => match.pageId))) {
       await editor.preparePageNodes(pageId)
     }
     if (editor.graph !== graph) return 0
-    const replaced = editor.replaceTextMatches(targets, options.replacement, {
-      keepCase: !options.matchCase
-    })
+    const replaced = editor.replaceTextMatches(targets, replacement, { keepCase: !matchCase })
     await editor.loadFontsForNodes(uniq(targets.map((match) => match.nodeId)))
     return replaced
   }
@@ -180,6 +194,7 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
       const next = matches.value.at(at + 1)
       const lengthBefore = match.text.length
       await replace([match])
+      if (!isOpen.value) return
       allMatches.value = found()
       const grown = (editor.graph.getNode(match.nodeId)?.text.length ?? 0) - lengthBefore
       const nextStart = next && next.nodeId === match.nodeId ? next.start + grown : next?.start
@@ -196,21 +211,22 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
   function replaceAll() {
     return runReplace(async () => {
       const count = await replace(matches.value)
-      refresh()
+      if (isOpen.value) refresh()
       return count
     })
   }
 
   /**
    * Opens Find in the side panel, which shows if it was hidden, with its field focused, and with
-   * the Replace field too where asked.
+   * the Replace field too where asked. False where the view has no panels, as a preview has none.
    */
-  function open({ replace: withReplace = false } = {}) {
-    if (!resolveEditorProfile(state).panels) return
+  function open({ replace: withReplace = false } = {}): boolean {
+    if (!resolveEditorProfile(state).panels) return false
     if (withReplace) replacing.value = true
     state.showUI = true
     isOpen.value = true
     focusRequest.value++
+    return true
   }
 
   function close() {

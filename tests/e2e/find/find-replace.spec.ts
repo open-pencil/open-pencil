@@ -30,6 +30,8 @@ async function seedTexts(texts: string[]) {
           width: 280,
           height: 28,
           fontSize: 20,
+          // Capitals that lengthen the text before the match: ß shows as SS.
+          textCase: text.includes('ß') ? 'UPPER' : 'ORIGINAL',
           rotation: index > 1 && index === contents.length - 1 ? 8 : 0,
           styleRuns: index === 0 ? [{ start: 3, length: 5, style: { fontWeight: 700 } }] : []
         }).id
@@ -90,9 +92,9 @@ test('lists a row per match and walks them from the field or the list', async ()
 })
 
 test('marks every match on the canvas, the current one in its own color', async () => {
-  await seedTexts(['Pencil and pencil', 'a PENCIL', 'no match', 'a turned pencil'])
+  await seedTexts(['Pencil and pencil', 'a PENCIL', 'große pencil', 'a turned pencil'])
   await find('pencil')
-  await expect(results()).toHaveCount(4)
+  await expect(results()).toHaveCount(5)
   await editor.page.evaluate(() => window.openPencil?.getStore?.()?.clearSelection())
   // Finding a match brings it to the middle of the canvas.
   await showView(editor.page, { panX: 0, panY: 0, zoom: 1 })

@@ -6,6 +6,7 @@ import type { TextMatchOverlay } from '#core/canvas/text-matches/types'
 import { getNodeEditCapability } from '#core/editor/capabilities'
 import type { NodeActions } from '#core/editor/nodes/actions'
 import { followTextChange } from '#core/editor/text/follow'
+import { isPathTextEditable } from '#core/editor/text/path-edit'
 import type { EditorContext } from '#core/editor/types'
 
 import { replacedText, type TextReplaceOptions } from './replacement'
@@ -34,7 +35,7 @@ export function createFindActions(
     const node = ctx.graph.getNode(nodeId)
     // An instance may have taken its main component's new text by now.
     if (!node || node.text !== matches[0].text) return
-    if (!getNodeEditCapability(ctx.graph, nodeId).editable) return
+    if (!getNodeEditCapability(ctx.graph, nodeId).editable || !isPathTextEditable(node)) return
     const content = replacedText(node, matches, replacement, options)
     if (content.text === node.text) return
     nodes.updateNodeWithUndo(nodeId, content, REPLACE_TEXT_LABEL)

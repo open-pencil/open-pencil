@@ -1,5 +1,4 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { faceStyleKey } from '@open-pencil/scene-graph/font-style'
 import {
   cloneInstanceOverrideState,
   setInstanceOverride,
@@ -10,13 +9,12 @@ import { isNodeFontLoaded } from '#core/canvas/text'
 import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 import { getTextMeasurer, withTextMeasurer } from '#core/layout/text/measurement'
 import type { TextEditorState } from '#core/text/editor'
-import { hasGlyphOutlines } from '#core/text/font/glyphs'
 import { prepareTextFonts } from '#core/text/prepare'
 
 import { fitEmptyLabelToPlaceholder } from './connectors/label-edit'
 import { recordFieldEdits } from './history/edit'
 import { followTextChange } from './text/follow'
-import { pathTextEditChanges } from './text/path-edit'
+import { isPathTextEditable, pathTextEditChanges } from './text/path-edit'
 import {
   createTextEditSession,
   resizeTextNodeForEdit,
@@ -26,20 +24,6 @@ import {
 } from './text/session'
 import type { EditorContext } from './types'
 import { createVariableBindingActions } from './variables/bindings'
-
-/**
- * Path text is edited by re-flowing glyph OUTLINES along its path. When the font
- * is unavailable we can't produce new glyphs, so editing would corrupt the baked
- * lettering — treat it as a baked graphic and refuse to enter edit mode. Non-path
- * text still edits (system-font fallback); path text with the font available
- * edits fully (add/remove characters reflow). "Available" is deliberately broad:
- * today that means loaded locally, but a future remote provider (e.g. Google
- * Fonts) would extend hasGlyphOutlines without changing this gate.
- */
-function isPathTextEditable(node: SceneNode): boolean {
-  if (!node.textPathData) return true
-  return hasGlyphOutlines(node.fontFamily, faceStyleKey(node))
-}
 
 type InstanceOverridesSnapshot = {
   instanceId: string
