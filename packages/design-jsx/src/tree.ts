@@ -5,6 +5,10 @@ import type { KeyframesSpec, PresetSpec, TimelineSpec } from '@open-pencil/scene
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import type { ComponentProperty } from './components/properties'
+import type {
+  DESIGN_JSX_SHAPE_ARTWORK_PROPERTY_NAMES,
+  DESIGN_JSX_TEXT_PROPERTY_NAMES
+} from './definitions'
 import type { LayerRef } from './refs'
 import type { DesignMode, DesignVariable } from './variables'
 
@@ -240,7 +244,7 @@ export type StyleProps = {
   textAutoResize?: 'none' | 'width' | 'height'
 }
 
-type NodeProps = StyleProps & {
+type CommonProps = {
   name?: string
   key?: string | number
   children?: unknown
@@ -251,7 +255,7 @@ type NodeProps = StyleProps & {
   [key: string]: unknown
 }
 
-export type BaseProps = NodeProps & { properties?: never }
+export type BaseProps = StyleProps & CommonProps & { properties?: never }
 
 /** An `<Ellipse>`'s arc: angles in degrees, clockwise from three o'clock, and its hole. */
 export type EllipseProps = {
@@ -328,15 +332,21 @@ export type ParagraphProps = {
 
 export type ComponentProps = BaseProps
 
-export type InstanceProps = NodeProps & {
-  component?: string
-  componentId?: string
-  of?: string | LayerRef | ComponentProperty<string | LayerRef>
-  /** Show the instance's own properties on instances of the component it is in, as Figma does. */
-  exposed?: boolean
-  /** Values by property ID or name, or an exposed nested instance's values by its name. */
-  properties?: Record<
-    string,
-    string | boolean | number | LayerRef | Record<string, string | boolean | number>
-  >
-}
+/** The style props an instance does not read, whose names its component's properties may have. */
+type ComponentNamedProp =
+  | (typeof DESIGN_JSX_TEXT_PROPERTY_NAMES)[number]
+  | (typeof DESIGN_JSX_SHAPE_ARTWORK_PROPERTY_NAMES)[number]
+
+export type InstanceProps = Omit<StyleProps, ComponentNamedProp> &
+  CommonProps & {
+    component?: string
+    componentId?: string
+    of?: string | LayerRef | ComponentProperty<string | LayerRef>
+    /** Show the instance's own properties on instances of the component it is in, as Figma does. */
+    exposed?: boolean
+    /** Values by property ID or name, or an exposed nested instance's values by its name. */
+    properties?: Record<
+      string,
+      string | boolean | number | LayerRef | Record<string, string | boolean | number>
+    >
+  }
