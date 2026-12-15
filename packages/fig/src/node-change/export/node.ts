@@ -1,10 +1,11 @@
 import { variantSet } from '#fig/document/component/links'
-import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
+import type { ComponentPropDef, DerivedSymbolOverride } from '#fig/instance-overrides/types'
 import { effectiveFigmaRawNodeFields, effectiveFigmaSourcePayload } from '#fig/source-metadata'
 /* eslint-disable max-lines */
 import { compact } from 'es-toolkit/array'
 
 import type { Effect as KiwiEffect, NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type {
   ComponentPropertyDefinition,
   ComponentPropertyReferenceField,
@@ -66,6 +67,7 @@ import {
   getOrCreateNodeGuid,
   exportedStyleReference,
   instanceGuidResolver,
+  claimNewGuid,
   getOrCreatePropertyGuid,
   parseGuidOrNull,
   resolveInstanceComponentId,
@@ -334,13 +336,23 @@ function isEditedPathText(node: SceneNode): boolean {
 /** The raw fields a node writes, without the ones it writes from its current state instead. */
 function writableRawFields(
   context: SceneNodeToKiwiContext,
-  node: SceneNode
+  node: SceneNode,
+  localIdCounter: { value: number }
 ): Record<string, unknown> {
   let rawFields = effectiveFigmaRawNodeFields(node)
   // A variant writes its copies of its set's properties from the set (`variantPropertyCopies`).
   if (variantSet(context.graph, node) && 'componentPropDefs' in rawFields) {
     rawFields = { ...rawFields }
     delete rawFields.componentPropDefs
+  } else if (node.type === 'COMPONENT_SET' && Array.isArray(rawFields.componentPropDefs)) {
+    // A property whose GUID another record already has is written under a new one. Keep the
+    // saved definition's other fields, but give it the ID its variants' specs and copies name.
+    const componentPropDefs = rawFields.componentPropDefs.map((def: ComponentPropDef) =>
+      def.id
+        ? { ...def, id: getOrCreatePropertyGuid(context, guidToString(def.id), localIdCounter) }
+        : def
+    )
+    rawFields = { ...rawFields, componentPropDefs }
   }
   if (isReflowedStrokedPathText(node) || isEditedPathText(node)) {
     // Strip before materializing so the stale blobs never enter the file:
@@ -357,9 +369,10 @@ function writableRawFields(
 function applyRawFigmaNodeFields(
   context: SceneNodeToKiwiContext,
   node: SceneNode,
-  nc: KiwiNodeChange
+  nc: KiwiNodeChange,
+  localIdCounter: { value: number }
 ): void {
-  const rawFields = writableRawFields(context, node)
+  const rawFields = writableRawFields(context, node, localIdCounter)
   const materialized = materializeFigmaPayload(rawFields, context.blobs, {
     includePaintVariables: true,
     includeVariableMaps: true
@@ -1091,10 +1104,9 @@ export function sceneNodeToKiwiWithContext(
   context: SceneNodeToKiwiContext
 ): KiwiNodeChange[] {
   const node = withShaderEffectPlacement(nodeToSerialize(context, source))
-  const guid = getOrCreateNodeGuid(context, node.id, localIdCounter) ?? {
-    sessionID: 1,
-    localID: localIdCounter.value++
-  }
+  const guid =
+    getOrCreateNodeGuid(context, node.id, localIdCounter) ??
+    claimNewGuid(1, localIdCounter, context.assignedGuidValues)
 
   const strokePaints = createStrokePaints(context, node)
 
@@ -1142,7 +1154,7 @@ export function sceneNodeToKiwiWithContext(
   )
   context.serializeVariableBindings(node, nc, context.graph, context.varIdToGuid)
   mergeParameterBindings(nc)
-  applyRawFigmaNodeFields(context, node, nc)
+  applyRawFigmaNodeFields(context, node, nc, localIdCounter)
   serializeKeyframeTracks(context, node, nc, localIdCounter)
   serializeMotionPresets(context, node, nc, localIdCounter)
   serializeMotionTimeline(node, nc)
