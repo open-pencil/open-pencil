@@ -5,18 +5,19 @@ import {
   colorSchema,
   colorToFill,
   normalizeColor,
-  parseColor
+  parseColor,
+  tryParseColor
 } from '@open-pencil/scene-graph/color'
 import { withMeshPaints, type MeshGradient, type MeshPaint } from '@open-pencil/scene-graph/mesh'
-import { paintTransformSchema } from '@open-pencil/scene-graph/paints'
+import {
+  fillSchema,
+  gradientStopSchema,
+  paintTransformSchema
+} from '@open-pencil/scene-graph/paints'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import type { ShaderPaint, ShaderPreset } from '@open-pencil/scene-graph/shaders'
 
 import { withLayerShaders } from './shaders'
-
-const rgbSchema = v.object({ ...colorSchema.entries, a: v.optional(colorSchema.entries.a) })
-
-type RGB = v.InferOutput<typeof rgbSchema>
 
 export function isColor(value: unknown): value is Color {
   return v.is(colorSchema, value)
@@ -26,32 +27,37 @@ export function isColor(value: unknown): value is Color {
  * A colour as a paint written as an object gives its own and its gradient stops': a string, or
  * channels whose alpha is 1 unless given, as Figma writes a solid paint's.
  */
-type ColorValue = string | RGB
+const colorValueSchema = v.union([
+  v.pipe(
+    v.string(),
+    v.check((value) => tryParseColor(value) !== null)
+  ),
+  v.object({ ...colorSchema.entries, a: v.optional(colorSchema.entries.a) })
+])
 
-function isColorValue(value: unknown): value is ColorValue {
-  return typeof value === 'string' || v.is(rgbSchema, value)
-}
+type ColorValue = v.InferOutput<typeof colorValueSchema>
+
+/** What a paint written as an object must hold; its transforms are checked as they are read. */
+const paintValueSchema = v.looseObject({
+  type: fillSchema.entries.type,
+  color: colorValueSchema,
+  visible: v.boolean(),
+  opacity: v.optional(fillSchema.entries.opacity),
+  gradientStops: v.optional(
+    v.array(v.object({ ...gradientStopSchema.entries, color: colorValueSchema }))
+  )
+})
 
 /** A paint written as an object, as a helper returns it or with its colours as strings. */
 export interface PaintValue extends Omit<Fill, 'color' | 'opacity' | 'gradientStops'> {
   color: ColorValue
-  /** Defaults to the colour's alpha. */
+  /** Defaults to a solid paint's alpha; other paints do not draw their colour, and default to 1. */
   opacity?: number
   gradientStops?: { position: number; color: ColorValue }[]
 }
 
-function isStop(value: unknown): boolean {
-  return (
-    value !== null && typeof value === 'object' && 'color' in value && isColorValue(value.color)
-  )
-}
-
 function isPaint(value: unknown): value is PaintValue {
-  if (value === null || typeof value !== 'object') return false
-  if (!('type' in value && 'color' in value && 'visible' in value)) return false
-  if (!isColorValue(value.color)) return false
-  const stops = 'gradientStops' in value ? value.gradientStops : undefined
-  return stops === undefined || (Array.isArray(stops) && stops.every(isStop))
+  return v.is(paintValueSchema, value)
 }
 
 /** A fill as props write it: a colour string, a colour, or a paint. */
@@ -81,7 +87,11 @@ export function fillFromValue(value: FillValue, profile: ColorProfile): Fill {
   const read = (color: ColorValue) =>
     typeof color === 'string' ? parseColor(color, profile) : normalizeColor(color)
   const color = read(paint.color)
-  const fill: Fill = { ...paint, color, opacity: paint.opacity ?? color.a }
+  const fill: Fill = {
+    ...paint,
+    color,
+    opacity: paint.opacity ?? (paint.type === 'SOLID' ? color.a : 1)
+  }
   if (gradientStops)
     fill.gradientStops = gradientStops.map((stop) => ({ ...stop, color: read(stop.color) }))
   // A paint written as an object, as export writes an image, gives its transforms as Figma's rows.
