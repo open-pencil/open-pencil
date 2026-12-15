@@ -1,5 +1,8 @@
+import { uniq } from 'es-toolkit'
+
 import type { Editor, EditorState } from '@open-pencil/core'
 import type { BuiltinIOFormatId, ExportRequest, IORegistry } from '@open-pencil/core/io'
+import { fileName } from '@open-pencil/core/io/file-names'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import {
@@ -12,7 +15,7 @@ import {
   type ExportedFile
 } from '@/app/document/export/files'
 import type { ExportOptions } from '@/app/document/export/types'
-import { bundleExportFiles } from '@/app/document/export/zip'
+import { bundleExportFiles, createZipEntryNamer } from '@/app/document/export/zip'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
 import { trackDocumentFormat } from '@/app/telemetry'
@@ -55,10 +58,24 @@ export function createDocumentExportActions(
     return {
       bytes: getExportBytes(result.data),
       fileName: getExportFileName(baseName, format, result.extension, options),
+      text: result.encoding === 'utf8',
       format: format.label,
       ext: `.${result.extension}`,
-      mime: result.mimeType
+      mime: result.mimeType,
+      warnings: result.warnings
     }
+  }
+
+  /** Tells the user, in one notice, what each saved file left out, by the layers it came from. */
+  function reportLeftOut(files: readonly ExportedFile[]): void {
+    const notes = files.flatMap((file) => {
+      const layers = uniq((file.warnings ?? []).map((warning) => warning.nodeName))
+      if (layers.length === 0) return []
+      return [
+        notificationMessages.get().exportLeftOut({ file: file.fileName, layers: layers.join(', ') })
+      ]
+    })
+    if (notes.length > 0) toast.warning(notes.join(' '))
   }
 
   async function saveExportFile(file: ExportedFile): Promise<boolean> {
@@ -88,7 +105,9 @@ export function createDocumentExportActions(
     formatId: string,
     options?: ExportOptions
   ) {
-    if (await saveExportFile(await renderExportFile(target, formatId, options))) {
+    const file = await renderExportFile(target, formatId, options)
+    if (await saveExportFile(file)) {
+      reportLeftOut([file])
       trackDocumentFormat('document_exported', formatId)
     }
   }
@@ -98,10 +117,16 @@ export function createDocumentExportActions(
   async function exportTargets(requests: ExportTargetRequest[]) {
     if (requests.length === 0) return
 
-    const files: ExportedFile[] = []
+    const rendered: ExportedFile[] = []
     for (const request of requests) {
-      files.push(await renderExportFile(request.target, request.formatId, request.options))
+      rendered.push(await renderExportFile(request.target, request.formatId, request.options))
     }
+    // Files in a zip go by the entry names it gives them, which the notice names them by too.
+    const entryName = createZipEntryNamer()
+    const files =
+      rendered.length === 1
+        ? rendered
+        : rendered.map((file) => ({ ...file, fileName: entryName(file.fileName) }))
 
     const baseNames = new Set(requests.map((r) => getExportBaseName(editor.graph, r.target)))
     const zipBaseName = baseNames.size === 1 ? [...baseNames][0] : 'export'
@@ -110,14 +135,15 @@ export function createDocumentExportActions(
         ? await saveExportFile(files[0])
         : await saveExportFile({
             bytes: bundleExportFiles(files),
-            fileName: `${zipBaseName}.zip`,
+            fileName: fileName(zipBaseName, { tail: '.zip', fallback: 'export' }),
             format: 'ZIP',
             ext: '.zip',
             mime: 'application/zip'
           })
     // Counted once delivered, so a failed render or a cancelled save is not an export.
-    if (saved)
-      for (const { formatId } of requests) trackDocumentFormat('document_exported', formatId)
+    if (!saved) return
+    reportLeftOut(files)
+    for (const { formatId } of requests) trackDocumentFormat('document_exported', formatId)
   }
 
   async function exportSelection(scale: number, formatId: BuiltinIOFormatId) {

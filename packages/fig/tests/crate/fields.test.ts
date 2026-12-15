@@ -2,6 +2,7 @@ import { describe, test } from 'bun:test'
 
 import { expectSameFields, readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
+import { nestedScaledText } from '#fig-tests/helpers/instance-overrides/nested-scale'
 import { parseFigBuffer } from '#fig/archive/index'
 import { symbolDataOf, type SymbolOverride } from '#fig/instance-overrides/types'
 import { isEqual } from 'es-toolkit'
@@ -166,6 +167,15 @@ describe('field values from the Rust reader', () => {
       expectSameFields(await readFieldsWithBoth(readFixtureBytes(name)))
     })
   }
+
+  test("scale a text's lengths at float32 through nested instances", async () => {
+    const records = nestedScaledText(
+      { fontSize: 12, letterSpacing: 1.1, lineHeight: 18 },
+      1.37,
+      1.6
+    )
+    expectSameFields(await readFieldsWithBoth(new Uint8Array(await figArchiveOf(records))))
+  })
 
   test("keep a locked aspect ratio when an instance's size moves its layers", async () => {
     const pages = await fieldsAfter('gold-preview.fig', (records) => {

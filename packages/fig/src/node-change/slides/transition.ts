@@ -12,6 +12,7 @@ import {
 
 import { float32Decimal } from '../basics'
 import {
+  claimNewGuid,
   getOrCreateNodeGuid,
   type KiwiNodeChange,
   type SceneNodeToKiwiContext
@@ -145,7 +146,7 @@ export function transitionInteractions(
   )
   const interaction = {
     ...previous?.record,
-    id: previous?.record.id ?? { sessionID: 1, localID: localIdCounter.value++ },
+    id: previous?.record.id ?? claimNewGuid(1, localIdCounter, context.assignedGuidValues),
     event: eventRecord(context, transition, previous?.record.event),
     actions: [action],
     isDeleted: false,

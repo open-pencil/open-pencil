@@ -6,12 +6,12 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use open_pencil_fig::Document;
-use open_pencil_fig::expand::{Expansion, OccurrenceId, Source, Step};
+use open_pencil_fig::expand::{Expansion, Layer as Applied, OccurrenceId, Source, Step};
 use open_pencil_fig::index::RecordId;
-use open_pencil_fig::model::{NodeChange, NodeType};
-use open_pencil_fig::properties::Properties;
+use open_pencil_fig::model::{NodeChange, NodeField, NodeType};
+use open_pencil_fig::properties::{Properties, keeps};
 
-use super::fields::{Field, PaintList};
+use super::fields::Field;
 use super::read::{Bindings, bindings, declared_units};
 use crate::records::modes_set;
 use crate::variables::Id;
@@ -22,7 +22,6 @@ pub(super) enum Overridden {
     Size,
     Visible,
     Text,
-    Paints(PaintList),
 }
 
 /// What the passes read of one occurrence.
@@ -40,11 +39,34 @@ pub(super) struct Layer {
     pub(super) expands: Option<RecordId>,
     /// A width and height Figma saved for it in derived data, which its bindings leave.
     pub(super) derived_size: bool,
-    /// The scale of the instances it is inside, multiplied.
-    pub(super) layout_scale: f64,
-    /// The units each numeric binding records, scaled with the instances around it.
-    pub(super) units: HashMap<Field, f64>,
+    /// The scales of the instances it is inside, innermost first.
+    pub(super) scales: Vec<f64>,
+    /// The unit each numeric binding records, with the scales of the instances it takes.
+    pub(super) units: HashMap<Field, Unit>,
     pub(super) bindings: Bindings,
+}
+
+/// The unit a numeric binding declares, such as an expression's multiplier, and the scales of the
+/// instances applied after it was declared, innermost first. A binding an instance declares on a
+/// layer inside it is in that instance's component's units, so it takes only the scales of that
+/// instance and those outside it.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Unit {
+    pub(super) unit: f64,
+    pub(super) scales: Vec<f64>,
+}
+
+impl Unit {
+    fn declared(unit: f64) -> Self {
+        Self {
+            unit,
+            scales: Vec::new(),
+        }
+    }
+}
+
+pub(super) fn is_text(record: &NodeChange) -> bool {
+    matches!(record.r#type(), Some(NodeType::Text | NodeType::TextPath))
 }
 
 /// The fields an override entry sets that its instance then owns, as materializing records them.
@@ -63,12 +85,13 @@ fn overridden_fields(entry: &NodeChange) -> Vec<Overridden> {
     {
         fields.push(Overridden::Text);
     }
-    for list in PaintList::ALL {
-        if list.of(entry).is_some() {
-            fields.push(Overridden::Paints(list));
-        }
-    }
     fields
+}
+
+/// Whether a layer applies the bindings its entry declares.
+fn declares_bindings(layer: &Applied) -> bool {
+    keeps(layer, NodeField::VariableConsumptionMap)
+        || keeps(layer, NodeField::ParameterConsumptionMap)
 }
 
 /// Each occurrence of an expansion as the passes read it, by occurrence.
@@ -84,28 +107,39 @@ pub(super) fn layers(
         let record = properties.of(occurrence)?;
         let mut overrides = Vec::new();
         let mut derived_size = false;
-        let mut layout_scale = 1.0;
-        let mut units: HashMap<Field, f64> = HashMap::new();
+        let mut scales = Vec::new();
+        let mut units: HashMap<Field, Unit> = HashMap::new();
         for step in properties.steps(occurrence)? {
             match step {
                 Step::Scale { factor, .. } => {
-                    layout_scale *= factor;
+                    scales.push(factor);
                     for (field, unit) in &mut units {
                         if !matches!(field, Field::Opacity | Field::Rotation) {
-                            *unit *= factor;
+                            unit.scales.push(factor);
                         }
                     }
                 }
                 Step::Layer(layer) if layer.target == occurrence => match layer.source {
+                    // A replay of the record's placed distances or size declares no binding, so
+                    // the units declared before keep the scales applied since.
+                    Source::Record(_) if !declares_bindings(&layer) => {}
                     Source::Record(at) => {
                         if let Some(entry) = properties.entry(layer.source)? {
                             let own_scale = f64::from(records[at].scale);
-                            units.extend(declared_units(&entry, own_scale));
+                            units.extend(
+                                declared_units(&entry, own_scale)
+                                    .into_iter()
+                                    .map(|(field, unit)| (field, Unit::declared(unit))),
+                            );
                         }
                     }
                     Source::Override(_) => {
                         if let Some(entry) = properties.entry(layer.source)? {
-                            units.extend(declared_units(&entry, 1.0));
+                            units.extend(
+                                declared_units(&entry, 1.0)
+                                    .into_iter()
+                                    .map(|(field, unit)| (field, Unit::declared(unit))),
+                            );
                             if records[expansion.occurrences[layer.owner].record].ty == ids.instance
                             {
                                 overrides.extend(
@@ -147,7 +181,7 @@ pub(super) fn layers(
         layers.push(Layer {
             modes: modes_set(&record).unwrap_or_default(),
             instance: record.r#type() == Some(&NodeType::Instance),
-            text: record.r#type() == Some(&NodeType::Text),
+            text: is_text(&record),
             bindings: bindings(&record),
             parent: placed.parent,
             record,
@@ -155,7 +189,7 @@ pub(super) fn layers(
             source: placed.record,
             expands: (placed.component != RecordId::NONE).then_some(placed.component),
             derived_size,
-            layout_scale,
+            scales,
             units,
         });
     }

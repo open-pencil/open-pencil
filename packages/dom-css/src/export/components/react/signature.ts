@@ -3,6 +3,7 @@ import { upperFirst } from 'es-toolkit/string'
 import { es } from '@open-pencil/emit'
 
 import type { ComponentModel, GeneratedComponent, GeneratedKind } from '../model'
+import { referencedComponents } from '../references'
 import { kindParameters, type Parameter } from './fields'
 import { overlayPropsType } from './overlays'
 import { qualified, RADIX, SINGLE_PROPS } from './radix'
@@ -152,4 +153,21 @@ export function valueArg(
   if (!model) return { valueArg: null }
   if (kind === 'progress') return { valueArg: 'value' }
   return { valueArg: defaultOf(model), ...(kind === 'slider' ? { valueList: true } : {}) }
+}
+
+/** The names a component's module declares: itself, its props' type, imports, and its props. */
+export function declaredNames(component: ComponentModel): Set<string> {
+  return new Set([
+    component.name,
+    `${component.name}Props`,
+    'styles',
+    'motion',
+    'props',
+    ...referencedComponents(component.tree),
+    ...component.props.map((prop) => prop.name),
+    ...component.texts.map((text) => text.name),
+    ...component.booleans.map((prop) => prop.name),
+    ...component.slots.map((slot) => slot.name),
+    ...(component.model ? [component.model, defaultOf(component.model)] : [])
+  ])
 }

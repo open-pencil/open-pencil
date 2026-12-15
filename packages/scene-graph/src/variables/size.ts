@@ -13,7 +13,10 @@ export type SizeField = (typeof SIZE_FIELDS)[number]
 type SizeChanges = Pick<Partial<SceneNode>, SizeField>
 
 const OTHER_SIZE_FIELD: Record<SizeField, SizeField> = { width: 'height', height: 'width' }
-const SIZE_AXIS: Record<SizeField, LayoutSizingAxis> = { width: 'HORIZONTAL', height: 'VERTICAL' }
+export const SIZE_AXIS: Record<SizeField, LayoutSizingAxis> = {
+  width: 'HORIZONTAL',
+  height: 'VERTICAL'
+}
 
 export function isSizeField(field: string): field is SizeField {
   return field === 'width' || field === 'height'

@@ -46,6 +46,7 @@ export const AI_PROVIDERS = [
   'openai-compatible',
   'zai',
   'minimax',
+  'opencode-go',
   'anthropic-compatible',
   'openpencil',
   'harness:pi',

@@ -55,6 +55,7 @@ export type EditorCommandId =
   | 'selection.flatten'
   | 'selection.outlineStroke'
   | 'selection.moveToPage'
+  | 'view.toggleGuides'
   | 'view.zoom100'
   | 'view.zoomFit'
   | 'view.zoomSelection'

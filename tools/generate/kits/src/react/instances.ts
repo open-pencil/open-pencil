@@ -1,10 +1,27 @@
 import { join } from 'node:path'
 
-import type { Plugin } from 'vite'
+import { normalizePath, type Plugin } from 'vite'
 
-import type { InstanceAttributes } from './instance'
+import { es } from '@open-pencil/emit'
+
+import type { InstanceAttributes } from '../kit'
+import { KIT_MODULES_ID } from '../served/modules'
 
 const PREFIX = '\0kit-instance:'
+
+/**
+ * A kit module as its importers are served it: its exports, with each wrapped component in place
+ * of its own, marking each use with the instance the kit's `INSTANCES` says it is.
+ */
+const INSTANCES_MODULE = es.parseModule(`
+import * as kit from '$module'
+import { INSTANCES } from '$instances'
+import { markInstance } from '$marker'
+export * from '$module'
+`)
+const INSTANCE_EXPORT = es.parseModule(
+  'export const $component = markInstance(kit.$component, $uses, $attributes)'
+)
 
 /**
  * Serves the kit's modules to the modules that import them, such as its examples, with the
@@ -20,30 +37,36 @@ export function kitInstancesPlugin(options: {
   instances: string
   attributes: InstanceAttributes
 }): Plugin {
-  const byPath = new Map(Object.entries(options.modules).map(([name, path]) => [path, name]))
+  const byPath = new Map(
+    Object.entries(options.modules).map(([name, path]) => [normalizePath(path), name])
+  )
   return {
     name: 'open-pencil:kit-instances',
     enforce: 'pre',
     async resolveId(id, importer, resolveOptions) {
-      if (!importer || importer.startsWith(PREFIX)) return undefined
+      // The stories draw the components themselves, as the page does, so they get them as they are.
+      if (!importer || importer.startsWith(PREFIX) || importer === KIT_MODULES_ID) return undefined
       const resolved = await this.resolve(id, importer, { ...resolveOptions, skipSelf: true })
-      const name = resolved ? byPath.get(resolved.id) : undefined
+      const name = resolved ? byPath.get(normalizePath(resolved.id)) : undefined
       return name && options.exports[name]?.length ? `${PREFIX}${name}` : undefined
     },
     load(id) {
       if (!id.startsWith(PREFIX)) return undefined
       const name = id.slice(PREFIX.length)
-      const path = JSON.stringify(options.modules[name])
-      return [
-        `import * as kit from ${path}`,
-        `import { INSTANCES } from ${JSON.stringify(options.instances)}`,
-        `import { markInstance } from ${JSON.stringify(join(import.meta.dir, 'instance.ts'))}`,
-        `export * from ${path}`,
-        ...(options.exports[name] ?? []).map(
-          (component) =>
-            `export const ${component} = markInstance(kit.${component}, INSTANCES[${JSON.stringify(name)}].${component}, ${JSON.stringify(options.attributes)})`
-        )
-      ].join('\n')
+      const program = es.fill(INSTANCES_MODULE, {
+        $module: es.string(options.modules[name]),
+        $instances: es.string(options.instances),
+        $marker: es.string(join(import.meta.dir, 'instance.ts'))
+      })
+      const exports = (options.exports[name] ?? []).flatMap(
+        (component) =>
+          es.fill(INSTANCE_EXPORT, {
+            $component: es.identifier(component),
+            $uses: es.member(es.member(es.identifier('INSTANCES'), name), component),
+            $attributes: es.json(options.attributes)
+          }).body
+      )
+      return es.printModule({ ...program, body: [...program.body, ...exports] })
     }
   }
 }

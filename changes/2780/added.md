@@ -1,1 +1,0 @@
-- Hold Z to zoom as in Figma: click to zoom in, Alt-click to zoom out, or drag to zoom to an area.

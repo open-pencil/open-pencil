@@ -336,6 +336,29 @@ function elementPlacement(
   return nestedSVGViewport(own, element, inherited.viewport ?? outermostViewport(traversal))
 }
 
+/**
+ * The clip regions an element's content is drawn in: those around it, its `clip-path`'s, and a
+ * nested `<svg>`'s viewport, inside its `clip-path` when it has one. `clip` is the index of the
+ * element's own and `innerClip` the viewport's under it; the array is the inherited one where
+ * nothing is added, which clip geometry is cached by.
+ */
+function elementClips(
+  element: Element,
+  inherited: Scope,
+  { transform, clip: viewportClip }: NestedViewport,
+  traversal: Traversal
+) {
+  // A nested `<svg>`'s `clip-path` is in the space it is referenced from, its parent's, before
+  // its viewport moves its content.
+  const nested = isNestedSVG(element, traversal)
+  const clipSpace = nested ? combinedTransform(inherited.transform, element) : transform
+  const clipPath = collectClipPath(element.getAttribute('clip-path'), clipSpace, traversal)
+  const own = clipPath ?? viewportClip ?? null
+  const innerClip = clipPath && viewportClip
+  const clipPaths = own ? compact([...inherited.clipPaths, own, innerClip]) : inherited.clipPaths
+  return { clipPaths, clip: own ? inherited.clipPaths.length : null, innerClip }
+}
+
 function collectPaths(
   element: Element,
   inherited: Scope,
@@ -346,15 +369,9 @@ function collectPaths(
   if (NON_RENDERED_CONTAINERS.has(tagName) && !inherited.referenced) return
 
   const nested = isNestedSVG(element, traversal)
-  const {
-    transform,
-    viewport,
-    clip: viewportClip
-  } = elementPlacement(element, inherited, traversal)
-  const ownClipPath =
-    collectClipPath(element.getAttribute('clip-path'), transform, traversal) ?? viewportClip ?? null
-  const clipPaths = ownClipPath ? [...inherited.clipPaths, ownClipPath] : inherited.clipPaths
-  const clip = ownClipPath ? clipPaths.length - 1 : null
+  const placement = elementPlacement(element, inherited, traversal)
+  const { transform, viewport } = placement
+  const { clipPaths, clip, innerClip } = elementClips(element, inherited, placement, traversal)
   const scope: Scope = {
     ...inherited,
     presentation: presentationFor(element, inherited.presentation),
@@ -389,7 +406,16 @@ function collectPaths(
     nested ||
     clip !== null ||
     (layer.opacity !== 1 && element !== traversal.root)
-  const childScope = isLayer ? { ...scope, elements: [...scope.elements, layer] } : scope
+  const viewportLayer = innerClip && {
+    key: traversal.nextKey++,
+    kind: 'group' as const,
+    name: null,
+    opacity: 1,
+    visible: true,
+    clip: clipPaths.length - 1
+  }
+  const elements = compact([layer, viewportLayer])
+  const childScope = isLayer ? { ...scope, elements: [...scope.elements, ...elements] } : scope
   if (tagName === 'use') {
     collectUsePaths(element, childScope, traversal, result)
     return

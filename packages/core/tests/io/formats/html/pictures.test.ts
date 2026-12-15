@@ -231,4 +231,40 @@ describe('pictures in imported HTML', () => {
       { r: 1, g: 0, b: 0, a: 1 }
     ])
   })
+
+  test('repeats an SVG background as a pattern of one drawn copy, in step with its position', async () => {
+    const dot = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="4" fill="#f00"/></svg>`
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; width: 100px; height: 30px; background: url(dot.svg) 5px 0 }</style><i></i>`,
+      { readAsset: async (path) => (path === 'dot.svg' ? new TextEncoder().encode(dot) : null) }
+    )
+    const [box] = graph.getChildren(graph.getPages()[0].id)
+    const [frame] = graph.getChildren(box.id)
+    const [pattern] = graph.getChildren(frame.id)
+    const [picture] = graph.getChildren(pattern.id)
+    const shapes = graph.flattenTree(picture.id).filter(({ node }) => node.type === 'VECTOR')
+
+    // Copies every 10px from x 5, so the one before starts at -5; down from the top.
+    expect(frame).toMatchObject({ name: 'background image', width: 100, height: 30 })
+    expect(pattern).toMatchObject({ x: -5, y: 0, width: 105, height: 30 })
+    expect(pattern.fills[0]).toMatchObject({ type: 'PATTERN', sourceNodeId: picture.id })
+    expect(picture).toMatchObject({ type: 'FRAME', width: 10, height: 10 })
+    expect(shapes).toHaveLength(1)
+  })
+
+  test('repeats a raster background at the size it is given along the axis it names', async () => {
+    const png = await Bun.file(join(FIXTURES, 'absolute-constraint-figma.png')).bytes()
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 } i { display: block; width: 100px; height: 50px; background: url(photo.png) 0 10px / 20px 10px repeat-x }</style><i></i>`,
+      { readAsset: async (path) => (path === 'photo.png' ? png : null) }
+    )
+    const [box] = graph.getChildren(graph.getPages()[0].id)
+    const [frame] = graph.getChildren(box.id)
+    const [pattern] = graph.getChildren(frame.id)
+    const [picture] = graph.getChildren(pattern.id)
+
+    expect(pattern).toMatchObject({ x: 0, y: 10, width: 100, height: 10 })
+    expect(picture).toMatchObject({ type: 'RECTANGLE', width: 20, height: 10 })
+    expect(picture.fills[0]).toMatchObject({ type: 'IMAGE', imageHash: expect.any(String) })
+  })
 })

@@ -21,3 +21,13 @@ export async function readFileModified({
   }
   return null
 }
+
+/** An automatic save could not confirm its file is as the document read or wrote it, and left it. */
+export class FileChangedOnDiskError extends Error {
+  constructor() {
+    super(
+      "The file changed since this document read it, or its time can't be read; automatic saving is paused."
+    )
+    this.name = 'FileChangedOnDiskError'
+  }
+}

@@ -4,6 +4,7 @@ import { resolveEditorProfile } from '@open-pencil/core'
 import { htmlImportPageName } from '@open-pencil/core/io/formats/html/naming'
 import type { DesignViewport } from '@open-pencil/dom-css'
 import { errorMessage } from '@open-pencil/std/errors'
+import { untilAborted } from '@open-pencil/std/timing'
 import { nextFrame } from '@open-pencil/vue/shared/frame'
 
 import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
@@ -25,6 +26,8 @@ type DOMImportOptions = {
   /** The web page the file is, whose address its links resolve against and whose title it takes. */
   webPage?: OpenedWebPage
   preparation?: EditorPreparationHandle
+  beforeReplace?: () => void
+  setName?: (name: string) => void
 }
 
 type DOMTextImportOptions = {
@@ -34,6 +37,8 @@ type DOMTextImportOptions = {
   baseURL?: string
   /** The window a web page is laid out in. */
   viewport?: DesignViewport
+  beforeReplace?: () => void
+  setName?: (name: string) => void
 }
 
 /**
@@ -45,8 +50,9 @@ async function pageSource(
   webPage: OpenedWebPage | undefined,
   load: EditorPreparationHandle
 ): Promise<{ html: string; title: string; url: string | undefined }> {
-  if (!webPage) return { html: await file.text(), title: documentNameFor(file), url: undefined }
-  return webPageSource({ ...webPage, html: () => file.text() }, load.signal, () =>
+  const html = () => untilAborted(file.text(), load.signal)
+  if (!webPage) return { html: await html(), title: documentNameFor(file), url: undefined }
+  return webPageSource({ ...webPage, html }, load.signal, () =>
     load.update({ phase: 'rendering-page', detail: webPage.title })
   )
 }
@@ -68,7 +74,7 @@ export function createDOMOpenActions({
     options: DOMTextImportOptions,
     load: ReturnType<EditorPreparationController['begin']>
   ) {
-    await nextFrame()
+    await untilAborted(nextFrame(), load.signal)
     const pageName = htmlImportPageName(options.documentName)
     const graph = await buildHTMLLayers(html, {
       pageName,
@@ -79,11 +85,12 @@ export function createDOMOpenActions({
       signal: load.signal,
       update: (update) => load.update(update)
     })
-    await nextFrame()
-    await applyImportedDocument(editor, graph, load)
+    await untilAborted(nextFrame(), load.signal)
+    await applyImportedDocument(editor, graph, load, { beforeReplace: options.beforeReplace })
     // Into a reused tab too, the document opens with the panels its kind starts with.
     state.showUI = resolveEditorProfile(editor.state).panelsOpen
-    state.documentName = pageName
+    if (options.setName) options.setName(pageName)
+    else state.documentName = pageName
     // A later open supersedes this one while it waits for a hidden tab to be shown.
     await fitCurrentPageToViewport(load.signal)
     load.signal.throwIfAborted()
@@ -137,7 +144,9 @@ export function createDOMOpenActions({
           cssText: options.cssText,
           documentName: page.title,
           baseURL: page.url,
-          viewport: options.webPage?.viewport
+          viewport: options.webPage?.viewport,
+          beforeReplace: options.beforeReplace,
+          setName: options.setName
         },
         load
       )

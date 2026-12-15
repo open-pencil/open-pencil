@@ -2,8 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
-
-import { pngHeader } from './helpers'
+import { pngHeader } from '@open-pencil/test-support/png'
 
 const HASH = 'svg-export-image'
 

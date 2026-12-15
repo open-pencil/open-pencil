@@ -1,1 +1,0 @@
-- Layers with a locked aspect ratio keep their proportions when a variable sets only their width or height, on `.fig` import and after switching modes, editing variables or syncing instances (#2871).

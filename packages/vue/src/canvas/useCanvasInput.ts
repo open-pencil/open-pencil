@@ -177,6 +177,11 @@ export function useCanvasInput(
     editor,
     canvasToLocal,
     setDrag,
+    cancelGuideDrag() {
+      if (drag.value?.type !== 'guide') return false
+      drag.value = null
+      return true
+    },
     setCursor: (cursor) => {
       cursorOverride.value = cursor
     }
@@ -402,7 +407,7 @@ export function useCanvasInput(
   }
 
   function onPointerDown(e: PointerEvent) {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return
+    if (e.pointerType !== 'mouse' || (e.button !== 0 && e.button !== 1)) return
     canvasRef.value?.setPointerCapture(e.pointerId)
   }
 
@@ -468,17 +473,13 @@ export function useCanvasInput(
     activeWindow,
     'keydown',
     (event: KeyboardEvent) => holdParentsDuringMove(event, true),
-    {
-      capture: true
-    }
+    { capture: true }
   )
   useEventListener(
     activeWindow,
     'keyup',
     (event: KeyboardEvent) => holdParentsDuringMove(event, false),
-    {
-      capture: true
-    }
+    { capture: true }
   )
   useEventListener(activeWindow, 'blur', () => {
     resetMeasurementModifiers()
@@ -569,7 +570,13 @@ export function useCanvasInput(
     canvasLabelEdit.commit()
   })
 
-  setupPanZoom(canvasRef, editor, drag, onMouseDown, onMouseMove, onMouseUp, zoomSpeed)
+  setupPanZoom(
+    canvasRef,
+    editor,
+    drag,
+    { down: onMouseDown, move: onMouseMove, up: onMouseUp, cancel: cancelPointerInteraction },
+    zoomSpeed
+  )
   return {
     drag,
     cursorOverride,

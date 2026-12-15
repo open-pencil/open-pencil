@@ -7,6 +7,7 @@ import { sortBy } from 'es-toolkit/array'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
 import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import {
   collectResizeDescendants,
@@ -14,6 +15,7 @@ import {
   type KeptSizes
 } from '@open-pencil/scene-graph/resize'
 import {
+  boundNumberAtScale,
   isSizeField,
   sizeFollowingLockedRatio,
   type SizeField
@@ -36,7 +38,6 @@ function addSizeField(fields: SizeFieldsById, id: string, field: SizeField) {
 }
 
 interface SizeBindings {
-  resolved: BoundSizes
   leftToConstraints: SizeFieldsById
 }
 
@@ -59,6 +60,12 @@ function depthOf(graph: SceneGraph, node: SceneNode): number {
   return depth
 }
 
+/**
+ * The sides each layer keeps through its parent's resize: all of a size Figma saved, and the sides
+ * a binding sets at the size they had. Figma places a layer by its parent's constraints at its old
+ * size, then its own binding resizes it from its top-left, the side a locked ratio follows included
+ * (Figma desktop 126).
+ */
 function keptSizes(
   graph: SceneGraph,
   originals: ReadonlyMap<string, Pick<SceneNode, 'width' | 'height'>>,
@@ -68,14 +75,11 @@ function keptSizes(
   const kept: BoundSizes = new Map()
   for (const [id, original] of originals) {
     const bound = graph.getNode(id)?.boundVariables ?? {}
-    const resolved = sizeBindings.resolved.get(id)
     const leftToConstraints = sizeBindings.leftToConstraints.get(id)
     const keptFields = savedSizes.has(id)
       ? SIZE_FIELD_NAMES
       : SIZE_FIELD_NAMES.filter((field) => field in bound && !leftToConstraints?.has(field))
-    const size = Object.fromEntries(
-      keptFields.map((field) => [field, resolved?.[field] ?? original[field]])
-    )
+    const size = Object.fromEntries(keptFields.map((field) => [field, original[field]]))
     if (!isEmptyObject(size)) {
       kept.set(id, size)
     }
@@ -112,6 +116,8 @@ function resizeWithConstraints(
   for (const [id, change] of placed) {
     graph.updateNode(id, change)
   }
+  // The booleans placed take their results' boxes where a measurer is installed, as a resize does.
+  fitPlacedBooleans(graph, originals)
 }
 
 function sizesOverriddenBy(materialized: readonly SceneNode[]): SizeFieldsById {
@@ -129,6 +135,19 @@ function sizesOverriddenBy(materialized: readonly SceneNode[]): SizeFieldsById {
   return sizesOverridden
 }
 
+/** The number a node's bound variable gives a field in the node's modes, at its binding's scale. */
+function boundNumber(
+  graph: SceneGraph,
+  node: SceneNode,
+  field: string,
+  scales: Readonly<Record<string, number | undefined>>
+): number | undefined {
+  // Each collection an alias reaches resolves in the mode the node is in for it.
+  const value = graph.resolveNumberVariableForNode(node.id, node.boundVariables[field])
+  if (value === undefined) return undefined
+  return field === 'opacity' ? value : boundNumberAtScale(graph, node, field, value, scales[field])
+}
+
 /** Apply resolved scalar layout values after hierarchy and explicit modes exist. */
 export function applyDocumentLayoutBindings(
   graph: SceneGraph,
@@ -138,7 +157,7 @@ export function applyDocumentLayoutBindings(
 ): void {
   const sizesOverridden = sizesOverriddenBy(materialized)
   const bindings: LayoutBinding[] = []
-  const sizeBindings: SizeBindings = { resolved: new Map(), leftToConstraints: new Map() }
+  const sizeBindings: SizeBindings = { leftToConstraints: new Map() }
   for (const node of materialized) {
     const scales = {
       ...numericVariableBindingScales(
@@ -154,13 +173,8 @@ export function applyDocumentLayoutBindings(
     for (const field in node.boundVariables) {
       if (isSizeField(field) && saved.sizes.has(node.id)) continue
       if (isSizeField(field) && overridden(field)) continue
-      const variableId = node.boundVariables[field]
-      const variable = graph.variables.get(variableId)
-      if (!variable) continue
-      const modeId = graph.getNodeVariableModeId(node.id, variable.collectionId)
-      const value = graph.resolveVariable(variableId, modeId)
-      if (typeof value !== 'number') continue
-      const effectiveValue = field === 'opacity' ? value : value * (scales[field] ?? 1)
+      const effectiveValue = boundNumber(graph, node, field, scales)
+      if (effectiveValue === undefined) continue
       const updates = resolvedNumericBindingUpdate(field, effectiveValue)
       if (!updates) continue
       if (isSizeField(field) && sameSize(node[field], effectiveValue)) {
@@ -172,7 +186,6 @@ export function applyDocumentLayoutBindings(
           updates,
           sizeFollowingLockedRatio(graph, node, field, effectiveValue, overridden)
         )
-        sizeBindings.resolved.set(node.id, { ...sizeBindings.resolved.get(node.id), ...updates })
       }
       bindings.push({ node, field, updates })
     }

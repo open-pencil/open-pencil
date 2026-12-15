@@ -212,6 +212,18 @@ describe('import_svg', () => {
     expect(await clipGroups(nested('overflow="visible"'))).toHaveLength(0)
   })
 
+  test('clips a nested <svg> to its own clip-path and to its viewport', async () => {
+    const result = (await importSVG.execute(figma, {
+      svg: `<svg width="100" height="20" xmlns="http://www.w3.org/2000/svg">
+        <clipPath id="c"><rect width="30" height="20"/></clipPath>
+        <svg x="20" width="10" height="20" clip-path="url(#c)"><rect width="30" height="20" fill="#f00"/></svg>
+      </svg>`
+    })) as { id: string }
+    const masks = graph.flattenTree(result.id).filter(({ node }) => node.isMask)
+
+    expect(masks.map(({ node }) => node.name).toSorted()).toEqual(['c', 'viewport'])
+  })
+
   test('respects viewBox dimensions', async () => {
     const result = (await importSVG.execute(figma, {
       svg: '<svg viewBox="0 0 200 100"><path d="M0 0 L200 100"/></svg>'

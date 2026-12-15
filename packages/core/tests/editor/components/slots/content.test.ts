@@ -87,6 +87,34 @@ describe('editing instance slots', () => {
     expect(names(editor, slot)).toEqual(['Default', 'Free'])
   })
 
+  test('an instance whose slot holds two instances of one component still takes property edits', () => {
+    const { editor, card, item, instance, slot } = setup()
+    const titleSource = expectDefined(
+      editor.graph.getChildren(card.id).find((child) => child.name === 'Title'),
+      'component title'
+    )
+    editor.graph.updateNode(card.id, {
+      componentPropertyDefinitions: [
+        ...card.componentPropertyDefinitions,
+        { id: 'card:title', name: 'Title', type: 'TEXT', defaultValue: 'Title' }
+      ]
+    })
+    editor.graph.updateNode(titleSource.id, {
+      componentPropertyReferences: [{ propertyId: 'card:title', field: 'TEXT' }]
+    })
+    try {
+      editor.addInstanceToSlot(slot.id, item.id)
+      editor.addInstanceToSlot(slot.id, item.id)
+
+      editor.setInstanceComponentProperty(instance.id, 'card:title', 'Changed')
+
+      const title = editor.graph.getChildren(instance.id).find((child) => child.name === 'Title')
+      expect(title?.text).toBe('Changed')
+    } finally {
+      editor.dispose()
+    }
+  })
+
   test('reset, delete contents, and add instance are single undo steps', () => {
     const { editor, item, instance, slot } = setup()
     editor.clearSlot(slot.id)

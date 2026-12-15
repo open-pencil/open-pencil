@@ -74,13 +74,35 @@ export type BackgroundImage =
       width: number
       height: number
       /**
-       * Whether it paints over SVG artwork below it, which is a layer, so it is a layer too, and
-       * tiles that layer when repeated at its own size: a fill would paint under the artwork.
+       * Whether it paints over SVG artwork below it, which is a layer, so it is a layer too: a
+       * fill would paint under the artwork.
        */
-      overArtwork?: { tile: boolean }
+      overArtwork?: boolean
     }
-  | { kind: 'mask'; imageHash: string; width: number; height: number; tile: boolean }
+  | { kind: 'mask'; imageHash: string; width: number; height: number }
   | { kind: 'svg'; markup: string }
+
+/** The axes a picture repeats along, from `background-repeat` or `mask-repeat`. */
+export interface Repeat {
+  x: boolean
+  y: boolean
+}
+
+/**
+ * The axes a `background-repeat` or `mask-repeat` value repeats along: `repeat-x` and `repeat-y`
+ * one each, two values one per axis, and `repeat`, `space`, and `round` both, as their initial
+ * value `repeat` does; `space` and `round` are read as `repeat`.
+ */
+export function repeatAxes(value: string | undefined): Repeat {
+  const words = (value ?? 'repeat').trim().toLowerCase().split(/\s+/)
+  const across = words.at(0) ?? 'repeat'
+  const down = words.at(1)
+  if (down !== undefined) return { x: across !== 'no-repeat', y: down !== 'no-repeat' }
+  if (across === 'repeat-x') return { x: true, y: false }
+  if (across === 'repeat-y') return { x: false, y: true }
+  const repeats = across !== 'no-repeat'
+  return { x: repeats, y: repeats }
+}
 
 /**
  * A background picture to place once its layer has its final size, where its `background-size`
@@ -91,6 +113,7 @@ export interface BackgroundPicture {
   image: BackgroundImage
   size: string
   position: string
+  repeat: Repeat
   /** How far inside the layer's edges the box `background-origin` positions the picture in is. */
   origin: ContentInsets
   /** How far inside the layer's edges the box `background-clip` paints the picture in is. */
@@ -110,7 +133,7 @@ function boxInsets(box: string | undefined, style: DesignStyleDeclaration): Cont
  * The image fills an element's `background-image` layers paint, bottom to top as fills stack,
  * where CSS lists the top layer first: each a picture the runtime that styled the page loaded. A
  * picture repeated at its own size tiles the layer now; any other is added to `pictures`, to be
- * placed once the layer has its size. Gradients and pictures the runtime did not load add none.
+ * placed once the layer has its size, repeated there as its `background-repeat` says. Gradients and pictures the runtime did not load add none.
  */
 export function backgroundImageFills(
   graph: SceneGraph,
@@ -137,13 +160,13 @@ export function backgroundImageFills(
       image,
       size: size ?? 'auto',
       position: position ?? '0% 0%',
+      repeat: repeatAxes(repeat),
       origin: boxInsets(origin ?? 'padding-box', style),
       clip: boxInsets(clip ?? 'border-box', style)
     }
     if (image.kind === 'svg' || artworkBelow) {
-      const tile = tiles(size, repeat)
       pictures.push(
-        image.kind === 'raster' ? { ...placed, image: { ...image, overArtwork: { tile } } } : placed
+        image.kind === 'raster' ? { ...placed, image: { ...image, overArtwork: true } } : placed
       )
       artworkBelow = true
       continue
@@ -188,15 +211,10 @@ export function recordRasterMask(
       ?.trim()
   pictures.push({
     nodeId: node.id,
-    image: {
-      kind: 'mask',
-      imageHash,
-      width: header.width,
-      height: header.height,
-      tile: tiles(first('mask-size'), first('mask-repeat') ?? 'repeat')
-    },
+    image: { kind: 'mask', imageHash, width: header.width, height: header.height },
     size: first('mask-size') ?? 'auto',
     position: first('mask-position') ?? '0% 0%',
+    repeat: repeatAxes(first('mask-repeat')),
     origin: boxInsets(first('mask-origin') ?? 'border-box', style),
     clip: boxInsets(first('mask-clip') ?? 'border-box', style)
   })

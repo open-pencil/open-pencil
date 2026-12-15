@@ -90,6 +90,9 @@ pub struct ConsentRequest {
     pub path: String,
     #[serde(default)]
     pub client: Option<String>,
+    /// What an export writes, such as `image/png`, which decides the files it may write unasked.
+    #[serde(default, rename = "mimeType")]
+    pub mime_type: Option<String>,
 }
 
 /// A line the server writes to the app, besides its log.
@@ -153,6 +156,7 @@ mod tests {
                 access: Access::Write,
                 path: "/Users/me/a.fig".to_owned(),
                 client: Some("claude-code".to_owned()),
+                mime_type: None,
             })
         );
         assert_eq!(consent_request("OpenPencil MCP server"), None);

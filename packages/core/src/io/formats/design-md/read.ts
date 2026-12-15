@@ -287,8 +287,9 @@ export async function readDesignMarkdown(
   }
   const collection = name ?? UNNAMED_COLLECTION
   const tokens: DesignTokenFile = {
-    // Under the file's own folder, so two DESIGN.md files of one name never replace each other.
-    path: `${fileSegment(file)}/${fileSegment(collection)}/${DESIGN_MD_MODE}.tokens.json`,
+    // Under the file's own folder, so two DESIGN.md files of one name never replace each other;
+    // the path only names the document in memory, so it is not shortened.
+    path: `${fileSegment(file, { shorten: false })}/${fileSegment(collection, { shorten: false })}/${DESIGN_MD_MODE}.tokens.json`,
     content: {
       ...tokenTree(emitted),
       $extensions: {

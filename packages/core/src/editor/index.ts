@@ -159,6 +159,7 @@ export type {
   EditorEventName,
   EditorEvents,
   RenderVersions,
+  RepaintRequest,
   EditorOptions,
   EditorState,
   EditorSharedState,

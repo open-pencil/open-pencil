@@ -7,6 +7,15 @@ import {
   type ToolDescriptor
 } from '@open-pencil/mcp/tools'
 
+import { scopeRPC } from '#mcp/tool/scope'
+
+test('selection scope forwards both session lifecycle notices', async () => {
+  const send = scopeRPC(async (msg) => msg, 'selection')
+  for (const command of ['agent_session_opened', 'agent_session_closed']) {
+    expect(await send({ command })).toEqual({ command })
+  }
+})
+
 function tool(name: string): ToolDescriptor {
   return {
     name,

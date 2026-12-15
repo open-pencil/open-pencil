@@ -1,4 +1,10 @@
-import type { DailyGrowth, MetricsQuery, MetricsSnapshot, RankedCount } from '#feedback/contract'
+import {
+  type DailyGrowth,
+  type MetricsQuery,
+  type MetricsSnapshot,
+  PING_STEPS,
+  type RankedCount
+} from '#feedback/contract'
 import { eachDay, utcDayOf, utcDayOfTimestamp } from '#feedback/days'
 import { createFeedbackDatabase, type FeedbackDatabase } from '#feedback/db'
 import type { FeedbackBindings, FeedbackServices } from '#feedback/env'
@@ -120,6 +126,10 @@ async function pings(
       unset: answered(day, 'unset')
     })),
     installs: counted.total.map((day) => ({ ...day, unchecked: uncheckedOn(day.day) })),
+    stepEntries: {
+      since: counted.entries.since,
+      apps: counted.entries.apps.toSorted((a, b) => compareCodeUnits(a.app, b.app))
+    },
     platforms: platforms.toSorted((a, b) => b.desktop + b.web - (a.desktop + a.web)),
     versions: {
       latest,
@@ -148,13 +158,22 @@ async function pings(
 }
 
 async function networks(db: Kysely<FeedbackDatabase>, range: MetricsQuery) {
-  const rows = await db
-    .selectFrom('pingNetworks')
-    .select(['asn', 'app', 'name', (eb) => eb.fn.sum<number>('count').as('pings')])
-    .where('day', '>=', range.start)
-    .where('day', '<=', range.end)
-    .groupBy(['asn', 'app', 'name'])
-    .execute()
+  const [rows, firstStepped] = await Promise.all([
+    db
+      .selectFrom('pingNetworks')
+      .select(['asn', 'app', 'name', 'step', (eb) => eb.fn.sum<number>('count').as('pings')])
+      .where('day', '>=', range.start)
+      .where('day', '<=', range.end)
+      .groupBy(['asn', 'app', 'name', 'step'])
+      .execute(),
+    db
+      .selectFrom('pingNetworks')
+      .select((eb) => eb.fn.min<string>('day').as('day'))
+      .where('step', 'is not', null)
+      .executeTakeFirst()
+  ])
+  const pingsWhere = (network: typeof rows, matches: (row: (typeof rows)[number]) => boolean) =>
+    sumBy(network, (row) => (matches(row) ? Number(row.pings) : 0))
   const ranked = Object.values(groupBy(rows, (row) => String(row.asn)))
     .map((network) => ({
       asn: network[0]?.asn ?? 0,
@@ -170,11 +189,17 @@ async function networks(db: Kysely<FeedbackDatabase>, range: MetricsQuery) {
           ),
           (wording) => sumBy(wording, (row) => Number(row.pings))
         )?.[0]?.name ?? '',
-      desktop: sumBy(network, (row) => (row.app === 'desktop' ? Number(row.pings) : 0)),
-      web: sumBy(network, (row) => (row.app === 'web' ? Number(row.pings) : 0))
+      desktop: pingsWhere(network, (row) => row.app === 'desktop'),
+      web: pingsWhere(network, (row) => row.app === 'web'),
+      new: pingsWhere(network, (row) => row.step === PING_STEPS[0]),
+      unchecked: pingsWhere(network, (row) => row.step === '')
     }))
     .toSorted((a, b) => b.desktop + b.web - (a.desktop + a.web))
-  return { total: sumBy(rows, (row) => Number(row.pings)), top: ranked.slice(0, TOP) }
+  return {
+    total: sumBy(rows, (row) => Number(row.pings)),
+    stepsSince: firstStepped?.day ?? null,
+    top: ranked.slice(0, TOP)
+  }
 }
 
 async function site(
@@ -537,7 +562,7 @@ export async function buildSnapshot(
     github(db, range, days, finished),
     cloudUsage(db, range, finished),
     npmDownloads(db, range, finished),
-    fetchUsage(env, services, range).catch((error: unknown) => {
+    fetchUsage(env, services, range, today.subtract({ days: 1 })).catch((error: unknown) => {
       console.warn('PostHog usage unavailable', { error: String(error) })
       return null
     })

@@ -10,6 +10,7 @@ import { prepareGraphFonts } from '#core/text/prepare'
 
 import type { DrawIOExportTarget } from './formats/drawio/export'
 import { exportFigFile, parseFigFile } from './formats/fig'
+import { dotLottieFormat, lottieFormat } from './formats/lottie/adapter'
 import { designMarkdownFormat, markdownFormat, specBundleFormat } from './formats/markdown/adapter'
 import { planExportPDFPages } from './formats/pdf/plan'
 import { readPenDocument } from './formats/pen/read'
@@ -102,8 +103,7 @@ export const figFormat: IOFormatAdapter<'fig'> = {
     return Object.values<string>(DOCUMENT_EXTENSIONS).includes(ext)
   },
   async readDocument(input) {
-    const data = input.data.slice().buffer
-    const graph = await parseFigFile(data, { populate: 'first-page' })
+    const graph = await parseFigFile(input.data, { populate: 'first-page' })
     return { graph, sourceFormat: 'fig' }
   },
   async writeDocument(graph, options?: FigWriteOptions, context?: IOContext) {
@@ -510,6 +510,8 @@ export const BUILTIN_IO_FORMATS = [
   webpFormat,
   svgFormat,
   pdfFormat,
+  lottieFormat,
+  dotLottieFormat,
   pptxFormat,
   jsxFormat,
   tailwindJSXFormat,

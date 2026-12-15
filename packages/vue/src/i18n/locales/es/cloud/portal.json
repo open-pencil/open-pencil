@@ -45,6 +45,7 @@
   "failureUnavailable": "Algo ha fallado en el servidor. Inténtalo de nuevo en un momento.",
   "failureCancelled": "Se ha cancelado el inicio de sesión.",
   "failureEnrollmentClosed": "Este servidor no admite cuentas nuevas.",
+  "failureEmailUnverified": "Tu proveedor no ha verificado esta dirección de correo. Verifícala allí y vuelve a iniciar sesión.",
   "checkEmailTitle": "Revisa tu correo",
   "checkEmailDescription": "Hemos enviado un enlace a {email}. Ábrelo en este dispositivo para terminar de crear tu cuenta.",
   "sendAgain": "Volver a enviar",

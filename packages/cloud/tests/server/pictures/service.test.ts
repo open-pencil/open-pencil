@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { pngHeader } from '#cloud-tests/helpers/pictures'
 import { CLOUD_PICTURE_MAX_BYTES } from '#cloud/contract'
 import { pictureFormat, providerPicture } from '#cloud/server/pictures'
 import { utf8ToBytes } from '@noble/hashes/utils.js'
 import { UnsecuredJWT } from 'jose'
+
+import { pngHeader } from '@open-pencil/test-support/png'
 
 describe('picture format', () => {
   test('keeps PNG and JPEG pictures of a reasonable size', () => {

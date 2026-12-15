@@ -4,8 +4,10 @@ import { pathToFileURL } from 'node:url'
 import { compile } from '@tailwindcss/node'
 import { Scanner } from '@tailwindcss/oxide'
 
+import { setPageBackgrounds } from '@open-pencil/core/figma-api'
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
+import { measureDocumentText, measureTextHeadlessly } from '@open-pencil/core/io/formats/raster'
 import { ensureLibraryAssetKeys } from '@open-pencil/core/library'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { setDocumentThumbnail } from '@open-pencil/scene-graph/thumbnail'
@@ -17,9 +19,10 @@ import {
   THUMBNAIL_PREFIX,
   type KitAbout,
   type KitDefinition,
-  type KitSources
+  type KitSources,
+  type RenderReply,
+  type RenderRequest
 } from './kit'
-import type { RenderReply, RenderRequest } from './react/worker'
 import { kitTheme } from './theme'
 
 export type { KitDefinition } from './kit'
@@ -33,13 +36,18 @@ export async function renderKitPage(
   sources: KitSources,
   about: KitAbout
 ): Promise<string> {
-  const worker = new Worker(new URL('react/worker.ts', import.meta.url))
+  const worker = new Worker(new URL(`${kit.renderer ?? 'react'}/worker.ts`, import.meta.url))
   try {
     const reply = await new Promise<RenderReply>((resolve, reject) => {
       worker.onmessage = (event: MessageEvent<RenderReply>) => resolve(event.data)
       worker.onerror = (event) => reject(new Error(event.message))
       // A worker takes no target origin; an empty transfer list is its second argument.
-      const request: RenderRequest = { page: kit.page, sources, about, instances: kit.instances }
+      const request: RenderRequest = {
+        page: kit.page,
+        sources,
+        about,
+        instances: kit.instances
+      }
       worker.postMessage(request, { transfer: [] })
     })
     if ('error' in reply) throw new Error(`Could not render ${kit.name}: ${reply.error}`)
@@ -103,7 +111,7 @@ export async function buildKitGraph(kit: KitDefinition): Promise<SceneGraph> {
   }
   const html = await renderKitPage(kit, sources, about)
   const cssText = await compileKitStylesheet(kit, sources, html)
-  const { graph } = await readHTMLDocument(html, {
+  const graph = await readMeasuredHTML(html, {
     cssText,
     // The stylesheet's URLs, such as its fonts', are relative to it.
     baseURL: pathToFileURL(`${dirname(sources.stylesheet)}/`).href,
@@ -112,9 +120,24 @@ export async function buildKitGraph(kit: KitDefinition): Promise<SceneGraph> {
   })
   showModes(graph, kit.name)
   splitPages(graph)
+  if (kit.pageBackground) colorPages(graph, kit.name, kit.pageBackground)
   // Keys from the components' names, so a library published from the kit keeps each one's
   // identity from one build to the next, as instances of it update by them.
   ensureLibraryAssetKeys(graph)
+  return graph
+}
+
+/**
+ * Reads a kit's page with its text measured in its fonts, as the editor draws it, rather than
+ * estimated, so the file keeps the sizes it is drawn at.
+ */
+export async function readMeasuredHTML(
+  html: string,
+  options: Parameters<typeof readHTMLDocument>[1]
+): Promise<SceneGraph> {
+  await measureTextHeadlessly()
+  const { graph } = await readHTMLDocument(html, options)
+  await measureDocumentText(graph)
   return graph
 }
 
@@ -141,6 +164,28 @@ function showModes(graph: SceneGraph, collectionName: string): void {
   }
   // The layers keep the values they were imported with until their bindings resolve again.
   reconcileVariableBindings(graph, { subtrees: shown })
+}
+
+/**
+ * Gives every page the background the kit's color variable `name` holds in its collection's
+ * default mode, as the kit's own pages are drawn on.
+ */
+function colorPages(graph: SceneGraph, collectionName: string, name: string): void {
+  const collection = [...graph.variableCollections.values()].find(
+    (each) => each.name === collectionName
+  )
+  const variable = [...graph.variables.values()].find(
+    (each) => each.collectionId === collection?.id && each.name === name
+  )
+  // A collection resolves in its default mode, its first, which the pages show.
+  const value = variable ? graph.resolveColorVariable(variable.id) : undefined
+  if (!value) throw new Error(`The kit has no color variable ${name}`)
+  const { a, ...color } = value
+  for (const page of graph.getPages()) {
+    setPageBackgrounds(graph, page, [
+      { type: 'SOLID', color: { ...color, a: 1 }, opacity: a, visible: true, blendMode: 'NORMAL' }
+    ])
+  }
 }
 
 /** Whether a layer draws nothing: a frame with no paint of its own, holding only such frames. */

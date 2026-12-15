@@ -1,0 +1,1 @@
+- Pasting a copied main component or variant outside its component set creates an instance of it, as duplicating does; pasting a variant back into its set still adds a variant.

@@ -12,7 +12,7 @@ import {
   type Variable
 } from '@open-pencil/scene-graph'
 import { copyFills } from '@open-pencil/scene-graph/copy'
-import { scaledTextStyleLengths } from '@open-pencil/scene-graph/scaling'
+import { instanceScaleFactors, textStyleLengthsThrough } from '@open-pencil/scene-graph/scaling'
 import { SHARED_TEXT_STYLE_FIELDS } from '@open-pencil/scene-graph/shared-styles'
 import { boundNumberValue, textStyleBoundVariables } from '@open-pencil/scene-graph/variables'
 
@@ -67,12 +67,12 @@ export function sharedStyleRangePatcher(
   }
   const bound = styleBoundVariables(graph, style)
   if (bound.length === 0) {
-    return (node) => ({ ...scaledTextStyleLengths(textPatch, node.componentScale) })
+    return (node) => textStyleLengthsThrough(textPatch, instanceScaleFactors(graph, node))
   }
   return (node) =>
-    scaledTextStyleLengths(
+    textStyleLengthsThrough(
       { ...textPatch, ...boundValues(graph, node, bound) },
-      node.componentScale
+      instanceScaleFactors(graph, node)
     )
 }
 
@@ -177,7 +177,10 @@ export function rangeBindingChanges(
   const bound =
     variable === null ? null : boundVariable(graph, 'setRangeBoundVariable', field, variable)
   const value = bound
-    ? scaledTextStyleLengths(boundValue(graph, node, field, bound), node.componentScale)
+    ? textStyleLengthsThrough(
+        boundValue(graph, node, field, bound),
+        instanceScaleFactors(graph, node)
+      )
     : {}
   let styleRuns = node.styleRuns
   // Characters bound apart keep their other bindings, their fills' colours included. Figma lists
