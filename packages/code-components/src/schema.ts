@@ -12,6 +12,7 @@ import {
 export const HOST_READY = 'open-pencil-component-host-ready'
 export const HOST_REQUEST = 'open-pencil-component-host-request'
 export const HOST_RESULT = 'open-pencil-component-host-result'
+export const HOST_CHANGED = 'open-pencil-component-host-changed'
 
 /** The longest address of a module a host imports a component from, in characters. */
 const MAX_MODULE_LENGTH = 2048
@@ -166,6 +167,8 @@ export type HostSuccess = Extract<HostResult, { ok: true }>
 /** A message the frame sends the editor. */
 export const hostFrameMessageSchema = v.variant('type', [
   v.object({ type: v.literal(HOST_READY) }),
+  /** What the frame's components render from changed, as a project's files do while it runs. */
+  v.object({ type: v.literal(HOST_CHANGED) }),
   resultSchema
 ])
 

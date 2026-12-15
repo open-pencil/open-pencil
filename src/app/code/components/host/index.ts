@@ -17,9 +17,7 @@ type HostOptions = Omit<ComponentHostOptions, 'frame'>
  * which compiles the component files it is sent. A component here imports nothing but its
  * framework; one with dependencies runs in its project's host.
  */
-export function createBuiltInHost(
-  options: Omit<ComponentHostOptions, 'frame'> = {}
-): ComponentHost {
+export function createBuiltInHost(options: HostOptions = {}): ComponentHost {
   return createComponentHost({
     ...options,
     frame: { srcdoc: hostDocument(frameScript, document.baseURI) }

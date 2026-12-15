@@ -6,6 +6,12 @@ export const PROJECT_HOST_PATH = '/__open-pencil/code-components'
 /** The element components mount in, in every host page. */
 export const HOST_ROOT_ID = 'root'
 
+/**
+ * The event a project's host page hears on its window once its dev server has put a change to
+ * the project's files in place.
+ */
+export const PROJECT_CHANGED_EVENT = 'open-pencil:code-components-changed'
+
 /** The element of a project's host page that holds its settings, as JSON. */
 export const PROJECT_HOST_CONFIG_ID = 'open-pencil-code-components'
 

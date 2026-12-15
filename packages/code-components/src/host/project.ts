@@ -6,7 +6,12 @@
 import * as v from 'valibot'
 
 import { serveComponentHost, type FrameworkAdapter } from '../frame'
-import { acceptsEditorOrigin, HOST_ROOT_ID, PROJECT_HOST_CONFIG_ID } from '../project'
+import {
+  acceptsEditorOrigin,
+  HOST_ROOT_ID,
+  PROJECT_CHANGED_EVENT,
+  PROJECT_HOST_CONFIG_ID
+} from '../project'
 import { projectHostConfigSchema, type ComponentFramework } from '../schema'
 
 const adapters: Partial<Record<ComponentFramework, FrameworkAdapter>> = {}
@@ -38,7 +43,7 @@ function projectModule(module: string): string | undefined {
 export function startProjectHost(): void {
   const { editors } = pageConfig()
   const root = document.getElementById(HOST_ROOT_ID) ?? document.body
-  serveComponentHost({
+  const served = serveComponentHost({
     root,
     adapters,
     accepts: (origin) => acceptsEditorOrigin(origin, editors),
@@ -49,6 +54,7 @@ export function startProjectHost(): void {
       return { component: v.parse(moduleSchema, loaded).default }
     }
   })
+  addEventListener(PROJECT_CHANGED_EVENT, () => served.changed())
 }
 
 const moduleSchema = v.looseObject({ default: v.optional(v.unknown()) })
