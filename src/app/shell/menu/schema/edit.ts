@@ -66,8 +66,25 @@ export const EDIT_MENU: AppMenuGroupSchema = {
     {
       id: 'find',
       feature: 'document',
-      label: 'Find and Replace…',
+      label: 'Find…',
       shortcut: 'Mod+F'
+    },
+    {
+      id: 'find-next',
+      feature: 'document',
+      label: 'Find Next',
+      shortcut: 'Mod+Shift+F'
+    },
+    {
+      id: 'find-previous',
+      feature: 'document',
+      label: 'Find Previous',
+      shortcut: 'Mod+Shift+D'
+    },
+    {
+      id: 'find-and-replace',
+      feature: 'document',
+      label: 'Find and Replace…'
     },
     { type: 'separator' },
     {

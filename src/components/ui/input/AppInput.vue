@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends string | number">
 import { Primitive } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { normalizeClass, useSlots, useTemplateRef, type HTMLAttributes } from 'vue'
+import { computed, normalizeClass, useSlots, useTemplateRef, type HTMLAttributes } from 'vue'
 
 import { inputAdornment, inputTheme } from '@open-pencil/theme'
 
@@ -56,6 +56,8 @@ defineExpose({
   blur: () => input.value?.blur()
 })
 const slots = useSlots()
+/** A field of a panel's height, whose icon and text sit closer than a form's. */
+const dense = computed(() => density === 'compact' && (size === 'xs' || size === 'sm'))
 function inputClass() {
   return tv(inputTheme)({
     tone,
@@ -65,7 +67,7 @@ function inputClass() {
     // An instance's own input classes come last, so they can override the adornment padding.
     class: [
       !slots.leading && !slots.trailing ? normalizeClass(className) : '',
-      slots.leading ? 'ps-10' : '',
+      slots.leading ? (dense.value ? 'ps-7' : 'ps-10') : '',
       slots.trailing ? 'pe-10 [&::-webkit-search-cancel-button]:appearance-none' : '',
       ui?.input
     ]
@@ -90,7 +92,14 @@ const emit = defineEmits<{
       $slots.leading || $slots.trailing ? [inputAdornment.root, className, ui?.root] : undefined
     "
   >
-    <span v-if="$slots.leading" data-slot="leading" :class="[inputAdornment.leading, ui?.leading]"
+    <span
+      v-if="$slots.leading"
+      data-slot="leading"
+      :class="[
+        inputAdornment.leading,
+        inputAdornment.leadingInset[dense ? 'panel' : 'form'],
+        ui?.leading
+      ]"
       ><slot name="leading"
     /></span>
     <input

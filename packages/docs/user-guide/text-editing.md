@@ -59,9 +59,9 @@ The buttons under **Resizing** in the Layout section choose how the box follows 
 
 ## Find and Replace
 
-Press <kbd>⌘</kbd><kbd>F</kbd> (<kbd>Ctrl</kbd><kbd>F</kbd> on Windows and Linux), or choose **Edit → Find and replace**, to search the text on this page or on all pages. Every match is marked on the canvas and listed in the left panel; click one, or press <kbd>Enter</kbd> and <kbd>Shift</kbd><kbd>Enter</kbd>, to go from match to match. **Match case** and **Whole word** are in the options beside the field. Hidden layers are skipped.
+Press <kbd>⌘</kbd><kbd>F</kbd> (<kbd>Ctrl</kbd><kbd>F</kbd> on Windows and Linux), or choose **Edit → Find**, to search the text on this page or on all pages. Every match is marked on the canvas and listed in the left panel; click one, or press <kbd>Enter</kbd> and <kbd>Shift</kbd><kbd>Enter</kbd>, to go from match to match. **Match case** and **Whole word** are in the options beside the field. Hidden layers are skipped.
 
-Turn on **Replace** in the same options to replace the current match or all of them. Each is one undo step. New text takes the style of the text it replaces and follows its capitals, so replacing "pencil" with "pen" turns "PENCIL" into "PEN"; with **Match case** on, it goes in exactly as you typed it.
+Choose **Edit → Find and replace**, or turn on **Replace** in the same options, to replace the current match or all of them. Each is one undo step. New text takes the style of the text it replaces and follows its capitals, so replacing "pencil" with "pen" turns "PENCIL" into "PEN"; with **Match case** on, it goes in exactly as you typed it.
 
 ## Choose a Font
 

@@ -129,6 +129,18 @@ export function appShortcuts(options: KeyboardShortcutOptions): EditorShortcut[]
       global: true
     },
     {
+      id: 'find-next',
+      keys: menuKeys('find-next'),
+      run: () => void store.find.step(1),
+      global: true
+    },
+    {
+      id: 'find-previous',
+      keys: menuKeys('find-previous'),
+      run: () => void store.find.step(-1),
+      global: true
+    },
+    {
       id: 'rename-selection',
       keys: menuKeys('selection.rename'),
       run: () => requestRenameSelection(store)

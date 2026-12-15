@@ -16,7 +16,6 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { useEditorStore } from '@/app/editor/active-store'
 import { remToPx } from '@/app/shell/root-font-size'
 import { toast } from '@/app/shell/ui'
-import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
@@ -37,6 +36,7 @@ const styles = tv(findPanelTheme)()
 const menuCls = useMenuUI({ content: 'min-w-44' })
 const itemCls = menuItem({ justify: 'start', class: 'relative ps-7' })
 const field = useTemplateRef('field')
+const replacementField = useTemplateRef('replacement')
 
 const { find } = store
 const { options, matches, index, replacing, canReplace, loadingPages } = find
@@ -93,6 +93,19 @@ watch(
   { immediate: true }
 )
 
+/** Turning Replace on goes on to its field, rather than back to the button that opened the menu. */
+let replaceTurnedOn = false
+function toggleReplace(shown: boolean | 'indeterminate') {
+  replacing.value = shown === true
+  replaceTurnedOn = replacing.value
+}
+function onOptionsClosed(event: Event) {
+  if (!replaceTurnedOn) return
+  replaceTurnedOn = false
+  event.preventDefault()
+  replacementField.value?.focus()
+}
+
 async function replaceAll() {
   const count = await find.replaceAll()
   if (count !== null) toast.info(messages.value.replaced({ count }))
@@ -117,7 +130,7 @@ async function replaceAll() {
           class="min-w-0 flex-1"
           :aria-label="messages.find"
           :placeholder="messages.find"
-          @enter="(event) => find.goTo(index + (event.shiftKey ? -1 : 1))"
+          @enter="(event) => find.step(event.shiftKey ? -1 : 1)"
         >
           <template #leading><icon-lucide-search class="size-3.5" /></template>
         </AppInput>
@@ -128,10 +141,19 @@ async function replaceAll() {
             </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuPortal>
-            <DropdownMenuContent :class="menuCls.content" align="end" :side-offset="4">
+            <DropdownMenuContent
+              :class="menuCls.content"
+              align="end"
+              :side-offset="4"
+              @close-auto-focus="onOptionsClosed"
+            >
               <MenuScrollArea>
                 <template v-if="canReplace">
-                  <DropdownMenuCheckboxItem v-model="replacing" :class="itemCls">
+                  <DropdownMenuCheckboxItem
+                    :model-value="replacing"
+                    :class="itemCls"
+                    @update:model-value="toggleReplace"
+                  >
                     <DropdownMenuItemIndicator :class="styles.menuIndicator()">
                       <icon-lucide-check class="size-3.5" />
                     </DropdownMenuItemIndicator>
@@ -160,43 +182,43 @@ async function replaceAll() {
         </IconButton>
       </div>
 
-      <template v-if="showsReplace">
+      <div v-if="showsReplace" :class="styles.toolbarRow()">
         <AppInput
+          ref="replacement"
           v-model="options.replacement"
           size="sm"
+          class="min-w-0 flex-1"
           :aria-label="messages.replaceWith"
           :placeholder="messages.replaceWith"
           @enter="find.replaceCurrent()"
         >
-          <template #leading><icon-lucide-replace class="size-3.5" /></template>
+          <template #leading>
+            <icon-lucide-arrow-right data-direction="reading" class="size-3.5" />
+          </template>
         </AppInput>
-        <div :class="styles.replaceActions()">
-          <AppButton
-            variant="outline"
-            size="xs"
-            :disabled="empty || loadingPages"
-            @click="find.replaceCurrent()"
-          >
-            {{ messages.replace }}
-          </AppButton>
-          <AppButton
-            variant="outline"
-            size="xs"
-            :disabled="empty || loadingPages"
-            @click="replaceAll"
-          >
-            {{ messages.replaceAll }}
-          </AppButton>
-        </div>
-      </template>
+        <IconButton
+          :label="messages.replace"
+          :disabled="empty || loadingPages"
+          @click="find.replaceCurrent()"
+        >
+          <icon-lucide-replace class="size-3.5" />
+        </IconButton>
+        <IconButton
+          :label="messages.replaceAll"
+          :disabled="empty || loadingPages"
+          @click="replaceAll"
+        >
+          <icon-lucide-replace-all class="size-3.5" />
+        </IconButton>
+      </div>
 
       <SegmentedControl v-model="scopeModel" :options="scopeOptions" :label="messages.scope" />
       <div :class="styles.toolbarRow()">
         <span :class="styles.status()" role="status">{{ status }}</span>
-        <IconButton :label="messages.previous" :disabled="empty" @click="find.goTo(index - 1)">
+        <IconButton :label="messages.previous" :disabled="empty" @click="find.step(-1)">
           <icon-lucide-chevron-up class="size-3.5" />
         </IconButton>
-        <IconButton :label="messages.next" :disabled="empty" @click="find.goTo(index + 1)">
+        <IconButton :label="messages.next" :disabled="empty" @click="find.step(1)">
           <icon-lucide-chevron-down class="size-3.5" />
         </IconButton>
       </div>

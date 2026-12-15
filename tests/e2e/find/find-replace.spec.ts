@@ -78,6 +78,10 @@ test('lists a row per match and walks them from the field or the list', async ()
 
   await editor.page.keyboard.press('Shift+Enter')
   await expect.poll(selectedIds).toEqual([second])
+  await editor.page.keyboard.press('ControlOrMeta+Shift+f')
+  await expect.poll(selectedIds).toEqual([first])
+  await editor.page.keyboard.press('ControlOrMeta+Shift+d')
+  await expect.poll(selectedIds).toEqual([second])
   await results().first().click()
   await expect.poll(selectedIds).toEqual([first])
 
@@ -103,7 +107,8 @@ test('replaces one match and goes to the next, or all of them in one undo step',
   await find('pencil')
   await panel().getByRole('button', { name: 'Find options' }).click()
   await editor.page.getByRole('menuitemcheckbox', { name: 'Replace' }).click()
-  await panel().getByRole('textbox', { name: 'Replace with' }).fill('pen')
+  await expect(panel().getByRole('textbox', { name: 'Replace with' })).toBeFocused()
+  await editor.page.keyboard.type('pen')
   await panel().getByRole('button', { name: 'Replace', exact: true }).click()
   await expect.poll(() => textsOf(ids)).toEqual(['Pen and pencil', 'a PENCIL'])
 

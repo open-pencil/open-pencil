@@ -100,6 +100,12 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
       await switchPage(match.pageId, { beforePresentation: () => showMatch(match) })
   }
 
+  /** Goes to the next match, or to the previous by -1; opens Find first where it is closed. */
+  function step(by: 1 | -1) {
+    if (isOpen.value) return goTo(index.value + by)
+    open()
+  }
+
   /** Reads the pages not loaded yet, so a search of the document covers them. */
   async function loadPages() {
     const { graph } = editor
@@ -177,9 +183,13 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
     })
   }
 
-  /** Opens Find in the side panel, which shows if it was hidden, with its field focused. */
-  function open() {
+  /**
+   * Opens Find in the side panel, which shows if it was hidden, with its field focused, and with
+   * the Replace field too where asked.
+   */
+  function open({ replace: withReplace = false } = {}) {
     if (!resolveEditorProfile(state).panels) return
+    if (withReplace) replacing.value = true
     state.showUI = true
     isOpen.value = true
     focusRequest.value++
@@ -233,6 +243,7 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
     open,
     close,
     goTo,
+    step,
     replaceCurrent,
     replaceAll,
     dispose
