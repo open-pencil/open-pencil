@@ -16,7 +16,7 @@ export interface PresentationAttributes {
   fontSize: string
   fontWeight: string
   fontStyle: string
-  direction?: 'ltr' | 'rtl'
+  direction: 'ltr' | 'rtl'
   textAnchor: string
   letterSpacing: string
   textDecoration: string
@@ -39,6 +39,7 @@ export const DEFAULT_PRESENTATION: PresentationAttributes = {
   fontSize: '',
   fontWeight: 'normal',
   fontStyle: 'normal',
+  direction: 'ltr',
   textAnchor: 'start',
   letterSpacing: 'normal',
   textDecoration: 'none',
@@ -94,9 +95,7 @@ export function presentationFor(
   const attribute = (name: string, value: string) =>
     inheritedAttribute(element, styles, name, value)
   const color = attribute('color', inherited.color).trim()
-  const writtenDirection = attribute('direction', inherited.direction ?? '')
-    .trim()
-    .toLowerCase()
+  const writtenDirection = attribute('direction', inherited.direction).trim().toLowerCase()
   let direction = inherited.direction
   if (writtenDirection === 'ltr' || writtenDirection === 'rtl') direction = writtenDirection
   else if (writtenDirection === 'initial') direction = 'ltr'

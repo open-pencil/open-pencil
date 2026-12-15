@@ -116,7 +116,7 @@ function createTextPiece(
     text: characters,
     styleRuns: styleRuns(piece.runs, scale),
     textAlignHorizontal: ALIGN[anchor],
-    textDirection: piece.direction ? TEXT_DIRECTION[piece.direction] : 'AUTO',
+    textDirection: TEXT_DIRECTION[piece.direction],
     textAutoResize: 'WIDTH_AND_HEIGHT',
     lineHeight: null,
     width: 0

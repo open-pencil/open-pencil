@@ -330,6 +330,13 @@ describe('SVG text imports as the text layers Figma makes', () => {
     expect(override).toMatchObject({ textDirection: 'LTR', textAlignHorizontal: 'LEFT', x: 200 })
   })
 
+  test('text without a direction is left-to-right, as SVG defaults, whatever its letters', () => {
+    const [text] = textLayers(
+      '<svg width="200" height="40"><text x="100" y="30" font-size="20">שלום!</text></svg>'
+    ).texts
+    expect(text).toMatchObject({ textDirection: 'LTR', textAlignHorizontal: 'LEFT', x: 100 })
+  })
+
   test('same-line tspans style one layer; a tspan that moves starts another, grouped', () => {
     const { graph, root, texts } = textLayers(
       '<svg viewBox="0 0 300 90"><text x="10" y="30" font-size="20">Plain <tspan font-weight="700" fill="#00f">bold blue</tspan> end<tspan x="10" dy="30">second line</tspan></text></svg>'
