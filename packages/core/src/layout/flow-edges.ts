@@ -37,19 +37,28 @@ export function setFlexFlow(layoutNode: LayoutNode, frame: SceneNode): void {
   layoutNode.style.rowGap = horizontal ? counterGap : primaryGap
 }
 
-// CSS clamps negative padding, while Figma lets it grow the box its children are laid out in past
-// the frame's edges: they align, stretch, grow, and wrap within it. Such a frame lays its children
-// out in an inner flow box that takes the negative padding as its margins.
+/**
+ * Which padding a flow box, the inner node a frame's children are laid out in, takes as margins.
+ * CSS clamps negative padding, while Figma lets it grow the box children align, stretch, grow, and
+ * wrap within past the frame's edges, so the box takes the `negative` sides. CSS also never sizes a
+ * frame below its padding, while older Figma auto layout does, so there the box takes `all` sides.
+ */
+type FlowBoxPadding = 'negative' | 'all'
+
+const flowBoxes = new WeakMap<LayoutNode, FlowBoxPadding>()
+
 function hasNegativePadding(frame: SceneNode): boolean {
   return Object.values(layoutPadding(frame)).some((length) => length < 0)
 }
 
-const boxesTakingPadding = new WeakSet<LayoutNode>()
-
-const flowBoxes = new WeakSet<LayoutNode>()
-
+// Figma saves sizes as 32-bit floats, so one saved at its padding can read slightly below it.
 const SAVED_SIZE_NOISE = 0.01
 
+/**
+ * Whether layout may size a frame below its padding, as older Figma auto layout allows
+ * (`shrinksPastPadding`): on an axis fixed below it, or one the frame fills, whose size is not
+ * known until its parent is laid out. A hugging axis always holds its padding.
+ */
 export function mayShrinkPastPadding(
   frameNode: LayoutNode,
   frame: SceneNode,
@@ -79,10 +88,7 @@ export function insertFlowBox(
     return frameNode
   }
   const box = createLayoutNode()
-  flowBoxes.add(box)
-  if (takesPadding) {
-    boxesTakingPadding.add(box)
-  }
+  flowBoxes.set(box, takesPadding ? 'all' : 'negative')
   // Direction is not inherited from the frame's node, as each node takes its own.
   box.style.direction = frameNode.style.direction
   setFlexFlow(box, frame)
@@ -109,13 +115,19 @@ export function laidOutFlowBox(frameNode: LayoutNode): { node: LayoutNode; origi
 
 const ALIGNED_SHARE: Partial<Record<string, number>> = { CENTER: 0.5, MAX: 1 }
 
+/**
+ * Where a child's flow starts in the frame. On an axis the frame is smaller than its padding, the
+ * room left is negative and the flow box has no size there, so the child's alignment places it in
+ * that room: from the padding at the start, centred in it, or back from the end. Elsewhere it is
+ * the flow box's own origin.
+ */
 export function flowOriginOf(
   frameNode: LayoutNode,
   frame: SceneNode,
   flowBox: { node: LayoutNode; origin: Vector },
   child: SceneNode
 ): Vector {
-  if (!boxesTakingPadding.has(flowBox.node)) {
+  if (flowBoxes.get(flowBox.node) !== 'all') {
     return flowBox.origin
   }
   const padding = layoutPadding(frame)
@@ -142,8 +154,8 @@ export function flowOriginOf(
 /**
  * Lays out what CSS clamps: each in-flow child gives up a negative gap's overlap after it, and the
  * frame takes it back on its trailing side, so a hugging frame ends at its last child; a negative
- * side becomes a margin of the flow box. Margins go on physical edges, as a child reads logical
- * ones in its own direction.
+ * side, or every side where the frame may shrink past its padding, becomes a margin of the flow
+ * box. Margins go on physical edges, as a child reads logical ones in its own direction.
  */
 export function setFlowEdges(
   frameNode: LayoutNode,
@@ -160,7 +172,7 @@ export function setFlowEdges(
   const sides: Side[] = ['top', 'right', 'bottom', 'left']
   const outer: Edges = {}
   const inner: Edges = {}
-  const takesPadding = boxesTakingPadding.has(box)
+  const takesPadding = flowBoxes.get(box) === 'all'
   for (const side of sides) {
     outer[side] = takesPadding ? 0 : Math.max(0, padding[side])
     inner[side] = takesPadding ? padding[side] : Math.min(0, padding[side])
