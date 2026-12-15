@@ -1,6 +1,6 @@
+import type { ComponentSnapshot } from '@open-pencil/code-components/schema'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
-import type { ComponentSnapshot } from '@/app/code/components/host/schema'
 import { loadHTMLImporter } from '@/app/document/io/importer'
 import { appliesFontTracking, genericFontFamily } from '@/app/editor/fonts'
 

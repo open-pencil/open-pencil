@@ -1,0 +1,25 @@
+# @open-pencil/code-components
+
+Puts a project's Vue and React components on [OpenPencil](https://openpencil.dev)'s canvas, rendered by the project itself: with its own framework, styles, and dependencies.
+
+Add the plugin to the project's Vite config:
+
+```ts
+import vue from '@vitejs/plugin-vue'
+import { defineConfig } from 'vite'
+
+import { codeComponents } from '@open-pencil/code-components/vite'
+
+export default defineConfig({ plugins: [vue(), codeComponents()] })
+```
+
+While the dev server runs, it serves a page at `/__open-pencil/code-components` that the editor frames. The editor asks it to mount a component by its module, such as `/src/components/Button.vue`, with props and slot content, and the page answers with what the component rendered: every element's computed style and box, which the editor turns into layers. The plugin does nothing in a build.
+
+| Option | What it does |
+| --- | --- |
+| `frameworks` | The frameworks the project's components are written for. Without it, each of Vue and React the project has installed. |
+| `editors` | Origins of editors the page answers besides the hosted web app, the desktop app, and pages this computer serves to itself, such as a self-hosted editor's. |
+
+The page answers only those editors: another site that framed the dev server would get no reply.
+
+The package also holds the protocol itself, for a host of another kind: `createComponentHost` is the editor's side, `serveComponentHost` from `@open-pencil/code-components/frame` the frame's, with `vueAdapter` and `reactAdapter` under `frame/vue` and `frame/react`.

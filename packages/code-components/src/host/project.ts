@@ -1,0 +1,54 @@
+/**
+ * A project's host page: the page a dev server serves for the editor to frame, which mounts the
+ * project's own modules with the project's own framework. Each framework the project has adds
+ * its adapter (`host/vue`, `host/react`), then the page starts answering (`host/start`).
+ */
+import * as v from 'valibot'
+
+import { serveComponentHost, type FrameworkAdapter } from '../frame'
+import { acceptsEditorOrigin, HOST_ROOT_ID, PROJECT_HOST_CONFIG_ID } from '../project'
+import { projectHostConfigSchema, type ComponentFramework } from '../schema'
+
+const adapters: Partial<Record<ComponentFramework, FrameworkAdapter>> = {}
+
+/** Lets the page mount components of `framework`. */
+export function addProjectAdapter(framework: ComponentFramework, adapter: FrameworkAdapter): void {
+  adapters[framework] = adapter
+}
+
+/** The page's settings, which its server wrote into it. */
+function pageConfig(): v.InferOutput<typeof projectHostConfigSchema> {
+  const text = document.getElementById(PROJECT_HOST_CONFIG_ID)?.textContent ?? ''
+  const config = v.safeParse(v.pipe(v.string(), v.parseJson(), projectHostConfigSchema), text)
+  if (!config.success) throw new Error('The component host page has no settings.')
+  return config.output
+}
+
+/**
+ * The address of a module of this project, or nothing for one elsewhere: the page imports what
+ * its own server serves and nothing another names.
+ */
+function projectModule(module: string): string | undefined {
+  if (!module.startsWith('/') || !URL.canParse(module, location.origin)) return undefined
+  const url = new URL(module, location.origin)
+  return url.origin === location.origin ? url.href : undefined
+}
+
+/** Starts answering the editors the page's settings name, with the adapters added so far. */
+export function startProjectHost(): void {
+  const { editors } = pageConfig()
+  const root = document.getElementById(HOST_ROOT_ID) ?? document.body
+  serveComponentHost({
+    root,
+    adapters,
+    accepts: (origin) => acceptsEditorOrigin(origin, editors),
+    async load(request) {
+      const address = request.module === undefined ? undefined : projectModule(request.module)
+      if (!address) throw new Error('This host mounts modules of its own project only.')
+      const loaded: unknown = await import(/* @vite-ignore */ address)
+      return { component: v.parse(moduleSchema, loaded).default }
+    }
+  })
+}
+
+const moduleSchema = v.looseObject({ default: v.optional(v.unknown()) })

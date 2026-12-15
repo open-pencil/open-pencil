@@ -1,15 +1,12 @@
 <script setup lang="ts">
 import { onScopeDispose, ref, useTemplateRef, watch } from 'vue'
 
+import type { ComponentHost, ComponentMount } from '@open-pencil/code-components'
 import { codeSlotPlaceholderId } from '@open-pencil/scene-graph/code-components'
 import { errorMessage } from '@open-pencil/std/errors'
 import type { CodeComponentViewProps } from '@open-pencil/vue/canvas'
 
-import {
-  createComponentHost,
-  type ComponentHost,
-  type ComponentMount
-} from '@/app/code/components/host'
+import { createBuiltInHost } from '@/app/code/components/host'
 
 /**
  * A code component running live: mounted in a sandboxed frame that fills its layer's box, so it
@@ -29,7 +26,7 @@ const boxes = () => slots.map((box) => ({ ...box, id: codeSlotPlaceholderId(box.
 
 async function show(container: HTMLElement) {
   try {
-    host ??= createComponentHost({ container })
+    host ??= createBuiltInHost({ container })
     const file = `${component.filename}\0${component.source}`
     if (mount && mounted === file) {
       await mount.update(component.props, boxes())
