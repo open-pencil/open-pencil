@@ -18,8 +18,8 @@ import type {
   TextureEffectParams
 } from '@open-pencil/scene-graph'
 import { UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
 import type { Color, GUID, Matrix } from '@open-pencil/scene-graph/primitives'
+import { ownInstanceScale } from '@open-pencil/scene-graph/scaling'
 import { isFigmaShaderEffect } from '@open-pencil/scene-graph/shaders'
 import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 import {
@@ -339,11 +339,6 @@ export function createStrokePaints(context: SceneNodeToKiwiContext, node: SceneN
   )
 }
 
-function ownUniformScale(graph: SceneGraph, node: SceneNode): number {
-  const enclosing = node.parentId ? findInstanceAncestor(graph, node.parentId) : undefined
-  return node.componentScale / (enclosing?.componentScale ?? 1)
-}
-
 /**
  * `effects` as a record writes them for `node`. Each bound property names its variable as a
  * paint's colour does and carries the value it resolves to; a property the node no longer binds
@@ -369,7 +364,7 @@ export function bindKiwiEffects(
       index,
       node.boundVariables,
       node.variableBindingScales,
-      ownUniformScale(context.graph, node),
+      ownInstanceScale(context.graph, node),
       alias
     )
     const current = node.effects.at(index)

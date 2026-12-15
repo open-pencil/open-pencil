@@ -2,9 +2,13 @@ import { expect, test } from 'bun:test'
 
 import {
   childOfBoundParent,
+  NOTHING_SAVED,
   type Constraint,
   type LockedChildCase
 } from '#fig-tests/helpers/bindings/bound-parent'
+import { applyDocumentLayoutBindings } from '#fig/document/bindings/layout'
+
+import { SceneGraph } from '@open-pencil/scene-graph'
 
 const WIDER = { width: 200 }
 const TALLER = { height: 160 }
@@ -129,3 +133,25 @@ test.each([
     expect(child).toMatchObject(box)
   }
 )
+
+test('a child bound to its own position keeps it when a bound parent moves it by constraints', () => {
+  const graph = new SceneGraph()
+  const collection = graph.createCollection('Positions')
+  const variable = (name: string, value: number) =>
+    graph.createVariable(name, 'FLOAT', collection.id, value).id
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+    width: 100,
+    height: 80,
+    boundVariables: { width: variable('Frame width', 200) }
+  })
+  const child = graph.createNode('RECTANGLE', frame.id, {
+    x: 10,
+    y: 10,
+    width: 40,
+    height: 20,
+    horizontalConstraint: 'MAX',
+    boundVariables: { x: variable('Child x', 10) }
+  })
+  applyDocumentLayoutBindings(graph, NOTHING_SAVED, [frame, child])
+  expect(graph.getNode(child.id)).toMatchObject({ x: 10, width: 40 })
+})
