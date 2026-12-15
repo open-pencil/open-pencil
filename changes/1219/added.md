@@ -1,1 +1,1 @@
-- Find and replace (Cmd/Ctrl+F) searches the text of a page or the whole document, with match case and whole word, and replaces one match or all of them in one undo step.
+- Find and replace searches the text on a page or in the whole document with Cmd/Ctrl+F, marks every match on the canvas, lists them in the left panel, and replaces one or all of them, keeping their style and capitals.

@@ -201,6 +201,7 @@ export function renderFromEditorState(
       nodeEditState: state.nodeEditState ?? null,
       presenceCursors: state.presenceCursors,
       designIssues: state.designIssues,
+      textMatches: state.textMatches,
       codeFocusNodeId: state.codeFocusNodeId,
       scaleTool: state.activeTool === 'SCALE',
       autoLayoutHover: state.autoLayoutHover,

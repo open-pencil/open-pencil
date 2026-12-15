@@ -135,6 +135,7 @@ export function useAppMenu() {
     'copy-properties': 'copyProperties',
     'paste-properties': 'pasteProperties',
     'selection.rename': 'renameSelection',
+    find: 'find',
     'selection.moveToPage': 'moveToPage',
     'arrange-layout': 'autoArrange',
     language: 'language',

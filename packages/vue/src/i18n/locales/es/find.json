@@ -2,6 +2,7 @@
   "title": "Buscar y reemplazar",
   "find": "Buscar",
   "replaceWith": "Reemplazar con",
+  "options": "Opciones de búsqueda",
   "matchCase": "Coincidir mayúsculas y minúsculas",
   "wholeWord": "Palabra completa",
   "scope": "Buscar en",
@@ -12,7 +13,6 @@
   "count": "{current} de {total}",
   "noMatches": "Sin coincidencias",
   "loading": "Cargando páginas…",
-  "locked": "Las capas bloqueadas se encuentran, pero no se reemplazan.",
   "replace": "Reemplazar",
   "replaceAll": "Reemplazar todo",
   "replaced": "Reemplazadas: {count}"

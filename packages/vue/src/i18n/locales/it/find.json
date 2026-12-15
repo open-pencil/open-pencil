@@ -2,6 +2,7 @@
   "title": "Trova e sostituisci",
   "find": "Trova",
   "replaceWith": "Sostituisci con",
+  "options": "Opzioni di ricerca",
   "matchCase": "Maiuscole/minuscole",
   "wholeWord": "Parola intera",
   "scope": "Cerca in",
@@ -12,7 +13,6 @@
   "count": "{current} di {total}",
   "noMatches": "Nessun risultato",
   "loading": "Caricamento delle pagine…",
-  "locked": "I livelli bloccati vengono trovati ma non sostituiti.",
   "replace": "Sostituisci",
   "replaceAll": "Sostituisci tutto",
   "replaced": "Sostituiti: {count}"

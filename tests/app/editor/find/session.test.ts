@@ -1,0 +1,111 @@
+import { afterEach, describe, expect, jest, test } from 'bun:test'
+
+import { nextTick } from 'vue'
+
+import { SceneGraph } from '@open-pencil/scene-graph'
+
+import { createEditorStore } from '@/app/editor/session'
+
+const stores: ReturnType<typeof createEditorStore>[] = []
+afterEach(() => {
+  for (const store of stores.splice(0)) store.dispose()
+  jest.useRealTimers()
+})
+
+/** A document whose first page holds `texts` and whose second holds one more `pencil`. */
+function documentWith(...texts: string[]) {
+  jest.useFakeTimers()
+  const graph = new SceneGraph()
+  const [page] = graph.getPages()
+  const nodes = texts.map((text) => graph.createNode('TEXT', page.id, { text }))
+  const archive = graph.addPage('Archive')
+  const archived = graph.createNode('TEXT', archive.id, { text: 'archived pencil' })
+  const store = createEditorStore(graph)
+  stores.push(store)
+  const { find } = store
+  return {
+    store,
+    find,
+    nodes,
+    archived,
+    places: () => find.matches.value.map(({ nodeId, start }) => `${nodeId}@${start}`),
+    texts: () => nodes.map(({ id }) => graph.getNode(id)?.text)
+  }
+}
+
+async function searchFor(
+  { find }: ReturnType<typeof documentWith>,
+  query: string,
+  options: Partial<ReturnType<typeof documentWith>['find']['options']> = {}
+) {
+  find.open()
+  Object.assign(find.options, { query, ...options })
+  await settle()
+}
+
+async function settle() {
+  await nextTick()
+  jest.advanceTimersByTime(1000)
+  await nextTick()
+}
+
+describe('finding', () => {
+  test('selects the first match, marks them all, and walks round past the ends', async () => {
+    const doc = documentWith('Pencil and pencil', 'a pencil')
+    await searchFor(doc, 'pencil')
+    const [a, b] = doc.nodes
+    expect(doc.places()).toEqual([`${a.id}@0`, `${a.id}@11`, `${b.id}@2`])
+    expect([...doc.store.state.selectedIds]).toEqual([a.id])
+    expect(doc.store.state.textMatches?.matches).toHaveLength(3)
+
+    await doc.find.goTo(-1)
+    expect([...doc.store.state.selectedIds]).toEqual([b.id])
+    expect(doc.store.state.textMatches?.current).toMatchObject({ nodeId: b.id })
+  })
+
+  test('follows edits while open, staying on its match, and leaves no marks once closed', async () => {
+    const doc = documentWith('pencil', 'a pencil')
+    await searchFor(doc, 'pencil')
+    await doc.find.goTo(1)
+    doc.store.updateNodeWithUndo(doc.nodes[0].id, { text: 'gone' })
+    await settle()
+    expect(doc.places()).toEqual([`${doc.nodes[1].id}@2`])
+    expect(doc.find.index.value).toBe(0)
+
+    doc.find.close()
+    await nextTick()
+    expect(doc.store.state.textMatches).toBeNull()
+  })
+
+  test('searches every page when asked', async () => {
+    const doc = documentWith('pencil')
+    await searchFor(doc, 'pencil', { scope: 'document' })
+    expect(doc.places()).toEqual([`${doc.nodes[0].id}@0`, `${doc.archived.id}@9`])
+  })
+})
+
+describe('replacing', () => {
+  test('one match goes at a time, even when its replacement holds the query', async () => {
+    const doc = documentWith('red and red', 'red')
+    await searchFor(doc, 'red', { replacement: 'redder' })
+    jest.useRealTimers()
+    await doc.find.replaceCurrent()
+    expect(doc.texts()).toEqual(['redder and red', 'red'])
+    await doc.find.replaceCurrent()
+    expect(doc.texts()).toEqual(['redder and redder', 'red'])
+    await doc.find.replaceCurrent()
+    expect(doc.texts()).toEqual(['redder and redder', 'redder'])
+  })
+
+  test('every match goes at once, over the text as it is now, and one undo restores it', async () => {
+    const doc = documentWith('pencil', 'Pencil')
+    await searchFor(doc, 'pencil', { replacement: 'pen' })
+    // Not searched again yet.
+    doc.store.graph.updateNode(doc.nodes[0].id, { text: 'my pencil' })
+    jest.useRealTimers()
+    expect(await doc.find.replaceAll()).toBe(2)
+    expect(doc.texts()).toEqual(['my pen', 'Pen'])
+    doc.store.undo.undo()
+    expect(doc.texts()).toEqual(['my pencil', 'Pencil'])
+  })
+})

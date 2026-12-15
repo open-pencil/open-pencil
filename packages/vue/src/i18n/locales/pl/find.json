@@ -2,6 +2,7 @@
   "title": "Znajdź i zamień",
   "find": "Znajdź",
   "replaceWith": "Zamień na",
+  "options": "Opcje wyszukiwania",
   "matchCase": "Uwzględnij wielkość liter",
   "wholeWord": "Całe wyrazy",
   "scope": "Szukaj w",
@@ -12,7 +13,6 @@
   "count": "{current} z {total}",
   "noMatches": "Brak trafień",
   "loading": "Wczytywanie stron…",
-  "locked": "Zablokowane warstwy są znajdowane, ale nie są zamieniane.",
   "replace": "Zamień",
   "replaceAll": "Zamień wszystko",
   "replaced": "Zamieniono: {count}"

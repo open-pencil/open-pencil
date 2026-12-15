@@ -1,0 +1,19 @@
+{
+  "title": "بحث واستبدال",
+  "find": "بحث",
+  "replaceWith": "استبدال بـ",
+  "options": "خيارات البحث",
+  "matchCase": "مطابقة حالة الأحرف",
+  "wholeWord": "كلمة كاملة",
+  "scope": "البحث في",
+  "scopePage": "هذه الصفحة",
+  "scopeDocument": "كل الصفحات",
+  "next": "النتيجة التالية",
+  "previous": "النتيجة السابقة",
+  "count": "{current} من {total}",
+  "noMatches": "لا توجد نتائج",
+  "loading": "جارٍ تحميل الصفحات…",
+  "replace": "استبدال",
+  "replaceAll": "استبدال الكل",
+  "replaced": "تم استبدال: {count}"
+}

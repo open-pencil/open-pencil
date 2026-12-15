@@ -209,6 +209,15 @@
         "type": "separator"
       },
       {
+        "id": "find",
+        "label": "Find and Replace…",
+        "accelerator": "CmdOrCtrl+F",
+        "feature": "document"
+      },
+      {
+        "type": "separator"
+      },
+      {
         "id": "selection.selectAll",
         "label": "Select All",
         "accelerator": "CmdOrCtrl+A",

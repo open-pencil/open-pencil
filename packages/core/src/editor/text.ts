@@ -13,10 +13,9 @@ import type { TextEditorState } from '#core/text/editor'
 import { hasGlyphOutlines } from '#core/text/font/glyphs'
 import { prepareTextFonts } from '#core/text/prepare'
 
-import { applyBoundTextEdit } from './components/authoring/text-edit'
 import { fitEmptyLabelToPlaceholder } from './connectors/label-edit'
-import { recordEdit, recordFieldEdits } from './history/edit'
-import { generatedTextRename } from './text/name'
+import { recordFieldEdits } from './history/edit'
+import { followTextChange } from './text/follow'
 import { pathTextEditChanges } from './text/path-edit'
 import {
   createTextEditSession,
@@ -232,15 +231,7 @@ export function createTextActions(ctx: EditorContext) {
         }))
       ])
       if (before.text !== after.text) {
-        if (node && 'text' in node.boundVariables)
-          variableBindings.unbindVariable(result.nodeId, 'text')
-        applyBoundTextEdit(ctx, result.nodeId, after.text)
-        const rename = generatedTextRename(ctx.graph, result.nodeId, after.text)
-        if (rename) {
-          recordEdit(ctx, { label: 'Rename', selection: 'keep' }, () =>
-            ctx.graph.updateNode(rename.frameId, { name: rename.name })
-          )
-        }
+        followTextChange(ctx, result.nodeId, after.text, variableBindings.unbindVariable)
       }
     })
   }

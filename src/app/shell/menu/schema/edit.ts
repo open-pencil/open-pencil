@@ -64,6 +64,13 @@ export const EDIT_MENU: AppMenuGroupSchema = {
     },
     { type: 'separator' },
     {
+      id: 'find',
+      feature: 'document',
+      label: 'Find and Replace…',
+      shortcut: 'Mod+F'
+    },
+    { type: 'separator' },
+    {
       id: 'selection.selectAll',
       feature: 'document',
       label: 'Select All',

@@ -1,25 +1,43 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { showView, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
-const editor = useEditorSetupWithClear('/?test')
+const editor = useEditorSetupWithClear('/?test&no-rulers')
 
-function seedTexts(texts: string[]) {
-  return editor.page.evaluate((contents) => {
+const panel = () => editor.page.getByRole('search')
+const field = () => panel().getByRole('searchbox')
+const results = () => panel().getByRole('listitem').getByRole('button')
+
+/** Texts down a card, the first with a word across two styles and the last turned. */
+async function seedTexts(texts: string[]) {
+  const seeded = await editor.page.evaluate((contents) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
+    const card = store.graph.createNode('FRAME', store.state.currentPageId, {
+      x: 20,
+      y: 20,
+      width: 320,
+      height: 40 + contents.length * 50,
+      clipsContent: true,
+      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
+    })
     const ids = contents.map(
       (text, index) =>
-        store.graph.createNode('TEXT', store.state.currentPageId, {
+        store.graph.createNode('TEXT', card.id, {
           name: `Text ${index + 1}`,
           text,
-          x: 100,
-          y: 100 + index * 60,
-          width: 240,
-          height: 24
+          x: 24,
+          y: 24 + index * 50,
+          width: 280,
+          height: 28,
+          fontSize: 20,
+          rotation: index > 1 && index === contents.length - 1 ? 8 : 0,
+          styleRuns: index === 0 ? [{ start: 3, length: 5, style: { fontWeight: 700 } }] : []
         }).id
     )
     store.requestRender()
     return ids
   }, texts)
+  return seeded
 }
 
 function textsOf(ids: string[]) {
@@ -31,79 +49,66 @@ function textsOf(ids: string[]) {
 }
 
 function selectedIds() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return [...store.state.selectedIds]
+  return editor.page.evaluate(() => [...(window.openPencil?.getStore?.()?.state.selectedIds ?? [])])
+}
+
+async function find(query: string) {
+  await editor.page.keyboard.press('ControlOrMeta+f')
+  await expect(field()).toBeFocused()
+  await field().fill(query)
+}
+
+test.afterEach(async () => {
+  editor.canvas.assertNoErrors()
+  // These tests share one document, which keeps its search.
+  await editor.page.evaluate(() => {
+    const search = window.openPencil?.getStore?.()?.find
+    if (!search) return
+    search.close()
+    search.replacing.value = false
+    Object.assign(search.options, { query: '', replacement: '' })
   })
-}
-
-async function openPanel() {
-  await editor.page.keyboard.press('Meta+f')
-  const panel = editor.page.getByRole('search')
-  await expect(panel).toBeVisible()
-  return panel
-}
-
-test('Mod+F opens the panel with the query field focused, Escape closes it', async () => {
-  const panel = await openPanel()
-  await expect(panel.getByRole('textbox').first()).toBeFocused()
-  await editor.page.keyboard.press('Escape')
-  await expect(panel).toBeHidden()
 })
 
-test('Enter walks the matches and selects each layer', async () => {
-  const [first, second] = await seedTexts(['Pencil one', 'second PENCIL', 'unrelated'])
-  const panel = await openPanel()
-  await panel.getByRole('textbox').first().fill('pencil')
-
-  await editor.page.keyboard.press('Enter')
-  await expect.poll(selectedIds).toEqual([second])
-  await editor.page.keyboard.press('Enter')
+test('lists a row per match and walks them from the field or the list', async () => {
+  const [first, second] = await seedTexts(['Pencil and pencil', 'a PENCIL', 'unrelated'])
+  await find('pencil')
+  await expect(results()).toHaveCount(3)
   await expect.poll(selectedIds).toEqual([first])
+
   await editor.page.keyboard.press('Shift+Enter')
   await expect.poll(selectedIds).toEqual([second])
-  await editor.page.keyboard.press('Escape')
+  await results().first().click()
+  await expect.poll(selectedIds).toEqual([first])
+
+  await field().press('Escape')
+  await expect(panel()).toBeHidden()
 })
 
-test('match case leaves out the matches in another case', async () => {
-  const [first] = await seedTexts(['Pencil one', 'second pencil'])
-  const panel = await openPanel()
-  await panel.getByRole('textbox').first().fill('Pencil')
-  await panel.getByRole('button', { name: 'Match case' }).click()
-  const next = panel.getByRole('button', { name: 'Next match' })
-  await next.click()
-  await expect.poll(selectedIds).toEqual([first])
-  await next.click()
-  await expect.poll(selectedIds).toEqual([first])
-  // The panel keeps its options between openings; leave them as found.
-  await panel.getByRole('button', { name: 'Match case' }).click()
-  await editor.page.keyboard.press('Escape')
+test('marks every match on the canvas, the current one in its own color', async () => {
+  await seedTexts(['Pencil and pencil', 'a PENCIL', 'no match', 'a turned pencil'])
+  await find('pencil')
+  await expect(results()).toHaveCount(4)
+  await editor.page.evaluate(() => window.openPencil?.getStore?.()?.clearSelection())
+  // Finding a match brings it to the middle of the canvas.
+  await showView(editor.page, { panX: 0, panY: 0, zoom: 1 })
+  await waitForSettledScene(editor.page)
+  expect(await editor.canvas.screenshotCanvasRegion(360, 280)).toMatchSnapshot('marks.png', {
+    maxDiffPixelRatio: 0.002
+  })
 })
 
-test('Replace all rewrites every match and one undo restores them', async () => {
-  const ids = await seedTexts(['Pencil and pencil', 'a PENCIL', 'unrelated'])
-  const panel = await openPanel()
-  await panel.getByRole('textbox').first().fill('pencil')
-  await panel.getByRole('textbox').nth(1).fill('pen')
-  await panel.getByRole('button', { name: 'Replace all' }).click()
+test('replaces one match and goes to the next, or all of them in one undo step', async () => {
+  const ids = await seedTexts(['Pencil and pencil', 'a PENCIL'])
+  await find('pencil')
+  await panel().getByRole('button', { name: 'Find options' }).click()
+  await editor.page.getByRole('menuitemcheckbox', { name: 'Replace' }).click()
+  await panel().getByRole('textbox', { name: 'Replace with' }).fill('pen')
+  await panel().getByRole('button', { name: 'Replace', exact: true }).click()
+  await expect.poll(() => textsOf(ids)).toEqual(['Pen and pencil', 'a PENCIL'])
 
-  await expect.poll(() => textsOf(ids)).toEqual(['pen and pen', 'a pen', 'unrelated'])
-
+  await panel().getByRole('button', { name: 'Replace all' }).click()
+  await expect.poll(() => textsOf(ids)).toEqual(['Pen and pen', 'a PEN'])
   await editor.canvas.undo()
-  await expect.poll(() => textsOf(ids)).toEqual(['Pencil and pencil', 'a PENCIL', 'unrelated'])
-  await editor.page.keyboard.press('Escape')
-  editor.canvas.assertNoErrors()
-})
-
-test('Replace changes the current match and moves to the next', async () => {
-  const [first, second] = await seedTexts(['red one', 'red two'])
-  const panel = await openPanel()
-  await panel.getByRole('textbox').first().fill('red')
-  await panel.getByRole('textbox').nth(1).fill('blue')
-  await panel.getByRole('button', { name: 'Replace', exact: true }).click()
-
-  await expect.poll(() => textsOf([first, second])).toEqual(['blue one', 'red two'])
-  await expect.poll(selectedIds).toEqual([second])
-  await editor.page.keyboard.press('Escape')
+  await expect.poll(() => textsOf(ids)).toEqual(['Pen and pencil', 'a PENCIL'])
 })

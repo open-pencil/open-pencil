@@ -1,5 +1,3 @@
-export { countMatches, findInDocument, textMatchRanges } from './search'
-export type { FindContext, FindHit, FindScope, TextRange, TextSearchOptions } from './search'
-export { replaceRanges } from './replace'
-export type { TextReplacement } from './replace'
-export { replaceHits } from './apply'
+export { findTextOnPage, textSearchPattern } from './search'
+export type { TextMatch, TextSearchOptions } from './search'
+export type { TextReplaceOptions } from './replacement'
