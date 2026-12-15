@@ -1,4 +1,4 @@
-import { omit, pick } from 'es-toolkit'
+import { omit, pick, uniq } from 'es-toolkit'
 
 import type { Editor, EditorUndoStep } from '@open-pencil/core'
 import {
@@ -7,8 +7,7 @@ import {
   installCodeComponentRenderer,
   renderCodeComponent,
   setCodeInstanceLayers,
-  staleCodeInstances,
-  withCodeInstanceProps
+  staleCodeInstances
 } from '@open-pencil/core/code-components'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import type { SceneNode } from '@open-pencil/scene-graph'
@@ -18,10 +17,12 @@ import {
   codeSlotBoxes,
   codeSlotPlaceholderId,
   readCodeComponent,
+  withCodeComponent,
   withCodeSlot,
   type CodeComponent,
   type CodeSlotBox
 } from '@open-pencil/scene-graph/code-components'
+import { inspectedFrame } from '@open-pencil/scene-graph/generated'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { createMutex } from '@open-pencil/std/async'
 import { errorMessage } from '@open-pencil/std/errors'
@@ -113,35 +114,93 @@ export async function placeCodeComponent(
   return id
 }
 
-/** Prop changes take turns, so a slow render never lands over a later one. */
-const propChanges = createMutex()
+/** Changes to a component take turns, so a slow render never lands over a later one. */
+const componentChanges = createMutex()
 
 /**
- * Renders a code instance again with the props `change` makes of those it has once its turn
+ * The selection with each rendered layer of the instances in `redrawn` given as its instance: a
+ * render replaces those layers, and its component stays selected.
+ */
+function selectionPastRedraw(editor: Editor, redrawn: (instanceId: string) => boolean): string[] {
+  return uniq(
+    [...editor.state.selectedIds].map((id) => {
+      const node = editor.graph.getNode(id)
+      const frame = node && inspectedFrame(editor.graph, node)
+      return frame && redrawn(frame.id) ? frame.id : id
+    })
+  )
+}
+
+/**
+ * Records `draw`, which replaces what instances rendered, as the document's own step: it runs
+ * also while a rendered layer is selected to be read, and leaves that layer's instance selected.
+ */
+function recordRedraw(
+  editor: Editor,
+  options: Parameters<Editor['recordEdit']>[0],
+  redrawn: (instanceId: string) => boolean,
+  draw: () => void
+): void {
+  const selected = selectionPastRedraw(editor, redrawn)
+  editor.asHost(() => editor.recordEdit(options, draw))
+  if (selected.some((id) => !editor.state.selectedIds.has(id))) editor.select(selected)
+  editor.requestRender()
+}
+
+/**
+ * Renders a code instance again as the component `change` makes of the one it has once its turn
  * comes, and replaces its sublayers, as one undo step.
  */
-async function changeCodeInstanceProps(
+async function changeCodeInstance(
+  editor: Editor,
+  id: string,
+  label: string,
+  change: (component: CodeComponent) => CodeComponent
+): Promise<void> {
+  await componentChanges.run(async () => {
+    const before = editor.graph.getNode(id)
+    const current = before && readCodeComponent(before)
+    if (!current) throw new Error('The layer is not a code instance')
+    const component = change(current)
+    const render = await renderedLayers(component, codeSlotBoxes(editor.graph, id))
+    recordRedraw(
+      editor,
+      { label, selection: 'keep', ownStep: true },
+      (instanceId) => instanceId === id,
+      () => {
+        const instance = editor.graph.getNode(id)
+        // Deleted while its component rendered.
+        if (!instance) return
+        editor.graph.updateNode(id, { pluginData: withCodeComponent(instance, component) })
+        setCodeInstanceLayers(editor.graph, id, render)
+        const pageId = editor.graph.pageOf(id)
+        if (pageId) computeAllLayouts(editor.graph, pageId)
+      }
+    )
+  })
+}
+
+function changeCodeInstanceProps(
   editor: Editor,
   id: string,
   change: (props: CodeComponent['props']) => CodeComponent['props']
 ): Promise<void> {
-  await propChanges.run(async () => {
-    const before = editor.graph.getNode(id)
-    const component = before && readCodeComponent(before)
-    if (!component) throw new Error('The layer is not a code instance')
-    const props = change(component.props)
-    const render = await renderedLayers({ ...component, props }, codeSlotBoxes(editor.graph, id))
-    editor.recordEdit({ label: 'Change component props', selection: 'keep', ownStep: true }, () => {
-      const instance = editor.graph.getNode(id)
-      // Deleted while its component rendered.
-      if (!instance) return
-      editor.graph.updateNode(id, { pluginData: withCodeInstanceProps(instance, props) })
-      setCodeInstanceLayers(editor.graph, id, render)
-      const pageId = editor.graph.pageOf(id)
-      if (pageId) computeAllLayouts(editor.graph, pageId)
-    })
-    editor.requestRender()
-  })
+  return changeCodeInstance(editor, id, 'Change component props', (component) => ({
+    ...component,
+    props: change(component.props)
+  }))
+}
+
+/**
+ * Renders a code instance again from `source` in place of its component's, and keeps it as the
+ * component's source once it renders; source that fails to compile or render leaves the instance
+ * as it is and rejects with why.
+ */
+export function setCodeInstanceSource(editor: Editor, id: string, source: string): Promise<void> {
+  return changeCodeInstance(editor, id, 'Change component source', (component) => ({
+    ...component,
+    source
+  }))
 }
 
 /** Renders a code instance again with `props` in place of those it has. */
@@ -234,7 +293,7 @@ export function drawStaleCodeInstances(
   editor: Editor,
   options: DrawStaleOptions = {}
 ): Promise<CodeInstanceFailure[]> {
-  return propChanges.run(async () => {
+  return componentChanges.run(async () => {
     const failures = new Map<string, CodeInstanceFailure>()
     // A component that is slot content of another changes that one's slot when it is drawn.
     for (let pass = 0; pass < MAX_DRAW_PASSES; pass++) {
@@ -272,16 +331,20 @@ async function drawStalePass(
   // Another document opened while these rendered.
   if (drawn.size === 0 || editor.graph !== graph) return { changed: false, failures }
   const step = options.joinStep ? { joinStep: options.joinStep } : { ownStep: true }
-  editor.recordEdit({ label: 'Draw components', selection: 'keep', ...step }, () => {
-    const pages = new Set<string>()
-    for (const [id, layers] of drawn) {
-      if (!graph.getNode(id)) continue
-      setCodeInstanceLayers(graph, id, layers)
-      const page = graph.pageOf(id)
-      if (page) pages.add(page)
+  recordRedraw(
+    editor,
+    { label: 'Draw components', selection: 'keep', ...step },
+    (instanceId) => drawn.has(instanceId),
+    () => {
+      const pages = new Set<string>()
+      for (const [id, layers] of drawn) {
+        if (!graph.getNode(id)) continue
+        setCodeInstanceLayers(graph, id, layers)
+        const page = graph.pageOf(id)
+        if (page) pages.add(page)
+      }
+      for (const pageId of pages) computeAllLayouts(graph, pageId)
     }
-    for (const pageId of pages) computeAllLayouts(graph, pageId)
-  })
-  editor.requestRender()
+  )
   return { changed: true, failures }
 }

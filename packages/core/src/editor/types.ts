@@ -234,6 +234,11 @@ export interface PencilState {
 export interface EditorViewState {
   currentPageId: string
   selectedIds: Set<string>
+  /**
+   * Whether the selection holds a layer a generated frame drew and lets be read, such as one a
+   * code component rendered: layers do not change while it does (`resolveEditorProfile`).
+   */
+  inspecting?: boolean
   marquee: Rect | null
   snapGuides: SnapGuide[]
   /**
