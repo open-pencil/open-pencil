@@ -12,6 +12,7 @@ import {
   codePropControls,
   codeSlotBoxes,
   codeSlotPlaceholderId,
+  codeSlotRows,
   isCodeInstanceStale,
   withCodeSlot,
   detachCodeInstance,
@@ -199,4 +200,31 @@ test('slot content is a layer of its own, which a render places and keeps', () =
 
   graph.updateNode(badge.id, { width: 160 })
   expect(isCodeInstanceStale(graph, getNodeOrThrow(graph, instance.id))).toBe(true)
+})
+
+test('its slots are those its source declared, then any other its layers are content of', () => {
+  const graph = makeSceneGraph()
+  const page = graph.getPages()[0].id
+  const instance = createCodeInstance(graph, page, COMPONENT)
+  expect(codeSlotRows(graph, getNodeOrThrow(graph, instance.id))).toEqual([])
+
+  const extra = graph.createNode('FRAME', instance.id, { name: 'Extra', width: 10, height: 10 })
+  graph.updateNode(extra.id, { pluginData: withCodeSlot(extra, 'aside') })
+  setCodeInstanceLayers(graph, instance.id, { ...rendered('Hello'), slots: ['default', 'footer'] })
+  expect(codeSlotRows(graph, getNodeOrThrow(graph, instance.id))).toEqual([
+    { slot: 'default', layerIds: [] },
+    { slot: 'footer', layerIds: [] },
+    { slot: 'aside', layerIds: [extra.id] }
+  ])
+
+  // A React component's children are its default slot, which its source does not name.
+  const react = createCodeInstance(graph, page, {
+    framework: 'react',
+    filename: 'Card.jsx',
+    source: 'export default () => null',
+    props: {}
+  })
+  expect(codeSlotRows(graph, getNodeOrThrow(graph, react.id))).toEqual([
+    { slot: 'default', layerIds: [] }
+  ])
 })
