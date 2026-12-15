@@ -94,7 +94,8 @@ export function fill<T extends SyntaxNode>(
 /**
  * A copy whose strings are spelled by `jsesc` in `quotes`, so every string prints the same way and
  * none can close or swallow the `<script>` element a module may be embedded in, such as a Vue
- * component's: `</script` and `<!--` are written so JavaScript reads them back unchanged.
+ * component's: `</script` and `<!--` are written so JavaScript reads them back unchanged. Template
+ * literals print as parsed: they are the exporter's own source, so values must go in as strings.
  */
 export function withQuotedStrings(node: SyntaxNode, quotes: 'single' | 'double'): SyntaxNode {
   const copy: SyntaxNode = { ...node }
