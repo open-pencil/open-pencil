@@ -46,5 +46,6 @@
   "browserSupport": "Verifica il supporto",
   "showPassword": "Mostra password",
   "hidePassword": "Nascondi password",
+  "selected": "Selezionato",
   "typeToConfirm": "Per confermare, digita «{text}»."
 }

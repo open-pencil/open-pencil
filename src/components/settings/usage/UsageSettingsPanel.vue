@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useDiagnosticsSettings } from '@/app/diagnostics/settings'
+import { formatNumber } from '@/app/i18n/number'
 import { useUsageSettings } from '@/app/usage/settings/use'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
@@ -14,7 +15,7 @@ const diagnosticMessages = useMessages('diagnostics')
 const settings = useMessages('settings')
 
 function formatTokenValue(value: number | null): string {
-  return value === null ? diagnosticMessages.value.usageNotReported : value.toLocaleString()
+  return value === null ? diagnosticMessages.value.usageNotReported : formatNumber(value)
 }
 
 const { summary } = useUsageSettings()
@@ -24,8 +25,8 @@ const totals = computed(() => {
   const messages = diagnosticMessages.value
   const current = summary.value
   return [
-    { label: messages.usageRequests, value: current.requests.toLocaleString() },
-    { label: messages.usageCompleted, value: current.completedRequests.toLocaleString() },
+    { label: messages.usageRequests, value: formatNumber(current.requests) },
+    { label: messages.usageCompleted, value: formatNumber(current.completedRequests) },
     { label: messages.usageInputTokens, value: formatTokenValue(current.inputTokens) },
     { label: messages.usageOutputTokens, value: formatTokenValue(current.outputTokens) },
     { label: messages.usageCachedInputTokens, value: formatTokenValue(current.cacheReadTokens) },

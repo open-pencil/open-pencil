@@ -13,6 +13,8 @@ type LayoutActionKey =
   | 'removeSizeLimit'
   | 'commitProp'
   | 'setAxisSizing'
+  | 'setRelativeBasis'
+  | 'updateRelativePercent'
   | 'updateAxisSize'
   | 'commitAxisSize'
   | 'toggleAspectRatioLock'

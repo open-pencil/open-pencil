@@ -7,6 +7,7 @@ import * as v from 'valibot'
 
 import { createDeferred } from '@open-pencil/std/async'
 import { errorMessage, toError } from '@open-pencil/std/errors'
+import { SECOND_MS } from '@open-pencil/std/timing'
 
 import { companionPackageManager, globalInstallCommand } from '@/app/ai/agents/setup/companions'
 import { canRunHostProcesses } from '@/app/tauri/capabilities'
@@ -22,6 +23,7 @@ import {
 } from './discovery'
 import {
   classifySpawnFailure,
+  failureFromError,
   mcpFailure,
   MCP_INSTALL_TARGET,
   MCPStartupError,
@@ -39,9 +41,11 @@ import {
 import {
   disabledMCPTools,
   mcpAuthenticationEnabled,
+  mcpDirectories,
   mcpPort,
   mcpRootDirectory,
-  mcpScope
+  mcpScope,
+  type MCPDirectory
 } from './preferences'
 
 export interface AutomationServerHandle {
@@ -75,6 +79,8 @@ const MCP_APP_ATTACH_TIMEOUT_MS = 30_000
 // a Windows VM, issue #1167). The app waits this long for it, leaving the rest of the attach
 // grace above for the app to connect once it does.
 const MCP_STARTUP_HEALTH_DEADLINE_MS = MCP_APP_ATTACH_TIMEOUT_MS - 10_000
+// A server killed for failing the version check exits at once; this bounds the wait for it.
+const MCP_EXIT_AFTER_KILL_MS = 2 * SECOND_MS
 
 /** Delays used while a spawned server comes up; tests shorten them. */
 export interface MCPStartupTiming {
@@ -95,6 +101,8 @@ let runtimeAutomationAuthToken: string | null = DEV_AUTOMATION_AUTH_TOKEN
 let runtimeClientToken: string | null = null
 let runtimeAutomationStartupError: Error | null = null
 let runtimeAutomationStartupFailure: MCPFailure | null = null
+// How many folders the last launch gave its server, which a server must be able to read as a list.
+let launchedFolderCount = 1
 
 /**
  * The startup failure recorded by the most recent spawn attempt. Settings uses
@@ -125,6 +133,16 @@ export function getAutomationStartupError(): Error | null {
 
 export function getAutomationStartupFailure(): MCPFailure | null {
   return runtimeAutomationStartupFailure
+}
+
+/** Why this app cannot use the server that answered health, judged as its launch would judge it. */
+export function automationCompatibilityFailure(health: AutomationHealth): MCPFailure | null {
+  try {
+    assertCompatibleMCPVersion(health, undefined, launchedFolderCount)
+    return null
+  } catch (error) {
+    return failureFromError(error)
+  }
 }
 
 function missingMCPError(searched: string[] = []): Error {
@@ -294,14 +312,42 @@ function forgetDesktopTokens(tokens: EditorTokens | null) {
   if (runningAutomationPort.value === tokens.port) runningAutomationPort.value = null
 }
 
+/**
+ * Has the app confirm the folders trusted in Settings, in a system dialog the editor cannot
+ * answer. A folder the person refuses has its trust turned off, so the server starts with it
+ * untrusted and the next start does not ask again.
+ */
+async function confirmTrust(directories: MCPDirectory[]): Promise<MCPDirectory[]> {
+  if (!directories.some((directory) => directory.trusted)) return directories
+  const answer = await invoke<unknown>('mcp_trust_directories', { directories })
+  const refused = new Set(v.parse(v.array(v.string()), answer))
+  if (refused.size === 0) return directories
+  const untrust = (list: MCPDirectory[]) =>
+    list.map((directory) =>
+      refused.has(directory.path) ? { ...directory, trusted: false } : directory
+    )
+  // Settings changed while the person answered keep the change, so a folder turned off meanwhile
+  // stays off; only the refused folders change. This start uses the folders that were asked
+  // about, and later changes apply from the next one, as any change in Settings does.
+  if (mcpDirectories.value) mcpDirectories.value = untrust(mcpDirectories.value)
+  return untrust(directories)
+}
+
 async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServerHandle | null> {
   const lookup = await invoke<MCPLookup>('mcp_lookup')
   if (!lookup.available) return rememberStartupError(missingMCPError(lookup.searched))
 
-  // Scope file tools to the configured root, defaulting to the user's home.
-  // The app bundle directory (Tauri executableDir) is read-only and cannot be
-  // used as a safe fallback for open_document, save_document, or export tools.
-  const mcpRoot = mcpRootDirectory.value.trim() || (await resolveTauriHomeDir())
+  const directories = mcpDirectories.value ?? [
+    { path: await resolveTauriHomeDir(), trusted: false }
+  ]
+  if (directories.length === 0) {
+    return rememberStartupError(
+      new Error('Add a folder in MCP settings before starting the server.')
+    )
+  }
+  const [first] = directories
+  const confirmed = await confirmTrust(directories)
+  launchedFolderCount = confirmed.length
   let startupStderr = ''
   // The tokens this launch stored, which its server's end forgets.
   let owned: EditorTokens | null = null
@@ -327,7 +373,8 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
         kind: 'mcpServer',
         port: mcpPort.value,
         tokenlessClients: !mcpAuthenticationEnabled.value,
-        root: mcpRoot,
+        root: first.path,
+        directories: confirmed,
         disabledTools: [...disabledMCPTools.value],
         scope: mcpScope()
       },
@@ -384,7 +431,8 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
       // The manager that installed this copy updates it; another would install a second copy.
       assertCompatibleMCPVersion(
         health,
-        globalInstallCommand(MCP_INSTALL_TARGET, companionPackageManager(lookup.path))
+        globalInstallCommand(MCP_INSTALL_TARGET, companionPackageManager(lookup.path)),
+        confirmed.length
       )
       runtimeAutomationAuthToken = tokens.appToken
       runtimeClientToken = tokens.clientToken
@@ -402,7 +450,9 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
         managed: true
       }
     } catch (err) {
+      // Killing only signals the child; wait for it to exit so its port is free for the next start.
       await child.kill().catch(() => undefined)
+      await Promise.race([childClosed, promiseTimeout(MCP_EXIT_AFTER_KILL_MS)])
       forgetDesktopTokens(tokens)
       throw err
     }

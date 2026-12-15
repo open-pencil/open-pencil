@@ -544,3 +544,35 @@ export function createVectorRegionsScene(graph: SceneGraph, pageId: string): voi
     })
   }
 }
+
+/**
+ * A curve whose only handle sits at its start, ending in an arrow head that points along that
+ * far handle rather than along the chord.
+ */
+export function createFarHandleArrowScene(graph: SceneGraph, pageId: string): void {
+  graph.createNode('VECTOR', pageId, {
+    name: 'Far-handle curve',
+    x: 80,
+    y: 140,
+    width: 200,
+    height: 80,
+    strokes: [
+      {
+        type: 'SOLID',
+        color: { r: 0.08, g: 0.1, b: 0.18, a: 1 },
+        weight: 4,
+        visible: true,
+        opacity: 1,
+        align: 'CENTER'
+      }
+    ],
+    vectorNetwork: {
+      vertices: [
+        { x: 0, y: 80 },
+        { x: 200, y: 80, strokeCap: 'ARROW_EQUILATERAL' }
+      ],
+      segments: [{ start: 0, end: 1, tangentStart: { x: 40, y: -160 }, tangentEnd: ZERO }],
+      regions: []
+    }
+  })
+}

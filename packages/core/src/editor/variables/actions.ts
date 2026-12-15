@@ -10,11 +10,17 @@ import {
   type VariableType,
   type VariableValue
 } from '@open-pencil/scene-graph'
-import { tokenExpressionForValue, type BindingScope } from '@open-pencil/scene-graph/variables'
+import {
+  everyVariableIdOf,
+  tokenExpressionForValue,
+  type BindingScope
+} from '@open-pencil/scene-graph/variables'
 
 import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { reconcileVariableLayouts } from '#core/layout/variables'
+
+import { tokenCSSValue } from './css'
 
 /** What a variable means as a design token beyond its values: how CSS and code read it. */
 export type VariableTokenFields = Pick<
@@ -76,7 +82,7 @@ export function createVariableActions(ctx: EditorContext) {
 
   /** Every variable in a collection, the ones a change to its modes can reach. */
   function collectionScope(collectionId: string): BindingScope {
-    return { variables: [...(ctx.graph.variableCollections.get(collectionId)?.variableIds ?? [])] }
+    return { variables: everyVariableIdOf(ctx.graph, collectionId) }
   }
 
   function getVariablesByType(type: VariableType) {
@@ -139,10 +145,10 @@ export function createVariableActions(ctx: EditorContext) {
 
   function removeCollection(id: string) {
     const collection = ctx.graph.variableCollections.get(id)
-    if (!collection) return
+    if (!collection || collection.deleted) return
     const scope: BindingScope = { variables: [...collection.variableIds] }
     record('Remove collection', () => {
-      ctx.graph.removeCollection(id)
+      ctx.graph.deleteCollection(id)
       refreshVariables(scope)
     })
   }
@@ -153,10 +159,11 @@ export function createVariableActions(ctx: EditorContext) {
   }
 
   function removeVariable(id: string) {
-    if (!ctx.graph.variables.has(id)) return
+    const variable = ctx.graph.variables.get(id)
+    if (!variable || variable.deleted) return
     // Undo puts the variable back where it was: its collection's order is recorded with it.
     record('Remove variable', () => {
-      ctx.graph.removeVariable(id)
+      ctx.graph.deleteVariable(id)
       refreshVariables({ variables: [id] })
     })
   }
@@ -182,7 +189,9 @@ export function createVariableActions(ctx: EditorContext) {
   function duplicateVariable(id: string, name: string): string | undefined {
     const source = ctx.graph.variables.get(id)
     const collection = source && ctx.graph.variableCollections.get(source.collectionId)
-    if (!source || !collection) return undefined
+    if (!source || source.deleted || !collection) {
+      return undefined
+    }
     const copy = record('Duplicate variable', () => {
       const created = ctx.graph.createVariable(name, source.type, source.collectionId)
       const duplicate: Variable = { ...structuredClone(source), id: created.id, name }
@@ -287,6 +296,26 @@ export function createVariableActions(ctx: EditorContext) {
     )
   }
 
+  /**
+   * Write CSS for one mode in one undo step: arithmetic a formula computes becomes the mode's
+   * value, and anything else its CSS expression (`tokenCSSValue`). Gives what it became.
+   */
+  function setVariableCSS(id: string, modeId: string, css: string) {
+    const variable = ctx.graph.variables.get(id)
+    const result = variable && tokenCSSValue(ctx.graph, id, modeId, css)
+    if (!variable || !result) return undefined
+    const next: ModeEntry =
+      result.kind === 'formula'
+        ? { value: result.value, expression: undefined }
+        : { value: modeEntry(variable, modeId).value, expression: result.expression }
+    record('Update variable value', () => {
+      const target = changingVariable(id)
+      if (target) setModeEntry(target, modeId, next)
+      refreshVariables({ variables: [id] })
+    })
+    return result.kind
+  }
+
   /** Change token fields in one undo step; a field set to `undefined` is cleared. */
   function updateVariableToken(id: string, patch: Partial<VariableTokenFields>) {
     const variable = ctx.graph.variables.get(id)
@@ -346,6 +375,7 @@ export function createVariableActions(ctx: EditorContext) {
 
   return {
     refreshVariables,
+    setVariableCSS,
     updateVariableToken,
     setModeCondition,
     duplicateVariable,

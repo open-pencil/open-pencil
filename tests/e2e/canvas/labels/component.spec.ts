@@ -23,8 +23,8 @@ test.beforeEach(async () => {
   await canvas.clearCanvas()
 })
 
-test('component labels in component sets are hit-tested above the component bounds', async () => {
-  const componentId = await page.evaluate(() => {
+test('variants in a component set go unnamed, so a click above one selects nothing', async () => {
+  await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     const graph = store.graph
@@ -38,7 +38,7 @@ test('component labels in component sets are hit-tested above the component boun
       fills: [],
       strokes: []
     })
-    const component = graph.createNode('COMPONENT', set.id, {
+    graph.createNode('COMPONENT', set.id, {
       name: 'Primary',
       x: 20,
       y: 40,
@@ -54,7 +54,6 @@ test('component labels in component sets are hit-tested above the component boun
     store.state.panY = 80
     store.clearSelection()
     store.requestRender()
-    return component.id
   })
   await canvas.waitForRender()
 
@@ -63,7 +62,8 @@ test('component labels in component sets are hit-tested above the component boun
 
   const componentTopY = 80 + (100 + 40) * 2
   const componentLeftX = 80 + (100 + 20) * 2
-  await expect(page).toHaveScreenshot('component-set-member-label.png', {
+  // Figma names only the set; the strip above its variant stays empty.
+  await expect(page).toHaveScreenshot('component-set-member-unnamed.png', {
     clip: { x: box.x + componentLeftX, y: box.y + componentTopY - 24, width: 240, height: 24 },
     maxDiffPixels: 0,
     threshold: 0
@@ -76,6 +76,6 @@ test('component labels in component sets are hit-tested above the component boun
     if (!store) throw new Error('OpenPencil store not initialized')
     return [...store.state.selectedIds]
   })
-  expect(selected).toEqual([componentId])
+  expect(selected).toEqual([])
   canvas.assertNoErrors()
 })

@@ -45,6 +45,7 @@
   "failureUnavailable": "Auf dem Server ist ein Fehler aufgetreten. Versuche es gleich noch einmal.",
   "failureCancelled": "Die Anmeldung wurde abgebrochen.",
   "failureEnrollmentClosed": "Dieser Server nimmt keine neuen Konten an.",
+  "failureEmailUnverified": "Dein Anbieter hat diese E-Mail-Adresse nicht bestätigt. Bestätige sie dort und melde dich dann erneut an.",
   "checkEmailTitle": "Prüfe deine E-Mails",
   "checkEmailDescription": "Wir haben einen Link an {email} gesendet. Öffne ihn auf diesem Gerät, um die Kontoerstellung abzuschließen.",
   "sendAgain": "Erneut senden",

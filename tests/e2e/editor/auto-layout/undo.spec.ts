@@ -56,6 +56,7 @@ test('layout guide live numeric edits form one Undo record', async ({ page }) =>
       (id) => window.openPencil?.getStore?.().graph.getNode(id)?.layoutGrids[0].count,
       id
     )
+  await page.locator('[data-property="layout-guide-settings"]').click()
   const field = page.getByRole('spinbutton', { name: 'Count', exact: true })
   await field.dblclick()
   await field.fill('12')

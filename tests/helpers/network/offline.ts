@@ -14,8 +14,9 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 /**
  * Where answers from services outside the tests are kept once downloaded, one file a request.
  * Outside the repository's sources; CI keeps the folder between runs. Delete it to download again.
+ * The name's version changes with what an entry keeps, so older entries download again.
  */
-const CACHE = repoPath('node_modules/.cache/open-pencil-network')
+const CACHE = repoPath('node_modules/.cache/open-pencil-network-v2')
 
 const cachedSchema = v.object({
   url: v.string(),
@@ -29,8 +30,11 @@ const ENDED = /Test ended|disposed|has been closed|Target closed/
 /** Requests the browser tests could neither answer from the cache nor download, in order. */
 export const blockedRequests: string[] = []
 
-/** The headers a cached answer keeps: what a browser needs to read it across origins. */
-const KEPT_HEADERS = ['content-type', 'access-control-allow-origin']
+/**
+ * The headers a cached answer keeps: what a browser needs to read it across origins, and what
+ * the Cloud API's contract requires of an answer, such as its gallery's caching.
+ */
+const KEPT_HEADERS = ['content-type', 'access-control-allow-origin', 'cache-control']
 
 /** A request's cache entry: its method, address, and body, as calls to one address differ by body. */
 function cacheName(request: Request): string {

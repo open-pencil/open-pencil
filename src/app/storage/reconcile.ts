@@ -1,3 +1,5 @@
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
 import type { StorageDocument } from '@/app/integrations/storage'
 import type { LocalCanvasMeta } from '@/app/storage/local-store'
 
@@ -58,7 +60,7 @@ export function reconcileStorageDocuments(
 
   return {
     documents: [...merged.values()].sort((first, second) =>
-      second.updatedAt.localeCompare(first.updatedAt)
+      compareCodeUnits(second.updatedAt, first.updatedAt)
     ),
     remoteDocumentsToSeed: remote.filter((document) => !localById.has(document.id)),
     localIdsToPurge: local

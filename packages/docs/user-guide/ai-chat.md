@@ -49,6 +49,15 @@ Some things to try:
 
 With a model that reads images, the AI checks its work by looking at a picture of what it made, so it can fix what it got wrong.
 
+## Plan First
+
+To agree on the work before the AI does it, choose **Plan** in the mode menu beside the model. The AI looks at the design and writes its plan as a [spec](/user-guide/specs) on the canvas, beside the frames it's about, and changes nothing else.
+
+- Read the plan on the canvas, and edit it there like any spec if you want something different. To have the AI rework it, ask in the chat; it reads your edits first.
+- **Build** under the plan switches back to **Build** and sends the plan, as it reads now, as your next message. The spec stays on the canvas as a record of what was agreed.
+
+Coding agents have a Plan mode of their own. When you approve a plan one of them made, the agent first puts it on the canvas as a spec, where it won't be in the way of what it builds next.
+
 ## While the AI Works
 
 - Keep working: the AI stays on the page where the message started. The chat says where it's working, with **Go to page** to get back.
@@ -118,7 +127,9 @@ The **Local MCP** tab sets the tools for [coding agents and other MCP clients](.
 
 ## Connect Other Tools {#external-mcp-connections}
 
-In the desktop app, coding agents can use other [MCP](https://modelcontextprotocol.io/) servers too, such as your issue tracker. In **Settings → MCP**, under **MCP connections**, add the server's address and, if it needs one, its token, and turn the connection on: agents don't get connections that are off. Only add servers you trust: their tools act with the access you give them.
+The AI can use other [MCP](https://modelcontextprotocol.io/) servers too, such as your issue tracker. In **Settings → MCP**, under **MCP connections**, add the server's address and, if it needs one, its token, and turn the connection on: the AI doesn't get connections that are off. Only add servers you trust: their tools act with the access you give them.
+
+With an API model, the chat asks before each call to another server's tools: check what it would send, then click **Allow** or **Deny**. When the reply waits on several calls, it goes on once you've answered each. Coding agents ask through their own permission prompts. In the browser, a server must allow requests from the page; the desktop app has no such limit.
 
 ## Get Notified
 

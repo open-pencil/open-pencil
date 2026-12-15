@@ -35,7 +35,7 @@ Apri **Risorse** in cima al pannello di sinistra. Elenca i componenti del tuo fi
 
 - Fai clic su un componente per inserirlo, o trascinalo sulla tela.
 - Scrivi nel campo di ricerca per trovarne uno per nome.
-- I pulsanti accanto alla ricerca passano dalla vista a griglia a quella a elenco e aprono le [librerie](./component-libraries).
+- I pulsanti accanto alla ricerca passano dalla vista a griglia a quella a elenco e aprono le [librerie](/user-guide/component-libraries).
 
 </GuideLegend>
 
@@ -110,28 +110,8 @@ Le impostazioni dello slot comprendono una descrizione, i componenti preferiti e
 
 ## Far funzionare un componente come un controllo
 
-Un comportamento trasforma un componente in un pulsante, un interruttore, un cursore, una scheda o un campo di testo funzionante quando visualizzi l’anteprima del design. I controlli vengono da [Reka UI](https://reka-ui.com).
-
-1. Seleziona il componente o il set di componenti.
-2. Fai clic su **+** accanto a **Comportamento** e scegli un controllo.
-3. Compila le righe che mostra.
-
-<GuideLegend>
-
-<GuideImage name="components/behaviour" alt="La sezione Comportamento di uno Switch, contrassegnata come Pronto, con Selezionato, On, Off, Cursore, Stati e Transizione" />
-
-- Le prime righe indicano quale proprietà contiene il valore, come **Selezionato** per un interruttore, e quale slot disegna ogni parte, come il suo **Cursore**.
-- **Stati** è la proprietà variante che definisce l’aspetto del controllo a riposo, sotto il puntatore, premuto, con focus, disattivato e non valido. **Aggiungi varianti di stato** le crea per te.
-- **Transizione** rende graduale il passaggio del controllo da uno stato all’altro. La sua durata e il suo easing possono seguire le [variabili di easing e di tempo](./variables#variabili-di-easing-e-di-tempo).
-
-</GuideLegend>
-
-**Pronto** compare quando il controllo funziona. Fino ad allora, una riga sotto il suo nome indica cosa manca: fai clic per andarci.
-
-Per provare i controlli, premi <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> o fai clic su ▶ accanto a **Condividi**. Gli interruttori scattano, i cursori si trascinano, le schede si aprono e i campi di testo accettano l’input. L’anteprima non modifica il file. **Ripristina** riporta ogni controllo allo stato iniziale, e <Keys mac="Esc" other="Esc" /> torna alla modifica.
-
-I comportamenti vengono salvati nei file `.fig`, e i componenti Vue, React e Storybook esportati li conservano, con ogni transizione scritta in CSS.
+Un [comportamento](./behaviours) trasforma un componente in un pulsante, interruttore, cursore, campo di testo, menu, selettore, finestra di dialogo o un altro controllo che funziona nell’anteprima. Seleziona il componente o il set di componenti, fai clic su **+** accanto a **Comportamento** e scegli un controllo; [Comportamenti](./behaviours) spiega il resto.
 
 ## Condividere componenti tra file
 
-Per usare gli stessi componenti in più file, pubblicali come [libreria di componenti](./component-libraries).
+Per usare gli stessi componenti in più file, pubblicali come [libreria di componenti](/user-guide/component-libraries).

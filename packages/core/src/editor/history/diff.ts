@@ -47,7 +47,8 @@ export function diffFields<T extends object>(
 
 /**
  * The fields `previous` and then `next` changed, as one change: each field's value before the
- * first of them that touched it, and after the last.
+ * first of them that touched it, and after the last. A field the second put back as the first
+ * found it is left out, and null when none is left.
  */
 export function mergeFieldChanges<T>(
   previous: FieldChanges<T> | null,
@@ -57,19 +58,38 @@ export function mergeFieldChanges<T>(
   if (!next) return previous
   const touchedBefore = new Set(Object.keys(previous.after))
   const touchedAfter = new Set(Object.keys(next.after))
+  const before: Partial<T> = { ...next.before, ...previous.before }
+  const after: Partial<T> = { ...previous.after, ...next.after }
+  const absent = {
+    before: [
+      ...previous.absent.before,
+      ...next.absent.before.filter((key) => !touchedBefore.has(String(key)))
+    ],
+    after: [
+      ...next.absent.after,
+      ...previous.absent.after.filter((key) => !touchedAfter.has(String(key)))
+    ]
+  }
+  const unchanged = new Set(
+    (Object.keys(after) as (keyof T)[]).filter(
+      (key) =>
+        absent.before.includes(key) === absent.after.includes(key) &&
+        isEqual(before[key], after[key])
+    )
+  )
+  if (unchanged.size === 0) return { id: previous.id, before, after, absent }
+  for (const key of unchanged) {
+    Reflect.deleteProperty(before, key)
+    Reflect.deleteProperty(after, key)
+  }
+  if (Object.keys(after).length === 0) return null
   return {
     id: previous.id,
-    before: { ...next.before, ...previous.before },
-    after: { ...previous.after, ...next.after },
+    before,
+    after,
     absent: {
-      before: [
-        ...previous.absent.before,
-        ...next.absent.before.filter((key) => !touchedBefore.has(String(key)))
-      ],
-      after: [
-        ...next.absent.after,
-        ...previous.absent.after.filter((key) => !touchedAfter.has(String(key)))
-      ]
+      before: absent.before.filter((key) => !unchanged.has(key)),
+      after: absent.after.filter((key) => !unchanged.has(key))
     }
   }
 }

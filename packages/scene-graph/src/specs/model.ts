@@ -1,10 +1,22 @@
 import type { SceneGraph } from '../graph'
-import { readPluginData, withPluginData } from '../plugin-data/field'
+import { readPluginData, withPluginData, withoutPluginData } from '../plugin-data/field'
 import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
 import type { SceneNode } from '../types'
 import type { SpecBlock } from './schema'
 
 type WithPluginData = Pick<SceneNode, 'pluginData'>
+
+/** Whether a spec is a DESIGN.md, whose front matter keeps the document's tokens in step. */
+export function isDesignSystemSpec(node: WithPluginData): boolean {
+  return readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.designSystem) === true
+}
+
+/** The spec's plugin data marked as a DESIGN.md, or no longer one. */
+export function withDesignSystem(node: WithPluginData, on: boolean): SceneNode['pluginData'] {
+  return on
+    ? withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.designSystem, true)
+    : withoutPluginData(node.pluginData, [OPEN_PENCIL_PLUGIN_DATA.designSystem])
+}
 
 /** The block a spec's sublayer draws, or null for any other layer. */
 export function readSpecBlock(node: WithPluginData): SpecBlock | null {

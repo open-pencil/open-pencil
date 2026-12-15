@@ -6,12 +6,14 @@ import { setImmediate } from 'node:timers/promises'
 
 import {
   evaluateRuntime,
+  packageBinaries,
   publicImportCheck,
+  verifyPackageBinaries,
   verifyPublicImports
 } from '#package-quality/smoke/runtime'
 import { measurePhase } from '#package-quality/timing'
 
-import type { CommandRequest } from '@open-pencil/package-artifacts-tools'
+import type { CommandRequest, PackageManifest } from '@open-pencil/package-artifacts-tools'
 
 test('public imports retain separate bounded Node and Bun invocations and their exclusions', async () => {
   const requests: CommandRequest[] = []
@@ -71,6 +73,42 @@ test('public imports retain separate bounded Node and Bun invocations and their 
       if (runtime === 'node') expect(request.args).toContain('--input-type=module')
     }
   }
+})
+
+test('every installed command is run, read from the manifests rather than a list', async () => {
+  const manifests: PackageManifest[] = [
+    { name: '@fixture/library', version: '1.0.0' },
+    { name: '@fixture/tool', version: '1.0.0', bin: './cli.js' },
+    {
+      name: '@open-pencil/harness',
+      version: '1.0.0',
+      bin: { 'openpencil-harness': './dist/stdio.mjs' }
+    },
+    {
+      name: '@open-pencil/cloud',
+      version: '1.0.0',
+      bin: { 'openpencil-services': './services.mjs', 'openpencil-cloud': './server.mjs' }
+    }
+  ]
+  expect(packageBinaries(manifests)).toEqual([
+    'openpencil-cloud',
+    'openpencil-harness',
+    'openpencil-services',
+    'tool'
+  ])
+  const requests: CommandRequest[] = []
+  await verifyPackageBinaries(manifests, '/fixture', async (request) => {
+    requests.push(request)
+    return { stdout: '', stderr: '' }
+  })
+  expect(requests.filter(({ command }) => command === 'bun')).toHaveLength(4)
+  expect(requests.filter(({ command }) => command === 'node').map(({ args }) => args)).toEqual([
+    [join('/fixture', 'node_modules', '.bin', 'openpencil-cloud'), '--help'],
+    // The companion answers the app's version check instead of help.
+    [join('/fixture', 'node_modules', '.bin', 'openpencil-harness'), '--version'],
+    [join('/fixture', 'node_modules', '.bin', 'openpencil-services'), '--help'],
+    [join('/fixture', 'node_modules', '.bin', 'tool'), '--help']
+  ])
 })
 
 test.each(['node', 'bun'] as const)(

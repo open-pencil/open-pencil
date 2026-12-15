@@ -22,6 +22,7 @@ import {
   MAX_LAYOUT_SPACING
 } from '@open-pencil/scene-graph/layout'
 import { errorMessage } from '@open-pencil/std/errors'
+import { MINUTE_MS } from '@open-pencil/std/timing'
 
 import type { FigmaAPI, FigmaNodeProxy } from '#core/figma-api'
 import type { FigmaFontNameInput } from '#core/figma-api/fonts/names'
@@ -42,7 +43,15 @@ export type ToolCapability =
 
 export type ToolExecution =
   | { kind: 'sync'; mutation: 'none' | 'view' | 'properties' | 'document' }
-  | { kind: 'async'; mutation: 'none' | 'view' | 'document' }
+  | {
+      kind: 'async'
+      mutation: 'none' | 'view' | 'document'
+      /**
+       * How long a call from outside the app, as over MCP or the CLI, may run, in milliseconds,
+       * for a tool that waits on a model or a page longer than calls usually take.
+       */
+      deadline?: number
+    }
 
 export type ToolInterface = 'mcp' | 'ai' | 'webmcp'
 export type ToolExposure = Partial<Record<ToolInterface, boolean>>
@@ -142,6 +151,14 @@ export function parseToolArgs<S extends v.GenericSchema>(
   const result = v.safeParse(schema, args)
   if (result.success) return result.output
   throw new Error(`Invalid arguments for ${name}:\n${v.summarize(result.issues)}`)
+}
+
+/** The `deadline` of a tool that waits on a model or renders a web page. */
+export const SLOW_TOOL_DEADLINE_MS = 5 * MINUTE_MS
+
+/** How long a call from outside the app may run when the tool sets its own limit. */
+export function toolDeadline(def: Pick<ToolDef, 'execution'>): number | undefined {
+  return def.execution.kind === 'async' ? def.execution.deadline : undefined
 }
 
 export function toolChangesDocument(def: Pick<ToolDef, 'execution'>): boolean {

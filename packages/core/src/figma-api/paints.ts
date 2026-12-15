@@ -440,11 +440,15 @@ export function withVideoPosters<T extends Fill>(
   })
 }
 
+/** The source a `.fig` saves for a pattern with none, `-1:-1` as unsigned GUID parts. */
+const NO_PATTERN_SOURCE = '4294967295:4294967295'
+
 function figmaPatternPaint(paint: Fill, base: ReadBase): FigmaPaint {
   return {
     type: 'PATTERN',
     ...base,
-    sourceNodeId: paint.sourceNodeId ?? '',
+    // Figma reads its GUID parts as signed.
+    sourceNodeId: paint.sourceNodeId === NO_PATTERN_SOURCE ? '-1:-1' : (paint.sourceNodeId ?? ''),
     tileType: paint.patternTileType ?? 'RECTANGULAR',
     scalingFactor: paint.scale ?? 1,
     spacing: { ...(paint.patternSpacing ?? { x: 0, y: 0 }) },

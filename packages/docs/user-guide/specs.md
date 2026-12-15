@@ -98,4 +98,16 @@ Blocks copied from a Figma Spec paste onto the canvas as a spec of their Markdow
 
 A comment pinned to a spec stays on the block it was left on as the blocks above it change, and on the spec if that block is removed.
 
-Agents place, read, and edit specs the same way, with the `create_spec`, `get_spec`, `edit_spec`, and `set_spec` tools. See [MCP server](/developers/mcp-server#specs).
+Agents place, read, and edit specs the same way, with the `create_spec`, `get_spec`, `edit_spec`, and `set_spec` tools. See [MCP server](/developers/mcp-server#specs). In the built-in chat, a spec the agent places or rewrites draws on the canvas as its Markdown streams in, for everyone in the room, and becomes real layers when the call runs.
+
+## Keep a Design System in DESIGN.md
+
+A [DESIGN.md](https://github.com/google-labs-code/design.md) describes a design system for coding agents: its tokens sit in the front matter at the top of the file, and prose about using them follows. A spec that is a DESIGN.md keeps that front matter and the document's variables and text styles in step.
+
+1. Open or drop a file named `DESIGN.md`, or select a spec and choose **Make DESIGN.md** in the Spec section; **Stop syncing** there turns it back into plain Markdown. To start from the document, choose **Place a DESIGN.md spec** in the Variables window's copy menu: it lists the document's colors, lengths, motion, text styles, and components under DESIGN.md's sections.
+2. Change a variable or text style, and the front matter shows the new value.
+3. Change a value in the front matter, on the canvas or in the Code tab, and the variable or text style it came from changes with it. A new color, length, or motion token becomes a variable in the collection named after the design system, and a new typography token becomes a text style. An easing that is not a cubic Bézier, such as `steps(4, end)`, stays only in the front matter. **Undo** takes the change back.
+
+To save the file, add an export in the spec's **Export** section and choose **DESIGN.md**. A DESIGN.md has no modes, so it holds each collection's default mode; variables it has no place for, such as text or booleans, are left out, and taking a token out of the front matter leaves its variable be.
+
+In the prose, a reference such as `{colors.primary}` shows the value of the variable it names, with a swatch for a color, and follows it as it changes. A reference to a typography token stays as written, as text styles are not variables.

@@ -6,9 +6,10 @@ import { join } from 'node:path'
 import { figThumbnailSize } from '#cli-tests/helpers/fig'
 import { runCLI } from '#cli-tests/helpers/run'
 
+import { measureDocumentText } from '@open-pencil/core/io/formats/raster'
 import { getTextMeasurer } from '@open-pencil/core/layout'
 
-import { loadDocument, measureDocumentText } from '#cli/headless'
+import { loadDocument } from '#cli/headless'
 
 setDefaultTimeout(60_000)
 describe('convert CLI', () => {
@@ -107,5 +108,18 @@ describe('convert CLI', () => {
     expect(refused.exitCode).not.toBe(0)
     expect(refused.stderr).toContain(join(dir, 'out.fig'))
     expect(await Bun.file(join(dir, 'out.pen')).exists()).toBe(false)
+  })
+
+  test('creates the folders its output path names', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-convert-'))
+    const source = join(dir, 'flow.mmd')
+    const output = join(dir, 'diagrams', 'flow.drawio')
+    await Bun.write(source, 'flowchart LR\n  A[Start] --> B[End]\n')
+
+    const { stderr, exitCode } = await runCLI(['convert', source, '-f', 'drawio', '-o', output])
+
+    expect(stderr).toBe('')
+    expect(exitCode).toBe(0)
+    expect(await Bun.file(output).text()).toContain('<mxfile')
   })
 })

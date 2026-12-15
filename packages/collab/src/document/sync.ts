@@ -12,12 +12,14 @@ import type {
 } from '@open-pencil/scene-graph'
 import { colorProfileSchema } from '@open-pencil/scene-graph/color'
 import { commentThreadsSchema } from '@open-pencil/scene-graph/comments'
+import { enabledLibraryBindingSchema } from '@open-pencil/scene-graph/libraries'
 import {
   isPluginDataEntry,
   OPEN_PENCIL_PLUGIN_DATA,
   readPluginData,
   withPluginData
 } from '@open-pencil/scene-graph/plugin-data'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import type { CollabEditor } from '../editor'
 import { changedIds, writeChanges, type YRecords } from '../records'
@@ -37,11 +39,6 @@ const entryRecordSchema = v.object({
   pluginId: v.string(),
   key: v.string(),
   values: v.array(v.string())
-})
-const bindingSchema = v.object({
-  libraryId: v.string(),
-  revisionId: v.string(),
-  enabled: v.boolean()
 })
 const kindSchema = v.picklist(['design', 'board', 'slides'] satisfies DocumentKind[])
 
@@ -94,7 +91,7 @@ function readThread(value: unknown): CommentThread | undefined {
 }
 
 function byCreatedAt(first: CommentReply, second: CommentReply): number {
-  return first.createdAt.localeCompare(second.createdAt)
+  return compareCodeUnits(first.createdAt, second.createdAt)
 }
 
 /** The document node's plugin data split as the room keeps it. */
@@ -125,7 +122,7 @@ function readDocumentData(editor: CollabEditor): DocumentData {
 function pluginDataOf(data: DocumentData): PluginDataEntry[] {
   const entries = [...data.entries.values()]
     .toSorted((first, second) =>
-      entryId(first.pluginId, first.key).localeCompare(entryId(second.pluginId, second.key))
+      compareCodeUnits(entryId(first.pluginId, first.key), entryId(second.pluginId, second.key))
     )
     .flatMap(({ pluginId, key, values }) => values.map((value) => ({ pluginId, key, value })))
   const threads = [...data.threads.values()].flatMap((record) => readThread(record) ?? [])
@@ -151,7 +148,7 @@ const readEntry = (value: unknown) => {
   return parsed.success ? parsed.output : undefined
 }
 const readBinding = (value: unknown) => {
-  const parsed = v.safeParse(bindingSchema, value)
+  const parsed = v.safeParse(enabledLibraryBindingSchema, value)
   return parsed.success ? parsed.output : undefined
 }
 const readThreadRecord = (value: unknown) => {

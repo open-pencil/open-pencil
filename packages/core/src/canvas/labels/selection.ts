@@ -1,5 +1,6 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneNode, SceneGraph } from '@open-pencil/scene-graph'
+import { rectToVisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import type { SkiaRenderer, RenderOverlays } from '#core/canvas/renderer/skia'
 import {
@@ -30,13 +31,7 @@ function accumulateSelectionBounds(
     .filter((node): node is SceneNode => node !== undefined)
   const geometry = createSceneGeometry(graph, overlays?.rotationPreview, overlays?.motion)
   const bounds = selectionBounds(geometry, nodes)
-  return {
-    nodes,
-    minX: bounds.x,
-    minY: bounds.y,
-    maxX: bounds.x + bounds.width,
-    maxY: bounds.y + bounds.height
-  }
+  return { nodes, ...rectToVisualBounds(bounds) }
 }
 
 function drawSizePill(

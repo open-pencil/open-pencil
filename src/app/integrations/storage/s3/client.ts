@@ -114,6 +114,14 @@ export async function headObject(config: S3CompatibleConfig, key: string): Promi
   return (await headObjectOutput(config, key)) != null
 }
 
+/** The object's ETag, read without its bytes; null when there is no such object. */
+export async function headObjectETag(
+  config: S3CompatibleConfig,
+  key: string
+): Promise<string | null> {
+  return (await headObjectOutput(config, key))?.ETag ?? null
+}
+
 export async function headObjectSize(
   config: S3CompatibleConfig,
   key: string

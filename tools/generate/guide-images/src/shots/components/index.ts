@@ -1,6 +1,6 @@
 import { boxOf, buildScene, layerBox, settle, showPlain } from '#guide-images/app'
 import { inside } from '#guide-images/compose'
-import { SCENE_RADIUS, buttons, toggle } from '#guide-images/scenes'
+import { SCENE_RADIUS, buttons } from '#guide-images/scenes'
 import { PANEL_RADIUS, panelClip, picture, type Shot } from '#guide-images/shots/shared'
 import type { Page } from '@playwright/test'
 
@@ -129,34 +129,6 @@ export const SHOTS: Record<string, Shot> = {
         height: popover.height - 2
       }
       return picture(page, clip, 12)
-    }
-  },
-  behaviour: {
-    async take(page) {
-      await buildScene(page, toggle())
-      await page.mouse.move(700, 120)
-      const panel = page.getByTestId('properties-panel')
-      await panel
-        .getByText('Behaviour', { exact: true })
-        .first()
-        .evaluate((heading) => {
-          // Near the top of the panel, with room above for the clip: the tabs stay out of it.
-          heading.scrollIntoView({ block: 'start' })
-          let scroller = heading.parentElement
-          while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
-            scroller = scroller.parentElement
-          }
-          scroller?.scrollBy(0, -48)
-        })
-      await settle(page)
-      const next = await boxOf(panel.getByText('Position', { exact: true }).first())
-      const clip = await panelClip(page, 'Behaviour', {
-        x: next.x,
-        y: next.y - 24,
-        width: 0,
-        height: 0
-      })
-      return picture(page, clip, PANEL_RADIUS)
     }
   }
 }

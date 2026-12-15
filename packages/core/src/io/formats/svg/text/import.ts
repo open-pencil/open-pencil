@@ -12,7 +12,7 @@ import Matrix from '@open-pencil/scene-graph/matrix'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 
 import type { SVGElementLayer } from '#core/icons/types'
-import { measureTextForLayout } from '#core/layout/text-measurement'
+import { measureTextForLayout, measuringTextOf } from '#core/layout/text/measurement'
 import type {
   SVGVectorizeResult,
   VectorizedText,
@@ -117,7 +117,7 @@ function createTextPiece(
     lineHeight: null,
     width: 0
   })
-  const size = measureTextForLayout(node)
+  const size = measuringTextOf(graph, () => measureTextForLayout(node))
   const width = size.width / scale
   const left = width * ANCHOR_OFFSET[piece.anchor]
   const world = Matrix.multiply(

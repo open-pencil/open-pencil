@@ -21,6 +21,21 @@ export const programmableSidebar = (
     ]
   },
   {
+    text: 'Converting Files',
+    items: [
+      { text: 'Overview', link: '/developers/cli/convert/' },
+      { text: 'Figma to PDF, SVG, PNG', link: '/developers/cli/convert/fig-to-pdf' },
+      { text: 'Figma to PowerPoint', link: '/developers/cli/convert/fig-to-pptx' },
+      { text: 'Figma to HTML, React, Vue', link: '/developers/cli/convert/fig-to-html' },
+      { text: 'Figma to Lottie', link: '/developers/cli/convert/fig-to-lottie' },
+      { text: 'HTML to Figma', link: '/developers/cli/convert/html-to-fig' },
+      { text: 'Sketch to Figma', link: '/developers/cli/convert/sketch-to-fig' },
+      { text: 'pen.dev to Figma', link: '/developers/cli/convert/pen-to-fig' },
+      { text: 'draw.io to Figma', link: '/developers/cli/convert/drawio-to-fig' },
+      { text: 'Mermaid to draw.io', link: '/developers/cli/convert/mermaid-to-drawio' }
+    ]
+  },
+  {
     text: labels.aiAgents,
     items: [
       { text: labels.mcpServer, link: '/developers/mcp-server' },
@@ -95,7 +110,9 @@ export const docsSidebar = (
     items: [
       { text: labels.autoLayout, link: `${prefix}/user-guide/auto-layout` },
       { text: labels.components, link: `${prefix}/user-guide/components` },
-      { text: labels.componentLibraries, link: `${prefix}/user-guide/component-libraries` },
+      { text: labels.behaviours, link: `${prefix}/user-guide/behaviours` },
+      // Rewritten when libraries became files; its translations go until they are redone.
+      { text: labels.componentLibraries, link: '/user-guide/component-libraries' },
       { text: labels.variables, link: `${prefix}/user-guide/variables` }
     ]
   },
@@ -111,10 +128,11 @@ export const docsSidebar = (
     text: labels.checkAndShare,
     items: [
       { text: labels.checkingDesigns, link: `${prefix}/user-guide/checking-designs` },
+      { text: labels.statuses, link: `${prefix}/user-guide/statuses` },
       { text: labels.exporting, link: `${prefix}/user-guide/exporting` },
       { text: labels.slides, link: `${prefix}/user-guide/slides` },
       { text: prog.collaboration, link: `${prefix}/user-guide/collaboration` },
-      { text: labels.cloudStorage, link: `${prefix}/user-guide/cloud-storage` }
+      { text: labels.cloudStorage, link: '/user-guide/cloud-storage' }
     ]
   },
   {

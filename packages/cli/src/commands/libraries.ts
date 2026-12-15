@@ -3,100 +3,133 @@ import { extname, resolve } from 'node:path'
 import { defineCommand } from 'citty'
 
 import { fittedLayerRenderer, headlessRenderNodes } from '@open-pencil/core/io/formats/raster'
-import { ensureLibraryAssetKeys, LIBRARY_THUMBNAIL_SIZE } from '@open-pencil/core/library'
+import {
+  LIBRARY_THUMBNAIL_SIZE,
+  publishLibraryInDocument,
+  readPublishedLibraryRevision
+} from '@open-pencil/core/library'
+import type { LibraryLocation } from '@open-pencil/scene-graph'
 
 import { bold, dim, fmtList, ok, printError } from '#cli/format'
 import { loadDocument, populateWholeDocument, writeFigDocument } from '#cli/headless'
-import { FileSystemLibraryCatalog } from '#cli/library/catalog'
+
+function count(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`
+}
+
+function place(location: LibraryLocation | null): string {
+  if (!location) return 'not recorded'
+  if (location.kind === 'file') return location.path
+  if (location.kind === 'bucket') {
+    return `bucket ${location.bucket} at ${location.endpoint}, document ${location.documentId}`
+  }
+  if (location.kind === 'cloud')
+    return `Cloud workspace ${location.workspaceId} at ${location.origin}`
+  return 'community gallery'
+}
+
+/** What a file publishes as a library, and the libraries it uses with where it finds them. */
+async function describeFile(file: string) {
+  const graph = await loadDocument(file)
+  const published = await readPublishedLibraryRevision(graph)
+  return {
+    file,
+    publishes: published && {
+      libraryId: published.manifest.libraryId,
+      name: published.manifest.name,
+      revisionId: published.manifest.revisionId,
+      publishedAt: published.manifest.publishedAt,
+      assets: published.manifest.assets.map((asset) => asset.name)
+    },
+    uses: [...graph.enabledLibraries.values()]
+      .filter((binding) => binding.enabled)
+      .map((binding) => ({
+        libraryId: binding.libraryId,
+        name: binding.name ?? binding.libraryId,
+        revisionId: binding.revisionId,
+        location: binding.location ?? null
+      }))
+  }
+}
 
 const list = defineCommand({
-  meta: { description: 'List component libraries in a filesystem catalog' },
+  meta: { description: 'Show the library a .fig file publishes and the libraries it uses' },
   args: {
-    root: { type: 'string', description: 'Library catalog directory', required: true },
+    file: { type: 'positional', description: 'Design file', required: true },
     json: { type: 'boolean', description: 'Output as JSON' }
   },
   async run({ args }) {
-    const libraries = await new FileSystemLibraryCatalog(args.root).listLibraries()
+    const { file, publishes, uses } = await describeFile(resolve(args.file))
     if (args.json) {
-      console.log(JSON.stringify(libraries, null, 2))
+      console.log(JSON.stringify({ file, publishes, uses }, null, 2))
       return
     }
     console.log('')
-    console.log(bold(`  ${libraries.length} component libraries`))
-    console.log('')
+    console.log(bold(`  ${file}`))
     console.log(
-      fmtList(
-        libraries.map((library) => ({
-          header: `${library.name} (${library.libraryId})`,
-          details: {
-            revision: library.latestRevisionId,
-            assets: library.assetCount,
-            published: library.publishedAt
-          }
-        })),
-        { compact: true }
-      )
+      publishes
+        ? `  Publishes ${publishes.name} (${publishes.libraryId}) @ ${publishes.revisionId}, ${count(publishes.assets.length, 'asset')}`
+        : dim('  Publishes no library')
     )
+    console.log('')
+    if (uses.length === 0) {
+      console.log(dim('  Uses no libraries'))
+    } else {
+      console.log(bold(`  Uses ${count(uses.length, 'library', 'libraries')}`))
+      console.log('')
+      console.log(
+        fmtList(
+          uses.map((library) => ({
+            header: `${library.name} (${library.libraryId})`,
+            details: { revision: library.revisionId, at: place(library.location) }
+          })),
+          { compact: true }
+        )
+      )
+    }
     console.log('')
   }
 })
 
 const publish = defineCommand({
-  meta: { description: 'Publish a document as a component library revision' },
+  meta: {
+    description: 'Publish a .fig file as a component library: the file keeps the published version'
+  },
   args: {
-    file: { type: 'positional', description: 'Source .fig file', required: true },
-    root: { type: 'string', description: 'Library catalog directory', required: true },
+    file: { type: 'positional', description: 'Library .fig file', required: true },
     id: { type: 'string', description: 'Stable library ID', required: true },
     name: { type: 'string', description: 'Library name', required: true },
     description: { type: 'string', description: 'Revision description' },
-    previous: { type: 'string', description: 'Expected previous revision ID' },
-    write: {
-      type: 'boolean',
-      alias: 'w',
-      description: 'Save the asset keys given to components without one back to the source .fig'
-    },
     json: { type: 'boolean', description: 'Output as JSON' }
   },
   async run({ args }) {
     const file = resolve(args.file)
-    if (args.write && extname(file).toLowerCase() !== '.fig') {
-      printError('--write saves asset keys only to a .fig source')
+    if (extname(file).toLowerCase() !== '.fig') {
+      printError('A library is published into its own .fig file')
       process.exit(1)
     }
     const graph = await loadDocument(file)
     populateWholeDocument(graph)
-    // A component without an asset key takes the one its name gives; `--write` keeps it in the
-    // source, so renaming the component later does not change its identity across revisions.
-    const assigned = ensureLibraryAssetKeys(graph).filter((assignment) => !assignment.existing)
-    const revision = await new FileSystemLibraryCatalog(args.root).publishRevision({
+    const revision = await publishLibraryInDocument(graph, {
       libraryId: args.id,
       name: args.name,
-      graph,
       description: args.description,
-      previousRevisionId: args.previous || null,
       renderThumbnail: fittedLayerRenderer(headlessRenderNodes, LIBRARY_THUMBNAIL_SIZE)
     })
-    // Only once published: a failed publication leaves the source as it was.
-    if (args.write && assigned.length > 0) await writeFigDocument(graph, file)
+    await writeFigDocument(graph, file)
     if (args.json) {
       console.log(JSON.stringify(revision.manifest, null, 2))
       return
     }
-    if (assigned.length > 0) {
-      const one = assigned.length === 1
-      console.log(
-        args.write
-          ? ok(`Saved ${assigned.length} new asset key${one ? '' : 's'} to ${file}`)
-          : dim(
-              `${assigned.length} ${one ? 'component took an asset key from its name' : 'components took asset keys from their names'}; pass --write to keep ${one ? 'it' : 'them'} in ${file}`
-            )
-      )
-    }
-    console.log(ok(`Published ${revision.manifest.name} @ ${revision.manifest.revisionId}`))
+    console.log(
+      ok(`Published ${revision.manifest.name} @ ${revision.manifest.revisionId} in ${file}`)
+    )
   }
 })
 
 export default defineCommand({
-  meta: { description: 'Manage component library catalogs' },
+  meta: {
+    description: 'Publish .fig files as component libraries and show the libraries files use'
+  },
   subCommands: { list, publish }
 })

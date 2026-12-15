@@ -43,8 +43,9 @@ test('Assign keeps the values, and one undo puts the profile back', async () => 
 test('Convert rewrites the values to keep the colors, and one undo puts them back', async () => {
   const dialog = await chooseProfile('Display P3')
   await dialog.getByRole('button', { name: 'Convert' }).click()
+  // Converting loads every page and the converter first, so the profile changes once they arrive.
+  await expect.poll(async () => (await documentProfileState(editor.page)).space).toBe('display-p3')
   const converted = await documentProfileState(editor.page)
-  expect(converted.space).toBe('display-p3')
   // The same blue takes less of P3's wider blue primary.
   expect(converted.pageColor.b).toBeLessThan(0.6)
 

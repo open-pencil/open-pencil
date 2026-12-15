@@ -22,6 +22,8 @@ interface CompactionOptions {
   flush?: () => Promise<void>
   /** Asks an agent that keeps its own context, such as Pi, to compact it. */
   compactAgent?: (instructions?: string) => Promise<boolean>
+  /** Whether something about to send the reply on holds compactions off, which then do not start. */
+  held?: () => boolean
 }
 
 interface CompactRequest {
@@ -40,6 +42,11 @@ function replying(chat: ChatInstance): boolean {
 /** The chat still starts with `covered`, which no edit or regenerate replaced meanwhile. */
 function unchanged(chat: ChatInstance, covered: readonly UIMessage[]): boolean {
   return covered.every((message, index) => chat.messages[index] === message)
+}
+
+/** The request again for Retry, which compacts whatever conversation is open then. */
+function retryOf({ chat: _chat, ...retry }: CompactRequest): Omit<CompactRequest, 'chat'> {
+  return retry
 }
 
 /**
@@ -79,9 +86,13 @@ export function useChatCompaction(options: CompactionOptions) {
         budget: writer.limits ? summaryBudget(writer.limits) : undefined,
         abortSignal: abort.signal
       })
-      // A conversation switched, replying, or changed meanwhile is no longer the one summarized.
-      if (options.chat.value !== target || replying(target) || !unchanged(target, covered))
+      // A conversation switched meanwhile keeps its messages as they were.
+      if (options.chat.value !== target) return false
+      // One replying or changed meanwhile is no longer the one summarized: Retry summarizes it anew.
+      if (replying(target) || !unchanged(target, covered)) {
+        failed.value = retryOf(request)
         return false
+      }
       const marker = compactionMessage({
         summary,
         trigger: request.trigger,
@@ -92,10 +103,7 @@ export function useChatCompaction(options: CompactionOptions) {
       await options.flush?.().catch(() => undefined)
       return true
     } catch {
-      if (!abort.signal.aborted) {
-        const { chat: _chat, ...retry } = request
-        failed.value = retry
-      }
+      if (!abort.signal.aborted) failed.value = retryOf(request)
       return false
     } finally {
       abort = null
@@ -117,8 +125,7 @@ export function useChatCompaction(options: CompactionOptions) {
       await options.flush?.().catch(() => undefined)
       return true
     } catch {
-      const { chat: _chat, ...retry } = request
-      failed.value = retry
+      failed.value = retryOf(request)
       return false
     }
   }
@@ -128,7 +135,7 @@ export function useChatCompaction(options: CompactionOptions) {
    * start, while the chat and its model are still being reached.
    */
   function compact(request: CompactRequest): Promise<boolean> {
-    if (pending) return Promise.resolve(false)
+    if (pending || options.held?.()) return Promise.resolve(false)
     compacting.value = true
     pending = run(request).finally(() => {
       compacting.value = false

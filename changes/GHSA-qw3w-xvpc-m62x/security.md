@@ -1,0 +1,1 @@
+- Cloud makes no account from a GitHub sign-in whose email address GitHub has not verified, and an account that never verified its address gets nothing from an approval or the admin command.

@@ -38,7 +38,7 @@ const placeholders = skeleton()
     >
       <AppProgress :amount="{}" :ui="{ track: 'h-0.5 rounded-none bg-transparent' }" />
     </div>
-    <div :class="cls.scroller">
+    <div :class="cls.scroller" tabindex="0" data-scroll-region>
       <table :class="cls.table" :aria-label="label" :aria-busy="loading ? true : undefined">
         <slot />
       </table>

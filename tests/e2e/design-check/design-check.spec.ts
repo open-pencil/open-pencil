@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { setDesignIssuesOnCanvas } from '#tests/helpers/design-check'
+import { editLayerAndCheck, setDesignIssuesOnCanvas } from '#tests/helpers/design-check'
 import { openAppMenu } from '#tests/helpers/menu'
 
 const editor = useEditorSetupWithClear('/?test&no-rulers')
@@ -288,8 +288,10 @@ test('Canvas markers explain themselves on hover and open Lint on click', async 
   const canvas = await editor.canvas.canvas.boundingBox()
   if (!canvas) throw new Error('Canvas has no bounding box')
   expect(
+    // The tooltip fades in on the page's real clock: the shot takes it once shown.
     await editor.page.screenshot({
-      clip: { x: canvas.x + 60, y: canvas.y + 100, width: 640, height: 260 }
+      clip: { x: canvas.x + 60, y: canvas.y + 100, width: 640, height: 260 },
+      animations: 'disabled'
     })
   ).toMatchSnapshot('design-check-marker-hover.png')
 
@@ -506,4 +508,80 @@ test('A group lists its first rows and shows the rest on request', async () => {
   await lintPanel(editor.page).getByRole('button', { name: 'Show 10 more' }).click()
 
   await expect(rows).toHaveCount(60)
+})
+
+test('A finding can be ignored from its row and restored from the ignored filter', async () => {
+  const scene = await buildScene(editor.page)
+  await openLint(editor.page)
+  const panel = lintPanel(editor.page)
+  await panel.getByRole('button', { name: 'Page' }).click()
+  const contrastIssue = `[data-issue-id="color-contrast:${scene.captionId}:0"]`
+  const contrastRow = panel.locator(contrastIssue)
+  const captionItem = panel
+    .getByRole('listitem')
+    .filter({ has: editor.page.locator(contrastIssue) })
+  await expect(contrastRow).toContainText('Card')
+
+  await captionItem.hover()
+  await captionItem.getByRole('button', { name: 'Ignore issue' }).click()
+  await expect(contrastRow).toHaveCount(0)
+
+  const ignoredFilter = panel.getByRole('button', { name: /^Ignored: / })
+  await ignoredFilter.click()
+  const ignoredItem = panel.getByRole('listitem').filter({
+    has: editor.page.locator(
+      `[data-node-id="${scene.captionId}"][data-rule-id="color-contrast"][data-ignored]`
+    )
+  })
+  await expect(ignoredItem).toHaveCount(1)
+
+  await ignoredItem.hover()
+  await ignoredItem.getByRole('button', { name: 'Restore issue' }).click()
+  await expect(contrastRow).toBeVisible()
+  await expect(contrastRow).not.toHaveAttribute('data-ignored')
+})
+
+test('An ignore stays restorable after its layer is fixed', async () => {
+  const scene = await buildScene(editor.page)
+  await openLint(editor.page)
+  const panel = lintPanel(editor.page)
+  await panel.getByRole('button', { name: 'Page' }).click()
+  const contrastIssue = `[data-issue-id="color-contrast:${scene.captionId}:0"]`
+  const captionItem = panel
+    .getByRole('listitem')
+    .filter({ has: editor.page.locator(contrastIssue) })
+  await captionItem.hover()
+  await captionItem.getByRole('button', { name: 'Ignore issue' }).click()
+  await expect(panel.locator(contrastIssue)).toHaveCount(0)
+
+  await editLayerAndCheck(editor.page, scene.captionId, {
+    fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }]
+  })
+
+  await panel.getByRole('button', { name: /^Ignored: / }).click()
+  const ignoredItem = panel.getByRole('listitem').filter({
+    has: editor.page.locator(
+      `[data-node-id="${scene.captionId}"][data-rule-id="color-contrast"][data-ignored]`
+    )
+  })
+  await expect(ignoredItem).toContainText('Caption')
+
+  await ignoredItem.hover()
+  await ignoredItem.getByRole('button', { name: 'Restore issue' }).click()
+  await expect(ignoredItem).toHaveCount(0)
+  await expect(panel.locator(contrastIssue)).toHaveCount(0)
+})
+
+test('A marker tooltip shows where its layer sits as the container is renamed', async () => {
+  const scene = await buildScene(editor.page)
+  await setDesignIssuesOnCanvas(editor.page, true)
+  await waitForMarkers(editor.page)
+
+  await hoverMarker(CLOSE_MARKER)
+  const tooltip = editor.page.getByTestId('issue-marker-tooltip')
+  await expect(tooltip).toContainText('Card')
+
+  await editLayerAndCheck(editor.page, scene.cardId, { name: 'Sample Panel' })
+
+  await expect(tooltip).toContainText('Sample Panel')
 })

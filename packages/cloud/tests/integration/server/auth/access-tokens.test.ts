@@ -11,7 +11,8 @@ import { responseJSON } from '#cloud-tests/helpers/response'
 import {
   CLOUD_ACCESS_TOKEN_PREFIX,
   cloudAccessTokenCreatedResponseSchema,
-  cloudAccessTokensResponseSchema
+  cloudAccessTokensResponseSchema,
+  cloudAccountStatusResponseSchema
 } from '#cloud/contract'
 
 let fixture: Awaited<ReturnType<typeof createAccountAuthenticationFixture>>
@@ -163,6 +164,35 @@ describe('personal access tokens', () => {
         .where('id', '=', person.userId)
         .execute()
     }
+  })
+
+  test('stop working, as sessions do, while the account has not verified its approved address', async () => {
+    const { token } = await createToken()
+    await fixture.database
+      .updateTable('user')
+      .set({ emailVerified: false })
+      .where('id', '=', person.userId)
+      .execute()
+    try {
+      expect(await outcome(byToken(token).workspaces.list())).toMatchObject({ status: 401 })
+      expect(await outcome(byCookie(person.sessionCookie).workspaces.list())).toMatchObject({
+        status: 401
+      })
+      const status = await fixture.client.api.account.status.$get(
+        undefined,
+        withCookie(person.sessionCookie)
+      )
+      expect(await responseJSON(status, cloudAccountStatusResponseSchema)).toMatchObject({
+        state: 'pending'
+      })
+    } finally {
+      await fixture.database
+        .updateTable('user')
+        .set({ emailVerified: true })
+        .where('id', '=', person.userId)
+        .execute()
+    }
+    expect(await outcome(byToken(token).workspaces.list())).toBe('ok')
   })
 
   test('go with their account', async () => {

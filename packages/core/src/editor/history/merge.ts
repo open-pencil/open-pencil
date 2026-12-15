@@ -1,4 +1,4 @@
-import { uniq } from 'es-toolkit'
+import { isEqual, uniq } from 'es-toolkit'
 
 import { mergeFieldChanges } from './diff'
 import type { DocumentChange, LayerUpdate } from './document-change'
@@ -14,6 +14,7 @@ function rewritesOnly(change: DocumentChange): boolean {
   )
 }
 
+/** Layer updates as one list, leaving out a layer whose fields all came back as they were. */
 function mergeLayerUpdates(previous: LayerUpdate[], next: LayerUpdate[]): LayerUpdate[] {
   const merged = new Map(previous.map((update) => [update.id, update]))
   for (const update of next) {
@@ -30,7 +31,7 @@ function mergeLayerUpdates(previous: LayerUpdate[], next: LayerUpdate[]): LayerU
         : update
     )
   }
-  return [...merged.values()]
+  return [...merged.values()].filter((update) => update.fields || update.source || update.fig)
 }
 
 /**
@@ -53,12 +54,17 @@ export function mergeDocumentChanges(
     variables: mergeRecordChanges(previous.variables, next.variables),
     collections: mergeRecordChanges(previous.collections, next.collections),
     settings: mergeFieldChanges(previous.settings, next.settings),
-    collectionOrder:
-      previous.collectionOrder || next.collectionOrder
-        ? {
-            before: (previous.collectionOrder ?? next.collectionOrder)?.before ?? [],
-            after: (next.collectionOrder ?? previous.collectionOrder)?.after ?? []
-          }
-        : null
+    collectionOrder: mergeCollectionOrders(previous.collectionOrder, next.collectionOrder)
   }
+}
+
+/** The collection order before the first change and after the last, or null if it came back. */
+function mergeCollectionOrders(
+  previous: DocumentChange['collectionOrder'],
+  next: DocumentChange['collectionOrder']
+): DocumentChange['collectionOrder'] {
+  if (!previous && !next) return null
+  const before = (previous ?? next)?.before ?? []
+  const after = (next ?? previous)?.after ?? []
+  return isEqual(before, after) ? null : { before, after }
 }
