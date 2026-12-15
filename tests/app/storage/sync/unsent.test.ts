@@ -1,7 +1,12 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
 import { resolveCloudConflict } from '@/app/cloud/documents/conflict'
-import { keepBothVersions, replaceStoredVersion, takeStoredVersion } from '@/app/storage/sync'
+import {
+  getOutbox,
+  keepBothVersions,
+  replaceStoredVersion,
+  takeStoredVersion
+} from '@/app/storage/sync'
 import { deleteStoredDocument } from '@/app/storage/workspace/delete'
 
 import { drainStorageSync as drain } from '#tests/helpers/storage/revisions'
@@ -124,6 +129,30 @@ describe('saves from two windows that have not uploaded yet', () => {
       syncStatus: 'conflict'
     })
     expect(await keptSaves()).toBe(0)
+  })
+
+  test('a save not queued yet stays when another window’s later save uploads first', async () => {
+    const first = await openWindow()
+    const second = await openWindow()
+    let secondWork: number[] = []
+    const outbox = getOutbox()
+    const enqueue = outbox.enqueue.bind(outbox)
+    // The first window's save is in the copy but not queued when the second window saves, which
+    // sets it aside, and uploads.
+    spyOn(outbox, 'enqueue').mockImplementationOnce(async (job) => {
+      secondWork = await editAndSave(second, 'Second')
+      await drain()
+      return enqueue(job)
+    })
+    await editAndSave(first, 'First')
+    await drain()
+
+    expect(bases()).toEqual(['r1', 'r1'])
+    expect(stored()).toEqual(secondWork)
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict'
+    })
+    expect(await keptSaves()).toBe(1)
   })
 
   test('deleting the document drops its queued saves and what was kept of them', async () => {

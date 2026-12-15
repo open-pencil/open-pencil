@@ -34,9 +34,9 @@ export async function queuedSaves(outbox: Outbox, canvasId: string): Promise<Out
 
 /**
  * Drops kept saves nothing can upload any more, as a crash between an upload or a replacement and
- * its cleanup leaves: one already uploaded, one a queued save was made from and replaced, or one
- * of a document gone. A kept save without its job is not enough, since the window that made it
- * may not have queued it yet.
+ * its cleanup leaves: the one that uploaded last, one a queued save was made from and replaced, or
+ * one of a document gone. A kept save without its job is not enough, since the window that made it
+ * may not have queued it yet, and neither is a later save's upload, which may not be made from it.
  */
 export async function pruneKeptSaves(store: LocalCanvasStore, outbox: Outbox): Promise<void> {
   const kept = await store.listKeptSaves()
@@ -49,7 +49,7 @@ export async function pruneKeptSaves(store: LocalCanvasStore, outbox: Outbox): P
     const done =
       !copy ||
       copy.tombstoned ||
-      (copy.syncedRevision != null && revision <= copy.syncedRevision) ||
+      copy.syncedRevision === revision ||
       saves.some((job) => madeFrom(job).includes(revision))
     if (done) await store.dropKeptSaves(id, revision)
   }
