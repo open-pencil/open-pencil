@@ -56,7 +56,32 @@ describe('lengths in instances rescaled live', () => {
     const frame = expectDefined(graph.getChildren(placed.id).at(0), 'detached frame')
     const text: SceneNode = expectDefined(graph.getChildren(frame.id).at(0), 'detached text')
 
-    expect(instanceScaleFactors(graph, text)).toEqual([Math.fround(1.1), 3])
+    expect(instanceScaleFactors(graph, text)).toEqual([3, Math.fround(1.1)])
+  })
+
+  test('a style on a detached layer an instance places keeps its size', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const component = graph.createNode('COMPONENT', page, { width: 40, height: 20 })
+    graph.createNode('TEXT', component.id, { text: 'Detached', fontSize: 20 })
+    const holder = graph.createNode('COMPONENT', page, { width: 200, height: 100 })
+    const nested = expectDefined(graph.createInstance(component.id, holder.id))
+    rescaleNodeTree(graph, nested.id, 1.2)
+    graph.detachInstance(nested.id)
+    const placed = expectDefined(graph.createInstance(holder.id, page))
+    rescaleNodeTree(graph, placed.id, 1.3)
+    const frame = expectDefined(graph.getChildren(placed.id).at(0), 'detached frame')
+    const text: SceneNode = expectDefined(graph.getChildren(frame.id).at(0), 'detached text')
+    const style = graph.createNodeWithId('style:plain', 'TEXT', page, {
+      sharedStyleType: 'TEXT',
+      internalOnly: true,
+      fontSize: 20,
+      source: { ...createDefaultSourceMetadata(), id: 'style:plain' }
+    })
+
+    const patch = sharedStylePatch(graph, 'text', text, 'style:plain', style)
+
+    expect(patch.fontSize).toBe(text.fontSize)
   })
 })
 

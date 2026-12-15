@@ -5,7 +5,7 @@ import type { SceneNode } from '../types'
 /**
  * An instance a layer is inside, or is, with the scale that instance alone applies. A layer that
  * left its instance, as a detached one's layers do, keeps the scale it recorded as one more level
- * outside them, with no instance. `outward` is the scale this level and every level outside it
+ * inside them, with no instance: that scale reached the layer before any instance placed it. `outward` is the scale this level and every level outside it
  * apply together, at the double precision the layer's `componentScale` keeps it.
  */
 export interface InstanceScaleLevel {
@@ -25,7 +25,8 @@ export function ownInstanceScale(graph: SceneGraph, instance: SceneNode): number
 }
 
 /**
- * The instances `node` is inside, itself first if it is one, innermost first. `node` may be a copy
+ * The levels `node` is scaled through, innermost first: the scale it recorded beyond its instances,
+ * if any, then the instances it is inside, itself first if it is one. `node` may be a copy
  * with changes not yet written, such as a scale a sync gives it; its ancestors are read from the
  * graph. The scale a layer records beyond its instances is its `componentScale` over the innermost
  * instance's, both doubles, so their rounding is not taken for a level; the instances' factors
@@ -46,10 +47,12 @@ export function instanceScaleLevels(graph: SceneGraph, node: SceneNode): Instanc
   const levels: InstanceScaleLevel[] = instances.map((level) => ({
     instance: level,
     factor: ownInstanceScale(graph, level),
-    outward: (level.componentScale * node.componentScale) / innermost
+    outward: level.componentScale
   }))
   const recorded = Math.fround(beyond)
-  if (recorded !== 1) levels.push({ instance: null, factor: recorded, outward: beyond })
+  if (recorded !== 1) {
+    levels.unshift({ instance: null, factor: recorded, outward: node.componentScale })
+  }
   return levels
 }
 
