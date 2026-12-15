@@ -130,10 +130,20 @@ export function createDocumentWriter({
     return true
   }
 
-  /** The last storage save: where it went, the base it was asked for with, and the one it left. */
+  /**
+   * The content each save's base came from: what the tab opened or reloaded, which its saves'
+   * bases chain from. A base that is no save's is its own.
+   */
+  const lineages = new WeakMap<StorageSaveBase, StorageSaveBase | null>()
+  const lineageOf = (base: StorageSaveBase | null) => {
+    const opened = base && lineages.get(base)
+    return opened === undefined ? base : opened
+  }
+
+  /** The last storage save: where it went, the content it built on, and the base it left. */
   let previous: {
     storage: StorageDocumentBinding
-    askedWith: StorageSaveBase | null
+    lineage: StorageSaveBase | null
     result: StorageSaveBase
   } | null = null
 
@@ -147,11 +157,12 @@ export function createDocumentWriter({
         // Drawn before the file is read out, from the same state the file holds.
         const draw = storageCoverDrawer(storage.providerId)
         const coverBytes = draw ? (buildCover?.(draw) ?? null) : null
-        // The content was made from the tab's base when the save was asked for, or from the save
-        // before it when that one was asked for from the same base: saves run one at a time. A
-        // reload or a save elsewhere meanwhile does not move it onto what the copy holds since.
+        // The content holds every save the tab was asked for before it from the same content, and
+        // saves run one at a time, so it was made from the last of them. A reload or a save
+        // elsewhere meanwhile does not move it onto what the copy holds since.
+        const lineage = lineageOf(askedWith)
         const madeFrom =
-          previous?.storage === storage && previous.askedWith === askedWith
+          previous?.storage === storage && previous.lineage === lineage
             ? previous.result
             : askedWith
         const { base } = await persistStorageCanvasLocally({
@@ -162,7 +173,8 @@ export function createDocumentWriter({
           coverBytes,
           base: madeFrom
         })
-        previous = { storage, askedWith, result: base }
+        lineages.set(base, lineage)
+        previous = { storage, lineage, result: base }
         // The tab's next save builds on this one, unless the tab took other content meanwhile.
         const current = getStorageSaveBase()
         if (getStorageBinding() === storage && (current === askedWith || current === madeFrom)) {

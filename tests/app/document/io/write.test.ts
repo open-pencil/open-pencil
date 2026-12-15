@@ -13,6 +13,7 @@ import {
   resetRevisionedStorage,
   type RevisionedProvider
 } from '#tests/helpers/storage/revisions'
+import { setOnline } from '#tests/helpers/storage/windows'
 
 const location: StorageLocation = { providerId: 'test-provider' }
 const binding: StorageDocumentBinding = { ...location, documentId: 'canvas-1' }
@@ -24,7 +25,10 @@ beforeEach(() => {
   ;({ store, provider } = installRevisionedStorage(location))
 })
 
-afterEach(resetRevisionedStorage)
+afterEach(() => {
+  setOnline(true)
+  resetRevisionedStorage()
+})
 
 /** A `.fig` stream whose bytes arrive once `finish` is called, as a large save's do. */
 function slowStream(bytes: number[]) {
@@ -122,6 +126,42 @@ describe('a storage save', () => {
     expect([...(provider.documents.get(binding.documentId)?.bytes ?? [])]).toEqual([1, 2, 3])
     expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
     expect(tab.base).toMatchObject({ localRevision: opened.revision + 2 })
+  })
+
+  test('builds a save asked for after one finished on the save still being written', async () => {
+    provider.saveElsewhere(binding.documentId, new Uint8Array([1]))
+    const opened = await store.writeCanvas({
+      ...location,
+      id: binding.documentId,
+      name: 'Design',
+      figBytes: new Uint8Array([1]),
+      remoteRevision: 'r1',
+      syncStatus: 'synced'
+    })
+    const tab = {
+      base: { localRevision: opened.revision, remoteRevision: 'r1' } as StorageSaveBase | null
+    }
+    const write = tabWriter(tab)
+
+    setOnline(false)
+    const first = slowStream([1, 2])
+    const second = slowStream([1, 2, 3])
+    const writingFirst = write(first.stream, 1)
+    const writingSecond = write(second.stream, 2)
+    first.finish()
+    await writingFirst
+    // Asked for once the first save is written, while the second still is.
+    const writingThird = write(readyStream([1, 2, 3, 4]), 3)
+    second.finish()
+    await writingSecond
+    await writingThird
+    setOnline(true)
+    await drain()
+
+    expect(provider.writes.map((written) => written.base)).toEqual(['r1'])
+    expect([...(provider.documents.get(binding.documentId)?.bytes ?? [])]).toEqual([1, 2, 3, 4])
+    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+    expect(tab.base).toMatchObject({ localRevision: opened.revision + 3 })
   })
 
   test('keeps the base it was asked for with when the tab saves elsewhere before it is written', async () => {
