@@ -13,7 +13,7 @@ import { elementProps } from '../elements'
 import { isLayerRef, type LayerRef } from '../refs'
 import { parseScriptInput } from '../schema'
 import { isTreeNode } from '../tree'
-import { hasVariantValues, type ComponentLookup } from './properties'
+import { hasVariantValues, isComponentProperty, type ComponentLookup } from './properties'
 
 /** The one property with this name; a name several properties share is an error. */
 export function namedDefinition(
@@ -173,6 +173,33 @@ export function assignNamedProperties(
       throw new Error(`Expected a string, boolean, or ref() for component property: ${key}`)
     assignValue(graph, instance, definition, key, assignable(value), componentId)
   }
+}
+
+/** The props that say which component an instance is of, what it is called, and its values. */
+const INSTANCE_IDENTITY_PROPS = new Set(['name', 'of', 'component', 'componentId', 'properties'])
+
+/**
+ * A warning for each prop that sets the instance's own layer while its component has a property
+ * of the same name, which only `properties` can set.
+ */
+export function propertyCollisionWarnings(
+  graph: SceneGraph,
+  instance: SceneNode,
+  props: Record<string, unknown>,
+  element: string
+): string[] {
+  const ownProps = elementProps('instance')
+  const assigned = isPlainObject(props.properties) ? props.properties : {}
+  return componentPropertyDefinitions(graph, instance).flatMap(({ id, name, type }) => {
+    // A variant's collision is reported as its set's variant is picked, and a slot takes layers.
+    if (type === 'VARIANT' || type === 'SLOT') return []
+    if (!ownProps.has(name) || INSTANCE_IDENTITY_PROPS.has(name)) return []
+    if (props[name] === undefined || isComponentProperty(props[name])) return []
+    if (Object.hasOwn(assigned, name) || Object.hasOwn(assigned, id)) return []
+    return [
+      `Prop "${name}" on <${element}> is a layer prop and does not set the component property ${name}; set it with properties={{ ${name}: … }}.`
+    ]
+  })
 }
 
 /**

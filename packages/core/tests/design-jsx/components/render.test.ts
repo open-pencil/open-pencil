@@ -300,6 +300,24 @@ describe('component rendering', () => {
     expect(exported).toContain('of="Chip" textAlign="wide" label="42"')
   })
 
+  test('warns when a layer prop has the name of a component property', async () => {
+    const graph = new SceneGraph()
+    await renderJSX(
+      graph,
+      `<Component name="Badge"><Text name="Dot" visible={property('mask', true)}>•</Text><Text name="Label" text={property('name', 'New')} /></Component>`
+    )
+    const [layerProp] = await renderJSX(graph, '<Instance of="Badge" name="First" mask={false} />')
+    expect(layerProp.warnings).toEqual([
+      'Prop "mask" on <instance> is a layer prop and does not set the component property mask; set it with properties={{ mask: … }}.'
+    ])
+    const [assigned] = await renderJSX(
+      graph,
+      '<Instance of="Badge" mask={false} properties={{ mask: false }} />'
+    )
+    expect(assigned.warnings).toBeUndefined()
+    expect(graph.getChildren(assigned.id)[0]?.visible).toBe(false)
+  })
+
   test('orders a swap component named through a non-instance prop before the instance', async () => {
     const graph = new SceneGraph()
     const [, instance, , heart] = await renderJSX(

@@ -4,6 +4,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { INSTANCE_OVERRIDE_FIELDS } from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { autoLayoutSizingField } from '@open-pencil/scene-graph/layout'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { designJSXProp } from '../definitions'
 import { elementProps } from '../elements'
@@ -14,7 +15,11 @@ import type { RenderContext } from '../render/node'
 import { applyBindings, layerMetadata, preparePropsForRender } from '../render/props'
 import type { TreeNode } from '../tree'
 import { variableModes } from '../variables/graph'
-import { assignComponentProperties, assignNamedProperties } from './assignments'
+import {
+  assignComponentProperties,
+  assignNamedProperties,
+  propertyCollisionWarnings
+} from './assignments'
 import {
   bindProperties,
   componentPropNames as namesOnInstance,
@@ -258,6 +263,8 @@ export async function renderInstanceNode(
     applyInstanceOverrides(graph, instance, tree.props.overrides, context?.warnings ?? [])
     assignNamedProperties(graph, instance, props, lookup)
     assignComponentProperties(graph, instance, props.properties, lookup)
+    if (context)
+      appendAll(context.warnings, propertyCollisionWarnings(graph, instance, tree.props, tree.type))
     if (props.exposed === true) exposeInstance(graph, instance)
     return instance
   } catch (error) {
