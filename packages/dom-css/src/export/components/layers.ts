@@ -12,7 +12,7 @@ import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { extractImageAssets, type ExportHTMLFile } from '../bundle'
+import { assetFiles, type ExportHTMLFile } from '../bundle/files'
 import { serializedElements, serializeHTML } from '../html'
 import { containsLottie, LOTTIE_SCRIPT } from '../lottie'
 import type { ProjectionServices } from '../projection'
@@ -183,6 +183,7 @@ export async function layerMarkup(
   const html: string[] = []
   const layers: (string | null)[] = []
   const css: string[] = []
+  const assets = assetFiles(options.assetBasePath ?? 'assets')
   let plays = false
   for (const layerId of layerIds) {
     const layer = graph.getNode(layerId)
@@ -198,20 +199,19 @@ export async function layerMarkup(
             css: ''
           }
         : await stateStylesToCSS(named)
-    html.push(serializeHTML(sheet.document, { indent: true }))
-    plays ||= containsLottie(sheet.document.children)
-    appendAll(layers, markupLayers(graph, named, sheet.document))
+    const { document } = sheet
+    // Images and animations become files before the markup is written, as one set for the page.
+    const children = document.children.map(assets.extract)
+    html.push(serializeHTML({ ...document, children }, { indent: true }))
+    plays ||= containsLottie(document.children)
+    appendAll(layers, markupLayers(graph, named, document))
     if (sheet.css) css.push(sheet.css)
   }
-  const { html: page, files } = extractImageAssets(
-    html.join('\n\n'),
-    options.assetBasePath ?? 'assets'
-  )
   return {
-    html: page,
+    html: html.join('\n\n'),
     layerIds: layers,
     css: css.join('\n'),
-    images: files,
+    images: assets.files,
     scripts: plays ? [LOTTIE_SCRIPT] : []
   }
 }

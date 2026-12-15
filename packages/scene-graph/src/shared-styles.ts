@@ -6,7 +6,8 @@ import { BLACK } from './constants'
 import { copyEffects, copyFills, copyLayoutGrids } from './copy'
 import type { SceneGraph } from './graph'
 import { newStrokeGeometry } from './node-defaults'
-import { scaledTextStyleLengths } from './scaling/node'
+import { instanceScaleFactors } from './scaling/levels'
+import { textStyleLengthsThrough } from './scaling/node'
 import { STROKE_LINE_KEYS } from './strokes'
 import { styleRunReferences } from './text/references'
 import type {
@@ -203,6 +204,7 @@ function strokesFromStyle(target: SceneNode, style: SceneNode): SceneNode['strok
  * that keeps it attached. Without the style's node, the reference alone.
  */
 export function sharedStylePatch(
+  graph: SceneGraph,
   kind: SharedStyleKind,
   target: SceneNode,
   styleId: string,
@@ -216,7 +218,7 @@ export function sharedStylePatch(
   else if (kind === 'grid') patch.layoutGrids = copyLayoutGrids(style.layoutGrids)
   else {
     const fields = structuredClone(pick(style, SHARED_STYLE_FIELDS.text))
-    Object.assign(patch, scaledTextStyleLengths(fields, target.componentScale))
+    Object.assign(patch, textStyleLengthsThrough(fields, instanceScaleFactors(graph, target)))
     // A text starting to use a text style lets go of its own bindings of the style's fields.
     const dropped =
       target.textStyleId === styleId

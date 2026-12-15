@@ -111,6 +111,37 @@ test('the auto layouts around a layer report where its growth moves them', () =>
   expect(layers.get(holder.id)?.fields.x).toBe(170)
 })
 
+test('a reveal inside a free frame leaves the surrounding manual in its saved layout', () => {
+  const graph = new SceneGraph()
+  const section = graph.createNode('SECTION', graph.getPages()[0].id)
+  const manual = graph.createNode('FRAME', section.id, { layoutMode: 'VERTICAL' })
+  const heading = graph.createNode('RECTANGLE', manual.id, { y: 13 })
+  const chart = graph.createNode('FRAME', manual.id)
+  const mask = graph.createNode('FRAME', chart.id, {
+    width: 100,
+    clipsContent: true,
+    keyframeTracks: { width: linear(0, 100) }
+  })
+  graph.createNode('VECTOR', mask.id)
+  const layers = withMotionLayout(graph, [section.id], animatedLayersAt(graph, section.id, 0.5))
+  expect(layers.get(mask.id)?.fields.width).toBe(50)
+  expect(layers.has(heading.id)).toBe(false)
+  expect(layers.size).toBe(1)
+  expect(mask.width).toBe(100)
+})
+
+test('tracks sharing a row inside a free frame move their unanimated sibling together', () => {
+  const graph = new SceneGraph()
+  const root = graph.createNode('FRAME', graph.getPages()[0].id)
+  const row = graph.createNode('FRAME', root.id, { layoutMode: 'HORIZONTAL' })
+  for (const width of [20, 40]) {
+    graph.createNode('RECTANGLE', row.id, { keyframeTracks: { width: linear(0, width) } })
+  }
+  const end = graph.createNode('RECTANGLE', row.id)
+  const layers = withMotionLayout(graph, [root.id], animatedLayersAt(graph, root.id, 0.5))
+  expect(layers.get(end.id)?.fields.x).toBe(30)
+})
+
 test('a layer sized freely inside a frame laid out again keeps its sampled size', () => {
   // The frame's width reaches its layout; the rectangle's moves nothing else.
   const graph = new SceneGraph()

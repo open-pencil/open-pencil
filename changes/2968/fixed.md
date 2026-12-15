@@ -1,0 +1,1 @@
+- A standalone HTML export with its assets as files loads the fonts exported beside it, instead of looking for them in a nested `assets` folder and falling back to another font.

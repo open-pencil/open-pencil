@@ -8,6 +8,7 @@ import { DesignTokens, type CSSModes } from '../tokens/references'
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
 import { addBoxSizing, addCornerRadii, addLayoutChild, layerBox } from './box'
 import {
+  cssFontFamily,
   letterSpacingRoomCSS,
   letterSpacingToCSS,
   lineHeightToCSS,
@@ -162,7 +163,7 @@ function styleFromTextNode(
   addLayoutChild(style, graph, node, parent)
   addTextBox(style, node, parent, inheritsRightToLeft)
   style.color = textColor(node, css, profile)
-  style['font-family'] = node.fontFamily
+  style['font-family'] = cssFontFamily(node.fontFamily)
   style['font-size'] = css('fontSize', px(node.fontSize))
   style['font-weight'] = String(node.fontWeight)
   if (node.italic) style['font-style'] = 'italic'

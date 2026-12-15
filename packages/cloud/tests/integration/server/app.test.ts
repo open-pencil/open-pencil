@@ -115,31 +115,48 @@ function services() {
   }
 }
 
+const PENDING_USER_ID = '66666666-6666-4666-8666-666666666666'
+
+/** The account an approval-mode identity stands for, whose address it verified. */
+async function insertVerifiedAccount(
+  database: Kysely<CloudDatabase>,
+  identity: { userId: string; email: string; name: string }
+): Promise<void> {
+  await database
+    .insertInto('user')
+    .values({
+      id: identity.userId,
+      name: identity.name,
+      email: identity.email,
+      emailVerified: true,
+      image: null
+    })
+    .execute()
+}
+
 describe('createCloudApp', () => {
   test('materializes enrollment from an authenticated identity and protects admin routes', async () => {
     const runtime = await createCloudTestDatabase()
     try {
       const approvalConfig = parseCloudServerConfig({ ...config, enrollmentMode: 'approval' })
+      const identity = {
+        userId: PENDING_USER_ID,
+        email: 'pending@example.com',
+        name: 'Pending User'
+      }
+      await insertVerifiedAccount(runtime.database, identity)
       const app = createCloudApp({
         ...services(),
         config: approvalConfig,
         database: runtime.database,
         auth: createBetterAuthAdapter(approvalConfig, runtime.database),
-        resolveIdentity: async () => ({
-          userId: 'pending-user',
-          email: 'pending@example.com',
-          name: 'Pending User'
-        })
+        resolveIdentity: async () => identity
       })
       const client = testClient(app)
       // No such route: the API answers unauthenticated callers before routing.
       expect((await app.request('/api/enrollment/request', { method: 'POST' })).status).toBe(401)
       expect(await (await client.api.account.status.$get()).json()).toEqual({
-        user: {
-          userId: 'pending-user',
-          email: 'pending@example.com',
-          name: 'Pending User'
-        },
+        user: identity,
         state: 'pending'
       })
       expect(
@@ -276,11 +293,12 @@ describe('createCloudApp', () => {
     try {
       const approvalConfig = parseCloudServerConfig({ ...config, enrollmentMode: 'approval' })
       const pendingIdentity = {
-        userId: 'pending-user',
+        userId: PENDING_USER_ID,
         email: 'pending@example.com',
         name: 'Pending User',
         deploymentRole: 'user' as const
       }
+      await insertVerifiedAccount(runtime.database, pendingIdentity)
       const app = createCloudApp({
         ...services(),
         config: approvalConfig,
