@@ -82,9 +82,13 @@ describe('compiled schema tables', () => {
     expect(encoded.toUint8Array()).toEqual(wire)
   })
 
-  test('rejects numeric aliases of named enums and invalid wire codes even when opted in', () => {
+  test('writes any uint32 enum code when opted in and reads known codes by name', () => {
     const tables = compileSchemaTables(schema, undefined, { preserveUnknownEnums: true })
-    for (const kind of [1, -0, -1, 1.5, Number.NaN, Infinity, 0x100000000]) {
+    const item = tables.definition('Item')
+    const buffer = new ByteBuffer()
+    tables.encode(item, { kind: 1 }, buffer)
+    expect(tables.decode(item, buffer).kind).toBe('CARD')
+    for (const kind of [-0, -1, 1.5, Number.NaN, Infinity, 0x100000000]) {
       expect(() => tables.encode(tables.definition('Item'), { kind }, new ByteBuffer())).toThrow(
         'Invalid value'
       )

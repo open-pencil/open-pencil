@@ -420,12 +420,8 @@ export function compileSchemaTables(
         return
       case TYPE.ENUM: {
         const target = field.definition as CompiledDefinition
-        // A raw code must survive uint32 conversion exactly (including the sign of zero).
         const encoded =
-          preserveUnknownEnums &&
-          typeof value === 'number' &&
-          Object.is(value, value >>> 0) &&
-          target.names[value] === undefined
+          preserveUnknownEnums && typeof value === 'number' && Object.is(value, value >>> 0)
             ? value
             : target.values.get(value as string)
         if (encoded === undefined)

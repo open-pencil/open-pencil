@@ -1,3 +1,6 @@
+/** In wire order: binary schemas encode each native type as the complement of its index. */
+export const nativeTypes = ['bool', 'byte', 'int', 'uint', 'float', 'string', 'int64', 'uint64']
+
 export interface Schema {
   package: string | null
   definitions: Definition[]
