@@ -562,11 +562,13 @@ function configureChildAsAutoLayout(
   if (heldAxes.includes('width') && widthSizing === 'HUG') item.style.width = child.width
   if (heldAxes.includes('height') && heightSizing === 'HUG') item.style.height = child.height
 
-  const takesPadding = mayShrinkPastPadding(
-    item,
-    child,
-    (axis) =>
+  applyRelativeSize(item, graph, child)
+  const takesPadding = mayShrinkPastPadding(item, child, (axis) => {
+    const relative = axis === 'width' ? child.relativeWidth : child.relativeHeight
+    return (
+      relative?.basis === 'PARENT' ||
       layoutSizingInParent(parent, child, axis === 'width' ? 'HORIZONTAL' : 'VERTICAL') === 'FILL'
-  )
+    )
+  })
   insertFlexChildren(item, child, graph, direction, sizeAlone, takesPadding)
 }

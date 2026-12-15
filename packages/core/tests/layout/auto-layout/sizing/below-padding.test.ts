@@ -81,6 +81,35 @@ function frameWithChild(frame: Fields, child: Fields = {}) {
   return { x: placed.x, y: placed.y, width: placed.width }
 }
 
+function sharedRow(frame: Fields) {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const column = graph.createNode('FRAME', page.id, {
+    layoutMode: 'VERTICAL',
+    primaryAxisSizing: 'FIXED',
+    counterAxisSizing: 'FIXED',
+    width: 100,
+    height: 100
+  })
+  const row = graph.createNode('FRAME', column.id, {
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'FIXED',
+    counterAxisSizing: 'FIXED',
+    height: 50,
+    paddingLeft: 30,
+    paddingRight: 30,
+    shrinksPastPadding: true,
+    ...frame
+  })
+  const fill = graph.createNode('FRAME', row.id, { width: 10, height: 10, layoutGrow: 1 })
+  computeAllLayouts(graph, page.id)
+  const box = (id: string) => {
+    const node = graph.getNode(id) as SceneNode
+    return [node.x, node.width]
+  }
+  return { row: box(row.id), fill: box(fill.id) }
+}
+
 const NARROW_COLUMN = {
   layoutMode: 'VERTICAL',
   width: 34,
@@ -199,6 +228,14 @@ describe('a frame Figma saved before auto layout version 1', () => {
     expect(graph.getNode(cell.id)?.width).toBe(20)
     expect(graph.getNode(inner.id)?.x).toBe(8)
   })
+
+  test.each([20, 80])(
+    'at %i percent of its parent, lays out as it would saved at that width',
+    (percent) => {
+      const shared = sharedRow({ width: 100, relativeWidth: { percent, basis: 'PARENT' } })
+      expect(shared).toEqual(sharedRow({ width: percent }))
+    }
+  )
 })
 
 describe('a frame laid out by auto layout version 1 holds its padding', () => {
