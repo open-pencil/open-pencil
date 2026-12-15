@@ -61,7 +61,11 @@ export async function verifyPublicImports(
   const skipped = new Set([
     '@open-pencil/mcp/stdio',
     '@open-pencil/core/runtime-assets/install',
-    '@open-pencil/cloud/runtime/cloudflare'
+    '@open-pencil/cloud/runtime/cloudflare',
+    // A project's host page, which starts answering its editor when it loads.
+    '@open-pencil/code-components/host/vue',
+    '@open-pencil/code-components/host/react',
+    '@open-pencil/code-components/host/start'
   ])
   const specifiers = manifests
     .flatMap(concreteImportSpecifiers)
