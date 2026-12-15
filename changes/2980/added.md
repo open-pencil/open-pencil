@@ -1,0 +1,1 @@
+- Code components run live in preview: a component keeps its own state and answers clicks and typing, with its slot layers drawn over it, and Reset starts it again.
