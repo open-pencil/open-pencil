@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'bun:test'
 
 import * as figModule from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { getRecoveryStore, resetRecoveryStoreForTests } from '@/app/document/recovery'
@@ -20,6 +21,7 @@ import {
   restoreRecoverySnapshot,
   tabCount
 } from '@/app/tabs'
+import { refreshRecoverableSnapshots } from '@/app/tabs/recovery'
 
 import { settle, useAutomationHandlerGlobals } from '#tests/helpers/automation/handlers'
 
@@ -76,6 +78,31 @@ describe('restoring a recovery copy', () => {
     expect(first === second).toBe(true)
     expect(first.getRecoveryId()).toBe('draft')
     expect(tabCount()).toBe(count + 1)
+  })
+
+  test('Home stops listing a copy as soon as its tab opens', async () => {
+    resetRecoveryStoreForTests(createMemoryRecoveryStore())
+    await getRecoveryStore().write({
+      id: 'loading',
+      sessionId: 'closed',
+      documentName: 'Draft',
+      figBytes: new Uint8Array([1])
+    })
+    const reading = createDeferred<undefined>()
+    const bytes = createDeferred<SceneGraph>()
+    ;(figModule.readFigFile as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+      reading.resolve(undefined)
+      return bytes.promise
+    })
+    createHomeTab()
+    expect((await refreshRecoverableSnapshots()).map(({ id }) => id)).toEqual(['loading'])
+
+    const restore = restoreRecoverySnapshot('loading')
+    await reading.promise
+    expect(await refreshRecoverableSnapshots()).toEqual([])
+
+    bytes.resolve(new SceneGraph())
+    await settle(restore)
   })
 
   test('leaves a copy another running window has', async () => {

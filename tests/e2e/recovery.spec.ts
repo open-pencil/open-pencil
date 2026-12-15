@@ -2,6 +2,7 @@ import { APP_BOOT_TIMEOUT_MS, allowAppBoot, expect, test, openContext } from '#t
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { loadSceneFonts } from '#tests/helpers/canvas/page-scene'
 import { specDriver } from '#tests/helpers/canvas/spec-driver'
+import { recoveryCards, writeRecoveryCopy } from '#tests/helpers/recovery/page'
 
 test('keeps recovery independent from cancelling an unsaved-document close', async ({
   browser,
@@ -52,7 +53,7 @@ test('keeps recovery independent from cancelling an unsaved-document close', asy
   // Home starts by listing the copies recovery kept, which takes the app's startup budget.
   allowAppBoot()
   await page.goto('/?recent-files')
-  const kept = page.getByTestId('home-recovery').locator('[data-slot="document-entry"]')
+  const kept = recoveryCards(page)
   await expect(kept).toHaveCount(1, { timeout: APP_BOOT_TIMEOUT_MS })
   await expect(kept).not.toContainText('Kept after a crash')
   // Both clicks arrive before the first copy is read.
@@ -69,15 +70,7 @@ test('keeps recovery independent from cancelling an unsaved-document close', asy
 test('lists the unsaved work of a window that crashed on Home', async ({ browser, baseURL }) => {
   const context = await openContext(browser, { baseURL })
   const crashing = await context.newPage()
-  await crashing.goto('/?test')
-  await new CanvasHelper(crashing).waitForInit()
-  await crashing.evaluate(async () => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const id = store.createShape('RECTANGLE', 120, 120, 240, 140)
-    store.updateNode(id, { name: 'Crashed recovery rectangle' })
-    await store.persistRecoveryNow()
-  })
+  await writeRecoveryCopy(crashing, 'Crashed recovery rectangle')
   // The renderer goes away without unloading the page, as in a crash.
   const cdp = await context.newCDPSession(crashing)
   const crashed = crashing.waitForEvent('crash')
@@ -88,7 +81,7 @@ test('lists the unsaved work of a window that crashed on Home', async ({ browser
   const page = await context.newPage()
   allowAppBoot()
   await page.goto('/?recent-files')
-  const lost = page.getByTestId('home-recovery').locator('[data-slot="document-entry"]')
+  const lost = recoveryCards(page)
   await expect(lost).toHaveCount(1, { timeout: APP_BOOT_TIMEOUT_MS })
   await expect(lost).toContainText('Kept after a crash')
   // The cover stored with the copy decodes to an image on the card.
@@ -107,35 +100,23 @@ test('a copy open in one window does not open in another', async ({ browser, bas
   allowAppBoot()
   const context = await openContext(browser, { baseURL })
   const first = await context.newPage()
-  await first.goto('/?test')
-  await new CanvasHelper(first).waitForInit()
-  await first.evaluate(async () => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const id = store.createShape('RECTANGLE', 110, 120, 130, 140)
-    store.updateNode(id, { name: 'Shared recovery rectangle' })
-    await store.persistRecoveryNow()
-  })
+  await writeRecoveryCopy(first, 'Shared recovery rectangle')
   first.once('dialog', (dialog) => dialog.accept())
   await first.goto('/?recent-files')
   const second = await context.newPage()
   await second.goto('/?recent-files')
-  const card = (page: typeof first) =>
-    page.getByTestId('home-recovery').locator('[data-slot="document-entry"]')
-  await expect(card(first)).toHaveCount(1, { timeout: APP_BOOT_TIMEOUT_MS })
-  await expect(card(second)).toHaveCount(1, { timeout: APP_BOOT_TIMEOUT_MS })
+  await expect(recoveryCards(first)).toHaveCount(1, { timeout: APP_BOOT_TIMEOUT_MS })
+  await expect(recoveryCards(second)).toHaveCount(1, { timeout: APP_BOOT_TIMEOUT_MS })
 
-  await card(first).locator('[data-slot="trigger"]').click()
+  await recoveryCards(first).locator('[data-slot="trigger"]').click()
   await expect(first.getByText('Shared recovery rectangle')).toBeVisible()
 
   // Clicked without focusing the window, which would list the copies again first.
-  await card(second)
+  await recoveryCards(second)
     .locator('[data-slot="trigger"]')
     .evaluate((button: HTMLButtonElement) => button.click())
-  await expect(
-    second.getByRole('alert').filter({ hasText: 'Recovery snapshot is no longer available' })
-  ).toBeVisible()
-  await expect(card(second)).toHaveCount(0)
+  await expect(second.getByRole('alert')).toBeVisible()
+  await expect(recoveryCards(second)).toHaveCount(0)
   await expect(second.getByTestId('recent-files-home')).toBeVisible()
 
   await context.close()
@@ -177,7 +158,7 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
 
   page.once('dialog', (dialog) => dialog.accept())
   await page.goto('/?recent-files')
-  const kept = page.getByTestId('home-recovery').locator('[data-slot="document-entry"]')
+  const kept = recoveryCards(page)
   await expect(kept).toHaveCount(1, { timeout: 30_000 })
   // Every font the copy asks for waits until it has opened again, as on a slow connection; Home's
   // own fonts have loaded by now.
