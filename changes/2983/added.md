@@ -1,0 +1,1 @@
+- The layers a code component rendered are listed in the layers panel and selected on the canvas to be read, and the Code tab shows the component's own file: typing there renders the component again, a line marks the layer it rendered, and a selected layer shows its line.
