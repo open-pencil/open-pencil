@@ -34,14 +34,24 @@ export function isCodeComponentFile(fileName: string): boolean {
   return codeComponentFramework(fileName) !== undefined
 }
 
-/** The session's component host, started with the first component rendered. */
-let host: ComponentHost | undefined
+/** The session's hosts by name, each started with the first component it renders. */
+const hosts = new Map<string, ComponentHost>()
 
-/** The host and the compilers it carries, loaded with the first component rendered. */
-async function componentHost(): Promise<ComponentHost> {
-  if (host) return host
-  const { createBuiltInHost } = await import('@/app/code/components/host')
-  host ??= createBuiltInHost()
+/**
+ * The host that renders `component`, loaded with the first component it renders: the compilers
+ * the editor's own carries, or a frame of a project's dev server. A project's host at an address
+ * the settings no longer name is taken down.
+ */
+async function componentHost(component: CodeComponent): Promise<ComponentHost> {
+  const { componentHostName, createNamedHost } = await import('@/app/code/components/host')
+  const name = componentHostName(component)
+  for (const [other, host] of hosts) {
+    if (other === '' || other === name) continue
+    host.dispose()
+    hosts.delete(other)
+  }
+  const host = hosts.get(name) ?? createNamedHost(name)
+  hosts.set(name, host)
   return host
 }
 
@@ -50,8 +60,8 @@ async function hostRender(
   component: CodeComponent,
   slots: readonly CodeSlotBox[]
 ): Promise<CodeComponentRender> {
-  const host = await componentHost()
-  const mount = await host.mount(
+  const rendering = await componentHost(component)
+  const mount = await rendering.mount(
     component,
     component.props,
     slots.map((box) => ({ ...box, id: codeSlotPlaceholderId(box.id) }))

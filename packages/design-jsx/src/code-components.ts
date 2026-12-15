@@ -1,12 +1,16 @@
+import type * as v from 'valibot'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   codeComponentFramework,
   codeComponentName,
   codeInstanceFields,
   DEFAULT_CODE_SLOT,
+  projectCodeComponent,
   readCodeComponent,
   withCodeComponent,
-  withCodeSlot
+  withCodeSlot,
+  type CodeComponent
 } from '@open-pencil/scene-graph/code-components'
 
 import { codeComponentPropsSchema, readElementProps } from './schema'
@@ -14,8 +18,8 @@ import type { DesignJSXServices } from './services'
 import type { TreeNode } from './tree'
 
 /**
- * `<CodeComponent file="Card.vue" source="…" props={{ title: 'Team' }}>`: a Vue or React
- * component drawn as layers. Rendering makes the instance; the engine's `codeComponent` service
+ * `<CodeComponent src="/src/Card.vue" props={{ title: 'Team' }}>`, or with `file` and `source`
+ * for one file that stands alone: a Vue or React component drawn as layers. Rendering makes the instance; the engine's `codeComponent` service
  * draws what the component renders, where components can run.
  */
 export const CODE_COMPONENT_ELEMENT = 'code-component'
@@ -57,6 +61,27 @@ export async function drawCodeComponent<Artwork>(
   return (await services.codeComponent?.(graph, instance.id)) ?? false
 }
 
+/**
+ * The component an element names: a module of a project by `src`, or one file by its name and
+ * text.
+ */
+function elementComponent(props: v.InferOutput<typeof codeComponentPropsSchema>): CodeComponent {
+  const { file, source, src } = props
+  if (src !== undefined) {
+    const component = projectCodeComponent(src, props.props)
+    if (!component)
+      throw new Error('<CodeComponent> needs `src` to name a .vue, .tsx, or .jsx module')
+    return component
+  }
+  const framework = file === undefined ? undefined : codeComponentFramework(file)
+  if (file === undefined || !framework)
+    throw new Error(
+      '<CodeComponent> needs `src`, a module of a project, or `file`, the name of a .vue, .tsx, or .jsx file'
+    )
+  if (source === undefined) throw new Error('<CodeComponent> needs `source`, the file’s text')
+  return { framework, filename: file, source, props: props.props ?? {} }
+}
+
 /** The code instance an element describes, with `layer`'s fields, its sublayers not drawn yet. */
 export function renderCodeComponentNode(
   graph: SceneGraph,
@@ -64,12 +89,7 @@ export function renderCodeComponentNode(
   parentId: string,
   layer: Partial<SceneNode>
 ): SceneNode {
-  const { file, source, props } = readElementProps(codeComponentPropsSchema, tree.props)
-  const framework = file === undefined ? undefined : codeComponentFramework(file)
-  if (file === undefined || !framework)
-    throw new Error('<CodeComponent> needs `file`, the name of a .vue, .tsx, or .jsx file')
-  if (source === undefined) throw new Error('<CodeComponent> needs `source`, the file’s text')
-  const component = { framework, filename: file, source, props: props ?? {} }
+  const component = elementComponent(readElementProps(codeComponentPropsSchema, tree.props))
   return graph.createNode('COMPONENT_RENDER', parentId, {
     ...codeInstanceFields(component),
     ...layer,
@@ -79,15 +99,18 @@ export function renderCodeComponentNode(
 
 /**
  * A code instance's own props as `<CodeComponent>` writes them, after its name and position: its
- * file, its source, and the props it renders with when it has any.
+ * project module, or its file and source, and the props it renders with when it has any.
  */
 export function codeComponentProps(node: SceneNode): Array<[string, unknown]> {
   const component = readCodeComponent(node)
   if (!component) return []
-  const props: Array<[string, unknown]> = [
-    ['file', component.filename],
-    ['source', component.source]
-  ]
+  const props: Array<[string, unknown]> =
+    component.module === undefined
+      ? [
+          ['file', component.filename],
+          ['source', component.source]
+        ]
+      : [['src', component.module]]
   if (Object.keys(component.props).length > 0) props.push(['props', component.props])
   return props
 }

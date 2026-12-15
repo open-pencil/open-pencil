@@ -10,7 +10,9 @@ import {
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import {
+  codeComponentKey,
   codePropControls,
+  projectCodeComponent,
   codeSourceLayers,
   withCodeSource,
   codeSlotBoxes,
@@ -298,4 +300,24 @@ test('the layers that say where their source is are listed in layer order, witho
     { id: card.id, source: { line: 1, column: 11 } },
     { id: text.id, source: { line: 3, column: 5 } }
   ])
+})
+
+test("a project's module is a component by its file, drawn again when the module or props change", () => {
+  const button = projectCodeComponent('/src/components/Button.tsx?v=2', { label: 'Buy' })
+  expect(button).toEqual({
+    framework: 'react',
+    filename: 'Button.tsx',
+    source: '',
+    module: '/src/components/Button.tsx?v=2',
+    props: { label: 'Buy' }
+  })
+  expect(projectCodeComponent('/src/styles.css')).toBeUndefined()
+
+  const other = projectCodeComponent('/src/other/Button.tsx', { label: 'Buy' })
+  expect(button && other && codeComponentKey(button)).not.toBe(other && codeComponentKey(other))
+  expect(button && codeComponentKey(button)).not.toBe(
+    button && codeComponentKey({ ...button, props: { label: 'Sell' } })
+  )
+  // A file that stands alone hashes as before modules were kept.
+  expect(codeComponentKey(COMPONENT)).toBe(codeComponentKey({ ...COMPONENT, module: undefined }))
 })

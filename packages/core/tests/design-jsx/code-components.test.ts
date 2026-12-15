@@ -170,6 +170,39 @@ describe('code components in design JSX', () => {
     const graph = new SceneGraph()
     await expect(
       renderJSX(graph, '<CodeComponent file="notes.md" source="# Notes" />')
-    ).rejects.toThrow('needs `file`')
+    ).rejects.toThrow('the name of a .vue, .tsx, or .jsx file')
+  })
+
+  test("a project's module is named by src, and written back by it", async () => {
+    const rendered: CodeComponent[] = []
+    uninstall = installCodeComponentRenderer((component) => {
+      rendered.push(component)
+      return labelRenderer(component)
+    })
+    const graph = new SceneGraph()
+    const jsx = '<CodeComponent src="/src/components/Card.vue" props={{ label: "Team" }} />'
+    const [result] = await renderJSX(graph, jsx)
+
+    expect(rendered).toEqual([
+      {
+        framework: 'vue',
+        filename: 'Card.vue',
+        source: '',
+        module: '/src/components/Card.vue',
+        props: { label: 'Team' }
+      }
+    ])
+    expect(getNodeOrThrow(graph, result.id).name).toBe('Card')
+    expect(sceneNodeToJSX(result.id, graph)).toBe(jsx)
+  })
+
+  test('a module that is no component file, or no path of a project, is refused', async () => {
+    const graph = new SceneGraph()
+    await expect(renderJSX(graph, '<CodeComponent src="/src/styles.css" />')).rejects.toThrow(
+      'needs `src` to name'
+    )
+    await expect(
+      renderJSX(graph, '<CodeComponent src="https://elsewhere.example/Card.vue" />')
+    ).rejects.toThrow()
   })
 })
