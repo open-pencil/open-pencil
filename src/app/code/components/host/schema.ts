@@ -32,12 +32,71 @@ const slotBoxSchema = v.object({
 })
 export type SlotBox = v.InferOutput<typeof slotBoxSchema>
 const slotsSchema = v.optional(v.array(slotBoxSchema), [])
+/**
+ * Whether the frame reads what the component rendered and answers with it. A frame that shows the
+ * component live answers without: reading lays a copy out beside it for a moment.
+ */
+const readsSchema = v.optional(v.boolean(), true)
 
 /** A prop as the component declares it at run time; a framework that declares none gives none. */
 export type ComponentProp = CodeComponentProp
 
-/** A mounted component as static markup: what it rendered and every style rule in its document. */
-const componentSnapshotSchema = v.object({ html: v.string(), css: v.string() })
+const rectSchema = v.object({
+  x: v.number(),
+  y: v.number(),
+  width: v.number(),
+  height: v.number()
+})
+const styleSchema = v.record(v.string(), v.string())
+
+/** A run of text an element holds, with the boxes of its lines where the frame laid them out. */
+const snapshotTextSchema = v.object({
+  type: v.literal('text'),
+  text: v.string(),
+  lines: v.optional(v.array(rectSchema)),
+  lineStarts: v.optional(v.array(v.number()))
+})
+
+/** An element as the frame read it: what a browser's styles and layout say, and nothing else. */
+interface SnapshotElement {
+  type: 'element'
+  tagName: string
+  attrs: Record<string, string>
+  children: SnapshotNode[]
+  inlineStyle?: Record<string, string>
+  computedStyle?: Record<string, string>
+  layout?: v.InferOutput<typeof layoutSchema>
+}
+type SnapshotNode = SnapshotElement | v.InferOutput<typeof snapshotTextSchema>
+
+const layoutSchema = v.object({
+  box: rectSchema,
+  fragments: v.optional(v.array(rectSchema)),
+  lines: v.optional(v.array(rectSchema))
+})
+const snapshotElementSchema: v.GenericSchema<SnapshotElement> = v.object({
+  type: v.literal('element'),
+  tagName: v.string(),
+  attrs: styleSchema,
+  children: v.array(v.lazy(() => snapshotNodeSchema)),
+  inlineStyle: v.optional(styleSchema),
+  computedStyle: v.optional(styleSchema),
+  layout: v.optional(layoutSchema)
+})
+const snapshotNodeSchema: v.GenericSchema<SnapshotNode> = v.union([
+  snapshotElementSchema,
+  snapshotTextSchema
+])
+
+/**
+ * What a mounted component rendered, as the frame read it where it runs: a styled document whose
+ * elements carry their computed styles and boxes. A component's own script shares the frame, so
+ * only the fields a read gives are taken from a message; anything else on it is dropped.
+ */
+const componentSnapshotSchema = v.object({
+  type: v.literal('document'),
+  children: v.array(snapshotNodeSchema)
+})
 export type ComponentSnapshot = v.InferOutput<typeof componentSnapshotSchema>
 
 const actionSchema = v.variant('action', [
@@ -50,13 +109,15 @@ const actionSchema = v.variant('action', [
     filename: v.string(),
     source: v.string(),
     props: propsSchema,
-    slots: slotsSchema
+    slots: slotsSchema,
+    reads: readsSchema
   }),
   v.object({
     action: v.literal('update'),
     mount: v.string(),
     props: propsSchema,
-    slots: slotsSchema
+    slots: slotsSchema,
+    reads: readsSchema
   }),
   v.object({ action: v.literal('unmount'), mount: v.string() })
 ])

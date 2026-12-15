@@ -9,6 +9,7 @@ export default defineConfig(
     entry: {
       index: './src/index.ts',
       browser: './src/browser.ts',
+      'runtime/live': './src/runtime/live.ts',
       export: './src/export/index.ts',
       'scene-graph': './src/import/scene-graph.ts',
       'jsx-runtime': './src/import/jsx/runtime.ts',
