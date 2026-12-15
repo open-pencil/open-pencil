@@ -320,9 +320,19 @@ const LOAD_LIMIT_MS = DEADLINE_MS.request
  */
 const STYLESHEET_LIMIT_MS = DEADLINE_MS.slowRequest
 
+/**
+ * How long a frame is waited for before going on without it: a browser draws no frames for a
+ * page another origin holds out of sight, as a component host's is.
+ */
+const FRAME_LIMIT_MS = 100
+
 function nextFrame(view: Window): Promise<void> {
   return new Promise((resolve) => {
-    view.requestAnimationFrame(() => resolve())
+    const late = view.setTimeout(resolve, FRAME_LIMIT_MS)
+    view.requestAnimationFrame(() => {
+      view.clearTimeout(late)
+      resolve()
+    })
   })
 }
 
