@@ -38,7 +38,12 @@ export class ChangePresentation {
     if (current.incompleteContent === 0) return this.show(current, shown)
     this.heldSince ??= this.now()
     if (this.now() - this.heldSince < CHANGE_HOLD_LIMIT_MS) {
-      return { presentation: resolve('previous'), holding: true }
+      const previous = resolve('previous')
+      // A view moving over the page reaches places drawn only since the change began: holding the
+      // page from before it would leave holes there.
+      if (previous.incompleteContent <= latest.incompleteContent) {
+        return { presentation: previous, holding: true }
+      }
     }
     return { presentation: latest, holding: false }
   }
