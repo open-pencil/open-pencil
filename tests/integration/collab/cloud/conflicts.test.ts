@@ -1,6 +1,10 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
+import * as awarenessProtocol from 'y-protocols/awareness'
+import * as Y from 'yjs'
+
+import { connectCollabRoom } from '@open-pencil/collab'
 import { createDeferred } from '@open-pencil/std/async'
 
 import { resolveCloudConflict } from '@/app/cloud/documents/conflict'
@@ -8,7 +12,15 @@ import { cloudSyncState } from '@/app/cloud/documents/status'
 import type { EditorStore } from '@/app/editor/session'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
-import { openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/cloud'
+import {
+  cleanups,
+  cloudRoomId,
+  openRoom,
+  runCleanups,
+  startRelay,
+  until,
+  type Relay
+} from '#tests/helpers/collab/cloud'
 import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
 import { binding, setOnline, useStorageWindows } from '#tests/helpers/storage/windows'
 
@@ -32,11 +44,40 @@ function watchUploads() {
 }
 
 /** `store` joins the document's room alone, so it saves for it. */
-async function joinAsSaver(store: EditorStore) {
+async function joinAsSaver(store: EditorStore, roomIsCurrent?: () => Promise<boolean>) {
   const relay = await startRelay()
-  const room = openRoom(relay, store, { documentId: binding.documentId, name: 'Grace' })
+  const room = openRoom(relay, store, {
+    documentId: binding.documentId,
+    name: 'Grace',
+    roomIsCurrent
+  })
   await until(() => room.session.roomHasDocument() && store.state.autosaveEnabled)
   return relay
+}
+
+/** An editor with the lowest presence client joins the room, so it saves for it while there. */
+function joinFirstEditor(relay: Relay) {
+  const ydoc = new Y.Doc()
+  ydoc.clientID = 1
+  const awareness = new awarenessProtocol.Awareness(ydoc)
+  const connection = connectCollabRoom({
+    roomId: cloudRoomId(binding.documentId),
+    ydoc,
+    awareness,
+    updatePeersList: () => undefined,
+    joinRoom: relay.join(binding.documentId, 'Ann', 'edit', 'user')
+  })
+  awareness.setLocalStateField('user', { name: 'Ann', color: '#000' })
+  let left = false
+  const leave = async () => {
+    if (left) return
+    left = true
+    await connection.room.leave()
+    awareness.destroy()
+    ydoc.destroy()
+  }
+  cleanups.push(leave)
+  return { leave }
 }
 
 /** The next listing of the provider's documents waits for `release`, as a slow server's does. */
@@ -218,5 +259,32 @@ describe('a Cloud room’s saver and what it made', () => {
     expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
       syncStatus: 'conflict'
     })
+  })
+})
+
+describe('a Cloud room’s tab once it stops saving for the room', () => {
+  test('keeps the upload of a copy its tab moved to by keeping both', async () => {
+    const inRoom = await openWindow()
+    // Unsure whether the room is current, the saver leaves its own conflict to the person.
+    const relay = await joinAsSaver(inRoom, async () => false)
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    await editAndSave(inRoom, 'Room')
+    await drain()
+    setOnline(false)
+    await resolveCloudConflict(
+      inRoom,
+      'keep-both',
+      'Design (room)',
+      await offeredConflict(binding.documentId)
+    )
+    const copyId = inRoom.getStorageBinding()?.documentId
+    expect(copyId).not.toBe(binding.documentId)
+
+    joinFirstEditor(relay)
+    await until(() => !inRoom.state.autosaveEnabled)
+    setOnline(true)
+    await settle()
+
+    expect(storage.provider.documents.has(copyId ?? '')).toBe(true)
   })
 })

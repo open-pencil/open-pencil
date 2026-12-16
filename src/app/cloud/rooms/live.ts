@@ -114,18 +114,28 @@ function followSaver(
   let saving: boolean | null = null
   const documentId = () => store.getStorageBinding()?.documentId ?? null
   /**
-   * The local revisions of the saves this tab made for the room, by document, which hold the
-   * room's edits: the saves it settles conflicts of and drops once it stops saving. Others on this
-   * device, such as a save made outside the room or one this tab opened, wait for the person.
+   * The document the room holds, whose saves are the room's whatever the tab moves to: the one
+   * the tab is bound to when the room opens, or first after.
    */
-  const made = new Map<string, Set<number>>()
-  const madeFor = (id: string) => made.get(id) ?? new Set<number>()
+  let roomDocument = documentId()
+  /** The room's document while the tab still saves it; a tab moved to a copy saves the copy. */
+  function savesRoomDocument(): string | null {
+    const current = documentId()
+    roomDocument ??= current
+    return current !== null && current === roomDocument ? current : null
+  }
+  /**
+   * The local revisions of the saves this tab made for the room while it saved for it, which hold
+   * the room's edits: the saves it settles conflicts of and drops once it stops saving. Others on
+   * this device, such as a save made outside the room or one this tab opened, wait for the person.
+   */
+  const made = new Set<number>()
   watch(
     () => store.getStorageSaveBase(),
     (base) => {
-      const id = documentId()
-      if (saving !== true || !id || base?.localRevision == null) return
-      made.set(id, madeFor(id).add(base.localRevision))
+      if (saving === true && savesRoomDocument() && base?.localRevision != null) {
+        made.add(base.localRevision)
+      }
     },
     { flush: 'sync' }
   )
@@ -138,14 +148,13 @@ function followSaver(
     store.state.autosaveEnabled = next
     // Edits an earlier saver left without uploading, or made where nobody saved, are this tab's now.
     if (next && session.saves.unsaved()) store.markDocumentChanged()
-    const id = documentId()
-    if (!id) return
     if (!next) {
       // The room holds those edits, and its saver uploads them.
-      await dropCanvasSaves(id, madeFor(id))
-      made.delete(id)
+      if (roomDocument) await dropCanvasSaves(roomDocument, made)
+      made.clear()
       return
     }
+    if (!savesRoomDocument()) return
     if (!(await roomIsCurrent())) return
     await catchUpWithServer(store).catch(() => undefined)
     // Only a stored document saves without asking where; the room never adds a file prompt.
@@ -168,7 +177,7 @@ function followSaver(
   async function settleConflict(id: string) {
     if (!saving) return
     const conflict = await readStorageConflict(id)
-    if (!conflict || !madeFor(id).has(conflict.revision) || !(await roomIsCurrent())) return
+    if (!conflict || !made.has(conflict.revision) || !(await roomIsCurrent())) return
     try {
       await replaceStoredVersion(id, conflict)
     } catch (error) {
@@ -186,7 +195,7 @@ function followSaver(
     () => store.hasUnsavedChanges(),
     (dirty) => {
       if (dirty && saving === false) store.markDocumentSaved()
-      const id = documentId()
+      const id = savesRoomDocument()
       if (!dirty && id) void markUploaded(id)
     }
   )
@@ -201,7 +210,7 @@ function followSaver(
   )
   onScopeDispose(
     onStorageWorkspaceEvent((event) => {
-      const id = documentId()
+      const id = savesRoomDocument()
       if (!id || event.documentId !== id) return
       void settleConflict(id)
       void markUploaded(id)
