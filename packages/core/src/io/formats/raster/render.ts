@@ -171,16 +171,17 @@ export function prepareSelectionRenderGraph(
     if (!node || !sourceNode) continue
     if (sourceNode.parentId === pageId) continue
     // The frames that clip the layer clip it in the export too, as Figma exports it: each stands
-    // in empty, with its transform, size, and corners.
+    // in empty, with its transform, size, and corners. A skewed one stands in as well, since it
+    // stretches what it holds.
     let parent: SceneNode = page
     let parentWorld = Matrix.identity()
-    for (const frame of clippingAncestors(source, sourceNode)) {
+    for (const frame of standingAncestors(source, sourceNode)) {
       const world = getWorldMatrix(frame, source)
       const clip = renderGraph.createNode('FRAME', parent.id, {
         name: frame.name,
         width: frame.width,
         height: frame.height,
-        clipsContent: true,
+        clipsContent: clipsChildren(frame),
         fills: [],
         strokes: [],
         effects: [],
@@ -234,11 +235,16 @@ function emptyStandInForParent(
   return standIn
 }
 
-/** The frames that clip `node`, outermost first. */
-function clippingAncestors(graph: SceneGraph, node: SceneNode): SceneNode[] {
+/**
+ * The layers around `node` whose place in an export counts, outermost first: those that clip it,
+ * and all of them when one is skewed, as each then holds part of the stretch.
+ */
+function standingAncestors(graph: SceneGraph, node: SceneNode): SceneNode[] {
   const frames: SceneNode[] = []
+  const skewed = graph.closest(node.id, (layer) => layer.id !== node.id && layer.skew !== 0)
   for (let parent = node.parentId ? graph.getNode(node.parentId) : undefined; parent;) {
-    if (clipsChildren(parent)) frames.unshift(parent)
+    if (parent.parentId && parent.type !== 'CANVAS' && (skewed || clipsChildren(parent)))
+      frames.unshift(parent)
     parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
   }
   return frames

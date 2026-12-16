@@ -6,6 +6,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import type { FigmaNodeProxy } from '#core/figma-api'
+import { applyLayerChanges, prepareFollowedFieldEdit } from '#core/figma-api/accessors/utils'
 import { graphOf } from '#core/figma-api/graph'
 import {
   layoutAngle,
@@ -108,7 +109,10 @@ export const updateNode = defineTool({
       updated.push('rotation')
     }
     if (args.skew !== undefined) {
-      graphOf(figma).updateNode(args.id, { skew: args.skew })
+      const graph = graphOf(figma)
+      const scene = graph.getNode(args.id)
+      if (scene) prepareFollowedFieldEdit(graph, scene, null, 'relative-transform')
+      applyLayerChanges(graph, args.id, { skew: args.skew }, figma.groupFitOptions)
       updated.push('skew')
     }
     if (args.opacity !== undefined) {

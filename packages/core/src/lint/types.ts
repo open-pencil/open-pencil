@@ -97,6 +97,8 @@ export interface LintNode {
   y: number
   rotation: number
   skew: number
+  flipX: boolean
+  flipY: boolean
   visible: boolean
   locked: boolean
   opacity: number

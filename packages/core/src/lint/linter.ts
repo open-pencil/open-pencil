@@ -173,6 +173,8 @@ export class Linter {
       y: raw.y,
       rotation: raw.rotation,
       skew: raw.skew,
+      flipX: raw.flipX,
+      flipY: raw.flipY,
       visible: raw.visible,
       locked: raw.locked,
       opacity: raw.opacity,

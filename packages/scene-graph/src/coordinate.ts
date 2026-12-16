@@ -184,7 +184,7 @@ export function isTransformed(
 }
 
 /** Leans the y axis by `degrees` about `pivot`, keeping both axes' length as Figma does. */
-function skewMatrix(degrees: number, pivot: Vector): Mat3 {
+export function skewMatrix(degrees: number, pivot: Vector): Mat3 {
   const angle = (degrees * Math.PI) / 180
   const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
   return [1, sin, -sin * pivot.y, 0, cos, (1 - cos) * pivot.y, 0, 0, 1]
@@ -275,8 +275,27 @@ const SKEW_TOLERANCE_DEGREES = 1e-3
 function skewOfAxis(y: Vector, turn: number): number {
   const [sin, cos] = [Math.sin(turn), Math.cos(turn)]
   const skew = (Math.atan2(cos * y.x + sin * y.y, cos * y.y - sin * y.x) * 180) / Math.PI
-  // A flattened axis has no direction to lean in, and a layer cannot be drawn edge on.
-  return Math.abs(skew) < SKEW_TOLERANCE_DEGREES || Math.abs(skew) > MAX_SKEW ? 0 : skew
+  if (Math.abs(skew) < SKEW_TOLERANCE_DEGREES) return 0
+  // A layer cannot be drawn edge on, so a steeper lean stops at the limit.
+  return Math.max(-MAX_SKEW, Math.min(MAX_SKEW, skew))
+}
+
+/** An axis this close to its full length is at it: the rest is rounding, or a 32-bit transform. */
+const LENGTH_TOLERANCE = 1e-6
+
+/**
+ * How far `world` stretches a layer's axes under a parent at `parentWorld`, which no layer's own
+ * transform holds: 1 each unless a skewed frame lies between, or null when the parent is flat.
+ */
+export function axisLengths(world: Mat3, parentWorld: Mat3): Vector | null {
+  const parentInverse = Matrix.invert(parentWorld)
+  if (!parentInverse) return null
+  const [a, b, , c, d] = Matrix.multiply(parentInverse, world)
+  const length = (x: number, y: number) => {
+    const value = Math.hypot(x, y)
+    return Math.abs(value - 1) < LENGTH_TOLERANCE ? 1 : value
+  }
+  return { x: length(a, c), y: length(b, d) }
 }
 
 /**

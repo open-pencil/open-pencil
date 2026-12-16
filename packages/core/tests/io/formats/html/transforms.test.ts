@@ -52,6 +52,18 @@ describe('CSS transforms in imported HTML', () => {
     expect(sloping.height).toBeCloseTo(50 + 2 * rise, 4)
   })
 
+  test('a skew past what a layer can draw leaves the element its size', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style>
+      <div style="width:100px;height:50px;transform:skewX(89.5deg)"></div>`
+    )
+    expect(graph.getChildren(graph.getPages()[0].id)[0]).toMatchObject({
+      width: 100,
+      height: 50,
+      skew: 0
+    })
+  })
+
   test('a scale sizes the layer from the origin it scales about', async () => {
     const { graph } = await readHTMLDocument(
       `<style>body { margin: 0; font: 16px Inter }</style>

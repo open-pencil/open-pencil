@@ -7,6 +7,7 @@ import {
   parseCSSTransforms,
   type CSSTransformStyle
 } from '@open-pencil/scene-graph/css'
+import { MAX_SKEW } from '@open-pencil/scene-graph/layout'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { MIN_RESCALE, rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
@@ -90,6 +91,16 @@ function scaleLayer(graph: SceneGraph, node: SceneNode, sx: number, sy: number):
 }
 
 /**
+ * A lean as a layer takes it: 0 for rounding, and null past what a layer can lean, whose size must
+ * not make up for a lean it does not have.
+ */
+function drawnSkew(degrees: number): number | null {
+  const skew = round(degrees, DEGREE_DECIMALS)
+  if (Math.abs(skew) >= MAX_SKEW) return null
+  return Math.abs(skew) > EPSILON ? skew : 0
+}
+
+/**
  * Turns, scales, and moves a laid-out layer as its element's transform does. A layer turns and
  * mirrors about its center, so the transform's turn becomes its rotation, a lean its skew, a
  * mirror its flip, its scale the layer's size where `scaleLayer` can give it one, and how far it
@@ -115,7 +126,7 @@ function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransf
   // Read to a millionth of a degree, so 45deg is 45 and not the float its matrix rounds to,
   // which differs between platforms.
   const rotation = round(placed?.rotation ?? 0, DEGREE_DECIMALS)
-  const skew = round(placed?.skew ?? 0, DEGREE_DECIMALS)
+  const skew = drawnSkew(placed?.skew ?? 0)
   const origin = parseCSSTransformOrigin(transform.origin, box)
   // The layer's center, from the element's top left, about which the layer turns.
   const center = { x: node.width / 2 - element.x, y: node.height / 2 - element.y }
@@ -127,13 +138,14 @@ function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransf
   const moved = Matrix.mapPoint(aboutOrigin, center)
   const { width, height } = node
   const resized =
+    skew !== null &&
     scaleLayer(graph, node, Math.hypot(a, b), Math.hypot(c, d)) &&
     (width !== node.width || height !== node.height)
   // The layer's top left moves with its center, and by half of what it grew or shrank.
   const dx = moved.x - center.x + (width - node.width) / 2
   const dy = moved.y - center.y + (height - node.height) / 2
   if (Math.abs(rotation) > EPSILON) node.rotation = rotation
-  if (Math.abs(skew) > EPSILON) node.skew = skew
+  if (skew) node.skew = skew
   if (flipped) node.flipX = !node.flipX
   if (!resized && Math.abs(dx) < EPSILON && Math.abs(dy) < EPSILON) return
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined

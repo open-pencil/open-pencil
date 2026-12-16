@@ -8,12 +8,11 @@ import {
   getAbsolutePosition,
   getNodeLocalMatrix,
   getParentWorldMatrix,
-  isTranslationOnly,
-  localTransformFromWorld
+  isTranslationOnly
 } from './coordinate'
 import { cloneNodeProps, type NodeCloneMode } from './copy'
 import { bindNodeEvents } from './events'
-import { TRANSFORM_FIELDS } from './fields/geometry'
+import { SIZE_FIELDS, TRANSFORM_FIELDS } from './fields/geometry'
 import { LAYOUT_AFFECTING_KEYS } from './fields/layout'
 import { isGeneratedFrame, withGeneratedFrameSize } from './generated'
 import * as HitTest from './hit-test'
@@ -24,6 +23,7 @@ import Matrix from './matrix'
 import { CONTAINER_TYPES, createDefaultNode, isSharedEmpty } from './node-defaults'
 import { updateNodePreview, type NodePreviewObserver } from './preview'
 import type { Color, Rect, Vector } from './primitives'
+import { reparentedChanges } from './reparent'
 import { SharedStyleIndex } from './shared-style-index'
 import { markSourceFieldsEdited } from './source-metadata'
 import { strokeLineChanges } from './strokes'
@@ -821,19 +821,20 @@ export class SceneGraph {
     node.parentId = newParentId
     appendChildId(newParent, nodeId)
 
-    const before = pick(node, TRANSFORM_FIELDS)
+    const placed = [...TRANSFORM_FIELDS, ...SIZE_FIELDS]
+    const before = pick(node, placed)
     if (isTranslationOnly(oldParentWorld) && isTranslationOnly(newParentWorld)) {
       node.x += oldParentWorld[2] - newParentWorld[2]
       node.y += oldParentWorld[5] - newParentWorld[5]
     } else {
       const world = Matrix.multiply(oldParentWorld, getNodeLocalMatrix(node))
-      const local = localTransformFromWorld(node, world, newParentWorld)
-      if (local) Object.assign(node, local)
+      const changes = reparentedChanges(node, world, newParentWorld)
+      if (changes) Object.assign(node, changes)
     }
     // The node keeps its place on the canvas by new coordinates, which a save must write.
     this.markEdited(
       node,
-      TRANSFORM_FIELDS.filter((key) => node[key] !== before[key])
+      placed.filter((key) => node[key] !== before[key])
     )
 
     this.emitter.emit('node:reparented', nodeId, oldParentId, newParentId)

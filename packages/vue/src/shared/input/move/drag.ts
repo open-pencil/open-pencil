@@ -1,4 +1,7 @@
+import { pick } from 'es-toolkit/object'
+
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { REPARENTED_SHAPE_FIELDS } from '@open-pencil/scene-graph/fields'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -328,6 +331,10 @@ function ignoreTargetAutoLayout(d: DragMove, editor: Editor) {
 
 function dropMovedNodes(d: DragMove, editor: Editor) {
   const ids = [...d.originals.keys()]
+  for (const [id, place] of d.originals) {
+    const node = editor.graph.getNode(id)
+    if (node) place.shape = pick(node, REPARENTED_SHAPE_FIELDS)
+  }
   reparentDroppedNodes(editor, ids, editor.state.dropTargetId)
   for (const id of ids) {
     if (editor.graph.getNode(id)?.type === 'SECTION') editor.adoptCoveredLayers(id)

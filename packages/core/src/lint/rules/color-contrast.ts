@@ -55,9 +55,9 @@ function opaque(color: Pick<Color, 'r' | 'g' | 'b'>): Color {
 /** Layers whose box is painted edge to edge, so their fills cover whatever their box covers. */
 const BOX_TYPES = new Set(['FRAME', 'RECTANGLE', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'])
 
-/** A layer's own space mapped into its parent's; a flip leaves its box where it is. */
+/** A layer's own space mapped into its parent's. */
 function layerMatrix(node: LintNode): Mat3 {
-  return getNodeLocalMatrix({ ...node, type: 'FRAME', flipX: false, flipY: false })
+  return getNodeLocalMatrix({ ...node, type: 'FRAME' })
 }
 
 /** The corners of a layer's box in its parent's space. */

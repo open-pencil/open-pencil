@@ -10,3 +10,16 @@ export const TRANSFORM_FIELDS = [
   'flipY'
 ] as const satisfies readonly (keyof SceneNode)[]
 export const SIZE_FIELDS = ['width', 'height'] as const satisfies readonly (keyof SceneNode)[]
+
+/** What `reparentNode` may change, besides the position, to keep a layer as it is drawn. */
+export const REPARENTED_SHAPE_FIELDS = [
+  'rotation',
+  'skew',
+  'flipX',
+  'flipY',
+  ...SIZE_FIELDS,
+  'vectorNetwork',
+  'fillGeometry',
+  'strokeGeometry',
+  'keyframeTracks'
+] as const satisfies readonly (keyof SceneNode)[]

@@ -127,3 +127,27 @@ test("a skewed frame's size label stays centred on its bottom edge", () => {
     expect(label.rotation).toBeCloseTo(rotation)
   }
 })
+
+test('a steeply skewed frame keeps its title readable', () => {
+  const { graph, frame } = fixture()
+  for (const [rotation, skew] of [
+    [60, 70],
+    [-60, -70],
+    [120, 80],
+    [-170, 60]
+  ]) {
+    graph.updateNode(frame.id, { rotation, skew })
+    expect(Math.abs(frameLabelPlacement(frame, graph, null).rotation)).toBeLessThanOrEqual(90)
+  }
+})
+
+test("a title is as wide as the frame's edge is drawn inside a skewed section", () => {
+  const { graph, section, frame } = fixture()
+  graph.updateNode(section.id, { skew: 60 })
+  graph.updateNode(frame.id, { rotation: -30 })
+  const start = frameLabelPlacement(frame, graph, null)
+  const end = frameLabelPlacement(frame, graph, null, { x: 1, y: 0 })
+  const edge = Math.hypot(end.x - start.x, end.y - start.y)
+  expect([frame.width, frame.height]).not.toContain(Math.round(edge))
+  expect(start.width).toBeCloseTo(edge)
+})

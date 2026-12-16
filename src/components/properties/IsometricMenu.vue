@@ -54,12 +54,7 @@ function closed(event: Event) {
 <template>
   <AppDropdownMenuRoot v-model:open="popupOpen">
     <DropdownMenuTrigger as-child>
-      <IconButton
-        :label="panels.isometric"
-        size="xs"
-        :active="face !== null"
-        data-test-id="isometric-menu"
-      >
+      <IconButton :label="panels.isometric" size="xs" :active="face !== null">
         <icon-lucide-box class="size-3.5" />
       </IconButton>
     </DropdownMenuTrigger>
@@ -77,7 +72,6 @@ function closed(event: Event) {
               v-for="item in FACES"
               :key="item.face"
               :value="item.face"
-              :data-test-id="`isometric-${item.face}`"
               :class="itemCls"
               @select="emit('select', item.face)"
             >
@@ -89,21 +83,11 @@ function closed(event: Event) {
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator :class="menuCls.separator" />
-          <DropdownMenuItem
-            data-test-id="isometric-flat"
-            :class="itemCls"
-            :disabled="!skewed"
-            @select="emit('select', null)"
-          >
+          <DropdownMenuItem :class="itemCls" :disabled="!skewed" @select="emit('select', null)">
             <icon-lucide-square class="size-3.5" />
             {{ commands.isometricFlat }}
           </DropdownMenuItem>
-          <DropdownMenuItem
-            v-if="!skewShown"
-            data-test-id="isometric-skew"
-            :class="itemCls"
-            @select="wantsSkew = true"
-          >
+          <DropdownMenuItem v-if="!skewShown" :class="itemCls" @select="wantsSkew = true">
             <IconSkew class="size-3.5" />
             {{ panels.skewAngle }}
           </DropdownMenuItem>
