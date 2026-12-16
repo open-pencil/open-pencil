@@ -8,7 +8,7 @@ import {
   type CSSTransformStyle
 } from '@open-pencil/scene-graph/css'
 import { MAX_SKEW } from '@open-pencil/scene-graph/layout'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { MIN_RESCALE, rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
 
@@ -91,13 +91,21 @@ function scaleLayer(graph: SceneGraph, node: SceneNode, sx: number, sy: number):
 }
 
 /**
- * A lean as a layer takes it: 0 for rounding, and null past what a layer can lean, whose size must
- * not make up for a lean it does not have.
+ * The turn and skew a matrix gives a layer, read to a millionth of a degree, so 45deg is 45 and
+ * not the float its matrix rounds to, which differs between platforms.
  */
-function drawnSkew(degrees: number): number | null {
-  const skew = round(degrees, DEGREE_DECIMALS)
-  if (Math.abs(skew) >= MAX_SKEW) return null
-  return Math.abs(skew) > EPSILON ? skew : 0
+function layerTurn(node: SceneNode, matrix: Mat3, leans: boolean) {
+  const placed = localTransformFromWorld(node, matrix, Matrix.identity())
+  return {
+    rotation: round(placed?.rotation ?? 0, DEGREE_DECIMALS),
+    skew: leans ? round(placed?.skew ?? 0, DEGREE_DECIMALS) : 0
+  }
+}
+
+/** Whether a transform leans its axes further than a layer can, whose size must not make up for it. */
+function leansTooFar([a, c, , b, d]: Mat3): boolean {
+  const sine = (a * c + b * d) / (Math.hypot(a, b) * Math.hypot(c, d))
+  return Math.abs(sine) > Math.sin(((MAX_SKEW + EPSILON) * Math.PI) / 180)
 }
 
 /**
@@ -122,11 +130,8 @@ function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransf
   if (!matrix) return
   const [a, c, , b, d] = matrix
   const flipped = a * d - b * c < 0
-  const placed = localTransformFromWorld({ ...node, flipX: flipped }, matrix, Matrix.identity())
-  // Read to a millionth of a degree, so 45deg is 45 and not the float its matrix rounds to,
-  // which differs between platforms.
-  const rotation = round(placed?.rotation ?? 0, DEGREE_DECIMALS)
-  const skew = drawnSkew(placed?.skew ?? 0)
+  const drawable = !leansTooFar(matrix)
+  const { rotation, skew } = layerTurn({ ...node, flipX: flipped }, matrix, drawable)
   const origin = parseCSSTransformOrigin(transform.origin, box)
   // The layer's center, from the element's top left, about which the layer turns.
   const center = { x: node.width / 2 - element.x, y: node.height / 2 - element.y }
@@ -138,14 +143,14 @@ function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransf
   const moved = Matrix.mapPoint(aboutOrigin, center)
   const { width, height } = node
   const resized =
-    skew !== null &&
+    drawable &&
     scaleLayer(graph, node, Math.hypot(a, b), Math.hypot(c, d)) &&
     (width !== node.width || height !== node.height)
   // The layer's top left moves with its center, and by half of what it grew or shrank.
   const dx = moved.x - center.x + (width - node.width) / 2
   const dy = moved.y - center.y + (height - node.height) / 2
   if (Math.abs(rotation) > EPSILON) node.rotation = rotation
-  if (skew) node.skew = skew
+  if (Math.abs(skew) > EPSILON) node.skew = skew
   if (flipped) node.flipX = !node.flipX
   if (!resized && Math.abs(dx) < EPSILON && Math.abs(dy) < EPSILON) return
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined

@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- SceneGraph is the facade over the domain modules */
-import { omitBy, pick } from 'es-toolkit/object'
+import { omit, omitBy, pick } from 'es-toolkit/object'
 import { isEmptyObject, isUndefined } from 'es-toolkit/predicate'
 
 import { removeStaleBindings } from './bindings'
@@ -12,7 +12,7 @@ import {
 } from './coordinate'
 import { cloneNodeProps, type NodeCloneMode } from './copy'
 import { bindNodeEvents } from './events'
-import { SIZE_FIELDS, TRANSFORM_FIELDS } from './fields/geometry'
+import { TRANSFORM_FIELDS } from './fields/geometry'
 import { LAYOUT_AFFECTING_KEYS } from './fields/layout'
 import { isGeneratedFrame, withGeneratedFrameSize } from './generated'
 import * as HitTest from './hit-test'
@@ -821,21 +821,26 @@ export class SceneGraph {
     node.parentId = newParentId
     appendChildId(newParent, nodeId)
 
-    const placed = [...TRANSFORM_FIELDS, ...SIZE_FIELDS]
-    const before = pick(node, placed)
+    const before = pick(node, TRANSFORM_FIELDS)
+    let resized: Partial<SceneNode> = {}
     if (isTranslationOnly(oldParentWorld) && isTranslationOnly(newParentWorld)) {
       node.x += oldParentWorld[2] - newParentWorld[2]
       node.y += oldParentWorld[5] - newParentWorld[5]
     } else {
       const world = Matrix.multiply(oldParentWorld, getNodeLocalMatrix(node))
       const changes = reparentedChanges(node, world, newParentWorld)
-      if (changes) Object.assign(node, changes)
+      if (changes) {
+        Object.assign(node, pick(changes, TRANSFORM_FIELDS))
+        resized = omit(changes, TRANSFORM_FIELDS)
+      }
     }
     // The node keeps its place on the canvas by new coordinates, which a save must write.
     this.markEdited(
       node,
-      placed.filter((key) => node[key] !== before[key])
+      TRANSFORM_FIELDS.filter((key) => node[key] !== before[key])
     )
+    // A new size is an edit like any other: saved outlines and drawn paths follow it.
+    if (!isEmptyObject(resized)) this.updateNode(nodeId, resized)
 
     this.emitter.emit('node:reparented', nodeId, oldParentId, newParentId)
     // Bound paints show their variables in the modes the layer now sits in.

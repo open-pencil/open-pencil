@@ -430,6 +430,17 @@ function wholeSpan(
 /** Where a layer sits in its parent and how large it is, with its angle, skew, and flips. */
 export type LayerPlacement = Omit<NodePlacement, 'type'>
 
+/** `axis` at a length of one, or `fallback` when it has no length to take a direction from. */
+function unitAxis(axis: Vector, fallback: Vector): Vector {
+  const length = Math.hypot(axis.x, axis.y)
+  return length > 0 ? { x: axis.x / length, y: axis.y / length } : fallback
+}
+
+/** Whether a layer's axes are as long in its parent as on the canvas, as under no skewed frame. */
+function sameLengths(a: Vector, b: Vector): boolean {
+  return Math.abs(a.x - b.x) < LENGTH_TOLERANCE && Math.abs(a.y - b.y) < LENGTH_TOLERANCE
+}
+
 /**
  * Where a layer lands, in its parent's space, when a multi-selection's canvas box `from` is
  * resized to `to`. The layer's whole transform scales with the box, as in Figma: its width and
@@ -452,27 +463,28 @@ export function placeInResizedBounds(
     Matrix.translated(to.x - from.x * scaleX, to.y - from.y * scaleY),
     Matrix.scaled(scaleX, scaleY)
   )
-  const [a, b, tx, c, d, ty] = Matrix.multiply(scale, world)
+  const scaled = Matrix.multiply(scale, world)
+  const [a, b, tx, c, d, ty] = scaled
   // The scaled axes: x along the first column, y along the second.
   const xLength = Math.hypot(a, c)
   const yLength = Math.hypot(b, d)
   // A layer locked to its ratio scales evenly, by the mean of the box's scales, as in Figma.
   const even = Math.sqrt(Math.abs(scaleX * scaleY))
-  let width = keepRatio ? round(node.width * even) : node.width * xLength
-  let height = keepRatio ? round(node.height * even) : node.height * yLength
-  const ux = xLength > 0 ? a / xLength : 1
-  const uy = xLength > 0 ? c / xLength : 0
+  // Its size is measured in its parent, since a skewed one stretches what it holds by itself.
+  const own = axisLengths(scaled, parentWorld) ?? { x: xLength, y: yLength }
+  let width = keepRatio ? round(node.width * even) : node.width * own.x
+  let height = keepRatio ? round(node.height * even) : node.height * own.y
+  const { x: ux, y: uy } = unitAxis({ x: a, y: c }, { x: 1, y: 0 })
   const mirrored = a * d - b * c < 0 ? -1 : 1
   let [left, top] = [tx, ty]
   const upright = Math.abs(uy) < 1e-9 && ux > 0 && mirrored > 0
-  if (wholeEdges && !keepRatio && upright) {
+  if (wholeEdges && !keepRatio && upright && sameLengths(own, { x: xLength, y: yLength })) {
     const across = wholeSpan({ start: to.x, end: to.x + to.width }, tx, tx + width)
     const down = wholeSpan({ start: to.y, end: to.y + to.height }, ty, ty + height)
     ;[left, width, top, height] = [across.start, across.size, down.start, down.size]
   }
   // A side scaled to nothing has no direction left, so it stands square to the x axis.
-  const vx = yLength > 0 ? b / yLength : -uy * mirrored
-  const vy = yLength > 0 ? d / yLength : ux * mirrored
+  const { x: vx, y: vy } = unitAxis({ x: b, y: d }, { x: -uy * mirrored, y: ux * mirrored })
   const placed: Mat3 = [ux, vx, left, uy, vy, top, 0, 0, 1]
   const sized = { ...node, width, height }
   const { x, y, rotation, skew, flipX, flipY } =

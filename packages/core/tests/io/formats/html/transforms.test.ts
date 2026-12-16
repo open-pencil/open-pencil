@@ -52,6 +52,16 @@ describe('CSS transforms in imported HTML', () => {
     expect(sloping.height).toBeCloseTo(50 + 2 * rise, 4)
   })
 
+  test('a skew at the steepest a layer can lean is kept', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style>
+      <div style="width:100px;height:50px;transform:skewX(89deg)"></div>`
+    )
+    const [steep] = graph.getChildren(graph.getPages()[0].id)
+    expect(steep.skew).toBeCloseTo(89, 3)
+    expect(getNodeWorldBounds(steep).height).toBeCloseTo(50, 2)
+  })
+
   test('a skew past what a layer can draw leaves the element its size', async () => {
     const { graph } = await readHTMLDocument(
       `<style>body { margin: 0 }</style>

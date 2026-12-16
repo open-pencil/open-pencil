@@ -49,3 +49,24 @@ describe('apply_patch property coverage', () => {
     }
   )
 })
+
+test('apply_patch refuses to skew or turn a layer inside an instance, and changes nothing', async () => {
+  const graph = new SceneGraph()
+  const figma = new FigmaAPI(graph)
+  const component = figma.createComponent()
+  component.appendChild(figma.createRectangle())
+  const copy = component.createInstance()
+  const other = component.clone()
+  for (const change of [{ skew: 20 }, { rotation: 20 }]) {
+    const changed = expectDefined(graph.getNode(other.children[0].id), 'layer')
+    graph.updateNode(changed.id, { skew: 0, rotation: 0, ...change })
+    const { diff } = (await tool('diff_nodes').execute(figma, {
+      from: component.id,
+      to: other.id
+    })) as { diff: string }
+    const patch = diff.replaceAll(component.children[0].id, copy.children[0].id)
+    const applied = await tool('apply_patch').execute(figma, { patch, force: true })
+    expect(applied).toMatchObject({ results: [{ status: 'failed' }] })
+    expect(graph.getNode(copy.children[0].id)).toMatchObject({ skew: 0, rotation: 0 })
+  }
+})

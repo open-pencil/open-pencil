@@ -11,12 +11,15 @@ import {
   type JSXAttributeSource
 } from '@open-pencil/design-jsx'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { TRANSFORM_FIELDS } from '@open-pencil/scene-graph/fields'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { slotScope } from '@open-pencil/scene-graph/slots'
 import { appendAll, insertAll } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import type { FigmaAPI } from '#core/figma-api'
+import { prepareFollowedFieldEdit } from '#core/figma-api/accessors/utils'
 import { graphOf } from '#core/figma-api/graph'
 
 import type { DiffOperation } from './operations'
@@ -145,6 +148,12 @@ function planUpdate(
     const toSources = (map: Map<string, string>) =>
       [...map].map(([name, source]) => ({ name, source }))
     const update = nodeUpdate(graph, node, attributes, toSources(target))
+    if (movesLayer(update) && node.parentId && slotScope(graph, node.parentId).kind === 'locked') {
+      return failed(
+        operation,
+        'A layer inside an instance takes its position and turn from its component'
+      )
+    }
     const changes = uniq([...removed, ...added].map((attribute) => attribute.name))
     const empty =
       Object.keys(update.fields).length === 0 &&
@@ -202,7 +211,14 @@ export function planOperations(
   return operations.map((operation) => planOperation(graph, operation, force))
 }
 
+/** Whether an update changes where a layer sits or how it turns, which an instance never overrides. */
+function movesLayer(update: NodeUpdate): boolean {
+  return TRANSFORM_FIELDS.some((field) => field in update.fields)
+}
+
 function commitUpdate(graph: SceneGraph, update: NodeUpdate): void {
+  const node = graph.getNode(update.id)
+  if (node && movesLayer(update)) prepareFollowedFieldEdit(graph, node, null, 'relative-transform')
   graph.updateNode(update.id, update.fields)
   recordInstanceOverride(graph, update.id, Object.keys(update.fields))
   for (const field of update.unbind) graph.unbindVariable(update.id, field)

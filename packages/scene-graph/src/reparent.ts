@@ -17,7 +17,7 @@ const STRETCHED_BY_SIZE = new Set<SceneNode['type']>([
  * What keeps a layer where it is drawn, at `world`, once it sits under a parent at `parentWorld`.
  * Entering or leaving a skewed frame stretches a turned layer along its axes. Figma keeps that in
  * the layer's matrix; here the matrix keeps its axes' length, so a shape takes the stretch as its
- * size. Text and layers with children have no size that would stretch what they hold, so they
+ * size, its corner radii and stroke weight as they were, as after a resize. Text and layers with children have no size that would stretch what they hold, so they
  * keep their size.
  */
 export function reparentedChanges(

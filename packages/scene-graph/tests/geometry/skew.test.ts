@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import {
   getNodeLocalMatrix,
   getWorldHandles,
@@ -108,7 +108,16 @@ describe('moving between skewed parents', () => {
         regions: []
       }
     })
+    let updated: Partial<SceneNode> = {}
+    const stop = graph.onNodeEvents({
+      updated: (_id, changes) => {
+        updated = { ...updated, ...changes }
+      }
+    })
     graph.reparentNode(id, page)
+    stop()
+    // What draws and saves the path learns that it changed.
+    expect(Object.keys(updated)).toContain('vectorNetwork')
     const node = expectDefined(graph.getNode(id), 'vector')
     expect(node.width).not.toBe(100)
     expect(node.vectorNetwork?.vertices[1].x).toBeCloseTo(node.width, 4)

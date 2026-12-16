@@ -58,7 +58,9 @@ export const updateNode = defineTool({
     width: v.optional(layoutLength('Width', 1)),
     height: v.optional(layoutLength('Height', 1)),
     rotation: v.optional(layoutAngle('Rotation in degrees')),
-    skew: v.optional(layoutSkew('Skew in degrees: how far the y axis leans from the x axis')),
+    skew: v.optional(
+      layoutSkew('Skew in degrees: how far the layer leans from upright, 0 for none')
+    ),
     opacity: v.optional(
       toolNumber(v.pipe(v.number(), v.minValue(0), v.maxValue(1), v.description('Opacity (0-1)')))
     ),
@@ -111,8 +113,11 @@ export const updateNode = defineTool({
     if (args.skew !== undefined) {
       const graph = graphOf(figma)
       const scene = graph.getNode(args.id)
-      if (scene) prepareFollowedFieldEdit(graph, scene, null, 'relative-transform')
-      applyLayerChanges(graph, args.id, { skew: args.skew }, figma.groupFitOptions)
+      // The skew a layer has already claims no slot content, as nothing changes.
+      if (scene && scene.skew !== args.skew) {
+        prepareFollowedFieldEdit(graph, scene, null, 'relative-transform')
+        applyLayerChanges(graph, args.id, { skew: args.skew }, figma.groupFitOptions)
+      }
       updated.push('skew')
     }
     if (args.opacity !== undefined) {
