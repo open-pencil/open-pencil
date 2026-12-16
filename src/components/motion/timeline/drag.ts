@@ -94,9 +94,10 @@ export function useTimelineDrag(context: {
         },
         { capture: true }
       ),
-      // What was pressed may be gone, or no longer as it was.
+      // What was pressed may be gone, or no longer as it was: an undo or redo ends the drag, and
+      // any edit a press that is not a drag yet.
       store.onEditorEvent('history:changed', (change) => {
-        if (change === 'undo' || change === 'redo') finish?.(true)
+        if (!preview || change === 'undo' || change === 'redo') finish?.(true)
       })
     ]
     finish = (cancelled) => {
