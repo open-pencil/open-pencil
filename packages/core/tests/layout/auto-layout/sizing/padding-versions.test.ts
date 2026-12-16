@@ -233,3 +233,46 @@ describe.each(MIXES)('a padded frame, parent legacy %p, frame legacy %p', (paren
     expect(paddedBox({}, share, parent, frame)).toEqual([size, size])
   })
 })
+
+// A 40 px square in a hugging frame padded by 30, with a maximum of 20 each way, as Figma puts it.
+describe.each([
+  ['current', false, { MIN: 30, CENTER: 10, MAX: -10 }],
+  ['legacy', true, { MIN: 30, CENTER: -10, MAX: -50 }]
+] as const)('a %s frame hugging up to a maximum below its padding', (_, legacy, places) => {
+  const hugging = (align: 'MIN' | 'CENTER' | 'MAX', filled: boolean) => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const frame = graph.createNode('FRAME', page.id, {
+      layoutMode: 'HORIZONTAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'HUG',
+      primaryAxisAlign: align,
+      counterAxisAlign: align,
+      width: 100,
+      height: 100,
+      maxWidth: 20,
+      maxHeight: 20,
+      paddingTop: 30,
+      paddingRight: 30,
+      paddingBottom: 30,
+      paddingLeft: 30,
+      shrinksPastPadding: legacy
+    })
+    const child = filled
+      ? graph.createNode('RECTANGLE', frame.id, { width: 40, height: 40 })
+      : undefined
+    computeAllLayouts(graph, page.id)
+    const { width, height } = graph.getNode(frame.id) as SceneNode
+    const placed = child && graph.getNode(child.id)
+    return { size: [width, height], child: placed && [placed.x, placed.y] }
+  }
+
+  test.each(['MIN', 'CENTER', 'MAX'] as const)('takes the maximum, aligned %s', (align) => {
+    const at = places[align]
+    expect(hugging(align, true)).toEqual({ size: [20, 20], child: [at, at] })
+  })
+
+  test('takes the maximum when empty', () => {
+    expect(hugging('MIN', false).size).toEqual([20, 20])
+  })
+})

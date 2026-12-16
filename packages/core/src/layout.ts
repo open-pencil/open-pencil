@@ -19,7 +19,7 @@ import {
 import { routeShownConnectors } from './layout/connectors'
 import { usesDetachedDerivedLayout } from './layout/derived'
 import { applyEffectiveGeneratedTextLayout } from './layout/effective-generated-text'
-import { axesFreeOfPadding, insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
+import { insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
 import { buildGridTree, createGridChildNode } from './layout/grid'
 import { configureChildAsLeaf } from './layout/leaf'
 import { sizeAutoResizingText } from './layout/text/auto-resize'
@@ -381,7 +381,7 @@ function buildFlexTree(
   if (heldAxes.includes('height')) root.style.height = frame.height
 
   configureFlexContainer(root, frame, direction)
-  const box = insertFlowBox(root, frame, axesFreeOfPadding(root, frame))
+  const box = insertFlowBox(root, frame)
   insertFlexChildren(root, box, frame, graph, direction, sizeAlone)
 
   return root
@@ -557,6 +557,6 @@ function configureChildAsAutoLayout(
   if (heldAxes.includes('height') && heightSizing === 'HUG') item.style.height = child.height
 
   applyRelativeSize(item, graph, child)
-  const box = insertFlowBox(item, child, axesFreeOfPadding(item, child, parent))
+  const box = insertFlowBox(item, child, parent)
   insertFlexChildren(item, box, child, graph, direction, sizeAlone)
 }
