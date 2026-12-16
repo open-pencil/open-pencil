@@ -147,21 +147,26 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
     else open()
   }
 
-  /** Reads the pages not loaded yet, so a search of the document covers them. */
-  async function loadPages() {
+  /**
+   * Reads the pages not loaded yet, so a search of the document covers them. False when the search
+   * closed, left the document, or got another document meanwhile.
+   */
+  async function loadPages(): Promise<boolean> {
     const { graph } = editor
     const wanted = () =>
       isOpen.value && options.scope === 'document' && editor.graph === graph && !disposed
     loadingPages.value = true
     try {
       for (const page of graph.getPages()) {
-        if (!wanted()) return
+        if (!wanted()) return false
         await editor.loadPageNodes(page.id)
       }
     } finally {
       loadingPages.value = false
     }
-    if (wanted()) refresh()
+    if (!wanted()) return false
+    refresh()
+    return true
   }
 
   /**
@@ -233,8 +238,7 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
     return runReplace(async () => {
       if (options.scope === 'document') {
         const asked = { ...options }
-        await loadPages()
-        if (!isOpen.value || !isEqual({ ...options }, asked)) return null
+        if (!(await loadPages()) || !isEqual({ ...options }, asked)) return null
       }
       const count = await replace(matches.value)
       if (isOpen.value) refresh()

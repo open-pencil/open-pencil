@@ -191,6 +191,21 @@ describe('replacing', () => {
     expect(await doc.find.replaceAll()).toBe(2)
   })
 
+  test('nothing goes in another document that takes the place of the one searched', async () => {
+    const doc = documentWith('pencil')
+    await searchFor(doc, 'pencil', { replacement: 'pen', scope: 'document' })
+    jest.useRealTimers()
+    const { id } = doc.nodes[0]
+    // The same file read again has the same ids.
+    const other = new SceneGraph()
+    const twin = other.createNode('TEXT', other.getPages()[0].id, { id, text: 'pencil' })
+    expect(twin.id).toBe(id)
+    const done = doc.find.replaceAll()
+    doc.store.replaceGraph(other)
+    expect(await done).toBeNull()
+    expect(twin.text).toBe('pencil')
+  })
+
   test('every match goes at once, over the text as it is now, and one undo restores it', async () => {
     const doc = documentWith('pencil', 'Pencil')
     await searchFor(doc, 'pencil', { replacement: 'pen' })
