@@ -1,1 +1,3 @@
 - A document open in two windows no longer loses one window's saved changes when the other saves from an older version; the save shows a conflict to resolve instead.
+- A conflict choice confirmed after the conflict was resolved in another window no longer discards, copies, or uploads a different save; the choice opens again for the save that conflicts now.
+- A save made outside a Cloud document's room on the same device now waits for your choice when it conflicts, instead of being stored over a collaborator's version by the room.

@@ -512,7 +512,9 @@ room takes the first editor's document once the relay has answered; a tab that o
 file takes the room's copy when the room already has one, because each read of a `.fig` gives the
 layers new IDs. One signed-in editor, the one with the lowest presence client, saves for the room;
 the others drop their queued uploads and count their edits as saved. Guests who open a link join
-the room with the link's permission and never save.
+the room with the link's permission and never save. The saver replaces a revision its own save
+conflicts with, since the room holds every edit in it; a save made outside the room on the same
+device keeps its conflict for the person, and the room's saves wait behind it until they choose.
 
 The room says what is unsaved, not the tab. Each peer counts its own edits to the room's document
 under its Yjs client in the `edits` map, and the saver copies the counts its upload held into
