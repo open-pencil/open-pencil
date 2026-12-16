@@ -11,6 +11,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 
 import { graphOf } from '#core/figma-api/graph'
+import { updateNode } from '#core/tools/modify/update'
 
 beforeAll(() => registerTestFont())
 
@@ -193,6 +194,20 @@ test('moving default slot content claims the slot, so the component no longer mo
   graph.updateNode(note.id, { x: 90 })
   graph.syncInstances(card.id)
   expect(copy.x).toBe(40)
+})
+
+test('update_node claims default slot content only for a skew that changes', async () => {
+  const { graph, figma, card, note, slot } = slotSetup()
+  const [copy] = slot.children as FigmaNodeProxy[]
+  await updateNode.execute(figma, { id: copy.id, skew: 0 })
+  graph.updateNode(note.id, { x: 90 })
+  graph.syncInstances(card.id)
+  expect(copy.x).toBe(90)
+
+  await updateNode.execute(figma, { id: copy.id, skew: 20 })
+  graph.updateNode(note.id, { x: 30 })
+  graph.syncInstances(card.id)
+  expect(graph.getNode(copy.id)?.skew).toBe(20)
 })
 
 describe('setting fills on an instance descendant', () => {

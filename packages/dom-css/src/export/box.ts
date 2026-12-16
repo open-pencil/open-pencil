@@ -1,3 +1,6 @@
+import { compact } from 'es-toolkit'
+import { round } from 'es-toolkit/math'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import type { DesignStyleDeclaration } from '../types'
@@ -57,6 +60,17 @@ function keepsSize(node: SceneNode, parent: SceneNode): boolean {
   return parent.layoutMode === 'VERTICAL' && heightIsLimited(parent)
 }
 
+function rotateCSS(node: SceneNode): string {
+  return node.rotation === 0 ? '' : `rotate(${node.rotation}deg)`
+}
+
+/** A layer's skew, shortened down its y axis since CSS lengthens the axis it leans. */
+export function skewCSS(node: SceneNode): string {
+  if (node.skew === 0) return ''
+  const shortened = round(Math.cos((node.skew * Math.PI) / 180), 6)
+  return `skewX(${node.skew}deg) scaleY(${shortened})`
+}
+
 /** Styles a node takes from its parent's layout, where it aligns in it, and its own rotation. */
 export function addLayoutChild(
   style: DesignStyleDeclaration,
@@ -73,7 +87,8 @@ export function addLayoutChild(
   else if (parent && parent.layoutMode !== 'NONE' && node.layoutGrow > 0) style['flex-grow'] = '1'
   addOverlapMargin(style, graph, node, parent)
   if (parent && keepsSize(node, parent)) style['flex-shrink'] = '0'
-  if (node.rotation !== 0) style.transform = `rotate(${node.rotation}deg)`
+  const transform = compact([rotateCSS(node), skewCSS(node)]).join(' ')
+  if (transform) style.transform = transform
 }
 
 const SIZE_PROPERTIES = ['width', 'height', 'min-width', 'max-width', 'min-height', 'max-height']

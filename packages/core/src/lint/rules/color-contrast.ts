@@ -6,7 +6,8 @@ import {
   convertColor
 } from '@open-pencil/scene-graph/color'
 import { BLACK } from '@open-pencil/scene-graph/constants'
-import { degToRad, rotatedCorners, rotatePoint } from '@open-pencil/scene-graph/geometry'
+import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { isVisibleNonZeroPaint } from '@open-pencil/scene-graph/paints'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -54,26 +55,29 @@ function opaque(color: Pick<Color, 'r' | 'g' | 'b'>): Color {
 /** Layers whose box is painted edge to edge, so their fills cover whatever their box covers. */
 const BOX_TYPES = new Set(['FRAME', 'RECTANGLE', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'])
 
-/** The corners of a layer's box in its parent's space; layers turn around their centre. */
+/** A layer's own space mapped into its parent's. */
+function layerMatrix(node: LintNode): Mat3 {
+  return getNodeLocalMatrix({ ...node, type: 'FRAME' })
+}
+
+/** The corners of a layer's box in its parent's space. */
 function boxCorners(node: LintNode): Vector[] {
-  const halfWidth = node.width / 2
-  const halfHeight = node.height / 2
-  return rotatedCorners(
-    node.x + halfWidth,
-    node.y + halfHeight,
-    halfWidth,
-    halfHeight,
-    node.rotation
+  const { width, height } = node
+  return toParentSpace(
+    [
+      { x: 0, y: 0 },
+      { x: width, y: 0 },
+      { x: width, y: height },
+      { x: 0, y: height }
+    ],
+    node
   )
 }
 
 /** `points` in `container`'s space, moved to its parent's space. */
 function toParentSpace(points: Vector[], container: LintNode): Vector[] {
-  const rad = degToRad(container.rotation)
-  return points.map((point) => {
-    const turned = rotatePoint(point.x, point.y, container.width / 2, container.height / 2, rad)
-    return { x: turned.x + container.x, y: turned.y + container.y }
-  })
+  const matrix = layerMatrix(container)
+  return points.map((point) => Matrix.mapPoint(matrix, point))
 }
 
 function area(polygon: Vector[]): number {

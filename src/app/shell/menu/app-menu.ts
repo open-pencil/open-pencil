@@ -141,6 +141,7 @@ export function useAppMenu() {
     'find-and-replace': 'findAndReplace',
     'selection.moveToPage': 'moveToPage',
     'arrange-layout': 'autoArrange',
+    isometric: 'isometric',
     language: 'language',
     preferences: 'preferences',
     settings: 'settings',
