@@ -61,10 +61,7 @@ export function flushPendingLayout(graph: SceneGraph): void {
   }
 }
 
-/**
- * Whether a frame resizing would move or stretch the layer: a constraint other than left or top,
- * its own or, for a group or boolean, one of the layers in it, which layout places by theirs.
- */
+/** Whether a frame resizing would move or stretch the layer: a constraint other than left or top. */
 function followsFrameSize(graph: SceneGraph, node: SceneNode): boolean {
   if (node.horizontalConstraint !== 'MIN' || node.verticalConstraint !== 'MIN') {
     return true

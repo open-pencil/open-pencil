@@ -209,7 +209,7 @@ function constrainChildren(
   frame: SceneNode,
   before: { width: number; height: number },
   computeLayout: ComputeLayoutFn,
-  writer: GeometryWriter = 'parent'
+  writer: GeometryWriter
 ): void {
   const groupStart = groupPlacementStart(graph, frame, before, writer)
   for (const child of graph.getChildren(frame.id)) {
