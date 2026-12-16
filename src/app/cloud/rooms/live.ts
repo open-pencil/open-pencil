@@ -129,7 +129,7 @@ function followSaver(
    * the room's edits: the saves it settles conflicts of and drops once it stops saving. Others on
    * this device, such as a save made outside the room or one this tab opened, wait for the person.
    */
-  const made = new Set<number>()
+  let made = new Set<number>()
   watch(
     () => store.getStorageSaveBase(),
     (base) => {
@@ -149,9 +149,11 @@ function followSaver(
     // Edits an earlier saver left without uploading, or made where nobody saved, are this tab's now.
     if (next && session.saves.unsaved()) store.markDocumentChanged()
     if (!next) {
-      // The room holds those edits, and its saver uploads them.
-      if (roomDocument) await dropCanvasSaves(roomDocument, made)
-      made.clear()
+      // The room holds those edits, and its saver uploads them; saves made once this tab saves
+      // again go in a set of their own.
+      const revisions = made
+      made = new Set()
+      if (roomDocument) await dropCanvasSaves(roomDocument, revisions)
       return
     }
     if (!savesRoomDocument()) return

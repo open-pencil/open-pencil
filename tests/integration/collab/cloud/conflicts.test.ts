@@ -287,4 +287,31 @@ describe('a Cloud room’s tab once it stops saving for the room', () => {
 
     expect(storage.provider.documents.has(copyId ?? '')).toBe(true)
   })
+
+  test('keeps a save made once it saves again while the earlier ones are dropped', async () => {
+    const inRoom = await openWindow()
+    const relay = await joinAsSaver(inRoom)
+    setOnline(false)
+    await editAndSave(inRoom, 'Room')
+    const reached = createDeferred<undefined>()
+    const released = createDeferred<undefined>()
+    const dropKeptSaves = storage.store.dropKeptSaves.bind(storage.store)
+    spyOn(storage.store, 'dropKeptSaves').mockImplementationOnce(async (...args) => {
+      reached.resolve(undefined)
+      await released.promise
+      return dropKeptSaves(...args)
+    })
+
+    // Another editor saves for the room for a moment, and leaves while this tab drops its saves.
+    const first = joinFirstEditor(relay)
+    await reached.promise
+    await first.leave()
+    await until(() => inRoom.state.autosaveEnabled)
+    await editAndSave(inRoom, 'Room, again')
+    released.resolve(undefined)
+    setOnline(true)
+    await settle()
+
+    expect(storage.stored()).toEqual(await local())
+  })
 })
