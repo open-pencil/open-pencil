@@ -22,7 +22,11 @@ export const location: StorageLocation = {
   profileId: 'server-a',
   containerId: 'workspace-1'
 }
-export const binding: StorageDocumentBinding = { ...location, documentId: 'canvas-1' }
+/** A Cloud document's ID is a UUID, which its room's relay requires. */
+export const binding: StorageDocumentBinding = {
+  ...location,
+  documentId: '6d6f8a1e-3c2b-4f5a-9e7d-1b2c3d4e5f60'
+}
 
 /** Whether the device is online, as the sync engine reads it from `navigator`. */
 export function setOnline(online: boolean) {
