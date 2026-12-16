@@ -9,6 +9,7 @@ import { createDeferred } from '@open-pencil/std/async'
 
 import { CloudRoomSaveError, resolveCloudConflict } from '@/app/cloud/documents/conflict'
 import { cloudSyncState } from '@/app/cloud/documents/status'
+import { restartCloudRoom } from '@/app/cloud/rooms/live'
 import { isRoomOwnConflict } from '@/app/cloud/rooms/saver'
 import { roomForStore } from '@/app/collab/rooms'
 import type { EditorStore } from '@/app/editor/session'
@@ -417,5 +418,36 @@ describe('a room’s saver once its tab moved to another document', () => {
     await settle()
 
     expect(inRoom.getStorageSaveBase()).toBe(base)
+  })
+})
+
+describe('a room restored to a version while its saver saves', () => {
+  test('drops the room’s save still on its way with the room’s others', async () => {
+    const inRoom = await openWindow()
+    await joinAsSaver(inRoom)
+    setOnline(false)
+    const reached = createDeferred<undefined>()
+    const released = createDeferred<undefined>()
+    const writeCanvas = storage.store.writeCanvas.bind(storage.store)
+    spyOn(storage.store, 'writeCanvas').mockImplementationOnce(async (input) => {
+      reached.resolve(undefined)
+      await released.promise
+      return writeCanvas(input)
+    })
+    const page = inRoom.graph.getPages()[0]
+    if (!page) throw new Error('Expected a page')
+    inRoom.graph.createNode('FRAME', page.id, { name: 'Room' })
+    inRoom.markDocumentChanged()
+    const saving = inRoom.saveFigFile()
+    await reached.promise
+
+    // The document is restored elsewhere while the room's save is written.
+    const restarting = restartCloudRoom(inRoom)
+    released.resolve(undefined)
+    await saving
+    await restarting
+
+    expect(await queued()).toBe(0)
+    expect(await local()).toEqual(storage.stored())
   })
 })

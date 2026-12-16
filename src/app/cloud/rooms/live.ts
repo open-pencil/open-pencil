@@ -409,7 +409,10 @@ export async function restartCloudRoom(store: EditorStore): Promise<void> {
   if (!binding || restarting.has(store)) return
   restarting.add(store)
   try {
-    // The room's own saves, which the restore leaves behind; saves made outside it stay.
+    // The room's own saves, which the restore leaves behind; saves made outside it stay. No save
+    // starts for the room meanwhile, and one on its way lands first, so the room counts it.
+    store.state.autosaveEnabled = false
+    await store.whenSavesSettled()
     const made = roomSavesOf(store)
     leaveCloudRoom(store)
     // The tab shows what it downloaded: another tab of the document may still write the local copy.
