@@ -29,7 +29,7 @@ export interface TimelineDrag {
 
 /**
  * Drags along the timeline: a keyframe retimed, a preset moved or trimmed. The layer changes as
- * the pointer moves and the whole drag is one undo step; Escape puts it back.
+ * the pointer moves and the whole drag is one undo step; Escape, undo, and redo put it back.
  */
 export function useTimelineDrag(context: {
   store: EditorStore
@@ -93,7 +93,11 @@ export function useTimelineDrag(context: {
           finish?.(true)
         },
         { capture: true }
-      )
+      ),
+      // What was pressed may be gone, or no longer as it was.
+      store.onEditorEvent('history:changed', (change) => {
+        if (change === 'undo' || change === 'redo') finish?.(true)
+      })
     ]
     finish = (cancelled) => {
       finish = null

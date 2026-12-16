@@ -3,7 +3,6 @@ import { computed } from 'vue'
 
 import {
   retimeKeyframe,
-  type KeyframeTrack,
   type MotionOutlineLayer,
   type MotionOutlineTrack
 } from '@open-pencil/scene-graph/motion'
@@ -34,20 +33,16 @@ function dragKeyframe(event: PointerEvent, index: number) {
   const { address, track: original } = track
   const time = original.keyframes[index]?.time ?? 0
   const picked = { kind: 'keyframe' as const, nodeId: nodeId.value, address, index }
-  // The track as the drag last wrote it: once it is undone or changed otherwise, the drag stops.
-  let current: KeyframeTrack | undefined = store.graph.getNode(nodeId.value)?.keyframeTracks[
-    address
-  ]
   drag.start(event, {
     label: text.value.moveKeyframe,
     nodeId: nodeId.value,
     // The layer's tracks as they stand at each move, so another track changed meanwhile is kept.
-    apply: (delta, snap) => {
-      const tracks = store.graph.getNode(nodeId.value)?.keyframeTracks
-      if (!current || tracks?.[address] !== current) return {}
-      current = retimeKeyframe(original, index, snap(time + delta))
-      return { keyframeTracks: { ...tracks, [address]: current } }
-    },
+    apply: (delta, snap) => ({
+      keyframeTracks: {
+        ...store.graph.getNode(nodeId.value)?.keyframeTracks,
+        [address]: retimeKeyframe(original, index, snap(time + delta))
+      }
+    }),
     click: () => pick(picked)
   })
 }

@@ -262,7 +262,7 @@ export function createEditor(options?: EditorOptions) {
   const componentBridge = createComponentBridge(components, selection, structure, pages)
   const structureBridge = createStructureBridge(structure, selection)
   const frameNavigation = createFrameNavigationBridge(ctx, selection, viewport)
-  const undoBridge = createUndoBridge(undoActions, selection, nodes.flushNudge)
+  const undoBridge = createUndoBridge(undoActions, selection, nodes)
   const lintFixBridge = createLintFixBridge(ctx, nodes, structure, clipboard)
   const textSelectionStyle = createTextSelectionStyle(ctx, text.runTextEditStep)
   /** An undoable update; while text is edited, character styles go to its selection. */

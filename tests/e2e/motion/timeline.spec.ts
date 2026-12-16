@@ -121,14 +121,17 @@ test('a field changed in the Motion tab keys it at the playhead', async () => {
   await expect(panel.locator('[data-key=on]')).toHaveCount(1)
 })
 
-test('a keyframe undone while it is held is not put back by dragging on', async () => {
+/** Keys the card's rotation, undoes that while its keyframe is held, drags on, then redoes it. */
+async function undoHeldKeyframe({ moved }: { moved: boolean }) {
   const card = animated?.card ?? ''
+  const rotation = () => motion.keyframeTimes(card, 'motion/rotation')
   await motion.select([card])
   await motion.seek(animated?.frame ?? '', 1)
   await editor.page.getByTestId('motion-panel').locator('[data-property=rotation]').click()
   await editor.page.keyboard.press('ControlOrMeta+a')
   await editor.page.keyboard.type('45')
   await editor.page.keyboard.press('Enter')
+  const keyed = await rotation()
   // The card's Rotation row, under the dot's preset of the same name.
   const keyframe = rows().filter({ hasText: 'Rotation' }).last().locator('[data-slot=keyframe]')
   const box = await keyframe.nth(1).boundingBox()
@@ -136,12 +139,24 @@ test('a keyframe undone while it is held is not put back by dragging on', async 
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
   await editor.page.mouse.move(at.x, at.y)
   await editor.page.mouse.down()
-  await motion.undo()
-  await expect.poll(() => motion.keyframeTimes(card, 'motion/rotation')).toBeUndefined()
-  await editor.page.mouse.move(at.x + 60, at.y, { steps: 6 })
+  if (moved) {
+    await editor.page.mouse.move(at.x + 30, at.y, { steps: 3 })
+    await expect.poll(rotation).not.toEqual(keyed)
+  }
+  await editor.page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(rotation).toBeUndefined()
+  await editor.page.mouse.move(at.x + 60, at.y, { steps: 3 })
   await editor.page.mouse.up()
-  expect(await motion.keyframeTimes(card, 'motion/rotation')).toBeUndefined()
-})
+  expect(await rotation()).toBeUndefined()
+  await editor.page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect.poll(rotation).toEqual(keyed)
+}
+
+test('a keyframe undone while it is pressed stays undone, and can be redone', () =>
+  undoHeldKeyframe({ moved: false }))
+
+test('a keyframe undone while it is dragged stays undone, and can be redone', () =>
+  undoHeldKeyframe({ moved: true }))
 
 test('a layer dragged on the canvas keys its move at the playhead', async () => {
   const dot = animated?.dot ?? ''
