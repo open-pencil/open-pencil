@@ -24,7 +24,7 @@ let tickets: string[] = []
 let movedTicketAsked = createDeferred<undefined>()
 let fetching: Mock<typeof fetch>
 /** Tabs a test opened, closed once it ends. */
-let openedTabs: string[] = []
+const openedTabs: string[] = []
 
 beforeEach(() => {
   tickets = []
