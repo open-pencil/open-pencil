@@ -2,6 +2,36 @@
 
 use crate::model::{NodeChange, Number, NumberUnits, Vector};
 
+/// A length times an instance's scale, as Figma computes it: both at single precision, and the
+/// product rounded to single precision, as a file stores it. Figma multiplies at every instance
+/// level, so nested scales give its value only when applied one level at a time, innermost
+/// first. A scale of 1 leaves the length as it is (`scaledAtFloat32`).
+#[must_use]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "Figma multiplies and stores lengths in 32 bits"
+)]
+pub fn scaled_length(length: f64, scale: f64) -> f64 {
+    if scale == 1.0 {
+        return length;
+    }
+    f64::from(length as f32 * scale as f32)
+}
+
+/// A length taken through nested instances' scales, innermost first, one level at a time
+/// (`scaledThroughFloat32`).
+#[must_use]
+pub fn scaled_through(length: f64, scales: &[f64]) -> f64 {
+    scales
+        .iter()
+        .fold(length, |length, &scale| scaled_length(length, scale))
+}
+
+/// A text length Figma stores at single precision (`scaledAtFloat32`).
+fn times_f32(value: &mut f64, factor: f64) {
+    *value = scaled_length(*value, factor);
+}
+
 fn times(value: &mut Option<f64>, factor: f64) {
     if let Some(value) = value {
         *value *= factor;
@@ -15,12 +45,12 @@ fn times_vector(vector: &mut Option<Vector>, factor: f64) {
     }
 }
 
-/// A length given in pixels; one in percent or raw is not a distance.
+/// A text length given in pixels; one in percent or raw is not a distance.
 fn times_pixels(number: Option<&mut Number>, factor: f64) {
     if let Some(number) = number
         && number.units == NumberUnits::Pixels
     {
-        number.value *= factor;
+        times_f32(&mut number.value, factor);
     }
 }
 
@@ -64,7 +94,7 @@ pub fn scale(props: &mut NodeChange, factor: f64) {
 /// Positional text data, not font identity or glyph outlines (`scaleTextLayout`).
 fn scale_text(props: &mut NodeChange, factor: f64) {
     if let Some(size) = props.font_size_mut() {
-        *size *= factor;
+        times_f32(size, factor);
     }
     times_pixels(props.line_height_mut(), factor);
     times_pixels(props.letter_spacing_mut(), factor);
@@ -81,7 +111,9 @@ fn scale_text(props: &mut NodeChange, factor: f64) {
     times(&mut derived.truncated_height, factor);
     for glyph in derived.glyphs.iter_mut().flatten() {
         times_vector(&mut glyph.position, factor);
-        times(&mut glyph.font_size, factor);
+        if let Some(size) = &mut glyph.font_size {
+            times_f32(size, factor);
+        }
     }
     for baseline in derived.baselines.iter_mut().flatten() {
         times_vector(&mut baseline.position, factor);

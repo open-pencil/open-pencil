@@ -27,12 +27,11 @@ import { markdownAttribute, markdownChildren } from '#core/text/markdown/tree'
 
 import { proseFields, SPEC_PROSE_KINDS } from './blocks'
 import {
-  blockDefinitions,
-  blockMarkdown,
   markdownDefinitions,
   parseSpecBlock,
   parseSpecBlocks,
   recordedBlockTree,
+  rewrittenBlockMarkdown,
   type ParsedSpecBlock
 } from './parse'
 import { codeBlock, textBlock } from './text'
@@ -491,14 +490,11 @@ async function writtenMarkdown(
   block: SpecBlock,
   node: ElementNode | null
 ): Promise<string> {
+  // A raw block shows its Markdown as written, so what is typed into it is its Markdown.
+  if (block.kind === 'raw' && layer.type === 'TEXT') return layer.text
   const edited = node ? editedTree(graph, layer, block, node) : null
   if (!edited) return block.source
-  // The link definitions the block carried stay with it, as other blocks may refer to them.
-  const [markdown, { before, after }] = await Promise.all([
-    blockMarkdown(edited),
-    blockDefinitions(block.source)
-  ])
-  return compact([before, markdown, after]).join('\n\n')
+  return rewrittenBlockMarkdown(edited, block.source)
 }
 
 /**

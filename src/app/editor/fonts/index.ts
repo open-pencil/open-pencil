@@ -18,11 +18,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { locale } from '@open-pencil/vue/i18n'
 
 import { browserWebFontFetch } from '@/app/editor/fonts/browser-fetch'
-import {
-  clearDownloadedFontCache as clearTauriDownloadedFontCache,
-  createTauriDownloadedFontCache,
-  downloadedFontCacheSummary as tauriDownloadedFontCacheSummary
-} from '@/app/editor/fonts/cache'
+import { appWebFontStore } from '@/app/editor/fonts/cache'
 import {
   findSystemPostScriptFace,
   forgetSystemFaces,
@@ -33,6 +29,8 @@ import {
 import { isTauri } from '@/app/tauri/env'
 import { tauriFetch } from '@/app/tauri/http'
 import { IS_BROWSER, IS_TAURI } from '@/constants'
+
+export { clearDownloadedFontCache, downloadedFontCacheSummary } from '@/app/editor/fonts/cache'
 
 if (typeof navigator !== 'undefined') {
   fontManager.setFallbackUserAgent(navigator.userAgent)
@@ -84,12 +82,12 @@ let tauriFontCacheConfigured = false
 function configureTauriFontCache() {
   if (tauriFontCacheConfigured || !isTauri()) return
   tauriFontCacheConfigured = true
-  fontManager.setDownloadedFontCache(createTauriDownloadedFontCache())
   fontManager.setWebFontFetch(tauriFetch)
   fontManager.setHostFontLoader(loadSystemFont)
   fontManager.setHostPostScriptLookup(findSystemPostScriptFace)
 }
 
+fontManager.setWebFontStore(appWebFontStore())
 configureTauriFontCache()
 if (!isTauri()) fontManager.setWebFontFetch(browserWebFontFetch)
 
@@ -176,18 +174,6 @@ export async function requestLocalFontAccess(): Promise<FontFamilyOption[]> {
   return listFamilies()
 }
 
-export async function downloadedFontCacheSummary() {
-  configureTauriFontCache()
-  if (!isTauri()) return { count: 0, byteLength: 0, updatedAt: null }
-  return tauriDownloadedFontCacheSummary()
-}
-
-export async function clearDownloadedFontCache(): Promise<void> {
-  configureTauriFontCache()
-  if (!isTauri()) return
-  await clearTauriDownloadedFontCache()
-}
-
 export async function predownloadFallbackFonts() {
   return fontManager.ensureFallbackPack()
 }
@@ -211,18 +197,20 @@ interface FontRenderInvalidator {
 }
 
 /**
- * Prepares the fonts of `nodeIds` with the app's loader, keeping them off the canvas meanwhile;
- * resolves to whether that changed any face their text draws with.
+ * Prepares the fonts of `nodeIds` with the app's loader, keeping them off the canvas meanwhile
+ * unless `hide` is false, as for a picture drawn once they are ready; resolves to whether that
+ * changed any face their text draws with.
  */
 export async function ensureGraphFonts(
   graph: SceneGraph,
   nodeIds: string[],
-  renderer?: FontRenderInvalidator | null
+  renderer?: FontRenderInvalidator | null,
+  { hide = true }: { hide?: boolean } = {}
 ): Promise<boolean> {
   try {
     const prepared = await prepareGraphFonts(graph, nodeIds, {
       loadFont,
-      hide: true,
+      hide,
       treatUnknownCoverageAsMissing: IS_TAURI
     })
     return prepared.changed

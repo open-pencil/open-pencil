@@ -20,7 +20,7 @@ export function mergeSavedOrder(
   graph: SceneGraph,
   current: readonly string[],
   saved: readonly string[],
-  existing: ReadonlySet<string>
+  existing: Pick<ReadonlySet<string>, 'has'>
 ): string[] {
   const savedIds = new Set(saved)
   const held = current.filter((id) => existing.has(id))

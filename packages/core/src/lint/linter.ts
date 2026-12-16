@@ -5,10 +5,12 @@ import { colorToHex } from '@open-pencil/scene-graph/color'
 import { GENERATED_FRAME_TYPES, generatedFrameOwner } from '@open-pencil/scene-graph/generated'
 import { sharedStyleLayers, sharedStyleTypeForKind } from '@open-pencil/scene-graph/shared-styles'
 
+import { lintIgnoresOf } from './ignores'
 import { presets } from './presets'
 import { allRules } from './rules'
 import type {
   LintConfig,
+  LintIgnored,
   LintVariables,
   LintMessage,
   LintNode,
@@ -59,6 +61,8 @@ export class Linter {
   private rules = new Map<string, Rule>()
   private ruleConfigs = new Map<string, { severity: Severity; options?: Record<string, unknown> }>()
   private messages: LintMessage[] = []
+  /** The enabled rules each layer ignores, read the first time the walk or a finding needs them. */
+  private ignores = new Map<string, Map<string, LintIgnored>>()
   private graph: SceneGraph | null = null
   /** The enabled rules with their contexts, made once per run rather than once per layer. */
   private checks: { rule: Rule; context: RuleContext }[] = []
@@ -95,6 +99,7 @@ export class Linter {
 
   lintGraph(graph: SceneGraph, rootIds?: string[]): LintResult {
     this.messages = []
+    this.ignores.clear()
     this.nodes.clear()
     this.graph = graph
     this.variables = describeVariables(graph)
@@ -107,14 +112,38 @@ export class Linter {
       if (node && generatedFrameOwner(graph, node)) continue
       this.lintNode(id, undefined)
     }
+    const messages = this.messages.filter((message) => {
+      const ignored = this.ignoresOn(message.nodeId).get(message.ruleId)
+      ignored?.messages.push(message)
+      return !ignored
+    })
+    const ignored = [...this.ignores.values()].flatMap((byRule) => [...byRule.values()])
     this.graph = null
     this.checks = []
+    this.ignores.clear()
     return {
-      messages: this.messages,
-      errorCount: this.messages.filter((m) => m.severity === 'error').length,
-      warningCount: this.messages.filter((m) => m.severity === 'warning').length,
-      infoCount: this.messages.filter((m) => m.severity === 'info').length
+      messages,
+      errorCount: messages.filter((m) => m.severity === 'error').length,
+      warningCount: messages.filter((m) => m.severity === 'warning').length,
+      infoCount: messages.filter((m) => m.severity === 'info').length,
+      ignored
     }
+  }
+
+  /** The enabled rules a layer ignores; a rule turned off has nothing to ignore. */
+  private ignoresOn(id: string): Map<string, LintIgnored> {
+    const known = this.ignores.get(id)
+    if (known) return known
+    const raw = this.graph?.getNode(id)
+    const byRule = new Map<string, LintIgnored>()
+    for (const ruleId of raw ? lintIgnoresOf(raw) : []) {
+      const severity = this.ruleConfigs.get(ruleId)?.severity
+      if (severity && severity !== 'off') {
+        byRule.set(ruleId, { nodeId: id, ruleId, severity, messages: [] })
+      }
+    }
+    this.ignores.set(id, byRule)
+    return byRule
   }
 
   /**
@@ -232,6 +261,8 @@ export class Linter {
     // A sticky note, shape, or connector is FigJam's own, with its fixed choices: no design
     // system rule applies to it or to the sublayers it generates.
     if (GENERATED_TYPES.has(node.type)) return
+    // Read now, so an ignore the layer no longer needs is listed in walk order too.
+    this.ignoresOn(id)
     for (const { rule, context } of this.checks) {
       if (rule.match && !rule.match.includes(node.type)) continue
       rule.check(node, context)

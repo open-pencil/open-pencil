@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { sceneNodeAttributes, sceneNodeToJSX, selectionToJSX } from '#design-jsx/index'
 
+import type { Fill } from '@open-pencil/scene-graph'
 import { createSticky } from '@open-pencil/scene-graph/generated'
 
 import { createPlainRenderer } from '../renderer'
@@ -434,6 +435,36 @@ describe('FigJam export color alpha', () => {
     const [whiteResult] = await renderer.renderJSX(reimported, whiteAlphaJSX)
     const roundTrippedWhiteFill = reimported.getNode(whiteResult.id)?.fills.at(0)
     expect(roundTrippedWhiteFill?.color.a).toBeCloseTo(128 / 255, 4)
+  })
+
+  test('writes a translucent fill as one colour when a hex colour holds its opacity', async () => {
+    const graph = makeGraph()
+    const [box] = await renderer.renderJSX(graph, '<Rectangle name="Box" bg="#12345680" />')
+    expect(sceneNodeToJSX(box.id, graph)).toContain('bg="#12345680"')
+    const [fill] = graph.getNode(box.id)?.fills ?? []
+    expect(fill).toMatchObject({ color: { a: 1 }, opacity: 128 / 255 })
+    graph.updateNode(box.id, { fills: [{ ...fill, opacity: 0.3 }] })
+    expect(sceneNodeToJSX(box.id, graph)).toContain('solid("#123456", { opacity: 0.3 })')
+  })
+
+  test.each([128 / 255, 0.3])('keeps a colour alpha apart from opacity %p', async (opacity) => {
+    const graph = makeGraph()
+    const red = { r: 1, g: 0, b: 0 }
+    const fills: Fill[] = [
+      { type: 'SOLID', color: { ...red, a: 128 / 255 }, opacity, visible: true }
+    ]
+    const text = graph.createNode('TEXT', pageId(graph), {
+      text: 'Red',
+      styleRuns: [{ start: 0, length: 2, style: { fills } }]
+    })
+    const jsx = sceneNodeToJSX(text.id, graph)
+    const [result] = await renderer.renderJSX(graph, jsx)
+    expect(graph.getNode(result.id)?.styleRuns[0]?.style.fills).toEqual(fills)
+
+    // The fill of the same opacity whose colour is opaque draws differently, so it reads differently.
+    const opaque: Fill[] = [{ ...fills[0], color: { ...red, a: 1 } }]
+    graph.updateNode(text.id, { styleRuns: [{ start: 0, length: 2, style: { fills: opaque } }] })
+    expect(sceneNodeToJSX(text.id, graph)).not.toBe(jsx)
   })
 
   test('keeps alpha on a translucent connector stroke', async () => {

@@ -1,4 +1,4 @@
-import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '#design-jsx/definitions'
+import { elementProps } from '#design-jsx/elements/index'
 import { designJSXHelpers } from '#design-jsx/helpers/index'
 import { countBy, isEmptyObject, isEqual } from 'es-toolkit'
 
@@ -11,6 +11,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import { componentPropertyDefinitions } from '@open-pencil/scene-graph/components'
 import { INSTANCE_OVERRIDE_FIELDS, instanceMainComponent } from '@open-pencil/scene-graph/instances'
+import { instanceSlotFrames, ownsSlotContent } from '@open-pencil/scene-graph/slots'
 
 import { collectProps, positionProps } from '../props'
 import { evaluatedValue, plainValue, type JSXProp, type JSXValue } from '../value'
@@ -37,7 +38,7 @@ const ASSIGNED_FIELDS: Record<ComponentPropertyReference['field'], readonly stri
 
 /** A name an instance can take as a prop: a JSX name design JSX gives no meaning of its own. */
 function isPropName(name: string): boolean {
-  return es.isIdentifierName(name) && !DESIGN_JSX_SUPPORTED_PROPERTIES.has(name)
+  return es.isIdentifierName(name) && !elementProps('instance').has(name)
 }
 
 function descendants(graph: SceneGraph, node: SceneNode): SceneNode[] {
@@ -115,10 +116,27 @@ function assignedValue(
 }
 
 /**
+ * The layers an instance writes between its tags: what its only slot holds once the instance
+ * owns it, and none while it owns no slot. Null when its own slot content cannot be written that
+ * way, so the instance is written as the frame it draws: in a component with several slots, or
+ * a slot it emptied, which a childless `<Instance>` would give its default content back.
+ */
+export function instanceSlotLayers(graph: SceneGraph, instance: SceneNode): SceneNode[] | null {
+  const owned = instanceSlotFrames(graph, instance).filter((frame) => ownsSlotContent(graph, frame))
+  if (owned.length === 0) return []
+  const slots = componentPropertyDefinitions(graph, instance).filter(
+    (definition) => definition.type === 'SLOT'
+  )
+  if (slots.length !== 1 || owned.length !== 1) return null
+  const layers = graph.getChildren(owned[0].id)
+  return layers.length > 0 ? layers : null
+}
+
+/**
  * The values an instance gives its component's properties, by name, as `<Instance>` takes them:
- * as props where the name can be one, else in `properties`. Defaults are left out. Null when one
- * is a slot's content, which JSX cannot write, or names a property whose name another shares:
- * a render gives properties new IDs, so only the name finds one.
+ * as props where the name can be one, else in `properties`. Defaults and slots, whose content is
+ * written as layers (`instanceSlotLayers`), are left out. Null when one names a property whose
+ * name another shares: a render gives properties new IDs, so only the name finds one.
  */
 function assignmentProps(
   graph: SceneGraph,
@@ -131,8 +149,9 @@ function assignmentProps(
   const properties: Record<string, JSXValue> = {}
   for (const [id, value] of Object.entries(instance.componentPropertyAssignments)) {
     const definition = definitions.find((item) => item.id === id)
-    if (!definition || definition.type === 'VARIANT' || value === definition.defaultValue) continue
-    if (definition.type === 'SLOT' || names[definition.name] !== 1) return null
+    if (!definition || definition.type === 'VARIANT' || definition.type === 'SLOT') continue
+    if (value === definition.defaultValue) continue
+    if (names[definition.name] !== 1) return null
     const written = assignedValue(graph, definition, value, reference)
     if (isPropName(definition.name)) props.push([definition.name, written])
     else properties[definition.name] = written
@@ -170,7 +189,8 @@ export function itemProps(
 ): JSXProp[] | null {
   const assignments = assignmentProps(graph, item, reference)
   const overrides = layerOverrides(graph, item, reference)
-  if (!assignments || !overrides) return null
+  // An item is written without children, so it cannot hold slot content of its own.
+  if (!assignments || !overrides || instanceSlotLayers(graph, item)?.length !== 0) return null
   return [
     ...componentProps(graph, component, reference),
     ...(item.visible ? [] : [['visible', false] as JSXProp]),
@@ -183,8 +203,9 @@ export function itemProps(
 /**
  * An instance as `<Instance>` props: the component it is of, its own layer's props where they
  * differ from the component's, the values it gives the component's properties, and what its
- * layers override. Its layers are the component's to draw, so they are not written. Null when
- * some of that cannot be written, so the instance is written as the frame it draws.
+ * layers override. Its layers are the component's to draw, so they are not written, except the
+ * content of its slot (`instanceSlotLayers`). Null when some of that cannot be written, so the
+ * instance is written as the frame it draws.
  */
 export function instanceProps(
   node: SceneNode,
@@ -196,7 +217,7 @@ export function instanceProps(
   if (!component) return null
   const assignments = assignmentProps(graph, node, reference)
   const overrides = layerOverrides(graph, node, reference)
-  if (!assignments || !overrides) return null
+  if (!assignments || !overrides || !instanceSlotLayers(graph, node)) return null
 
   const own = collectProps(node, graph, variables, reference)
   const inherited = collectProps(component, graph, variables, reference)
@@ -225,12 +246,13 @@ export function instanceProps(
 /**
  * The props `Instance()` takes to draw `node` again: its `<Instance>` props, their helper calls
  * evaluated. Null when some cannot be, such as a value bound to a variable that only exported
- * JSX declares.
+ * JSX declares, or when props alone cannot draw it, as for an instance with slot content.
  */
 export function instanceElementProps(
   graph: SceneGraph,
   node: SceneNode
 ): Record<string, unknown> | null {
+  if (instanceSlotLayers(graph, node)?.length !== 0) return null
   const props = instanceProps(node, graph, variableReferences(graph), componentReferences(graph))
   if (!props) return null
   const helpers = designJSXHelpers([])

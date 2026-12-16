@@ -5,6 +5,7 @@ import type { CanvasRenderLayer } from './types'
 type RenderLoopOptions = {
   layer?: CanvasRenderLayer
   getRenderState?: () => EditorState
+  isProfilerVisible?: () => boolean
   shouldSuspendRender?: () => boolean
 }
 
@@ -94,10 +95,16 @@ export function createCanvasRenderLoop(
     scheduleFrame()
   }
 
+  /** Whether a repaint of the scene alone changes this canvas: overlays show only its profiler. */
+  const drawsWithScene = () =>
+    options.layer !== 'overlays' || options.isProfilerVisible?.() === true
+
   const unsubscribe = [
     editor.onEditorEvent('render:requested', scheduleDirtyFrame),
     editor.onEditorEvent('viewport:changed', scheduleFrame),
-    editor.onEditorEvent('repaint:requested', scheduleDirtyFrame)
+    editor.onEditorEvent('repaint:requested', ({ layer }) => {
+      if (layer === 'full' || drawsWithScene()) scheduleDirtyFrame()
+    })
   ]
 
   if (shouldScheduleForSelection(options.layer)) {

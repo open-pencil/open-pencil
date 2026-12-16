@@ -5,9 +5,11 @@ import type { Editor, EditorState } from '@open-pencil/core'
 import {
   findPageId,
   type ExportRequest,
+  type ExportWarning,
   type IOFormatAdapter,
   type IORegistry
 } from '@open-pencil/core/io'
+import { fileName } from '@open-pencil/core/io/file-names'
 import {
   headlessRenderNodes,
   type RasterExportFormat,
@@ -17,6 +19,7 @@ import type { ColorProfile, SceneGraph } from '@open-pencil/scene-graph'
 import { isAbortError } from '@open-pencil/std/errors'
 
 import type { ExportOptions } from '@/app/document/export/types'
+import type { ZipEntryFile } from '@/app/document/export/zip'
 import {
   isFileWriteRefused,
   pickBrowserSaveFile,
@@ -28,12 +31,12 @@ type ExportData = string | ArrayBuffer | Uint8Array
 
 type DownloadBlob = (data: Uint8Array, filename: string, mime: string) => void
 
-export interface ExportedFile {
-  bytes: Uint8Array
-  fileName: string
+export interface ExportedFile extends ZipEntryFile {
   format: string
   ext: string
   mime: string
+  /** What the format left out of the file, such as an effect it cannot write. */
+  warnings?: readonly ExportWarning[]
 }
 
 export function getExportBaseName(graph: SceneGraph, target: ExportRequest['target']): string {
@@ -58,9 +61,10 @@ export function getExportFileName(
   extension: string,
   options?: ExportOptions
 ): string {
-  return format.exportOptions?.scale
-    ? `${baseName}@${options?.scale ?? 1}x.${extension}`
-    : `${baseName}.${extension}`
+  const tail = format.exportOptions?.scale
+    ? `@${options?.scale ?? 1}x.${extension}`
+    : `.${extension}`
+  return fileName(baseName, { tail, fallback: 'Export' })
 }
 
 export function getExportBytes(data: ExportData): Uint8Array {

@@ -4,9 +4,12 @@ import { STYLE_LINK_FIELDS } from '../shared-styles'
 import { remapStyleRunReferences } from '../text/references'
 import type { SceneNode } from '../types'
 
-/** How a layer's references to variables, collections, modes, and styles are renamed. */
+/**
+ * How a layer's references to variables, collections, modes, and styles are renamed. A variable
+ * renamed to `undefined` is let go: its bindings drop and the layer keeps its own values.
+ */
 export interface ResourceReferences {
-  variable: (id: string) => string
+  variable: (id: string) => string | undefined
   collection: (id: string) => string
   mode: (id: string) => string
   style: (id: string) => string
@@ -27,7 +30,10 @@ export function remappedResourceReferences(
   const { variable, collection, mode, style, layer } = references
   const remapped: Partial<SceneNode> = {
     boundVariables: Object.fromEntries(
-      Object.entries(node.boundVariables).map(([field, id]) => [field, variable(id)])
+      Object.entries(node.boundVariables).flatMap(([field, id]) => {
+        const renamed = variable(id)
+        return renamed === undefined ? [] : [[field, renamed]]
+      })
     ),
     variableModes: Object.fromEntries(
       Object.entries(node.variableModes).map(([id, modeId]) => [collection(id), mode(modeId)])

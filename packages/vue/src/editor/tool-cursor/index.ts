@@ -1,4 +1,5 @@
 import type { Tool } from '@open-pencil/core'
+import { IS_WEBKITGTK } from '@open-pencil/core/constants'
 import { svgDataURL } from '@open-pencil/scene-graph/images'
 
 import commentCursorSVG from '#vue/shared/assets/cursors/comment.svg?raw'
@@ -15,6 +16,16 @@ function svgCursor(svg: string, x: number, y: number, fallback: string): string 
   return `url("${svgDataURL(svg)}") ${x} ${y}, ${fallback}`
 }
 
+/**
+ * WebKitGTK on GTK3 hands image cursors to the compositor unscaled, so on a scaled
+ * screen they come out about twice the size of the system arrow and blurred. Where
+ * the cursor theme has the same cursor, it takes the theme's, which GTK sizes like
+ * the arrow.
+ */
+function themedCursor(svg: string, x: number, y: number, name: string): string {
+  return IS_WEBKITGTK ? name : svgCursor(svg, x, y, name)
+}
+
 /** The pen nib, pointing at its tip. */
 export const PEN_CURSOR = svgCursor(penCursorSVG, 4, 4, 'crosshair')
 /** The pencil, pointing at its tip in the lower left. */
@@ -26,13 +37,13 @@ const SCALE_CURSOR = svgCursor(scaleCursorSVG, 12, 12, 'nwse-resize')
 /** A speech bubble whose tail tip places the comment pin. */
 const COMMENT_CURSOR = svgCursor(commentCursorSVG, 5, 24, 'crosshair')
 /** The open hand of the hand tool. */
-const HAND_CURSOR = svgCursor(handCursorSVG, 16, 16, 'grab')
+const HAND_CURSOR = themedCursor(handCursorSVG, 16, 16, 'grab')
 /** The closed hand while a pan drag is held. */
-export const HAND_GRAB_CURSOR = svgCursor(handGrabCursorSVG, 16, 16, 'grabbing')
+export const HAND_GRAB_CURSOR = themedCursor(handGrabCursorSVG, 16, 16, 'grabbing')
 /** A magnifier with a plus, its lens centred on the point a click zooms about. */
-const ZOOM_IN_CURSOR = svgCursor(zoomInCursorSVG, 16, 16, 'zoom-in')
+const ZOOM_IN_CURSOR = themedCursor(zoomInCursorSVG, 16, 16, 'zoom-in')
 /** The magnifier with a minus, while Alt turns the zoom tool outward. */
-export const ZOOM_OUT_CURSOR = svgCursor(zoomOutCursorSVG, 16, 16, 'zoom-out')
+export const ZOOM_OUT_CURSOR = themedCursor(zoomOutCursorSVG, 16, 16, 'zoom-out')
 
 const TOOL_CURSORS: Record<Tool, string> = {
   SELECT: 'default',

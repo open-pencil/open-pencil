@@ -15,7 +15,9 @@ use open_pencil_fig::Document;
 use serde::Serialize;
 use serde_json::{Value as Json, json};
 
-use crate::bindings::bound_values;
+use open_pencil_fig::model::NodeChange;
+
+use crate::bindings::{BoundValue, Field, Target, apply, bound_values};
 use crate::variables::{Code, Diagnostic, Error, Literal, Memo, Variables};
 
 thread_local! {
@@ -100,8 +102,33 @@ fn read(file: &[u8]) -> Result<Json, String> {
     }))
 }
 
+fn binds_size(values: &[(Target, BoundValue)]) -> bool {
+    values.iter().any(|(target, _)| {
+        matches!(
+            target,
+            Target::Field(Field::Width) | Target::Field(Field::Height)
+        )
+    })
+}
+
+/// The width and height a record holds once `apply` writes a layer's bound values into it, for
+/// a layer that binds a size, so a host can check the record against its own layer.
+fn applied_size(record: &NodeChange, values: &[(Target, BoundValue)]) -> Json {
+    if !binds_size(values) {
+        return json!({});
+    }
+    let mut record = record.clone();
+    apply(&mut record, values);
+    let size = record.size();
+    json!({
+        "width": size.map(|size| size.x),
+        "height": size.map(|size| size.y),
+    })
+}
+
 /// Every layer of every page with the values its bindings give it, by the scene graph's key
-/// for each binding, and its name, so a host can pair the layers with its own.
+/// for each binding, the size its record holds once they are applied, and its name, so a host
+/// can pair the layers with its own.
 fn bindings(file: &[u8]) -> Result<Json, String> {
     let document = Document::open(file).map_err(|error| error.to_string())?;
     let (variables, _) = Variables::read(&document).map_err(|error| error.to_string())?;
@@ -120,19 +147,24 @@ fn bindings(file: &[u8]) -> Result<Json, String> {
                 .map_err(|error| error.to_string())?
                 .name()
                 .cloned();
-            layers.push(json!({ "name": name, "values": {} }));
+            layers.push(json!({ "name": name, "values": {}, "applied": {} }));
         }
         let bound = bound_values(&document, &expansion, &properties, &variables)
             .map_err(|error| error.to_string())?;
         for layer in bound {
-            if let Some(Json::Object(values)) = layers
-                .get_mut(usize::from(layer.occurrence))
-                .and_then(|entry| entry.get_mut("values"))
-            {
+            let record = properties
+                .of(layer.occurrence)
+                .map_err(|error| error.to_string())?;
+            let applied = applied_size(&record, &layer.values);
+            let Some(Json::Object(entry)) = layers.get_mut(usize::from(layer.occurrence)) else {
+                continue;
+            };
+            if let Some(Json::Object(values)) = entry.get_mut("values") {
                 for (target, value) in layer.values {
                     values.insert(target.key(), to_json(&value));
                 }
             }
+            entry.insert("applied".to_owned(), applied);
         }
         let record = document.index.pages[page];
         let id = open_pencil_fig::index::guid_string(document.index.records[record].guid);

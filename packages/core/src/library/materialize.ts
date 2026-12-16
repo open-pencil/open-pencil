@@ -4,6 +4,7 @@ import { remapCopiedReferences } from '@open-pencil/scene-graph/transfer'
 
 import { isLibraryComponentAsset } from './asset-keys'
 import { findLibraryDefinition } from './definitions'
+import { bindLibraryRevision } from './held'
 import { assertLibraryAssetKey, assertLibraryId, libraryAssetIdentityKey } from './identity'
 import { applyLibraryResources } from './resources'
 import type { ComponentLibraryRevision, LibraryAssetDescriptor } from './types'
@@ -95,7 +96,8 @@ export function libraryDefinitionSource(
       revisionId: revision.manifest.revisionId
     },
     sourceNodeId: sourceId,
-    readOnly: true
+    readOnly: true,
+    ...(descriptor ? { contentHash: descriptor.contentHash } : {})
   }
 }
 
@@ -123,7 +125,7 @@ export function materializeLibraryAsset(
   const { libraryId, revisionId } = revision.manifest
   assertLibraryId(libraryId)
   assertLibraryAssetKey(assetKey)
-  consumer.enabledLibraries.set(libraryId, { libraryId, revisionId, enabled: true })
+  bindLibraryRevision(consumer, revision)
   const existing = findLibraryDefinition(consumer, libraryId, assetKey, revisionId)
   if (existing) {
     const component = assetComponent(consumer, existing)?.component

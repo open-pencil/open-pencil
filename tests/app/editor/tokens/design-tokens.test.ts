@@ -2,7 +2,11 @@ import { describe, expect, test } from 'bun:test'
 
 import { strToU8, zipSync } from 'fflate'
 
-import { readDesignTokenImport } from '@/app/editor/tokens/design-tokens'
+import {
+  isDesignMarkdownFileName,
+  isDesignTokenFileName,
+  readDesignTokenImport
+} from '@/app/editor/tokens/design-tokens'
 
 const resolver = {
   version: '2025-11-01',
@@ -70,5 +74,62 @@ describe('readDesignTokenImport', () => {
     ])
 
     expect(bundle.collections.map((collection) => collection.name)).toEqual(['Primitive'])
+  })
+
+  test('Markdown picked on its own reads as a DESIGN.md', async () => {
+    const markdown = '---\nname: Heritage\ncolors:\n  primary: "#1A1C1E"\n---\n\n# Heritage\n'
+    const bundle = await readDesignTokenImport([pickedFile('DESIGN.md', markdown)])
+    expect(bundle.collections.map((collection) => collection.name)).toEqual(['Heritage'])
+  })
+
+  test('a DESIGN.md inside a picked folder is read with the folder’s token files', async () => {
+    const bundle = await readDesignTokenImport([
+      pickedFile(
+        'DESIGN.md',
+        '---\nname: Heritage\ncolors:\n  a: "#000000"\n---\n',
+        'tokens/DESIGN.md'
+      ),
+      pickedFile(
+        'Mode 1.tokens.json',
+        JSON.stringify(primitiveMode),
+        'tokens/Primitive/Mode 1.tokens.json'
+      )
+    ])
+    expect(bundle.collections.map((collection) => collection.name).sort()).toEqual([
+      'Heritage',
+      'Primitive'
+    ])
+  })
+
+  test('a DESIGN.md in a hidden folder inside the picked one is left out', async () => {
+    const bundle = await readDesignTokenImport([
+      pickedFile('DESIGN.md', '---\ncolors:\n  a: "#000000"\n---\n', 'tokens/.cache/DESIGN.md')
+    ])
+    expect(bundle.collections).toEqual([])
+  })
+
+  test('Markdown inside a picked folder is left out, as it is likely a README', async () => {
+    const bundle = await readDesignTokenImport([
+      pickedFile(
+        'README.md',
+        '---\ncolors:\n  a: "#000000"\n---\n\n# Tokens\n',
+        'tokens/README.md'
+      ),
+      pickedFile(
+        'Mode 1.tokens.json',
+        JSON.stringify(primitiveMode),
+        'tokens/Primitive/Mode 1.tokens.json'
+      )
+    ])
+    expect(bundle.collections.map((collection) => collection.name)).toEqual(['Primitive'])
+  })
+})
+
+describe('isDesignMarkdownFileName', () => {
+  test('names a DESIGN.md by its file name, as README.md is named', () => {
+    expect(isDesignMarkdownFileName('DESIGN.md')).toBe(true)
+    expect(isDesignMarkdownFileName('design.md')).toBe(true)
+    expect(isDesignMarkdownFileName('README.md')).toBe(false)
+    expect(isDesignTokenFileName('DESIGN.md')).toBe(false)
   })
 })

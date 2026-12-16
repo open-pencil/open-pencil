@@ -1,11 +1,18 @@
-import { compact, partition, uniq } from 'es-toolkit/array'
+import { partition, uniq } from 'es-toolkit/array'
 import { omit, omitBy } from 'es-toolkit/object'
+import { isEmptyObject } from 'es-toolkit/predicate'
 
 import { BLACK } from '../constants'
 import type { SceneGraph } from '../graph'
-import { findInstanceAncestor } from '../instances'
-import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
+import { recordInstanceOverride } from '../instances'
+import { layoutSizingFields, layoutSizingUpdates, textAutoResizeFor } from '../layout/sizing'
 import { siblingOrderKeys } from '../order-keys'
+import {
+  independentStrokeWeightChanges,
+  isStrokeSideWeightField,
+  STROKE_WEIGHT_SIDES,
+  uniformStrokeWeightChanges
+} from '../strokes'
 import {
   TEXT_BINDABLE_FIELDS,
   type Effect,
@@ -17,11 +24,9 @@ import {
   type VariableType,
   type VariableValue
 } from '../types'
-import {
-  isNumericVariableBindingField,
-  variableBindingOwner,
-  assignVariableBindingUnits
-} from './bindings'
+import { isNumericVariableBindingField, assignVariableBindingUnits } from './bindings'
+import { applySidesApart, claimInstanceBindings } from './claims'
+import { CORNER_RADIUS_SIDES, independentCornerChanges, isCornerRadiusField } from './corners'
 import {
   BOOLEAN_BINDING_FIELDS,
   effectBindableProperties,
@@ -34,6 +39,8 @@ import {
   VISIBILITY_VARIABLE_TYPES
 } from './fields'
 import { applyBoundPaintColor } from './paints'
+import type { SidedField } from './sides'
+import { isSizeField, SIZE_AXIS, type SizeField } from './size'
 
 export * from './resolution'
 
@@ -109,7 +116,7 @@ export function removeVariable(graph: SceneGraph, id: string): void {
       boundVariables: { ...node.boundVariables },
       variableBindingScales: { ...node.variableBindingScales }
     })
-    markBoundVariablesOverrideOnInstance(graph, node.id)
+    claimInstanceBindings(graph, node.id)
   }
 }
 
@@ -418,13 +425,76 @@ export function bindVariable(
   graph.willChangeNode(node)
   node.boundVariables = { ...node.boundVariables, [field]: variableId }
   assignVariableBindingUnits(graph, node, field)
-  markBoundVariablesOverrideOnInstance(graph, nodeId, field)
+  claimInstanceBindings(graph, nodeId, [field], 'forget')
   graph.emitter.emit('node:updated', nodeId, {
     boundVariables: { ...node.boundVariables },
     variableBindingScales: { ...node.variableBindingScales }
   })
   // A paint takes its variable's color, alpha as opacity, when it binds, as Figma's does.
   if (paint) applyBoundPaintColor(graph, node, field)
+}
+
+/**
+ * What Figma changes on a layer when a person or script binds one of its fields, kept after
+ * unbinding: a bound width or height becomes fixed, a bound corner draws the corners apart, a bound
+ * stroke side draws the sides apart, and a bound stroke weight gives every side that weight.
+ * Bindings a document already holds
+ * keep their hug, fill and drawing.
+ */
+export function adjustLayerForNewBinding(graph: SceneGraph, nodeId: string, field: string): void {
+  const node = graph.nodes.get(nodeId)
+  if (!node) {
+    return
+  }
+  const changes = layerChangesForBinding(graph, node, field)
+  const sided = sidedFieldOf(field)
+  if (sided) {
+    applySidesApart(graph, node, changes, sided, field)
+    return
+  }
+  if (!isEmptyObject(changes)) graph.updateNode(node.id, changes)
+  // A bound size claims its fixed sizing even when it was fixed already, so an instance keeps it
+  // if its component starts to hug or fill.
+  const sizing = isSizeField(field) ? layoutSizingFields(graph, node, SIZE_AXIS[field]) : []
+  recordInstanceOverride(graph, node.id, uniq([...Object.keys(changes), ...sizing]))
+}
+
+function layerChangesForBinding(
+  graph: SceneGraph,
+  node: SceneNode,
+  field: string
+): Partial<SceneNode> {
+  if (isSizeField(field)) {
+    return {
+      ...omit(layoutSizingUpdates(graph, node, SIZE_AXIS[field], 'FIXED'), ['textAutoResize']),
+      ...textSizingFixedBy(node, field)
+    }
+  }
+  if (isCornerRadiusField(field)) return independentCornerChanges(node)
+  if (isStrokeSideWeightField(field)) return independentStrokeWeightChanges(node)
+  if (field === 'strokeWeight') return uniformStrokeWeightChanges(node)
+  return {}
+}
+
+/** The corner radius or stroke weight a per-side field belongs to. */
+function sidedFieldOf(field: string): SidedField | undefined {
+  if (isCornerRadiusField(field)) return CORNER_RADIUS_SIDES
+  if (isStrokeSideWeightField(field)) return STROKE_WEIGHT_SIDES
+  return undefined
+}
+
+function textSizingFixedBy(
+  node: SceneNode,
+  field: SizeField
+): Pick<Partial<SceneNode>, 'textAutoResize'> {
+  if (node.type !== 'TEXT') {
+    return {}
+  }
+  const autoResize = textAutoResizeFor(
+    field === 'height' && node.textAutoResize === 'WIDTH_AND_HEIGHT',
+    field === 'width' && node.textAutoResize !== 'NONE'
+  )
+  return autoResize === node.textAutoResize ? {} : { textAutoResize: autoResize }
 }
 
 export function unbindVariable(graph: SceneGraph, nodeId: string, field: string): void {
@@ -434,52 +504,25 @@ export function unbindVariable(graph: SceneGraph, nodeId: string, field: string)
   graph.willChangeNode(node)
   node.boundVariables = omit(node.boundVariables, [field])
   node.variableBindingScales = omit(node.variableBindingScales, [field])
-  markBoundVariablesOverrideOnInstance(graph, nodeId, field)
+  claimInstanceBindings(graph, nodeId, [field], 'keep')
   graph.emitter.emit('node:updated', nodeId, {
     boundVariables: { ...node.boundVariables },
     variableBindingScales: { ...node.variableBindingScales }
   })
 }
 
-function markBoundVariablesOverrideOnInstance(
-  graph: SceneGraph,
-  nodeId: string,
-  field?: string
-): void {
-  const node = graph.nodes.get(nodeId)
-  if (!node) return
-
-  const owner = variableBindingOwner(graph, node)
-  if (owner.type !== 'INSTANCE') return
-  const nearest = findInstanceAncestor(graph, nodeId)
-  const instances = uniq(compact([nearest, owner])).filter((x) => x.id !== nodeId)
-  for (const instance of instances) graph.willChangeNode(instance)
-  if (nearest) setInstanceOverride(nearest.instanceOverrides, nearest.id, nodeId, 'boundVariables')
-  setInstanceOverride(owner.instanceOverrides, owner.id, nodeId, 'boundVariables')
-  // Each instance claims the binding it changed alone, so the layer's other bindings keep
-  // following their components, as Figma claims only the paint or effect a script edits.
-  if (field)
-    for (const instance of uniq(compact([nearest, owner])))
-      setInstanceOverride(
-        instance.instanceOverrides,
-        instance.id,
-        nodeId,
-        bindingOverrideField(field),
-        node.boundVariables[field] ?? null
-      )
-  for (const instance of instances)
-    graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
-}
-
 export * from './bindings'
 export * from './style-bindings'
 export * from './corners'
+export * from './sides'
+export * from './claims'
 export * from './easing'
 export * from './formula'
 export * from './formula/schema'
 export * from './lookup'
 export * from './motion'
 export * from './paints'
+export { bindingScaleFactors, boundNumberAtScale } from './scale'
 export * from './schema'
 export * from './text'
 export * from './token'

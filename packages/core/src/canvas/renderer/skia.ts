@@ -77,13 +77,16 @@ import * as Fills from '#core/canvas/fills/paint'
 import { IssueMarkerStage } from '#core/canvas/issues/stage'
 import type { PlacedIssueMarker } from '#core/canvas/issues/types'
 import type { PlacedStatusLabel } from '#core/canvas/labels/status'
+import { LayoutGridOverlay } from '#core/canvas/overlays/layout-grids'
 import type { NodeEditPaints } from '#core/canvas/overlays/node-edit'
 import * as Scene from '#core/canvas/scene'
 import * as Sections from '#core/canvas/sections'
 import { type EffectPass, renderEffects as renderShadowEffects } from '#core/canvas/shadows/render'
 import * as Shapes from '#core/canvas/shapes'
 import * as Strokes from '#core/canvas/strokes/draw'
+import { TextMatchStage } from '#core/canvas/text-matches/stage'
 import * as TextRender from '#core/canvas/text/draw/text'
+import type { WarmEffect } from '#core/canvas/warm-up'
 import {
   createSceneGeometry,
   type MotionView,
@@ -219,6 +222,8 @@ export class SkiaRenderer {
   /** Label widths by font and text, so chrome measures a label once. */
   readonly glyphWidths = new WeakMap<Font, Map<string, number>>()
   readonly labelCache = new LabelCache()
+  /** The page's layout grids, drawn over the scene only in the editor. */
+  readonly layoutGrids = new LayoutGridOverlay()
   readonly labelParagraphCache = new LabelParagraphCache(undefined, undefined, {
     onMissingGlyphs: (missing) => RendererFonts.resolveLabelFontCoverage(this, missing)
   })
@@ -238,12 +243,12 @@ export class SkiaRenderer {
   tiledScenePending = false
   /** Tile work beyond the visible tiles remains; the frame loop keeps idle frames coming. */
   tiledSceneBackgroundPending = false
-  /** WebGL has built the programs of progressive blurs and glass (`warmUpEffectPrograms`). */
-  effectProgramsWarm = false
+  /** The effects whose programs WebGL has built (`warmUpEffectPrograms`). */
+  readonly warmEffects = new Set<WarmEffect>()
   recordingPictures = 0
   readonly backdropFreeLayers: boolean[] = []
   /**
-   * The page and document version last found without effects worth warming up, so a page is
+   * The page and document version last found without effects left to warm up, so a page is
    * scanned again only once the document changes.
    */
   effectWarmUpScan: { pageId: string; sceneVersion: number } | null = null
@@ -274,6 +279,7 @@ export class SkiaRenderer {
   connectorLabelPlaceholder: string | null = null
   /** The marked layers staged in world space, placed anew each frame. */
   readonly issueMarkerStage = new IssueMarkerStage()
+  readonly textMatchStage = new TextMatchStage()
   /** Issue markers placed in the last overlay pass; hit testing reads the same layout. */
   issueMarkers: PlacedIssueMarker[] = []
   /** Status labels drawn in the last label pass; clicks on them open the status menu. */
@@ -968,9 +974,10 @@ export class SkiaRenderer {
     canvas: Canvas,
     node: SceneNode,
     effect: Pick<Effect, 'radius' | 'progressive'>,
-    shape?: Path | null
+    shape?: Path | null,
+    mask?: () => void
   ): void {
-    Effects.applyClippedBlur(this, canvas, node, effect, shape)
+    Effects.applyClippedBlur(this, canvas, node, effect, shape, mask)
   }
 
   destroy(): void {

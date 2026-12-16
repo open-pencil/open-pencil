@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/vue",
-  "version": "0.18.0",
+  "version": "0.19.0-beta.1",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -113,6 +113,11 @@
       "types": "./dist/controls/icon/index.d.ts",
       "import": "./dist/controls/icon/index.js",
       "default": "./dist/controls/icon/index.js"
+    },
+    "./controls/lottie": {
+      "types": "./dist/controls/lottie/index.d.ts",
+      "import": "./dist/controls/lottie/index.js",
+      "default": "./dist/controls/lottie/index.js"
     },
     "./controls/layout": {
       "types": "./dist/controls/layout/index.d.ts",

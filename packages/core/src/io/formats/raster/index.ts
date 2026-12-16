@@ -25,6 +25,7 @@ export {
   headlessRenderNodes,
   headlessRenderThumbnail
 } from './headless'
+export { measureDocumentText, measureTextHeadlessly, stopMeasuringTextHeadlessly } from './measure'
 export {
   createCanvasKitRasterCodec,
   reencodeImage,

@@ -37,6 +37,7 @@ import { drawSlotOutlines } from '#core/canvas/overlays/slots'
 import type { PageKey } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { drawRulers } from '#core/canvas/rulers'
+import { drawTextMatches } from '#core/canvas/text-matches'
 import { RULER_SIZE } from '#core/constants'
 import { editedBlurRamp } from '#core/editor/handles/blur-ramp'
 import { editedGradient } from '#core/editor/handles/gradient'
@@ -174,6 +175,7 @@ export function drawOverlayPass(
   if (!measuring)
     drawSlotOutlines(r, canvas, graph, selectedIds, hoveredNodeId, overlays.rotationPreview)
   if (!measuring) drawLayoutOutlines(r, canvas, graph, selectedIds, hoveredNodeId, overlays)
+  drawTextMatches(r, canvas, graph, overlays, page)
   drawHoverHighlight(r, canvas, graph, hoveredNodeId, overlays.rotationPreview)
   drawIssueHighlight(r, canvas, graph, overlays.designIssues?.highlight, overlays.rotationPreview)
   drawDropTarget(r, canvas, graph, overlays.dropTargetId, overlays.rotationPreview)
@@ -186,8 +188,10 @@ export function drawOverlayPass(
 
   drawFlashes(r, canvas, graph)
   drawAIOverlays(r, canvas, graph)
-  if (overlays.guides?.redline) drawMeasurementSegment(r, canvas, overlays.guides.redline.segment)
-  drawGuides(r, canvas, graph, overlays.guides)
+  if (overlays.showGuides !== false) {
+    if (overlays.guides?.redline) drawMeasurementSegment(r, canvas, overlays.guides.redline.segment)
+    drawGuides(r, canvas, graph, overlays.guides)
+  }
   drawSnapGuides(r, canvas, overlays.snapGuides)
   drawMarquee(r, canvas, overlays.marquee)
   drawLayoutInsertIndicator(r, canvas, overlays.layoutInsertIndicator)
@@ -211,8 +215,10 @@ export function drawChromePass(
   overlays: RenderOverlays
 ): void {
   r.profiler.beginPhase('render:rulers')
-  if (r.showRulers)
-    drawRulers(r, canvas, graph, selectedIds, overlays.guides, overlays.rotationPreview)
+  if (r.showRulers) {
+    const guides = overlays.playing || overlays.showGuides === false ? undefined : overlays.guides
+    drawRulers(r, canvas, graph, selectedIds, guides, overlays.rotationPreview)
+  }
   r.profiler.endPhase('render:rulers')
   r.profiler.drawHUD(canvas, r.showRulers)
 }

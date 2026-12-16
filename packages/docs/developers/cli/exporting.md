@@ -1,11 +1,13 @@
 ---
 title: Exporting
-description: Export document content to images, PDF, PowerPoint, `.fig`, JSX, HTML, or Storybook stories, with font-substitution policies for raster and PDF output.
+description: Export document content to images, PDF, PowerPoint, Lottie, dotLottie, `.fig`, JSX, HTML, or Storybook stories, with font-substitution policies for raster and PDF output.
 ---
 
 # Exporting
 
 Export designs from the terminal — raster images, vectors, PDF, editable PowerPoint, `.fig` subsets, JSX code, HTML, or Storybook stories.
+
+To turn a Figma, Sketch, pen.dev, draw.io, Mermaid, or HTML file into another format step by step, see [Converting Files](./convert/).
 
 ## Image Export
 
@@ -16,6 +18,8 @@ openpencil export design.fig -f webp -s 3             # WEBP at 3×
 openpencil export design.fig -f svg                   # SVG vector
 openpencil export design.fig -f pdf                   # PDF
 openpencil export design.fig -f pptx                  # editable PowerPoint
+openpencil export design.fig -f lottie --node 1:23     # one frame and its timeline as Lottie JSON
+openpencil export design.fig -f dotlottie --node 1:23  # the same as a .lottie archive
 openpencil export design.fig -f fig --page "Page 1"   # export one page as .fig
 openpencil export design.fig -f fig --node 1:23        # export one node as .fig
 openpencil export design.fig -f html --css tailwind    # export an HTML fragment with Tailwind classes
@@ -24,7 +28,7 @@ openpencil export design.fig -f react --node 1:23      # export one layer as a R
 
 Options:
 
-- `-f` — format: `png`, `jpg`, `webp`, `svg`, `pdf`, `pptx`, `jsx`, `html`, `vue`, `react`, `fig`, `storybook`
+- `-f` — format: `png`, `jpg`, `webp`, `svg`, `pdf`, `pptx`, `lottie`, `dotlottie`, `jsx`, `html`, `vue`, `react`, `fig`, `storybook`
 - `-s` — export scale (default: `1`)
 - `-q` — quality: `0`–`100` (JPG/WEBP only)
 - `-o` — output path
@@ -33,7 +37,7 @@ Options:
 
 ## Font Substitution Policy
 
-For file-backed PNG, JPG, WEBP, and PDF exports, and for `openpencil convert`, choose how missing or substituted fonts are handled:
+For file-backed PNG, JPG, WEBP, PDF, Lottie, and dotLottie exports, and for `openpencil convert`, choose how missing or substituted fonts are handled:
 
 ```sh
 openpencil export design.fig -f pdf --font-policy strict
@@ -94,7 +98,9 @@ HTML export is available in file mode.
 
 ### Motion in exported code
 
-HTML and Tailwind JSX play a frame's Motion timeline as CSS: each animated layer gets an `animation` over the timeline's duration, repeating when it loops and paused when it does not start by itself, and the `@keyframes` it names go in the standalone page's stylesheet, in a `<style>` before a fragment, or in a `<style>` element before the JSX. Moves, turns, and scales are the `translate`, `rotate`, and `scale` properties; opacity, size, corners, padding and gaps, fills, and effects are the CSS the layer is exported with at each keyframe. Each stretch eases by its keyframe's easing, an Easing variable as its token (`var(--ease-out, …)`); a stretch CSS cannot ease that way, such as one track's split by another's keyframe on the same property, is written as samples. A vector whose shapes share one solid fill and one stroke animates them on its `<svg>`, which the shapes inherit, and a path trim on a vector or line draws part of its stroke as the canvas does: stroked along its path, centred, rather than from an outline saved for the whole stroke, with dashes over a length of 1 that a stroke with dashes of its own takes as a mask. A text stagger moves each piece (character, word, or paragraph) as its own inline block from its step; a line stagger moves the text as one piece, since lines are known only once the page lays the text out. 3D fields (depth, rotation about X and Y, perspective) are not exported, as the canvas does not draw them yet either.
+HTML and Tailwind JSX play a frame's Motion timeline as CSS: each animated layer gets an `animation` over the timeline's duration, repeating when it loops and paused when it does not start by itself, and the `@keyframes` it names go in the standalone page's stylesheet, in a `<style>` before a fragment, or in a `<style>` element before the JSX. Moves, turns, and scales are the `translate`, `rotate`, and `scale` properties; opacity, size, corners, padding and gaps, fills, and effects are the CSS the layer is exported with at each keyframe. Each stretch eases by its keyframe's easing, an Easing variable as its token (`var(--ease-out, …)`); a stretch CSS cannot ease that way, such as one track's split by another's keyframe on the same property, is written as samples. A vector whose shapes share one solid fill and one stroke animates them on its `<svg>`, which the shapes inherit, and a path trim on a vector or line draws part of its stroke as the canvas does: stroked along its path, centred, rather than from an outline saved for the whole stroke, with dashes over a length of 1 that a stroke with dashes of its own takes as a mask. A text stagger moves each piece (character, word, or paragraph) as its own inline block from its step; a line stagger moves the text as one piece, since lines are known only once the page lays the text out. 3D fields (depth, rotation about X and Y, perspective) are not exported, as the canvas does not draw them yet either, and neither is a track of a path's shape, which keeps its first shape.
+
+A frame imported from a Lottie file plays as Lottie instead: its layers become a `<canvas>` that names its file in `data-lottie-src`, the file it came from while unedited, otherwise a `.lottie` built from its layers, and a small inline script loads the [dotLottie player](https://github.com/LottieFiles/dotlottie-web) from jsDelivr to play every such canvas, looping. Inline, the file is a data URL; with `--assets external` it is a file under `animations/`. Tailwind JSX, which has no script, keeps the layers and their CSS animations.
 
 A slide's build plays too. Each layer's step (a fade, or a slide in or out from a side) is its own keyframes over the step: a step that plays as the slide appears runs at once, and one that waits for the presenter is paused until a click on the slide, or →, Space, or Enter, starts the next step. HTML export carries a small inline script for those clicks; Tailwind JSX plays the first step only.
 
@@ -133,6 +139,14 @@ Each collection's default mode goes in `:root`. Every other mode overrides the v
 `--format tailwind` puts tokens with a Tailwind v4 namespace (`--color-*`, `--spacing-*`, `--radius-*`, `--text-*`, …) in `@theme`, so `bg-primary` and `rounded-card` work, and adds a `@custom-variant` per mode, so `dark:bg-surface` follows the same condition. Import the file after `@import "tailwindcss";`. Names come from the variable's code syntax when it names a custom property (`--x` or `var(--x)`), otherwise from its name and type: `Blue/500` as a color is `--color-blue-500`.
 
 Tokens that cannot be written, such as boolean variables or a condition that is not a selector or query, are listed on stderr and left out. The command works in file mode and against the running app.
+
+`--format design-md` prints a [DESIGN.md](https://github.com/google-labs-code/design.md), the Markdown that tells a coding agent about a design system. Its front matter holds colors, `rounded` lengths (variables scoped to corner radius), `spacing` (other lengths), typography from text styles, and motion from timings and easings, each in its collection's default mode. Aliases stay `{colors.primary}` references.
+
+```sh
+openpencil tokens design.fig --format design-md > DESIGN.md
+```
+
+`import_design_tokens` and the Variables window read a DESIGN.md back, and a file named `DESIGN.md` opens as a spec with its tokens.
 
 ### W3C design tokens
 
@@ -230,9 +244,9 @@ Inside a generated component, an instance of another component generated in the 
 
 A layer filled with a shader plays it behind its content with the `shaders` library's `<Shader>` from `shaders/vue` or `shaders/react`, each effect a child with the preset's props and telemetry off (`disableTelemetry`); browsers without WebGPU show nothing in its place.
 
-A layer that moves on its frame's Motion timeline plays it with the Motion library: a `motion.div` (or the layer's own tag) from `motion-v` in Vue or `motion/react` in React, with `animate` holding each value's keyframes and `transition` their times, easings, and the timeline's duration, repeating when the timeline loops. Moves, turns, and scales are Motion's own `x`, `y`, `rotate`, `scaleX`, and `scaleY`, each with its own timing; a spring between keyframes is an easing function, `(t) => …`, the oscillator the timeline fits into that stretch. A layer a Reka or Radix part draws keeps its part and does not animate. A vector's paint animates on its `motion.svg`, a path trim as that drawing's `strokeDasharray` over shapes of length 1, and each piece of a text stagger is a `motion.span` playing its step. No layer keeps a CSS `animation`, as a component writes no `@keyframes`. 3D fields are not exported here either.
+A layer that moves on its frame's Motion timeline plays it with the Motion library: a `motion.div` (or the layer's own tag) from `motion-v` in Vue or `motion/react` in React, with `animate` holding each value's keyframes and `transition` their times, easings, and the timeline's duration, repeating when the timeline loops. Moves, turns, and scales are Motion's own `x`, `y`, `rotate`, `scaleX`, and `scaleY`, each with its own timing; a spring between keyframes is an easing function, `(t) => …`, the oscillator the timeline fits into that stretch. A layer a Reka or Radix part draws keeps its part and does not animate. A vector's paint animates on its `motion.svg`, a path trim as that drawing's `strokeDasharray` over shapes of length 1, and each piece of a text stagger is a `motion.span` playing its step. No layer keeps a CSS `animation`, as a component writes no `@keyframes`. 3D fields and tracks of a path's shape are not exported here either. A frame imported from a Lottie file is a `<canvas>` that `@lottiefiles/dotlottie-web` plays from its file, as in HTML export, started by a `ref`.
 
-Its stories render the component, and a play function clicks the control and checks its state; an overlay's play function opens it from its trigger, by a press or, for a tooltip and a hover card, the pointer, finds its content in the page, with an item for a menu or a select, and closes it with Escape. So the Storybook project needs `reka-ui` or `radix-ui` installed, and `@iconify/vue` or `@iconify/react` when components hold icons, `shaders` when layers fill with shaders, and `motion-v` or `motion` when layers move on a Motion timeline.
+Its stories render the component, and a play function clicks the control and checks its state; an overlay's play function opens it from its trigger, by a press or, for a tooltip and a hover card, the pointer, finds its content in the page, with an item for a menu or a select, and closes it with Escape. So the Storybook project needs `reka-ui` or `radix-ui` installed, and `@iconify/vue` or `@iconify/react` when components hold icons, `shaders` when layers fill with shaders, `motion-v` or `motion` when layers move on a Motion timeline, and `@lottiefiles/dotlottie-web` when they hold a Lottie animation.
 
 Stories carry `parameters.design` entries for [`@storybook/addon-designs`](https://github.com/storybookjs/addon-designs):
 

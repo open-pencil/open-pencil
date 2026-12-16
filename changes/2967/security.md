@@ -1,0 +1,1 @@
+- Exported HTML keeps layers' font names inside its stylesheet, so a font name can no longer add CSS or run a script in the page.

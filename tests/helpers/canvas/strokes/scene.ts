@@ -94,45 +94,58 @@ export function createDashedContainersScene(graph: SceneGraph, pageId: string): 
   }
 }
 
+/** A 150 px shape with an 8 px stroke, in column `column` and row `row` of a board. */
+function strokedShape(
+  graph: SceneGraph,
+  pageId: string,
+  [column, row]: [number, number],
+  dashPattern: number[],
+  { type = 'RECTANGLE', strokeAlign = 'CENTER', ...props }: Partial<SceneNode>
+): void {
+  graph.createNode(type, pageId, {
+    x: 60 + column * 200,
+    y: 80 + row * 260,
+    width: 150,
+    height: 150,
+    fills: [],
+    strokes: [{ ...solid(0.6, 0.2, 0.9), weight: 8, align: strokeAlign, dashPattern }],
+    strokeWeight: 8,
+    strokeAlign,
+    ...props
+  })
+}
+
 /**
  * Dashed rectangles with round and square dash ends, inside and outside round ends, round and
  * bevel joins, and smoothed corners with and without round ends.
  */
 export function createDashEndsScene(graph: SceneGraph, pageId: string): void {
-  const cases: Array<[string, Partial<SceneNode>]> = [
-    ['round ends', { strokeCap: 'ROUND' }],
-    ['square ends', { strokeCap: 'SQUARE' }],
-    ['inside round ends', { strokeCap: 'ROUND', strokeAlign: 'INSIDE' }],
-    ['outside round ends', { strokeCap: 'ROUND', strokeAlign: 'OUTSIDE' }],
-    ['round join', { strokeJoin: 'ROUND' }],
-    ['bevel join', { strokeJoin: 'BEVEL' }],
-    ['smoothed', { cornerRadius: 25, cornerSmoothing: 0.6 }],
-    ['smoothed round ends', { cornerRadius: 25, cornerSmoothing: 0.6, strokeCap: 'ROUND' }]
+  const cases: Partial<SceneNode>[] = [
+    { name: 'round ends', strokeCap: 'ROUND' },
+    { name: 'square ends', strokeCap: 'SQUARE' },
+    { name: 'inside round ends', strokeCap: 'ROUND', strokeAlign: 'INSIDE' },
+    { name: 'outside round ends', strokeCap: 'ROUND', strokeAlign: 'OUTSIDE' },
+    { name: 'round join', strokeJoin: 'ROUND' },
+    { name: 'bevel join', strokeJoin: 'BEVEL' },
+    { name: 'smoothed', cornerRadius: 25, cornerSmoothing: 0.6 },
+    { name: 'smoothed round ends', cornerRadius: 25, cornerSmoothing: 0.6, strokeCap: 'ROUND' }
   ]
-  for (const [index, [name, props]] of cases.entries()) {
-    const align = props.strokeAlign ?? 'CENTER'
-    graph.createNode('RECTANGLE', pageId, {
-      name,
-      x: 60 + (index % 4) * 200,
-      y: 80 + Math.floor(index / 4) * 260,
-      width: 150,
-      height: 150,
-      fills: [],
-      strokes: [
-        {
-          type: 'SOLID',
-          color: { r: 0.6, g: 0.2, b: 0.9, a: 1 },
-          opacity: 1,
-          visible: true,
-          weight: 8,
-          align,
-          dashPattern: [20, 10]
-        }
-      ],
-      strokeWeight: 8,
-      ...props,
-      strokeAlign: align
-    })
+  for (const [index, props] of cases.entries())
+    strokedShape(graph, pageId, [index % 4, Math.floor(index / 4)], [20, 10], props)
+}
+
+/**
+ * Ellipses, and rectangles with round dash ends, whose dashes have a length, no length, and a
+ * negative one: the first of each row is dashed and the rest are solid.
+ */
+export function createEmptyDashesScene(graph: SceneGraph, pageId: string): void {
+  for (const [column, dashPattern] of [
+    [20, 10],
+    [0, 0],
+    [20, -10]
+  ].entries()) {
+    strokedShape(graph, pageId, [column, 0], dashPattern, { type: 'ELLIPSE' })
+    strokedShape(graph, pageId, [column, 1], dashPattern, { strokeCap: 'ROUND' })
   }
 }
 
@@ -543,4 +556,36 @@ export function createVectorRegionsScene(graph: SceneGraph, pageId: string): voi
       effects: shadow ? [regionShadow()] : []
     })
   }
+}
+
+/**
+ * A curve whose only handle sits at its start, ending in an arrow head that points along that
+ * far handle rather than along the chord.
+ */
+export function createFarHandleArrowScene(graph: SceneGraph, pageId: string): void {
+  graph.createNode('VECTOR', pageId, {
+    name: 'Far-handle curve',
+    x: 80,
+    y: 140,
+    width: 200,
+    height: 80,
+    strokes: [
+      {
+        type: 'SOLID',
+        color: { r: 0.08, g: 0.1, b: 0.18, a: 1 },
+        weight: 4,
+        visible: true,
+        opacity: 1,
+        align: 'CENTER'
+      }
+    ],
+    vectorNetwork: {
+      vertices: [
+        { x: 0, y: 80 },
+        { x: 200, y: 80, strokeCap: 'ARROW_EQUILATERAL' }
+      ],
+      segments: [{ start: 0, end: 1, tangentStart: { x: 40, y: -160 }, tangentEnd: ZERO }],
+      regions: []
+    }
+  })
 }

@@ -47,6 +47,22 @@ async function fixtureRoot({
 }
 
 describe('publishPackageJSON', () => {
+  test('names workspace packages with a caret range, and a nightly’s exactly', () => {
+    const source = {
+      name: '@open-pencil/mcp',
+      version: '0',
+      dependencies: { '@open-pencil/core': 'workspace:*', zod: '^4.0.0' }
+    }
+    expect(publishPackageJSON(source, '0.19.0').dependencies).toEqual({
+      '@open-pencil/core': '^0.19.0',
+      zod: '^4.0.0'
+    })
+    expect(publishPackageJSON(source, '0.19.0-nightly.20261214').dependencies).toEqual({
+      '@open-pencil/core': '0.19.0-nightly.20261214',
+      zod: '^4.0.0'
+    })
+  })
+
   test('rejects conflicting publication settings', () => {
     const conflicts: Array<Record<string, string | boolean>> = [
       { access: 'restricted' },

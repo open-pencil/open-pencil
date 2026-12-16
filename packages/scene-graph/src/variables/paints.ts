@@ -3,7 +3,7 @@ import { isEqual } from 'es-toolkit/predicate'
 import { copyFills, copyStrokes } from '../copy'
 import type { SceneGraph } from '../graph'
 import { hasInstanceOverride } from '../instances/overrides'
-import { solidPaintColor } from '../paints/solid'
+import { paintColor, solidPaintColor } from '../paints/solid'
 import type { Color } from '../primitives'
 import type { CharacterStyleOverride, Fill, SceneNode, Stroke } from '../types'
 import { paintBindingTarget, type PaintBindingList } from './fields'
@@ -51,11 +51,6 @@ function boundPaints(node: SceneNode): BoundPaint[] {
 export function hasBoundPaints(node: SceneNode): boolean {
   for (const field in node.boundVariables) if (paintBindingTarget(field)) return true
   return false
-}
-
-/** A paint's color with its opacity as alpha, as a variable's color carries it. */
-function paintColor(paint: Fill): Color {
-  return { r: paint.color.r, g: paint.color.g, b: paint.color.b, a: paint.opacity }
 }
 
 /** Saved colors are single precision, so a color read back from a file still matches its source. */

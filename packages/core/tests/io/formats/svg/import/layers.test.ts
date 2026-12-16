@@ -313,6 +313,30 @@ describe('SVG text imports as the text layers Figma makes', () => {
     expect((end?.x ?? 0) + (end?.width ?? 0)).toBeCloseTo(190)
   })
 
+  test('places text anchors by inherited direction and respects a left-to-right override', () => {
+    const [start, end, middle, override] =
+      textLayers(`<svg width="300" height="200" direction="rtl">
+      <text x="200" y="40" font-size="20">Start</text>
+      <text x="200" y="80" font-size="20" text-anchor="end">End</text>
+      <text x="200" y="120" font-size="20" direction="inherit" text-anchor="middle">Middle</text>
+      <text x="200" y="160" font-size="20" direction="rtl" style="direction:ltr">Override</text>
+    </svg>`).texts
+
+    expect(start).toMatchObject({ textDirection: 'RTL', textAlignHorizontal: 'RIGHT' })
+    expect(start && start.x + start.width).toBeCloseTo(200)
+    expect(end).toMatchObject({ textDirection: 'RTL', textAlignHorizontal: 'LEFT', x: 200 })
+    expect(middle).toMatchObject({ textDirection: 'RTL', textAlignHorizontal: 'CENTER' })
+    expect(middle && middle.x + middle.width / 2).toBeCloseTo(200)
+    expect(override).toMatchObject({ textDirection: 'LTR', textAlignHorizontal: 'LEFT', x: 200 })
+  })
+
+  test('text without a direction is left-to-right, as SVG defaults, whatever its letters', () => {
+    const [text] = textLayers(
+      '<svg width="200" height="40"><text x="100" y="30" font-size="20">שלום!</text></svg>'
+    ).texts
+    expect(text).toMatchObject({ textDirection: 'LTR', textAlignHorizontal: 'LEFT', x: 100 })
+  })
+
   test('same-line tspans style one layer; a tspan that moves starts another, grouped', () => {
     const { graph, root, texts } = textLayers(
       '<svg viewBox="0 0 300 90"><text x="10" y="30" font-size="20">Plain <tspan font-weight="700" fill="#00f">bold blue</tspan> end<tspan x="10" dy="30">second line</tspan></text></svg>'

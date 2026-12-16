@@ -20,7 +20,12 @@ import AppFormDialog from './AppFormDialog.vue'
 const meta = preview.meta({
   title: 'Design System/Overlays/Dialog',
   component: AppDialogRoot,
-  tags: ['autodocs']
+  tags: ['autodocs'],
+  parameters: {
+    docs: {
+      description: { component: 'A dialog, drawn open in the kit without the backdrop around it.' }
+    }
+  }
 })
 
 export const Standard = meta.story({
@@ -312,4 +317,30 @@ export const FooterStartAction = meta.story({
     await expect(remove.right).toBeLessThan(cancel.left)
     await expect(cancel.right).toBeLessThan(save.left)
   }
+})
+
+type DialogArgs = { size: 'sm' | 'md' | 'lg' }
+
+/**
+ * A dialog drawn open in each size, as OpenPencil's own UI kit draws it (`parameters.openpencil`).
+ * Open on its own, it stays off the docs page, where it would cover the other stories.
+ */
+export const Variants = meta.type<{ args: DialogArgs }>().story({
+  tags: ['!autodocs'],
+  args: { size: 'md' },
+  argTypes: { size: { control: 'select', options: ['sm', 'md', 'lg'] } },
+  parameters: { openpencil: { variants: { size: 'Size' }, cell: { width: 800, height: 240 } } },
+  render: (args: DialogArgs) => ({
+    components: { AppDialog, AppButton },
+    setup: () => ({ args, open: ref(true) }),
+    template: `
+      <AppDialog v-model:open="open" :size="args.size" heading="Publish library"
+        description="Files that use it get the update the next time they open." close-label="Close">
+        <p class="text-xs text-muted">12 components, 4 styles</p>
+        <template #footer>
+          <AppButton variant="ghost" @click="open = false">Cancel</AppButton>
+          <AppButton variant="solid" color="primary" @click="open = false">Publish</AppButton>
+        </template>
+      </AppDialog>`
+  })
 })

@@ -2,6 +2,7 @@ import { clamp } from 'es-toolkit'
 
 import type { Path } from '@open-pencil/canvaskit'
 import type { SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
+import { isVisibleNonZeroStroke } from '@open-pencil/scene-graph/geometry'
 import {
   addStrokeRunToPath,
   leavingDirection,
@@ -224,10 +225,6 @@ export function regionStrokeOutline(
   return outlines.length > 1 ? mergedNonzero(r, outlines) : (outlines[0] ?? null)
 }
 
-function paintsStroke(stroke: Stroke): boolean {
-  return stroke.visible && stroke.opacity > 0 && stroke.weight > 0
-}
-
 function regionBandArea(
   r: SkiaRenderer,
   node: SceneNode,
@@ -267,7 +264,7 @@ export function regionStrokeArea(
   const open = vectorPaths.slice(network.regions.length)
   const fill = unitedPath(r, closed)
   const pieces: Path[] = []
-  for (const stroke of node.strokes.filter(paintsStroke)) {
+  for (const stroke of node.strokes.filter(isVisibleNonZeroStroke)) {
     const band = regionBandArea(r, node, network, closed, fill, stroke)
     if (band) {
       pieces.push(band)

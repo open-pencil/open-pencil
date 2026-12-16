@@ -590,8 +590,9 @@ impl Reader<'_> {
         let mut values: Vec<(Id, Value)> = Vec::new();
         for entry in entries {
             let mode = entry.mode_id.as_ref().map(id_of).ok_or("Missing mode")?;
+            // A file can hold a value for a mode its collection no longer has; Figma ignores it.
             if !collection.modes.iter().any(|known| known.id == mode) {
-                return Err("Unknown mode".to_owned());
+                continue;
             }
             let data = entry
                 .variable_data
@@ -632,6 +633,9 @@ impl Reader<'_> {
                 Some((_, known)) => *known = value,
                 None => values.push((mode, value)),
             }
+        }
+        if values.is_empty() {
+            return Err("Missing mode values".to_owned());
         }
         Ok(values)
     }

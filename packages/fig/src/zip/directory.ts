@@ -21,6 +21,9 @@ export interface ZipEntry {
 export interface ZipDirectoryRange {
   offset: number
   size: number
+  entryCount: number
+  entriesOnDisk: number
+  endRecordOffsetInTail: number
 }
 
 const END_SIGNATURE = 0x06054b50
@@ -42,7 +45,13 @@ export function zipDirectoryRange(tail: Uint8Array): ZipDirectoryRange | null {
   const data = view(tail)
   for (let offset = tail.byteLength - END_RECORD_BYTES; offset >= 0; offset--) {
     if (data.getUint32(offset, true) !== END_SIGNATURE) continue
-    return { size: data.getUint32(offset + 12, true), offset: data.getUint32(offset + 16, true) }
+    return {
+      entriesOnDisk: data.getUint16(offset + 8, true),
+      entryCount: data.getUint16(offset + 10, true),
+      size: data.getUint32(offset + 12, true),
+      offset: data.getUint32(offset + 16, true),
+      endRecordOffsetInTail: offset
+    }
   }
   return null
 }
@@ -85,12 +94,33 @@ export function zipEntryDataOffset(entry: ZipEntry, localHeader: Uint8Array): nu
   )
 }
 
-/** The entries of an archive held in memory; null when the bytes are not a ZIP archive. */
-export function readZipDirectory(bytes: Uint8Array): ZipEntry[] | null {
+export interface ZipDirectory {
+  entries: ZipEntry[]
+  /** Whether the directory ends where the end record starts and holds every entry it counts. */
+  complete: boolean
+}
+
+/** The central directory of an archive held in memory; null when the bytes are not a ZIP archive. */
+export function readZipCentralDirectory(bytes: Uint8Array): ZipDirectory | null {
   const tailStart = Math.max(0, bytes.byteLength - ZIP_TAIL_BYTES)
   const range = zipDirectoryRange(bytes.subarray(tailStart))
   if (!range || range.offset + range.size > bytes.byteLength) return null
-  return zipDirectoryEntries(bytes.subarray(range.offset, range.offset + range.size))
+  const directoryEnd = range.offset + range.size
+  const entries = zipDirectoryEntries(bytes.subarray(range.offset, directoryEnd))
+  if (!entries) return null
+  const endsAtEndRecord = directoryEnd === tailStart + range.endRecordOffsetInTail
+  return {
+    entries,
+    complete:
+      endsAtEndRecord &&
+      entries.length === range.entryCount &&
+      range.entriesOnDisk === range.entryCount
+  }
+}
+
+/** The entries of an archive held in memory; null when the bytes are not a ZIP archive. */
+export function readZipDirectory(bytes: Uint8Array): ZipEntry[] | null {
+  return readZipCentralDirectory(bytes)?.entries ?? null
 }
 
 /**
@@ -98,14 +128,24 @@ export function readZipDirectory(bytes: Uint8Array): ZipEntry[] | null {
  * a stored entry's are its contents, a deflated entry's its compressed stream.
  */
 export function zipEntryStoredBytes(bytes: Uint8Array, entry: ZipEntry): Uint8Array {
+  const start = zipEntryStoredStart(bytes, entry)
+  if (start === null) {
+    throw new Error(`ZIP entry ${entry.name} is not where the central directory places it`)
+  }
+  return bytes.subarray(start, start + entry.compressedSize)
+}
+
+/** Whether an entry's local header and stored bytes lie where the central directory places them. */
+export function isZipEntryInPlace(bytes: Uint8Array, entry: ZipEntry): boolean {
+  return zipEntryStoredStart(bytes, entry) !== null
+}
+
+function zipEntryStoredStart(bytes: Uint8Array, entry: ZipEntry): number | null {
   const start = zipEntryDataOffset(
     entry,
     bytes.subarray(entry.localOffset, entry.localOffset + LOCAL_HEADER_BYTES)
   )
-  if (start === null || start + entry.compressedSize > bytes.byteLength) {
-    throw new Error(`ZIP entry ${entry.name} is not where the central directory places it`)
-  }
-  return bytes.subarray(start, start + entry.compressedSize)
+  return start === null || start + entry.compressedSize > bytes.byteLength ? null : start
 }
 
 /** An entry's contents: a view of the archive when it is stored, inflated when it is deflated. */

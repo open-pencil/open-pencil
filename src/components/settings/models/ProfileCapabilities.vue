@@ -13,6 +13,7 @@ import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import ProviderSettingsField from '@/components/settings/provider/ProviderSettingsField.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import type { AppSelectOption } from '@/components/ui/select/select'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
 /**
@@ -57,7 +58,7 @@ const emit = defineEmits<{ agentOption: [category: AgentChoiceCategory, value: s
 const ai = useMessages('ai')
 const common = useMessages('common')
 const thinkingLevelOptions = computed(() => buildThinkingLevelOptions(ai.value))
-const permissionOptions = computed(() => [
+const permissionOptions = computed((): AppSelectOption<HarnessPermissionMode>[] => [
   { value: 'allow-reads', label: ai.value.harnessPermissionReads },
   { value: 'allow-edits', label: ai.value.harnessPermissionEdits },
   { value: 'allow-all', label: ai.value.harnessPermissionAll }

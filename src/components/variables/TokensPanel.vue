@@ -56,7 +56,12 @@ import panelTheme, {
 
 /** `focus` asks to show one variable: its collection opens and it is selected, nothing hiding it. */
 const { focus = null } = defineProps<{ focus?: { variableId: string } | null }>()
-const emit = defineEmits<{ copy: [format: TokenStylesheetFormat]; export: [] }>()
+const emit = defineEmits<{
+  copy: [format: TokenStylesheetFormat]
+  copyDesignMarkdown: []
+  placeDesignSpec: []
+  export: []
+}>()
 
 const messages = useMessages('variables/panel')
 const common = useMessages('common')
@@ -368,6 +373,7 @@ const tokenInspector = computed(() => {
       id && editor.updateVariableToken(id, patch),
     onUpdateValue: (modeId: string, value: VariableValue, coalesceKey?: string) =>
       id && editor.updateVariableValue(id, modeId, value, coalesceKey),
+    onUpdateCSS: (modeId: string, css: string) => id && editor.setVariableCSS(id, modeId, css),
     onAlias: (modeId: string, aliasId: string) => id && actions.alias(id, modeId, aliasId),
     onDetach: (modeId: string) => id && actions.detach(id, modeId),
     onRemove: () => id && removeTokens([id]),
@@ -477,6 +483,8 @@ const groupOptions = computed(() => groupEntries.value.map((entry) => entry.path
           :collection-id="collection.id"
           layout="full"
           @copy="emit('copy', $event)"
+          @copy-design-markdown="emit('copyDesignMarkdown')"
+          @place-design-spec="emit('placeDesignSpec')"
           @export="emit('export')"
         />
       </template>
@@ -618,6 +626,8 @@ const groupOptions = computed(() => groupEntries.value.map((entry) => entry.path
       <TokenOutput
         :collection-id="collection.id"
         @copy="emit('copy', $event)"
+        @copy-design-markdown="emit('copyDesignMarkdown')"
+        @place-design-spec="emit('placeDesignSpec')"
         @export="emit('export')"
       />
     </template>

@@ -158,14 +158,6 @@ export function boardDriver(page: () => Page) {
         const color = id ? store?.graph.getNode(id)?.fills[0]?.color : undefined
         return color ? [color.r, color.g, color.b].map((c) => Math.round(c * 255)) : null
       })
-    },
-
-    /** The types of the layers directly on the board's page, in order. */
-    async layerTypes() {
-      return page().evaluate(() => {
-        const store = window.openPencil?.getStore?.()
-        return store?.graph.getChildren(store.state.currentPageId).map((node) => node.type)
-      })
     }
   }
 }

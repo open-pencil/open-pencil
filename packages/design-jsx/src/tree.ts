@@ -1,8 +1,14 @@
+import { mapValues } from 'es-toolkit'
+
 import type { Effect, Fill } from '@open-pencil/scene-graph'
 import type { KeyframesSpec, PresetSpec, TimelineSpec } from '@open-pencil/scene-graph/motion'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import type { ComponentProperty } from './components/properties'
+import type {
+  DESIGN_JSX_SHAPE_ARTWORK_PROPERTY_NAMES,
+  DESIGN_JSX_TEXT_PROPERTY_NAMES
+} from './definitions'
 import type { LayerRef } from './refs'
 import type { DesignMode, DesignVariable } from './variables'
 
@@ -76,10 +82,41 @@ export function resolveToTree(element: unknown, depth = 0): TreeNode | null {
       }
     }
     const { children: _, ...props } = element.props
-    return { type: element.type, props, children: inlineFragments(children) }
+    return {
+      type: element.type,
+      props: withSlotTrees(element.type, props),
+      children: inlineFragments(children)
+    }
   }
 
   return null
+}
+
+/** The tree type `<Instance>` renders as. */
+const INSTANCE = 'instance'
+
+/**
+ * Props with each element an `<Instance>` gives a slot by name, `Body={<Text />}`, resolved to
+ * its tree, as children are: every pass that walks the tree then sees it.
+ */
+function withSlotTrees(type: string, props: Record<string, unknown>): Record<string, unknown> {
+  if (type !== INSTANCE) return props
+  return mapValues(props, (value) =>
+    isReactElement(value) ? (resolveToTree(value) ?? value) : value
+  )
+}
+
+/** The elements an `<Instance>` gives its slots by name, as `Body={<Text />}` does. */
+export function slotElements(tree: TreeNode): Array<[name: string, element: TreeNode]> {
+  if (tree.type !== INSTANCE) return []
+  return Object.entries(tree.props).filter((entry): entry is [string, TreeNode] =>
+    isTreeNode(entry[1])
+  )
+}
+
+/** The elements written under `tree`: its children, and those it gives slots by name. */
+export function childElements(tree: TreeNode): TreeNode[] {
+  return [...tree.children.filter(isTreeNode), ...slotElements(tree).map(([, element]) => element)]
 }
 
 function resolveChild(child: unknown): TreeNode | string | null {
@@ -97,7 +134,7 @@ export function node(
     .flat(Infinity)
     .map(resolveChild)
     .filter((c): c is TreeNode | string => c !== null)
-  return { type, props: rest, children: inlineFragments(processed) }
+  return { type, props: withSlotTrees(type, rest), children: inlineFragments(processed) }
 }
 
 export type PaintProp = string | Color | Fill | DesignVariable
@@ -117,8 +154,10 @@ export type StyleProps = {
   alignItems?: 'start' | 'end' | 'center' | 'stretch' | 'baseline'
   grow?: number
 
-  w?: number | 'fill' | 'hug' | DesignVariable
-  h?: number | 'fill' | 'hug' | DesignVariable
+  /** Pixels, `'hug'`, `'fill'`, or a share: `'50%'` of the parent, `'100vw'` of the viewport. */
+  w?: number | 'fill' | 'hug' | `${number}%` | `${number}vw` | DesignVariable
+  /** Pixels, `'hug'`, `'fill'`, or a share: `'50%'` of the parent, `'100vh'` of the viewport. */
+  h?: number | 'fill' | 'hug' | `${number}%` | `${number}vh` | DesignVariable
   minW?: number
   maxW?: number
   minH?: number
@@ -205,7 +244,7 @@ export type StyleProps = {
   textAutoResize?: 'none' | 'width' | 'height'
 }
 
-type NodeProps = StyleProps & {
+type CommonProps = {
   name?: string
   key?: string | number
   children?: unknown
@@ -216,7 +255,7 @@ type NodeProps = StyleProps & {
   [key: string]: unknown
 }
 
-export type BaseProps = NodeProps & { properties?: never }
+export type BaseProps = StyleProps & CommonProps & { properties?: never }
 
 /** An `<Ellipse>`'s arc: angles in degrees, clockwise from three o'clock, and its hole. */
 export type EllipseProps = {
@@ -293,15 +332,21 @@ export type ParagraphProps = {
 
 export type ComponentProps = BaseProps
 
-export type InstanceProps = NodeProps & {
-  component?: string
-  componentId?: string
-  of?: string | LayerRef | ComponentProperty<string | LayerRef>
-  /** Show the instance's own properties on instances of the component it is in, as Figma does. */
-  exposed?: boolean
-  /** Values by property ID or name, or an exposed nested instance's values by its name. */
-  properties?: Record<
-    string,
-    string | boolean | number | LayerRef | Record<string, string | boolean | number>
-  >
-}
+/** The style props an instance does not read, whose names its component's properties may have. */
+type ComponentNamedProp =
+  | (typeof DESIGN_JSX_TEXT_PROPERTY_NAMES)[number]
+  | (typeof DESIGN_JSX_SHAPE_ARTWORK_PROPERTY_NAMES)[number]
+
+export type InstanceProps = Omit<StyleProps, ComponentNamedProp> &
+  CommonProps & {
+    component?: string
+    componentId?: string
+    of?: string | LayerRef | ComponentProperty<string | LayerRef>
+    /** Show the instance's own properties on instances of the component it is in, as Figma does. */
+    exposed?: boolean
+    /** Values by property ID or name, or an exposed nested instance's values by its name. */
+    properties?: Record<
+      string,
+      string | boolean | number | LayerRef | Record<string, string | boolean | number>
+    >
+  }

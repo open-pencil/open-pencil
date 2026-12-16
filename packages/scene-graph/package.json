@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/scene-graph",
-  "version": "0.18.0",
+  "version": "0.19.0-beta.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -212,6 +212,12 @@
       "bun": "./src/instances/overrides.ts",
       "import": "./dist/instances/overrides.js",
       "default": "./dist/instances/overrides.js"
+    },
+    "./libraries": {
+      "types": "./dist/libraries/index.d.ts",
+      "bun": "./src/libraries/index.ts",
+      "import": "./dist/libraries/index.js",
+      "default": "./dist/libraries/index.js"
     },
     "./layout": {
       "types": "./dist/layout/index.d.ts",
@@ -446,6 +452,12 @@
       "bun": "./src/vector-network.ts",
       "import": "./dist/vector-network.js",
       "default": "./dist/vector-network.js"
+    },
+    "./lottie": {
+      "types": "./dist/lottie/index.d.ts",
+      "bun": "./src/lottie/index.ts",
+      "import": "./dist/lottie/index.js",
+      "default": "./dist/lottie/index.js"
     },
     "./web-page": {
       "types": "./dist/web-page/index.d.ts",

@@ -30,3 +30,8 @@ export function pageKeyFor(
   }
   return { graph, pageId, sceneVersion, positionPreviewVersion }
 }
+
+/** Whether two keys name the same version of the same page, whatever either previews. */
+export function samePageVersion(a: PageKey, b: PageKey): boolean {
+  return a.graph === b.graph && a.pageId === b.pageId && a.sceneVersion === b.sceneVersion
+}

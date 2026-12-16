@@ -85,6 +85,7 @@ export function invalidateNodePicture(
   r.textFonts.readiness.delete(nodeId)
   invalidatePatternTargets(r, nodeId)
   r.renderedBounds.forget(nodeId)
+  r.layoutGrids.forget(nodeId)
   r.nodePictures.get(nodeId)?.release()
   r.nodePictures.delete(nodeId)
 }

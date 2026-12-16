@@ -4,7 +4,6 @@ import { pathToFileURL } from 'node:url'
 
 import { mapKeys, omit } from 'es-toolkit'
 
-import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
 import { exportStorybook, variantStories, type VariantStory } from '@open-pencil/dom-css'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { isOverlayKind, readBehaviour } from '@open-pencil/scene-graph/behaviours'
@@ -15,7 +14,7 @@ import { isOverlayKind, readBehaviour } from '@open-pencil/scene-graph/behaviour
  */
 import { compareCodeUnits } from '@open-pencil/std/strings'
 
-import { compileKitStylesheet, renderKitPage } from '../build'
+import { compileKitStylesheet, readMeasuredHTML, renderKitPage } from '../build'
 import type { KitDefinition, KitSources } from '../kit'
 import { compareVariant, codeSmells, type CodeSmells, type VariantDiff } from './compare'
 import { PLAN_MODULE, VARIANT_PREFIX, type RoundTripPlan } from './page'
@@ -138,8 +137,9 @@ export async function roundTrip(
     ...omit(kit, ['instances']),
     page: join(import.meta.dir, 'page.tsx')
   }
+  // The trip's page draws the generated components itself, so the kit's stories stay out.
   const tripSources: KitSources = {
-    ...sources,
+    ...omit(sources, ['stories']),
     modules: { ...modules, [PLAN_MODULE]: planPath }
   }
   const html = await renderKitPage(tripKit, tripSources, {
@@ -150,7 +150,7 @@ export async function roundTrip(
     theme: { colors: [] }
   })
   const cssText = `${await compileKitStylesheet(tripKit, tripSources, html)}\n${tokens}`
-  const { graph: drawn } = await readHTMLDocument(html, {
+  const drawn = await readMeasuredHTML(html, {
     // Hides the parts Radix keeps closed, as another tab's panel, as the kit's own import does.
     components: true,
     cssText,

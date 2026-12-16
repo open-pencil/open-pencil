@@ -1,3 +1,4 @@
+import { uniq } from 'es-toolkit'
 import * as v from 'valibot'
 
 import { LISTING_PARTS } from '../behaviours/kinds'
@@ -9,7 +10,11 @@ import { isExportFormatId, type ExportFormatId } from '../export-format'
 import { clampExportScale } from '../export-scale'
 import { FIG_COMPRESSIONS } from '../fig-compression'
 import { iconSchema, iconTintSchema } from '../icons/schema'
+import { savedRelativeSizesSchema } from '../layout/schema'
+import { enabledLibraryBindingSchema } from '../libraries/schema'
+import { lottieSchema } from '../lottie/schema'
 import { meshPaintSchema } from '../mesh/schema'
+import { shapeTrackDataSchema } from '../motion/schema'
 import type { Rect } from '../primitives'
 import { shaderPaintSchema } from '../shaders/schema'
 import { specBlockSchema } from '../specs/schema'
@@ -102,31 +107,37 @@ const librarySourceSchema: v.GenericSchema<unknown, LibraryAssetSource> = v.pipe
   v.object({
     identity: v.object({ libraryId: v.string(), assetKey: v.string(), revisionId: v.string() }),
     sourceNodeId: v.optional(v.unknown()),
-    readOnly: v.optional(v.unknown())
+    readOnly: v.optional(v.unknown()),
+    contentHash: v.optional(v.unknown())
   }),
-  v.transform(({ identity, sourceNodeId, readOnly }) => ({
+  v.transform(({ identity, sourceNodeId, readOnly, contentHash }) => ({
     identity,
     sourceNodeId: typeof sourceNodeId === 'string' ? sourceNodeId : null,
-    readOnly: readOnly === true
+    readOnly: readOnly === true,
+    ...(typeof contentHash === 'string' ? { contentHash } : {})
   }))
 )
-
-const enabledLibrarySchema = v.object({
-  libraryId: v.string(),
-  revisionId: v.string(),
-  enabled: v.optional(v.unknown())
-})
 
 /** Invalid entries are skipped one by one, so one bad binding keeps the others. */
 const enabledLibrariesSchema: v.GenericSchema<unknown, EnabledLibraryBinding[]> = v.pipe(
   v.array(v.unknown()),
   v.transform((items) =>
     items.flatMap((item) => {
-      const parsed = v.safeParse(enabledLibrarySchema, item)
-      if (!parsed.success) return []
-      const { libraryId, revisionId, enabled } = parsed.output
-      return [{ libraryId, revisionId, enabled: enabled === true }]
+      const parsed = v.safeParse(enabledLibraryBindingSchema, item)
+      return parsed.success ? [parsed.output] : []
     })
+  )
+)
+
+// Malformed and repeated rule ids are dropped one by one, so one bad entry keeps the others.
+const lintIgnoresSchema: v.GenericSchema<unknown, string[]> = v.pipe(
+  v.array(v.unknown()),
+  v.transform((items) =>
+    uniq(
+      items.filter(
+        (item): item is string => typeof item === 'string' && item.length > 0 && item.length <= 128
+      )
+    )
   )
 )
 
@@ -180,6 +191,11 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   textDirection: textPluginDataField('textDirection', 'format', DIRECTIONS),
   /** An auto-layout frame's direction. */
   layoutDirection: textPluginDataField('layoutDirection', 'format', DIRECTIONS),
+  /**
+   * A layer's relative width and height, with the size each laid out at when saved; Figma keeps
+   * the size alone, as fixed.
+   */
+  relativeSize: jsonPluginDataField('relativeSize', 'format', savedRelativeSizesSchema),
   /** Marks a component set or a spec, which Figma would read as a plain frame. */
   nodeType: textPluginDataField('nodeType', 'format', ['COMPONENT_SET', 'SPEC']),
   /** Variable bindings by field path, including those Figma cannot store natively. */
@@ -211,6 +227,16 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   ),
   /** Libraries enabled for the document, on the DOCUMENT node. */
   enabledLibraries: jsonPluginDataField('enabledLibraries', 'bookkeeping', enabledLibrariesSchema),
+  /**
+   * The version the document last published as a library, on the DOCUMENT node, so the file
+   * itself is the library: the revision as a catalog stores it but without its images, which the
+   * document keeps among its own under the SHA-1 names `images` gives them.
+   */
+  publishedLibraryRevision: jsonPluginDataField(
+    'publishedLibraryRevision',
+    'bookkeeping',
+    v.object({ revision: v.unknown(), images: v.array(v.tuple([v.string(), v.string()])) })
+  ),
   /** The library this document publishes as, on the DOCUMENT node. */
   sourceLibraryPublication: jsonPluginDataField(
     'sourceLibraryPublication',
@@ -232,6 +258,11 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   statuses: jsonPluginDataField('statuses', 'bookkeeping', statusWorkflowSchema),
   /** How tightly the document's `.fig` data is compressed, on the DOCUMENT node. */
   figCompression: textPluginDataField('figCompression', 'bookkeeping', FIG_COMPRESSIONS),
+  /**
+   * The design check rules a layer ignores, by rule id: findings its author keeps on purpose,
+   * such as low contrast on a disabled state. It stays in the file, outside library assets.
+   */
+  lintIgnores: jsonPluginDataField('lintIgnores', 'bookkeeping', lintIgnoresSchema),
   /** A layer's status, any state of the workflow; Figma's `sectionStatusInfo` knows only two. */
   status: jsonPluginDataField('status', 'format', nodeStatusSchema),
   /** Unit and CSS expressions, on each VARIABLE. */
@@ -263,6 +294,10 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   icon: jsonPluginDataField('icon', 'content', iconSchema),
   /** Which of an icon path's paints its icon's color sets, on each path the source drew in it. */
   iconTint: jsonPluginDataField('iconTint', 'content', iconTintSchema),
+  /** The Lottie animation a frame was imported from, on that frame. */
+  lottie: jsonPluginDataField('lottie', 'content', lottieSchema),
+  /** The track of a vector layer's shape, which a `.fig` has no field for, on that layer. */
+  shapeTrack: jsonPluginDataField('shapeTrack', 'format', shapeTrackDataSchema),
   /** The web page a frame shows, its address and window, on the frame its layers are in. */
   webPage: jsonPluginDataField('webPage', 'content', webPageSchema),
   /** One entry per paint that draws a shader, matched to its image paint by the frame's hash. */
@@ -271,6 +306,11 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   mesh: jsonPluginDataField('mesh', 'content', meshPaintSchema),
   /** The block a spec's sublayer draws, on each sublayer of a spec. */
   specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema),
+  /**
+   * Marks a spec as a DESIGN.md: its front matter and the document's variables and text styles
+   * are kept in step, each way.
+   */
+  designSystem: jsonPluginDataField('designSystem', 'content', v.literal(true)),
   /**
    * Marks the layer a `.fig` writes for Figma to stand in for one a Shader effect draws, showing
    * its frame; reading the file back removes it.

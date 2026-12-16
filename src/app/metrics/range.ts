@@ -71,3 +71,15 @@ export function rangePhrase(range: MetricsRange): string {
     ? `on ${formatDay(range.start)}`
     : `${formatDay(range.start)} – ${formatDay(range.end)}`
 }
+
+/**
+ * The days a number actually covers, as the end of a sentence: the range's own phrase when they
+ * are all of its days, else the days themselves, since snapshot-based numbers stop at the last
+ * finished day.
+ */
+export function coveredPhrase(range: MetricsRange, rangeDays: number, covered: string[]): string {
+  const first = covered.at(0)
+  const last = covered.at(-1)
+  if (!first || !last || covered.length === rangeDays) return rangePhrase(range)
+  return first === last ? `on ${formatDay(first)}` : `${formatDay(first)} – ${formatDay(last)}`
+}

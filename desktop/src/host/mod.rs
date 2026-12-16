@@ -6,6 +6,7 @@
 //! MCP server, which outlives a reload so its clients stay connected (`mcp`).
 
 mod acp;
+pub mod directories;
 mod harness;
 mod input;
 mod jsonrpc;
@@ -39,6 +40,9 @@ use program::{LaunchContext, ProgramRequest, Protocol};
 const EDITOR_WINDOW: &str = "main";
 /// How long an agent's question waits before it is refused; `ACP_PERMISSION_TIMEOUT_MS`.
 const QUESTION_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long the MCP server's question about a file waits for the person; the server's clients
+/// wait a little longer (`PERSON_WAIT_DEADLINE_MS` in `packages/mcp/src/transport/deadlines.ts`).
+const FILE_QUESTION_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// The answer that confirms a mode in the permission window.
 const ALLOW_MODE: &str = "allow";
 
@@ -75,7 +79,7 @@ enum Gate {
     Acp(Box<AcpGate>),
     Harness,
     /// The MCP server: its questions about files go to the permission window.
-    Mcp,
+    Mcp(Arc<[directories::Directory]>),
     Plain,
 }
 
@@ -140,22 +144,20 @@ impl HostProcesses {
         };
         for (id, running) in stopped {
             app.state::<Permissions>().ended(app, id);
-            stop(&running);
+            let _ = stop(&running.child, running.pid);
         }
     }
 }
 
 /// Ends a program. One blocked on a write cannot give up its handle, so it ends by its pid.
-fn stop(running: &Running) {
-    match running.child.take() {
-        Some(child) => {
-            let _ = child.kill();
-        }
-        None => kill_pid(running.pid),
+fn stop(child: &Input, pid: u32) -> Result<(), String> {
+    match child.take() {
+        Some(child) => child.kill().map_err(|e| e.to_string()),
+        None => kill_pid(pid),
     }
 }
 
-fn kill_pid(pid: u32) {
+fn kill_pid(pid: u32) -> Result<(), String> {
     #[cfg(unix)]
     let mut command = std::process::Command::new("kill");
     #[cfg(unix)]
@@ -164,7 +166,14 @@ fn kill_pid(pid: u32) {
     let mut command = std::process::Command::new("taskkill");
     #[cfg(windows)]
     command.args(["/PID", &pid.to_string(), "/T", "/F"]);
-    let _ = crate::system::env::use_host_env(&mut command).status();
+    let status = crate::system::env::use_host_env(&mut command)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("Could not stop process {pid}: {status}"))
+    }
 }
 
 /// The editor's origin, which the MCP server lets call it. A `tauri://localhost` page has an
@@ -288,6 +297,9 @@ pub async fn host_start<R: Runtime>(
     } else {
         None
     };
+    if let Protocol::Mcp(_, roots) = &launch.protocol {
+        directories::check(&app, roots)?;
+    }
     // Only a request that can start replaces the server running now, which its clients use.
     if is_mcp {
         let previous = processes.mcp_lock().take();
@@ -295,7 +307,7 @@ pub async fn host_start<R: Runtime>(
         if let Some(run) = previous {
             if let Some(process) = processes.lock().remove(&run.id) {
                 app.state::<Permissions>().ended(&app, run.id);
-                stop(&process);
+                let _ = stop(&process.child, process.pid);
             }
         }
     }
@@ -328,7 +340,7 @@ pub async fn host_start<R: Runtime>(
     let (mut output, child) = command.spawn().map_err(|e| e.to_string())?;
 
     let launched_port = match launch.protocol {
-        Protocol::Mcp(port) => port,
+        Protocol::Mcp(port, _) => port,
         _ => 0,
     };
     let (gate, agent) = match launch.protocol {
@@ -342,7 +354,7 @@ pub async fn host_start<R: Runtime>(
             agent.name(),
         ),
         Protocol::Harness => (Gate::Harness, "Pi"),
-        Protocol::Mcp(_) => (Gate::Mcp, ""),
+        Protocol::Mcp(_, roots) => (Gate::Mcp(roots.into()), ""),
         Protocol::Plain => (Gate::Plain, ""),
     };
     let id = processes.next.fetch_add(1, Ordering::Relaxed);
@@ -465,13 +477,13 @@ fn check_editor_input<R: Runtime>(
             return Ok((written, later, process.agent, false));
         }
         // Only the app answers the server's questions on its standard input.
-        Gate::Mcp => return Err("The MCP server takes no input from the editor.".to_owned()),
+        Gate::Mcp(_) => return Err("The MCP server takes no input from the editor.".to_owned()),
         Gate::Acp(_) | Gate::Harness => {}
     }
     // A message past the limit reaches the program in no part; the lines before it still do.
     let read = process.from_editor.push(data.as_bytes());
     match &mut process.gate {
-        Gate::Mcp | Gate::Plain => unreachable!("answered above"),
+        Gate::Mcp(_) | Gate::Plain => unreachable!("answered above"),
         Gate::Acp(gate) => {
             for line in read.lines {
                 match gate.editor_wrote(line) {
@@ -513,7 +525,8 @@ enum Later {
     Confirm(acp::ModeChange),
 }
 
-/// Stops a program.
+/// Stops a program. Its entry stays until it exits, so the page hears it close only once it has,
+/// which frees what it held, such as the MCP server's port.
 #[tauri::command]
 pub fn host_kill<R: Runtime>(
     app: AppHandle<R>,
@@ -522,17 +535,22 @@ pub fn host_kill<R: Runtime>(
     id: u32,
 ) -> Result<(), String> {
     from_editor(&webview, &capabilities)?;
-    app.state::<Permissions>().ended(&app, id);
     let processes = app.state::<HostProcesses>();
-    processes.forget_mcp(id);
-    let running = processes.lock().remove(&id);
-    if let Some(running) = running {
-        stop(&running);
-        let _ = running.events.send(HostEvent::Close {
-            code: None,
-            signal: None,
-        });
+    let target = processes
+        .lock()
+        .get(&id)
+        .map(|running| (running.child.clone(), running.pid));
+    let Some((child, pid)) = target else {
+        return Ok(());
+    };
+    // A program that exited as it was stopped is stopped all the same.
+    if let Err(error) = stop(&child, pid) {
+        if processes.lock().contains_key(&id) {
+            return Err(error);
+        }
     }
+    app.state::<Permissions>().ended(&app, id);
+    processes.forget_mcp(id);
     Ok(())
 }
 
@@ -567,10 +585,10 @@ fn from_program<R: Runtime>(app: &AppHandle<R>, id: u32, bytes: &[u8]) {
     let mut files = Vec::new();
     let mut shown = String::new();
     match &mut process.gate {
-        Gate::Mcp => {
+        Gate::Mcp(roots) => {
             for line in read.lines {
                 match mcp::consent_request(&line) {
-                    Some(request) => files.push(request),
+                    Some(request) => files.push((Arc::clone(roots), request)),
                     None => shown.push_str(&(line + "\n")),
                 }
             }
@@ -602,8 +620,8 @@ fn from_program<R: Runtime>(app: &AppHandle<R>, id: u32, bytes: &[u8]) {
     for ask in tools {
         ask_about_tool(app, id, agent, ask);
     }
-    for request in files {
-        ask_about_file(app, id, request);
+    for (roots, request) in files {
+        ask_about_file(app, id, roots, request);
     }
 }
 
@@ -652,7 +670,7 @@ fn ask_about_tool<R: Runtime>(
     });
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let reply = wait(&app, question_id, reply).await;
+        let reply = wait(&app, question_id, reply, QUESTION_TIMEOUT).await;
         let _ = events.send(HostEvent::Permission {
             id: question_id,
             title,
@@ -680,19 +698,40 @@ fn ask_about_tool<R: Runtime>(
 
 /// Puts the MCP server's question about a file to the person. Allowing a document tool lets the
 /// editor open and save that file; the server reads and writes other tools' files itself.
-fn ask_about_file<R: Runtime>(app: &AppHandle<R>, id: u32, request: mcp::ConsentRequest) {
-    let question = Question::File {
-        client: request.client.clone().unwrap_or_default(),
-        tool: request.tool.clone(),
-        write: request.access == mcp::Access::Write,
-        path: request.path.clone(),
-    };
-    let (question_id, reply) = app
-        .state::<Permissions>()
-        .ask(app, question, id, String::new());
+fn ask_about_file<R: Runtime>(
+    app: &AppHandle<R>,
+    id: u32,
+    roots: Arc<[directories::Directory]>,
+    request: mcp::ConsentRequest,
+) {
+    use directories::Consent;
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let mut allowed = matches!(wait(&app, question_id, reply).await, Reply::Chose(_));
+        let decide = || {
+            let mime_type = request.mime_type.as_deref();
+            directories::consent(&roots, mime_type, &request.tool, request.path.as_ref())
+        };
+        let mut allowed = match decide() {
+            Consent::Allow => true,
+            Consent::Deny => false,
+            Consent::Ask => {
+                let question = Question::File {
+                    client: request.client.clone().unwrap_or_default(),
+                    tool: request.tool.clone(),
+                    write: request.access == mcp::Access::Write,
+                    path: request.path.clone(),
+                };
+                let (question_id, reply) =
+                    app.state::<Permissions>()
+                        .ask(&app, question, id, String::new());
+                matches!(
+                    wait(&app, question_id, reply, FILE_QUESTION_TIMEOUT).await,
+                    Reply::Chose(_)
+                ) && decide() != Consent::Deny
+            }
+        };
+        // Before the processes are locked: a folder that does not answer must not hold up the
+        // other programs, or stopping them.
         if allowed && mcp::editor_opens(&request.tool) {
             // The editor opens or saves the file itself, so the answer is yes only once it can.
             if let Err(error) = give_editor(&app, &request) {
@@ -775,7 +814,7 @@ fn confirm_mode<R: Runtime>(
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let reply = wait(&app, question_id, reply).await;
+        let reply = wait(&app, question_id, reply, QUESTION_TIMEOUT).await;
         if let Some(events) = &events {
             let _ = events.send(HostEvent::Permission {
                 id: question_id,
@@ -818,8 +857,9 @@ async fn wait<R: Runtime>(
     app: &AppHandle<R>,
     question: u64,
     reply: tokio::sync::oneshot::Receiver<Reply>,
+    timeout: Duration,
 ) -> Reply {
-    match tokio::time::timeout(QUESTION_TIMEOUT, reply).await {
+    match tokio::time::timeout(timeout, reply).await {
         Ok(Ok(reply)) => reply,
         Ok(Err(_)) => Reply::Cancelled,
         Err(_) => {

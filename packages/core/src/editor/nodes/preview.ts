@@ -4,6 +4,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { recordEdit } from '#core/editor/history/edit'
+import { refitBooleansAroundLayers } from '#core/editor/structure/group/bounds'
 import type { EditorContext } from '#core/editor/types'
 import { restoredHuggedSize } from '#core/layout/apply'
 
@@ -145,6 +146,7 @@ export function createNodePreviewActions(
             const node = graph.getNode(edit.id)
             if (node) restoredHuggedSize(node)
           }
+          refitBooleansAroundLayers(ctx, targets)
         })
         ctx.requestRender()
       },

@@ -33,6 +33,7 @@ function setup(
     origStrokes: [],
     origTextPathData: null,
     origTextPathBox: null,
+    origKeyframeTracks: {},
     lockedAspectRatio: null,
     origChildren: null
   }

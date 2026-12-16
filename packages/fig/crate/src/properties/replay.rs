@@ -122,9 +122,18 @@ impl Replay {
         {
             maps::drop_replaced_consumption(&mut patch, &replaced);
         }
-        // An outer owner's assignment supersedes an inner owner's explicit value.
+        if layer.only.contains(FieldFilter::REPLACED_MODES) {
+            let replaced = properties
+                .index
+                .find(properties.index.records[layer.record].component)
+                .map(|replaced| properties.prepared(replaced))
+                .transpose()?
+                .flatten();
+            maps::keep_own_modes(&mut patch, replaced.as_deref(), &self.props, claim);
+        }
+        // An assignment by the same owner or an outer one supersedes the explicit value.
         if let Some(bound) = self.bound.filter(|_| claim) {
-            let superseded = |rank: Option<u32>| rank.is_some_and(|rank| rank < layer.rank);
+            let superseded = |rank: Option<u32>| rank.is_some_and(|rank| rank <= layer.rank);
             if superseded(bound.visible.map(|(_, rank)| rank)) {
                 patch.set_visible(None);
             }

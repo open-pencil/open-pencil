@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/feedback",
-  "version": "0.18.0",
+  "version": "0.19.0-beta.1",
   "private": true,
   "license": "MIT",
   "description": "The OpenPencil feedback service on Cloudflare Workers: usage pings, opt-in usage stats, error and problem reports, and the daily metrics snapshot.",
@@ -28,7 +28,7 @@
     "@vue-email/components": "^0.0.21",
     "@vue-email/render": "^0.0.9",
     "es-toolkit": "^1.53.2",
-    "hono": "^4.13.23",
+    "hono": "^5.0.2",
     "jose": "^6.2.19",
     "kysely": "^0.29.6",
     "kysely-d1": "0.4.0",
