@@ -56,6 +56,9 @@ const FIGMA_OVERRIDE_FIELDS = {
   maxWidth: [],
   minHeight: [],
   maxHeight: [],
+  // OpenPencil's own, which Figma has no name for.
+  relativeWidth: [],
+  relativeHeight: [],
   // Unlocking an instance's own aspect ratio; Figma ignores a lock on a layer inside one (live).
   targetAspectRatio: ['targetAspectRatio'],
   name: ['name'],

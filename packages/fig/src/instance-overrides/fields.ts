@@ -219,6 +219,8 @@ export const UNCLAIMED_OVERRIDE_FIELDS = {
   // OpenPencil keeps these in plugin data, which Figma has no claim for.
   layoutDirection: 'kept in OpenPencil plugin data, which claims do not carry',
   textDirection: 'kept in OpenPencil plugin data, which claims do not carry',
+  relativeWidth: 'kept in OpenPencil plugin data, which claims do not carry',
+  relativeHeight: 'kept in OpenPencil plugin data, which claims do not carry',
   // The reader and writer keep no grid layout on any record yet.
   gridTemplateColumns: 'grid layout is not read from or written to .fig records yet',
   gridTemplateRows: 'grid layout is not read from or written to .fig records yet',
