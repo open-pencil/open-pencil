@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
+import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
@@ -191,5 +192,48 @@ describe('moving the previous release’s conflicts when it fails', () => {
       'first',
       'second'
     ])
+  })
+})
+
+describe('two windows moving the previous release’s conflicts at once', () => {
+  /** A lock the test hands to one waiter at a time, as the browser hands a Web Lock. */
+  function lockInTurns() {
+    const waiting: (() => void)[] = []
+    return {
+      lock: (run: () => Promise<void>) =>
+        new Promise<void>((resolve, reject) => {
+          waiting.push(() => void run().then(resolve, reject))
+        }),
+      grant: () => waiting.shift()?.()
+    }
+  }
+
+  test('the later one leaves a conflict the person resolved after the first moved it', async () => {
+    await previousReleaseConflict('doc', 'r2')
+    // The second window reads the records only once the first has moved them, and the person
+    // has taken the stored version since.
+    const secondRead = createDeferred<undefined>()
+    const secondWindowStore: LocalCanvasStore = {
+      ...store,
+      listMetas: async (...args) => {
+        const metas = await store.listMetas(...args)
+        await secondRead.promise
+        return metas
+      }
+    }
+    const { lock, grant } = lockInTurns()
+    const first = adoptPreviousConflicts(store, getOutbox(), lock)
+    const second = adoptPreviousConflicts(secondWindowStore, getOutbox(), lock)
+
+    grant()
+    await first
+    await takeStoredVersion('doc', await offeredConflict('doc'))
+    grant()
+    secondRead.resolve(undefined)
+    await second
+
+    expect(await readStorageConflict('doc')).toBeNull()
+    expect(await getOutbox().list()).toEqual([])
+    expect(await store.getMeta('doc')).toMatchObject({ syncStatus: 'synced' })
   })
 })
