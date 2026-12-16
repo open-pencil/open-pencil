@@ -586,16 +586,10 @@ function assembleReader(
     applyDocumentValueBindings(graph, materialized)
     restoreBakedShaderEffects(graph, materialized)
   })
-  settleOverrideValues(graph, materialized)
-  return state
-}
-
-/**
- * Overrides are recorded while the copies are built; the values they hold are what the layers
- * show once the page's later passes resolve their styles and bindings.
- */
-function settleOverrideValues(graph: SceneGraph, materialized: readonly SceneNode[]): void {
+  // Overrides are recorded while the copies are built; the values they hold are what the layers
+  // show once the passes above resolve their styles and bindings.
   for (const node of materialized)
     if (node.type === 'INSTANCE' && !isInstanceLayerId(node.id))
       takeOverrideValuesFromLayers(graph, node)
+  return state
 }
