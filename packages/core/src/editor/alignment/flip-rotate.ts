@@ -3,9 +3,11 @@ import { compact } from 'es-toolkit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
+import { prepareSlotEdits } from '#core/editor/components/slots'
 import { recordEdit } from '#core/editor/history/edit'
+import { fitEnclosingGroupsWithUndo } from '#core/editor/structure/group/bounds'
 import type { EditorContext } from '#core/editor/types'
-import { ISOMETRIC_FACES, type IsometricFace } from '#core/geometry/isometric'
+import { isometricTurn, takesSkew, type IsometricFace } from '#core/geometry/isometric'
 
 export function createFlipRotateActions(ctx: EditorContext) {
   function flipNodes(nodeIds: string[], axis: 'horizontal' | 'vertical') {
@@ -25,6 +27,7 @@ export function createFlipRotateActions(ctx: EditorContext) {
     ctx.requestRender()
   }
 
+  /** Turns layers as one undo step, then fits their auto layouts and the groups around them. */
   function turnNodes(turns: Map<string, Partial<SceneNode>>, label = 'Rotate') {
     const turned = [...turns].filter(([id]) => ctx.graph.getNode(id))
     if (turned.length === 0) {
@@ -37,8 +40,9 @@ export function createFlipRotateActions(ctx: EditorContext) {
       for (const [id, turn] of turned) {
         ctx.graph.updateNode(id, turn)
       }
-      const parentIds = turned.map(([id]) => ctx.graph.getNode(id)?.parentId)
-      ctx.runLayoutForParents(compact(parentIds))
+      const parentIds = compact(turned.map(([id]) => ctx.graph.getNode(id)?.parentId))
+      ctx.runLayoutForParents(parentIds)
+      fitEnclosingGroupsWithUndo(ctx, parentIds)
     })
     ctx.requestRender()
   }
@@ -56,12 +60,20 @@ export function createFlipRotateActions(ctx: EditorContext) {
 
   /**
    * Lays layers on a face of an isometric cube, about their centers, or for null lays the skewed
-   * ones flat and upright again. A layer that is only turned is flat already and keeps its turn.
+   * ones flat and upright again. A layer that is only turned is flat already and keeps its turn,
+   * and one inside an instance keeps its component's.
    */
   function setIsometricFace(nodeIds: string[], face: IsometricFace | null) {
-    const turn = face ? ISOMETRIC_FACES[face] : { rotation: 0, skew: 0 }
-    const ids = face ? nodeIds : nodeIds.filter((id) => ctx.graph.getNode(id)?.skew)
-    turnNodes(new Map(ids.map((id) => [id, turn])), 'Isometric')
+    const nodes = compact(nodeIds.map((id) => ctx.graph.getNode(id))).filter(
+      (node) => takesSkew(ctx.graph, node) && (face !== null || node.skew !== 0)
+    )
+    const turns = new Map(
+      nodes.map((node) => [node.id, face ? isometricTurn(face, node) : { rotation: 0, skew: 0 }])
+    )
+    ctx.undo.runBatch('Isometric', () => {
+      if (!prepareSlotEdits(ctx, compact(nodes.map((node) => node.parentId)))) return
+      turnNodes(turns, 'Isometric')
+    })
   }
 
   return { flipNodes, rotateNodes, setIsometricFace, turnNodes }

@@ -1,4 +1,4 @@
-export { ISOMETRIC_FACES, isometricFace } from './isometric'
+export { ISOMETRIC_FACES, isometricFace, takesSkew } from './isometric'
 export type { IsometricFace } from './isometric'
 export {
   figmaRotation,

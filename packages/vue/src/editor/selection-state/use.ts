@@ -1,6 +1,6 @@
 import { computed } from 'vue'
 
-import { layerRotates } from '@open-pencil/scene-graph/generated'
+import { takesSkew } from '@open-pencil/core/geometry'
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import {
   canCreateSlot as canBecomeSlot,
@@ -72,12 +72,13 @@ export function useSelectionState() {
     () => selectedIds.value.size > 0 && editor.canUngroupSelection()
   )
 
-  /** Whether the selection holds layers the Auto Arrange layouts take. */
-  /** A sticky note or connector stays upright, so it lies on no face. */
+  /** Whether every selected layer can be laid on an isometric face. */
   const canLayIsometric = useSceneComputed(() => {
     const nodes = editor.getSelectedNodes()
-    return nodes.length > 0 && nodes.every(layerRotates)
+    return nodes.length > 0 && nodes.every((node) => takesSkew(editor.graph, node))
   })
+
+  /** Whether the selection holds layers the Auto Arrange layouts take. */
   const canAutoArrange = useSceneComputed(() => editor.canAutoArrangeNodes([...selectedIds.value]))
 
   return {

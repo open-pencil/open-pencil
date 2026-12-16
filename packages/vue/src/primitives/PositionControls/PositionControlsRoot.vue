@@ -12,6 +12,7 @@ const {
   rotate,
   setIsometricFace,
   selectionFace,
+  skews,
   skewed,
   skewShown,
   showSkew,
@@ -54,6 +55,7 @@ const actions = {
     :h-value="hValue"
     :rotation-value="rotationValue"
     :skew-value="skewValue"
+    :skews="skews"
     :skewed="skewed"
     :skew-shown="skewShown"
     :isometric-face="selectionFace"

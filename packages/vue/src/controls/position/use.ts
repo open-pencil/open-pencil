@@ -7,7 +7,8 @@ import {
   panelPosition,
   panelPositionChange,
   panelRotation,
-  panelRotationChange
+  panelRotationChange,
+  takesSkew
 } from '@open-pencil/core/geometry'
 import type { NumericNodeProperty, SceneNode } from '@open-pencil/scene-graph'
 import { layerRotates } from '@open-pencil/scene-graph/generated'
@@ -118,6 +119,8 @@ export function usePosition() {
     const faces = new Set(nodes.value.map(isometricFace))
     return faces.size === 1 ? ([...faces][0] ?? null) : null
   })
+  /** Whether the selection can be skewed; a layer inside an instance leans as its component does. */
+  const skews = computed(() => nodes.value.every((target) => takesSkew(editor.graph, target)))
   const skewed = computed(() => nodes.value.some((target) => target.skew !== 0))
 
   // Few layers are skewed, so the field shows for those and where it was asked for. Once shown it
@@ -160,6 +163,7 @@ export function usePosition() {
     rotate,
     setIsometricFace,
     selectionFace,
+    skews,
     skewed,
     skewShown,
     showSkew

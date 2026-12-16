@@ -198,13 +198,7 @@ export function commitSelectionRotation(editor: Editor, dragState: DragRotateSel
   if (turned.length === 0) {
     return
   }
-  editor.undo.runBatch('Rotate', () => {
-    editor.turnNodes(new Map(turned.map(({ member, final }) => [member.nodeId, final])))
-    const parentIds = compact(
-      turned.map(({ member }) => editor.graph.getNode(member.nodeId)?.parentId)
-    )
-    editor.fitEnclosingGroups(new Set(parentIds))
-  })
+  editor.turnNodes(new Map(turned.map(({ member, final }) => [member.nodeId, final])))
 }
 
 /** Puts back a rotation the pointer abandoned: a layer's preview, or every member's place. */

@@ -68,3 +68,39 @@ test('layers inside a skewed frame turn on the canvas with their shape, and undo
   editor.redoAction()
   expect(ids.map(corners).map(rounded)).toEqual(turned.map(rounded))
 })
+
+test('a turn that ends where it began leaves the layers exactly as they were', () => {
+  editor = createEditor()
+  const { graph } = editor
+  const frame = graph.createNode('FRAME', editor.state.currentPageId, {
+    width: 400,
+    height: 400,
+    skew: 30
+  })
+  // A lean this small is read back from a matrix as none.
+  const ids = [60, 220].map(
+    (x) => graph.createNode('RECTANGLE', frame.id, { x, y: 60, skew: 0.0005 }).id
+  )
+  editor.select(ids)
+  const box = selectionBox(editor)
+  if (!box) throw new Error('missing box')
+  const started: { drag: DragState | null } = { drag: null }
+  const start = { x: box.x + box.width / 2, y: box.y - 24 }
+  tryStartRotation(
+    editor,
+    (next) => {
+      started.drag = next
+    },
+    start.x,
+    start.y
+  )
+  const { drag } = started
+  if (drag?.type !== 'rotate-selection') throw new Error('expected a selection rotation')
+
+  handleSelectionRotateMove(editor, drag, start.x + 100, start.y, false)
+  handleSelectionRotateMove(editor, drag, start.x, start.y, false)
+  commitRotationDrag(editor, drag)
+
+  for (const id of ids) expect(graph.getNode(id)?.skew).toBe(0.0005)
+  expect(editor.undo.canUndo).toBe(false)
+})

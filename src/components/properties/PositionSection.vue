@@ -52,6 +52,7 @@ function handleAlign(
       yValue,
       rotationValue,
       skewValue,
+      skews,
       skewed,
       skewShown,
       isometricFace,
@@ -180,6 +181,7 @@ function handleAlign(
             <icon-lucide-rotate-cw-square class="size-3.5" />
           </IconButton>
           <IsometricMenu
+            v-if="skews"
             :face="isometricFace"
             :skewed="skewed"
             :skew-shown="skewShown"
@@ -189,7 +191,7 @@ function handleAlign(
         </div>
       </PanelGrid>
 
-      <div v-if="rotates && skewShown" ref="skewRow">
+      <div v-if="skews && skewShown" ref="skewRow">
         <PanelGrid :columns="2" class="mt-1.5">
           <Tip :label="panels.skew">
             <NumberField
