@@ -451,3 +451,41 @@ describe('a room restored to a version while its saver saves', () => {
     expect(await local()).toEqual(storage.stored())
   })
 })
+
+describe('keeping both over a room’s own save from another window', () => {
+  test('leaves the room’s edits unsaved, since the document took the stored version', async () => {
+    const inRoom = await openWindow()
+    const outside = await openWindow()
+    const relay = await startRelay()
+    // Unsure whether the room is current, the saver leaves its own conflict to the person.
+    const room = openRoom(relay, inRoom, {
+      documentId: binding.documentId,
+      name: 'Grace',
+      roomIsCurrent: async () => false
+    })
+    await until(() => room.session.roomHasDocument() && inRoom.state.autosaveEnabled)
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    const page = inRoom.graph.getPages()[0]
+    if (!page) throw new Error('Expected a page')
+    inRoom.graph.createNode('FRAME', page.id, { name: 'Room' })
+    await until(() => room.session.saves.unsaved())
+    expect(await inRoom.saveFigFile()).toBe(true)
+    await drain()
+    expect(await readStorageConflict(binding.documentId)).not.toBeNull()
+    // The room's tab holds every edit in its last save.
+    inRoom.markDocumentSaved()
+
+    // A window outside the room keeps both: the copy takes the room's save, the document the
+    // stored version.
+    await resolveCloudConflict(
+      outside,
+      'keep-both',
+      'Design (room)',
+      await offeredConflict(binding.documentId)
+    )
+    await settle()
+
+    expect(storage.stored()).toEqual([9])
+    expect(room.session.saves.unsaved()).toBe(true)
+  })
+})
