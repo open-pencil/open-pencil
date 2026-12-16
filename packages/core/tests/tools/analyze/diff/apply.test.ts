@@ -70,3 +70,25 @@ test('apply_patch refuses to skew or turn a layer inside an instance, and change
     expect(graph.getNode(copy.children[0].id)).toMatchObject({ skew: 0, rotation: 0 })
   }
 })
+
+test('apply_patch refits the group around a layer it skews', async () => {
+  const graph = new SceneGraph()
+  const figma = new FigmaAPI(graph)
+  const square = () => {
+    const rect = figma.createRectangle()
+    rect.resize(100, 100)
+    return figma.group([rect], figma.currentPage)
+  }
+  const [group, skewed] = [square(), square()]
+  graph.updateNode(skewed.children[0].id, { skew: 30 })
+  const { diff } = (await tool('diff_nodes').execute(figma, {
+    from: group.children[0].id,
+    to: skewed.children[0].id
+  })) as { diff: string }
+
+  await tool('apply_patch').execute(figma, { patch: diff })
+
+  expect(graph.getNode(group.children[0].id)?.skew).toBe(30)
+  expect(group.width).toBeCloseTo(150)
+  expect(group.height).toBeCloseTo(86.6, 1)
+})

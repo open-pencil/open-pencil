@@ -19,7 +19,7 @@ import { errorMessage } from '@open-pencil/std/errors'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import type { FigmaAPI } from '#core/figma-api'
-import { prepareFollowedFieldEdit } from '#core/figma-api/accessors/utils'
+import { fitGroupsAround, prepareFollowedFieldEdit } from '#core/figma-api/accessors/utils'
 import { graphOf } from '#core/figma-api/graph'
 
 import type { DiffOperation } from './operations'
@@ -216,7 +216,8 @@ function movesLayer(update: NodeUpdate): boolean {
   return TRANSFORM_FIELDS.some((field) => field in update.fields)
 }
 
-function commitUpdate(graph: SceneGraph, update: NodeUpdate): void {
+function commitUpdate(figma: FigmaAPI, update: NodeUpdate): void {
+  const graph = graphOf(figma)
   const node = graph.getNode(update.id)
   if (node && movesLayer(update)) prepareFollowedFieldEdit(graph, node, null, 'relative-transform')
   graph.updateNode(update.id, update.fields)
@@ -225,6 +226,8 @@ function commitUpdate(graph: SceneGraph, update: NodeUpdate): void {
   for (const [field, variableId] of Object.entries(update.bind)) {
     graph.bindVariable(update.id, field, variableId)
   }
+  // A group takes the box of what it holds, which a layer's place, turn, or size changes.
+  fitGroupsAround(graph, node?.parentId, figma.groupFitOptions)
 }
 
 type Placed = Plan & { place: Placement }
@@ -290,7 +293,7 @@ export async function applyOperations(
   if (!(await renderAdditions(figma, placed))) return results()
   for (const plan of plans) {
     if (plan.update && plan.result.status === 'applied') {
-      commitUpdate(graphOf(figma), plan.update)
+      commitUpdate(figma, plan.update)
     }
   }
   for (const plan of plans) {

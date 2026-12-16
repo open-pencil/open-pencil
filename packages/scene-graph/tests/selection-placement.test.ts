@@ -49,6 +49,18 @@ describe('placing a layer in resized selection bounds', () => {
     expectRect(rect, { x: 10, y: 10, width: 40, height: 60 })
   })
 
+  test('leaves the edges of a skewed layer off whole pixels, where its sides would miss the box', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const node = graph.createNode('RECTANGLE', page.id, { width: 100, height: 100, skew: 60 })
+    const placement = selectionPlacement(node, graph)
+    const from = getAxisAlignedWorldBounds(node, graph)
+    const to = { ...from, width: from.width * 1.5 }
+    expect(placeInResizedBounds(placement, from, to, { wholeEdges: true })).toEqual(
+      placeInResizedBounds(placement, from, to)
+    )
+  })
+
   test('scales a turned layer inside a skewed frame by the scale alone', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
