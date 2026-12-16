@@ -142,10 +142,10 @@ function addMark(path: PathBuilder, rect: Rect, toWorld: Mat3): void {
 
 /**
  * For each character of the text, where it starts in the text as shown, whose case can lengthen it,
- * as `ß` does in capitals; null where both are as long.
+ * as `ß` does in capitals, or shorten it; null where it is shown as written.
  */
 function shownOffsets(node: SceneNode): readonly number[] | null {
-  if (shownText(node).length === node.text.length) return null
+  if (shownText(node) === node.text) return null
   const offsets: number[] = []
   const sources = shownSourceIndices(node)
   for (const [shown, source] of sources.entries()) {

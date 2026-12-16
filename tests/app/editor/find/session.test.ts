@@ -133,6 +133,18 @@ describe('replacing', () => {
     expect(doc.texts()).toEqual(['redder and redder', 'redder'])
   })
 
+  test('a match an edit has just taken away leaves the next one shown, not replaced', async () => {
+    const doc = documentWith('pencil', 'a pencil')
+    await searchFor(doc, 'pencil', { replacement: 'pen' })
+    doc.store.updateNodeWithUndo(doc.nodes[0].id, { text: 'gone' })
+    await doc.find.replaceCurrent()
+    expect(doc.texts()).toEqual(['gone', 'a pencil'])
+    expect([...doc.store.state.selectedIds]).toEqual([doc.nodes[1].id])
+
+    await doc.find.replaceCurrent()
+    expect(doc.texts()).toEqual(['gone', 'a pen'])
+  })
+
   test('every match goes at once, over the text as it is now, and one undo restores it', async () => {
     const doc = documentWith('pencil', 'Pencil')
     await searchFor(doc, 'pencil', { replacement: 'pen' })

@@ -194,11 +194,19 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
     }
   }
 
-  /** Replaces the current match and goes to the next, past the text just put in. */
+  /**
+   * Replaces the current match and goes to the next, past the text just put in. Where an edit has
+   * just taken that match away, it goes to the one now current instead, which was not asked for.
+   */
   function replaceCurrent() {
+    const asked = current.value
     return runReplace(async () => {
       const match = current.value
       if (!match) return
+      if (!asked || !samePlace(match, asked)) {
+        await goTo(index.value)
+        return
+      }
       const at = index.value
       const next = matches.value.at(at + 1)
       const lengthBefore = match.text.length

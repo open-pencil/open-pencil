@@ -34,6 +34,22 @@ test('lists a row per match and walks them from the field or the list', async ()
   await expect(search.panel()).toBeHidden()
 })
 
+test('opens the list on the current match when the panels come back', async () => {
+  await search.seed(Array.from({ length: 60 }, () => 'pencil'))
+  await search.find('pencil')
+  await expect(search.panel().getByRole('status')).toHaveText('1 of 60')
+  await editor.page.keyboard.press('Shift+Enter')
+  const current = search.panel().locator('[aria-current="true"]')
+  await expect(current).toBeInViewport()
+
+  await search.field().blur()
+  await editor.page.keyboard.press('ControlOrMeta+Backslash')
+  await expect(search.panel()).toBeHidden()
+  await editor.page.keyboard.press('ControlOrMeta+Backslash')
+  await expect(search.panel().getByRole('status')).toHaveText('60 of 60')
+  await expect(current).toBeInViewport()
+})
+
 test('marks every match on the canvas, the current one in its own color', async () => {
   const { textIds } = await search.seed([
     'Pencil and pencil',

@@ -1,6 +1,6 @@
 import { useVirtualList } from '@vueuse/core'
 import { sumBy } from 'es-toolkit/math'
-import { computed, nextTick, watch } from 'vue'
+import { computed, nextTick, onMounted, watch } from 'vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { remToPx } from '@/app/shell/root-font-size'
@@ -39,6 +39,8 @@ export function useFindList() {
       viewport.scrollTop = bottom - viewport.clientHeight
   }
   watch([rows, index], () => void revealRow())
+  // The search outlives the panel, so a list shown again can open on a match further down.
+  onMounted(() => void revealRow())
 
   return { list, containerProps, wrapperProps }
 }
