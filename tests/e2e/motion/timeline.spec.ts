@@ -286,6 +286,40 @@ test('the playhead follows the frame the timeline shows', async () => {
   await editor.page.evaluate((id) => window.openPencil?.getStore?.().graph.deleteNode(id), second)
 })
 
+test('a timeline of many layers mounts the rows in view, reached by scrolling and keys', async () => {
+  await editor.page.getByTestId('properties-tab-design').click()
+  const crowd = await motion.addCrowdedFrame(100)
+  await motion.select([crowd])
+  await editor.page.getByTestId('properties-tab-motion').click()
+  // Topmost first, so the last dot drawn is the first row.
+  const first = rows().filter({ hasText: 'Dot 99' })
+  const last = rows().filter({ hasText: /^Dot 0$/ })
+  await expect(first).toBeVisible()
+  await expect(last).toHaveCount(0)
+
+  // A keyframe's drag goes on once its row is scrolled out of view.
+  const keyframe = await rows().nth(1).locator('[data-slot=keyframe]').nth(1).boundingBox()
+  if (!keyframe) throw new Error('no keyframe')
+  const from = { x: keyframe.x + keyframe.width / 2, y: keyframe.y + keyframe.height / 2 }
+  await editor.page.mouse.move(from.x, from.y)
+  await editor.page.mouse.down()
+  await editor.page.mouse.move(from.x - 40, from.y, { steps: 4 })
+  await editor.page.mouse.wheel(0, 100_000)
+  await expect(last).toBeVisible()
+  await expect(first).toHaveCount(0)
+  await editor.page.mouse.move(from.x - 80, from.y, { steps: 4 })
+  await editor.page.mouse.up()
+  const dot = await motion.childNamed(crowd, 'Dot 99')
+  const moved = (await motion.keyframeTimes(dot, 'opacity'))?.[1] ?? 0
+  expect(moved).toBeGreaterThan(0)
+  expect(moved).toBeLessThan(1)
+
+  await last.focus()
+  await editor.page.keyboard.press('Home')
+  await expect(first).toBeFocused()
+  await editor.page.evaluate((id) => window.openPencil?.getStore?.().graph.deleteNode(id), crowd)
+})
+
 test('leaving Motion leaves the timeline: layers draw and edit as they rest', async () => {
   await editor.page.getByTestId('properties-tab-design').click()
   await expect.poll(() => motion.playhead()).toBeNull()

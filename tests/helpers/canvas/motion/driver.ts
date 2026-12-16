@@ -45,6 +45,11 @@ export function motionDriver(page: () => Page) {
       return scenes.build('createSecondFrame')
     },
 
+    /** Builds a frame of `count` keyed dots beside the first, and returns its ID. */
+    addCrowdedFrame(count: number): Promise<string> {
+      return scenes.build('createCrowdedFrame', count)
+    },
+
     /** The frame the playhead stands on, or null outside Motion. */
     async playheadFrame(): Promise<string | null> {
       return page().evaluate(
@@ -70,6 +75,20 @@ export function motionDriver(page: () => Page) {
     /** Whether preview plays the page's motion, holds it paused, or has none to play. */
     async previewMotion(): Promise<'playing' | 'paused' | null> {
       return page().evaluate(() => window.openPencil?.getStore?.().playMotionState() ?? null)
+    },
+
+    /** The ID of `frame`'s child named `name`. */
+    async childNamed(frame: string, name: string): Promise<string> {
+      const id = await page().evaluate(
+        ([frame, name]) =>
+          window.openPencil
+            ?.getStore?.()
+            .graph.getChildren(frame)
+            .find((child) => child.name === name)?.id,
+        [frame, name] as const
+      )
+      if (!id) throw new Error(`no layer ${name}`)
+      return id
     },
 
     /** Where a layer stands on its parent's x axis. */
