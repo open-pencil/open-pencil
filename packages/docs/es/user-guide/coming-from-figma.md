@@ -33,7 +33,6 @@ Las imágenes de las capas pegadas se descargan de Figma, así que el archivo de
 
 - **Bibliotecas.** Las bibliotecas de equipo de Figma no se conectan a OpenPencil. Para compartir componentes entre archivos aquí, [publica una biblioteca de OpenPencil](/user-guide/component-libraries).
 - **Estilos.** Puedes aplicar y separar estilos, pero todavía no crearlos ni editarlos. Usa [variables](./variables) para los colores y tamaños nuevos.
-- Los **modos de variables** se definen en un marco o una página, en **Apariencia**, donde cada colección tiene siempre una fila.
 - **Fuentes.** La app de escritorio usa las fuentes de tu ordenador. En el navegador, Chrome y Edge también pueden usarlas una vez que das permiso. Consulta [Elegir una fuente](./text-editing#elegir-una-fuente).
 - El **prototipado** todavía no está disponible. Los componentes pueden [funcionar como controles](./components#hacer-que-un-componente-funcione-como-un-control) en la vista previa, como un interruptor que cambia de estado.
 - El **historial de versiones** es para los archivos de [OpenPencil Cloud](/cloud/).
