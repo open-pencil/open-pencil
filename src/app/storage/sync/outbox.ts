@@ -60,6 +60,7 @@ function buildJob(partial: OutboxEnqueueInput): OutboxJob {
     parentRevision: partial.parentRevision,
     baseRevision: partial.baseRevision,
     ancestorRevisions: partial.ancestorRevisions,
+    conflict: partial.conflict,
     createdAt: Date.now(),
     attempts: partial.attempts ?? 0,
     nextAttemptAt: partial.nextAttemptAt ?? Date.now()

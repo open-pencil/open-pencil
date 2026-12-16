@@ -1,0 +1,158 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+
+import { asDouble } from '@open-pencil/test-support/doubles'
+
+import type { StorageLocation } from '@/app/integrations/storage'
+import type { LocalCanvasMeta, LocalCanvasStore } from '@/app/storage/local-store'
+import {
+  createMemoryOutbox,
+  getOutbox,
+  keepBothVersions,
+  persistStorageCanvasLocally,
+  readStorageConflict,
+  replaceStoredVersion,
+  resetOutboxForTests,
+  takeStoredVersion
+} from '@/app/storage/sync'
+import { adoptPreviousConflicts } from '@/app/storage/sync/upgrade'
+
+import {
+  drainStorageSync as drain,
+  installRevisionedStorage,
+  offeredConflict,
+  resetRevisionedStorage,
+  type RevisionedProvider
+} from '#tests/helpers/storage/revisions'
+
+const location: StorageLocation = {
+  providerId: 'test-provider',
+  profileId: 'server-a',
+  containerId: 'workspace-1'
+}
+
+let store: LocalCanvasStore
+let provider: RevisionedProvider
+
+beforeEach(() => {
+  ;({ store, provider } = installRevisionedStorage(location))
+})
+
+afterEach(resetRevisionedStorage)
+
+async function save(canvasId: string, bytes: number[]) {
+  await persistStorageCanvasLocally({
+    ...location,
+    canvasId,
+    name: 'Design',
+    figBytes: new Uint8Array(bytes)
+  })
+  await drain()
+}
+
+/**
+ * Document `canvasId` as the previous release left a conflict: its save parked without saying why,
+ * and the copy's record saying it conflicted, with the revision it conflicted with or none.
+ */
+async function previousReleaseConflict(canvasId: string, conflictRevision: string | null) {
+  await save(canvasId, [1])
+  provider.saveElsewhere(canvasId, new Uint8Array([9]))
+  await save(canvasId, [1, 2])
+  const outbox = getOutbox()
+  for (const job of await outbox.list()) {
+    if (job.canvasId === canvasId) await outbox.update({ ...job, conflict: undefined })
+  }
+  // The previous release's record, whose fields this release no longer has.
+  await store.updateMeta(
+    canvasId,
+    asDouble<Partial<LocalCanvasMeta>>({ syncStatus: 'conflict', conflictRevision })
+  )
+  expect(await readStorageConflict(canvasId)).toBeNull()
+}
+
+/** The app starts again on the queue and copies it left, and sync starts with it. */
+async function restartSync() {
+  const jobs = await getOutbox().list()
+  const outbox = createMemoryOutbox()
+  resetOutboxForTests(outbox)
+  for (const job of jobs) await outbox.enqueue(job)
+  await drain()
+}
+
+/** What the queue and the copies' records hold, to compare before and after. */
+async function snapshot() {
+  return { jobs: await getOutbox().list(), metas: await store.listMetas() }
+}
+
+describe('conflicts the previous release recorded', () => {
+  test('are offered once sync starts, with the revision each conflicted with', async () => {
+    await previousReleaseConflict('named', 'r2')
+    await previousReleaseConflict('unnamed', null)
+
+    await restartSync()
+
+    expect(await readStorageConflict('named')).toMatchObject({ conflictRevision: 'r2' })
+    expect(await readStorageConflict('unnamed')).toMatchObject({ conflictRevision: null })
+    for (const id of ['named', 'unnamed']) {
+      const meta = await store.getMeta(id)
+      expect(meta?.syncStatus).toBe('pending')
+      expect(meta && 'conflictRevision' in meta ? meta.conflictRevision : undefined).toBeUndefined()
+    }
+  })
+
+  test('are resolved by each choice', async () => {
+    await previousReleaseConflict('taken', 'r2')
+    await previousReleaseConflict('kept', 'r4')
+    await previousReleaseConflict('replaced', null)
+    await restartSync()
+
+    await takeStoredVersion('taken', await offeredConflict('taken'))
+    const { id: copyId } = await keepBothVersions(
+      'kept',
+      'Design (copy)',
+      await offeredConflict('kept')
+    )
+    await replaceStoredVersion('replaced', await offeredConflict('replaced'))
+    await drain()
+
+    expect([...(provider.documents.get('taken')?.bytes ?? [])]).toEqual([9])
+    expect([...(provider.documents.get('kept')?.bytes ?? [])]).toEqual([9])
+    expect([...(provider.documents.get(copyId)?.bytes ?? [])]).toEqual([1, 2])
+    expect([...(provider.documents.get('replaced')?.bytes ?? [])]).toEqual([1, 2])
+    for (const id of ['taken', 'kept', 'replaced']) {
+      expect(await readStorageConflict(id)).toBeNull()
+      expect(await store.getMeta(id)).toMatchObject({ syncStatus: 'synced' })
+    }
+  })
+
+  test('of a copy whose save is no longer queued are offered for the copy', async () => {
+    await previousReleaseConflict('copy', 'r2')
+    const outbox = getOutbox()
+    for (const job of await outbox.list()) await outbox.remove(job.id)
+
+    await restartSync()
+
+    const meta = await store.getMeta('copy')
+    expect(await readStorageConflict('copy')).toEqual({
+      revision: meta?.revision,
+      conflictRevision: 'r2'
+    })
+    await replaceStoredVersion('copy', await offeredConflict('copy'))
+    await drain()
+    expect([...(provider.documents.get('copy')?.bytes ?? [])]).toEqual([1, 2])
+  })
+
+  test('are moved only once, however often sync starts', async () => {
+    await previousReleaseConflict('named', 'r2')
+    await previousReleaseConflict('unnamed', null)
+    await restartSync()
+    const once = await snapshot()
+
+    await adoptPreviousConflicts(store, getOutbox())
+    await Promise.all([
+      adoptPreviousConflicts(store, getOutbox()),
+      adoptPreviousConflicts(store, getOutbox())
+    ])
+
+    expect(await snapshot()).toEqual(once)
+  })
+})

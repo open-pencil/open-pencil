@@ -19,7 +19,7 @@ import {
 import { evictLocalFigCache } from '@/app/storage/cache-eviction'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
 import { uploadBaseOf } from '@/app/storage/sync/base'
-import { getOutbox } from '@/app/storage/sync/outbox'
+import { getOutbox, type Outbox } from '@/app/storage/sync/outbox'
 import { setUploadProgress } from '@/app/storage/sync/progress'
 import { pruneKeptSaves, readQueuedSave } from '@/app/storage/sync/queued'
 import { setPendingSyncCount, setSyncUI, syncUIState } from '@/app/storage/sync/status'
@@ -29,6 +29,7 @@ import {
   runnableJobs,
   type OutboxJob
 } from '@/app/storage/sync/types'
+import { adoptPreviousConflicts } from '@/app/storage/sync/upgrade'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 const MAX_ATTEMPTS = 8
@@ -300,6 +301,18 @@ function ensureOnlineListeners() {
   })
 }
 
+/** Each queue's conflicts from the previous release, moved onto its saves before it first runs. */
+const adopted = new WeakMap<Outbox, Promise<void>>()
+
+function adoptPreviousConflictsOnce(outbox: Outbox): Promise<void> {
+  let adopting = adopted.get(outbox)
+  if (!adopting) {
+    adopting = adoptPreviousConflicts(getLocalCanvasStore(), outbox)
+    adopted.set(outbox, adopting)
+  }
+  return adopting
+}
+
 /** Start or continue draining the outbox. Safe to call often. */
 export async function kickSyncEngine(): Promise<void> {
   ensureOnlineListeners()
@@ -307,6 +320,7 @@ export async function kickSyncEngine(): Promise<void> {
   pumping = true
   let pumpFailed = false
   try {
+    await adoptPreviousConflictsOnce(getOutbox())
     // Drain a few jobs per kick to avoid long tight loops blocking the tab.
     for (let i = 0; i < 3; i++) {
       const before = (await getOutbox().list()).length
