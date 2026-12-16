@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { asDouble } from '@open-pencil/test-support/doubles'
@@ -152,5 +152,44 @@ describe('conflicts the previous release recorded', () => {
     ])
 
     expect(await snapshot()).toEqual(once)
+  })
+})
+
+describe('moving the previous release’s conflicts when it fails', () => {
+  test('moves them on the next start of sync, as it is retried', async () => {
+    await previousReleaseConflict('named', 'r2')
+    spyOn(store, 'listMetas').mockRejectedValueOnce(new Error('The store is busy'))
+
+    await restartSync()
+    expect(await readStorageConflict('named')).toBeNull()
+    await drain()
+
+    expect(await readStorageConflict('named')).toMatchObject({ conflictRevision: 'r2' })
+  })
+
+  test('moves the rest once it failed partway, and the ones moved stay as they are', async () => {
+    await previousReleaseConflict('first', 'r2')
+    await previousReleaseConflict('second', 'r4')
+    const updateMeta = store.updateMeta.bind(store)
+    let writes = 0
+    // The second record written cannot be, the first time.
+    spyOn(store, 'updateMeta').mockImplementation(async (...args) => {
+      writes++
+      if (writes === 2) throw new Error('The store is busy')
+      return updateMeta(...args)
+    })
+
+    await restartSync()
+    await drain()
+
+    expect(await readStorageConflict('first')).toMatchObject({ conflictRevision: 'r2' })
+    expect(await readStorageConflict('second')).toMatchObject({ conflictRevision: 'r4' })
+    for (const id of ['first', 'second']) {
+      expect((await store.getMeta(id))?.syncStatus).toBe('pending')
+    }
+    expect((await getOutbox().list()).map((job) => job.canvasId).toSorted()).toEqual([
+      'first',
+      'second'
+    ])
   })
 })

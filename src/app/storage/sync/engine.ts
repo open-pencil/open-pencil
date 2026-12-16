@@ -309,6 +309,11 @@ function adoptPreviousConflictsOnce(outbox: Outbox): Promise<void> {
   if (!adopting) {
     adopting = adoptPreviousConflicts(getLocalCanvasStore(), outbox)
     adopted.set(outbox, adopting)
+    // A failure is not kept: the next start moves what is left, and what moved stays moved.
+    const failed = adopting
+    void failed.catch(() => {
+      if (adopted.get(outbox) === failed) adopted.delete(outbox)
+    })
   }
   return adopting
 }
