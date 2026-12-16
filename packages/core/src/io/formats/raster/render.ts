@@ -6,6 +6,7 @@ import { toExtendedSRGB } from '@open-pencil/scene-graph/color'
 import {
   getAxisAlignedWorldBounds,
   getNodeLocalMatrix,
+  localTransformFromWorld,
   getWorldMatrix
 } from '@open-pencil/scene-graph/coordinate'
 import { CORNER_FIELDS } from '@open-pencil/scene-graph/fields'
@@ -257,23 +258,7 @@ function relativeTo(parentWorld: Mat3, world: Mat3): Mat3 {
 }
 
 function applyWorldTransform(node: SceneNode, matrix: Mat3): void {
-  const determinant = matrix[0] * matrix[4] - matrix[1] * matrix[3]
-  const flipX = determinant < 0
-  const rotation = Math.atan2(matrix[3], flipX ? matrix[4] : matrix[0])
-  const cos = Math.cos(rotation)
-  const sin = Math.sin(rotation)
-  const centerX = node.width / 2
-  const centerY = node.height / 2
-  const m00 = flipX ? -cos : cos
-  const m01 = flipX ? sin : -sin
-  const m10 = sin
-  const m11 = cos
-
-  node.x = matrix[2] - centerX + m00 * centerX + m01 * centerY
-  node.y = matrix[5] - centerY + m10 * centerX + m11 * centerY
-  node.rotation = rotation * (180 / Math.PI)
-  node.flipX = flipX
-  node.flipY = false
+  Object.assign(node, localTransformFromWorld(node, matrix, Matrix.identity()))
 }
 
 export function renderNodesToImage(

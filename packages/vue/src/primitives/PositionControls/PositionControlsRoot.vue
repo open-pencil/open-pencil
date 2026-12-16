@@ -10,6 +10,7 @@ const {
   align,
   flip,
   rotate,
+  setIsometricFace,
   isMulti,
   active,
   panelProp,
@@ -24,6 +25,7 @@ const yValue = panelProp('y')
 const wValue = panelProp('width')
 const hValue = panelProp('height')
 const rotationValue = panelProp('rotation')
+const skewValue = panelProp('skew')
 const actions = {
   updateProp,
   commitProp,
@@ -31,6 +33,7 @@ const actions = {
   align,
   flip,
   rotate,
+  setIsometricFace,
   toggleIgnoreAutoLayout
 }
 </script>
@@ -45,6 +48,7 @@ const actions = {
     :w-value="wValue"
     :h-value="hValue"
     :rotation-value="rotationValue"
+    :skew-value="skewValue"
     :rotates="rotates"
     :in-auto-layout="inAutoLayout"
     :ignores-auto-layout="ignoresAutoLayout"

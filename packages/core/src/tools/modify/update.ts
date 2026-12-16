@@ -9,6 +9,7 @@ import type { FigmaNodeProxy } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import {
   layoutAngle,
+  layoutSkew,
   layoutFontSize,
   layoutLength,
   layoutPosition,
@@ -47,7 +48,7 @@ export const updateNode = defineTool({
   name: 'update_node',
 
   description:
-    'Update properties of an existing node: position, size, rotation, opacity, corner radius, visibility, lock, name, text, font.',
+    'Update properties of an existing node: position, size, rotation, skew, opacity, corner radius, visibility, lock, name, text, font.',
   execution: { kind: 'sync', mutation: 'properties' },
   input: v.strictObject({
     id: nodeIdInputSchema,
@@ -56,6 +57,7 @@ export const updateNode = defineTool({
     width: v.optional(layoutLength('Width', 1)),
     height: v.optional(layoutLength('Height', 1)),
     rotation: v.optional(layoutAngle('Rotation in degrees')),
+    skew: v.optional(layoutSkew('Skew in degrees: how far the y axis leans from the x axis')),
     opacity: v.optional(
       toolNumber(v.pipe(v.number(), v.minValue(0), v.maxValue(1), v.description('Opacity (0-1)')))
     ),
@@ -104,6 +106,10 @@ export const updateNode = defineTool({
     if (args.rotation !== undefined) {
       node.rotation = args.rotation
       updated.push('rotation')
+    }
+    if (args.skew !== undefined) {
+      graphOf(figma).updateNode(args.id, { skew: args.skew })
+      updated.push('skew')
     }
     if (args.opacity !== undefined) {
       node.opacity = args.opacity

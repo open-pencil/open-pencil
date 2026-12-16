@@ -42,18 +42,21 @@ export function frameLabelPlacement(
   const orientation = (Math.atan2(world[3], world[0]) * 180) / Math.PI
   const turns = Math.floor((orientation + 45) / 90)
   const corner = ((turns % 4) + 4) % 4
-  const origin = Matrix.mapPoint(world, {
-    x: corner >= 2 ? node.width : 0,
-    y: corner === 1 || corner === 2 ? node.height : 0
-  })
-  const width = corner % 2 === 0 ? node.width : node.height
-  const height = corner % 2 === 0 ? node.height : node.width
-  const rotation = orientation - turns * 90
-  const offset = Matrix.mapPoint(Matrix.rotated((rotation * Math.PI) / 180), {
-    x: anchor.x * width,
-    y: anchor.y * height
-  })
-  return { x: origin.x + offset.x, y: origin.y + offset.y, rotation, width, height }
+  const sideways = corner % 2 === 1
+  const [width, height] = sideways ? [node.height, node.width] : [node.width, node.height]
+  // The anchor in the layer's own unit square, so it stays on a skewed layer's edges.
+  const own = [
+    { x: anchor.x, y: anchor.y },
+    { x: anchor.y, y: 1 - anchor.x },
+    { x: 1 - anchor.x, y: 1 - anchor.y },
+    { x: 1 - anchor.y, y: anchor.x }
+  ][corner]
+  // Text runs along the layer's x axis, or its y axis when that is the readable one.
+  const along = sideways ? Math.atan2(world[4], world[1]) : Math.atan2(world[3], world[0])
+  const degrees = (along * 180) / Math.PI + (corner === 1 || corner === 2 ? 180 : 0)
+  const rotation = ((((degrees + 180) % 360) + 360) % 360) - 180
+  const at = Matrix.mapPoint(world, { x: own.x * node.width, y: own.y * node.height })
+  return { ...at, rotation, width, height }
 }
 
 type LabelTransform = ReturnType<typeof labelTransform>

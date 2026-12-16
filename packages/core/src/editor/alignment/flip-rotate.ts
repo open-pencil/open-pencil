@@ -5,8 +5,9 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
+import { ISOMETRIC_FACES, type IsometricFace } from '#core/geometry/isometric'
 
-type TurnPlace = Pick<SceneNode, 'rotation'> & Partial<Pick<SceneNode, 'x' | 'y'>>
+type TurnPlace = Pick<SceneNode, 'rotation'> & Partial<Pick<SceneNode, 'x' | 'y' | 'skew'>>
 
 export function createFlipRotateActions(ctx: EditorContext) {
   function flipNodes(nodeIds: string[], axis: 'horizontal' | 'vertical') {
@@ -26,7 +27,7 @@ export function createFlipRotateActions(ctx: EditorContext) {
     ctx.requestRender()
   }
 
-  function turnNodes(turns: Map<string, TurnPlace>) {
+  function turnNodes(turns: Map<string, TurnPlace>, label = 'Rotate') {
     const turned = [...turns].filter(([id]) => ctx.graph.getNode(id))
     if (turned.length === 0) {
       return
@@ -34,7 +35,7 @@ export function createFlipRotateActions(ctx: EditorContext) {
     for (const [id] of turned) {
       assertNodeEditable(ctx.graph, id)
     }
-    recordEdit(ctx, { label: 'Rotate', selection: 'restore' }, () => {
+    recordEdit(ctx, { label, selection: 'restore' }, () => {
       for (const [id, turn] of turned) {
         ctx.graph.updateNode(id, turn)
       }
@@ -55,5 +56,11 @@ export function createFlipRotateActions(ctx: EditorContext) {
     turnNodes(turns)
   }
 
-  return { flipNodes, rotateNodes, turnNodes }
+  /** Lays layers on a face of an isometric cube, about their centers, or flat again for null. */
+  function setIsometricFace(nodeIds: string[], face: IsometricFace | null) {
+    const turn = face ? ISOMETRIC_FACES[face] : { rotation: 0, skew: 0 }
+    turnNodes(new Map(nodeIds.map((id) => [id, turn])), 'Isometric')
+  }
+
+  return { flipNodes, rotateNodes, setIsometricFace, turnNodes }
 }

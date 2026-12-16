@@ -57,6 +57,8 @@ Drag a selected layer. Arrow keys move it by one pixel, and by ten with <Keys ma
 
 To type an exact size or angle, use **W**, **H**, and the angle field in the Design panel. <Keys mac="⇧ H" other="Shift H" /> and <Keys mac="⇧ V" other="Shift V" /> flip the selection across or upside down.
 
+To slant a layer, type an angle in **Skew**. The cube button beside it lays the selection on the **Top**, **Left**, or **Right face** of an isometric cube, and **Lay flat** puts it back upright. Figma has no skew field, but shows the skewed layers of a saved `.fig` file the same way.
+
 ## Copy, Paste, and Delete
 
 - <Keys mac="⌘ D" other="Ctrl D" /> makes a copy next to the original.

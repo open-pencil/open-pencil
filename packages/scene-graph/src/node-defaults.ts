@@ -161,6 +161,7 @@ function defaultFields(type: NodeType) {
     width: 100,
     height: 100,
     rotation: 0,
+    skew: 0,
     source: createDefaultSourceMetadata(),
     derivedLayout: null,
     fills: defaultFills(type),

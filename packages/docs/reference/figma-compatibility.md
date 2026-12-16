@@ -42,7 +42,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Masks | ✅ | Use as Mask (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>); alpha, vector, and luminance mask types in the Mask section |
 | Layer types & hierarchy | ✅ | 19 node types, flat Map + parent-child tree |
 | Select layers | ✅ | Click, shift-click, marquee selection |
-| Alignment & position | ✅ | Position, rotation, dimensions in properties panel |
+| Alignment & position | ✅ | Position, rotation, dimensions in properties panel; a skew, which Figma keeps in the layer's transform but has no field for, opens, edits, and saves |
 | Copy & paste objects | ✅ | Standard clipboard + Figma Kiwi binary format; Copy as text/SVG/PNG/JSX |
 | Scale layers proportionally | ✅ | Shift-resize and the aspect ratio lock keep proportions; the Scale tool (<kbd>K</kbd>) and the panel's scale factor scale strokes, effects, and text too |
 | Lock & unlock layers | ✅ | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>L</kbd> toggles lock; locked nodes can't be selected/moved from canvas |

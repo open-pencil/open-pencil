@@ -5,6 +5,7 @@ export const TRANSFORM_FIELDS = [
   'x',
   'y',
   'rotation',
+  'skew',
   'flipX',
   'flipY'
 ] as const satisfies readonly (keyof SceneNode)[]

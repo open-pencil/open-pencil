@@ -64,7 +64,7 @@ describe('LAYOUT_AFFECTING_KEYS membership', () => {
   })
 
   test('has exactly the expected number of keys', () => {
-    // x,y,width,height,rotation,flipX,flipY = 7
+    // x,y,width,height,rotation,skew,flipX,flipY = 8
     // layoutMode,layoutDirection,itemSpacing,counterAxisSpacing = 4
     // paddingLeft,paddingRight,paddingTop,paddingBottom = 4
     // primaryAxisAlign,counterAxisAlign,counterAxisAlignContent = 3
@@ -74,7 +74,7 @@ describe('LAYOUT_AFFECTING_KEYS membership', () => {
     // gridTemplateColumns,gridTemplateRows,gridColumnGap,gridRowGap,gridPosition = 5
     // minWidth,maxWidth,minHeight,maxHeight,targetAspectRatio = 5
     // relativeWidth,relativeHeight = 2
-    // Total: 39
-    expect(LAYOUT_AFFECTING_KEYS.size).toBe(39)
+    // Total: 40
+    expect(LAYOUT_AFFECTING_KEYS.size).toBe(40)
   })
 })

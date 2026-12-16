@@ -193,6 +193,8 @@ export type StyleProps = {
   mask?: boolean | 'alpha' | 'luminance' | 'vector'
   rotate?: number
   rotation?: number
+  /** Leans the layer's y axis by this many degrees, before it turns; both axes keep their length. */
+  skew?: number
   /** Reflects the layer across its vertical centre line, before it turns. */
   flipX?: boolean
   /** Reflects the layer across its horizontal centre line, before it turns. */

@@ -1,6 +1,7 @@
 import { computed } from 'vue'
 
 import {
+  type IsometricFace,
   panelNumber,
   panelPosition,
   panelPositionChange,
@@ -15,7 +16,7 @@ import { usePanelSize } from '#vue/controls/panel-size/use'
 import { usePropScrub } from '#vue/controls/prop-scrub/use'
 import { useEditor } from '#vue/editor/context'
 
-type PanelProp = 'x' | 'y' | 'rotation' | 'width' | 'height'
+type PanelProp = 'x' | 'y' | 'rotation' | 'skew' | 'width' | 'height'
 
 /**
  * The selection's X, Y, rotation, width, and height as the Design panel shows and edits them, and
@@ -111,6 +112,10 @@ export function usePosition() {
     editor.rotateNodes(ids.value, degrees)
   }
 
+  function setIsometricFace(face: IsometricFace | null) {
+    editor.setIsometricFace(ids.value, face)
+  }
+
   return {
     editor,
     nodes,
@@ -129,6 +134,7 @@ export function usePosition() {
     cancelProp,
     align,
     flip,
-    rotate
+    rotate,
+    setIsometricFace
   }
 }

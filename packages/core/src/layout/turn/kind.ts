@@ -10,7 +10,11 @@ function nearMultipleOf(degrees: number, step: number): boolean {
   return Math.min(rest, step - rest) < TURN_TOLERANCE_DEGREES
 }
 
-export function turnOf(node: Pick<SceneNode, 'rotation'>): Turn {
+export function turnOf(node: Pick<SceneNode, 'rotation' | 'skew'>): Turn {
+  // A skewed layer takes the box around its corners, as one turned off its axes does.
+  if (node.skew !== 0) {
+    return 'oblique'
+  }
   if (nearMultipleOf(node.rotation, 360)) {
     return 'none'
   }
@@ -23,17 +27,17 @@ export function turnOf(node: Pick<SceneNode, 'rotation'>): Turn {
   return 'oblique'
 }
 
-export function isTurned(node: Pick<SceneNode, 'rotation'>): boolean {
+export function isTurned(node: Pick<SceneNode, 'rotation' | 'skew'>): boolean {
   return turnOf(node) !== 'none'
 }
 
-export function keepsOwnAxes(node: Pick<SceneNode, 'rotation'>): boolean {
+export function keepsOwnAxes(node: Pick<SceneNode, 'rotation' | 'skew'>): boolean {
   const turn = turnOf(node)
   return turn === 'none' || turn === 'half'
 }
 
 export function ownAxisAlong(
-  node: Pick<SceneNode, 'rotation'>,
+  node: Pick<SceneNode, 'rotation' | 'skew'>,
   axis: 'width' | 'height'
 ): 'width' | 'height' | null {
   const turn = turnOf(node)

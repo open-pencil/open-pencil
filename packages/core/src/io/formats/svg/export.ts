@@ -46,6 +46,9 @@ import type { SVGTextLayout } from './text/lines'
 
 // --- Main recursive renderer ---
 
+/** Decimals a skewed axis keeps: two would move the far edge of a large layer by whole pixels. */
+const AXIS_DECIMALS = 6
+
 function buildTransformAttr(node: SceneNode): string | undefined {
   const transforms: string[] = []
   if (node.x !== 0 || node.y !== 0) transforms.push(`translate(${round(node.x)}, ${round(node.y)})`)
@@ -59,6 +62,13 @@ function buildTransformAttr(node: SceneNode): string | undefined {
   if (node.rotation !== 0) {
     const pivot = getNodeRotationOrigin(node)
     transforms.push(`rotate(${round(node.rotation)}, ${round(pivot.x)}, ${round(pivot.y)})`)
+  }
+  if (node.skew !== 0) {
+    const { y } = getNodeRotationOrigin(node)
+    const angle = (node.skew * Math.PI) / 180
+    const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
+    const axis = `${round(sin, AXIS_DECIMALS)} ${round(cos, AXIS_DECIMALS)}`
+    transforms.push(`matrix(1 0 ${axis} ${round(-sin * y)} ${round((1 - cos) * y)})`)
   }
   return transforms.length > 0 ? transforms.join(' ') : undefined
 }
@@ -391,7 +401,7 @@ export function renderNodeSVGElement(
 ): SVGNode | null {
   const colors = { from: graph.documentColorSpace, to: colorSpace }
   const ctx: SVGExportContext = { defs: [], defIdCounter: 0, graph, colors, ...services }
-  const drawn = renderNode({ ...node, x: 0, y: 0, rotation: 0, opacity: 1 }, ctx)
+  const drawn = renderNode({ ...node, x: 0, y: 0, rotation: 0, skew: 0, opacity: 1 }, ctx)
   if (!drawn) return null
   // A straight line has no height or width, but its stroke still needs a viewport to draw in.
   const width = Math.max(1, round(node.width))

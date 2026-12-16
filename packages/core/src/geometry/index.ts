@@ -1,3 +1,5 @@
+export { ISOMETRIC_FACES } from './isometric'
+export type { IsometricFace } from './isometric'
 export {
   figmaRotation,
   panelNumber,

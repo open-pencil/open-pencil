@@ -111,3 +111,19 @@ test('section and nested frame hit targets follow their rendered title transform
   expect(hitTestFrameTitle(graph, 184, 60, 1, page.id, font)?.id).toBe(frame.id)
   expect(hitTestFrameTitle(graph, 230, 74, 1, page.id, font)).toBeNull()
 })
+
+test("a skewed frame's size label stays centred on its bottom edge", () => {
+  const { graph, frame } = fixture()
+  for (const [rotation, skew] of [
+    [30, 30],
+    [30, -30],
+    [-30, -30]
+  ]) {
+    graph.updateNode(frame.id, { rotation, skew })
+    const edge = createSceneGeometry(graph).toWorld(frame, { x: 40, y: 40 })
+    const label = frameLabelPlacement(frame, graph, null, { x: 0.5, y: 1 })
+    expect(label.x).toBeCloseTo(edge.x)
+    expect(label.y).toBeCloseTo(edge.y)
+    expect(label.rotation).toBeCloseTo(rotation)
+  }
+})
