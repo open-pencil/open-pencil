@@ -55,7 +55,7 @@ const RING: VectorNetwork = {
 }
 
 /** Alpha along the row through `y`, from `x0` to `x1`, of the ring's dashed stroke. */
-function strokeRow(y: number, x0: number, x1: number): number[] {
+function strokeRow(y: number, x0: number, x1: number, dashPattern = [8, 8]): number[] {
   const graph = new SceneGraph()
   const page = expectDefined(graph.getPages()[0], 'page')
   const ring = graph.createNode('VECTOR', page.id, {
@@ -73,7 +73,7 @@ function strokeRow(y: number, x0: number, x1: number): number[] {
         align: 'CENTER',
         cap: 'NONE',
         join: 'MITER',
-        dashPattern: [8, 8]
+        dashPattern
       }
     ]
   })
@@ -111,4 +111,10 @@ test('a dashed vector dashes every contour after the first, across its short seg
   // Figma runs the dash pattern on along each contour; restarting it on every 5 px segment
   // inked the inner square solid.
   expect(gaps(strokeRow(INNER.from, INNER.from + 1, INNER.to - 1))).toBeGreaterThan(4)
+})
+
+test('a vector with dashes of no length or a negative one strokes solid', () => {
+  for (const dashPattern of [[0], [0, 0], [8, -4], [1e-50, 1e-50], [3e38]]) {
+    expect(gaps(strokeRow(0, 2, OUTER - 2, dashPattern))).toBe(0)
+  }
 })
