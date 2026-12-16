@@ -561,3 +561,29 @@ describe('keeping both while another window replaces with the same save', () => 
     expect(await readStorageConflict(binding.documentId)).toBeNull()
   })
 })
+
+describe('taking the stored version while another window saves', () => {
+  test('leaves that save unsent rather than calling the copy synced', async () => {
+    const first = await openWindow()
+    const second = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    await editAndSave(first, 'First')
+    await drain()
+    const offered = await offeredConflict(binding.documentId)
+    setOnline(false)
+    let secondWork: number[] = []
+    const updateMeta = storage.store.updateMeta.bind(storage.store)
+    // The second window saves once the stored version is in the copy, before it is called synced.
+    spyOn(storage.store, 'updateMeta').mockImplementationOnce(async (...args) => {
+      secondWork = await editAndSave(second, 'Second')
+      return updateMeta(...args)
+    })
+    await takeStoredVersion(binding.documentId, offered)
+
+    expect(await local()).toEqual(secondWork)
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'pending'
+    })
+    expect(await queued()).toBe(1)
+  })
+})

@@ -220,11 +220,16 @@ export async function seedStorageCanvasFromRemote(
   if (!written) return null
   const { revision } = written
   if (options.markSynced === false) return revision
-  await getLocalCanvasStore().updateMeta(options.canvasId, {
-    lastSyncedAt: options.updatedAt || new Date().toISOString(),
-    syncStatus: 'synced',
-    lastSyncError: null
-  })
+  // Only the revision written here: a save another window made since has not uploaded.
+  await getLocalCanvasStore().updateMeta(
+    options.canvasId,
+    {
+      lastSyncedAt: options.updatedAt || new Date().toISOString(),
+      syncStatus: 'synced',
+      lastSyncError: null
+    },
+    { expectedRevision: revision }
+  )
   await evictLocalFigCache(new Set([options.canvasId]))
   return revision
 }
