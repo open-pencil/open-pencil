@@ -255,6 +255,14 @@ test('a rendered layer is selected to be read, and nothing changes while it is',
   expect(() => editor.deleteSelected()).toThrow(InspectedLayerError)
   expect(getNodeOrThrow(editor.graph, text.id).x).toBe(16)
 
+  // A tool that draws lets go of the layer, so what it draws is not refused.
+  editor.setTool('HAND')
+  expect(editor.state.inspecting).toBe(true)
+  editor.setTool('FRAME')
+  expect(editor.state.selectedIds.size).toBe(0)
+  expect(() => editor.createShape('FRAME', 400, 400, 50, 50)).not.toThrow()
+  editor.setTool('SELECT')
+
   // Enter and Shift+Enter move through the render as through any layers.
   editor.select([id])
   expect(resolveEditorProfile(editor.state).layerEdits).toBe('all')

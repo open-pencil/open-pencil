@@ -11,6 +11,7 @@ import { createPenActions, type UpdateNodeWithUndo } from './shapes/pen/draw'
 import { createPencilActions } from './shapes/pencil'
 import { nextNumberedName } from './structure/rename'
 import type { EditorContext } from './types'
+import { READ_ONLY_TOOLS } from './views/profile'
 export type { PenDragOptions } from './shapes/pen/draw'
 
 /** Layers Figma numbers when drawn, as "Rectangle 1"; others keep their type's name. */
@@ -73,10 +74,12 @@ export function createShapeActions(ctx: EditorContext, updateNodeWithUndo: Updat
   /**
    * Picks a tool. Another tool than the pen ends the path it is drawing and keeps what was drawn,
    * the hand too, as in Figma desktop 126. A tool `held` only while a key is down, as Space holds
-   * the hand to pan, leaves the path to continue once it is let go.
+   * the hand to pan, leaves the path to continue once it is let go. A tool that draws lets go
+   * of a rendered layer selected to be read, which would otherwise refuse what it draws.
    */
   function setTool(tool: typeof ctx.state.activeTool, options?: { held?: boolean }) {
     if (ctx.state.penState && tool !== 'PEN' && !options?.held) penActions.penCommit(false)
+    if (ctx.state.inspecting && !READ_ONLY_TOOLS.has(tool)) ctx.setSelectedIds(new Set())
     ctx.setActiveTool(tool)
   }
 
