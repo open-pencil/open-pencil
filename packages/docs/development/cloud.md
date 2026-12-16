@@ -515,8 +515,10 @@ opens the same outbox and copies, so it can drop a queued save that a newer buil
 another window, and it shows a conflict the newer build recorded on the parked save as pending,
 with no choice offered; returning to the newer build does not restore a dropped upload. The
 databases keep their versions, since a build that asked for a newer one would wait for every open
-tab of the older build to close. Opening a Cloud document also joins its room on the relay. An empty
-room takes the first editor's document once the relay has answered; a tab that opened the stored
+tab of the older build to close.
+
+Opening a Cloud document also joins its room on the relay. An empty room takes the first editor's
+document once the relay has answered; a tab that opened the stored
 file takes the room's copy when the room already has one, because each read of a `.fig` gives the
 layers new IDs. One signed-in editor, the one with the lowest presence client, saves for the room;
 the others drop their queued uploads and count their edits as saved. Guests who open a link join
