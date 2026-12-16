@@ -1,0 +1,124 @@
+import 'fake-indexeddb/auto'
+import { afterEach, describe, expect, test } from 'bun:test'
+
+import type { EditorStore } from '@/app/editor/session'
+import { readStorageConflict } from '@/app/storage/sync'
+
+import { runCleanups, until } from '#tests/helpers/collab/cloud'
+import {
+  holdNextCopyWrite,
+  joinAsSaver,
+  joinFirstEditor,
+  settle,
+  watchUploads
+} from '#tests/helpers/collab/saver'
+import { binding, setOnline, useStorageWindows } from '#tests/helpers/storage/windows'
+
+const storage = useStorageWindows()
+const { openWindow, local, queued } = storage
+
+afterEach(runCleanups)
+
+/** An edit in `store`'s room, which its next save holds. */
+function editRoom(store: EditorStore, name: string) {
+  const page = store.graph.getPages()[0]
+  if (!page) throw new Error('Expected a page')
+  store.graph.createNode('FRAME', page.id, { name })
+  store.markDocumentChanged()
+}
+
+describe('a room’s saver demoted while its save is written', () => {
+  test('drops that save with the room’s others, and saves the room again once re-elected', async () => {
+    const inRoom = await openWindow()
+    const uploads = watchUploads(storage.provider)
+    const relay = await joinAsSaver(inRoom)
+    // What the tab saves as it joins has landed before the test's own save.
+    await inRoom.whenSavesSettled()
+    const write = holdNextCopyWrite(storage.store)
+    editRoom(inRoom, 'Room')
+    const saving = inRoom.saveFigFile()
+    await write.reached
+
+    // Another editor saves for the room while the write is on its way, and a newer revision is
+    // stored elsewhere before it lands.
+    const first = joinFirstEditor(relay)
+    await until(() => !inRoom.state.autosaveEnabled)
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    write.release()
+    await saving
+    await settle()
+    expect(await queued()).toBe(0)
+
+    // The other editor leaves, and this tab saves the room's document again.
+    await first.leave()
+    await until(() => inRoom.state.autosaveEnabled)
+    editRoom(inRoom, 'Checkpoint')
+    expect(await inRoom.saveFigFile()).toBe(true)
+    await settle()
+
+    expect(await readStorageConflict(binding.documentId)).toBeNull()
+    expect(uploads.stores.at(-1)).toEqual(await local())
+    expect(await queued()).toBe(0)
+  })
+
+  test('keeps a save that lands once it saves for the room again', async () => {
+    const inRoom = await openWindow()
+    const uploads = watchUploads(storage.provider)
+    const relay = await joinAsSaver(inRoom)
+    // What the tab saves as it joins has landed before the test's own save.
+    await inRoom.whenSavesSettled()
+    setOnline(false)
+    const write = holdNextCopyWrite(storage.store)
+    editRoom(inRoom, 'Room')
+    const saving = inRoom.saveFigFile()
+    await write.reached
+
+    // Demoted, and saving for the room again before the save lands.
+    const first = joinFirstEditor(relay)
+    await until(() => !inRoom.state.autosaveEnabled)
+    await first.leave()
+    await until(() => inRoom.state.autosaveEnabled)
+    write.release()
+    await saving
+    await inRoom.whenSavesSettled()
+    setOnline(true)
+    await settle()
+
+    // The save is the new tenure's, which uploads it as the room's.
+    expect(await readStorageConflict(binding.documentId)).toBeNull()
+    expect(uploads.stores.at(-1)).toEqual(await local())
+    expect(await queued()).toBe(0)
+  })
+
+  test('drops a save that lands once it was demoted again, with that tenure’s saves', async () => {
+    const inRoom = await openWindow()
+    const relay = await joinAsSaver(inRoom)
+    // What the tab saves as it joins has landed before the test's own save.
+    await inRoom.whenSavesSettled()
+    setOnline(false)
+    const write = holdNextCopyWrite(storage.store)
+    editRoom(inRoom, 'Room')
+    const saving = inRoom.saveFigFile()
+    await write.reached
+
+    // Demoted, saving for the room again and saving, then demoted again, before the save lands.
+    const first = joinFirstEditor(relay)
+    await until(() => !inRoom.state.autosaveEnabled)
+    await first.leave()
+    await until(() => inRoom.state.autosaveEnabled)
+    editRoom(inRoom, 'Again')
+    // Saves run one at a time, so this one waits behind the first.
+    const again = inRoom.saveFigFile()
+    joinFirstEditor(relay, 2)
+    await until(() => !inRoom.state.autosaveEnabled)
+    write.release()
+    await saving
+    await again
+    await inRoom.whenSavesSettled()
+    await settle()
+
+    // The other editor saves for the room, which holds every edit; nothing of this tab waits.
+    expect(await queued()).toBe(0)
+    expect(storage.provider.writes).toEqual([])
+  })
+})

@@ -521,7 +521,8 @@ Opening a Cloud document also joins its room on the relay. An empty room takes t
 document once the relay has answered; a tab that opened the stored
 file takes the room's copy when the room already has one, because each read of a `.fig` gives the
 layers new IDs. One signed-in editor, the one with the lowest presence client, saves for the room;
-the others drop their queued uploads and count their edits as saved. Guests who open a link join
+the others count their edits as saved, and a tab that stops saving drops the saves it made for the
+room, once those still being written have landed. Guests who open a link join
 the room with the link's permission and never save. The saver replaces a revision its own save
 conflicts with, since the room holds every edit in it; a save made outside the room on the same
 device keeps its conflict for the person, and the room's saves wait behind it until they choose.

@@ -64,6 +64,8 @@ export function electCloudSaver(
 async function catchUpWithServer(store: EditorStore): Promise<void> {
   const binding = store.getStorageBinding()
   if (!binding) return
+  // A save on its way lands first, so the base it leaves is the one read here, and it is the room's.
+  await store.whenSavesSettled()
   const before = store.getStorageSaveBase()
   const documents = await createStorageAdapter(binding).listDocuments()
   const current = documents.find((document) => document.id === binding.documentId)
@@ -101,39 +103,60 @@ export function followSaver(
   const documentId = () => store.getStorageBinding()?.documentId ?? null
   /**
    * The local revisions of the saves this tab made for the room while it saved for it, which hold
-   * the room's edits: the saves it settles conflicts of and drops once it stops saving. Others on
-   * this device, such as a save made outside the room or one this tab opened, wait for the person.
+   * the room's edits: the saves it settles conflicts of and drops once it stops saving, with those
+   * still being written then. Others on this device, such as a save made outside the room or one
+   * this tab opened, wait for the person.
    */
   let made = new Set<number>()
-  roomSaves.set(store, () => made)
+  /**
+   * The saves of the tenure that ended last, while its demotion waits for the saves it asked for
+   * to land: one that lands then is still the room's, and is dropped with them.
+   */
+  let settling: Set<number> | null = null
+  roomSaves.set(store, () => new Set([...made, ...(settling ?? [])]))
   onScopeDispose(() => roomSaves.delete(store))
   watch(
     () => store.getStorageSaveBase(),
     (base) => {
-      if (saving === true && base?.localRevision != null) made.add(base.localRevision)
+      if (base?.localRevision == null) return
+      if (saving === true) made.add(base.localRevision)
+      else settling?.add(base.localRevision)
     },
     { flush: 'sync' }
   )
+
+  /** Counts the times this tab started or stopped saving, so a decision can tell it still holds. */
+  let tenure = 0
 
   async function decide() {
     const saver = electCloudSaver(session.presence(), { clientId: session.clientId, canSave })
     const next = saver === session.clientId
     if (next === saving) return
     saving = next
+    const decided = ++tenure
+    // Still open, and saving for the room as this decision found: no later one took over.
+    const current = () => open() && tenure === decided
     store.state.autosaveEnabled = next
     // Edits an earlier saver left without uploading, or made where nobody saved, are this tab's now.
     if (next && session.saves.unsaved()) store.markDocumentChanged()
     if (!next) {
-      // The room holds those edits, and its saver uploads them; later saves go in a new set.
+      // The room holds those edits, and its saver uploads them; later saves go in a new set. A save
+      // asked for before is still on its way, autosave being off now: it lands, and is dropped too.
       const [id, revisions] = [documentId(), made]
       made = new Set()
-      if (id) await dropCanvasSaves(id, revisions)
+      settling = revisions
+      await store.whenSavesSettled()
+      if (settling === revisions) settling = null
+      // A room stopped meanwhile leaves them: a restore drops them itself, and a tab moved to
+      // another document keeps them for the one it left.
+      if (id && open()) await dropCanvasSaves(id, revisions)
       return
     }
-    if (!(await roomIsCurrent()) || !open()) return
+    if (!(await roomIsCurrent()) || !current()) return
     await catchUpWithServer(store).catch(() => undefined)
     // Only a stored document saves without asking where; the room never adds a file prompt.
-    if (open() && store.getStorageBinding() && store.hasUnsavedChanges()) await store.saveFigFile()
+    if (current() && store.getStorageBinding() && store.hasUnsavedChanges())
+      await store.saveFigFile()
   }
 
   /** Tells the room its edits are saved once this tab's upload of all of them is on the server. */
