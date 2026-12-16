@@ -1,9 +1,14 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
-import { getOutbox } from '@/app/storage/sync'
+import {
+  adoptStoredVersion,
+  getOutbox,
+  replaceStoredVersion,
+  takeStoredVersion
+} from '@/app/storage/sync'
 import { deleteStoredDocument } from '@/app/storage/workspace/delete'
 
-import { drainStorageSync as drain } from '#tests/helpers/storage/revisions'
+import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
 import {
   binding,
   framesIn,
@@ -159,5 +164,75 @@ describe('saves from two windows that have not uploaded yet', () => {
     expect(storage.provider.writes).toEqual([])
     expect(await queued()).toBe(0)
     expect(await keptSaves()).toBe(0)
+  })
+})
+
+// Gaps the document-wide status and clean-ups leave, recorded until the maintainer decides.
+describe('another window’s save behind a conflict', () => {
+  /**
+   * A revision is stored elsewhere; the second window's save conflicts with it, and the first
+   * window's save, made from other content, waits behind it.
+   */
+  async function conflictWithSaveBehind() {
+    const first = await openWindow()
+    const second = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    setOnline(false)
+    await editAndSave(second, 'Second')
+    const firstWork = await editAndSave(first, 'First')
+    setOnline(true)
+    await drain()
+    return { first, second, firstWork }
+  }
+
+  test.failing(
+    'keeps its conflict when it conflicts while replacing writes the state',
+    async () => {
+      await conflictWithSaveBehind()
+      const offered = await offeredConflict(binding.documentId)
+      const updateMeta = storage.store.updateMeta.bind(storage.store)
+      // Another window takes the stored version, and the save behind uploads and conflicts.
+      spyOn(storage.store, 'updateMeta').mockImplementationOnce(async (...args) => {
+        await takeStoredVersion(binding.documentId, offered)
+        await drain()
+        return updateMeta(...args)
+      })
+      await replaceStoredVersion(binding.documentId, offered)
+      await drain()
+
+      expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+        syncStatus: 'conflict'
+      })
+    }
+  )
+
+  test.failing('stays queued when the document is restored to a version', async () => {
+    await conflictWithSaveBehind()
+    await adoptStoredVersion(binding.documentId)
+    expect(await queued()).toBeGreaterThan(0)
+  })
+})
+
+describe('a save made while an earlier one conflicts', () => {
+  test.failing('leaves the conflict the earlier save met while it was written', async () => {
+    const first = await openWindow()
+    const second = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    setOnline(false)
+    await editAndSave(second, 'Second')
+    // The second window's save uploads and conflicts after the first one read the queue.
+    const writeCanvas = storage.store.writeCanvas.bind(storage.store)
+    spyOn(storage.store, 'writeCanvas').mockImplementationOnce(async (input) => {
+      setOnline(true)
+      await drain()
+      return writeCanvas(input)
+    })
+    await editAndSave(first, 'First')
+    await drain()
+
+    expect(await queued()).toBe(2)
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict'
+    })
   })
 })
