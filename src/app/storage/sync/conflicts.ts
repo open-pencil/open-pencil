@@ -235,7 +235,13 @@ export async function replaceStoredVersion(
     named === null ? await conflictedCanvas(canvasId, conflict) : checked
   const baseRevision = newest ?? meta.remoteRevision ?? null
   const outbox = getOutbox()
-  await store.updateMeta(canvasId, { syncStatus: 'pending', lastSyncError: null })
+  // Only over the copy as it was checked: another window taking the stored version or keeping both
+  // meanwhile rewrote it, and its state stands.
+  await store.updateMeta(
+    canvasId,
+    { syncStatus: 'pending', lastSyncError: null },
+    { expectedRevision: meta.revision }
+  )
   // The copy's bytes now build on that revision, while they are the save that conflicted.
   await store.updateMeta(
     canvasId,

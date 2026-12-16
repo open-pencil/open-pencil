@@ -233,3 +233,34 @@ describe('storage revisions', () => {
     ).rejects.toBeInstanceOf(StorageConflictChangedError)
   })
 })
+
+describe('replacing with a save while another window resolves the same conflict', () => {
+  /** A save that conflicted with a revision stored elsewhere, and the choice offered for it. */
+  async function namedConflict() {
+    await save('canvas-1', [1])
+    provider.saveElsewhere('canvas-1', new Uint8Array([9]))
+    await save('canvas-1', [1, 2])
+    return offeredConflict('canvas-1')
+  }
+
+  /** Runs `meanwhile` as replacing writes the document's state. */
+  function duringStateWrite(meanwhile: () => Promise<unknown>) {
+    const updateMeta = store.updateMeta.bind(store)
+    spyOn(store, 'updateMeta').mockImplementationOnce(async (...args) => {
+      await meanwhile()
+      return updateMeta(...args)
+    })
+  }
+
+  test('leaves the stored version another window took, refusing', async () => {
+    const offered = await namedConflict()
+    duringStateWrite(() => takeStoredVersion('canvas-1', offered))
+
+    await expect(replaceStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
+
+    expect(await store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'synced' })
+    expect(await getOutbox().list()).toEqual([])
+  })
+})
