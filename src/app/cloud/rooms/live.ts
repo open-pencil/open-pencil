@@ -17,6 +17,7 @@ import {
   adoptStoredVersion,
   dropCanvasUploads,
   kickSyncEngine,
+  readStorageConflict,
   replaceStoredVersion,
   StorageConflictChangedError
 } from '@/app/storage/sync'
@@ -83,9 +84,15 @@ export function electCloudSaver(
 async function catchUpWithServer(store: EditorStore): Promise<void> {
   const binding = store.getStorageBinding()
   if (!binding) return
+  const before = store.getStorageSaveBase()
   const documents = await createStorageAdapter(binding).listDocuments()
   const current = documents.find((document) => document.id === binding.documentId)
-  if (current?.revision && store.getStorageBinding() === binding) {
+  // A save made meanwhile already builds on the room's edits, and its successors on it.
+  if (
+    current?.revision &&
+    store.getStorageBinding() === binding &&
+    store.getStorageSaveBase() === before
+  ) {
     store.setStorageSaveBase({ localRevision: null, remoteRevision: current.revision })
   }
 }
@@ -106,6 +113,22 @@ function followSaver(
 ): () => boolean {
   let saving: boolean | null = null
   const documentId = () => store.getStorageBinding()?.documentId ?? null
+  /**
+   * The local revisions of the saves this tab made for the room, by document, which hold the
+   * room's edits: the saves it settles conflicts of. Others on this device, such as a save made
+   * outside the room or one this tab opened, wait for the person.
+   */
+  const made = new Map<string, Set<number>>()
+  const madeFor = (id: string) => made.get(id) ?? new Set<number>()
+  watch(
+    () => store.getStorageSaveBase(),
+    (base) => {
+      const id = documentId()
+      if (saving !== true || !id || base?.localRevision == null) return
+      made.set(id, madeFor(id).add(base.localRevision))
+    },
+    { flush: 'sync' }
+  )
 
   async function decide() {
     const saver = electCloudSaver(session.presence(), { clientId: session.clientId, canSave })
@@ -139,23 +162,15 @@ function followSaver(
     session.saves.markSaved(counts)
   }
 
-  /**
-   * Replaces the revision the room's own save conflicts with. A save made outside the room on
-   * this device, waiting first, is refused, so its conflict waits for the person, as the room's
-   * saves wait behind it.
-   */
+  /** Replaces the revision a save this tab made for the room conflicts with. */
   async function settleConflict(id: string) {
     if (!saving) return
-    const meta = await getLocalCanvasStore().getMeta(id)
-    if (meta?.syncStatus !== 'conflict' || !(await roomIsCurrent())) return
-    const own = store.getStorageSaveBase()?.localRevision
-    if (own == null) return
+    const conflict = await readStorageConflict(id)
+    if (!conflict || !madeFor(id).has(conflict.revision) || !(await roomIsCurrent())) return
     try {
-      await replaceStoredVersion(id, {
-        revision: own,
-        conflictRevision: meta.conflictRevision ?? null
-      })
+      await replaceStoredVersion(id, conflict)
     } catch (error) {
+      // Resolved, or another save conflicts now, which the next event says.
       if (error instanceof StorageConflictChangedError) return
       throw error
     }

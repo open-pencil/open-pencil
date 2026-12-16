@@ -1,9 +1,12 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
+import { createDeferred } from '@open-pencil/std/async'
+
 import { resolveCloudConflict } from '@/app/cloud/documents/conflict'
 import { cloudSyncState } from '@/app/cloud/documents/status'
 import type { EditorStore } from '@/app/editor/session'
+import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 import { openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/cloud'
 import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
@@ -33,6 +36,20 @@ async function joinAsSaver(store: EditorStore) {
   const relay = await startRelay()
   const room = openRoom(relay, store, { documentId: binding.documentId, name: 'Grace' })
   await until(() => room.session.roomHasDocument() && store.state.autosaveEnabled)
+  return relay
+}
+
+/** The next listing of the provider's documents waits for `release`, as a slow server's does. */
+function holdNextListing() {
+  const reached = createDeferred<undefined>()
+  const released = createDeferred<undefined>()
+  const list = storage.provider.adapter.listDocuments.bind(storage.provider.adapter)
+  spyOn(storage.provider.adapter, 'listDocuments').mockImplementationOnce(async () => {
+    reached.resolve(undefined)
+    await released.promise
+    return list()
+  })
+  return { reached: reached.promise, release: () => released.resolve(undefined) }
 }
 
 /** Drains the queue until the room's saver has settled what it settles. */
@@ -128,6 +145,52 @@ describe('a Cloud room’s saver', () => {
 
     expect(storage.bases()).toEqual(['r1', 'r2'])
     expect(uploads.stores).toEqual([await local()])
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+    expect(await queued()).toBe(0)
+  })
+})
+
+describe('a Cloud room’s saver and what it made', () => {
+  test('leaves the conflict of an outside save its tab opened when it cannot catch up', async () => {
+    const outside = await openWindow()
+    const uploads = watchUploads()
+    setOnline(false)
+    const outsideWork = await editAndSave(outside, 'Outside')
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    setOnline(true)
+    await drain()
+    // This tab opens the conflicted save, and saves for the room without catching up.
+    const inRoom = await openWindow()
+    expect(inRoom.getStorageSaveBase()?.localRevision).toBe(
+      outside.getStorageSaveBase()?.localRevision
+    )
+    spyOn(storage.provider.adapter, 'listDocuments').mockRejectedValueOnce(new Error('offline'))
+    await joinAsSaver(inRoom)
+    emitStorageWorkspaceEvent({ ...binding, kind: 'changed' })
+    await settle()
+
+    expect(uploads.stores).not.toContainEqual(outsideWork)
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict'
+    })
+  })
+
+  test('replaces what a save it made while catching up conflicts with', async () => {
+    const inRoom = await openWindow()
+    const uploads = watchUploads()
+    const listing = holdNextListing()
+    setOnline(false)
+    const relay = joinAsSaver(inRoom)
+    await listing.reached
+    // A save made while the saver catches up, offline, conflicts once it is online.
+    await editAndSave(inRoom, 'Room')
+    listing.release()
+    await relay
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    setOnline(true)
+    await settle()
+
+    expect(uploads.stores.at(-1)).toEqual(await local())
     expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
     expect(await queued()).toBe(0)
   })
