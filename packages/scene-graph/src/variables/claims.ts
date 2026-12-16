@@ -1,7 +1,7 @@
 // What the instances around a layer claim when its bindings change.
 import type { SceneGraph } from '../graph'
 import { forgetInstanceOverride, recordInstanceOverride } from '../instances'
-import { overrideTarget } from '../instances/addressing'
+import { instanceLayerSource, overrideTarget } from '../instances/addressing'
 import { hasInstanceOverride } from '../instances/enclosing-overrides'
 import { INSTANCE_OVERRIDE_FIELDS } from '../instances/fields'
 import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
@@ -76,7 +76,7 @@ function claimedSides(
   named?: string
 ): SideField[] {
   const { whole, sides, independent } = field
-  const component = node.componentId ? graph.getNode(node.componentId) : undefined
+  const component = instanceLayerSource(graph, node)
   const reference = component ?? node
   // The component's values in the copy's coordinates, as a sync gives them.
   const factor = component ? node.componentScale / component.componentScale : 1

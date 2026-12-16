@@ -86,7 +86,11 @@ export function syncCopy(
       : (key: string) => driven.has(key) || isProtectedSyncField(instChild, key, protectedField)
   const componentScale =
     (compChild.componentScale * instParent.componentScale) / compParent.componentScale
-  const effectiveSource = sourceWithEffectiveComponent(graph, compChild, instChild)
+  // A swapped copy shows its own component; any other takes the one its layer shows, which a
+  // relinked copy is about to follow.
+  const effectiveSource = isSwappedIn(context, instChild)
+    ? sourceWithEffectiveComponent(graph, compChild, instChild)
+    : compChild
   const source = sourceInTargetCoordinates(effectiveSource, componentScale, instChild)
   // Which properties a layer serves is the component's to say; a slot or exposed layer
   // created on the component becomes one in every instance.
