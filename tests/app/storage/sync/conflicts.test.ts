@@ -473,4 +473,42 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     expect(await queued()).toBe(0)
     expect(await keptSaves()).toBe(0)
   })
+
+  // The choice carries no conflict of its own: it acts on whichever save waits first when confirmed.
+  test.failing(
+    'a choice made for a conflict resolved elsewhere leaves a save that conflicted since',
+    async () => {
+      const first = await openWindow()
+      const second = await openWindow()
+      const third = await openWindow()
+      const elsewhere = await openWindow()
+      await editAndSave(elsewhere, 'Elsewhere')
+      await drain()
+      await editAndSave(second, 'Second')
+      await drain()
+      // The first window opens the choice for the second window's conflict, and waits on the person.
+      expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+        syncStatus: 'conflict'
+      })
+
+      // Meanwhile the third window keeps both, and then makes a save that conflicts in turn.
+      await resolveCloudConflict(third, 'keep-both', 'Design (second window)')
+      await drain()
+      const thirdWork = await editAndSave(third, 'Third')
+      await drain()
+      expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+        syncStatus: 'conflict'
+      })
+
+      // The person confirms the first window's choice, made for the conflict that is gone.
+      await resolveCloudConflict(first, 'use-cloud', 'Design (copy)')
+      await drain()
+
+      expect(await local()).toEqual(thirdWork)
+      expect(await queued()).toBe(1)
+      expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+        syncStatus: 'conflict'
+      })
+    }
+  )
 })
