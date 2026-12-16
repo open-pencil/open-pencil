@@ -13,6 +13,14 @@ export type { AnimatedFrame }
 export function motionDriver(page: () => Page) {
   const scenes = pageScene<typeof MotionScenes>(page, '/tests/helpers/canvas/motion/scene.ts')
 
+  /** The frames built beside the animated one, which `close` takes away too. */
+  const added: string[] = []
+  const addFrame = async (built: Promise<string>) => {
+    const id = await built
+    added.push(id)
+    return id
+  }
+
   /** A layer's keyframes on `address`, their times and number values to the hundredth. */
   const keyframes = (id: string, address: string) =>
     page().evaluate(
@@ -42,12 +50,12 @@ export function motionDriver(page: () => Page) {
 
     /** Builds a second animated frame beside the first, and returns its ID. */
     addSecondFrame(): Promise<string> {
-      return scenes.build('createSecondFrame')
+      return addFrame(scenes.build('createSecondFrame'))
     },
 
     /** Builds a frame of `count` keyed dots beside the first, and returns its ID. */
     addCrowdedFrame(count: number): Promise<string> {
-      return scenes.build('createCrowdedFrame', count)
+      return addFrame(scenes.build('createCrowdedFrame', count))
     },
 
     /** The frame the playhead stands on, or null outside Motion. */
@@ -197,16 +205,17 @@ export function motionDriver(page: () => Page) {
       await page().evaluate((ids) => window.openPencil?.getStore?.().select(ids), ids)
     },
 
-    /** Takes the frame away and leaves Motion, for the tests after. */
+    /** Takes the frame and any added beside it away and leaves Motion, for the tests after. */
     async close(frame: AnimatedFrame | undefined) {
-      await page().evaluate((id) => {
+      const frames = [...added.splice(0), ...(frame ? [frame.frame] : [])]
+      await page().evaluate((ids) => {
         const store = window.openPencil?.getStore?.()
         if (!store) return
         store.clearMotionPlayhead()
-        if (id) store.graph.deleteNode(id)
+        for (const id of ids) store.graph.deleteNode(id)
         store.select([])
         store.undo.clear()
-      }, frame?.frame)
+      }, frames)
     }
   }
 }

@@ -283,7 +283,6 @@ test('the playhead follows the frame the timeline shows', async () => {
   await motion.select([second])
   await expect.poll(() => motion.playheadFrame()).toBe(second)
   expect(await motion.playhead()).toBe(0)
-  await editor.page.evaluate((id) => window.openPencil?.getStore?.().graph.deleteNode(id), second)
 })
 
 test('a timeline of many layers mounts the rows in view, reached by scrolling and keys', async () => {
@@ -307,17 +306,18 @@ test('a timeline of many layers mounts the rows in view, reached by scrolling an
   await editor.page.mouse.wheel(0, 100_000)
   await expect(last).toBeVisible()
   await expect(first).toHaveCount(0)
+  const dot = await motion.childNamed(crowd, 'Dot 99')
+  const unmounted = (await motion.keyframeTimes(dot, 'opacity'))?.[1] ?? 0
+  expect(unmounted).toBeLessThan(1)
   await editor.page.mouse.move(from.x - 80, from.y, { steps: 4 })
   await editor.page.mouse.up()
-  const dot = await motion.childNamed(crowd, 'Dot 99')
-  const moved = (await motion.keyframeTimes(dot, 'opacity'))?.[1] ?? 0
-  expect(moved).toBeGreaterThan(0)
-  expect(moved).toBeLessThan(1)
+  const released = (await motion.keyframeTimes(dot, 'opacity'))?.[1] ?? 0
+  expect(released).toBeGreaterThan(0)
+  expect(released).toBeLessThan(unmounted)
 
   await last.focus()
   await editor.page.keyboard.press('Home')
   await expect(first).toBeFocused()
-  await editor.page.evaluate((id) => window.openPencil?.getStore?.().graph.deleteNode(id), crowd)
 })
 
 test('leaving Motion leaves the timeline: layers draw and edit as they rest', async () => {
