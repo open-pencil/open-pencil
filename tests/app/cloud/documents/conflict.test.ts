@@ -5,7 +5,11 @@ import {
   resolveCloudConflict,
   type CloudConflictChoice
 } from '@/app/cloud/documents/conflict'
-import { persistStorageCanvasLocally, StorageConflictChangedError } from '@/app/storage/sync'
+import {
+  persistStorageCanvasLocally,
+  readStorageConflict,
+  StorageConflictChangedError
+} from '@/app/storage/sync'
 
 import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
 import { binding, setOnline, useStorageWindows } from '#tests/helpers/storage/windows'
@@ -62,9 +66,7 @@ describe('a conflict choice', () => {
       expect(stored()).toEqual(storedWork)
       expect(await local()).toEqual(thirdWork)
       expect(await queued()).toBe(1)
-      expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-        syncStatus: 'conflict'
-      })
+      expect(await readStorageConflict(binding.documentId)).not.toBeNull()
     }
   )
 

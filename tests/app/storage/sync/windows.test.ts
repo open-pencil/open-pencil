@@ -5,6 +5,7 @@ import type { StorageDocumentBinding } from '@/app/integrations/storage'
 import {
   getOutbox,
   keepBothVersions,
+  readStorageConflict,
   replaceStoredVersion,
   takeStoredVersion
 } from '@/app/storage/sync'
@@ -35,10 +36,7 @@ describe('two windows of one stored document', () => {
     await drain()
 
     expect(bases()).toEqual(['r1', 'r1'])
-    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-      syncStatus: 'conflict',
-      conflictRevision: 'r2'
-    })
+    expect(await readStorageConflict(binding.documentId)).toMatchObject({ conflictRevision: 'r2' })
     expect(storage.provider.documents.get(binding.documentId)?.revision).toBe('r2')
     expect(stored()).toEqual(secondWork)
     expect([...((await storage.store.readFig(binding.documentId)) ?? [])]).toEqual(firstWork)
@@ -145,10 +143,7 @@ describe('two windows of one stored document', () => {
     await drain()
 
     expect(bases()).toEqual(['r1', 'r1'])
-    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-      syncStatus: 'conflict',
-      conflictRevision: 'r2'
-    })
+    expect(await readStorageConflict(binding.documentId)).toMatchObject({ conflictRevision: 'r2' })
     expect(stored()).toEqual(secondWork)
   })
 
@@ -168,10 +163,7 @@ describe('two windows of one stored document', () => {
     await drain()
 
     expect(bases()).toEqual(['r1', 'r1'])
-    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-      syncStatus: 'conflict',
-      conflictRevision: 'r2'
-    })
+    expect(await readStorageConflict(binding.documentId)).toMatchObject({ conflictRevision: 'r2' })
     expect(stored()).toEqual(secondWork)
     expect([...((await storage.store.readFig(binding.documentId)) ?? [])]).toEqual(firstWork)
   })
@@ -195,9 +187,7 @@ describe('a window opened over a stale window’s unsent save', () => {
 
     expect(bases()).toEqual(['r1', 'r1'])
     expect(stored()).toEqual(secondWork)
-    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-      syncStatus: 'conflict'
-    })
+    expect(await readStorageConflict(binding.documentId)).not.toBeNull()
   })
 })
 
@@ -251,9 +241,7 @@ describe('a window opened over another window’s unsent save', () => {
 
     expect(bases()).toEqual(['r1', 'r1'])
     expect(stored()).toEqual(secondWork)
-    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-      syncStatus: 'conflict'
-    })
+    expect(await readStorageConflict(binding.documentId)).not.toBeNull()
   })
 })
 
@@ -311,9 +299,7 @@ describe('one window saving while an upload is on its way', () => {
     storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
     await editAndSave(window, 'Mine')
     await drain()
-    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-      syncStatus: 'conflict'
-    })
+    expect(await readStorageConflict(binding.documentId)).not.toBeNull()
 
     setOnline(false)
     await replaceStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
@@ -333,9 +319,7 @@ describe('a room’s saver', () => {
     storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
     const roomWork = await editAndSave(saver, 'Room')
     await drain()
-    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-      syncStatus: 'conflict'
-    })
+    expect(await readStorageConflict(binding.documentId)).not.toBeNull()
 
     await replaceStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
     await drain()

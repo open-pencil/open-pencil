@@ -33,17 +33,32 @@ export class StorageConflictChangedError extends Error {
 
 type ConflictedCanvas = NonNullable<Awaited<ReturnType<typeof currentConflict>>>
 
-/** The document's conflict as it stands: the save that waits first, or the copy without one. */
+/**
+ * The document's conflict as it stands: its first queued save, parked on a conflict, which the
+ * job records itself, so no write to the document's state can hide it.
+ */
 async function currentConflict(canvasId: string) {
+  const conflicting = (await queuedSaves(getOutbox(), canvasId)).at(0)
+  if (!conflicting?.conflict) return null
   const store = getLocalCanvasStore()
   const meta = await store.getMeta(canvasId)
-  if (meta?.syncStatus !== 'conflict') return null
-  const conflicting = (await queuedSaves(getOutbox(), canvasId)).at(0)
+  if (!meta) return null
   const conflict: StorageConflict = {
-    revision: conflicting?.revision ?? meta.revision,
-    conflictRevision: meta.conflictRevision ?? null
+    revision: conflicting.revision,
+    conflictRevision: conflicting.conflict.remoteRevision
   }
   return { store, meta, conflicting, conflict }
+}
+
+/** The documents whose first queued save waits on a conflict, for lists of many. */
+export async function readConflictedDocuments(): Promise<ReadonlySet<string>> {
+  const first = new Map<string, OutboxJob>()
+  for (const job of await getOutbox().list()) {
+    if (job.type !== 'putCanvas') continue
+    const earlier = first.get(job.canvasId)
+    if (!earlier || job.revision < earlier.revision) first.set(job.canvasId, job)
+  }
+  return new Set([...first].filter(([, job]) => job.conflict).map(([id]) => id))
 }
 
 /** The conflict a choice for the document is offered for, or null when it has none. */
@@ -107,21 +122,19 @@ export async function takeStoredVersion(
 }
 
 /**
- * Takes the provider's revision over `conflicting`, the save the conflict was found on, or over
- * the copy when no save is queued. A save made meanwhile stays queued, and the copy with it.
+ * Takes the provider's revision over `conflicting`, the save the conflict was found on. A save
+ * made meanwhile stays queued, and the copy with it.
  */
 async function takeStoredOver(
   { store, meta }: ConflictedCanvas,
-  conflicting: OutboxJob | undefined
+  conflicting: OutboxJob
 ): Promise<StorageContentWithBase> {
   const canvasId = meta.id
   const location = storageLocationOf(meta)
   const outbox = getOutbox()
   const content = await createStorageAdapter(location).getDocument(canvasId)
-  if (conflicting) {
-    await store.dropKeptSaves(canvasId, conflicting.revision)
-    await outbox.remove(conflicting.id)
-  }
+  await store.dropKeptSaves(canvasId, conflicting.revision)
+  await outbox.remove(conflicting.id)
   const waiting = (await queuedSaves(outbox, canvasId)).length > 0
   // Only over the copy as the conflict left it: a save made since keeps it.
   const localRevision = waiting
@@ -137,17 +150,13 @@ async function takeStoredOver(
       })
   // A save made over the discarded one while the copy still held it, as while the stored
   // version was written, set it aside again; once the copy holds neither, nothing keeps it.
-  if (conflicting) await store.dropKeptSaves(canvasId, conflicting.revision)
+  await store.dropKeptSaves(canvasId, conflicting.revision)
   // A save made since decides the state, as the queue holds it now: one waiting to upload is
-  // pending, while one that waits on the person in turn, as one that conflicted too, or one that
-  // uploaded already keeps the state it left.
+  // pending, while one parked in turn, which records a conflict itself, or one that uploaded
+  // already keeps the state it left.
   const next = localRevision === null ? (await queuedSaves(outbox, canvasId)).at(0) : undefined
   if (next && !isParkedJob(next)) {
-    await store.updateMeta(canvasId, {
-      syncStatus: 'pending',
-      conflictRevision: null,
-      lastSyncError: null
-    })
+    await store.updateMeta(canvasId, { syncStatus: 'pending', lastSyncError: null })
   }
   emitStorageWorkspaceEvent({ ...location, documentId: canvasId, kind: 'changed' })
   void kickSyncEngine()
@@ -192,9 +201,7 @@ export async function keepBothVersions(
   // replaced it in the queue, which then uploads and conflicts in turn.
   const conflicted = await conflictedCanvas(canvasId, conflict)
   const { store, meta, conflicting } = conflicted
-  const local = conflicting
-    ? (await readQueuedSave(store, canvasId, conflicting.revision))?.fig
-    : await store.readFig(canvasId)
+  const local = (await readQueuedSave(store, canvasId, conflicting.revision))?.fig
   if (!local?.byteLength) throw new Error('This device no longer has its version of the document')
   const copyId = createCanvasId()
   const { base } = await persistStorageCanvasLocally({
@@ -217,7 +224,7 @@ export async function replaceStoredVersion(
   const checked = await conflictedCanvas(canvasId, conflict)
   // Replacing builds on the provider's newest revision; a conflict that couldn't name it is
   // looked up first, or the upload would build on the old base and conflict again.
-  const named = checked.meta.conflictRevision ?? null
+  const named = checked.conflict.conflictRevision
   const newest =
     named ??
     (await createStorageAdapter(storageLocationOf(checked.meta)).listDocuments()).find(
@@ -231,19 +238,13 @@ export async function replaceStoredVersion(
   await store.updateMeta(canvasId, {
     syncStatus: 'pending',
     // The copy's bytes now build on that revision, when they are the save that conflicted.
-    ...((!conflicting || conflicting.revision === meta.revision) && {
-      remoteRevision: baseRevision
-    }),
-    conflictRevision: null,
+    ...(conflicting.revision === meta.revision && { remoteRevision: baseRevision }),
     lastSyncError: null
   })
-  // It builds on that revision alone, whatever an earlier save of its own uploaded as.
-  const rebased = { parentRevision: null, ancestorRevisions: [], baseRevision }
-  if (conflicting) {
-    await outbox.update({ ...conflicting, ...rebased, nextAttemptAt: Date.now() })
-  } else {
-    await outbox.enqueue({ canvasId, type: 'putCanvas', revision: meta.revision, ...rebased })
-  }
+  // It builds on that revision alone, whatever an earlier save of its own uploaded as, and no
+  // longer waits on the conflict.
+  const rebased = { parentRevision: null, ancestorRevisions: [], baseRevision, conflict: undefined }
+  await outbox.update({ ...conflicting, ...rebased, nextAttemptAt: Date.now() })
   emitStorageWorkspaceEvent({ ...storageLocationOf(meta), documentId: canvasId, kind: 'changed' })
   void kickSyncEngine()
 }

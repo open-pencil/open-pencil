@@ -132,8 +132,7 @@ async function runJob(job: OutboxJob): Promise<void> {
       {
         syncStatus: 'synced',
         lastSyncedAt: new Date().toISOString(),
-        lastSyncError: null,
-        conflictRevision: null
+        lastSyncError: null
       },
       { expectedRevision: job.revision }
     )
@@ -196,13 +195,13 @@ async function pumpOnce(): Promise<void> {
     const message = errorMessage(error)
     if (error instanceof StorageRevisionConflictError) {
       // Both versions stay: the local bytes on this device, the newer one on the provider.
-      // The job waits for the person to choose, and other work carries on.
-      await getLocalCanvasStore().updateMeta(job.canvasId, {
-        syncStatus: 'conflict',
-        conflictRevision: error.currentRevision,
-        lastSyncError: null
+      // The job waits for the person to choose, and says so itself; other work carries on.
+      await outbox.update({
+        ...job,
+        nextAttemptAt: PARKED_ATTEMPT_AT,
+        conflict: { remoteRevision: error.currentRevision }
       })
-      await outbox.update({ ...job, nextAttemptAt: PARKED_ATTEMPT_AT })
+      await getLocalCanvasStore().updateMeta(job.canvasId, { lastSyncError: null })
       const conflicted = await getLocalCanvasStore().getMeta(job.canvasId)
       if (conflicted) {
         emitStorageWorkspaceEvent({

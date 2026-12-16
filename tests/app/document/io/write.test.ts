@@ -5,6 +5,7 @@ import { createDeferred } from '@open-pencil/std/async'
 import { createDocumentWriter } from '@/app/document/io/write'
 import type { StorageDocumentBinding, StorageLocation } from '@/app/integrations/storage'
 import type { LocalCanvasStore } from '@/app/storage/local-store'
+import { readStorageConflict } from '@/app/storage/sync'
 import type { StorageSaveBase } from '@/app/storage/sync'
 
 import {
@@ -200,7 +201,7 @@ describe('a storage save', () => {
 
     // The second save was made from the first, not from the other window's: it conflicts.
     expect([...(provider.documents.get(binding.documentId)?.bytes ?? [])]).toEqual([1, 2, 9])
-    expect(await store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'conflict' })
+    expect(await readStorageConflict(binding.documentId)).not.toBeNull()
   })
 })
 

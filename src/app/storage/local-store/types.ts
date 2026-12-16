@@ -6,8 +6,11 @@ type LocalCanvasLocation = {
   containerId?: string
 }
 
-/** `trashed`: the provider holds the document in its Trash, and saves wait for a restore. */
-export type LocalSyncStatus = 'synced' | 'pending' | 'error' | 'conflict' | 'trashed'
+/**
+ * `trashed`: the provider holds the document in its Trash, and saves wait for a restore. A
+ * conflict is no status of the copy's: the save that conflicted records it in the queue.
+ */
+export type LocalSyncStatus = 'synced' | 'pending' | 'error' | 'trashed'
 
 /** Metadata for a stored canvas cached on device (document bytes stored separately). */
 export type LocalCanvasMeta = LocalCanvasLocation & {
@@ -40,8 +43,6 @@ export type LocalCanvasMeta = LocalCanvasLocation & {
   syncedRevision?: number | null
   /** The provider revision `syncedRevision` became. */
   syncedRemoteRevision?: string | null
-  /** The newer provider revision found when an upload conflicted, kept until resolved. */
-  conflictRevision?: string | null
 }
 
 /** Index-only row for remote canvases not yet downloaded (no fig body). */

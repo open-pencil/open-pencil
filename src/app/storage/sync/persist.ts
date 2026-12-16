@@ -72,7 +72,8 @@ function holdsOtherUnsentSave(
 
 /**
  * The copy's status once a save made from `base` is in: pending, unless a save waiting on the
- * person in front of it, such as a conflict, still waits, which it replaces only when made from it.
+ * person in front of it, as in the provider's Trash, still waits, which it replaces only when made
+ * from it. A conflict in front is the parked save's own, which no status hides.
  */
 async function statusAfterSave(
   outbox: Outbox,

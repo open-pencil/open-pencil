@@ -24,6 +24,12 @@ export type OutboxJob = {
    * queue, nearest first; one of them may be uploading, and this save then builds on its upload.
    */
   ancestorRevisions?: number[]
+  /**
+   * For a putCanvas job parked on a conflict, the provider revision it conflicted with, or null
+   * when the provider could not name it: the document waits on the person while its first queued
+   * save has one.
+   */
+  conflict?: { remoteRevision: string | null }
   createdAt: number
   attempts: number
   nextAttemptAt: number

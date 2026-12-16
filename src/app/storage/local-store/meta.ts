@@ -25,24 +25,19 @@ function writtenRevisions(
   input: LocalCanvasWriteInput,
   existing: LocalCanvasMeta | null,
   revision: number
-): Pick<
-  LocalCanvasMeta,
-  'remoteRevision' | 'syncedRevision' | 'syncedRemoteRevision' | 'conflictRevision'
-> {
+): Pick<LocalCanvasMeta, 'remoteRevision' | 'syncedRevision' | 'syncedRemoteRevision'> {
   if (input.remoteRevision !== undefined) {
     return {
       remoteRevision: input.remoteRevision,
       syncedRevision: revision,
-      syncedRemoteRevision: input.remoteRevision,
-      conflictRevision: null
+      syncedRemoteRevision: input.remoteRevision
     }
   }
   return {
     remoteRevision:
       input.editedFrom !== undefined ? input.editedFrom : (existing?.remoteRevision ?? null),
     syncedRevision: existing?.syncedRevision ?? null,
-    syncedRemoteRevision: existing?.syncedRemoteRevision ?? null,
-    conflictRevision: existing?.conflictRevision ?? null
+    syncedRemoteRevision: existing?.syncedRemoteRevision ?? null
   }
 }
 
@@ -119,8 +114,7 @@ export function buildIndexMeta(
     hasThumb: input.hasThumb ?? existing?.hasThumb ?? false,
     remoteRevision,
     syncedRevision: existing?.syncedRevision ?? null,
-    syncedRemoteRevision: existing?.syncedRemoteRevision ?? null,
-    conflictRevision: existing?.conflictRevision ?? null
+    syncedRemoteRevision: existing?.syncedRemoteRevision ?? null
   }
 }
 

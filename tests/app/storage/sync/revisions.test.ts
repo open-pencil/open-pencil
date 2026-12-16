@@ -7,6 +7,7 @@ import {
   keepBothVersions,
   kickSyncEngine,
   persistStorageCanvasLocally,
+  readStorageConflict,
   replaceStoredVersion,
   resumeStorageSync,
   StorageConflictChangedError,
@@ -78,11 +79,8 @@ describe('storage revisions', () => {
     await save('canvas-1', [1, 2])
     await save('canvas-2', [5])
 
-    expect(await store.getMeta('canvas-1')).toMatchObject({
-      syncStatus: 'conflict',
-      remoteRevision: 'r1',
-      conflictRevision: 'r2'
-    })
+    expect(await store.getMeta('canvas-1')).toMatchObject({ remoteRevision: 'r1' })
+    expect(await readStorageConflict('canvas-1')).toMatchObject({ conflictRevision: 'r2' })
     expect([...((await store.readFig('canvas-1')) ?? [])]).toEqual([1, 2])
     expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([9])
     expect(await store.getMeta('canvas-2')).toMatchObject({ syncStatus: 'synced' })
@@ -124,9 +122,9 @@ describe('storage revisions', () => {
     expect([...((await store.readFig('canvas-1')) ?? [])]).toEqual([9])
     expect(await store.getMeta('canvas-1')).toMatchObject({
       syncStatus: 'synced',
-      remoteRevision: 'r2',
-      conflictRevision: null
+      remoteRevision: 'r2'
     })
+    expect(await readStorageConflict('canvas-1')).toBeNull()
     expect(await getOutbox().list()).toEqual([])
   })
 
@@ -160,9 +158,9 @@ describe('storage revisions', () => {
     expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1, 2])
     expect(await store.getMeta('canvas-1')).toMatchObject({
       syncStatus: 'synced',
-      remoteRevision: 'r3',
-      conflictRevision: null
+      remoteRevision: 'r3'
     })
+    expect(await readStorageConflict('canvas-1')).toBeNull()
   })
 
   test('replacing looks up the newer revision when the conflict could not name it', async () => {
@@ -170,7 +168,7 @@ describe('storage revisions', () => {
     await save('canvas-1', [1])
     provider.saveElsewhere('canvas-1', new Uint8Array([9]))
     await save('canvas-1', [1, 2])
-    expect(await store.getMeta('canvas-1')).toMatchObject({ conflictRevision: null })
+    expect(await readStorageConflict('canvas-1')).toMatchObject({ conflictRevision: null })
 
     await replaceStoredVersion('canvas-1', await offeredConflict('canvas-1'))
     await drain()
@@ -207,7 +205,7 @@ describe('storage revisions', () => {
     )
     await drain()
 
-    expect(await store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'conflict' })
+    expect(await readStorageConflict('canvas-1')).not.toBeNull()
     expect(await getOutbox().list()).toHaveLength(1)
     expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([9])
   })

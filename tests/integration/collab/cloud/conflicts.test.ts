@@ -11,6 +11,7 @@ import { resolveCloudConflict } from '@/app/cloud/documents/conflict'
 import { cloudSyncState } from '@/app/cloud/documents/status'
 import { roomForStore } from '@/app/collab/rooms'
 import type { EditorStore } from '@/app/editor/session'
+import { readStorageConflict } from '@/app/storage/sync'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 import {
@@ -130,7 +131,8 @@ describe('a Cloud room’s saver and a save made outside the room on its device'
     expect(uploads.stores).toEqual([])
     // The room's tab shows the conflict, and the choice is for the save made outside the room.
     const meta = await storage.store.getMeta(binding.documentId)
-    expect(cloudSyncState(meta, false, true)).toBe('conflict')
+    const conflicted = (await readStorageConflict(binding.documentId)) !== null
+    expect(cloudSyncState(meta, false, true, conflicted)).toBe('conflict')
     expect(await offeredConflict(binding.documentId)).toMatchObject({
       revision: outside.getStorageSaveBase()?.localRevision,
       conflictRevision: 'r2'
@@ -212,9 +214,7 @@ describe('a Cloud room’s saver and what it made', () => {
     await settle()
 
     expect(uploads.stores).not.toContainEqual(outsideWork)
-    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-      syncStatus: 'conflict'
-    })
+    expect(await readStorageConflict(binding.documentId)).not.toBeNull()
   })
 
   test('replaces what a save it made while catching up conflicts with', async () => {
@@ -257,9 +257,7 @@ describe('a Cloud room’s saver and what it made', () => {
     await settle()
 
     expect(await queued()).toBeGreaterThan(0)
-    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-      syncStatus: 'conflict'
-    })
+    expect(await readStorageConflict(binding.documentId)).not.toBeNull()
   })
 })
 

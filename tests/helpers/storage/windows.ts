@@ -7,7 +7,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import type { StorageDocumentBinding, StorageLocation } from '@/app/integrations/storage'
 import type { LocalCanvasStore } from '@/app/storage/local-store'
-import { getOutbox } from '@/app/storage/sync'
+import { getOutbox, readStorageConflict } from '@/app/storage/sync'
 import * as show from '@/app/tabs/open/show'
 import { readStorageDocument } from '@/app/tabs/open/storage'
 
@@ -139,6 +139,8 @@ export function useStorageWindows() {
     /** The bytes of this device's copy. */
     local: async () => [...((await store.readFig(binding.documentId)) ?? [])],
     keptSaves: async () => (await store.listKeptSaves()).length,
+    /** The document's conflict as a choice offered now is for, or null when it has none. */
+    conflict: () => readStorageConflict(binding.documentId),
     queued: async () => (await getOutbox().list()).length,
     /** The revision each upload built on, in order. */
     bases: () => provider.writes.map((write) => write.base)

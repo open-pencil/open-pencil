@@ -9,6 +9,7 @@ export {
   adoptStoredVersion,
   dropCanvasSaves,
   keepBothVersions,
+  readConflictedDocuments,
   readStorageConflict,
   replaceStoredVersion,
   StorageConflictChangedError,
