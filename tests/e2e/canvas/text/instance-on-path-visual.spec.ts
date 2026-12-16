@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -61,7 +62,7 @@ test('draws an instance’s text on its path after its component’s words chang
     return { text: text?.text, weight: text?.strokeWeight, onPath: text?.textPathData !== null }
   })
   expect(placed).toEqual({ text: 'Text along a curve', weight: 4, onPath: true })
-  await editor.canvas.waitForRender()
+  await waitForSettledScene(editor.page)
   editor.canvas.assertNoErrors()
   expect(await editor.canvas.screenshotCanvasRegion(260, 260)).toMatchSnapshot(
     'text-path-instance.png'
