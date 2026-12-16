@@ -3,15 +3,14 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 
 import { shallowRef } from 'vue'
 
 import { createDeferred } from '@open-pencil/std/async'
-import { asDouble } from '@open-pencil/test-support/doubles'
 import { fetchStub } from '@open-pencil/test-support/fetch'
 
 import { startCloudRoom } from '@/app/cloud/rooms/live'
 import { addCloudServer, cloudServers, removeCloudServer } from '@/app/cloud/servers/store'
 import { refreshCloudConnection } from '@/app/cloud/sessions/connection'
 import { CLOUD_STORAGE_PROVIDER_ID } from '@/app/cloud/sessions/token'
-import type { EditorStore } from '@/app/editor/session'
 import type { StorageDocumentBinding } from '@/app/integrations/storage'
+import { closeTab, createTab } from '@/app/tabs'
 
 import { cloudDiscoveryFixture } from '#tests/helpers/cloud/discovery'
 
@@ -24,6 +23,8 @@ let tickets: string[] = []
 /** Answers the moved document's ticket request, once the test has seen it. */
 let movedTicketAsked = createDeferred<undefined>()
 let fetching: Mock<typeof fetch>
+/** Tabs a test opened, closed once it ends. */
+let openedTabs: string[] = []
 
 beforeEach(() => {
   tickets = []
@@ -56,12 +57,13 @@ beforeEach(() => {
   )
 })
 
-afterEach(() => {
+afterEach(async () => {
+  for (const id of openedTabs.splice(0)) await closeTab(id, 'discard')
   for (const server of cloudServers.value) removeCloudServer(server.id)
   fetching.mockRestore()
 })
 
-/** A tab of a signed-in server's Cloud document, whose binding the test moves. */
+/** An open tab of a signed-in server's Cloud document, whose binding the test moves. */
 async function movingTab() {
   const server = await addCloudServer({ kind: 'self-hosted', url: ORIGIN })
   await refreshCloudConnection(server)
@@ -72,12 +74,9 @@ async function movingTab() {
     documentId
   })
   const binding = shallowRef(bindingOf(ORIGINAL))
-  const store = asDouble<EditorStore>({
-    state: { autosaveEnabled: false },
-    getStorageBinding: () => binding.value,
-    setReadOnly: () => undefined,
-    saveFigFile: async () => undefined
-  })
+  const { id, store } = createTab()
+  openedTabs.push(id)
+  spyOn(store, 'getStorageBinding').mockImplementation(() => binding.value)
   return { store, moveTo: (documentId: string) => (binding.value = bindingOf(documentId)) }
 }
 
