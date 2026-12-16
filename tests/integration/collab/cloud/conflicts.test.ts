@@ -1,50 +1,134 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
+import { resolveCloudConflict } from '@/app/cloud/documents/conflict'
+import { cloudSyncState } from '@/app/cloud/documents/status'
+import type { EditorStore } from '@/app/editor/session'
+
 import { openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/cloud'
-import { drainStorageSync as drain } from '#tests/helpers/storage/revisions'
-import { binding, framesIn, setOnline, useStorageWindows } from '#tests/helpers/storage/windows'
+import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
+import { binding, setOnline, useStorageWindows } from '#tests/helpers/storage/windows'
 
 const storage = useStorageWindows()
-const { openWindow, editAndSave } = storage
+const { openWindow, editAndSave, local, queued } = storage
 
 afterEach(runCleanups)
 
+/** The bytes of every revision the provider stores from now on, and how many uploads it was sent. */
+function watchUploads() {
+  const stores: number[][] = []
+  let sent = 0
+  const put = storage.provider.adapter.putDocument.bind(storage.provider.adapter)
+  spyOn(storage.provider.adapter, 'putDocument').mockImplementation(async (...args) => {
+    sent++
+    const written = await put(...args)
+    stores.push([...args[1]])
+    return written
+  })
+  return { stores, sent: () => sent }
+}
+
+/** `store` joins the document's room alone, so it saves for it. */
+async function joinAsSaver(store: EditorStore) {
+  const relay = await startRelay()
+  const room = openRoom(relay, store, { documentId: binding.documentId, name: 'Grace' })
+  await until(() => room.session.roomHasDocument() && store.state.autosaveEnabled)
+}
+
+/** Drains the queue until the room's saver has settled what it settles. */
+async function settle() {
+  for (let round = 0; round < 3; round++) await drain()
+}
+
+/**
+ * A tab outside the room saves offline, a collaborator stores a revision meanwhile, and the save
+ * conflicts with it; then the other tab joins the room, saves for it, and saves a checkpoint.
+ */
+async function outsideConflictBehindRoom() {
+  const outside = await openWindow()
+  const inRoom = await openWindow()
+  const uploads = watchUploads()
+  setOnline(false)
+  const outsideWork = await editAndSave(outside, 'Outside')
+  storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+  setOnline(true)
+  await drain()
+  await joinAsSaver(inRoom)
+  await editAndSave(inRoom, 'Room')
+  await settle()
+  return { outside, outsideWork, inRoom, uploads }
+}
+
 describe('a Cloud room’s saver and a save made outside the room on its device', () => {
-  // Settling a conflict replaces with whichever save waits first, which the room may not hold.
-  test.failing(
-    'leaves the conflict of the save the room does not hold for the person',
-    async () => {
-      const outside = await openWindow()
-      const inRoom = await openWindow()
-      // Every revision the provider stores, as its frames.
-      const stores: string[][] = []
-      const put = storage.provider.adapter.putDocument.bind(storage.provider.adapter)
-      spyOn(storage.provider.adapter, 'putDocument').mockImplementation(async (...args) => {
-        const written = await put(...args)
-        stores.push(await framesIn([...args[1]]))
-        return written
-      })
+  test('leaves the conflict of the save the room does not hold for the person', async () => {
+    const { outside, uploads } = await outsideConflictBehindRoom()
+    const sent = uploads.sent()
+    await settle()
 
-      // A tab outside the room saves offline; a collaborator stores a revision meanwhile.
-      setOnline(false)
-      await editAndSave(outside, 'Outside')
-      storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
-      setOnline(true)
-      await drain()
-      expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-        syncStatus: 'conflict'
-      })
+    // Only the outside save's own upload was sent; the saver did not retry it or replace with it.
+    expect(sent).toBe(1)
+    expect(uploads.sent()).toBe(sent)
+    expect(uploads.stores).toEqual([])
+    // The room's tab shows the conflict, and the choice is for the save made outside the room.
+    const meta = await storage.store.getMeta(binding.documentId)
+    expect(cloudSyncState(meta, false, true)).toBe('conflict')
+    expect(await offeredConflict(binding.documentId)).toMatchObject({
+      revision: outside.getStorageSaveBase()?.localRevision,
+      conflictRevision: 'r2'
+    })
+    expect(await queued()).toBe(2)
+  })
 
-      // The other tab joins the document's room, saves for it, and saves a checkpoint.
-      const relay = await startRelay()
-      const room = openRoom(relay, inRoom, { documentId: binding.documentId, name: 'Grace' })
-      await until(() => room.session.roomHasDocument() && inRoom.state.autosaveEnabled)
-      await editAndSave(inRoom, 'Room')
-      for (let round = 0; round < 3; round++) await drain()
+  test('stores the room’s checkpoint once the person takes the stored version in its tab', async () => {
+    const { inRoom, outsideWork, uploads } = await outsideConflictBehindRoom()
 
-      // The save made outside the room never becomes the stored version without the person.
-      expect(stores).not.toContainEqual(['Outside'])
-    }
-  )
+    // The stored version is no `.fig`: reloading the room's tab with it would fail.
+    await resolveCloudConflict(
+      inRoom,
+      'use-cloud',
+      'Design (copy)',
+      await offeredConflict(binding.documentId)
+    )
+    await settle()
+
+    expect(uploads.stores).toEqual([await local()])
+    expect(uploads.stores).not.toContainEqual(outsideWork)
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+    expect(await queued()).toBe(0)
+  })
+
+  test('stores the room’s checkpoint once the person keeps both in its tab', async () => {
+    const { inRoom, outsideWork, uploads } = await outsideConflictBehindRoom()
+
+    await resolveCloudConflict(
+      inRoom,
+      'keep-both',
+      'Design (outside)',
+      await offeredConflict(binding.documentId)
+    )
+    await settle()
+
+    // The copy holds the outside save; the room's tab stays on the room's document.
+    expect(inRoom.getStorageBinding()).toBe(binding)
+    expect(uploads.stores).toEqual([outsideWork, await local()])
+    expect(storage.stored()).toEqual(await local())
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+    expect(await queued()).toBe(0)
+  })
+})
+
+describe('a Cloud room’s saver', () => {
+  test('replaces a revision its own save conflicts with', async () => {
+    const inRoom = await openWindow()
+    const uploads = watchUploads()
+    await joinAsSaver(inRoom)
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    await editAndSave(inRoom, 'Room')
+    await settle()
+
+    expect(storage.bases()).toEqual(['r1', 'r2'])
+    expect(uploads.stores).toEqual([await local()])
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+    expect(await queued()).toBe(0)
+  })
 })

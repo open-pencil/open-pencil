@@ -11,6 +11,8 @@ import {
 } from '@/app/storage/sync'
 import { reloadStorageDocumentInTab } from '@/app/tabs'
 
+import { cloudRoomPermissions } from '../rooms/live'
+
 export type CloudConflictChoice = 'keep-both' | 'use-cloud' | 'use-mine'
 
 /** The tab whose conflict choice opens once its status shows, as a notification's click asks. */
@@ -25,8 +27,8 @@ export function requestConflictChoice(store: EditorStore): void {
  * Resolves the open document's `conflict`, the one the choice was offered for; a conflict that
  * changed meanwhile refuses with `StorageConflictChangedError`. Keeping both moves the tab to the
  * copy when the copy is its own last save, which the tab already shows; taking the server's
- * version reloads the tab with it; replacing it uploads the conflicting version over the newer
- * one.
+ * version reloads the tab with it, unless the tab is in a live room, whose document the room
+ * holds; replacing it uploads the conflicting version over the newer one.
  */
 export async function resolveCloudConflict(
   store: EditorStore,
@@ -51,7 +53,10 @@ export async function resolveCloudConflict(
     }
   } else if (choice === 'use-cloud') {
     const taken = await takeStoredVersion(binding.documentId, conflict)
-    await reloadStorageDocumentInTab(store, taken, binding)
+    // A room tab shows the room's document, which its saver stores: the save discarded was not it.
+    if (!cloudRoomPermissions.value.has(store)) {
+      await reloadStorageDocumentInTab(store, taken, binding)
+    }
   } else {
     await replaceStoredVersion(binding.documentId, conflict)
   }

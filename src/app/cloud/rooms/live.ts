@@ -17,8 +17,8 @@ import {
   adoptStoredVersion,
   dropCanvasUploads,
   kickSyncEngine,
-  readStorageConflict,
-  replaceStoredVersion
+  replaceStoredVersion,
+  StorageConflictChangedError
 } from '@/app/storage/sync'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 import { allTabs, getTabForStore, getTabsSnapshot, reloadStorageDocumentInTab } from '@/app/tabs'
@@ -139,13 +139,26 @@ function followSaver(
     session.saves.markSaved(counts)
   }
 
+  /**
+   * Replaces the revision the room's own save conflicts with. A save made outside the room on
+   * this device, waiting first, is refused, so its conflict waits for the person, as the room's
+   * saves wait behind it.
+   */
   async function settleConflict(id: string) {
     if (!saving) return
     const meta = await getLocalCanvasStore().getMeta(id)
     if (meta?.syncStatus !== 'conflict' || !(await roomIsCurrent())) return
-    const conflict = await readStorageConflict(id)
-    if (!conflict) return
-    await replaceStoredVersion(id, conflict)
+    const own = store.getStorageSaveBase()?.localRevision
+    if (own == null) return
+    try {
+      await replaceStoredVersion(id, {
+        revision: own,
+        conflictRevision: meta.conflictRevision ?? null
+      })
+    } catch (error) {
+      if (error instanceof StorageConflictChangedError) return
+      throw error
+    }
     await kickSyncEngine()
   }
 
