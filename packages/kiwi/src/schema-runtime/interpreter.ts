@@ -150,9 +150,6 @@ function hide(message: RuntimeMessage, key: symbol, value: unknown): void {
   Reflect.defineProperty(message, key, { value, enumerable: false })
 }
 
-// Empty structs consume no input. Cap each such array at 64K objects instead of trusting a uint32 count.
-const MAX_EMPTY_STRUCTS = 65_536
-
 function invalidMessage(): never {
   throw new Error('Attempted to parse invalid message')
 }
@@ -294,10 +291,8 @@ export function compileSchemaTables(
 
   const readArrayLength = (field: CompiledField, bb: ByteBuffer): number => {
     const length = bb.readVarUint()
-    const remaining = bb.length - bb.offset
-    if (remaining < 0) invalidMessage()
-    if (length <= remaining && length <= MAX_EMPTY_STRUCTS) return length
-    if (length > (isZeroWidth(field) ? MAX_EMPTY_STRUCTS : remaining)) invalidMessage()
+    // Every element must take a byte, or a few bytes could claim any number of elements.
+    if (length > bb.length - bb.offset || (length > 0 && isZeroWidth(field))) invalidMessage()
     return length
   }
 
@@ -446,7 +441,7 @@ export function compileSchemaTables(
       return
     }
     const values = value as RuntimeValue[]
-    if (values.length > MAX_EMPTY_STRUCTS && isZeroWidth(field)) invalidMessage()
+    if (values.length > 0 && isZeroWidth(field)) invalidMessage()
     bb.writeVarUint(values.length)
     for (const item of values) writeValue(field, item, bb)
   }

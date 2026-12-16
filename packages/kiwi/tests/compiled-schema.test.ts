@@ -106,7 +106,7 @@ describe('compiled schema tables', () => {
     }
   })
 
-  test('bounds arrays of empty structs even when nested, on read, skip and write', () => {
+  test('refuses arrays whose elements take no bytes, on read, skip and write', () => {
     const tables = compileSchemaTables(
       parseSchema(`
         struct Empty {}
@@ -115,22 +115,16 @@ describe('compiled schema tables', () => {
       `)
     )
     for (const field of tables.definition('Lists').fields) {
-      const values = Array.from({ length: 65_536 }, () => ({ inner: {} }))
-      const buffer = new ByteBuffer()
-      tables.write(field, values, buffer)
-      expect(buffer.toUint8Array()).toEqual(new Uint8Array([128, 128, 4]))
-      expect(tables.read(field, buffer)).toHaveLength(65_536)
-      const small = new ByteBuffer(new Uint8Array([3]))
-      tables.skip(field, small)
-      expect(small.offset).toBe(1)
+      const empty = new ByteBuffer()
+      tables.write(field, [], empty)
+      expect(tables.read(field, empty)).toEqual([])
       for (const operation of ['read', 'skip'] as const) {
-        for (const bytes of [[129, 128, 4], [128]]) {
-          const input = new ByteBuffer(new Uint8Array(bytes))
-          expect(() => tables[operation](field, input)).toThrow('invalid message')
-        }
+        const input = new ByteBuffer(new Uint8Array([1, 0]))
+        expect(() => tables[operation](field, input)).toThrow('invalid message')
       }
-      values.push({ inner: {} })
-      expect(() => tables.write(field, values, new ByteBuffer())).toThrow('invalid message')
+      expect(() => tables.write(field, [{ inner: {} }], new ByteBuffer())).toThrow(
+        'invalid message'
+      )
     }
   })
 
