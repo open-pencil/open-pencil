@@ -393,10 +393,10 @@ test('a count bubble lets you open each thread pinned at the same spot', async (
     await editor.page.keyboard.press('Escape')
   }
   const bubble = editor.page.locator('[data-slot="comment-cluster"]').filter({ hasText: /^2$/ })
-  await bubble.click()
-  await expect(bubble).toHaveCount(0)
+  await bubble.press('Enter')
+  await expect(pins().filter({ hasText: notes[0] })).toBeFocused()
   await editor.page.keyboard.press('Escape')
-  await expect(bubble).toBeVisible()
+  await expect(bubble).toBeFocused()
   await expect(commentTool()).toHaveAttribute('aria-pressed', 'true')
   await bubble.click()
   const pin = pins().filter({ hasText: notes[0] })
@@ -429,9 +429,8 @@ test('a count bubble lets you open each thread pinned at the same spot', async (
   editor.canvas.assertNoErrors()
 })
 
-test('a large stack expands around its center and previews cover neighboring pins', async () => {
+async function placeStack(count: number, label: string, x: number) {
   await commentTool().click()
-  const count = 25
   const canvas = editor.page.getByTestId('canvas-element')
   const box = expectDefined(await canvas.boundingBox(), 'canvas bounds')
   const composer = editor.page.getByRole('textbox', { name: 'Add a comment' })
@@ -439,16 +438,40 @@ test('a large stack expands around its center and previews cover neighboring pin
   for (let i = 1; i <= count; i++) {
     await canvas.dispatchEvent('pointerdown', {
       button: 0,
-      clientX: box.x + 320,
+      clientX: box.x + x,
       clientY: box.y + 220
     })
-    await composer.fill(`Stack note ${i}.`)
+    await composer.fill(`${label} ${i}.`)
     await composer.press('Enter')
     await editor.page.keyboard.press('Escape')
   }
-  const bubble = editor.page
-    .locator('[data-slot="comment-cluster"]')
-    .filter({ hasText: String(count) })
+  return editor.page.locator('[data-slot="comment-cluster"]').filter({ hasText: String(count) })
+}
+
+test('aborting a drag leaves the expanded pins at their original anchor', async () => {
+  const bubble = await placeStack(3, 'Drag note', 150)
+  const pin = editor.page.getByRole('button', { name: /: Drag note 1\./ })
+  for (const event of ['pointercancel', 'lostpointercapture']) {
+    await bubble.click()
+    await editor.page.mouse.move(0, 0)
+    await pin.hover()
+    const box = expectDefined(await pin.boundingBox(), 'expanded pin')
+    await editor.page.mouse.down()
+    await editor.page.mouse.move(box.x + 120, box.y + 80)
+    await expect(pin).toHaveAttribute('data-dragging')
+    await pin.dispatchEvent(event)
+    await editor.page.mouse.up()
+    await expect(pin).not.toHaveAttribute('data-dragging')
+    await editor.page.keyboard.press('Escape')
+    await expect(bubble).toBeVisible()
+  }
+  await editor.page.keyboard.press('Escape')
+  editor.canvas.assertNoErrors()
+})
+
+test('a large stack expands around its center and previews cover neighboring pins', async () => {
+  const count = 25
+  const bubble = await placeStack(count, 'Stack note', 320)
   await bubble.click()
   const stack = pins().filter({ hasText: 'Stack note' })
   await expect(stack).toHaveCount(count)
@@ -473,8 +496,9 @@ test('a large stack expands around its center and previews cover neighboring pin
   await editor.page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(editor.page.locator('html')).toHaveAttribute('data-motion', 'off')
   await expect(stack).toHaveCount(count)
+  await stack.last().focus()
   await editor.page.keyboard.press('Escape')
-  await expect(bubble).toBeVisible()
+  await expect(bubble).toBeFocused()
   await expect(commentTool()).toHaveAttribute('aria-pressed', 'true')
   await editor.page.emulateMedia({ reducedMotion: null })
   editor.canvas.assertNoErrors()

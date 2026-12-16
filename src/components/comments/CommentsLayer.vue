@@ -2,7 +2,7 @@
 import { useElementSize, useEventListener } from '@vueuse/core'
 import { meanBy } from 'es-toolkit'
 import { ContextMenuContent, ContextMenuPortal, PopoverContent, PopoverPortal } from 'reka-ui'
-import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { ZOOM_MAX } from '@open-pencil/core/constants'
 import type { ViewportTransform } from '@open-pencil/core/geometry'
@@ -93,6 +93,7 @@ function toScreen(at: Vector) {
   return { left: left + placement.value.panX, top: top + placement.value.panY }
 }
 
+const pinsLayer = useTemplateRef<HTMLElement>('pinsLayer')
 const { width, height } = useElementSize(() => canvasEl)
 // Keep the members mounted until their shared exit animation ends.
 const closing = shallowRef<ReadonlySet<string> | null>(null)
@@ -169,8 +170,14 @@ const spread = computed(() => {
   )
 })
 
-watch(spread, (positions) => {
-  if (!positions && (expandedCluster.value || closing.value)) collapsePins()
+watch(spread, async (positions) => {
+  if (positions) return
+  if (expandedCluster.value || closing.value) collapsePins()
+  const member = pinsLayer.value?.querySelector<HTMLElement>('[data-spread]:focus')
+  const id = member?.dataset.threadId
+  if (!id) return
+  await nextTick()
+  focusPinOrCluster(id)
 })
 
 const pins = computed(() => {
@@ -189,7 +196,14 @@ const pins = computed(() => {
 const { pins: shownPins, clusters } = usePinClusters(pins)
 type CommentCluster = PinCluster<(typeof pins.value)[number]>
 
-const pinsLayer = useTemplateRef<HTMLElement>('pinsLayer')
+function focusPinOrCluster(threadId: string) {
+  // Removing the focused button drops focus to the page. Respect any other focus move.
+  if (document.activeElement && document.activeElement !== document.body) return
+  const id = CSS.escape(threadId)
+  pinsLayer.value
+    ?.querySelector<HTMLElement>(`[data-thread-id="${id}"], [data-cluster~="${id}"]`)
+    ?.focus({ preventScroll: true })
+}
 
 function openCluster(event: MouseEvent, cluster: CommentCluster) {
   const button = event.currentTarget
@@ -223,12 +237,7 @@ function handFocusOnSplit(button: HTMLElement, cluster: PinCluster<{ thread: { i
         return
       }
       pendingHandoff?.()
-      // Removing the cluster drops focus to the page; focus anywhere else was the user's move.
-      if (document.activeElement && document.activeElement !== document.body) return
-      const id = CSS.escape(cluster.pins[0].thread.id)
-      pinsLayer.value
-        ?.querySelector<HTMLElement>(`[data-thread-id="${id}"], [data-cluster~="${id}"]`)
-        ?.focus()
+      focusPinOrCluster(cluster.pins[0].thread.id)
     },
     { flush: 'post' }
   )
@@ -399,7 +408,7 @@ function closeCard() {
             @pointerup="pinDrag.end"
             @pointercancel="pinDrag.end"
             @lostpointercapture="pinDrag.end"
-            @click.stop="pinDrag.click(pin.thread.id)"
+            @click.stop="pinDrag.click($event, pin.thread.id)"
           />
         </AppContextMenuTrigger>
         <ContextMenuPortal>

@@ -10,12 +10,16 @@ test('a pair separates evenly around the count without moving its center', () =>
   expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(COMMENT_PIN_SIZE)
 })
 
-test('all pins fit inside a short canvas even at the edge', () => {
-  const size = { width: 400, height: 240 }
-  const pins = spreadPins(25, { x: 390, y: 20 }, size)
-  expect(pins).toHaveLength(25)
+test.each([
+  [25, 400, 240],
+  [37, 400, 120],
+  [37, 120, 400],
+  [12, 400, 40]
+])('%i pins stay selectable at the edge of a %i × %i canvas', (count, width, height) => {
+  const pins = spreadPins(count, { x: width - 10, y: 20 }, { width, height })
+  expect(pins).toHaveLength(count)
   for (const [i, pin] of pins.entries()) {
-    expect(Math.min(pin.x, pin.y, size.width - pin.x, size.height - pin.y)).toBeGreaterThanOrEqual(
+    expect(Math.min(pin.x, pin.y, width - pin.x, height - pin.y)).toBeGreaterThanOrEqual(
       COMMENT_PIN_SIZE / 2
     )
     for (const other of pins.slice(i + 1)) {
