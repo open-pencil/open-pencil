@@ -1,4 +1,5 @@
 import type { Effect, Fill, GradientTransform, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import { parseColor } from '@open-pencil/scene-graph/color'
 import { UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
 import {
   gradientTransformRows,
@@ -108,8 +109,9 @@ function fillValue(fill: Fill, node: SceneNode): JSXValue {
     )
   }
   if (fill.type === 'SOLID') {
-    const color = formatColor(fill.color, fill.color.a)
-    const opacity = fill.opacity === fill.color.a ? undefined : fill.opacity
+    const whole = solidColorString(fill)
+    const color = whole ?? formatColor(fill.color, fill.color.a)
+    const opacity = whole === null ? fill.opacity : undefined
     return helperCall(
       'solid',
       color,
@@ -143,14 +145,22 @@ function fillValue(fill: Fill, node: SceneNode): JSXValue {
   })
 }
 
+/**
+ * The colour string that reads back as a solid fill, its alpha the fill's opacity, or `null` when
+ * the fill's colour has an alpha of its own or its opacity is not one a hex colour can hold.
+ */
+function solidColorString(fill: Fill): string | null {
+  const color = formatColor(fill.color, fill.opacity)
+  if (fill.opacity === fill.color.a) return color
+  return fill.color.a === 1 && parseColor(color).a === fill.opacity ? color : null
+}
+
 /** A single visible solid paint fits the `bg` or text `color` shorthand. */
 function solidShorthand(fills: Fill[]): string | null {
   if (fills.length !== 1) return null
   const [fill] = fills
   if (fill.type !== 'SOLID' || !fill.visible || blendMode(fill.blendMode)) return null
-  // The shorthand has one alpha; a fill whose opacity differs from its colour's needs `solid`.
-  if (fill.opacity !== fill.color.a) return null
-  return formatColor(fill.color, fill.color.a)
+  return solidColorString(fill)
 }
 
 /** One paint as a colour prop takes it: a colour string when it is plain, its helper otherwise. */

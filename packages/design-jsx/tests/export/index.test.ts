@@ -436,6 +436,16 @@ describe('FigJam export color alpha', () => {
     expect(roundTrippedWhiteFill?.color.a).toBeCloseTo(128 / 255, 4)
   })
 
+  test('writes a translucent fill as one colour when a hex colour holds its opacity', async () => {
+    const graph = makeGraph()
+    const [box] = await renderer.renderJSX(graph, '<Rectangle name="Box" bg="#12345680" />')
+    expect(sceneNodeToJSX(box.id, graph)).toContain('bg="#12345680"')
+    const [fill] = graph.getNode(box.id)?.fills ?? []
+    expect(fill).toMatchObject({ color: { a: 1 }, opacity: 128 / 255 })
+    graph.updateNode(box.id, { fills: [{ ...fill, opacity: 0.3 }] })
+    expect(sceneNodeToJSX(box.id, graph)).toContain('solid("#123456", { opacity: 0.3 })')
+  })
+
   test('keeps alpha on a translucent connector stroke', async () => {
     const graph = makeGraph()
     await renderer.renderJSX(

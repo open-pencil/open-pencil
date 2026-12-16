@@ -8,8 +8,9 @@ test('dashes of no length or a negative one draw solid strokes', async () => {
   await scene.show()
   await editor.canvas.waitForRender()
   editor.canvas.assertNoErrors()
-  // As strict per pixel as the dash ends snapshot, so a faint or misplaced dash counts.
+  // A whole missing stroke fits in the 1% of pixels that may differ by default, so none may here.
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('empty-dashes.png', {
+    maxDiffPixelRatio: 0,
     threshold: 0.05
   })
 })

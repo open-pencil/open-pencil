@@ -12,7 +12,8 @@ import { withMeshPaints, type MeshGradient, type MeshPaint } from '@open-pencil/
 import {
   fillSchema,
   gradientStopSchema,
-  paintTransformSchema
+  paintTransformSchema,
+  solidPaintColor
 } from '@open-pencil/scene-graph/paints'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import type { ShaderPaint, ShaderPreset } from '@open-pencil/scene-graph/shaders'
@@ -43,6 +44,8 @@ const paintValueSchema = v.looseObject({
   color: colorValueSchema,
   visible: v.boolean(),
   opacity: v.optional(fillSchema.entries.opacity),
+  patternSpacing: fillSchema.entries.patternSpacing,
+  noiseSize: fillSchema.entries.noiseSize,
   gradientStops: v.optional(
     v.array(v.object({ ...gradientStopSchema.entries, color: colorValueSchema }))
   )
@@ -87,11 +90,11 @@ export function fillFromValue(value: FillValue, profile: ColorProfile): Fill {
   const read = (color: ColorValue) =>
     typeof color === 'string' ? parseColor(color, profile) : normalizeColor(color)
   const color = read(paint.color)
-  const fill: Fill = {
-    ...paint,
-    color,
-    opacity: paint.opacity ?? (paint.type === 'SOLID' ? color.a : 1)
-  }
+  const { opacity } = paint
+  const fill: Fill =
+    opacity === undefined && paint.type === 'SOLID'
+      ? { ...paint, ...solidPaintColor(color) }
+      : { ...paint, color, opacity: opacity ?? 1 }
   if (gradientStops)
     fill.gradientStops = gradientStops.map((stop) => ({ ...stop, color: read(stop.color) }))
   // A paint written as an object, as export writes an image, gives its transforms as Figma's rows.

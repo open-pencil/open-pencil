@@ -185,8 +185,8 @@ describe('paints written as objects', () => {
     expect(fills({ type: 'SOLID', color: '#ff000080', visible: true })).toEqual([
       {
         type: 'SOLID',
-        color: { ...red, a: expect.closeTo(0.5, 2) },
-        opacity: expect.closeTo(0.5, 2),
+        color: red,
+        opacity: 128 / 255,
         visible: true
       }
     ])
@@ -210,7 +210,13 @@ describe('paints written as objects', () => {
   test('leave out a paint with a field that does not fit', () => {
     const solid = { type: 'SOLID', color: '#f00', visible: true }
     expect(fills(solid)).toHaveLength(1)
-    for (const field of [{ color: 'not-a-colour' }, { opacity: 'bad' }, { type: 'PLAID' }])
+    for (const field of [
+      { color: 'not-a-colour' },
+      { opacity: 'bad' },
+      { type: 'PLAID' },
+      { noiseSize: { x: Number.NaN, y: 1 } },
+      { patternSpacing: { x: 1 } }
+    ])
       expect(fills({ ...solid, ...field })).toBeUndefined()
     for (const stop of [{ color: '#f00' }, { position: 0, color: 'not-a-colour' }])
       expect(fills({ ...gradient, gradientStops: [stop] })).toBeUndefined()
