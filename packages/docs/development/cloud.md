@@ -508,7 +508,14 @@ whose sign-in expired, and one never signed in.
 
 Saves name the revision they were edited from, so a write over someone else's newer revision
 becomes a conflict to resolve. Independent saves from two windows on one device conflict with
-whichever of them uploaded first; nothing is lost, and the other asks how to resolve it. Opening a Cloud document also joins its room on the relay. An empty
+whichever of them uploaded first; nothing is lost, and the other asks how to resolve it.
+
+Going back to an older build on the same storage is not supported for queued work. The older build
+opens the same outbox and copies, so it can drop a queued save that a newer build held aside for
+another window, and it shows a conflict the newer build recorded on the parked save as pending,
+with no choice offered; returning to the newer build does not restore a dropped upload. The
+databases keep their versions, since a build that asked for a newer one would wait for every open
+tab of the older build to close. Opening a Cloud document also joins its room on the relay. An empty
 room takes the first editor's document once the relay has answered; a tab that opened the stored
 file takes the room's copy when the room already has one, because each read of a `.fig` gives the
 layers new IDs. One signed-in editor, the one with the lowest presence client, saves for the room;
