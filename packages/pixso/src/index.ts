@@ -13,6 +13,8 @@ import {
 const PREFIX = new TextEncoder().encode('pixso-kw\x00\x02\rcompress:zstd')
 // Keep room for the decoded message and media copies alongside the entire unzipped archive.
 const MAX_UNPACKED_BYTES = 512 * 1024 * 1024
+// ZIP counts members in 16 bits, and fflate writes a larger count as an archive nothing reopens.
+const MAX_MEMBERS = 65_535
 const versionSchema = v.pipe(
   v.string(),
   v.parseJson(),
@@ -77,6 +79,7 @@ export async function readPixsoArchive(bytes: Uint8Array): Promise<PixsoArchive>
 
 /** Replace only the document, leaving the caller's original ZIP files untouched. */
 export async function writePixsoArchive({ files, message }: PixsoArchive): Promise<Uint8Array> {
+  if (Object.keys(files).length > MAX_MEMBERS) throw new Error('Pixso archive has too many members')
   const { name, tables, root } = documentSchema(files)
   const buffer = new ByteBuffer()
   tables.encode(root, message, buffer)

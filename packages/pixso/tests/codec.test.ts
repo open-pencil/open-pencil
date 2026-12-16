@@ -196,6 +196,16 @@ test('checks unpacked size before allocating a ZIP member', async () => {
   }
 })
 
+test('refuses to write more members than a ZIP archive can count', async () => {
+  const doc = await readPixsoArchive(zipSync(await fixture()))
+  const spare = 65_535 - Object.keys(doc.files).length
+  for (let i = 0; i < spare; i++) doc.files[`empty-${i}`] = new Uint8Array()
+  const reopened = await readPixsoArchive(await writePixsoArchive(doc))
+  expect(Object.keys(reopened.files)).toHaveLength(65_535)
+  doc.files['one-more'] = new Uint8Array()
+  await expect(writePixsoArchive(doc)).rejects.toThrow('too many members')
+})
+
 test('roundtrip retains all unrelated archive entries', async () => {
   const original = await fixture()
   const document = await readPixsoArchive(zipSync(original))
