@@ -1,5 +1,5 @@
 import { watchDebounced } from '@vueuse/core'
-import { countBy, uniq } from 'es-toolkit'
+import { countBy, isEqual, uniq } from 'es-toolkit'
 import { computed, effectScope, reactive, ref, shallowRef, watch } from 'vue'
 
 import {
@@ -195,15 +195,15 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
   }
 
   /**
-   * Replaces the current match and goes to the next, past the text just put in. Where an edit has
-   * just taken that match away, it goes to the one now current instead, which was not asked for.
+   * Replaces the current match and goes to the next, past the text just put in. Where its text or
+   * the search has just changed, it only shows the match now current, which was not asked for.
    */
   function replaceCurrent() {
     const asked = current.value
     return runReplace(async () => {
       const match = current.value
       if (!match) return
-      if (!asked || !samePlace(match, asked)) {
+      if (!isEqual(match, asked)) {
         await goTo(index.value)
         return
       }
@@ -224,9 +224,13 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
     })
   }
 
-  /** Replaces every match and returns how many went, or null when it could not run. */
+  /**
+   * Replaces every match and returns how many went, or null when it could not run. A page of the
+   * document that cannot be read rejects before anything is replaced.
+   */
   function replaceAll() {
     return runReplace(async () => {
+      if (options.scope === 'document') await loadPages()
       const count = await replace(matches.value)
       if (isOpen.value) refresh()
       return count

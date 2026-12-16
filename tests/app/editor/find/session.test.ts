@@ -4,6 +4,7 @@ import { nextTick } from 'vue'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 
+import { createFind } from '@/app/editor/find/session'
 import { createEditorStore } from '@/app/editor/session'
 
 const stores: ReturnType<typeof createEditorStore>[] = []
@@ -143,6 +144,37 @@ describe('replacing', () => {
 
     await doc.find.replaceCurrent()
     expect(doc.texts()).toEqual(['gone', 'a pen'])
+  })
+
+  test('only the match shown goes, not another that an edit or the query puts in its place', async () => {
+    const doc = documentWith('pencil pencil')
+    await searchFor(doc, 'pencil', { replacement: 'ink' })
+    doc.store.updateNodeWithUndo(doc.nodes[0].id, { text: 'pencil' })
+    await doc.find.replaceCurrent()
+    expect(doc.texts()).toEqual(['pencil'])
+
+    doc.find.options.query = 'pen'
+    await doc.find.replaceCurrent()
+    expect(doc.texts()).toEqual(['pencil'])
+    await doc.find.replaceCurrent()
+    expect(doc.texts()).toEqual(['inkcil'])
+  })
+
+  test('nothing goes when a page of the document cannot be read', async () => {
+    const { store, texts } = documentWith('pencil')
+    const find = createFind(store, store.state, store.switchPage)
+    find.open()
+    Object.assign(find.options, { query: 'pencil', replacement: 'pen', scope: 'document' })
+    await settle()
+    jest.useRealTimers()
+    const load = jest.spyOn(store, 'loadPageNodes').mockRejectedValueOnce(new Error('unread'))
+    await expect(find.replaceAll()).rejects.toThrow('unread')
+    expect(texts()).toEqual(['pencil'])
+
+    load.mockRestore()
+    expect(await find.replaceAll()).toBe(2)
+    expect(texts()).toEqual(['pen'])
+    find.dispose()
   })
 
   test('every match goes at once, over the text as it is now, and one undo restores it', async () => {
