@@ -42,6 +42,15 @@ test('the minimap shows the page and moves the canvas from it', async ({ page })
   canvas.assertNoErrors()
 })
 
+test('the minimap pictures every screen of the page', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  const driver = minimapDriver(() => page)
+  await driver.build()
+  await expect(driver.minimap()).toBeVisible()
+  await expect(driver.minimap().locator('canvas')).toHaveScreenshot('minimap-page.png')
+  canvas.assertNoErrors()
+})
+
 test('the minimap hides from its own menu and comes back from View', async ({ page }) => {
   const canvas = new CanvasHelper(page)
   const driver = minimapDriver(() => page)

@@ -2,7 +2,7 @@ import { onScopeDispose, shallowRef, type ShallowRef } from 'vue'
 
 import { resolveEditorProfile } from '@open-pencil/core'
 import { documentThumbnailSubject } from '@open-pencil/core/io/formats/fig'
-import { thumbnailFrame } from '@open-pencil/core/io/formats/raster'
+import { thumbnailFrame, tilesCanHoldPage } from '@open-pencil/core/io/formats/raster'
 import { documentThumbnailId } from '@open-pencil/scene-graph/thumbnail'
 
 import type { EditorStore } from '@/app/editor/session'
@@ -105,13 +105,17 @@ export function tabPreviewURL(store: PreviewDocument): string | null {
 
 /**
  * Whether the canvas's tiles never hold the cover on its own: a layer chosen as the thumbnail is
- * drawn without its neighbours, and a board's tiles carry its dot grid.
+ * drawn without its neighbours, a board's tiles carry its dot grid, and a page can be too large
+ * for them.
  */
-function tilesShowMoreThanCover(store: PreviewDocument): boolean {
-  return (
-    documentThumbnailSubject(store.graph)?.nodeIds !== undefined ||
-    resolveEditorProfile(store.state).dotGrid !== null
-  )
+function tilesNeverHoldCover(store: PreviewDocument): boolean {
+  const subject = documentThumbnailSubject(store.graph)
+  if (!subject) return false
+  if (subject.nodeIds !== undefined || resolveEditorProfile(store.state).dotGrid !== null) {
+    return true
+  }
+  const frame = thumbnailFrame(store.graph, subject.pageId, 1, 1)
+  return frame !== null && !tilesCanHoldPage(frame.bounds)
 }
 
 /**
@@ -119,7 +123,7 @@ function tilesShowMoreThanCover(store: PreviewDocument): boolean {
  * with, and tells whether to ask again because the canvas is not ready to. A page is drawn from
  * the canvas's tiles and never from the scene, which would hold up the window for seconds over a
  * page full of blurs and images: until the tiles hold all of it, or while another page shows, the
- * preview keeps what it has.
+ * preview keeps what it has. Only a cover the tiles never hold is drawn from the scene.
  */
 export function refreshTabPreview(store: PreviewDocument): boolean {
   const renderer = store.renderer
@@ -135,7 +139,7 @@ export function refreshTabPreview(store: PreviewDocument): boolean {
     setPreview(preview, { ...preview.value, url: null, version })
     return false
   }
-  const cover = tilesShowMoreThanCover(store)
+  const cover = tilesNeverHoldCover(store)
     ? drawHomeCardCover(store, renderer)
     : homeCardCoverFromTiles(store)
   if (!cover) return documentThumbnailSubject(store.graph)?.pageId === store.state.currentPageId

@@ -67,6 +67,15 @@ export function pageBackdropPlan(
   return { level: pageLevel, bounds }
 }
 
+/**
+ * Whether the canvas's tiles can hold the whole of a page this large: past it even the coarsest
+ * level takes more tiles than a page copy is given, so no level of them may ever be complete.
+ */
+export function tilesCanHoldPage(bounds: TileWorldBounds): boolean {
+  const span = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY)
+  return span * MIN_TILE_LEVEL <= PAGE_BACKDROP_TILES * TILE_DEVICE_SIZE
+}
+
 export interface TilePlan {
   jobs: TileJob[]
   visible: Array<{ key: TileKey; tile: CachedTile | null }>

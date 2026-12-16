@@ -1,3 +1,4 @@
+export { tilesCanHoldPage } from '#core/canvas/renderer/tiles/planner'
 export { computeContentBounds } from '#core/canvas/renderer/visual-bounds'
 export {
   exportBounds,

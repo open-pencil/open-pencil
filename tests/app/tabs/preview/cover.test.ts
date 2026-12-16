@@ -23,10 +23,13 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup()
 })
 
-function shownTab() {
+/** Twice as wide as the largest page the canvas's tiles can hold whole. */
+const TOO_WIDE_FOR_TILES = 2 ** 20
+
+function shownTab({ width = 100 }: { width?: number } = {}) {
   const graph = new SceneGraph()
   const page = expectDefined(graph.getPages()[0], 'page')
-  graph.createNode('RECTANGLE', page.id, { width: 100, height: 100 })
+  graph.createNode('RECTANGLE', page.id, { width, height: 100 })
   const other = graph.addPage('Other')
   const renderer = pageRenderer(ck, page.id)
   const scope = effectScope()
@@ -60,6 +63,12 @@ describe('tab preview of a page', () => {
     expect(refreshTabPreview(store)).toBe(false)
     expect(tabPreviewURL(store)).toStartWith('blob:')
     expect(fromScene).not.toHaveBeenCalled()
+  })
+
+  test('draws a page too large for the tiles from the scene', () => {
+    const { store } = shownTab({ width: TOO_WIDE_FOR_TILES })
+    expect(refreshTabPreview(store)).toBe(false)
+    expect(tabPreviewURL(store)).toStartWith('blob:')
   })
 
   test('does not ask again while another page shows', () => {

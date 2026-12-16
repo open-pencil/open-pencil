@@ -1,1 +1,1 @@
-- Opening or editing a page full of blurs and images no longer freezes the window while the minimap and the tab's hover preview are drawn.
+- Opening or editing a page full of blurs and images holds up the window far less while the minimap and the tab's hover preview are drawn.

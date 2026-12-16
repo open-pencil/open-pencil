@@ -4,6 +4,7 @@ import { ContextMenuContent, ContextMenuItem, ContextMenuPortal } from 'reka-ui'
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 
 import { resolveEditorProfile, type EditorState } from '@open-pencil/core'
+import { tilesCanHoldPage } from '@open-pencil/core/io/formats/raster'
 import { colorToProfileCSS, readableForeground } from '@open-pencil/scene-graph/color'
 import { BLACK } from '@open-pencil/scene-graph/constants'
 import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
@@ -105,9 +106,13 @@ watch(
 )
 const transform = computed(() => (world.value ? fitMinimap(world.value, size.value) : null))
 
-// A board's tiles carry its dot grid, so its layers are drawn one by one; any other page is one
-// picture of the tiles the canvas has.
-const drawsLayers = computed(() => resolveEditorProfile(view).dotGrid !== null)
+// A board's tiles carry its dot grid, and a page too large for the tiles is never whole in them,
+// so their layers are drawn one by one; any other page is one picture of the canvas's tiles.
+const drawsLayers = computed(
+  () =>
+    resolveEditorProfile(view).dotGrid !== null ||
+    (content.value !== null && !tilesCanHoldPage(content.value))
+)
 const pagePicture = useMinimapPage(
   store,
   () => view,

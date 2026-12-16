@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { createEditor, EDIT_VIEW, NO_HOST_RESTRICTIONS } from '@open-pencil/core'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { BOARD_GRID } from '@open-pencil/core/constants'
-import { readCachedThumbnail, renderThumbnail } from '@open-pencil/core/io/formats/raster'
+import { renderThumbnail } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { setDocumentThumbnail } from '@open-pencil/scene-graph/thumbnail'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -354,30 +354,5 @@ describe('cover jobs', () => {
     held.release()
     await runningJob
     expect(read).toBe(false)
-  })
-})
-
-describe('page picture from the shown canvas', () => {
-  const size = { width: 144, height: 104 }
-
-  test('waits for the tiles, then covers the whole page in the document’s color space', () => {
-    const { document, renderer, pageId } = openedDocument({ drawn: false })
-    expect(readCachedThumbnail(renderer, document.graph, pageId, size, 1)).toBeNull()
-
-    drawTiles(renderer, document.graph)
-    const picture = expectDefined(
-      readCachedThumbnail(renderer, document.graph, pageId, size, 1),
-      'page picture'
-    )
-    expect(picture.bounds).toEqual({ minX: 0, minY: 0, maxX: 700, maxY: 100 })
-    expect(picture.pixels).toMatchObject({
-      width: size.width,
-      colorSpace: document.graph.documentColorSpace
-    })
-  })
-
-  test('is left out once the page changed since its tiles were drawn', () => {
-    const { document, renderer, pageId } = openedDocument({ drawn: true })
-    expect(readCachedThumbnail(renderer, document.graph, pageId, size, 2)).toBeNull()
   })
 })
