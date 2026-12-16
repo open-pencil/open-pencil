@@ -1,6 +1,6 @@
 import { isEqual, uniq } from 'es-toolkit'
 
-import { getAxisAlignedBoundsInParent, getNodeLocalMatrix } from './coordinate'
+import { getAxisAlignedBoundsInParent, getNodeLocalMatrix, isTransformed } from './coordinate'
 import { copyGeometryPaths } from './copy'
 import {
   computeBounds,
@@ -195,10 +195,6 @@ function shiftedBack(child: SceneNode, dx: number, dy: number): Partial<SceneNod
     connectorStart: shiftedEnd(child.connectorStart, dx, dy),
     connectorEnd: shiftedEnd(child.connectorEnd, dx, dy)
   }
-}
-
-function isTransformed(node: SceneNode): boolean {
-  return node.rotation !== 0 || node.flipX || node.flipY
 }
 
 /**

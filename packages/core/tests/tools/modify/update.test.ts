@@ -21,6 +21,31 @@ describe('update_node', () => {
     expect(rect.locked).toBe(true)
   })
 
+  test('refits the group around a layer it skews', async () => {
+    const figma = new FigmaAPI(new SceneGraph())
+    const rect = figma.createRectangle()
+    rect.resize(100, 100)
+    const group = figma.group([rect], figma.currentPage)
+
+    await updateNode.execute(figma, { id: rect.id, skew: 30 })
+
+    expect(group.width).toBeCloseTo(150)
+    expect(group.height).toBeCloseTo(86.6, 1)
+  })
+
+  test('refuses to skew a layer inside an instance, as it does to turn one', () => {
+    const figma = new FigmaAPI(new SceneGraph())
+    const component = figma.createComponent()
+    component.appendChild(figma.createRectangle())
+    const layer = component.createInstance().children[0]
+
+    for (const change of [{ skew: 30 }, { rotation: 30 }]) {
+      expect(() => updateNode.execute(figma, { id: layer.id, ...change })).toThrow(
+        'cannot be overridden in an instance'
+      )
+    }
+  })
+
   test('does not report a size it could not set on a layer inside an instance', async () => {
     const figma = new FigmaAPI(new SceneGraph())
     const component = figma.createComponent()

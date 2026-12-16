@@ -6,7 +6,7 @@ interface FigmaSourceCarrier {
 }
 
 const RAW_SIZE_KEYS = new Set(['width', 'height'])
-const RAW_TRANSFORM_KEYS = new Set(['x', 'y', 'rotation', 'flipX', 'flipY'])
+const RAW_TRANSFORM_KEYS = new Set(['x', 'y', 'rotation', 'skew', 'flipX', 'flipY'])
 
 const TEXT_DERIVED_RAW_FIELDS = [
   'textData',

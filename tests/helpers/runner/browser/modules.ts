@@ -72,6 +72,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/saved-glyph-layer/scene.ts',
   '/tests/helpers/canvas/section-clicks/scene.ts',
   '/tests/helpers/canvas/shader-effects/scene.ts',
+  '/tests/helpers/canvas/skew/scene.ts',
   '/tests/helpers/canvas/stacking/scene.ts',
   '/tests/helpers/canvas/strokes/one-sided.ts',
   '/tests/helpers/canvas/strokes/scene.ts',

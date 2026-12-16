@@ -68,7 +68,7 @@ function deduplicateGuides(guides: SnapGuide[]): SnapGuide[] {
 
 export function worldBoundsNode(node: SceneNode, editor: Editor): SceneNode {
   const bounds = getAxisAlignedWorldBounds(node, editor.graph)
-  return { ...node, ...bounds, rotation: 0, flipX: false, flipY: false }
+  return { ...node, ...bounds, rotation: 0, skew: 0, flipX: false, flipY: false }
 }
 
 function winningCorrection(
