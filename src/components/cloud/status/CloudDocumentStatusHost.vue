@@ -11,6 +11,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { openCloudConnect } from '@/app/cloud/connect/flow'
 import {
   conflictChoiceRequested,
+  readConflictPreview,
   resolveCloudConflict,
   type CloudConflictChoice
 } from '@/app/cloud/documents/conflict'
@@ -32,7 +33,6 @@ import { useDateFormat } from '@/app/i18n/date'
 import { createStorageAdapter } from '@/app/integrations/storage'
 import { openHomeLocation } from '@/app/shell/menu/navigation'
 import { openExternalLink, toast } from '@/app/shell/ui'
-import { getLocalCanvasStore } from '@/app/storage/local-store'
 import {
   readStorageConflict,
   resumeStorageSync,
@@ -95,11 +95,8 @@ async function openConflict(): Promise<boolean> {
   if (!binding) return false
   const request = ++conflictRequest
   choice.value = 'keep-both'
-  const local = getLocalCanvasStore()
   const conflict = await readStorageConflict(binding.documentId).catch(() => null)
-  // The copy's preview is the conflicting save's only while the copy holds it.
-  const holdsIt = conflict?.revision === (await local.getMeta(binding.documentId))?.revision
-  const thumb = holdsIt ? await local.readThumb(binding.documentId).catch(() => null) : null
+  const thumb = conflict ? await readConflictPreview(binding.documentId, conflict) : null
   const stored = await createStorageAdapter(binding)
     .getDocumentMetadata?.(binding.documentId)
     .catch(() => null)

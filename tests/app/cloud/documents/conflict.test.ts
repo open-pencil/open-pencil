@@ -1,6 +1,10 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 
-import { resolveCloudConflict, type CloudConflictChoice } from '@/app/cloud/documents/conflict'
+import {
+  readConflictPreview,
+  resolveCloudConflict,
+  type CloudConflictChoice
+} from '@/app/cloud/documents/conflict'
 import { StorageConflictChangedError } from '@/app/storage/sync'
 
 import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
@@ -78,5 +82,31 @@ describe('a conflict choice', () => {
     expect(await local()).toEqual(thirdWork)
     // The save queued behind it conflicts in turn, with a choice of its own.
     expect(await offeredConflict(binding.documentId)).not.toEqual(offered)
+  })
+})
+
+describe('a conflict choice’s preview', () => {
+  /** The second window's save conflicts, and the copy that holds it has a preview. */
+  async function previewedConflict() {
+    const { first, offered } = await offerChoice()
+    await storage.store.writeThumb(binding.documentId, new Uint8Array([7]))
+    return { first, offered }
+  }
+
+  test('is the copy’s while the copy holds the save the choice is for', async () => {
+    const { offered } = await previewedConflict()
+    expect(await readConflictPreview(binding.documentId, offered)).toEqual(new Uint8Array([7]))
+  })
+
+  test('is none once another window’s save takes the copy while it is read', async () => {
+    const { first, offered } = await previewedConflict()
+    const readThumb = storage.store.readThumb.bind(storage.store)
+    spyOn(storage.store, 'readThumb').mockImplementationOnce(async (id) => {
+      setOnline(false)
+      await editAndSave(first, 'First')
+      return readThumb(id)
+    })
+
+    expect(await readConflictPreview(binding.documentId, offered)).toBeNull()
   })
 })

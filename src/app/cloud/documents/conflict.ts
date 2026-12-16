@@ -2,6 +2,7 @@ import { shallowRef } from 'vue'
 
 import type { EditorStore } from '@/app/editor/session'
 import { rememberRecentStorageDocument } from '@/app/recent-files'
+import { getLocalCanvasStore } from '@/app/storage/local-store'
 import {
   keepBothVersions,
   kickSyncEngine,
@@ -21,6 +22,19 @@ export const conflictChoiceRequested = shallowRef<EditorStore | null>(null)
 /** Opens the choice for `store`'s conflict, once its tab shows the document's status. */
 export function requestConflictChoice(store: EditorStore): void {
   conflictChoiceRequested.value = store
+}
+
+/** The local preview of the save `conflict` is for: the copy's, while the copy holds that save. */
+export async function readConflictPreview(
+  documentId: string,
+  conflict: StorageConflict
+): Promise<Uint8Array | null> {
+  const store = getLocalCanvasStore()
+  const holdsIt = async () => (await store.getMeta(documentId))?.revision === conflict.revision
+  if (!(await holdsIt())) return null
+  const thumb = await store.readThumb(documentId).catch(() => null)
+  // A save between these reads would show its preview for the one the choice is for.
+  return (await holdsIt()) ? thumb : null
 }
 
 /**
