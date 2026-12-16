@@ -7,6 +7,7 @@ import { instanceSwapPropertyIds, resolvedReferences } from '@open-pencil/scene-
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { componentSyncOrder } from '#core/editor/components/sync'
+import { bindLibraryRevision } from '#core/library/held'
 import {
   copyLibraryTree,
   getInternalLibraryPage,
@@ -323,7 +324,7 @@ export function updateLibraryDefinitions(
   )
   // The document uses the revision once no definition it holds is left behind.
   if (result.behind.length === 0 && result.replaced.length === 0)
-    graph.enabledLibraries.set(libraryId, { libraryId, revisionId, enabled: true })
+    bindLibraryRevision(graph, revision)
   const components = pairs.flatMap(({ target }) => (target.type === 'COMPONENT' ? [target.id] : []))
   graph.syncInstancesTogether(componentSyncOrder(graph, new Set(components)))
   return result

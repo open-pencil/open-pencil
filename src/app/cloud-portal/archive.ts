@@ -3,6 +3,7 @@ import { limitAsync } from 'es-toolkit'
 
 import { createCloudAPIClient, downloadCloudDocument } from '@open-pencil/cloud/client'
 import type { CloudAccountDeletion } from '@open-pencil/cloud/contract'
+import { fileName } from '@open-pencil/core/io/file-names'
 import type { DocumentKind } from '@open-pencil/scene-graph'
 import { isAbortError } from '@open-pencil/std/errors'
 
@@ -34,7 +35,7 @@ const EXTENSIONS = { design: 'fig', board: 'jam', slides: 'deck' } as const sati
 
 /** The name a document is saved under when it leaves Cloud: `Poster.fig`, `Retro.jam`, or `Pitch.deck`. */
 export function documentFileName(name: string, kind: DocumentKind): string {
-  return `${name}.${EXTENSIONS[kind]}`
+  return fileName(name, { tail: `.${EXTENSIONS[kind]}` })
 }
 
 export type AccountArchiveProgress = { done: number; total: number }

@@ -125,5 +125,14 @@ export const settingsMessageDefaults = {
   storage: 'Storage',
   cloud: 'Cloud',
   mobilePanelNavigation: 'Mobile panel navigation',
-  notifications: 'Notifications'
+  notifications: 'Notifications',
+  cache: 'Cache',
+  cacheDescription:
+    'Downloaded fonts and generated previews kept on this computer. Clearing is safe: they download or regenerate when needed.',
+  cacheFonts: 'Downloaded fonts',
+  cachePreviews: 'Recent file previews',
+  cacheOther: 'Other',
+  clearCache: 'Clear cache',
+  cacheClearFailed: 'Could not clear the cache.',
+  cacheMeasureFailed: 'Could not measure the cache.'
 } as const

@@ -23,7 +23,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Actions menu / command palette | ✅ | <kbd>⌘</kbd><kbd>K</kbd> opens a searchable palette of editor and app actions |
 | Context menu | ✅ | Right-click with clipboard, z-order, grouping, component, visibility, lock, move-to-page actions |
 | Keyboard shortcuts | 🟡 | Tools, editing, booleans, flatten, masks, components, align, z-order, navigation, text formatting, and the Scale tool (<kbd>K</kbd>); no Arrow or zoom tool |
-| Find and replace | 🔲 | Text search/replace across document |
+| Find and replace | ✅ | Text on a page or in the whole document, marked on the canvas |
 | Layer outlines view | 🔲 | Wireframe view of all layers |
 | Custom file thumbnails | 🔲 | Saved files preview their first page, as Figma's do without a Cover page; no thumbnail picker |
 | Nudge value settings | 🔲 | Default 1px/10px; Figma allows custom small/big nudge values |

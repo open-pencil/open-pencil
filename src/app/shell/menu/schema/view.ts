@@ -64,6 +64,15 @@ export const VIEW_MENU: AppMenuGroupSchema = {
         keywords: ['tokens', 'design tokens', 'css variables', 'collections', 'modes', 'theme']
       }
     },
+    {
+      id: 'components',
+      feature: 'document',
+      label: 'Components…',
+      palette: {
+        icon: 'component',
+        keywords: ['library', 'libraries', 'assets', 'variants', 'playground', 'storybook']
+      }
+    },
     { type: 'separator' },
     {
       id: 'view-rulers',

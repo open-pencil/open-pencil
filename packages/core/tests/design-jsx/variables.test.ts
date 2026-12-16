@@ -97,6 +97,21 @@ describe('Design JSX variable definitions', () => {
     })
   })
 
+  test('a side bound in bind keeps filling, as a document holding that binding does', async () => {
+    const graph = new SceneGraph()
+    const [row] = await renderJSX(
+      graph,
+      `const s = defineVars("Space", { M: 8 })
+return <Frame name="Row" flex="row" w={200} h={50}>
+  <Frame name="Bar" w={20} h="fill" bind={{ height: s.M }} />
+</Frame>`
+    )
+    const bar = expectDefined(graph.getChildren(row.id)[0])
+
+    expect(bar.boundVariables.height).toBeDefined()
+    expect([bar.layoutAlignSelf, bar.height]).toEqual(['STRETCH', 50])
+  })
+
   test('reject values the variables cannot hold, and modes and names that do not exist', async () => {
     const graph = new SceneGraph()
     const invalid = defineVars('Broken', { Ink: 'not a color' })

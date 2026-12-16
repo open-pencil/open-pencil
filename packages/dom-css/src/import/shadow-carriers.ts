@@ -28,6 +28,17 @@ export function cssShadows(value: string | undefined): Effect[] {
   }))
 }
 
+/**
+ * A `box-shadow` list as the layer's effects: a drop shadow never shows behind the box, as the
+ * browser paints an outer shadow only outside the border box, so a translucent background or a
+ * border over it shows what is behind the box, not the shadow.
+ */
+export function boxShadows(value: string | undefined): Effect[] {
+  return cssShadows(value).map((effect) =>
+    effect.type === 'DROP_SHADOW' ? { ...effect, showShadowBehindNode: false } : effect
+  )
+}
+
 export function carrierOpacity(carrier: DesignElement): number {
   const value = pickStyle(mergedStyle(carrier), 'opacity')
   const percentage = value ? dimension(value.trim()) : null
@@ -48,7 +59,7 @@ export function asCarrierDraws(carrier: DesignElement): (effect: Effect) => Effe
 }
 
 function carriedShadows(carrier: DesignElement): Effect[] {
-  return cssShadows(pickStyle(mergedStyle(carrier), 'box-shadow')).map(asCarrierDraws(carrier))
+  return boxShadows(pickStyle(mergedStyle(carrier), 'box-shadow')).map(asCarrierDraws(carrier))
 }
 
 function isDrawn(carrier: DesignElement): boolean {

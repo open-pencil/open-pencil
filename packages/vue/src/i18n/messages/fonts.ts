@@ -52,5 +52,11 @@ export const fontsMessageDefaults = {
   fallbackDownloadFailed: 'Could not download fallback fonts.',
   downloadedFontCacheCleared: 'Downloaded font cache cleared.',
   downloadedFontCacheClearFailed: 'Could not clear downloaded font cache.',
-  clearCache: 'Clear cache'
+  clearCache: 'Clear cache',
+  keepDownloadedFonts: 'Keep downloaded fonts',
+  keepDownloadedFontsDescription:
+    'Ask the browser not to remove them when storage runs low. Some browsers ask you first.',
+  keep: 'Keep',
+  downloadedFontsKept: 'Kept',
+  downloadedFontsKeepRefused: 'The browser may still remove downloaded fonts when storage runs low.'
 } as const

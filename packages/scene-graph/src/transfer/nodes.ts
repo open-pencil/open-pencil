@@ -1,4 +1,4 @@
-import { readBehaviour, withBehaviour } from '../behaviours/model'
+import { readBehaviour, renameBehaviourProperties, withBehaviour } from '../behaviours/model'
 import { mapTransitionVariables, transitionVariableIds } from '../behaviours/transition'
 import { cloneNodeProps } from '../copy'
 import { overriddenBindingField, remapInstanceOverrideState } from '../instances/overrides'
@@ -52,13 +52,25 @@ export interface NodeTransferReferences extends VariableTransferReferences {
   propertyTypes: ReadonlyMap<string, ComponentPropertyType>
 }
 
+export interface NodeTransferOptions {
+  /**
+   * Let go of a binding to a variable the transfer does not carry, such as one a file kept after
+   * the variable was deleted, and keep the layer's own value, as transitions and keyframes are.
+   * Without it such a binding is refused, as checking a prepared transfer needs.
+   */
+  releaseUncarriedVariables?: boolean
+}
+
 /** Prepare runtime references without rewriting original format identities or ordinary text. */
 export function prepareNodeTransfer(
   source: SceneNode,
-  refs: NodeTransferReferences
+  refs: NodeTransferReferences,
+  options: NodeTransferOptions = {}
 ): Partial<SceneNode> {
   const node = (id: string) => required(refs.nodes, id, 'node')
-  const variable = (id: string) => required(refs.variables, id, 'variable')
+  const variable = options.releaseUncarriedVariables
+    ? (id: string) => refs.variables.get(id)
+    : (id: string) => required(refs.variables, id, 'variable')
   const property = (id: string) => required(refs.properties, id, 'property')
   const style = (id: string) => required(refs.styles, id, 'style')
   const propertyValue = (id: string, value: string): string => {
@@ -106,13 +118,17 @@ export function prepareNodeTransfer(
     return propertyId ? [{ ...reference, propertyId }] : []
   })
   result.componentPropertyAssignments = values(source.componentPropertyAssignments)
-  // A behaviour's transition follows the variables the copy brings; one it left behind is let go,
-  // and the transition keeps its own value.
+  // A behaviour's bindings follow the properties the copy brings, as references do, and its
+  // transition the variables; a variable it left behind is let go, and the transition keeps its
+  // own value. A binding to a property the copy does not define keeps naming it.
   const behaviour = readBehaviour(source)
-  if (behaviour && transitionVariableIds(behaviour).length > 0)
+  if (behaviour)
     result.pluginData = withBehaviour(
       source,
-      mapTransitionVariables(behaviour, (id) => refs.variables.get(id))
+      mapTransitionVariables(
+        renameBehaviourProperties(behaviour, (id) => refs.properties.get(id) ?? id),
+        (id) => refs.variables.get(id)
+      )
     )
   // So do a slide's transition and a layer's animation.
   if (slideVariableIds(source).length > 0)

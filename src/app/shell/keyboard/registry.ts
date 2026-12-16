@@ -7,6 +7,7 @@ import {
   copySelectionProperties,
   pasteClipboardProperties
 } from '@/app/editor/clipboard/properties'
+import { openFindFromKey } from '@/app/editor/find/open'
 import { requestRenameSelection } from '@/app/editor/selection/rename-dialog'
 import { stopFollowingOnEscape } from '@/app/presence/registry'
 import { openSettingsDialog } from '@/app/settings/dialog'
@@ -119,6 +120,24 @@ export function appShortcuts(options: KeyboardShortcutOptions): EditorShortcut[]
       id: 'previous-tab',
       keys: menuKeys('previous-tab'),
       run: () => options.switchAdjacentTab(-1),
+      global: true
+    },
+    {
+      id: 'find',
+      keys: menuKeys('find'),
+      run: () => openFindFromKey(store),
+      global: true
+    },
+    {
+      id: 'find-next',
+      keys: menuKeys('find-next'),
+      run: () => void store.find.step(1),
+      global: true
+    },
+    {
+      id: 'find-previous',
+      keys: menuKeys('find-previous'),
+      run: () => void store.find.step(-1),
       global: true
     },
     {

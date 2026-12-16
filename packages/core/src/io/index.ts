@@ -43,6 +43,8 @@ export type {
   ExportRequest,
   ExportAsset,
   ExportResult,
+  ExportFeatureWarning,
+  ExportWarning,
   HTMLExportOptions,
   IOContext,
   FigWriteOptions,

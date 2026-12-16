@@ -15,6 +15,7 @@ import { useDocumentCloseProtection } from '@/app/document/close/use'
 import { endRecoverySession, startRecoverySession } from '@/app/document/recovery/session'
 import { provideEditorStore, useFollowingEditorStore } from '@/app/editor/active-store'
 import { useLibraryService } from '@/app/libraries'
+import { watchLibraryMainComponents } from '@/app/libraries/main-component'
 import { libraryManagerOpen, libraryManagerSection } from '@/app/libraries/manager'
 import { watchLibraryUpdatesOnOpen } from '@/app/libraries/notice'
 import { offerCrashReports } from '@/app/reports/crash'
@@ -39,6 +40,7 @@ import CampaignPromptHost from '@/components/campaigns/CampaignPromptHost.vue'
 import { CloudHosts } from '@/components/cloud/integration'
 import OpenURLDialog from '@/components/document/open-url/OpenURLDialog.vue'
 import UnsavedChangesDialog from '@/components/document/UnsavedChangesDialog.vue'
+import LibraryBrowserDialog from '@/components/libraries/browser/LibraryBrowserDialog.vue'
 import LibraryManagerDialog from '@/components/libraries/LibraryManagerDialog.vue'
 import PublishLibraryDialog from '@/components/libraries/PublishLibraryDialog.vue'
 import LibraryUpdateReviewDialog from '@/components/libraries/review/LibraryUpdateReviewDialog.vue'
@@ -61,6 +63,7 @@ const router = useRouter()
 provideEditorStore(useFollowingEditorStore())
 provideLibraryAssetSource(useLibraryService().assetSource)
 onScopeDispose(watchLibraryUpdatesOnOpen())
+onScopeDispose(watchLibraryMainComponents())
 useAppTheme()
 useDocumentCloseProtection()
 useAutosaveFeedback()
@@ -128,6 +131,7 @@ onMounted(() => {
   <UnsavedChangesDialog />
   <OpenURLDialog />
   <LibraryManagerDialog v-model="libraryManagerOpen" :initial-section="libraryManagerSection" />
+  <LibraryBrowserDialog />
   <PublishLibraryDialog />
   <LibraryUpdateReviewDialog />
   <UsageStatsPrompt />

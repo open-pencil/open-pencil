@@ -1,5 +1,6 @@
 import { computed } from 'vue'
 import type { Component } from 'vue'
+import IconComponent from '~icons/lucide/component'
 import IconDownload from '~icons/lucide/download'
 import IconEye from '~icons/lucide/eye'
 import IconFile from '~icons/lucide/file'
@@ -72,6 +73,7 @@ const APP_MENU_ICONS: Record<AppMenuIcon, Component> = {
   type: IconType,
   undo: IconUndo,
   variables: IconVariables,
+  component: IconComponent,
   'zoom-in': IconZoomIn,
   'zoom-out': IconZoomOut
 }
@@ -133,12 +135,17 @@ export function useAppMenu() {
     'copy-properties': 'copyProperties',
     'paste-properties': 'pasteProperties',
     'selection.rename': 'renameSelection',
+    find: 'find',
+    'find-next': 'findNext',
+    'find-previous': 'findPrevious',
+    'find-and-replace': 'findAndReplace',
     'selection.moveToPage': 'moveToPage',
     'arrange-layout': 'autoArrange',
     language: 'language',
     preferences: 'preferences',
     settings: 'settings',
     variables: 'variables',
+    components: 'components',
     'insert-icon': 'insertIcon',
     'view-rulers': 'rulers',
     'view-pixel-grid': 'pixelGrid',
@@ -246,7 +253,7 @@ export function useAppMenu() {
     switch (item.id) {
       case 'autosave':
         return (value: boolean) => {
-          store.state.autosaveEnabled = value
+          store.setAutosave(value)
         }
       case 'profiler':
         return () => store.toggleProfiler()

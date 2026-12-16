@@ -95,6 +95,8 @@ export function createAutosave({
 
   return {
     requestSave,
+    /** Saves the edits the document has now, reporting a failure as an autosave's. */
+    saveCurrent: () => saveInBackground(currentVersion()),
     disposeAutosave() {
       disposed = true
       requestedVersion = null

@@ -220,7 +220,8 @@ function designNode(node: StateNode, classes: Map<StateElement, string>): Design
       ]).join(' ')
     },
     children: node.children.map((child) => designNode(child, classes)),
-    shader: node.shader
+    shader: node.shader,
+    ...(node.lottie !== undefined && { lottie: node.lottie })
   }
 }
 

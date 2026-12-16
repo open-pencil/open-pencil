@@ -1,6 +1,9 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import { strokeSceneDriver } from '#tests/helpers/canvas/strokes/driver'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+const farHandleScene = strokeSceneDriver(() => editor.page, 'createFarHandleArrowScene')
 
 async function expectCanvas(name: string) {
   editor.canvas.assertNoErrors()
@@ -182,4 +185,10 @@ test('arrow stroke caps', async () => {
   })
   await editor.canvas.waitForRender()
   await expectCanvas('arrow-stroke-caps')
+})
+
+test('arrow head on a curve with a handle only at its far end', async () => {
+  await farHandleScene.show()
+  await waitForSettledScene(editor.page)
+  await expectCanvas('arrow-head-far-handle')
 })

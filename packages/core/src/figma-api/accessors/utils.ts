@@ -3,9 +3,12 @@ import type * as v from 'valibot'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { connectorSublayers } from '@open-pencil/scene-graph/connectors'
-import { fitEnclosingGroups, type GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
-import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
+import {
+  fitEnclosingGroups,
+  fitBooleansAroundLayers,
+  type GroupFitOptions
+} from '@open-pencil/scene-graph/group-bounds'
+import { bindingOverrideFields, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { styleDetachmentChanges } from '@open-pencil/scene-graph/shared-styles'
 import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 import { regionFillChanges } from '@open-pencil/scene-graph/vector-network'
@@ -104,16 +107,16 @@ const GEOMETRY_FIELDS: ReadonlySet<string> = new Set([
   'flipY'
 ])
 
-/** Refits the groups around a node's parent, as Figma does after a script changes it. */
+/**
+ * Refits the groups and booleans around a node's parent, as Figma does after a script changes it:
+ * the parent's own, and a boolean's past a frame it takes as an operand.
+ */
 export function fitGroupsAround(
   graph: SceneGraph,
   parentId: string | null | undefined,
   options: GroupFitOptions
 ): void {
-  const parent = parentId ? graph.getNode(parentId) : undefined
-  if (parent && FITTED_CONTAINER_TYPES.has(parent.type)) {
-    fitEnclosingGroups(graph, [parent.id], options)
-  }
+  if (parentId) fitEnclosingGroups(graph, [parentId], options)
 }
 
 /** Refit options of the API a proxy belongs to. */
@@ -184,9 +187,13 @@ export function applyLayerChanges(
   const changed = Object.keys(edit).filter(
     (key) => !before || !isEqual(Reflect.get(edit, key), Reflect.get(before, key))
   )
+  const claimed = before ? [...changed, ...bindingOverrideFields(before, edit)] : changed
   g.updateNode(id, edit)
-  if (recordOverrides) recordInstanceOverride(g, id, changed)
+  if (recordOverrides) recordInstanceOverride(g, id, claimed)
+  // A group follows where its layers sit; a boolean's result follows any change to its layers.
   if (Object.keys(edit).some((key) => GEOMETRY_FIELDS.has(key))) {
     fitGroupsAround(g, g.getNode(id)?.parentId, fitOptions)
+  } else {
+    fitBooleansAroundLayers(g, [id], fitOptions)
   }
 }

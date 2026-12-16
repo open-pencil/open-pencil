@@ -4,7 +4,7 @@ import { nextFrame } from '#core/editor/next-frame'
 import type { EditorContext } from '#core/editor/types'
 
 import { createMotionActions } from './motion'
-import { previewFrames, previewMoving, previewSeconds, previewTimelineTime } from './preview'
+import { previewMoving, previewPage, previewSeconds, previewTimelineTime } from './preview'
 import { EDIT_VIEW, resolveEditorProfile } from './profile'
 import type { CanvasView, PreviewMotion } from './types'
 
@@ -40,9 +40,10 @@ export function createCanvasViewActions(
     cancelFrame = null
     const view = ctx.state.canvasView
     if (view.id !== 'play' || view.motion.pausedAt !== null) return
-    if (previewFrames(ctx.graph, ctx.state.currentPageId).length === 0) return
-    ctx.requestRepaint()
-    if (!previewMoving(ctx.graph, ctx.state.currentPageId, view.motion, previewSeconds())) return
+    const { frames } = previewPage(ctx.graph, ctx.state)
+    if (frames.length === 0) return
+    ctx.requestRepaint('scene')
+    if (!previewMoving(ctx.graph, frames, view.motion, previewSeconds())) return
     cancelFrame = nextFrame(() => {
       cancelFrame = null
       playFrames()
@@ -112,10 +113,8 @@ export function createCanvasViewActions(
    * previewing or no frame on the page animates.
    */
   function playMotionState(): 'playing' | 'paused' | null {
-    void ctx.state.sceneVersion
     const view = ctx.state.canvasView
-    if (view.id !== 'play' || previewFrames(ctx.graph, ctx.state.currentPageId).length === 0)
-      return null
+    if (view.id !== 'play' || previewPage(ctx.graph, ctx.state).frames.length === 0) return null
     return view.motion.pausedAt === null ? 'playing' : 'paused'
   }
 

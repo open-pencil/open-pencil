@@ -5,6 +5,7 @@ import type { SnapGuide } from '@open-pencil/scene-graph/snap'
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
 import type { NodeEditOverlayState } from '#core/canvas/overlays/node-edit'
+import type { TextMatchOverlay } from '#core/canvas/text-matches/types'
 import type { ConnectorTarget } from '#core/editor/connectors/attach'
 import type {
   BlurRampEdit,
@@ -69,6 +70,11 @@ export interface RenderOverlays {
    * drawn, and the move, turn, and scale they have only while animating.
    */
   motion?: ReadonlyMap<string, AnimatedLayer>
+  /**
+   * Where each playing timeline is, in seconds, by its frame's ID: what a layer that plays a file
+   * of its own, such as a Lottie frame, seeks to. A frame not here is at its timeline's start.
+   */
+  moments?: ReadonlyMap<string, number>
   hoveredNodeId?: string | null
   /** Draw the pixel grid when zoomed in far enough. */
   showPixelGrid?: boolean
@@ -130,6 +136,7 @@ export interface RenderOverlays {
   nodeEditState?: NodeEditOverlayState | null
   presenceCursors?: PresenceCursor[]
   designIssues?: DesignIssueOverlay | null
+  textMatches?: TextMatchOverlay | null
   codeFocusNodeId?: string | null
   /** The Scale tool hides the rotation handle, since it only scales. */
   scaleTool?: boolean

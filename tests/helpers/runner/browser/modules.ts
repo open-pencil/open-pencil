@@ -16,6 +16,7 @@ const SOURCES = import.meta.glob([
   '/src/app/ai/chat/metadata.ts',
   '/src/app/ai/models/index.ts',
   '/src/app/ai/transports/tool-loop.ts',
+  '/src/app/automation/bridge/server.ts',
   '/src/app/cloud/community/tour.ts',
   '/src/app/code/sandbox/evaluate.ts',
   '/src/app/demo/document.ts',
@@ -63,6 +64,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/motion/scene.ts',
   '/tests/helpers/canvas/nested-selection/scene.ts',
   '/tests/helpers/canvas/panel-decimals/scene.ts',
+  '/tests/helpers/canvas/path-instance/scene.ts',
   '/tests/helpers/canvas/patterns/scene.ts',
   '/tests/helpers/canvas/pixel-grid/scene.ts',
   '/tests/helpers/canvas/preview-layout/scene.ts',
@@ -82,7 +84,9 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/vector-edit/scene.ts',
   '/tests/helpers/canvas/zoom-tool/scene.ts',
   '/tests/helpers/chat/render-stream/browser.ts',
-  '/tests/helpers/collab/agent/browser.ts'
+  '/tests/helpers/collab/agent/browser.ts',
+  '/tests/helpers/find/scene.ts',
+  '/tests/helpers/libraries/browser/scene.ts'
 ])
 
 const PACKAGES: Record<string, () => Promise<unknown>> = {

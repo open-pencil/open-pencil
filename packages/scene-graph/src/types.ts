@@ -585,6 +585,19 @@ export interface ArcData {
 export type LayoutMode = 'NONE' | 'HORIZONTAL' | 'VERTICAL' | 'GRID'
 /** A node's sizing along one axis; fill is stored on the child, see `layoutSizing`. */
 export type LayoutSizing = 'FIXED' | 'HUG' | 'FILL'
+
+/**
+ * What a relative size is a share of: the parent's box inside its padding, as CSS `%` measures
+ * a child in the flow, or the viewport, the top-level frame the layer is in, as `vw` and `vh`.
+ */
+export type RelativeBasis = 'PARENT' | 'VIEWPORT'
+export const RELATIVE_BASES = ['PARENT', 'VIEWPORT'] as const satisfies readonly RelativeBasis[]
+
+/** A size as a percentage of its basis: `{ percent: 50, basis: 'PARENT' }` is CSS `50%`. */
+export interface RelativeSize {
+  percent: number
+  basis: RelativeBasis
+}
 /** Whether an auto-layout frame keeps its size or hugs its children along one of its axes. */
 export type AxisSizingMode = 'FIXED' | 'HUG'
 
@@ -748,12 +761,53 @@ export interface LibraryAssetSource {
   identity: LibraryAssetIdentity
   sourceNodeId: string | null
   readOnly: boolean
+  /**
+   * On an asset's root, the asset's content hash in the revision it was copied from, so the
+   * document compares it with a newer revision without reading that one back.
+   */
+  contentHash?: string
+}
+
+/**
+ * Where a document finds a library it uses, saved with the document so it finds it on any
+ * machine: a file by its path from the document's folder, a document in a storage bucket, a
+ * Cloud workspace, or the community gallery.
+ */
+export type LibraryLocation =
+  | {
+      kind: 'file'
+      /**
+       * From the folder of the document that uses it, with `/` between folders whatever the
+       * system; absolute where no relative path exists, as between Windows drives.
+       */
+      path: string
+    }
+  | { kind: 'bucket'; endpoint: string; bucket: string; documentId: string }
+  | { kind: 'cloud'; origin: string; workspaceId: string }
+  | { kind: 'community' }
+
+/** What a document keeps of an asset of the library version it uses, to compare a newer one. */
+export interface LibraryAssetRecord {
+  key: string
+  type: 'COMPONENT' | 'COMPONENT_SET' | 'STYLE' | 'VARIABLE_COLLECTION'
+  name: string
+  description: string
+  contentHash: string
 }
 
 export interface EnabledLibraryBinding {
   libraryId: string
   revisionId: string
   enabled: boolean
+  /** The library's name as of that version, to name it while it can't be read. */
+  name?: string
+  /** Where the library is; none for a library enabled before documents kept it. */
+  location?: LibraryLocation
+  /**
+   * The assets of the version in use, so the document compares it with a newer one without
+   * reading that version back; none for a library enabled before documents kept them.
+   */
+  assets?: LibraryAssetRecord[]
 }
 
 /** The library a document publishes as. */
@@ -958,6 +1012,14 @@ export interface SceneNode {
   minHeight: number | null
   maxHeight: number | null
   /**
+   * A width that follows a share of its parent or of the viewport, as CSS `%` and `vw` do, kept
+   * by OpenPencil beside the width it last laid out at, which Figma reads as fixed. Null is a
+   * width of the layer's own.
+   */
+  relativeWidth: RelativeSize | null
+  /** As `relativeWidth`, for the height: CSS `%` of the parent, or `vh`. */
+  relativeHeight: RelativeSize | null
+  /**
    * The size whose proportions the layer keeps, as Figma stores it: the width and height it had
    * when the ratio was locked, not a reduced ratio. Null leaves the proportions free.
    */
@@ -995,6 +1057,11 @@ export interface SceneNode {
   counterAxisAlignContent: 'AUTO' | 'SPACE_BETWEEN'
   itemReverseZIndex: boolean
   strokesIncludedInLayout: boolean
+  /**
+   * Laid out as Figma's auto layout was before its version 1: the frame can be smaller than its
+   * padding, and Fill siblings share room equally whatever theirs is.
+   */
+  shrinksPastPadding: boolean
 
   expanded: boolean
   textTruncation: 'DISABLED' | 'ENDING'

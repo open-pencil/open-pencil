@@ -5,7 +5,8 @@ import { diffLibraryManifests } from '#core/library/diff'
 import type {
   ComponentLibraryRevision,
   LibraryAssetChange,
-  LibraryAssetDescriptor
+  LibraryAssetDescriptor,
+  LibraryVersionAssets
 } from '#core/library/types'
 import { assetComponent, assetComponents } from '#core/library/variants'
 
@@ -28,8 +29,12 @@ export interface LibraryInstanceUpdate {
   fallback: boolean
 }
 
+/**
+ * What `latest` changes from the version a document uses: `current` needs only its assets, which
+ * the document keeps (`heldLibraryAssets`), so that version need not be read back.
+ */
 export function summarizeLibraryUpdate(
-  current: ComponentLibraryRevision,
+  current: { manifest: LibraryVersionAssets },
   latest: ComponentLibraryRevision
 ): LibraryUpdateSummary | null {
   if (current.manifest.libraryId !== latest.manifest.libraryId) {

@@ -1,0 +1,1 @@
+- Layers whose visibility or text an instance sets through a component property keep that value when the same instance also holds an older direct override on them (#2805).

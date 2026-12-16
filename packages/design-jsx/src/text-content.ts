@@ -20,7 +20,7 @@ import { minOf } from '@open-pencil/std/arrays'
 import { isComponentProperty } from './components/properties'
 import { parseScriptInput } from './schema'
 import type { MarkdownReader } from './services'
-import { isTreeNode, type TreeNode } from './tree'
+import { childElements, isTreeNode, type TreeNode } from './tree'
 
 /** `<Span>`: characters of a text styled apart from the rest of it. */
 export const SPAN = 'text-span'
@@ -296,5 +296,5 @@ function markdownSource(tree: TreeNode, props: Record<string, unknown>): string 
 /** The Markdown of every `<Text markdown>` in `tree`, which a render reads before it draws. */
 export function markdownSources(tree: TreeNode): string[] {
   const own = tree.props.markdown === true ? [markdownSource(tree, tree.props)] : []
-  return [...own, ...tree.children.filter(isTreeNode).flatMap(markdownSources)]
+  return [...own, ...childElements(tree).flatMap(markdownSources)]
 }

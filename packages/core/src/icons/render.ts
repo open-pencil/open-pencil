@@ -3,10 +3,14 @@ import { BLACK } from '@open-pencil/scene-graph/constants'
 import {
   centerGlyph,
   iconGlyph,
+  iconTintColor,
   iconLayerName,
   isPlacedIconName,
   readIcon,
   readIconTint,
+  retintIconPath,
+  tintEntries,
+  tintPaint,
   withIcon,
   withIconTint,
   type IconOptions,
@@ -35,7 +39,8 @@ export interface PlaceIconOptions {
 
 /**
  * One path of an icon as a vector at its own bounds, as SVG import places it, scaling with the
- * frame. Its tinted paints take the icon's `color`, and the vector records which they are.
+ * frame. Its tinted paints take the icon's `color`, and the vector records which they are, with
+ * the opacity each has of its own.
  */
 function addPath(graph: SceneGraph, frameId: string, path: IconPath, color: Color) {
   const tinted = (kind: IconPaint) => path.tint.includes(kind)
@@ -45,19 +50,23 @@ function addPath(graph: SceneGraph, frameId: string, path: IconPath, color: Colo
     horizontalConstraint: 'SCALE',
     verticalConstraint: 'SCALE',
     ...vectorizedPathPaints({
-      fills: tinted('fill') ? path.fills.map((fill) => ({ ...fill, color })) : path.fills,
+      fills: tinted('fill')
+        ? path.fills.map((fill) => tintPaint(fill, color, fill.opacity))
+        : path.fills,
       strokes: tinted('stroke')
-        ? path.strokes.map((stroke) => ({ ...stroke, color }))
+        ? path.strokes.map((stroke) => tintPaint(stroke, color, stroke.opacity))
         : path.strokes
     })
   })
-  if (vector && path.tint.length > 0)
-    graph.updateNode(vector.id, { pluginData: withIconTint(vector, path.tint) })
+  if (vector && path.tint.length > 0) {
+    graph.updateNode(vector.id, { pluginData: withIconTint(vector, tintEntries(path.tint, path)) })
+  }
 }
 
 /**
  * An icon as a frame of vector paths that keeps the icon's name, so it can be swapped,
- * recolored, and exported as an icon rather than as anonymous paths.
+ * recolored, and exported as an icon rather than as anonymous paths. Its paths are drawn at
+ * `size`, whatever size the icon was built at.
  */
 export function placeIcon(
   graph: SceneGraph,
@@ -73,14 +82,18 @@ export function placeIcon(
     fills: [],
     ...overrides
   })
-  for (const path of icon.paths) addPath(graph, frame.id, path, color)
+  for (const path of scaledPaths(icon, size)) addPath(graph, frame.id, path, color)
   if (identity) recordIcon(graph, frame.id, name, icon.options)
   return graph.getNode(frame.id) ?? frame
 }
 
-/** An icon's paths, scaled from the size they were built at to `size`. */
+/**
+ * An icon's paths, scaled from the size they were built at to `size`. Paths built at no size have
+ * nothing to scale from and stay as built.
+ */
 function scaledPaths(icon: IconData, size: number): IconPath[] {
-  const scale = size / Math.max(icon.width, icon.height)
+  const built = Math.max(icon.width, icon.height)
+  const scale = built > 0 ? size / built : 1
   if (scale === 1) return icon.paths
   return icon.paths.map((path) => ({
     ...path,
@@ -133,23 +146,13 @@ export function detachIcon(graph: SceneGraph, frameId: string): void {
 
 /** The color an icon's tinted paths have, or null when none takes the icon's color. */
 export function iconColor(graph: SceneGraph, frame: SceneNode): Color | null {
-  for (const path of graph.getChildren(frame.id)) {
-    const tint = readIconTint(path)
-    if (tint.includes('fill') && path.fills[0]) return path.fills[0].color
-    if (tint.includes('stroke') && path.strokes[0]) return path.strokes[0].color
-  }
-  return null
+  return iconTintColor(graph.getChildren(frame.id))
 }
 
 /** Sets the color of an icon's tinted paints; paths with colors of their own keep them. */
 export function recolorIcon(graph: SceneGraph, frameId: string, color: Color): void {
-  for (const path of graph.getChildren(frameId)) {
-    const tint = readIconTint(path)
-    if (tint.includes('fill'))
-      graph.updateNode(path.id, { fills: path.fills.map((fill) => ({ ...fill, color })) })
-    if (tint.includes('stroke'))
-      graph.updateNode(path.id, { strokes: path.strokes.map((stroke) => ({ ...stroke, color })) })
-  }
+  for (const path of graph.getChildren(frameId))
+    if (readIconTint(path).length > 0) graph.updateNode(path.id, retintIconPath(path, color))
 }
 
 /**

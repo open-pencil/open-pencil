@@ -146,6 +146,16 @@ describe('reading a DESIGN.md', () => {
     ])
   })
 
+  test('two files of one design system and long names that differ at the end are both read', async () => {
+    const stem = 'a'.repeat(240)
+    const theme = (color: string) => `---\nname: Theme\ncolors:\n  accent: "${color}"\n---\n`
+    const bundle = await readTokenSources([
+      { path: `${stem}.md`, text: theme('#ff0000') },
+      { path: `${stem}.markdown`, text: theme('#0000ff') }
+    ])
+    expect(bundle.collections.map((collection) => collection.name)).toEqual(['Theme', 'Theme'])
+  })
+
   test('YAML whose groups contain themselves, or expand without bound, is refused', async () => {
     const cyclic = await readTokenSources([
       { path: 'DESIGN.md', text: '---\ncolors: &c\n  self: *c\n---\n' }

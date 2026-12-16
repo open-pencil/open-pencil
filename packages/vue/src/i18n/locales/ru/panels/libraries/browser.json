@@ -1,0 +1,25 @@
+{
+  "title": "Компоненты",
+  "openBrowser": "Обзор компонентов",
+  "exploreComponent": "Изучить компонент",
+  "browseLibrary": "Обзор библиотеки",
+  "libraries": "Библиотеки",
+  "thisFile": "Этот файл",
+  "stage": "Предпросмотр",
+  "playground": "Песочница",
+  "variants": "Варианты",
+  "resetProperties": "Сбросить свойства",
+  "noComponents": "Нет компонентов",
+  "noMatchingComponents": "Нет подходящих компонентов",
+  "loadingLibrary": "Загрузка библиотеки…",
+  "componentCount": {
+    "one": "{count} компонент",
+    "few": "{count} компонента",
+    "many": "{count} компонентов"
+  },
+  "variantCount": {
+    "one": "{count} вариант",
+    "few": "{count} варианта",
+    "many": "{count} вариантов"
+  }
+}

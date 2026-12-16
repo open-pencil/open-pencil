@@ -5,12 +5,14 @@ export {
   type DocumentAssemblyOptions
 } from './document/materialize'
 export {
+  figCheckpointNewLayers,
   figCheckpointRecords,
   type FigSessionCheckpoint,
   type FigSessionResume,
   createFigDocumentSession
 } from './document/session'
 export type { SavedVariant } from './document/component/set-variants'
+export type { FigDocumentPage } from './document/read'
 export { figArchiveMetaSchema, type FigArchiveMetaJSON } from './schema'
 export {
   figArchiveKind,

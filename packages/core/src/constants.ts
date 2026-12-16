@@ -10,6 +10,18 @@ export * from './ai/providers'
 export const IS_BROWSER = typeof window !== 'undefined'
 export const IS_TAURI = IS_BROWSER && '__TAURI_INTERNALS__' in window
 
+/**
+ * Whether a browser is WebKitGTK: the Linux desktop app's webview, and Epiphany. It scrolls
+ * with its own wheel deltas and sizes image cursors in screen pixels.
+ */
+export function isWebKitGTK({ platform, userAgent }: Pick<Navigator, 'platform' | 'userAgent'>) {
+  return (
+    /Linux/.test(platform) && /AppleWebKit\//.test(userAgent) && !/Chrom(?:e|ium)\//.test(userAgent)
+  )
+}
+
+export const IS_WEBKITGTK = typeof navigator !== 'undefined' && isWebKitGTK(navigator)
+
 export const BLACK: Color = { r: 0, g: 0, b: 0, a: 1 }
 export const TRANSPARENT: Color = { r: 0, g: 0, b: 0, a: 0 }
 export const DEFAULT_SHADOW_COLOR: Color = { r: 0, g: 0, b: 0, a: 0.25 }
@@ -144,6 +156,15 @@ export const FLASH_PADDING = 5
 export const FLASH_OVERSHOOT = 30
 export const FLASH_RADIUS = 4
 
+/** Find's marks, in the yellow and orange Figma gives them. */
+export const TEXT_MATCH_COLOR = { r: 0.988, g: 0.89, b: 0.267, a: 1 } satisfies Color
+export const TEXT_MATCH_CURRENT_COLOR = { r: 0.965, g: 0.604, b: 0.18, a: 1 } satisfies Color
+export const TEXT_MATCH_FILL_ALPHA = 0.3
+/** Marks on text too small to read have no edge, so they are filled more strongly. */
+export const TEXT_MATCH_PLAIN_ALPHA = 0.6
+export const TEXT_MATCH_PADDING = 2
+export const TEXT_MATCH_RADIUS = 3
+
 export const ISSUE_ERROR_COLOR = { r: 0.949, g: 0.282, b: 0.133, a: 1 } satisfies Color // #F24822
 export const ISSUE_WARNING_COLOR = { r: 1, g: 0.702, b: 0.078, a: 1 } satisfies Color // #FFB314
 export const ISSUE_INFO_COLOR = { r: 0.55, g: 0.55, b: 0.55, a: 1 } satisfies Color
@@ -191,6 +212,12 @@ export const OPEN_PENCIL_MCP_SERVER = 'open-pencil'
  * this chat's agent reached its tools before it sends the prompt.
  */
 export const MCP_CHAT_HEADER = 'x-openpencil-chat'
+
+/**
+ * Request header a stdio bridge sends when it opens a session in place of one the server gave up,
+ * naming that one, so the app keeps the document the client worked on.
+ */
+export const MCP_RESUMES_HEADER = 'x-openpencil-resumes'
 
 /**
  * Request header an app chat sends, set to `1`, for an agent that loads MCP tools only up to a

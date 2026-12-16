@@ -1,4 +1,4 @@
-import type { Effect, Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { PILL_RADIUS } from '@open-pencil/scene-graph/corners'
 import {
   dimension,
@@ -7,7 +7,6 @@ import {
   parseCSSShadows,
   splitCSSValue
 } from '@open-pencil/scene-graph/css'
-import { solidPaintColor } from '@open-pencil/scene-graph/paints'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { maxOf } from '@open-pencil/std/arrays'
 
@@ -135,30 +134,12 @@ export function strokeWeightFromStyle(style: DesignStyleDeclaration) {
   return maxOf(sideWeights)
 }
 
-/**
- * Whether a shadow is a ring around its box, as a focus ring drawn with `box-shadow: 0 0 0 3px`
- * is: outside it, with a spread and no offset, blur or blend.
- */
-export function isRing(effect: Effect): boolean {
-  const { type, offset, radius, spread, blendMode = 'NORMAL' } = effect
+/** Whether a box paints a background of its own: a color that shows, or an image. */
+export function paintsBackground(style: DesignStyleDeclaration): boolean {
   return (
-    type === 'DROP_SHADOW' &&
-    offset.x === 0 &&
-    offset.y === 0 &&
-    radius === 0 &&
-    spread > 0 &&
-    blendMode === 'NORMAL'
+    fillsFromStyle(style, 'background-color').length > 0 ||
+    (pickStyle(style, 'background-image')?.trim() ?? 'none') !== 'none'
   )
-}
-
-/**
- * The shadow of a box that is only a ring, which becomes its outside stroke when the box draws no
- * border; none when it has other shadows, which an outside stroke would grow, as Figma casts a
- * shadow from the strokes too.
- */
-export function ringOf(shadows: readonly Effect[], bordered: boolean): Effect | null {
-  const [ring] = shadows
-  return shadows.length === 1 && isRing(ring) && !bordered ? ring : null
 }
 
 /** CSS's `medium` border width, which a border with a style and no width has. */
@@ -194,27 +175,13 @@ export function drawsBorder(element: DesignElement, style: DesignStyleDeclaratio
 }
 
 /** Adds an invisible border's widths to the padding, as the room CSS gives it inside the box. */
-function padForBorder(node: SceneNode, style: DesignStyleDeclaration): void {
+export function padForBorder(node: SceneNode, style: DesignStyleDeclaration): void {
   const sides = new Set(paintedSides(style))
   const width = (side: BorderSide) => (sides.has(side) ? borderWidth(style, side) : 0)
   node.paddingTop += width('top')
   node.paddingRight += width('right')
   node.paddingBottom += width('bottom')
   node.paddingLeft += width('left')
-}
-
-/**
- * Makes the one ring around a box without a border, as a focus ring is, its outside stroke,
- * since Figma spreads a shadow only on a filled frame that clips; returns the shadows left.
- */
-export function applyRing(node: SceneNode, shadows: Effect[], bordered: boolean): Effect[] {
-  const ring = ringOf(shadows, bordered)
-  if (!ring) return shadows
-  const { color, spread: weight } = ring
-  node.strokes = [
-    { type: 'SOLID', ...solidPaintColor(color), weight, visible: true, align: 'OUTSIDE' }
-  ]
-  return shadows.filter((shadow) => shadow !== ring)
 }
 
 /** Whether a style gives a side of its box a border of a color that shows. */
@@ -227,8 +194,7 @@ function paintsBorder(style: DesignStyleDeclaration): boolean {
 /** Whether a box draws anything of its own: a background, a border, or a shadow. */
 export function paintsBox(style: DesignStyleDeclaration): boolean {
   return (
-    fillsFromStyle(style, 'background-color').length > 0 ||
-    (pickStyle(style, 'background-image')?.trim() ?? 'none') !== 'none' ||
+    paintsBackground(style) ||
     paintsBorder(style) ||
     parseCSSShadows(pickStyle(style, 'box-shadow'), 'srgb').length > 0
   )
@@ -391,7 +357,10 @@ export function contentInsets(style: DesignStyleDeclaration): ContentInsets {
  * What CSS adds outside an explicit size: padding and borders, unless `box-sizing: border-box`
  * puts them inside it as auto layout does.
  */
-function contentBoxExtras(style: DesignStyleDeclaration): { width: number; height: number } {
+export function contentBoxExtras(style: DesignStyleDeclaration): {
+  width: number
+  height: number
+} {
   if (pickStyle(style, 'box-sizing')?.trim() === 'border-box') return { width: 0, height: 0 }
   const insets = contentInsets(style)
   return { width: insets.left + insets.right, height: insets.top + insets.bottom }
