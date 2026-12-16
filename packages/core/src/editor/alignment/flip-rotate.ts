@@ -7,8 +7,6 @@ import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { ISOMETRIC_FACES, type IsometricFace } from '#core/geometry/isometric'
 
-type TurnPlace = Pick<SceneNode, 'rotation'> & Partial<Pick<SceneNode, 'x' | 'y' | 'skew'>>
-
 export function createFlipRotateActions(ctx: EditorContext) {
   function flipNodes(nodeIds: string[], axis: 'horizontal' | 'vertical') {
     if (nodeIds.length === 0) return
@@ -27,7 +25,7 @@ export function createFlipRotateActions(ctx: EditorContext) {
     ctx.requestRender()
   }
 
-  function turnNodes(turns: Map<string, TurnPlace>, label = 'Rotate') {
+  function turnNodes(turns: Map<string, Partial<SceneNode>>, label = 'Rotate') {
     const turned = [...turns].filter(([id]) => ctx.graph.getNode(id))
     if (turned.length === 0) {
       return
@@ -46,7 +44,7 @@ export function createFlipRotateActions(ctx: EditorContext) {
   }
 
   function rotateNodes(nodeIds: string[], degrees: number) {
-    const turns = new Map<string, TurnPlace>()
+    const turns = new Map<string, Partial<SceneNode>>()
     for (const id of nodeIds) {
       const node = ctx.graph.getNode(id)
       if (node) {

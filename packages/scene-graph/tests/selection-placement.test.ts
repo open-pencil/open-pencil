@@ -49,6 +49,14 @@ describe('placing a layer in resized selection bounds', () => {
     expectRect(rect, { x: 10, y: 10, width: 40, height: 60 })
   })
 
+  test('a box back at its start leaves the layer exactly as it was', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const node = graph.createNode('RECTANGLE', page.id, { width: 100, height: 900, skew: 0.0005 })
+    const box = { x: 0, y: 0, width: 100, height: 900 }
+    expect(node).toMatchObject(placeInResizedBounds(selectionPlacement(node, graph), box, box))
+  })
+
   test('leaves the edges of a skewed layer off whole pixels, where its sides would miss the box', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]

@@ -92,3 +92,28 @@ test('apply_patch refits the group around a layer it skews', async () => {
   expect(group.width).toBeCloseTo(150)
   expect(group.height).toBeCloseTo(86.6, 1)
 })
+
+test('apply_patch places two layers of a group as planned, though moving one moves the group', async () => {
+  const graph = new SceneGraph()
+  const figma = new FigmaAPI(graph)
+  const pair = () => {
+    const rects = [0, 200].map((x) => {
+      const rect = figma.createRectangle()
+      rect.resize(100, 100)
+      rect.x = x
+      return rect
+    })
+    return figma.group(rects, figma.currentPage)
+  }
+  const [group, goal] = [pair(), pair()]
+  const [first, second] = group.children
+  for (const [index, x] of [-50, 220].entries()) graph.updateNode(goal.children[index].id, { x })
+  const { diff } = (await tool('diff_nodes').execute(figma, {
+    from: group.id,
+    to: goal.id
+  })) as { diff: string }
+
+  expect(await tool('apply_patch').execute(figma, { patch: diff })).toMatchObject({ failed: 0 })
+
+  expect([first.x, second.x, group.x, group.width]).toEqual([-50, 220, -50, 370])
+})

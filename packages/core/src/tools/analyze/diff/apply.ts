@@ -1,4 +1,4 @@
-import { difference, groupBy, isEqual, pickBy, uniq } from 'es-toolkit'
+import { compact, difference, groupBy, isEqual, pickBy, uniq } from 'es-toolkit'
 
 import {
   buildComponent,
@@ -12,6 +12,7 @@ import {
 } from '@open-pencil/design-jsx'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { TRANSFORM_FIELDS } from '@open-pencil/scene-graph/fields'
+import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { slotScope } from '@open-pencil/scene-graph/slots'
 import { appendAll, insertAll } from '@open-pencil/std/arrays'
@@ -19,7 +20,7 @@ import { errorMessage } from '@open-pencil/std/errors'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import type { FigmaAPI } from '#core/figma-api'
-import { fitGroupsAround, prepareFollowedFieldEdit } from '#core/figma-api/accessors/utils'
+import { prepareFollowedFieldEdit } from '#core/figma-api/accessors/utils'
 import { graphOf } from '#core/figma-api/graph'
 
 import type { DiffOperation } from './operations'
@@ -216,8 +217,7 @@ function movesLayer(update: NodeUpdate): boolean {
   return TRANSFORM_FIELDS.some((field) => field in update.fields)
 }
 
-function commitUpdate(figma: FigmaAPI, update: NodeUpdate): void {
-  const graph = graphOf(figma)
+function commitUpdate(graph: SceneGraph, update: NodeUpdate): void {
   const node = graph.getNode(update.id)
   if (node && movesLayer(update)) prepareFollowedFieldEdit(graph, node, null, 'relative-transform')
   graph.updateNode(update.id, update.fields)
@@ -226,8 +226,6 @@ function commitUpdate(figma: FigmaAPI, update: NodeUpdate): void {
   for (const [field, variableId] of Object.entries(update.bind)) {
     graph.bindVariable(update.id, field, variableId)
   }
-  // A group takes the box of what it holds, which a layer's place, turn, or size changes.
-  fitGroupsAround(graph, node?.parentId, figma.groupFitOptions)
 }
 
 type Placed = Plan & { place: Placement }
@@ -293,9 +291,16 @@ export async function applyOperations(
   if (!(await renderAdditions(figma, placed))) return results()
   for (const plan of plans) {
     if (plan.update && plan.result.status === 'applied') {
-      commitUpdate(figma, plan.update)
+      commitUpdate(graphOf(figma), plan.update)
     }
   }
+  // Groups take the box of what they hold once every update is in: a refit moves a group's origin,
+  // and the updates still to come were planned from the old one.
+  const updatedIds = compact(
+    plans.map(({ result, update }) => update && result.status === 'applied' && update.id)
+  )
+  const parentIds = compact(updatedIds.map((id) => graphOf(figma).getNode(id)?.parentId))
+  fitEnclosingGroups(graphOf(figma), parentIds, figma.groupFitOptions)
   for (const plan of plans) {
     if (plan.result.status === 'removed' && plan.result.id) {
       // A removed ancestor already took its descendants with it.

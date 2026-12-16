@@ -1,5 +1,11 @@
-import { axisLengths, localTransformFromWorld } from './coordinate'
-import type { Mat3 } from './matrix'
+import {
+  axisLengths,
+  localTransformFromWorld,
+  placeRotatedAbout,
+  type SelectionPlacement
+} from './coordinate'
+import Matrix, { type Mat3 } from './matrix'
+import type { Vector } from './primitives'
 import { resizedGeometryChanges } from './resize'
 import type { SceneNode } from './types'
 
@@ -40,4 +46,28 @@ export function reparentedChanges(
 /** A size without the rounding that moving into a skewed frame and back out leaves. */
 function settled(size: number): number {
   return Math.round(size * 1e6) / 1e6
+}
+
+/** Whether a parent draws its axes square to each other, so turning a layer in it never stretches. */
+export function drawsSquare([a, b, , c, d]: Mat3): boolean {
+  return Math.abs(a * b + c * d) < 1e-9 && Math.abs(Math.hypot(a, c) - Math.hypot(b, d)) < 1e-9
+}
+
+/**
+ * What a layer changes to when a multi-selection turns `degrees` about a canvas pivot. Inside a
+ * skewed frame a turn on the canvas also stretches the layer in its parent, as a move out of the
+ * frame does.
+ */
+export function rotatedAboutChanges(
+  placement: SelectionPlacement,
+  pivot: Vector,
+  degrees: number
+): Partial<SceneNode> {
+  const { node, world, parentWorld } = placement
+  if (!drawsSquare(parentWorld)) {
+    const turn = Matrix.rotated((degrees * Math.PI) / 180, pivot.x, pivot.y)
+    const changes = reparentedChanges(node, Matrix.multiply(turn, world), parentWorld)
+    if (changes) return changes
+  }
+  return placeRotatedAbout(placement, pivot, degrees)
 }

@@ -430,6 +430,10 @@ function wholeSpan(
 /** Where a layer sits in its parent and how large it is, with its angle, skew, and flips. */
 export type LayerPlacement = Omit<NodePlacement, 'type'>
 
+function sameRect(a: Rect, b: Rect): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+}
+
 /** `axis` at a length of one, or `fallback` when it has no length to take a direction from. */
 function unitAxis(axis: Vector, fallback: Vector): Vector {
   const length = Math.hypot(axis.x, axis.y)
@@ -457,6 +461,11 @@ export function placeInResizedBounds(
   }: ResizedBoundsOptions = {}
 ): LayerPlacement {
   const { node, world, parentWorld } = placement
+  // A box back at its start leaves the layer exactly as it was, with no rounding on the way.
+  if (sameRect(from, to)) {
+    const { x, y, width, height, rotation, skew, flipX, flipY } = node
+    return { x, y, width, height, rotation, skew, flipX, flipY }
+  }
   const scaleX = from.width > 0 ? to.width / from.width : 1
   const scaleY = from.height > 0 ? to.height / from.height : 1
   const scale = Matrix.multiply(
