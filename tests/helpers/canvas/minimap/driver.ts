@@ -22,6 +22,12 @@ export function minimapDriver(page: () => Page) {
       await showView(page(), { zoom: 1, panX: 50, panY: 50 })
     },
 
+    /** Builds a layer that draws nothing, and shows it at 100%. */
+    async buildUndrawn() {
+      await scenes.build('createUndrawnLayer')
+      await showView(page(), { zoom: 1, panX: 50, panY: 50 })
+    },
+
     /** The page point at the centre of the canvas. */
     viewCenter() {
       return page().evaluate(() => {

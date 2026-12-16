@@ -41,3 +41,8 @@ export function createOverflowingFrame(graph: SceneGraph, pageId: string): void 
     fills: [solid(0.25, 0.55, 0.95)]
   })
 }
+
+/** A line without a stroke: it has a length on the page and draws nothing. */
+export function createUndrawnLayer(graph: SceneGraph, pageId: string): void {
+  graph.createNode('LINE', pageId, { width: 400, height: 0, strokes: [], fills: [] })
+}

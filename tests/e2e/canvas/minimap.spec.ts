@@ -59,6 +59,14 @@ test('the minimap shows a small frame whose layer reaches far out of it', async 
   canvas.assertNoErrors()
 })
 
+test('the minimap shows the view on a page whose layers draw nothing', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  const driver = minimapDriver(() => page)
+  await driver.buildUndrawn()
+  await expect(driver.viewportRectangle()).toBeVisible()
+  canvas.assertNoErrors()
+})
+
 test('the minimap hides from its own menu and comes back from View', async ({ page }) => {
   const canvas = new CanvasHelper(page)
   const driver = minimapDriver(() => page)

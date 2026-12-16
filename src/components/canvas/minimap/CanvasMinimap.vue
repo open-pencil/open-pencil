@@ -105,15 +105,15 @@ watch(
 )
 const transform = computed(() => (world.value ? fitMinimap(world.value, size.value) : null))
 
-// A board's tiles carry its dot grid, and a page too large for the tiles is never whole in them,
-// so their layers are drawn one by one; any other page is one picture of the canvas's tiles.
+// A board's tiles carry its dot grid, and some pages never have a picture in the tiles, so their
+// layers are drawn one by one; any other page is one picture of the canvas's tiles.
 const isBoard = computed(() => resolveEditorProfile(view).dotGrid !== null)
-const { picture: pagePicture, tooLarge } = useMinimapPage(
+const { picture: pagePicture, unpictured } = useMinimapPage(
   store,
   () => view,
   () => (isBoard.value ? null : pagePictureSize(size.value, pixelRatio.value))
 )
-const drawsLayers = computed(() => isBoard.value || tooLarge.value)
+const drawsLayers = computed(() => isBoard.value || unpictured.value)
 
 // Thumbnails are sized for the content fitted alone, the largest the map ever shows it, so moving
 // the view, which only widens the map, never draws them again.

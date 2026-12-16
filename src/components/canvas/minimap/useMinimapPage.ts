@@ -21,8 +21,8 @@ const REST_MS = 250
  * The whole page as one picture for the minimap, taken from the tiles the canvas has drawn rather
  * than from the scene, whose blurs and images would hold up the window while they are drawn again
  * on the CPU. `size` is the most device pixels it takes, or null to take none. The picture last
- * taken of the page stays until the tiles hold the page as it is now. `tooLarge` tells that they
- * never will, as the page draws more than they can hold.
+ * taken of the page stays until the tiles hold the page as it is now. `unpictured` tells that
+ * they never will, as the page draws more than they can hold or its layers draw nothing.
  */
 export function useMinimapPage(
   store: EditorStore,
@@ -31,16 +31,23 @@ export function useMinimapPage(
 ) {
   const taken = shallowRef<{ pageId: string; picture: MinimapTile } | null>(null)
 
-  const tooLarge = ref(false)
+  /** The page last measured to have no picture in the tiles, however long they are drawn. */
+  const unpicturedPageId = ref<string | null>(null)
   let measured = false
+  let empty = false
 
   /** Measures all the page draws, which walks every layer, so only once each time it rests. */
   function measure(): void {
     if (measured) return
     measured = true
     const { graph } = store
-    const bounds = computeContentBounds(graph, graph.getNode(view().currentPageId)?.childIds ?? [])
-    tooLarge.value = bounds !== null && !tilesCanHoldPage(bounds)
+    const { currentPageId } = view()
+    const bounds = computeContentBounds(graph, graph.getNode(currentPageId)?.childIds ?? [])
+    empty = bounds === null
+    const drawsNothing =
+      bounds !== null && (bounds.maxX <= bounds.minX || bounds.maxY <= bounds.minY)
+    const unpictured = bounds !== null && (drawsNothing || !tilesCanHoldPage(bounds))
+    unpicturedPageId.value = unpictured ? currentPageId : null
   }
 
   /** Whether there is nothing left to wait for. */
@@ -48,7 +55,7 @@ export function useMinimapPage(
     const wanted = size()
     if (!wanted) return true
     measure()
-    if (tooLarge.value) return true
+    if (empty || unpicturedPageId.value !== null) return true
     const pageId = view().currentPageId
     for (const renderer of store.canvasRenderers) {
       const thumbnail = readCachedThumbnail(
@@ -99,5 +106,7 @@ export function useMinimapPage(
   const picture = computed(() =>
     taken.value?.pageId === view().currentPageId ? taken.value.picture : null
   )
-  return { picture, tooLarge }
+  // Only for the page measured: another one waits for its own picture rather than draw its layers.
+  const unpictured = computed(() => unpicturedPageId.value === view().currentPageId)
+  return { picture, unpictured }
 }
