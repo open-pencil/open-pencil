@@ -43,8 +43,8 @@ import {
   unplacedCopy,
   type InstanceSyncContext
 } from './copies'
+import { sourceWithEffectiveComponent } from './effective-source'
 import { INSTANCE_SYNC_FIELD_OWNERS, INSTANCE_SYNC_FIELDS } from './fields'
-import { sourceWithEffectiveFill } from './main-component'
 import { matchFallbackChildren, matchLinkedChildren } from './matching'
 import {
   copiedComponentLayerId,
@@ -415,7 +415,10 @@ export function syncCopy(
       : (key: string) => driven.has(key) || isProtectedSyncField(instChild, key, protectedField)
   const componentScale =
     (compChild.componentScale * instParent.componentScale) / compParent.componentScale
-  const effectiveSource = sourceWithEffectiveFill(graph, compChild, instChild)
+  const effectiveSource =
+    linkedLayerId === undefined
+      ? sourceWithEffectiveComponent(graph, compChild, instChild)
+      : compChild
   const source = sourceInTargetCoordinates(effectiveSource, componentScale, instChild)
   // Which properties a layer serves is the component's to say; a slot or exposed layer
   // created on the component becomes one in every instance.

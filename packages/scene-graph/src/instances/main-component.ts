@@ -33,33 +33,6 @@ export function ownsSelfFillField(target: SceneNode, field: string): boolean {
   )
 }
 
-/** A swapped nested root takes its fill from what it shows, not its template's old component. */
-export function sourceWithEffectiveFill(
-  graph: SceneGraph,
-  source: SceneNode,
-  target: SceneNode
-): SceneNode {
-  if (source.type !== 'INSTANCE' || target.type !== 'INSTANCE') return source
-  const original = instanceMainComponent(graph, source)
-  const effective = instanceMainComponent(graph, target)
-  if (!original || !effective || original.id === effective.id) return source
-  const fillBindings = <T>(from: Record<string, T>, to: Record<string, T>): Record<string, T> =>
-    Object.fromEntries([
-      ...Object.entries(from).filter(([key]) => !key.startsWith('fills/')),
-      ...Object.entries(to).filter(([key]) => key.startsWith('fills/'))
-    ])
-  return {
-    ...source,
-    fills: effective.fills,
-    fillStyleId: effective.fillStyleId,
-    boundVariables: fillBindings(source.boundVariables, effective.boundVariables),
-    variableBindingScales: fillBindings(
-      source.variableBindingScales,
-      effective.variableBindingScales
-    )
-  }
-}
-
 /** Nearest INSTANCE at or above `nodeId` — self, parent, grandparent, etc. */
 export function findInstanceAncestor(graph: SceneGraph, nodeId: string): SceneNode | undefined {
   return graph.closest(nodeId, (node) => node.type === 'INSTANCE')

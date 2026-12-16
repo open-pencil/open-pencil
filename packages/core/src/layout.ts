@@ -12,16 +12,13 @@ import {
 } from './layout/apply'
 import {
   asLaidOutIn,
-  fillKeepsSizeInHuggingParent,
+  configureAutoLayoutChildSizing,
   holdFillMinimum,
-  ownAxisSizing,
-  setCrossAxisSizing,
-  setMainAxisSizing
+  ownAxisSizing
 } from './layout/axis-sizing'
 import { routeShownConnectors } from './layout/connectors'
 import { usesDetachedDerivedLayout } from './layout/derived'
 import { applyEffectiveGeneratedTextLayout } from './layout/effective-generated-text'
-import { derivedMainAxisFitsParent } from './layout/fills-parent'
 import { insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
 import { buildGridTree, createGridChildNode } from './layout/grid'
 import { configureChildAsLeaf } from './layout/leaf'
@@ -51,7 +48,7 @@ export {
   type TextBaselineMeasurer,
   type TextMeasurer
 } from './layout/text/measurement'
-import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { connectorsAffectedBy, layoutConnector } from '@open-pencil/scene-graph/connectors'
 import { heldHugAxes, inLayoutFlow, layoutSizing } from '@open-pencil/scene-graph/layout'
 import {
@@ -384,19 +381,23 @@ function buildFlexTree(
   if (heldAxes.includes('height')) root.style.height = frame.height
 
   configureFlexContainer(root, frame, direction)
-  insertFlexChildren(root, frame, graph, direction, sizeAlone)
+  const box = insertFlowBox(root, frame, {
+    width: layoutSizing(graph, frame, 'HORIZONTAL'),
+    height: layoutSizing(graph, frame, 'VERTICAL')
+  })
+  insertFlexChildren(root, box, frame, graph, direction, sizeAlone)
 
   return root
 }
 
 function insertFlexChildren(
   parentNode: LayoutNode,
+  box: LayoutNode,
   parent: SceneNode,
   graph: SceneGraph,
   direction: 'LTR' | 'RTL',
   sizeAlone: SizeAlone
 ): void {
-  const box = insertFlowBox(parentNode, parent)
   const flow: LayoutNode[] = []
   const sizedAcross = once(() => parentSizedAcross(graph, parent))
   for (const listed of graph.getChildren(parent.id)) {
@@ -524,33 +525,6 @@ function configureChildAsGrid(
   }
 }
 
-function configureAutoLayoutChildSizing(
-  item: LayoutNode,
-  child: SceneNode,
-  parent: SceneNode,
-  graph: SceneGraph,
-  widthSizing: LayoutSizing,
-  heightSizing: LayoutSizing
-): void {
-  const isParentRow = parent.layoutMode === 'HORIZONTAL'
-  const fixedDerivedMainAxis = isParentRow
-    ? derivedMainAxisFitsParent(graph, parent, child, 'width')
-    : derivedMainAxisFitsParent(graph, parent, child, 'height')
-
-  if (isParentRow) {
-    if (fixedDerivedMainAxis) item.style.width = child.derivedLayout?.width ?? child.width
-    else setMainAxisSizing(item, 'width', widthSizing, child.width, child.layoutGrow)
-    const keepsSize = fillKeepsSizeInHuggingParent(child, parent, 'height')
-    setCrossAxisSizing(item, 'height', heightSizing, child.height, keepsSize)
-    return
-  }
-
-  const keepsSize = fillKeepsSizeInHuggingParent(child, parent, 'width')
-  setCrossAxisSizing(item, 'width', widthSizing, child.width, keepsSize)
-  if (fixedDerivedMainAxis) item.style.height = child.derivedLayout?.height ?? child.height
-  else setMainAxisSizing(item, 'height', heightSizing, child.height, child.layoutGrow)
-}
-
 function configureChildAsAutoLayout(
   item: LayoutNode,
   child: SceneNode,
@@ -585,5 +559,7 @@ function configureChildAsAutoLayout(
   if (heldAxes.includes('width') && widthSizing === 'HUG') item.style.width = child.width
   if (heldAxes.includes('height') && heightSizing === 'HUG') item.style.height = child.height
 
-  insertFlexChildren(item, child, graph, direction, sizeAlone)
+  applyRelativeSize(item, graph, child)
+  const box = insertFlowBox(item, child, { width: widthSizing, height: heightSizing }, parent)
+  insertFlexChildren(item, box, child, graph, direction, sizeAlone)
 }
