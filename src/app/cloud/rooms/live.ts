@@ -289,10 +289,11 @@ export async function startCloudRoom(store: EditorStore): Promise<void> {
   const target = cloudShareTarget(binding)
   if (!target?.discovery.capabilities.collaboration) return
   starting.add(store)
-  // A tab that closes while its document is on the way stops waiting for it.
+  // A tab that closes, or moves to another document, while this one is on the way stops waiting.
   const closed = new AbortController()
-  const stopWatching = watch(allTabs, () => {
-    if (!getTabForStore(store)) closed.abort()
+  const moved = () => store.getStorageBinding()?.documentId !== binding.documentId
+  const stopWatching = watch([allTabs, () => store.getStorageBinding()], () => {
+    if (!getTabForStore(store) || moved()) closed.abort()
   })
   try {
     // A new document's room opens once its first upload has created it on the server.
@@ -333,6 +334,8 @@ export async function startCloudRoom(store: EditorStore): Promise<void> {
   } finally {
     stopWatching()
     starting.delete(store)
+    // A move undone meanwhile, as a failed Save to undoes it, asked for the room it is bound to now.
+    if (moved()) await startCloudRoom(store)
   }
 }
 
