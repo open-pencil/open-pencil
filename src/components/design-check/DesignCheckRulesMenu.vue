@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import {
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuItemIndicator,
   DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   type AcceptableValue
@@ -23,8 +20,10 @@ import {
 } from '@/app/settings/preferences/apply'
 import { appPreferences, DESIGN_CHECK_PRESETS } from '@/app/settings/preferences/store'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import AppDropdownMenuCheckboxItem from '@/components/ui/menu/AppDropdownMenuCheckboxItem.vue'
+import AppDropdownMenuRadioItem from '@/components/ui/menu/AppDropdownMenuRadioItem.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { menuCheckItem, useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 import { usePresetLabels } from './usePresetLabels'
@@ -32,7 +31,7 @@ import { usePresetLabels } from './usePresetLabels'
 const messages = useMessages('design-check')
 const presetLabels = usePresetLabels()
 const menuCls = useMenuUI({ content: 'min-w-56' })
-const itemCls = menuItem({ justify: 'start', class: 'relative pl-7' })
+const itemCls = menuCheckItem().item
 const preferences = computed(() => appPreferences.value.designCheck)
 
 const presetModel = computed({
@@ -56,17 +55,13 @@ const presetModel = computed({
         <MenuScrollArea>
           <DropdownMenuLabel :class="menuCls.label">{{ messages.rules }}</DropdownMenuLabel>
           <DropdownMenuRadioGroup v-model="presetModel">
-            <DropdownMenuRadioItem
+            <AppDropdownMenuRadioItem
               v-for="preset in DESIGN_CHECK_PRESETS"
               :key="preset"
               :value="preset"
-              :class="itemCls"
             >
-              <DropdownMenuItemIndicator class="absolute inset-s-2">
-                <icon-lucide-check class="size-3.5" />
-              </DropdownMenuItemIndicator>
               {{ presetLabels[preset] }}
-            </DropdownMenuRadioItem>
+            </AppDropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
           <template v-if="preferences.disabledRules.length > 0">
             <DropdownMenuSeparator :class="menuCls.separator" />
@@ -75,16 +70,12 @@ const presetModel = computed({
             </DropdownMenuItem>
           </template>
           <DropdownMenuSeparator :class="menuCls.separator" />
-          <DropdownMenuCheckboxItem
+          <AppDropdownMenuCheckboxItem
             :model-value="preferences.showOnCanvas"
-            :class="itemCls"
             @update:model-value="setDesignIssuesOnCanvas"
           >
-            <DropdownMenuItemIndicator class="absolute inset-s-2">
-              <icon-lucide-check class="size-3.5" />
-            </DropdownMenuItemIndicator>
             {{ messages.showOnCanvas }}
-          </DropdownMenuCheckboxItem>
+          </AppDropdownMenuCheckboxItem>
         </MenuScrollArea>
       </DropdownMenuContent>
     </DropdownMenuPortal>

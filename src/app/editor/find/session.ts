@@ -61,6 +61,9 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
   const kindCounts = computed<Partial<Record<FindLayerKind, number>>>(() =>
     countBy(allMatches.value, (match) => match.kind)
   )
+  /** The words the matches are for, which the field can be ahead of while typing. */
+  const searchedQuery = ref('')
+  const totalCount = computed(() => allMatches.value.length)
   const textMatches = computed(() => matches.value.filter((match) => match.field === 'text'))
   const index = ref(0)
   const current = computed(() => matches.value.at(index.value) ?? null)
@@ -83,6 +86,7 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
 
   function collect() {
     allMatches.value = found()
+    searchedQuery.value = options.query
     matches.value =
       inReplace.value || options.kind === 'all'
         ? allMatches.value
@@ -256,6 +260,7 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
       }
       allMatches.value = []
       matches.value = []
+      searchedQuery.value = ''
     })
     // At once, so Replace never finds a name still current and takes the text in its place.
     watch(inReplace, () => isOpen.value && refresh())
@@ -281,7 +286,9 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
     focusRequest,
     options,
     matches,
+    searchedQuery,
     kindCounts,
+    totalCount,
     index,
     loadingPages,
     replaceRunning,

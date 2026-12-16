@@ -69,8 +69,7 @@ export default {
     itemText: 'line-clamp-3 min-w-0 break-words text-surface/80',
     itemReplies: 'text-2xs text-muted',
     itemActions:
-      'invisible absolute top-2 inset-e-2 flex gap-0.5 group-focus-within/item:visible group-hover/item:visible group-data-[menu-open]/item:visible',
-    menuIndicator: 'absolute inset-s-2'
+      'invisible absolute top-2 inset-e-2 flex gap-0.5 group-focus-within/item:visible group-hover/item:visible group-data-[menu-open]/item:visible'
   },
   variants: {
     /** A dot in line with the text it marks, rather than on a pin's corner. */

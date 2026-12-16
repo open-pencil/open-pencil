@@ -17,6 +17,8 @@ import { fontManager } from '#core/text/font/manager'
 
 import type { TextRangeMark } from './types'
 
+type TextRange = Pick<TextRangeMark, 'start' | 'end'>
+
 /** A text layer with marks, as staged in world space. */
 export interface StagedTextMarks {
   node: SceneNode
@@ -70,6 +72,7 @@ function sameKey(a: StageKey, b: StageKey): boolean {
 export class TextMatchStage {
   private staged: readonly StagedTextMarkGroup[] = []
   private readonly rects = new Map<TextRangeMark, readonly Rect[]>()
+  private readonly offsets = new Map<SceneNode, readonly number[] | null>()
   private readonly paths = new Map<StagedTextMarkGroup, Path>()
   private key: StageKey | null = null
 
@@ -87,9 +90,19 @@ export class TextMatchStage {
   rectsOf(r: SkiaRenderer, node: SceneNode, mark: TextRangeMark): readonly Rect[] {
     const known = this.rects.get(mark)
     if (known) return known
-    const rects = rangeRects(r, node, mark)
+    const rects = rangeRects(r, node, this.shownRange(node, mark))
     this.rects.set(mark, rects)
     return rects
+  }
+
+  /** A mark's range in its layer's text as shown, whose case is worked out once for all its marks. */
+  private shownRange(node: SceneNode, { start, end }: TextRangeMark): TextRange {
+    let offsets = this.offsets.get(node)
+    if (offsets === undefined) {
+      offsets = shownOffsets(node)
+      this.offsets.set(node, offsets)
+    }
+    return offsets ? { start: offsets[start], end: offsets[end] } : { start, end }
   }
 
   /** A group's marks as one path in world space, which a page of tiny text draws in one call. */
@@ -111,6 +124,7 @@ export class TextMatchStage {
   clear(): void {
     this.staged = []
     this.rects.clear()
+    this.offsets.clear()
     for (const path of this.paths.values()) path.delete()
     this.paths.clear()
     this.key = null
@@ -126,13 +140,19 @@ function addMark(path: PathBuilder, rect: Rect, toWorld: Mat3): void {
   )
 }
 
-/** A mark's range in the text as it is shown, whose case can lengthen it, as `ß` does in capitals. */
-function shownRange(node: SceneNode, { start, end }: TextRangeMark): [start: number, end: number] {
-  if (shownText(node).length === node.text.length) return [start, end]
+/**
+ * For each character of the text, where it starts in the text as shown, whose case can lengthen it,
+ * as `ß` does in capitals; null where both are as long.
+ */
+function shownOffsets(node: SceneNode): readonly number[] | null {
+  if (shownText(node).length === node.text.length) return null
+  const offsets: number[] = []
   const sources = shownSourceIndices(node)
-  const from = sources.findIndex((source) => source >= start)
-  const to = sources.findIndex((source) => source >= end)
-  return [from === -1 ? sources.length : from, to === -1 ? sources.length : to]
+  for (const [shown, source] of sources.entries()) {
+    while (offsets.length <= source) offsets.push(shown)
+  }
+  while (offsets.length <= node.text.length) offsets.push(sources.length)
+  return offsets
 }
 
 function stage({ page, matches, preview, editingTextId }: StageKey): StagedTextMarkGroup[] {
@@ -165,7 +185,8 @@ function stage({ page, matches, preview, editingTextId }: StageKey): StagedTextM
   }))
 }
 
-function rangeRects(r: SkiaRenderer, node: SceneNode, mark: TextRangeMark): Rect[] {
+/** Where `range` of the text as shown lies in its layer. */
+function rangeRects(r: SkiaRenderer, node: SceneNode, { start, end }: TextRange): Rect[] {
   // Letters on a path stand apart from any straight layout, so the whole text is marked.
   if (node.textPathData !== null || !r.fontsLoaded) {
     return [{ x: 0, y: 0, width: node.width, height: node.height }]
@@ -173,7 +194,6 @@ function rangeRects(r: SkiaRenderer, node: SceneNode, mark: TextRangeMark): Rect
   return withTextParagraph(r, node, r.ck.BLACK, { halfLeading: true }, (paragraph) => {
     const offset = textVerticalOffset(node, paragraph.getHeight())
     const { RectHeightStyle, RectWidthStyle } = r.ck
-    const [start, end] = shownRange(node, mark)
     const ranges = paragraph.getRectsForRange(start, end, RectHeightStyle.Max, RectWidthStyle.Tight)
     return joinedOnLine(
       ranges.map(({ rect: [left, top, right, bottom] }) => ({

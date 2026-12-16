@@ -7,7 +7,6 @@ export const findPanelTheme = {
     toolbar: 'flex shrink-0 flex-col gap-2 border-b border-border px-3 py-2',
     toolbarRow: 'flex min-w-0 items-center gap-1',
     status: 'min-w-0 flex-1 truncate text-2xs text-muted tabular-nums',
-    menuIndicator: 'absolute inset-s-2',
     list: 'min-h-0 flex-1 overflow-x-hidden overflow-y-auto',
     page: 'flex h-7 items-end truncate px-3 pb-1 text-2xs font-semibold text-muted'
   }
