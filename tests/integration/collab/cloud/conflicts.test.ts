@@ -489,3 +489,22 @@ describe('keeping both over a room’s own save from another window', () => {
     expect(room.session.saves.unsaved()).toBe(true)
   })
 })
+
+describe('a room whose restore cannot be downloaded', () => {
+  test('saves on as before, and its edits wait on the restored version rather than replace it', async () => {
+    const inRoom = await openWindow()
+    await joinAsSaver(inRoom)
+    // The document is restored to a version elsewhere, and this device cannot download it.
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    spyOn(storage.provider.adapter, 'getDocument').mockRejectedValueOnce(new Error('offline'))
+
+    await expect(restartCloudRoom(inRoom)).rejects.toThrow('offline')
+
+    expect(inRoom.getStorageBinding()).toBe(binding)
+    expect(inRoom.state.autosaveEnabled).toBe(true)
+    await editAndSave(inRoom, 'After')
+    await drain()
+    expect(storage.stored()).toEqual([9])
+    expect(await readStorageConflict(binding.documentId)).not.toBeNull()
+  })
+})

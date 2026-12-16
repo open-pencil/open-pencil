@@ -408,6 +408,7 @@ export async function restartCloudRoom(store: EditorStore): Promise<void> {
   const binding = store.getStorageBinding()
   if (!binding || restarting.has(store)) return
   restarting.add(store)
+  const autosave = store.state.autosaveEnabled
   try {
     // The room's own saves, which the restore leaves behind; saves made outside it stay. No save
     // starts for the room meanwhile, and one on its way lands first, so the room counts it.
@@ -421,6 +422,11 @@ export async function restartCloudRoom(store: EditorStore): Promise<void> {
     // The restore is in the history now; the old room closed before it could say so.
     versionsChanged(store)
     await startCloudRoom(store)
+  } catch (error) {
+    // The restore could not be shown, and the tab saves on as it did: its saves build on the
+    // revision it had, so they wait on the restored one rather than replace it.
+    if (store.getStorageBinding() === binding) store.state.autosaveEnabled = autosave
+    throw error
   } finally {
     restarting.delete(store)
   }
