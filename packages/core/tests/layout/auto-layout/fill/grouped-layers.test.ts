@@ -164,6 +164,80 @@ describe('layers in an absolute group of an auto layout frame', () => {
     }
   })
 
+  test('in a frame that fills over its own Hug inside another such frame, stay put on every pass and follow the row', () => {
+    const graph = new SceneGraph()
+    const row = graph.createNode('FRAME', graph.getPages()[0].id, {
+      width: 200,
+      height: 100,
+      layoutMode: 'HORIZONTAL'
+    })
+    const fillsOverHug: Partial<SceneNode> = {
+      width: 200,
+      height: 100,
+      layoutMode: 'HORIZONTAL',
+      layoutGrow: 1,
+      layoutAlignSelf: 'STRETCH',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'HUG'
+    }
+    const outer = graph.createNode('FRAME', row.id, fillsOverHug)
+    const { frame, read } = autoLayoutFrameWithAbsoluteGroup(graph, outer.id, fillsOverHug)
+    graph.createNode('RECTANGLE', frame.id, { width: 50, height: 20 })
+    computeAllLayouts(graph)
+    const start = read()
+
+    for (let pass = 0; pass < 3; pass++) {
+      computeAllLayouts(graph)
+      expect(read()).toEqual(start)
+    }
+
+    graph.updateNode(row.id, { width: 300 })
+    computeAllLayouts(graph)
+    expect(read()).toEqual([
+      [0, 0, 280, 80],
+      [0, 0, 280, 80],
+      [260, 0, 20, 20]
+    ])
+  })
+
+  test('stay where they are as a frame stretched across a Hug row hugs smaller', () => {
+    const graph = new SceneGraph()
+    const row = graph.createNode('FRAME', graph.getPages()[0].id, {
+      width: 200,
+      height: 100,
+      layoutMode: 'HORIZONTAL',
+      counterAxisSizing: 'HUG'
+    })
+    const frame = graph.createNode('FRAME', row.id, {
+      width: 200,
+      height: 100,
+      layoutMode: 'HORIZONTAL',
+      layoutAlignSelf: 'STRETCH',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'HUG'
+    })
+    const group = graph.createNode('GROUP', frame.id, {
+      width: 180,
+      height: 80,
+      layoutPositioning: 'ABSOLUTE'
+    })
+    graph.createNode('RECTANGLE', group.id, { width: 180, height: 80 })
+    const badge = graph.createNode('RECTANGLE', group.id, {
+      y: 60,
+      width: 20,
+      height: 20,
+      verticalConstraint: 'MAX'
+    })
+    const content = graph.createNode('RECTANGLE', frame.id, { width: 200, height: 100 })
+    computeAllLayouts(graph)
+
+    graph.updateNode(content.id, { height: 20 })
+    for (let pass = 0; pass < 2; pass++) {
+      computeAllLayouts(graph)
+      expect([frame.height, badge.y]).toEqual([20, 60])
+    }
+  })
+
   test('reshape a vector network as they stretch', () => {
     const graph = new SceneGraph()
     const row = graph.createNode('FRAME', graph.getPages()[0].id, {

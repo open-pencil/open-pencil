@@ -539,7 +539,6 @@ export function applyComputedLayout(
         : { x: flowOrigin.x, y: flowOrigin.y + shift }
     const sizedAlone = { width: child.width, height: child.height }
     updateChildFromLayout(graph, frame, child, item, origin, keepsSaved, computeLayout)
-    forgetGroupPlacement(child)
 
     if (!child.visible) continue
     if (preservesImportedInstanceInternals(child)) continue
