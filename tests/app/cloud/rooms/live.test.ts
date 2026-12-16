@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test'
 
 import { shallowRef } from 'vue'
 
@@ -23,11 +23,12 @@ const MOVED = '7e6d5c4b-3a29-4f18-9e07-d6c5b4a39281'
 let tickets: string[] = []
 /** Answers the moved document's ticket request, once the test has seen it. */
 let movedTicketAsked = createDeferred<undefined>()
+let fetching: Mock<typeof fetch>
 
 beforeEach(() => {
   tickets = []
   movedTicketAsked = createDeferred<undefined>()
-  spyOn(globalThis, 'fetch').mockImplementation(
+  fetching = spyOn(globalThis, 'fetch').mockImplementation(
     fetchStub(async (input) => {
       const url = new URL(input instanceof Request ? input.url : String(input))
       if (url.pathname === '/.well-known/openpencil') {
@@ -57,6 +58,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const server of cloudServers.value) removeCloudServer(server.id)
+  fetching.mockRestore()
 })
 
 /** A tab of a signed-in server's Cloud document, whose binding the test moves. */
