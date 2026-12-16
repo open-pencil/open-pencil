@@ -15,6 +15,15 @@ test.beforeEach(async () => {
   animated = await motion.addAnimatedFrame()
   await editor.page.getByTestId('properties-tab-motion').click()
   await expect(timeline()).toBeVisible()
+  // Until the lanes are measured the whole timeline is a pixel wide, its keyframes on one another.
+  const keyframes = rows().nth(3).locator('[data-slot=keyframe]')
+  await expect
+    .poll(async () => {
+      const first = await keyframes.nth(0).boundingBox()
+      const second = await keyframes.nth(1).boundingBox()
+      return first !== null && second !== null && second.x >= first.x + first.width
+    })
+    .toBe(true)
 })
 
 test.afterEach(async () => {
@@ -110,6 +119,28 @@ test('a field changed in the Motion tab keys it at the playhead', async () => {
   // From the card's keyframe before the playhead, its opacity at 0.8 s, to the playhead.
   expect(await motion.keyframeTimes(card, 'motion/rotation')).toEqual([0.8, 1])
   await expect(panel.locator('[data-key=on]')).toHaveCount(1)
+})
+
+test('a keyframe undone while it is held is not put back by dragging on', async () => {
+  const card = animated?.card ?? ''
+  await motion.select([card])
+  await motion.seek(animated?.frame ?? '', 1)
+  await editor.page.getByTestId('motion-panel').locator('[data-property=rotation]').click()
+  await editor.page.keyboard.press('ControlOrMeta+a')
+  await editor.page.keyboard.type('45')
+  await editor.page.keyboard.press('Enter')
+  // The card's Rotation row, under the dot's preset of the same name.
+  const keyframe = rows().filter({ hasText: 'Rotation' }).last().locator('[data-slot=keyframe]')
+  const box = await keyframe.nth(1).boundingBox()
+  if (!box) throw new Error('no keyframe')
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  await editor.page.mouse.move(at.x, at.y)
+  await editor.page.mouse.down()
+  await motion.undo()
+  await expect.poll(() => motion.keyframeTimes(card, 'motion/rotation')).toBeUndefined()
+  await editor.page.mouse.move(at.x + 60, at.y, { steps: 6 })
+  await editor.page.mouse.up()
+  expect(await motion.keyframeTimes(card, 'motion/rotation')).toBeUndefined()
 })
 
 test('a layer dragged on the canvas keys its move at the playhead', async () => {
