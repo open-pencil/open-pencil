@@ -67,6 +67,16 @@ test('the minimap shows the view on a page whose layers draw nothing', async ({ 
   canvas.assertNoErrors()
 })
 
+test('the minimap drops the picture of a document another one replaces', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  const driver = minimapDriver(() => page)
+  await driver.build()
+  await expect(driver.minimap()).toBeVisible()
+  expect(await driver.replaceDocument()).toBe(false)
+  await expect(driver.minimap()).toBeVisible()
+  canvas.assertNoErrors()
+})
+
 test('the minimap hides from its own menu and comes back from View', async ({ page }) => {
   const canvas = new CanvasHelper(page)
   const driver = minimapDriver(() => page)

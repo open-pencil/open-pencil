@@ -1,5 +1,5 @@
 import { useTimeoutFn } from '@vueuse/core'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import type { EditorState } from '@open-pencil/core'
 import {
@@ -101,6 +101,16 @@ export function useMinimapPage(
       takeOnceRested()
     },
     { immediate: true }
+  )
+
+  // Another document's page can have the same ID, and must not show this one's picture.
+  onScopeDispose(
+    store.onEditorEvent('graph:replaced', () => {
+      taken.value = null
+      unpicturedPageId.value = null
+      measured = false
+      takeOnceRested()
+    })
   )
 
   const picture = computed(() =>
