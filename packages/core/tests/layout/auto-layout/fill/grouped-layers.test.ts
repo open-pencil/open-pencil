@@ -522,3 +522,51 @@ test('several groups in one frame a row fills each follow their own constraints'
   ])
   expect(boxOf(pinned)).toEqual([66, 66, 10, 10])
 })
+
+test('a layout frame nested in a grouped layout frame places its pinned layer once', () => {
+  const graph = new SceneGraph()
+  const row = graph.createNode('FRAME', graph.getPages()[0].id, {
+    width: 100,
+    height: 100,
+    layoutMode: 'HORIZONTAL'
+  })
+  const frame = graph.createNode('FRAME', row.id, {
+    width: 100,
+    height: 100,
+    layoutGrow: 1,
+    layoutAlignSelf: 'STRETCH'
+  })
+  const group = graph.createNode('GROUP', frame.id, { width: 100, height: 100 })
+  const outer = graph.createNode('FRAME', group.id, {
+    width: 100,
+    height: 100,
+    layoutMode: 'HORIZONTAL',
+    horizontalConstraint: 'STRETCH',
+    verticalConstraint: 'STRETCH'
+  })
+  const inner = graph.createNode('FRAME', outer.id, {
+    width: 50,
+    height: 50,
+    layoutMode: 'HORIZONTAL',
+    layoutPositioning: 'ABSOLUTE',
+    horizontalConstraint: 'STRETCH',
+    relativeHeight: { basis: 'VIEWPORT', percent: 50 }
+  })
+  const pinned = graph.createNode('RECTANGLE', inner.id, {
+    x: 40,
+    width: 10,
+    height: 10,
+    layoutPositioning: 'ABSOLUTE',
+    horizontalConstraint: 'MAX'
+  })
+  computeAllLayouts(graph)
+
+  graph.updateNode(row.id, { width: 200, height: 200 })
+  computeAllLayouts(graph)
+
+  expect([boxOf(outer), boxOf(inner), boxOf(pinned)]).toEqual([
+    [0, 0, 200, 200],
+    [0, 0, 150, 100],
+    [140, 0, 10, 10]
+  ])
+})
