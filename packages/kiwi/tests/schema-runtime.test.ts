@@ -97,6 +97,16 @@ describe('Kiwi schema runtime', () => {
     expect(() => decodeBinarySchema(encodeBinarySchema(schema))).toThrow()
   })
 
+  test('text and binary schemas accept enum members that share a value', () => {
+    const schema = parseSchema(
+      'enum Kind { CARD = 1; PANEL = 1; } message Message { Kind kind = 1; }'
+    )
+    const codec = compileSchema(decodeBinarySchema(encodeBinarySchema(schema)))
+    const wire = new Uint8Array([1, 1, 0])
+    for (const kind of ['CARD', 'PANEL']) expect(codec.encodeMessage?.({ kind })).toEqual(wire)
+    expect(codec.decodeMessage?.(wire)).toEqual({ kind: 'PANEL' })
+  })
+
   test('text and binary schemas reject recursive by-value structs but allow array nesting', () => {
     expect(() => parseSchema('struct Row { Row child; }')).toThrow('Recursive nesting')
     const schema = parseSchema('struct Row { Row[] children; }')

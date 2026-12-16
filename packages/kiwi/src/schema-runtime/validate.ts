@@ -105,11 +105,10 @@ function validateFields(
       (type === null || (!nativeTypes.includes(type) && !definitions.has(type)))
     )
       error('Invalid type for field ' + quote(name), line, column)
-    if (definition.kind === 'STRUCT') continue
-    if (definition.kind === 'MESSAGE' && value <= 0)
-      error('The id for field ' + quote(name) + ' must be positive', line, column)
-    if (values.has(value))
-      error('The value ' + value + ' is used twice in ' + quote(definition.name), line, column)
+    // A struct's fields are positional, and enum members may share a value.
+    if (definition.kind !== 'MESSAGE') continue
+    if (value <= 0) error('The id for field ' + quote(name) + ' must be positive', line, column)
+    if (values.has(value)) error('The id for field ' + quote(name) + ' is used twice', line, column)
     values.add(value)
   }
 }
