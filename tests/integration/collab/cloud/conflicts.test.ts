@@ -8,7 +8,6 @@ import { cloudSyncState } from '@/app/cloud/documents/status'
 import { restartCloudRoom } from '@/app/cloud/rooms/live'
 import { isRoomOwnConflict } from '@/app/cloud/rooms/saver'
 import { roomForStore } from '@/app/collab/rooms'
-import type { EditorStore } from '@/app/editor/session'
 import { readStorageConflict } from '@/app/storage/sync'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
