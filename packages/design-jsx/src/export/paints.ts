@@ -108,14 +108,17 @@ function fillValue(fill: Fill, node: SceneNode): JSXValue {
       })
     )
   }
-  if (fill.type === 'SOLID') {
+  // A colour with an alpha of its own, which text draws times the opacity, is written as fields.
+  if (fill.type === 'SOLID' && fill.color.a === 1) {
     const whole = solidColorString(fill)
-    const color = whole ?? formatColor(fill.color, fill.color.a)
-    const opacity = whole === null ? fill.opacity : undefined
     return helperCall(
       'solid',
-      color,
-      options({ opacity, visible, blendMode: blendMode(fill.blendMode) })
+      whole ?? formatColor(fill.color),
+      options({
+        opacity: whole === null ? fill.opacity : undefined,
+        visible,
+        blendMode: blendMode(fill.blendMode)
+      })
     )
   }
   const helper = GRADIENT_HELPERS[fill.type]
@@ -137,7 +140,7 @@ function fillValue(fill: Fill, node: SceneNode): JSXValue {
       })
     )
   }
-  // Image, pattern, and other paints have no helper; they render back from their fields.
+  // Other paints, such as images and patterns, have no helper; they render back from their fields.
   return plainValue({
     ...fill,
     gradientTransform: rows(fill.gradientTransform),
@@ -150,9 +153,9 @@ function fillValue(fill: Fill, node: SceneNode): JSXValue {
  * the fill's colour has an alpha of its own or its opacity is not one a hex colour can hold.
  */
 function solidColorString(fill: Fill): string | null {
+  if (fill.color.a !== 1) return null
   const color = formatColor(fill.color, fill.opacity)
-  if (fill.opacity === fill.color.a) return color
-  return fill.color.a === 1 && parseColor(color).a === fill.opacity ? color : null
+  return parseColor(color).a === fill.opacity ? color : null
 }
 
 /** A single visible solid paint fits the `bg` or text `color` shorthand. */
