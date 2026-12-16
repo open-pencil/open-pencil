@@ -1062,6 +1062,11 @@ export interface SceneNode {
   counterAxisAlignContent: 'AUTO' | 'SPACE_BETWEEN'
   itemReverseZIndex: boolean
   strokesIncludedInLayout: boolean
+  /**
+   * Laid out as Figma's auto layout was before its version 1: the frame can be smaller than its
+   * padding, and Fill siblings share room equally whatever theirs is.
+   */
+  shrinksPastPadding: boolean
 
   expanded: boolean
   textTruncation: 'DISABLED' | 'ENDING'

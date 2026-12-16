@@ -41,13 +41,13 @@ function physical(property: string): string[] {
 
 /**
  * The longhands of each property from MDN's CSS data, loaded with the first Tailwind Variants
- * export rather than with the app: its table of every property is large.
+ * export rather than with the app: its table of every property is large. The import carries no
+ * `type: 'json'` attribute, since Vite leaves a dynamic import with attributes unbundled, which a
+ * browser cannot resolve; the package build bundles the table for Node, which requires one.
  */
 export async function loadLonghands(): Promise<Longhands> {
-  const { default: properties }: { default: Record<string, { computed?: unknown }> } = await import(
-    'mdn-data/css/properties.json',
-    { with: { type: 'json' } }
-  )
+  const { default: properties }: { default: Record<string, { computed?: unknown }> } =
+    await import('mdn-data/css/properties.json')
   const found = new Map<string, ReadonlySet<string>>()
   const expand = (property: string, seen: Set<string>): string[] => {
     const computed = properties[property]?.computed

@@ -209,6 +209,32 @@
         "type": "separator"
       },
       {
+        "id": "find",
+        "label": "Find…",
+        "accelerator": "CmdOrCtrl+F",
+        "feature": "document"
+      },
+      {
+        "id": "find-next",
+        "label": "Find Next",
+        "accelerator": "CmdOrCtrl+Shift+F",
+        "feature": "document"
+      },
+      {
+        "id": "find-previous",
+        "label": "Find Previous",
+        "accelerator": "CmdOrCtrl+Shift+D",
+        "feature": "document"
+      },
+      {
+        "id": "find-and-replace",
+        "label": "Find and Replace…",
+        "feature": "document"
+      },
+      {
+        "type": "separator"
+      },
+      {
         "id": "selection.selectAll",
         "label": "Select All",
         "accelerator": "CmdOrCtrl+A",

@@ -31,7 +31,8 @@ describe('LAYOUT_AFFECTING_KEYS membership', () => {
       'layoutPositioning',
       'layoutGrow',
       'layoutAlignSelf',
-      'strokesIncludedInLayout'
+      'strokesIncludedInLayout',
+      'shrinksPastPadding'
     ]) {
       expect(keys.has(k)).toBe(true)
     }

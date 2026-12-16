@@ -37,6 +37,7 @@ import { createDocumentSettingsActions } from './document-settings'
 import { createFigCompressionActions } from './fig-compression'
 import { createFigJamColorActions } from './figjam/colors'
 import { createFigJamListActions } from './figjam/lists'
+import { createFindActions } from './find/actions'
 import { createGraphEventSubscription } from './graph-events'
 import { createGraphReadActions } from './graph-reads'
 import { createGuideActions } from './guides'
@@ -213,7 +214,6 @@ export function createEditor(options?: EditorOptions) {
   const shaderFrames = createShaderFrames(ctx, options)
   const meshFrames = createMeshFrames(ctx)
   const pages = createPageActions(ctx, shaderFrames)
-  const guides = createGuideActions(ctx)
   const designIssues = createDesignIssueActions(ctx)
   const structure = createStructureActions(ctx)
   const components = createComponentActions(ctx)
@@ -235,7 +235,6 @@ export function createEditor(options?: EditorOptions) {
   )
   const variables = createVariableActions(ctx)
   const designTokens = createDesignTokenActions(ctx, variables, nodes)
-  const icons = createIconActions(ctx)
   const stickies = createStickyActions(ctx, nodes)
   const shapesWithText = createShapeWithTextActions(ctx, nodes)
   const figJamText = createFigJamTextActions(ctx, nodes, { ...stickies, ...shapesWithText })
@@ -262,7 +261,7 @@ export function createEditor(options?: EditorOptions) {
   const componentBridge = createComponentBridge(components, selection, structure, pages)
   const structureBridge = createStructureBridge(structure, selection)
   const frameNavigation = createFrameNavigationBridge(ctx, selection, viewport)
-  const undoBridge = createUndoBridge(undoActions, selection, nodes.flushNudge)
+  const undoBridge = createUndoBridge(undoActions, selection, nodes)
   const lintFixBridge = createLintFixBridge(ctx, nodes, structure, clipboard)
   const textSelectionStyle = createTextSelectionStyle(ctx, text.runTextEditStep)
   /** An undoable update; while text is edited, character styles go to its selection. */
@@ -436,8 +435,9 @@ export function createEditor(options?: EditorOptions) {
     ...viewportSize,
 
     // Canvas and frame guides
-    ...guides,
+    ...createGuideActions(ctx),
     ...designIssues,
+    ...createFindActions(ctx, nodes, flushComponentSync),
 
     // Shapes & tools
     ...shapeActions,
@@ -513,7 +513,7 @@ export function createEditor(options?: EditorOptions) {
 
     // Bitmap-to-vector replacement
     ...createVectorizeActions(ctx),
-    ...icons,
+    ...createIconActions(ctx),
     ...createLottieActions(ctx),
     ...slides,
     ...stickies,
