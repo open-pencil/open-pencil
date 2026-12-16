@@ -94,6 +94,15 @@ describe('layers in an absolute group of an auto layout frame', () => {
       ]
     },
     {
+      name: 'a frame that fills over its own Hug',
+      sizing: { primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG' },
+      placed: [
+        [0, 0, 280, 130],
+        [0, 0, 280, 130],
+        [260, 0, 20, 20]
+      ]
+    },
+    {
       name: 'a grid with a row that fills its height',
       sizing: {
         layoutMode: 'GRID',
@@ -141,15 +150,17 @@ describe('layers in an absolute group of an auto layout frame', () => {
       layoutAlignSelf: 'STRETCH',
       primaryAxisSizing: 'HUG'
     })
+    const second = autoLayoutFrameWithAbsoluteGroup(graph, graph.getPages()[0].id, {})
+    graph.reparentNode(graph.getChildren(second.frame.id)[0].id, frame.id)
     const content = graph.createNode('RECTANGLE', frame.id, { width: 50, height: 20 })
     computeAllLayouts(graph)
-    const start = read()
+    const start = [read(), second.read()]
 
     for (const width of [40, 10]) {
       graph.updateNode(content.id, { width })
       computeAllLayouts(graph)
       expect(frame.width).toBe(200)
-      expect(read()).toEqual(start)
+      expect([read(), second.read()]).toEqual(start)
     }
   })
 

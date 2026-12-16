@@ -24,9 +24,10 @@ import {
 } from '@open-pencil/scene-graph/resize'
 import type { Box, LayoutNode } from '@open-pencil/taffy'
 
-import { axesSizedByOwnLayout, ownAxisSizingField } from './axis-sizing'
+import { ownAxisSizingField } from './axis-sizing'
 import { keepsSavedLayout, usesDetachedDerivedLayout } from './derived'
 import { flowOriginOf, laidOutFlowBox } from './flow-edges'
+import { forgetGroupPlacement, type GeometryWriter, groupPlacementStart } from './group-start'
 import { layoutPadding, obliqueSizeOf, ratioRoomShift, sharesInPixels } from './node'
 import { asTurnedInCell, placedInTurnedBox } from './turn/child'
 import { isTurned, keepsOwnAxes, ownAxisAlong } from './turn/kind'
@@ -82,16 +83,16 @@ export function layoutGeometryChanges(node: SceneNode, geometry: LayoutGeometry)
  * Writes only the geometry layout changed. Laying out a large page leaves most layers where they
  * were, and each write would notify every graph listener for nothing. A layer it resizes scales
  * its paths and outlines with its box, as a resize does. A frame it resizes from `before`, by
- * default the size it has, places the layers its constraints govern; `constrained` marks a write
- * those constraints made, which places its own children in turn.
+ * default the size it has, places the layers its constraints govern; `writer` says who resized
+ * it: a write those constraints made places its own children in turn.
  */
 function writeLayoutGeometry(
   graph: SceneGraph,
   id: string,
   geometry: LayoutGeometry,
   computeLayout: ComputeLayoutFn,
-  before?: { width: number; height: number },
-  constrained = false
+  writer: GeometryWriter = 'parent',
+  before?: { width: number; height: number }
 ): void {
   const node = graph.getNode(id)
   if (!node) return
@@ -102,12 +103,13 @@ function writeLayoutGeometry(
   // Laying out what a file holds, as a page opens or its fonts arrive, resizes a layer only where
   // our layout differs from the one the file saved; it keeps the outlines the file saved, and a
   // frame's children keep the places it saved.
+  const constrained = writer === 'constraints'
   if (graph.isApplyingDerivedLayout && !constrained) return
   // Text in a flow lays out its own lines for the width layout gives it.
   if (constrained || node.type !== 'TEXT') scaleGeometry(graph, node, size)
   if (!CONSTRAINT_PARENT_TYPES.has(node.type)) return
   if (from.width !== node.width || from.height !== node.height) {
-    constrainChildren(graph, node, from, computeLayout)
+    constrainChildren(graph, node, from, computeLayout, writer)
     rememberPlacedSize(node)
     if (isTopLevel(graph, node)) followViewport(graph, node, node, computeLayout)
   }
@@ -147,7 +149,7 @@ function followViewport(
       const size = { width: child.width, height: child.height }
       // The parent kept its size, so a share of it resolves to the size it has.
       const { x, y, width, height } = relativeChildRect(child, child, parent, viewport)
-      writeLayoutGeometry(graph, child.id, { x, y, width, height }, computeLayout, undefined, true)
+      writeLayoutGeometry(graph, child.id, { x, y, width, height }, computeLayout, 'constraints')
       const resized = child.width !== size.width || child.height !== size.height
       if (resized && child.layoutMode !== 'NONE') computeLayout(graph, child.id)
     }
@@ -183,6 +185,7 @@ const huggedSizes = new WeakMap<SceneNode, { width: number; height: number }>()
  * next layout must move them from that size, not from the one it hugged to before.
  */
 export function restoredHuggedSize(frame: SceneNode): void {
+  forgetGroupPlacement(frame)
   if (huggedSizes.has(frame)) huggedSizes.set(frame, { width: frame.width, height: frame.height })
 }
 
@@ -195,15 +198,6 @@ function rememberPlacedSize(frame: SceneNode): void {
   placed.height = frame.height
 }
 
-/** In Figma a frame's own Hug grows past an absolute group without moving it (live, 2026-12-16). */
-function groupPlacementStart(frame: SceneNode, before: Size): Size {
-  const own = axesSizedByOwnLayout(frame)
-  return {
-    width: own.width ? frame.width : before.width,
-    height: own.height ? frame.height : before.height
-  }
-}
-
 /**
  * Places the children of a frame layout resized by their constraints: every child of a frame
  * without auto layout, and those that ignore an auto layout, as Figma keeps a badge pinned to the
@@ -214,12 +208,14 @@ function constrainChildren(
   graph: SceneGraph,
   frame: SceneNode,
   before: { width: number; height: number },
-  computeLayout: ComputeLayoutFn
+  computeLayout: ComputeLayoutFn,
+  writer: GeometryWriter = 'parent'
 ): void {
+  const groupStart = groupPlacementStart(graph, frame, before, writer)
   for (const child of graph.getChildren(frame.id)) {
     if (frame.layoutMode !== 'NONE' && child.layoutPositioning !== 'ABSOLUTE') continue
     if (FITTED_CONTAINER_TYPES.has(child.type)) {
-      placeLayersInGroup(graph, frame, child, groupPlacementStart(frame, before), computeLayout)
+      placeLayersInGroup(graph, frame, child, groupStart, computeLayout)
       continue
     }
     const size = { width: child.width, height: child.height }
@@ -241,8 +237,7 @@ function constrainChildren(
       child.id,
       { ...box, ...flipChanges(child, child, flipsX, flipsY) },
       computeLayout,
-      undefined,
-      true
+      'constraints'
     )
     const resized = child.width !== size.width || child.height !== size.height
     if (resized && child.layoutMode !== 'NONE') computeLayout(graph, child.id)
@@ -265,7 +260,7 @@ function placeLayersInGroup(
   const changes = computeConstrainedResizeChanges(graph, frame.id, before, frame, originals)
   const resizedLayouts = writePlanAndListResizedLayouts(graph, changes)
   for (const { node, size } of resizedLayouts) {
-    constrainChildren(graph, node, size, computeLayout)
+    constrainChildren(graph, node, size, computeLayout, 'constraints')
     rememberPlacedSize(node)
     computeLayout(graph, node.id)
   }
@@ -331,7 +326,13 @@ function applyFrameSize(
 ): void {
   if (frame.layoutMode === 'GRID') {
     if (frame.gridTemplateRows.length === 0) {
-      writeLayoutGeometry(graph, frame.id, { height: layoutNode.layout.height }, computeLayout)
+      writeLayoutGeometry(
+        graph,
+        frame.id,
+        { height: layoutNode.layout.height },
+        computeLayout,
+        'own layout'
+      )
     }
     return
   }
@@ -353,7 +354,7 @@ function applyFrameSize(
         : (derived?.[counter] ?? computed(counter))
   }
 
-  writeLayoutGeometry(graph, frame.id, updates, computeLayout, before)
+  writeLayoutGeometry(graph, frame.id, updates, computeLayout, 'own layout', before)
   huggedSizes.set(frame, { width: frame.width, height: frame.height })
 }
 
@@ -538,6 +539,7 @@ export function applyComputedLayout(
         : { x: flowOrigin.x, y: flowOrigin.y + shift }
     const sizedAlone = { width: child.width, height: child.height }
     updateChildFromLayout(graph, frame, child, item, origin, keepsSaved, computeLayout)
+    forgetGroupPlacement(child)
 
     if (!child.visible) continue
     if (preservesImportedInstanceInternals(child)) continue
