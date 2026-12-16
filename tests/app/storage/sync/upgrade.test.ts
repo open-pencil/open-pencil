@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
+import { expectDefined } from '@open-pencil/test-support/assert'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
 import type { StorageLocation } from '@/app/integrations/storage'
@@ -131,11 +132,8 @@ describe('conflicts the previous release recorded', () => {
 
     await restartSync()
 
-    const meta = await store.getMeta('copy')
-    expect(await readStorageConflict('copy')).toEqual({
-      revision: meta?.revision,
-      conflictRevision: 'r2'
-    })
+    const { revision } = expectDefined(await store.getMeta('copy'))
+    expect(await readStorageConflict('copy')).toEqual({ revision, conflictRevision: 'r2' })
     await replaceStoredVersion('copy', await offeredConflict('copy'))
     await drain()
     expect([...(provider.documents.get('copy')?.bytes ?? [])]).toEqual([1, 2])
