@@ -152,9 +152,10 @@ export function standInLookup(
   let levels: number[] | undefined
   return (key) => {
     levels ??= cache.fallbackLevels(pageId, level)
-    // A tile from before a change is no stand-in for it: what changed would show only once the
-    // view stops, so a tile with nothing newer in its place is rendered at once instead.
-    return cache.findFallback(key, levels, content, 'current') !== null
+    // A picture from before a change stands in too: every image that decodes changes the page, and
+    // drawing each tile under one at once would stop the view again and again. One that covers
+    // the tile only in part does not, or the rest of it would show as a hole.
+    return cache.fallbackCoverage(key, levels, content)?.complete === true
   }
 }
 
@@ -169,10 +170,8 @@ function planVisibleJobs(options: TilePlanOptions, visible: TilePlan['visible'])
   const jobs: TileJob[] = []
   for (const { key, tile } of visible) {
     if (tile?.contentGeneration === options.contentGeneration) continue
-    // A tile whose content changed draws until replaced, but is no stand-in to wait behind.
-    const standIn = tile && !tile.outdated ? tile : null
     const fallbackAvailable =
-      standIn !== null ||
+      tile !== null ||
       options.globalFallbackAvailable === true ||
       options.visibleFallback?.(key) === true
     jobs.push({

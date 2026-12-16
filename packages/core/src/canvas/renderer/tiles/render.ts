@@ -277,29 +277,16 @@ export function tileChunks(index: RenderChunkIndex, key: TileKey): readonly Rend
 }
 
 /**
- * The estimated time to render `key`: a tile over nothing is free; while moving, a tile with a
- * chunk picture still to record is beyond the frame, since recording cannot be bounded below
- * one chunk; otherwise the cost model's estimate.
+ * The estimated time to render `key`: a tile over nothing is free, and any other takes the cost
+ * model's estimate. Pictures still to record are left out, as recording stops at the budget.
  */
 export function estimateTileCost(
-  renderer: SkiaRenderer,
   index: RenderChunkIndex,
-  pictureCache: RenderChunkPictureCache,
   costs: TileCostModel,
-  key: TileKey,
-  moving: boolean
+  key: TileKey
 ): number {
   const { chunks } = tileRegionSearch(index, key).search
   if (chunks.length === 0) return 0
-  if (
-    moving &&
-    chunks.some(
-      (chunk) =>
-        (chunk.kind !== 'subtree' || chunk.interruptible) && !pictureCache.has(renderer, chunk)
-    )
-  ) {
-    return Number.POSITIVE_INFINITY
-  }
   return costs.estimate(key, chunks.length)
 }
 
