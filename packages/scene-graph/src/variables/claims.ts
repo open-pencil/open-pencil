@@ -22,10 +22,6 @@ import type { SideField, SidedField } from './sides'
  */
 type KeptValue = 'keep' | 'forget'
 
-function isInstanceOverrideField(field: string): boolean {
-  return isOverridableField(field)
-}
-
 /**
  * The field whose value a binding of `field` gives the layer: the field itself, or the paint or
  * effect list a colour or effect property binding sits in.
@@ -34,7 +30,7 @@ function boundValueField(field: string): string | null {
   const paint = paintBindingTarget(field)
   if (paint) return paint.list
   if (effectBindingTarget(field)) return 'effects'
-  return isInstanceOverrideField(field) ? field : null
+  return isOverridableField(field) ? field : null
 }
 
 /**
@@ -74,7 +70,7 @@ export function claimInstanceBindings(
   // A new binding replaces a value the layer kept, on every instance around it that kept one, as
   // a swap moves a kept value to the instance it swapped.
   if (kept === 'forget')
-    for (const field of fields.filter(isInstanceOverrideField))
+    for (const field of fields.filter(isOverridableField))
       forgetInstanceOverride(graph, nodeId, field)
 }
 
