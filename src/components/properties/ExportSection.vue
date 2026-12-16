@@ -52,7 +52,7 @@ onActivated(() => {
   void updatePreview()
 })
 
-const PREVIEW_WIDTH = 480
+const PREVIEW_SIZE = 480
 
 async function doExport() {
   exporting.value = true
@@ -96,13 +96,9 @@ async function updatePreview() {
     return
   }
 
-  let maxW = 0
-  for (const id of ids) {
-    const node = editorStore.getNode(id)
-    if (node) maxW = Math.max(maxW, node.width)
-  }
-  const scale = maxW > 0 ? Math.min(PREVIEW_WIDTH / maxW, 2) : 1
-  const data = await editorStore.renderExportImage(ids, scale, 'PNG')
+  const data = await editorStore.renderExportImage(ids, 2, 'PNG', undefined, {
+    maxDimension: PREVIEW_SIZE
+  })
   if (version !== previewVersion) return
   previewBlob.value = data ? new Blob([data], { type: 'image/png' }) : null
 }
@@ -187,7 +183,10 @@ watch(previewKey, updatePreview, { flush: 'post' })
       :ui="{ trigger: 'gap-1 py-1 text-2xs text-muted hover:text-surface', icon: 'size-3' }"
     >
       <div v-if="previewURL" class="mt-1 overflow-hidden rounded border border-border">
-        <img :src="previewURL" :class="['block w-full', CHECKERBOARD_BACKGROUND]" />
+        <img
+          :src="previewURL"
+          :class="['block max-h-60 w-full object-contain', CHECKERBOARD_BACKGROUND]"
+        />
       </div>
       <div v-else class="mt-1 rounded border border-border px-3 py-2 text-2xs text-muted">
         {{ panels.exportRenderingPreview }}

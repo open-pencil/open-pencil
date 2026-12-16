@@ -1,0 +1,1 @@
+- Export previews fit the full selection, including widely spaced and tall layers.
