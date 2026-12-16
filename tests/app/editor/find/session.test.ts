@@ -177,6 +177,20 @@ describe('replacing', () => {
     find.dispose()
   })
 
+  test('nothing goes when the search changes while the document is read', async () => {
+    const doc = documentWith('pencil')
+    await searchFor(doc, 'pencil', { replacement: 'pen', scope: 'document' })
+    jest.useRealTimers()
+    for (const change of [{ scope: 'page' }, { replacement: 'brush' }, { query: 'pen' }] as const) {
+      const done = doc.find.replaceAll()
+      Object.assign(doc.find.options, change)
+      expect(await done).toBeNull()
+      expect(doc.texts()).toEqual(['pencil'])
+      Object.assign(doc.find.options, { query: 'pencil', replacement: 'pen', scope: 'document' })
+    }
+    expect(await doc.find.replaceAll()).toBe(2)
+  })
+
   test('every match goes at once, over the text as it is now, and one undo restores it', async () => {
     const doc = documentWith('pencil', 'Pencil')
     await searchFor(doc, 'pencil', { replacement: 'pen' })

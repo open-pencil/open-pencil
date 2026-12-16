@@ -226,11 +226,16 @@ export function createFind(editor: Editor, state: AppEditorState, switchPage: Ap
 
   /**
    * Replaces every match and returns how many went, or null when it could not run. A page of the
-   * document that cannot be read rejects before anything is replaced.
+   * document that cannot be read rejects before anything is replaced, and a search changed or
+   * closed while pages are read is no longer the one that was asked for, so it replaces nothing.
    */
   function replaceAll() {
     return runReplace(async () => {
-      if (options.scope === 'document') await loadPages()
+      if (options.scope === 'document') {
+        const asked = { ...options }
+        await loadPages()
+        if (!isOpen.value || !isEqual({ ...options }, asked)) return null
+      }
       const count = await replace(matches.value)
       if (isOpen.value) refresh()
       return count
