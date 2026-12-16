@@ -24,7 +24,7 @@ const roomSaves = new Map<EditorStore, () => ReadonlySet<number>>()
 
 /** The local revisions of the saves `store` made for its room, which the room's edits are in. */
 export function roomSavesOf(store: EditorStore): ReadonlySet<number> {
-  return new Set(roomSaves.get(store)?.() ?? [])
+  return new Set(roomSaves.get(store)?.())
 }
 
 /**
