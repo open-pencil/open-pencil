@@ -263,6 +263,35 @@ describe('geometry writes after edits', () => {
     })
   }
 
+  for (const { basis, grouped } of [
+    { basis: 'VIEWPORT', grouped: true },
+    { basis: 'PARENT', grouped: false }
+  ] as const) {
+    test(`a turned layer sized as a share of its ${basis.toLowerCase()} keeps the place set after it grows${grouped ? ' in a group' : ''}`, () => {
+      const api = createAPI()
+      const column = api.createFrame()
+      column.layoutMode = 'VERTICAL'
+      column.layoutSizingHorizontal = 'HUG'
+      column.layoutSizingVertical = 'HUG'
+      const spacer = api.createRectangle()
+      spacer.resize(200, 20)
+      column.appendChild(spacer)
+      const frame = api.createFrame()
+      column.appendChild(frame)
+      frame.layoutAlign = 'STRETCH'
+      const share = api.createRectangle()
+      share.resize(40, 20)
+      frame.appendChild(share)
+      share.rotation = 45
+      const moved = grouped ? api.group([share], frame) : share
+      graphOf(api).updateNode(share.id, { relativeWidth: { basis, percent: 20 } })
+      void column.width
+      spacer.resize(300, 20)
+      moved.x = 10
+      expect([share.width, moved.x]).toEqual([60, 10])
+    })
+  }
+
   test('a layer pinned left and top waits for the next read, so a build lays out once', () => {
     const api = createAPI()
     const row = hugRow(api)
