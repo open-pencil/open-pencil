@@ -20,6 +20,7 @@ import {
   constrainedChildRect,
   flipChanges,
   resizedGeometryChanges,
+  type ResizeSnapshot,
   sharedResizeSnapshot
 } from '@open-pencil/scene-graph/resize'
 import type { Box, LayoutNode } from '@open-pencil/taffy'
@@ -212,10 +213,11 @@ function constrainChildren(
   writer: GeometryWriter
 ): void {
   const groupStart = groupPlacementStart(graph, frame, before, writer)
+  const groups: SceneNode[] = []
   for (const child of graph.getChildren(frame.id)) {
     if (frame.layoutMode !== 'NONE' && child.layoutPositioning !== 'ABSOLUTE') continue
     if (FITTED_CONTAINER_TYPES.has(child.type)) {
-      placeLayersInGroup(graph, frame, child, groupStart, computeLayout)
+      groups.push(child)
       continue
     }
     const size = { width: child.width, height: child.height }
@@ -242,21 +244,28 @@ function constrainChildren(
     const resized = child.width !== size.width || child.height !== size.height
     if (resized && child.layoutMode !== 'NONE') computeLayout(graph, child.id)
   }
+  placeLayersInGroups(graph, frame, groups, groupStart, computeLayout)
 }
 
-function placeLayersInGroup(
+function placeLayersInGroups(
   graph: SceneGraph,
   frame: SceneNode,
-  group: SceneNode,
+  groups: readonly SceneNode[],
   before: Size,
   computeLayout: ComputeLayoutFn
 ): void {
   const resized = before.width !== frame.width || before.height !== frame.height
-  if (!resized) {
+  if (!resized || groups.length === 0) {
     return
   }
-  const originals = collectResizeDescendants(graph, group.id, sharedResizeSnapshot) ?? new Map()
-  originals.set(group.id, sharedResizeSnapshot(group))
+  const originals = new Map<string, ResizeSnapshot>()
+  for (const group of groups) {
+    const descendants = collectResizeDescendants(graph, group.id, sharedResizeSnapshot)
+    for (const [id, snapshot] of descendants ?? []) {
+      originals.set(id, snapshot)
+    }
+    originals.set(group.id, sharedResizeSnapshot(group))
+  }
   const changes = computeConstrainedResizeChanges(graph, frame.id, before, frame, originals)
   const resizedLayouts = writePlanAndListResizedLayouts(graph, changes)
   for (const { node, size } of resizedLayouts) {

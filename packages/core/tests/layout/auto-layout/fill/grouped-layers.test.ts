@@ -453,3 +453,72 @@ describe('layers grouped in a frame that auto layout fills follow their constrai
     })
   }
 })
+
+test('several groups in one frame a row fills each follow their own constraints', () => {
+  const graph = new SceneGraph()
+  const row = graph.createNode('FRAME', graph.getPages()[0].id, {
+    width: 64,
+    height: 64,
+    layoutMode: 'HORIZONTAL'
+  })
+  const frame = graph.createNode('FRAME', row.id, {
+    width: 64,
+    height: 64,
+    layoutGrow: 1,
+    layoutAlignSelf: 'STRETCH'
+  })
+  const holders: { holder: Holder; side: number }[] = [
+    { holder: 'GROUP', side: 64 },
+    { holder: 'BOOLEAN_OPERATION', side: 48 },
+    { holder: 'GROUP', side: 32 }
+  ]
+  const placed = holders.map(({ holder, side }) => {
+    const group = graph.createNode(holder, frame.id, {
+      width: side,
+      height: side,
+      ...(holder === 'BOOLEAN_OPERATION' ? { booleanOperation: 'UNION' as const } : {})
+    })
+    const cover = graph.createNode('RECTANGLE', group.id, {
+      width: side,
+      height: side,
+      horizontalConstraint: 'STRETCH',
+      verticalConstraint: 'STRETCH'
+    })
+    const edge = graph.createNode('RECTANGLE', group.id, {
+      x: side - 1,
+      width: 1,
+      height: side,
+      horizontalConstraint: 'MAX',
+      verticalConstraint: 'STRETCH'
+    })
+    return () => [boxOf(cover), boxOf(edge)]
+  })
+  const pinned = graph.createNode('RECTANGLE', frame.id, {
+    x: 54,
+    y: 54,
+    width: 10,
+    height: 10,
+    horizontalConstraint: 'MAX',
+    verticalConstraint: 'MAX'
+  })
+  computeAllLayouts(graph)
+
+  graph.updateNode(row.id, { width: 76, height: 76 })
+  computeAllLayouts(graph)
+
+  expect(placed.map((read) => read())).toEqual([
+    [
+      [0, 0, 76, 76],
+      [75, 0, 1, 76]
+    ],
+    [
+      [0, 0, 60, 60],
+      [59, 0, 1, 60]
+    ],
+    [
+      [0, 0, 44, 44],
+      [43, 0, 1, 44]
+    ]
+  ])
+  expect(boxOf(pinned)).toEqual([66, 66, 10, 10])
+})
