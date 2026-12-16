@@ -252,7 +252,12 @@ export async function replaceStoredVersion(
   // longer waits on the conflict. A save made from it that replaced it meanwhile builds on what
   // it was made on, and conflicts in turn.
   const rebased = { parentRevision: null, ancestorRevisions: [], baseRevision, conflict: undefined }
-  if (!(await outbox.update({ ...conflicting, ...rebased, nextAttemptAt: Date.now() }))) {
+  // Only while it still waits on the conflict offered: rebased and conflicting again since, it
+  // waits on a newer one.
+  const stillOffered = (queued: OutboxJob) =>
+    queued.conflict !== undefined && queued.conflict.remoteRevision === conflict.conflictRevision
+  const next = { ...conflicting, ...rebased, nextAttemptAt: Date.now() }
+  if (!(await outbox.update(next, stillOffered))) {
     throw new StorageConflictChangedError(canvasId)
   }
   emitStorageWorkspaceEvent({ ...storageLocationOf(meta), documentId: canvasId, kind: 'changed' })

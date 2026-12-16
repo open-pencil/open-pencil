@@ -41,8 +41,11 @@ export type OutboxEnqueueInput = Omit<
 export type Outbox = {
   list(): Promise<OutboxJob[]>
   enqueue(job: OutboxEnqueueInput): Promise<OutboxJob>
-  /** Replaces a queued job; one no longer queued stays gone. Whether it was still queued. */
-  update(job: OutboxJob): Promise<boolean>
+  /**
+   * Replaces a queued job while it still `matches`, in one step; one no longer queued stays gone.
+   * Whether it was replaced.
+   */
+  update(job: OutboxJob, matches?: (queued: OutboxJob) => boolean): Promise<boolean>
   remove(id: string): Promise<void>
   /**
    * Removes job `id` unless it is still queued and no longer `matches`, in one step: false when it
@@ -101,10 +104,11 @@ export function createMemoryOutbox(): Outbox {
       jobs = queued.queue
       return queued.job
     },
-    async update(job) {
-      const queued = jobs.some((candidate) => candidate.id === job.id)
-      if (queued) jobs = jobs.map((candidate) => (candidate.id === job.id ? job : candidate))
-      return queued
+    async update(job, matches = () => true) {
+      const queued = jobs.find((candidate) => candidate.id === job.id)
+      if (!queued || !matches(queued)) return false
+      jobs = jobs.map((candidate) => (candidate.id === job.id ? job : candidate))
+      return true
     },
     async remove(id) {
       jobs = jobs.filter((job) => job.id !== id)
@@ -147,13 +151,14 @@ export function createIdbOutbox(): Outbox {
       return job
     },
 
-    async update(job) {
+    async update(job, matches = () => true) {
       // A job a newer save replaced while it ran stays gone.
       const transaction = (await database.open()).transaction(STORE, 'readwrite')
-      const queued = (await transaction.store.get(job.id)) !== undefined
-      if (queued) await transaction.store.put(job)
+      const queued = await transaction.store.get(job.id)
+      const replaced = queued !== undefined && matches(queued)
+      if (replaced) await transaction.store.put(job)
       await transaction.done
-      return queued
+      return replaced
     },
 
     async remove(id) {
