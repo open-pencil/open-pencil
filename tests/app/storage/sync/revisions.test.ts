@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import type { StorageLocation } from '@/app/integrations/storage'
 import type { LocalCanvasStore } from '@/app/storage/local-store'
@@ -177,6 +177,54 @@ describe('storage revisions', () => {
 
     expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1, 2])
     expect(await store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'synced' })
+  })
+
+  /** The conflict of a save the provider could not name the newer revision for, as offered. */
+  async function unnamedConflict() {
+    provider.hideConflictRevisions()
+    await save('canvas-1', [1])
+    provider.saveElsewhere('canvas-1', new Uint8Array([9]))
+    await save('canvas-1', [1, 2])
+    return offeredConflict('canvas-1')
+  }
+
+  /** Runs `meanwhile` while replacing looks up the newer revision. */
+  function duringLookup(meanwhile: () => Promise<unknown>) {
+    const list = provider.adapter.listDocuments.bind(provider.adapter)
+    spyOn(provider.adapter, 'listDocuments').mockImplementationOnce(async () => {
+      await meanwhile()
+      return list()
+    })
+  }
+
+  test('replacing refuses once a newer save conflicted while it looked up the revision', async () => {
+    const offered = await unnamedConflict()
+    // A save made from the conflicting one replaces it, uploads, and conflicts in turn.
+    duringLookup(() => save('canvas-1', [1, 2, 3]))
+
+    await expect(replaceStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
+    await drain()
+
+    expect(await store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'conflict' })
+    expect(await getOutbox().list()).toHaveLength(1)
+    expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([9])
+  })
+
+  test('replacing refuses once another window resolved the conflict while it looked up', async () => {
+    const offered = await unnamedConflict()
+    // Another window takes the stored version for the same conflict.
+    duringLookup(() => takeStoredVersion('canvas-1', offered))
+
+    await expect(replaceStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
+    await drain()
+
+    expect(await store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'synced' })
+    expect(await getOutbox().list()).toHaveLength(0)
+    expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([9])
   })
 
   test('refuses to resolve a document that has no conflict', async () => {

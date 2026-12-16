@@ -214,14 +214,18 @@ export async function replaceStoredVersion(
 ): Promise<void> {
   // Only the save that conflicted replaces it; a later one made from other content still
   // conflicts in turn with what this upload stores.
-  const { store, meta, conflicting } = await conflictedCanvas(canvasId, conflict)
+  const checked = await conflictedCanvas(canvasId, conflict)
   // Replacing builds on the provider's newest revision; a conflict that couldn't name it is
   // looked up first, or the upload would build on the old base and conflict again.
+  const named = checked.meta.conflictRevision ?? null
   const newest =
-    meta.conflictRevision ??
-    (await createStorageAdapter(storageLocationOf(meta)).listDocuments()).find(
+    named ??
+    (await createStorageAdapter(storageLocationOf(checked.meta)).listDocuments()).find(
       (document) => document.id === canvasId
     )?.revision
+  // The lookup waits on the server, while a newer save may conflict or another window resolve.
+  const { store, meta, conflicting } =
+    named === null ? await conflictedCanvas(canvasId, conflict) : checked
   const baseRevision = newest ?? meta.remoteRevision ?? null
   const outbox = getOutbox()
   await store.updateMeta(canvasId, {
