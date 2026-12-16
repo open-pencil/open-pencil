@@ -24,17 +24,18 @@ export function requestConflictChoice(store: EditorStore): void {
   conflictChoiceRequested.value = store
 }
 
-/** The local preview of the save `conflict` is for: the copy's, while the copy holds that save. */
-export async function readConflictPreview(
+/**
+ * The local preview of the save `conflict` is for: the cover its provider drew for that revision,
+ * which the copy keeps only while it holds that save. The copy's thumbnail is the document's,
+ * which a preview fetched from the server replaces; a save without a cover shows none.
+ */
+export function readConflictPreview(
   documentId: string,
   conflict: StorageConflict
 ): Promise<Uint8Array | null> {
-  const store = getLocalCanvasStore()
-  const holdsIt = async () => (await store.getMeta(documentId))?.revision === conflict.revision
-  if (!(await holdsIt())) return null
-  const thumb = await store.readThumb(documentId).catch(() => null)
-  // A save between these reads would show its preview for the one the choice is for.
-  return (await holdsIt()) ? thumb : null
+  return getLocalCanvasStore()
+    .readCover(documentId, conflict.revision)
+    .catch(() => null)
 }
 
 /**

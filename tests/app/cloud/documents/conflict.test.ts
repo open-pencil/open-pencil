@@ -1,11 +1,11 @@
-import { describe, expect, spyOn, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import {
   readConflictPreview,
   resolveCloudConflict,
   type CloudConflictChoice
 } from '@/app/cloud/documents/conflict'
-import { StorageConflictChangedError } from '@/app/storage/sync'
+import { persistStorageCanvasLocally, StorageConflictChangedError } from '@/app/storage/sync'
 
 import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
 import { binding, setOnline, useStorageWindows } from '#tests/helpers/storage/windows'
@@ -86,27 +86,31 @@ describe('a conflict choice', () => {
 })
 
 describe('a conflict choice’s preview', () => {
-  /** The second window's save conflicts, and the copy that holds it has a preview. */
-  async function previewedConflict() {
-    const { first, offered } = await offerChoice()
-    await storage.store.writeThumb(binding.documentId, new Uint8Array([7]))
-    return { first, offered }
+  /** A save with the cover its provider draws conflicts with a revision stored elsewhere. */
+  async function coveredConflict() {
+    const window = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    await persistStorageCanvasLocally({
+      ...binding,
+      canvasId: binding.documentId,
+      name: 'Design',
+      figBytes: new Uint8Array(await local()),
+      coverBytes: new Uint8Array([5]),
+      base: window.getStorageSaveBase()
+    })
+    await drain()
+    return { window, offered: await offeredConflict(binding.documentId) }
   }
 
-  test('is the copy’s while the copy holds the save the choice is for', async () => {
-    const { offered } = await previewedConflict()
-    expect(await readConflictPreview(binding.documentId, offered)).toEqual(new Uint8Array([7]))
+  test('is the cover of the save the choice is for', async () => {
+    const { offered } = await coveredConflict()
+    expect(await readConflictPreview(binding.documentId, offered)).toEqual(new Uint8Array([5]))
   })
 
-  test('is none once another window’s save takes the copy while it is read', async () => {
-    const { first, offered } = await previewedConflict()
-    const readThumb = storage.store.readThumb.bind(storage.store)
-    spyOn(storage.store, 'readThumb').mockImplementationOnce(async (id) => {
-      setOnline(false)
-      await editAndSave(first, 'First')
-      return readThumb(id)
-    })
-
-    expect(await readConflictPreview(binding.documentId, offered)).toBeNull()
+  test('is not a preview of the document fetched from the server since', async () => {
+    const { offered } = await coveredConflict()
+    // Home fetched the stored version's preview for the document, as it does without a local one.
+    await storage.store.writeThumb(binding.documentId, new Uint8Array([7]))
+    expect(await readConflictPreview(binding.documentId, offered)).toEqual(new Uint8Array([5]))
   })
 })
