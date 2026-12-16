@@ -87,6 +87,47 @@ async function statusAfterSave(
 }
 
 /**
+ * Writes the save over the copy as it was read: what the copy held is set aside first when it is
+ * another window's unsent save, and a save that went in meanwhile is read again and decided on,
+ * so none is overwritten without being kept.
+ */
+async function writeOverCopy(
+  options: PersistStorageCanvasOptions,
+  store: LocalCanvasStore,
+  outbox: Outbox,
+  thumbBytes: Uint8Array | null
+) {
+  for (;;) {
+    const copy = await store.getMeta(options.canvasId)
+    const base = options.base ?? {
+      localRevision: copy?.revision ?? null,
+      remoteRevision: copy?.remoteRevision ?? null
+    }
+    const baseRevision = remoteBaseOf(base, copy)
+    if (holdsOtherUnsentSave(copy, base)) await store.keepSave(options.canvasId, copy.revision)
+    const syncStatus = await statusAfterSave(outbox, options.canvasId, copy, base)
+    try {
+      const metadata = await store.writeCanvas({
+        id: options.canvasId,
+        providerId: options.providerId,
+        profileId: options.profileId,
+        containerId: options.containerId,
+        name: options.name,
+        figBytes: options.figBytes,
+        thumbBytes,
+        coverBytes: options.coverBytes,
+        syncStatus,
+        editedFrom: baseRevision,
+        ifRevision: copy?.revision
+      })
+      return { copy, base, baseRevision, metadata }
+    } catch (error) {
+      if (!(error instanceof LocalCopyChangedError)) throw error
+    }
+  }
+}
+
+/**
  * Write locally before scheduling remote synchronization. Returns the base the tab's next save
  * builds on: this save, on the provider revision it builds on.
  */
@@ -99,28 +140,13 @@ export async function persistStorageCanvasLocally(
     enqueueCanvas: enqueuePutCanvas
   }
   const thumbnailBytes = await figThumbnail(options.figBytes)
-  const copy = await runtime.store.getMeta(options.canvasId)
-  const base = options.base ?? {
-    localRevision: copy?.revision ?? null,
-    remoteRevision: copy?.remoteRevision ?? null
-  }
-  const baseRevision = remoteBaseOf(base, copy)
-  if (holdsOtherUnsentSave(copy, base))
-    await runtime.store.keepSave(options.canvasId, copy.revision)
   const outbox = runtime.outbox ?? getOutbox()
-  const syncStatus = await statusAfterSave(outbox, options.canvasId, copy, base)
-  const metadata = await runtime.store.writeCanvas({
-    id: options.canvasId,
-    providerId: options.providerId,
-    profileId: options.profileId,
-    containerId: options.containerId,
-    name: options.name,
-    figBytes: options.figBytes,
-    thumbBytes: thumbnailBytes,
-    coverBytes: options.coverBytes,
-    syncStatus,
-    editedFrom: baseRevision
-  })
+  const { copy, base, baseRevision, metadata } = await writeOverCopy(
+    options,
+    runtime.store,
+    outbox,
+    thumbnailBytes
+  )
   const queued = await runtime.enqueueCanvas({
     canvasId: options.canvasId,
     revision: metadata.revision,

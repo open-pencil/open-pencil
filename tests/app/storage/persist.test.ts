@@ -1,4 +1,5 @@
-import { describe, expect, test, vi } from 'bun:test'
+import 'fake-indexeddb/auto'
+import { describe, expect, spyOn, test, vi } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
 import { repoPath } from '@open-pencil/test-support/paths'
@@ -7,11 +8,14 @@ import {
   createMemoryLocalCanvasStore,
   resetLocalCanvasStoreForTests
 } from '@/app/storage/local-store'
+import { createIdbLocalCanvasStore } from '@/app/storage/local-store/idb'
+import { createMemoryOutbox } from '@/app/storage/sync'
 import type { PutCanvasInput } from '@/app/storage/sync/engine'
 import {
   persistStorageCanvasLocally,
   seedStorageCanvasFromRemote
 } from '@/app/storage/sync/persist'
+import { queuedSaves, readQueuedSave } from '@/app/storage/sync/queued'
 
 describe('local-first storage persistence', () => {
   test('writes document bytes before enqueueing remote synchronization', async () => {
@@ -104,5 +108,50 @@ describe('local-first storage persistence', () => {
     } finally {
       resetLocalCanvasStoreForTests()
     }
+  })
+})
+
+describe.each([
+  ['memory', createMemoryLocalCanvasStore],
+  ['IndexedDB', createIdbLocalCanvasStore]
+] as const)('two windows saving over one copy at once (%s)', (_kind, createStore) => {
+  test('keeps the save that went in while the other window was deciding', async () => {
+    const store = createStore()
+    const outbox = createMemoryOutbox()
+    const dependencies = {
+      store,
+      outbox,
+      enqueueCanvas: (job: PutCanvasInput) => outbox.enqueue({ ...job, type: 'putCanvas' })
+    }
+    const id = `raced-${_kind}`
+    const opened = await store.writeCanvas({
+      id,
+      providerId: 'openpencil-cloud',
+      name: 'Raced',
+      figBytes: new Uint8Array([1]),
+      remoteRevision: 'r1',
+      syncStatus: 'synced'
+    })
+    const base = { localRevision: opened.revision, remoteRevision: 'r1' }
+    const save = (figBytes: Uint8Array) =>
+      persistStorageCanvasLocally(
+        { providerId: 'openpencil-cloud', canvasId: id, name: 'Raced', figBytes, base },
+        dependencies
+      )
+
+    // Both windows read the synced copy; the first writes and queues before the second writes.
+    const writeCanvas = store.writeCanvas.bind(store)
+    spyOn(store, 'writeCanvas').mockImplementationOnce(async (input) => {
+      await save(new Uint8Array([2]))
+      return writeCanvas(input)
+    })
+    await save(new Uint8Array([3]))
+
+    const saves = await queuedSaves(outbox, id)
+    expect(saves).toHaveLength(2)
+    const bytes = await Promise.all(
+      saves.map(async (job) => [...((await readQueuedSave(store, id, job.revision))?.fig ?? [])])
+    )
+    expect(bytes).toEqual([[2], [3]])
   })
 })
