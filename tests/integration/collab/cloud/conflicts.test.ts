@@ -1,10 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
-import * as awarenessProtocol from 'y-protocols/awareness'
-import * as Y from 'yjs'
-
-import { connectCollabRoom } from '@open-pencil/collab'
 import { createDeferred } from '@open-pencil/std/async'
 
 import { CloudRoomSaveError, resolveCloudConflict } from '@/app/cloud/documents/conflict'
@@ -16,15 +12,14 @@ import type { EditorStore } from '@/app/editor/session'
 import { readStorageConflict } from '@/app/storage/sync'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
+import { openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/cloud'
 import {
-  cleanups,
-  cloudRoomId,
-  openRoom,
-  runCleanups,
-  startRelay,
-  until,
-  type Relay
-} from '#tests/helpers/collab/cloud'
+  holdNextListing,
+  joinAsSaver,
+  joinFirstEditor,
+  settle,
+  watchUploads
+} from '#tests/helpers/collab/saver'
 import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
 import { binding, setOnline, useStorageWindows } from '#tests/helpers/storage/windows'
 
@@ -33,75 +28,6 @@ const { openWindow, editAndSave, local, queued } = storage
 
 afterEach(runCleanups)
 
-/** The bytes of every revision the provider stores from now on, and how many uploads it was sent. */
-function watchUploads() {
-  const stores: number[][] = []
-  let sent = 0
-  const put = storage.provider.adapter.putDocument.bind(storage.provider.adapter)
-  spyOn(storage.provider.adapter, 'putDocument').mockImplementation(async (...args) => {
-    sent++
-    const written = await put(...args)
-    stores.push([...args[1]])
-    return written
-  })
-  return { stores, sent: () => sent }
-}
-
-/** `store` joins the document's room alone, so it saves for it. */
-async function joinAsSaver(store: EditorStore, roomIsCurrent?: () => Promise<boolean>) {
-  const relay = await startRelay()
-  const room = openRoom(relay, store, {
-    documentId: binding.documentId,
-    name: 'Grace',
-    roomIsCurrent
-  })
-  await until(() => room.session.roomHasDocument() && store.state.autosaveEnabled)
-  return relay
-}
-
-/** An editor with the lowest presence client joins the room, so it saves for it while there. */
-function joinFirstEditor(relay: Relay) {
-  const ydoc = new Y.Doc()
-  ydoc.clientID = 1
-  const awareness = new awarenessProtocol.Awareness(ydoc)
-  const connection = connectCollabRoom({
-    roomId: cloudRoomId(binding.documentId),
-    ydoc,
-    awareness,
-    updatePeersList: () => undefined,
-    joinRoom: relay.join(binding.documentId, 'Ann', 'edit', 'user')
-  })
-  awareness.setLocalStateField('user', { name: 'Ann', color: '#000' })
-  let left = false
-  const leave = async () => {
-    if (left) return
-    left = true
-    await connection.room.leave()
-    awareness.destroy()
-    ydoc.destroy()
-  }
-  cleanups.push(leave)
-  return { leave }
-}
-
-/** The next listing of the provider's documents waits for `release`, as a slow server's does. */
-function holdNextListing() {
-  const reached = createDeferred<undefined>()
-  const released = createDeferred<undefined>()
-  const list = storage.provider.adapter.listDocuments.bind(storage.provider.adapter)
-  spyOn(storage.provider.adapter, 'listDocuments').mockImplementationOnce(async () => {
-    reached.resolve(undefined)
-    await released.promise
-    return list()
-  })
-  return { reached: reached.promise, release: () => released.resolve(undefined) }
-}
-
-/** Drains the queue until the room's saver has settled what it settles. */
-async function settle() {
-  for (let round = 0; round < 3; round++) await drain()
-}
-
 /**
  * A tab outside the room saves offline, a collaborator stores a revision meanwhile, and the save
  * conflicts with it; then the other tab joins the room, saves for it, and saves a checkpoint.
@@ -109,7 +35,7 @@ async function settle() {
 async function outsideConflictBehindRoom() {
   const outside = await openWindow()
   const inRoom = await openWindow()
-  const uploads = watchUploads()
+  const uploads = watchUploads(storage.provider)
   setOnline(false)
   const outsideWork = await editAndSave(outside, 'Outside')
   storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
@@ -183,7 +109,7 @@ describe('a Cloud room’s saver and a save made outside the room on its device'
 describe('a Cloud room’s saver', () => {
   test('replaces a revision its own save conflicts with', async () => {
     const inRoom = await openWindow()
-    const uploads = watchUploads()
+    const uploads = watchUploads(storage.provider)
     await joinAsSaver(inRoom)
     storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
     await editAndSave(inRoom, 'Room')
@@ -202,7 +128,7 @@ describe('a Cloud room’s saver', () => {
 describe('a Cloud room’s saver and what it made', () => {
   test('leaves the conflict of an outside save its tab opened when it cannot catch up', async () => {
     const outside = await openWindow()
-    const uploads = watchUploads()
+    const uploads = watchUploads(storage.provider)
     setOnline(false)
     const outsideWork = await editAndSave(outside, 'Outside')
     storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
@@ -224,8 +150,8 @@ describe('a Cloud room’s saver and what it made', () => {
 
   test('replaces what a save it made while catching up conflicts with', async () => {
     const inRoom = await openWindow()
-    const uploads = watchUploads()
-    const listing = holdNextListing()
+    const uploads = watchUploads(storage.provider)
+    const listing = holdNextListing(storage.provider)
     setOnline(false)
     const relay = joinAsSaver(inRoom)
     await listing.reached
