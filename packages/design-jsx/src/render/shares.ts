@@ -1,11 +1,11 @@
 import { isEmptyObject } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { bindingOverrideFields } from '@open-pencil/scene-graph/instances'
 import {
-  hasInstanceOverride,
-  setInstanceOverride
-} from '@open-pencil/scene-graph/instances/overrides'
+  bindingOverrideFields,
+  hasLayerOverride,
+  setLayerOverride
+} from '@open-pencil/scene-graph/instances'
 import {
   relativeBasisSize,
   relativeSizeField,
@@ -57,11 +57,8 @@ export function resolvedArtworkShares(
  * Whether an instance set its share on `axis` itself, as an override, rather than taking its
  * component's, which keeps following the component.
  */
-function ownsShare(node: SceneNode, axis: LayoutSizingAxis): boolean {
-  return (
-    node.type === 'INSTANCE' &&
-    hasInstanceOverride(node.instanceOverrides, node.id, node.id, relativeSizeField(axis))
-  )
+function ownsShare(graph: SceneGraph, node: SceneNode, axis: LayoutSizingAxis): boolean {
+  return node.type === 'INSTANCE' && hasLayerOverride(graph, node, relativeSizeField(axis))
 }
 
 /**
@@ -82,7 +79,7 @@ export function sizedToShares(graph: SceneGraph, node: SceneNode): SceneNode {
     const current = { ...node, ...updates }
     const sized = relativeSizeUpdates(graph, current, axis, share)
     Object.assign(updates, sized)
-    if (!ownsShare(node, axis)) continue
+    if (!ownsShare(graph, node, axis)) continue
     Object.assign(own, sized)
     ownBindings = [...ownBindings, ...bindingOverrideFields(current, sized)]
   }
@@ -91,11 +88,12 @@ export function sizedToShares(graph: SceneGraph, node: SceneNode): SceneNode {
   const inside = collectResizeDescendants(graph, node.id)
   graph.updateNode(node.id, updates)
   if (!isEmptyObject(own)) {
-    const overrides = node.instanceOverrides
+    const placed = graph.getNode(node.id) ?? node
+    let owner: SceneNode | undefined
     for (const [field, value] of Object.entries(own))
-      setInstanceOverride(overrides, node.id, node.id, field, value)
-    for (const field of ownBindings) setInstanceOverride(overrides, node.id, node.id, field)
-    graph.updateNode(node.id, { instanceOverrides: overrides })
+      owner = setLayerOverride(graph, placed, field, value) ?? owner
+    for (const field of ownBindings) owner = setLayerOverride(graph, placed, field) ?? owner
+    if (owner) graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
   }
   const sized = graph.getNode(node.id) ?? node
   const geometry = resizedGeometryChanges(sized, before, sized.width, sized.height)
