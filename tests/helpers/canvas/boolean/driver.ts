@@ -9,6 +9,7 @@ export function booleanScenesDriver(page: () => Page) {
     showStrokeAlignment: () => scenes.build('createBooleanStrokeAlignmentScene'),
     showFillBlends: () => scenes.build('createBooleanFillBlendScene'),
     showImageOperand: () => scenes.build('createBooleanImageOperandScene'),
-    showGradientRefit: () => scenes.build('createBooleanGradientRefitScene')
+    showGradientRefit: () => scenes.build('createBooleanGradientRefitScene'),
+    showFilledFrameRefit: () => scenes.build('createBooleanFilledFrameRefitScene')
   }
 }

@@ -104,3 +104,15 @@ test('a gradient spans the result of a boolean an operand edit widens', async ()
   // threshold and the whole canvas's pixel count both absorb.
   await expectCanvas('boolean-gradient-refit', { threshold: 0.1 }, { width: 320, height: 240 })
 })
+
+test('a boolean border follows its constraints as a row fills its frame', async () => {
+  const rowId = await scenes.showFilledFrameRefit()
+  await editor.page.evaluate((id) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    store.updateNodeWithUndo(id, { width: 280, height: 160 }, 'Widen row')
+    store.clearSelection()
+  }, rowId)
+  await waitForSettledScene(editor.page)
+  await expectCanvas('boolean-filled-frame-refit', undefined, { width: 320, height: 240 })
+})
