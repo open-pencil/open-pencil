@@ -16,6 +16,12 @@ export function minimapDriver(page: () => Page) {
       await showView(page(), { zoom: 1, panX: 50, panY: 50 })
     },
 
+    /** Builds a frame that draws more than the canvas's tiles can hold, and shows it at 100%. */
+    async buildOverflowing() {
+      await scenes.build('createOverflowingFrame')
+      await showView(page(), { zoom: 1, panX: 50, panY: 50 })
+    },
+
     /** The page point at the centre of the canvas. */
     viewCenter() {
       return page().evaluate(() => {

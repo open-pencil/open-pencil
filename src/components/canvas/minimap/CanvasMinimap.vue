@@ -4,7 +4,6 @@ import { ContextMenuContent, ContextMenuItem, ContextMenuPortal } from 'reka-ui'
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 
 import { resolveEditorProfile, type EditorState } from '@open-pencil/core'
-import { tilesCanHoldPage } from '@open-pencil/core/io/formats/raster'
 import { colorToProfileCSS, readableForeground } from '@open-pencil/scene-graph/color'
 import { BLACK } from '@open-pencil/scene-graph/constants'
 import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
@@ -108,16 +107,13 @@ const transform = computed(() => (world.value ? fitMinimap(world.value, size.val
 
 // A board's tiles carry its dot grid, and a page too large for the tiles is never whole in them,
 // so their layers are drawn one by one; any other page is one picture of the canvas's tiles.
-const drawsLayers = computed(
-  () =>
-    resolveEditorProfile(view).dotGrid !== null ||
-    (content.value !== null && !tilesCanHoldPage(content.value))
-)
-const pagePicture = useMinimapPage(
+const isBoard = computed(() => resolveEditorProfile(view).dotGrid !== null)
+const { picture: pagePicture, tooLarge } = useMinimapPage(
   store,
   () => view,
-  () => (drawsLayers.value ? null : pagePictureSize(size.value, pixelRatio.value))
+  () => (isBoard.value ? null : pagePictureSize(size.value, pixelRatio.value))
 )
+const drawsLayers = computed(() => isBoard.value || tooLarge.value)
 
 // Thumbnails are sized for the content fitted alone, the largest the map ever shows it, so moving
 // the view, which only widens the map, never draws them again.

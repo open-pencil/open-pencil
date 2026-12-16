@@ -1,8 +1,12 @@
 import { useTimeoutFn } from '@vueuse/core'
-import { computed, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { EditorState } from '@open-pencil/core'
-import { readCachedThumbnail } from '@open-pencil/core/io/formats/raster'
+import {
+  computeContentBounds,
+  readCachedThumbnail,
+  tilesCanHoldPage
+} from '@open-pencil/core/io/formats/raster'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 
 import type { EditorStore } from '@/app/editor/active-store'
@@ -17,7 +21,8 @@ const REST_MS = 250
  * The whole page as one picture for the minimap, taken from the tiles the canvas has drawn rather
  * than from the scene, whose blurs and images would hold up the window while they are drawn again
  * on the CPU. `size` is the most device pixels it takes, or null to take none. The picture last
- * taken of the page stays until the tiles hold the page as it is now.
+ * taken of the page stays until the tiles hold the page as it is now. `tooLarge` tells that they
+ * never will, as the page draws more than they can hold.
  */
 export function useMinimapPage(
   store: EditorStore,
@@ -26,10 +31,24 @@ export function useMinimapPage(
 ) {
   const taken = shallowRef<{ pageId: string; picture: MinimapTile } | null>(null)
 
+  const tooLarge = ref(false)
+  let measured = false
+
+  /** Measures all the page draws, which walks every layer, so only once each time it rests. */
+  function measure(): void {
+    if (measured) return
+    measured = true
+    const { graph } = store
+    const bounds = computeContentBounds(graph, graph.getNode(view().currentPageId)?.childIds ?? [])
+    tooLarge.value = bounds !== null && !tilesCanHoldPage(bounds)
+  }
+
   /** Whether there is nothing left to wait for. */
   function take(): boolean {
     const wanted = size()
     if (!wanted) return true
+    measure()
+    if (tooLarge.value) return true
     const pageId = view().currentPageId
     for (const renderer of store.canvasRenderers) {
       const thumbnail = readCachedThumbnail(
@@ -70,9 +89,15 @@ export function useMinimapPage(
         wanted?.height
       ]
     },
-    () => takeOnceRested(),
+    () => {
+      measured = false
+      takeOnceRested()
+    },
     { immediate: true }
   )
 
-  return computed(() => (taken.value?.pageId === view().currentPageId ? taken.value.picture : null))
+  const picture = computed(() =>
+    taken.value?.pageId === view().currentPageId ? taken.value.picture : null
+  )
+  return { picture, tooLarge }
 }
