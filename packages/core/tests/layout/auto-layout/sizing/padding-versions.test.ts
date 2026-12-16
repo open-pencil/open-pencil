@@ -152,3 +152,84 @@ describe('Fill frames share room by their parent’s auto layout version', () =>
     expect(fillBoxes(ROWS.tight, true, false)[0]).toEqual([0, 0, 44, 60])
   })
 })
+
+// A frame padded by 30 on every side in a fixed 200 px parent, measured in Figma the same way.
+function paddedBox(
+  parent: Partial<SceneNode>,
+  frame: Partial<SceneNode>,
+  parentLegacy: boolean,
+  frameLegacy: boolean
+): number[] {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const outer = graph.createNode('FRAME', page.id, {
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'FIXED',
+    counterAxisSizing: 'FIXED',
+    width: 200,
+    height: 200,
+    shrinksPastPadding: parentLegacy,
+    ...parent
+  })
+  const { id } = graph.createNode('FRAME', outer.id, {
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'FIXED',
+    counterAxisSizing: 'FIXED',
+    width: 100,
+    height: 100,
+    paddingTop: 30,
+    paddingRight: 30,
+    paddingBottom: 30,
+    paddingLeft: 30,
+    shrinksPastPadding: frameLegacy,
+    ...frame
+  })
+  computeAllLayouts(graph, page.id)
+  const { width, height } = graph.getNode(id) as SceneNode
+  return [width, height]
+}
+
+const MIXES = [
+  [false, false],
+  [false, true],
+  [true, false],
+  [true, true]
+] as const
+
+describe.each(MIXES)('a padded frame, parent legacy %p, frame legacy %p', (parent, frame) => {
+  test('takes a maximum below its padding by its own version', () => {
+    const size = frame ? 20 : 60
+    const column = { layoutMode: 'VERTICAL' } as const
+    expect(paddedBox(column, { maxWidth: 20 }, parent, frame)).toEqual([size, 100])
+    expect(paddedBox({}, { maxHeight: 20 }, parent, frame)).toEqual([100, size])
+  })
+
+  test('with a locked ratio, follows the side it fills once that holds its padding', () => {
+    const leads = parent && frame ? 20 : 60
+    const follows = (ratio: number) => Math.max(leads * ratio, frame ? 0 : 60)
+    for (const [x, y] of [
+      [100, 100],
+      [200, 100],
+      [100, 200]
+    ]) {
+      for (const layoutMode of ['HORIZONTAL', 'VERTICAL'] as const) {
+        const along = { targetAspectRatio: { x, y }, layoutGrow: 1 }
+        const across = { targetAspectRatio: { x, y }, layoutAlignSelf: 'STRETCH' } as const
+        const row = layoutMode === 'HORIZONTAL'
+        const narrow = paddedBox({ layoutMode, width: 20 }, row ? along : across, parent, frame)
+        const low = paddedBox({ layoutMode, height: 20 }, row ? across : along, parent, frame)
+        expect(narrow).toEqual([leads, follows(y / x)])
+        expect(low).toEqual([follows(x / y), leads])
+      }
+    }
+  })
+
+  test('with a locked ratio and a share of its parent, follows its own version', () => {
+    const size = frame ? 20 : 60
+    const share = {
+      targetAspectRatio: { x: 1, y: 1 },
+      relativeWidth: { percent: 10, basis: 'PARENT' }
+    } as const
+    expect(paddedBox({}, share, parent, frame)).toEqual([size, size])
+  })
+})

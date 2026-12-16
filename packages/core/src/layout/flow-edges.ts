@@ -66,6 +66,18 @@ function paddingAlong(frame: SceneNode): Record<Axis, number> {
 // Figma saves sizes as 32-bit floats, so one saved at its padding can read slightly below it.
 const SAVED_SIZE_NOISE = 0.01
 
+/** The size a node asks for on an axis, within its own minimum and maximum; none unless in pixels. */
+function limitedSize({ style }: LayoutNode, axis: Axis): number | undefined {
+  const size = style[axis]
+  if (typeof size !== 'number') {
+    return undefined
+  }
+  const min = axis === 'width' ? style.minWidth : style.minHeight
+  const max = axis === 'width' ? style.maxWidth : style.maxHeight
+  const capped = typeof max === 'number' ? Math.min(size, max) : size
+  return typeof min === 'number' ? Math.max(capped, min) : capped
+}
+
 /**
  * The axes on which older Figma auto layout (`shrinksPastPadding`) sizes a frame apart from its
  * padding. A size of the frame's own follows the frame's version. One it fills follows its
@@ -85,8 +97,8 @@ export function axesFreeOfPadding(
     if (along[axis] <= 0) {
       return false
     }
-    const size = frameNode.style[axis]
-    if (typeof size === 'number') {
+    const size = limitedSize(frameNode, axis)
+    if (size !== undefined) {
       return frame.shrinksPastPadding && size < along[axis] - SAVED_SIZE_NOISE
     }
     if (!parent) {
@@ -97,30 +109,39 @@ export function axesFreeOfPadding(
       return frame.shrinksPastPadding
     }
     const direction = axis === 'width' ? 'HORIZONTAL' : 'VERTICAL'
+    const sizing = layoutSizingInParent(parent, frame, direction)
+    // A fixed side without a size of its own follows the other by a locked ratio.
+    if (sizing === 'FIXED') {
+      return frame.shrinksPastPadding
+    }
     return (
       parent.shrinksPastPadding &&
-      layoutSizingInParent(parent, frame, direction) === 'FILL' &&
+      sizing === 'FILL' &&
       (frame.shrinksPastPadding || parent.layoutMode === direction)
     )
   }
   return { width: isFree('width'), height: isFree('height') }
 }
 
-/** A frame of the current version still holds its padding on an axis where its share ignores it. */
+/**
+ * Keeps a frame at its padding where CSS's own floor does not do it: on an axis free of padding,
+ * for a frame of the current version, and on the side a locked ratio follows, as CSS takes the
+ * ratio from that side's size before its padding holds it.
+ */
 function holdPadding(frameNode: LayoutNode, frame: SceneNode, free: AxesFreeOfPadding): void {
-  if (frame.shrinksPastPadding) {
-    return
-  }
+  const { style } = frameNode
   const along = paddingAlong(frame)
-  for (const [axis, key] of [
-    ['width', 'minWidth'],
-    ['height', 'minHeight']
+  for (const [axis, key, across] of [
+    ['width', 'minWidth', 'height'],
+    ['height', 'minHeight', 'width']
   ] as const) {
-    if (!free[axis]) {
+    const leadsRatio = style.aspectRatio !== undefined && style[across] === 'auto'
+    const holds = free[axis] ? !frame.shrinksPastPadding : leadsRatio
+    if (!holds || along[axis] <= 0) {
       continue
     }
-    const min = frameNode.style[key]
-    frameNode.style[key] = typeof min === 'number' ? Math.max(min, along[axis]) : along[axis]
+    const min = style[key]
+    style[key] = typeof min === 'number' ? Math.max(min, along[axis]) : along[axis]
   }
 }
 
@@ -130,13 +151,15 @@ export function insertFlowBox(
   frame: SceneNode,
   free: AxesFreeOfPadding
 ): LayoutNode {
-  const takesPadding = free.width || free.height
-  if (frame.layoutMode === 'GRID' || (!takesPadding && !hasNegativePadding(frame))) {
+  if (frame.layoutMode === 'GRID') {
+    return frameNode
+  }
+  holdPadding(frameNode, frame, free)
+  if (!free.width && !free.height && !hasNegativePadding(frame)) {
     return frameNode
   }
   const box = createLayoutNode()
   flowBoxes.set(box, free)
-  holdPadding(frameNode, frame, free)
   // Direction is not inherited from the frame's node, as each node takes its own.
   box.style.direction = frameNode.style.direction
   setFlexFlow(box, frame)
