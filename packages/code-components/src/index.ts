@@ -1,4 +1,5 @@
 export {
+  ComponentRenderError,
   createComponentHost,
   type ComponentHost,
   type ComponentHostFrame,

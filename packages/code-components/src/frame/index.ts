@@ -15,9 +15,10 @@ import {
   type ComponentFramework,
   type HostResult,
   type HostSuccess,
-  type MountAction
+  type MountAction,
+  type ProjectComponent
 } from '../schema'
-import type { FrameworkAdapter, MountedComponent } from './adapter'
+import { ComponentMountError, type FrameworkAdapter, type MountedComponent } from './adapter'
 import { snapshot } from './snapshot'
 
 export type { ComponentProps, FrameworkAdapter, MountedComponent } from './adapter'
@@ -45,6 +46,8 @@ export interface ComponentFrameOptions {
    * a sandboxed frame only its creator holds takes every request.
    */
   accepts(origin: string): boolean
+  /** The components the frame offers to be mounted, for one that runs a project's modules. */
+  components?(): ProjectComponent[]
 }
 
 interface Mount {
@@ -55,7 +58,7 @@ interface Mount {
   slots: string[]
 }
 
-type Answer = Pick<HostSuccess, 'snapshot' | 'props' | 'slots'>
+type Answer = Pick<HostSuccess, 'snapshot' | 'props' | 'slots' | 'components'>
 
 /** A frame that answers its editor. */
 export interface ServedComponentHost {
@@ -121,7 +124,8 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
         element.remove()
         style.remove()
       }
-      throw error
+      // Its props go with the failure: one it requires and was not given may be why.
+      throw new ComponentMountError(errorMessage(error), adapter.declares?.(loaded.component) ?? [])
     }
   }
 
@@ -130,6 +134,7 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
       drop(action.mount)
       return {}
     }
+    if (action.action === 'list') return { components: options.components?.() ?? [] }
     if (action.action === 'mount') return mountComponent(action)
     const mount = mounts.get(action.mount)
     if (!mount) throw new Error('The component is not mounted.')
@@ -148,7 +153,14 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     const report = (result: HostResult) => parent.postMessage(result, target)
     void run(request).then(
       (result) => report({ type: HOST_RESULT, id, ok: true, ...result }),
-      (error: unknown) => report({ type: HOST_RESULT, id, ok: false, error: errorMessage(error) })
+      (error: unknown) =>
+        report({
+          type: HOST_RESULT,
+          id,
+          ok: false,
+          error: errorMessage(error),
+          props: error instanceof ComponentMountError ? error.props : undefined
+        })
     )
   }
   addEventListener('message', onMessage)

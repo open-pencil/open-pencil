@@ -5,6 +5,8 @@
  */
 import * as v from 'valibot'
 
+import { projectCodeComponent } from '@open-pencil/scene-graph/code-components'
+
 import { serveComponentHost, type FrameworkAdapter } from '../frame'
 import {
   acceptsEditorOrigin,
@@ -12,7 +14,12 @@ import {
   PROJECT_CHANGED_EVENT,
   PROJECT_HOST_CONFIG_ID
 } from '../project'
-import { projectHostConfigSchema, type ComponentFramework } from '../schema'
+import {
+  projectHostConfigSchema,
+  projectModulesSchema,
+  type ComponentFramework,
+  type ProjectComponent
+} from '../schema'
 
 const adapters: Partial<Record<ComponentFramework, FrameworkAdapter>> = {}
 
@@ -39,14 +46,28 @@ function projectModule(module: string): string | undefined {
   return url.origin === location.origin ? url.href : undefined
 }
 
-/** Starts answering the editors the page's settings name, with the adapters added so far. */
-export function startProjectHost(): void {
+/** The modules among `modules` that a framework the page mounts with reads as components. */
+function offered(modules: readonly string[]): ProjectComponent[] {
+  return modules.flatMap((module) => {
+    const component = projectCodeComponent(module)
+    if (!component || !adapters[component.framework]) return []
+    return [{ module, framework: component.framework, filename: component.filename }]
+  })
+}
+
+/**
+ * Starts answering the editors the page's settings name, with the adapters added so far.
+ * `modules` are the project's modules the page offers as components, as its server found them.
+ */
+export function startProjectHost(modules: unknown = []): void {
+  const components = offered(v.parse(projectModulesSchema, modules))
   const { editors } = pageConfig()
   const root = document.getElementById(HOST_ROOT_ID) ?? document.body
   const served = serveComponentHost({
     root,
     adapters,
     accepts: (origin) => acceptsEditorOrigin(origin, editors),
+    components: () => components,
     async load(request) {
       const address = request.module === undefined ? undefined : projectModule(request.module)
       if (!address) throw new Error('This host mounts modules of its own project only.')

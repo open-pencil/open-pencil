@@ -77,3 +77,35 @@ test('a frame says it is ready and that its components changed, and nothing else
   expect(v.safeParse(hostFrameMessageSchema, { type: HOST_CHANGED }).success).toBe(true)
   expect(v.safeParse(hostFrameMessageSchema, { type: 'open-pencil-other' }).success).toBe(false)
 })
+
+describe('the components a project offers', () => {
+  test('an answer lists them by module, and one of an unknown framework is refused', () => {
+    const card = { module: '/src/Card.vue', framework: 'vue', filename: 'Card.vue' }
+    const listed = v.safeParse(hostFrameMessageSchema, {
+      type: HOST_RESULT,
+      id: 'r1',
+      ok: true,
+      components: [card]
+    })
+    expect(listed.success && listed.output).toMatchObject({ components: [card] })
+    const unknown = v.safeParse(hostFrameMessageSchema, {
+      type: HOST_RESULT,
+      id: 'r1',
+      ok: true,
+      components: [{ ...card, framework: 'svelte' }]
+    })
+    expect(unknown.success).toBe(false)
+  })
+
+  test('a failed mount says which props the component declares', () => {
+    const props = [{ name: 'title', types: ['String'], required: true }]
+    const failed = v.safeParse(hostFrameMessageSchema, {
+      type: HOST_RESULT,
+      id: 'r1',
+      ok: false,
+      error: 'title is undefined',
+      props
+    })
+    expect(failed.success && failed.output).toMatchObject({ ok: false, props })
+  })
+})
