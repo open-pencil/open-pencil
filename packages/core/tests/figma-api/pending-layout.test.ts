@@ -235,6 +235,34 @@ describe('geometry writes after edits', () => {
     expect([frame.width, frame.height, badge.x, badge.width]).toEqual([184, 96, 153, 48])
   })
 
+  for (const depth of [1, 2]) {
+    test(`a group ${depth} deep moved after its Fill frame widens keeps the place it was given`, () => {
+      const api = createAPI()
+      const row = api.createFrame()
+      row.layoutMode = 'HORIZONTAL'
+      row.resize(200, 100)
+      const frame = api.createFrame()
+      row.appendChild(frame)
+      frame.layoutGrow = 1
+      frame.layoutAlign = 'STRETCH'
+      const pinned = api.createRectangle()
+      pinned.resize(20, 20)
+      frame.appendChild(pinned)
+      pinned.x = 160
+      pinned.constraints = { horizontal: 'MAX', vertical: 'MIN' }
+      let group = api.group([pinned], frame)
+      for (let level = 1; level < depth; level++) {
+        group = api.group([group], frame)
+      }
+      void row.width
+      row.resize(300, 100)
+      group.x = 10
+      expect([group.x, pinned.absoluteBoundingBox.x - frame.absoluteBoundingBox.x]).toEqual([
+        10, 10
+      ])
+    })
+  }
+
   test('a layer pinned left and top waits for the next read, so a build lays out once', () => {
     const api = createAPI()
     const row = hugRow(api)
