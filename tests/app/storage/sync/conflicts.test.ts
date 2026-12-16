@@ -4,7 +4,7 @@ import { resolveCloudConflict } from '@/app/cloud/documents/conflict'
 import type { EditorStore } from '@/app/editor/session'
 import { keepBothVersions, replaceStoredVersion, takeStoredVersion } from '@/app/storage/sync'
 
-import { drainStorageSync as drain } from '#tests/helpers/storage/revisions'
+import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
 import {
   binding,
   frameNames,
@@ -41,7 +41,12 @@ describe('resolving a conflict with another window’s save waiting behind it', 
   test('keeping both moves only the tab whose save the copy holds', async () => {
     const { first, second, secondWork, firstWork } = await conflictWithSaveBehind()
 
-    await resolveCloudConflict(first, 'keep-both', 'Design (copy)')
+    await resolveCloudConflict(
+      first,
+      'keep-both',
+      'Design (copy)',
+      await offeredConflict(binding.documentId)
+    )
     // The copy holds the second window's save: the first window stays with its own waiting save.
     expect(first.getStorageBinding()).toBe(binding)
     expect(frameNames(first)).toEqual(['First'])
@@ -53,7 +58,12 @@ describe('resolving a conflict with another window’s save waiting behind it', 
       syncStatus: 'conflict'
     })
 
-    await resolveCloudConflict(first, 'keep-both', 'Design (first copy)')
+    await resolveCloudConflict(
+      first,
+      'keep-both',
+      'Design (first copy)',
+      await offeredConflict(binding.documentId)
+    )
     // Now the copy holds the first window's own save, and its tab goes on in it.
     const moved = first.getStorageBinding()
     expect(moved?.documentId).not.toBe(binding.documentId)
@@ -80,7 +90,7 @@ describe('resolving a conflict with another window’s save waiting behind it', 
       syncStatus: 'conflict',
       conflictRevision: 'r2'
     })
-    await replaceStoredVersion(binding.documentId)
+    await replaceStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
     await drain()
 
     expect(bases()).toEqual(['r1', 'r2', 'r1'])
@@ -102,7 +112,7 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     expect(await queued()).toBe(1)
 
     const held = storage.provider.holdNextRead()
-    const taking = takeStoredVersion(binding.documentId)
+    const taking = takeStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
     await held.reached
     const firstWork = await editAndSave(first, 'First')
     held.release()
@@ -126,7 +136,7 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     expect(await queued()).toBe(1)
 
     const held = storage.provider.holdNextRead()
-    const taking = takeStoredVersion(binding.documentId)
+    const taking = takeStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
     await held.reached
     // The window saves on top of the conflicting save, which its new save replaces in the queue.
     setOnline(false)
@@ -171,7 +181,12 @@ describe('resolving a conflict with another window’s save waiting behind it', 
 
     setOnline(false)
     const latest = saveDuringNextWrite(window, 'Mine, more')
-    await resolveCloudConflict(window, 'keep-both', 'Design (mine)')
+    await resolveCloudConflict(
+      window,
+      'keep-both',
+      'Design (mine)',
+      await offeredConflict(binding.documentId)
+    )
 
     // The copy holds the conflicting save; the newer one stays queued, and so does its tab.
     expect(copies()).toEqual([])
@@ -191,7 +206,12 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     })
 
     // Keeping both again copies the newer save, which the tab goes on in.
-    await resolveCloudConflict(window, 'keep-both', 'Design (mine, more)')
+    await resolveCloudConflict(
+      window,
+      'keep-both',
+      'Design (mine, more)',
+      await offeredConflict(binding.documentId)
+    )
     await drain()
 
     expect(copies()).toEqual([mine, latest()])
@@ -210,7 +230,12 @@ describe('resolving a conflict with another window’s save waiting behind it', 
 
     setOnline(false)
     const held = storage.provider.holdNextRead()
-    const keeping = resolveCloudConflict(window, 'keep-both', 'Design (mine)')
+    const keeping = resolveCloudConflict(
+      window,
+      'keep-both',
+      'Design (mine)',
+      await offeredConflict(binding.documentId)
+    )
     await held.reached
     const latest = await editAndSave(window, 'Mine, more')
     held.release()
@@ -238,7 +263,12 @@ describe('resolving a conflict with another window’s save waiting behind it', 
 
     setOnline(false)
     const secondMore = saveDuringNextWrite(second, 'Second, more')
-    await resolveCloudConflict(second, 'keep-both', 'Design (second window)')
+    await resolveCloudConflict(
+      second,
+      'keep-both',
+      'Design (second window)',
+      await offeredConflict(binding.documentId)
+    )
     expect(second.getStorageBinding()).toBe(binding)
     expect(await queued()).toBe(3)
     setOnline(true)
@@ -249,13 +279,23 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
       syncStatus: 'conflict'
     })
-    await resolveCloudConflict(first, 'keep-both', 'Design (first window)')
+    await resolveCloudConflict(
+      first,
+      'keep-both',
+      'Design (first window)',
+      await offeredConflict(binding.documentId)
+    )
     await drain()
     expect(copies()).toEqual([secondWork, firstWork])
     expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
       syncStatus: 'conflict'
     })
-    await resolveCloudConflict(second, 'keep-both', 'Design (second window, more)')
+    await resolveCloudConflict(
+      second,
+      'keep-both',
+      'Design (second window, more)',
+      await offeredConflict(binding.documentId)
+    )
     await drain()
 
     expect(copies()).toEqual([secondWork, firstWork, secondMore()])
@@ -277,7 +317,12 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     await drain()
 
     // The second window takes the stored version while the first window's save waits behind.
-    await resolveCloudConflict(second, 'use-cloud', 'Design (copy)')
+    await resolveCloudConflict(
+      second,
+      'use-cloud',
+      'Design (copy)',
+      await offeredConflict(binding.documentId)
+    )
     expect(second.getStorageSaveBase()).toMatchObject({ localRevision: null })
     expect(frameNames(second)).toEqual(['Elsewhere'])
     await drain()
@@ -286,7 +331,12 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     })
 
     // Keeping both from it copies the first window's save, which it does not show.
-    await resolveCloudConflict(second, 'keep-both', 'Design (first window)')
+    await resolveCloudConflict(
+      second,
+      'keep-both',
+      'Design (first window)',
+      await offeredConflict(binding.documentId)
+    )
     await drain()
 
     expect(copies()).toEqual([firstWork])
@@ -301,7 +351,12 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     await drain()
 
     const held = storage.provider.holdNextRead()
-    const keeping = resolveCloudConflict(window, 'keep-both', 'Design (mine)')
+    const keeping = resolveCloudConflict(
+      window,
+      'keep-both',
+      'Design (mine)',
+      await offeredConflict(binding.documentId)
+    )
     await held.reached
     // The window saves on the conflicting save, which uploads and conflicts in turn.
     const latest = await editAndSave(window, 'Mine, more')
@@ -315,7 +370,12 @@ describe('resolving a conflict with another window’s save waiting behind it', 
       syncStatus: 'conflict',
       conflictRevision: 'r2'
     })
-    await resolveCloudConflict(window, 'keep-both', 'Design (mine, more)')
+    await resolveCloudConflict(
+      window,
+      'keep-both',
+      'Design (mine, more)',
+      await offeredConflict(binding.documentId)
+    )
     await drain()
     expect(copies()).toEqual([mine, latest])
     expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
@@ -329,7 +389,7 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     await drain()
 
     const held = storage.provider.holdNextRead()
-    const taking = takeStoredVersion(binding.documentId)
+    const taking = takeStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
     await held.reached
     await editAndSave(window, 'Mine, more')
     await drain()
@@ -365,7 +425,7 @@ describe('resolving a conflict with another window’s save waiting behind it', 
 
     // The second window saves from the revision both opened while the stored one is written.
     saveAndUploadDuringNextWrite(second, 'Second')
-    await takeStoredVersion(binding.documentId)
+    await takeStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
     await drain()
 
     expect(bases()).toEqual(['r1', 'r1'])
@@ -388,7 +448,7 @@ describe('resolving a conflict with another window’s save waiting behind it', 
 
     // The second window saves on the stored revision while it is written, and that uploads.
     const secondWork = saveAndUploadDuringNextWrite(second, 'Second')
-    await takeStoredVersion(binding.documentId)
+    await takeStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
     await drain()
 
     expect(bases()).toEqual(['r1', 'r1', 'r2'])
@@ -406,7 +466,11 @@ describe('resolving a conflict with another window’s save waiting behind it', 
   test('keeping both copies the conflicting save, then the waiting one conflicts in turn', async () => {
     const { secondWork, firstWork } = await conflictWithSaveBehind()
 
-    const { id: copyId } = await keepBothVersions(binding.documentId, 'Design (second window)')
+    const { id: copyId } = await keepBothVersions(
+      binding.documentId,
+      'Design (second window)',
+      await offeredConflict(binding.documentId)
+    )
     await drain()
 
     expect([...(storage.provider.documents.get(copyId)?.bytes ?? [])]).toEqual(secondWork)
@@ -417,7 +481,11 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     })
     expect(await local()).toEqual(firstWork)
 
-    const { id: anotherId } = await keepBothVersions(binding.documentId, 'Design (first window)')
+    const { id: anotherId } = await keepBothVersions(
+      binding.documentId,
+      'Design (first window)',
+      await offeredConflict(binding.documentId)
+    )
     await drain()
 
     expect([...(storage.provider.documents.get(anotherId)?.bytes ?? [])]).toEqual(firstWork)
@@ -429,7 +497,10 @@ describe('resolving a conflict with another window’s save waiting behind it', 
   test('taking the stored version drops only the conflicting save', async () => {
     const { firstWork } = await conflictWithSaveBehind()
 
-    const taken = await takeStoredVersion(binding.documentId)
+    const taken = await takeStoredVersion(
+      binding.documentId,
+      await offeredConflict(binding.documentId)
+    )
     expect(taken.base).toEqual({ localRevision: null, remoteRevision: 'r2' })
     expect([...taken.bytes]).toEqual([9])
     await drain()
@@ -441,7 +512,7 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     expect(await local()).toEqual(firstWork)
     expect(await keptSaves()).toBe(0)
 
-    await takeStoredVersion(binding.documentId)
+    await takeStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
     await drain()
 
     expect(stored()).toEqual([9])
@@ -454,7 +525,7 @@ describe('resolving a conflict with another window’s save waiting behind it', 
   test('replacing uploads the conflicting save, and the waiting one conflicts with it', async () => {
     const { secondWork, firstWork } = await conflictWithSaveBehind()
 
-    await replaceStoredVersion(binding.documentId)
+    await replaceStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
     await drain()
 
     expect(bases()).toEqual(['r1', 'r2', 'r1'])
@@ -464,7 +535,7 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     })
     expect(stored()).toEqual(secondWork)
 
-    await replaceStoredVersion(binding.documentId)
+    await replaceStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
     await drain()
 
     expect(bases()).toEqual(['r1', 'r2', 'r1', 'r3'])
@@ -473,42 +544,4 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     expect(await queued()).toBe(0)
     expect(await keptSaves()).toBe(0)
   })
-
-  // The choice carries no conflict of its own: it acts on whichever save waits first when confirmed.
-  test.failing(
-    'a choice made for a conflict resolved elsewhere leaves a save that conflicted since',
-    async () => {
-      const first = await openWindow()
-      const second = await openWindow()
-      const third = await openWindow()
-      const elsewhere = await openWindow()
-      await editAndSave(elsewhere, 'Elsewhere')
-      await drain()
-      await editAndSave(second, 'Second')
-      await drain()
-      // The first window opens the choice for the second window's conflict, and waits on the person.
-      expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-        syncStatus: 'conflict'
-      })
-
-      // Meanwhile the third window keeps both, and then makes a save that conflicts in turn.
-      await resolveCloudConflict(third, 'keep-both', 'Design (second window)')
-      await drain()
-      const thirdWork = await editAndSave(third, 'Third')
-      await drain()
-      expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-        syncStatus: 'conflict'
-      })
-
-      // The person confirms the first window's choice, made for the conflict that is gone.
-      await resolveCloudConflict(first, 'use-cloud', 'Design (copy)')
-      await drain()
-
-      expect(await local()).toEqual(thirdWork)
-      expect(await queued()).toBe(1)
-      expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
-        syncStatus: 'conflict'
-      })
-    }
-  )
 })

@@ -40,6 +40,17 @@ export type StorageSaveBase = {
   remoteRevision: string | null
 }
 
+/**
+ * The conflict a choice was offered for: the save that conflicted, which the choice keeps,
+ * discards, or uploads, and the provider revision it conflicted with.
+ */
+export type StorageConflict = {
+  /** The local revision of the save that conflicted. */
+  revision: number
+  /** The provider revision it conflicted with, or null when the provider could not name it. */
+  conflictRevision: string | null
+}
+
 /** A document's bytes as a tab shows them, with what they were made from. */
 export type StorageContentWithBase = {
   bytes: Uint8Array

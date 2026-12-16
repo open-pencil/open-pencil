@@ -17,6 +17,7 @@ import {
   adoptStoredVersion,
   dropCanvasUploads,
   kickSyncEngine,
+  readStorageConflict,
   replaceStoredVersion
 } from '@/app/storage/sync'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
@@ -142,7 +143,9 @@ function followSaver(
     if (!saving) return
     const meta = await getLocalCanvasStore().getMeta(id)
     if (meta?.syncStatus !== 'conflict' || !(await roomIsCurrent())) return
-    await replaceStoredVersion(id)
+    const conflict = await readStorageConflict(id)
+    if (!conflict) return
+    await replaceStoredVersion(id, conflict)
     await kickSyncEngine()
   }
 

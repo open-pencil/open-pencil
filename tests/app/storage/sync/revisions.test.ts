@@ -9,6 +9,7 @@ import {
   persistStorageCanvasLocally,
   replaceStoredVersion,
   resumeStorageSync,
+  StorageConflictChangedError,
   syncUIState,
   takeStoredVersion
 } from '@/app/storage/sync'
@@ -16,6 +17,7 @@ import {
 import {
   drainStorageSync as drain,
   installRevisionedStorage,
+  offeredConflict,
   resetRevisionedStorage,
   type RevisionedProvider
 } from '#tests/helpers/storage/revisions'
@@ -117,7 +119,7 @@ describe('storage revisions', () => {
     provider.saveElsewhere('canvas-1', new Uint8Array([9]))
     await save('canvas-1', [1, 2])
 
-    await takeStoredVersion('canvas-1')
+    await takeStoredVersion('canvas-1', await offeredConflict('canvas-1'))
 
     expect([...((await store.readFig('canvas-1')) ?? [])]).toEqual([9])
     expect(await store.getMeta('canvas-1')).toMatchObject({
@@ -133,7 +135,11 @@ describe('storage revisions', () => {
     provider.saveElsewhere('canvas-1', new Uint8Array([9]))
     await save('canvas-1', [1, 2])
 
-    const { id: copyId } = await keepBothVersions('canvas-1', 'Design (your copy)')
+    const { id: copyId } = await keepBothVersions(
+      'canvas-1',
+      'Design (your copy)',
+      await offeredConflict('canvas-1')
+    )
     await drain()
 
     expect(copyId).not.toBe('canvas-1')
@@ -148,7 +154,7 @@ describe('storage revisions', () => {
     provider.saveElsewhere('canvas-1', new Uint8Array([9]))
     await save('canvas-1', [1, 2])
 
-    await replaceStoredVersion('canvas-1')
+    await replaceStoredVersion('canvas-1', await offeredConflict('canvas-1'))
     await drain()
 
     expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1, 2])
@@ -166,7 +172,7 @@ describe('storage revisions', () => {
     await save('canvas-1', [1, 2])
     expect(await store.getMeta('canvas-1')).toMatchObject({ conflictRevision: null })
 
-    await replaceStoredVersion('canvas-1')
+    await replaceStoredVersion('canvas-1', await offeredConflict('canvas-1'))
     await drain()
 
     expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1, 2])
@@ -175,6 +181,9 @@ describe('storage revisions', () => {
 
   test('refuses to resolve a document that has no conflict', async () => {
     await save('canvas-1', [1])
-    await expect(takeStoredVersion('canvas-1')).rejects.toThrow()
+    // The choice offered for the save the document holds, as if it had conflicted.
+    await expect(
+      takeStoredVersion('canvas-1', { revision: 1, conflictRevision: null })
+    ).rejects.toBeInstanceOf(StorageConflictChangedError)
   })
 })

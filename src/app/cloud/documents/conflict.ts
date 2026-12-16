@@ -6,7 +6,8 @@ import {
   keepBothVersions,
   kickSyncEngine,
   replaceStoredVersion,
-  takeStoredVersion
+  takeStoredVersion,
+  type StorageConflict
 } from '@/app/storage/sync'
 import { reloadStorageDocumentInTab } from '@/app/tabs'
 
@@ -21,19 +22,22 @@ export function requestConflictChoice(store: EditorStore): void {
 }
 
 /**
- * Resolves the open document's conflict. Keeping both moves the tab to the copy when the copy is
- * its own last save, which the tab already shows; taking the server's version reloads the tab with
- * it; replacing it uploads the conflicting version over the newer one.
+ * Resolves the open document's `conflict`, the one the choice was offered for; a conflict that
+ * changed meanwhile refuses with `StorageConflictChangedError`. Keeping both moves the tab to the
+ * copy when the copy is its own last save, which the tab already shows; taking the server's
+ * version reloads the tab with it; replacing it uploads the conflicting version over the newer
+ * one.
  */
 export async function resolveCloudConflict(
   store: EditorStore,
   choice: CloudConflictChoice,
-  copyName: string
+  copyName: string,
+  conflict: StorageConflict
 ): Promise<void> {
   const binding = store.getStorageBinding()
   if (!binding) return
   if (choice === 'keep-both') {
-    const copy = await keepBothVersions(binding.documentId, copyName)
+    const copy = await keepBothVersions(binding.documentId, copyName, conflict)
     // The tab moves to the copy when the copy holds its own last save, so its edits since go on
     // there. A save another window made stays that window's: this tab, a document moved to
     // meanwhile, or one of its own saves still waiting, made before or while the copy was
@@ -46,9 +50,10 @@ export async function resolveCloudConflict(
       rememberRecentStorageDocument(copyBinding, copyName, store.state.documentKind)
     }
   } else if (choice === 'use-cloud') {
-    await reloadStorageDocumentInTab(store, await takeStoredVersion(binding.documentId), binding)
+    const taken = await takeStoredVersion(binding.documentId, conflict)
+    await reloadStorageDocumentInTab(store, taken, binding)
   } else {
-    await replaceStoredVersion(binding.documentId)
+    await replaceStoredVersion(binding.documentId, conflict)
   }
   await kickSyncEngine()
 }

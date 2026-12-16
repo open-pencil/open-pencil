@@ -9,7 +9,9 @@ export {
   adoptStoredVersion,
   dropCanvasUploads,
   keepBothVersions,
+  readStorageConflict,
   replaceStoredVersion,
+  StorageConflictChangedError,
   takeStoredVersion
 } from './conflicts'
 export { followUpload, type UploadOutcome } from './follow'
@@ -34,6 +36,7 @@ export {
   supersedePutCanvasJobs,
   type OutboxJob,
   type OutboxJobType,
+  type StorageConflict,
   type StorageContentWithBase,
   type StorageSaveBase,
   type SyncUIState

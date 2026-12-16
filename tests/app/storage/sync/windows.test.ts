@@ -10,7 +10,7 @@ import {
 } from '@/app/storage/sync'
 import { reloadStorageDocumentInTab } from '@/app/tabs/open/storage'
 
-import { drainStorageSync as drain } from '#tests/helpers/storage/revisions'
+import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
 import {
   binding,
   frameNames,
@@ -53,7 +53,12 @@ describe('two windows of one stored document', () => {
     await drain()
 
     const held = storage.provider.holdNextRead()
-    const resolving = resolveCloudConflict(first, 'use-cloud', 'Design (copy)')
+    const resolving = resolveCloudConflict(
+      first,
+      'use-cloud',
+      'Design (copy)',
+      await offeredConflict(binding.documentId)
+    )
     await held.reached
     const other: StorageDocumentBinding = { ...location, documentId: 'canvas-2' }
     first.setStorageDocumentSource(other, 'Other')
@@ -90,7 +95,11 @@ describe('two windows of one stored document', () => {
     const firstWork = await editAndSave(first, 'First')
     await drain()
 
-    const { id: copyId } = await keepBothVersions(binding.documentId, 'Design (your copy)')
+    const { id: copyId } = await keepBothVersions(
+      binding.documentId,
+      'Design (your copy)',
+      await offeredConflict(binding.documentId)
+    )
     await drain()
 
     expect(stored()).toEqual(secondWork)
@@ -105,7 +114,10 @@ describe('two windows of one stored document', () => {
     await editAndSave(first, 'First')
     await drain()
 
-    const taken = await takeStoredVersion(binding.documentId)
+    const taken = await takeStoredVersion(
+      binding.documentId,
+      await offeredConflict(binding.documentId)
+    )
     expect(taken.base).toMatchObject({ remoteRevision: 'r2' })
     await reloadStorageDocumentInTab(first, taken)
     expect(frameNames(first)).toEqual(['Second'])
@@ -304,7 +316,7 @@ describe('one window saving while an upload is on its way', () => {
     })
 
     setOnline(false)
-    await replaceStoredVersion(binding.documentId)
+    await replaceStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
     const latest = await editAndSave(window, 'Mine, more')
     setOnline(true)
     await drain()
@@ -325,7 +337,7 @@ describe('a room’s saver', () => {
       syncStatus: 'conflict'
     })
 
-    await replaceStoredVersion(binding.documentId)
+    await replaceStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
     await drain()
 
     expect(bases()).toEqual(['r1', 'r2'])

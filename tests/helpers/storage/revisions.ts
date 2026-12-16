@@ -14,7 +14,9 @@ import {
   createMemoryOutbox,
   getOutbox,
   kickSyncEngine,
-  resetOutboxForTests
+  readStorageConflict,
+  resetOutboxForTests,
+  type StorageConflict
 } from '@/app/storage/sync'
 import { runnableJobs } from '@/app/storage/sync/types'
 
@@ -177,4 +179,11 @@ export async function drainStorageSync() {
     })
   }
   throw new Error('The sync engine did not settle')
+}
+
+/** The conflict of document `id` as a choice offered now is for; the document must have one. */
+export async function offeredConflict(id: string): Promise<StorageConflict> {
+  const conflict = await readStorageConflict(id)
+  if (!conflict) throw new Error(`${id} has no conflict`)
+  return conflict
 }
