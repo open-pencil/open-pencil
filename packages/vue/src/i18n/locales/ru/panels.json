@@ -494,7 +494,6 @@
   "codeComponentAddSlotFrame": "Добавить фрейм в слот",
   "codeRenderedBy": "Отрисовано компонентом {component}",
   "codeRenderedHint": "Только для чтения. Чтобы изменить, поменяйте исходный код или свойства компонента.",
-  "codeRenderedStyles": "Стили",
   "spec": "Спецификация",
   "specEditMarkdown": "Изменить Markdown",
   "specCopyMarkdown": "Копировать Markdown",

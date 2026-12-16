@@ -482,7 +482,6 @@
   "codeComponentAddSlotFrame": "スロットにフレームを追加",
   "codeRenderedBy": "{component} がレンダリング",
   "codeRenderedHint": "読み取り専用です。変更するには、コンポーネントのソースまたはプロパティを変更してください。",
-  "codeRenderedStyles": "スタイル",
   "spec": "仕様",
   "specEditMarkdown": "Markdown を編集",
   "specCopyMarkdown": "Markdown をコピー",

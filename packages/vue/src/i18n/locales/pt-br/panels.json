@@ -322,7 +322,6 @@
   "codeComponentAddSlotFrame": "Adicionar um frame ao slot",
   "codeRenderedBy": "Renderizado por {component}",
   "codeRenderedHint": "Somente leitura. Para alterá-lo, mude o código-fonte ou as propriedades do componente.",
-  "codeRenderedStyles": "Estilos",
   "spec": "Especificação",
   "specEditMarkdown": "Editar Markdown",
   "specCopyMarkdown": "Copiar Markdown",

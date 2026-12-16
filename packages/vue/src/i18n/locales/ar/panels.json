@@ -346,7 +346,6 @@
   "codeComponentAddSlotFrame": "إضافة إطار إلى الفتحة",
   "codeRenderedBy": "تم العرض بواسطة {component}",
   "codeRenderedHint": "للقراءة فقط. لتغييره، غيّر مصدر المكوّن أو خصائصه.",
-  "codeRenderedStyles": "الأنماط",
   "spec": "مواصفة",
   "specEditMarkdown": "تحرير Markdown",
   "specCopyMarkdown": "نسخ Markdown",

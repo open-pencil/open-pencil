@@ -488,7 +488,6 @@
   "codeComponentAddSlotFrame": "Ajouter un cadre au slot",
   "codeRenderedBy": "Rendu par {component}",
   "codeRenderedHint": "Lecture seule. Pour le modifier, changez la source ou les propriétés du composant.",
-  "codeRenderedStyles": "Styles du calque",
   "spec": "Spécification",
   "specEditMarkdown": "Modifier le Markdown",
   "specCopyMarkdown": "Copier le Markdown",

@@ -482,7 +482,6 @@
   "codeComponentAddSlotFrame": "向插槽添加画框",
   "codeRenderedBy": "由 {component} 渲染",
   "codeRenderedHint": "只读。要更改它，请修改组件的源代码或属性。",
-  "codeRenderedStyles": "样式",
   "spec": "规格",
   "specEditMarkdown": "编辑 Markdown",
   "specCopyMarkdown": "复制 Markdown",

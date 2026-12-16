@@ -319,7 +319,6 @@
   "codeComponentAddSlotFrame": "슬롯에 프레임 추가",
   "codeRenderedBy": "{component}에서 렌더링됨",
   "codeRenderedHint": "읽기 전용입니다. 변경하려면 컴포넌트의 소스 또는 속성을 변경하세요.",
-  "codeRenderedStyles": "스타일",
   "spec": "스펙",
   "specEditMarkdown": "Markdown 편집",
   "specCopyMarkdown": "Markdown 복사",

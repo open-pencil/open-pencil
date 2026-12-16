@@ -488,7 +488,6 @@
   "codeComponentAddSlotFrame": "Frame zum Slot hinzufügen",
   "codeRenderedBy": "Gerendert von {component}",
   "codeRenderedHint": "Schreibgeschützt. Ändere den Quellcode oder die Eigenschaften der Komponente, um es zu ändern.",
-  "codeRenderedStyles": "Stile",
   "spec": "Spec",
   "specEditMarkdown": "Markdown bearbeiten",
   "specCopyMarkdown": "Markdown kopieren",
