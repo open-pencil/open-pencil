@@ -1,9 +1,8 @@
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { LayoutSizing, SceneNode } from '@open-pencil/scene-graph'
 import { layoutSizingInParent } from '@open-pencil/scene-graph/layout'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import type { AlignContent, Edges, LayoutNode } from '@open-pencil/taffy'
 
-import { ownAxisSizing } from './axis-sizing'
 import { counterAxisGap, primaryAxisGap, siblingOverlap } from './item-spacing'
 import { createLayoutNode, layoutPadding, mapAlign, mapJustify } from './node'
 
@@ -40,6 +39,9 @@ export function setFlexFlow(layoutNode: LayoutNode, frame: SceneNode): void {
 }
 
 type Axis = 'width' | 'height'
+
+/** How a frame is sized on each axis, its parent's Fill included. */
+type AxisSizing = Readonly<Record<Axis, LayoutSizing>>
 
 /** The axes on which a frame's padding does not hold or add to its size. */
 type AxesFreeOfPadding = Readonly<Record<Axis, boolean>>
@@ -79,38 +81,36 @@ function limitedSize({ style }: LayoutNode, axis: Axis): number | undefined {
   return typeof min === 'number' ? Math.max(capped, min) : capped
 }
 
-/** Whether a frame hugs its children on an axis up to a maximum smaller than its padding. */
-function hugsBelowPadding(
+/**
+ * Whether a frame that hugs or fills an axis has a maximum there smaller than its padding, which
+ * it takes whatever its version. A fixed size follows the version instead.
+ */
+function cappedBelowPadding(
   { style }: LayoutNode,
   frame: SceneNode,
   axis: Axis,
-  parent?: SceneNode
+  sizing: AxisSizing
 ): boolean {
   const [min, max] =
     axis === 'width' ? [style.minWidth, style.maxWidth] : [style.minHeight, style.maxHeight]
-  if (typeof max !== 'number') {
+  if (sizing[axis] === 'FIXED' || typeof max !== 'number') {
     return false
   }
   const most = typeof min === 'number' ? Math.max(min, max) : max
-  if (most >= paddingAlong(frame)[axis] - SAVED_SIZE_NOISE) {
-    return false
-  }
-  const sizing = parent
-    ? layoutSizingInParent(parent, frame, axis === 'width' ? 'HORIZONTAL' : 'VERTICAL')
-    : ownAxisSizing(frame, axis)
-  return sizing === 'HUG'
+  return most < paddingAlong(frame)[axis] - SAVED_SIZE_NOISE
 }
 
 /**
  * The axes on which older Figma auto layout (`shrinksPastPadding`) sizes a frame apart from its
  * padding. A size of the frame's own follows the frame's version. One it fills follows its
  * parent's: an older parent shares its room equally whatever the padding, and lets the frame be
- * smaller than its padding when the frame is older too. A hugging axis holds its padding up to its
- * maximum, whatever the version.
+ * smaller than its padding when the frame is older too. A hugging axis holds its padding, and no
+ * version holds it past the maximum of an axis that hugs or fills.
  */
 function axesFreeOfPadding(
   frameNode: LayoutNode,
   frame: SceneNode,
+  sizing: AxisSizing,
   parent?: SceneNode
 ): AxesFreeOfPadding {
   if (frame.layoutMode === 'GRID') {
@@ -121,7 +121,7 @@ function axesFreeOfPadding(
     if (along[axis] <= 0) {
       return false
     }
-    if (hugsBelowPadding(frameNode, frame, axis, parent)) {
+    if (cappedBelowPadding(frameNode, frame, axis, sizing)) {
       return true
     }
     const size = limitedSize(frameNode, axis)
@@ -136,14 +136,14 @@ function axesFreeOfPadding(
       return frame.shrinksPastPadding
     }
     const direction = axis === 'width' ? 'HORIZONTAL' : 'VERTICAL'
-    const sizing = layoutSizingInParent(parent, frame, direction)
+    const inParent = layoutSizingInParent(parent, frame, direction)
     // A fixed side without a size of its own follows the other by a locked ratio.
-    if (sizing === 'FIXED') {
+    if (inParent === 'FIXED') {
       return frame.shrinksPastPadding
     }
     return (
       parent.shrinksPastPadding &&
-      sizing === 'FILL' &&
+      inParent === 'FILL' &&
       (frame.shrinksPastPadding || parent.layoutMode === direction)
     )
   }
@@ -159,7 +159,7 @@ function holdPadding(
   frameNode: LayoutNode,
   frame: SceneNode,
   free: AxesFreeOfPadding,
-  parent?: SceneNode
+  sizing: AxisSizing
 ): void {
   const { style } = frameNode
   const along = paddingAlong(frame)
@@ -169,7 +169,7 @@ function holdPadding(
   ] as const) {
     const leadsRatio = style.aspectRatio !== undefined && style[across] === 'auto'
     const holds = free[axis]
-      ? !frame.shrinksPastPadding && !hugsBelowPadding(frameNode, frame, axis, parent)
+      ? !frame.shrinksPastPadding && !cappedBelowPadding(frameNode, frame, axis, sizing)
       : leadsRatio
     if (!holds || along[axis] <= 0) {
       continue
@@ -183,13 +183,14 @@ function holdPadding(
 export function insertFlowBox(
   frameNode: LayoutNode,
   frame: SceneNode,
+  sizing: AxisSizing,
   parent?: SceneNode
 ): LayoutNode {
   if (frame.layoutMode === 'GRID') {
     return frameNode
   }
-  const free = axesFreeOfPadding(frameNode, frame, parent)
-  holdPadding(frameNode, frame, free, parent)
+  const free = axesFreeOfPadding(frameNode, frame, sizing, parent)
+  holdPadding(frameNode, frame, free, sizing)
   if (!free.width && !free.height && !hasNegativePadding(frame)) {
     return frameNode
   }

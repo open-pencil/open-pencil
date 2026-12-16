@@ -381,7 +381,10 @@ function buildFlexTree(
   if (heldAxes.includes('height')) root.style.height = frame.height
 
   configureFlexContainer(root, frame, direction)
-  const box = insertFlowBox(root, frame)
+  const box = insertFlowBox(root, frame, {
+    width: layoutSizing(graph, frame, 'HORIZONTAL'),
+    height: layoutSizing(graph, frame, 'VERTICAL')
+  })
   insertFlexChildren(root, box, frame, graph, direction, sizeAlone)
 
   return root
@@ -557,6 +560,6 @@ function configureChildAsAutoLayout(
   if (heldAxes.includes('height') && heightSizing === 'HUG') item.style.height = child.height
 
   applyRelativeSize(item, graph, child)
-  const box = insertFlowBox(item, child, parent)
+  const box = insertFlowBox(item, child, { width: widthSizing, height: heightSizing }, parent)
   insertFlexChildren(item, box, child, graph, direction, sizeAlone)
 }

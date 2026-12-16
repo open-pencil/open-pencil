@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 
-import { computeAllLayouts } from '#core/layout'
+import { computeAllLayouts, computeLayout } from '#core/layout'
 
 interface Row {
   size: number
@@ -276,3 +276,44 @@ describe.each([
     expect(hugging('MIN', false).size).toEqual([20, 20])
   })
 })
+
+// Figma takes the maximum in every one of these, where a fixed current frame keeps its padding.
+describe.each(MIXES)(
+  'a filling frame, parent legacy %p, frame legacy %p',
+  (parentLegacy, legacy) => {
+    test.each([
+      ['along a row', 'HORIZONTAL', { layoutGrow: 1 }],
+      ['across a column', 'VERTICAL', { layoutAlignSelf: 'STRETCH' }]
+    ] as const)(
+      '%s, takes a maximum below its padding, alone or in its parent',
+      (_, mode, fill) => {
+        const graph = new SceneGraph()
+        const parent = graph.createNode('FRAME', graph.getPages()[0].id, {
+          layoutMode: mode,
+          primaryAxisSizing: 'FIXED',
+          counterAxisSizing: 'FIXED',
+          width: 200,
+          height: 200,
+          shrinksPastPadding: parentLegacy
+        })
+        const frames = (['HUG', 'FIXED'] as const).map((primaryAxisSizing) =>
+          graph.createNode('FRAME', parent.id, {
+            layoutMode: 'HORIZONTAL',
+            primaryAxisSizing,
+            counterAxisSizing: 'FIXED',
+            maxWidth: 20,
+            paddingLeft: 30,
+            paddingRight: 30,
+            shrinksPastPadding: legacy,
+            ...fill
+          })
+        )
+        const widths = () => frames.map(({ id }) => graph.getNode(id)?.width)
+        computeLayout(graph, parent.id)
+        expect(widths()).toEqual([20, 20])
+        for (const { id } of frames) computeLayout(graph, id)
+        expect(widths()).toEqual([20, 20])
+      }
+    )
+  }
+)
