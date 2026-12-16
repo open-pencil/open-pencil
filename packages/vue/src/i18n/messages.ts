@@ -27,6 +27,7 @@ import { diagnosticsMessageDefaults } from '#vue/i18n/messages/diagnostics'
 import { editorMessageDefaults } from '#vue/i18n/messages/editor'
 import { figJamMessageDefaults } from '#vue/i18n/messages/figjam'
 import { filesMessageDefaults } from '#vue/i18n/messages/files'
+import { findMessageDefaults } from '#vue/i18n/messages/find'
 import { fontsMessageDefaults } from '#vue/i18n/messages/fonts'
 import { mediaMessageDefaults } from '#vue/i18n/messages/media'
 import { menuMessageDefaults } from '#vue/i18n/messages/menu'
@@ -82,6 +83,7 @@ export const messageDefaults = {
   editor: editorMessageDefaults,
   figjam: figJamMessageDefaults,
   files: filesMessageDefaults,
+  find: findMessageDefaults,
   fonts: fontsMessageDefaults,
   media: mediaMessageDefaults,
   menu: menuMessageDefaults,

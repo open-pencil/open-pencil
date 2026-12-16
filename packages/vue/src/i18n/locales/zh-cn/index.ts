@@ -25,6 +25,7 @@ import diagnostics from './diagnostics.json'
 import editor from './editor.json'
 import figjam from './figjam.json'
 import files from './files.json'
+import find from './find.json'
 import fonts from './fonts.json'
 import media from './media.json'
 import menu from './menu.json'
@@ -76,6 +77,7 @@ export default {
   editor,
   figjam,
   files,
+  find,
   fonts,
   media,
   menu,

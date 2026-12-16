@@ -64,6 +64,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/motion/scene.ts',
   '/tests/helpers/canvas/nested-selection/scene.ts',
   '/tests/helpers/canvas/panel-decimals/scene.ts',
+  '/tests/helpers/canvas/path-instance/scene.ts',
   '/tests/helpers/canvas/patterns/scene.ts',
   '/tests/helpers/canvas/pixel-grid/scene.ts',
   '/tests/helpers/canvas/preview-layout/scene.ts',
@@ -84,6 +85,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/zoom-tool/scene.ts',
   '/tests/helpers/chat/render-stream/browser.ts',
   '/tests/helpers/collab/agent/browser.ts',
+  '/tests/helpers/find/scene.ts',
   '/tests/helpers/libraries/browser/scene.ts'
 ])
 

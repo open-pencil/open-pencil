@@ -21,6 +21,7 @@ import type { DesignIssueOverlay } from '#core/canvas/issues/types'
 import type { RenderLayer } from '#core/canvas/renderer/pipeline'
 import type { RulerTheme, SkiaRenderer } from '#core/canvas/renderer/skia'
 import type { MeasurementMode, PresenceCursor, SelectionTheme } from '#core/canvas/renderer/types'
+import type { TextMatchOverlay } from '#core/canvas/text-matches/types'
 import type { InterfaceTheme } from '#core/constants'
 import type { ConnectorTarget } from '#core/editor/connectors/attach'
 import type { createUndoReplay, EditorUndoManager, EditorUndoStep } from '#core/editor/history/step'
@@ -177,6 +178,8 @@ export interface EditorSharedState {
   documentName: string
   /** Design check markers and highlight, shared by every canvas pane. */
   designIssues: DesignIssueOverlay | null
+  /** Where Find found its query, marked in every canvas pane; null while nothing is searched. */
+  textMatches: TextMatchOverlay | null
   /** The layer of the code element around the cursor in a code editor, shown in every pane. */
   codeFocusNodeId: string | null
   /** The deck being presented, or null when none is. */

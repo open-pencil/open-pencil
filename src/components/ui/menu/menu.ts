@@ -18,6 +18,8 @@ export const menu = tv({
     /** Key glyphs read left to right in either direction: ⌘N, not N⌘. */
     shortcut: 'text-2xs text-muted [direction:ltr] [unicode-bidi:isolate]',
     icon: 'size-3 text-muted',
+    /** The check of an item that is on, in the room `menuCheckItem` leaves before its label. */
+    indicator: 'absolute inset-s-2',
     subTrigger:
       'flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-2xs outline-none select-none',
     // As in Figma and macOS menus: no scrollbar, a chevron strip over each end that has more.
@@ -90,6 +92,12 @@ export function menuItem(options?: {
   class?: string
 }) {
   return menu(options).item({ class: options?.class })
+}
+
+/** An item with room for a check before its label, which one without a check lines up with. */
+export function menuCheckItem() {
+  const cls = menu({ justify: 'start' })
+  return { item: cls.item({ class: 'relative ps-7' }), indicator: cls.indicator() }
 }
 
 export function menuSeparator(options?: { class?: string }) {

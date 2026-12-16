@@ -94,6 +94,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'setAutoLayoutHover',
   'setDesignIssueHighlight',
   'setDesignIssueMarkers',
+  'setTextMatches',
   'setDropTarget',
   'setGuidePreview',
   'setGuideRedline',
