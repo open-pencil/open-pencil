@@ -9,6 +9,7 @@ import type {
   ComponentPropertyReferenceField,
   SceneNode
 } from '../types'
+import { applyInstanceSwapProperty } from './swap'
 
 export interface ComponentPropertyTarget {
   node: SceneNode
@@ -130,28 +131,6 @@ function applyBooleanProperty(
   }
 }
 
-function applyInstanceSwapProperty(
-  graph: SceneGraph,
-  owner: SceneNode,
-  targets: ComponentPropertyTarget[],
-  target: SceneNode
-): void {
-  for (const item of targets) {
-    if (item.field !== 'INSTANCE_SWAP' || item.node.type !== 'INSTANCE') continue
-    graph.swapInstanceComponent(item.node.id, target.id)
-    setInstanceOverride(owner.instanceOverrides, owner.id, item.node.id, 'name', target.name)
-    setInstanceOverride(owner.instanceOverrides, owner.id, item.node.id, 'componentId', target.id)
-    setInstanceOverride(
-      owner.instanceOverrides,
-      owner.id,
-      item.node.id,
-      'sourceComponentId',
-      item.source.id
-    )
-    graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
-  }
-}
-
 export function applyComponentPropertyValue(
   graph: SceneGraph,
   instanceId: string,
@@ -165,12 +144,14 @@ export function applyComponentPropertyValue(
   const target =
     definition.type === 'INSTANCE_SWAP' ? resolveComponentPropertyValue(graph, value) : null
   if (definition.type === 'INSTANCE_SWAP' && !target) return null
+  // Applying the value writes layer overrides before the assignment itself changes.
+  graph.willChangeNode(instance)
   if (definition.type === 'TEXT') {
     applyTextProperty(graph, instance, targets, value)
   } else if (definition.type === 'BOOLEAN') {
     applyBooleanProperty(graph, instance, targets, value)
-  } else if (target) {
-    applyInstanceSwapProperty(graph, instance, targets, target)
+  } else if (target && !applyInstanceSwapProperty(graph, instance, targets, target)) {
+    return null
   }
   graph.updateNode(instance.id, {
     componentPropertyAssignments: {
@@ -213,6 +194,7 @@ export function recordAssignmentOverride(
   if (!instance || !owner) {
     return
   }
+  graph.willChangeNode(owner)
   setInstanceOverride(
     owner.instanceOverrides,
     owner.id,

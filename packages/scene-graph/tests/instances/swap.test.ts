@@ -242,7 +242,95 @@ function badgedCards() {
   return { graph, large, second, instance }
 }
 
+function buttonWithPlacedIcon() {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const size = graph.createVariable('Size', 'FLOAT', graph.createCollection('Icons').id, 14)
+  const icon = graph.createNode('COMPONENT', page.id, { name: 'Icon' })
+  const home = graph.createNode('COMPONENT', page.id, { name: 'Home', width: 16, height: 16 })
+  const button = graph.createNode('COMPONENT', page.id, {
+    name: 'Button',
+    componentPropertyDefinitions: [
+      { id: 'icon', name: 'Icon', type: 'INSTANCE_SWAP', defaultValue: icon.id },
+      { id: 'show', name: 'Show', type: 'BOOLEAN', defaultValue: 'true' }
+    ]
+  })
+  const bindings = { width: size.id, height: size.id }
+  const slot = must(graph.createInstance(icon.id, button.id))
+  graph.updateNode(slot.id, {
+    width: 14,
+    height: 14,
+    boundVariables: bindings,
+    componentPropertyReferences: [
+      { propertyId: 'icon', field: 'INSTANCE_SWAP' },
+      { propertyId: 'show', field: 'VISIBLE' }
+    ]
+  })
+  return { graph, button, icon, home, bindings }
+}
+
 describe('nested copies of a swapped instance', () => {
+  test.each(['default', 'replacement'])(
+    'dropping an icon assignment from %s follows the resolved target',
+    (choice) => {
+      const { graph, button, icon, home, bindings } = buttonWithPlacedIcon()
+      const target = choice === 'default' ? icon : home
+      const variant =
+        (assigned: boolean): Layers =>
+        (g, parent) => {
+          const action = must(g.createInstance(button.id, parent))
+          if (assigned)
+            applyComponentPropertyValue(
+              g,
+              action.id,
+              button.componentPropertyDefinitions[0],
+              target.id
+            )
+          const [placed] = g.getChildren(action.id)
+          g.updateNode(placed.id, { width: 14, height: 14, boundVariables: bindings })
+        }
+      const { instance, onVariant, child } = swappable(variant(true), variant(false), graph)
+      const placed = () => graph.getChildren(child('Button').id)[0]
+      expect(instanceMainComponent(graph, placed())?.id).toBe(target.id)
+      graph.swapInstanceComponent(instance.id, onVariant.id)
+      expect(child('Button').componentPropertyAssignments).toEqual({})
+      expect(instanceMainComponent(graph, placed())?.id).toBe(icon.id)
+      if (choice === 'default')
+        expect([placed().width, placed().boundVariables]).toEqual([14, bindings])
+    }
+  )
+
+  test.each(['old', 'show'])('changing %s does not replay a placed icon swap', (property) => {
+    const { graph, button, home, bindings } = buttonWithPlacedIcon()
+    const variant =
+      (extra: Record<string, string>): Layers =>
+      (g, parent) => {
+        const action = must(g.createInstance(button.id, parent))
+        g.updateNode(action.id, { componentPropertyAssignments: extra })
+      }
+    const { instance, onVariant, offVariant, child } = swappable(
+      variant({}),
+      variant({ [property]: 'false' }),
+      graph
+    )
+    const action = child('Button')
+    applyComponentPropertyValue(graph, action.id, button.componentPropertyDefinitions[0], home.id)
+    recordAssignmentOverride(graph, action.id, 'icon')
+    const [placed] = graph.getChildren(action.id)
+    graph.updateNode(placed.id, { width: 14, height: 14, boundVariables: bindings })
+    for (const target of [onVariant, offVariant]) {
+      graph.swapInstanceComponent(instance.id, target.id)
+      expect(child('Button').componentPropertyAssignments).toEqual({
+        ...graph.getChildren(target.id)[0].componentPropertyAssignments,
+        icon: home.id
+      })
+      const [copy] = graph.getChildren(child('Button').id)
+      expect(instanceMainComponent(graph, copy)?.id).toBe(home.id)
+      expect(copy.visible).toBe(property !== 'show' || target === offVariant)
+      expect([copy.width, copy.height, copy.boundVariables]).toEqual([14, 14, bindings])
+    }
+  })
+
   test('take the property values the new layer assigns', () => {
     const { graph, cancel, dialog, texts } = captionedDialog()
     graph.swapInstanceComponent(dialog.id, cancel.id)

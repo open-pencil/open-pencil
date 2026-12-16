@@ -32,7 +32,12 @@ import {
   effectiveBoundVariables,
   type TextStyleLookup
 } from '../variables/style-bindings'
-import { applyEnclosingAssignments, assignedFieldValues, propertyDrivenFields } from './assignments'
+import {
+  applyChangedSwaps,
+  applyEnclosingAssignments,
+  followAssignments,
+  propertyDrivenFields
+} from './assignments'
 import { syncedContentMarks } from './content-marks'
 import { keepOwnContentSize, remeasureChangedText, type SyncedPlacement } from './content-size'
 import { sourceInTargetCoordinates } from './coordinates'
@@ -46,11 +51,7 @@ import {
 import { INSTANCE_SYNC_FIELD_OWNERS, INSTANCE_SYNC_FIELDS } from './fields'
 import { sourceWithEffectiveFill } from './main-component'
 import { matchFallbackChildren, matchLinkedChildren } from './matching'
-import {
-  copiedComponentLayerId,
-  hasInstanceOverride as hasNodeInstanceOverride,
-  type InstanceOverrideState
-} from './overrides'
+import { copiedComponentLayerId, type InstanceOverrideState } from './overrides'
 import { fitCopiedGroup, PLACEMENT_FIELDS, placedByConstraints } from './placement'
 import {
   childBindingProtection,
@@ -403,7 +404,7 @@ export function syncCopy(
   protectedField: (field: string) => boolean,
   linkedLayerId?: string
 ): boolean {
-  const driven = propertyDrivenFields(graph, instChild, compChild)
+  const { driven, values } = propertyDrivenFields(graph, instChild, compChild)
   const kept =
     driven.size === 0 && protectedField === NOTHING_PROTECTED
       ? NOTHING_PROTECTED
@@ -445,7 +446,7 @@ export function syncCopy(
     swapped: effectiveSource !== compChild
   })
   if (pluginData) updates.pluginData = pluginData
-  Object.assign(updates, assignedFieldValues(graph, instChild, compChild))
+  Object.assign(updates, values)
   keepOwnContentSize(graph, updates, instChild, source, placement)
   // The path is drawn at the size the copy ends up with, which content sizing can keep as its own.
   followVectorGeometry(updates, instChild, source)
@@ -554,12 +555,21 @@ export function syncChildren(
 
     const match = { compParent, instParent, compChild, instChild }
     const protection = childBindingProtection(graph, instChild, overrides)
+    if (
+      instChild.type === 'INSTANCE' &&
+      compChild.type === 'INSTANCE' &&
+      !protection('componentId')
+    ) {
+      const before = instChild.componentPropertyAssignments
+      followAssignments(graph, instChild, compChild, protection, 'sync')
+      applyChangedSwaps(graph, instChild, before)
+    }
     // True when its constraints placed the copy elsewhere than the component's layer.
     if (syncCopy(graph, match, protection)) constrained = true
     if (
       // A copy of an empty layer can still hold a copy of a layer from elsewhere, which goes.
       (compChild.childIds.length > 0 || instChild.childIds.length > 0) &&
-      !hasNodeInstanceOverride(overrides, instParentId, instChild.id, 'componentId') &&
+      !protection('componentId') &&
       // The component's frame is the authority on which slot this is; instance copies of
       // its bindings are not synced.
       !ownsSlotContent(graph, instChild, slotPropertyId(compChild))

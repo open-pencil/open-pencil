@@ -234,10 +234,26 @@ export function materializeInstance(
     owner?: SceneNode
   ): void => {
     if (!owner) return
+    let assignedSwap = false
     for (const claim of current.bindingClaims) {
-      if (claim.origin === 'assignment' && claim.field === 'visible') {
+      if (claim.origin !== 'assignment') continue
+      if (claim.field === 'visible') {
         setInstanceOverride(owner.instanceOverrides, owner.id, node.id, 'visible', node.visible)
-      }
+      } else if (claim.field === 'symbolData') assignedSwap = true
+    }
+    recordOwnerAssignments(owner, node, current)
+    const sourceId = sourceChildren.get(current)
+    if (current.mainComponentId === null || !sourceId) return
+    setInstanceOverride(owner.instanceOverrides, owner.id, node.id, 'sourceComponentId', sourceId)
+    // An assigned default still owns its subtree when the enclosing component changes.
+    if (assignedSwap || graph.getNode(sourceId)?.componentId !== node.componentId) {
+      setInstanceOverride(
+        owner.instanceOverrides,
+        owner.id,
+        node.id,
+        'componentId',
+        node.componentId
+      )
     }
   }
   /**
@@ -302,27 +318,6 @@ export function materializeInstance(
     nodes.set(current, node)
     if (existing && current !== occurrence && node.type === 'COMPONENT') return node
     applyBindingClaims(current, node, owner)
-    recordOwnerAssignments(owner, node, current)
-    const sourceChildId = sourceChildren.get(current)
-    if (owner && current.mainComponentId !== null && sourceChildId) {
-      setInstanceOverride(
-        owner.instanceOverrides,
-        owner.id,
-        node.id,
-        'sourceComponentId',
-        sourceChildId
-      )
-      const sourceChild = graph.getNode(sourceChildId)
-      if (sourceChild?.componentId !== node.componentId) {
-        setInstanceOverride(
-          owner.instanceOverrides,
-          owner.id,
-          node.id,
-          'componentId',
-          node.componentId
-        )
-      }
-    }
     const children = current.children.map(
       (child) => create(child, node.id, node.type === 'INSTANCE' ? node : owner).id
     )
@@ -335,13 +330,10 @@ export function materializeInstance(
 }
 
 function recordOwnerAssignments(
-  owner: SceneNode | undefined,
+  owner: SceneNode,
   node: SceneNode,
   { ownerAssignedProperties = [] }: InstanceOccurrence
 ): void {
-  if (!owner) {
-    return
-  }
   for (const propertyId of ownerAssignedProperties) {
     if (Object.hasOwn(node.componentPropertyAssignments, propertyId)) {
       setInstanceOverride(
@@ -449,7 +441,7 @@ function recordPropertyClaims(
             owner.instanceOverrides,
             owner.id,
             target.id,
-            scene,
+            scene === 'text' && target.boundVariables.text ? 'textFallback' : scene,
             structuredClone(value)
           )
         }

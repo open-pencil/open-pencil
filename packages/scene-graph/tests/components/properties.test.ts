@@ -122,6 +122,34 @@ describe('component properties', () => {
     expect(target?.componentId).toBe(alternate.id)
   })
 
+  test('rejects a swap to the containing component without recording an assignment or overrides', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const card = component(graph, 'Card', page.id)
+    const icon = component(graph, 'Icon', page.id)
+    const slot = graph.createInstance(icon.id, card.id)
+    if (!slot) throw new Error('slot creation failed')
+    const definition = {
+      id: 'prop:icon',
+      name: 'Icon',
+      type: 'INSTANCE_SWAP' as const,
+      defaultValue: icon.id
+    }
+    graph.updateNode(card.id, { componentPropertyDefinitions: [definition] })
+    graph.updateNode(slot.id, {
+      componentPropertyReferences: [{ propertyId: definition.id, field: 'INSTANCE_SWAP' }]
+    })
+    const copy = graph.createInstance(card.id, page.id)
+    if (!copy) throw new Error('card creation failed')
+    const target = graph.getChildren(copy.id)[0]
+    const before = structuredClone(copy.instanceOverrides)
+    const original = target.componentId
+    expect(applyComponentPropertyValue(graph, copy.id, definition, card.id)).toBeNull()
+    expect(target.componentId).toBe(original)
+    expect(copy.componentPropertyAssignments).toEqual({})
+    expect(copy.instanceOverrides).toEqual(before)
+  })
+
   test('rejects variant assignment', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]

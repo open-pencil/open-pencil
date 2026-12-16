@@ -2,20 +2,14 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { reapplyComponentPropertyAssignments } from '../components/properties'
 import type { SceneGraph } from '../graph'
 import { ownsSlotContent, slotPropertyId } from '../slots/frames'
 import type { SceneNode } from '../types'
 import { applyBoundPaintColorsIn, refreshBoundPaintsIn } from '../variables/paints'
-import { applyEnclosingAssignments } from './assignments'
+import { applyChangedSwaps, applyEnclosingAssignments, followAssignments } from './assignments'
 import { keepOverrides, restoreOverrides, type OverrideScope } from './kept-overrides'
 import { ownsSelfFillField } from './main-component'
-import {
-  hasInstanceOverride,
-  overriddenAssignmentId,
-  overriddenBindingField,
-  setInstanceOverride
-} from './overrides'
+import { hasInstanceOverride, overriddenBindingField, setInstanceOverride } from './overrides'
 import { bindingProtection, NOTHING_PROTECTED } from './protection'
 import {
   cloneChildInCoordinates,
@@ -254,37 +248,6 @@ function followReplacedLayerFields(graph: SceneGraph, copy: SceneNode, layer: Sc
   }
 }
 
-function userAssignedIds(swap: Swap, copy: SceneNode): Set<string> {
-  const ids = new Set<string>()
-  for (const owner of swap.owners) {
-    for (const field of owner.instanceOverrides.descendants.get(copy.id)?.keys() ?? []) {
-      const propertyId = overriddenAssignmentId(field)
-      if (propertyId !== undefined) {
-        ids.add(propertyId)
-      }
-    }
-  }
-  return ids
-}
-
-function followAssignments(swap: Swap, copy: SceneNode, layer: SceneNode): boolean {
-  if (isEqual(copy.componentPropertyAssignments, layer.componentPropertyAssignments)) {
-    return false
-  }
-  const userAssigned = userAssignedIds(swap, copy)
-  const assignments = { ...layer.componentPropertyAssignments }
-  for (const [propertyId, value] of Object.entries(copy.componentPropertyAssignments)) {
-    if (userAssigned.has(propertyId)) {
-      assignments[propertyId] = value
-    }
-  }
-  if (isEqual(assignments, copy.componentPropertyAssignments)) {
-    return false
-  }
-  swap.graph.updateNode(copy.id, { componentPropertyAssignments: assignments })
-  return true
-}
-
 function cloneLayer(
   swap: Swap,
   compParent: SceneNode,
@@ -420,11 +383,10 @@ function followCopy(swap: Swap, match: MatchedCopy): void {
   if (swapped || ownsSlotContent(swap.graph, copy, slotPropertyId(layer))) {
     return
   }
-  const reassigned = copy.type === 'INSTANCE' && followAssignments(swap, copy, layer)
+  const before = copy.componentPropertyAssignments
+  if (copy.type === 'INSTANCE') followAssignments(swap.graph, copy, layer, protection, 'swap')
   followInside(swap, layer, copy)
-  if (reassigned) {
-    reapplyComponentPropertyAssignments(swap.graph, copy.id)
-  }
+  applyChangedSwaps(swap.graph, copy, before)
 }
 
 function enclosingInstances(graph: SceneGraph, instance: SceneNode): SceneNode[] {

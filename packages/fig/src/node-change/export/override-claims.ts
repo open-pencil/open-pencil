@@ -4,10 +4,12 @@ import {
   SCENE_OVERRIDE_FIELDS
 } from '#fig/instance-overrides/fields'
 import { compact } from 'es-toolkit'
+import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   forEachInstanceOverride,
+  getInstanceOverride,
   overriddenAssignmentId,
   overriddenBindingField
 } from '@open-pencil/scene-graph/instances/overrides'
@@ -43,12 +45,19 @@ function unscaledRootSize(instance: SceneNode, target: SceneNode): Vector {
 }
 
 function exportedSwapOverride(
-  context: SceneNodeToKiwiContext,
-  target: SceneNode,
-  path: GUID[] | undefined,
+  { context, owner, target }: ClaimInput,
+  path: GUID[],
   counter: { value: number }
 ): KiwiSymbolOverridePayload | undefined {
-  if (!path || target.type !== 'INSTANCE' || !target.componentId) return undefined
+  if (target.type !== 'INSTANCE' || !target.componentId) return undefined
+  // A structural swap would take precedence over a nested instance's own assignment.
+  const ref = target.componentPropertyReferences.find((item) => item.field === 'INSTANCE_SWAP')
+  if (
+    ref &&
+    owner.componentPropertyAssignments[ref.propertyId] === target.componentId &&
+    context.componentPropertyDefinitionsById.get(ref.propertyId)?.type === 'INSTANCE_SWAP'
+  )
+    return undefined
   const component = getOrCreateNodeGuid(context, target.componentId, counter)
   return component ? { guidPath: { guids: path }, overriddenSymbolID: component } : undefined
 }
@@ -138,13 +147,19 @@ export type NodeFieldsWriter = (node: SceneNode) => KiwiNodeChange
 
 /** A layer's record in its component's coordinates, which instance claims are written in. */
 function unscaledNodeFields(
-  context: SceneNodeToKiwiContext,
+  { context, instance, owner }: Pick<ClaimInput, 'context' | 'instance' | 'owner'>,
   writeNodeFields: NodeFieldsWriter,
-  instance: SceneNode,
   target: SceneNode
 ): KiwiNodeChange {
   const scale = instance.componentScale
   if (!Number.isFinite(scale) || scale <= 0) throw new Error('Invalid instance uniform scale')
+  // Serialize the entire text record against the authored string, including ranges and lines.
+  const literal =
+    target.boundVariables.text &&
+    (getInstanceOverride(instance.instanceOverrides, instance.id, target.id, 'textFallback') ??
+      getInstanceOverride(owner.instanceOverrides, owner.id, target.id, 'textFallback'))
+  if (typeof literal === 'string' && literal !== target.text)
+    target = asResolved(context, { ...target, text: literal })
   if (scale === 1) {
     return writeNodeFields(target)
   }
@@ -153,13 +168,41 @@ function unscaledNodeFields(
   )
 }
 
+/** A nested instance also records the layers its properties drive. Writing an inherited
+ * value again on the outer instance would turn it into a higher-priority layer edit. */
+function inheritedPropertyLayer(
+  { context, instance, owner, target }: ClaimInput,
+  { kind, scene }: OverrideField
+): boolean {
+  if (owner.id === instance.id || (kind !== 'text' && kind !== 'visible')) return false
+  const field = kind === 'text' ? 'TEXT' : 'VISIBLE'
+  const ref = target.componentPropertyReferences.find((item) => item.field === field)
+  const claims = instance.instanceOverrides.descendants.get(target.id)
+  const bound = kind === 'text' && target.boundVariables.text
+  if (
+    bound
+      ? claims?.has('textFallback') || claims?.has('text')
+      : !ref || !Object.hasOwn(owner.componentPropertyAssignments, ref.propertyId)
+  )
+    return false
+  const sourceId = claims?.get('sourceComponentId')
+  const source = typeof sourceId === 'string' && context.graph.getNode(sourceId)
+  return (
+    !!source &&
+    (!bound || bound === source.boundVariables.text) &&
+    scene.every((key) => isEqual(target[key], source[key]))
+  )
+}
+
 /** One raw field of a claim, serialized by the kind of its scene field. */
 function rawClaim(
   raw: string,
   definition: OverrideField,
   field: keyof SceneNode,
-  { context, instance, owner, target, value, nodeFields }: ClaimInput
+  input: ClaimInput
 ): Omit<KiwiSymbolOverridePayload, 'guidPath'> | undefined {
+  if (inheritedPropertyLayer(input, definition)) return undefined
+  const { context, instance, owner, target, nodeFields } = input
   switch (definition.kind) {
     case 'node': {
       const record = nodeFields()
@@ -173,9 +216,11 @@ function rawClaim(
     case 'visible':
       return { visible: target.visible }
     case 'text': {
-      // The characters with their styled ranges and lines, as the layer's own record writes them.
-      const characters = field === 'text' && typeof value === 'string' ? value : target.text
-      return { textData: { ...nodeFields().textData, characters } }
+      const { textData } = nodeFields()
+      // Only a characters claim carries a string. A bound record already uses its fallback.
+      if (!target.boundVariables.text && typeof input.value === 'string')
+        return { textData: { ...textData, characters: input.value } }
+      return { textData }
     }
     case 'text-style':
       return {
@@ -243,19 +288,14 @@ function overrideClaim(
   const nodeFields = () => {
     let record = claimed.records.get(target.id)
     if (!record) {
-      record = unscaledNodeFields(
-        claimed.context,
-        claimed.writeNodeFields,
-        claimed.instance,
-        target
-      )
+      record = unscaledNodeFields(claimed, claimed.writeNodeFields, target)
       claimed.records.set(target.id, record)
     }
     return record
   }
   const input: ClaimInput = { ...claimed, target, nodeFields }
-  if (field === 'componentId')
-    return exportedSwapOverride(input.context, input.target, path, counter)
+  if (field === 'textFallback') field = 'text'
+  if (field === 'componentId') return exportedSwapOverride(input, path, counter)
   const assignedPropertyId = overriddenAssignmentId(field)
   if (assignedPropertyId !== undefined) {
     return assignmentOverride(input.context, input.target, assignedPropertyId, path, counter)
@@ -277,7 +317,6 @@ export function serializeRuntimePropertyOverrides(
   const resolveGuid = instanceGuidResolver(context, localIdCounter)
   // A layer with several overridden fields is addressed once; the resolver keeps the GUIDs it makes.
   const targets = new Map<string, { target: SceneNode; path: GUID[] } | undefined>()
-  const records = new Map<string, KiwiNodeChange>()
   const findTarget = (targetId: string) => {
     const target = context.graph.getNode(targetId)
     if (!target || (target.id !== instance.id && !isDescendantOf(context, targetId, instance.id)))
@@ -292,7 +331,9 @@ export function serializeRuntimePropertyOverrides(
     return found && { target: found.target, path: [...found.path] }
   }
   const visit = (node: SceneNode): void => {
-    if (node.type === 'INSTANCE')
+    if (node.type === 'INSTANCE') {
+      // Different owners can supply different text fallbacks for the same layer.
+      const records = new Map<string, KiwiNodeChange>()
       forEachInstanceOverride(node.instanceOverrides, (nodeId, field, value) => {
         const resolved = resolveTarget(node, nodeId)
         if (!resolved) return
@@ -312,6 +353,7 @@ export function serializeRuntimePropertyOverrides(
         )
         if (claim) result.push(claim)
       })
+    }
     if (node.type === 'INSTANCE' && node.id !== instance.id) {
       const resolved = resolveTarget(node, node.id)
       const assignments = resolved

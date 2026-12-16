@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import {
   componentPropertyDefinitions,
   createComponentPropertyId
@@ -54,6 +55,28 @@ beforeAll(async () => {
   await initCodec()
 })
 
+test('reset preserves the two distinct paths to a repeated icon inside a nested instance', async () => {
+  const graph = new SceneGraph()
+  const api = new FigmaAPI(graph)
+  const icon = api.createComponent()
+  icon.appendChild(api.createRectangle())
+  const row = api.createComponent()
+  row.appendChild(icon.createInstance())
+  row.appendChild(icon.createInstance())
+  const group = api.createComponent()
+  group.appendChild(row.createInstance())
+  const id = group.createInstance().id
+  const { reopened } = await reopen(graph)
+  const copy = new FigmaAPI(reopened).wrapNode(id)
+  copy.children[0].children[0].children[0].opacity = 0.25
+  copy.resetOverrides()
+  copy.children[0].children[1].children[0].opacity = 0.75
+  const saved = await reopen(reopened)
+  const icons = new FigmaAPI(saved.reopened).wrapNode(id).children[0].children
+  expect(icons.map((node) => node.mainComponent?.id)).toEqual([icon.id, icon.id])
+  expect(icons.map((node) => node.children[0].opacity)).toEqual([1, 0.75])
+})
+
 describe('a copy of a component that holds an instance with properties', () => {
   /** A Button with a Label and a Shown icon, held by a Card, and a copy of the Card. */
   function authored(edit: (editor: ReturnType<typeof createEditor>, button: SceneNode) => void) {
@@ -85,8 +108,12 @@ describe('a copy of a component that holds an instance with properties', () => {
     graph.updateNode(action.id, { name: 'Action', isExposedInstance: true })
     const copy = expectDefined(graph.createInstance(card.id, page))
     copy.name = 'Copy'
-    edit(editor, find(graph, copy.id, 'Action'))
-    return graph
+    try {
+      edit(editor, find(graph, copy.id, 'Action'))
+      return graph
+    } finally {
+      editor.dispose()
+    }
   }
 
   function propertyId(graph: SceneGraph, instance: SceneNode, name: string): string {

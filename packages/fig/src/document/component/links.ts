@@ -1,6 +1,7 @@
 import { stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
+import { assignmentOverrideField } from '@open-pencil/scene-graph/instances/overrides'
 
 /**
  * A component set's boolean, text, instance swap, and slot properties are its own, but a .fig
@@ -67,6 +68,22 @@ function keepCopyGuids(variant: SceneNode, copies: ReadonlyMap<string, string>):
   }
 }
 
+/** The assignment and the enclosing copy's local edit must name the same set property. */
+function foldAssignment(graph: SceneGraph, node: SceneNode, copy: string, property: string): void {
+  if (!node.parentId) return
+  const field = assignmentOverrideField(copy)
+  graph.closest(node.parentId, (owner) => {
+    if (owner.type !== 'INSTANCE') return false
+    const fields = owner.instanceOverrides.descendants.get(node.id)
+    if (fields?.has(field)) {
+      graph.willChangeNode(owner)
+      fields.set(assignmentOverrideField(property), fields.get(field))
+      fields.delete(field)
+    }
+    return false
+  })
+}
+
 /**
  * Gives the layers just read the set's properties in place of their variants' copies: a
  * variant drops its copies, a layer drawn in it, or in an instance of it, binds to the set's
@@ -112,10 +129,11 @@ export function foldVariantPropertyCopies(
     const assigned = main ? copies(main) : undefined
     if (assigned?.size)
       node.componentPropertyAssignments = Object.fromEntries(
-        Object.entries(node.componentPropertyAssignments).map(([propertyId, value]) => [
-          assigned.get(propertyId) ?? propertyId,
-          value
-        ])
+        Object.entries(node.componentPropertyAssignments).map(([id, value]) => {
+          const property = assigned.get(id)
+          if (property && property !== id) foldAssignment(graph, node, id, property)
+          return [property ?? id, value]
+        })
       )
   }
 }
