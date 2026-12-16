@@ -1,0 +1,1 @@
+- Layers can be skewed by an angle in the Position section, or laid on the top, left, or right face of an isometric cube, and keep their skew in `.fig` files, SVG, CSS, and design JSX.

@@ -1,0 +1,1 @@
+- Skewed layers from Figma files and CSS open skewed instead of squared off, and stretching a rotated layer unevenly in a selection skews it as Figma does.
