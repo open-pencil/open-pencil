@@ -114,17 +114,6 @@ function followSaver(
   let saving: boolean | null = null
   const documentId = () => store.getStorageBinding()?.documentId ?? null
   /**
-   * The document the room holds, whose saves are the room's whatever the tab moves to: the one
-   * the tab is bound to when the room opens, or first after.
-   */
-  let roomDocument = documentId()
-  /** The room's document while the tab still saves it; a tab moved to a copy saves the copy. */
-  function savesRoomDocument(): string | null {
-    const current = documentId()
-    roomDocument ??= current
-    return current !== null && current === roomDocument ? current : null
-  }
-  /**
    * The local revisions of the saves this tab made for the room while it saved for it, which hold
    * the room's edits: the saves it settles conflicts of and drops once it stops saving. Others on
    * this device, such as a save made outside the room or one this tab opened, wait for the person.
@@ -133,9 +122,7 @@ function followSaver(
   watch(
     () => store.getStorageSaveBase(),
     (base) => {
-      if (saving === true && savesRoomDocument() && base?.localRevision != null) {
-        made.add(base.localRevision)
-      }
+      if (saving === true && base?.localRevision != null) made.add(base.localRevision)
     },
     { flush: 'sync' }
   )
@@ -149,14 +136,12 @@ function followSaver(
     // Edits an earlier saver left without uploading, or made where nobody saved, are this tab's now.
     if (next && session.saves.unsaved()) store.markDocumentChanged()
     if (!next) {
-      // The room holds those edits, and its saver uploads them; saves made once this tab saves
-      // again go in a set of their own.
-      const revisions = made
+      // The room holds those edits, and its saver uploads them; later saves go in a new set.
+      const [id, revisions] = [documentId(), made]
       made = new Set()
-      if (roomDocument) await dropCanvasSaves(roomDocument, revisions)
+      if (id) await dropCanvasSaves(id, revisions)
       return
     }
-    if (!savesRoomDocument()) return
     if (!(await roomIsCurrent())) return
     await catchUpWithServer(store).catch(() => undefined)
     // Only a stored document saves without asking where; the room never adds a file prompt.
@@ -197,7 +182,7 @@ function followSaver(
     () => store.hasUnsavedChanges(),
     (dirty) => {
       if (dirty && saving === false) store.markDocumentSaved()
-      const id = savesRoomDocument()
+      const id = documentId()
       if (!dirty && id) void markUploaded(id)
     }
   )
@@ -212,7 +197,7 @@ function followSaver(
   )
   onScopeDispose(
     onStorageWorkspaceEvent((event) => {
-      const id = savesRoomDocument()
+      const id = documentId()
       if (!id || event.documentId !== id) return
       void settleConflict(id)
       void markUploaded(id)
@@ -247,6 +232,25 @@ function followRelay(store: EditorStore, session: RoomSession) {
   onScopeDispose(() => {
     store.state.roomKeepsEdits = false
   })
+}
+
+/**
+ * Takes the tab out of its document's room once the tab is bound to another document, as keeping
+ * both, saving to a file, or saving elsewhere binds it, before anything is saved there; the tab
+ * keeps the document it shows. A room a tab joined unbound, as a link's, follows no binding.
+ */
+function leaveWhenMoved(store: EditorStore, stop: () => void): void {
+  const roomDocument = store.getStorageBinding()?.documentId
+  if (!roomDocument) return
+  watch(
+    () => store.getStorageBinding(),
+    (binding) => {
+      if (binding?.documentId === roomDocument) return
+      stop()
+      leaveCloudRoom(store)
+    },
+    { flush: 'sync' }
+  )
 }
 
 /**
@@ -299,6 +303,7 @@ export function openCloudDocumentRoom(
       setAtStorageLimit(store, false)
       store.setReadOnly(false)
     })
+    leaveWhenMoved(store, () => scope.stop())
     followRelay(store, session)
     // Someone named, renamed, or saved a checkpoint anywhere: an open history loads it again.
     onScopeDispose(session.onVersionsChanged(() => versionsChanged(store)))

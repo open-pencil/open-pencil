@@ -9,6 +9,7 @@ import { createDeferred } from '@open-pencil/std/async'
 
 import { resolveCloudConflict } from '@/app/cloud/documents/conflict'
 import { cloudSyncState } from '@/app/cloud/documents/status'
+import { roomForStore } from '@/app/collab/rooms'
 import type { EditorStore } from '@/app/editor/session'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
@@ -281,7 +282,8 @@ describe('a Cloud room’s tab once it stops saving for the room', () => {
     expect(copyId).not.toBe(binding.documentId)
 
     joinFirstEditor(relay)
-    await until(() => !inRoom.state.autosaveEnabled)
+    // Still in the original's room, the tab would stop saving once the other editor is there.
+    await until(() => !roomForStore(inRoom) || !inRoom.state.autosaveEnabled)
     setOnline(true)
     await settle()
 
@@ -313,5 +315,44 @@ describe('a Cloud room’s tab once it stops saving for the room', () => {
     await settle()
 
     expect(storage.stored()).toEqual(await local())
+  })
+})
+
+describe('a room’s tab moved to another document', () => {
+  test('keeps its own edits and autosave once the room it left elects another saver', async () => {
+    const inRoom = await openWindow()
+    // Unsure whether the room is current, the saver leaves its own conflict to the person.
+    const relay = await joinAsSaver(inRoom, async () => false)
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    await editAndSave(inRoom, 'Room')
+    await drain()
+    await resolveCloudConflict(
+      inRoom,
+      'keep-both',
+      'Design (room)',
+      await offeredConflict(binding.documentId)
+    )
+    expect(inRoom.getStorageBinding()?.documentId).not.toBe(binding.documentId)
+    const page = inRoom.graph.getPages()[0]
+    if (!page) throw new Error('Expected a page')
+    inRoom.graph.createNode('FRAME', page.id, { name: 'In the copy' })
+    inRoom.markDocumentChanged()
+
+    joinFirstEditor(relay)
+    // Still in the original's room, the tab would stop saving once the other editor is there.
+    await until(() => !roomForStore(inRoom) || !inRoom.state.autosaveEnabled)
+
+    expect(inRoom.hasUnsavedChanges()).toBe(true)
+    expect(inRoom.state.autosaveEnabled).toBe(true)
+  })
+
+  test('leaves the room once it is saved as a file', async () => {
+    const inRoom = await openWindow()
+    await joinAsSaver(inRoom)
+    expect(roomForStore(inRoom)).toBeDefined()
+
+    inRoom.setDocumentSource('Design.fig', 'fig')
+
+    expect(roomForStore(inRoom)).toBeUndefined()
   })
 })
