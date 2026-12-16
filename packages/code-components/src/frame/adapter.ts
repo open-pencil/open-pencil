@@ -18,8 +18,21 @@ export interface FrameworkAdapter {
     props: ComponentProps,
     slots: readonly SlotBox[]
   ): Promise<MountedComponent>
+  /** The props `component` declares, known before it mounts, where its framework declares any. */
+  declares?(component: unknown): ComponentProp[]
   /** What a component compiled in the frame may import, by module name. */
   modules: Record<string, unknown>
+}
+
+/** A component that failed to mount, with the props it declares, which it may have needed. */
+export class ComponentMountError extends Error {
+  constructor(
+    message: string,
+    readonly props: ComponentProp[]
+  ) {
+    super(message)
+    this.name = 'ComponentMountError'
+  }
 }
 
 /** The slot content goes to when it names none: a Vue default slot, React's `children`. */

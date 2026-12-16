@@ -23,23 +23,40 @@ export interface CodeComponentsOptions {
    * `https://design.example.com`.
    */
   editors?: string[]
+  /**
+   * Globs of the modules the editor lists as the project's components, from the project's root,
+   * each with the component as its default export. Without it, every `.vue` file under `/src`
+   * for Vue and every `.jsx` and `.tsx` file there for React.
+   */
+  components?: string[]
+}
+
+/** Where each framework's components are looked for until the project says. */
+const COMPONENT_GLOBS: Record<ComponentFramework, string> = {
+  vue: '/src/**/*.vue',
+  react: '/src/**/*.{jsx,tsx}'
 }
 
 const FRAMEWORKS: readonly ComponentFramework[] = ['vue', 'react']
 
-/** The module that tells the host page of changes the dev server put in place. */
-const UPDATES_MODULE = 'virtual:open-pencil/code-components-updates'
-const RESOLVED_UPDATES_MODULE = `\0${UPDATES_MODULE}`
+/** The host page's own module, which starts it. */
+const START_MODULE = 'virtual:open-pencil/code-components-host'
+const RESOLVED_START_MODULE = `\0${START_MODULE}`
 
 /**
- * The updates module: Vite's client says when it has applied a hot update, and the page's host
- * hears it as an event on its window. It is the page's own module rather than this package's,
- * since only a module the dev server transforms has a hot context.
+ * The host page's module: it starts the host with the modules the globs match, which the dev
+ * server lists and keeps current, and tells it of each hot update Vite's client applied. It is
+ * the page's own module rather than this package's, since only a module the dev server
+ * transforms has a hot context and its globs.
  */
-const UPDATES_SOURCE = `if (import.meta.hot) {
+function startSource(globs: readonly string[]): string {
+  return `import { startProjectHost } from '@open-pencil/code-components/host/start'
+startProjectHost(Object.keys(import.meta.glob(${JSON.stringify(globs)})))
+if (import.meta.hot) {
   import.meta.hot.on('vite:afterUpdate', () => dispatchEvent(new Event(${JSON.stringify(PROJECT_CHANGED_EVENT)})))
 }
 `
+}
 
 /** A module of this package as a page of the dev server loads it. */
 const hostScript = (entry: string) =>
@@ -54,8 +71,7 @@ function hostPage(frameworks: readonly ComponentFramework[], editors: readonly s
     `<body style="margin:0"><div id="${HOST_ROOT_ID}"></div>`,
     `<script type="application/json" id="${PROJECT_HOST_CONFIG_ID}">${config}</script>`,
     ...frameworks.map(hostScript),
-    hostScript('start'),
-    `<script type="module" src="/@id/__x00__${UPDATES_MODULE}"></script>`,
+    `<script type="module" src="/@id/__x00__${START_MODULE}"></script>`,
     '</body></html>'
   ].join('')
 }
@@ -76,8 +92,16 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
     return FRAMEWORKS.filter((_, index) => resolved[index] !== null)
   }
 
+  /** The frameworks the page mounts with, found once: a project's do not change while it runs. */
+  let found: Promise<ComponentFramework[]> | undefined
+  const frameworksOf = (server: ViteDevServer): Promise<ComponentFramework[]> =>
+    (found ??= options.frameworks
+      ? Promise.resolve(options.frameworks)
+      : installedFrameworks(server))
+  let devServer: ViteDevServer | undefined
+
   async function page(server: ViteDevServer): Promise<string> {
-    const frameworks = options.frameworks ?? (await installedFrameworks(server))
+    const frameworks = await frameworksOf(server)
     return server.transformIndexHtml(PROJECT_HOST_PATH, hostPage(frameworks, editors))
   }
 
@@ -102,12 +126,15 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
     name: 'open-pencil:code-components',
     apply: 'serve',
     resolveId(id) {
-      return id === UPDATES_MODULE ? RESOLVED_UPDATES_MODULE : undefined
+      return id === START_MODULE ? RESOLVED_START_MODULE : undefined
     },
-    load(id) {
-      return id === RESOLVED_UPDATES_MODULE ? UPDATES_SOURCE : undefined
+    async load(id) {
+      if (id !== RESOLVED_START_MODULE || !devServer) return undefined
+      const frameworks = await frameworksOf(devServer)
+      return startSource(options.components ?? frameworks.map((name) => COMPONENT_GLOBS[name]))
     },
     configureServer(server) {
+      devServer = server
       server.middlewares.use(PROJECT_HOST_PATH, (request, response, next) => {
         // The page itself, not a file under its path.
         if (request.url !== '/' && request.url !== '') next()
