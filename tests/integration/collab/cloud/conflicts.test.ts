@@ -187,6 +187,9 @@ describe('a Cloud room’s saver', () => {
     await joinAsSaver(inRoom)
     storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
     await editAndSave(inRoom, 'Room')
+    // The saver settles the conflict once it hears of it, apart from the queue's drain.
+    await settle()
+    await until(() => uploads.stores.length > 0)
     await settle()
 
     expect(storage.bases()).toEqual(['r1', 'r2'])
@@ -232,6 +235,9 @@ describe('a Cloud room’s saver and what it made', () => {
     await relay
     storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
     setOnline(true)
+    // The saver settles the conflict once it hears of it, apart from the queue's drain.
+    await settle()
+    await until(() => uploads.stores.length > 0)
     await settle()
 
     expect(uploads.stores.at(-1)).toEqual(await local())
