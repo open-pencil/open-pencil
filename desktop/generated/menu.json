@@ -501,6 +501,31 @@
         "accelerator": "Shift+V"
       },
       {
+        "id": "isometric",
+        "label": "Isometric",
+        "sub": [
+          {
+            "id": "selection.isometricTop",
+            "label": "Top Face"
+          },
+          {
+            "id": "selection.isometricLeft",
+            "label": "Left Face"
+          },
+          {
+            "id": "selection.isometricRight",
+            "label": "Right Face"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "id": "selection.isometricFlat",
+            "label": "Lay Flat"
+          }
+        ]
+      },
+      {
         "type": "separator"
       },
       {

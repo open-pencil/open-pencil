@@ -137,6 +137,7 @@ export function useAppMenu() {
     'selection.rename': 'renameSelection',
     'selection.moveToPage': 'moveToPage',
     'arrange-layout': 'autoArrange',
+    isometric: 'isometric',
     language: 'language',
     preferences: 'preferences',
     settings: 'settings',

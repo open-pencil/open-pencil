@@ -71,6 +71,7 @@ export const menuMessageDefaults = {
 
   moveToPage: 'Move to page',
   autoArrange: 'Auto arrange',
+  isometric: 'Isometric',
   createInstance: 'Create instance',
   hide: 'Hide',
   show: 'Show',

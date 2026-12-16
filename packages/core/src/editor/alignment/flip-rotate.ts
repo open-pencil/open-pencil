@@ -56,10 +56,14 @@ export function createFlipRotateActions(ctx: EditorContext) {
     turnNodes(turns)
   }
 
-  /** Lays layers on a face of an isometric cube, about their centers, or flat again for null. */
+  /**
+   * Lays layers on a face of an isometric cube, about their centers, or for null lays the skewed
+   * ones flat and upright again. A layer that is only turned is flat already and keeps its turn.
+   */
   function setIsometricFace(nodeIds: string[], face: IsometricFace | null) {
     const turn = face ? ISOMETRIC_FACES[face] : { rotation: 0, skew: 0 }
-    turnNodes(new Map(nodeIds.map((id) => [id, turn])), 'Isometric')
+    const ids = face ? nodeIds : nodeIds.filter((id) => ctx.graph.getNode(id)?.skew)
+    turnNodes(new Map(ids.map((id) => [id, turn])), 'Isometric')
   }
 
   return { flipNodes, rotateNodes, setIsometricFace, turnNodes }

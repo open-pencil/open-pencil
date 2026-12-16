@@ -52,6 +52,8 @@ export function useSelectionCapabilities() {
     canToggleVisibility: computed(() => hasSelection.value),
     canToggleLock: computed(() => hasSelection.value),
     canFlip: computed(() => hasSelection.value),
+    canLayIsometric: selection.canLayIsometric,
+    canLayFlat: useSceneComputed(() => editor.getSelectedNodes().some((node) => node.skew !== 0)),
     canDistribute: useSceneComputed(() => editor.canDistributeNodes([...editor.state.selectedIds])),
     canArrange: useSceneComputed(() => editor.canArrangeNodes([...editor.state.selectedIds])),
     canAutoArrange: useSceneComputed(() =>

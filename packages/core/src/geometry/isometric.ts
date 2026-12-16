@@ -13,3 +13,18 @@ export const ISOMETRIC_FACES: Readonly<Record<IsometricFace, Turn>> = {
   left: { rotation: 30, skew: 30 },
   right: { rotation: -30, skew: -30 }
 }
+
+/** An angle read back from a file's matrix is off by a rounding error, never by this much. */
+const SAME_ANGLE = 0.01
+
+/** The cube face a layer lies on, or null when it lies on none. */
+export function isometricFace(node: Turn): IsometricFace | null {
+  const same = (a: number, b: number) => Math.abs(a - b) < SAME_ANGLE
+  const faces: IsometricFace[] = ['top', 'left', 'right']
+  return (
+    faces.find((face) => {
+      const { rotation, skew } = ISOMETRIC_FACES[face]
+      return same(node.rotation, rotation) && same(node.skew, skew)
+    }) ?? null
+  )
+}

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
+import { ISOMETRIC_FACES, isometricFace } from '@open-pencil/core/geometry'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
@@ -34,6 +35,14 @@ describe('isometric faces', () => {
     expect(edge(right, corner.tl, corner.bl)).toEqual([0, 100])
   })
 
+  test('are read back from the layer that lies on them', () => {
+    for (const face of ['top', 'left', 'right'] as const) {
+      expect(isometricFace(ISOMETRIC_FACES[face])).toBe(face)
+    }
+    expect(isometricFace({ rotation: 30.000002, skew: 29.999998 })).toBe('left')
+    expect(isometricFace({ rotation: 30, skew: 0 })).toBeNull()
+  })
+
   test('is one undo step, and lays flat again', () => {
     const editor = createEditor()
     const { id } = editor.graph.createNode('FRAME', editor.state.currentPageId, { rotation: 10 })
@@ -45,6 +54,9 @@ describe('isometric faces', () => {
     expect(turn()).toEqual([30, 30])
     editor.undoAction()
     expect(turn()).toEqual([10, 0])
+    editor.setIsometricFace([id], null)
+    expect(turn()).toEqual([10, 0])
+    editor.setIsometricFace([id], 'left')
     editor.setIsometricFace([id], null)
     expect(turn()).toEqual([0, 0])
   })

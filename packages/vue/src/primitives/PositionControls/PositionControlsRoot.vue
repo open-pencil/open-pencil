@@ -11,6 +11,10 @@ const {
   flip,
   rotate,
   setIsometricFace,
+  selectionFace,
+  skewed,
+  skewShown,
+  showSkew,
   isMulti,
   active,
   panelProp,
@@ -34,6 +38,7 @@ const actions = {
   flip,
   rotate,
   setIsometricFace,
+  showSkew,
   toggleIgnoreAutoLayout
 }
 </script>
@@ -49,6 +54,9 @@ const actions = {
     :h-value="hValue"
     :rotation-value="rotationValue"
     :skew-value="skewValue"
+    :skewed="skewed"
+    :skew-shown="skewShown"
+    :isometric-face="selectionFace"
     :rotates="rotates"
     :in-auto-layout="inAutoLayout"
     :ignores-auto-layout="ignoresAutoLayout"
