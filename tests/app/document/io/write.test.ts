@@ -13,7 +13,7 @@ import {
   resetRevisionedStorage,
   type RevisionedProvider
 } from '#tests/helpers/storage/revisions'
-import { setOnline } from '#tests/helpers/storage/windows'
+import { restoreOnline, setOnline } from '#tests/helpers/storage/windows'
 
 const location: StorageLocation = { providerId: 'test-provider' }
 const binding: StorageDocumentBinding = { ...location, documentId: 'canvas-1' }
@@ -26,7 +26,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  setOnline(true)
+  restoreOnline()
   resetRevisionedStorage()
 })
 

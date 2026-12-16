@@ -28,9 +28,31 @@ export const binding: StorageDocumentBinding = {
   documentId: '6d6f8a1e-3c2b-4f5a-9e7d-1b2c3d4e5f60'
 }
 
-/** Whether the device is online, as the sync engine reads it from `navigator`. */
+/** What `setOnline` replaced, which `restoreOnline` puts back. */
+let replaced: { createdNavigator: boolean; onLine: PropertyDescriptor | undefined } | null = null
+
+/**
+ * Whether the device is online, as the sync engine reads it from `navigator`; a runtime without
+ * one gets a stand-in. `restoreOnline` puts back what this replaced.
+ */
 export function setOnline(online: boolean) {
+  if (!replaced) {
+    const createdNavigator = !('navigator' in globalThis)
+    if (createdNavigator) {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} })
+    }
+    replaced = { createdNavigator, onLine: Object.getOwnPropertyDescriptor(navigator, 'onLine') }
+  }
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online })
+}
+
+/** Puts back the `navigator` and its `onLine` that `setOnline` replaced, if it did. */
+export function restoreOnline() {
+  if (!replaced) return
+  if (replaced.createdNavigator) Reflect.deleteProperty(globalThis, 'navigator')
+  else if (replaced.onLine) Object.defineProperty(navigator, 'onLine', replaced.onLine)
+  else Reflect.deleteProperty(navigator, 'onLine')
+  replaced = null
 }
 
 /** The names of the frames on the first page of the `.fig` in `bytes`. */
@@ -72,7 +94,7 @@ export function useStorageWindows() {
   afterEach(() => {
     mock.restore()
     for (const window of windows.splice(0)) window.dispose()
-    setOnline(true)
+    restoreOnline()
     resetRevisionedStorage()
   })
 

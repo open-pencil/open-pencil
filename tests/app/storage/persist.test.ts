@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { describe, expect, spyOn, test, vi } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test, vi } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
 import { repoPath } from '@open-pencil/test-support/paths'
@@ -115,15 +115,18 @@ describe.each([
   ['memory', createMemoryLocalCanvasStore],
   ['IndexedDB', createIdbLocalCanvasStore]
 ] as const)('two windows saving over one copy at once (%s)', (_kind, createStore) => {
+  const store = createStore()
+  const id = `raced-${_kind}`
+  // The IndexedDB store's databases are the process's, so the copy and its kept saves go.
+  afterEach(() => store.remove(id))
+
   test('keeps the save that went in while the other window was deciding', async () => {
-    const store = createStore()
     const outbox = createMemoryOutbox()
     const dependencies = {
       store,
       outbox,
       enqueueCanvas: (job: PutCanvasInput) => outbox.enqueue({ ...job, type: 'putCanvas' })
     }
-    const id = `raced-${_kind}`
     const opened = await store.writeCanvas({
       id,
       providerId: 'openpencil-cloud',
