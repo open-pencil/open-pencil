@@ -394,3 +394,28 @@ describe('a conflict of the room’s own save in its tab', () => {
     expect(await local()).toEqual(roomWork)
   })
 })
+
+describe('a room’s saver once its tab moved to another document', () => {
+  test('leaves the base of the document the tab moved to', async () => {
+    const inRoom = await openWindow()
+    const current = createDeferred<boolean>()
+    const relay = await startRelay()
+    // The saver asks whether the room is current, and the tab moves before the answer comes.
+    const room = openRoom(relay, inRoom, {
+      documentId: binding.documentId,
+      name: 'Grace',
+      roomIsCurrent: () => current.promise
+    })
+    await until(() => room.session.roomHasDocument() && inRoom.state.autosaveEnabled)
+    const other = { ...binding, documentId: crypto.randomUUID() }
+    storage.provider.saveElsewhere(other.documentId, new Uint8Array([7]))
+    const base = { localRevision: null, remoteRevision: 'mine' }
+    inRoom.setStorageDocumentSource(other, 'Other', base)
+    expect(roomForStore(inRoom)).toBeUndefined()
+
+    current.resolve(true)
+    await settle()
+
+    expect(inRoom.getStorageSaveBase()).toBe(base)
+  })
+})

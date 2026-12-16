@@ -92,6 +92,11 @@ export function followSaver(
   roomIsCurrent: () => Promise<boolean>
 ): () => boolean {
   let saving: boolean | null = null
+  /** Whether the room is still open: work it started does nothing once it stops. */
+  let open = true
+  onScopeDispose(() => {
+    open = false
+  })
   const documentId = () => store.getStorageBinding()?.documentId ?? null
   /**
    * The local revisions of the saves this tab made for the room while it saved for it, which hold
@@ -124,15 +129,15 @@ export function followSaver(
       if (id) await dropCanvasSaves(id, revisions)
       return
     }
-    if (!(await roomIsCurrent())) return
+    if (!(await roomIsCurrent()) || !open) return
     await catchUpWithServer(store).catch(() => undefined)
     // Only a stored document saves without asking where; the room never adds a file prompt.
-    if (store.getStorageBinding() && store.hasUnsavedChanges()) await store.saveFigFile()
+    if (open && store.getStorageBinding() && store.hasUnsavedChanges()) await store.saveFigFile()
   }
 
   /** Tells the room its edits are saved once this tab's upload of all of them is on the server. */
   async function markUploaded(id: string) {
-    const clean = () => saving === true && !store.hasUnsavedChanges()
+    const clean = () => open && saving === true && !store.hasUnsavedChanges()
     if (!clean() || !session.saves.unsaved()) return
     const counts = session.saves.counts()
     const meta = await getLocalCanvasStore().getMeta(id)
@@ -146,7 +151,8 @@ export function followSaver(
   async function settleConflict(id: string) {
     if (!saving) return
     const conflict = await readStorageConflict(id)
-    if (!conflict || !made.has(conflict.revision) || !(await roomIsCurrent())) return
+    if (!open || !conflict || !made.has(conflict.revision)) return
+    if (!(await roomIsCurrent()) || !open) return
     try {
       await replaceStoredVersion(id, conflict)
     } catch (error) {
@@ -173,7 +179,7 @@ export function followSaver(
   onScopeDispose(
     session.saves.onChange(() =>
       queueMicrotask(() => {
-        if (saving === true && session.saves.unsaved()) store.markDocumentChanged()
+        if (open && saving === true && session.saves.unsaved()) store.markDocumentChanged()
       })
     )
   )
