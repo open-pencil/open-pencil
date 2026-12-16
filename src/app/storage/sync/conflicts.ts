@@ -1,6 +1,6 @@
 import { createStorageAdapter, storageLocationOf } from '@/app/integrations/storage'
 import { createCanvasId } from '@/app/storage/id'
-import { getLocalCanvasStore } from '@/app/storage/local-store'
+import { getLocalCanvasStore, type LocalCanvasMeta } from '@/app/storage/local-store'
 import { kickSyncEngine } from '@/app/storage/sync/engine'
 import { getOutbox } from '@/app/storage/sync/outbox'
 import {
@@ -95,6 +95,27 @@ export async function dropCanvasSaves(canvasId: string, revisions: ReadonlySet<n
 }
 
 /**
+ * Writes the provider's `content` as the document's copy, unless a save still waits to upload,
+ * and only over the copy as `meta` read it: a save made since keeps it. Returns the copy's
+ * revision that holds the content, or null when the copy keeps a save.
+ */
+async function seedUnlessWaiting(
+  meta: LocalCanvasMeta,
+  content: { bytes: Uint8Array; revision: string | null }
+): Promise<number | null> {
+  if ((await queuedSaves(getOutbox(), meta.id)).length > 0) return null
+  return seedStorageCanvasFromRemote({
+    ...storageLocationOf(meta),
+    canvasId: meta.id,
+    name: meta.name,
+    updatedAt: new Date().toISOString(),
+    figBytes: content.bytes,
+    remoteRevision: content.revision,
+    ifRevision: meta.revision
+  })
+}
+
+/**
  * Discards the conflicting save and takes the provider's newer revision, which the tab that
  * shows it then saves on. Saves another window made from other content, before or while this
  * runs, stay and upload in turn; otherwise the copy becomes the stored version.
@@ -122,19 +143,7 @@ async function takeStoredOver(
   const content = await createStorageAdapter(location).getDocument(canvasId)
   await store.dropKeptSaves(canvasId, conflicting.revision)
   await outbox.remove(conflicting.id)
-  const waiting = (await queuedSaves(outbox, canvasId)).length > 0
-  // Only over the copy as the conflict left it: a save made since keeps it.
-  const localRevision = waiting
-    ? null
-    : await seedStorageCanvasFromRemote({
-        ...location,
-        canvasId,
-        name: meta.name,
-        updatedAt: new Date().toISOString(),
-        figBytes: content.bytes,
-        remoteRevision: content.revision,
-        ifRevision: meta.revision
-      })
+  const localRevision = await seedUnlessWaiting(meta, content)
   // A save made over the discarded one while the copy still held it, as while the stored
   // version was written, set it aside again; once the copy holds neither, nothing keeps it.
   await store.dropKeptSaves(canvasId, conflicting.revision)
@@ -166,17 +175,7 @@ export async function adoptStoredVersion(
   const location = storageLocationOf(meta)
   const content = await createStorageAdapter(location).getDocument(canvasId)
   await dropCanvasSaves(canvasId, roomSaves)
-  const waiting = (await queuedSaves(getOutbox(), canvasId)).length > 0
-  const localRevision = waiting
-    ? null
-    : await seedStorageCanvasFromRemote({
-        ...location,
-        canvasId,
-        name: meta.name,
-        updatedAt: new Date().toISOString(),
-        figBytes: content.bytes,
-        remoteRevision: content.revision
-      })
+  const localRevision = await seedUnlessWaiting(meta, content)
   emitStorageWorkspaceEvent({ ...location, documentId: canvasId, kind: 'changed' })
   return { bytes: content.bytes, base: { localRevision, remoteRevision: content.revision } }
 }
