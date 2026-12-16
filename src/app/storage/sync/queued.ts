@@ -1,7 +1,27 @@
 import type { KeptCanvasSave, LocalCanvasStore } from '@/app/storage/local-store/store'
+import type { LocalCanvasMeta } from '@/app/storage/local-store/types'
 import { madeFrom } from '@/app/storage/sync/base'
-import type { Outbox } from '@/app/storage/sync/outbox'
+import { getOutbox, type Outbox } from '@/app/storage/sync/outbox'
 import type { OutboxJob } from '@/app/storage/sync/types'
+
+/** The documents with a save still queued to upload, parked or not. */
+export async function documentsWithQueuedSaves(
+  outbox: Outbox = getOutbox()
+): Promise<ReadonlySet<string>> {
+  const jobs = await outbox.list()
+  return new Set(jobs.filter((job) => job.type === 'putCanvas').map((job) => job.canvasId))
+}
+
+/**
+ * Whether a copy holds work its storage lacks: a status short of synced, or a save still queued,
+ * as one set aside for another window and parked on a conflict is beside an uploaded copy.
+ */
+export function hasUnsentWork(
+  meta: Pick<LocalCanvasMeta, 'id' | 'syncStatus'>,
+  queued: ReadonlySet<string>
+): boolean {
+  return meta.syncStatus !== 'synced' || queued.has(meta.id)
+}
 
 /**
  * The file and cover of queued save `revision`: the copy's while it holds that revision, otherwise

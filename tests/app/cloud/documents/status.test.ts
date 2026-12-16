@@ -4,8 +4,12 @@ import { cloudSyncState, unsentCloudDocumentCount } from '@/app/cloud/documents/
 import { CLOUD_STORAGE_PROVIDER_ID } from '@/app/cloud/sessions/token'
 import { createMemoryLocalCanvasStore } from '@/app/storage/local-store'
 import { resetLocalCanvasStoreForTests } from '@/app/storage/local-store/store'
+import { createMemoryOutbox, getOutbox, resetOutboxForTests } from '@/app/storage/sync'
 
-afterEach(() => resetLocalCanvasStoreForTests())
+afterEach(() => {
+  resetLocalCanvasStoreForTests()
+  resetOutboxForTests()
+})
 
 describe('Cloud document status', () => {
   test('puts a choice to make or a failure ahead of anything in flight', () => {
@@ -43,6 +47,10 @@ describe('Removing a Cloud server', () => {
     await document('waiting', 'server-a', 'pending')
     await document('failed', 'server-a', 'error')
     await document('elsewhere', 'server-b', 'pending')
+    // Uploaded, with another window's save set aside for it still queued, as on a conflict.
+    await document('queued', 'server-a', 'synced')
+    resetOutboxForTests(createMemoryOutbox())
+    await getOutbox().enqueue({ canvasId: 'queued', type: 'putCanvas', revision: 0 })
     await store.writeCanvas({
       id: 'bucket',
       providerId: 's3-compatible',
@@ -51,7 +59,7 @@ describe('Removing a Cloud server', () => {
       syncStatus: 'pending'
     })
 
-    expect(await unsentCloudDocumentCount('server-a')).toBe(2)
+    expect(await unsentCloudDocumentCount('server-a')).toBe(3)
     expect(await unsentCloudDocumentCount('server-c')).toBe(0)
   })
 })

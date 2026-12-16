@@ -17,6 +17,7 @@ export {
 } from './conflicts'
 export { followUpload, type UploadOutcome } from './follow'
 export { createMemoryOutbox, getOutbox, resetOutboxForTests } from './outbox'
+export { documentsWithQueuedSaves, hasUnsentWork } from './queued'
 export {
   persistStorageCanvasLocally,
   seedStorageCanvasFromRemote,

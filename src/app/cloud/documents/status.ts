@@ -4,6 +4,8 @@ import { computed, shallowRef, watch } from 'vue'
 import type { StorageDocumentBinding } from '@/app/integrations/storage/types'
 import { getLocalCanvasStore, type LocalCanvasMeta } from '@/app/storage/local-store'
 import {
+  documentsWithQueuedSaves,
+  hasUnsentWork,
   pendingSyncCount,
   readStorageConflict,
   syncUIState,
@@ -51,11 +53,12 @@ export function isCloudBinding(binding: StorageDocumentBinding | null): boolean 
 /** Documents on this device with changes that have not reached this server yet. */
 export async function unsentCloudDocumentCount(serverId: string): Promise<number> {
   const metas = await getLocalCanvasStore().listMetas()
+  const queued = await documentsWithQueuedSaves()
   return metas.filter(
     (meta) =>
       meta.providerId === CLOUD_STORAGE_PROVIDER_ID &&
       meta.profileId === serverId &&
-      meta.syncStatus !== 'synced'
+      hasUnsentWork(meta, queued)
   ).length
 }
 
