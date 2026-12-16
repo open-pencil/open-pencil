@@ -15,7 +15,7 @@ import { storageFetch } from '@/app/integrations/storage/s3/fetch'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
 import {
   adoptStoredVersion,
-  dropCanvasUploads,
+  dropCanvasSaves,
   kickSyncEngine,
   readStorageConflict,
   replaceStoredVersion,
@@ -115,8 +115,8 @@ function followSaver(
   const documentId = () => store.getStorageBinding()?.documentId ?? null
   /**
    * The local revisions of the saves this tab made for the room, by document, which hold the
-   * room's edits: the saves it settles conflicts of. Others on this device, such as a save made
-   * outside the room or one this tab opened, wait for the person.
+   * room's edits: the saves it settles conflicts of and drops once it stops saving. Others on this
+   * device, such as a save made outside the room or one this tab opened, wait for the person.
    */
   const made = new Map<string, Set<number>>()
   const madeFor = (id: string) => made.get(id) ?? new Set<number>()
@@ -141,7 +141,9 @@ function followSaver(
     const id = documentId()
     if (!id) return
     if (!next) {
-      await dropCanvasUploads(id)
+      // The room holds those edits, and its saver uploads them.
+      await dropCanvasSaves(id, madeFor(id))
+      made.delete(id)
       return
     }
     if (!(await roomIsCurrent())) return

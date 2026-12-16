@@ -194,4 +194,29 @@ describe('a Cloud room’s saver and what it made', () => {
     expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
     expect(await queued()).toBe(0)
   })
+
+  test('a tab that views the room leaves a save made outside it waiting', async () => {
+    const outside = await openWindow()
+    const viewing = await openWindow()
+    setOnline(false)
+    await editAndSave(outside, 'Outside')
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    setOnline(true)
+    await drain()
+    await editAndSave(outside, 'Outside, more')
+
+    const relay = await startRelay()
+    const room = openRoom(relay, viewing, {
+      documentId: binding.documentId,
+      name: 'Ben',
+      permission: 'view'
+    })
+    await until(() => room.session.hasDocument.value)
+    await settle()
+
+    expect(await queued()).toBeGreaterThan(0)
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncStatus: 'conflict'
+    })
+  })
 })

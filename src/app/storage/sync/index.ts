@@ -7,7 +7,7 @@ export {
 } from './engine'
 export {
   adoptStoredVersion,
-  dropCanvasUploads,
+  dropCanvasSaves,
   keepBothVersions,
   readStorageConflict,
   replaceStoredVersion,

@@ -64,7 +64,7 @@ async function conflictedCanvas(canvasId: string, expected: StorageConflict) {
 }
 
 /** Drops a document's queued uploads and the saves kept for them, for edits kept elsewhere. */
-export async function dropCanvasUploads(canvasId: string): Promise<void> {
+async function dropCanvasUploads(canvasId: string): Promise<void> {
   // The kept saves go first: a job left without its save is dropped when it runs, while a kept
   // save left without its job would wait for one.
   await getLocalCanvasStore().dropKeptSaves(canvasId)
@@ -75,6 +75,21 @@ export async function dropCanvasUploads(canvasId: string): Promise<void> {
       .filter((job) => job.canvasId === canvasId && job.type !== 'deleteCanvas')
       .map((job) => outbox.remove(job.id))
   )
+}
+
+/**
+ * Drops the queued uploads of a document's saves `revisions`, and what was kept of them, for edits
+ * kept elsewhere; other saves of the document stay and upload in turn.
+ */
+export async function dropCanvasSaves(canvasId: string, revisions: ReadonlySet<number>) {
+  if (revisions.size === 0) return
+  const store = getLocalCanvasStore()
+  // The kept saves go first, as in `dropCanvasUploads`.
+  for (const revision of revisions) await store.dropKeptSaves(canvasId, revision)
+  const outbox = getOutbox()
+  for (const job of await queuedSaves(outbox, canvasId)) {
+    if (revisions.has(job.revision)) await outbox.remove(job.id)
+  }
 }
 
 /**
