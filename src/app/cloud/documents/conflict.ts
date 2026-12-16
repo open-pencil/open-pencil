@@ -13,6 +13,7 @@ import {
 import { reloadStorageDocumentInTab } from '@/app/tabs'
 
 import { cloudRoomPermissions } from '../rooms/live'
+import { isRoomOwnConflict } from '../rooms/saver'
 
 export type CloudConflictChoice = 'keep-both' | 'use-cloud' | 'use-mine'
 
@@ -22,6 +23,30 @@ export const conflictChoiceRequested = shallowRef<EditorStore | null>(null)
 /** Opens the choice for `store`'s conflict, once its tab shows the document's status. */
 export function requestConflictChoice(store: EditorStore): void {
   conflictChoiceRequested.value = store
+}
+
+/**
+ * Taking the stored version would discard the room's own save, whose edits the room holds and the
+ * server does not; the room's saver replaces with it instead.
+ */
+export class CloudRoomSaveError extends Error {
+  constructor() {
+    super('The room’s own save is not discarded for the stored version')
+    this.name = 'CloudRoomSaveError'
+  }
+}
+
+/** The choices a tab is offered for `conflict`: not the stored version over its room's own save. */
+export function conflictChoices(
+  store: EditorStore,
+  conflict: StorageConflict
+): readonly CloudConflictChoice[] {
+  const binding = store.getStorageBinding()
+  const roomOwn =
+    binding !== null &&
+    cloudRoomPermissions.value.has(store) &&
+    isRoomOwnConflict(binding.documentId, conflict)
+  return roomOwn ? ['keep-both', 'use-mine'] : ['keep-both', 'use-cloud', 'use-mine']
 }
 
 /**
@@ -43,7 +68,8 @@ export function readConflictPreview(
  * changed meanwhile refuses with `StorageConflictChangedError`. Keeping both moves the tab to the
  * copy when the copy is its own last save, which the tab already shows; taking the server's
  * version reloads the tab with it, unless the tab is in a live room, whose document the room
- * holds; replacing it uploads the conflicting version over the newer one.
+ * holds, and refuses over the room's own save; replacing it uploads the conflicting version over
+ * the newer one.
  */
 export async function resolveCloudConflict(
   store: EditorStore,
@@ -67,6 +93,7 @@ export async function resolveCloudConflict(
       rememberRecentStorageDocument(copyBinding, copyName, store.state.documentKind)
     }
   } else if (choice === 'use-cloud') {
+    if (!conflictChoices(store, conflict).includes('use-cloud')) throw new CloudRoomSaveError()
     const taken = await takeStoredVersion(binding.documentId, conflict)
     // A room tab shows the room's document, which its saver stores: the save discarded was not it.
     if (!cloudRoomPermissions.value.has(store)) {

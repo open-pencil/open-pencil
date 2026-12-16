@@ -7,8 +7,9 @@ import * as Y from 'yjs'
 import { connectCollabRoom } from '@open-pencil/collab'
 import { createDeferred } from '@open-pencil/std/async'
 
-import { resolveCloudConflict } from '@/app/cloud/documents/conflict'
+import { CloudRoomSaveError, resolveCloudConflict } from '@/app/cloud/documents/conflict'
 import { cloudSyncState } from '@/app/cloud/documents/status'
+import { isRoomOwnConflict } from '@/app/cloud/rooms/saver'
 import { roomForStore } from '@/app/collab/rooms'
 import type { EditorStore } from '@/app/editor/session'
 import { readStorageConflict } from '@/app/storage/sync'
@@ -352,5 +353,44 @@ describe('a room’s tab moved to another document', () => {
     inRoom.setDocumentSource('Design.fig', 'fig')
 
     expect(roomForStore(inRoom)).toBeUndefined()
+  })
+})
+
+describe('a conflict of the room’s own save in its tab', () => {
+  /**
+   * The saver's own save conflicts and waits for the person, as it does while the saver is unsure
+   * whether the room is still the document's, after a restore elsewhere.
+   */
+  async function roomSaveConflict() {
+    const inRoom = await openWindow()
+    await joinAsSaver(inRoom, async () => false)
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    const roomWork = await editAndSave(inRoom, 'Room')
+    await drain()
+    return { inRoom, roomWork, offered: await offeredConflict(binding.documentId) }
+  }
+
+  test('is the room’s own', async () => {
+    const { offered } = await roomSaveConflict()
+    expect(isRoomOwnConflict(binding.documentId, offered)).toBe(true)
+  })
+
+  test('is not one of a save made outside the room', async () => {
+    await outsideConflictBehindRoom()
+    expect(isRoomOwnConflict(binding.documentId, await offeredConflict(binding.documentId))).toBe(
+      false
+    )
+  })
+
+  test('refuses to take the stored version over it', async () => {
+    const { inRoom, roomWork, offered } = await roomSaveConflict()
+
+    await expect(
+      resolveCloudConflict(inRoom, 'use-cloud', 'Design (copy)', offered)
+    ).rejects.toBeInstanceOf(CloudRoomSaveError)
+    await drain()
+
+    expect(await readStorageConflict(binding.documentId)).toEqual(offered)
+    expect(await local()).toEqual(roomWork)
   })
 })

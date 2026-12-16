@@ -14,7 +14,8 @@ import {
   kickSyncEngine,
   readStorageConflict,
   replaceStoredVersion,
-  StorageConflictChangedError
+  StorageConflictChangedError,
+  type StorageConflict
 } from '@/app/storage/sync'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
@@ -24,6 +25,17 @@ const roomSaves = new Map<EditorStore, () => ReadonlySet<number>>()
 /** The local revisions of the saves `store` made for its room, which the room's edits are in. */
 export function roomSavesOf(store: EditorStore): ReadonlySet<number> {
   return new Set(roomSaves.get(store)?.() ?? [])
+}
+
+/**
+ * Whether `conflict` is of a save a tab on this device made for document `documentId`'s room, which
+ * holds its edits: one its saver replaces with on its own, rather than one to discard.
+ */
+export function isRoomOwnConflict(documentId: string, conflict: StorageConflict): boolean {
+  return [...roomSaves].some(
+    ([store, saves]) =>
+      store.getStorageBinding()?.documentId === documentId && saves().has(conflict.revision)
+  )
 }
 
 /**
