@@ -2,3 +2,4 @@
 - A conflict choice confirmed after the conflict was resolved in another window no longer discards, copies, or uploads a different save; the choice opens again for the save that conflicts now.
 - A save made outside a Cloud document's room on the same device now waits for your choice when it conflicts, instead of being stored over a collaborator's version by the room.
 - A tab that views a Cloud document's room, or stops saving for it, no longer discards an unsent save made outside the room on the same device.
+- Restoring a Cloud document to an earlier version keeps an unsent save made outside its room on the same device, which then asks how to resolve it, instead of discarding it.

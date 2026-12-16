@@ -18,6 +18,14 @@ import {
 } from '@/app/storage/sync'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
+/** Each saving tab's record of the saves it made for its room, while the room is open. */
+const roomSaves = new Map<EditorStore, () => ReadonlySet<number>>()
+
+/** The local revisions of the saves `store` made for its room, which the room's edits are in. */
+export function roomSavesOf(store: EditorStore): ReadonlySet<number> {
+  return new Set(roomSaves.get(store)?.() ?? [])
+}
+
 /**
  * The editor that saves the room's document: the one with the lowest presence client among
  * signed-in editors, as the relay stamps them. Guests from a link may edit but cannot save.
@@ -79,6 +87,8 @@ export function followSaver(
    * this device, such as a save made outside the room or one this tab opened, wait for the person.
    */
   let made = new Set<number>()
+  roomSaves.set(store, () => made)
+  onScopeDispose(() => roomSaves.delete(store))
   watch(
     () => store.getStorageSaveBase(),
     (base) => {

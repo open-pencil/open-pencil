@@ -17,7 +17,7 @@ import { cloudShareTarget } from '../sharing/document'
 import { versionsChanged } from '../versions/history'
 import { serveRoomAgentTools } from './agent-tools'
 import { accountRoomIdentity } from './identity'
-import { electCloudSaver, followSaver } from './saver'
+import { electCloudSaver, followSaver, roomSavesOf } from './saver'
 import { onceOnServer, shareRoomUploads, uploadStoredDocument } from './upload'
 
 /** Each Cloud tab's permission in its room, for the status beside the name. */
@@ -406,9 +406,12 @@ export async function restartCloudRoom(store: EditorStore): Promise<void> {
   if (!binding || restarting.has(store)) return
   restarting.add(store)
   try {
+    // The room's own saves, which the restore leaves behind; saves made outside it stay.
+    const made = roomSavesOf(store)
     leaveCloudRoom(store)
     // The tab shows what it downloaded: another tab of the document may still write the local copy.
-    await reloadStorageDocumentInTab(store, await adoptStoredVersion(binding.documentId), binding)
+    const restored = await adoptStoredVersion(binding.documentId, made)
+    await reloadStorageDocumentInTab(store, restored, binding)
     // The restore is in the history now; the old room closed before it could say so.
     versionsChanged(store)
     await startCloudRoom(store)
