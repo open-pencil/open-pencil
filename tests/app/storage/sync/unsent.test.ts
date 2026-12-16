@@ -5,6 +5,7 @@ import {
   getOutbox,
   readStorageConflict,
   replaceStoredVersion,
+  StorageConflictChangedError,
   takeStoredVersion
 } from '@/app/storage/sync'
 import { deleteStoredDocument } from '@/app/storage/workspace/delete'
@@ -193,7 +194,10 @@ describe('another window’s save behind a conflict', () => {
       await takeStoredVersion(binding.documentId, offered)
       await drain()
     })
-    await replaceStoredVersion(binding.documentId, offered)
+    // The conflict it was offered for is gone, so replacing refuses.
+    await expect(replaceStoredVersion(binding.documentId, offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
     await drain()
 
     expect(await conflict()).toMatchObject({ conflictRevision: 'r2' })

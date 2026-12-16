@@ -6,6 +6,7 @@ import {
   keepBothVersions,
   readStorageConflict,
   replaceStoredVersion,
+  StorageConflictChangedError,
   takeStoredVersion
 } from '@/app/storage/sync'
 
@@ -506,5 +507,29 @@ describe('resolving a conflict with another window’s save waiting behind it', 
     expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
     expect(await queued()).toBe(0)
     expect(await keptSaves()).toBe(0)
+  })
+})
+
+describe('replacing the stored version with a conflicting save', () => {
+  test('refuses once a save made from it replaced it while the state was written', async () => {
+    const window = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    await editAndSave(window, 'Mine')
+    await drain()
+    const offered = await offeredConflict(binding.documentId)
+    let latest: number[] = []
+    const updateMeta = storage.store.updateMeta.bind(storage.store)
+    // The window saves again on the conflicting save, which its new save replaces in the queue.
+    spyOn(storage.store, 'updateMeta').mockImplementationOnce(async (...args) => {
+      setOnline(false)
+      latest = await editAndSave(window, 'Mine, more')
+      return updateMeta(...args)
+    })
+
+    await expect(replaceStoredVersion(binding.documentId, offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
+    expect(await local()).toEqual(latest)
+    expect(await queued()).toBe(1)
   })
 })

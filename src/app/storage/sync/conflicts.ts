@@ -229,16 +229,20 @@ export async function replaceStoredVersion(
     named === null ? await conflictedCanvas(canvasId, conflict) : checked
   const baseRevision = newest ?? meta.remoteRevision ?? null
   const outbox = getOutbox()
-  await store.updateMeta(canvasId, {
-    syncStatus: 'pending',
-    // The copy's bytes now build on that revision, when they are the save that conflicted.
-    ...(conflicting.revision === meta.revision && { remoteRevision: baseRevision }),
-    lastSyncError: null
-  })
+  await store.updateMeta(canvasId, { syncStatus: 'pending', lastSyncError: null })
+  // The copy's bytes now build on that revision, while they are the save that conflicted.
+  await store.updateMeta(
+    canvasId,
+    { remoteRevision: baseRevision },
+    { expectedRevision: conflicting.revision }
+  )
   // It builds on that revision alone, whatever an earlier save of its own uploaded as, and no
-  // longer waits on the conflict.
+  // longer waits on the conflict. A save made from it that replaced it meanwhile builds on what
+  // it was made on, and conflicts in turn.
   const rebased = { parentRevision: null, ancestorRevisions: [], baseRevision, conflict: undefined }
-  await outbox.update({ ...conflicting, ...rebased, nextAttemptAt: Date.now() })
+  if (!(await outbox.update({ ...conflicting, ...rebased, nextAttemptAt: Date.now() }))) {
+    throw new StorageConflictChangedError(canvasId)
+  }
   emitStorageWorkspaceEvent({ ...storageLocationOf(meta), documentId: canvasId, kind: 'changed' })
   void kickSyncEngine()
 }

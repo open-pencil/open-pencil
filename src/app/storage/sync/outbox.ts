@@ -41,8 +41,8 @@ export type OutboxEnqueueInput = Omit<
 export type Outbox = {
   list(): Promise<OutboxJob[]>
   enqueue(job: OutboxEnqueueInput): Promise<OutboxJob>
-  /** Replaces a queued job; one no longer queued stays gone. */
-  update(job: OutboxJob): Promise<void>
+  /** Replaces a queued job; one no longer queued stays gone. Whether it was still queued. */
+  update(job: OutboxJob): Promise<boolean>
   remove(id: string): Promise<void>
   clear(): Promise<void>
 }
@@ -97,7 +97,9 @@ export function createMemoryOutbox(): Outbox {
       return queued.job
     },
     async update(job) {
-      jobs = jobs.map((queued) => (queued.id === job.id ? job : queued))
+      const queued = jobs.some((candidate) => candidate.id === job.id)
+      if (queued) jobs = jobs.map((candidate) => (candidate.id === job.id ? job : candidate))
+      return queued
     },
     async remove(id) {
       jobs = jobs.filter((job) => job.id !== id)
@@ -137,8 +139,10 @@ export function createIdbOutbox(): Outbox {
     async update(job) {
       // A job a newer save replaced while it ran stays gone.
       const transaction = (await database.open()).transaction(STORE, 'readwrite')
-      if (await transaction.store.get(job.id)) await transaction.store.put(job)
+      const queued = (await transaction.store.get(job.id)) !== undefined
+      if (queued) await transaction.store.put(job)
       await transaction.done
+      return queued
     },
 
     async remove(id) {
