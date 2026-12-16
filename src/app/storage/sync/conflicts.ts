@@ -134,15 +134,21 @@ export async function takeStoredVersion(
  * made meanwhile stays queued, and the copy with it.
  */
 async function takeStoredOver(
-  { store, meta }: ConflictedCanvas,
+  { store, meta, conflict }: ConflictedCanvas,
   conflicting: OutboxJob
 ): Promise<StorageContentWithBase> {
   const canvasId = meta.id
   const location = storageLocationOf(meta)
   const outbox = getOutbox()
   const content = await createStorageAdapter(location).getDocument(canvasId)
+  // Only while it still waits on that conflict: replaced with meanwhile, its upload goes ahead.
+  // A save made from it that took its place stays, and conflicts in turn.
+  const stillConflicted = (job: OutboxJob) =>
+    job.conflict !== undefined && job.conflict.remoteRevision === conflict.conflictRevision
+  if (!(await outbox.removeUnlessChanged(conflicting.id, stillConflicted))) {
+    throw new StorageConflictChangedError(canvasId)
+  }
   await store.dropKeptSaves(canvasId, conflicting.revision)
-  await outbox.remove(conflicting.id)
   const localRevision = await seedUnlessWaiting(meta, content)
   // A save made over the discarded one while the copy still held it, as while the stored
   // version was written, set it aside again; once the copy holds neither, nothing keeps it.

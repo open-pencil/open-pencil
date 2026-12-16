@@ -44,6 +44,11 @@ export type Outbox = {
   /** Replaces a queued job; one no longer queued stays gone. Whether it was still queued. */
   update(job: OutboxJob): Promise<boolean>
   remove(id: string): Promise<void>
+  /**
+   * Removes job `id` unless it is still queued and no longer `matches`, in one step: false when it
+   * is kept for that. One gone already, as a save made from it replaces it, needs no removing.
+   */
+  removeUnlessChanged(id: string, matches: (job: OutboxJob) => boolean): Promise<boolean>
   clear(): Promise<void>
 }
 
@@ -104,6 +109,12 @@ export function createMemoryOutbox(): Outbox {
     async remove(id) {
       jobs = jobs.filter((job) => job.id !== id)
     },
+    async removeUnlessChanged(id, matches) {
+      const job = jobs.find((candidate) => candidate.id === id)
+      if (job && !matches(job)) return false
+      jobs = jobs.filter((candidate) => candidate.id !== id)
+      return true
+    },
     async clear() {
       jobs = []
     }
@@ -147,6 +158,15 @@ export function createIdbOutbox(): Outbox {
 
     async remove(id) {
       await (await database.open()).delete(STORE, id)
+    },
+
+    async removeUnlessChanged(id, matches) {
+      const transaction = (await database.open()).transaction(STORE, 'readwrite')
+      const job = await transaction.store.get(id)
+      const kept = job !== undefined && !matches(job)
+      if (job && !kept) await transaction.store.delete(id)
+      await transaction.done
+      return !kept
     },
 
     async clear() {

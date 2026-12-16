@@ -533,3 +533,31 @@ describe('replacing the stored version with a conflicting save', () => {
     expect(await queued()).toBe(1)
   })
 })
+
+describe('keeping both while another window replaces with the same save', () => {
+  test('leaves the upload the other window approved, and the copy it made', async () => {
+    const window = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    const mine = await editAndSave(window, 'Mine')
+    await drain()
+    const offered = await offeredConflict(binding.documentId)
+    setOnline(false)
+    const writeCanvas = storage.store.writeCanvas.bind(storage.store)
+    // Another window replaces the stored version with the save while the copy is written.
+    spyOn(storage.store, 'writeCanvas').mockImplementationOnce(async (input) => {
+      await replaceStoredVersion(binding.documentId, offered)
+      return writeCanvas(input)
+    })
+
+    await expect(
+      keepBothVersions(binding.documentId, 'Design (copy)', offered)
+    ).rejects.toBeInstanceOf(StorageConflictChangedError)
+    setOnline(true)
+    await drain()
+
+    expect(stored()).toEqual(mine)
+    const copies = [...storage.provider.documents].filter(([id]) => id !== binding.documentId)
+    expect(copies.map(([, document]) => [...document.bytes])).toEqual([mine])
+    expect(await readStorageConflict(binding.documentId)).toBeNull()
+  })
+})
