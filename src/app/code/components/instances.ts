@@ -1,6 +1,7 @@
 import { omit, pick, uniq } from 'es-toolkit'
 
-import type { ComponentHost } from '@open-pencil/code-components'
+import { ComponentRenderError, type ComponentHost } from '@open-pencil/code-components'
+import type { ProjectComponent } from '@open-pencil/code-components/schema'
 import type { Editor, EditorUndoStep } from '@open-pencil/core'
 import {
   createCodeInstance,
@@ -17,10 +18,12 @@ import {
   codePropControls,
   codeSlotBoxes,
   codeSlotPlaceholderId,
+  projectCodeComponent,
   readCodeComponent,
   withCodeComponent,
   withCodeSlot,
   type CodeComponent,
+  type CodeComponentProp,
   type CodeSlotBox
 } from '@open-pencil/scene-graph/code-components'
 import { inspectedFrame } from '@open-pencil/scene-graph/generated'
@@ -51,7 +54,7 @@ const hosts = new Map<string, ComponentHost>()
  * the editor's own carries, or a frame of a project's dev server. A project's host at an address
  * the settings no longer name is taken down.
  */
-async function componentHost(component: CodeComponent): Promise<ComponentHost> {
+async function componentHost(component: Pick<CodeComponent, 'module'>): Promise<ComponentHost> {
   const { componentHostName, createNamedHost } = await import('@/app/code/components/host')
   const name = componentHostName(component)
   for (const [other, host] of hosts) {
@@ -68,6 +71,24 @@ async function componentHost(component: CodeComponent): Promise<ComponentHost> {
     })
   hosts.set(name, host)
   return host
+}
+
+/**
+ * The components the project at the settings' dev server offers. It rejects when no dev server
+ * with the plugin answers there.
+ */
+export async function projectComponents(): Promise<ProjectComponent[]> {
+  const { componentHostName } = await import('@/app/code/components/host')
+  const name = componentHostName({ module: '/' })
+  const host = await componentHost({ module: '/' })
+  try {
+    return await host.list()
+  } catch (error) {
+    // A frame of a server that was not there never answers: the next try starts another.
+    if (hosts.get(name) === host) hosts.delete(name)
+    host.dispose()
+    throw error
+  }
 }
 
 /** The layers of what `component` renders with its props, in the session's host. */
@@ -121,12 +142,62 @@ export async function placeCodeComponent(
 ): Promise<string> {
   const framework = codeComponentFramework(file.name)
   if (!framework) throw new Error(`${file.name} is not a Vue or React component file`)
-  const component: CodeComponent = {
-    framework,
-    filename: file.name,
-    source: file.source,
-    props: {}
+  return placeComponent(
+    editor,
+    { framework, filename: file.name, source: file.source, props: {} },
+    point
+  )
+}
+
+/**
+ * Places a project's component, named by its module, on the current page as a code instance
+ * centred on `center`, drawn as it renders without props; the instance's id.
+ */
+export async function placeProjectComponent(
+  editor: Editor,
+  module: string,
+  center: Vector
+): Promise<string> {
+  const component = projectCodeComponent(module)
+  if (!component) throw new Error(`${module} is not a Vue or React component file`)
+  try {
+    return await placeComponent(editor, component, center, true)
+  } catch (error) {
+    // A component that needs props it was not given is placed with an empty value for each.
+    const props = error instanceof ComponentRenderError ? requiredProps(error.props) : {}
+    if (Object.keys(props).length === 0) throw error
+    return placeComponent(editor, { ...component, props }, center, true)
   }
+}
+
+/** An empty value of each type a prop may declare, which a component placed without props gets. */
+const EMPTY_PROP_VALUES: Record<string, (name: string) => unknown> = {
+  // Its own name, so the text it becomes is there to see.
+  String: (name) => name,
+  Number: () => 0,
+  Boolean: () => false,
+  Array: () => [],
+  Object: () => ({})
+}
+
+/** A value for each prop among `declared` that is required, by the first type it declares. */
+function requiredProps(declared: readonly CodeComponentProp[]): CodeComponent['props'] {
+  const props: CodeComponent['props'] = {}
+  for (const prop of declared) {
+    const type = prop.types.at(0)
+    if (!prop.required || type === undefined || !Object.hasOwn(EMPTY_PROP_VALUES, type)) continue
+    props[prop.name] = EMPTY_PROP_VALUES[type](prop.name)
+  }
+  return props
+}
+
+/** Places `component` at `point`: its top-left corner there, or its centre when `centred`. */
+async function placeComponent(
+  editor: Editor,
+  component: CodeComponent,
+  point: Vector,
+  centred = false
+): Promise<string> {
   // Rendered before the edit, so edits made meanwhile stay out of its undo step.
   const layers = await renderedLayers(component)
   const pageId = editor.state.currentPageId
@@ -134,6 +205,13 @@ export async function placeCodeComponent(
     const instance = createCodeInstance(editor.graph, pageId, component, point)
     setCodeInstanceLayers(editor.graph, instance.id, layers)
     computeAllLayouts(editor.graph, pageId)
+    const placed = editor.graph.getNode(instance.id)
+    if (centred && placed) {
+      editor.graph.updateNode(instance.id, {
+        x: point.x - placed.width / 2,
+        y: point.y - placed.height / 2
+      })
+    }
     editor.select([instance.id])
     return instance.id
   })

@@ -22,6 +22,18 @@ export type ComponentFramework = v.InferOutput<typeof componentFrameworkSchema>
 
 const propsSchema = v.record(v.string(), v.unknown())
 
+/** A module of a project, as its host's own server names it, such as `/src/Button.vue`. */
+const moduleSchema = v.pipe(v.string(), v.maxLength(MAX_MODULE_LENGTH))
+
+/** A component a project offers: the module it is the default export of. */
+const projectComponentSchema = v.object({
+  module: moduleSchema,
+  framework: componentFrameworkSchema,
+  /** Its file's name, which it is listed by. */
+  filename: v.string()
+})
+export type ProjectComponent = v.InferOutput<typeof projectComponentSchema>
+
 /**
  * A layer that is slot content: the component lays out an element of its size in its place, and
  * what it rendered says where that element went.
@@ -117,7 +129,7 @@ const actionSchema = v.variant('action', [
      * The module whose default export is the component, as the host's own server names it, such
      * as `/src/components/Button.vue`, for a host that runs a project's modules.
      */
-    module: v.optional(v.pipe(v.string(), v.maxLength(MAX_MODULE_LENGTH))),
+    module: v.optional(moduleSchema),
     props: propsSchema,
     slots: slotsSchema,
     reads: readsSchema
@@ -129,7 +141,9 @@ const actionSchema = v.variant('action', [
     slots: slotsSchema,
     reads: readsSchema
   }),
-  v.object({ action: v.literal('unmount'), mount: v.string() })
+  v.object({ action: v.literal('unmount'), mount: v.string() }),
+  /** Asks which components the host offers; one that compiles what it is sent offers none. */
+  v.object({ action: v.literal('list') })
 ])
 export type HostAction = v.InferInput<typeof actionSchema>
 /** A request to mount a component, as a host reads it. */
@@ -151,13 +165,17 @@ const resultSchema = v.variant('ok', [
     snapshot: v.optional(componentSnapshotSchema),
     props: v.optional(v.array(codeComponentPropSchema)),
     /** The slots the component's source declares; a framework whose source names none gives none. */
-    slots: v.optional(v.array(v.string()))
+    slots: v.optional(v.array(v.string())),
+    /** The components the host offers, in answer to a request for them. */
+    components: v.optional(v.array(projectComponentSchema))
   }),
   v.object({
     type: v.literal(HOST_RESULT),
     id: v.string(),
     ok: v.literal(false),
-    error: v.string()
+    error: v.string(),
+    /** The props a component that failed to mount declares, where its framework declares any. */
+    props: v.optional(v.array(codeComponentPropSchema))
   })
 ])
 export type HostResult = v.InferOutput<typeof resultSchema>
@@ -177,3 +195,6 @@ export const projectHostConfigSchema = v.object({
   /** Origins of editors the page answers, besides pages this computer serves to itself. */
   editors: v.array(v.string())
 })
+
+/** The modules a project's host page offers as components, as the page's own script lists them. */
+export const projectModulesSchema = v.array(moduleSchema)

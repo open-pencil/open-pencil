@@ -12,6 +12,7 @@ import { instancePlacement, openLibraryBrowser, useLibraryService } from '@/app/
 import { openExternalLink } from '@/app/shell/ui'
 import AssetThumbnail from '@/components/assets-panel/AssetThumbnail.vue'
 import { findAssetPage } from '@/components/assets-panel/page'
+import ProjectComponents from '@/components/assets-panel/ProjectComponents.vue'
 import { nodeIcon } from '@/components/icons'
 import { useLibraryEntry } from '@/components/libraries/useLibraryEntry'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -70,6 +71,8 @@ const { updateCount: libraryUpdateCount, openManager: openLibraries } = useLibra
   libraryService
 )
 const insertingAssetId = ref<string | null>(null)
+/** How many of the project's components the search shows, which the panel is not empty with. */
+const projectCount = ref(0)
 const insertButton = {
   color: 'neutral' as const,
   variant: 'ghost' as const,
@@ -307,6 +310,7 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
     </div>
 
     <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
+      <ProjectComponents :query="query" @count="projectCount = $event" />
       <section v-for="group in assetGroups" :key="group.pageId" class="mb-3">
         <h2 class="mb-1 px-1 text-2xs font-semibold text-muted">
           {{ group.pageName }}
@@ -444,7 +448,7 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
       </section>
 
       <AppPlaceholder
-        v-if="filteredAssets.length === 0"
+        v-if="filteredAssets.length === 0 && projectCount === 0"
         data-test-id="assets-empty"
         :label="panels.noLocalComponents"
         size="compact"

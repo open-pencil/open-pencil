@@ -13,6 +13,7 @@ import {
   type ComponentSnapshot,
   type HostAction,
   type HostSuccess,
+  type ProjectComponent,
   type SlotBox
 } from './schema'
 
@@ -39,6 +40,17 @@ export interface RenderedComponent {
   slots: string[]
 }
 
+/** A component its host failed to mount, with the props it declares, which it may have needed. */
+export class ComponentRenderError extends Error {
+  constructor(
+    message: string,
+    readonly props: ComponentProp[]
+  ) {
+    super(message)
+    this.name = 'ComponentRenderError'
+  }
+}
+
 /** A mounted component: render it again with other props, or take it down. */
 export interface ComponentMount {
   readonly rendered: RenderedComponent
@@ -54,6 +66,8 @@ export interface ComponentHost {
     props?: Record<string, unknown>,
     slots?: readonly SlotBox[]
   ): Promise<ComponentMount>
+  /** The components the host offers: a project's, or none from one that compiles what it is sent. */
+  list(): Promise<ProjectComponent[]>
   /** Removes the frame with everything mounted in it. */
   dispose(): void
 }
@@ -132,7 +146,7 @@ export function createComponentHost(options: ComponentHostOptions): ComponentHos
     if (!waiting) return
     pending.delete(message.id)
     if (message.ok) waiting.answer.resolve(message)
-    else waiting.answer.reject(new Error(message.error))
+    else waiting.answer.reject(new ComponentRenderError(message.error, message.props ?? []))
   }
   window.addEventListener('message', onMessage)
   ;(options.container ?? document.body).append(iframe)
@@ -176,6 +190,7 @@ export function createComponentHost(options: ComponentHostOptions): ComponentHos
         }
       }
     },
+    list: async () => (await send({ action: 'list' })).components ?? [],
     dispose() {
       window.removeEventListener('message', onMessage)
       for (const { answer } of pending.values()) answer.reject(new Error('The host was disposed.'))

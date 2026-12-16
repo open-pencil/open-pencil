@@ -1,3 +1,1 @@
-import { startProjectHost } from './project'
-
-startProjectHost()
+export { startProjectHost } from './project'

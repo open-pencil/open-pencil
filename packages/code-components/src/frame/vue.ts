@@ -106,4 +106,4 @@ async function mount(
 }
 
 /** Vue as a host frame mounts components with it. */
-export const vueAdapter: FrameworkAdapter = { mount, modules: { vue: Vue } }
+export const vueAdapter: FrameworkAdapter = { mount, declares: vueProps, modules: { vue: Vue } }
