@@ -409,10 +409,11 @@ describe('render bounds of a mask run under a frame', () => {
     expect(bounds(frame)).toEqual([0, 1000, 136, 236])
   })
 
-  test('a masked layer partly past the mask counts only inside it', () => {
+  test("a frame keeps the masked layer where the mask's blur feathers it past the mask", () => {
     const frame = frameAt(2000)
-    groupedRun(frame, { x: 150, y: 280, size: 60 })
-    expect(bounds(frame)).toEqual([0, 2000, 176, 310])
+    const [mask] = groupedRun(frame, { x: 150, y: 280, size: 60 }).children
+    mask.effects = [blur('LAYER_BLUR', 10)]
+    expect(bounds(frame)).toEqual([0, 2000, 186, 320])
   })
 
   test('a group counts a run whole only while groups alone hold it', () => {

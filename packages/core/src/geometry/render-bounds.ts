@@ -372,13 +372,13 @@ type MaskRunDrawn = {
  * Bounds of a mask run. Counted by its `masks`, Figma takes each mask whole, even transparent or
  * with nothing to mask, its effects only as far as its own box and the masked layers reach, and
  * the masked layers only inside the masks; counted by its `ink`, only what the masked layers draw
- * inside the masks (Figma desktop, live). `drawn` reach keeps the masks' effects whole, as the
- * canvas draws them.
+ * inside the masks and their effects (Figma desktop, live). `drawn` reach keeps the masks'
+ * effects whole, as the canvas draws them.
  */
 function maskRunBounds(run: MaskRunDrawn, options: RenderBoundsOptions): VisualBounds | null {
   if (options.reach === 'drawn' || !run.masks) return run.masks
   if (options.maskRuns === 'ink') {
-    return run.bare && run.masked && intersectVisualBounds(run.bare, run.masked)
+    return run.masked && intersectVisualBounds(run.masks, run.masked)
   }
   const extent = unionVisualBounds(run.bare, run.masked)
   return extent && intersectVisualBounds(run.masks, extent)
