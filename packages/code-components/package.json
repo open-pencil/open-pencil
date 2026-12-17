@@ -114,7 +114,7 @@
     "react-dom": "^19.3.0",
     "tsdown": "^0.23.8",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vite": "8.1.4",
+    "vite": "8.1.7",
     "vue": "^3.5.47"
   },
   "peerDependencies": {
