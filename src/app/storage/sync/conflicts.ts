@@ -78,20 +78,13 @@ async function conflictedCanvas(canvasId: string, expected: StorageConflict) {
   return current
 }
 
-/**
- * Drops the queued uploads of a document's saves `revisions`, and what was kept of them, for edits
- * kept elsewhere; other saves of the document stay and upload in turn.
- */
-export async function dropCanvasSaves(canvasId: string, revisions: ReadonlySet<number>) {
-  if (revisions.size === 0) return
-  const store = getLocalCanvasStore()
+/** Drops a document's queued uploads, and what was kept of them, for edits kept elsewhere. */
+export async function dropCanvasUploads(canvasId: string): Promise<void> {
   // The kept saves go first: a job left without its save is dropped when it runs, while a kept
   // save left without its job would wait for one.
-  for (const revision of revisions) await store.dropKeptSaves(canvasId, revision)
+  await getLocalCanvasStore().dropKeptSaves(canvasId)
   const outbox = getOutbox()
-  for (const job of await queuedSaves(outbox, canvasId)) {
-    if (revisions.has(job.revision)) await outbox.remove(job.id)
-  }
+  for (const job of await queuedSaves(outbox, canvasId)) await outbox.remove(job.id)
 }
 
 /**
@@ -171,21 +164,16 @@ async function takeStoredOver(
 }
 
 /**
- * Makes the provider's current revision this device's copy, as after the document was restored to
- * a version elsewhere, dropping the room's own queued saves `roomSaves`, whose edits the room
- * leaves behind. A save made outside the room stays queued, and the copy with it, and conflicts in
- * turn with the restored revision. Returns the bytes, which another tab of the document may
- * overwrite in the local copy at any moment, and the revision they are.
+ * Makes the provider's current revision this device's copy, dropping queued uploads, as after the
+ * document was restored to a version elsewhere. Returns the bytes, which another tab of the
+ * document may overwrite in the local copy at any moment, and the revision they are.
  */
-export async function adoptStoredVersion(
-  canvasId: string,
-  roomSaves: ReadonlySet<number>
-): Promise<StorageContentWithBase> {
+export async function adoptStoredVersion(canvasId: string): Promise<StorageContentWithBase> {
   const meta = await getLocalCanvasStore().getMeta(canvasId)
   if (!meta) throw new Error('This device has no copy of the document')
   const location = storageLocationOf(meta)
   const content = await createStorageAdapter(location).getDocument(canvasId)
-  await dropCanvasSaves(canvasId, roomSaves)
+  await dropCanvasUploads(canvasId)
   const localRevision = await seedUnlessWaiting(meta, content)
   emitStorageWorkspaceEvent({ ...location, documentId: canvasId, kind: 'changed' })
   return { bytes: content.bytes, base: { localRevision, remoteRevision: content.revision } }
