@@ -103,6 +103,7 @@ const GEOMETRY_FIELDS: ReadonlySet<string> = new Set([
   'width',
   'height',
   'rotation',
+  'skew',
   'flipX',
   'flipY'
 ])

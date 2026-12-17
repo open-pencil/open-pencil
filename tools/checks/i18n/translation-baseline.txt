@@ -28,6 +28,7 @@ de:diagnostics.durationMs
 de:editor.cornerRadius
 de:files.createBoard
 de:files.createDesign
+de:find.kindText
 de:menu.text
 de:panels.mesh
 de:panels/behaviours.behaviourDialog
@@ -159,6 +160,8 @@ fr:design-check.scopePage
 fr:design-check.suggestions
 fr:diagnostics.title
 fr:files.createDesign
+fr:find.kindImage
+fr:find.kindInstance
 fr:pages.pageName
 fr:pages.pages
 fr:panels.meshPoint

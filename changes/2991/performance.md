@@ -1,0 +1,1 @@
+- Dragging the playhead on the Motion timeline stays smooth on frames with hundreds of animated layers.

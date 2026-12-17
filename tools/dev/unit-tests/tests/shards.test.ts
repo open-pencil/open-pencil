@@ -60,6 +60,7 @@ test('canonical destinations are registered before they hold files', async () =>
     'vue',
     'fig',
     'kiwi',
+    'pixso',
     'dom-css',
     'design-jsx',
     'emit',

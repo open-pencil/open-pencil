@@ -68,6 +68,7 @@ export default defineConfig(
       'specs/index': './src/specs/index.ts',
       'libraries/index': './src/libraries/index.ts',
       'statuses/index': './src/statuses/index.ts',
+      stretch: './src/stretch.ts',
       strokes: './src/strokes.ts',
       'text/index': './src/text/index.ts',
       'text/direction': './src/text/direction.ts',

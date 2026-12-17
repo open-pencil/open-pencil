@@ -1,10 +1,14 @@
+import { round } from 'es-toolkit/math'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { localTransformFromWorld } from '@open-pencil/scene-graph/coordinate'
 import {
   parseCSSTransformOrigin,
   parseCSSTransforms,
   type CSSTransformStyle
 } from '@open-pencil/scene-graph/css'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import { MAX_SKEW } from '@open-pencil/scene-graph/layout'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { MIN_RESCALE, rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
 
@@ -65,7 +69,7 @@ export function recordCSSTransform(
   }
 }
 
-const DEGREE_PRECISION = 1e6
+const DEGREE_DECIMALS = 6
 
 /** Layers that take an uneven scale by their size alone, having no content to keep in proportion. */
 const STRETCHABLE = new Set<SceneNode['type']>(['FRAME', 'RECTANGLE', 'ELLIPSE'])
@@ -87,11 +91,29 @@ function scaleLayer(graph: SceneGraph, node: SceneNode, sx: number, sy: number):
 }
 
 /**
+ * The turn and skew a matrix gives a layer, read to a millionth of a degree, so 45deg is 45 and
+ * not the float its matrix rounds to, which differs between platforms.
+ */
+function layerTurn(node: SceneNode, matrix: Mat3, leans: boolean) {
+  const placed = localTransformFromWorld(node, matrix, Matrix.identity())
+  return {
+    rotation: round(placed?.rotation ?? 0, DEGREE_DECIMALS),
+    skew: leans ? round(placed?.skew ?? 0, DEGREE_DECIMALS) : 0
+  }
+}
+
+/** Whether a transform leans its axes further than a layer can, whose size must not make up for it. */
+function leansTooFar([a, c, , b, d]: Mat3): boolean {
+  const sine = (a * c + b * d) / (Math.hypot(a, b) * Math.hypot(c, d))
+  return Math.abs(sine) > Math.sin(((MAX_SKEW + EPSILON) * Math.PI) / 180)
+}
+
+/**
  * Turns, scales, and moves a laid-out layer as its element's transform does. A layer turns and
- * mirrors about its center, so the transform's turn becomes its rotation, a mirror its flip, its
- * scale the layer's size where `scaleLayer` can give it one, and how far it moves its center its
- * offset. A skew, which a layer cannot hold, is left out, and so is a scale the layer cannot take:
- * the layer then keeps its size, centered where the transformed element is.
+ * mirrors about its center, so the transform's turn becomes its rotation, a lean its skew, a
+ * mirror its flip, its scale the layer's size where `scaleLayer` can give it one, and how far it
+ * moves its center its offset. A scale the layer cannot take is left out: the layer then keeps its
+ * size, centered where the transformed element is.
  * CSS draws a transformed element without moving the others, so a layer that moves or resizes
  * out of auto layout or a grid takes its parent's layout off, which keeps its siblings where they
  * were laid out.
@@ -108,14 +130,8 @@ function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransf
   if (!matrix) return
   const [a, c, , b, d] = matrix
   const flipped = a * d - b * c < 0
-  // Only a turn that keeps the box's corners square becomes a rotation; a skewed box keeps none.
-  const square = Math.abs(a * c + b * d) < EPSILON * Math.max(1, a * a + b * b, c * c + d * d)
-  // Read to a millionth of a degree, so 45deg is 45 and not the float its matrix rounds to,
-  // which differs between platforms.
-  const rotation = square
-    ? Math.round(((Math.atan2(b, flipped ? -a : a) * 180) / Math.PI) * DEGREE_PRECISION) /
-      DEGREE_PRECISION
-    : 0
+  const drawable = !leansTooFar(matrix)
+  const { rotation, skew } = layerTurn({ ...node, flipX: flipped }, matrix, drawable)
   const origin = parseCSSTransformOrigin(transform.origin, box)
   // The layer's center, from the element's top left, about which the layer turns.
   const center = { x: node.width / 2 - element.x, y: node.height / 2 - element.y }
@@ -127,14 +143,15 @@ function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransf
   const moved = Matrix.mapPoint(aboutOrigin, center)
   const { width, height } = node
   const resized =
-    square && scaleLayer(graph, node, Math.hypot(a, b), Math.hypot(c, d))
-      ? width !== node.width || height !== node.height
-      : false
+    drawable &&
+    scaleLayer(graph, node, Math.hypot(a, b), Math.hypot(c, d)) &&
+    (width !== node.width || height !== node.height)
   // The layer's top left moves with its center, and by half of what it grew or shrank.
   const dx = moved.x - center.x + (width - node.width) / 2
   const dy = moved.y - center.y + (height - node.height) / 2
   if (Math.abs(rotation) > EPSILON) node.rotation = rotation
-  if (square && flipped) node.flipX = !node.flipX
+  if (Math.abs(skew) > EPSILON) node.skew = skew
+  if (flipped) node.flipX = !node.flipX
   if (!resized && Math.abs(dx) < EPSILON && Math.abs(dy) < EPSILON) return
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined
   // Grid and auto layout alike would put the layer back in its place when they lay out again.

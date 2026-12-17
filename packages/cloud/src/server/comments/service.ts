@@ -12,6 +12,7 @@ import {
   type UpdateCommentThreadInput
 } from '#cloud/contract'
 import type { CloudDatabase } from '#cloud/server/db'
+import { INSERT_BATCH } from '#cloud/server/db/batches'
 import { resolveDocumentCommentAccess } from '#cloud/server/documents/access'
 import { DocumentForbiddenError, DocumentNotFoundError } from '#cloud/server/documents/errors'
 import { logCloud, loggedError } from '#cloud/server/logging'
@@ -70,9 +71,6 @@ type Mentioning<Input extends { mentions: string[] }> = Omit<Input, 'mentions'> 
 type NewThread = Mentioning<CreateCommentThreadInput>
 type NewComment = Mentioning<CreateCommentInput>
 type CommentEdit = Mentioning<UpdateCommentInput>
-
-/** Rows one insert writes, within PostgreSQL's parameters per statement. */
-const INSERT_BATCH = 500
 
 /**
  * A thread's comment times as a file gave them, each after the one before, so the first one is

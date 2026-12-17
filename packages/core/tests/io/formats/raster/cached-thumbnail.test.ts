@@ -10,6 +10,7 @@ import {
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import {
   createCanvasKitRasterCodec,
+  readCachedThumbnail,
   renderCachedThumbnail,
   renderThumbnail
 } from '@open-pencil/core/io/formats/raster'
@@ -348,5 +349,31 @@ describe('thumbnail from cached tiles', () => {
     const after = decode(expectDefined(cachedCover(scene.renderer, scene, 2), 'cover after'))
 
     expect(differenceRatio(before.data, after.data)).toBeGreaterThan(0)
+  })
+})
+
+describe('thumbnail pixels from cached tiles', () => {
+  /** The shape of the minimap, which reads the pixels. */
+  const MAP = { width: 144, height: 104 }
+
+  test('wait for the tiles, then cover the whole page in the document’s color space', () => {
+    const scene = shownGrid()
+    const read = () => readCachedThumbnail(scene.renderer, scene.graph, scene.pageId, MAP, 1)
+    expect(read()).toBeNull()
+
+    renderUntilSettled(scene.controller, scene)
+    const picture = expectDefined(read(), 'page picture')
+    // Twelve columns and four rows of 80 px squares, 100 px apart.
+    expect(picture.bounds).toEqual({ minX: 0, minY: 0, maxX: 1180, maxY: 380 })
+    expect(picture.pixels).toMatchObject({
+      width: MAP.width,
+      colorSpace: scene.graph.documentColorSpace
+    })
+  })
+
+  test('are left out once the page changed since its tiles were drawn', () => {
+    const scene = shownGrid()
+    renderUntilSettled(scene.controller, scene)
+    expect(readCachedThumbnail(scene.renderer, scene.graph, scene.pageId, MAP, 2)).toBeNull()
   })
 })

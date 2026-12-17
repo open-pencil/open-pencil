@@ -7,8 +7,9 @@ import {
   DEFAULT_STROKE_WEIGHT,
   TRANSPARENT
 } from '@open-pencil/scene-graph/constants'
-import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import { localTransformFromWorld } from '@open-pencil/scene-graph/coordinate'
 import { enforcedAspectRatio, hasLayoutGridAlignment } from '@open-pencil/scene-graph/layout'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { POINT_COUNT_RANGE } from '@open-pencil/scene-graph/polygon'
@@ -21,6 +22,7 @@ import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
 import { convertFontVariations } from './font/variations'
+import { shrinksPastPaddingAt } from './layout-version'
 import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
 import { expandPathTextLayoutBox } from './path/text-layout'
@@ -276,7 +278,7 @@ function hasFiniteLinearPart(transform: NonNullable<NodeChange['transform']>): b
 
 export function convertFigmaTransformProps(
   nc: NodeChange
-): Pick<SceneNode, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'flipX' | 'flipY'> {
+): Pick<SceneNode, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'skew' | 'flipX' | 'flipY'> {
   const width = sizeAxis(nc.size?.x)
   const height = sizeAxis(nc.size?.y)
   const transform = nc.transform
@@ -284,33 +286,20 @@ export function convertFigmaTransformProps(
   let x = finiteOrZero(transform?.m02)
   let y = finiteOrZero(transform?.m12)
   let rotation = 0
+  let skew = 0
   let flipX = false
   const type = mapNodeType(nc.type)
   // Documents and variables are not placed; every layer type is.
   if (transform && hasFiniteLinearPart(transform) && type !== 'DOCUMENT' && type !== 'VARIABLE') {
-    const t = transform
-    const det = t.m00 * t.m11 - t.m01 * t.m10
-    if (det < 0) flipX = true
-    rotation = Math.atan2(t.m10, flipX ? t.m11 : t.m00) * (180 / Math.PI)
-
-    // Reflected rotations need their angle read from the second row; treating them as ordinary
-    // rotations reverses connector instances by 180°. The Scene Graph's placement at the origin,
-    // with its own pivot and reflection, then gives the translation Figma's matrix adds.
-    const placed = getNodeLocalMatrix({
-      type,
-      x: 0,
-      y: 0,
-      width,
-      height,
-      rotation,
-      flipX,
-      flipY: false
-    })
-    x -= placed[2]
-    y -= placed[5]
+    const { m00, m01, m10, m11 } = transform
+    // A `.fig` transform says only whether a layer is mirrored, which reads as a horizontal flip.
+    flipX = m00 * m11 - m01 * m10 < 0
+    const matrix: Mat3 = [m00, m01, x, m10, m11, y, 0, 0, 1]
+    const local = localTransformFromWorld({ type, width, height, flipX }, matrix, Matrix.identity())
+    if (local) ({ x, y, rotation, skew } = local)
   }
 
-  return { x, y, width, height, rotation, flipX, flipY: false }
+  return { x, y, width, height, rotation, skew, flipX, flipY: false }
 }
 
 function convertCornerProps(
@@ -641,6 +630,7 @@ function convertLayoutProps(
   | 'counterAxisAlignContent'
   | 'itemReverseZIndex'
   | 'strokesIncludedInLayout'
+  | 'shrinksPastPadding'
   | 'layoutDirection'
 > &
   Partial<Pick<SceneNode, 'derivedLayout'>> {
@@ -670,6 +660,7 @@ function convertLayoutProps(
       nc.stackCounterAlignContent === 'SPACE_BETWEEN' ? 'SPACE_BETWEEN' : 'AUTO',
     itemReverseZIndex: nc.stackReverseZIndex ?? false,
     strokesIncludedInLayout: nc.bordersTakeSpace ?? false,
+    shrinksPastPadding: shrinksPastPaddingAt(nc.stackLayoutVersion, layoutMode),
     layoutDirection:
       readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.layoutDirection) ?? 'AUTO',
     ...(derivedLayout ? { derivedLayout } : {})

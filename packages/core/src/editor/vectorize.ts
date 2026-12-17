@@ -21,6 +21,7 @@ function replacementFrameProps(node: SceneNode) {
   return {
     name: node.name,
     rotation: node.rotation,
+    skew: node.skew,
     flipX: node.flipX,
     flipY: node.flipY,
     opacity: node.opacity,
