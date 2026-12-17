@@ -73,7 +73,18 @@ const snapshotTextSchema = v.object({
   lineStarts: v.optional(v.array(v.number()))
 })
 
-/** An element as the frame read it: what a browser's styles and layout say, and nothing else. */
+/** A picture an element shows, as the frame that rendered it read it. */
+const pictureSchema = v.object({
+  url: v.string(),
+  bytes: v.custom<Uint8Array>((value) => value instanceof Uint8Array),
+  contentType: v.optional(v.string())
+})
+type SnapshotPicture = v.InferOutput<typeof pictureSchema>
+
+/**
+ * An element as the frame read it: what a browser's styles and layout say and the pictures it
+ * shows, and nothing else.
+ */
 interface SnapshotElement {
   type: 'element'
   tagName: string
@@ -82,6 +93,9 @@ interface SnapshotElement {
   inlineStyle?: Record<string, string>
   computedStyle?: Record<string, string>
   layout?: v.InferOutput<typeof layoutSchema>
+  image?: SnapshotPicture
+  backgroundImages?: SnapshotPicture[]
+  maskImage?: SnapshotPicture
 }
 type SnapshotNode = SnapshotElement | v.InferOutput<typeof snapshotTextSchema>
 
@@ -97,7 +111,10 @@ const snapshotElementSchema: v.GenericSchema<SnapshotElement> = v.object({
   children: v.array(v.lazy(() => snapshotNodeSchema)),
   inlineStyle: v.optional(styleSchema),
   computedStyle: v.optional(styleSchema),
-  layout: v.optional(layoutSchema)
+  layout: v.optional(layoutSchema),
+  image: v.optional(pictureSchema),
+  backgroundImages: v.optional(v.array(pictureSchema)),
+  maskImage: v.optional(pictureSchema)
 })
 const snapshotNodeSchema: v.GenericSchema<SnapshotNode> = v.union([
   snapshotElementSchema,

@@ -12,6 +12,12 @@ export const HOST_ROOT_ID = 'root'
  */
 export const PROJECT_CHANGED_EVENT = 'open-pencil:code-components-changed'
 
+/**
+ * The event a project's host page hears on its window when its dev server is about to load it
+ * again, as it does once it has bundled a dependency it had not met.
+ */
+export const PROJECT_RELOADING_EVENT = 'open-pencil:code-components-reloading'
+
 /** The element of a project's host page that holds its settings, as JSON. */
 export const PROJECT_HOST_CONFIG_ID = 'open-pencil-code-components'
 

@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
+import { resolve } from 'node:path'
 
+import * as v from 'valibot'
 import type { Plugin, ViteDevServer } from 'vite'
 
 import {
@@ -7,14 +10,15 @@ import {
   HOST_ROOT_ID,
   PROJECT_CHANGED_EVENT,
   PROJECT_HOST_CONFIG_ID,
-  PROJECT_HOST_PATH
+  PROJECT_HOST_PATH,
+  PROJECT_RELOADING_EVENT
 } from './project'
 import type { ComponentFramework } from './schema'
 
 export interface CodeComponentsOptions {
   /**
    * The frameworks the project's components are written for. Without it, each of Vue and React
-   * the project has installed.
+   * the project's `package.json` lists among its dependencies.
    */
   frameworks?: ComponentFramework[]
   /**
@@ -37,40 +41,74 @@ const COMPONENT_GLOBS: Record<ComponentFramework, string> = {
   react: '/src/**/*.{jsx,tsx}'
 }
 
-const FRAMEWORKS: readonly ComponentFramework[] = ['vue', 'react']
+/** The packages a project depends on to write components for each framework. */
+const FRAMEWORK_PACKAGES: Record<ComponentFramework, readonly string[]> = {
+  vue: ['vue'],
+  react: ['react', 'react-dom']
+}
+
+const dependenciesSchema = v.optional(v.record(v.string(), v.unknown()), {})
+const manifestSchema = v.object({
+  dependencies: dependenciesSchema,
+  devDependencies: dependenciesSchema,
+  peerDependencies: dependenciesSchema
+})
+
+/**
+ * The frameworks the project at `root` lists in its `package.json`. What merely resolves from
+ * there says less: another package's own dependency resolves too, and the project writes no
+ * components with it.
+ */
+function listedFrameworks(root: string): ComponentFramework[] {
+  let text: string
+  try {
+    text = readFileSync(resolve(root, 'package.json'), 'utf8')
+  } catch {
+    return []
+  }
+  const manifest = v.safeParse(v.pipe(v.string(), v.parseJson(), manifestSchema), text)
+  if (!manifest.success) return []
+  const { dependencies, devDependencies, peerDependencies } = manifest.output
+  const listed = { ...peerDependencies, ...devDependencies, ...dependencies }
+  return (['vue', 'react'] as const).filter((framework) =>
+    FRAMEWORK_PACKAGES[framework].every((name) => Object.hasOwn(listed, name))
+  )
+}
 
 /** The host page's own module, which starts it. */
 const START_MODULE = 'virtual:open-pencil/code-components-host'
 const RESOLVED_START_MODULE = `\0${START_MODULE}`
 
 /**
- * The host page's module: it starts the host with the modules the globs match, which the dev
- * server lists and keeps current, and tells it of each hot update Vite's client applied. It is
- * the page's own module rather than this package's, since only a module the dev server
- * transforms has a hot context and its globs.
+ * The host page's module: it adds each framework's adapter, starts the host with the modules
+ * the globs match, which the dev server lists and keeps current, and tells it of each hot update
+ * Vite's client applied and of a reload about to come. It is the page's own module rather than
+ * this package's: only a module the dev server transforms has a hot context and its globs, and
+ * imports this package's modules at the addresses the server gives them now, which change each
+ * time it bundles the project's dependencies again.
  */
-function startSource(globs: readonly string[]): string {
-  return `import { startProjectHost } from '@open-pencil/code-components/host/start'
-startProjectHost(Object.keys(import.meta.glob(${JSON.stringify(globs)})))
-if (import.meta.hot) {
-  import.meta.hot.on('vite:afterUpdate', () => dispatchEvent(new Event(${JSON.stringify(PROJECT_CHANGED_EVENT)})))
-}
-`
+function startSource(frameworks: readonly ComponentFramework[], globs: readonly string[]): string {
+  const tell = (event: string) => `() => dispatchEvent(new Event(${JSON.stringify(event)}))`
+  return [
+    ...frameworks.map((name) => `import '@open-pencil/code-components/host/${name}'`),
+    `import { startProjectHost } from '@open-pencil/code-components/host/start'`,
+    `startProjectHost(Object.keys(import.meta.glob(${JSON.stringify(globs)})))`,
+    'if (import.meta.hot) {',
+    `  import.meta.hot.on('vite:afterUpdate', ${tell(PROJECT_CHANGED_EVENT)})`,
+    `  import.meta.hot.on('vite:beforeFullReload', ${tell(PROJECT_RELOADING_EVENT)})`,
+    '}',
+    ''
+  ].join('\n')
 }
 
-/** A module of this package as a page of the dev server loads it. */
-const hostScript = (entry: string) =>
-  `<script type="module" src="/@id/@open-pencil/code-components/host/${entry}"></script>`
-
-/** The host page: its settings, an element to mount in, and each framework's adapter. */
-function hostPage(frameworks: readonly ComponentFramework[], editors: readonly string[]): string {
+/** The host page: its settings, an element to mount in, and the module that starts it. */
+function hostPage(editors: readonly string[]): string {
   // JSON in a script element ends at `</script`, which `<` written as an escape never spells.
-  const config = JSON.stringify({ editors }).replaceAll('<', String.raw`<`)
+  const config = JSON.stringify({ editors }).replaceAll('<', String.raw`\u003c`)
   return [
     '<!doctype html><html><head><meta charset="utf-8"><title>OpenPencil code components</title></head>',
     `<body style="margin:0"><div id="${HOST_ROOT_ID}"></div>`,
     `<script type="application/json" id="${PROJECT_HOST_CONFIG_ID}">${config}</script>`,
-    ...frameworks.map(hostScript),
     `<script type="module" src="/@id/__x00__${START_MODULE}"></script>`,
     '</body></html>'
   ].join('')
@@ -83,27 +121,8 @@ function hostPage(frameworks: readonly ComponentFramework[], editors: readonly s
  */
 export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
   const editors = [...DEFAULT_EDITOR_ORIGINS, ...(options.editors ?? [])]
-
-  /** The frameworks the project resolves, as its own modules would import them. */
-  async function installedFrameworks(server: ViteDevServer): Promise<ComponentFramework[]> {
-    const resolved = await Promise.all(
-      FRAMEWORKS.map((framework) => server.pluginContainer.resolveId(framework))
-    )
-    return FRAMEWORKS.filter((_, index) => resolved[index] !== null)
-  }
-
-  /** The frameworks the page mounts with, found once: a project's do not change while it runs. */
-  let found: Promise<ComponentFramework[]> | undefined
-  const frameworksOf = (server: ViteDevServer): Promise<ComponentFramework[]> =>
-    (found ??= options.frameworks
-      ? Promise.resolve(options.frameworks)
-      : installedFrameworks(server))
-  let devServer: ViteDevServer | undefined
-
-  async function page(server: ViteDevServer): Promise<string> {
-    const frameworks = await frameworksOf(server)
-    return server.transformIndexHtml(PROJECT_HOST_PATH, hostPage(frameworks, editors))
-  }
+  let frameworks: readonly ComponentFramework[] = options.frameworks ?? []
+  let globs: readonly string[] = options.components ?? []
 
   /** Answers a request for the host page, or hands what went wrong to the server. */
   async function answer(
@@ -113,7 +132,7 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
   ): Promise<void> {
     let html: string
     try {
-      html = await page(server)
+      html = await server.transformIndexHtml(PROJECT_HOST_PATH, hostPage(editors))
     } catch (error) {
       next(error)
       return
@@ -125,16 +144,24 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
   return {
     name: 'open-pencil:code-components',
     apply: 'serve',
+    config(config) {
+      frameworks = options.frameworks ?? listedFrameworks(resolve(config.root ?? process.cwd()))
+      globs = options.components ?? frameworks.map((name) => COMPONENT_GLOBS[name])
+      // The components are entries the server looks through for dependencies as it starts, as
+      // it does the project's pages: one found only when a component is first mounted has the
+      // server bundle again and reload the page under the render.
+      const pages = config.optimizeDeps?.entries === undefined ? ['**/*.html'] : []
+      return {
+        optimizeDeps: { entries: [...pages, ...globs.map((glob) => glob.replace(/^\//, ''))] }
+      }
+    },
     resolveId(id) {
       return id === START_MODULE ? RESOLVED_START_MODULE : undefined
     },
-    async load(id) {
-      if (id !== RESOLVED_START_MODULE || !devServer) return undefined
-      const frameworks = await frameworksOf(devServer)
-      return startSource(options.components ?? frameworks.map((name) => COMPONENT_GLOBS[name]))
+    load(id) {
+      return id === RESOLVED_START_MODULE ? startSource(frameworks, globs) : undefined
     },
     configureServer(server) {
-      devServer = server
       server.middlewares.use(PROJECT_HOST_PATH, (request, response, next) => {
         // The page itself, not a file under its path.
         if (request.url !== '/' && request.url !== '') next()

@@ -1,7 +1,8 @@
 import { NON_RENDERED_TAGS } from '../import/rendered'
 import { joinAdjacentText } from '../import/text/adjacent'
-import type { CSSComputeOptions, DesignDocument, DesignNode } from '../types'
+import type { CSSComputeOptions, DesignDocument, DesignNode, DesignResourceFetch } from '../types'
 import { copyComputedStyles, domNodeToDesignNode } from './browser'
+import { attachImages } from './resources'
 
 const NON_RENDERED_SELECTOR = [...NON_RENDERED_TAGS].join(',')
 
@@ -15,11 +16,12 @@ const NON_RENDERED_SELECTOR = [...NON_RENDERED_TAGS].join(',')
  * Reading leaves marks: generated content becomes elements, and stylesheets come and go. They
  * land on a copy of `root`, laid out after it for as long as the read takes, so whatever renders
  * into `root` never meets them. The copy shows an element's attributes, not what was typed into
- * a field or drawn on a canvas since.
+ * a field or drawn on a canvas since. With `fetch`, the pictures its images and backgrounds show
+ * are read and go with their elements.
  */
 export async function liveElementToDesignDocument(
   root: Element,
-  options: CSSComputeOptions = {}
+  options: CSSComputeOptions & { fetch?: DesignResourceFetch } = {}
 ): Promise<DesignDocument> {
   const view = root.ownerDocument.defaultView
   if (!view) throw new TypeError('A live element is read in a document shown in a window')
@@ -43,6 +45,7 @@ export async function liveElementToDesignDocument(
       origin: copy,
       styleRoot: sheets
     })
+    await attachImages(copied.images, options.fetch, copied.backgrounds)
     return copied.document
   } finally {
     copy.remove()
