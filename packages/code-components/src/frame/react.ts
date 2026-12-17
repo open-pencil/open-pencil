@@ -61,12 +61,21 @@ function reactProps(props: ComponentProps, slots: readonly SlotBox[]): Component
     : { ...props, ...named }
 }
 
+/**
+ * What a project gives every React component the host mounts: it is called with the component's
+ * element and returns what renders in its place, such as the element under the providers the
+ * project's own app renders under.
+ */
+export type ReactSetup = (component: React.ReactElement) => React.ReactNode
+
 function mountNow(
   component: unknown,
   element: Element,
   props: ComponentProps,
-  slots: readonly SlotBox[]
+  slots: readonly SlotBox[],
+  setup?: unknown
 ): MountedComponent {
+  const around = typeof setup === 'function' ? (setup as ReactSetup) : undefined
   let failure: unknown
   const root = createRoot(element, {
     onUncaughtError: (error) => {
@@ -74,14 +83,11 @@ function mountNow(
     }
   })
   const render = (nextProps: ComponentProps, nextSlots: readonly SlotBox[]) => {
-    ReactDOM.flushSync(() =>
-      root.render(
-        React.createElement(
-          component as React.ComponentType<ComponentProps>,
-          reactProps(nextProps, nextSlots)
-        )
-      )
+    const rendered = React.createElement(
+      component as React.ComponentType<ComponentProps>,
+      reactProps(nextProps, nextSlots)
     )
+    ReactDOM.flushSync(() => root.render(around ? around(rendered) : rendered))
     if (failure !== undefined) throw toError(failure)
   }
   render(props, slots)
@@ -94,7 +100,8 @@ function mountNow(
 
 /** React as a host frame mounts components with it. */
 export const reactAdapter: FrameworkAdapter = {
-  mount: async (component, element, props, slots) => mountNow(component, element, props, slots),
+  mount: async (component, element, props, slots, setup) =>
+    mountNow(component, element, props, slots, setup),
   modules: {
     react: React,
     'react-dom': ReactDOM,
