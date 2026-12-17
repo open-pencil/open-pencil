@@ -508,7 +508,10 @@ whose sign-in expired, and one never signed in.
 
 Saves name the revision they were edited from, so a write over someone else's newer revision
 becomes a conflict to resolve. Independent saves from two windows on one device conflict with
-whichever of them uploaded first; nothing is lost, and the other asks how to resolve it.
+whichever of them uploaded first; nothing is lost, and the other asks how to resolve it. Windows
+share one queue, so any window's engine may upload or park another's save; what each engine does to
+a document reaches the other windows of the origin over a BroadcastChannel, so a room's saver hears
+of its own saves wherever they ran.
 
 Going back to an older build on the same storage is not supported for queued work. The older build
 opens the same outbox and copies, so it can drop a queued save that a newer build held aside for

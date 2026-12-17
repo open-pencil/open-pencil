@@ -6,9 +6,10 @@ import { createDeferred } from '@open-pencil/std/async'
 import { isRoomOwnConflict, roomSavesOf } from '@/app/cloud/rooms/saver'
 import type { EditorStore } from '@/app/editor/session'
 import * as sync from '@/app/storage/sync'
-import { readStorageConflict } from '@/app/storage/sync'
+import { getOutbox, readStorageConflict } from '@/app/storage/sync'
+import { relayStorageWorkspaceEventsForTests } from '@/app/storage/workspace/events'
 
-import { openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/cloud'
+import { cleanups, openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/cloud'
 import {
   holdNextCopyWrite,
   holdNextListing,
@@ -18,6 +19,7 @@ import {
   settle,
   watchUploads
 } from '#tests/helpers/collab/saver'
+import { pairedRelays } from '#tests/helpers/storage/relay'
 import { binding, setOnline, useStorageWindows } from '#tests/helpers/storage/windows'
 
 const storage = useStorageWindows()
@@ -324,5 +326,90 @@ describe('a saver catching up with the server', () => {
 
     expect(uploads.sent()).toBe(0)
     expect([...(storage.provider.documents.get(binding.documentId)?.bytes ?? [])]).toEqual([9])
+  })
+})
+
+describe('a room save another window’s engine runs', () => {
+  /** This window hears the others through a relay; returns the relay another window posts on. */
+  function hearOtherWindows() {
+    const [here, other] = pairedRelays(2)
+    if (!here || !other) throw new Error('Expected two relays')
+    relayStorageWorkspaceEventsForTests(here)
+    cleanups.push(() => relayStorageWorkspaceEventsForTests(null))
+    return other
+  }
+
+  /** A save the room's saver made, queued while offline. */
+  async function queuedRoomSave() {
+    const inRoom = await openWindow()
+    const other = hearOtherWindows()
+    const room = openRoom(await startRelay(), inRoom, {
+      documentId: binding.documentId,
+      name: 'Grace'
+    })
+    await until(() => room.session.roomHasDocument() && inRoom.state.autosaveEnabled)
+    await inRoom.whenSavesSettled()
+    await settle()
+    setOnline(false)
+    editRoom(inRoom, 'Room')
+    expect(await inRoom.saveFigFile()).toBe(true)
+    // The room then says the edit is unsaved, which the tab saves too, as autosave would.
+    if (inRoom.hasUnsavedChanges()) expect(await inRoom.saveFigFile()).toBe(true)
+    const [job] = await getOutbox().list()
+    if (!job) throw new Error('Expected the room’s save to be queued')
+    return { room, other, job }
+  }
+
+  test('is settled by its saver once the other window parks it on a conflict', async () => {
+    const { other, job } = await queuedRoomSave()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    const stored = storage.provider.documents.get(binding.documentId)?.revision ?? null
+    // The other window's engine meets the conflict and parks the save; only it hears so itself.
+    await getOutbox().update({
+      ...job,
+      nextAttemptAt: Number.MAX_SAFE_INTEGER,
+      conflict: { remoteRevision: stored }
+    })
+    setOnline(true)
+    await settle()
+    expect(await readStorageConflict(binding.documentId)).not.toBeNull()
+
+    other.post({ ...binding, kind: 'changed' })
+    await settle()
+
+    expect(await readStorageConflict(binding.documentId)).toBeNull()
+    expect([...(storage.provider.documents.get(binding.documentId)?.bytes ?? [])]).toEqual(
+      await local()
+    )
+  })
+
+  test('tells the room its edits are saved once the other window uploads it', async () => {
+    const { other, job, room } = await queuedRoomSave()
+    expect(room.session.saves.unsaved()).toBe(true)
+    // The other window's engine uploads the save and finishes it; only it hears so itself.
+    const bytes = await storage.store.readFig(binding.documentId)
+    if (!bytes) throw new Error('Expected the copy')
+    const base = storage.provider.documents.get(binding.documentId)?.revision ?? null
+    const written = await storage.provider.adapter.putDocument(
+      binding.documentId,
+      bytes,
+      { name: 'Design', updatedAt: '' },
+      () => undefined,
+      { baseRevision: base }
+    )
+    await storage.store.updateMeta(binding.documentId, {
+      syncedRevision: job.revision,
+      syncedRemoteRevision: written.revision,
+      remoteRevision: written.revision,
+      syncStatus: 'synced'
+    })
+    await getOutbox().remove(job.id)
+    setOnline(true)
+    await settle()
+    expect(room.session.saves.unsaved()).toBe(true)
+
+    other.post({ ...binding, kind: 'synced' })
+
+    await until(() => !room.session.saves.unsaved())
   })
 })
