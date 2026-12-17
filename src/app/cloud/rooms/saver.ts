@@ -104,8 +104,8 @@ export function followSaver(
   /**
    * The local revisions of the saves this tab made for the room while it saved for it, which hold
    * the room's edits: the saves it settles conflicts of and drops once it stops saving, with those
-   * still being written then. Others on this device, such as a save made outside the room or one
-   * this tab opened, wait for the person.
+   * still being written then. Others on this device, such as a save made outside the room, one this
+   * tab opened, or one on its way as the tab joined, wait for the person.
    */
   let made = new Set<number>()
   /**
@@ -115,10 +115,17 @@ export function followSaver(
   let settling: Set<number> | null = null
   roomSaves.set(store, () => new Set([...made, ...(settling ?? [])]))
   onScopeDispose(() => roomSaves.delete(store))
+  // Saves on their way as the tab joins are not the room's, whatever it is elected as: they land
+  // before it records any, or starts any for the room.
+  let joined = false
+  const settledBeforeJoining = (async () => {
+    await store.whenSavesSettled()
+    joined = true
+  })()
   watch(
     () => store.getStorageSaveBase(),
     (base) => {
-      if (base?.localRevision == null) return
+      if (!joined || base?.localRevision == null) return
       if (saving === true) made.add(base.localRevision)
       else settling?.add(base.localRevision)
     },
@@ -137,6 +144,10 @@ export function followSaver(
     const decided = ++tenure
     // Still open, and saving for the room as this decision found: no later one took over.
     const current = () => open() && tenure === decided
+    if (next) {
+      await settledBeforeJoining
+      if (!current()) return
+    }
     store.state.autosaveEnabled = next
     // Edits an earlier saver left without uploading, or made where nobody saved, are this tab's now.
     if (next && session.saves.unsaved()) store.markDocumentChanged()
@@ -209,7 +220,9 @@ export function followSaver(
   onScopeDispose(
     session.saves.onChange(() =>
       queueMicrotask(() => {
-        if (open() && saving === true && session.saves.unsaved()) store.markDocumentChanged()
+        if (open() && joined && saving === true && session.saves.unsaved()) {
+          store.markDocumentChanged()
+        }
       })
     )
   )

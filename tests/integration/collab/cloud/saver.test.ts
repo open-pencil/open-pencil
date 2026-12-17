@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
+import { isRoomOwnConflict, roomSavesOf } from '@/app/cloud/rooms/saver'
 import type { EditorStore } from '@/app/editor/session'
 import * as sync from '@/app/storage/sync'
 import { readStorageConflict } from '@/app/storage/sync'
@@ -144,5 +145,55 @@ describe('a tab that joins its room without saving for it', () => {
     await Promise.all(drops.mock.results.map((result) => result.value))
 
     expect(await queued()).toBe(1)
+  })
+})
+
+describe('a save on its way as a tab joins its room', () => {
+  test('stays queued when the tab saves for the room and is then demoted', async () => {
+    const outside = await openWindow()
+    setOnline(false)
+    const write = holdNextCopyWrite(storage.store)
+    editRoom(outside, 'Outside')
+    const saving = outside.saveFigFile()
+    await write.reached
+    const drops = spyOn(sync, 'dropCanvasSaves')
+
+    // The tab joins alone and saves for the room, then an editor who saves first joins.
+    const relay = await startRelay()
+    openRoom(relay, outside, { documentId: binding.documentId, name: 'Grace' })
+    await until(() => outside.state.autosaveEnabled)
+    joinFirstEditor(relay)
+    await until(() => !outside.state.autosaveEnabled)
+    write.release()
+    await saving
+    await outside.whenSavesSettled()
+    await Promise.all(drops.mock.results.map((result) => result.value))
+
+    expect(await queued()).toBe(1)
+  })
+
+  test('is not the room’s save when the tab saves for the room, and waits for the person', async () => {
+    const outside = await openWindow()
+    setOnline(false)
+    const write = holdNextCopyWrite(storage.store)
+    editRoom(outside, 'Outside')
+    const saving = outside.saveFigFile()
+    await write.reached
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+
+    const relay = await startRelay()
+    const room = openRoom(relay, outside, { documentId: binding.documentId, name: 'Grace' })
+    await until(() => room.session.roomHasDocument() && outside.state.autosaveEnabled)
+    write.release()
+    await saving
+    const revision = outside.getStorageSaveBase()?.localRevision
+    if (revision == null) throw new Error('Expected the save to land')
+    await outside.whenSavesSettled()
+    setOnline(true)
+    await settle()
+
+    expect(roomSavesOf(outside).has(revision)).toBe(false)
+    expect(await readStorageConflict(binding.documentId)).toMatchObject({ revision })
+    expect(isRoomOwnConflict(binding.documentId, { revision, conflictRevision: 'r2' })).toBe(false)
   })
 })
