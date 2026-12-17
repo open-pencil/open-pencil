@@ -146,7 +146,9 @@ export function followSaver(
     const decided = ++tenure
     // Still open, and saving for the room as this decision found: no later one took over.
     const current = () => open() && tenure === decided
-    if (next) {
+    if (next && !joined) {
+      // Not until then either by autosave, which the tab may have opened with on.
+      store.state.autosaveEnabled = false
       await settledBeforeJoining
       if (!current()) return
     }

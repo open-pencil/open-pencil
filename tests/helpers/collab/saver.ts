@@ -6,6 +6,7 @@ import * as Y from 'yjs'
 import { connectCollabRoom } from '@open-pencil/collab'
 import { createDeferred } from '@open-pencil/std/async'
 
+import { electCloudSaver } from '@/app/cloud/rooms/saver'
 import type { EditorStore } from '@/app/editor/session'
 import type { LocalCanvasStore } from '@/app/storage/local-store'
 
@@ -106,4 +107,13 @@ export function holdNextCopyWrite(store: LocalCanvasStore) {
     return writeCanvas(input)
   })
   return { reached: reached.promise, release: () => released.resolve(undefined) }
+}
+
+/** Whether the room elects `room`'s tab to save for it, as its presence says. */
+export function isElected(room: ReturnType<typeof openRoom>): boolean {
+  const { session } = room
+  return (
+    electCloudSaver(session.presence(), { clientId: session.clientId, canSave: true }) ===
+    session.clientId
+  )
 }

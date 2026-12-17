@@ -9,6 +9,7 @@ import { readStorageConflict } from '@/app/storage/sync'
 import { openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/cloud'
 import {
   holdNextCopyWrite,
+  isElected,
   joinAsSaver,
   joinFirstEditor,
   settle,
@@ -160,10 +161,10 @@ describe('a save on its way as a tab joins its room', () => {
 
     // The tab joins alone and saves for the room, then an editor who saves first joins.
     const relay = await startRelay()
-    openRoom(relay, outside, { documentId: binding.documentId, name: 'Grace' })
-    await until(() => outside.state.autosaveEnabled)
+    const room = openRoom(relay, outside, { documentId: binding.documentId, name: 'Grace' })
+    await until(() => isElected(room))
     joinFirstEditor(relay)
-    await until(() => !outside.state.autosaveEnabled)
+    await until(() => !isElected(room))
     write.release()
     await saving
     await outside.whenSavesSettled()
@@ -183,7 +184,7 @@ describe('a save on its way as a tab joins its room', () => {
 
     const relay = await startRelay()
     const room = openRoom(relay, outside, { documentId: binding.documentId, name: 'Grace' })
-    await until(() => room.session.roomHasDocument() && outside.state.autosaveEnabled)
+    await until(() => room.session.roomHasDocument() && isElected(room))
     write.release()
     await saving
     const revision = outside.getStorageSaveBase()?.localRevision
@@ -195,6 +196,24 @@ describe('a save on its way as a tab joins its room', () => {
     expect(roomSavesOf(outside).has(revision)).toBe(false)
     expect(await readStorageConflict(binding.documentId)).toMatchObject({ revision })
     expect(isRoomOwnConflict(binding.documentId, { revision, conflictRevision: 'r2' })).toBe(false)
+  })
+
+  test('saves nothing on its own for the room until it lands', async () => {
+    const outside = await openWindow()
+    const write = holdNextCopyWrite(storage.store)
+    editRoom(outside, 'Outside')
+    const saving = outside.saveFigFile()
+    await write.reached
+
+    const relay = await startRelay()
+    const room = openRoom(relay, outside, { documentId: binding.documentId, name: 'Grace' })
+    await until(() => room.session.roomHasDocument() && isElected(room))
+    // Elected, the tab still waits for the earlier save before it autosaves for the room.
+    expect(outside.state.autosaveEnabled).toBe(false)
+    write.release()
+    await saving
+
+    await until(() => outside.state.autosaveEnabled)
   })
 
   test('starts no room save when asked to upload before it lands', async () => {
