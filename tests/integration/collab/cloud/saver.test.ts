@@ -305,4 +305,24 @@ describe('a saver catching up with the server', () => {
     const { revision } = await write.written
     expect(roomSavesOf(inRoom).has(revision)).toBe(true)
   })
+
+  test('leaves a restore that lands while it reads the server', async () => {
+    const inRoom = await openWindow()
+    const uploads = watchUploads(storage.provider)
+    const listing = holdNextListing(storage.provider)
+    let restored = false
+    const joining = joinAsSaver(inRoom, async () => !restored)
+    await listing.reached
+    editRoom(inRoom, 'Room')
+    // The document is restored to another revision before the server answers.
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    restored = true
+    listing.release()
+    await joining
+    await inRoom.whenSavesSettled()
+    await settle()
+
+    expect(uploads.sent()).toBe(0)
+    expect([...(storage.provider.documents.get(binding.documentId)?.bytes ?? [])]).toEqual([9])
+  })
 })

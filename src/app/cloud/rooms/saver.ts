@@ -59,11 +59,16 @@ export function electCloudSaver(
 
 /**
  * The saver's saves build on the server's latest revision: the room already holds every edit in
- * it, whichever revision the tab opened.
+ * it, whichever revision the tab opened. False when the room is no longer the document's, as a
+ * restore that landed meanwhile leaves it: the room saves nothing over the restore.
  */
-async function catchUpWithServer(store: EditorStore, saving: () => boolean): Promise<void> {
+async function catchUpWithServer(
+  store: EditorStore,
+  saving: () => boolean,
+  roomIsCurrent: () => Promise<boolean>
+): Promise<boolean> {
   const binding = store.getStorageBinding()
-  if (!binding) return
+  if (!binding) return true
   // A save on its way lands first, so the base it leaves is the one read here, and it is the room's.
   await store.whenSavesSettled()
   const before = store.getStorageSaveBase()
@@ -71,6 +76,9 @@ async function catchUpWithServer(store: EditorStore, saving: () => boolean): Pro
   const current = documents.find((document) => document.id === binding.documentId)
   // So does one started while the server answered: it leaves its own base, which the room records.
   await store.whenSavesSettled()
+  // A revision a restore stored is no base for the room's saves; the room is checked after it is
+  // listed, since a restore moves the room on as it stores the revision.
+  if (!(await roomIsCurrent())) return false
   // A save made meanwhile already builds on the room's edits, and its successors on it.
   if (
     current?.revision &&
@@ -80,6 +88,7 @@ async function catchUpWithServer(store: EditorStore, saving: () => boolean): Pro
   ) {
     store.setStorageSaveBase({ localRevision: null, remoteRevision: current.revision })
   }
+  return true
 }
 
 /**
@@ -174,9 +183,10 @@ export function followSaver(
       return
     }
     if (!(await roomIsCurrent()) || !current()) return
-    await catchUpWithServer(store, current).catch(() => undefined)
+    // Not reached, the server's revision is unknown, and saves build on the one the tab has.
+    const caughtUp = await catchUpWithServer(store, current, roomIsCurrent).catch(() => true)
     // Only a stored document saves without asking where; the room never adds a file prompt.
-    if (current() && store.getStorageBinding() && store.hasUnsavedChanges())
+    if (caughtUp && current() && store.getStorageBinding() && store.hasUnsavedChanges())
       await store.saveFigFile()
   }
 
