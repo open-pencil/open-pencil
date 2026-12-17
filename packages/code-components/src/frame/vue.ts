@@ -75,11 +75,18 @@ function vueSlots(slots: readonly SlotBox[]): Record<string, () => Vue.VNode[]> 
   )
 }
 
+/**
+ * What a project gives every Vue component the host mounts: it is called with the app each
+ * component mounts in before it mounts, to install the plugins the project's own app does.
+ */
+export type VueSetup = (app: Vue.App) => void | Promise<void>
+
 async function mount(
   component: unknown,
   element: Element,
   props: ComponentProps,
-  slots: readonly SlotBox[]
+  slots: readonly SlotBox[],
+  setup?: unknown
 ): Promise<MountedComponent> {
   const current = Vue.shallowRef({ props, slots })
   let failure: unknown
@@ -112,6 +119,7 @@ async function mount(
     await Vue.nextTick()
     if (failure !== undefined) throw toError(failure)
   }
+  if (typeof setup === 'function') await (setup as VueSetup)(app)
   app.mount(element)
   await rendered()
   return {

@@ -3,3 +3,4 @@
 - A project's components are drawn again when its files change, once its dev server has put the change in place.
 - The Assets panel lists the components of the project at that dev server, and a click places one at the centre of the view; the plugin's `components` option says which modules those are.
 - A project's components draw with the pictures their images and backgrounds show, and a Vue component whose setup awaits draws once it has.
+- The plugin's `setup` option names a module of the project that sets every component up as the project's own app does: it installs a Vue app's plugins, such as a store or a router, or renders a React component under the app's providers.

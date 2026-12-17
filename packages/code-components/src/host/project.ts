@@ -6,6 +6,7 @@
 import * as v from 'valibot'
 
 import { projectCodeComponent } from '@open-pencil/scene-graph/code-components'
+import { isRecord } from '@open-pencil/std/records'
 
 import { serveComponentHost, type FrameworkAdapter } from '../frame'
 import {
@@ -58,9 +59,11 @@ function offered(modules: readonly string[]): ProjectComponent[] {
 
 /**
  * Starts answering the editors the page's settings name, with the adapters added so far.
- * `modules` are the project's modules the page offers as components, as its server found them.
+ * `modules` are the project's modules the page offers as components, as its server found them,
+ * and `setup` the project's setup module: what it exports under a framework's name goes around
+ * every component of that framework.
  */
-export function startProjectHost(modules: unknown = []): void {
+export function startProjectHost(modules: unknown = [], setup: unknown = {}): void {
   const components = offered(v.parse(projectModulesSchema, modules))
   const { editors } = pageConfig()
   const root = document.getElementById(HOST_ROOT_ID) ?? document.body
@@ -68,6 +71,7 @@ export function startProjectHost(modules: unknown = []): void {
     root,
     adapters,
     accepts: (origin) => acceptsEditorOrigin(origin, editors),
+    setup: isRecord(setup) ? setup : {},
     components: () => components,
     async load(request) {
       const address = request.module === undefined ? undefined : projectModule(request.module)
