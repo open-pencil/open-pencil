@@ -403,6 +403,25 @@ describe('retrying saves', () => {
       remoteRevision: 'r2'
     })
   })
+
+  test('finishes a save uploaded to a provider without revisions without sending it again', async () => {
+    // The provider stores files as they are sent and names no revision, as S3 does.
+    const putDocument = provider.adapter.putDocument.bind(provider.adapter)
+    spyOn(provider.adapter, 'putDocument').mockImplementation(async (...args) => {
+      await putDocument(...args)
+      return { revision: null }
+    })
+    spyOn(store, 'dropKeptSaves').mockRejectedValueOnce(new Error('disk full'))
+    await save('canvas-1', [1])
+    expect(await getOutbox().list()).toHaveLength(1)
+
+    await resumeStorageSync()
+    await drain()
+
+    expect(provider.writes).toHaveLength(1)
+    expect(await getOutbox().list()).toEqual([])
+    expect(await store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'synced' })
+  })
 })
 
 describe('a failed upload of a save another window uploaded meanwhile', () => {

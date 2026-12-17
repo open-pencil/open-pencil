@@ -121,12 +121,12 @@ async function runJob(job: OutboxJob): Promise<void> {
   }
   // Later saves made from this one build on what was just stored, even when they arrived
   // mid-upload; saves made from anything else keep the revision they were made from.
-  if (written.revision !== null) {
-    await store.updateMeta(job.canvasId, {
-      syncedRevision: job.revision,
-      syncedRemoteRevision: written.revision
-    })
-  }
+  // Recorded whether or not the provider names revisions, so a retry after this finishes only
+  // what is left here rather than sending the save again.
+  await store.updateMeta(job.canvasId, {
+    syncedRevision: job.revision,
+    syncedRemoteRevision: written.revision
+  })
   await finishUpload(job, location, written.revision)
 }
 
