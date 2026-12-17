@@ -195,9 +195,12 @@ export function followSaver(
   /** Replaces the revision a save this tab made for the room conflicts with. */
   async function settleConflict(id: string) {
     if (!savesForRoom()) return
+    // Only while this tenure lasts: a tab demoted meanwhile leaves the room's saves to its saver.
+    const held = tenure
+    const stillSaving = () => open() && savesForRoom() && tenure === held
     const conflict = await readStorageConflict(id)
-    if (!open() || !conflict || !made.has(conflict.revision)) return
-    if (!(await roomIsCurrent()) || !open()) return
+    if (!stillSaving() || !conflict || !made.has(conflict.revision)) return
+    if (!(await roomIsCurrent()) || !stillSaving() || !made.has(conflict.revision)) return
     try {
       await replaceStoredVersion(id, conflict)
     } catch (error) {

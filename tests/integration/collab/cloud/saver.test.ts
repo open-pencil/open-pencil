@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
+import { createDeferred } from '@open-pencil/std/async'
+
 import { isRoomOwnConflict, roomSavesOf } from '@/app/cloud/rooms/saver'
 import type { EditorStore } from '@/app/editor/session'
 import * as sync from '@/app/storage/sync'
@@ -240,5 +242,43 @@ describe('a save on its way as a tab joins its room', () => {
     const revision = outside.getStorageSaveBase()?.localRevision
     if (revision == null) throw new Error('Expected the room’s edits to be saved')
     expect(roomSavesOf(outside).has(revision)).toBe(true)
+  })
+})
+
+describe('a room’s saver demoted while it settles a conflict', () => {
+  test('leaves the conflict for the room’s new saver', async () => {
+    const inRoom = await openWindow()
+    // The room's check before the conflict is replaced waits, as a slow server's does.
+    const check = createDeferred<boolean>()
+    let checking = false
+    let asked = false
+    const relay = await joinAsSaver(inRoom, () => {
+      if (!checking) return Promise.resolve(true)
+      asked = true
+      return check.promise
+    })
+    await inRoom.whenSavesSettled()
+    await settle()
+    const replaces = spyOn(sync, 'replaceStoredVersion')
+    checking = true
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    editRoom(inRoom, 'Room')
+    expect(await inRoom.saveFigFile()).toBe(true)
+    await until(() => asked)
+    expect(await readStorageConflict(binding.documentId)).not.toBeNull()
+
+    // Another editor saves for the room, while a save of this tab is still being written.
+    const write = holdNextCopyWrite(storage.store)
+    editRoom(inRoom, 'Later')
+    const saving = inRoom.saveFigFile()
+    await write.reached
+    joinFirstEditor(relay)
+    await until(() => !inRoom.state.autosaveEnabled)
+    check.resolve(true)
+    await settle()
+
+    expect(replaces).not.toHaveBeenCalled()
+    write.release()
+    await saving
   })
 })
