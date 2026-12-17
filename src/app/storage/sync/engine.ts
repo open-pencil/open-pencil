@@ -1,3 +1,5 @@
+import { isEqual } from 'es-toolkit'
+
 import { IS_BROWSER } from '@open-pencil/core/constants'
 import { minOf } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
@@ -197,11 +199,16 @@ async function pumpOnce(): Promise<void> {
     if (error instanceof StorageRevisionConflictError) {
       // Both versions stay: the local bytes on this device, the newer one on the provider.
       // The job waits for the person to choose, and says so itself; other work carries on.
-      await outbox.update({
-        ...job,
-        nextAttemptAt: PARKED_ATTEMPT_AT,
-        conflict: { remoteRevision: error.currentRevision }
-      })
+      // Like every verdict below, only over the job as it ran: a replace that rebased it while it
+      // was sent has it build on the newer revision, and the next pump sends it so.
+      await outbox.update(
+        {
+          ...job,
+          nextAttemptAt: PARKED_ATTEMPT_AT,
+          conflict: { remoteRevision: error.currentRevision }
+        },
+        unchanged(job)
+      )
       await getLocalCanvasStore().updateMeta(job.canvasId, { lastSyncError: null })
       const conflicted = await getLocalCanvasStore().getMeta(job.canvasId)
       if (conflicted) {
@@ -220,7 +227,7 @@ async function pumpOnce(): Promise<void> {
         syncStatus: 'trashed',
         lastSyncError: message
       })
-      await outbox.update({ ...job, nextAttemptAt: PARKED_ATTEMPT_AT })
+      await outbox.update({ ...job, nextAttemptAt: PARKED_ATTEMPT_AT }, unchanged(job))
       const trashed = await getLocalCanvasStore().getMeta(job.canvasId)
       if (trashed) {
         emitStorageWorkspaceEvent({
@@ -235,10 +242,13 @@ async function pumpOnce(): Promise<void> {
       return
     }
     if (error instanceof StorageUnavailableError) {
-      await outbox.update({
-        ...job,
-        nextAttemptAt: PARKED_ATTEMPT_AT
-      })
+      await outbox.update(
+        {
+          ...job,
+          nextAttemptAt: PARKED_ATTEMPT_AT
+        },
+        unchanged(job)
+      )
       setSyncUI('error', message)
       return
     }
@@ -255,11 +265,14 @@ async function pumpOnce(): Promise<void> {
       setSyncUI('error', message.slice(0, 120))
       // Never discard a document mutation. Keep it durable until the user
       // repairs credentials/permissions and explicitly wakes synchronization.
-      await outbox.update({
-        ...job,
-        attempts,
-        nextAttemptAt: PARKED_ATTEMPT_AT
-      })
+      await outbox.update(
+        {
+          ...job,
+          attempts,
+          nextAttemptAt: PARKED_ATTEMPT_AT
+        },
+        unchanged(job)
+      )
       return
     }
 
@@ -268,7 +281,7 @@ async function pumpOnce(): Promise<void> {
       attempts,
       nextAttemptAt: Date.now() + backoffMs(attempts)
     }
-    await outbox.update(updated)
+    await outbox.update(updated, unchanged(job))
     await getLocalCanvasStore().updateMeta(job.canvasId, {
       syncStatus: 'pending',
       lastSyncError: message
@@ -368,12 +381,20 @@ export async function enqueueDeleteCanvas(canvasId: string): Promise<void> {
   void kickSyncEngine()
 }
 
+/** Whether a queued job is still `job` as it was read, so a write made from that read stands. */
+function unchanged(job: OutboxJob): (queued: OutboxJob) => boolean {
+  return (queued) => isEqual(queued, job)
+}
+
 /** Retry durable work immediately after storage settings or credentials change. */
 export async function resumeStorageSync(): Promise<void> {
   const outbox = getOutbox()
   const jobs = await outbox.list()
   const now = Date.now()
-  await Promise.all(jobs.map((job) => outbox.update({ ...job, nextAttemptAt: now })))
+  // Each as it was read: one changed since, as a replace rebases it, is scheduled by that change.
+  await Promise.all(
+    jobs.map((job) => outbox.update({ ...job, nextAttemptAt: now }, unchanged(job)))
+  )
   if (jobs.length > 0) setSyncUI('syncing')
   void kickSyncEngine()
 }

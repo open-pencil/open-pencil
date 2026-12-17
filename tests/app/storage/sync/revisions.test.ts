@@ -22,6 +22,7 @@ import {
   resetRevisionedStorage,
   type RevisionedProvider
 } from '#tests/helpers/storage/revisions'
+import { restoreOnline, setOnline } from '#tests/helpers/storage/windows'
 
 const location: StorageLocation = {
   providerId: 'test-provider',
@@ -36,7 +37,10 @@ beforeEach(() => {
   ;({ store, provider } = installRevisionedStorage(location))
 })
 
-afterEach(resetRevisionedStorage)
+afterEach(() => {
+  restoreOnline()
+  resetRevisionedStorage()
+})
 
 async function save(canvasId: string, bytes: number[], name = 'Design', cover?: number[]) {
   await persistStorageCanvasLocally({
@@ -305,5 +309,53 @@ describe('replacing with a save while another window resolves the same conflict'
     expect(await readStorageConflict('canvas-1')).toMatchObject({ conflictRevision: 'r3' })
     // The other window's replace met the newer revision; this one sent nothing more.
     expect(provider.writes.map((write) => write.base)).toEqual([null, 'r1', 'r2'])
+  })
+})
+
+describe('retrying saves', () => {
+  test('keeps the save a replace rebased since the retry read the queue', async () => {
+    await save('canvas-1', [1])
+    provider.saveElsewhere('canvas-1', new Uint8Array([9]))
+    await save('canvas-1', [1, 2])
+    const offered = await offeredConflict('canvas-1')
+    // Retry reads the queue, then the save is replaced before Retry reschedules it, as another
+    // window does while this one's engine is offline.
+    setOnline(false)
+    const list = getOutbox().list.bind(getOutbox())
+    spyOn(getOutbox(), 'list').mockImplementationOnce(async () => {
+      const jobs = await list()
+      await replaceStoredVersion('canvas-1', offered)
+      return jobs
+    })
+
+    await resumeStorageSync()
+    setOnline(true)
+    await drain()
+
+    expect(await readStorageConflict('canvas-1')).toBeNull()
+    expect(provider.writes.map((write) => write.base)).toEqual([null, 'r1', 'r2'])
+    expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1, 2])
+  })
+
+  test('keeps the save a replace rebased while the retried upload was failing', async () => {
+    await save('canvas-1', [1])
+    provider.saveElsewhere('canvas-1', new Uint8Array([9]))
+    await save('canvas-1', [1, 2])
+    const offered = await offeredConflict('canvas-1')
+    // The retried upload builds on the old revision; another window replaces while it is sent.
+    const putDocument = provider.adapter.putDocument.bind(provider.adapter)
+    spyOn(provider.adapter, 'putDocument').mockImplementationOnce(async (...args) => {
+      setOnline(false)
+      await replaceStoredVersion('canvas-1', offered)
+      setOnline(true)
+      return putDocument(...args)
+    })
+
+    await resumeStorageSync()
+    await drain()
+
+    expect(await readStorageConflict('canvas-1')).toBeNull()
+    expect(provider.writes.map((write) => write.base)).toEqual([null, 'r1', 'r1', 'r2'])
+    expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1, 2])
   })
 })
