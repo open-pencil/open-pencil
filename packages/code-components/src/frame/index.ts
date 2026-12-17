@@ -68,12 +68,23 @@ export interface ServedComponentHost {
   stop(): void
 }
 
-/** Pictures and fonts the render asked for, so the snapshot is of the component as it settles. */
+/** Settles once `image` has loaded or failed to. */
+function loaded(image: HTMLImageElement): Promise<void> {
+  if (image.complete) return Promise.resolve()
+  return new Promise((resolve) => {
+    image.addEventListener('load', () => resolve(), { once: true })
+    image.addEventListener('error', () => resolve(), { once: true })
+  })
+}
+
+/**
+ * Pictures and fonts the render asked for, so the snapshot is of the component as it settles.
+ * A picture is waited for until it has loaded, not until it is decoded: a browser decodes for a
+ * frame it is about to paint, and paints none for a frame out of sight.
+ */
 async function settled(element: Element): Promise<void> {
   await document.fonts.ready
-  await Promise.all(
-    Array.from(element.querySelectorAll('img'), (image) => image.decode().catch(() => undefined))
-  )
+  await Promise.all(Array.from(element.querySelectorAll('img'), loaded))
 }
 
 /**
@@ -84,6 +95,7 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
   const mounts = new Map<string, Mount>()
   /** Where the editor that last asked is, which is told of changes; none has asked at first. */
   let editor: string | undefined
+  let stopped = false
 
   function drop(id: string): void {
     const mount = mounts.get(id)
@@ -150,7 +162,10 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     // An opaque origin, as a sandboxed page's, has no address to post to.
     const target = event.origin === 'null' ? '*' : event.origin
     editor = target
-    const report = (result: HostResult) => parent.postMessage(result, target)
+    // A request still running when the frame stopped goes unanswered, as one that came after.
+    const report = (result: HostResult) => {
+      if (!stopped) parent.postMessage(result, target)
+    }
     void run(request).then(
       (result) => report({ type: HOST_RESULT, id, ok: true, ...result }),
       (error: unknown) =>
@@ -171,6 +186,7 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
       if (editor !== undefined) parent.postMessage({ type: HOST_CHANGED }, editor)
     },
     stop() {
+      stopped = true
       removeEventListener('message', onMessage)
       for (const id of Array.from(mounts.keys())) drop(id)
     }

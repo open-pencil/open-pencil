@@ -2,3 +2,4 @@
 - A code component can be a module of a project: `<CodeComponent src="/src/components/Card.vue" props={{ title: 'Team' }} />` draws it as the project renders it, on the canvas and live in preview, from the dev server set under Settings › Editor › Code components.
 - A project's components are drawn again when its files change, once its dev server has put the change in place.
 - The Assets panel lists the components of the project at that dev server, and a click places one at the centre of the view; the plugin's `components` option says which modules those are.
+- A project's components draw with the pictures their images and backgrounds show, and a Vue component whose setup awaits draws once it has.

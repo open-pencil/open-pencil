@@ -19,7 +19,7 @@ When a file of the project changes, the page tells the editor once the dev serve
 
 | Option | What it does |
 | --- | --- |
-| `frameworks` | The frameworks the project's components are written for. Without it, each of Vue and React the project has installed. |
+| `frameworks` | The frameworks the project's components are written for. Without it, each of Vue and React the project's `package.json` lists among its dependencies. |
 | `editors` | Origins of editors the page answers besides the hosted web app, the desktop app, and pages this computer serves to itself, such as a self-hosted editor's. |
 | `components` | Globs, from the project's root, of the modules the editor lists as the project's components, each with the component as its default export. Without it, every `.vue` file under `/src` for Vue and every `.jsx` and `.tsx` file there for React. |
 

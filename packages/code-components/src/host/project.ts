@@ -12,7 +12,8 @@ import {
   acceptsEditorOrigin,
   HOST_ROOT_ID,
   PROJECT_CHANGED_EVENT,
-  PROJECT_HOST_CONFIG_ID
+  PROJECT_HOST_CONFIG_ID,
+  PROJECT_RELOADING_EVENT
 } from '../project'
 import {
   projectHostConfigSchema,
@@ -76,6 +77,9 @@ export function startProjectHost(modules: unknown = []): void {
     }
   })
   addEventListener(PROJECT_CHANGED_EVENT, () => served.changed())
+  // What a page about to be replaced rendered may mix two bundles of a dependency: the page
+  // that replaces it is asked again and answers.
+  addEventListener(PROJECT_RELOADING_EVENT, () => served.stop())
 }
 
 const moduleSchema = v.looseObject({ default: v.optional(v.unknown()) })

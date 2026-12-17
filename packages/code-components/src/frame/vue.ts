@@ -2,6 +2,7 @@ import { groupBy, mapValues } from 'es-toolkit'
 /** Mounts a component with Vue, and reads the props it declares at run time. */
 import * as Vue from 'vue'
 
+import { createDeferred } from '@open-pencil/std/async'
 import { toError } from '@open-pencil/std/errors'
 import { isRecord } from '@open-pencil/std/records'
 
@@ -82,14 +83,32 @@ async function mount(
 ): Promise<MountedComponent> {
   const current = Vue.shallowRef({ props, slots })
   let failure: unknown
+  /** Settles once the component's setup has, which one that awaits in it takes a while to. */
+  let resolved = createDeferred<undefined>()
   const app = Vue.createApp({
     render: () =>
-      Vue.h(component as Vue.Component, current.value.props, vueSlots(current.value.slots))
+      // A component whose setup awaits renders only under a boundary that waits for it.
+      Vue.h(
+        Vue.Suspense,
+        {
+          onPending: () => {
+            resolved = createDeferred()
+          },
+          onResolve: () => resolved.resolve(undefined)
+        },
+        {
+          default: () =>
+            Vue.h(component as Vue.Component, current.value.props, vueSlots(current.value.slots))
+        }
+      )
   })
   app.config.errorHandler = (error) => {
     failure = error
+    resolved.resolve(undefined)
   }
   const rendered = async () => {
+    await Vue.nextTick()
+    if (failure === undefined) await resolved.promise
     await Vue.nextTick()
     if (failure !== undefined) throw toError(failure)
   }
