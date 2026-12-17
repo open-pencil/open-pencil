@@ -498,4 +498,43 @@ describe('a failed upload of a save another window uploaded meanwhile', () => {
       remoteRevision: 'r2'
     })
   })
+
+  test('leaves the copy synced when that upload finishes after the failure is recorded', async () => {
+    await save('canvas-1', [1])
+    const putDocument = provider.adapter.putDocument.bind(provider.adapter)
+    spyOn(provider.adapter, 'putDocument').mockRejectedValueOnce(new Error('network down'))
+    // Another window uploads the save and finishes it once this window has rescheduled it.
+    const update = getOutbox().update.bind(getOutbox())
+    spyOn(getOutbox(), 'update').mockImplementationOnce(async (job, matches) => {
+      const recorded = await update(job, matches)
+      const bytes = await store.readFig('canvas-1')
+      if (!bytes) throw new Error('Expected the copy')
+      const written = await putDocument(
+        'canvas-1',
+        bytes,
+        { name: 'Design', updatedAt: '' },
+        () => undefined,
+        {
+          baseRevision: 'r1'
+        }
+      )
+      await store.updateMeta('canvas-1', {
+        syncedRevision: job.revision,
+        syncedRemoteRevision: written.revision,
+        remoteRevision: written.revision,
+        syncStatus: 'synced',
+        lastSyncError: null
+      })
+      await getOutbox().remove(job.id)
+      return recorded
+    })
+
+    await save('canvas-1', [1, 2])
+
+    expect(await getOutbox().list()).toEqual([])
+    expect(await store.getMeta('canvas-1')).toMatchObject({
+      syncStatus: 'synced',
+      lastSyncError: null
+    })
+  })
 })

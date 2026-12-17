@@ -248,7 +248,11 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
     // Saves wait for the person to restore the file and try again, which wakes parked work.
     if (!(await recordVerdict(job, { nextAttemptAt: PARKED_ATTEMPT_AT }))) return
     await getLocalCanvasStore()
-      .updateMeta(job.canvasId, { syncStatus: 'trashed', lastSyncError: message })
+      .updateMeta(
+        job.canvasId,
+        { syncStatus: 'trashed', lastSyncError: message },
+        { unlessSynced: job.revision }
+      )
       .catch(warnStatusWrite)
     const trashed = await getLocalCanvasStore().getMeta(job.canvasId)
     if (trashed) {
@@ -277,10 +281,11 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
     // Never discard a document mutation. Keep it durable until the user
     // repairs credentials/permissions and explicitly wakes synchronization.
     if (!(await recordVerdict(job, { attempts, nextAttemptAt: PARKED_ATTEMPT_AT }))) return
-    await getLocalCanvasStore().updateMeta(job.canvasId, {
-      syncStatus: 'error',
-      lastSyncError: message
-    })
+    await getLocalCanvasStore().updateMeta(
+      job.canvasId,
+      { syncStatus: 'error', lastSyncError: message },
+      { unlessSynced: job.revision }
+    )
     setSyncUI('error', message.slice(0, 120))
     return
   }
@@ -290,10 +295,12 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
     nextAttemptAt: Date.now() + backoffMs(attempts)
   })
   if (!retried) return
-  await getLocalCanvasStore().updateMeta(job.canvasId, {
-    syncStatus: 'pending',
-    lastSyncError: message
-  })
+  // Unless another window finished the same save once this one rescheduled it.
+  await getLocalCanvasStore().updateMeta(
+    job.canvasId,
+    { syncStatus: 'pending', lastSyncError: message },
+    { unlessSynced: job.revision }
+  )
   // Wake for the next ready job across the whole queue — not this job's
   // full backoff, which starved other jobs that were ready sooner.
   const all = runnableJobs(await getOutbox().list())
