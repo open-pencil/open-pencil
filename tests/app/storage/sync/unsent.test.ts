@@ -288,3 +288,24 @@ describe('a save made while an earlier one conflicts', () => {
     expect(await conflict()).toMatchObject({ conflictRevision: 'r2' })
   })
 })
+
+describe('a save set aside while another window renames the document', () => {
+  test('uploads with its own name, which stays once the renamed save is discarded', async () => {
+    const first = await openWindow()
+    const second = await openWindow()
+    setOnline(false)
+    await editAndSave(second, 'Second')
+    first.state.documentName = 'Renamed'
+    await editAndSave(first, 'First')
+
+    setOnline(true)
+    await drain()
+    expect(storage.provider.documents.get(binding.documentId)?.name).toBe('Design')
+
+    await takeStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
+    await drain()
+
+    expect(storage.provider.documents.get(binding.documentId)?.name).toBe('Design')
+    expect(await queued()).toBe(0)
+  })
+})

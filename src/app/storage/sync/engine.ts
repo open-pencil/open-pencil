@@ -108,7 +108,8 @@ async function runJob(job: OutboxJob): Promise<void> {
       job.canvasId,
       save.fig,
       {
-        name: meta.name,
+        // The name it was saved with: a rename in another window since goes with that window's save.
+        name: job.name ?? meta.name,
         updatedAt: meta.updatedAt
       },
       ({ transferredBytes, totalBytes }) => {
@@ -396,7 +397,7 @@ export async function kickSyncEngine(): Promise<void> {
 /** A save to upload: the local revision it wrote and what it was made from. */
 export type PutCanvasInput = Pick<
   OutboxJob,
-  'canvasId' | 'revision' | 'parentRevision' | 'baseRevision' | 'ancestorRevisions'
+  'canvasId' | 'revision' | 'parentRevision' | 'baseRevision' | 'ancestorRevisions' | 'name'
 >
 
 /** Queues a save; returns it as queued, building on what a save it replaced did. */

@@ -30,6 +30,11 @@ export type OutboxJob = {
    * save has one.
    */
   conflict?: { remoteRevision: string | null }
+  /**
+   * For putCanvas, the document's name the save was made with, which its upload carries. Jobs the
+   * previous release queued leave it out and upload with the copy's name.
+   */
+  name?: string
   createdAt: number
   attempts: number
   nextAttemptAt: number

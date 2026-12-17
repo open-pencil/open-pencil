@@ -60,6 +60,7 @@ async function movePreviousConflicts(store: LocalCanvasStore, outbox: Outbox): P
         canvasId: meta.id,
         type: 'putCanvas',
         revision: meta.revision,
+        name: meta.name,
         parentRevision: null,
         baseRevision: meta.remoteRevision ?? null,
         nextAttemptAt: PARKED_ATTEMPT_AT,

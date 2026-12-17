@@ -152,7 +152,8 @@ export async function persistStorageCanvasLocally(
     canvasId: options.canvasId,
     revision: metadata.revision,
     parentRevision: base.localRevision,
-    baseRevision
+    baseRevision,
+    name: options.name
   })
   // Replacing the queued save it was made from, it builds on what that one did.
   const builtOn = queued.baseRevision ?? null
