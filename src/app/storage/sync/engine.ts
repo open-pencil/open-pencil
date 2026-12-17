@@ -16,7 +16,8 @@ import {
   storageLocationOf,
   StorageDocumentInTrashError,
   StorageRevisionConflictError,
-  StorageUnavailableError
+  StorageUnavailableError,
+  type StorageLocation
 } from '@/app/integrations/storage'
 import { evictLocalFigCache } from '@/app/storage/cache-eviction'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
@@ -91,6 +92,12 @@ async function runJob(job: OutboxJob): Promise<void> {
     return
   }
 
+  // Uploaded already, as an attempt that failed after its upload landed: only its local work is
+  // left. The cover went in the same request as the file, so nothing is left to send.
+  if (meta.syncedRevision === job.revision) {
+    await finishUpload(job, location, meta.syncedRemoteRevision ?? null)
+    return
+  }
   const save = await readQueuedSave(store, job.canvasId, job.revision)
   // Replaced by a later save made from it, which uploads instead.
   if (!save) return
@@ -119,12 +126,20 @@ async function runJob(job: OutboxJob): Promise<void> {
       syncedRevision: job.revision,
       syncedRemoteRevision: written.revision
     })
+  }
+  await finishUpload(job, location, written.revision)
+}
+
+/** The local work once save `job` is on the provider as `remoteRevision`. */
+async function finishUpload(
+  job: OutboxJob,
+  location: StorageLocation,
+  remoteRevision: string | null
+): Promise<void> {
+  const store = getLocalCanvasStore()
+  if (remoteRevision !== null) {
     // The copy's bytes are that revision now, unless a later save holds the copy.
-    await store.updateMeta(
-      job.canvasId,
-      { remoteRevision: written.revision },
-      { expectedRevision: job.revision }
-    )
+    await store.updateMeta(job.canvasId, { remoteRevision }, { expectedRevision: job.revision })
   }
   await store.dropKeptSaves(job.canvasId, job.revision)
   // Only mark synced if still on this revision; a save set aside leaves the copy's own to upload.

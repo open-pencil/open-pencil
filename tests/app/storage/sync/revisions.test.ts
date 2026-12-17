@@ -377,4 +377,30 @@ describe('retrying saves', () => {
     expect(provider.writes.map((write) => write.base)).toEqual([null, 'r1', 'r1', 'r2'])
     expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1, 2])
   })
+
+  test('finishes a save whose upload landed without sending it again', async () => {
+    await save('canvas-1', [1])
+    // The upload lands, then setting aside what it no longer needs fails once.
+    spyOn(store, 'dropKeptSaves').mockRejectedValueOnce(new Error('disk full'))
+    await persistStorageCanvasLocally({
+      ...location,
+      canvasId: 'canvas-1',
+      name: 'Design',
+      figBytes: new Uint8Array([1, 2]),
+      coverBytes: null
+    })
+    await drain()
+    expect(await getOutbox().list()).toHaveLength(1)
+
+    await resumeStorageSync()
+    await drain()
+
+    expect(provider.writes.map((write) => write.base)).toEqual([null, 'r1'])
+    expect(await readStorageConflict('canvas-1')).toBeNull()
+    expect(await getOutbox().list()).toEqual([])
+    expect(await store.getMeta('canvas-1')).toMatchObject({
+      syncStatus: 'synced',
+      remoteRevision: 'r2'
+    })
+  })
 })
