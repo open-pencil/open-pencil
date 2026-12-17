@@ -229,7 +229,10 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
       conflict: { remoteRevision: error.currentRevision }
     })
     if (!parked) return
-    await getLocalCanvasStore().updateMeta(job.canvasId, { lastSyncError: null })
+    // The job says it conflicts; a status that fails to update still lets the document say so.
+    await getLocalCanvasStore()
+      .updateMeta(job.canvasId, { lastSyncError: null })
+      .catch(warnStatusWrite)
     const conflicted = await getLocalCanvasStore().getMeta(job.canvasId)
     if (conflicted) {
       emitStorageWorkspaceEvent({
@@ -244,10 +247,9 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
   if (error instanceof StorageDocumentInTrashError) {
     // Saves wait for the person to restore the file and try again, which wakes parked work.
     if (!(await recordVerdict(job, { nextAttemptAt: PARKED_ATTEMPT_AT }))) return
-    await getLocalCanvasStore().updateMeta(job.canvasId, {
-      syncStatus: 'trashed',
-      lastSyncError: message
-    })
+    await getLocalCanvasStore()
+      .updateMeta(job.canvasId, { syncStatus: 'trashed', lastSyncError: message })
+      .catch(warnStatusWrite)
     const trashed = await getLocalCanvasStore().getMeta(job.canvasId)
     if (trashed) {
       emitStorageWorkspaceEvent({
@@ -297,6 +299,10 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
   const all = runnableJobs(await getOutbox().list())
   const nextAt = minOf(all.map((j) => j.nextAttemptAt))
   scheduleWake(Math.max(250, nextAt - Date.now()))
+}
+
+function warnStatusWrite(error: unknown) {
+  console.warn('[Storage sync] updating the document status failed:', error)
 }
 
 /**

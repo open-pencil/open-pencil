@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
+import { isEqual } from 'es-toolkit'
+
 import type { StorageLocation } from '@/app/integrations/storage'
 import type { LocalCanvasStore } from '@/app/storage/local-store'
 import {
@@ -14,6 +16,7 @@ import {
   syncUIState,
   takeStoredVersion
 } from '@/app/storage/sync'
+import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 import {
   drainStorageSync as drain,
@@ -99,6 +102,40 @@ describe('storage revisions', () => {
 
     expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1])
     expect(await store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'synced' })
+  })
+
+  test('says a save conflicts even when clearing its last error fails', async () => {
+    await save('canvas-1', [1])
+    provider.saveElsewhere('canvas-1', new Uint8Array([9]))
+    const updateMeta = store.updateMeta.bind(store)
+    let failed = false
+    spyOn(store, 'updateMeta').mockImplementation(async (id, patch, options) => {
+      if (!failed && isEqual(patch, { lastSyncError: null })) {
+        failed = true
+        throw new Error('database closed')
+      }
+      return updateMeta(id, patch, options)
+    })
+    setOnline(false)
+    await persistStorageCanvasLocally({
+      ...location,
+      canvasId: 'canvas-1',
+      name: 'Design',
+      figBytes: new Uint8Array([1, 2]),
+      coverBytes: null
+    })
+    // What the upload says from here on, the conflict among it.
+    const events: string[] = []
+    const stop = onStorageWorkspaceEvent((event) => {
+      if (event.documentId === 'canvas-1') events.push(event.kind)
+    })
+    setOnline(true)
+    await drain()
+    stop()
+
+    expect(failed).toBe(true)
+    expect(await readStorageConflict('canvas-1')).toMatchObject({ conflictRevision: 'r2' })
+    expect(events).toContain('changed')
   })
 
   test('waits for a file in Trash to be restored, then saves it on a retry', async () => {
