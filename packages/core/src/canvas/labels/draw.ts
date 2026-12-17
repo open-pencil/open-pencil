@@ -1,6 +1,5 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneNode, SceneGraph } from '@open-pencil/scene-graph'
-import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { shownStatusState } from '@open-pencil/scene-graph/statuses'
 
@@ -8,15 +7,8 @@ import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { SECTION_TITLE_RADIUS } from '#core/constants'
 
 import { labelLayout, labelViewport, type LabelLayout } from './layout'
-import {
-  drawSectionStatus,
-  drawStatusDot,
-  placeStatusLabel,
-  SECTION_STATUS_ROOM,
-  statusDotCenter,
-  statusDotHitRect,
-  TITLE_STATUS_ROOM
-} from './status'
+import { drawTitleMarks } from './marks'
+import { drawSectionStatus, placeStatusLabel, SECTION_STATUS_ROOM } from './status'
 import { frameTitleColor, sectionLabelColors } from './style'
 import { frameLabelPlacement, labelScreenMatrix, labelTransform } from './transform'
 
@@ -104,26 +96,6 @@ function drawSectionTitle(
   )
 }
 
-/** A frame's or component's status, as a dot after its name. */
-function drawTitleStatus(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  graph: SceneGraph,
-  node: SceneNode,
-  layout: LabelLayout,
-  textWidth: number,
-  screenWidth: number,
-  matrix: Mat3
-): void {
-  const status = shownStatusState(graph, node)
-  if (!status) return
-  const { text, fontSize } = layout
-  const center = statusDotCenter(text.x, text.y, textWidth, fontSize, screenWidth)
-  if (!center) return
-  drawStatusDot(r, canvas, status, center)
-  placeStatusLabel(r, node.id, matrix, statusDotHitRect(center))
-}
-
 export function drawComponentLabels(
   r: SkiaRenderer,
   canvas: Canvas,
@@ -143,59 +115,19 @@ export function drawComponentLabels(
   const compColor = r.compColor()
 
   for (const { node, inside } of components) {
-    const transform = labelTransform(node, graph, overlays?.rotationPreview)
-    const room = shownStatusState(graph, node) ? TITLE_STATUS_ROOM : 0
-    const layout = labelLayout('component', node.width * r.zoom - room, inside)
-    if (!layout?.icon) continue
-    const iconS = layout.icon.width
-
+    const width = node.width * r.zoom
+    const title = labelLayout('component', width, inside)
+    if (!title) continue
     canvas.save()
-    const matrix = labelScreenMatrix(transform, r)
+    const matrix = labelScreenMatrix(labelTransform(node, graph, overlays?.rotationPreview), r)
     canvas.concat(matrix)
-
-    const iconX = layout.icon.x
-    const iconY = layout.icon.y
-    const iconCx = iconX + iconS / 2
-    const iconCy = iconY + iconS / 2
-    const iconR = iconS / 2
-
-    r.auxFill.setColor(compColor)
-
-    if (node.type === 'COMPONENT_SET') {
-      const s = iconR * 0.45
-      const gap = iconR * 0.2
-      const path = new r.ck.PathBuilder()
-      for (const [dx, dy] of [
-        [-1, -1],
-        [1, -1],
-        [-1, 1],
-        [1, 1]
-      ]) {
-        const cx = iconCx + dx * (s + gap)
-        const cy = iconCy + dy * (s + gap)
-        path.moveTo(cx, cy - s)
-        path.lineTo(cx + s, cy)
-        path.lineTo(cx, cy + s)
-        path.lineTo(cx - s, cy)
-        path.close()
-      }
-      const immutablePath = path.detachAndDelete()
-      canvas.drawPath(immutablePath, r.auxFill)
-      immutablePath.delete()
-    } else {
-      const path = new r.ck.PathBuilder()
-      path.moveTo(iconCx, iconCy - iconR)
-      path.lineTo(iconCx + iconR, iconCy)
-      path.lineTo(iconCx, iconCy + iconR)
-      path.lineTo(iconCx - iconR, iconCy)
-      path.close()
-      const immutablePath = path.detachAndDelete()
-      canvas.drawPath(immutablePath, r.auxFill)
-      immutablePath.delete()
-    }
-
-    // The field renaming a component starts after its icon and stands in for its name.
-    if (node.id !== overlays?.renamingLabelId) {
+    const placement = { node, width, matrix, textY: title.text.y, color: compColor }
+    drawTitleMarks(r, canvas, graph, placement, overlays, (maxWidth) => {
+      const layout = labelLayout('component', maxWidth, inside)
+      if (!layout?.icon) return 0
+      drawComponentIcon(r, canvas, node, layout.icon)
+      // The field renaming a component starts after its icon and stands in for its name.
+      if (node.id === overlays?.renamingLabelId) return null
       const textWidth = r.labelParagraphCache.draw(
         r.ck,
         canvas,
@@ -209,10 +141,40 @@ export function drawComponentLabels(
         layout.text.y,
         layout.fontWeight
       )
-      drawTitleStatus(r, canvas, graph, node, layout, textWidth, node.width * r.zoom, matrix)
-    }
+      return layout.text.x + textWidth
+    })
     canvas.restore()
   }
+}
+
+/** The diamond before a component's name, or the four of a set's. */
+function drawComponentIcon(r: SkiaRenderer, canvas: Canvas, node: SceneNode, icon: Rect): void {
+  const radius = icon.width / 2
+  const cx = icon.x + radius
+  const cy = icon.y + radius
+  const path = new r.ck.PathBuilder()
+  const diamond = (x: number, y: number, size: number) => {
+    path.moveTo(x, y - size)
+    path.lineTo(x + size, y)
+    path.lineTo(x, y + size)
+    path.lineTo(x - size, y)
+    path.close()
+  }
+  if (node.type === 'COMPONENT_SET') {
+    const size = radius * 0.45
+    const offset = size + radius * 0.2
+    for (const [dx, dy] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1]
+    ])
+      diamond(cx + dx * offset, cy + dy * offset, size)
+  } else diamond(cx, cy, radius)
+  const drawn = path.detachAndDelete()
+  r.auxFill.setColor(r.compColor())
+  canvas.drawPath(drawn, r.auxFill)
+  drawn.delete()
 }
 
 /**
@@ -238,27 +200,43 @@ export function drawFrameTitles(
   for (const { node } of frames) {
     if (node.id === overlays?.renamingLabelId) continue
     const transform = frameLabelPlacement(node, graph, overlays?.rotationPreview)
-    const room = shownStatusState(graph, node) ? TITLE_STATUS_ROOM : 0
-    const layout = labelLayout('frame', transform.width * r.zoom - room)
-    if (!layout) continue
+    const width = transform.width * r.zoom
+    const title = labelLayout('frame', width)
+    if (!title) continue
     const highlighted = selectedIds.has(node.id) || overlays?.hoveredNodeId === node.id
+    const color = frameTitleColor(r, graph, node, title, highlighted, overlays?.rotationPreview)
     canvas.save()
     const matrix = labelScreenMatrix(transform, r)
     canvas.concat(matrix)
-    const textWidth = r.labelParagraphCache.draw(
-      r.ck,
-      canvas,
-      provider,
-      node.name,
-      layout.fontSize,
-      layout.maxTextWidth,
-      frameTitleColor(r, graph, node, layout, highlighted, overlays?.rotationPreview),
-      r.fontGeneration,
-      layout.text.x,
-      layout.text.y,
-      layout.fontWeight
-    )
-    drawTitleStatus(r, canvas, graph, node, layout, textWidth, transform.width * r.zoom, matrix)
+    const placement = { node, width, matrix, textY: title.text.y, color }
+    drawTitleMarks(r, canvas, graph, placement, overlays, (maxWidth) => {
+      const layout = labelLayout('frame', maxWidth)
+      return layout ? drawFrameName(r, canvas, provider, node.name, layout, color) : 0
+    })
     canvas.restore()
   }
+}
+
+/** A frame's name at its place in the title, and how wide it came out. */
+function drawFrameName(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  provider: NonNullable<SkiaRenderer['fontProvider']>,
+  name: string,
+  layout: LabelLayout,
+  color: Float32Array
+): number {
+  return r.labelParagraphCache.draw(
+    r.ck,
+    canvas,
+    provider,
+    name,
+    layout.fontSize,
+    layout.maxTextWidth,
+    color,
+    r.fontGeneration,
+    layout.text.x,
+    layout.text.y,
+    layout.fontWeight
+  )
 }

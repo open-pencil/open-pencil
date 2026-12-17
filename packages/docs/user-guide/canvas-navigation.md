@@ -42,6 +42,15 @@ To fill the canvas with what you selected, press <Keys mac="⇧ 2" other="Shift 
 
 Each page remembers where you were the last time you saw it.
 
+## Choose What Frames Show
+
+Every frame and component on the page has a header above it: its name, and a dot when it has a [status](./statuses). Select one, and buttons appear at the right end of its header.
+
+- **Play** runs that frame in place while you keep editing around it. It shows on frames with [working controls](./behaviours) or [motion](./motion).
+- **More actions** (⋯) holds the rest, such as **Export as PNG** and **Add to chat**. On a narrow frame, buttons that don't fit go there too.
+
+To change the header, right-click its buttons and choose **Customize frame header…**, or open **Settings → Editor**. Turn the name, status, size, and each button on or off, and drag them into the order you like. The choice is yours alone: it isn't saved in the file.
+
 ## See the Whole Page
 
 The minimap in the corner of the canvas shows the whole page, and the blue rectangle the part you are looking at. To hide it, right-click it and choose **Hide minimap**; **View → Minimap**, or **Minimap** in the zoom menu, brings it back.

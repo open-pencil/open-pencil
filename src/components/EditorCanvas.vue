@@ -36,6 +36,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { useCanvasCollaborationAwareness } from '@/app/editor/canvas/collaboration-awareness'
 import { createCanvasContextSelection } from '@/app/editor/canvas/context-selection'
 import { canvasOverlayObstacles } from '@/app/editor/canvas/obstacles'
+import { shownMarks } from '@/app/editor/frame-header/layout'
 import { requestTextLink } from '@/app/editor/text-link'
 import { useFollowView } from '@/app/presence/follow-view'
 import { appRuntimeConfig } from '@/app/runtime/config'
@@ -56,6 +57,7 @@ import { motionStyles } from '@/theme/motion/styles'
 import { floatingSurface } from '@/theme/overlay'
 
 import CanvasMenu from './canvas/CanvasMenu.vue'
+import FrameHeader from './canvas/frame-header/FrameHeader.vue'
 import CanvasLabelEditor from './canvas/labels/CanvasLabelEditor.vue'
 import { canvasLabelPresentation } from './canvas/labels/presentation'
 import NumberField from './inputs/NumberField.vue'
@@ -246,9 +248,13 @@ const canvasLabelEditAnchor = computed(() => {
   // The canvas starts an upright label on a whole screen pixel; the field starts on the same one.
   const screen = worldToScreen(view, origin)
   const abs = screenToWorld(view, { x: Math.round(screen.x), y: Math.round(screen.y) })
+  // The marks a title shows before the name, such as a size, push it along.
+  const before = (getOverlayRenderer()?.titleNames.get(node.id)?.x ?? 0) / zoom
   // A component's name starts after its diamond, which keeps its screen size at any zoom.
-  if (kind === 'component-label')
-    return { x: abs.x + (COMPONENT_LABEL_ICON_SIZE + COMPONENT_LABEL_ICON_GAP) / zoom, y: abs.y }
+  if (kind === 'component-label') {
+    const icon = (COMPONENT_LABEL_ICON_SIZE + COMPONENT_LABEL_ICON_GAP) / zoom
+    return { x: abs.x + before + icon, y: abs.y }
+  }
   // A section inside another draws its title inside its top-left corner instead of above it.
   const nested = node.parentId && store.graph.closest(node.parentId, (n) => n.type === 'SECTION')
   if (kind === 'section-title' && nested) {
@@ -258,7 +264,7 @@ const canvasLabelEditAnchor = computed(() => {
       y: abs.y + inset + (SECTION_TITLE_HEIGHT + SECTION_TITLE_GAP) / zoom
     }
   }
-  return { x: abs.x, y: abs.y }
+  return { x: abs.x + before, y: abs.y }
 })
 const canvasLabelEditReference = useCanvasVirtualReference(
   canvasRef,
@@ -267,6 +273,21 @@ const canvasLabelEditReference = useCanvasVirtualReference(
 )
 const canvasLabelEditPresentation = computed(() =>
   canvasLabelPresentation(store, canvasLabelEditNode.value ?? null, canvasLabelEdit.value?.kind)
+)
+
+// Titles show what Settings › Frame header chose, on every canvas of the document.
+watch(
+  () => shownMarks(appPreferences.value.frameHeader),
+  (marks) => {
+    store.state.titleMarks = marks
+    store.requestRepaint()
+  },
+  { immediate: true }
+)
+
+/** Where the selected frame's buttons show: on the canvas being worked in, while it is edited. */
+const frameHeader = computed(
+  () => appRuntimeConfig.showChrome && isActivePane.value && paneProfile.value.editChrome
 )
 
 /** Names the selected section on the canvas, as its title does on a double-click. */
@@ -372,6 +393,7 @@ const cursor = computed(() =>
           @commit="commitCanvasLabelEdit"
           @cancel="cancelCanvasLabelEdit"
         />
+        <FrameHeader v-if="frameHeader" :view="overlayView" :hidden="!!canvasLabelEdit" />
         <SpecInsertMenu v-if="isActivePane" :canvas="canvasRef" :view="overlayView" />
         <SelectionToolbar
           v-if="selectionToolbar"

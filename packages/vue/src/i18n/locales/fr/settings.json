@@ -123,5 +123,11 @@
   "cacheOther": "Autres",
   "clearCache": "Vider le cache",
   "cacheClearFailed": "Impossible de vider le cache.",
-  "cacheMeasureFailed": "Impossible de mesurer le cache."
+  "cacheMeasureFailed": "Impossible de mesurer le cache.",
+  "frameHeader": "En-tête du cadre",
+  "frameHeaderDescription": "Ce que le canevas affiche au-dessus des cadres et des composants.",
+  "frameHeaderMarks": "Sur chaque cadre",
+  "frameHeaderActions": "Sur le cadre sélectionné",
+  "frameHeaderPlayHint": "Affiché sur les cadres avec des contrôles ou du mouvement",
+  "customizeFrameHeader": "Personnaliser l’en-tête du cadre…"
 }

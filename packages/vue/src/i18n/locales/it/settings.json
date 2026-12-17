@@ -123,5 +123,11 @@
   "cacheOther": "Altro",
   "clearCache": "Svuota cache",
   "cacheClearFailed": "Impossibile svuotare la cache.",
-  "cacheMeasureFailed": "Impossibile misurare la cache."
+  "cacheMeasureFailed": "Impossibile misurare la cache.",
+  "frameHeader": "Intestazione della cornice",
+  "frameHeaderDescription": "Cosa mostra l’area di lavoro sopra cornici e componenti.",
+  "frameHeaderMarks": "Su ogni cornice",
+  "frameHeaderActions": "Sulla cornice selezionata",
+  "frameHeaderPlayHint": "Appare sulle cornici con controlli o movimento",
+  "customizeFrameHeader": "Personalizza intestazione della cornice…"
 }

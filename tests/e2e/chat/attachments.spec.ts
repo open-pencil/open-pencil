@@ -37,6 +37,28 @@ test('the selection button mentions the selected layers, which history shows', a
     .toContain(encodeURIComponent(nodeId))
 })
 
+test('Add to chat on a frame’s header mentions it in the message being written', async ({
+  configuredChat: chat
+}) => {
+  const { page } = chat
+  await page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('Store not available')
+    const frame = store.graph.createNode('FRAME', store.state.currentPageId, {
+      name: 'Checkout',
+      x: 80,
+      y: 120,
+      width: 240,
+      height: 120
+    })
+    store.select([frame.id])
+    store.requestRender()
+  })
+  await page.getByTestId('frame-header').getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: 'Add to chat' }).click()
+  await expect(chat.input.locator('[data-slot="chat-reference"]')).toHaveText('Checkout')
+})
+
 test('image drafts can be attached and removed', async ({ configuredChat: chat }) => {
   const chooser = chat.page.waitForEvent('filechooser')
   await chat.page.getByRole('button', { name: 'Attach images' }).click()

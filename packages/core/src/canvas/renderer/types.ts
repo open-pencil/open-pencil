@@ -4,6 +4,7 @@ import type { SnapGuide } from '@open-pencil/scene-graph/snap'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
+import type { TitleActions, TitleMark } from '#core/canvas/labels/marks'
 import type { NodeEditOverlayState } from '#core/canvas/overlays/node-edit'
 import type { TextMatchOverlay } from '#core/canvas/text-matches/types'
 import type { ConnectorTarget } from '#core/editor/connectors/attach'
@@ -82,6 +83,10 @@ export interface RenderOverlays {
   showGuides?: boolean
   /** Draw the selection's size under it; drawn unless false. */
   showSizeLabels?: boolean
+  /** What the titles of frames and components show, in order; the name and status when unset. */
+  titleMarks?: readonly TitleMark[]
+  /** The title a host puts buttons on, which its marks leave room for. */
+  titleActions?: TitleActions | null
   /** The gradient whose handles to draw in place of the selection. */
   gradientEdit?: GradientEdit | null
   /** The progressive blur whose start and end handles to draw in place of the selection. */

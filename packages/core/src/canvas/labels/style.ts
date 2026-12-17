@@ -159,6 +159,7 @@ export function labelHitOptions(
   return {
     preview,
     viewport: r.worldViewport,
+    nameOf: (nodeId) => r.titleNames.get(nodeId),
     measure: (node: SceneNode, layout: LabelLayout) => measureLabel(r, graph, node, layout)
   }
 }

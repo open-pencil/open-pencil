@@ -4,6 +4,8 @@ import { randomHex } from '@open-pencil/std/random'
 
 import type { useEditorCommands } from '#vue/editor/commands'
 
+import { focusedIsland } from './focus'
+
 type EditorCommands = ReturnType<typeof useEditorCommands>
 
 /** Digits typed within this long of each other set one opacity: 5 then 0 is 50%, not 0%. */
@@ -65,6 +67,12 @@ export function createEditorKeyActions({ editor, runCommand }: EditorKeyActionsO
 
   function escapeOrDeselect() {
     if (editor.leaveCanvasView()) return
+    // From a control in a frame played in place, Escape stops the frame, as it leaves preview.
+    const island = focusedIsland()
+    if (island !== null && editor.state.playingFrames.has(island)) {
+      editor.stopFrame(island)
+      return
+    }
     if (editor.state.rotationPreview) {
       editor.setRotationPreview(null)
       return

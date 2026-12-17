@@ -18,6 +18,7 @@ import type { HistoryChange } from '@open-pencil/scene-graph/undo'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
+import type { TitleActions, TitleMark } from '#core/canvas/labels/marks'
 import type { RenderLayer } from '#core/canvas/renderer/pipeline'
 import type { RulerTheme, SkiaRenderer } from '#core/canvas/renderer/skia'
 import type { MeasurementMode, PresenceCursor, SelectionTheme } from '#core/canvas/renderer/types'
@@ -31,7 +32,7 @@ import type { ShaderRasterizer } from '#core/editor/shaders/types'
 import type { PenPressEvent, PenReleaseEvent } from '#core/editor/shapes/pen/gesture'
 import type { NodeEditState } from '#core/editor/vector/types'
 import type { ViewportInsets } from '#core/editor/viewport/actions'
-import type { CanvasView, EditorRestrictions } from '#core/editor/views/types'
+import type { CanvasView, EditorRestrictions, LiveRun } from '#core/editor/views/types'
 import type { HeldMotion, RotationPreview, ShapeHandleKind } from '#core/geometry'
 import type { IconProvider } from '#core/icons/provider'
 import type { MutationWithLayout } from '#core/layout/mutations'
@@ -167,6 +168,13 @@ export interface EditorSharedState {
   showGuides?: boolean
   /** Draw the selection's width × height under it, as Figma does; shown unless false. */
   showSizeLabels?: boolean
+  /**
+   * What the titles above frames and components show, in order, such as a size beside the name;
+   * the name and the status when unset.
+   */
+  titleMarks?: readonly TitleMark[]
+  /** The title the host puts buttons on, which the canvas leaves room for; none when unset. */
+  titleActions?: TitleActions | null
   /** The gradient being edited, whose handles the canvas draws and drags. */
   gradientEdit?: GradientEdit | null
   /** The progressive blur being edited, whose start and end the canvas draws and drags. */
@@ -312,6 +320,11 @@ export interface EditorViewState {
   focusedSlideId: string | null
   /** What this canvas shows: the design being edited, or running as a preview. */
   canvasView: CanvasView
+  /**
+   * The frames playing in place while the rest of the canvas is edited, each on its own run, by
+   * ID. Read through `liveFrames`, which leaves out the ones that cannot play now.
+   */
+  playingFrames: ReadonlyMap<string, LiveRun>
 }
 
 export type NavigationPhase = 'idle' | 'pan' | 'zoom' | 'momentum' | 'settling'

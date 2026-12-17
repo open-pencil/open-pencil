@@ -123,5 +123,11 @@
   "cacheOther": "Прочее",
   "clearCache": "Очистить кэш",
   "cacheClearFailed": "Не удалось очистить кэш.",
-  "cacheMeasureFailed": "Не удалось измерить кэш."
+  "cacheMeasureFailed": "Не удалось измерить кэш.",
+  "frameHeader": "Заголовок фрейма",
+  "frameHeaderDescription": "Что холст показывает над фреймами и компонентами.",
+  "frameHeaderMarks": "На каждом фрейме",
+  "frameHeaderActions": "На выбранном фрейме",
+  "frameHeaderPlayHint": "Видно на фреймах с элементами управления или анимацией",
+  "customizeFrameHeader": "Настроить заголовок фрейма…"
 }

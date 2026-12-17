@@ -15,7 +15,7 @@ import { pillLayout, type LabelTextMetrics, type PillLayout } from './layout'
 
 /** Space between a section's title and its status pill, in screen pixels. */
 const PILL_GAP = 4
-/** A frame's or component's status dot: its radius and its gap after the name. */
+/** A status dot's radius, and its gap before a section's state name. */
 const DOT_RADIUS = 3.5
 const DOT_GAP = 5
 
@@ -66,8 +66,8 @@ const NO_TEXT = { width: 0, height: SECTION_TITLE_FONT_SIZE }
  */
 export const SECTION_STATUS_ROOM = PILL_GAP + SECTION_TITLE_PADDING_X * 2 + DOT_RADIUS * 2
 
-/** Room a frame's or component's name leaves for its status dot. */
-export const TITLE_STATUS_ROOM = DOT_GAP + DOT_RADIUS * 2
+/** How wide a frame's or component's status dot is. */
+export const STATUS_DOT_SIZE = DOT_RADIUS * 2
 
 /** Narrowest a state's name gets before the pill keeps only its dot: about a letter and "…". */
 const MIN_NAME_WIDTH = 16
@@ -97,17 +97,9 @@ export function sectionStatusPill(
   return { ...compact, compact: true }
 }
 
-/** Where a frame's or component's status dot goes, after its name, in the label's pixel space. */
-export function statusDotCenter(
-  textX: number,
-  textY: number,
-  textWidth: number,
-  fontSize: number,
-  screenWidth: number
-): Vector | null {
-  const x = textX + textWidth + DOT_GAP + DOT_RADIUS
-  if (x + DOT_RADIUS > screenWidth) return null
-  return { x, y: textY + fontSize / 2 + 1 }
+/** The centre of a status dot starting at `x` in a title whose text starts at `textY`. */
+export function statusDotCenter(x: number, textY: number, fontSize: number): Vector {
+  return { x: x + DOT_RADIUS, y: textY + fontSize / 2 + 1 }
 }
 
 /** The area around a status dot a click takes, a little larger than the dot. */

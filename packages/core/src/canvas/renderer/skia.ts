@@ -76,6 +76,7 @@ import * as Effects from '#core/canvas/effects'
 import * as Fills from '#core/canvas/fills/paint'
 import { IssueMarkerStage } from '#core/canvas/issues/stage'
 import type { PlacedIssueMarker } from '#core/canvas/issues/types'
+import type { PlacedTitleName } from '#core/canvas/labels/marks'
 import type { PlacedStatusLabel } from '#core/canvas/labels/status'
 import { LayoutGridOverlay } from '#core/canvas/overlays/layout-grids'
 import type { NodeEditPaints } from '#core/canvas/overlays/node-edit'
@@ -284,6 +285,11 @@ export class SkiaRenderer {
   issueMarkers: PlacedIssueMarker[] = []
   /** Status labels drawn in the last label pass; clicks on them open the status menu. */
   statusLabels: PlacedStatusLabel[] = []
+  /**
+   * Where each title last drew its layer's name, from its left end in screen pixels, for hit
+   * testing and renaming; null for a title that shows none.
+   */
+  titleNames = new Map<string, PlacedTitleName | null>()
   /** Screen rectangles of UI floating over this canvas, which overlays such as edge pins avoid. */
   overlayObstacles: readonly Rect[] = []
   /** Layers flashing for attention and those the AI is working on or just finished. */

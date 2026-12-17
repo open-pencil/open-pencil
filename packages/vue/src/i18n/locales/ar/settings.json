@@ -123,5 +123,11 @@
   "cacheOther": "أخرى",
   "clearCache": "مسح ذاكرة التخزين المؤقت",
   "cacheClearFailed": "تعذّر مسح ذاكرة التخزين المؤقت.",
-  "cacheMeasureFailed": "تعذّر قياس ذاكرة التخزين المؤقت."
+  "cacheMeasureFailed": "تعذّر قياس ذاكرة التخزين المؤقت.",
+  "frameHeader": "ترويسة الإطار",
+  "frameHeaderDescription": "ما تعرضه اللوحة فوق الإطارات والمكوّنات.",
+  "frameHeaderMarks": "على كل إطار",
+  "frameHeaderActions": "على الإطار المحدد",
+  "frameHeaderPlayHint": "يظهر على الإطارات التي تحتوي على عناصر تحكم أو حركة",
+  "customizeFrameHeader": "تخصيص ترويسة الإطار…"
 }

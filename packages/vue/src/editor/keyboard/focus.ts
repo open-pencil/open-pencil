@@ -28,3 +28,12 @@ export function isInputElement(element: EventTarget | null | undefined): boolean
     (element instanceof HTMLElement && element.isContentEditable)
   )
 }
+
+/**
+ * The layer of the live island that has focus, or null: its controls run in a shadow root, whose
+ * host is the page's focused element.
+ */
+export function focusedIsland(): string | null {
+  const host = document.activeElement?.closest<HTMLElement>('[data-island]')
+  return host?.dataset.island ?? null
+}

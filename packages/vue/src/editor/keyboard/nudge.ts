@@ -6,7 +6,7 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import type { OpenOverlays } from '#vue/lifecycle/overlays'
 
-import { isEditing } from './focus'
+import { focusedIsland, isEditing } from './focus'
 import { overlayHoldsKeys } from './overlays'
 import { isReservedModShortcut } from './reserved'
 
@@ -47,7 +47,7 @@ export function bindNudgeKeys(
     // change, as in a read-only document, stay where they are.
     const profile = resolveEditorProfile(store.state)
     if (profile.shortcuts === 'view' || profile.layerEdits === 'none') return
-    if (e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.metaKey || e.ctrlKey || e.altKey || focusedIsland()) return
 
     const delta = NUDGE_DELTAS[e.code]
     if (!delta || store.state.selectedIds.size === 0) return

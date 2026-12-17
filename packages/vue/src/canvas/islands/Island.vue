@@ -46,25 +46,19 @@ const model = computed(() => {
 const controls = computed(() => model.value.controls)
 const roles = computed(() => controlRoles(controls.value))
 const motion = useIslandMotion()
-// The frame whose timeline the island's layers play on: its top-level frame on the page.
-const timelineFrame = computed(
-  () =>
-    editor.graph.closest(
-      rootId,
-      (node) => editor.graph.getNode(node.parentId ?? '')?.type === 'CANVAS'
-    )?.id ?? rootId
-)
-// A presented slide's timeline, or preview's, plays the island's layers at the moment the canvas
-// draws.
+// A presented slide's timeline, preview's, or the one the island plays on in place, plays its
+// layers at the moment the canvas draws.
 const timeline = useIslandTimeline(
-  () => editor.presentationTime() ?? editor.playTimelineTime(timelineFrame.value)
+  () => editor.presentationTime() ?? editor.playTimelineTime(rootId)
 )
 const transitions = computed(() =>
   motion.value ? islandTransitions(model.value.graph, rootId, controls.value.values()) : new Map()
 )
 const state = shallowRef(createIslandState(controls.value))
 watch(
-  () => [rootId, revision, [...controls.value.keys()].join('\n')],
+  // One string, as a new array would count as a change at every edit of the document, and an
+  // island playing beside an edited canvas would lose what its controls were set to.
+  () => [rootId, revision, ...controls.value.keys()].join('\n'),
   () => (state.value = createIslandState(controls.value))
 )
 

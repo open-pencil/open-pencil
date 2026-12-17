@@ -123,5 +123,11 @@
   "cacheOther": "其他",
   "clearCache": "清除缓存",
   "cacheClearFailed": "无法清除缓存。",
-  "cacheMeasureFailed": "无法统计缓存大小。"
+  "cacheMeasureFailed": "无法统计缓存大小。",
+  "frameHeader": "画框标题栏",
+  "frameHeaderDescription": "画布在画框和组件上方显示的内容。",
+  "frameHeaderMarks": "所有画框",
+  "frameHeaderActions": "选中的画框",
+  "frameHeaderPlayHint": "显示在含有控件或动效的画框上",
+  "customizeFrameHeader": "自定义画框标题栏…"
 }

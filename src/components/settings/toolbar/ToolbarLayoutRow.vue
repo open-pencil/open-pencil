@@ -27,6 +27,7 @@ export type ToolbarRowControl = 'grip' | 'options'
  */
 const {
   label,
+  description,
   icon,
   shortcut,
   hidden,
@@ -39,6 +40,8 @@ const {
   focus
 } = defineProps<{
   label: string
+  /** When the entry shows, for one that does not always. */
+  description?: string
   icon: Component
   shortcut: string
   hidden: boolean
@@ -101,7 +104,10 @@ function onGripKey(event: KeyboardEvent) {
       <icon-lucide-grip-vertical class="size-3.5" />
     </IconButton>
     <component :is="icon" :class="styles({ hidden }).icon()" aria-hidden="true" />
-    <span :class="styles({ hidden }).label()">{{ label }}</span>
+    <span :class="styles({ hidden }).label()">
+      {{ label }}
+      <span v-if="description" class="text-muted"> · {{ description }}</span>
+    </span>
     <AppShortcutText :ui="{ base: styles().shortcut() }">{{ shortcut }}</AppShortcutText>
     <AppDropdownMenuRoot :modal="false">
       <DropdownMenuTrigger as-child>

@@ -48,4 +48,14 @@ export type {
 } from './issues/types'
 export { groupMarks, marksOverlap, type MarkGroup, type ScreenMark } from './marks/group'
 export { hitTestStatusLabels, type PlacedStatusLabel } from './labels/status'
+export {
+  DEFAULT_TITLE_MARKS,
+  TITLE_ACTION_SIZE,
+  TITLE_MARKS,
+  titleActionsShown,
+  type TitleActions,
+  type TitleMark
+} from './labels/marks'
+export { hasNameTitle } from './labels/layout'
+export { labelScreenMatrix, titlePlacement } from './labels/transform'
 export { LabelCache, type CachedComponent, type CachedSection } from './labels/cache'

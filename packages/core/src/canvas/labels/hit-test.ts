@@ -1,5 +1,6 @@
 import type { Font } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
 import type { RotationPreview } from '#core/geometry'
 
@@ -11,6 +12,7 @@ import {
   type LabelLayout,
   type LabelTextMetrics
 } from './layout'
+import type { PlacedTitleName } from './marks'
 import { measureGlyphWidth } from './paragraphs'
 import { frameLabelPlacement, labelLocalPoint, labelTransform } from './transform'
 
@@ -23,6 +25,11 @@ export interface LabelHitOptions {
    * through it, and a right-click selects the locked layer.
    */
   locked?: boolean
+  /**
+   * Where a frame's or component's title drew its name, null when it shows none, and undefined
+   * for one not drawn yet, whose name starts the title.
+   */
+  nameOf?: (nodeId: string) => PlacedTitleName | null | undefined
 }
 
 function hitLabel(
@@ -40,23 +47,30 @@ function hitLabel(
     kind === 'frame'
       ? frameLabelPlacement(node, graph, options.preview)
       : { ...labelTransform(node, graph, options.preview), width: node.width }
-  let layout = labelLayout(kind, placement.width * zoom, inside)
-  if (!layout) return null
-  const point = labelLocalPoint(placement, zoom, {
-    x: canvasX,
-    y: canvasY
-  })
-  if (!point || point.x < 0 || point.x > placement.width * zoom || point.y < layout.bounds.y)
-    return null
-  if (kind === 'section' && point.y > layout.bounds.y + layout.bounds.height) return null
+  const name = kind === 'section' ? undefined : options.nameOf?.(node.id)
+  if (name === null) return null
+  const width = name?.maxWidth ?? placement.width * zoom
+  const widest = labelLayout(kind, width, inside)
+  if (!widest) return null
+  const point = labelLocalPoint(placement, zoom, { x: canvasX, y: canvasY })
+  if (!point) return null
+  point.x -= name?.x ?? 0
+  if (!withinRow(point, widest, width)) return null
   const metrics = options.measure
-    ? options.measure(node, layout)
-    : { width: measureGlyphWidth(font, node.name), height: layout.fontSize }
-  if (!metrics) return null
-  layout = labelLayout(kind, placement.width * zoom, inside, metrics)
-  if (!layout) return null
-  const { x, y, width, height } = layout.bounds
-  return point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height ? node : null
+    ? options.measure(node, widest)
+    : { width: measureGlyphWidth(font, node.name), height: widest.fontSize }
+  const layout = metrics && labelLayout(kind, width, inside, metrics)
+  return layout && contains(layout.bounds, point) ? node : null
+}
+
+/** Whether a point can be on a label at all, checked before its text is measured. */
+function withinRow(point: Vector, { kind, bounds }: LabelLayout, width: number): boolean {
+  if (point.x < 0 || point.x > width || point.y < bounds.y) return false
+  return kind !== 'section' || point.y <= bounds.y + bounds.height
+}
+
+function contains({ x, y, width, height }: Rect, point: Vector): boolean {
+  return point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height
 }
 
 function catalog(graph: SceneGraph, pageId: string, existing?: LabelCache): LabelCache {

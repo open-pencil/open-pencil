@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 
 import { providerKind } from '@open-pencil/core/constants'
 import { useSelectionState } from '@open-pencil/vue/editor/selection-state'
@@ -9,6 +9,7 @@ import { agentModeCategories } from '@/app/ai/agents/acp/options'
 import { revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
 import { MAX_IMAGE_ATTACHMENTS } from '@/app/ai/attachment/image/types'
 import { useChatChoices, useDocumentChat } from '@/app/ai/chat/document'
+import { requestedMention, takeMentionRequest } from '@/app/ai/chat/mention-request'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
 import { useAIChat } from '@/app/ai/chat/use'
 import { designModelProfile } from '@/app/ai/models'
@@ -58,7 +59,7 @@ const attachments = useAttachmentDrafts({
 const {
   images,
   canMentionSelection,
-  selectionMentions,
+  layerMentions,
   openImageDialog,
   addFiles,
   removeImage,
@@ -72,6 +73,17 @@ const composer = useTemplateRef<{
   insert: (text: string) => void
   write: (text: string) => void
 }>('composer')
+
+// Add to chat on the canvas mentions the frame here, once the field is there to write in.
+watch(
+  () => [requestedMention(editor), composer.value] as const,
+  ([nodeIds, field]) => {
+    if (!nodeIds || !field) return
+    takeMentionRequest()
+    field.insert(layerMentions(nodeIds))
+  },
+  { immediate: true, flush: 'post' }
+)
 
 const completions = useComposerCompletions()
 
@@ -192,7 +204,7 @@ const selectedProfileName = computed(
         :label="ai.mentionSelection"
         size="sm"
         :disabled="disabled || !canMentionSelection"
-        @click="composer?.insert(selectionMentions())"
+        @click="composer?.insert(layerMentions([...selectedIds]))"
       >
         <icon-lucide-mouse-pointer-2 class="size-4" />
       </IconButton>

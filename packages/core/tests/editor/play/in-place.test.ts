@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
+
+import { createEditor, liveFrames } from '@open-pencil/core'
+import { DEFAULT_MOTION_TIMELINE } from '@open-pencil/scene-graph/motion'
+import { easingPreset } from '@open-pencil/scene-graph/variables'
+
+/** The clock timelines read, moved by hand, in seconds. */
+let now = 100
+let clock: ReturnType<typeof spyOn> | undefined
+let editor: ReturnType<typeof createEditor>
+beforeEach(() => {
+  now = 100
+  clock = spyOn(performance, 'now').mockImplementation(() => now * 1000)
+  editor = createEditor()
+})
+afterEach(() => {
+  editor.dispose()
+  clock?.mockRestore()
+})
+
+/** A looping 2 s frame whose one layer fades, under `parentId`. */
+function animatedFrame(parentId = editor.state.currentPageId) {
+  const frame = editor.graph.createNode('FRAME', parentId, {
+    width: 100,
+    height: 100,
+    timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 2, loop: true, autoplay: true }
+  })
+  const linear = easingPreset('LINEAR')
+  const layer = editor.graph.createNode('TEXT', frame.id, {
+    text: 'Hello',
+    keyframeTracks: {
+      opacity: {
+        operation: 'SET',
+        keyframes: [
+          { time: 0, value: { type: 'FLOAT', value: 0 }, easing: linear },
+          { time: 1, value: { type: 'FLOAT', value: 1 }, easing: linear }
+        ]
+      }
+    }
+  })
+  return { id: frame.id, layerId: layer.id }
+}
+
+const playing = () => liveFrames(editor.graph, editor.state).inPlace
+
+test('frames play in place on clocks of their own while the canvas stays in editing', () => {
+  const first = animatedFrame().id
+  const second = animatedFrame().id
+  editor.playFrame(first)
+  now += 0.5
+  editor.playFrame(second)
+  now += 0.25
+  expect(editor.state.canvasView.id).toBe('edit')
+  expect(editor.playTimelineTime(first)).toBeCloseTo(0.75)
+  expect(editor.playTimelineTime(second)).toBeCloseTo(0.25)
+
+  editor.toggleFrameMotion(first)
+  now += 0.5
+  expect(editor.framePlayState(first)).toBe('paused')
+  expect(editor.playTimelineTime(first)).toBeCloseTo(0.75)
+  expect(editor.playTimelineTime(second)).toBeCloseTo(0.75)
+
+  editor.resetFrame(first)
+  expect(editor.framePlayState(first)).toBe('playing')
+  expect(editor.playTimelineTime(first)).toBe(0)
+  editor.stopFrame(first)
+  expect(editor.framePlayState(first)).toBeNull()
+  expect(playing()).toEqual([second])
+})
+
+test('a frame with nothing to play does not play', () => {
+  const still = editor.graph.createNode('FRAME', editor.state.currentPageId).id
+  expect(editor.canPlayFrame(still)).toBe(false)
+  editor.playFrame(still)
+  expect(playing()).toEqual([])
+})
+
+test('a frame in a section plays without the frames around it', () => {
+  const section = editor.graph.createNode('SECTION', editor.state.currentPageId, {
+    timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 4, loop: true, autoplay: true }
+  })
+  const played = animatedFrame(section.id)
+  animatedFrame(section.id)
+  editor.playFrame(played.id)
+  // Layers in a section play on the section's timeline, which loops at 4 s here.
+  now += 3
+  const { frames } = liveFrames(editor.graph, editor.state)
+  expect(frames.map(({ frameId, layerIds }) => [frameId, layerIds])).toEqual([
+    [played.id, [played.layerId]]
+  ])
+  expect(editor.playTimelineTime(played.id)).toBeCloseTo(3)
+})
+
+test('a playing frame draws as designed while its text is edited, and plays on after', () => {
+  const { id, layerId } = animatedFrame()
+  editor.playFrame(id)
+  editor.state.editingTextId = layerId
+  expect(playing()).toEqual([])
+  editor.state.editingTextId = null
+  expect(playing()).toEqual([id])
+})
+
+test('previewing the page takes over the frames played in place, and leaving it stops them', () => {
+  const { id } = animatedFrame()
+  editor.playFrame(id)
+  editor.startPlay()
+  expect(playing()).toBeNull()
+  editor.stopPlay()
+  expect(playing()).toEqual([])
+})
+
+test('a deleted frame stops playing', () => {
+  const { id } = animatedFrame()
+  editor.playFrame(id)
+  editor.select([id])
+  editor.deleteSelected()
+  expect(playing()).toEqual([])
+})

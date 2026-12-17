@@ -123,5 +123,11 @@
   "cacheOther": "その他",
   "clearCache": "キャッシュをクリア",
   "cacheClearFailed": "キャッシュをクリアできませんでした。",
-  "cacheMeasureFailed": "キャッシュのサイズを測定できませんでした。"
+  "cacheMeasureFailed": "キャッシュのサイズを測定できませんでした。",
+  "frameHeader": "フレームヘッダー",
+  "frameHeaderDescription": "キャンバスでフレームとコンポーネントの上に表示する項目です。",
+  "frameHeaderMarks": "すべてのフレーム",
+  "frameHeaderActions": "選択中のフレーム",
+  "frameHeaderPlayHint": "コントロールやモーションのあるフレームに表示",
+  "customizeFrameHeader": "フレームヘッダーをカスタマイズ…"
 }

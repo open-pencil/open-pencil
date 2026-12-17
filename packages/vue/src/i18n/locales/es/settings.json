@@ -123,5 +123,11 @@
   "cacheOther": "Otros",
   "clearCache": "Borrar caché",
   "cacheClearFailed": "No se pudo borrar la caché.",
-  "cacheMeasureFailed": "No se pudo medir la caché."
+  "cacheMeasureFailed": "No se pudo medir la caché.",
+  "frameHeader": "Encabezado del marco",
+  "frameHeaderDescription": "Lo que el lienzo muestra sobre los marcos y componentes.",
+  "frameHeaderMarks": "En todos los marcos",
+  "frameHeaderActions": "En el marco seleccionado",
+  "frameHeaderPlayHint": "Aparece en marcos con controles o movimiento",
+  "customizeFrameHeader": "Personalizar encabezado del marco…"
 }
