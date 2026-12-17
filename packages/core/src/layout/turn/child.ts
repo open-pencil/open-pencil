@@ -33,6 +33,7 @@ function swappedLimits(child: SceneNode): Limits {
 
 const AS_LEAF = {
   rotation: 0,
+  skew: 0,
   flipX: false,
   flipY: false,
   layoutMode: 'NONE',
@@ -74,6 +75,7 @@ function turnedBounds(child: SceneNode, size: Size): Rect {
     width: size.width,
     height: size.height,
     rotation: child.rotation,
+    skew: child.skew,
     flipX: child.flipX,
     flipY: child.flipY
   })

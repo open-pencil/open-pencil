@@ -70,6 +70,9 @@ On Windows, and on Linux with the compact title bar, the app's menus open from t
 | <kbd>⌫</kbd> | Delete | ✅ |
 | <kbd>⌘</kbd><kbd>A</kbd> | Select All | ✅ |
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>A</kbd> | Select Inverse | ✅ |
+| <kbd>⌘</kbd><kbd>F</kbd> | Find | ✅ |
+| <kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> | Find Next | ✅ |
+| <kbd>⇧</kbd><kbd>⌘</kbd><kbd>D</kbd> | Find Previous | ✅ |
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd> | Copy as PNG | ✅ |
 | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>C</kbd> | Copy Properties | ✅ |
 | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>V</kbd> | Paste Properties | ✅ |

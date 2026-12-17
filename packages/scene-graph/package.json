@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/scene-graph",
-  "version": "0.18.0",
+  "version": "0.19.0-beta.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -386,6 +386,12 @@
       "bun": "./src/statuses/index.ts",
       "import": "./dist/statuses/index.js",
       "default": "./dist/statuses/index.js"
+    },
+    "./stretch": {
+      "types": "./dist/stretch.d.ts",
+      "bun": "./src/stretch.ts",
+      "import": "./dist/stretch.js",
+      "default": "./dist/stretch.js"
     },
     "./strokes": {
       "types": "./dist/strokes.d.ts",

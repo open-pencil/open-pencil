@@ -43,14 +43,15 @@ import {
   unplacedCopy,
   type InstanceSyncContext
 } from './copies'
+import { sourceWithEffectiveComponent } from './effective-source'
 import { INSTANCE_SYNC_FIELD_OWNERS, INSTANCE_SYNC_FIELDS } from './fields'
-import { sourceWithEffectiveFill } from './main-component'
 import { matchFallbackChildren, matchLinkedChildren } from './matching'
 import {
   copiedComponentLayerId,
   hasInstanceOverride as hasNodeInstanceOverride,
   type InstanceOverrideState
 } from './overrides'
+import { followPathLettering } from './path-lettering'
 import { fitCopiedGroup, PLACEMENT_FIELDS, placedByConstraints } from './placement'
 import {
   childBindingProtection,
@@ -152,7 +153,9 @@ export function updateSyncedProps(
   target: SceneNode,
   updates: Partial<SceneNode>,
   /** A field the copy keeps as its own, which the sync leaves as it is. */
-  kept: (field: string) => boolean = () => false
+  kept: (field: string) => boolean = () => false,
+  /** The component's layer, whose letters a text on a path takes while it looks the same. */
+  source?: SceneNode
 ): void {
   resolveBoundNumbersInPlace(graph, target, updates, kept)
   resolveBoundValuesInPlace(graph, target, updates, kept)
@@ -162,6 +165,8 @@ export function updateSyncedProps(
   }
   // After the copy's own bound paints, which can bring its strokes into the write.
   applySyncedStrokeLines(target, updates, kept)
+  // Once the copy's words, style, and strokes are its own: a variable can resolve otherwise here.
+  if (source) followPathLettering(updates, target, source)
   let changed: Partial<SceneNode> | undefined
   for (const key of Object.keys(updates)) {
     const current = target[key as keyof SceneNode]
@@ -410,7 +415,10 @@ export function syncCopy(
       : (key: string) => driven.has(key) || isProtectedSyncField(instChild, key, protectedField)
   const componentScale =
     (compChild.componentScale * instParent.componentScale) / compParent.componentScale
-  const effectiveSource = sourceWithEffectiveFill(graph, compChild, instChild)
+  const effectiveSource =
+    linkedLayerId === undefined
+      ? sourceWithEffectiveComponent(graph, compChild, instChild)
+      : compChild
   const source = sourceInTargetCoordinates(effectiveSource, componentScale, instChild)
   // Which properties a layer serves is the component's to say; a slot or exposed layer
   // created on the component becomes one in every instance.
@@ -449,7 +457,7 @@ export function syncCopy(
   keepOwnContentSize(graph, updates, instChild, source, placement)
   // The path is drawn at the size the copy ends up with, which content sizing can keep as its own.
   followVectorGeometry(updates, instChild, source)
-  updateSyncedProps(graph, instChild, updates, kept)
+  updateSyncedProps(graph, instChild, updates, kept, source)
   return placement.placed !== source
 }
 

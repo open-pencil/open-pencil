@@ -77,6 +77,7 @@ export function destroyRenderer(r: SkiaRenderer): void {
   disposeNodeEditPaints(r.nodeEditPaints)
   clearNodePictures(r)
   r.issueMarkerStage.clear()
+  r.textMatchStage.clear()
   r.labelParagraphCache.clear()
   r.textPreparationCache.clear()
   clearPatternTiles(r)

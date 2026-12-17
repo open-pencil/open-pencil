@@ -14,6 +14,7 @@ import {
 import { liveVariable } from '@open-pencil/scene-graph/variables'
 import { appendAll } from '@open-pencil/std/arrays'
 
+import { skewCSS } from '../box'
 import { buildPlay, buildSteps } from './build'
 import { layerAnimationCSS } from './css'
 import type { StyleOf } from './plan'
@@ -179,8 +180,15 @@ function playTracks(
   }
   const style = { ...element.inlineStyle }
   const turns = animated.keyframes.some((rule) => /\b(rotate|scale):/.test(rule))
-  if (turns && node.rotation !== 0 && style.transform === `rotate(${node.rotation}deg)`) {
-    delete style.transform
+  if (
+    turns &&
+    node.rotation !== 0 &&
+    'transform' in style &&
+    style.transform.startsWith(`rotate(${node.rotation}deg)`)
+  ) {
+    const skew = skewCSS(node)
+    if (skew) style.transform = skew
+    else delete style.transform
     style.rotate = `${node.rotation}deg`
   }
   style.animation = animated.animation

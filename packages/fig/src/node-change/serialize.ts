@@ -11,7 +11,6 @@ import { normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-graph/plugin-data'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
-import type { JSONObject } from '@open-pencil/std/json'
 
 import { effectiveFigmaRawNodeFields } from '../source-metadata'
 import { computeExportTransform, mapToFigmaType } from './basics'
@@ -26,6 +25,12 @@ import {
 import { EMPTY_EXPORT_RUNTIME, type FigNodeChangeExportRuntime } from './export/runtime'
 import { applyFontFeaturesToKiwi } from './font/features'
 import { figmaStyleName } from './font/style'
+import {
+  normalizeStackCounterAlign,
+  normalizeStackCounterAlignItems,
+  normalizeStackJustify
+} from './layout-values'
+import { layoutVersionOf } from './layout-version'
 import { fillToKiwiPaint, safeColor } from './paint'
 import { exportTextData, fontVariationToKiwi } from './text/data-export'
 import { figmaLetterSpacing, figmaLineHeight } from './text/values'
@@ -47,27 +52,15 @@ function serializeCornerRadii(node: SceneNode, nc: KiwiNodeChange): void {
     node.bottomLeftRadius > 0 ||
     node.bottomRightRadius > 0
   if (node.cornerRadius > 0) nc.cornerRadius = node.cornerRadius
-  // Always emit individual radii when present.  A node may have
-  // independentCorners=false with non-zero individual values (e.g. imported
-  // from Figma where the flag wasn't set but per-corner values exist).
+  // A file may carry per-corner radii with the flag off, so the radii are written either way.
   if (anyIndividual || node.independentCorners) {
-    // For imported nodes, preserve the original independentCorners flag from
-    // the raw Figma data. Figma may emit per-corner radii without setting the
-    // independent flag (preserve rectangleCornerRadiiIndependent).
-    const rawIndependent = node.source.id
-      ? (effectiveFigmaRawNodeFields(node) as JSONObject | undefined)
-          ?.rectangleCornerRadiiIndependent
-      : undefined
-    nc.rectangleCornerRadiiIndependent =
-      typeof rawIndependent === 'boolean' ? rawIndependent : node.independentCorners
+    nc.rectangleCornerRadiiIndependent = node.independentCorners
     nc.rectangleTopLeftCornerRadius = node.topLeftRadius
     nc.rectangleTopRightCornerRadius = node.topRightRadius
     nc.rectangleBottomLeftCornerRadius = node.bottomLeftRadius
     nc.rectangleBottomRightCornerRadius = node.bottomRightRadius
   }
-  if (node.cornerSmoothing > 0 || 'cornerSmoothing' in effectiveFigmaRawNodeFields(node)) {
-    nc.cornerSmoothing = node.cornerSmoothing
-  }
+  if (node.cornerSmoothing > 0) nc.cornerSmoothing = node.cornerSmoothing
 }
 
 /** Paragraph spacing and list layout, which `.fig` keeps beside the lines in `textData`. */
@@ -102,11 +95,7 @@ function serializeTextProps(
     nc.fontVariations = node.fontVariations.map(fontVariationToKiwi)
   }
   if (!node.opticalSizeFromFontSize) nc.detachOpticalSizeFromFontSize = true
-  const autoResize = node.textAutoResize
-  const rawNodeFields = effectiveFigmaRawNodeFields(node)
-  if (!node.source.id || autoResize !== 'NONE' || 'textAutoResize' in rawNodeFields) {
-    nc.textAutoResize = autoResize
-  }
+  if (!node.source.id || node.textAutoResize !== 'NONE') nc.textAutoResize = node.textAutoResize
   nc.textAlignHorizontal = node.textAlignHorizontal
   nc.textAlignVertical = node.textAlignVertical
   nc.textUserLayoutVersion = 4
@@ -117,8 +106,7 @@ function serializeTextProps(
   nc.fontVariantContextualLigatures = true
   applyFontFeaturesToKiwi(nc, node.fontFeatures)
   nc.fontVersion = ''
-  // FigJam text draws Noto emoji; a file's own set is replayed from its raw fields.
-  if (!('emojiImageSet' in rawNodeFields)) nc.emojiImageSet = 'APPLE'
+  nc.emojiImageSet = 'APPLE'
   if (node.textCase !== 'ORIGINAL') nc.textCase = node.textCase
   if (node.textTruncation === 'ENDING') nc.textTruncation = 'ENDING'
   if (node.maxLines != null) nc.maxLines = node.maxLines
@@ -160,20 +148,6 @@ function normalizeStackSizing(value: string | undefined): KiwiNodeChange['stackP
     value === 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE'
     ? value
     : undefined
-}
-
-function normalizeStackJustify(value: string | undefined): string | undefined {
-  return value === 'SPACE_EVENLY' ? 'SPACE_BETWEEN' : value
-}
-
-function normalizeStackCounterAlign(value: string | undefined): string | undefined {
-  return value === 'SPACE_EVENLY' ? 'SPACE_BETWEEN' : value
-}
-
-function normalizeStackCounterAlignItems(value: string | undefined): string | undefined {
-  const normalized = normalizeStackCounterAlign(value)
-  // Figma models cross-axis stretch on each child, not on counterAxisAlignItems.
-  return normalized === 'STRETCH' ? 'MIN' : normalized
 }
 
 function serializeInheritedCounterAxisStretch(
@@ -331,6 +305,7 @@ function serializeLayoutProps(node: SceneNode, nc: KiwiNodeChange, graph: SceneG
     nc.stackCounterAlignContent = figLayout.stackCounterAlignContent
     nc.bordersTakeSpace = figLayout.bordersTakeSpace
     if (figLayout.stackReverseZIndex) nc.stackReverseZIndex = true
+    nc.stackLayoutVersion = layoutVersionOf(node)
     serializeInheritedCounterAxisStretch(node, nc, graph)
     applyEditedLayoutFields(node, nc)
     fixFilledOwnSizing(node, nc, graph)
@@ -353,6 +328,7 @@ function serializeLayoutProps(node: SceneNode, nc: KiwiNodeChange, graph: SceneG
     if (node.counterAxisSpacing === null || node.counterAxisSpacing > 0)
       nc.stackCounterSpacing = figCounterAxisSpacing(node)
     nc.bordersTakeSpace = node.strokesIncludedInLayout
+    nc.stackLayoutVersion = layoutVersionOf(node)
   }
   if (node.itemReverseZIndex) nc.stackReverseZIndex = true
   if (node.layoutPositioning === 'ABSOLUTE') nc.stackPositioning = 'ABSOLUTE'

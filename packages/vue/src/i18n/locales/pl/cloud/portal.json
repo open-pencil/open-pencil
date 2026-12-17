@@ -45,6 +45,7 @@
   "failureUnavailable": "Na serwerze coś poszło nie tak. Spróbuj ponownie za chwilę.",
   "failureCancelled": "Logowanie zostało anulowane.",
   "failureEnrollmentClosed": "Ten serwer nie przyjmuje nowych kont.",
+  "failureEmailUnverified": "Twój dostawca nie zweryfikował tego adresu e-mail. Zweryfikuj go u dostawcy, a potem zaloguj się ponownie.",
   "checkEmailTitle": "Sprawdź skrzynkę",
   "checkEmailDescription": "Wysłaliśmy link na adres {email}. Otwórz go na tym urządzeniu, aby dokończyć tworzenie konta.",
   "sendAgain": "Wyślij ponownie",

@@ -1,1 +1,0 @@
-- Cancelling the browser's Save file picker ends the save without a second filename prompt.

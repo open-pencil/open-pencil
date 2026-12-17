@@ -13,6 +13,8 @@ export {
 export { DEFAULT_SNAPPING_PREFERENCES } from './preferences'
 export type { SnappingPreferences } from './preferences'
 export { createDocumentGraph } from './document-settings'
+export { FIND_LAYER_KINDS, findOnPage, textSearchPattern } from './find'
+export type { FindLayerKind, FindMatch, TextReplaceOptions, TextSearchOptions } from './find'
 export { gridNudge } from './nudge'
 export { figJamColoredLayers, figJamToolbarKind, type FigJamToolbarKind } from './figjam/toolbar'
 export { createDefaultEditorSharedState } from './state/shared'
@@ -159,6 +161,7 @@ export type {
   EditorEventName,
   EditorEvents,
   RenderVersions,
+  RepaintRequest,
   EditorOptions,
   EditorState,
   EditorSharedState,

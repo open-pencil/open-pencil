@@ -1,4 +1,4 @@
-import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '#design-jsx/definitions'
+import { elementProps } from '#design-jsx/elements/index'
 import { designJSXHelpers } from '#design-jsx/helpers/index'
 import { countBy, isEmptyObject, isEqual } from 'es-toolkit'
 
@@ -38,7 +38,7 @@ const ASSIGNED_FIELDS: Record<ComponentPropertyReference['field'], readonly stri
 
 /** A name an instance can take as a prop: a JSX name design JSX gives no meaning of its own. */
 function isPropName(name: string): boolean {
-  return es.isIdentifierName(name) && !DESIGN_JSX_SUPPORTED_PROPERTIES.has(name)
+  return es.isIdentifierName(name) && !elementProps('instance').has(name)
 }
 
 function descendants(graph: SceneGraph, node: SceneNode): SceneNode[] {

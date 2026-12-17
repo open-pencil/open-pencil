@@ -1,5 +1,7 @@
 import type { CloudDatabase } from '#cloud/server/db'
+import { INSERT_BATCH } from '#cloud/server/db/batches'
 import { lockForTransaction } from '#cloud/server/db/expressions'
+import { chunk, sumBy } from 'es-toolkit'
 import type { Kysely, Transaction } from 'kysely'
 
 export class StorageQuotaExceededError extends Error {
@@ -9,6 +11,15 @@ export class StorageQuotaExceededError extends Error {
 export type StorageQuotaSnapshot = {
   committedBytes: number
   reservedBytes: number
+}
+
+/** Storage held for uploads to one workspace until they commit, are released, or expire. */
+export type StorageReservation = {
+  workspaceId: string
+  uploads: readonly { uploadId: string; bytes: number }[]
+  expiresAt: Date
+  /** The most the workspace's owner may hold, or null for no limit. */
+  maximumBytes: number | null
 }
 
 type StorageDatabase = Kysely<CloudDatabase> | Transaction<CloudDatabase>
@@ -71,15 +82,13 @@ export function createStorageQuotaService(database: Kysely<CloudDatabase>) {
     }
   }
 
+  /**
+   * Reserves all of `input.uploads` or none, checking what they add up to once: its queries run
+   * under the owner's lock, so they stay few however many uploads there are.
+   */
   async function reserve(
     executor: Transaction<CloudDatabase>,
-    input: {
-      workspaceId: string
-      uploadId: string
-      bytes: number
-      expiresAt: Date
-      maximumBytes: number | null
-    }
+    input: StorageReservation
   ): Promise<void> {
     // The allowance spans the owner's workspaces, so the owner is what reservations queue on.
     // An ownership transfer holds the same lock, so the owner read once it is held stays put.
@@ -97,25 +106,30 @@ export function createStorageQuotaService(database: Kysely<CloudDatabase>) {
       .onConflict((conflict) => conflict.column('workspaceId').doNothing())
       .execute()
     const held = await usage(executor, ownerId)
+    const requested = sumBy(input.uploads, (upload) => upload.bytes)
     if (
       input.maximumBytes !== null &&
-      held.committedBytes + held.reservedBytes + input.bytes > input.maximumBytes
+      held.committedBytes + held.reservedBytes + requested > input.maximumBytes
     ) {
       throw new StorageQuotaExceededError('Workspace storage quota exceeded')
     }
-    await executor
-      .insertInto('uploadStorageReservation')
-      .values({
-        id: crypto.randomUUID(),
-        workspaceId: input.workspaceId,
-        uploadId: input.uploadId,
-        bytes: input.bytes,
-        expiresAt: input.expiresAt,
-        committedAt: null,
-        releasedAt: null
-      })
-      .onConflict((conflict) => conflict.column('uploadId').doNothing())
-      .execute()
+    for (const batch of chunk(input.uploads, INSERT_BATCH)) {
+      await executor
+        .insertInto('uploadStorageReservation')
+        .values(
+          batch.map(({ uploadId, bytes }) => ({
+            id: crypto.randomUUID(),
+            workspaceId: input.workspaceId,
+            uploadId,
+            bytes,
+            expiresAt: input.expiresAt,
+            committedAt: null,
+            releasedAt: null
+          }))
+        )
+        .onConflict((conflict) => conflict.column('uploadId').doNothing())
+        .execute()
+    }
   }
 
   async function commit(executor: StorageDatabase, uploadId: string): Promise<void> {
@@ -164,25 +178,13 @@ export function createStorageQuotaService(database: Kysely<CloudDatabase>) {
       return usage(database, ownerId)
     },
 
-    async reserve(input: {
-      workspaceId: string
-      uploadId: string
-      bytes: number
-      expiresAt: Date
-      maximumBytes: number | null
-    }): Promise<void> {
+    async reserve(input: StorageReservation): Promise<void> {
       await database.transaction().execute((transaction) => reserve(transaction, input))
     },
 
     reserveInTransaction(
       transaction: Transaction<CloudDatabase>,
-      input: {
-        workspaceId: string
-        uploadId: string
-        bytes: number
-        expiresAt: Date
-        maximumBytes: number | null
-      }
+      input: StorageReservation
     ): Promise<void> {
       return reserve(transaction, input)
     },

@@ -1,2 +1,0 @@
-- Placing or dropping a Lottie `.json` or `.lottie` file brings it in as editable layers with keyframes on the timeline; the Design panel shows it as an animation, lists what was left out, and can reset or detach it.
-- An imported animation exports to Lottie and dotLottie as its original file until its layers are edited.

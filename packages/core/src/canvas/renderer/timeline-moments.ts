@@ -3,7 +3,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { drawnAsFile } from '#core/canvas/lottie/frames'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import type { EditorState } from '#core/editor/types'
-import { previewMoments, previewSeconds } from '#core/editor/views/preview'
+import { previewMoments, previewPage, previewSeconds } from '#core/editor/views/preview'
 import type { EditorProfile } from '#core/editor/views/types'
 import { motionAtMoments, motionAtPlayhead, type MotionView } from '#core/geometry/motion'
 
@@ -27,7 +27,7 @@ export function playingTimelines(
       moments: new Map([[state.motionPlayhead.frameId, state.motionPlayhead.time]])
     }
   if (!live) return {}
-  const at = previewMoments(graph, state.currentPageId, live.motion, previewSeconds())
+  const at = previewMoments(graph, previewPage(graph, state).frames, live.motion, previewSeconds())
   return {
     // A Lottie frame drawn as its file moves none of its layers on screen.
     motion: motionAtMoments(

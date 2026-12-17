@@ -1,4 +1,4 @@
-import { compact, isEqual } from 'es-toolkit'
+import { compact, isEmptyObject, isEqual, pick, pickBy } from 'es-toolkit'
 import { toRaw } from 'vue'
 
 import { getNodeEditCapability, type Editor } from '@open-pencil/core'
@@ -6,8 +6,10 @@ import { ROTATION_SNAP_DEGREES } from '@open-pencil/core/constants'
 import { createSceneGeometry } from '@open-pencil/core/geometry'
 import { computeLayoutsAround } from '@open-pencil/core/layout'
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { placeRotatedAbout, selectionPlacement } from '@open-pencil/scene-graph/coordinate'
+import { selectionPlacement, type SelectionPlacement } from '@open-pencil/scene-graph/coordinate'
+import { REPARENTED_SHAPE_FIELDS } from '@open-pencil/scene-graph/fields'
 import { layerRotates } from '@open-pencil/scene-graph/generated'
+import { drawsSquare, rotatedAboutChanges } from '@open-pencil/scene-graph/stretch'
 
 import {
   hitTestBoxRotation,
@@ -136,7 +138,7 @@ export function handleSelectionRotateMove(
     members.map(({ nodeId }) => nodeId),
     () => {
       for (const { nodeId, placement } of members) {
-        editor.graph.updateNode(nodeId, placeRotatedAbout(placement, pivot, delta))
+        editor.graph.updateNode(nodeId, rotatedAboutChanges(placement, pivot, delta))
       }
       layOutAutoLayoutParents(editor, members)
     }
@@ -171,9 +173,15 @@ function autoLayoutParents(editor: Editor, members: DragRotateSelection['members
   return parents
 }
 
-function placeOf(node: SceneNode) {
-  const { x, y, rotation } = node
-  return { x, y, rotation }
+/**
+ * What turning changed of a layer since the drag started. Only a skewed frame around it changes
+ * its shape; any other new size is its auto layout's, which lays it out again on commit.
+ */
+function turnedFields(node: SceneNode, { node: start, parentWorld }: SelectionPlacement) {
+  const place: Partial<SceneNode> = drawsSquare(parentWorld)
+    ? pick(node, ['x', 'y', 'rotation'])
+    : pick(node, ['x', 'y', ...REPARENTED_SHAPE_FIELDS])
+  return pickBy(place, (value, key) => !isEqual(value, start[key]))
 }
 
 /** Commits every member's turn and fits the groups around them, as one undo step. */
@@ -181,23 +189,16 @@ export function commitSelectionRotation(editor: Editor, dragState: DragRotateSel
   const d = toRaw(dragState)
   const finals = d.members.map((member) => {
     const node = editor.graph.getNode(member.nodeId)
-    return node ? { member, final: placeOf(node) } : null
+    return node ? { member, final: turnedFields(node, member.placement) } : null
   })
   const turned = compact(finals).filter(
-    ({ member, final }) =>
-      editable(editor, member.nodeId) && !isEqual(final, placeOf(member.placement.node))
+    ({ member, final }) => editable(editor, member.nodeId) && !isEmptyObject(final)
   )
   d.preview?.cancel()
   if (turned.length === 0) {
     return
   }
-  editor.undo.runBatch('Rotate', () => {
-    editor.turnNodes(new Map(turned.map(({ member, final }) => [member.nodeId, final])))
-    const parentIds = compact(
-      turned.map(({ member }) => editor.graph.getNode(member.nodeId)?.parentId)
-    )
-    editor.fitEnclosingGroups(new Set(parentIds))
-  })
+  editor.turnNodes(new Map(turned.map(({ member, final }) => [member.nodeId, final])))
 }
 
 /** Puts back a rotation the pointer abandoned: a layer's preview, or every member's place. */

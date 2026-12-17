@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- SceneGraph is the facade over the domain modules */
-import { omitBy, pick } from 'es-toolkit/object'
+import { omit, omitBy, pick } from 'es-toolkit/object'
 import { isEmptyObject, isUndefined } from 'es-toolkit/predicate'
 
 import { removeStaleBindings } from './bindings'
@@ -8,8 +8,7 @@ import {
   getAbsolutePosition,
   getNodeLocalMatrix,
   getParentWorldMatrix,
-  isTranslationOnly,
-  localTransformFromWorld
+  isTranslationOnly
 } from './coordinate'
 import { cloneNodeProps, type NodeCloneMode } from './copy'
 import { bindNodeEvents } from './events'
@@ -19,6 +18,7 @@ import { isGeneratedFrame, withGeneratedFrameSize } from './generated'
 import * as HitTest from './hit-test'
 import { generateId } from './ids'
 import * as Instances from './instances'
+import { layoutVersionChanges } from './layout/version'
 import { LayoutWrites } from './layout/writes'
 import Matrix from './matrix'
 import { CONTAINER_TYPES, createDefaultNode, isSharedEmpty } from './node-defaults'
@@ -26,6 +26,7 @@ import { updateNodePreview, type NodePreviewObserver } from './preview'
 import type { Color, Rect, Vector } from './primitives'
 import { SharedStyleIndex } from './shared-style-index'
 import { markSourceFieldsEdited } from './source-metadata'
+import { reparentedChanges } from './stretch'
 import { strokeLineChanges } from './strokes'
 import { newTextNameChanges, textNameChanges } from './text/name'
 import { textCacheInvalidationChanges } from './text/picture'
@@ -695,13 +696,15 @@ export class SceneGraph {
 
   /**
    * `changes` with what they also set: a size from outside layout on a generated frame, strokes
-   * and the layer's line fields kept in agreement (`strokeLineChanges`), and the name of a text
-   * layer that follows its text (`textName`).
+   * and the layer's line fields kept in agreement (`strokeLineChanges`), the layout version a
+   * frame drops with its auto layout (`layoutVersionChanges`), and the name of a text layer that
+   * follows its text (`textName`).
    */
   private impliedChanges(node: SceneNode, changes: Partial<SceneNode>): Partial<SceneNode> {
     const sized = this.isApplyingLayout ? changes : withGeneratedFrameSize(node, changes)
     const implied = {
       ...strokeLineChanges(node, sized),
+      ...layoutVersionChanges(node, sized),
       ...this.textName(textNameChanges(node, sized), node.parentId)
     }
     return isEmptyObject(implied) ? sized : { ...sized, ...implied }
@@ -822,19 +825,25 @@ export class SceneGraph {
     appendChildId(newParent, nodeId)
 
     const before = pick(node, TRANSFORM_FIELDS)
+    let resized: Partial<SceneNode> = {}
     if (isTranslationOnly(oldParentWorld) && isTranslationOnly(newParentWorld)) {
       node.x += oldParentWorld[2] - newParentWorld[2]
       node.y += oldParentWorld[5] - newParentWorld[5]
     } else {
       const world = Matrix.multiply(oldParentWorld, getNodeLocalMatrix(node))
-      const local = localTransformFromWorld(node, world, newParentWorld)
-      if (local) Object.assign(node, local)
+      const changes = reparentedChanges(node, world, newParentWorld)
+      if (changes) {
+        Object.assign(node, pick(changes, TRANSFORM_FIELDS))
+        resized = omit(changes, TRANSFORM_FIELDS)
+      }
     }
     // The node keeps its place on the canvas by new coordinates, which a save must write.
     this.markEdited(
       node,
       TRANSFORM_FIELDS.filter((key) => node[key] !== before[key])
     )
+    // A new size is an edit like any other: saved outlines and drawn paths follow it.
+    if (!isEmptyObject(resized)) this.updateNode(nodeId, resized)
 
     this.emitter.emit('node:reparented', nodeId, oldParentId, newParentId)
     // Bound paints show their variables in the modes the layer now sits in.

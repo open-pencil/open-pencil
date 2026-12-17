@@ -1,1 +1,0 @@
-- A spec an agent places without a position goes to the right of the page's content instead of over it (#2838).

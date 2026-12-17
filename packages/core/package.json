@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/core",
-  "version": "0.18.0",
+  "version": "0.19.0-beta.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -249,6 +249,7 @@
     "@open-pencil/design-jsx": "workspace:*",
     "@open-pencil/dom-css": "workspace:*",
     "@open-pencil/drawio": "workspace:*",
+    "@open-pencil/emit": "workspace:*",
     "@open-pencil/fig": "workspace:*",
     "@open-pencil/html-engine": "workspace:*",
     "@open-pencil/kiwi": "workspace:*",
@@ -312,7 +313,7 @@
     "ajv": "^8.17.1",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "unplugin-raw": "^0.8.0",
-    "vite": "8.1.4"
+    "vite": "8.1.7"
   },
   "peerDependencies": {
     "ai": "^7.0.127",

@@ -1,7 +1,6 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 
 import { createEditor, EDIT_VIEW, NO_HOST_RESTRICTIONS } from '@open-pencil/core'
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { BOARD_GRID } from '@open-pencil/core/constants'
 import { renderThumbnail } from '@open-pencil/core/io/formats/raster'
@@ -17,6 +16,8 @@ import {
   forgetOpenedFigCover,
   refreshOpenedFigCover
 } from '@/app/tabs/open/cover'
+
+import { drawTiles, pageRenderer } from '#tests/helpers/tabs/page-tiles'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 const cleanups: Array<() => void> = []
@@ -41,33 +42,9 @@ function squaresGraph() {
 }
 
 function canvasRenderer(pageId: string) {
-  const surface = expectDefined(ck.MakeSurface(800, 400), 'surface')
-  const made = new SkiaRenderer(ck, surface)
-  made.pageId = pageId
-  made.viewportWidth = 800
-  made.viewportHeight = 400
-  made.dpr = 1
-  made.zoom = 1
-  made.navigationPhase = 'idle'
-  made.fontsLoaded = true
+  const made = pageRenderer(ck, pageId)
   cleanups.push(() => made.destroy())
   return made
-}
-
-function drawTiles(renderer: SkiaRenderer, graph: SceneGraph) {
-  for (let frame = 0; frame < 60; frame++) {
-    const result = renderer.tiledScene.renderFrame(
-      renderer,
-      renderer.surface.getCanvas(),
-      graph,
-      1,
-      0
-    )
-    renderer.tiledSceneCovered = result.covered
-    if (result.covered && !result.pending) {
-      break
-    }
-  }
 }
 
 function openedDocument({ drawn, board = false }: { drawn: boolean; board?: boolean }) {

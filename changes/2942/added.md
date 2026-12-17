@@ -1,1 +1,0 @@
-- OpenCode Go connects as a model provider in the desktop app, with an API key from the OpenCode Console.

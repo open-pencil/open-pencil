@@ -95,6 +95,10 @@ export const EDITOR_COMMAND_METADATA = {
     shortcut: 'Shift+V',
     contextTestId: 'context-flip-vertical'
   },
+  'selection.isometricTop': {},
+  'selection.isometricLeft': {},
+  'selection.isometricRight': {},
+  'selection.isometricFlat': {},
   // Figma's keys; elsewhere Ctrl+Alt+V pastes properties.
   'selection.distributeHorizontal': {
     shortcut: { mac: 'Control+Alt+H', other: 'Alt+Shift+H' }

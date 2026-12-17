@@ -1,1 +1,0 @@
-- Keep the layers of a swapped instance at their own size when the replacement component hugs its content (#2926).

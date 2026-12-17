@@ -1,1 +1,0 @@
-- Design check findings can be ignored one at a time from the Lint panel, stay ignored on their layer when it is copied or the file is saved, and come back from the panel's Ignored filter; markers and rows name the containers a layer sits in (#2809).
