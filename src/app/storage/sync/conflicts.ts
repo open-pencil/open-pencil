@@ -148,6 +148,11 @@ async function takeStoredOver(
   if (!(await outbox.removeUnlessChanged(conflicting.id, stillConflicted))) {
     throw new StorageConflictChangedError(canvasId)
   }
+  // Gone because it uploaded, as a replace finished meanwhile, the server holds it, not what was
+  // downloaded: only an upload of that save makes it the copy's synced revision.
+  if ((await store.getMeta(canvasId))?.syncedRevision === conflicting.revision) {
+    throw new StorageConflictChangedError(canvasId)
+  }
   await store.dropKeptSaves(canvasId, conflicting.revision)
   const localRevision = await seedUnlessWaiting(meta, content)
   // A save made over the discarded one while the copy still held it, as while the stored

@@ -252,6 +252,30 @@ describe('replacing with a save while another window resolves the same conflict'
     })
   }
 
+  test('keeping both leaves the upload a replace finished after the download, refusing', async () => {
+    const offered = await namedConflict()
+    // The stored version is downloaded, then another window replaces with the save, which uploads.
+    const removeUnlessChanged = getOutbox().removeUnlessChanged.bind(getOutbox())
+    spyOn(getOutbox(), 'removeUnlessChanged').mockImplementationOnce(async (...args) => {
+      await replaceStoredVersion('canvas-1', offered)
+      await drain()
+      return removeUnlessChanged(...args)
+    })
+
+    await expect(keepBothVersions('canvas-1', 'Design (copy)', offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
+
+    expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1, 2])
+    expect([...((await store.readFig('canvas-1')) ?? [])]).toEqual([1, 2])
+    // Synced as the save it uploaded, not as the stored version downloaded before.
+    expect(await store.getMeta('canvas-1')).toMatchObject({
+      syncStatus: 'synced',
+      syncedRevision: 2,
+      syncedRemoteRevision: 'r4'
+    })
+  })
+
   test('leaves the stored version another window took, refusing', async () => {
     const offered = await namedConflict()
     duringStateWrite(() => takeStoredVersion('canvas-1', offered))
