@@ -2,6 +2,7 @@ import {
   buildIndexMeta,
   buildWriteMeta,
   checkWriteOver,
+  metaUpdateApplies,
   sameLocalCanvasState,
   sortAndFilterMetas
 } from '@/app/storage/local-store/meta'
@@ -94,10 +95,7 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
 
     async updateMeta(id: string, patch: Partial<LocalCanvasMeta>, options) {
       const existing = metas.get(id)
-      if (
-        !existing ||
-        (options?.expectedRevision != null && existing.revision !== options.expectedRevision)
-      ) {
+      if (!existing || !metaUpdateApplies(existing, options)) {
         return null
       }
       const next = { ...existing, ...patch, id: existing.id }

@@ -14,6 +14,7 @@ import {
   buildIndexMeta,
   buildWriteMeta,
   checkWriteOver,
+  metaUpdateApplies,
   sameLocalCanvasState,
   sortAndFilterMetas
 } from '@/app/storage/local-store/meta'
@@ -209,10 +210,7 @@ export function createIdbLocalCanvasStore(): LocalCanvasStore {
       const transaction = (await database.open()).transaction('meta', 'readwrite')
       const store = transaction.objectStore('meta')
       const existing = await store.get(id)
-      if (
-        !existing ||
-        (options?.expectedRevision != null && existing.revision !== options.expectedRevision)
-      ) {
+      if (!existing || !metaUpdateApplies(existing, options)) {
         await transaction.done
         return null
       }

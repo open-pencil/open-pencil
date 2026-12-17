@@ -241,17 +241,19 @@ export async function replaceStoredVersion(
   const baseRevision = newest ?? meta.remoteRevision ?? null
   const outbox = getOutbox()
   // Only over the copy as it was checked: another window taking the stored version or keeping both
-  // meanwhile rewrote it, and its state stands.
+  // meanwhile rewrote it, and its state stands. Nor once the save uploaded, as another window's
+  // replace of the same conflict finished meanwhile: the copy is synced as that upload left it.
+  // Until then the two write the same, and the upload, landing after, sets what it became.
   await store.updateMeta(
     canvasId,
     { syncStatus: 'pending', lastSyncError: null },
-    { expectedRevision: meta.revision }
+    { expectedRevision: meta.revision, unlessSynced: conflicting.revision }
   )
   // The copy's bytes now build on that revision, while they are the save that conflicted.
   await store.updateMeta(
     canvasId,
     { remoteRevision: baseRevision },
-    { expectedRevision: conflicting.revision }
+    { expectedRevision: conflicting.revision, unlessSynced: conflicting.revision }
   )
   // It builds on that revision alone, whatever an earlier save of its own uploaded as, and no
   // longer waits on the conflict. A save made from it that replaced it meanwhile builds on what

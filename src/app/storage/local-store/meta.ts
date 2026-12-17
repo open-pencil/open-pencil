@@ -1,11 +1,23 @@
 import { compareCodeUnits } from '@open-pencil/std/strings'
 
+import type { UpdateLocalCanvasMetaOptions } from '@/app/storage/local-store/store'
 import type {
   LocalCanvasIndexInput,
   LocalCanvasMeta,
   LocalCanvasState,
   LocalCanvasWriteInput
 } from '@/app/storage/local-store/types'
+
+/** Whether a meta update made with `options` applies to the row as it is. */
+export function metaUpdateApplies(
+  existing: LocalCanvasMeta,
+  options: UpdateLocalCanvasMetaOptions = {}
+): boolean {
+  if (options.expectedRevision != null && existing.revision !== options.expectedRevision) {
+    return false
+  }
+  return options.unlessSynced == null || existing.syncedRevision !== options.unlessSynced
+}
 
 /** Newest-first, tombstones hidden unless asked for. */
 export function sortAndFilterMetas(

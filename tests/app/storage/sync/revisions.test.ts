@@ -292,6 +292,25 @@ describe('replacing with a save while another window resolves the same conflict'
     expect(await getOutbox().list()).toEqual([])
   })
 
+  test('leaves the copy a replace that finished meanwhile synced, refusing', async () => {
+    const offered = await namedConflict()
+    // Another window replaces with the save, and it uploads.
+    duringStateWrite(async () => {
+      await replaceStoredVersion('canvas-1', offered)
+      await drain()
+    })
+
+    await expect(replaceStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
+
+    expect(await store.getMeta('canvas-1')).toMatchObject({
+      syncStatus: 'synced',
+      remoteRevision: 'r3'
+    })
+    expect(await getOutbox().list()).toEqual([])
+  })
+
   test('leaves a newer conflict the same save met since, refusing', async () => {
     const offered = await namedConflict()
     // Another window replaces with the save, and it conflicts again with a newer revision.
