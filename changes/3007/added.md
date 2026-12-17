@@ -1,0 +1,2 @@
+- The selected frame has buttons at the right end of its title. Play runs its controls, motion, and shaders in place while you keep editing around it, and several frames can play at once.
+- Settings › Editor sets what the canvas shows above frames and components: the name, status, size, and buttons, in the order you choose.
