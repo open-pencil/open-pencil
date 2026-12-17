@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
+import { once } from 'node:events'
+import { request } from 'node:http'
 
-import type { WebSocket } from 'ws'
+import { WebSocket } from 'ws'
 
+import { createDeferred } from '@open-pencil/std/async'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
 import { createMCPAccess } from '#mcp/auth'
 import { createBrowserRPCBridge } from '#mcp/browser-rpc'
+import { startServer } from '#mcp/server'
 
 const AUTH_TOKEN = 'test-bridge-token'
 const RPC_BODY = { command: 'eval', args: { code: 'return 1' } }
@@ -110,4 +114,45 @@ describe('an edit that takes turns at its document', () => {
     client.abort(new Error('The client gave up'))
     expect(String(await answer)).toContain('The client gave up')
   })
+})
+
+test('an edit sent over /rpc is cancelled in the app when its client disconnects', async () => {
+  const server = await startServer({
+    httpPort: 0,
+    withTcp: true,
+    socketPath: null,
+    authToken: AUTH_TOKEN,
+    enableEval: true,
+    mcpRoot: null
+  })
+  const app = new WebSocket(`ws://127.0.0.1:${server.httpPort}`)
+  try {
+    const requested = createDeferred<{ id: string }>()
+    const cancelled = createDeferred<{ id: string }>()
+    app.on('message', (data) => {
+      const message = JSON.parse(String(data))
+      if (message.type === 'request') requested.resolve(message)
+      if (message.type === 'cancel') cancelled.resolve(message)
+    })
+    await once(app, 'open')
+    app.send(JSON.stringify({ type: 'register', token: AUTH_TOKEN }))
+
+    const client = request({
+      host: '127.0.0.1',
+      port: server.httpPort,
+      path: '/rpc',
+      method: 'POST',
+      headers: { authorization: `Bearer ${AUTH_TOKEN}`, 'content-type': 'application/json' }
+    })
+    // Destroying the request is what the client does here, so its error is expected.
+    client.on('error', () => undefined)
+    client.end(JSON.stringify(RPC_BODY))
+    const edit = await requested.promise
+    client.destroy()
+
+    expect((await cancelled.promise).id).toBe(edit.id)
+  } finally {
+    app.close()
+    await server.close()
+  }
 })
