@@ -61,7 +61,7 @@ export function electCloudSaver(
  * The saver's saves build on the server's latest revision: the room already holds every edit in
  * it, whichever revision the tab opened.
  */
-async function catchUpWithServer(store: EditorStore): Promise<void> {
+async function catchUpWithServer(store: EditorStore, saving: () => boolean): Promise<void> {
   const binding = store.getStorageBinding()
   if (!binding) return
   // A save on its way lands first, so the base it leaves is the one read here, and it is the room's.
@@ -69,9 +69,12 @@ async function catchUpWithServer(store: EditorStore): Promise<void> {
   const before = store.getStorageSaveBase()
   const documents = await createStorageAdapter(binding).listDocuments()
   const current = documents.find((document) => document.id === binding.documentId)
+  // So does one started while the server answered: it leaves its own base, which the room records.
+  await store.whenSavesSettled()
   // A save made meanwhile already builds on the room's edits, and its successors on it.
   if (
     current?.revision &&
+    saving() &&
     store.getStorageBinding() === binding &&
     store.getStorageSaveBase() === before
   ) {
@@ -171,7 +174,7 @@ export function followSaver(
       return
     }
     if (!(await roomIsCurrent()) || !current()) return
-    await catchUpWithServer(store).catch(() => undefined)
+    await catchUpWithServer(store, current).catch(() => undefined)
     // Only a stored document saves without asking where; the room never adds a file prompt.
     if (current() && store.getStorageBinding() && store.hasUnsavedChanges())
       await store.saveFigFile()

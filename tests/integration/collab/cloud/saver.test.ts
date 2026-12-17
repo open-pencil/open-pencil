@@ -11,6 +11,7 @@ import { readStorageConflict } from '@/app/storage/sync'
 import { openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/cloud'
 import {
   holdNextCopyWrite,
+  holdNextListing,
   isElected,
   joinAsSaver,
   joinFirstEditor,
@@ -280,5 +281,28 @@ describe('a room’s saver demoted while it settles a conflict', () => {
     expect(replaces).not.toHaveBeenCalled()
     write.release()
     await saving
+  })
+})
+
+describe('a saver catching up with the server', () => {
+  test('keeps a save it started during the listing as the room’s', async () => {
+    const inRoom = await openWindow()
+    const listing = holdNextListing(storage.provider)
+    const joining = joinAsSaver(inRoom)
+    await listing.reached
+    const write = holdNextCopyWrite(storage.store)
+    editRoom(inRoom, 'Room')
+    const saving = inRoom.saveFigFile()
+    await write.reached
+
+    // The listing answers while the save is still being written, and the write lands after.
+    listing.release()
+    write.release()
+    await saving
+    await joining
+    await inRoom.whenSavesSettled()
+
+    const { revision } = await write.written
+    expect(roomSavesOf(inRoom).has(revision)).toBe(true)
   })
 })

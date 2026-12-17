@@ -8,7 +8,7 @@ import { createDeferred } from '@open-pencil/std/async'
 
 import { electCloudSaver } from '@/app/cloud/rooms/saver'
 import type { EditorStore } from '@/app/editor/session'
-import type { LocalCanvasStore } from '@/app/storage/local-store'
+import type { LocalCanvasMeta, LocalCanvasStore } from '@/app/storage/local-store'
 
 import {
   cleanups,
@@ -96,17 +96,27 @@ export async function settle() {
   for (let round = 0; round < 3; round++) await drain()
 }
 
-/** The next write to `store`'s copies waits for `release`, as a large save's does. */
+/**
+ * The next write to `store`'s copies waits for `release`, as a large save's does; `written` is the
+ * copy it leaves.
+ */
 export function holdNextCopyWrite(store: LocalCanvasStore) {
   const reached = createDeferred<undefined>()
   const released = createDeferred<undefined>()
+  const written = createDeferred<LocalCanvasMeta>()
   const writeCanvas = store.writeCanvas.bind(store)
   spyOn(store, 'writeCanvas').mockImplementationOnce(async (input) => {
     reached.resolve(undefined)
     await released.promise
-    return writeCanvas(input)
+    const meta = await writeCanvas(input)
+    written.resolve(meta)
+    return meta
   })
-  return { reached: reached.promise, release: () => released.resolve(undefined) }
+  return {
+    reached: reached.promise,
+    release: () => released.resolve(undefined),
+    written: written.promise
+  }
 }
 
 /** Whether the room elects `room`'s tab to save for it, as its presence says. */
