@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 
-import { createEditor, liveFrames } from '@open-pencil/core'
+import {
+  createEditor,
+  createDefaultEditorState,
+  liveFrames,
+  liveTimelineTime
+} from '@open-pencil/core'
 import { DEFAULT_MOTION_TIMELINE } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 
@@ -115,4 +120,37 @@ test('a deleted frame stops playing', () => {
   editor.select([id])
   editor.deleteSelected()
   expect(playing()).toEqual([])
+})
+
+test('the Motion timeline holds the frames on it at its playhead, and only those', () => {
+  const section = editor.graph.createNode('SECTION', editor.state.currentPageId)
+  const held = animatedFrame(section.id).id
+  const free = animatedFrame().id
+  editor.playFrame(held)
+  editor.playFrame(free)
+  editor.setMotionPlayhead(section.id, 0.4)
+  now += 0.25
+  expect(editor.playTimelineTime(held)).toBeCloseTo(0.4)
+  expect(editor.playTimelineTime(free)).toBeCloseTo(0.25)
+  // Playing a frame again takes it back from the timeline.
+  editor.stopFrame(held)
+  editor.playFrame(held)
+  expect(editor.state.motionPlayhead).toBeNull()
+})
+
+test('a frame inside one that plays is played once, as part of it', () => {
+  const outer = animatedFrame().id
+  const inner = animatedFrame(outer).id
+  editor.playFrame(inner)
+  editor.playFrame(outer)
+  expect(playing()).toEqual([outer])
+})
+
+test('each canvas of a document reads the clock of its own runs', () => {
+  const { id } = animatedFrame()
+  editor.playFrame(id)
+  const other = createDefaultEditorState(editor.state.currentPageId)
+  now += 0.5
+  expect(liveTimelineTime(editor.graph, editor.state, id)).toBeCloseTo(0.5)
+  expect(liveTimelineTime(editor.graph, other, id)).toBeNull()
 })

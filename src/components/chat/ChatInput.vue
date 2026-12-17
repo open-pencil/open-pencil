@@ -79,7 +79,7 @@ watch(
   () => [requestedMention(editor), composer.value] as const,
   ([nodeIds, field]) => {
     if (!nodeIds || !field) return
-    takeMentionRequest()
+    takeMentionRequest(editor)
     field.insert(layerMentions(nodeIds))
   },
   { immediate: true, flush: 'post' }

@@ -44,7 +44,7 @@ Each page remembers where you were the last time you saw it.
 
 ## Choose What Frames Show
 
-Every frame and component on the page has a header above it: its name, and a dot when it has a [status](./statuses). Select one, and buttons appear at the right end of its header.
+A frame or component placed directly on the page or in a section has a header above it: its name, and a dot when it has a [status](./statuses). Select one, and buttons appear at the right end of its header.
 
 - **Play** runs that frame in place while you keep editing around it. It shows on frames with [working controls](./behaviours) or [motion](./motion).
 - **More actions** (⋯) holds the rest, such as **Export as PNG** and **Add to chat**. On a narrow frame, buttons that don't fit go there too.

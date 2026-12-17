@@ -552,8 +552,8 @@ export class SkiaRenderer {
   }
 
   /**
-   * Draws `source` wherever the image `hash` is painted, until it is set to null, and redraws
-   * `nodeIds`, the layers that paint it. Frames of the same size reuse one texture. Returns
+   * Draws `source` where `nodeIds` paint the image `hash`, until it is set to null, and redraws
+   * them and the layers that showed it before. Frames of the same size reuse one texture. Returns
    * whether a live image is shown, which a browser that cannot upload `source` leaves false.
    */
   setLiveImage(
@@ -562,6 +562,8 @@ export class SkiaRenderer {
     nodeIds: Iterable<string> = []
   ): boolean {
     const live = this.images.live.get(hash)
+    const playing = new Set(nodeIds)
+    const changed = new Set([...(live?.nodeIds ?? []), ...playing])
     // A texture made on a surface since replaced has no context left to update or free it in.
     const current = live?.surface === this.surface ? live.image : null
     if (
@@ -571,13 +573,14 @@ export class SkiaRenderer {
       current.height() === source.height
     ) {
       this.surface.updateTextureFromSource(current, textureSource(source))
+      if (live) live.nodeIds = playing
     } else {
       current?.delete()
       this.images.live.delete(hash)
       const image = source && this.surface.makeImageFromTextureSource(textureSource(source))
-      if (image) this.images.live.set(hash, { image, surface: this.surface })
+      if (image) this.images.live.set(hash, { image, surface: this.surface, nodeIds: playing })
     }
-    for (const id of nodeIds) this.redrawNode(id)
+    for (const id of changed) this.redrawNode(id)
     return this.images.live.has(hash)
   }
 

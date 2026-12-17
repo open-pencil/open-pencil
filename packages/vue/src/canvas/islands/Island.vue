@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, h, shallowRef, useTemplateRef, watch } from 'vue'
 
-import { resolvePlayState } from '@open-pencil/core'
+import { liveTimelineTime, resolvePlayState, type LiveInputs } from '@open-pencil/core'
 import { vectorElement } from '@open-pencil/core/io'
 import { autoLineHeight } from '@open-pencil/core/layout'
 import { controlRoles, sceneNodeToDesignDocument } from '@open-pencil/dom-css/export'
@@ -22,8 +22,10 @@ import { islandTransitions, useIslandMotion } from './transition'
  * root, with each control running as its Reka UI component. The design's variants draw the
  * controls' states; the document never changes.
  */
-const { rootId, revision, tokens, faded } = defineProps<{
+const { rootId, revision, tokens, faded, view } = defineProps<{
   rootId: string
+  /** The canvas the island lies over, whose own clock its timeline follows; the active one's if unset. */
+  view?: LiveInputs
   /** Changing it starts every control again as designed. */
   revision: number
   /** The document's variables as custom properties, shared by every island of the canvas. */
@@ -49,7 +51,7 @@ const motion = useIslandMotion()
 // A presented slide's timeline, preview's, or the one the island plays on in place, plays its
 // layers at the moment the canvas draws.
 const timeline = useIslandTimeline(
-  () => editor.presentationTime() ?? editor.playTimelineTime(rootId)
+  () => editor.presentationTime() ?? liveTimelineTime(editor.graph, view ?? editor.state, rootId)
 )
 const transitions = computed(() =>
   motion.value ? islandTransitions(model.value.graph, rootId, controls.value.values()) : new Map()
@@ -88,7 +90,7 @@ function Backdrop() {
   })
     ? h('div', {
         'data-island-backdrop': '',
-        style: { position: 'absolute', inset: '0', pointerEvents: 'auto', ...DIALOG_BACKDROP }
+        style: { position: 'absolute', inset: '0', pointerEvents: 'inherit', ...DIALOG_BACKDROP }
       })
     : null
 }

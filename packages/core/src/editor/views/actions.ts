@@ -6,11 +6,12 @@ import type { EditorContext } from '#core/editor/types'
 import { createMotionActions } from './motion'
 import {
   canPlay,
+  isWithin,
   liveFrames,
+  liveTimelineTime,
   previewMoving,
   previewPage,
-  previewSeconds,
-  previewTimelineTime
+  previewSeconds
 } from './preview'
 import { EDIT_VIEW, resolveEditorProfile } from './profile'
 import type { CanvasView, LiveRun, PreviewMotion } from './types'
@@ -89,7 +90,8 @@ export function createCanvasViewActions(
     if (ctx.state.canvasView.id !== 'edit' || ctx.state.playingFrames.has(frameId)) return
     if (!canPlayFrame(frameId)) return
     // The Motion timeline's playhead would hold the frame at its moment.
-    if (ctx.state.motionPlayhead?.frameId === frameId) motion.clearMotionPlayhead()
+    const playhead = ctx.state.motionPlayhead
+    if (playhead && isWithin(ctx.graph, frameId, playhead.frameId)) motion.clearMotionPlayhead()
     const run = { revision: 0, motion: startedMotion(true) }
     setPlayingFrames(new Map(ctx.state.playingFrames).set(frameId, run))
   }
@@ -195,9 +197,7 @@ export function createCanvasViewActions(
    * Where a frame's timeline is as it plays, in preview or in place, or null when it does neither.
    */
   function playTimelineTime(frameId: string): number | null {
-    const view = ctx.state.canvasView
-    const run = view.id === 'play' ? view : ctx.state.playingFrames.get(frameId)
-    return run ? previewTimelineTime(ctx.graph, frameId, run.motion, previewSeconds()) : null
+    return liveTimelineTime(ctx.graph, ctx.state, frameId)
   }
 
   // Another document's layers start from their designed state, not from the old islands'.

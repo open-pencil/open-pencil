@@ -9,7 +9,7 @@ import IconLucidePanelRight from '~icons/lucide/panel-right'
 import IconLucidePanelTop from '~icons/lucide/panel-top'
 
 import { resolveEditorProfile } from '@open-pencil/core'
-import type { PlacedStatusLabel } from '@open-pencil/core/canvas'
+import { titlePlacement, type PlacedStatusLabel } from '@open-pencil/core/canvas'
 import {
   AUTO_LAYOUT_PADDING_EDITOR_OFFSET_X,
   AUTO_LAYOUT_PADDING_EDITOR_OFFSET_Y,
@@ -240,7 +240,10 @@ const canvasLabelEditNode = computed(() => {
 const canvasLabelEditAnchor = computed(() => {
   const node = canvasLabelEditNode.value
   if (!node) return null
-  const origin = store.graph.getAbsolutePosition(node.id)
+  // A frame's or component's title runs along its top edge as drawn, which may be turned.
+  const title =
+    canvasLabelEdit.value?.kind === 'section-title' ? null : titlePlacement(node, store.graph)
+  const origin = title ?? store.graph.getAbsolutePosition(node.id)
   // The view the reference projects through, so screen-sized offsets match the drawn frame.
   const view = overlayView.value
   const { zoom } = view
@@ -248,13 +251,6 @@ const canvasLabelEditAnchor = computed(() => {
   // The canvas starts an upright label on a whole screen pixel; the field starts on the same one.
   const screen = worldToScreen(view, origin)
   const abs = screenToWorld(view, { x: Math.round(screen.x), y: Math.round(screen.y) })
-  // The marks a title shows before the name, such as a size, push it along.
-  const before = (getOverlayRenderer()?.titleNames.get(node.id)?.x ?? 0) / zoom
-  // A component's name starts after its diamond, which keeps its screen size at any zoom.
-  if (kind === 'component-label') {
-    const icon = (COMPONENT_LABEL_ICON_SIZE + COMPONENT_LABEL_ICON_GAP) / zoom
-    return { x: abs.x + before + icon, y: abs.y }
-  }
   // A section inside another draws its title inside its top-left corner instead of above it.
   const nested = node.parentId && store.graph.closest(node.parentId, (n) => n.type === 'SECTION')
   if (kind === 'section-title' && nested) {
@@ -264,7 +260,13 @@ const canvasLabelEditAnchor = computed(() => {
       y: abs.y + inset + (SECTION_TITLE_HEIGHT + SECTION_TITLE_GAP) / zoom
     }
   }
-  return { x: abs.x + before, y: abs.y }
+  if (!title) return abs
+  // A component's name starts after its diamond, and any after the marks shown before it, such as
+  // a size; all keep their screen size at any zoom.
+  const icon = kind === 'component-label' ? COMPONENT_LABEL_ICON_SIZE + COMPONENT_LABEL_ICON_GAP : 0
+  const along = ((getOverlayRenderer()?.titleNames.get(node.id)?.x ?? 0) + icon) / zoom
+  const angle = (title.rotation * Math.PI) / 180
+  return { x: abs.x + along * Math.cos(angle), y: abs.y + along * Math.sin(angle) }
 })
 const canvasLabelEditReference = useCanvasVirtualReference(
   canvasRef,

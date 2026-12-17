@@ -52,9 +52,14 @@ export function createShortcutGuard({
 
   return (event: KeyboardEvent, shortcut: EditorShortcut): boolean => {
     if (shortcut.global) return true
+    // Escape stops a frame played in place from a text field in it too, unless the field or an
+    // overlay has a use for it.
+    const island = focusedIsland()
+    if (shortcut.id === 'escape' && island !== null && editor.state.playingFrames.has(island))
+      return !event.isComposing && !overlayHoldsKeys(event, overlays)
     if (heldBack(event, !!shortcut.history)) return false
     if (shortcut.view) return true
     // A control that has focus in a frame played in place keeps its keys, as in preview.
-    return resolveEditorProfile(editor.state).shortcuts !== 'view' && focusedIsland() === null
+    return resolveEditorProfile(editor.state).shortcuts !== 'view' && island === null
   }
 }

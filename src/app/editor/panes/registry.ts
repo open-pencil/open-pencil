@@ -44,7 +44,8 @@ export function createCanvasPaneRegistry(state: EditorState) {
   function getPaneRenderState(paneId: string): EditorState {
     const pane = getPane(paneId)
     if (!pane || paneId === activePaneId.value) return state
-    return { ...state, ...pane } satisfies EditorState
+    // Only the pane being worked in has buttons on its titles to leave room for.
+    return { ...state, ...pane, titleActions: null } satisfies EditorState
   }
 
   /**

@@ -114,6 +114,7 @@ export type LiveInputs = Pick<
   | 'documentKind'
   | 'editingTextId'
   | 'hostRestrictions'
+  | 'motionPlayhead'
   | 'nodeEditState'
   | 'playingFrames'
   | 'sceneVersion'
@@ -163,6 +164,11 @@ interface InPlaceKey {
 // By editor state, as `pages` is: editors sharing a graph count their scene versions apart.
 const played = new WeakMap<LiveInputs, { key: InPlaceKey; live: LiveFrames }>()
 
+/** Whether a layer is `ancestorId` or inside it. */
+export function isWithin(graph: SceneGraph, id: string, ancestorId: string): boolean {
+  return id === ancestorId || graph.isDescendant(id, ancestorId)
+}
+
 const sameKey = (a: InPlaceKey, b: InPlaceKey) =>
   a.graph === b.graph &&
   a.pageId === b.pageId &&
@@ -177,7 +183,9 @@ function framesInPlace({ graph, pageId, playing, edited }: InPlaceKey): LiveFram
   for (const [id, run] of playing) {
     const node = graph.getNode(id)
     if (!node || graph.pageOf(id) !== pageId) continue
-    if (edited && (edited === id || graph.isDescendant(edited, id))) continue
+    if (edited && isWithin(graph, edited, id)) continue
+    // A frame inside another that plays is already part of that one.
+    if ([...playing.keys()].some((other) => other !== id && isWithin(graph, id, other))) continue
     inPlace.push(id)
     const frame = previewFrame(graph, node)
     if (frame) frames.push({ ...frame, motion: run.motion })
@@ -239,4 +247,24 @@ export function previewMoments(
     layerIds,
     time: previewTimelineTime(graph, frameId, motion, now)
   }))
+}
+
+/**
+ * Where a frame's timeline is on one canvas, in seconds, or null when nothing plays it there. Each
+ * canvas has runs of its own, so pass the pane's own state. The Motion timeline's playhead holds
+ * the frames on it at its moment, those playing in place too.
+ */
+export function liveTimelineTime(
+  graph: SceneGraph,
+  state: LiveInputs,
+  frameId: string
+): number | null {
+  const { canvasView, motionPlayhead, playingFrames } = state
+  if (canvasView.id === 'play')
+    return previewTimelineTime(graph, frameId, canvasView.motion, previewSeconds())
+  const run = playingFrames.get(frameId)
+  if (!run) return null
+  return motionPlayhead && isWithin(graph, frameId, motionPlayhead.frameId)
+    ? motionPlayhead.time
+    : previewTimelineTime(graph, frameId, run.motion, previewSeconds())
 }

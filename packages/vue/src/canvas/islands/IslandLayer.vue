@@ -77,6 +77,7 @@ function forwardWheel(event: WheelEvent) {
         v-for="island in islands"
         :key="island.id"
         :root-id="island.id"
+        :view="view"
         :revision="island.revision"
         :tokens="tokens"
         :class="['absolute w-max', interactive ? 'pointer-events-auto' : 'pointer-events-none']"

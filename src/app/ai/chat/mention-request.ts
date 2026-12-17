@@ -1,4 +1,4 @@
-import { shallowRef, toRaw } from 'vue'
+import { shallowReactive, toRaw } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
 
@@ -6,23 +6,22 @@ import { openChat } from '@/app/ai/chat/panel'
 import type { EditorStore } from '@/app/editor/active-store'
 
 /**
- * The layers a document's chat is asked to mention, until its message field takes the request.
- * Each open document has a field of its own.
+ * The layers each document's chat is asked to mention, until its own message field takes them. A
+ * chat not set up yet has no field, and takes them once it is.
  */
-const request = shallowRef<{ editor: Editor; nodeIds: readonly string[] } | null>(null)
+const requests = shallowReactive(new WeakMap<Editor, readonly string[]>())
 
 /** Opens the chat with the selected layers mentioned in the message being written. */
 export function mentionSelectionInChat(store: EditorStore, mobile: boolean): void {
   openChat(store, mobile)
-  request.value = { editor: store, nodeIds: [...store.state.selectedIds] }
+  requests.set(toRaw(store), [...store.state.selectedIds])
 }
 
-/** The layers `editor`'s message field is asked to mention, or null when it is asked nothing. */
-export function requestedMention(editor: Editor): readonly string[] | null {
-  const asked = request.value
-  return asked && toRaw(asked.editor) === toRaw(editor) ? asked.nodeIds : null
+/** The layers `editor`'s message field is asked to mention, if any. */
+export function requestedMention(editor: Editor): readonly string[] | undefined {
+  return requests.get(toRaw(editor))
 }
 
-export function takeMentionRequest(): void {
-  request.value = null
+export function takeMentionRequest(editor: Editor): void {
+  requests.delete(toRaw(editor))
 }

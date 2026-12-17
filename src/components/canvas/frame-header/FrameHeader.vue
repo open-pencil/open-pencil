@@ -17,6 +17,7 @@ import IconPlay from '~icons/lucide/play'
 import {
   hasNameTitle,
   labelScreenMatrix,
+  TITLE_ACTION_SIZE,
   titleActionsShown,
   titlePlacement
 } from '@open-pencil/core/canvas'
@@ -153,6 +154,7 @@ const customize = () => openSettingsDialog('editor', 'frame-header')
           :class="styles.bar()"
           role="toolbar"
           :aria-label="editor.frameHeader({ frame: frame.name })"
+          :style="{ fontSize: `${TITLE_ACTION_SIZE}px` }"
           data-canvas-overlay
           data-test-id="frame-header"
           @contextmenu.stop

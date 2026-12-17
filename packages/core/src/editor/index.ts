@@ -94,6 +94,9 @@ export { resolvePasteTarget } from './clipboard/paste/target'
 export { playIslandRoots, slideIslandRoots } from './play/islands'
 export {
   liveFrames,
+  liveTimelineTime,
+  previewMoving,
+  previewSeconds,
   type LiveFrame,
   type LiveIsland,
   type LiveFrames,

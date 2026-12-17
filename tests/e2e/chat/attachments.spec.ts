@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test'
 
+import { CanvasHelper } from '#tests/helpers/canvas'
+import { frameHeaderDriver } from '#tests/helpers/canvas/frame-header/driver'
 import { expect, test } from '#tests/helpers/chat/fixture'
 
 const PILOT = 'tests/fixtures/vectorize/pilot_avatar.png'
@@ -41,20 +43,12 @@ test('Add to chat on a frame’s header mentions it in the message being written
   configuredChat: chat
 }) => {
   const { page } = chat
-  await page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('Store not available')
-    const frame = store.graph.createNode('FRAME', store.state.currentPageId, {
-      name: 'Checkout',
-      x: 80,
-      y: 120,
-      width: 240,
-      height: 120
-    })
-    store.select([frame.id])
-    store.requestRender()
-  })
-  await page.getByTestId('frame-header').getByRole('button', { name: 'More actions' }).click()
+  const frames = frameHeaderDriver(
+    () => page,
+    () => new CanvasHelper(page)
+  )
+  await frames.select(await frames.scene.build('plainFrame', 'Checkout', 80, 120))
+  await frames.action('More actions').click()
   await page.getByRole('menuitem', { name: 'Add to chat' }).click()
   await expect(chat.input.locator('[data-slot="chat-reference"]')).toHaveText('Checkout')
 })

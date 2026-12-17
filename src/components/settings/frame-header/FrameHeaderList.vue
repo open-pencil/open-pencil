@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type ComponentPublicInstance } from 'vue'
+import { computed, ref, type ComponentPublicInstance } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 import { useFlatReorderDrag } from '@open-pencil/vue/shared/drag'
@@ -13,7 +13,9 @@ import {
 } from '@/app/editor/frame-header/layout'
 import { frameHeaderIcons, useFrameHeaderLabels } from '@/components/canvas/frame-header/labels'
 import ToolbarLayoutJoint from '@/components/settings/toolbar/ToolbarLayoutJoint.vue'
-import ToolbarLayoutRow from '@/components/settings/toolbar/ToolbarLayoutRow.vue'
+import ToolbarLayoutRow, {
+  type ToolbarRowControl
+} from '@/components/settings/toolbar/ToolbarLayoutRow.vue'
 
 /**
  * One end of the frame header, its marks or its actions, each with a switch and a place in the
@@ -53,8 +55,12 @@ function setupRow(element: Element | ComponentPublicInstance | null, entry: Fram
   drag.setupItem(element instanceof HTMLElement ? element : null, () => ({ id: entry }))
 }
 
-function move(entry: FrameHeaderEntry, step: -1 | 1) {
+/** The control used to move a row, which keeps focus where the row lands. */
+const focusRequest = ref<{ entry: FrameHeaderEntry; control: ToolbarRowControl } | null>(null)
+
+function move(entry: FrameHeaderEntry, step: -1 | 1, control: ToolbarRowControl) {
   layout.value = placeFrameHeaderEntry(layout.value, entry, entries.value.indexOf(entry) + step)
+  focusRequest.value = { entry, control }
 }
 </script>
 
@@ -84,8 +90,9 @@ function move(entry: FrameHeaderEntry, step: -1 | 1) {
             :can-move-down="entry !== LAST_FRAME_ACTION && index < movable.length - 1"
             :in-flyout="false"
             :drop-target="false"
-            :focus="null"
-            @move="(step) => move(entry, step)"
+            :focus="focusRequest?.entry === entry ? focusRequest.control : null"
+            @move="(step, control) => move(entry, step, control)"
+            @focused="focusRequest = null"
             @update:shown="(shown) => (layout = setFrameHeaderEntryHidden(layout, entry, !shown))"
           />
         </div>
