@@ -167,7 +167,11 @@ async function pumpOnce(): Promise<void> {
   const outbox = getOutbox()
   const jobs = await outbox.list()
   setPendingSyncCount(jobs.length)
-  await pruneKeptSaves(getLocalCanvasStore(), outbox)
+  // Cleanup only, so a failure leaves it for the next pump and holds up no save; one that cannot
+  // read its own bytes fails on its own.
+  await pruneKeptSaves(getLocalCanvasStore(), outbox).catch((error: unknown) => {
+    console.warn('[Storage sync] dropping saves kept aside failed:', error)
+  })
 
   if (jobs.length === 0) {
     if (isOnline()) setSyncUI('idle')

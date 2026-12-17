@@ -92,6 +92,15 @@ describe('storage revisions', () => {
     expect(parked.map((job) => job.nextAttemptAt)).toEqual([Number.MAX_SAFE_INTEGER])
   })
 
+  test('uploads saves while the saves kept aside cannot be read', async () => {
+    spyOn(store, 'listKeptSaves').mockRejectedValue(new Error('kept saves unavailable'))
+
+    await save('canvas-1', [1])
+
+    expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1])
+    expect(await store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'synced' })
+  })
+
   test('waits for a file in Trash to be restored, then saves it on a retry', async () => {
     provider.trashed.add('canvas-1')
     await save('canvas-1', [1])
