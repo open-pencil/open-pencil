@@ -6,6 +6,7 @@ import { computeImageHash, imageHeader } from '@open-pencil/scene-graph/images'
 import type { DesignElement, DesignResource, DesignStyleDeclaration } from '../types'
 import { borderWidths, contentInsets, type ContentInsets } from './box'
 import { pickStyle } from './css-values'
+import { gradientFillFromCSS } from './gradients'
 import { imagePicture, maskRaster, pictureSource, showsPicture, SVG_TYPE } from './pictures'
 
 const DOM_CSS_PLUGIN_ID = 'open-pencil-dom-css'
@@ -133,7 +134,9 @@ function boxInsets(box: string | undefined, style: DesignStyleDeclaration): Cont
  * The image fills an element's `background-image` layers paint, bottom to top as fills stack,
  * where CSS lists the top layer first: each a picture the runtime that styled the page loaded. A
  * picture repeated at its own size tiles the layer now; any other is added to `pictures`, to be
- * placed once the layer has its size, repeated there as its `background-repeat` says. Gradients and pictures the runtime did not load add none.
+ * placed once the layer has its size, repeated there as its `background-repeat` says. A gradient
+ * that covers the layer is a gradient fill; one sized or repeated as a pattern, one clipped to
+ * the text, and a picture the runtime did not load add none.
  */
 export function backgroundImageFills(
   graph: SceneGraph,
@@ -142,19 +145,25 @@ export function backgroundImageFills(
   style: DesignStyleDeclaration,
   pictures: BackgroundPicture[]
 ): Fill[] {
-  const loaded = element.backgroundImages
-  if (!loaded || loaded.length === 0) return []
+  const loaded = element.backgroundImages ?? []
   const layers = splitCSSLayers(pickStyle(style, 'background-image') ?? '')
   const layerStyle = backgroundLayerStyles(style)
   const fills: Fill[] = []
   let artworkBelow = false
   // Bottom layer first, as fills stack and as the placed pictures are added.
   for (const [index, layer] of [...layers.entries()].toReversed()) {
+    const { size, position, repeat, origin, clip } = layerStyle(index)
     const [url] = parseCSSURLs(layer)
-    const resource = url ? loaded.find((picture) => picture.url === url) : undefined
+    if (!url) {
+      const gradient = coversLayer(size, clip)
+        ? gradientFillFromCSS(layer, node.width, node.height)
+        : null
+      if (gradient) fills.push(gradient)
+      continue
+    }
+    const resource = loaded.find((picture) => picture.url === url)
     const image = resource && backgroundImage(graph, resource)
     if (!image) continue
-    const { size, position, repeat, origin, clip } = layerStyle(index)
     const placed = {
       nodeId: node.id,
       image,
@@ -186,6 +195,15 @@ export function backgroundImageFills(
     pictures.push(placed)
   }
   return fills
+}
+
+/**
+ * Whether a gradient layer paints the layer's whole box once, as a fill does: at its own size,
+ * which is the box's, and not clipped to the text.
+ */
+function coversLayer(size: string | undefined, clip: string | undefined): boolean {
+  const whole = !size || size === 'auto' || size === '100% 100%' || size === 'cover'
+  return whole && clip !== 'text'
 }
 
 /**

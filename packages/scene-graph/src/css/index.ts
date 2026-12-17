@@ -28,6 +28,7 @@ export {
   type CSSTransformStyle
 } from './transform'
 export {
+  cssLayerNodes,
   dimension,
   parseCSSColor,
   parseCSSNumber,
