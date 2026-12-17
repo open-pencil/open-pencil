@@ -1,10 +1,11 @@
 import 'fake-indexeddb/auto'
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
 import type { EditorStore } from '@/app/editor/session'
+import * as sync from '@/app/storage/sync'
 import { readStorageConflict } from '@/app/storage/sync'
 
-import { runCleanups, until } from '#tests/helpers/collab/cloud'
+import { openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/cloud'
 import {
   holdNextCopyWrite,
   joinAsSaver,
@@ -120,5 +121,28 @@ describe('a room’s saver demoted while its save is written', () => {
     // The other editor saves for the room, which holds every edit; nothing of this tab waits.
     expect(await queued()).toBe(0)
     expect(storage.provider.writes).toEqual([])
+  })
+})
+
+describe('a tab that joins its room without saving for it', () => {
+  test('keeps the upload of a save made before it joined', async () => {
+    const outside = await openWindow()
+    setOnline(false)
+    const write = holdNextCopyWrite(storage.store)
+    editRoom(outside, 'Outside')
+    const saving = outside.saveFigFile()
+    await write.reached
+    const drops = spyOn(sync, 'dropCanvasSaves')
+
+    // The tab joins the room to view it, so its first decision, as it opens, is not to save.
+    const relay = await startRelay()
+    openRoom(relay, outside, { documentId: binding.documentId, name: 'Ben', permission: 'view' })
+    write.release()
+    await saving
+    // What the tab's first decision drops, it starts once the save lands, before this resumes.
+    await outside.whenSavesSettled()
+    await Promise.all(drops.mock.results.map((result) => result.value))
+
+    expect(await queued()).toBe(1)
   })
 })

@@ -132,6 +132,7 @@ export function followSaver(
     const saver = electCloudSaver(session.presence(), { clientId: session.clientId, canSave })
     const next = saver === session.clientId
     if (next === saving) return
+    const endsTenure = saving === true
     saving = next
     const decided = ++tenure
     // Still open, and saving for the room as this decision found: no later one took over.
@@ -144,6 +145,8 @@ export function followSaver(
       // asked for before is still on its way, autosave being off now: it lands, and is dropped too.
       const [id, revisions] = [documentId(), made]
       made = new Set()
+      // Only a tenure that ends has saves on their way: a first decision not to save has none.
+      if (!endsTenure) return
       settling = revisions
       await store.whenSavesSettled()
       if (settling === revisions) settling = null
