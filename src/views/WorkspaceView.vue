@@ -51,6 +51,7 @@ import {
   type Tab
 } from '@/app/tabs'
 import { syncTabAddress } from '@/app/tabs/address'
+import { followOpenDocumentFiles } from '@/app/tabs/reopen'
 import { isTauri } from '@/app/tauri/env'
 import { offerUsageStatsPrompt, startSharing, usageStatsPrompt } from '@/app/telemetry'
 import ColorSpaceBanner from '@/components/canvas/ColorSpaceBanner.vue'
@@ -267,10 +268,12 @@ async function bindAssociatedFileOpen(): Promise<void> {
 
 let stopWebMCP: (() => void) | undefined
 let stopEmbedderBridge: (() => void) | undefined
+let stopFollowingOpenFiles: (() => void) | undefined
 let unmounted = false
 
 onMounted(async () => {
   stopWebMCP = startWebMCP(getActiveStore)
+  if (isTauri()) stopFollowingOpenFiles = followOpenDocumentFiles()
   await startMCPRuntime(getActiveStore)
 
   try {
@@ -312,6 +315,7 @@ onUnmounted(() => {
   unmounted = true
   stopEmbedderBridge?.()
   stopWebMCP?.()
+  stopFollowingOpenFiles?.()
   void stopMCPRuntime()
   fileAssociationCleanup.value?.()
   roomLinksCleanup.value?.()

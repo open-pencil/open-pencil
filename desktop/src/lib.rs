@@ -131,6 +131,7 @@ pub fn run() {
     builder
         .manage(capabilities)
         .manage(launch::PendingOpen::default())
+        .manage(launch::reopen::OpenDocuments::default())
         .manage(ProxyHttpRequests::default())
         .manage(network::oauth::ChatGPTOAuthLoopback::default())
         .manage(launch::PendingRooms::default())
@@ -214,6 +215,7 @@ pub fn run() {
             native_menu_checked,
             set_native_menu_checked,
             launch::take_pending_open,
+            launch::reopen::remember_open_documents,
             launch::take_pending_rooms,
             system::env::sharing_disabled_by_env,
             system::crash::take_last_panic,
