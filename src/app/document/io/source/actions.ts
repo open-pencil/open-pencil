@@ -118,18 +118,8 @@ export function createDocumentSourceActions({
     if (read === modifiedReads) setSourceModified(time)
   }
 
-  /** Saves started and not yet finished, written or failed. */
-  const savesOnTheirWay = new Set<Promise<boolean>>()
-
   /** Runs a save, marking the revision it started from saved if it succeeds, releasing it if not. */
-  function saveAndTrack(save: () => Promise<boolean>): Promise<boolean> {
-    const saving = trackedSave(save)
-    savesOnTheirWay.add(saving)
-    void saving.catch(() => undefined).finally(() => savesOnTheirWay.delete(saving))
-    return saving
-  }
-
-  async function trackedSave(save: () => Promise<boolean>) {
+  async function saveAndTrack(save: () => Promise<boolean>) {
     const revision = changes.capture()
     let saved = false
     try {
@@ -139,11 +129,6 @@ export function createDocumentSourceActions({
       else changes.release(revision)
     }
     return saved
-  }
-
-  /** Waits until every save started so far, and any started meanwhile, has finished. */
-  async function whenSavesSettled(): Promise<void> {
-    while (savesOnTheirWay.size > 0) await Promise.allSettled(savesOnTheirWay)
   }
 
   function figExportOptions() {
@@ -575,7 +560,6 @@ export function createDocumentSourceActions({
     disposeDocumentIO,
     saveFigFile: () => saveAndTrack(saveFigFile),
     saveFigFileAs: () => saveAndTrack(saveFigFileAs),
-    whenSavesSettled,
     hasUnsavedChanges: changes.hasUnsavedChanges,
     hasUnsavedDocumentEdits: changes.hasUnsavedDocumentEdits,
     lastEditedAt: changes.editedAt,

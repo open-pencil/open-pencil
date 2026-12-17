@@ -101,7 +101,6 @@ export function createEditorStoreModules(
     adoptChanges: documentIO.adoptChanges,
     saveFigFile: documentIO.saveFigFile,
     saveFigFileAs: documentIO.saveFigFileAs,
-    whenSavesSettled: documentIO.whenSavesSettled,
     getDocumentFilePath: documentIO.getDocumentFilePath,
     getDocumentFileHandle: documentIO.getDocumentFileHandle,
     hasWritableSource: documentIO.hasWritableSource,
