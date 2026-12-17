@@ -122,6 +122,8 @@ export function followSaver(
     await store.whenSavesSettled()
     joined = true
   })()
+  /** Whether this tab saves for the room now: elected, and past the saves on their way as it joined. */
+  const savesForRoom = () => joined && saving === true
   watch(
     () => store.getStorageSaveBase(),
     (base) => {
@@ -175,7 +177,7 @@ export function followSaver(
 
   /** Tells the room its edits are saved once this tab's upload of all of them is on the server. */
   async function markUploaded(id: string) {
-    const clean = () => open() && saving === true && !store.hasUnsavedChanges()
+    const clean = () => open() && savesForRoom() && !store.hasUnsavedChanges()
     if (!clean() || !session.saves.unsaved()) return
     const counts = session.saves.counts()
     const meta = await getLocalCanvasStore().getMeta(id)
@@ -190,7 +192,7 @@ export function followSaver(
 
   /** Replaces the revision a save this tab made for the room conflicts with. */
   async function settleConflict(id: string) {
-    if (!saving) return
+    if (!savesForRoom()) return
     const conflict = await readStorageConflict(id)
     if (!open() || !conflict || !made.has(conflict.revision)) return
     if (!(await roomIsCurrent()) || !open()) return
@@ -220,7 +222,7 @@ export function followSaver(
   onScopeDispose(
     session.saves.onChange(() =>
       queueMicrotask(() => {
-        if (open() && joined && saving === true && session.saves.unsaved()) {
+        if (open() && savesForRoom() && session.saves.unsaved()) {
           store.markDocumentChanged()
         }
       })
@@ -234,5 +236,5 @@ export function followSaver(
       void markUploaded(id)
     })
   )
-  return () => saving === true
+  return savesForRoom
 }

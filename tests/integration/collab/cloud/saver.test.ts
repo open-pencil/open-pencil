@@ -196,4 +196,30 @@ describe('a save on its way as a tab joins its room', () => {
     expect(await readStorageConflict(binding.documentId)).toMatchObject({ revision })
     expect(isRoomOwnConflict(binding.documentId, { revision, conflictRevision: 'r2' })).toBe(false)
   })
+
+  test('starts no room save when asked to upload before it lands', async () => {
+    const outside = await openWindow()
+    const write = holdNextCopyWrite(storage.store)
+    editRoom(outside, 'Outside')
+    const saving = outside.saveFigFile()
+    await write.reached
+
+    const relay = await startRelay()
+    const room = openRoom(relay, outside, { documentId: binding.documentId, name: 'Grace' })
+    await until(() => room.session.roomHasDocument())
+    editRoom(outside, 'Room')
+    // Asked while the earlier save is still being written, the tab does not upload for the room.
+    const uploaded = room.upload()
+    write.release()
+    await saving
+    // Once it has landed, the tab saves the room's edits itself, as the room's save.
+    await until(() => !outside.hasUnsavedChanges())
+    await outside.whenSavesSettled()
+    await settle()
+
+    expect(await uploaded).toBe(false)
+    const revision = outside.getStorageSaveBase()?.localRevision
+    if (revision == null) throw new Error('Expected the room’s edits to be saved')
+    expect(roomSavesOf(outside).has(revision)).toBe(true)
+  })
 })
