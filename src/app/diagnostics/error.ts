@@ -52,14 +52,42 @@ export function mayQuoteContent(error: Error): boolean {
   return error.name.startsWith('AI_') || 'responseBody' in error || 'requestBodyValues' in error
 }
 
+function isNetworkFetchError(error: Error): boolean {
+  return (
+    error instanceof TypeError &&
+    (error.message === 'fetch failed' ||
+      error.message === 'Failed to fetch' ||
+      error.message === 'Load failed')
+  )
+}
+
+function isEvalScriptFrame(stack: string | undefined): boolean {
+  if (!stack) return false
+  // Check only the top frame so engine bugs reached from an eval script stay internal.
+  const firstFrame = stack
+    .split('\n')
+    .map((line) => line.trim())
+    .find((line) => line.startsWith('at ') || line.includes('@'))
+  if (!firstFrame) return false
+  return /<anonymous>:\d+:\d+|eval code|\beval\s*\(|^anonymous@/.test(firstFrame)
+}
+
 /**
  * Errors the engine raises on its own bugs, such as `x.map is not a function`. Their messages
  * name code, not content, unlike the errors a tool throws on purpose, which quote its input.
+ * Network fetch failures and errors originating in agent eval scripts are excluded.
  */
 export function isInternalError(error: unknown): error is Error {
-  return (
-    error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError
-  )
+  if (!(
+    error instanceof TypeError ||
+    error instanceof ReferenceError ||
+    error instanceof RangeError
+  )) {
+    return false
+  }
+  if (isNetworkFetchError(error)) return false
+  if (isEvalScriptFrame(error.stack)) return false
+  return true
 }
 
 /**

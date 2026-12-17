@@ -39,3 +39,30 @@ test('a tool that succeeded is info', async () => {
   expect(event.level).toBe('info')
   expect(event.attributes.errorName).toBeUndefined()
 })
+
+test('an eval script TypeError or ReferenceError is a warning without message or stack', async () => {
+  const err = new TypeError('document.getNodeById is not a function')
+  err.stack =
+    'TypeError: document.getNodeById is not a function\n' +
+    '    at eval (eval at UM (http://tauri.localhost/assets/oneoff-1234.js:42:25622), <anonymous>:3:44)'
+
+  recordToolCompleted({ tool: 'eval', durationMs: 5, mutates: true, failed: true }, {}, err)
+
+  const [event] = await diagnostics.list()
+  expect(event.level).toBe('warning')
+  expect(event.attributes.errorName).toBe('TypeError')
+  expect(event.attributes.message).toBeUndefined()
+  expect(event.attributes.stack).toBeUndefined()
+})
+
+test('a network fetch TypeError is a warning without message or stack', async () => {
+  const err = new TypeError('fetch failed', { cause: new Error('dns error') })
+
+  recordToolCompleted({ ...run, failed: true }, {}, err)
+
+  const [event] = await diagnostics.list()
+  expect(event.level).toBe('warning')
+  expect(event.attributes.errorName).toBe('TypeError')
+  expect(event.attributes.message).toBeUndefined()
+  expect(event.attributes.stack).toBeUndefined()
+})
