@@ -26,7 +26,6 @@ const {
   sizingLabel,
   relative,
   relativeUnit,
-  value,
   sizingItems,
   basisItems,
   limitItems,
@@ -41,7 +40,7 @@ const {
       :round="panelNumber"
       :icon="icon"
       :aria-label="label"
-      :model-value="value"
+      :model-value="panelNumber(relative?.percent ?? ctx.node[axis])"
       :suffix="relative ? relativeUnit : undefined"
       :units="relative ? [relativeUnit] : undefined"
       :min="0"

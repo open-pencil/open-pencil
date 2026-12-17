@@ -1,7 +1,5 @@
 import { computed } from 'vue'
 
-import { panelNumber } from '@open-pencil/core/geometry'
-import type { RelativeSize } from '@open-pencil/scene-graph'
 import type { LayoutAxis } from '@open-pencil/vue/controls/layout'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { useLayoutControlsContext } from '@open-pencil/vue/primitives/LayoutControls'
@@ -12,14 +10,6 @@ interface SizeMenuItem {
   label: string
   checked?: boolean
   choose: () => void
-}
-
-/**
- * What a size field shows: the share of a relative axis, else the size, rounded to two decimals as
- * every number in Figma's panel is. The layer keeps the exact value.
- */
-export function sizeFieldValue(size: number, relative: RelativeSize | null): number {
-  return panelNumber(relative?.percent ?? size)
 }
 
 /**
@@ -44,7 +34,6 @@ export function useSizeAxisField(axis: () => LayoutAxis) {
     if (relative.value?.basis !== 'VIEWPORT') return '%'
     return isWidth() ? 'vw' : 'vh'
   })
-  const value = computed(() => sizeFieldValue(ctx.node[axis()], relative.value))
 
   const sizingItems = computed<SizeMenuItem[]>(() =>
     (isWidth() ? ctx.widthSizingOptions : ctx.heightSizingOptions).map((option) => ({
@@ -103,7 +92,6 @@ export function useSizeAxisField(axis: () => LayoutAxis) {
     sizingLabel,
     relative,
     relativeUnit,
-    value,
     sizingItems,
     basisItems,
     limitItems,
