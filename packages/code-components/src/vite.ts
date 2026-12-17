@@ -33,6 +33,13 @@ export interface CodeComponentsOptions {
    * for Vue and every `.jsx` and `.tsx` file there for React.
    */
   components?: string[]
+  /**
+   * A module of the project, from its root, such as `/src/code-components.ts`, that sets every
+   * component up as the project's own app does. Its `vue` export is called with the app each
+   * Vue component mounts in, to install plugins such as a store or a router; its `react` export
+   * is called with each React component's element and returns it under the app's providers.
+   */
+  setup?: string
 }
 
 /** Where each framework's components are looked for until the project says. */
@@ -87,12 +94,17 @@ const RESOLVED_START_MODULE = `\0${START_MODULE}`
  * imports this package's modules at the addresses the server gives them now, which change each
  * time it bundles the project's dependencies again.
  */
-function startSource(frameworks: readonly ComponentFramework[], globs: readonly string[]): string {
+function startSource(
+  frameworks: readonly ComponentFramework[],
+  globs: readonly string[],
+  setup: string | undefined
+): string {
   const tell = (event: string) => `() => dispatchEvent(new Event(${JSON.stringify(event)}))`
   return [
     ...frameworks.map((name) => `import '@open-pencil/code-components/host/${name}'`),
     `import { startProjectHost } from '@open-pencil/code-components/host/start'`,
-    `startProjectHost(Object.keys(import.meta.glob(${JSON.stringify(globs)})))`,
+    ...(setup === undefined ? [] : [`import * as setup from ${JSON.stringify(setup)}`]),
+    `startProjectHost(Object.keys(import.meta.glob(${JSON.stringify(globs)}))${setup === undefined ? '' : ', setup'})`,
     'if (import.meta.hot) {',
     `  import.meta.hot.on('vite:afterUpdate', ${tell(PROJECT_CHANGED_EVENT)})`,
     `  import.meta.hot.on('vite:beforeFullReload', ${tell(PROJECT_RELOADING_EVENT)})`,
@@ -100,6 +112,9 @@ function startSource(frameworks: readonly ComponentFramework[], globs: readonly 
     ''
   ].join('\n')
 }
+
+/** A path from the project's root as the server's dependency scan takes it: without the slash. */
+const rooted = (path: string) => path.replace(/^\//, '')
 
 /** The host page: its settings, an element to mount in, and the module that starts it. */
 function hostPage(editors: readonly string[]): string {
@@ -152,14 +167,18 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
       // server bundle again and reload the page under the render.
       const pages = config.optimizeDeps?.entries === undefined ? ['**/*.html'] : []
       return {
-        optimizeDeps: { entries: [...pages, ...globs.map((glob) => glob.replace(/^\//, ''))] }
+        optimizeDeps: {
+          entries: [...pages, ...[...globs, ...(options.setup ? [options.setup] : [])].map(rooted)]
+        }
       }
     },
     resolveId(id) {
       return id === START_MODULE ? RESOLVED_START_MODULE : undefined
     },
     load(id) {
-      return id === RESOLVED_START_MODULE ? startSource(frameworks, globs) : undefined
+      return id === RESOLVED_START_MODULE
+        ? startSource(frameworks, globs, options.setup)
+        : undefined
     },
     configureServer(server) {
       server.middlewares.use(PROJECT_HOST_PATH, (request, response, next) => {

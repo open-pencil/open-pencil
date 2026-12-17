@@ -46,6 +46,8 @@ export interface ComponentFrameOptions {
    * a sandboxed frame only its creator holds takes every request.
    */
   accepts(origin: string): boolean
+  /** What each framework's components mount with around them, as its adapter takes it. */
+  setup?: Partial<Record<ComponentFramework, unknown>>
   /** The components the frame offers to be mounted, for one that runs a project's modules. */
   components?(): ProjectComponent[]
 }
@@ -127,7 +129,13 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     const element = document.createElement('div')
     options.root.append(element)
     try {
-      const component = await adapter.mount(loaded.component, element, action.props, action.slots)
+      const component = await adapter.mount(
+        loaded.component,
+        element,
+        action.props,
+        action.slots,
+        options.setup?.[action.framework]
+      )
       const mount = { element, style, component, slots: loaded.slots ?? [] }
       mounts.set(action.mount, mount)
       return await answer(mount, action.reads)

@@ -11,12 +11,17 @@ export interface MountedComponent {
 
 /** How one framework mounts a component in an element, behind one contract for every framework. */
 export interface FrameworkAdapter {
-  /** Mounts `component` with its slot content and waits until it has rendered. */
+  /**
+   * Mounts `component` with its slot content and waits until it has rendered. `setup` is what
+   * the frame's project gives every component of this framework around it, such as the plugins
+   * an app installs or the providers it renders under, as the framework takes it.
+   */
   mount(
     component: unknown,
     element: Element,
     props: ComponentProps,
-    slots: readonly SlotBox[]
+    slots: readonly SlotBox[],
+    setup?: unknown
   ): Promise<MountedComponent>
   /** The props `component` declares, known before it mounts, where its framework declares any. */
   declares?(component: unknown): ComponentProp[]
