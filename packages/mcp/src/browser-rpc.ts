@@ -30,6 +30,14 @@ const APP_WAIT_TIMEOUT = APP_WAIT_DEADLINE_MS
 const APP_NOT_CONNECTED_MESSAGE =
   'OpenPencil app is not connected. STOP and tell the user: "The OpenPencil desktop app is not running, no document is open, or the desktop app is connected to a different MCP server. Please start OpenPencil, open a document, and try again." Do NOT attempt to start the app yourself or retry automatically.'
 
+/**
+ * What a call the app had not answered learns when the app's socket closes. The editor page that
+ * held the documents went away: the app quit, or its page reloaded, as macOS makes it when it ends
+ * the page process of a hidden or covered window past WebKit's memory limit.
+ */
+const APP_DISCONNECTED_MESSAGE =
+  'Browser disconnected: the OpenPencil app quit or its editor page reloaded before answering (macOS reloads the page when it ends it for using too much memory). Open documents may have been closed or reopened under new ids: call list_documents, and check whether this call took effect, before retrying.'
+
 type BrowserRPCBridgeOptions = {
   /** Who may register as the app (`app`) and send it requests over the socket (`rpc`). */
   access: MCPAccess
@@ -424,7 +432,7 @@ export function createBrowserRPCBridge({
     if (browserWs !== ws) return
     browserWs = null
     browserRegistered = false
-    rejectAllPending('Browser disconnected')
+    rejectAllPending(APP_DISCONNECTED_MESSAGE)
     // Intentionally NOT rejecting connectionWaiters here. If a request
     // entered waitForConnection() before the close event (e.g. during a
     // CLOSING→CLOSED transition), the waiter should keep waiting the full
