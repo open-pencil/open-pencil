@@ -15,5 +15,6 @@ export {
   PROJECT_CHANGED_EVENT,
   PROJECT_HOST_CONFIG_ID,
   PROJECT_HOST_PATH,
+  PROJECT_RELOADING_EVENT,
   projectHostURL
 } from './project'
