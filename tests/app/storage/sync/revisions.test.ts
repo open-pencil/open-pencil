@@ -404,3 +404,33 @@ describe('retrying saves', () => {
     })
   })
 })
+
+describe('a failed upload of a save another window uploaded meanwhile', () => {
+  test('leaves the copy as that upload did', async () => {
+    await save('canvas-1', [1])
+    const putDocument = provider.adapter.putDocument.bind(provider.adapter)
+    // Another window uploads the save and finishes it while this window's request fails.
+    spyOn(provider.adapter, 'putDocument').mockImplementationOnce(async (...args) => {
+      const [job] = await getOutbox().list()
+      if (!job) throw new Error('Expected the save to be queued')
+      const written = await putDocument(...args)
+      await store.updateMeta('canvas-1', {
+        syncedRevision: job.revision,
+        syncedRemoteRevision: written.revision,
+        remoteRevision: written.revision,
+        syncStatus: 'synced'
+      })
+      await getOutbox().remove(job.id)
+      throw new Error('network down')
+    })
+
+    await save('canvas-1', [1, 2])
+
+    expect(await getOutbox().list()).toEqual([])
+    expect(await store.getMeta('canvas-1')).toMatchObject({
+      syncStatus: 'synced',
+      lastSyncError: null,
+      remoteRevision: 'r2'
+    })
+  })
+})
