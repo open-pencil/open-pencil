@@ -12,8 +12,8 @@ import { asksAboutFiles } from '#mcp/consent'
 /** How long the MCP server waits for an app to connect before a call that needs one fails. */
 export const APP_WAIT_DEADLINE_MS = 10 * SECOND_MS
 /**
- * How long the app may take to run one call, such as a render or an export: from when it starts,
- * after any wait for its turn.
+ * How long the app may take to run one call, such as a render or an export. An edit has this long
+ * to get ready, as loading its page and fonts, and again to run once its turn comes.
  */
 export const APP_RPC_DEADLINE_MS = 20 * SECOND_MS
 /**
@@ -69,22 +69,22 @@ export function appRPCDeadline(body: Record<string, unknown>): number {
   return Math.max(APP_RPC_DEADLINE_MS, own ?? 0)
 }
 
-/**
- * How long a request may wait for its turn before the app starts it: `APP_TURN_DEADLINE_MS` for an
- * edit, a script included, and none for a call that does not edit, which never waits.
- */
-export function appTurnDeadline(body: Record<string, unknown>): number {
-  if (body.command === 'eval') return APP_TURN_DEADLINE_MS
+/** Whether a request edits the document, as an editing tool or a script does, and so takes a turn. */
+function takesTurn(body: Record<string, unknown>): boolean {
+  if (body.command === 'eval') return true
   const tool = requestedTool(body)
-  return tool !== undefined && EDITING_TOOLS.has(tool) ? APP_TURN_DEADLINE_MS : 0
+  return tool !== undefined && EDITING_TOOLS.has(tool)
 }
 
 /**
  * `SERVER_RPC_DEADLINE_MS` for a request, with the tool's own limit in place of the app's, time for
- * an edit's turn, and time for the person when the call may ask them about a file.
+ * an edit to get ready and wait for its turn before it runs, and time for the person when the call
+ * may ask them about a file.
  */
 export function serverRPCDeadline(body: Record<string, unknown>): number {
-  return APP_WAIT_DEADLINE_MS + appTurnDeadline(body) + appRPCDeadline(body) + personWait(body)
+  const run = appRPCDeadline(body)
+  const turn = takesTurn(body) ? run + APP_TURN_DEADLINE_MS : 0
+  return APP_WAIT_DEADLINE_MS + turn + run + personWait(body)
 }
 
 /**

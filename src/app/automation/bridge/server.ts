@@ -111,11 +111,11 @@ export function connectAutomation(
         const controller = new AbortController()
         const call = { controller, socket }
         running.set(msg.id, call)
-        // An edit waits for its turn while other agents edit the document; the server times its
-        // run from when it starts, so the wait does not count against it.
-        watchDocumentTurns(controller.signal, () => {
+        // An edit waits for its turn while other agents edit the document; the server is told when
+        // the wait begins and ends, so it does not count against the edit.
+        watchDocumentTurns(controller.signal, (type) => {
           if (socket.readyState !== WebSocket.OPEN) return
-          socket.send(JSON.stringify({ type: 'started', id: msg.id } satisfies AutomationMessage))
+          socket.send(JSON.stringify({ type, id: msg.id } satisfies AutomationMessage))
         })
         try {
           const result = await handleAutomationRequest(

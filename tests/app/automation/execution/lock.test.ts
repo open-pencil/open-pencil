@@ -17,26 +17,26 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, 'window')
 })
 
-test('tells a call when its turn comes, not while another edit holds the document', async () => {
+test('tells a call when it queues and when its turn comes', async () => {
   const releaseFirst = await acquireDocumentEdit(store)
   const controller = new AbortController()
   const turns: string[] = []
-  watchDocumentTurns(controller.signal, () => turns.push('started'))
+  watchDocumentTurns(controller.signal, (turn) => turns.push(turn))
 
   const second = acquireDocumentEdit(store, controller.signal)
   await Promise.resolve()
-  expect(turns).toEqual([])
+  expect(turns).toEqual(['queued'])
 
   releaseFirst()
   const releaseSecond = await second
-  expect(turns).toEqual(['started'])
+  expect(turns).toEqual(['queued', 'started'])
   releaseSecond()
 })
 
 test('a call whose turn cannot be reported gives the turn up', async () => {
   const controller = new AbortController()
-  watchDocumentTurns(controller.signal, () => {
-    throw new Error('connection closed')
+  watchDocumentTurns(controller.signal, (turn) => {
+    if (turn === 'started') throw new Error('connection closed')
   })
 
   await expect(acquireDocumentEdit(store, controller.signal)).rejects.toThrow('connection closed')
