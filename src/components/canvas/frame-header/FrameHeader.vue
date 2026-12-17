@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger
 } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, onScopeDispose, watch, type Component } from 'vue'
+import { computed, onScopeDispose, toRaw, watch, type Component } from 'vue'
 import IconPause from '~icons/lucide/pause'
 import IconPlay from '~icons/lucide/play'
 
@@ -19,7 +19,8 @@ import {
   labelScreenMatrix,
   TITLE_ACTION_SIZE,
   titleActionsShown,
-  titlePlacement
+  titlePlacement,
+  type TitleActions
 } from '@open-pencil/core/canvas'
 import type { ViewportTransform } from '@open-pencil/core/geometry'
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
@@ -86,16 +87,19 @@ const count = computed(() =>
 )
 
 // The canvas leaves the buttons room in the title it draws.
+let reserved: TitleActions | null = null
 watch(
   () => [frame.value?.id, count.value] as const,
   ([nodeId, count]) => {
-    store.state.titleActions = nodeId && count > 0 ? { nodeId, count } : null
+    reserved = nodeId && count > 0 ? { nodeId, count } : null
+    store.state.titleActions = reserved
     store.requestRepaint()
   },
   { immediate: true }
 )
 onScopeDispose(() => {
-  store.state.titleActions = null
+  // Another pane's header may have reserved its own room before this one goes.
+  if (toRaw(store.state.titleActions) === reserved) store.state.titleActions = null
 })
 
 /** The title's place on screen; a frame being dragged moves before the document changes. */

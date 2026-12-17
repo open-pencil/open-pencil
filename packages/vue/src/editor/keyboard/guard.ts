@@ -56,7 +56,7 @@ export function createShortcutGuard({
     // overlay has a use for it.
     const island = focusedIsland()
     if (shortcut.id === 'escape' && island !== null && editor.state.playingFrames.has(island))
-      return !event.isComposing && !overlayHoldsKeys(event, overlays)
+      return !event.isComposing && !overlayHoldsKeys(event, overlays) && !ignore?.(event)
     if (heldBack(event, !!shortcut.history)) return false
     if (shortcut.view) return true
     // A control that has focus in a frame played in place keeps its keys, as in preview.

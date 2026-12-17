@@ -556,11 +556,7 @@ export class SkiaRenderer {
    * them and the layers that showed it before. Frames of the same size reuse one texture. Returns
    * whether a live image is shown, which a browser that cannot upload `source` leaves false.
    */
-  setLiveImage(
-    hash: string,
-    source: LiveImageSource | null,
-    nodeIds: Iterable<string> = []
-  ): boolean {
+  setLiveImage(hash: string, source: LiveImageSource | null, nodeIds: Iterable<string>): boolean {
     const live = this.images.live.get(hash)
     const playing = new Set(nodeIds)
     const changed = new Set([...(live?.nodeIds ?? []), ...playing])
@@ -582,6 +578,19 @@ export class SkiaRenderer {
     }
     for (const id of changed) this.redrawNode(id)
     return this.images.live.has(hash)
+  }
+
+  /**
+   * Leaves a live image to `nodeIds` alone, as when one of several layers sharing a shader stops,
+   * and redraws the layers that join or leave it without waiting for the next frame.
+   */
+  setLiveImageUsers(hash: string, nodeIds: ReadonlySet<string>): void {
+    const live = this.images.live.get(hash)
+    if (!live) return
+    const before = live.nodeIds
+    live.nodeIds = nodeIds
+    for (const id of new Set([...before, ...nodeIds]))
+      if (before.has(id) !== nodeIds.has(id)) this.redrawNode(id)
   }
 
   /**

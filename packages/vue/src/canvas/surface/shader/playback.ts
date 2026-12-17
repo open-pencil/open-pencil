@@ -284,6 +284,7 @@ export function useShaderPlayback(options: {
       const player = players.get(hash)
       if (!player) continue
       player.nodeIds = shader.nodeIds
+      getRenderer()?.setLiveImageUsers(hash, shader.nodeIds)
       show(player, visible)
     }
     // A frame with no shader on screen draws nothing, so the loop waits for one to come back.

@@ -144,6 +144,8 @@ test('a frame inside one that plays is played once, as part of it', () => {
   editor.playFrame(inner)
   editor.playFrame(outer)
   expect(playing()).toEqual([outer])
+  expect(editor.playTimelineTime(inner)).toBeNull()
+  expect(editor.playTimelineTime(outer)).not.toBeNull()
 })
 
 test('each canvas of a document reads the clock of its own runs', () => {

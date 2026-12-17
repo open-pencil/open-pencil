@@ -263,7 +263,8 @@ export function liveTimelineTime(
   if (canvasView.id === 'play')
     return previewTimelineTime(graph, frameId, canvasView.motion, previewSeconds())
   const run = playingFrames.get(frameId)
-  if (!run) return null
+  // One that does not play now, as inside another that does or while its text is edited, has none.
+  if (!run || !liveFrames(graph, state).inPlace?.includes(frameId)) return null
   return motionPlayhead && isWithin(graph, frameId, motionPlayhead.frameId)
     ? motionPlayhead.time
     : previewTimelineTime(graph, frameId, run.motion, previewSeconds())

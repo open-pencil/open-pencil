@@ -24,7 +24,7 @@ import { islandTransitions, useIslandMotion } from './transition'
  */
 const { rootId, revision, tokens, faded, view } = defineProps<{
   rootId: string
-  /** The canvas the island lies over, whose own clock its timeline follows; the active one's if unset. */
+  /** The canvas the island lies over, whose own clock its timeline follows; a presentation's if unset. */
   view?: LiveInputs
   /** Changing it starts every control again as designed. */
   revision: number
@@ -50,8 +50,10 @@ const roles = computed(() => controlRoles(controls.value))
 const motion = useIslandMotion()
 // A presented slide's timeline, preview's, or the one the island plays on in place, plays its
 // layers at the moment the canvas draws.
-const timeline = useIslandTimeline(
-  () => editor.presentationTime() ?? liveTimelineTime(editor.graph, view ?? editor.state, rootId)
+const timeline = useIslandTimeline(() =>
+  view
+    ? liveTimelineTime(editor.graph, view, rootId)
+    : (editor.presentationTime() ?? liveTimelineTime(editor.graph, editor.state, rootId))
 )
 const transitions = computed(() =>
   motion.value ? islandTransitions(model.value.graph, rootId, controls.value.values()) : new Map()

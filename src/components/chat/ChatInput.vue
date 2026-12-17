@@ -76,9 +76,10 @@ const composer = useTemplateRef<{
 
 // Add to chat on the canvas mentions the frame here, once the field is there to write in.
 watch(
-  () => [requestedMention(editor), composer.value] as const,
-  ([nodeIds, field]) => {
-    if (!nodeIds || !field) return
+  () => [requestedMention(editor), composer.value, disabled] as const,
+  ([nodeIds, field, locked]) => {
+    // A locked message takes it once it can be written again.
+    if (!nodeIds || !field || locked) return
     takeMentionRequest(editor)
     field.insert(layerMentions(nodeIds))
   },
