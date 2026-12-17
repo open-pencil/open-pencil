@@ -289,6 +289,8 @@ pub fn run() {
             system::zoom::install();
             #[cfg(target_os = "macos")]
             system::refresh_rate::install(&window)?;
+            #[cfg(target_os = "macos")]
+            system::occlusion::install(&window)?;
             system::accent::watch(app.handle());
             system::memory::watch(app.handle());
             #[cfg(windows)]
