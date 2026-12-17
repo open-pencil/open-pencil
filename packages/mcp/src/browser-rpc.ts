@@ -13,7 +13,7 @@ import {
   type AutomationTurn
 } from '@open-pencil/collab/automation'
 import { errorMessage, toError } from '@open-pencil/std/errors'
-import { SECOND_MS } from '@open-pencil/std/timing'
+import { SECOND_MS, untilAborted } from '@open-pencil/std/timing'
 
 import type { MCPAccess } from '#mcp/auth'
 import type { RPCJSONObject } from '#mcp/json'
@@ -288,7 +288,8 @@ export function createBrowserRPCBridge({
       if (browserWs && browserWs.readyState === browserWs.OPEN && browserRegistered) {
         doSend()
       } else {
-        void waitForConnection().then(doSend).catch(reject)
+        const connected = waitForConnection()
+        void (signal ? untilAborted(connected, signal) : connected).then(doSend).catch(reject)
       }
     })
   }
