@@ -83,6 +83,13 @@ test('NumberField invalid input and Escape restore the previous value', async ()
   await editor.canvas.waitForRender()
   expect((await getSelectedNode(editor.page))?.x).toBe(before)
 
+  // A number too large to hold never reaches the layer, even while it is typed.
+  input = await editField(field)
+  await input.fill('1e309')
+  await editor.canvas.waitForRender()
+  expect((await getSelectedNode(editor.page))?.x).toBe(before)
+  await input.press('Enter')
+
   input = await editField(field)
   await input.fill('constructor')
   await input.press('Enter')

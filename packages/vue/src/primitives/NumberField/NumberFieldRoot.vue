@@ -165,7 +165,8 @@ function setDraft(value: string) {
   if (value !== draftValue.value && !requestMutation('edit')) return
   draftValue.value = value
   const absoluteNumber = /^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/i.test(value)
-  if (absoluteNumber) updateValue(Number(value))
+  const number = Number(value)
+  if (absoluteNumber && Number.isFinite(number)) updateValue(number)
 }
 
 function onInput(event: Event) {
