@@ -137,6 +137,18 @@ export function deserializeInstanceOverrideState(state: unknown): InstanceOverri
   return { self, layers, legacyCopies: keyed(state.descendants) }
 }
 
+/**
+ * A new state holding the same recorded values: its maps are its own, so writing into either
+ * state leaves the other as it was, while the values, which are replaced rather than written
+ * into, are shared. Cheaper than a clone for an edit that records one value.
+ */
+export function copyInstanceOverrideState(state: InstanceOverrideState): InstanceOverrideState {
+  return {
+    self: new Map(state.self),
+    layers: new Map([...state.layers].map(([path, fields]) => [path, new Map(fields)]))
+  }
+}
+
 export function cloneInstanceOverrideState(state: InstanceOverrideState): InstanceOverrideState {
   const clone = (fields: ReadonlyMap<InstanceOverrideField, unknown>) =>
     new Map([...fields].map(([field, value]) => [field, structuredClone(value)]))
