@@ -5,7 +5,12 @@ import type { Fill, NodeType, SceneNode } from '@open-pencil/scene-graph'
 
 import { selectionSpreadBlocker, spreadBlockerLabel } from '#vue/controls/effects/helpers'
 
-const visibleFill: Fill = { type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }
+const visibleFill: Fill = {
+  type: 'SOLID',
+  color: { r: 1, g: 1, b: 1, a: 1 },
+  opacity: 1,
+  visible: true
+}
 
 // Figma desktop, live: which layers its Spread field is enabled for, and why it is not.
 describe('Spread field', () => {
