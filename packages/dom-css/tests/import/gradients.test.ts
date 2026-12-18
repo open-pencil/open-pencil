@@ -335,6 +335,27 @@ describe('gradients among an element’s backgrounds', () => {
     expect(graph.getChildren(layer.id)).toEqual([])
   })
 
+  test('keep their layer’s corners where a picture below makes them a layer', () => {
+    const url = 'https://site.example.test/mark.png'
+    const { graph, layer } = layerOf(
+      {
+        'background-image': `linear-gradient(red, blue), url("${url}")`,
+        'background-size': 'auto, 10px 10px',
+        'background-repeat': 'no-repeat',
+        'border-radius': '12px',
+        'border-top-left-radius': '12px',
+        'border-top-right-radius': '12px',
+        'border-bottom-right-radius': '12px',
+        'border-bottom-left-radius': '12px'
+      },
+      { backgroundImages: [{ url, bytes: PNG, contentType: 'image/png' }] }
+    )
+    const [mark, gradient] = graph.getChildren(layer.id)
+    expect(mark).toMatchObject({ width: 10, height: 10 })
+    expect(gradient.fills.map((fill) => fill.type)).toEqual(['GRADIENT_LINEAR'])
+    expect(gradient).toMatchObject({ width: 200, height: 100, cornerRadius: 12 })
+  })
+
   test('repeat as a pattern cut to their layer’s corners', () => {
     const { graph, layer } = layerOf({
       'background-image': 'linear-gradient(red, blue)',

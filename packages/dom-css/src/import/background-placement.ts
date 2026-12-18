@@ -314,6 +314,25 @@ function placePicture(
     placeMask(graph, node, { area, fill })
     return 2
   }
+  return placeFill(graph, node, picture, fill, area, index)
+}
+
+/**
+ * Paints `fill` over the part `area` of `node` for one of its background pictures, the layers
+ * before it holding `index` pictures already, and returns how many layers it added there. Over
+ * the whole layer it is one more of its fills; a fill paints under every layer, though, so over
+ * artwork or a picture placed as a layer it is a layer too, and under the picture its layer
+ * shows it is a fill or nothing.
+ */
+function placeFill(
+  graph: SceneGraph,
+  node: SceneNode,
+  picture: BackgroundPicture,
+  fill: Fill,
+  area: Rect,
+  index: number
+): number {
+  const overArtwork = 'overArtwork' in picture.image && picture.image.overArtwork
   const covers =
     area.x <= 0 && area.y <= 0 && area.width >= node.width && area.height >= node.height
   // A fill paints under every layer, so over artwork or a picture placed as one it is a layer.
@@ -322,11 +341,13 @@ function placePicture(
     if (covers) graph.updateNode(node.id, { fills: [...under, fill, ...node.fills.slice(-1)] })
     return 0
   }
-  if (covers && !image.overArtwork && index === 0) {
+  if (covers && !overArtwork && index === 0) {
     graph.updateNode(node.id, { fills: [...node.fills, fill] })
     return 0
   }
-  placeLayer(graph, node, area, [fill], index)
+  const layer = placeLayer(graph, node, area, [fill], index)
+  // Over the whole layer it is cut to the layer's corners, as the fill it stands for would be.
+  if (covers) graph.updateNode(layer.id, cornerRadii(node))
   return 1
 }
 
