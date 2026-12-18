@@ -5,7 +5,11 @@ import { cloneNodeProps, type NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
 import { isOwnedSlotContent } from '../slots/frames'
 import type { SceneNode } from '../types'
-import { resolvedNumericBindings, resolvesToNumber } from '../variables/bindings'
+import {
+  resolvedNumericBindings,
+  resolvedValueBindings,
+  resolvesToNumber
+} from '../variables/bindings'
 import { copyAppliedBoundPaints } from '../variables/paints'
 import { boundSizeChanges } from '../variables/size'
 import { hasLayerOverride, isSwappedAt } from './addressing'
@@ -101,6 +105,8 @@ export function createCopy(
   const path = parseInstanceLayerId(id)?.path ?? []
   // Numbers the owner binds anew, which show what they resolve to where the copy sits.
   let rebound: (keyof SceneNode)[] = []
+  // Text and visibility the owner binds anew, and no property drives, which show their variables.
+  let reboundValues: ('text' | 'visible')[] = []
   // A layer its owner overrides, such as one a swap or a variant switch carried overrides to,
   // shows them from the start.
   const { layers } = context.owner.instanceOverrides
@@ -114,6 +120,12 @@ export function createCopy(
     if (bindings) {
       Object.assign(props, bindings)
       rebound = newlyBoundNumbers(scaled.boundVariables, bindings.boundVariables)
+      reboundValues = VALUE_BINDING_FIELDS.filter(
+        (field) =>
+          !driven.has(field) &&
+          Object.hasOwn(bindings.boundVariables, field) &&
+          bindings.boundVariables[field] !== scaled.boundVariables[field]
+      )
     }
     const recorded = overrideValueChanges(
       overridden,
@@ -141,15 +153,19 @@ export function createCopy(
     id
   )
   copyAppliedBoundPaints(source, copy)
-  if (rebound.length > 0) {
+  if (rebound.length > 0 || reboundValues.length > 0) {
     // Resolved once the copy sits in the graph, whose modes decide the value, as a sync does.
     const resolved = pick(resolvedNumericBindings(graph, copy), rebound)
     const overridden = (field: string) => hasLayerOverride(graph, copy, field)
     const sized = boundSizeChanges(graph, copy, resolved, copy.boundVariables, overridden)
-    graph.updateNode(copy.id, { ...resolved, ...sized })
+    const values = pick(resolvedValueBindings(graph, copy), reboundValues)
+    graph.updateNode(copy.id, { ...resolved, ...sized, ...values })
   }
   return copy
 }
+
+/** The fields whose bindings resolve to a value other than a number. */
+const VALUE_BINDING_FIELDS = ['text', 'visible'] as const
 
 /** Numeric fields `next` binds to a variable `previous` did not bind them to. */
 function newlyBoundNumbers(
