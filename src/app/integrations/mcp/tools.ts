@@ -270,11 +270,17 @@ export async function openMCPSession(
       return send(target, { ...init, headers: sent })
     }
   })
+  // The SDK sends `notifications/initialized` without the signal, so an abort alone can leave
+  // `connect` and its request pending; closing the client cancels them.
+  const closeClient = () => void client.close().catch(() => undefined)
+  signal?.addEventListener('abort', closeClient, { once: true })
   try {
     await client.connect(transport, { signal })
   } catch (error) {
-    void client.close().catch(() => undefined)
+    closeClient()
     throw error
+  } finally {
+    signal?.removeEventListener('abort', closeClient)
   }
   return {
     listTools: async (listSignal) =>

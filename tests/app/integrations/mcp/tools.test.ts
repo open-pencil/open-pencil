@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { CallToolResult, Tool as MCPTool } from '@modelcontextprotocol/client'
 import type { ModelMessage, ToolSet } from 'ai'
 
+import { createDeferred, type Deferred } from '@open-pencil/std/async'
 import { isRecord } from '@open-pencil/std/records'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -361,7 +362,8 @@ describe('createMCPToolSource', () => {
  */
 async function withFakeServer(
   onDelete: (request: Request) => Promise<Response>,
-  run: () => Promise<void>
+  run: () => Promise<void>,
+  { holdInitialized }: { holdInitialized?: Deferred<undefined> } = {}
 ): Promise<string[]> {
   const methods: string[] = []
   const realFetch = globalThis.fetch
@@ -374,6 +376,15 @@ async function withFakeServer(
     const message: unknown = await request.json()
     if (!isRecord(message) || typeof message.method !== 'string') throw new Error('Not a request')
     methods.push(message.method)
+    if (holdInitialized && message.method === 'notifications/initialized') {
+      holdInitialized.resolve(undefined)
+      return new Promise((_resolve, reject) => {
+        request.signal.addEventListener('abort', () => {
+          methods.push('aborted notifications/initialized')
+          reject(request.signal.reason)
+        })
+      })
+    }
     if (!('id' in message)) return new Response(null, { status: 202 })
     const params = isRecord(message.params) ? message.params : {}
     const result =
@@ -422,6 +433,26 @@ describe('openMCPSession', () => {
       await session.close()
     })
     expect(methods).not.toContain('DELETE session-1')
+  })
+
+  test('closes the client when the handshake is aborted', async () => {
+    const controller = new AbortController()
+    const held = createDeferred<undefined>()
+    const methods = await withFakeServer(
+      answerDelete,
+      async () => {
+        const opening = openMCPSession(
+          'https://example.com/mcp',
+          async () => ({}),
+          controller.signal
+        )
+        await held.promise
+        controller.abort()
+        await expect(opening).rejects.toBeDefined()
+      },
+      { holdInitialized: held }
+    )
+    expect(methods).toContain('aborted notifications/initialized')
   })
 
   test('closes when the server holds the request that ends the session', async () => {

@@ -1,5 +1,5 @@
 import { tryOnScopeDispose } from '@vueuse/core'
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, ref, toRaw, watch, type Ref } from 'vue'
 
 import {
   createMCPConnectionDraft,
@@ -125,6 +125,8 @@ export function useMCPConnectionSettings(
       }
 
       await enqueueMCPConnectionMutation(id, async () => {
+        const previous = mcpConnectionSettings.value.connections.find((item) => item.id === id)
+        const before = previous && structuredClone(toRaw(previous))
         // A token being removed stays on record until it is gone, so a save after a failed
         // removal, even after a restart, tries again.
         const connection = services.save({
@@ -139,7 +141,17 @@ export function useMCPConnectionSettings(
             hadToken = false
           }
         } else if (token.trim()) {
-          await services.setCredential(connection.id, token)
+          try {
+            await services.setCredential(connection.id, token)
+          } catch (cause) {
+            // The saved token still belongs to the saved URL: put that URL back, so neither the
+            // chat nor a connection test sends the token to the URL meant for its replacement.
+            if (before) {
+              services.save(createMCPConnectionDraft(before))
+              progress.persisted = false
+            }
+            throw cause
+          }
           hadToken = true
         } else if (target.enabled && (await services.status(connection.id)) !== 'configured') {
           throw new Error(automation.value.bearerTokenRequired)

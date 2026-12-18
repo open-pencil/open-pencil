@@ -9,6 +9,12 @@ import { testMCPConnection, type MCPConnectionTestResult } from '../probe'
 import { mcpConnectionCredentialRef } from '../store'
 import type { MCPConnectionDraft, MCPConnectionID } from '../types'
 
+/** Whether `draft` names `saved`, as the store writes URLs normalized. */
+function sameURL(draft: string, saved: string | undefined): boolean {
+  if (!saved || !URL.canParse(draft.trim())) return false
+  return new URL(draft.trim()).toString() === saved
+}
+
 const probeServices = {
   test: testMCPConnection,
   savedToken: (id: MCPConnectionID) =>
@@ -50,7 +56,7 @@ export function useMCPConnectionTest(
       !id ||
       state.credentialCleared.value ||
       state.tokenStatus.value !== 'configured' ||
-      state.draft.value.url.trim() !== state.savedURL.value
+      !sameURL(state.draft.value.url, state.savedURL.value)
     ) {
       return null
     }
