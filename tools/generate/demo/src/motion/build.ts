@@ -15,17 +15,19 @@ import { LUMEN } from './palette'
 import { concerts } from './screens/concerts'
 import { handoff } from './screens/handoff'
 import { interactions, shapes } from './screens/interactions'
+import { isometric } from './screens/isometric'
 import { landing } from './screens/landing'
 import { nowPlaying } from './screens/now-playing'
 import { LIKE_SLOT, PIN_SLOT, RINGS_SLOT } from './screens/slots'
 import { ringsCard, tuning } from './screens/tuning'
 
-/** Where each frame stands on the page: three phones and the landing on top, the boards below. */
+/** Where each frame stands on the page: three phones, the landing, and the isometric stack on top, the boards below. */
 const SCENES: { tree: () => TreeNode; x: number; y: number }[] = [
   { tree: nowPlaying, x: 0, y: 0 },
   { tree: concerts, x: 450, y: 0 },
   { tree: tuning, x: 900, y: 0 },
   { tree: landing, x: 1350, y: 0 },
+  { tree: isometric, x: 2680, y: 0 },
   { tree: interactions, x: 0, y: 924 },
   { tree: shapes, x: 940, y: 924 },
   { tree: ringsCard, x: 2426, y: 924 }
@@ -53,7 +55,7 @@ function find(graph: SceneGraph, rootId: string, name: string): SceneNode {
 const kilobytes = (bytes: Uint8Array) => `${Math.max(1, Math.round(bytes.byteLength / 1024))} KB`
 
 /**
- * Lumen's motion, as a team would hand it to an app: three phone screens and a landing hero
+ * Lumen's motion, as a team would hand it to an app: three phone screens, a landing hero, and
  * playing their timelines, two boards of micro-interactions and shape keyframes, and a handoff
  * listing the Lottie files. Two are Airbnb's samples brought in as files, the heart recoloured in
  * Lumen's violet; the third is the tuning rings drawn here, exported as Lottie, and brought back

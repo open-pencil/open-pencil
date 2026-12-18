@@ -47,11 +47,27 @@ describe('demo motion', () => {
     for (const name of [
       MOTION_SCENES.nowPlaying,
       MOTION_SCENES.landing,
+      MOTION_SCENES.isometric,
       MOTION_SCENES.interactions,
       MOTION_SCENES.shapes,
       MOTION_SCENES.ringsCard
     ])
       expect(named(name).timeline?.loop).toBe(true)
+  })
+
+  test('lays the screens on an isometric stack, turned and skewed, dropping in one by one', () => {
+    const slabs = graph.getChildren(named(MOTION_SCENES.isometric).id).filter((layer) => layer.skew)
+    expect(slabs.map((slab) => slab.name)).toEqual([
+      MOTION_SCENES.tuning,
+      MOTION_SCENES.concerts,
+      MOTION_SCENES.nowPlaying
+    ])
+    for (const slab of slabs) {
+      // The file keeps the angles as a matrix, so they come back to within float precision.
+      expect(slab.rotation).toBeCloseTo(30)
+      expect(slab.skew).toBeCloseTo(-30)
+      expect(slab.motionPresets.map((preset) => preset.kind)).toEqual(['position', 'opacity'])
+    }
   })
 
   test('morphs paths with shape keyframes', () => {

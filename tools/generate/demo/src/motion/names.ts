@@ -10,6 +10,7 @@ export const MOTION_SCENES = {
   concerts: 'Concerts',
   tuning: 'Tuning',
   landing: 'Landing hero',
+  isometric: 'Isometric stack',
   interactions: 'Micro-interactions',
   shapes: 'Shape keyframes',
   rings: 'Tuning rings',

@@ -56,7 +56,7 @@ export const EXAMPLES: ExampleSource[] = [
   {
     name: MOTION_NAME,
     description:
-      'Motion for a music app: phone screens and a landing hero on looping timelines, micro-interactions, shapes that morph, and Lottie animations brought in, recoloured, and exported.',
+      'Motion for a music app: phone screens, a landing hero, and an isometric stack of skewed screens on looping timelines, micro-interactions, shapes that morph, and Lottie animations brought in, recoloured, and exported.',
     build: buildDemoMotion,
     licensing: {
       license: 'Apache-2.0',
