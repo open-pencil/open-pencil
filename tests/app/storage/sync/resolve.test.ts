@@ -258,3 +258,52 @@ describe('taking the stored version while a save made from the conflicting one i
     expect([...((await installed.store.readFig('canvas-1')) ?? [])]).toEqual([1, 2, 3])
   })
 })
+
+describe('an upload whose answer arrives after another window replaced with it', () => {
+  test('leaves the copy as that replace left it, and the next save builds on it', async () => {
+    await save('canvas-1', [1])
+    setOnline(false)
+    await persistStorageCanvasLocally({
+      ...location,
+      canvasId: 'canvas-1',
+      name: 'Design',
+      figBytes: new Uint8Array([1, 2]),
+      coverBytes: null
+    })
+    // This window's upload is stored, but its answer waits. Meanwhile another window sends the
+    // same save, which conflicts with that upload, and replaces with it.
+    const putDocument = installed.provider.adapter.putDocument.bind(installed.provider.adapter)
+    spyOn(installed.provider.adapter, 'putDocument').mockImplementationOnce(async (...args) => {
+      const written = await putDocument(...args)
+      const [job] = await getOutbox().list()
+      if (!job) throw new Error('Expected the save to be queued')
+      await getOutbox().update({
+        ...job,
+        nextAttemptAt: Number.MAX_SAFE_INTEGER,
+        conflict: { remoteRevision: written.revision }
+      })
+      const offered = await offeredConflict('canvas-1')
+      await replaceStoredVersion('canvas-1', offered)
+      const bytes = await installed.store.readFig('canvas-1')
+      if (!bytes) throw new Error('Expected the copy')
+      const replaced = await putDocument('canvas-1', bytes, args[2], () => undefined, {
+        baseRevision: written.revision
+      })
+      await installed.store.updateMeta('canvas-1', {
+        syncedRevision: job.revision,
+        syncedRemoteRevision: replaced.revision,
+        remoteRevision: replaced.revision,
+        syncStatus: 'synced'
+      })
+      await getOutbox().remove(job.id)
+      return written
+    })
+    setOnline(true)
+    await drain()
+
+    await save('canvas-1', [1, 2, 3])
+
+    expect(await readStorageConflict('canvas-1')).toBeNull()
+    expect(installed.provider.writes.map((write) => write.base)).toEqual([null, 'r1', 'r2', 'r3'])
+  })
+})
