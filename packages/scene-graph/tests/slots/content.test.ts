@@ -277,6 +277,21 @@ describe('content an instance claimed', () => {
     ])
   })
 
+  test('stays in the slot through a switch to another variant and back', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const { small, large } = panel(graph, page)
+    const { instance, slot } = claimed(graph, page, small)
+    const [content] = graph.getChildren(slot.id)
+    graph.updateNode(content.id, { name: 'Claimed', text: 'Claimed' })
+
+    graph.swapInstanceComponent(instance.id, large.id)
+    graph.swapInstanceComponent(instance.id, small.id)
+
+    expect(slotChildren(graph, instance)).toEqual(['Claimed'])
+    expect(graph.getNode(content.id)).toBe(content)
+  })
+
   test('reset drops what the instance overrode inside a nested instance in the slot', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
