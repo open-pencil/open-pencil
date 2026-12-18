@@ -24,6 +24,16 @@ async function collectionFaces() {
 }
 
 describe('loadInstalledFace', () => {
+  test('loads a variable font by the family a .fig file saves', async () => {
+    const data = new Uint8Array(await readFile(FONT_FIXTURES.interVariable))
+    const faces = await readInstalledFaces(memoryFontReader(data), (face) => face.index)
+    const loaded = await loadInstalledFace(faces, 'Inter', 'Bold', async (index) => ({
+      data,
+      index
+    }))
+    expect(loaded && fontFaceName(loaded)?.family).toBe('Inter Variable')
+  })
+
   test('stands the chosen face of a collection alone, at the place its handle reads', async () => {
     const { data, faces } = await collectionFaces()
     const read = async (index: number) => ({ data, index })

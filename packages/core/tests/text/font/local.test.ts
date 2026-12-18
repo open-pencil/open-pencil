@@ -43,6 +43,19 @@ async function familyOf(data: Promise<ArrayBuffer | null>) {
 }
 
 describe('readLocalFace', () => {
+  test('uses a variable file for the saved family only after the requested face', async () => {
+    const variable = localFace('Inter Variable', 'Regular', INTER_VARIABLE)
+    const exact = localFace('Inter', 'Bold', NASKH)
+    expect(await familyOf(readLocalFace([variable], 'Inter', 'Bold'))).toBe('Inter Variable')
+    expect(await familyOf(readLocalFace([variable, exact], 'Inter', 'Bold'))).toBe(
+      'Noto Naskh Arabic'
+    )
+    const staticFont = readFileSync(corePackagePath('assets', 'Inter-SemiBold.ttf'))
+    const named = localFace('Inter Text', 'Regular', Uint8Array.from(staticFont).buffer)
+    expect(await familyOf(readLocalFace([variable, named], 'Inter', 'SemiBold'))).toBe('Inter')
+    expect(await readLocalFace([variable], 'Inter', 'Italic')).toBeNull()
+  })
+
   test('finds a face Windows lists under a family and style of its own by its font’s names', async () => {
     // As Windows lists Segoe UI Variable: a family per optical size, the style words reordered.
     const fonts = [

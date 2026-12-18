@@ -9,6 +9,7 @@ import {
   describeInstalledFace,
   installedFaceRank,
   installedFaceStyles,
+  variableFamilyRank,
   type InstalledFaceTraits
 } from '#core/text/font/installed/faces'
 import { SharedReads } from '#core/text/font/reads'
@@ -424,8 +425,8 @@ function nameWords(name: string): string {
 }
 
 /**
- * How closely the face is `style` of the family (`installedFaceRank`), when it is listed under
- * the family or its font names itself that family; `null` when it is not.
+ * How closely the face is `style` of the family. A name a .fig file gives a variable
+ * font comes after the listed and actual family names.
  */
 function faceRank(
   names: InstalledFaceTraits,
@@ -434,6 +435,7 @@ function faceRank(
   style: string
 ): number | null {
   const wanted = styleSpelling(family)
-  if (styleSpelling(font.family) !== wanted && styleSpelling(names.family) !== wanted) return null
-  return installedFaceRank(names, style)
+  return styleSpelling(font.family) === wanted || styleSpelling(names.family) === wanted
+    ? installedFaceRank(names, style)
+    : variableFamilyRank(names, family, style)
 }
