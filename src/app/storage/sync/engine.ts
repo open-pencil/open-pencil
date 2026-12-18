@@ -1,4 +1,4 @@
-import { isEqual } from 'es-toolkit'
+import { isEqual, omit } from 'es-toolkit'
 
 import { IS_BROWSER } from '@open-pencil/core/constants'
 import { minOf } from '@open-pencil/std/arrays'
@@ -129,7 +129,7 @@ async function runJob(job: OutboxJob): Promise<void> {
   // finished is recorded as its upload stored it, which this older answer must not undo. A save
   // made from this one that took its place in the queue builds on this upload, which is recorded.
   const queued = (await getOutbox().list()).find((candidate) => candidate.id === job.id)
-  if (queued && !isEqual(queued, job)) return
+  if (queued && !sameSave(job)(queued)) return
   const recorded = await store.updateMeta(
     job.canvasId,
     { syncedRevision: job.revision, syncedRemoteRevision: written.revision },
@@ -211,7 +211,7 @@ async function pumpOnce(): Promise<void> {
   try {
     await runJob(job)
     // Done, unless another window changed it meanwhile, as a replace rebases it: that runs next.
-    await outbox.removeUnlessChanged(job.id, unchanged(job))
+    await outbox.removeUnlessChanged(job.id, sameSave(job))
     const remaining = await outbox.list()
     setPendingSyncCount(remaining.length)
     if (remaining.length === 0) setSyncUI('idle')
@@ -424,6 +424,19 @@ export async function enqueueDeleteCanvas(canvasId: string): Promise<void> {
 /** Whether a queued job is still `job` as it was read, so a write made from that read stands. */
 function unchanged(job: OutboxJob): (queued: OutboxJob) => boolean {
   return (queued) => isEqual(queued, job)
+}
+
+/** What decides when a job runs, which is not part of the save it uploads. */
+const SCHEDULING = ['attempts', 'nextAttemptAt'] as const
+
+/**
+ * Whether a queued job is still the save `job` is: the same content, built on the same revision,
+ * with the same conflict, as a replace changes them. When it runs next, as Retry reschedules it,
+ * is not what was uploaded.
+ */
+function sameSave(job: OutboxJob): (queued: OutboxJob) => boolean {
+  const save = omit(job, SCHEDULING)
+  return (queued) => isEqual(omit(queued, SCHEDULING), save)
 }
 
 /** Retry durable work immediately after storage settings or credentials change. */
