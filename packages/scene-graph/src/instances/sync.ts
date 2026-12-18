@@ -5,7 +5,7 @@ import type { SceneGraph } from '../graph'
 import { isOwnedSlotContent, ownsSlotContent, slotPropertyId } from '../slots/frames'
 import type { SceneNode } from '../types'
 import { applyBoundPaintColors, applyBoundPaintColorsIn } from '../variables/paints'
-import { overriddenFields } from './addressing'
+import { componentLayerAt, overriddenFields } from './addressing'
 import { adoptLayers } from './adopt'
 import { applyEnclosingAssignments, assignedFieldValues, propertyDrivenFields } from './assignments'
 import {
@@ -31,7 +31,7 @@ import {
   type InstanceSyncContext
 } from './copies'
 import { sourceWithEffectiveComponent } from './effective-source'
-import { copyLayerId, instanceLayerId, instanceScope, parseInstanceLayerId } from './layer-ids'
+import { copyLayerId, instanceScope, parseInstanceLayerId } from './layer-ids'
 import { ownsFillField } from './main-component'
 import { instanceOverridesAt } from './overrides'
 import { fitCopiedGroup } from './placement'
@@ -278,8 +278,7 @@ function sourceFrom(graph: SceneGraph, root: SceneNode, copy: SceneNode): SceneN
   const path = parseInstanceLayerId(copy.id)?.path
   const { prefix } = instanceScope(root)
   if (!path || path.length <= prefix.length) return undefined
-  const [first, ...rest] = path.slice(prefix.length)
-  return graph.getNode(rest.length === 0 ? first : instanceLayerId(first, rest))
+  return componentLayerAt(graph, path.slice(prefix.length))
 }
 
 /**

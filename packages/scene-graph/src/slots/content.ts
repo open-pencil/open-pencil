@@ -88,11 +88,10 @@ export function claimSlotContent(
  */
 function componentContentPaths(
   graph: SceneGraph,
-  frame: SceneNode,
+  source: SceneNode,
   framePath: readonly string[]
 ): string[][] {
-  const source = instanceLayerSource(graph, frame)
-  if (!source || framePath.length === 0) return []
+  if (framePath.length === 0) return []
   const prefix = framePath.slice(0, framePath.length - layerSegments(graph, source).length)
   return graph.flattenTree(source.id).map(({ node }) => [...prefix, ...layerSegments(graph, node)])
 }
@@ -103,6 +102,10 @@ export function resetSlotContent(
   scope: Extract<SlotScope, { kind: 'slot' }>
 ): void {
   const { frame, instance, propertyId } = scope
+  // The slot frame's component layer holds the content it goes back to; without one there is
+  // nothing to build again, so the slot keeps what it has.
+  const source = instanceLayerSource(graph, frame)
+  if (!source) return
   // What the owner overrides on the layers in the slot goes with them, inside nested instances
   // too: the copies the component's content builds again are named as they were. That covers
   // the layers in it now and the copies of the component's content, deleted ones included.
@@ -113,7 +116,7 @@ export function resetSlotContent(
       const address = parseInstanceLayerId(node.id)
       return address && address.owner === owner?.id ? [address.path] : []
     }),
-    ...componentContentPaths(graph, frame, target?.path ?? [])
+    ...componentContentPaths(graph, source, target?.path ?? [])
   ]
   const layers = owner?.instanceOverrides.layers
   const dropped = layers
