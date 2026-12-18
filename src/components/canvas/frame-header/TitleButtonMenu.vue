@@ -21,7 +21,7 @@ const { at, canvas, items } = defineProps<{
 const emit = defineEmits<{ close: []; run: [button: TitleButton]; customize: [] }>()
 
 const settings = useMessages('settings')
-const styles = menu({ tone: 'default' })
+const styles = menu({ tone: 'default', justify: 'start' })
 
 const reference = computed(() => {
   const current = at
