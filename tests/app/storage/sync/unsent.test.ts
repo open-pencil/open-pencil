@@ -12,7 +12,11 @@ import {
 } from '@/app/storage/sync'
 import { deleteStoredDocument } from '@/app/storage/workspace/delete'
 
-import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
+import {
+  drainStorageSync as drain,
+  duringNextStateWrite,
+  offeredConflict
+} from '#tests/helpers/storage/revisions'
 import {
   binding,
   framesIn,
@@ -179,20 +183,11 @@ describe('another window’s save behind a conflict', () => {
     return { first, second, firstWork }
   }
 
-  /** The next write to the document's state waits for `meanwhile`, as another window's work. */
-  function duringNextStateWrite(meanwhile: () => Promise<unknown>) {
-    const updateMeta = storage.store.updateMeta.bind(storage.store)
-    spyOn(storage.store, 'updateMeta').mockImplementationOnce(async (...args) => {
-      await meanwhile()
-      return updateMeta(...args)
-    })
-  }
-
   test('keeps its conflict when it conflicts while replacing writes the state', async () => {
     await conflictWithSaveBehind()
     const offered = await offeredConflict(binding.documentId)
     // Another window takes the stored version, and the save behind uploads and conflicts.
-    duringNextStateWrite(async () => {
+    duringNextStateWrite(storage.store, async () => {
       await takeStoredVersion(binding.documentId, offered)
       await drain()
     })
@@ -210,7 +205,7 @@ describe('another window’s save behind a conflict', () => {
     const { firstWork } = await conflictWithSaveBehind()
     const offered = await offeredConflict(binding.documentId)
     // Once the conflicting save is gone, the save behind uploads and conflicts.
-    duringNextStateWrite(() => drain())
+    duringNextStateWrite(storage.store, () => drain())
     await takeStoredVersion(binding.documentId, offered)
     await drain()
 

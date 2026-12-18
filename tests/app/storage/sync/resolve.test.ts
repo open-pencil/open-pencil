@@ -15,6 +15,7 @@ import { enqueuePutCanvas, type PutCanvasInput } from '@/app/storage/sync/engine
 
 import {
   drainStorageSync as drain,
+  duringNextStateWrite,
   offeredConflict,
   useRevisionedStorage
 } from '#tests/helpers/storage/revisions'
@@ -39,15 +40,6 @@ async function namedConflict() {
 }
 
 describe('replacing with a save while another window resolves the same conflict', () => {
-  /** Runs `meanwhile` as replacing writes the document's state. */
-  function duringStateWrite(meanwhile: () => Promise<unknown>) {
-    const updateMeta = installed.store.updateMeta.bind(installed.store)
-    spyOn(installed.store, 'updateMeta').mockImplementationOnce(async (...args) => {
-      await meanwhile()
-      return updateMeta(...args)
-    })
-  }
-
   test('keeping both leaves the upload a replace finished after the download, refusing', async () => {
     const offered = await namedConflict()
     // The stored version is downloaded, then another window replaces with the save, which uploads.
@@ -98,7 +90,7 @@ describe('replacing with a save while another window resolves the same conflict'
 
   test('leaves the stored version another window took, refusing', async () => {
     const offered = await namedConflict()
-    duringStateWrite(() => takeStoredVersion('canvas-1', offered))
+    duringNextStateWrite(installed.store, () => takeStoredVersion('canvas-1', offered))
 
     await expect(replaceStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
       StorageConflictChangedError
@@ -111,7 +103,7 @@ describe('replacing with a save while another window resolves the same conflict'
   test('leaves the copy a replace that finished meanwhile synced, refusing', async () => {
     const offered = await namedConflict()
     // Another window replaces with the save, and it uploads.
-    duringStateWrite(async () => {
+    duringNextStateWrite(installed.store, async () => {
       await replaceStoredVersion('canvas-1', offered)
       await drain()
     })
@@ -130,7 +122,7 @@ describe('replacing with a save while another window resolves the same conflict'
   test('leaves a newer conflict the same save met since, refusing', async () => {
     const offered = await namedConflict()
     // Another window replaces with the save, and it conflicts again with a newer revision.
-    duringStateWrite(async () => {
+    duringNextStateWrite(installed.store, async () => {
       await replaceStoredVersion('canvas-1', offered)
       installed.provider.saveElsewhere('canvas-1', new Uint8Array([8]))
       await drain()
