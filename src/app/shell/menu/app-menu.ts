@@ -140,6 +140,7 @@ export function useAppMenu() {
     variables: 'variables',
     'insert-icon': 'insertIcon',
     'view-rulers': 'rulers',
+    'view-guides': 'guides',
     'view-pixel-grid': 'pixelGrid',
     'view-multiplayer-cursors': 'multiplayerCursors',
     'view-design-issues': 'designIssues',
@@ -210,6 +211,8 @@ export function useAppMenu() {
         return store.state.autosaveEnabled
       case 'profiler':
         return store.renderer?.profiler.hudVisible ?? false
+      case 'view-guides':
+        return store.state.showGuides !== false
       case 'view-rulers':
         return store.state.showRulers
       case 'view-pixel-grid':
@@ -245,6 +248,10 @@ export function useAppMenu() {
         }
       case 'profiler':
         return () => store.toggleProfiler()
+      case 'view-guides':
+        return (value: boolean) => {
+          if ((store.state.showGuides !== false) !== value) itemAction(item)?.()
+        }
       case 'view-rulers':
         return (value: boolean) => {
           if (store.state.showRulers !== value) itemAction(item)?.()

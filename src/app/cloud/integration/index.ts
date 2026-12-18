@@ -1,3 +1,8 @@
+import { watchEffect } from 'vue'
+
+import { siteProfile } from '@/app/settings/site-profile'
+import { IS_CLOUD_SITE } from '@/constants'
+
 import { watchCloudComments } from '../comments/sync'
 import { watchCloudDocumentNotices } from '../documents/notifications'
 /**
@@ -7,6 +12,8 @@ import { watchCloudDocumentNotices } from '../documents/notifications'
  */
 import type { SaveToCloud } from '../drafts/save'
 import { watchCloudRooms } from '../rooms/live'
+import { cloudServers, isCloudSiteServer } from '../servers/store'
+import { cloudConnection } from '../sessions/connection'
 import { watchCloudAccountSwitches } from '../sessions/forget'
 import { startCloudSessions } from '../sessions/startup'
 
@@ -52,12 +59,19 @@ export function startCloud(options: {
   leaveLinkAddress(): Promise<unknown>
   saveTo: SaveToCloud
 }): () => void {
+  const stopProfile = watchEffect(() => {
+    const server = IS_CLOUD_SITE && cloudServers.value.find((entry) => isCloudSiteServer(entry.id))
+    const connection = server ? cloudConnection(server.id) : null
+    siteProfile.value = connection?.state === 'signed-in' ? connection.account : null
+  })
   const stopRooms = watchCloudRooms()
   const stopComments = watchCloudComments()
   const stopAccountSwitches = watchCloudAccountSwitches()
   const stopNotices = watchCloudDocumentNotices()
   void startCloudSessions(options)
   return () => {
+    stopProfile()
+    siteProfile.value = null
     stopRooms()
     stopComments()
     stopAccountSwitches()

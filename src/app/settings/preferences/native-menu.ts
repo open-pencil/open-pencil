@@ -8,6 +8,7 @@ import { isTauri } from '@/app/tauri/env'
 export const DESIGN_ISSUES_MENU_ID = 'view-design-issues'
 export const COMMENTS_MENU_ID = 'view-comments'
 export const RULERS_MENU_ID = 'view-rulers'
+export const GUIDES_MENU_ID = 'view-guides'
 export const PIXEL_GRID_MENU_ID = 'view-pixel-grid'
 
 const SNAPPING_MENU_IDS = {
@@ -34,27 +35,29 @@ export async function syncNativeDesignIssuesMenu(showOnCanvas: boolean): Promise
 }
 
 /**
- * View → Rulers and View → Pixel Grid, which their keys and the zoom menu also toggle; on Linux
+ * Rulers, Guides and Pixel Grid, which their keys and the zoom menu also toggle; on Linux
  * those keys never reach the native menu (`desktop/src/menu/mod.rs`), so it learns of them here.
  */
 export async function syncNativeCanvasViewMenu(view: {
   rulers: boolean
+  guides: boolean
   pixelGrid: boolean
 }): Promise<void> {
   if (!isTauri()) return
   await Promise.all([
     invoke('set_native_menu_checked', { id: RULERS_MENU_ID, checked: view.rulers }),
+    invoke('set_native_menu_checked', { id: GUIDES_MENU_ID, checked: view.guides }),
     invoke('set_native_menu_checked', { id: PIXEL_GRID_MENU_ID, checked: view.pixelGrid })
   ])
 }
 
 /** What {@link followNativeCanvasViewMenu} reads of a document. */
 interface CanvasViewSource {
-  state: { showRulers: boolean; showPixelGrid?: boolean }
+  state: { showRulers: boolean; showGuides?: boolean; showPixelGrid?: boolean }
 }
 
 /**
- * Keeps View → Rulers and View → Pixel Grid checked as the active document shows them, whatever
+ * Keeps Rulers, Guides and Pixel Grid checked as the active document shows them, whatever
  * toggled them and when another document becomes active. Each sync waits for the one before it,
  * so the menu ends on the latest state however its calls are answered.
  */
@@ -63,14 +66,20 @@ export function followNativeCanvasViewMenu(store: Ref<CanvasViewSource | undefin
   return watch(
     () => {
       const state = store.value?.state
-      return state ? { rulers: state.showRulers, pixelGrid: state.showPixelGrid !== false } : null
+      return state
+        ? {
+            rulers: state.showRulers,
+            guides: state.showGuides !== false,
+            pixelGrid: state.showPixelGrid !== false
+          }
+        : null
     },
     (view) => {
       if (!view) return
       pending = pending
         .then(() => syncNativeCanvasViewMenu(view))
         .catch((error: unknown) => {
-          console.error('[Menu] Failed to synchronize the native rulers and pixel grid:', error)
+          console.error('[Menu] Failed to synchronize the native canvas view menu:', error)
         })
     },
     { immediate: true, deep: true }

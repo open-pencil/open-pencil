@@ -72,6 +72,13 @@ export const VIEW_MENU: AppMenuGroupSchema = {
       checkbox: true,
       shortcut: 'Shift+R'
     },
+    {
+      id: 'view-guides',
+      feature: 'document',
+      label: 'Guides',
+      checkbox: true,
+      shortcut: 'Shift+G'
+    },
     // Figma's View › Pixel grid, shown once zoomed in far enough.
     {
       id: 'view-pixel-grid',

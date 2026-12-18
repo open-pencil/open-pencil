@@ -51,6 +51,7 @@ export const menuMessageDefaults = {
   variables: 'Variables…',
   insertIcon: 'Insert Icon…',
   rulers: 'Rulers',
+  guides: 'Guides',
   pixelGrid: 'Pixel grid',
   multiplayerCursors: 'Multiplayer cursors',
   designIssues: 'Design issues',

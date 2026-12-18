@@ -41,6 +41,7 @@ export function createGuideInput({
   }
 
   function hitTest(sx: number, sy: number) {
+    if (editor.state.showGuides === false) return null
     return hitTestGuides(editor.graph, editor.state.currentPageId, viewport(), sx, sy)
   }
 
@@ -73,7 +74,7 @@ export function createGuideInput({
   }
 
   function rulerAxis(sx: number, sy: number): DragGuide['axis'] | null {
-    if (!rulersShown()) return null
+    if (editor.state.showGuides === false || !rulersShown()) return null
     if (sx < RULER_SIZE && sy < RULER_SIZE) return null
     if (sy < RULER_SIZE) return 'y'
     if (sx < RULER_SIZE) return 'x'
@@ -142,6 +143,7 @@ export function createGuideInput({
     cy: number,
     redlines?: { frameId: string; deep: boolean }
   ): void {
+    if (editor.state.showGuides === false) return
     drag.currentScreenX = sx
     drag.currentScreenY = sy
     if (
@@ -177,7 +179,7 @@ export function createGuideInput({
   }
 
   function finish(drag: DragGuide): void {
-    if (drag.dragStarted) {
+    if (editor.state.showGuides !== false && drag.dragStarted) {
       if (rulersShown() && (drag.currentScreenX < RULER_SIZE || drag.currentScreenY < RULER_SIZE)) {
         if (!drag.duplicate && drag.guideId && drag.originalOwnerId) {
           editor.removeGuide(drag.originalOwnerId, drag.guideId)
@@ -205,6 +207,7 @@ export function createGuideInput({
   }
 
   function deleteSelected(event: KeyboardEvent): boolean {
+    if (editor.state.showGuides === false) return false
     if (event.code !== 'Delete' && event.code !== 'Backspace') return false
     const selected = editor.state.guides.selected
     if (!selected || editor.state.editingTextId) return false

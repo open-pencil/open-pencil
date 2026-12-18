@@ -315,6 +315,13 @@
         "feature": "document"
       },
       {
+        "id": "view-guides",
+        "label": "Guides",
+        "accelerator": "Shift+G",
+        "checkbox": true,
+        "feature": "document"
+      },
+      {
         "id": "view-pixel-grid",
         "label": "Pixel Grid",
         "accelerator": "Shift+'",

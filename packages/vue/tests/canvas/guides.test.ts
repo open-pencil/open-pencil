@@ -27,6 +27,22 @@ function setup() {
 }
 
 describe('guide canvas input', () => {
+  test('hidden guides are not draggable or removable, and reappear unchanged', () => {
+    const { editor, input } = setup()
+    const ownerId = editor.state.currentPageId
+    const guideId = expectDefined(editor.addGuide(ownerId, 'x', 40), 'guide')
+    editor.setSelectedGuide({ ownerId, guideId })
+    editor.undo.clear()
+    editor.state.showGuides = false
+    expect(input.tryStartExisting(40, 100)).toBe(false)
+    expect(input.tryStartFromRuler(100, 5, 100, 5)).toBe(false)
+    expect(input.deleteSelected({ code: 'Delete' } as KeyboardEvent)).toBe(false)
+    expect(input.updateHover(40, 100)).toBeNull()
+    editor.state.showGuides = true
+    expect(input.tryStartExisting(40, 100)).toBe(true)
+    expect(editor.graph.getNode(ownerId)?.guides).toMatchObject([{ id: guideId, position: 40 }])
+  })
+
   test('does not create a guide from a ruler click without movement', () => {
     const { editor, input, getDrag } = setup()
     expect(input.tryStartFromRuler(100, 5, 100, 5)).toBe(true)

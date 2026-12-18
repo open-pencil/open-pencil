@@ -14,6 +14,7 @@ import {
   setDesignIssuesOnCanvas,
   setSnappingPreference
 } from '@/app/settings/preferences/apply'
+import { toggleGuides } from '@/app/settings/preferences/guides'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { onCanvasSelection } from '@/app/shell/commands/focused'
 
@@ -72,6 +73,7 @@ export function createSharedEditorMenuActions(
     'zoom-out': () => store.applyZoom(100, window.innerWidth / 2, window.innerHeight / 2),
     'view-split-right': () => store.splitPane(store.activePaneId.value, 'horizontal'),
     'view-split-down': () => store.splitPane(store.activePaneId.value, 'vertical'),
+    'view-guides': toggleGuides,
     'view-rulers': () => {
       store.state.showRulers = !store.state.showRulers
       store.requestRepaint()

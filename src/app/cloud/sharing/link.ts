@@ -104,7 +104,7 @@ export async function openCloudShareLink(link: CloudShareLink): Promise<'opened'
   const { client, discovery } = await shareLinkClient(link)
   const input = {
     secret: link.secret,
-    guestName: useCollabIdentity().name.value,
+    guestName: useCollabIdentity().guest.name.value,
     guestId: guestId.value
   }
   let shared: Awaited<ReturnType<typeof client.getSharedDocument>>
@@ -131,7 +131,8 @@ export async function openCloudShareLink(link: CloudShareLink): Promise<'opened'
   // Without a room nothing else sets the permission, and a reused tab may have been view-only.
   store.setReadOnly(resolution.permission === 'view')
   if (!discovery.capabilities.collaboration) return 'opened'
-  await joinShareRoom(store, link, client, input)
+  const isMember = resolution.principal.kind === 'user'
+  await joinShareRoom(store, link, client, input, isMember)
   return 'opened'
 }
 
@@ -148,7 +149,8 @@ async function joinShareRoom(
   store: EditorStore,
   link: CloudShareLink,
   client: Awaited<ReturnType<typeof shareLinkClient>>['client'],
-  input: { secret: string; guestName: string; guestId: string }
+  input: { secret: string; guestName: string; guestId: string },
+  isMember: boolean
 ): Promise<void> {
   const join = Symbol('share room join')
   shareJoins.set(store, join)
@@ -180,7 +182,7 @@ async function joinShareRoom(
           // edits until the new room says what it may do.
           leaveCloudRoom(store)
           store.setReadOnly(true)
-          void joinShareRoom(store, link, client, input)
+          void joinShareRoom(store, link, client, input, isMember)
         },
         // A guest has no account to save with, so leaving is all a refusal changes.
         onRefused: () => leaveRefusedRoom(store, { permission: first.permission, canSave: false })
@@ -189,6 +191,10 @@ async function joinShareRoom(
     permission: first.permission,
     readOnly: first.readOnly,
     guest: true,
+    identity:
+      isMember && normalizeCloudServerURL(link.server) === globalThis.location.origin
+        ? useCollabIdentity()
+        : useCollabIdentity().guest,
     images: sharedCloudRoomImages({
       client,
       shareId: link.shareId,

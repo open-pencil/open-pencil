@@ -9,6 +9,7 @@ import {
 import { requestRenameSelection } from '@/app/editor/selection/rename-dialog'
 import { openSettingsDialog } from '@/app/settings/dialog'
 import { setSnappingPreference } from '@/app/settings/preferences/apply'
+import { toggleGuides } from '@/app/settings/preferences/guides'
 import type { KeyboardShortcutOptions } from '@/app/shell/keyboard/types'
 import { createSaveMenuActions } from '@/app/shell/menu/save-actions'
 import { appMenuShortcut } from '@/app/shell/menu/shortcut'
@@ -60,6 +61,12 @@ export function appShortcuts(options: KeyboardShortcutOptions): EditorShortcut[]
       id: 'toggle-preview',
       keys: menuKeys('toggle-preview'),
       run: () => actions.togglePlay(),
+      view: true
+    },
+    {
+      id: 'toggle-guides',
+      keys: menuKeys('view-guides'),
+      run: toggleGuides,
       view: true
     },
     {

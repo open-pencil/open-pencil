@@ -37,6 +37,7 @@ import { createCanvasContextSelection } from '@/app/editor/canvas/context-select
 import { canvasOverlayObstacles } from '@/app/editor/canvas/obstacles'
 import { useFollowView } from '@/app/presence/follow-view'
 import { appRuntimeConfig } from '@/app/runtime/config'
+import { guidesShown } from '@/app/settings/preferences/guides'
 import { appPreferences } from '@/app/settings/preferences/store'
 import CanvasEyedropperLoupe from '@/components/canvas/CanvasEyedropperLoupe.vue'
 import CommentsLayer from '@/components/comments/CommentsLayer.vue'
@@ -62,6 +63,20 @@ const { paneId } = defineProps<{
 }>()
 
 const store = useEditorStore()
+watch(
+  guidesShown,
+  (shown) => {
+    store.state.showGuides = shown
+    if (!shown) {
+      store.setSelectedGuide(null)
+      store.setHoveredGuide(null)
+      store.setGuidePreview(null)
+      store.setGuideRedline(null)
+    }
+    store.requestRepaint()
+  },
+  { immediate: true, flush: 'sync' }
+)
 const sceneCanvasRef = ref<HTMLCanvasElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 

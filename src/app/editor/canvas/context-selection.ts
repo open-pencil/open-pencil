@@ -24,19 +24,21 @@ export function createCanvasContextSelection(
     const rect = canvas.getBoundingClientRect()
     const sx = event.clientX - rect.left
     const sy = event.clientY - rect.top
-    const guide = hitTestGuides(
-      store.graph,
-      store.state.currentPageId,
-      {
-        panX: store.state.panX,
-        panY: store.state.panY,
-        zoom: store.state.zoom,
-        width: rect.width,
-        height: rect.height
-      },
-      sx,
-      sy
-    )
+    const guide =
+      store.state.showGuides !== false &&
+      hitTestGuides(
+        store.graph,
+        store.state.currentPageId,
+        {
+          panX: store.state.panX,
+          panY: store.state.panY,
+          zoom: store.state.zoom,
+          width: rect.width,
+          height: rect.height
+        },
+        sx,
+        sy
+      )
     if (guide) {
       store.setSelectedGuide({ ownerId: guide.ownerId, guideId: guide.guideId })
       contextTarget.value = 'guide'

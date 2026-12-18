@@ -17,6 +17,7 @@ import {
   setDesignIssuesOnCanvas,
   setSnappingPreference
 } from '@/app/settings/preferences/apply'
+import { toggleGuides } from '@/app/settings/preferences/guides'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
@@ -209,6 +210,14 @@ watch(open, (v) => {
             <icon-lucide-check v-if="store.state.showRulers" class="absolute inset-s-2 size-3.5" />
             <span class="flex-1">{{ panels.rulers }}</span>
             <AppShortcutText>{{ appMenuShortcutLabel('view-rulers') }}</AppShortcutText>
+          </DropdownMenuItem>
+          <DropdownMenuItem :class="itemCls" @select.prevent="toggleGuides">
+            <icon-lucide-check
+              v-if="store.state.showGuides !== false"
+              class="absolute inset-s-2 size-3.5"
+            />
+            <span class="flex-1">{{ menuText.guides }}</span>
+            <AppShortcutText>{{ appMenuShortcutLabel('view-guides') }}</AppShortcutText>
           </DropdownMenuItem>
           <DropdownMenuItem :class="itemCls" @select.prevent="toggleRemoteCursors">
             <icon-lucide-check
