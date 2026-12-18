@@ -216,6 +216,9 @@ jobs:
         run: bash tools/release/release-packages/src/native/sign-mglabs-macos.sh "$PLATFORM" input signed
       - name: Notarize the DMG and verify the attached Apple ticket
         env:
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
         run: bash tools/release/release-packages/src/native/notarize-mglabs-macos.sh signed/*.dmg

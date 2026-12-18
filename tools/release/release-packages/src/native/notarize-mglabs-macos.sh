@@ -8,9 +8,16 @@ codesign --verify --strict -R="$requirement" "$image"
 umask 077
 temp=$(mktemp -d "${RUNNER_TEMP:-$TMPDIR}/notary.XXXXXX")
 trap 'rm -rf "$temp"' EXIT
-: "${APPLE_ID:?Missing Apple Account}" "${APPLE_PASSWORD:?Missing Apple app-specific password}"
-auth=(--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id ZT98F5MZ4X)
-unset APPLE_ID APPLE_PASSWORD
+if [[ -n ${APPLE_API_KEY_BASE64:-}${APPLE_API_KEY_ID:-}${APPLE_API_ISSUER:-} ]]; then
+  : "${APPLE_API_KEY_BASE64:?Missing Apple key}" "${APPLE_API_KEY_ID:?Missing Key ID}" "${APPLE_API_ISSUER:?Missing Issuer ID}"
+  printf '%s' "$APPLE_API_KEY_BASE64" | base64 -D > "$temp/key.p8"
+  auth=(--key "$temp/key.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER")
+else
+  : "${APPLE_ID:?Missing App Store Connect credentials}" "${APPLE_PASSWORD:?Missing Apple app-specific password}"
+  auth=(--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id ZT98F5MZ4X)
+fi
+unset APPLE_API_KEY_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_ID APPLE_PASSWORD
+xcrun notarytool history "${auth[@]}" >/dev/null
 xcrun notarytool submit "$image" "${auth[@]}" --no-wait --output-format json > "$temp/submission.json"
 id=$(jq -er '.id | strings | select(test("^[0-9a-fA-F-]{36}$"))' "$temp/submission.json")
 echo "Apple submission ID: $id"
@@ -23,6 +30,7 @@ if [[ $result != 0 || $status != Accepted ]]; then
   exit 1
 fi
 unset auth
+rm -f "$temp/key.p8"
 echo "Apple accepted $id"
 xcrun stapler staple "$image"
 xcrun stapler validate "$image"
