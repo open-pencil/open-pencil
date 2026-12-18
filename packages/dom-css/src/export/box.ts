@@ -1,8 +1,10 @@
-import { compact } from 'es-toolkit'
+import { compact, uniq } from 'es-toolkit'
 import { round } from 'es-toolkit/math'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { smoothedCorners, type SmoothCornerKey } from '@open-pencil/scene-graph/paths'
 
+import { cssCorner } from '../corner-shape'
 import type { DesignStyleDeclaration } from '../types'
 import { alignToCSS } from './flex'
 import { addGridPlacement } from './grid'
@@ -13,6 +15,34 @@ import { addOverlapMargin } from './spacing'
 
 const px = (value: number) => `${value}px`
 
+type CornerField = 'topLeftRadius' | 'topRightRadius' | 'bottomRightRadius' | 'bottomLeftRadius'
+
+const CORNERS = [
+  ['border-top-left-radius', 'topLeftRadius', 'topLeft'],
+  ['border-top-right-radius', 'topRightRadius', 'topRight'],
+  ['border-bottom-right-radius', 'bottomRightRadius', 'bottomRight'],
+  ['border-bottom-left-radius', 'bottomLeftRadius', 'bottomLeft']
+] as const satisfies readonly (readonly [string, CornerField, SmoothCornerKey])[]
+
+/**
+ * A radius as CSS writes it, scaled for a smoothed corner. A radius bound to a variable stays
+ * bound, scaled in a `calc()`.
+ */
+function radiusCSS(css: FieldCSS, field: string, radius: number, scale: number): string {
+  const own = css(field, px(radius))
+  if (scale === 1) return own
+  return own === px(radius) ? px(round(radius * scale, 2)) : `calc(${own} * ${round(scale, 3)})`
+}
+
+/** A `superellipse()` K as `corner-shape` writes it: `round` for a corner drawn round. */
+function cornerShapeCSS(k: number): string {
+  return k <= 1 ? 'round' : `superellipse(${round(k, 3)})`
+}
+
+/**
+ * A layer's corners. A smoothed corner takes the `border-radius` and `corner-shape` that draw it
+ * closest to Figma's (`../corner-shape.ts`); a browser without `corner-shape` draws it round.
+ */
 export function addCornerRadii(
   style: DesignStyleDeclaration,
   node: SceneNode,
@@ -22,19 +52,26 @@ export function addCornerRadii(
     style['border-radius'] = '50%'
     return
   }
+  const smoothed = node.cornerSmoothing > 0 ? smoothedCorners(node, node.width, node.height) : null
+  const shapeOf = (corner: SmoothCornerKey) => {
+    const fitted = smoothed?.[corner]
+    return fitted && fitted.radius > 0 ? cssCorner(1, fitted.smoothing) : { radius: 1, k: 1 }
+  }
   if (node.independentCorners) {
-    const corners = [
-      ['border-top-left-radius', 'topLeftRadius', node.topLeftRadius],
-      ['border-top-right-radius', 'topRightRadius', node.topRightRadius],
-      ['border-bottom-right-radius', 'bottomRightRadius', node.bottomRightRadius],
-      ['border-bottom-left-radius', 'bottomLeftRadius', node.bottomLeftRadius]
-    ] as const
-    for (const [property, field, radius] of corners)
-      if (radius > 0) style[property] = css(field, px(radius))
+    const shapes = CORNERS.map(([property, field, corner]) => {
+      const shape = shapeOf(corner)
+      if (node[field] > 0) style[property] = radiusCSS(css, field, node[field], shape.radius)
+      return cornerShapeCSS(shape.k)
+    })
+    if (shapes.some((shape) => shape !== 'round'))
+      style['corner-shape'] = uniq(shapes).length === 1 ? shapes[0] : shapes.join(' ')
     return
   }
 
-  if (node.cornerRadius > 0) style['border-radius'] = css('cornerRadius', px(node.cornerRadius))
+  if (node.cornerRadius <= 0) return
+  const shape = shapeOf('topLeft')
+  style['border-radius'] = radiusCSS(css, 'cornerRadius', node.cornerRadius, shape.radius)
+  if (shape.k > 1) style['corner-shape'] = cornerShapeCSS(shape.k)
 }
 
 /** Whether something other than its children may set the height of a column. */

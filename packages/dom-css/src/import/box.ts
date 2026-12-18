@@ -1,3 +1,5 @@
+import valueParser from 'postcss-value-parser'
+
 import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { PILL_RADIUS } from '@open-pencil/scene-graph/corners'
 import {
@@ -10,6 +12,7 @@ import {
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { maxOf } from '@open-pencil/std/arrays'
 
+import { figmaCorner } from '../corner-shape'
 import type { DesignElement, DesignStyleDeclaration } from '../types'
 import { anyCSSColor, colorToFillFromCSS, colorToStrokeFromCSS, pickStyle } from './css-values'
 
@@ -289,6 +292,80 @@ export function applyCornerRadii(
     node.bottomRightRadius,
     node.bottomLeftRadius
   ].some((radius) => radius !== fallback)
+}
+
+/** The `superellipse()` K each `corner-shape` keyword stands for (CSS Borders 4). */
+const CORNER_SHAPE_KEYWORDS = new Map<string, number>([
+  ['round', 1],
+  ['squircle', 2],
+  ['square', Number.POSITIVE_INFINITY],
+  ['bevel', 0],
+  ['scoop', -1],
+  ['notch', Number.NEGATIVE_INFINITY]
+])
+
+/** A corner shape's K: a keyword's or a `superellipse()`'s, null for anything else. */
+function cornerShapeK(value: string): number | null {
+  const keyword = CORNER_SHAPE_KEYWORDS.get(value.toLowerCase())
+  if (keyword !== undefined) return keyword
+  const node = valueParser(value).nodes.at(0)
+  if (node?.type !== 'function' || node.value.toLowerCase() !== 'superellipse') return null
+  const argument = valueParser.stringify(node.nodes).trim().toLowerCase()
+  if (argument === 'infinity') return Number.POSITIVE_INFINITY
+  if (argument === '-infinity') return Number.NEGATIVE_INFINITY
+  return parseCSSNumber(argument)
+}
+
+const CORNER_SHAPE_LONGHANDS = [
+  'corner-top-left-shape',
+  'corner-top-right-shape',
+  'corner-bottom-right-shape',
+  'corner-bottom-left-shape'
+] as const
+
+/**
+ * Each corner's shape as a K, top left, top right, bottom right, bottom left: from the longhands
+ * computed styles report, else the shorthand, which spreads one to four values as `border-radius`
+ * does.
+ */
+function cornerShapes(style: DesignStyleDeclaration): (number | null)[] {
+  const longhands = CORNER_SHAPE_LONGHANDS.map((property) => pickStyle(style, property))
+  if (longhands.some((value) => value !== undefined))
+    return longhands.map((value) => (value === undefined ? 1 : cornerShapeK(value)))
+  const values = splitCSSValue(pickStyle(style, 'corner-shape') ?? '').map(cornerShapeK)
+  if (values.length === 0) return [1, 1, 1, 1]
+  const [topLeft, topRight = topLeft, bottomRight = topLeft, bottomLeft = topRight] = values
+  return [topLeft, topRight, bottomRight, bottomLeft]
+}
+
+/** Which corner, top left first, is the first rounded one, or -1 when none is. */
+function firstRoundedCorner(node: SceneNode): number {
+  if (!node.independentCorners) return node.cornerRadius > 0 ? 0 : -1
+  return [
+    node.topLeftRadius,
+    node.topRightRadius,
+    node.bottomRightRadius,
+    node.bottomLeftRadius
+  ].findIndex((radius) => radius > 0)
+}
+
+/**
+ * Smoothed corners from a `corner-shape`, as the CSS export writes them: the first rounded corner's
+ * superellipse gives the layer its one smoothing (`../corner-shape.ts`), and every radius shrinks
+ * back to the corner radius Figma smooths. Shapes Figma cannot draw read as round corners.
+ */
+export function applyCornerShape(node: SceneNode, style: DesignStyleDeclaration): void {
+  const rounded = firstRoundedCorner(node)
+  const k = rounded < 0 ? null : cornerShapes(style)[rounded]
+  if (k === null || !(k > 1)) return
+  const { smoothing } = figmaCorner(1, k)
+  const unscale = (radius: number) => Math.round(figmaCorner(radius, k).radius * 100) / 100
+  node.cornerSmoothing = Math.round(smoothing * 100) / 100
+  node.cornerRadius = unscale(node.cornerRadius)
+  node.topLeftRadius = unscale(node.topLeftRadius)
+  node.topRightRadius = unscale(node.topRightRadius)
+  node.bottomRightRadius = unscale(node.bottomRightRadius)
+  node.bottomLeftRadius = unscale(node.bottomLeftRadius)
 }
 
 export function applyFlexGap(node: SceneNode, style: DesignStyleDeclaration): void {
