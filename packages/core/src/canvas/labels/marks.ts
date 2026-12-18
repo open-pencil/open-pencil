@@ -1,7 +1,7 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
-import type { Color, Rect } from '@open-pencil/scene-graph/primitives'
+import type { Color } from '@open-pencil/scene-graph/primitives'
 import { shownStatusState } from '@open-pencil/scene-graph/statuses'
 
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -103,6 +103,7 @@ export function drawTitleMarks(
     node.type === 'SLIDE' ? DEFAULT_TITLE_MARKS : (overlays?.titleMarks ?? DEFAULT_TITLE_MARKS)
   const picked = titleButtonsOf(node, width, overlays, focused)
   const room = titleButtonsWidth(picked.reserved)
+  const buttonsFrom = width - titleButtonsWidth(picked.buttons.length)
   const status = order.includes('status') ? shownStatusState(graph, node) : null
   const provider = r.fontProvider
   if (!provider) return
@@ -143,7 +144,10 @@ export function drawTitleMarks(
     } else if (status) {
       const center = statusDotCenter(x, textY, LABEL_FONT_SIZE)
       drawStatusDot(r, canvas, status, center)
-      placeStatusLabel(r, node.id, matrix, statusDotHitRect(center))
+      // A status the buttons cover, as a long title's under one shown on hover, leaves the click
+      // to them; compared in the title's own space, where a turned title's parts sit apart.
+      const hit = statusDotHitRect(center)
+      if (hit.x + hit.width <= buttonsFrom) placeStatusLabel(r, node.id, matrix, hit)
       x += STATUS_DOT_SIZE
     }
   }
@@ -195,14 +199,4 @@ function drawButtons(
       if (area) r.titleButtons.push({ nodeId: node.id, button, ...area })
     }
   )
-  // A status the buttons now cover, as a long title's under a button shown on hover, takes no
-  // clicks meant for them.
-  const covered = r.titleButtons.filter((placed) => placed.nodeId === node.id)
-  r.statusLabels = r.statusLabels.filter(
-    (label) => label.nodeId !== node.id || !covered.some(({ rect }) => overlaps(rect, label.rect))
-  )
-}
-
-function overlaps(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 }

@@ -75,7 +75,9 @@ export function useCanvasTitleButtons(
     }
     if (!hovered.value) return
     editor.setHoveredNode(hovered.value.nodeId)
-    event.stopImmediatePropagation()
+    // The Hand and Zoom tools keep their own cursor, which the canvas sets as the pointer moves.
+    const tool = editor.state.activeTool
+    if (tool !== 'HAND' && tool !== 'ZOOM') event.stopImmediatePropagation()
   }
 
   function onMouseDown(event: MouseEvent) {
