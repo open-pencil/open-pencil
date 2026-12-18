@@ -8,7 +8,12 @@ import type { SceneNode } from '../types'
 import { copyPath } from './build'
 import { overridePathKey } from './layer-ids'
 import { instanceMainComponent } from './main-component'
-import { instanceOverridesAt, overriddenAssignmentId, overriddenBindingField } from './overrides'
+import {
+  claimsEveryBinding,
+  instanceOverridesAt,
+  overriddenAssignmentId,
+  overriddenBindingField
+} from './overrides'
 
 /** Where a switch runs: the switched instance and the outermost instance that records overrides. */
 export interface OverrideScope {
@@ -129,7 +134,7 @@ function snapshot(
       Object.assign(values, { [field]: structuredClone(node[field as keyof SceneNode]) })
     }
   }
-  const allBindings = kept.has('boundVariables')
+  const allBindings = claimsEveryBinding(kept.keys())
     ? {
         boundVariables: { ...node.boundVariables },
         scales: { ...node.variableBindingScales }

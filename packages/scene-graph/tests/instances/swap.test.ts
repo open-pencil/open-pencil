@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { colorToFill } from '@open-pencil/scene-graph/color'
 import {
   applyComponentPropertyValue,
   recordAssignmentOverride
@@ -67,6 +68,8 @@ function swappable(off: Layers, on: Layers, graph = new SceneGraph()) {
   }
   return { graph, instance, offVariant, onVariant, child, override }
 }
+
+const fills = [colorToFill({ r: 0, g: 0, b: 0, a: 1 })]
 
 function rectangles(...names: string[]): Layers {
   return (graph, componentId) => {
@@ -233,6 +236,45 @@ describe('layers of a swapped instance', () => {
     recordInstanceOverride(graph, bg.id, ['boundVariables/cornerRadius'])
     graph.swapInstanceComponent(instance.id, onVariant.id)
     expect(child('Bg').boundVariables).toEqual({ opacity: strong.id, cornerRadius: round.id })
+  })
+
+  test('keep their own binding of one field, taking the new layer’s fill binding', () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Theme')
+    const faint = graph.createVariable('Faint', 'FLOAT', collection.id, 0.4)
+    const tone = graph.createVariable('Tone', 'COLOR', collection.id, { r: 1, g: 0, b: 0, a: 1 })
+    const { instance, onVariant, child } = swappable(
+      rectangles('Bg'),
+      (g, id) => {
+        const bg = g.createNode('RECTANGLE', id, { name: 'Bg', width: 10, height: 10, fills })
+        g.bindVariable(bg.id, 'fills/0/color', tone.id)
+      },
+      graph
+    )
+    graph.bindVariable(child('Bg').id, 'opacity', faint.id)
+    graph.swapInstanceComponent(instance.id, onVariant.id)
+    expect(child('Bg').boundVariables).toEqual({ opacity: faint.id, 'fills/0/color': tone.id })
+  })
+
+  test('come back with their own binding of one field and the component’s current others', () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Theme')
+    const faint = graph.createVariable('Faint', 'FLOAT', collection.id, 0.4)
+    const red = graph.createVariable('Red', 'COLOR', collection.id, { r: 1, g: 0, b: 0, a: 1 })
+    const blue = graph.createVariable('Blue', 'COLOR', collection.id, { r: 0, g: 0, b: 1, a: 1 })
+    const { instance, offVariant, onVariant, child } = swappable(
+      (g, id) => {
+        const bg = g.createNode('RECTANGLE', id, { name: 'Bg', width: 10, height: 10, fills })
+        g.bindVariable(bg.id, 'fills/0/color', red.id)
+      },
+      () => undefined,
+      graph
+    )
+    graph.bindVariable(child('Bg').id, 'opacity', faint.id)
+    graph.swapInstanceComponent(instance.id, onVariant.id)
+    graph.bindVariable(must(graph.getChildren(offVariant.id)[0]).id, 'fills/0/color', blue.id)
+    graph.swapInstanceComponent(instance.id, offVariant.id)
+    expect(child('Bg').boundVariables).toEqual({ opacity: faint.id, 'fills/0/color': blue.id })
   })
 })
 

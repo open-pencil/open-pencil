@@ -1,7 +1,7 @@
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { paintBindingTarget } from '../variables/fields'
-import { overriddenBindingField } from './overrides'
+import { claimsEveryBinding, overriddenBindingField } from './overrides'
 
 /**
  * The main component an instance shows. An instance nested in another instance points at the
@@ -31,7 +31,7 @@ export function ownsFillField(own: ReadonlySet<string>, field: string): boolean 
   return (
     binding !== null &&
     paintBindingTarget(binding)?.list === 'fills' &&
-    (own.has(field) || own.has('boundVariables') || own.has('fills'))
+    (own.has(field) || own.has('fills') || claimsEveryBinding(own))
   )
 }
 

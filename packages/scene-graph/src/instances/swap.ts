@@ -27,7 +27,12 @@ import {
   pathStartsWith
 } from './layer-ids'
 import { ownsFillField } from './main-component'
-import { instanceOverridesAt, overriddenAssignmentId, overriddenBindingField } from './overrides'
+import {
+  claimsEveryBinding,
+  instanceOverridesAt,
+  overriddenAssignmentId,
+  overriddenBindingField
+} from './overrides'
 import { bindingProtection, NOTHING_PROTECTED } from './protection'
 import { syncCopy, type MatchedCopy } from './sync'
 
@@ -253,7 +258,7 @@ function divergesFromLayer(
   const binding = overriddenBindingField(field)
   if (binding !== null) {
     return (
-      (own.has(field) || own.has('boundVariables')) &&
+      (own.has(field) || claimsEveryBinding(own)) &&
       !isEqual(copy.boundVariables[binding], layer.boundVariables[binding])
     )
   }
