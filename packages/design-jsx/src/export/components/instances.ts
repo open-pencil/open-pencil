@@ -13,10 +13,12 @@ import { componentPropertyDefinitions } from '@open-pencil/scene-graph/component
 import {
   INSTANCE_OVERRIDE_FIELDS,
   instanceLayerId,
+  instanceLayerLineage,
   instanceLayerSource,
   instanceMainComponent,
   isSwappedCopy,
-  overrideTarget
+  overrideTarget,
+  pathStartsWith
 } from '@open-pencil/scene-graph/instances'
 import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { instanceSlotFrames, ownsSlotContent } from '@open-pencil/scene-graph/slots'
@@ -54,6 +56,30 @@ function descendants(graph: SceneGraph, node: SceneNode): SceneNode[] {
 }
 
 /**
+ * The fields overridden on the layers of `instance`, by layer ID. Its outermost instance records
+ * them, and so does each layer it copies: a copy of a nested instance shows what the component
+ * holding that instance overrides in it, which a new instance of its own would not.
+ */
+function overriddenLayerFields(graph: SceneGraph, instance: SceneNode): Map<string, Set<string>> {
+  const overridden = new Map<string, Set<string>>()
+  const target = overrideTarget(graph, instance)
+  if (!target) return overridden
+  for (const layer of [instance, ...instanceLayerLineage(graph, instance)]) {
+    const recorded = overrideTarget(graph, layer)
+    if (!recorded) continue
+    forEachInstanceOverride(recorded.owner.instanceOverrides, (path, field) => {
+      if (!pathStartsWith(path, recorded.path) || path.length === recorded.path.length) return
+      const id = instanceLayerId(target.owner.id, [
+        ...target.path,
+        ...path.slice(recorded.path.length)
+      ])
+      overridden.set(id, (overridden.get(id) ?? new Set()).add(field))
+    })
+  }
+  return overridden
+}
+
+/**
  * What the instance's layers override, as `overrides` sets it: `{ 'Label:fills': [...] }`,
  * keyed by the name each layer has in a new instance. An override equal to the component's value
  * is written too, so the layer keeps it when the component changes. A renamed layer is renamed
@@ -70,16 +96,7 @@ function layerOverrides(
   const layers = descendants(graph, instance)
   const sources = new Map(layers.map((layer) => [layer.id, instanceLayerSource(graph, layer)]))
   const names = countBy(layers, (layer) => sources.get(layer.id)?.name ?? '')
-  // The instance's layers are overridden where its outermost instance records them.
-  const target = overrideTarget(graph, instance)
-  const overridden = new Map<string, Set<string>>()
-  if (target)
-    forEachInstanceOverride(target.owner.instanceOverrides, (path, field) => {
-      if (path.length <= target.path.length) return
-      if (!target.path.every((segment, index) => path[index] === segment)) return
-      const id = instanceLayerId(target.owner.id, path)
-      overridden.set(id, (overridden.get(id) ?? new Set()).add(field))
-    })
+  const overridden = overriddenLayerFields(graph, instance)
   const swaps: Array<[string, JSXValue]> = []
   const fields: Array<[string, JSXValue]> = []
   const renames: Array<[string, JSXValue]> = []

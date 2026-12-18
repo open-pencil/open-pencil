@@ -185,6 +185,24 @@ describe('component export', () => {
     expect(sceneNodeToJSX(copy.id, graph)).toBe(jsx)
   })
 
+  test('keeps what a nested instance overrides in its component when its copy is written', async () => {
+    const graph = new SceneGraph()
+    await renderJSX(
+      graph,
+      `<Frame name="Kit">
+        <Component name="Tag"><Text name="Label" text="Default" /></Component>
+        <Component name="Card"><Instance name="Badge" of="Tag" overrides={{ 'Label:text': 'Template' }} /></Component>
+      </Frame>`
+    )
+    const [created] = await renderJSX(graph, '<Instance of="Card" />')
+    const badge = graph.getChildren(created.id)[0]
+
+    const jsx = sceneNodeToJSX(badge.id, graph)
+    expect(jsx).toContain('"Label:text": "Template"')
+    const [copy] = await renderJSX(graph, jsx)
+    expect(graph.getChildren(copy.id)[0]?.text).toBe('Template')
+  })
+
   test('writes an instance as the frame it draws when its changes cannot be written', async () => {
     const { graph } = await library()
     const [created] = await renderJSX(graph, '<Instance of="Button" />')
