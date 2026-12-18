@@ -137,15 +137,27 @@ export function sourceLayerId(owner: SceneNode, path: OverridePath): string {
 export function instanceLayerSource(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
   const target = overrideTarget(graph, node)
   if (!target || target.path.length === 0) return undefined
-  const source = graph.getNode(sourceLayerId(target.owner, target.path))
+  return componentLayerAt(graph, target.path.slice(sourcePathStart(target.owner, target.path)))
+}
+
+/**
+ * The layer of a component that `path`, counted from an instance of it, addresses: the
+ * component's own layer, or the copy inside one of its nested instances.
+ */
+export function componentLayerAt(
+  graph: SceneGraph,
+  path: readonly string[]
+): SceneNode | undefined {
+  if (path.length === 0) return undefined
+  const [head, ...tail] = path
+  const source = graph.getNode(tail.length === 0 ? head : instanceLayerId(head, tail))
   if (source) return source
   // A layer of an instance's own inside the component, such as slot content its component gave
   // it, is not a copy: its path crosses the instances holding it before naming it.
-  const tail = target.path.slice(sourcePathStart(target.owner, target.path))
-  for (let held = 1; held < tail.length; held++) {
-    const [first, ...rest] = tail.slice(held)
+  for (let held = 1; held < path.length; held++) {
+    const [first, ...rest] = path.slice(held)
     const candidate = graph.getNode(rest.length === 0 ? first : instanceLayerId(first, rest))
-    if (candidate && isEqual(layerSegments(graph, candidate), tail)) return candidate
+    if (candidate && isEqual(layerSegments(graph, candidate), path)) return candidate
   }
   return undefined
 }

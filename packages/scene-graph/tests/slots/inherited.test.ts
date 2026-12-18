@@ -89,3 +89,55 @@ describe('slot content a component gives a nested instance', () => {
     expect(names(graph, slotCopy)).toEqual(['Edited'])
   })
 })
+
+describe('a slot of an instance a component placed in a nested instance’s slot', () => {
+  /** Card fills its Panel's slot with a Badge instance, whose own slot shows its default. */
+  function cardWithBadgeInPanel() {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const badge = graph.createNode('COMPONENT', page.id, {
+      name: 'Badge',
+      componentPropertyDefinitions: [
+        { id: 'badge:content', name: 'Content', type: 'SLOT', defaultValue: '' }
+      ]
+    })
+    const badgeSlot = graph.createNode('FRAME', badge.id, {
+      name: 'Content',
+      componentPropertyReferences: [{ propertyId: 'badge:content', field: 'SLOT_CONTENT' }]
+    })
+    graph.createNode('TEXT', badgeSlot.id, { name: 'One', text: 'One' })
+    const panel = graph.createNode('COMPONENT', page.id, {
+      name: 'Panel',
+      componentPropertyDefinitions: [{ id: SLOT, name: 'Content', type: 'SLOT', defaultValue: '' }]
+    })
+    graph.createNode('FRAME', panel.id, {
+      name: 'Content',
+      componentPropertyReferences: [{ propertyId: SLOT, field: 'SLOT_CONTENT' }]
+    })
+    const card = graph.createNode('COMPONENT', page.id, { name: 'Card' })
+    const nested = expectDefined(graph.createInstance(panel.id, card.id), 'nested panel')
+    const nestedSlot = expectDefined(graph.getChildren(nested.id)[0], 'nested slot')
+    const placed = expectDefined(graph.createInstance(badge.id, nestedSlot.id), 'placed badge')
+    graph.updateNode(nested.id, { componentPropertyAssignments: { [SLOT]: '' } })
+    const instance = expectDefined(graph.createInstance(card.id, page.id), 'card instance')
+    const placedCopy = expectDefined(
+      graph.getNode(instanceLayerId(instance.id, [nested.id, placed.id])),
+      'placed badge copy'
+    )
+    const slotCopy = expectDefined(graph.getChildren(placedCopy.id)[0], 'badge slot copy')
+    return { graph, slotCopy }
+  }
+
+  test('shows the Badge’s default again once claimed and reset', () => {
+    const { graph, slotCopy } = cardWithBadgeInPanel()
+    const scope = slotScope(graph, slotCopy.id)
+    if (scope.kind !== 'slot') throw new Error('Expected a slot')
+    expect(names(graph, slotCopy)).toEqual(['One'])
+
+    claimSlotContent(graph, scope)
+    resetSlotContent(graph, scope)
+
+    expect(ownsSlotContent(graph, slotCopy, scope.propertyId)).toBe(false)
+    expect(names(graph, slotCopy)).toEqual(['One'])
+  })
+})
