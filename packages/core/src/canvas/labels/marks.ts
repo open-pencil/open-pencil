@@ -1,6 +1,6 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import type { Mat3 } from '@open-pencil/scene-graph/matrix'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { shownStatusState } from '@open-pencil/scene-graph/statuses'
 
@@ -152,8 +152,8 @@ export function drawTitleMarks(
 
 /**
  * Draws a title's buttons at its right end. Those shown only on hover lie over the end of the name
- * on the title's own background rather than move it, and the whole row keeps them shown while the
- * pointer is on it, so they stay put on the way to them.
+ * on the title's own background rather than move it, and the strip they take keeps them shown while
+ * the pointer is on it, so they stay put on the way to them.
  */
 function drawButtons(
   r: SkiaRenderer,
@@ -167,8 +167,14 @@ function drawButtons(
   const top = textY - 3
   const bottom = textY + LABEL_FONT_SIZE + 3
   if (overlays?.titleHoverActions?.length) {
-    const row = { x: 0, y: top, width, height: bottom - top }
-    r.titleRows.push({ nodeId: node.id, rect: screenRect(matrix, row) })
+    // The strip the buttons take once shown keeps them shown, so they stay put on the way to
+    // them; the rest of the title, over whatever lies beneath it, does not.
+    const shown = titleButtonsOf(node, width, overlays, true).buttons
+    const zone = titleButtonsWidth(shown.length)
+    const row = { x: width - zone, y: top, width: zone, height: bottom - top }
+    const inverse = Matrix.invert(matrix)
+    if (inverse)
+      r.titleRows.push({ nodeId: node.id, rect: screenRect(matrix, row), local: row, inverse })
   }
   const from = width - titleButtonsWidth(buttons.length)
   if (buttons.length > reserved && marksEnd > from - TITLE_BUTTONS_FADE)

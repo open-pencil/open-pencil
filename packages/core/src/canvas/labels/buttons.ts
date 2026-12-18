@@ -1,6 +1,7 @@
 import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
-import type { Color, Rect } from '@open-pencil/scene-graph/primitives'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 
@@ -25,7 +26,11 @@ export interface TitlePlay {
  */
 export interface PlacedTitleRow {
   nodeId: string
+  /** The box around the row on the canvas element, for a quick test. */
   rect: Rect
+  /** The row in its title's own pixel space, and the map from canvas-element pixels into it. */
+  local: Rect
+  inverse: Mat3
 }
 
 /** A title button drawn in the last frame, in canvas-element CSS pixels, for hit testing. */
@@ -113,8 +118,24 @@ export function titleButtonsWidth(count: number): number {
   return count > 0 ? count * TITLE_BUTTON_SIZE + BUTTONS_GAP : 0
 }
 
-/** The title row under a point, for keeping its buttons shown while the pointer is on it. */
-export const hitTestTitleRows = placedAt<PlacedTitleRow>
+/**
+ * The title row under a point, for keeping its buttons shown while the pointer is on it. A turned
+ * title's row is turned too, so the point is read in the row's own space, not by the box around it.
+ */
+export function hitTestTitleRows(
+  placed: readonly PlacedTitleRow[],
+  x: number,
+  y: number
+): PlacedTitleRow | null {
+  return (
+    placed.findLast(({ rect, local, inverse }) => {
+      if (!placedAt([{ rect }], x, y)) return false
+      return placedAt([{ rect: local }], ...xy(Matrix.mapPoint(inverse, { x, y }))) !== null
+    }) ?? null
+  )
+}
+
+const xy = ({ x, y }: Vector): [number, number] => [x, y]
 
 /** The topmost title button under a point; buttons drawn last are on top. */
 export const hitTestTitleButtons = placedAt<PlacedTitleButton>

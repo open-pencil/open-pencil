@@ -44,6 +44,14 @@ export function useCanvasTitleButtons(
     return point ? (options.hitTestRow?.(point.x, point.y) ?? null) : null
   }
 
+  /** Whether a layer's title shows its hover buttons now: it is selected, hovered, or held. */
+  function showsHoverButtons(nodeId: string) {
+    const { hoveredNodeId, hoveredTitleRow, selectedIds } = editor.state
+    if (hoveredTitleRow === nodeId || hoveredNodeId === nodeId || selectedIds.has(nodeId))
+      return true
+    return !!hoveredNodeId && editor.graph.isDescendant(hoveredNodeId, nodeId)
+  }
+
   function hover(button: PlacedTitleButton | null) {
     const before = editor.state.hoveredTitleButton
     if (before?.nodeId === button?.nodeId && before?.button === button?.button) return
@@ -55,9 +63,17 @@ export function useCanvasTitleButtons(
   function onMouseMove(event: MouseEvent) {
     const idle = event.buttons === 0
     hover(idle ? buttonAt(event) : null)
-    const nodeId = hovered.value?.nodeId ?? (idle ? rowAt(event)?.nodeId : undefined)
-    if (!nodeId) return
-    editor.setHoveredNode(nodeId)
+    // The strip keeps buttons shown that the frame already shows, on the way from the frame to
+    // them, without taking the move, which the canvas still hovers by. A layer beneath it shows
+    // none: the strip reveals nothing by itself.
+    const under = (idle && rowAt(event)?.nodeId) || null
+    const row = under && showsHoverButtons(under) ? under : null
+    if (editor.state.hoveredTitleRow !== row) {
+      editor.state.hoveredTitleRow = row
+      editor.requestRepaint()
+    }
+    if (!hovered.value) return
+    editor.setHoveredNode(hovered.value.nodeId)
     event.stopImmediatePropagation()
   }
 
@@ -83,7 +99,12 @@ export function useCanvasTitleButtons(
   useEventListener(canvasRef, 'mousemove', onMouseMove, { capture: true })
   useEventListener(canvasRef, 'mousedown', onMouseDown, { capture: true })
   useEventListener(canvasRef, 'contextmenu', onContextMenu, { capture: true })
-  useEventListener(canvasRef, 'mouseleave', () => hover(null))
+  useEventListener(canvasRef, 'mouseleave', () => {
+    hover(null)
+    if (editor.state.hoveredTitleRow === null) return
+    editor.state.hoveredTitleRow = null
+    editor.requestRepaint()
+  })
   const stopViewport = editor.onEditorEvent('viewport:changed', () => hover(null))
   onScopeDispose(stopViewport)
 

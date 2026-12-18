@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
-import { fitTitleButtons, TITLE_ACTIONS, type TitleAction } from '@open-pencil/core/canvas'
+import {
+  fitTitleButtons,
+  hitTestTitleRows,
+  TITLE_ACTIONS,
+  type TitleAction
+} from '@open-pencil/core/canvas'
+import Matrix from '@open-pencil/scene-graph/matrix'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 
 import { titleButtonsOf, titleButtonsShown } from '#core/canvas/labels/buttons'
@@ -61,5 +67,20 @@ describe('buttons shown on hover', () => {
       buttons: ['export', 'more', 'play'],
       reserved: 1
     })
+  })
+})
+
+describe('a turned title row', () => {
+  test('is found by the pointer on the row itself, not in the box around it', () => {
+    // A 100 by 20 row turned 45 degrees about its start, at (200, 200) on the canvas element.
+    const matrix = Matrix.multiply(Matrix.translated(200, 200), Matrix.rotated(Math.PI / 4))
+    const inverse = Matrix.invert(matrix)
+    if (!inverse) throw new Error('The row cannot be turned back')
+    const local = { x: 0, y: 0, width: 100, height: 20 }
+    const row = { nodeId: 'frame', rect: { x: 180, y: 200, width: 90, height: 85 }, local, inverse }
+    const along = Matrix.mapPoint(matrix, { x: 50, y: 10 })
+    expect(hitTestTitleRows([row], along.x, along.y)?.nodeId).toBe('frame')
+    // Inside the box around the turned row, but on what the frame holds below it.
+    expect(hitTestTitleRows([row], 190, 270)).toBeNull()
   })
 })

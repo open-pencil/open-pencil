@@ -1,5 +1,6 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneNode, SceneGraph } from '@open-pencil/scene-graph'
+import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { shownStatusState } from '@open-pencil/scene-graph/statuses'
 
@@ -7,7 +8,7 @@ import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { SECTION_TITLE_RADIUS } from '#core/constants'
 
 import { labelLayout, labelViewport, type LabelLayout } from './layout'
-import { drawTitleMarks } from './marks'
+import { drawTitleMarks, type TitlePlacement } from './marks'
 import { drawSectionStatus, placeStatusLabel, SECTION_STATUS_ROOM } from './status'
 import { frameTitleBackground, frameTitleColor, sectionLabelColors } from './style'
 import { frameLabelPlacement, labelScreenMatrix, labelTransform } from './transform'
@@ -122,15 +123,8 @@ export function drawComponentLabels(
     canvas.save()
     const matrix = labelScreenMatrix(labelTransform(node, graph, overlays?.rotationPreview), r)
     canvas.concat(matrix)
-    const placement = {
-      node,
-      width,
-      matrix,
-      textY: title.text.y,
-      color: compColor,
-      focused: selectedIds.has(node.id) || overlays?.hoveredNodeId === node.id,
-      background: () => frameTitleBackground(r, graph, node, title, overlays?.rotationPreview)
-    }
+    const context = { graph, selectedIds, overlays }
+    const placement = titlePlacementOf(r, node, { width, matrix, title, color: compColor }, context)
     drawTitleMarks(r, canvas, graph, placement, overlays, (maxWidth) => {
       const layout = labelLayout('component', maxWidth, inside)
       if (!layout?.icon) return 0
@@ -154,6 +148,51 @@ export function drawComponentLabels(
     })
     canvas.restore()
   }
+}
+
+/** Where a frame's or component's title is drawn, and what decides its buttons and backdrop. */
+function titlePlacementOf(
+  r: SkiaRenderer,
+  node: SceneNode,
+  {
+    width,
+    matrix,
+    title,
+    color
+  }: { width: number; matrix: Mat3; title: LabelLayout; color: Float32Array },
+  {
+    graph,
+    selectedIds,
+    overlays
+  }: {
+    graph: SceneGraph
+    selectedIds: ReadonlySet<string>
+    overlays: RenderOverlays | undefined
+  }
+): TitlePlacement {
+  return {
+    node,
+    width,
+    matrix,
+    textY: title.text.y,
+    color,
+    focused: selectedIds.has(node.id) || focusedByPointer(graph, node.id, overlays),
+    background: () => frameTitleBackground(r, graph, node, title, overlays?.rotationPreview)
+  }
+}
+
+/**
+ * Whether the pointer is on a layer, on anything inside it, or on the strip its hover buttons take
+ * once shown, any of which shows them.
+ */
+function focusedByPointer(
+  graph: SceneGraph,
+  nodeId: string,
+  overlays: RenderOverlays | undefined
+): boolean {
+  const hovered = overlays?.hoveredNodeId
+  if (overlays?.hoveredTitleRow === nodeId || hovered === nodeId) return true
+  return !!hovered && graph.isDescendant(hovered, nodeId)
 }
 
 /** The diamond before a component's name, or the four of a set's. */
@@ -217,15 +256,8 @@ export function drawFrameTitles(
     canvas.save()
     const matrix = labelScreenMatrix(transform, r)
     canvas.concat(matrix)
-    const placement = {
-      node,
-      width,
-      matrix,
-      textY: title.text.y,
-      color,
-      focused: highlighted,
-      background: () => frameTitleBackground(r, graph, node, title, overlays?.rotationPreview)
-    }
+    const context = { graph, selectedIds, overlays }
+    const placement = titlePlacementOf(r, node, { width, matrix, title, color }, context)
     drawTitleMarks(r, canvas, graph, placement, overlays, (maxWidth) => {
       const layout = labelLayout('frame', maxWidth)
       return layout ? drawFrameName(r, canvas, provider, node.name, layout, color) : 0

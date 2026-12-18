@@ -182,6 +182,7 @@ export function renderFromEditorState(
       titleHoverActions: state.titleHoverActions,
       titlePlay: (node) => framePlay(graph, state, node.id),
       hoveredTitleButton: editChrome ? state.hoveredTitleButton : null,
+      hoveredTitleRow: editChrome ? state.hoveredTitleRow : null,
       gradientEdit: state.gradientEdit,
       blurRampEdit: state.blurRampEdit,
       meshEdit: state.meshEdit,

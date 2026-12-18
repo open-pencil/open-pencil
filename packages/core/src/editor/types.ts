@@ -333,6 +333,8 @@ export interface EditorViewState {
   playingFrames: ReadonlyMap<string, LiveRun>
   /** The title button under the pointer, which the canvas draws on a tint. */
   hoveredTitleButton: { nodeId: string; button: TitleButton } | null
+  /** The layer whose title row the pointer is on, whose buttons shown on hover stay shown. */
+  hoveredTitleRow: string | null
 }
 
 export type NavigationPhase = 'idle' | 'pan' | 'zoom' | 'momentum' | 'settling'

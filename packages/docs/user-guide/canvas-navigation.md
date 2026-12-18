@@ -44,10 +44,11 @@ Each page remembers where you were the last time you saw it.
 
 ## Choose What Frames Show
 
-A frame or component placed directly on the page or in a section has a header above it: its name, and a dot when it has a [status](./statuses). Frames that can play also show ▶ at the right end of their header, and pointing at a frame or selecting it adds **More actions** (⋯).
+A frame or component placed directly on the page or in a section has a header above it: its name, and a dot when it has a [status](./statuses). Frames that can play also show ▶ at the right end of their header, and pointing at a frame or selecting it adds **Add to chat** (✦) and **More actions** (⋯).
 
 - **Play** runs that frame in place while you keep editing around it. It shows on frames with [working controls](./behaviours) or [motion](./motion). While a frame plays, its header has buttons to stop it, restart it, and pause its motion.
-- **More actions** holds the buttons the header doesn't show, such as **Export as PNG** and **Add to chat**, and **Customize frame header…**. Buttons that don't fit a narrow header go there too.
+- **Add to chat** mentions the frame in the message you're writing to the AI.
+- **More actions** holds the buttons the header doesn't show, such as **Export as PNG**, and **Customize frame header…**. Buttons that don't fit a narrow header go there too.
 
 To change the header, choose **Customize frame header…** from More or a right-click on a button, or open **Settings → Editor**. Turn the name, status, and size on or off, set each button to show **Always**, **On hover**, or **Off**, and drag them into the order you like. Buttons on hover appear while you point at the frame or have it selected, beside those always shown, without moving them or the name. The choice is yours alone: it isn't saved in the file.
 

@@ -63,14 +63,14 @@ export function frameHeaderDriver(page: () => Page, canvas: () => CanvasHelper) 
       const at = await canvas().screenPositionOf(corner)
       await page().mouse.click(at.x + 8, at.y - 12)
     },
-    /** Shows marks and buttons in the titles, and statuses on `ids`. */
+    /** Shows marks and buttons in the titles, none of them only on hover, and statuses on `ids`. */
     async showTitles(titleMarks: TitleMark[], titleActions: TitleAction[], ids: string[] = []) {
       await page().evaluate(
         ({ titleMarks, titleActions, ids }) => {
           const store = window.openPencil?.getStore?.()
           if (!store) throw new Error('OpenPencil store not initialized')
           if (ids.length > 0) store.setStatus(ids, 'ready-for-dev')
-          Object.assign(store.state, { titleMarks, titleActions })
+          Object.assign(store.state, { titleMarks, titleActions, titleHoverActions: [] })
           store.requestRender()
         },
         { titleMarks, titleActions, ids }

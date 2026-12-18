@@ -95,6 +95,8 @@ export interface RenderOverlays {
   titlePlay?: (node: SceneNode) => TitlePlay
   /** The title button under the pointer, drawn on a tint. */
   hoveredTitleButton?: { nodeId: string; button: TitleButton } | null
+  /** The layer whose title row the pointer is on, which shows its buttons kept for hover. */
+  hoveredTitleRow?: string | null
   /** The gradient whose handles to draw in place of the selection. */
   gradientEdit?: GradientEdit | null
   /** The progressive blur whose start and end handles to draw in place of the selection. */

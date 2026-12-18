@@ -41,7 +41,8 @@ export function createDefaultEditorViewState(pageId: string): EditorViewState {
     focusedSlideId: null,
     canvasView: { id: 'edit' },
     playingFrames: new Map(),
-    hoveredTitleButton: null
+    hoveredTitleButton: null,
+    hoveredTitleRow: null
   }
 }
 

@@ -24,16 +24,17 @@ describe('frame header layout', () => {
     expect(new Set(layout.hidden)).toEqual(new Set(['name', 'size', 'export']))
     expect(shownMarks(layout)).toEqual(['status'])
     expect(shownActions(layout)).toEqual(['chat', 'play', 'more'])
-    // A header stored before buttons could show on hover keeps More for hover, as new ones do.
-    expect(layout.onHover).toEqual(['more'])
+    // A header stored before buttons could show on hover shows them as new ones do.
+    expect(layout.onHover).toEqual(['chat', 'more'])
   })
 
   test('nothing stored reads as the default, which shows the name, the status, and Play', () => {
     const layout = normalizeFrameHeader({ marks: [], actions: [], hidden: [] })
     expect(layout).toEqual({ ...DEFAULT_FRAME_HEADER })
     expect(shownMarks(layout)).toEqual(['name', 'status'])
-    expect(shownActions(layout)).toEqual(['play', 'more'])
+    expect(shownActions(layout)).toEqual(['play', 'chat', 'more'])
     expect(actionVisibility(layout, 'play')).toBe('always')
+    expect(actionVisibility(layout, 'chat')).toBe('hover')
     expect(actionVisibility(layout, 'more')).toBe('hover')
     expect(actionVisibility(layout, 'export')).toBe('off')
   })

@@ -30,11 +30,11 @@ export const ACTION_VISIBILITIES = ['always', 'hover', 'off'] as const
 export type ActionVisibility = (typeof ACTION_VISIBILITIES)[number]
 
 /**
- * Play shows on every frame that can play; More shows on hover, holding the actions the title does
- * not show and the way to customize them, and the rest are off until chosen.
+ * Play shows on every frame that can play; Add to chat and More show on hover, More holding the
+ * actions the title does not show and the way to customize them; Export is off until chosen.
  */
-const HIDDEN_ACTIONS: readonly TitleAction[] = ['export', 'chat']
-const HOVER_ACTIONS: readonly TitleAction[] = ['more']
+const HIDDEN_ACTIONS: readonly TitleAction[] = ['export']
+const HOVER_ACTIONS: readonly TitleAction[] = ['chat', 'more']
 
 export const DEFAULT_FRAME_HEADER: Readonly<FrameHeaderLayout> = {
   marks: [...TITLE_MARKS],
@@ -65,7 +65,7 @@ export function normalizeFrameHeader(stored: {
   onHover?: readonly unknown[]
 }): FrameHeaderLayout {
   const marks = completeOrder(stored.marks, TITLE_MARKS)
-  const actions = completeOrder(stored.actions, TITLE_ACTIONS)
+  const actions = withMoreLast(completeOrder(stored.actions, TITLE_ACTIONS))
   const known = new Set([...stored.marks, ...stored.actions])
   const hidden = [...marks, ...actions].filter((entry) =>
     known.has(entry) ? stored.hidden.includes(entry) : DEFAULT_FRAME_HEADER.hidden.includes(entry)
@@ -77,7 +77,7 @@ export function normalizeFrameHeader(stored: {
         ? stored.onHover.includes(action)
         : HOVER_ACTIONS.includes(action))
   )
-  return { marks, actions: withMoreLast(actions), hidden, onHover }
+  return { marks, actions, hidden, onHover }
 }
 
 /** When an action's button shows. */
