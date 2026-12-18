@@ -45,6 +45,9 @@ const WIDTH = 1920
 const HEIGHT = 1080
 const MARGIN = 140
 
+/** The cover's title plays in as the slide appears, once. */
+const COVER_TIMELINE = { duration: 2.5, autoplay: true, loop: false, muted: false }
+
 interface Deck {
   graph: SceneGraph
   theme: Theme
@@ -300,19 +303,56 @@ async function cover(deck: Deck, slide: SceneNode) {
     slide.id,
     hero('Cover', [
       <Frame name="Title" flex="col" w="fill" h="hug" gap={32}>
-        <Text font="Inter" size={32} weight={600} letterSpacing={3} color={vars.onAccent}>
+        <Text
+          font="Inter"
+          size={32}
+          weight={600}
+          letterSpacing={3}
+          color={vars.onAccent}
+          presets={[
+            { kind: 'opacity', offset: 0.2, settings: { duration: 0.6 } },
+            {
+              kind: 'position',
+              offset: 0.2,
+              settings: { direction: 'bottom', distance: 16, duration: 0.6 }
+            }
+          ]}
+        >
           LUMEN · FALL LAUNCH
         </Text>
-        <Text font="Inter" size={240} weight={800} letterSpacing={-12} color={vars.onAccent}>
+        <Text
+          font="Inter"
+          size={240}
+          weight={800}
+          letterSpacing={-12}
+          color={vars.onAccent}
+          presets={[
+            {
+              kind: 'scale',
+              offset: 0.5,
+              settings: { duration: 0.9, easing: 'GENTLE_SPRING', amount: 80 }
+            },
+            { kind: 'opacity', offset: 0.5, settings: { duration: 0.5 } }
+          ]}
+        >
           Lumen 2
         </Text>
-        <Text font="Inter" size={48} lineHeight={64} color={vars.onAccent} w={900}>
+        <Text
+          font="Inter"
+          size={48}
+          lineHeight={64}
+          color={vars.onAccent}
+          w={900}
+          presets={[{ kind: 'opacity', offset: 1.3, settings: { duration: 0.8 } }]}
+        >
           A music player that lives inside your designs, and plays.
         </Text>
       </Frame>,
       <Instance of={player.id} />
     ])
   )
+  // The title plays in once as the slide appears, on the slide's own timeline.
+  graph.updateNode(slide.id, { timeline: COVER_TIMELINE })
   settle(graph, slide, {
     notes:
       'Welcome, everyone. Tonight is about Lumen 2.\nEverything you see is the real design file: the player, its controls, and this deck.',
