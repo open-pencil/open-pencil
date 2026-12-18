@@ -99,6 +99,17 @@ async function runJob(job: OutboxJob): Promise<void> {
     await finishUpload(job, location, meta.syncedRemoteRevision ?? null)
     return
   }
+  // A provider that names no revisions has no base for this save to conflict with, so a save
+  // older than one already stored there would replace it: as before saves were set aside for
+  // their turn, the newer upload stands and this one is not sent.
+  if (
+    meta.syncedRemoteRevision === null &&
+    meta.syncedRevision != null &&
+    meta.syncedRevision > job.revision
+  ) {
+    await store.dropKeptSaves(job.canvasId, job.revision)
+    return
+  }
   const save = await readQueuedSave(store, job.canvasId, job.revision)
   // Replaced by a later save made from it, which uploads instead.
   if (!save) return
