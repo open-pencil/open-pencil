@@ -93,6 +93,17 @@ describe('demo motion', () => {
     // The whole three-second loop, which the card the rings are keyed in plays them on.
     expect(named(MOTION_SCENES.ringsCard).timeline?.duration).toBe(3)
     expect(rings.timeline?.duration).toBe(3)
+    // And plays on the Tuning screen, as long as it.
+    expect(named(MOTION_SCENES.tuning).timeline).toMatchObject({ duration: 3, loop: true })
+  })
+
+  test('loops the venue pin over its whole length on the Concerts screen', () => {
+    const pin = named(MOTION_ANIMATIONS.pin)
+    expect(pin.timeline?.duration).toBeGreaterThan(2)
+    expect(named(MOTION_SCENES.concerts).timeline).toMatchObject({
+      duration: pin.timeline?.duration,
+      loop: true
+    })
   })
 
   test('lists each animation in the handoff', () => {

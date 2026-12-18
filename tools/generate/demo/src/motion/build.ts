@@ -5,6 +5,7 @@ import { prepareGraphFonts } from '@open-pencil/core/text'
 import type { TreeNode } from '@open-pencil/design-jsx'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
+import { motionTimeline } from '@open-pencil/scene-graph/motion'
 import { setDocumentThumbnail } from '@open-pencil/scene-graph/thumbnail'
 
 import { withMeasuredText, withMeasuringRenderer } from '../build'
@@ -51,6 +52,16 @@ function find(graph: SceneGraph, rootId: string, name: string): SceneNode {
   return found
 }
 
+/**
+ * Loops `screen` over the whole of `animation`: a Lottie plays on the timeline of the screen it
+ * is in, which would otherwise cut it off at the default two seconds.
+ */
+function loopOver(graph: SceneGraph, screen: SceneNode, animation: SceneNode) {
+  const duration = animation.timeline?.duration
+  if (duration === undefined) throw new Error(`"${animation.name}" has no timeline`)
+  graph.updateNode(screen.id, { timeline: { ...motionTimeline(screen), duration, loop: true } })
+}
+
 /** A file's size as the handoff lists it. */
 const kilobytes = (bytes: Uint8Array) => `${Math.max(1, Math.round(bytes.byteLength / 1024))} KB`
 
@@ -89,8 +100,20 @@ export async function buildDemoMotion(): Promise<Uint8Array> {
         MOTION_ANIMATIONS.like
       )
       recolour(graph, heart.id, LUMEN.violet)
-      placeLottie(graph, find(graph, page.id, PIN_SLOT), pin, MOTION_ANIMATIONS.pin)
-      placeLottie(graph, find(graph, page.id, RINGS_SLOT), rings, MOTION_ANIMATIONS.rings)
+      const venuePin = placeLottie(
+        graph,
+        find(graph, page.id, PIN_SLOT),
+        pin,
+        MOTION_ANIMATIONS.pin
+      )
+      const tuningRings = placeLottie(
+        graph,
+        find(graph, page.id, RINGS_SLOT),
+        rings,
+        MOTION_ANIMATIONS.rings
+      )
+      loopOver(graph, find(graph, page.id, MOTION_SCENES.concerts), venuePin)
+      loopOver(graph, find(graph, page.id, MOTION_SCENES.tuning), tuningRings)
 
       const rows = [
         {
