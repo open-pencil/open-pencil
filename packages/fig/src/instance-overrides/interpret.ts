@@ -246,9 +246,10 @@ function interpretRoot(
       const { count, topChild } = findStaticSegment(index, id, segment)
       if (!topChild?.guid) {
         // A layer of slot content is found once the slot frame holding it knows its content.
+        // Only a slot branch finding nothing was speculative; two matches are a wrong path.
         const slots = count === 0 ? slotFramesBelow(id) : []
         for (const childId of slots) route(childId, { ...layer, throughSlot: true })
-        if (slots.length === 0 && !layer.throughSlot)
+        if (slots.length === 0 && (count !== 0 || !layer.throughSlot))
           unresolvedStructural(layer, new SegmentError(count, segment))
         continue
       }

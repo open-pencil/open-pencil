@@ -3,8 +3,9 @@ import { expect, test } from 'bun:test'
 import { expectPathError } from '#fig-tests/helpers/errors'
 import { interpretInstance } from '#fig/instance-overrides/interpret'
 import type { InstancePathDiagnostic } from '#fig/instance-overrides/occurrence/types'
+import { DEFAULT_SLOT_CONTENT } from '#fig/instance-overrides/types'
 
-import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { GUID, NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 import fixture from './fixtures/stale-chevron-override.json'
@@ -112,6 +113,59 @@ test('an ambiguous swap address is a wrong path, not a stale one', () => {
         symbolOverrides: [{ guidPath: { guids: [guid(7)] }, overriddenSymbolID: guid(5) }]
       }
     }
+  ] as NodeChange[]
+  expect(() =>
+    interpretInstance(changes, '1:4', { onUnresolvedAssignment: () => undefined })
+  ).toThrow('found 2')
+})
+
+test('an ambiguous swap address inside slot content is a wrong path too', () => {
+  const slotValue = (target: GUID) => ({
+    value: { slotContentIdValue: { guid: target } },
+    dataType: 'SLOT_CONTENT_ID',
+    resolvedDataType: 'SLOT_CONTENT_ID'
+  })
+  const twin = (id: number, position: string) => ({
+    guid: guid(id),
+    type: 'FRAME',
+    name: 'twin',
+    overrideKey: guid(7),
+    parentIndex: { guid: guid(20), position }
+  })
+  const changes = [
+    {
+      guid: guid(1),
+      type: 'SYMBOL',
+      name: 'Card',
+      componentPropDefs: [
+        { id: guid(10), name: 'Content', type: 'SLOT', varValue: slotValue(DEFAULT_SLOT_CONTENT) }
+      ]
+    },
+    {
+      guid: guid(2),
+      type: 'FRAME',
+      name: 'Content',
+      parentIndex: { guid: guid(1), position: '!' },
+      componentPropRefs: [{ defID: guid(10), componentPropNodeField: 'SLOT_CONTENT_ID' }]
+    },
+    { guid: guid(5), type: 'SYMBOL', name: 'replacement' },
+    {
+      guid: guid(4),
+      type: 'INSTANCE',
+      symbolData: {
+        symbolID: guid(1),
+        symbolOverrides: [{ guidPath: { guids: [guid(7)] }, overriddenSymbolID: guid(5) }]
+      },
+      componentPropAssignments: [{ defID: guid(10), varValue: slotValue(guid(20)) }]
+    },
+    {
+      guid: guid(20),
+      type: 'FRAME',
+      name: 'Filled',
+      parentIndex: { guid: guid(4), position: '!' }
+    },
+    twin(21, '!'),
+    twin(22, '"')
   ] as NodeChange[]
   expect(() =>
     interpretInstance(changes, '1:4', { onUnresolvedAssignment: () => undefined })
