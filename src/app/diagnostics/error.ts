@@ -61,15 +61,19 @@ function isNetworkFetchError(error: Error): boolean {
   )
 }
 
+const STACK_FRAME_REGEXP = /^(?:at\s|[A-Za-z0-9_$.<>[\]()-]*@)/
+const EVAL_FRAME_REGEXP =
+  /<anonymous>:\d+:\d+|eval code|\beval\s*\(|^anonymous@|^[A-Za-z0-9_$.<>[\]()-]*@.*(?:\beval\b|\bFunction\b|<anonymous>)/
+
 function isEvalScriptFrame(stack: string | undefined): boolean {
   if (!stack) return false
   // Check only the top frame so engine bugs reached from an eval script stay internal.
   const firstFrame = stack
     .split('\n')
     .map((line) => line.trim())
-    .find((line) => line.startsWith('at ') || line.includes('@'))
+    .find((line) => STACK_FRAME_REGEXP.test(line))
   if (!firstFrame) return false
-  return /<anonymous>:\d+:\d+|eval code|\beval\s*\(|^anonymous@/.test(firstFrame)
+  return EVAL_FRAME_REGEXP.test(firstFrame)
 }
 
 /**
