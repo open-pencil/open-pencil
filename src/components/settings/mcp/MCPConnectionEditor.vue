@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { MCPConnectionDraft } from '@/app/integrations/mcp'
+import type {
+  MCPConnectionTestFailure,
+  MCPConnectionTestResult
+} from '@/app/integrations/mcp/probe'
 import type { MCPConnectionFieldErrors } from '@/app/integrations/mcp/settings/form'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 import type { SettingsSaveResult } from '@/app/settings/save-result'
@@ -12,6 +16,7 @@ import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsPage from '@/components/settings/layout/SettingsPage.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSaveFeedback from '@/components/settings/layout/SettingsSaveFeedback.vue'
+import ProviderConnectionTestButton from '@/components/settings/provider/ProviderConnectionTestButton.vue'
 import ProviderSettingsField from '@/components/settings/provider/ProviderSettingsField.vue'
 import ProviderSettingsInput from '@/components/settings/provider/ProviderSettingsInput.vue'
 import ProviderSettingsKeyField from '@/components/settings/provider/ProviderSettingsKeyField.vue'
@@ -25,17 +30,24 @@ const {
   busy,
   error,
   saveResult,
-  fieldErrors = {}
+  fieldErrors = {},
+  testing = false,
+  testResult = null,
+  testError = ''
 } = defineProps<{
   tokenStatus: CredentialStatus
   busy: boolean
   error: string
   saveResult?: SettingsSaveResult | null
   fieldErrors?: MCPConnectionFieldErrors
+  testing?: boolean
+  testResult?: MCPConnectionTestResult | null
+  testError?: string
 }>()
 defineEmits<{
   cancel: []
   save: []
+  test: []
   remove: []
   clear: []
   blurField: [field: 'name' | 'url' | 'credential']
@@ -44,6 +56,29 @@ const automation = useMessages('automation')
 const common = useMessages('common')
 const credentials = useMessages('credentials')
 const settings = useMessages('settings')
+const testStatus = computed(() => {
+  if (testing) return 'testing'
+  if (testError) return 'error'
+  if (!testResult) return 'idle'
+  return testResult.ok ? 'success' : 'error'
+})
+const testFailureMessages = computed<Record<MCPConnectionTestFailure, string>>(() => ({
+  'missing-token': automation.value.connectionTestMissingToken,
+  auth: automation.value.connectionTestAuthFailed,
+  'not-found': automation.value.connectionTestNotFound,
+  'server-error': automation.value.connectionTestServerError,
+  'not-mcp': automation.value.connectionTestNotMCP,
+  'browser-network': automation.value.connectionTestBrowserNetwork,
+  network: automation.value.connectionTestNetwork,
+  timeout: automation.value.connectionTestTimeout
+}))
+const testMessage = computed(() => {
+  if (testError) return testError
+  if (!testResult) return undefined
+  return testResult.ok
+    ? automation.value.connectionTestSuccess({ count: testResult.tools })
+    : testFailureMessages.value[testResult.reason]
+})
 const formElement = useTemplateRef<HTMLFormElement>('formElement')
 defineExpose({ focusInvalid: () => focusInvalidField(formElement.value) })
 </script>
@@ -130,6 +165,12 @@ defineExpose({ focusInvalid: () => focusInvalidField(formElement.value) })
             @blur="$emit('blurField', 'credential')"
           />
         </fieldset>
+        <ProviderConnectionTestButton
+          :status="testStatus"
+          :message="testMessage"
+          :disabled="busy"
+          @test="$emit('test')"
+        />
         <SettingsSaveFeedback :error="error" :result="saveResult" />
       </div>
       <template v-if="draft.id" #footer-start>
