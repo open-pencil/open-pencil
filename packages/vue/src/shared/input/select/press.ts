@@ -12,6 +12,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { tryStartBlurRampDrag } from '#vue/shared/input/blur-ramp'
 import { tryStartConnectorEndDrag } from '#vue/shared/input/connector/end'
 import { tryStartConnectorLineDrag } from '#vue/shared/input/connector/line'
+import { tryStartQuickAdd } from '#vue/shared/input/connector/quick-add'
 import { tryStartGradientDrag } from '#vue/shared/input/gradient'
 import { tryStartLineEndDrag } from '#vue/shared/input/line/end'
 import { tryStartMeshDrag } from '#vue/shared/input/mesh'
@@ -84,6 +85,7 @@ function tryStartHandleDrag(
   if (editedMesh(editor.graph, editor.state.meshEdit)) return false
   if (editedBlurRamp(editor.graph, editor.state.blurRampEdit)) return false
   if (hasShaderHandles(editor.graph, editor.state.shaderEdit)) return false
+  if (tryStartQuickAdd(editor, sx, sy, setDrag)) return true
   if (tryStartShapeHandleDrag(editor, sx, sy, altKey, setDrag)) return true
   if (tryStartConnectorEndDrag(editor, sx, sy, setDrag)) return true
   if (tryStartConnectorLineDrag(editor, cx, cy, sx, sy, setDrag)) return true

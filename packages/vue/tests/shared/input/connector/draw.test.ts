@@ -3,7 +3,12 @@ import { afterEach, expect, test } from 'bun:test'
 import { createEditor, type Editor } from '@open-pencil/core'
 import { boundEndpoint, createConnector, freeEndpoint } from '@open-pencil/scene-graph/connectors'
 
-import { refreshConnectorDrag, startConnectorDraw } from '#vue/shared/input/connector/draw'
+import {
+  handleConnectorDrawMove,
+  refreshConnectorDrag,
+  startConnectorDraw
+} from '#vue/shared/input/connector/draw'
+import { quickAddCursor, tryStartQuickAdd } from '#vue/shared/input/connector/quick-add'
 import type { DragState } from '#vue/shared/input/types'
 
 let editor: Editor
@@ -66,4 +71,103 @@ test('⌘ pressed after the last move pins a drawn end where the pointer is', ()
     magnet: 'NONE',
     position: { x: 60, y: 40 }
   })
+})
+
+test('design documents neither show quick-add cursors nor start quick-add handles', () => {
+  const { target } = square()
+  editor.select([target.id])
+  const drags: DragState[] = []
+  expect(quickAddCursor(editor, 240, 100)).toBeNull()
+  expect(tryStartQuickAdd(editor, 240, 100, (drag) => drags.push(drag))).toBe(false)
+  expect(drags).toHaveLength(0)
+})
+
+test('clicking the right quick-add handle on a board creates a connected copy', () => {
+  const { target } = square()
+  editor.setDocumentKind('board')
+  editor.select([target.id])
+  expect(quickAddCursor(editor, 240, 100)).toBe('pointer')
+  const drags: DragState[] = []
+  expect(tryStartQuickAdd(editor, 240, 100, (drag) => drags.push(drag))).toBe(true)
+  const [drag] = drags
+  if (drag?.type !== 'connector-draw') throw new Error('Expected a quick-add drag')
+  drag.commit()
+  const nodes = [...editor.graph.getAllNodes()]
+  expect(
+    nodes.filter(
+      (node) => node.type === 'RECTANGLE' && node.parentId === editor.state.currentPageId
+    )
+  ).toHaveLength(2)
+  expect(nodes.filter((node) => node.type === 'CONNECTOR')).toHaveLength(1)
+})
+
+test('dragging a quick-add handle joins the shape to another layer', () => {
+  const { page, target } = square()
+  editor.setDocumentKind('board')
+  // Another layer covers the selected edge but leaves its handle visible.
+  editor.graph.createNode('RECTANGLE', page, { x: 185, y: 50, width: 30, height: 100 })
+  const other = editor.graph.createNode('RECTANGLE', page, { x: 400, width: 200, height: 200 })
+  editor.select([target.id])
+  const drags: DragState[] = []
+  expect(tryStartQuickAdd(editor, 240, 100, (drag) => drags.push(drag))).toBe(true)
+  const [drag] = drags
+  if (drag?.type !== 'connector-draw') throw new Error('Expected a connector draw')
+  handleConnectorDrawMove(drag, 500, 100, 500, 100, editor, {})
+  drag.commit()
+  const connector = [...editor.graph.getAllNodes()].find((node) => node.type === 'CONNECTOR')
+  expect(connector?.connectorStart).toMatchObject({ nodeId: target.id, magnet: 'RIGHT' })
+  expect(connector?.connectorEnd?.nodeId).toBe(other.id)
+  editor.undoAction()
+  expect(editor.graph.getNode(connector?.id ?? '')).toBeUndefined()
+})
+
+test('dragging a rotated quick-add handle starts on the selected shape', () => {
+  const { page, target } = square()
+  editor.setDocumentKind('board')
+  editor.graph.updateNode(target.id, { rotation: 90 })
+  const other = editor.graph.createNode('RECTANGLE', page, {
+    x: 0,
+    y: 400,
+    width: 200,
+    height: 200
+  })
+  editor.select([target.id])
+  const drags: DragState[] = []
+  expect(tryStartQuickAdd(editor, 100, 240, (drag) => drags.push(drag))).toBe(true)
+  const [drag] = drags
+  if (drag?.type !== 'connector-draw') throw new Error('Expected a connector draw')
+  handleConnectorDrawMove(drag, 100, 450, 100, 450, editor, {})
+  drag.commit()
+  const connector = [...editor.graph.getAllNodes()].find((node) => node.type === 'CONNECTOR')
+  expect(connector?.connectorStart).toMatchObject({ nodeId: target.id, magnet: 'BOTTOM' })
+  expect(connector?.connectorEnd?.nodeId).toBe(other.id)
+})
+
+test('dragging a nested quick-add handle joins its shape to another layer', () => {
+  editor = createEditor()
+  editor.setDocumentKind('board')
+  const page = editor.state.currentPageId
+  const frame = editor.graph.createNode('FRAME', page, { x: 100, y: 100, width: 200, height: 200 })
+  const target = editor.graph.createNode('RECTANGLE', frame.id, {
+    x: 20,
+    y: 30,
+    width: 80,
+    height: 60
+  })
+  const other = editor.graph.createNode('RECTANGLE', page, {
+    x: 400,
+    y: 130,
+    width: 80,
+    height: 60
+  })
+  editor.select([target.id])
+  const drags: DragState[] = []
+  expect(tryStartQuickAdd(editor, 240, 160, (drag) => drags.push(drag))).toBe(true)
+  const [drag] = drags
+  if (drag?.type !== 'connector-draw') throw new Error('Expected a connector draw')
+  handleConnectorDrawMove(drag, 440, 160, 440, 160, editor, {})
+  drag.commit()
+  const connector = [...editor.graph.getAllNodes()].find((node) => node.type === 'CONNECTOR')
+  expect(connector?.connectorStart?.nodeId).toBe(target.id)
+  expect(connector?.connectorEnd?.nodeId).toBe(other.id)
 })

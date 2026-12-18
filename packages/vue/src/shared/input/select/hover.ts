@@ -2,6 +2,7 @@ import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { layerResizes, layerRotates } from '@open-pencil/scene-graph/generated'
 
 import { connectorLineCursor } from '#vue/shared/input/connector/line'
+import { quickAddCursor } from '#vue/shared/input/connector/quick-add'
 import {
   axisAlignedCursorAngle,
   boxRotationCursor,
@@ -107,12 +108,13 @@ export function updateHoverCursor(
     return null
   }
 
-  // As a press does: a line's ends, a connector's line handles, then resizing, then a label, then
-  // rotation; a read-only document has none.
+  // As a press does: a quick-add handle, a line's ends, a connector's line handles, then resizing,
+  // then a label, then rotation; a read-only document has none.
   const cursor =
     resolveEditorProfile(editor.state).layerEdits !== 'all'
       ? null
-      : ((lineEndAt(editor, cx, cy) ? MOVE_CURSOR : null) ??
+      : (quickAddCursor(editor, cx, cy) ??
+        (lineEndAt(editor, cx, cy) ? MOVE_CURSOR : null) ??
         connectorLineCursor(editor, cx, cy) ??
         getResizeCursorForSelection(cx, cy, editor) ??
         (hitTestLabel(cx, cy, fns) ? null : getRotationCursorForSelection(cx, cy, editor)))

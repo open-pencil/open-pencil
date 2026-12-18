@@ -47,6 +47,9 @@ export type {
 } from './gradient'
 export {
   CONNECTOR_SEGMENT_HANDLE,
+  QUICK_ADD_HANDLE,
+  canQuickAddShape,
+  quickAddHandles,
   connectorRouteHandles,
   connectorScreenEnds,
   connectorScreenLabel,

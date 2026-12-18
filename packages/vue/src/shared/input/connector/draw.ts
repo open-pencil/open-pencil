@@ -21,6 +21,18 @@ export function startConnectorDraw(
   modifiers: AttachModifiers
 ) {
   editor.connectorBegin(cx, cy, modifiers)
+  setDrag(createConnectorDrag(cx, cy, sx, sy, editor, modifiers))
+}
+
+/** Both the connector tool and a shape's handles follow the pointer until release. */
+export function createConnectorDrag(
+  cx: number,
+  cy: number,
+  sx: number,
+  sy: number,
+  editor: Editor,
+  modifiers: AttachModifiers
+): DragConnectorDraw {
   const drag: DragConnectorDraw = {
     type: 'connector-draw',
     startSX: sx,
@@ -32,7 +44,7 @@ export function startConnectorDraw(
     commit: () => editor.connectorRelease(drag.x, drag.y, drag.moved, drag.modifiers),
     cancel: () => editor.connectorCancel()
   }
-  setDrag(drag)
+  return drag
 }
 
 export function handleConnectorDrawMove(
