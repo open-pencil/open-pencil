@@ -4,7 +4,7 @@ import type { FigmaAPI } from '@open-pencil/core/figma-api'
 import { unavailableGenerationTools } from '@open-pencil/core/tools'
 import { isRecord, type UnknownRecord } from '@open-pencil/std/records'
 
-import { generatorsSettled } from '@/app/ai/generation'
+import { generatorsSettled } from '@/app/ai/generation/settled'
 import { agentChatStore } from '@/app/ai/reply/run'
 import { agentSessionOpened, endAgentSession, readAgentSession } from '@/app/automation/agents'
 import {

@@ -10,6 +10,8 @@ import type { AIModelConnection } from '@/app/ai/models/types'
 import { chatGPTImageGenerator, imageGenerationFetch } from '@/app/ai/providers/chatgpt/generation'
 import { cloudGenerators } from '@/app/ai/providers/openpencil/generation'
 
+import { trackGeneratorRefresh } from './settled'
+
 type GeneratorConnection = Pick<AIModelConnection, 'id' | 'providerID' | 'cloudWorkspaceId'>
 
 interface Generators {
@@ -27,8 +29,6 @@ export async function generatorsFor(connection: GeneratorConnection): Promise<Ge
 }
 
 let refresh = 0
-/** The latest refresh, settled however it ended. */
-let refreshing: Promise<void> = Promise.resolve()
 
 /**
  * Points `generate_image` and `generate_vector` at what the Design model's provider generates
@@ -36,21 +36,7 @@ let refreshing: Promise<void> = Promise.resolve()
  * otherwise nothing, for the built-in chat and for agents reaching OpenPencil's tools alike.
  */
 export function refreshGenerators(connection: GeneratorConnection | null): Promise<void> {
-  const work = installGenerators(connection)
-  refreshing = work.catch(() => undefined)
-  return work
-}
-
-/**
- * Resolves once no refresh is under way, so what generates is the Design model's own and not the
- * nothing a refresh installs while it reads the provider.
- */
-export async function generatorsSettled(): Promise<void> {
-  let awaited: Promise<void>
-  do {
-    awaited = refreshing
-    await awaited
-  } while (awaited !== refreshing)
+  return trackGeneratorRefresh(installGenerators(connection))
 }
 
 async function installGenerators(connection: GeneratorConnection | null): Promise<void> {
