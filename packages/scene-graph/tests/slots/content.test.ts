@@ -398,6 +398,30 @@ describe('slot content saved before copies were named by their paths', () => {
     expect(slotChildren(graph, instance)).toEqual(['Default'])
   })
 
+  test('a nested instance swapped before its slot was claimed keeps the component swapped in', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const { small } = panel(graph, page)
+    const iconA = graph.createNode('COMPONENT', page.id, { name: 'Icon A' })
+    const iconB = graph.createNode('COMPONENT', page.id, { name: 'Icon B' })
+    const componentSlot = graph.getChildren(small.id)[0]
+    const nested = expectDefined(graph.createInstance(iconA.id, componentSlot.id))
+    const instance = expectDefined(graph.createInstance(small.id, page.id))
+    const slot = graph.getChildren(instance.id)[0]
+    const copy = expectDefined(graph.getNode(instanceLayerId(instance.id, [nested.id])))
+    graph.swapInstanceComponent(copy.id, iconB.id)
+    const scope = slotScope(graph, slot.id)
+    if (scope.kind !== 'slot') throw new Error(`Expected a slot, got ${scope.kind}`)
+    claimSlotContent(graph, scope)
+    // A layer elsewhere still has an id of its own, so the graph is migrated.
+    const other = expectDefined(graph.createInstance(iconA.id, page.id))
+    graph.createNode('RECTANGLE', other.id, { name: 'Legacy' })
+
+    migrateInstanceLayers(graph)
+
+    expect(copy.componentId).toBe(iconB.id)
+  })
+
   test('an instance placed in a slot names its copies too, so a sync does not copy them again', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]

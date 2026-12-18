@@ -55,17 +55,12 @@ function current(migration: Migration, id: string): string {
   return migration.renames.get(id) ?? id
 }
 
-/**
- * Pairs component layers with the copies an instance holds of them, the way sync used to. Content
- * of a slot the instance owns is its own: only copies it kept under their ids pair there, so a
- * layer added in place of a removed default never takes the default's id.
- */
+/** Pairs component layers with the copies an instance holds of them, the way sync used to. */
 function pairCopies(
   migration: Migration,
   sources: SceneNode[],
   targets: SceneNode[],
-  scope: InstanceScope,
-  owned: boolean
+  scope: InstanceScope
 ): Array<[SceneNode, SceneNode]> {
   const pairs: Array<[SceneNode, SceneNode]> = []
   const pairedSources = new Set<SceneNode>()
@@ -83,11 +78,10 @@ function pairCopies(
         !pairedSources.has(candidate) &&
         (copyLayerId(migration.graph, scope, { id: current(migration, candidate.id) }) ===
           target.id ||
-          (!owned && current(migration, legacySource(migration, target) ?? '') === candidate.id))
+          current(migration, legacySource(migration, target) ?? '') === candidate.id)
     )
     if (source) pair(source, target)
   }
-  if (owned) return pairs
   for (const target of unpaired(targets, pairedTargets)) {
     if (!target.overrideKey) continue
     const source = unpaired(sources, pairedSources).find(
@@ -149,11 +143,15 @@ function migrateCopies(
   const { graph } = migration
   if (sourceParent.id === targetParent.id || graph.isDescendant(targetParent.id, sourceParent.id))
     return
+  // Content of a slot the instance owns is its own and follows no component layer, even where it
+  // kept the ids it had as copies: pairing it would undo what the instance changed, such as a
+  // nested instance it swapped, or give a layer added in place of a removed default that
+  // default's id. Instances placed there are migrated as instances of their own.
+  if (ownsSlotContent(graph, targetParent)) return
   const sources = graph.getChildren(sourceParent.id)
   const targets = graph.getChildren(targetParent.id)
-  const owned = ownsSlotContent(graph, targetParent)
-  const pairs = pairCopies(migration, sources, targets, scope, owned)
-  if (!owned) unlinkUnpaired(targets, pairs)
+  const pairs = pairCopies(migration, sources, targets, scope)
+  unlinkUnpaired(targets, pairs)
   for (const [source, target] of pairs) {
     migration.copies.add(target.id)
     // Sources renamed earlier in this migration are named here by their new ids.
