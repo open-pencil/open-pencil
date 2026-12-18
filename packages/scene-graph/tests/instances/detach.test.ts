@@ -96,6 +96,30 @@ describe('detaching an instance', () => {
   })
 })
 
+test('an instance whose component had a nested instance detached detaches into its layers', () => {
+  const { graph, pageId, instance, tagCopy } = cardInstance()
+  const card = getNodeOrThrow(graph, instance.componentId ?? '')
+  const [nested] = graph.getChildren(card.id)
+  graph.detachInstance(nested.id)
+  graph.syncInstances(card.id)
+
+  // The copy of the detached layer is a frame too, and its layer copies the component's own.
+  expect([tagCopy.type, tagCopy.componentId]).toEqual(['FRAME', null])
+  const [label] = graph.getChildren(tagCopy.id)
+  expect(label.text).toBe('Práctica guiada')
+
+  graph.detachInstance(instance.id)
+  const [frame] = graph.getChildren(instance.id)
+  const [ownLabel] = graph.getChildren(frame.id)
+  expect([instance.type, frame.type, isInstanceLayerId(ownLabel.id)]).toEqual([
+    'FRAME',
+    'FRAME',
+    false
+  ])
+  expect(ownLabel.text).toBe('Práctica guiada')
+  expect(graph.getChildren(pageId)).toContain(instance)
+})
+
 test('a detached instance keeps the auto layout version of its component', () => {
   const graph = new SceneGraph()
   const pageId = graph.getPages()[0].id

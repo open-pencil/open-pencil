@@ -101,7 +101,12 @@ export function syncCopy(
   if (!isEqual(instChild.componentPropertyReferences, compChild.componentPropertyReferences)) {
     updates.componentPropertyReferences = structuredClone(compChild.componentPropertyReferences)
   }
-  if (instChild.type === 'INSTANCE') {
+  if (instChild.type === 'INSTANCE' && compChild.type !== 'INSTANCE') {
+    // The layer was detached inside the component, so its copy is a frame too, whose layers
+    // copy the component's own.
+    updates.type = compChild.type
+    updates.componentId = null
+  } else if (instChild.type === 'INSTANCE') {
     const shown = shownComponentId(graph, context.owner, copyPath(instChild), compChild)
     if (shown !== instChild.componentId) updates.componentId = shown
   }
