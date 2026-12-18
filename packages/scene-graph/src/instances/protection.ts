@@ -1,6 +1,7 @@
 // What an instance's copy keeps through a sync: the fields it, or an instance around it, overrides.
 import { isEmptyObject } from 'es-toolkit/predicate'
 
+import { FACE_KEYS } from '../shared-styles'
 import type { SceneNode } from '../types'
 import { effectBindingTarget, paintBindingTarget } from '../variables/fields'
 import { ownsFillField } from './main-component'
@@ -72,7 +73,8 @@ export function isProtectedSyncField(
 
 /**
  * The fields a copy keeps through a sync: those its owner overrides at its path, the bindings
- * they claim, and a paint's style and bindings when the paints are overridden.
+ * they claim, a paint's style and bindings when the paints are overridden, and the face name
+ * when its family, weight, or slant is.
  */
 export function copyProtection(
   overridden: ReadonlyMap<string, unknown> | ReadonlySet<string>
@@ -80,5 +82,9 @@ export function copyProtection(
   if (overridden.size === 0) return NOTHING_PROTECTED
   const fields = new Set(overridden.keys())
   const protectedField = bindingProtection([fields])
-  return (field: string) => protectedField(field) || ownsFillField(fields, field)
+  // The face name goes with the family, weight, and slant it names, which builds before it was
+  // synced recorded without it.
+  const ownsFace = FACE_KEYS.some((key) => fields.has(key))
+  return (field: string) =>
+    protectedField(field) || ownsFillField(fields, field) || (field === 'fontStyle' && ownsFace)
 }

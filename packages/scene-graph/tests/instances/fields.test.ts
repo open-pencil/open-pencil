@@ -8,7 +8,8 @@ import {
   INSTANCE_SYNC_FIELDS,
   INSTANCE_SYNC_PROPS,
   instanceFieldOwner,
-  overrideClaim
+  overrideClaim,
+  recordInstanceOverride
 } from '@open-pencil/scene-graph/instances'
 import {
   assignmentOverrideField,
@@ -76,5 +77,24 @@ describe('the instance field registry', () => {
     graph.syncInstances(component.id)
     const [copy] = graph.getChildren(instance.id)
     expect([copy.fontWeight, copy.fontStyle]).toEqual([700, 'Heavy'])
+  })
+
+  // Builds before the face was synced recorded only the family, weight, or slant a copy changed.
+  test('keeps the face of a copy whose instance overrides only its weight', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const component = graph.createNode('COMPONENT', page.id)
+    const label = graph.createNode('TEXT', component.id, {
+      text: 'A',
+      fontWeight: 400,
+      fontStyle: 'Regular'
+    })
+    const instance = expectDefined(graph.createInstance(component.id, page.id))
+    const [copy] = graph.getChildren(instance.id)
+    graph.updateNode(copy.id, { fontWeight: 700, fontStyle: 'Bold' })
+    recordInstanceOverride(graph, copy.id, ['fontWeight'])
+    graph.updateNode(label.id, { opacity: 0.5 })
+    graph.syncInstances(component.id)
+    expect([copy.opacity, copy.fontWeight, copy.fontStyle]).toEqual([0.5, 700, 'Bold'])
   })
 })
