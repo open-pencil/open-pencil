@@ -97,6 +97,7 @@ export {
   type InstanceScope
 } from './layer-ids'
 export { isLegacyInstanceLayer, migrateInstanceLayers } from './migrate'
+export { applySyncedStrokeLines } from './synced-fields'
 export {
   appliedOverrideValue,
   layerOverrideValue,
