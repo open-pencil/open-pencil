@@ -1,4 +1,10 @@
-import { executeAtomicTool, isEmptyDocumentChange, type DocumentChange } from '@open-pencil/core'
+import {
+  executeAtomicTool,
+  isEmptyDocumentChange,
+  ReadOnlyDocumentError,
+  resolveEditorProfile,
+  type DocumentChange
+} from '@open-pencil/core'
 import { graphOf } from '@open-pencil/core/figma-api'
 import type { FigmaAPI } from '@open-pencil/core/figma-api'
 import {
@@ -203,6 +209,8 @@ async function editAndRecord(
 export async function runEditorTool(call: EditorToolCall): Promise<unknown> {
   const { store, figma, def, args } = call
   if (!def.mutates) return def.execute(figma, args)
+  const refused = () => toolChangesDocument(def) && !resolveEditorProfile(store.state).edits
+  if (refused()) return toolFailure(new ReadOnlyDocumentError())
   // Fonts load before the edit takes its turn, so an edit never waits on the network.
   try {
     await def.loadFonts(figma, args)
@@ -220,6 +228,8 @@ export async function runEditorTool(call: EditorToolCall): Promise<unknown> {
     // The call's API edits the document it was made for; one replaced while it waited its turn,
     // as the Code panel's preview does, is no longer the one anyone sees.
     if (graphOf(figma) !== store.graph) return { error: DOCUMENT_REPLACED }
+    // The document may have become read-only while this call waited for its turn.
+    if (refused()) return toolFailure(new ReadOnlyDocumentError())
     // Stopped while waiting for its turn: the reply is over, so nothing more is edited.
     if (reply && !reply.run.active) return { error: STOPPED_BEFORE_CALL }
     if (reply) {

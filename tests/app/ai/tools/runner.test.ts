@@ -31,6 +31,44 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, 'window')
 })
 
+test('read-only documents allow listing but refuse all page and folder edits', async () => {
+  const page = store.state.currentPageId
+  const folder = store.createPageFolder('Work')
+  const before = store.getPageTree()
+  const figma = makeFigmaFromStore(store, page)
+  const call = (name: string, args: Record<string, unknown>) =>
+    runEditorTool({
+      store,
+      figma,
+      def: expectDefined(
+        ALL_TOOLS.find((candidate) => candidate.name === name),
+        name
+      ),
+      args,
+      source: 'MCP'
+    })
+  const release = await lock.acquireDocumentEdit(store)
+  const queued = call('create_page', { name: 'Queued' })
+  try {
+    store.setReadOnly(true)
+  } finally {
+    release()
+  }
+  expect(await queued).toMatchObject({ error: expect.stringContaining('read-only') })
+  expect(store.getPageTree()).toEqual(before)
+  expect(await call('list_page_tree', {})).toMatchObject({ items: expect.any(Array) })
+  for (const [name, args] of [
+    ['create_page', { name: 'Draft' }],
+    ['create_page_folder', { name: 'New' }],
+    ['move_page_item', { item_id: page, parent_id: folder }],
+    ['rename_page_folder', { folder_id: folder, name: 'New' }],
+    ['remove_page_folder', { folder_id: folder }]
+  ] as const) {
+    expect(await call(name, args)).toMatchObject({ error: expect.stringContaining('read-only') })
+    expect(store.getPageTree()).toEqual(before)
+  }
+})
+
 test('a call cancelled while it waits for its turn edits nothing', async () => {
   const createShape = expectDefined(
     ALL_TOOLS.find((tool) => tool.name === 'create_shape'),
