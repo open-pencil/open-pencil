@@ -18,6 +18,7 @@ import { sideList } from '@/components/ui/list/side-list'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { menu } from '@/components/ui/menu/menu'
 import Tip from '@/components/ui/overlay/Tip.vue'
+import { DESKTOP_DOWNLOAD_URL, HAS_MGLABS_DOWNLOADS } from '@/constants'
 
 import type { HomeCloudAccount, HomeLocation } from '../cloud/types'
 
@@ -65,6 +66,7 @@ const emit = defineEmits<{
 
 const ui = sideList()
 const menuUI = menu()
+const collaboration = useMessages('collaboration')
 const t = useMessages('cloud/editor')
 const isActive = (location: HomeLocation) =>
   active.kind === location.kind && active.id === location.id
@@ -222,6 +224,12 @@ const workspaceLocations = computed(() =>
           <span :class="ui.trailing()">{{ storage.detail }}</span>
         </button>
       </div>
+    </div>
+    <div v-if="HAS_MGLABS_DOWNLOADS" :class="[ui.group(), 'mt-auto']">
+      <a :href="DESKTOP_DOWNLOAD_URL" target="_blank" rel="noopener" :class="ui.item()">
+        <icon-lucide-download :class="ui.icon()" />
+        <span :class="ui.label()">{{ collaboration.downloadDesktopApp }} OpenPencil</span>
+      </a>
     </div>
   </nav>
 </template>

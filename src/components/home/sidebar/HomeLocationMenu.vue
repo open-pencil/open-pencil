@@ -16,6 +16,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import AppSkeleton from '@/components/ui/feedback/AppSkeleton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { menu } from '@/components/ui/menu/menu'
+import { DESKTOP_DOWNLOAD_URL, HAS_MGLABS_DOWNLOADS } from '@/constants'
 import homeLocationMenuTheme from '@/theme/home/location-menu'
 
 import type { HomeCloudAccount, HomeLocation } from '../cloud/types'
@@ -54,6 +55,7 @@ const emit = defineEmits<{
 
 const ui = homeLocationMenu()
 const menuUI = menu()
+const collaboration = useMessages('collaboration')
 const t = useMessages('cloud/editor')
 const current = computed(() => {
   if (active.kind === 'recent') return t.value.homeRecent
@@ -186,6 +188,15 @@ const isActive = (location: HomeLocation) =>
               :class="ui.check()"
             />
             <span v-else :class="ui.count()">{{ storage.detail }}</span>
+          </DropdownMenuItem>
+        </template>
+        <template v-if="HAS_MGLABS_DOWNLOADS">
+          <DropdownMenuSeparator :class="menuUI.separator()" />
+          <DropdownMenuItem as-child :class="menuUI.item({ justify: 'start' })">
+            <a :href="DESKTOP_DOWNLOAD_URL" target="_blank" rel="noopener">
+              <icon-lucide-download :class="menuUI.icon()" />
+              {{ collaboration.downloadDesktopApp }} OpenPencil
+            </a>
           </DropdownMenuItem>
         </template>
       </DropdownMenuContent>

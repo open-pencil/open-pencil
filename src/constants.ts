@@ -92,8 +92,11 @@ export const OFFICIAL_CLOUD_URL =
 /** Whether this is the editor a Cloud server serves on its own address (`bun run build:cloud`). */
 export const IS_CLOUD_SITE =
   typeof __OPENPENCIL_CLOUD_SITE__ === 'boolean' && __OPENPENCIL_CLOUD_SITE__
-/** Where the desktop app's installers are published. */
-export const DESKTOP_DOWNLOAD_URL = 'https://github.com/open-pencil/open-pencil/releases/latest'
+export const HAS_MGLABS_DOWNLOADS =
+  IS_BROWSER && !IS_TAURI && window.location.hostname === 'figma.vibe.mglabs.pro'
+export const DESKTOP_DOWNLOAD_URL = HAS_MGLABS_DOWNLOADS
+  ? '/downloads'
+  : 'https://github.com/open-pencil/open-pencil/releases/latest'
 export const NODE_DOWNLOAD_URL = 'https://nodejs.org/en/download'
 
 /**

@@ -24,7 +24,7 @@ import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppStatus from '@/components/ui/feedback/AppStatus.vue'
 import AppCopyField from '@/components/ui/input/AppCopyField.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
-import { DESKTOP_DOWNLOAD_URL, MCP_SERVER_DOCS_URL } from '@/constants'
+import { IS_TAURI, DESKTOP_DOWNLOAD_URL, MCP_SERVER_DOCS_URL } from '@/constants'
 
 import MCPFailureAlert from './MCPFailureAlert.vue'
 
@@ -86,7 +86,7 @@ const serverSetup = useMCPServerSetup(() =>
       </AppButton>
     </template>
     <AppAlert v-if="!available" :heading="automation.localServerDesktopOnly">
-      <template #actions>
+      <template v-if="!IS_TAURI" #actions>
         <SettingsLink :href="DESKTOP_DOWNLOAD_URL">{{ ai.aiSetupGetDesktop }}</SettingsLink>
       </template>
     </AppAlert>
