@@ -116,6 +116,19 @@ describe('layers of a swapped instance', () => {
     expect(child('Bar', 1).opacity).toBe(0.5)
   })
 
+  test('give a removed layer back the value its instance records, not the one it showed', () => {
+    const { graph, instance, offVariant, onVariant, child, override } = swappable(
+      rectangles('Badge'),
+      rectangles('Other')
+    )
+    override(child('Badge').id, { opacity: 0.3 })
+    // A record written without touching the layer, as a script's override does.
+    setLayerOverride(graph, child('Badge'), 'opacity', 0.7)
+    graph.swapInstanceComponent(instance.id, onVariant.id)
+    graph.swapInstanceComponent(instance.id, offVariant.id)
+    expect(child('Badge').opacity).toBe(0.7)
+  })
+
   test('leave a layer of the instance’s own with its values when a new layer takes its name', () => {
     const { graph, instance, onVariant, child, override } = swappable(
       rectangles('Bg'),
