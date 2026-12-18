@@ -15,6 +15,8 @@ import {
 // eslint-disable-next-line @open-pencil/structure/no-mixed-case-acronym-identifiers -- Upstream export spelling.
 import { getSignedUrl as getSignedURL } from '@aws-sdk/s3-request-presigner'
 
+import { stagedUploads, STAGED_PART_BYTES, STAGED_PREFIX } from './staged'
+
 const CHECKSUM_METADATA_KEY = 'openpencil-sha256'
 const READINESS_BODY = new TextEncoder().encode('openpencil-ready')
 const READINESS_CHECKSUM = 'Hq6g3mmWpyBNobXoWZIz/d0/d8KLjJyEKqNnJh6KXjA='
@@ -48,7 +50,8 @@ function encryption(config: CloudServerConfig) {
 
 export function createS3ObjectStore(
   config: CloudServerConfig,
-  publicEndpoint?: string
+  publicEndpoint?: string,
+  stageSmallParts = false
 ): ObjectStore {
   const common = {
     region: config.s3Region,
@@ -64,6 +67,11 @@ export function createS3ObjectStore(
   const client = new S3Client({ ...common, endpoint: config.s3Endpoint })
   const signer = publicEndpoint ? new S3Client({ ...common, endpoint: publicEndpoint }) : client
   const nativeSHA256 = config.s3ChecksumVerification === 'native'
+
+  const staged = stagedUploads(client, signer, config.s3Bucket)
+  if (stageSmallParts && (nativeSHA256 || config.s3ServerSideEncryption)) {
+    throw new Error('Staged uploads require metadata verification and bucket-managed encryption')
+  }
 
   async function headObject(key: string) {
     return client.send(
@@ -146,6 +154,7 @@ export function createS3ObjectStore(
     },
 
     async createUpload(input) {
+      if (stageSmallParts && input.byteSize > STAGED_PART_BYTES) return staged.create(input)
       if (input.byteSize > MULTIPART_THRESHOLD) {
         const created = await client.send(
           new CreateMultipartUploadCommand({
@@ -218,6 +227,15 @@ export function createS3ObjectStore(
     },
 
     async completeUpload(input) {
+      if (input.uploadId.startsWith(STAGED_PREFIX)) {
+        const existing = await this.head(input.key)
+        if (!existing) {
+          await staged.complete(input, (bytes, checksum) =>
+            this.write({ key: input.key, bytes, checksum, contentType: 'application/octet-stream' })
+          )
+        }
+        return staged.clear(input)
+      }
       await client.send(
         new CompleteMultipartUploadCommand({
           Bucket: config.s3Bucket,
@@ -231,6 +249,7 @@ export function createS3ObjectStore(
     },
 
     async abortUpload(input) {
+      if (input.uploadId.startsWith(STAGED_PREFIX)) return staged.clear(input)
       try {
         await client.send(
           new AbortMultipartUploadCommand({

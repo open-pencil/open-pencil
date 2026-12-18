@@ -155,6 +155,7 @@ function retry() {
     <CloudDocumentStatus
       v-if="needsAttention"
       :state="state"
+      :error-status="meta?.lastSyncError?.match(/\bHTTP ([45]\d{2})\b/)?.[1]"
       :workspace="location.workspace ?? location.host"
       :host="location.host"
       :saved-ago="savedAgo"

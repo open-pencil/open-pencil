@@ -82,7 +82,11 @@ async function startConfiguredServer(
     await database.destroy()
     throw error
   })
-  const objects = createS3ObjectStore(config, environment.OPENPENCIL_S3_PUBLIC_ENDPOINT)
+  const objects = createS3ObjectStore(
+    config,
+    environment.OPENPENCIL_S3_PUBLIC_ENDPOINT,
+    environment.OPENPENCIL_STAGE_SMALL_PARTS === 'on'
+  )
   const {
     email,
     invitationOutbox,

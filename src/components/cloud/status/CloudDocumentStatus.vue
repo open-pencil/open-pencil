@@ -20,6 +20,7 @@ const cloudStatus = tv(cloudStatusTheme)
  */
 const {
   state,
+  errorStatus,
   workspace,
   host,
   savedAgo = null,
@@ -30,6 +31,7 @@ const {
   canRejoin = false
 } = defineProps<{
   state: CloudSyncState
+  errorStatus?: string
   workspace: string
   host: string
   savedAgo?: string | null
@@ -88,7 +90,16 @@ const summary = computed(() => {
     pending: { label: m.statusSavedOnDevice, detail: m.statusUploadsSoon },
     offline: { label: m.statusSavedOnDevice, detail: m.statusOfflineDetail },
     conflict: { label: m.statusConflict, detail: m.statusConflictDetail },
-    error: { label: m.saveFailedHeading, detail: m.statusErrorDetail }
+    error: {
+      label: m.saveFailedHeading,
+      detail: [
+        errorStatus === '413' ? m.saveTooLargeHeading : null,
+        errorStatus ? `HTTP ${errorStatus}` : null,
+        m.statusErrorDetail
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    }
   }
   return summaries[state]
 })
