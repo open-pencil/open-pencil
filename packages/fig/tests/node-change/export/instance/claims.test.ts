@@ -8,6 +8,7 @@ import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import {
   overridePathKey,
   parseInstanceLayerId,
+  recordInstanceOverride,
   setLayerOverride
 } from '@open-pencil/scene-graph/instances'
 import { pixelLength } from '@open-pencil/scene-graph/text'
@@ -192,6 +193,38 @@ describe('exporting an instance’s claims on its layers', () => {
         letterSpacing: { value: 2, units: 'PIXELS' }
       }
     ])
+  })
+
+  test('claims the weight an instance records after the strokes it recorded earlier', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const component = graph.createNode('COMPONENT', page.id)
+    const black = { type: 'SOLID' as const, color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1 }
+    const stroke = { ...black, visible: true, weight: 1, align: 'INSIDE' as const }
+    graph.createNode('RECTANGLE', component.id, {
+      overrideKey: '2:20',
+      strokes: [stroke],
+      strokeWeight: 1
+    })
+    const instance = expectDefined(graph.createInstance(component.id, page.id), 'instance')
+    const [rect] = graph.getChildren(instance.id)
+    const red = { ...stroke, color: { r: 1, g: 0, b: 0, a: 1 } }
+    graph.updateNode(rect.id, { strokes: [red] })
+    recordInstanceOverride(graph, rect.id, ['strokes'])
+    graph.updateNode(rect.id, { strokeWeight: 4 })
+    recordInstanceOverride(graph, rect.id, ['strokeWeight'])
+
+    const [change] = sceneNodeToKiwi(
+      graph.getNode(instance.id) ?? instance,
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
+
+    const [claim] = symbolDataOf(change)?.symbolOverrides ?? []
+    expect(claim?.strokeWeight).toBe(4)
   })
 
   test('claims on a scaled instance are written in its own space, from what it records', () => {
