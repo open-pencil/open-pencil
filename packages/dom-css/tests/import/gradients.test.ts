@@ -350,29 +350,62 @@ describe('gradients among an element’s backgrounds', () => {
       },
       { backgroundImages: [{ url, bytes: PNG, contentType: 'image/png' }] }
     )
-    const [mark, gradient] = graph.getChildren(layer.id)
-    expect(mark).toMatchObject({ width: 10, height: 10 })
+    const [outline, gradient] = graph.getChildren(layer.id)
+    expect(graph.getChildren(outline.id).at(0)).toMatchObject({ width: 10, height: 10 })
     expect(gradient.fills.map((fill) => fill.type)).toEqual(['GRADIENT_LINEAR'])
     expect(gradient).toMatchObject({ width: 200, height: 100, cornerRadius: 12 })
   })
 
-  test('are cut, as a layer over part of their element, to the corners that part reaches', () => {
-    const { graph, layer } = layerOf({
+  /** Longhand radii as a computed style gives them. */
+  const rounded = (radius: string) => ({
+    'border-top-left-radius': radius,
+    'border-top-right-radius': radius,
+    'border-bottom-right-radius': radius,
+    'border-bottom-left-radius': radius
+  })
+
+  test('are cut, over part of a rounded element, to its outline', () => {
+    const part = {
       'background-image': 'linear-gradient(red, blue)',
       'background-size': '50px 50px',
-      'background-repeat': 'no-repeat',
-      'border-radius': '20px',
-      'border-top-left-radius': '20px',
-      'border-top-right-radius': '20px',
-      'border-bottom-right-radius': '20px',
-      'border-bottom-left-radius': '20px'
+      'background-repeat': 'no-repeat'
+    }
+    // Near a corner without touching the sides that meet there.
+    const near = layerOf({ ...part, 'background-position': '5px 5px', ...rounded('20px') })
+    const [outline] = near.graph.getChildren(near.layer.id)
+    expect(outline).toMatchObject({ width: 200, height: 100, cornerRadius: 20, clipsContent: true })
+    expect(near.graph.getChildren(outline.id).at(0)).toMatchObject({
+      x: 5,
+      y: 5,
+      width: 50,
+      height: 50
+    })
+    // A radius past half the box draws at half of it.
+    const pill = layerOf({ ...part, ...rounded('100px') })
+    expect(pill.graph.getChildren(pill.layer.id).at(0)?.cornerRadius).toBe(50)
+  })
+
+  test('are cut to a box inside the border by its corners there', () => {
+    const padding = {
+      'padding-top': '8px',
+      'padding-right': '8px',
+      'padding-bottom': '8px',
+      'padding-left': '8px'
+    }
+    const { graph, layer } = layerOf({
+      'background-image': 'linear-gradient(red, blue)',
+      'background-size': '10px 10px',
+      'background-clip': 'content-box',
+      'box-sizing': 'border-box',
+      ...padding,
+      ...rounded('20px')
     })
     expect(graph.getChildren(layer.id).at(0)).toMatchObject({
-      independentCorners: true,
-      topLeftRadius: 20,
-      topRightRadius: 0,
-      bottomRightRadius: 0,
-      bottomLeftRadius: 0
+      x: 8,
+      y: 8,
+      width: 184,
+      height: 84,
+      cornerRadius: 12
     })
   })
 

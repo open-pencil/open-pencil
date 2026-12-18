@@ -1,5 +1,6 @@
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { TRANSPARENT } from '@open-pencil/scene-graph/constants'
+import { nodeCornerRadii } from '@open-pencil/scene-graph/corners'
 import { dimension, splitCSSValue } from '@open-pencil/scene-graph/css'
 import { gradientTransformInBox } from '@open-pencil/scene-graph/gradient'
 import type { Matrix, Rect, Size, Vector } from '@open-pencil/scene-graph/primitives'
@@ -343,9 +344,29 @@ function placeFill(
     graph.updateNode(node.id, { fills: [...node.fills, fill] })
     return 0
   }
-  const layer = placeLayer(graph, node, area, [fill], index)
-  // Cut to the layer's corners where it reaches them, as the fill it stands for would be.
-  graph.updateNode(layer.id, cornerRadii(node, area))
+  const radii = clipRadii(node, picture.clip)
+  const clip = insetArea(node, picture.clip)
+  const whole =
+    area.x === clip.x &&
+    area.y === clip.y &&
+    area.width === clip.width &&
+    area.height === clip.height
+  if (!radii || whole) {
+    const layer = placeLayer(graph, node, area, [fill], index)
+    if (radii) graph.updateNode(layer.id, radii)
+    return 1
+  }
+  // Part of a rounded box: a frame the shape of the box it paints in cuts it to that outline,
+  // which the layer itself clips nothing to.
+  const outline = placeLayer(graph, node, clip, [], index)
+  graph.updateNode(outline.id, radii)
+  graph.createNode('RECTANGLE', outline.id, {
+    name: 'background image',
+    ...area,
+    x: area.x - clip.x,
+    y: area.y - clip.y,
+    fills: [fill]
+  })
   return 1
 }
 
@@ -427,9 +448,10 @@ function placePattern(
   if (image.kind !== 'svg' && !copy) return 0
   if (isMask) liftBackground(graph, node, 0, true)
   const frame = placeLayer(graph, node, clip, [], isMask ? 0 : index, isMask ? 'mask' : undefined)
-  // The pattern is cut to the layer's corners where it reaches them, which the layer itself
-  // clips nothing to.
-  graph.updateNode(frame.id, cornerRadii(node, clip))
+  // The pattern is cut to the outline of the box it paints in, which the layer itself clips
+  // nothing to.
+  const radii = clipRadii(node, picture.clip)
+  if (radii) graph.updateNode(frame.id, radii)
   if (isMask) graph.updateNode(frame.id, { isMask: true, maskType: 'ALPHA' })
   const pattern = graph.createNode('FRAME', frame.id, {
     name: 'pattern',
@@ -459,22 +481,20 @@ function placePattern(
 }
 
 /**
- * The corner radii that cut a layer over the part `area` of `node` to the node's outline: the
- * node's own at each corner the area reaches, where it touches both sides that meet there, and
- * none at the others, which lie inside the node.
+ * The corner radii of the box `insets` inside a layer's edges, as the layer rounds it: its own
+ * radii as they draw, fitted to its box, less how far in the box is at each corner, as CSS
+ * shapes a padding or content box inside a rounded border. Null for a box with square corners.
  */
-function cornerRadii(node: SceneNode, area: Rect) {
-  const own = (radius: number) => (node.independentCorners ? radius : node.cornerRadius)
-  const top = area.y <= 0
-  const left = area.x <= 0
-  const bottom = area.y + area.height >= node.height
-  const right = area.x + area.width >= node.width
-  const topLeftRadius = top && left ? own(node.topLeftRadius) : 0
-  const topRightRadius = top && right ? own(node.topRightRadius) : 0
-  const bottomRightRadius = bottom && right ? own(node.bottomRightRadius) : 0
-  const bottomLeftRadius = bottom && left ? own(node.bottomLeftRadius) : 0
-  const independentCorners =
-    new Set([topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius]).size > 1
+function clipRadii(node: SceneNode, insets: ContentInsets) {
+  const [topLeft, topRight, bottomRight, bottomLeft] = nodeCornerRadii(node)
+  const inside = (radius: number, a: number, b: number) => Math.max(0, radius - Math.max(a, b))
+  const topLeftRadius = inside(topLeft, insets.top, insets.left)
+  const topRightRadius = inside(topRight, insets.top, insets.right)
+  const bottomRightRadius = inside(bottomRight, insets.bottom, insets.right)
+  const bottomLeftRadius = inside(bottomLeft, insets.bottom, insets.left)
+  const radii = [topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius]
+  if (radii.every((radius) => radius === 0)) return null
+  const independentCorners = radii.some((radius) => radius !== topLeftRadius)
   return {
     cornerRadius: independentCorners ? 0 : topLeftRadius,
     topLeftRadius,
