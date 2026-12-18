@@ -72,7 +72,7 @@ function begin(ctx: EditorContext, options: RecordEditOptions) {
   const selectedBefore =
     typeof requested === 'string' ? [...ctx.state.selectedIds] : [...requested.before]
   const graph = ctx.graph
-  // Set when layers are renamed while the edit waits, as another edit's variant switch can.
+  // Set when layers the edit names are renamed while it waits, as by another edit's switch.
   let untracked = false
   const finish = captureDocumentChange(graph, pageId, () => {
     untracked = true

@@ -68,4 +68,60 @@ describe('layers renamed where history cannot follow them', () => {
     expect(editor.undo.canUndo).toBe(false)
     expect(editor.graph.getNode(cardId)?.width).toBe(120)
   })
+
+  test('an edit that waits while another renames layers it never touched keeps its step', async () => {
+    const { editor, card, other } = setup()
+    const font = Promise.withResolvers<undefined>()
+
+    const waiting = editor.recordEditAsync({ label: 'Agent' }, async () => {
+      editor.graph.updateNode(card.id, { width: 120 })
+      await editor.graph.waitOutsideEdit(font.promise)
+    })
+    editor.recordEdit({ label: 'Rename' }, () =>
+      editor.graph.renameNodes(new Map([[other.id, 'renamed']]))
+    )
+    font.resolve(undefined)
+    await waiting
+
+    expect(editor.undo.undo()).toBe('Agent')
+    expect(editor.graph.getNode(card.id)?.width).toBe(100)
+  })
+
+  test('an edit that fails after another renamed layers it never touched is rolled back', async () => {
+    const { editor, card, other } = setup()
+    const font = Promise.withResolvers<undefined>()
+
+    const waiting = editor.recordEditAsync({ label: 'Agent' }, async () => {
+      editor.graph.updateNode(card.id, { width: 120 })
+      await editor.graph.waitOutsideEdit(font.promise)
+      throw new Error('failed')
+    })
+    editor.recordEdit({ label: 'Rename' }, () =>
+      editor.graph.renameNodes(new Map([[other.id, 'renamed']]))
+    )
+    font.resolve(undefined)
+    await expect(waiting).rejects.toThrow('failed')
+
+    expect(editor.graph.getNode(card.id)?.width).toBe(100)
+    expect(editor.graph.getNode('renamed')?.width).toBe(10)
+  })
+
+  test('a failed edit puts nothing back onto a layer that took the id of one it removed', async () => {
+    const { editor, card, other } = setup()
+    const cardId = card.id
+    const font = Promise.withResolvers<undefined>()
+
+    const waiting = editor.recordEditAsync({ label: 'Agent' }, async () => {
+      editor.graph.deleteNode(cardId)
+      await editor.graph.waitOutsideEdit(font.promise)
+      throw new Error('failed')
+    })
+    editor.recordEdit({ label: 'Rename' }, () =>
+      editor.graph.renameNodes(new Map([[other.id, cardId]]))
+    )
+    font.resolve(undefined)
+    await expect(waiting).rejects.toThrow('failed')
+
+    expect(editor.graph.getNode(cardId)?.width).toBe(10)
+  })
 })

@@ -174,6 +174,18 @@ function withCommentsOf(root: SceneNode, live: SceneNode): SceneNode {
   }
 }
 
+/** Whether `layer` names any of `ids`: as its own, its parent's, a child's, or a connector end's. */
+function namesAny(layer: SceneNode, ids: ReadonlySet<string>): boolean {
+  const named = (id: string | null | undefined) => id != null && ids.has(id)
+  return (
+    named(layer.id) ||
+    named(layer.parentId) ||
+    layer.childIds.some(named) ||
+    named(layer.connectorStart?.nodeId) ||
+    named(layer.connectorEnd?.nodeId)
+  )
+}
+
 /**
  * A copy that keeps the layer's values as they are now. Values are replaced, never written into
  * (`materialize-instance.ts` in `@open-pencil/fig`), so sharing them is safe; the graph edits
@@ -269,8 +281,8 @@ function touchedIds(impact: ReturnType<typeof createSceneMutationImpact>): Set<s
  *
  * While the edit waits outside itself (`SceneGraph.waitOutsideEdit`), changes are someone else's:
  * they stay out of the edit, and a layer or record they changed that the edit had not starts
- * from its new state. Layers renamed meanwhile are no longer where the edit's ids name them,
- * which `lostTrack` is told.
+ * from its new state. When layers the edit copied or added are renamed meanwhile, or others take
+ * their ids, the edit's ids no longer name them, which `lostTrack` is told.
  */
 export function captureDocumentChange(
   graph: SceneGraph,
@@ -305,6 +317,17 @@ export function captureDocumentChange(
     reordered: (id) => place(id)
   })
   let stopElsewhere: () => void = () => undefined
+  /**
+   * Whether a rename moves ids the edit names: those of layers it added, and any its copies of
+   * layers as they were hold, or one such a copy had that another layer takes.
+   */
+  const followsRename = (renamed: ReadonlyMap<string, string>) => {
+    const sources = new Set(renamed.keys())
+    return (
+      [...renamed].some(([from, to]) => created.has(from) || captured.has(to)) ||
+      [...captured.values()].some((layer) => namesAny(layer, sources))
+    )
+  }
 
   /** Copies `node` and each ancestor below its page not copied yet, nearest first. */
   function copyLineage(node: SceneNode) {
@@ -324,8 +347,9 @@ export function captureDocumentChange(
       else if (!layersAtPause.has(node.id)) layersAtPause.set(node.id, captureNode(node))
     },
     renamed: (renamed) => {
-      if (elsewhere) lostTrack?.()
-      else renames.push([...renamed])
+      if (!elsewhere) renames.push([...renamed])
+      // Someone else's rename of layers the edit never named leaves its ids where they were.
+      else if (followsRename(renamed)) lostTrack?.()
     },
     beforeRecord: (kind, id) => {
       if (kind === 'variable') {
