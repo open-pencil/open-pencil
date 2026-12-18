@@ -332,7 +332,9 @@ export function createShadowSilhouetteScene(graph: SceneGraph, pageId: string): 
 
 /**
  * A filled rectangle with an outside stroke, whose inner shadow is cast from its whole silhouette:
- * the spread shrinks the hole that silhouette cuts, as Figma draws it.
+ * the spread shrinks the hole that silhouette cuts, as Figma draws it. The layer is the silhouette
+ * scene's cell size, 40px in from the origin, so with its 8px stroke it sits inside the spec's
+ * 230 × 190 crop with a margin on every side.
  */
 export function createInnerShadowSpreadScene(graph: SceneGraph, pageId: string): void {
   graph.createNode('RECTANGLE', pageId, {
