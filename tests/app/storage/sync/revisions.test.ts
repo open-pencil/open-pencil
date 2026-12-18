@@ -14,7 +14,8 @@ import {
   resumeStorageSync,
   StorageConflictChangedError,
   syncUIState,
-  takeStoredVersion
+  takeStoredVersion,
+  type OutboxJob
 } from '@/app/storage/sync'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
@@ -499,40 +500,82 @@ describe('a failed upload of a save another window uploaded meanwhile', () => {
     })
   })
 
-  test('leaves the copy synced when that upload finishes after the failure is recorded', async () => {
-    await save('canvas-1', [1])
-    const putDocument = provider.adapter.putDocument.bind(provider.adapter)
+  /** Another window uploads the copy's save `revision` and finishes it, removing its job. */
+  async function uploadedElsewhere(revision: number, jobId: string) {
+    const bytes = await store.readFig('canvas-1')
+    if (!bytes) throw new Error('Expected the copy')
+    const base = provider.documents.get('canvas-1')?.revision ?? null
+    const written = await putDocument(
+      'canvas-1',
+      bytes,
+      { name: 'Design', updatedAt: '' },
+      () => undefined,
+      {
+        baseRevision: base
+      }
+    )
+    await store.updateMeta('canvas-1', {
+      syncedRevision: revision,
+      syncedRemoteRevision: written.revision,
+      remoteRevision: written.revision,
+      syncStatus: 'synced',
+      lastSyncError: null
+    })
+    await getOutbox().remove(jobId)
+  }
+
+  let putDocument: RevisionedProvider['adapter']['putDocument']
+
+  /** This window's next upload fails, and `meanwhile` runs once it has rescheduled the save. */
+  function failingWhile(meanwhile: (job: OutboxJob) => Promise<void>) {
+    putDocument = provider.adapter.putDocument.bind(provider.adapter)
     spyOn(provider.adapter, 'putDocument').mockRejectedValueOnce(new Error('network down'))
-    // Another window uploads the save and finishes it once this window has rescheduled it.
     const update = getOutbox().update.bind(getOutbox())
     spyOn(getOutbox(), 'update').mockImplementationOnce(async (job, matches) => {
       const recorded = await update(job, matches)
-      const bytes = await store.readFig('canvas-1')
-      if (!bytes) throw new Error('Expected the copy')
-      const written = await putDocument(
-        'canvas-1',
-        bytes,
-        { name: 'Design', updatedAt: '' },
-        () => undefined,
-        {
-          baseRevision: 'r1'
-        }
-      )
-      await store.updateMeta('canvas-1', {
-        syncedRevision: job.revision,
-        syncedRemoteRevision: written.revision,
-        remoteRevision: written.revision,
-        syncStatus: 'synced',
-        lastSyncError: null
-      })
-      await getOutbox().remove(job.id)
+      await meanwhile(job)
       return recorded
+    })
+  }
+
+  test('leaves the copy synced when that upload finishes after the failure is recorded', async () => {
+    await save('canvas-1', [1])
+    failingWhile((job) => uploadedElsewhere(job.revision, job.id))
+
+    await save('canvas-1', [1, 2])
+
+    expect(await getOutbox().list()).toEqual([])
+    expect(await store.getMeta('canvas-1')).toMatchObject({
+      syncStatus: 'synced',
+      lastSyncError: null
+    })
+  })
+
+  test('leaves the copy synced when a later save uploads too after the failure is recorded', async () => {
+    await save('canvas-1', [1])
+    failingWhile(async (job) => {
+      await uploadedElsewhere(job.revision, job.id)
+      // A save made from it then uploads as well.
+      setOnline(false)
+      const later = await persistStorageCanvasLocally({
+        ...location,
+        canvasId: 'canvas-1',
+        name: 'Design',
+        figBytes: new Uint8Array([1, 2, 3]),
+        coverBytes: null,
+        base: { localRevision: job.revision, remoteRevision: null }
+      })
+      const [queued] = await getOutbox().list()
+      if (!queued) throw new Error('Expected the later save to be queued')
+      await uploadedElsewhere(later.revision, queued.id)
+      setOnline(true)
     })
 
     await save('canvas-1', [1, 2])
 
     expect(await getOutbox().list()).toEqual([])
     expect(await store.getMeta('canvas-1')).toMatchObject({
+      revision: 3,
       syncStatus: 'synced',
       lastSyncError: null
     })
