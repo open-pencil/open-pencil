@@ -167,8 +167,9 @@ export async function openLibraryMainComponent(
  */
 export function watchLibraryMainComponents(): () => void {
   const listening = new Map<EditorStore, () => void>()
+  const shown = useActiveEditorStoreRef()
   const stopShown = watch(
-    useActiveEditorStoreRef(),
+    () => shown.value,
     (shown) => {
       const editor = shown && toRaw(shown)
       if (!editor || listening.has(editor)) return
@@ -184,8 +185,10 @@ export function watchLibraryMainComponents(): () => void {
     },
     { immediate: true }
   )
+  // A document stays heard while its tab is open or it is shown, as a version preview is apart
+  // from any tab; once neither, its listener goes, so it does not keep the document alive.
   const stopClosed = watch(
-    () => getTabsSnapshot().map((tab) => toRaw(tab.store)),
+    () => [...getTabsSnapshot().map((tab) => toRaw(tab.store)), shown.value && toRaw(shown.value)],
     (open) => {
       for (const [editor, unsubscribe] of listening) {
         if (open.includes(editor)) continue

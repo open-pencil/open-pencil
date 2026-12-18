@@ -90,11 +90,15 @@ export function createCanvasViewActions(
   function playFrame(frameId: string): void {
     if (ctx.state.canvasView.id !== 'edit' || ctx.state.playingFrames.has(frameId)) return
     if (!canPlayFrame(frameId)) return
-    // The Motion timeline's playhead would hold the frame at its moment.
-    const playhead = ctx.state.motionPlayhead
-    if (playhead && isWithin(ctx.graph, frameId, playhead.frameId)) motion.clearMotionPlayhead()
+    releaseFromTimeline(frameId)
     const run = { revision: 0, motion: startedMotion(true) }
     setPlayingFrames(new Map(ctx.state.playingFrames).set(frameId, run))
+  }
+
+  /** Takes a frame back from the Motion timeline, whose playhead would hold it at its moment. */
+  function releaseFromTimeline(frameId: string): void {
+    const playhead = ctx.state.motionPlayhead
+    if (playhead && isWithin(ctx.graph, frameId, playhead.frameId)) motion.clearMotionPlayhead()
   }
 
   /** Stops a frame played in place; the canvas draws it as designed again. */
@@ -109,6 +113,7 @@ export function createCanvasViewActions(
   function resetFrame(frameId: string): void {
     const run = ctx.state.playingFrames.get(frameId)
     if (!run) return
+    releaseFromTimeline(frameId)
     const restarted = { revision: run.revision + 1, motion: startedMotion(true) }
     setPlayingFrames(new Map(ctx.state.playingFrames).set(frameId, restarted))
   }

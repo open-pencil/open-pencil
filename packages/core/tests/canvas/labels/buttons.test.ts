@@ -70,6 +70,22 @@ describe('buttons shown on hover', () => {
   })
 })
 
+describe('buttons shown always and on hover', () => {
+  test('share one room, those always shown keeping their places', () => {
+    const node = createDefaultNode(() => 'frame', 'FRAME', { width: 92 })
+    const overlays = {
+      titleActions: ['export', 'chat', 'play'] satisfies TitleAction[],
+      titleHoverActions: ['export', 'chat'] satisfies TitleAction[],
+      titlePlay: () => ({ playable: true, state: 'playing' as const })
+    }
+    const idle = titleButtonsOf(node, 92, overlays, false)
+    const focused = titleButtonsOf(node, 92, overlays, true)
+    const room = titleButtonsShown(92, Infinity)
+    expect(focused.buttons.length).toBeLessThanOrEqual(room)
+    expect(focused.buttons.slice(-idle.buttons.length)).toEqual(idle.buttons)
+  })
+})
+
 describe('a turned title row', () => {
   test('is found by the pointer on the row itself, not in the box around it', () => {
     // A 100 by 20 row turned 45 degrees about its start, at (200, 200) on the canvas element.

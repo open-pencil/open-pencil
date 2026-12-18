@@ -92,11 +92,14 @@ export function setActionVisibility(
   visibility: ActionVisibility
 ): FrameHeaderLayout {
   const hidden = layout.hidden.filter((entry) => entry !== action)
-  const onHover = layout.onHover.filter((entry) => entry !== action)
+  const onHover = new Set(layout.onHover.filter((entry) => entry !== action))
   return {
     ...layout,
     hidden: visibility === 'off' ? [...hidden, action] : hidden,
-    onHover: visibility === 'hover' ? [...onHover, action] : onHover
+    // In the buttons' order, so the same choices always read the same.
+    onHover: layout.actions.filter((entry) =>
+      entry === action ? visibility === 'hover' : onHover.has(entry)
+    )
   }
 }
 

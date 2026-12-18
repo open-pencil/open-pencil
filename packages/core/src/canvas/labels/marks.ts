@@ -1,6 +1,6 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { shownStatusState } from '@open-pencil/scene-graph/statuses'
 
@@ -13,12 +13,12 @@ import {
   drawTitleButtonsBackdrop,
   TITLE_BUTTONS_FADE,
   titleButtonsOf,
-  titleButtonsWidth
+  titleButtonsWidth,
+  titleHitArea
 } from './buttons'
 import {
   drawStatusDot,
   placeStatusLabel,
-  screenRect,
   STATUS_DOT_SIZE,
   statusDotCenter,
   statusDotHitRect
@@ -172,9 +172,8 @@ function drawButtons(
     const shown = titleButtonsOf(node, width, overlays, true).buttons
     const zone = titleButtonsWidth(shown.length)
     const row = { x: width - zone, y: top, width: zone, height: bottom - top }
-    const inverse = Matrix.invert(matrix)
-    if (inverse)
-      r.titleRows.push({ nodeId: node.id, rect: screenRect(matrix, row), local: row, inverse })
+    const area = titleHitArea(matrix, row)
+    if (area) r.titleRows.push({ nodeId: node.id, ...area })
   }
   const from = width - titleButtonsWidth(buttons.length)
   if (buttons.length > reserved && marksEnd > from - TITLE_BUTTONS_FADE)
@@ -191,7 +190,9 @@ function drawButtons(
       hovered: hovered?.nodeId === node.id ? hovered.button : null,
       paused: play?.state === 'paused'
     },
-    (button, rect) =>
-      r.titleButtons.push({ nodeId: node.id, button, rect: screenRect(matrix, rect) })
+    (button, rect) => {
+      const area = titleHitArea(matrix, rect)
+      if (area) r.titleButtons.push({ nodeId: node.id, button, ...area })
+    }
   )
 }

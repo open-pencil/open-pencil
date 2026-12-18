@@ -1,4 +1,4 @@
-import { computed, shallowRef, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 import IconPause from '~icons/lucide/pause'
 import IconPlay from '~icons/lucide/play'
 
@@ -61,6 +61,8 @@ export function useFrameHeader(
 
   /** The open menu: More's, or Customize alone after a right-click. */
   const menu = shallowRef<{ at: PlacedTitleButton; full: boolean } | null>(null)
+  // It opens beside the button where it was, which a pan or zoom moves away from it.
+  onScopeDispose(store.onEditorEvent('viewport:changed', () => (menu.value = null)))
 
   function playOf(nodeId: string) {
     return { playable: store.canPlayFrame(nodeId), state: store.framePlayState(nodeId) }

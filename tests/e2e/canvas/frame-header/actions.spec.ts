@@ -148,3 +148,17 @@ test('a frame keeps playing in its pane while another pane is used', async () =>
     await expect.poll(async () => (await canvas.screenshot()).equals(drawn)).toBe(false)
   }
 })
+
+test('the View menu plays the selected frame in place and stops it', async () => {
+  const { page } = editor
+  const { frameId } = await createFrames()
+  await frames.select(frameId)
+  const playFromMenu = async () => {
+    await page.getByRole('menuitem', { name: 'View', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Play Selected Frame' }).click()
+  }
+  await playFromMenu()
+  await expect(island(page, frameId)).toHaveCount(1)
+  await playFromMenu()
+  await expect(island(page, frameId)).toHaveCount(0)
+})

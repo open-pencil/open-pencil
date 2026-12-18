@@ -1,11 +1,11 @@
 import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
-import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
+import type { Color, Rect } from '@open-pencil/scene-graph/primitives'
 
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 
-import { placedAt } from './status'
+import { placedAt, screenRect } from './status'
 
 /** What a host can put at the right end of a frame's or component's title, in its default order. */
 export const TITLE_ACTIONS = ['play', 'export', 'chat', 'more'] as const
@@ -24,20 +24,29 @@ export interface TitlePlay {
  * The row of a title whose buttons show on hover, in canvas-element CSS pixels: the pointer over
  * any of it keeps them shown, so they stay put on the way to them.
  */
-export interface PlacedTitleRow {
+export interface PlacedTitleRow extends TitleHitArea {
   nodeId: string
-  /** The box around the row on the canvas element, for a quick test. */
+}
+
+/** Where something on a title is: on the canvas element, and in the title's own, maybe turned, space. */
+export interface TitleHitArea {
+  /** The box around it on the canvas element, for a quick test. */
   rect: Rect
-  /** The row in its title's own pixel space, and the map from canvas-element pixels into it. */
+  /** It in its title's own pixel space, and the map from canvas-element pixels into it. */
   local: Rect
   inverse: Mat3
 }
 
+/** Where `local`, drawn in a title's space under `matrix`, is for hit testing; null if flat. */
+export function titleHitArea(matrix: Mat3, local: Rect): TitleHitArea | null {
+  const inverse = Matrix.invert(matrix)
+  return inverse && { rect: screenRect(matrix, local), local, inverse }
+}
+
 /** A title button drawn in the last frame, in canvas-element CSS pixels, for hit testing. */
-export interface PlacedTitleButton {
+export interface PlacedTitleButton extends TitleHitArea {
   nodeId: string
   button: TitleButton
-  rect: Rect
 }
 
 /** A title button's width and height in screen pixels, its icon's, and the gap before the first. */
@@ -101,15 +110,23 @@ export function titleButtonsOf(
   const actions = node.type === 'SLIDE' ? [] : (overlays?.titleActions ?? [])
   const onHover = overlays?.titleHoverActions ?? []
   const play = actions.includes('play') && overlays?.titlePlay ? overlays.titlePlay(node) : null
-  const fit = (shown: readonly TitleAction[]) => {
-    const wanted = fitTitleButtons(shown, actions, play ?? NO_PLAY, Infinity).shown
-    return fitTitleButtons(shown, actions, play ?? NO_PLAY, titleButtonsShown(width, wanted.length))
-      .shown
-  }
-  const always = fit(actions.filter((action) => !onHover.includes(action)))
+  const done = play ?? NO_PLAY
+  // One room for all of them: those always shown take it first, then those joining on hover.
+  const room = titleButtonsShown(
+    width,
+    fitTitleButtons(actions, actions, done, Infinity).shown.length
+  )
+  const always = fitTitleButtons(
+    actions.filter((action) => !onHover.includes(action)),
+    actions,
+    done,
+    room
+  ).shown
   if (!focused || onHover.length === 0) return { buttons: always, reserved: always.length, play }
   // Those shown on hover come in to the left, so the buttons always there stay where they were.
-  const joining = fit(actions).filter((button) => !always.includes(button))
+  const joining = fitTitleButtons(actions, actions, done, room)
+    .shown.filter((button) => !always.includes(button))
+    .slice(0, Math.max(0, room - always.length))
   return { buttons: [...joining, ...always], reserved: always.length, play }
 }
 
@@ -119,26 +136,24 @@ export function titleButtonsWidth(count: number): number {
 }
 
 /**
- * The title row under a point, for keeping its buttons shown while the pointer is on it. A turned
- * title's row is turned too, so the point is read in the row's own space, not by the box around it.
+ * The topmost of `placed` under a point. A turned title's parts are turned too, so the point is
+ * read in their own space, not by the boxes around them, which overlap their neighbours'.
  */
-export function hitTestTitleRows(
-  placed: readonly PlacedTitleRow[],
-  x: number,
-  y: number
-): PlacedTitleRow | null {
+function titleAreaAt<T extends TitleHitArea>(placed: readonly T[], x: number, y: number): T | null {
   return (
     placed.findLast(({ rect, local, inverse }) => {
       if (!placedAt([{ rect }], x, y)) return false
-      return placedAt([{ rect: local }], ...xy(Matrix.mapPoint(inverse, { x, y }))) !== null
+      const point = Matrix.mapPoint(inverse, { x, y })
+      return placedAt([{ rect: local }], point.x, point.y) !== null
     }) ?? null
   )
 }
 
-const xy = ({ x, y }: Vector): [number, number] => [x, y]
+/** The title row under a point, for keeping its buttons shown while the pointer is on it. */
+export const hitTestTitleRows = titleAreaAt<PlacedTitleRow>
 
 /** The topmost title button under a point; buttons drawn last are on top. */
-export const hitTestTitleButtons = placedAt<PlacedTitleButton>
+export const hitTestTitleButtons = titleAreaAt<PlacedTitleButton>
 
 /**
  * Lucide's icons in its 24 unit box, as SVG path data, drawn with its 2 unit round strokes: Play,
@@ -210,6 +225,8 @@ export function drawTitleButtonsBackdrop(
     null,
     r.ck.TileMode.Clamp
   )
+  // Opaque, so the paint's alpha, as a hover tint left it, does not thin the fade.
+  r.auxFill.setColorComponents(red, g, b, 1)
   r.auxFill.setShader(shader)
   canvas.drawRect(r.ck.LTRBRect(from - TITLE_BUTTONS_FADE, top, to, bottom), r.auxFill)
   r.auxFill.setShader(null)

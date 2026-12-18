@@ -44,6 +44,13 @@ describe('frame header layout', () => {
     expect(actionVisibility(layout, 'export')).toBe('hover')
     layout = setActionVisibility(layout, 'export', 'always')
     expect(actionVisibility(layout, 'export')).toBe('always')
+    // Back to hover reads as the default again, in the buttons' order.
+    const roundTrip = setActionVisibility(
+      setActionVisibility(DEFAULT_FRAME_HEADER, 'chat', 'always'),
+      'chat',
+      'hover'
+    )
+    expect(roundTrip.onHover).toEqual(DEFAULT_FRAME_HEADER.onHover)
     layout = setActionVisibility(layout, 'more', 'off')
     expect(normalizeFrameHeader(layout)).toEqual(layout)
     expect(actionVisibility(layout, 'more')).toBe('off')

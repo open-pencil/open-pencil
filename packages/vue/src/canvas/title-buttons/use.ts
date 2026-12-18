@@ -53,9 +53,10 @@ export function useCanvasTitleButtons(
   }
 
   function hover(button: PlacedTitleButton | null) {
+    // This canvas's own, always: split canvases share the editor's state but not this.
+    hovered.value = button
     const before = editor.state.hoveredTitleButton
     if (before?.nodeId === button?.nodeId && before?.button === button?.button) return
-    hovered.value = button
     editor.state.hoveredTitleButton = button && { nodeId: button.nodeId, button: button.button }
     editor.requestRepaint()
   }

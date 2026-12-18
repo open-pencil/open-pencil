@@ -46,7 +46,7 @@ Each page remembers where you were the last time you saw it.
 
 A frame or component placed directly on the page or in a section has a header above it: its name, and a dot when it has a [status](./statuses). Frames that can play also show ▶ at the right end of their header, and pointing at a frame or selecting it adds **Add to chat** (✦) and **More actions** (⋯).
 
-- **Play** runs that frame in place while you keep editing around it. It shows on frames with [working controls](./behaviours) or [motion](./motion). While a frame plays, its header has buttons to stop it, restart it, and pause its motion.
+- **Play** runs that frame in place while you keep editing around it. It shows on frames with [working controls](./behaviours) or [motion](./motion). While a frame plays, its header has buttons to stop it, restart it, and pause its motion. **View → Play Selected Frame** plays or stops the selected frame too, also from the command palette.
 - **Add to chat** mentions the frame in the message you're writing to the AI.
 - **More actions** holds the buttons the header doesn't show, such as **Export as PNG**, and **Customize frame header…**. Buttons that don't fit a narrow header go there too.
 

@@ -199,6 +199,8 @@ onUnmounted(cleanupInteractions)
 
 const { activeTab: propertiesTab } = useAIChat()
 const openStatusLabel = shallowRef<PlacedStatusLabel | null>(null)
+// Its menu opens beside the label where it was, which a pan or zoom moves away from it.
+onUnmounted(store.onEditorEvent('viewport:changed', () => (openStatusLabel.value = null)))
 const { cursor: statusLabelCursor } = useCanvasStatusLabels(canvasRef, store, {
   hitTest: hitTestStatusLabel,
   onActivate: (label) => {
