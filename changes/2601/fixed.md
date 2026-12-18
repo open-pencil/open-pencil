@@ -3,3 +3,4 @@
 - A layer inside an instance keeps the value its variable gave it when the variable is unbound, through component and variable edits, as in Figma (#2601).
 - Instance overrides of size limits, wrap, stacking order, clipping, grid style, paragraph indent, list spacing and hanging list markers, leading trim, text decoration style, thickness, offset, colour, and skip ink, and font features survive component edits and saving a `.fig` file (#2601).
 - Text decoration thickness and underline offset set back to Auto in Figma open as Auto instead of 10 px, and a scaled instance's size limits, paragraph spacing and indent, list spacing, and decoration lengths scale with it (#2601).
+- Two people overriding different layers of one instance at the same time in a collaboration room both keep their edits (#2601).
