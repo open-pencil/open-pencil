@@ -155,14 +155,17 @@ export async function persistStorageCanvasLocally(
     baseRevision,
     name: options.name
   })
-  // Replacing the queued save it was made from, it builds on what that one did.
+  // Replacing the queued save it was made from, it builds on what that one did. The save is in
+  // either way, and its job says so: a failure leaves only the copy's note of it behind.
   const builtOn = queued.baseRevision ?? null
   if (builtOn !== baseRevision) {
-    await runtime.store.updateMeta(
-      options.canvasId,
-      { remoteRevision: builtOn },
-      { expectedRevision: metadata.revision }
-    )
+    await runtime.store
+      .updateMeta(
+        options.canvasId,
+        { remoteRevision: builtOn },
+        { expectedRevision: metadata.revision }
+      )
+      .catch((error: unknown) => console.warn('[Storage] recording a save’s base failed:', error))
   }
   // This save replaces the one it was made from in the queue, so what was set aside of it goes.
   // The save is in either way: a failure leaves it for the engine's next pump to drop, as a save

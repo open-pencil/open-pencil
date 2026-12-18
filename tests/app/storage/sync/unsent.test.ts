@@ -1,5 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
+import { isEqual } from 'es-toolkit'
+
 import {
   adoptStoredVersion,
   getOutbox,
@@ -314,5 +316,44 @@ describe('a save whose cleanup fails once it is queued', () => {
     await drain()
     expect(await queued()).toBe(1)
     expect(await conflict()).toMatchObject({ revision: copy?.revision })
+  })
+})
+
+describe('a save whose lineage write fails once it is queued', () => {
+  test('is saved, and the next save builds on it', async () => {
+    const first = await openWindow()
+    const second = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    setOnline(false)
+    await editAndSave(second, 'Second')
+    await editAndSave(first, 'First')
+    setOnline(true)
+    await drain()
+    // The second window's save is replaced and builds on the stored version, while the first
+    // window's, which holds the copy, waits on a conflict of its own.
+    await replaceStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
+    setOnline(false)
+    // Recording what the second window's next save builds on fails once it is queued.
+    const updateMeta = storage.store.updateMeta.bind(storage.store)
+    spyOn(storage.store, 'updateMeta').mockImplementationOnce(async (id, patch, options) => {
+      if (isEqual(Object.keys(patch), ['remoteRevision'])) throw new Error('database closed')
+      return updateMeta(id, patch, options)
+    })
+    second.graph.createNode('FRAME', second.state.currentPageId, { name: 'Again' })
+    second.markDocumentChanged()
+    // Whether or not the save says it failed, it is queued.
+    await second.saveFigFile().catch(() => false)
+    await editAndSave(second, 'Next')
+
+    // The first window's save conflicts as it is sent, and the person takes the stored version.
+    setOnline(true)
+    await drain()
+    await takeStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
+    await drain()
+
+    // Its two saves upload as one, with nothing conflicting.
+    expect(await conflict()).toBeNull()
+    expect(await queued()).toBe(0)
+    expect(await framesIn(stored())).toEqual(['Second', 'Again', 'Next'])
   })
 })
