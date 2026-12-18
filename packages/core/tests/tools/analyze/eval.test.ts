@@ -58,3 +58,13 @@ test('fails with what the script threw, as a script error with the same message'
 test('a script that does not parse fails as a script error too', async () => {
   await expect(run('return {')).rejects.toBeInstanceOf(ScriptError)
 })
+
+test('a script that fails while its result is printed fails as a script error', async () => {
+  await expect(run('return { toJSON() { throw new TypeError("no") } }')).rejects.toBeInstanceOf(
+    ScriptError
+  )
+})
+
+test('a script that throws a value with no message still fails as a script error', async () => {
+  await expect(run('throw Object.create(null)')).rejects.toBeInstanceOf(ScriptError)
+})

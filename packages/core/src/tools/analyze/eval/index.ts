@@ -2,7 +2,6 @@ import * as v from 'valibot'
 
 import { errorMessage } from '@open-pencil/std/errors'
 
-import type { FigmaAPI } from '#core/figma-api'
 import { defineTool } from '#core/tools/schema'
 
 import { compileScript } from './wrap'
@@ -15,16 +14,31 @@ export class ScriptError extends Error {
   override readonly name = 'ScriptError'
 
   constructor(cause: unknown) {
-    super(errorMessage(cause), { cause })
+    super(scriptErrorMessage(cause), { cause })
   }
 }
 
-async function runScript(figma: FigmaAPI, code: string): Promise<unknown> {
+/** Reading what a script threw runs its code too, such as a `toString` that throws. */
+function scriptErrorMessage(cause: unknown): string {
   try {
-    return await compileScript(code)(figma)
-  } catch (error) {
-    throw new ScriptError(error)
+    return errorMessage(cause)
+  } catch {
+    return 'The script threw a value that has no message'
   }
+}
+
+/**
+ * Callers read a result as JSON: MCP and the CLI print it, and the AI chat's model takes nothing
+ * else. So a script gets back what printing shows: nodes, even inside objects, as their JSON,
+ * `NaN` as null, and a `Map` as `{}`.
+ */
+function scriptResult(result: unknown): unknown {
+  // `null` is a result, such as a lookup that found nothing; only nothing returned is not.
+  if (result === undefined) return { ok: true, message: 'Code executed (no return value)' }
+  // JSON has no text for these; their description is the closest.
+  if (typeof result === 'function' || typeof result === 'symbol') return String(result)
+  const json = JSON.stringify(result)
+  return JSON.parse(json) as unknown
 }
 
 export const evalCode = defineTool({
@@ -40,15 +54,11 @@ export const evalCode = defineTool({
   }),
 
   execute: async (figma, { code }) => {
-    const result = await runScript(figma, code)
-    // `null` is a result, such as a lookup that found nothing; only nothing returned is not.
-    if (result === undefined) return { ok: true, message: 'Code executed (no return value)' }
-    // JSON has no text for these; their description is the closest.
-    if (typeof result === 'function' || typeof result === 'symbol') return String(result)
-    // Callers read a result as JSON: MCP and the CLI print it, and the AI chat's model takes
-    // nothing else. So a script gets back what printing shows: nodes, even inside objects, as
-    // their JSON, `NaN` as null, and a `Map` as `{}`.
-    const json = JSON.stringify(result)
-    return JSON.parse(json) as unknown
+    // Printing the result runs script code too, such as a `toJSON` it defined.
+    try {
+      return scriptResult(await compileScript(code)(figma))
+    } catch (error) {
+      throw new ScriptError(error)
+    }
   }
 })
