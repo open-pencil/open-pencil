@@ -7,7 +7,7 @@ export default {
     trigger:
       'flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-start hover:bg-hover disabled:cursor-default disabled:hover:bg-transparent',
     status:
-      'flex size-4 shrink-0 items-center justify-center rounded-full data-[state=done]:bg-success/20 data-[state=done]:text-success data-[state=error]:bg-error/15 data-[state=error]:text-error data-[state=pending]:bg-accent/20 data-[state=pending]:text-primary data-[state=approval]:bg-warning-bg data-[state=approval]:text-warning data-[state=denied]:bg-hover data-[state=denied]:text-muted',
+      'flex size-4 shrink-0 items-center justify-center rounded-full data-[state=done]:bg-success/20 data-[state=done]:text-success data-[state=error]:bg-error/15 data-[state=error]:text-error data-[state=pending]:bg-accent/20 data-[state=pending]:text-primary data-[state=approval]:bg-warning-bg data-[state=approval]:text-warning data-[state=denied]:bg-hover data-[state=denied]:text-muted data-[state=recovered]:bg-hover data-[state=recovered]:text-muted',
     statusIcon: 'size-3',
     // A long title, such as an agent's own "Search …", truncates before the chevron does.
     name: 'min-w-0 truncate text-2xs font-medium text-surface',

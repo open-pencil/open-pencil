@@ -62,8 +62,14 @@ async function server(
   {
     withRoot = true,
     open = ['design'],
+    unavailable = [],
     pathConsent
-  }: { withRoot?: boolean; open?: string[]; pathConsent?: PathConsent } = {}
+  }: {
+    withRoot?: boolean
+    open?: string[]
+    unavailable?: string[]
+    pathConsent?: PathConsent
+  } = {}
 ) {
   const root = await mkdtemp(join(tmpdir(), 'op-mcp-root-'))
   const sent: Record<string, unknown>[] = []
@@ -82,6 +88,8 @@ async function server(
           // A session asks which documents are open when it starts; no tool is called then.
           if (body.command === 'list_documents')
             return { ok: true, result: { documents: open.map((kind) => ({ kind })) } }
+          // It also asks which tools the app cannot run now.
+          if (body.command === 'tool_availability') return { ok: true, result: { unavailable } }
           const { command } = body as { command: string }
           commands.push(command)
           // Document commands get the app's answer, or an empty success.
@@ -488,5 +496,20 @@ describe('tools for a kind of document', () => {
     open.splice(0, open.length, 'board')
     await call('list_documents', {})
     expect(await list()).not.toContain('get_deck')
+  })
+})
+
+describe('tools the app cannot run now', () => {
+  test('are not listed, and come back once the app can run them', async () => {
+    const unavailable = ['generate_image', 'generate_vector']
+    const { call, list } = await server({}, { unavailable })
+    await call('list_documents', {})
+    const listed = await list()
+    expect(listed).not.toContain('generate_image')
+    expect(listed).not.toContain('generate_vector')
+    expect(listed).toContain('set_image_fill')
+    unavailable.splice(0)
+    await call('list_documents', {})
+    expect(await list()).toContain('generate_image')
   })
 })

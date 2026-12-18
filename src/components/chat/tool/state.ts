@@ -2,8 +2,11 @@ import { getToolName } from 'ai'
 
 import type { ToolCallPart } from '@/app/ai/chat/tool-calls/display'
 
-/** `approval`: the call waits for the person to allow it; `denied`: they did not. */
-export type ToolDisplayState = 'pending' | 'approval' | 'denied' | 'done' | 'error'
+/**
+ * `approval`: the call waits for the person to allow it; `denied`: they did not. `recovered`: the
+ * call failed and the reply went on past it, so the failure is a detail rather than an error.
+ */
+export type ToolDisplayState = 'pending' | 'approval' | 'denied' | 'done' | 'error' | 'recovered'
 
 export type ToolStateInput = {
   toolName: string
@@ -51,4 +54,18 @@ export function classifyToolState({ toolName, state, output }: ToolStateInput): 
 /** A chat tool call's display state. */
 export function toolCallState(part: ToolCallPart): ToolDisplayState {
   return classifyToolState({ toolName: getToolName(part), state: part.state, output: part.output })
+}
+
+/**
+ * The failed calls of a run that the reply went on past: every one but the run's last, and the
+ * last too when `followed`, as when the reply wrote or did more after the run. A failure nothing
+ * followed yet, whether the reply stopped there or has not moved on, stays an error.
+ */
+export function recoveredFailures(parts: readonly ToolCallPart[], followed: boolean): Set<string> {
+  const recovered = new Set<string>()
+  parts.forEach((part, index) => {
+    const last = index === parts.length - 1
+    if ((!last || followed) && toolCallState(part) === 'error') recovered.add(part.toolCallId)
+  })
+  return recovered
 }

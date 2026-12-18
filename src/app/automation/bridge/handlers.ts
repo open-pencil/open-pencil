@@ -1,6 +1,7 @@
 import { omit } from 'es-toolkit'
 
 import type { FigmaAPI } from '@open-pencil/core/figma-api'
+import { unavailableGenerationTools } from '@open-pencil/core/tools'
 import { isRecord, type UnknownRecord } from '@open-pencil/std/records'
 
 import { agentChatStore } from '@/app/ai/reply/run'
@@ -85,6 +86,10 @@ export function createAutomationCommandHandlers(makeFigma: FigmaFactory, files?:
         ok: true,
         result: { documents: listAutomationDocuments(store, agentChatStore(chat)) }
       }
+    }
+    // Tools the MCP server leaves out of its list, since they would only refuse now.
+    if (command === 'tool_availability') {
+      return { ok: true, result: { unavailable: unavailableGenerationTools() } }
     }
     if (command === 'list_recent_documents') return handleListRecentFiles()
     if (command === 'agent_session_opened') {

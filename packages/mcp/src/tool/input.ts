@@ -25,7 +25,7 @@ const FILE_INPUTS: Partial<Record<string, FileInput>> = {
     data: 'image_data',
     description:
       'PNG, JPEG, or WEBP file to fill with, absolute or relative to the MCP root. ' +
-      'Use it instead of image_data for photos.'
+      'Use it instead of image_data for photos and for images you generated yourself.'
   }
 }
 

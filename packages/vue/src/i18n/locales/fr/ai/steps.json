@@ -1,0 +1,16 @@
+{
+  "recovered": "Échec, puis la réponse a continué",
+  "checks": "A tout passé en revue",
+  "checking": "Passe tout en revue",
+  "command": "Exécuter une commande",
+  "readFile": "Lire un fichier",
+  "readFiles": "Lire des fichiers",
+  "edit": "Modifier un fichier",
+  "delete": "Supprimer un fichier",
+  "move": "Déplacer un fichier",
+  "search": "Rechercher dans les fichiers",
+  "fetch": "Récupérer une page",
+  "think": "Réfléchir",
+  "mode": "Changer de mode",
+  "image": "Générer une image"
+}

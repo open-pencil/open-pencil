@@ -365,6 +365,80 @@ describe('an ACP turn in the chat', () => {
     })
   })
 
+  test('an agent’s own tools keep what they do and the files they name', async () => {
+    const parts = await transcript([
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'read-1',
+        title: "Read file '/Users/example/skills/SKILL.md'",
+        kind: 'read',
+        status: 'completed',
+        locations: [{ path: '/Users/example/skills/SKILL.md' }],
+        rawInput: { command: 'cat SKILL.md' }
+      },
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'cp-1',
+        title: 'cp /Users/example/a.png /Users/example/b.png',
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { command: 'cp a.png b.png' }
+      },
+      // Claude's adapter names the files a call reads only once its input has streamed in.
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'claude-read',
+        title: 'Read',
+        kind: 'read',
+        status: 'pending'
+      },
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'claude-read',
+        locations: [{ path: '/home/example/notes.md' }],
+        rawInput: { file_path: '/home/example/notes.md' }
+      }
+    ])
+    expect(parts.map((part) => ('toolMetadata' in part ? part.toolMetadata : undefined))).toEqual([
+      { agentStep: { action: 'read', paths: ['/Users/example/skills/SKILL.md'] } },
+      { agentStep: { action: 'command' } },
+      { agentStep: { action: 'read', paths: ['/home/example/notes.md'] } }
+    ])
+  })
+
+  test('an image an agent generates shows as one, its data kept once', async () => {
+    const [call] = await transcript([
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'image-1',
+        title: 'Image generation',
+        kind: 'other',
+        status: 'in_progress',
+        rawInput: { id: 'image-1' }
+      },
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'image-1',
+        status: 'completed',
+        content: [
+          { type: 'content', content: { type: 'image', data: 'iVBORw0K', mimeType: 'image/png' } }
+        ],
+        rawOutput: { status: 'completed', revisedPrompt: 'Rain', result: 'iVBORw0K' }
+      }
+    ])
+    expect(expectDefined(call, 'tool part')).toMatchObject({
+      toolMetadata: { agentStep: { action: 'image' } },
+      state: 'output-available',
+      output: {
+        status: 'completed',
+        revisedPrompt: 'Rain',
+        base64: 'iVBORw0K',
+        mimeType: 'image/png'
+      }
+    })
+    expect(call && 'output' in call ? call.output : null).not.toHaveProperty('result')
+  })
+
   test('a tool_call that arrives already failed ends with its error', async () => {
     const [call] = await transcript([
       {

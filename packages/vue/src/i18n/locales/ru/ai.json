@@ -134,7 +134,6 @@
   "webSearchNothingFound": "Поиск ничего не нашёл.",
   "stockPhotoResults": "Фото",
   "toolSteps": "Предыдущие шаги: {count}",
-  "toolStepsFailed": "с ошибкой: {count}",
   "showNodeOnCanvas": "Показать {name} на холсте",
   "toolChanges": "Изменения",
   "changeHighlight": "Подсветить",

@@ -4,72 +4,101 @@ import { computed } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { toolDisplayName, type ToolCallPart } from '@/app/ai/chat/tool-calls/display'
+import type { ToolCallPart } from '@/app/ai/chat/tool-calls/display'
+import { toolStepRows, toolStepTitle, type ToolStepRow } from '@/app/ai/chat/tool-calls/step'
 import ChatToolCallCard from '@/components/chat/tool/ChatToolCallCard.vue'
-import { toolCallState } from '@/components/chat/tool/state'
+import ChatToolCallGroupChecks from '@/components/chat/tool/ChatToolCallGroupChecks.vue'
+import { recoveredFailures } from '@/components/chat/tool/state'
 import AppBadge from '@/components/ui/feedback/AppBadge.vue'
 import { collapsibleContentMotion } from '@/theme/collapsible/collapsible'
 
 import { chatToolGroupTheme } from './ui'
 
-/** Runs up to this long stay expanded; longer ones fold all but the latest call. */
-const INLINE_CALLS = 3
+/** Runs up to this many rows stay expanded; longer ones fold all but the latest row. */
+const INLINE_ROWS = 3
 
-/** `undone`: the calls whose edit the user undid. */
-const { parts, undone } = defineProps<{ parts: ToolCallPart[]; undone?: ReadonlySet<string> }>()
+/**
+ * `undone`: the calls whose edit the user undid. `followed`: the reply went on after the run, as
+ * with text or another step, so a failure at its end did not end the reply.
+ */
+const {
+  parts,
+  undone,
+  followed = false
+} = defineProps<{ parts: ToolCallPart[]; undone?: ReadonlySet<string>; followed?: boolean }>()
 const ai = useMessages('ai')
+const steps = useMessages('ai/steps')
 const ui = chatToolGroupTheme()
 
-const earlier = computed(() => parts.slice(0, -1))
-const latest = computed(() => parts.at(-1))
-const failed = computed(
-  () => earlier.value.filter((part) => toolCallState(part) === 'error').length
+const rows = computed(() => toolStepRows(parts))
+const recovered = computed(() => recoveredFailures(parts, followed))
+const earlier = computed(() => rows.value.slice(0, -1))
+const latest = computed(() => rows.value.at(-1))
+const earlierCalls = computed(() =>
+  earlier.value.reduce((count, row) => count + (row.kind === 'call' ? 1 : row.parts.length), 0)
 )
-/** The earlier steps by name, one line that truncates; the badges carry the counts. */
-const names = computed(() => earlier.value.map(toolDisplayName).join(' · '))
-const label = computed(() => {
-  const steps = ai.value.toolSteps({ count: earlier.value.length })
-  return failed.value ? `${steps} · ${ai.value.toolStepsFailed({ count: failed.value })}` : steps
-})
+
+function rowName(row: ToolStepRow): string {
+  return row.kind === 'call' ? toolStepTitle(row.part, steps.value) : steps.value.checks
+}
+
+/** The earlier rows by name, one line that truncates; the badge carries the count. */
+const names = computed(() => earlier.value.map(rowName).join(' · '))
+const label = computed(() => ai.value.toolSteps({ count: earlierCalls.value }))
+
+function rowKey(row: ToolStepRow): string {
+  return row.kind === 'call' ? row.part.toolCallId : `checks-${row.parts[0]?.toolCallId}`
+}
 </script>
 
 <template>
-  <div v-if="parts.length <= INLINE_CALLS" class="space-y-1.5">
-    <ChatToolCallCard
-      v-for="part in parts"
-      :key="part.toolCallId"
-      :part="part"
-      :undone="undone?.has(part.toolCallId)"
-    />
+  <div v-if="rows.length <= INLINE_ROWS" class="space-y-1.5">
+    <template v-for="row in rows" :key="rowKey(row)">
+      <ChatToolCallCard
+        v-if="row.kind === 'call'"
+        :part="row.part"
+        :undone="undone?.has(row.part.toolCallId)"
+        :recovered="recovered.has(row.part.toolCallId)"
+      />
+      <ChatToolCallGroupChecks v-else :parts="row.parts" :undone :recovered />
+    </template>
   </div>
   <div v-else class="space-y-1.5">
     <CollapsibleRoot :class="ui.root()" data-slot="chat-tool-group">
       <CollapsibleTrigger :class="ui.trigger()" :aria-label="label">
         <icon-lucide-list-checks :class="ui.icon()" aria-hidden="true" />
         <span :class="ui.names()" aria-hidden="true">{{ names }}</span>
-        <AppBadge v-if="failed" :ui="{ base: ui.failed() }" aria-hidden="true">
-          {{ ai.toolStepsFailed({ count: failed }) }}
-        </AppBadge>
-        <AppBadge aria-hidden="true">{{ earlier.length }}</AppBadge>
+        <AppBadge aria-hidden="true">{{ earlierCalls }}</AppBadge>
         <icon-lucide-chevron-down :class="ui.chevron()" aria-hidden="true" />
       </CollapsibleTrigger>
       <CollapsibleContent :class="collapsibleContentMotion">
         <div :class="ui.items()">
-          <ChatToolCallCard
-            v-for="part in earlier"
-            :key="part.toolCallId"
-            :part="part"
-            :undone="undone?.has(part.toolCallId)"
-          />
+          <template v-for="row in earlier" :key="rowKey(row)">
+            <ChatToolCallCard
+              v-if="row.kind === 'call'"
+              :part="row.part"
+              :undone="undone?.has(row.part.toolCallId)"
+              :recovered="recovered.has(row.part.toolCallId)"
+            />
+            <ChatToolCallGroupChecks v-else :parts="row.parts" :undone :recovered />
+          </template>
         </div>
       </CollapsibleContent>
     </CollapsibleRoot>
     <!-- One row follows the newest call, so its spinner keeps turning as calls start. -->
     <ChatToolCallCard
-      v-if="latest"
+      v-if="latest?.kind === 'call'"
       key="latest"
-      :part="latest"
-      :undone="undone?.has(latest.toolCallId)"
+      :part="latest.part"
+      :undone="undone?.has(latest.part.toolCallId)"
+      :recovered="recovered.has(latest.part.toolCallId)"
+    />
+    <ChatToolCallGroupChecks
+      v-else-if="latest"
+      key="latest-checks"
+      :parts="latest.parts"
+      :undone
+      :recovered
     />
   </div>
 </template>

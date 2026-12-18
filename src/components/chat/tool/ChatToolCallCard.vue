@@ -6,17 +6,16 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import {
   displayedToolOutput,
-  toolDisplayName,
   toolErrorText,
   toolHasInput,
   toolImage,
   toolNodeIds,
   toolPhotoResults,
   toolSource,
-  toolSummary,
   toolWebResults,
   type ToolCallPart
 } from '@/app/ai/chat/tool-calls/display'
+import { toolStepSummary, toolStepTitle } from '@/app/ai/chat/tool-calls/step'
 import { readToolChange } from '@/app/ai/tools/changes/store'
 import { toolCallFields } from '@/app/shell/permission/tool-call'
 import ChatToolChangeView from '@/components/chat/tool/ChatToolChangeView.vue'
@@ -25,6 +24,7 @@ import ChatToolPhotoResults from '@/components/chat/tool/ChatToolPhotoResults.vu
 import ChatToolWebResults from '@/components/chat/tool/ChatToolWebResults.vue'
 import { CHAT_TOOL_APPROVAL } from '@/components/chat/tool/context'
 import { toolCallState } from '@/components/chat/tool/state'
+import { useToolNodes } from '@/components/chat/tool/useToolNodes'
 import { loadCodeViewer } from '@/components/code-editor/lazy'
 import CodeViewer from '@/components/code-editor/LazyCodeViewer.vue'
 import PermissionFields from '@/components/permission/PermissionFields.vue'
@@ -35,14 +35,36 @@ import { collapsibleContentMotion } from '@/theme/collapsible/collapsible'
 
 import { chatToolCardTheme } from './ui'
 
-/** `undone`: the user undid the call's edit, by Undo or the chat's Revert. */
-const { part, undone = false } = defineProps<{ part: ToolCallPart; undone?: boolean }>()
+/**
+ * `undone`: the user undid the call's edit, by Undo or the chat's Revert. `recovered`: the call
+ * failed and the reply went on past it, so it shows as a detail rather than an error.
+ */
+const {
+  part,
+  undone = false,
+  recovered = false
+} = defineProps<{ part: ToolCallPart; undone?: boolean; recovered?: boolean }>()
 const ai = useMessages('ai')
+const steps = useMessages('ai/steps')
 const ui = chatToolCardTheme()
 
-const state = computed(() => toolCallState(part))
-const name = computed(() => toolDisplayName(part))
-const summary = computed(() => toolSummary(part))
+const state = computed(() => {
+  const shown = toolCallState(part)
+  return shown === 'error' && recovered ? 'recovered' : shown
+})
+const name = computed(() => toolStepTitle(part, steps.value))
+const stepSummary = computed(() => toolStepSummary(part))
+const { nodes: targets } = useToolNodes(() =>
+  stepSummary.value?.kind === 'layers' ? stepSummary.value.ids : []
+)
+/** The summary's text, or the names of the layers it targets that the document still has. */
+const summary = computed(() => {
+  if (stepSummary.value?.kind === 'text') return stepSummary.value.text
+  return targets.value
+    .filter((node) => node.present)
+    .map((node) => node.label)
+    .join(', ')
+})
 const source = computed(() => toolSource(part))
 const error = computed(() => toolErrorText(part))
 const image = computed(() => toolImage(part))
@@ -117,6 +139,8 @@ const stateLabel = computed(() => {
       return ai.value.toolDenied
     case 'done':
       return ai.value.toolFinished
+    case 'recovered':
+      return steps.value.recovered
     default:
       return ai.value.toolError
   }
@@ -150,6 +174,7 @@ function json(value: unknown): string {
         <icon-lucide-shield-question v-else-if="state === 'approval'" :class="ui.statusIcon()" />
         <icon-lucide-ban v-else-if="state === 'denied'" :class="ui.statusIcon()" />
         <icon-lucide-check v-else-if="state === 'done'" :class="ui.statusIcon()" />
+        <icon-lucide-corner-down-right v-else-if="state === 'recovered'" :class="ui.statusIcon()" />
         <icon-lucide-triangle-alert v-else :class="ui.statusIcon()" />
       </span>
       <span :class="ui.name()">{{ name }}</span>
