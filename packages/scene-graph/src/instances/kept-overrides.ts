@@ -81,6 +81,8 @@ export function renameKeptOverrides(graph: SceneGraph, renames: ReadonlyMap<stri
   if (!byInstance) return
   const moved = [...renames].map(([from, to]) => [to, byInstance.get(from)] as const)
   for (const from of renames.keys()) byInstance.delete(from)
+  // What an earlier holder of a new id left there is not the renamed instance's.
+  for (const to of renames.values()) byInstance.delete(to)
   for (const [to, kept] of moved) if (kept) byInstance.set(to, kept)
 }
 
