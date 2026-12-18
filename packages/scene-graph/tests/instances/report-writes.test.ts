@@ -66,8 +66,10 @@ test('a sync that removes or restores a copy publishes its owner’s overrides w
   if (!instance) throw new Error('No instance')
   recordInstanceOverride(graph, graph.getChildren(instance.id)[0].id, ['opacity'])
   const published: string[] = []
-  graph.emitter.on('node:updated', (id, changes) => {
-    if (id === instance.id && 'instanceOverrides' in changes) published.push(id)
+  graph.onNodeEvents({
+    updated: (id, changes) => {
+      if (id === instance.id && 'instanceOverrides' in changes) published.push(id)
+    }
   })
   const moveAndSync = (id: string, parentId: string) => {
     graph.reparentNode(id, parentId)
