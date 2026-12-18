@@ -27,11 +27,17 @@ import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
  * revision on the provider.
  */
 
-/** The conflict a choice was offered for is resolved, or another save conflicts in its place. */
+/**
+ * The conflict a choice was offered for is resolved, or another save conflicts in its place.
+ * `keptCopy` is the document keeping both made before the original refused, which stays.
+ */
 export class StorageConflictChangedError extends Error {
-  constructor(canvasId: string) {
+  readonly keptCopy: { id: string; name: string } | null
+
+  constructor(canvasId: string, keptCopy: { id: string; name: string } | null = null) {
     super(`The conflict of ${canvasId} changed`)
     this.name = 'StorageConflictChangedError'
+    this.keptCopy = keptCopy
   }
 }
 
@@ -242,7 +248,15 @@ export async function keepBothVersions(
     name: copyName,
     figBytes: local
   })
-  await takeStoredOver(conflicted, conflicting)
+  try {
+    await takeStoredOver(conflicted, conflicting)
+  } catch (error) {
+    // The copy is made and stays; the person is told it exists.
+    if (error instanceof StorageConflictChangedError) {
+      throw new StorageConflictChangedError(canvasId, { id: copyId, name: copyName })
+    }
+    throw error
+  }
   return { id: copyId, savedRevision: conflicted.conflict.revision, base }
 }
 

@@ -50,10 +50,16 @@ describe('replacing with a save while another window resolves the same conflict'
       return removeUnlessChanged(...args)
     })
 
-    await expect(keepBothVersions('canvas-1', 'Design (copy)', offered)).rejects.toBeInstanceOf(
-      StorageConflictChangedError
+    const refused = await keepBothVersions('canvas-1', 'Design (copy)', offered).then(
+      () => null,
+      (error: unknown) => error
     )
 
+    expect(refused).toBeInstanceOf(StorageConflictChangedError)
+    // The copy was made before the original refused, and the refusal says which it is.
+    const copy = (await installed.store.listMetas()).find((meta) => meta.id !== 'canvas-1')
+    expect(copy?.name).toBe('Design (copy)')
+    expect(refused).toMatchObject({ keptCopy: { id: copy?.id, name: 'Design (copy)' } })
     expect([...(installed.provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1, 2])
     expect([...((await installed.store.readFig('canvas-1')) ?? [])]).toEqual([1, 2])
     // Synced as the save it uploaded, not as the stored version downloaded before.

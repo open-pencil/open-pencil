@@ -143,6 +143,7 @@
   "conflictYourCopyName": "{name} (votre copie)",
   "conflictYouOnThisDevice": "Vous, sur cet appareil",
   "conflictResolveFailed": "Impossible de résoudre le conflit. Vos modifications sont toujours sur cet appareil.",
+  "conflictCopyKept": "Une copie de votre version a été enregistrée sous « {name} ».",
   "statusViewOnlyDetail": "Vous pouvez explorer et suivre les autres ; vos modifications n’atteindront personne.",
   "statusStorageFull": "Stockage plein",
   "statusStorageFullDetail": "Le propriétaire de ce fichier a utilisé tout son stockage : il reste en lecture seule jusqu’à ce que de l’espace soit libéré ou que son forfait augmente. Il peut toujours être ouvert, téléchargé et supprimé.",

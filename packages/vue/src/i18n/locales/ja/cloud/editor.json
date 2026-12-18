@@ -142,6 +142,7 @@
   "conflictYourCopyName": "{name}（あなたのコピー）",
   "conflictYouOnThisDevice": "このデバイスのあなた",
   "conflictResolveFailed": "競合を解決できませんでした。変更はこのデバイスに残っています。",
+  "conflictCopyKept": "あなたのバージョンのコピーを「{name}」として保存しました。",
   "statusViewOnlyDetail": "閲覧や他の人のフォローはできますが、変更は誰にも届きません。",
   "statusStorageFull": "ストレージが満杯です",
   "statusStorageFullDetail": "このファイルの所有者はストレージをすべて使い切っているため、空きができるかプランが拡張されるまで閲覧のみになります。開く、ダウンロード、削除は引き続き行えます。",
