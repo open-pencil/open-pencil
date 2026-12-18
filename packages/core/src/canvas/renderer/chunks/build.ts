@@ -102,8 +102,20 @@ export function estimateCost(nodeCount: number, node: SceneNode): number {
   return nodeCount + visibleEffects * 8
 }
 
-export function subtreeBounds(graph: SceneGraph, nodeId: string) {
-  return computeContentBounds(graph, [nodeId])
+/** A non-finite box corrupts the spatial index, hiding even unrelated page children. */
+export function chunkBounds(graph: SceneGraph, node: SceneNode, kind: RenderChunkKind) {
+  const box =
+    kind === 'self' ? worldNodeVisualBounds(graph, node) : computeContentBounds(graph, [node.id])
+  if (
+    !box ||
+    !Number.isFinite(box.minX) ||
+    !Number.isFinite(box.minY) ||
+    !Number.isFinite(box.maxX) ||
+    !Number.isFinite(box.maxY)
+  ) {
+    return null
+  }
+  return box
 }
 
 /** One walk from the root composes the parent's transform and gathers the clips on the way. */
@@ -191,7 +203,7 @@ export function buildChunks(
     const descendantCount = counts.get(nodeId) ?? 1
     const split = shouldSplit(graph, node, descendantCount)
     const kind: RenderChunkKind = split ? 'self' : 'subtree'
-    const bounds = split ? worldNodeVisualBounds(graph, node) : subtreeBounds(graph, nodeId)
+    const bounds = chunkBounds(graph, node, kind)
     if (bounds) {
       const nodeCount = split ? 1 : descendantCount
       chunks.push({

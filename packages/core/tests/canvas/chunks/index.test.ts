@@ -27,6 +27,27 @@ function graphWithNodes(count: number): { graph: SceneGraph; pageId: string } {
 }
 
 describe('render chunk spatial index', () => {
+  test('groups with non-finite geometry leave nearby artwork searchable', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    if (!page) throw new Error('Expected default page')
+    const group = graph.createNode('GROUP', page.id, { width: 100, height: 100 })
+    graph.createNode('RECTANGLE', group.id, { width: 50, height: 50 })
+    const invalid = { x: NaN, y: NaN, width: NaN, height: NaN }
+    for (const parent of [page, group]) {
+      const empty = graph.createNode('GROUP', parent.id, invalid)
+      graph.createNode('VECTOR', empty.id, { visible: false })
+    }
+    const other = graph.createNode('RECTANGLE', page.id, { x: 200, width: 10, height: 10 })
+    const { index } = RenderChunkIndex.build(graph, page.id)
+    const area = { minX: 0, minY: 0, maxX: 100, maxY: 100 }
+    expect(index.search(area).map((chunk) => chunk.nodeId)).toEqual([group.id])
+    graph.updateNode(other.id, { x: NaN })
+    index.updateNode(graph, other.id)
+    expect(index.search(area).map((chunk) => chunk.nodeId)).toEqual([group.id])
+    index.dispose()
+  })
+
   test('splits oversized top-level subtrees into bounded chunks', () => {
     const { graph, pageId } = graphWithNodes(1_000)
     const { index, stats } = RenderChunkIndex.build(graph, pageId)

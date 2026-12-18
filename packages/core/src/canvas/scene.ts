@@ -8,7 +8,7 @@ import { clipsChildren, isLayerContainer } from '@open-pencil/scene-graph/node-d
 
 import { drawIndividualSideStrokes } from '#core/canvas/strokes/sides'
 import { nodeOrientationMatrix, projectedNode } from '#core/geometry'
-import { drawnLayerBlurReach, mapVisualBounds } from '#core/geometry/render-bounds'
+import { drawnLayerBlurReach, hasFiniteGeometry, mapVisualBounds } from '#core/geometry/render-bounds'
 import { fontManager } from '#core/text/font/manager'
 
 import { needsIsolatedBlendLayer, setPaintBlendMode } from './blend/modes'
@@ -258,6 +258,7 @@ export function renderNodeSelf(
     !node ||
     node.internalOnly ||
     !node.visible ||
+    !hasFiniteGeometry(node) ||
     node.isMask ||
     fontManager.isNodeBlocked(graph, nodeId)
   ) {
@@ -333,6 +334,7 @@ function drawsNode(graph: SceneGraph, node: SceneNode, overlays: RenderOverlays)
   if (
     node.internalOnly ||
     !node.visible ||
+    !hasFiniteGeometry(node) ||
     node.isMask ||
     fontManager.isNodeBlocked(graph, node.id)
   )

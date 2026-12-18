@@ -304,9 +304,20 @@ export function localRenderBounds(node: SceneNode, reach: EffectReach): VisualBo
   return own && withEffects(node, own, Matrix.identity(), reach)
 }
 
+/** A .fig group with only hidden children can have NaN for both its position and size. */
+export function hasFiniteGeometry(node: SceneNode): boolean {
+  return (
+    Number.isFinite(node.x) &&
+    Number.isFinite(node.y) &&
+    Number.isFinite(node.width) &&
+    Number.isFinite(node.height) &&
+    Number.isFinite(node.rotation)
+  )
+}
+
 /** Whether a node draws at all: shown, and, as Figma counts it, not fully transparent. */
 function draws(node: SceneNode, reach: EffectReach): boolean {
-  return node.visible && (reach === 'drawn' || node.opacity > 0)
+  return node.visible && hasFiniteGeometry(node) && (reach === 'drawn' || node.opacity > 0)
 }
 
 const POINT: VisualBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 }
