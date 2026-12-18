@@ -7,6 +7,7 @@ import {
   createDefaultCloudPolicy,
   createDocumentService,
   createDocumentSharingService,
+  DocumentInTrashError,
   EntitlementOpenFeatureProvider,
   StaticEntitlementSource,
   staticEntitlementValues,
@@ -120,6 +121,22 @@ describe('an owner at their storage limit', () => {
         context.documents.create('owner', context.workspaceId, { name: 'New', kind: 'design' })
       ).rejects.toBeInstanceOf(StorageQuotaExceededError)
       await context.documents.remove('owner', context.documentId)
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  test('answers a create for a document it already holds as it would under the limit', async () => {
+    const context = await seed(MAXIMUM_BYTES)
+    try {
+      const again = { id: context.documentId, name: 'Homepage', kind: 'design' as const }
+      expect(await context.documents.create('owner', context.workspaceId, again)).toMatchObject({
+        id: context.documentId
+      })
+      await context.documents.remove('owner', context.documentId)
+      await expect(
+        context.documents.create('owner', context.workspaceId, again)
+      ).rejects.toBeInstanceOf(DocumentInTrashError)
     } finally {
       await context.runtime.close()
     }

@@ -4,12 +4,18 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { defineCommand } from 'citty'
 import { toUint8Array } from 'js-base64'
 
-import { BUILTIN_IO_FORMATS, IORegistry, type ExportResult } from '@open-pencil/core/io'
+import type { ExportResult } from '@open-pencil/core/io'
 
 import { isAppMode, requireFile, rpc } from '#cli/app/client'
-import { appPageTargetRPCArgs, pageOptions, requestedPage } from '#cli/app/target'
-import { ok, printError } from '#cli/format'
 import {
+  appPageOrFirstRPCArgs,
+  appPageTargetRPCArgs,
+  pageOptions,
+  requestedPage
+} from '#cli/app/target'
+import { ok, printError, warn } from '#cli/format'
+import {
+  cliIO as io,
   loadDocument,
   populateDocumentPage,
   populateNodePage,
@@ -17,12 +23,16 @@ import {
   requirePage
 } from '#cli/headless'
 
+import { COMPONENT_FORMATS, exportComponents, isComponentFormat } from './components'
 import { applyExportFontPolicy, exportFontRoots, FONT_POLICIES } from './font-policy'
 import { exportStorybookFromFile } from './storybook'
 
-const io = new IORegistry(BUILTIN_IO_FORMATS)
-// Storybook writes a folder of stories, so it stays a CLI command beside the IO formats.
-const FORMAT_IDS = [...io.listExportFormats('node').map((format) => format.id), 'storybook']
+// Components and Storybook write folders, so they stay CLI commands beside the IO formats.
+const FORMAT_IDS = [
+  ...io.listExportFormats('node').map((format) => format.id),
+  ...COMPONENT_FORMATS,
+  'storybook'
+]
 const ALL_FORMATS = new Set(FORMAT_IDS.map((id) => id.toUpperCase()))
 const FORMAT_LIST = `${FORMAT_IDS.slice(0, -1).join(', ')}, or ${FORMAT_IDS.at(-1)}`
 
@@ -49,6 +59,8 @@ export interface ExportArgs {
   assets: string
   fonts?: string
   framework: string
+  csf: string
+  preview?: string
   'design-images': boolean
   watch?: boolean
   'font-policy': string
@@ -60,6 +72,7 @@ export interface ExportArgs {
 }
 
 async function writeAndLog(path: string, content: string | Uint8Array) {
+  await mkdir(dirname(path), { recursive: true })
   await writeFile(path, content)
   const size = typeof content === 'string' ? content.length : content.length
   console.log(ok(`Exported ${path} (${(size / 1024).toFixed(1)} KB)`))
@@ -74,7 +87,8 @@ function rejectNodeWithPage(args: ExportArgs) {
 
 async function appExportTarget(args: ExportArgs) {
   rejectNodeWithPage(args)
-  return appPageTargetRPCArgs(args)
+  // A node is found on whichever page holds it; without one, the first page, as from a file.
+  return args.node ? appPageTargetRPCArgs(args) : appPageOrFirstRPCArgs(args)
 }
 
 async function exportViaApp(format: string, args: ExportArgs) {
@@ -113,19 +127,21 @@ async function exportViaApp(format: string, args: ExportArgs) {
     format === 'HTML' ||
     format === 'FIG' ||
     format === 'PPTX' ||
+    format === 'LOTTIE' ||
+    format === 'DOTLOTTIE' ||
     format === 'STORYBOOK'
   ) {
     printError(`${format} export is only available in file mode right now.`)
     process.exit(1)
   }
 
+  // Without a node the app exports the target page: the first unless `--page` names another.
   const result = await rpc<{ base64: string }>('export', {
     ...targetArgs,
     nodeIds: args.node ? [args.node] : undefined,
-    // Without a node or a page the app exports the selection.
-    scope: !args.node && targetArgs.page_id ? 'page' : undefined,
     scale: Number(args.scale),
-    format: format.toLowerCase()
+    format,
+    quality: args.quality ? Number(args.quality) : undefined
   })
   const data = toUint8Array(result.base64)
   const ext = format.toLowerCase() === 'jpg' ? 'jpg' : format.toLowerCase()
@@ -154,6 +170,9 @@ async function writeExport(output: string, result: ExportResult) {
     await writeFile(assetPath, asset.content)
   }
   if (assets.length > 0) console.log(ok(`Assets: ${assets.length} files`))
+  // What the format could not write is left out of the file; say so beside it.
+  for (const warning of result.warnings ?? [])
+    console.log(warn(`${warning.nodeName}: ${warning.message}`))
 }
 
 async function prepareGraphForExport(
@@ -259,7 +278,7 @@ export default defineCommand({
       type: 'string',
       alias: 'o',
       description:
-        'Output file path (default: <name>.<format>); for storybook, a directory (default: <name>-stories)',
+        'Output file path (default: <name>.<format>); for vue and react, a directory (default: <name>-<format>); for storybook, a directory (default: <name>-stories)',
       required: false
     },
     format: {
@@ -294,7 +313,7 @@ export default defineCommand({
     css: {
       type: 'string',
       description:
-        'CSS output: inline or tailwind; for Storybook, how Vue and React components are styled (default: inline)',
+        'CSS output: inline or tailwind; for vue, react, and Storybook, how components are styled, also tailwind-variants (default: inline)',
       default: 'inline'
     },
     assets: {
@@ -311,6 +330,17 @@ export default defineCommand({
       type: 'string',
       description: 'Storybook framework: react, vue, or html (default: react)',
       default: 'react'
+    },
+    csf: {
+      type: 'string',
+      description:
+        "Storybook story format: 3, or 4 for type-safe stories from the project's definePreview(), React and Vue only (default: 3)",
+      default: '3'
+    },
+    preview: {
+      type: 'string',
+      description:
+        "Storybook CSF 4: the import stories take the project's preview from (default: #.storybook/preview)"
     },
     'design-images': {
       type: 'boolean',
@@ -376,7 +406,10 @@ export default defineCommand({
       process.exit(1)
     }
 
-    if (isAppMode(args.file)) {
+    const lower = args.format.toLowerCase()
+    if (isComponentFormat(lower)) {
+      await exportComponents(lower, args, isAppMode(args.file))
+    } else if (isAppMode(args.file)) {
       await exportViaApp(format, args)
     } else if (format === 'STORYBOOK') {
       await exportStorybookFromFile(args)

@@ -1,6 +1,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { WebSocketServer, type WebSocket } from 'ws'
 
+import { openContext } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 /** Two-browser collaboration: a local WebSocket relay and peers connected through it. */
@@ -123,7 +124,7 @@ export async function createPeer(
   relayURL: string,
   { path = '/' }: { path?: string } = {}
 ): Promise<Peer> {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  const context = await openContext(browser, { viewport: { width: 1280, height: 800 } })
   try {
     const page = await context.newPage()
     await page.goto(relayURLFor(path, relayURL))

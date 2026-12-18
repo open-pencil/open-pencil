@@ -1,6 +1,13 @@
 import { describe, test, expect } from 'bun:test'
 
-import { computeAbsoluteBounds, computeBounds } from '@open-pencil/scene-graph/geometry'
+import {
+  computeAbsoluteBounds,
+  computeBounds,
+  coordinateBounds,
+  pointBounds,
+  transformedRectBounds
+} from '@open-pencil/scene-graph/geometry'
+import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 describe('computeBounds', () => {
@@ -58,5 +65,50 @@ describe('computeAbsoluteBounds', () => {
       idPos
     )
     expect(result).toEqual({ x: 10, y: 20, width: 60, height: 60 })
+  })
+})
+
+describe('pointBounds', () => {
+  test('no points have no box', () => {
+    expect(pointBounds([])).toBeNull()
+  })
+
+  test('points span their extremes', () => {
+    expect(
+      pointBounds([
+        { x: 5, y: -2 },
+        { x: -3, y: 8 },
+        { x: 1, y: 1 }
+      ])
+    ).toEqual({ minX: -3, minY: -2, maxX: 5, maxY: 8 })
+  })
+})
+
+describe('coordinateBounds', () => {
+  test('no coordinates have no box', () => {
+    expect(coordinateBounds([])).toBeNull()
+  })
+
+  test('reads coordinates as x, y pairs', () => {
+    expect(coordinateBounds([5, -2, -3, 8, 1, 1])).toEqual({ minX: -3, minY: -2, maxX: 5, maxY: 8 })
+  })
+})
+
+describe('transformedRectBounds', () => {
+  test('the identity keeps the rect', () => {
+    expect(
+      transformedRectBounds(Matrix.identity(), { x: 10, y: 20, width: 30, height: 40 })
+    ).toEqual({ minX: 10, minY: 20, maxX: 40, maxY: 60 })
+  })
+
+  test('a quarter turn swaps the sides', () => {
+    // Rotates 90° clockwise about the origin: (x, y) → (-y, x).
+    const quarterTurn = [0, -1, 0, 1, 0, 0, 0, 0, 1]
+    expect(transformedRectBounds(quarterTurn, { x: 0, y: 0, width: 100, height: 50 })).toEqual({
+      minX: -50,
+      minY: 0,
+      maxX: 0,
+      maxY: 100
+    })
   })
 })

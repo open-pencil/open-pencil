@@ -1,5 +1,4 @@
-import { test as base, expect } from '@playwright/test'
-
+import { test as base, expect } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { routeModelCatalog } from '#tests/helpers/chat/catalog'
 import { ChatHarness } from '#tests/helpers/chat/harness'

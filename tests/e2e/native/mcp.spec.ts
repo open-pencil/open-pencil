@@ -66,7 +66,9 @@ function mcpFailureDetail(): Promise<string | null> {
     requestAnimationFrame(() => {
       done(
         document
-          .querySelector<HTMLElement>('[data-test-id="settings-mcp-failure-detail"]')
+          .querySelector<HTMLElement>(
+            '[data-test-id="settings-mcp-failure-details"] [data-slot="alert-detail"]'
+          )
           ?.textContent?.trim() ?? null
       )
     })

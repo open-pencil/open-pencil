@@ -5,6 +5,7 @@ import AgentList from './sections/AgentList.vue'
 import ClosingSection from './sections/ClosingSection.vue'
 import CloudSection from './sections/CloudSection.vue'
 import CommandList from './sections/CommandList.vue'
+import FaqSection from './sections/FaqSection.vue'
 import FeatureSection from './sections/FeatureSection.vue'
 import HeroSection from './sections/HeroSection.vue'
 import OwnershipSection from './sections/OwnershipSection.vue'
@@ -33,6 +34,7 @@ provideLandingMessages(messages)
     <OwnershipSection />
     <CloudSection />
     <RoadmapSection />
+    <FaqSection />
     <ClosingSection />
   </div>
 </template>

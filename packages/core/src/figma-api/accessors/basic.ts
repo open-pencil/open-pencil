@@ -4,6 +4,11 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { TRANSFORM_FIELDS as NODE_TRANSFORM_FIELDS } from '@open-pencil/scene-graph/fields'
 import { visualBoundsToRect } from '@open-pencil/scene-graph/geometry'
+import {
+  fitPlacedBooleans,
+  graphFitOptions,
+  type GroupFitOptions
+} from '@open-pencil/scene-graph/group-bounds'
 import { findInstanceAncestor, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { recapturedAspectRatio } from '@open-pencil/scene-graph/layout'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
@@ -12,11 +17,12 @@ import type { Rect } from '@open-pencil/scene-graph/primitives'
 import {
   computeConstrainedResizeChanges,
   createResizeSnapshot,
-  scaledGeometryChanges,
+  resizedGeometryChanges,
   type ResizeSnapshot
 } from '@open-pencil/scene-graph/resize'
 import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
+import { renameChanges } from '@open-pencil/scene-graph/text'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import {
@@ -46,7 +52,6 @@ import { syncVariantName } from '#core/figma-api/variants'
 import { figmaRotation } from '#core/geometry/figma'
 import { absoluteRenderBounds } from '#core/geometry/render-bounds'
 import { restoredHuggedSize } from '#core/layout/apply'
-import { computeAccurateBounds } from '#core/vector/curve-math'
 
 const TRANSFORM_FIELDS: ReadonlySet<string> = new Set(NODE_TRANSFORM_FIELDS)
 
@@ -126,7 +131,9 @@ export function installBasicNodeProxyAccessors(
         return raw(this, internals).name
       },
       set(this: ProxyThis, value: unknown) {
-        updateNode(this, internals, { name: parseFigma(v.string(), value, 'set_name', 'name') })
+        const name = parseFigma(v.string(), value, 'set_name', 'name')
+        // Naming a text layer stops its name following its text, as Figma's setter does.
+        updateNode(this, internals, renameChanges(raw(this, internals), name))
         // A variant's name holds its values, which the set's value lists follow.
         syncVariantName(graphOf(this), raw(this, internals))
       }
@@ -321,27 +328,6 @@ function descendants(scene: SceneGraph, node: SceneNode): SceneNode[] {
   return scene.getChildren(node.id).flatMap((child) => [child, ...descendants(scene, child)])
 }
 
-/**
- * A vector's path scaled to its new size, as Figma's resize does. The stroke keeps its weight: with
- * a path to stroke, the saved stroke outline goes and the stroke draws from the scaled path, as
- * when the path is set; without one, the outline is all that draws the stroke, so it scales.
- */
-function resizedVectorGeometry(node: SceneNode, width: number, height: number): Partial<SceneNode> {
-  if (node.type !== 'VECTOR') return {}
-  // A side at zero keeps the path along it, as in Figma, so the next resize scales the path from
-  // its own extent and gets the shape back.
-  const bounds = node.vectorNetwork ? computeAccurateBounds(node.vectorNetwork) : null
-  const fromWidth = node.width > 0 ? node.width : (bounds?.width ?? 0)
-  const fromHeight = node.height > 0 ? node.height : (bounds?.height ?? 0)
-  return scaledGeometryChanges(
-    createResizeSnapshot(node),
-    fromWidth,
-    fromHeight,
-    width || fromWidth,
-    height || fromHeight
-  )
-}
-
 /** The least size Figma's `resize` gives a side; `resizeWithoutConstraints` allows zero. */
 const MIN_RESIZE = 0.0001
 
@@ -389,6 +375,14 @@ function resizedLayoutSizing(node: SceneNode, changed: ChangedSides): Partial<Sc
   return sizing
 }
 
+/** A new size on an axis replaces a relative size there, which layout would otherwise restore. */
+function resizedRelativeSizing(node: SceneNode, changed: ChangedSides): Partial<SceneNode> {
+  const sizing: Partial<SceneNode> = {}
+  if (changed.width && node.relativeWidth) sizing.relativeWidth = null
+  if (changed.height && node.relativeHeight) sizing.relativeHeight = null
+  return sizing
+}
+
 /**
  * How a text sizes itself after a resize, as in Figma: a new height fixes it, and a new width alone
  * leaves auto-width text sizing only its height.
@@ -430,15 +424,21 @@ function resizeNode(
     constrained || node.type === 'INSTANCE'
       ? new Map(descendants(scene, node).map((child) => [child.id, createResizeSnapshot(child)]))
       : new Map<string, ResizeSnapshot>()
-  const geometry = resizedVectorGeometry(node, width, height)
+  // The stroke keeps its weight, as in Figma: a saved outline goes where the stroke can draw again.
+  const geometry = resizedGeometryChanges(node, size, width, height)
   // A locked ratio does not hold here; it takes the new size, as in Figma.
   const recaptured = recapturedAspectRatio(node, width, height)
   const changed = { width: width !== size.width, height: height !== size.height }
-  const sizing = { ...resizedLayoutSizing(node, changed), ...resizedTextSizing(node, changed) }
+  const sizing = {
+    ...resizedLayoutSizing(node, changed),
+    ...resizedTextSizing(node, changed),
+    ...resizedRelativeSizing(node, changed)
+  }
   scene.updateNode(node.id, { width, height, ...geometry, ...recaptured, ...sizing })
   if (placed.size > 0 && size.width > 0 && size.height > 0) {
     const changes = computeConstrainedResizeChanges(scene, node.id, size, { width, height }, placed)
     for (const [id, change] of changes) scene.updateNode(id, change)
+    refitPlacedBooleans(scene, placed, hostFitOptions(target, internals))
   }
   // A size the layer already has records nothing, as in Figma; a new one records both sides.
   recordInstanceOverride(scene, node.id, [
@@ -448,6 +448,21 @@ function resizeNode(
     ...Object.keys(sizing)
   ])
   setTransform(target, internals, () => before)
+}
+
+/** Measures the booleans a resize placed once layout has sized the layers their operands hold. */
+function refitPlacedBooleans(
+  scene: SceneGraph,
+  placed: ReadonlyMap<string, ResizeSnapshot>,
+  options: GroupFitOptions
+): void {
+  const placesBoolean = [...placed.values()].some(({ type }) => type === 'BOOLEAN_OPERATION')
+  const measured = graphFitOptions(scene, options)
+  if (!measured.booleanBounds || !placesBoolean) {
+    return
+  }
+  flushPendingLayout(scene)
+  fitPlacedBooleans(scene, placed, measured)
 }
 
 export type { NodeProxyHost }

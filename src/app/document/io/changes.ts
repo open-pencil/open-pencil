@@ -1,10 +1,21 @@
 import { computed, ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
-import type { UndoEntry } from '@open-pencil/scene-graph/undo'
+import type { HistoryChange } from '@open-pencil/scene-graph/undo'
 
-/** Stands for the history of a save whose state was not captured, which history never returns to. */
-const UNKNOWN_HISTORY: UndoEntry = { label: '', forward: () => undefined, inverse: () => undefined }
+/**
+ * Stands for the history of a save whose state was not captured, which history never returns
+ * to: no step has an empty id.
+ */
+const UNKNOWN_HISTORY = ''
+
+/** History changes that edit the document: a step recorded, joined, undone, or redone. */
+const EDITING_HISTORY_CHANGES: ReadonlySet<HistoryChange> = new Set([
+  'record',
+  'join',
+  'undo',
+  'redo'
+])
 
 /**
  * Content-only revisions: viewport repainting, layout, loading a page's layers, and recovery
@@ -25,7 +36,15 @@ const UNKNOWN_HISTORY: UndoEntry = { label: '', forward: () => undefined, invers
  */
 export function createDocumentChanges(editor: Editor) {
   const revision = ref(0)
+  /** Counts layout's changes to layers, which are no edits. */
+  const layoutRevision = ref(0)
   const savedRevision = ref(0)
+  /**
+   * When an edit, an undo, or a collaborator last changed the document here; null before one, and
+   * again once another document replaces it. Opening a document, which clears its history, is no
+   * edit.
+   */
+  const editedAt = ref<number | null>(null)
   /** The revision of the last change to the history, which accounts for the changes before it. */
   let historyRevision = 0
   /** The last edit or batch that ended without a step, undoing what it changed. */
@@ -33,34 +52,43 @@ export function createDocumentChanges(editor: Editor) {
   /** The last content change, and the last one no history change accounted for. */
   let contentRevision = 0
   let outsideRevision = 0
+  let graphReplacementRevision = 0
   /** The last change typed into text being edited, which only the text edit's own step settles. */
   let typingRevision = 0
-  let savedHistory: UndoEntry | undefined = editor.undo.peekUndo()
+  /** The id of the newest step when the document was saved, by which a copy finds it too. */
+  let savedHistory: string | undefined = editor.undo.peekUndo()?.id
   /**
    * The history at each captured revision, for a save that finishes after later edits, with how
    * many saves in progress hold it.
    */
-  const capturedHistory = new Map<number, { history: UndoEntry | undefined; saves: number }>()
+  const capturedHistory = new Map<number, { history: string | undefined; saves: number }>()
   /** How many changes the document already had elsewhere are being applied. */
   let adopting = 0
 
-  const dirty = computed(() => {
-    if (revision.value === savedRevision.value) return false
-    const saved = savedRevision.value
+  function changedSince(saved: number, stepId: string | undefined): boolean {
+    if (revision.value === saved) return false
     if (outsideRevision > saved) return true
     if (typingRevision > Math.max(historyRevision, saved)) return true
     if (contentRevision > Math.max(historyRevision, discardRevision, saved)) return true
-    return editor.undo.peekUndo() !== savedHistory
-  })
+    return editor.undo.peekUndo()?.id !== stepId
+  }
+
+  const dirty = computed(() => changedSince(savedRevision.value, savedHistory))
 
   const changed = () => {
     revision.value++
     outsideRevision = revision.value
   }
+  /** A new document, opened or reloaded, has no edit here yet; its file's time stands. */
+  const replaced = () => {
+    editedAt.value = null
+    changed()
+  }
   const contentChanged = () => {
-    if (editor.graph.isApplyingImportedState || editor.isSyncingComponents() || adopting > 0) {
-      return
-    }
+    if (editor.graph.isApplyingImportedState || editor.isSyncingComponents()) return
+    // A room's changes, applied as no edit of ours, are still edits to the document.
+    editedAt.value = Date.now()
+    if (adopting > 0) return
     revision.value++
     contentRevision = revision.value
     const at = contentRevision
@@ -79,13 +107,18 @@ export function createDocumentChanges(editor: Editor) {
     })
   }
   // Layout derives sizes and positions from the document; opening a page or loading a font
-  // relays it out without an edit, and an edit that relays it out has already counted.
+  // relays it out without an edit, and an edit that relays it out has already counted. A shader's
+  // still frame follows its preset and size the same way, drawn again as a document opens.
   const updated = () => {
-    if (!editor.graph.isApplyingLayout) contentChanged()
+    if (editor.graph.isApplyingLayout || editor.isStoringShaderFrame()) layoutRevision.value++
+    else contentChanged()
   }
-  const historyChanged = () => {
+  const historyChanged = (change: HistoryChange) => {
     revision.value++
     historyRevision = revision.value
+    // Clearing or loading the history, as opening a document does, edits nothing, and neither
+    // does a run that came back to where it started.
+    if (EDITING_HISTORY_CHANGES.has(change)) editedAt.value = Date.now()
   }
   // An edit still open, such as an agent's call while the user cancels a drag, has changes no
   // step accounts for yet; its own step, or its own discard, settles them. A discard settles only
@@ -102,26 +135,35 @@ export function createDocumentChanges(editor: Editor) {
     editor.onEditorEvent('node:deleted', contentChanged),
     editor.onEditorEvent('node:reparented', contentChanged),
     editor.onEditorEvent('node:reordered', contentChanged),
-    editor.onEditorEvent('graph:replaced', changed),
+    editor.onEditorEvent('graph:replaced', () => {
+      replaced()
+      graphReplacementRevision = revision.value
+    }),
     editor.onEditorEvent('history:changed', historyChanged),
     editor.onEditorEvent('edit:discarded', editDiscarded)
   ]
 
   /**
-   * The current revision with the history at it, for a save that marks it saved when it finishes.
-   * A check that only compares revisions uses `revision`: the step kept here stays alive until a
-   * save settles it, past the history limit.
+   * The current revision with the history at it, by the newest step's id, for a save that marks
+   * it saved when it finishes. A check that only compares revisions uses `revision`.
    */
   function capture() {
     const captured = capturedHistory.get(revision.value)
     if (captured) captured.saves++
-    else capturedHistory.set(revision.value, { history: editor.undo.peekUndo(), saves: 1 })
+    else capturedHistory.set(revision.value, { history: editor.undo.peekUndo()?.id, saves: 1 })
     return revision.value
   }
 
   return {
     hasUnsavedChanges: () => dirty.value,
+    // A pending import has no saved source yet. Its installed graph is the baseline for edits.
+    hasUnsavedDocumentEdits: () =>
+      savedRevision.value < graphReplacementRevision
+        ? changedSince(graphReplacementRevision, undefined)
+        : dirty.value,
     revision: () => revision.value,
+    layoutRevision: () => layoutRevision.value,
+    editedAt: () => editedAt.value,
     capture,
     markSaved: (version = capture()) => {
       const captured = capturedHistory.get(version)
@@ -134,7 +176,7 @@ export function createDocumentChanges(editor: Editor) {
       if (captured && --captured.saves === 0) capturedHistory.delete(version)
       savedRevision.value = version
     },
-    /** Lets go of a save's capture when the save failed or was cancelled, so it keeps no step. */
+    /** Lets go of a save's capture when the save failed or was cancelled. */
     release: (version: number) => {
       const captured = capturedHistory.get(version)
       if (captured && --captured.saves === 0) capturedHistory.delete(version)

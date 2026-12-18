@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import { nodeIdInputSchema, defineTool } from '#core/tools/schema'
+import { nodeIdInputSchema, defineTool, nodeNotFound } from '#core/tools/schema'
 
 export const setBlend = defineTool({
   name: 'set_blend_mode',
@@ -35,7 +35,7 @@ export const setBlend = defineTool({
   }),
   execute: (figma, { id, mode }) => {
     const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return nodeNotFound(id)
     node.blendMode = mode
     return { id, blendMode: mode }
   }

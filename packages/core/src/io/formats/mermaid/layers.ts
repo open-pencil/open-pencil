@@ -22,7 +22,7 @@ import { applyArrangement, type ArrangePlacement } from '#core/layout/arrange/ap
 import { arrangeBoxes, type ArrangeInput } from '#core/layout/arrange/boxes'
 import { connectorLabelSize } from '#core/layout/arrange/routes'
 import { shapeWithTextWidthFor } from '#core/layout/shape-with-text'
-import { markdownText } from '#core/text/markdown'
+import { readMarkdown, type MarkdownReader } from '#core/text/markdown'
 import { prepareGraphFonts } from '#core/text/prepare'
 
 import { figJamShape } from './shapes'
@@ -52,15 +52,30 @@ function solid(color: Color): Fill {
 }
 
 /** A label's words, its Markdown read as text, for a layer name or section title. */
-function labelText(label: FlowLabel): string {
+function labelText(label: FlowLabel, markdown: MarkdownReader): string {
   if (label.format === 'text') return label.text
-  return markdownText(label.text, { fontSize: 1, fontWeight: 400 }).text
+  return markdown(label.text, { fontSize: 1, fontWeight: 400 }).text
 }
 
 /** Styles a label layer as its Markdown says, over the label's own style. */
-function styleLabel(graph: SceneGraph, labelLayer: SceneNode | null, label: FlowLabel): void {
+function styleLabel(
+  graph: SceneGraph,
+  labelLayer: SceneNode | null,
+  label: FlowLabel,
+  markdown: MarkdownReader
+): void {
   if (!labelLayer || label.format === 'text') return
-  graph.updateNode(labelLayer.id, markdownText(label.text, labelLayer))
+  graph.updateNode(labelLayer.id, markdown(label.text, labelLayer))
+}
+
+/** The Markdown of a chart's labels, which is read before its layers are made. */
+function markdownLabels(chart: Flowchart): string[] {
+  const labels = [
+    ...chart.subgraphs.map((subgraph) => subgraph.title),
+    ...chart.nodes.map((node) => node.label),
+    ...chart.edges.flatMap((edge) => (edge.label ? [edge.label] : []))
+  ]
+  return labels.flatMap((label) => (label.format === 'text' ? [] : [label.text]))
 }
 
 function styledFills(layer: Partial<SceneNode>, style: FlowStyle): Fill[] | undefined {
@@ -115,7 +130,8 @@ class FlowchartBuilder {
   constructor(
     private readonly graph: SceneGraph,
     private readonly parentId: string,
-    private readonly chart: Flowchart
+    private readonly chart: Flowchart,
+    private readonly markdown: MarkdownReader
   ) {
     this.enclosing = enclosingSubgraphs(chart)
   }
@@ -138,7 +154,7 @@ class FlowchartBuilder {
       )
       const section = this.graph.createNode('SECTION', this.parentOf(subgraph.id), {
         ...painted(newLayerDefaults('SECTION'), style),
-        name: labelText(subgraph.title) || subgraph.id
+        name: labelText(subgraph.title, this.markdown) || subgraph.id
       })
       this.layers.set(subgraph.id, section.id)
     }
@@ -152,7 +168,7 @@ class FlowchartBuilder {
     const defaults = newLayerDefaults('SHAPE_WITH_TEXT')
     // Mermaid's text block draws its label alone.
     const own = node.shape === 'text' ? { ...defaults, fills: [], strokes: [] } : defaults
-    const text = labelText(node.label)
+    const text = labelText(node.label, this.markdown)
     const shape = createShapeWithText(
       graph,
       this.parentOf(node.id),
@@ -167,7 +183,7 @@ class FlowchartBuilder {
       },
       style.color ? { text, fills: [solid(style.color)] } : { text }
     )
-    styleLabel(graph, shapeWithTextLabel(graph, shape), node.label)
+    styleLabel(graph, shapeWithTextLabel(graph, shape), node.label, this.markdown)
     this.layers.set(node.id, shape.id)
   }
 
@@ -199,7 +215,7 @@ class FlowchartBuilder {
       lineType: 'ELBOWED',
       startCap: CAPS[edge.startArrow],
       endCap: CAPS[edge.endArrow],
-      text: edge.label ? labelText(edge.label) : ''
+      text: edge.label ? labelText(edge.label, this.markdown) : ''
     })
     const parts = connectorSublayers(graph, connector)
     const stroke = parts?.line.strokes.at(0)
@@ -220,7 +236,7 @@ class FlowchartBuilder {
       })
       if (style.color) graph.updateNode(parts.label.id, { fills: [solid(style.color)] })
     }
-    if (parts && edge.label) styleLabel(graph, parts.label, edge.label)
+    if (parts && edge.label) styleLabel(graph, parts.label, edge.label, this.markdown)
     this.connectors.set(edge.id, connector.id)
   }
 }
@@ -247,8 +263,10 @@ export async function addFlowchart(
   chart: Flowchart,
   placement: ArrangePlacement = { topLeft: { x: 0, y: 0 } }
 ): Promise<FlowchartLayers> {
+  // Labels written in Markdown are read first, as Comark reads asynchronously.
+  const markdown = await readMarkdown(markdownLabels(chart))
   const before = new Set(graph.getNode(parentId)?.childIds)
-  const builder = new FlowchartBuilder(graph, parentId, chart)
+  const builder = new FlowchartBuilder(graph, parentId, chart, markdown)
   const addedSoFar = () => (graph.getNode(parentId)?.childIds ?? []).filter((id) => !before.has(id))
   // Known before the first wait, so a layer someone else adds meanwhile is never taken for ours.
   let created: string[] | null = null

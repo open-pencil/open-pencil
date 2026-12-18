@@ -49,7 +49,7 @@ test('scripts write Markdown into a text through openpencil, once its fonts are 
     const text = figma.createText()
     await figma.loadFontAsync({ family: 'Inter', style: 'Regular' })
     await figma.loadFontAsync({ family: 'Inter', style: 'Bold' })
-    openpencil.setTextMarkdown(text, '# Hi\\n**there** and here')
+    await openpencil.setTextMarkdown(text, '# Hi\\n**there** and here')
     return {
       text: text.characters,
       heading: text.getRangeFontSize(0, 1),
@@ -64,9 +64,9 @@ test('scripts write Markdown into a text through openpencil, once its fonts are 
     bold: { family: 'Inter', style: 'Bold' }
   })
   await expect(
-    compileScript(`openpencil.setTextMarkdown(figma.createText(), 'a \`b\`')`)(figma)
+    compileScript(`await openpencil.setTextMarkdown(figma.createText(), 'a \`b\`')`)(figma)
   ).rejects.toThrow('unloaded font "Roboto Mono Medium"')
   await expect(
-    compileScript(`openpencil.setTextMarkdown(figma.createFrame(), 'a')`)(figma)
+    compileScript(`await openpencil.setTextMarkdown(figma.createFrame(), 'a')`)(figma)
   ).rejects.toThrow('Markdown is written into a text layer, not FRAME')
 })

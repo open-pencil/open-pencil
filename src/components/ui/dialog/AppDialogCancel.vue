@@ -15,8 +15,6 @@ const common = useMessages('common')
 
 <template>
   <DialogClose as-child>
-    <AppButton v-bind="$attrs"
-      ><slot>{{ common.cancel }}</slot></AppButton
-    >
+    <AppButton v-bind="$attrs"><slot>{{ common.cancel }}</slot></AppButton>
   </DialogClose>
 </template>

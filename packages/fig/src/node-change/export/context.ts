@@ -6,7 +6,7 @@ import type {
   Paint,
   StyleReference
 } from '@open-pencil/kiwi/fig/codec'
-import { isUnsetGuid, stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
+import { guidToString, isUnsetGuid, stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import type {
   ComponentPropertyDefinition,
   Effect,
@@ -19,12 +19,23 @@ import type {
 } from '@open-pencil/scene-graph'
 import { UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
 import type { Color, GUID, Matrix } from '@open-pencil/scene-graph/primitives'
+import { ownInstanceScale } from '@open-pencil/scene-graph/scaling'
+import { isFigmaShaderEffect } from '@open-pencil/scene-graph/shaders'
 import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
-import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scene-graph/variables'
+import {
+  EFFECT_BINDING_PROPERTIES,
+  effectBindingField,
+  type TextStyleLookup
+} from '@open-pencil/scene-graph/variables'
 
-import { modeledEffectIndexes } from '../paint'
+import type { FigBlobTable } from '../blobs'
+import { kiwiFigmaShaderFields, modeledEffectIndexes } from '../paint'
 import { variableAlias } from '../variable/bindings'
-import { EFFECT_VARIABLE_FIELDS, kiwiEffectWithBindings } from '../variable/effects'
+import {
+  EFFECT_VARIABLE_FIELDS,
+  effectVariableBinding,
+  kiwiEffectWithBindings
+} from '../variable/effects'
 
 export type KiwiNodeChange = NodeChange & Record<string, unknown>
 
@@ -91,14 +102,12 @@ export interface SceneNodeToKiwiContext {
   /** Local styles' node IDs by the style IDs layers name them with, built on first use. */
   styleNodeIds?: ReadonlyMap<string, string>
   graph: SceneGraph
-  blobs: Uint8Array[]
-  blobIndexByHex?: Map<string, number>
+  blobs: FigBlobTable
   nodeIdToGuid?: Map<string, GUID>
   /** Reverse index of assigned GUID values ("sessionID:localID") for O(1)
    *  collision detection. Populated alongside every nodeIdToGuid.set() call. */
   assignedGuidValues?: Set<string>
   fontDigestMap?: Map<string, Uint8Array>
-  glyphBlobMap?: Map<string, number>
   varIdToGuid?: Map<string, GUID>
   modeIdToGuid?: Map<string, GUID>
   /** GUIDs minted for component property IDs (e.g. "prop:abc123") that aren't
@@ -125,10 +134,16 @@ export interface SceneNodeToKiwiContext {
    * so the caller re-parents the `isSlotContent` roots there after serializing its nodes.
    */
   slotContentRecords?: KiwiNodeChange[]
+  /**
+   * Receives layers' keyframe tracks and their keyframes. Figma stores them on the internal
+   * canvas, so the caller places the `KEYFRAME_TRACK` records there (`placeKeyframeTracks`).
+   */
+  keyframeRecords?: KiwiNodeChange[]
   /** Plugin data a node is written with instead of its own, by node ID. */
   pluginDataOverrides?: ReadonlyMap<string, PluginDataEntry[]>
   /** Nodes with their bindings resolved, kept for the length of one export. */
   resolvedNodes?: WeakMap<SceneNode, SceneNode>
+  textStyles?: TextStyleLookup
   fractionalPosition: (index: number) => string
   mapToFigmaType: (type: SceneNode['type']) => string
   fillToKiwiPaint: (fill: SceneNode['fills'][number]) => Paint
@@ -140,14 +155,13 @@ export interface SceneNodeToKiwiContext {
     nc: KiwiNodeChange,
     graph: SceneGraph,
     fontDigestMap: Map<string, Uint8Array> | undefined,
-    blobs: Uint8Array[],
-    glyphBlobMap: Map<string, number> | undefined
+    blobs: FigBlobTable
   ) => void
   serializeLayoutProps: (node: SceneNode, nc: KiwiNodeChange) => void
   serializeGeometry: (
     node: SceneNode,
     nc: KiwiNodeChange,
-    blobs: Uint8Array[],
+    blobs: FigBlobTable,
     styleReference: (id: string) => StyleReference
   ) => void
   serializeVariableBindings: (
@@ -197,6 +211,25 @@ export function resolveInstanceComponentId(
   return componentId
 }
 
+/**
+ * A new GUID in `sessionID` from the write's counter, which every record the write mints draws
+ * from: the next local ID no record of the write has claimed, then claimed. The counter starts
+ * past every identity the write keeps within 31 bits (`firstUnclaimedLocalId` in Core); a
+ * component property's GUID past 31 bits lies beyond that start, so the write claims it before
+ * it mints anything and the counter steps over it here.
+ */
+export function claimNewGuid(
+  sessionID: number,
+  localIdCounter: { value: number },
+  assignedGuidValues: Set<string> | undefined
+): GUID {
+  let guid: GUID
+  do guid = { sessionID, localID: localIdCounter.value++ }
+  while (assignedGuidValues?.has(guidToString(guid)))
+  assignedGuidValues?.add(guidToString(guid))
+  return guid
+}
+
 export function getOrCreateNodeGuid(
   context: SceneNodeToKiwiContext,
   nodeId: string,
@@ -209,31 +242,24 @@ export function getOrCreateNodeGuid(
   const ownsSource =
     !node.source.id || !context.recordOwners || context.recordOwners.get(node.source.id) === nodeId
   const importedGuid = node.source.id && ownsSource ? parseGuidOrNull(node.source.id) : null
-
-  // When source.id maps to a GUID value that is already assigned to a
-  // different node (e.g. two nodes from different canvases with the same
-  // source.id "1:94"), fall back to the counter to avoid collisions.
-  if (importedGuid && context.assignedGuidValues) {
-    const key = `${importedGuid.sessionID}:${importedGuid.localID}`
-    if (context.assignedGuidValues.has(key)) {
-      const guid: GUID = { sessionID: 1, localID: localIdCounter.value++ }
-      context.nodeIdToGuid?.set(nodeId, guid)
-      context.assignedGuidValues.add(`${guid.sessionID}:${guid.localID}`)
-      return guid
-    }
-  }
-
-  const guid = importedGuid ?? { sessionID: 1, localID: localIdCounter.value++ }
+  // When source.id maps to a GUID value that is already assigned to a different node (e.g. two
+  // nodes from different canvases with the same source.id "1:94"), the layer takes a new one.
+  const kept =
+    importedGuid && !context.assignedGuidValues?.has(guidToString(importedGuid))
+      ? importedGuid
+      : null
+  if (kept) context.assignedGuidValues?.add(guidToString(kept))
+  const guid = kept ?? claimNewGuid(1, localIdCounter, context.assignedGuidValues)
   context.nodeIdToGuid?.set(nodeId, guid)
-  context.assignedGuidValues?.add(`${guid.sessionID}:${guid.localID}`)
   return guid
 }
 
 /**
- * Component property IDs ("prop:abc123") never match the Figma GUID shape,
- * so parseGuidOrNull always rejects them — mint a stable synthetic GUID from
- * the shared node-id counter instead, memoized so every def/ref/assignment/
- * variantPropSpec pointing at the same property ID round-trips consistently.
+ * A property read from a file keeps its GUID, past 31 bits too (`parseGuidOrNull`). One made
+ * in OpenPencil ("prop:abc123") spells none, so it gets a stable synthetic GUID from the shared
+ * node-id counter, memoized so every def/ref/assignment/variantPropSpec pointing at the same
+ * property ID round-trips consistently. Both writers fill `propertyIdToGuid` before they write a
+ * layer (`assignComponentPropertyGuids` in Core), claiming the GUIDs properties keep.
  */
 export function getOrCreatePropertyGuid(
   context: SceneNodeToKiwiContext,
@@ -242,11 +268,10 @@ export function getOrCreatePropertyGuid(
 ): GUID {
   const existing = context.propertyIdToGuid.get(propertyId)
   if (existing) return existing
-  const parsed = parseGuidOrNull(propertyId)
+  const parsed = parseGuidOrNull(propertyId, { wholeParts: true })
   if (parsed) return parsed
-  const guid = { sessionID: 1, localID: localIdCounter.value++ }
+  const guid = claimNewGuid(1, localIdCounter, context.assignedGuidValues)
   context.propertyIdToGuid.set(propertyId, guid)
-  context.assignedGuidValues?.add(`${guid.sessionID}:${guid.localID}`)
   return guid
 }
 
@@ -269,7 +294,15 @@ export function applyColorVariableBinding(
   paint: Paint,
   field: string
 ): Paint {
-  const variableId = node.boundVariables[field]
+  return withColorVariable(context, paint, node.boundVariables[field])
+}
+
+/** A paint carrying `variableId` as its colour's variable, or none when it has none. */
+export function withColorVariable(
+  context: Pick<SceneNodeToKiwiContext, 'graph' | 'varIdToGuid'>,
+  paint: Paint,
+  variableId: string | undefined
+): Paint {
   // An imported paint carries the binding it arrived with. Unbinding the field has to clear
   // it, or the export hands Figma back a variable the document no longer references.
   if (!variableId) {
@@ -326,11 +359,18 @@ export function bindKiwiEffects(
   return effects.map((effect, rawIndex) => {
     const index = indexes[rawIndex]
     if (index === null) return effect
-    const bound = kiwiEffectWithBindings(effect, index, node.boundVariables, alias)
+    const bound = kiwiEffectWithBindings(
+      effect,
+      index,
+      node.boundVariables,
+      node.variableBindingScales,
+      ownInstanceScale(context.graph, node),
+      alias
+    )
     const current = node.effects.at(index)
     for (const property of EFFECT_BINDING_PROPERTIES) {
       const key = EFFECT_VARIABLE_FIELDS[property]
-      const kept = effect[key]?.value?.alias
+      const kept = effectVariableBinding(effect, property)?.reference
       if (keepUnresolved && !bound[key] && kept?.assetRef && !kept.guid) bound[key] = effect[key]
       if (!current || !node.boundVariables[effectBindingField(index, property)]) continue
       if (property === 'color') bound.color = context.safeColor(current.color)
@@ -347,7 +387,10 @@ export function bindKiwiEffects(
  * texture a grain.
  */
 export function createEffects(context: SceneNodeToKiwiContext, node: SceneNode): KiwiEffect[] {
-  return bindKiwiEffects(
+  // OpenPencil's Shader effect has no Figma form; its frame stands in for the layer instead
+  // (`shaderEffectFrameRecord`). Effects bind by their place in the layer's own list, so they
+  // are bound before it is left out. Figma's own shader effects are written back as they came.
+  const bound = bindKiwiEffects(
     context,
     node,
     node.effects.map((effect) => ({
@@ -362,10 +405,14 @@ export function createEffects(context: SceneNodeToKiwiContext, node: SceneNode):
       ...kiwiEffectKindFields(effect)
     }))
   )
+  return bound.filter((_, index) => {
+    const effect = node.effects[index]
+    return effect.type !== 'SHADER' || isFigmaShaderEffect(effect)
+  })
 }
 
 /** The `.fig` name of each effect type. */
-const KIWI_EFFECT_TYPE: Record<Effect['type'], KiwiEffect['type']> = {
+export const KIWI_EFFECT_TYPE: Record<Effect['type'], KiwiEffect['type']> = {
   DROP_SHADOW: 'DROP_SHADOW',
   INNER_SHADOW: 'INNER_SHADOW',
   LAYER_BLUR: 'FOREGROUND_BLUR',
@@ -373,7 +420,9 @@ const KIWI_EFFECT_TYPE: Record<Effect['type'], KiwiEffect['type']> = {
   FOREGROUND_BLUR: 'FOREGROUND_BLUR',
   GLASS: 'GLASS',
   NOISE: 'NOISE',
-  TEXTURE: 'GRAIN'
+  TEXTURE: 'GRAIN',
+  // Written for Figma's shader effects only: `createEffects` leaves OpenPencil's out.
+  SHADER: 'CUSTOM'
 }
 
 /**
@@ -384,6 +433,7 @@ function kiwiEffectKindFields(effect: Effect): Partial<KiwiEffect> {
   if (effect.type === 'GLASS') return kiwiGlassFields(effect.glass ?? UNSET_GLASS)
   if (effect.type === 'NOISE') return kiwiNoiseFields(effect.noise ?? UNSET_NOISE, effect.color)
   if (effect.type === 'TEXTURE') return kiwiTextureFields(effect.texture ?? UNSET_TEXTURE)
+  if (effect.type === 'SHADER') return kiwiFigmaShaderFields(effect)
   if (!effect.progressive) return {}
   return {
     blurOpType: 'PROGRESSIVE',

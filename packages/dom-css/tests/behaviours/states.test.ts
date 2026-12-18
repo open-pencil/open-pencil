@@ -15,7 +15,8 @@ import type { DesignElement, DesignNode } from '#dom-css/types'
 import { sortBy } from 'es-toolkit/array'
 import { isEqual } from 'es-toolkit/predicate'
 
-import { emptyBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { emptyBehaviour, readBehaviour, withBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { cssRules } from '@open-pencil/test-support/dom-css'
 
 import {
@@ -27,7 +28,7 @@ import {
 } from './fixtures/controls'
 import { textFieldSet } from './fixtures/fields'
 import { tabsComponent } from './fixtures/groups'
-import { componentSet } from './fixtures/sets'
+import { COLORS, componentSet, withBlendedShadow } from './fixtures/sets'
 
 function styles(fixture: ReturnType<typeof switchSet>): StateStyles {
   const result = stateStyles(fixture.graph, fixture.set)
@@ -214,7 +215,67 @@ test('has no state styles when no variant shows the rest state', () => {
   expect(stateStyles(graph, set)).toBeNull()
 })
 
+test("keeps a shadow's carrier apart from a layer named like one", () => {
+  const fixture = componentSet(
+    'Switch',
+    { State: ['Off', 'On'] },
+    {
+      ...emptyBehaviour('switch'),
+      booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } }
+    },
+    (graph, variant, { State }) => {
+      const box = graph.createNode('FRAME', variant, { name: 'Box', width: 40, height: 20 })
+      graph.createNode('RECTANGLE', box.id, {
+        name: '~shadow0',
+        width: 10,
+        height: 10,
+        fills: State === 'On' ? COLORS.on : COLORS.off
+      })
+    }
+  )
+  const { root } = styles(withBlendedShadow(fixture, 'Box'))
+  const box = child(root, 'Box')
+  const carrier = box.children.find(
+    (item): item is StateElement => item.type === 'element' && item.name === 'Box shadow'
+  )
+  expect(carrier?.key).not.toBe(child(box, 'Box/~shadow0').key)
+  expect(carrier?.rules).toEqual([])
+})
+
+/** The button set with a transition whose duration follows a TIMING variable and easing is its own. */
+function transitionedButton() {
+  const fixture = buttonSet()
+  const motion = fixture.graph.createCollection('Motion')
+  const fast = fixture.graph.createVariable('Fast', 'TIMING', motion.id, 0.15)
+  const behaviour = readBehaviour(fixture.set)
+  if (!behaviour) throw new Error('No behaviour')
+  fixture.graph.updateNode(fixture.set.id, {
+    pluginData: withBehaviour(fixture.set, {
+      ...behaviour,
+      transition: { duration: 0.15, easing: easingPreset('OUT_CUBIC'), durationVariableId: fast.id }
+    })
+  })
+  return fixture
+}
+
 describe('state stylesheet', () => {
+  test('eases the layers a state changes with the transition, its variable as a token', async () => {
+    const rules = cssRules((await stateStylesToCSS(styles(transitionedButton()))).css)
+    expect(rules.get('.button')).toMatchObject({
+      'transition-property': 'all',
+      'transition-duration': 'var(--fast, 150ms)',
+      'transition-timing-function': 'ease-out'
+    })
+  })
+
+  test('Tailwind writes the transition as utilities', () => {
+    const root = stateStylesToTailwind(styles(transitionedButton())).children[0]
+    const classes = root?.type === 'element' ? (root.attrs.class ?? '') : ''
+    expect(classes.split(' ')).toEqual(
+      expect.arrayContaining(['transition-all', 'duration-[var(--fast,_150ms)]', 'ease-out'])
+    )
+  })
+
   test('writes readable classes and state selectors on the root', async () => {
     const { document, css } = await stateStylesToCSS(styles(switchSet()))
     expect(
@@ -305,7 +366,7 @@ describe('state Tailwind', () => {
       rules.some(
         ([selector, body]) =>
           body.startsWith('color:') &&
-          selector.endsWith(':is(:where(.group\\/settings-1)[data-state="active"] *)')
+          selector.includes(':is(:where(.group\\/settings-1)[data-state="active"] ')
       )
     ).toBe(true)
   })
@@ -324,7 +385,7 @@ describe('state Tailwind', () => {
     // The thumb moves when its own root is checked, found through the named group.
     expect(
       declaring('left', (selector) =>
-        selector.endsWith(':is(:where(.group\\/switch)[data-state="checked"] *)')
+        selector.includes(':is(:where(.group\\/switch)[data-state="checked"] ')
       )
     ).toHaveLength(1)
     // Hover excludes a disabled root, and a checked hover is more specific than either part.

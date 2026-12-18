@@ -8,6 +8,8 @@ export interface AppRuntimeConfig {
   recentFiles: boolean
   showChrome: boolean
   showRulers: boolean
+  /** Test runs show the minimap only when asked with `minimap`, so their captures stay as drawn. */
+  showMinimap: boolean
   collaborationTransport: CollaborationTransportMode
   collaborationRelayURL: string | null
 }
@@ -20,6 +22,7 @@ export function parseAppRuntimeConfig(search: string): AppRuntimeConfig {
     recentFiles: params.has('recent-files'),
     showChrome: !params.has('no-chrome'),
     showRulers: !params.has('no-rulers'),
+    showMinimap: !params.has('test') || params.has('minimap'),
     collaborationTransport: params.get('collabTransport') === 'test' ? 'test' : 'default',
     collaborationRelayURL: params.get('collabRelay')
   }

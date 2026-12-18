@@ -1,10 +1,10 @@
 import { defineCommand } from 'citty'
 
-import type { AnalyzeSpacingResult } from '@open-pencil/core/rpc'
+import type { AnalyzeSpacingResult } from '@open-pencil/core/tools'
 
-import { appTargetOptions } from '#cli/app/target'
+import { pageOptions } from '#cli/app/target'
 import { bold, kv, fmtHistogram, fmtSummary } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { loadToolResult } from '#cli/tool-data'
 
 export default defineCommand({
   meta: { description: 'Analyze spacing values (gap, padding)' },
@@ -15,17 +15,16 @@ export default defineCommand({
       required: false
     },
     grid: { type: 'string', description: 'Base grid size to check against', default: '8' },
-    ...appTargetOptions,
+    ...pageOptions('current page'),
     json: { type: 'boolean', description: 'Output as JSON' }
   },
   async run({ args }) {
-    const data = await loadRPCData<AnalyzeSpacingResult>(
+    const data = await loadToolResult<AnalyzeSpacingResult>(
       args.file,
       'analyze_spacing',
-      undefined,
+      { grid: Number(args.grid) },
       args
     )
-    const gridSize = Number(args.grid)
 
     if (args.json) {
       console.log(JSON.stringify(data, null, 2))
@@ -42,7 +41,7 @@ export default defineCommand({
           data.gaps.slice(0, 15).map((g) => ({
             label: `${String(g.value).padStart(4)}px`,
             value: g.count,
-            suffix: g.value % gridSize !== 0 ? '⚠' : undefined
+            suffix: g.onGrid ? undefined : '⚠'
           }))
         )
       )
@@ -57,7 +56,7 @@ export default defineCommand({
           data.paddings.slice(0, 15).map((p) => ({
             label: `${String(p.value).padStart(4)}px`,
             value: p.count,
-            suffix: p.value % gridSize !== 0 ? '⚠' : undefined
+            suffix: p.onGrid ? undefined : '⚠'
           }))
         )
       )
@@ -74,17 +73,15 @@ export default defineCommand({
       fmtSummary({ 'gap values': data.gaps.length, 'padding values': data.paddings.length })
     )
 
-    const offGridGaps = data.gaps.filter((g) => g.value % gridSize !== 0)
-    const offGridPaddings = data.paddings.filter((p) => p.value % gridSize !== 0)
-
+    const { offGridGaps, offGridPaddings } = data
     if (offGridGaps.length > 0 || offGridPaddings.length > 0) {
       console.log('')
-      console.log(bold(`  ⚠ Off-grid values (not ÷${gridSize}px)`))
+      console.log(bold(`  ⚠ Off-grid values (not ÷${data.gridSize}px)`))
       if (offGridGaps.length > 0) {
-        console.log(kv('Gaps', offGridGaps.map((g) => `${g.value}px`).join(', ')))
+        console.log(kv('Gaps', offGridGaps.map((value) => `${value}px`).join(', ')))
       }
       if (offGridPaddings.length > 0) {
-        console.log(kv('Paddings', offGridPaddings.map((p) => `${p.value}px`).join(', ')))
+        console.log(kv('Paddings', offGridPaddings.map((value) => `${value}px`).join(', ')))
       }
     }
 

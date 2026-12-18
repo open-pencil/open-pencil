@@ -6,6 +6,8 @@ import { BLACK } from './constants'
 import { copyEffects, copyFills, copyLayoutGrids } from './copy'
 import type { SceneGraph } from './graph'
 import { newStrokeGeometry } from './node-defaults'
+import { instanceScaleFactors } from './scaling/levels'
+import { textStyleLengthsThrough } from './scaling/node'
 import { STROKE_LINE_KEYS } from './strokes'
 import { styleRunReferences } from './text/references'
 import type {
@@ -60,20 +62,21 @@ export const SHARED_TEXT_STYLE_FIELDS = [
 ] as const satisfies readonly (keyof SceneNode)[]
 
 /**
- * The paragraph fields a text style also gives the whole text; a range takes only the character
- * ones. Changing one leaves the style, and a cleared style resets them (live-verified).
+ * The paragraph fields and leading trim a text style also gives the whole text; a range takes only
+ * the character ones. Changing one leaves the style, and a cleared style resets them (live-verified).
  */
-const TEXT_STYLE_PARAGRAPH_FIELDS = [
+const TEXT_STYLE_WHOLE_TEXT_FIELDS = [
   'paragraphSpacing',
   'paragraphIndent',
-  'listSpacing'
+  'listSpacing',
+  'leadingTrim'
 ] as const satisfies readonly (keyof SceneNode)[]
 
 /** The fields each kind of shared style gives what uses it; changing one leaves the style. */
 export const SHARED_STYLE_FIELDS = {
   fill: ['fills'],
   stroke: ['strokes'],
-  text: [...SHARED_TEXT_STYLE_FIELDS, ...TEXT_STYLE_PARAGRAPH_FIELDS],
+  text: [...SHARED_TEXT_STYLE_FIELDS, ...TEXT_STYLE_WHOLE_TEXT_FIELDS],
   effect: ['effects'],
   grid: ['layoutGrids']
 } as const satisfies Record<SharedStyleKind, readonly (keyof SceneNode)[]>
@@ -120,7 +123,7 @@ export function getSharedStyles(graph: SceneGraph, kind: SharedStyleKind): Share
     if (node.sharedStyleType !== type || !node.source.id) continue
     styles.push({ id: node.source.id, nodeId: node.id, name: node.name, type })
   }
-  return styles.sort((left, right) => left.name.localeCompare(right.name))
+  return styles.sort((left, right) => left.name.localeCompare(right.name, 'en'))
 }
 
 /**
@@ -155,19 +158,6 @@ export function styleDetachmentChanges(
     next.fontStyle = null
   }
   return next
-}
-
-/** The node of the shared style with `id`, when the document holds one of `type`. */
-export function findSharedStyle(
-  graph: SceneGraph,
-  id: string,
-  type: SharedStyleType
-): SceneNode | undefined {
-  if (!id) return undefined
-  for (const node of graph.getAllNodes()) {
-    if (node.sharedStyleType === type && node.source.id === id) return node
-  }
-  return undefined
 }
 
 /** A new local style's ID, in the shape Figma gives one: `S:` and a 40-digit hex key. */
@@ -214,6 +204,7 @@ function strokesFromStyle(target: SceneNode, style: SceneNode): SceneNode['strok
  * that keeps it attached. Without the style's node, the reference alone.
  */
 export function sharedStylePatch(
+  graph: SceneGraph,
   kind: SharedStyleKind,
   target: SceneNode,
   styleId: string,
@@ -225,8 +216,27 @@ export function sharedStylePatch(
   else if (kind === 'stroke') patch.strokes = strokesFromStyle(target, style)
   else if (kind === 'effect') patch.effects = copyEffects(style.effects)
   else if (kind === 'grid') patch.layoutGrids = copyLayoutGrids(style.layoutGrids)
-  else Object.assign(patch, structuredClone(pick(style, SHARED_STYLE_FIELDS.text)))
+  else {
+    const fields = structuredClone(pick(style, SHARED_STYLE_FIELDS.text))
+    Object.assign(patch, textStyleLengthsThrough(fields, instanceScaleFactors(graph, target)))
+    // A text starting to use a text style lets go of its own bindings of the style's fields.
+    const dropped =
+      target.textStyleId === styleId
+        ? []
+        : Object.keys(target.boundVariables).filter(isTextStyleField)
+    if (dropped.length > 0) {
+      patch.boundVariables = omit(target.boundVariables, dropped)
+      patch.variableBindingScales = omit(target.variableBindingScales, dropped)
+    }
+  }
   return patch
+}
+
+const TEXT_STYLE_FIELD_SET: ReadonlySet<string> = new Set(SHARED_STYLE_FIELDS.text)
+
+/** Whether a text style sets `field`, so a text or range starting to use it lets its binding go. */
+export function isTextStyleField(field: string): boolean {
+  return TEXT_STYLE_FIELD_SET.has(field)
 }
 
 /** A layer leaving a shared style: it keeps the style's values, without the reference. */

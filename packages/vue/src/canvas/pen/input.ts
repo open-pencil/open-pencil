@@ -5,8 +5,9 @@ import { PEN_CLOSE_MIN_POINTS, PEN_CLOSE_THRESHOLD } from '@open-pencil/core/con
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { createPenDrag, handlePenDragMove } from '#vue/canvas/pen/drag'
+import { placePenPoint } from '#vue/canvas/pen/place'
 import { PEN_CURSOR } from '#vue/editor/tool-cursor'
-import { resolveVertexSnap } from '#vue/shared/input/snap/resolve'
+import { findDrawParent } from '#vue/shared/input/drop-target'
 import type { DragState } from '#vue/shared/input/types'
 import { handlePenNodeEditDown } from '#vue/shared/input/vector'
 
@@ -32,7 +33,7 @@ function penSnapVertices(editor: Editor): readonly Vector[] {
 }
 
 export function startPenInput(
-  e: Pick<MouseEvent, 'altKey'>,
+  e: Pick<MouseEvent, 'altKey' | 'shiftKey'>,
   cx: number,
   cy: number,
   editor: Editor,
@@ -42,7 +43,7 @@ export function startPenInput(
   editor.state.penCursorX = null
   editor.state.penCursorY = null
 
-  const { point } = resolveVertexSnap({ x: cx, y: cy }, penSnapVertices(editor), editor)
+  const { point } = placePenPoint({ x: cx, y: cy }, penSnapVertices(editor), editor, e.shiftKey)
   editor.setSnapGuides([])
   if (editor.state.nodeEditState) {
     handlePenNodeEditDown(e, cx, cy, editor, point)
@@ -51,17 +52,21 @@ export function startPenInput(
 
   // The editor decides what the press does and tells the host, which may refuse it.
   const press = { x: cx, y: cy }
-  const pressed = editor.penPress(press, point)
+  // A new path goes into the frame under its first point, as other drawn layers do.
+  const parentId = editor.state.penState
+    ? undefined
+    : findDrawParent(point.x, point.y, 'VECTOR', editor)
+  const pressed = editor.penPress(press, point, parentId)
   if (!pressed) return true
   setDrag(createPenDrag(pressed.anchor, press, pressed.incoming))
   cursorOverride.value = PEN_CURSOR
   return true
 }
 
-export function updatePenHover(cx: number, cy: number, editor: Editor): boolean {
+export function updatePenHover(cx: number, cy: number, editor: Editor, shift = false): boolean {
   if (editor.state.activeTool !== 'PEN') return false
   if (!editor.state.penState && !editor.state.nodeEditState) return false
-  const snap = resolveVertexSnap({ x: cx, y: cy }, penSnapVertices(editor), editor)
+  const snap = placePenPoint({ x: cx, y: cy }, penSnapVertices(editor), editor, shift)
   editor.setSnapGuides(snap.guides)
   if (!editor.state.penState) return true
   editor.state.penCursorX = snap.point.x

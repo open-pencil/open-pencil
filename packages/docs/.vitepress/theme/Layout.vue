@@ -1,16 +1,50 @@
 <script setup lang="ts">
+import { useData } from 'vitepress'
 import DefaultTheme from 'vitepress/theme'
+import { onMounted, watch } from 'vue'
 
 import GitHubButton from './site/GitHubButton.vue'
 import OpenAppButton from './site/OpenAppButton.vue'
+import ShortcutsSetting from './site/ShortcutsSetting.vue'
 import SiteFooter from './site/SiteFooter.vue'
+import SupportBanner from './site/SupportBanner.vue'
 import ThemeButton from './site/ThemeButton.vue'
+
+const { page, site } = useData()
+
+/*
+ * Some sections, such as Cloud, are English only. The built site redirects a translated address
+ * with no page to the English one (`locales/fallbacks.ts`); this does the same where those rules
+ * are not served, such as the dev server.
+ */
+onMounted(() =>
+  watch(
+    () => page.value.isNotFound,
+    (missing) => {
+      if (!missing) return
+      const locale = Object.keys(site.value.locales).find(
+        (key) => key !== 'root' && location.pathname.startsWith(`/${key}/`)
+      )
+      if (!locale) return
+      // Resolved on this site, so a path such as `/de//example.org` can't lead elsewhere.
+      const english = new URL(location.pathname.slice(locale.length + 1), location.origin)
+      // The whole URL, not its path, so a path that starts with `//` stays a path here.
+      english.hash = location.hash
+      if (english.origin === location.origin) location.replace(english.href)
+    },
+    { immediate: true }
+  )
+)
 </script>
 
-<!-- The default layout with the editor as the header's button, GitHub and the theme beside it,
-     and the site footer in place of VitePress's one-line footer. -->
+<!-- The default layout with the donation banner above the header, the editor as the header's
+     button, GitHub and the theme beside it, and the site footer in place of VitePress's one-line
+     footer. -->
 <template>
   <DefaultTheme.Layout>
+    <template #layout-top>
+      <SupportBanner />
+    </template>
     <template #nav-bar-content-after>
       <ThemeButton />
       <GitHubButton />
@@ -18,6 +52,9 @@ import ThemeButton from './site/ThemeButton.vue'
     </template>
     <template #nav-screen-content-after>
       <OpenAppButton place="screen" />
+    </template>
+    <template #sidebar-nav-after>
+      <ShortcutsSetting />
     </template>
     <template #layout-bottom>
       <SiteFooter />

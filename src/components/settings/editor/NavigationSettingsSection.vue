@@ -6,7 +6,7 @@ import { useMessages, useLocale } from '@open-pencil/vue/i18n'
 import {
   appPreferences,
   DEFAULT_APP_PREFERENCES,
-  updateZoomSpeed,
+  updateNavigationPreferences,
   ZOOM_SPEEDS,
   type ZoomSpeed
 } from '@/app/settings/preferences/store'
@@ -21,7 +21,7 @@ const { locale } = useLocale()
 
 const zoomSpeed = computed<ZoomSpeed>({
   get: () => appPreferences.value.navigation.zoomSpeed,
-  set: updateZoomSpeed
+  set: (value) => updateNavigationPreferences({ zoomSpeed: value })
 })
 
 const defaultZoomSpeed = DEFAULT_APP_PREFERENCES.navigation.zoomSpeed

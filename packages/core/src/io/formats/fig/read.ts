@@ -22,6 +22,8 @@ import {
 import type { FigSessionOpenRequest, FigSessionResponse } from '#core/kiwi/fig/session/protocol'
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
+import { makeDuplicateResourcesLocal } from './duplicate-resources'
+
 export interface ParseFigFileOptions {
   populate?: 'all' | 'first-page' | 'none'
   onPages?: (pages: readonly FigPageManifestEntry[]) => void
@@ -32,18 +34,19 @@ class ReaderSemanticError extends Error {
   override name = 'ReaderSemanticError'
 }
 
-function parseFigFileSync(buffer: ArrayBuffer, options: ParseFigFileOptions = {}): SceneGraph {
+/** Takes `bytes`: the document keeps them as its archive, and its images are views of them. */
+function parseFigFileSync(bytes: ArrayBuffer, options: ParseFigFileOptions = {}): SceneGraph {
   options.signal?.throwIfAborted()
-  const reader = openReaderSession(buffer, options.populate)
+  const reader = openReaderSession(bytes, options.populate)
   options.onPages?.(reader.pages)
   options.signal?.throwIfAborted()
-  const bytes = buffer.slice(0)
   registerReaderSession(bytes, reader.session, reader.diagnostics)
   // Taken now, while the records are decoded: the archive outlives the reader's session.
   const archiveInfo = reader.session.archiveRecordInfo()
   const archive = localFigArchive(bytes, () => archiveInfo)
   registerFigArchive(reader.graph, archive)
   registerOriginalArchiveRequest(reader.graph, () => archive.original())
+  makeDuplicateResourcesLocal(reader.graph, archiveInfo.duplicateResources)
   return reader.graph
 }
 
@@ -98,10 +101,12 @@ export async function parseFigFileViaWorker(
           registerFigPopulationWorker(graph, worker, channel.port1, () => archive.dropWorker())
           registerFigArchive(graph, archive)
           registerOriginalArchiveRequest(graph, () => archive.original())
+          makeDuplicateResourcesLocal(graph, archiveInfo.duplicateResources)
         } else {
           cleanupAbort()
           channel.port1.close()
           worker.terminate()
+          makeDuplicateResourcesLocal(graph, e.data.archiveInfo?.duplicateResources ?? [])
         }
         resolve(graph)
       } catch (error) {
@@ -159,8 +164,9 @@ async function readArchiveAgain(readAgain: () => Promise<ArrayBuffer>): Promise<
   }
 }
 
+/** Where a file's bytes come from; each call hands over bytes nothing else writes to. */
 interface FigFileSource {
-  buffer: ArrayBuffer
+  forReader(): ArrayBuffer
   forWorker(): ArrayBuffer
   readAgain(): Promise<ArrayBuffer>
 }
@@ -177,16 +183,18 @@ async function parseFigSource(
   if (typeof Worker !== 'undefined' && IS_BROWSER) {
     return parseFigFileInWorker(source.forWorker(), options, () => source.readAgain())
   }
-  return parseFigFileSync(source.buffer, options)
+  return parseFigFileSync(source.forReader(), options)
 }
 
-/** Leaves `buffer` whole: the worker reads a copy of it. */
+/** Leaves `data` whole: the document reads and keeps one copy of it. */
 export async function parseFigFile(
-  buffer: ArrayBuffer,
+  data: ArrayBuffer | Uint8Array,
   options: ParseFigFileOptions = {}
 ): Promise<SceneGraph> {
+  const view = data instanceof Uint8Array ? data : new Uint8Array(data)
+  const copy = () => new Uint8Array(view).buffer
   return parseFigSource(
-    { buffer, forWorker: () => buffer.slice(0), readAgain: async () => buffer },
+    { forReader: copy, forWorker: copy, readAgain: async () => copy() },
     options
   )
 }
@@ -198,7 +206,7 @@ export async function readFigFile(
   options.signal?.throwIfAborted()
   const buffer = await file.arrayBuffer()
   return parseFigSource(
-    { buffer, forWorker: () => buffer, readAgain: () => file.arrayBuffer() },
+    { forReader: () => buffer, forWorker: () => buffer, readAgain: () => file.arrayBuffer() },
     options
   )
 }

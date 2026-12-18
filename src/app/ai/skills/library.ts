@@ -6,6 +6,7 @@ import { IS_TAURI } from '@open-pencil/core/constants'
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 
 import { enabledSkillsFrom, skillPreferences } from './preferences'
+import { BUILT_IN_SKILLS } from './sources/builtin'
 import { nativeHomeSkillReader, readHomeSkills } from './sources/home'
 import {
   nativeProjectSkillReader,
@@ -27,8 +28,8 @@ export interface SkillLibrary {
   enabled: () => readonly Skill[]
 }
 
-/** Every skill found, and the folders that failed, from the last read. */
-export const foundSkills = shallowRef<SkillScan>({ skills: [], problems: [] })
+/** Every skill found, and the folders that failed, from the last read; built-in ones need none. */
+export const foundSkills = shallowRef<SkillScan>({ skills: [...BUILT_IN_SKILLS], problems: [] })
 
 /** The skills folders near the open document, from the last read. */
 export const projectSkillsFolders = shallowRef<ProjectSkillsFolder[]>([])
@@ -71,7 +72,7 @@ let requests = 0
 /**
  * Reads uploaded skills and the skill folders again. A repeated name resolves to the first:
  * uploads, then the document's folders, nearest first, then the user's own, as project skills
- * win over personal ones in Claude Code and pi.
+ * win over personal ones in Claude Code and pi, and OpenPencil's built-in skills last.
  */
 export function refreshSkills(): Promise<void> {
   // A caller that arrives mid-read, such as one that just saved an upload, gets a read that
@@ -99,7 +100,7 @@ async function readSkills(): Promise<void> {
       readFolders()
     ])
     foundSkills.value = {
-      skills: [...uploaded.skills, ...project.skills, ...home.skills],
+      skills: [...uploaded.skills, ...project.skills, ...home.skills, ...BUILT_IN_SKILLS],
       problems: [...uploaded.problems, ...project.problems, ...home.problems]
     }
   } catch (error) {

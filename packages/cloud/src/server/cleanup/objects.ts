@@ -26,6 +26,14 @@ export function unreferencedObject(expression: ExpressionBuilder<CloudDatabase, 
     expression.not(
       expression.exists(
         expression
+          .selectFrom('documentVersion')
+          .select('documentVersion.id')
+          .whereRef('documentVersion.libraryObjectId', '=', 'storageObject.id')
+      )
+    ),
+    expression.not(
+      expression.exists(
+        expression
           .selectFrom('documentRoomSnapshot')
           .select('documentRoomSnapshot.documentId')
           .whereRef('documentRoomSnapshot.snapshotObjectId', '=', 'storageObject.id')

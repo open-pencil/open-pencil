@@ -7,6 +7,7 @@ import {
   generatedFrameKind,
   generatedFrameText,
   layerResizes,
+  layoutIsArranged,
   layerRotates,
   stickySublayers
 } from '@open-pencil/scene-graph/generated'
@@ -40,5 +41,16 @@ describe('generated frame kinds', () => {
     const rectangle = { type: 'RECTANGLE' as const }
     expect(generatedFrameKind(rectangle)).toBeUndefined()
     expect([layerRotates(rectangle), layerResizes(rectangle)]).toEqual([true, true])
+  })
+
+  test("only a frame of the person's own has its auto layout arranged by them", () => {
+    const types = ['FRAME', 'SPEC', 'STICKY', 'SLIDE_GRID', 'SLIDE_ROW'] as const
+    expect(types.map((type) => layoutIsArranged({ type }))).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false
+    ])
   })
 })

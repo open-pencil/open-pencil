@@ -64,9 +64,10 @@ const label = computed(() => {
         </div>
       </CollapsibleContent>
     </CollapsibleRoot>
+    <!-- One row follows the newest call, so its spinner keeps turning as calls start. -->
     <ChatToolCallCard
       v-if="latest"
-      :key="latest.toolCallId"
+      key="latest"
       :part="latest"
       :undone="undone?.has(latest.toolCallId)"
     />

@@ -4,18 +4,13 @@ import {
   componentPropertyDefinitions,
   findComponentPropertyTargets,
   recordAssignmentOverride,
-  resolveComponentPropertyValue,
-  type ComponentPropertyTarget
+  resolveComponentPropertyValue
 } from '@open-pencil/scene-graph/components'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
-import {
-  cloneInstanceOverrideState,
-  setInstanceOverride
-} from '@open-pencil/scene-graph/instances/overrides'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 function definitionsForInstance(
   ctx: Pick<EditorContext, 'graph'>,
@@ -28,12 +23,6 @@ function swapTargetId(ctx: Pick<EditorContext, 'graph'>, value: string): string 
   return resolveComponentPropertyValue(ctx.graph, value)?.id ?? null
 }
 
-function targetValue(target: ComponentPropertyTarget | null): string {
-  if (!target) return ''
-  if (target.field === 'TEXT') return target.node.text
-  if (target.field === 'VISIBLE') return String(target.node.visible)
-  return target.source.componentId ?? target.node.componentId ?? ''
-}
 /** Measures text a property gave new characters, when it sizes itself to them, as Figma does. */
 export function measurePropertyText(
   ctx: Pick<EditorContext, 'graph'>,
@@ -44,7 +33,7 @@ export function measurePropertyText(
   if (definition.type !== 'TEXT' || !instance) return
   for (const target of findComponentPropertyTargets(ctx.graph, instance, definition.id)) {
     if (target.field !== 'TEXT') continue
-    const changes = textAutoResizeChanges(target.node, { text: target.node.text })
+    const changes = textAutoResizeChanges(ctx.graph, target.node, { text: target.node.text })
     if (Object.keys(changes).length > 0) ctx.graph.updateNode(target.node.id, changes)
   }
 }
@@ -100,26 +89,6 @@ export function createComponentPropertyActions(
     return definition.type === 'INSTANCE_SWAP' ? (swapTargetId(ctx, value) ?? value) : value
   }
 
-  function restoreTarget(instance: SceneNode, target: ComponentPropertyTarget, value: string) {
-    if (target.field === 'TEXT' && target.node.type === 'TEXT') {
-      ctx.graph.updateNode(target.node.id, { text: value })
-    } else if (target.field === 'VISIBLE') {
-      ctx.graph.updateNode(target.node.id, { visible: value === 'true' })
-    } else if (target.field === 'INSTANCE_SWAP' && target.node.type === 'INSTANCE') {
-      const componentId = swapTargetId(ctx, value)
-      if (!componentId) return
-      ctx.graph.swapInstanceComponent(target.node.id, componentId)
-      setInstanceOverride(
-        instance.instanceOverrides,
-        instance.id,
-        target.node.id,
-        'sourceComponentId',
-        target.source.id
-      )
-      ctx.graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
-    }
-  }
-
   function setInstanceComponentProperty(instanceId: string, propertyId: string, value: string) {
     const instance = ctx.graph.getNode(instanceId)
     if (instance?.type !== 'INSTANCE') return
@@ -131,52 +100,10 @@ export function createComponentPropertyActions(
       return
     }
 
-    const previousAssignments = { ...instance.componentPropertyAssignments }
-    const previousOverrides = cloneInstanceOverrideState(instance.instanceOverrides)
-    const owner = instance.parentId ? findInstanceAncestor(ctx.graph, instance.parentId) : undefined
-    const previousOwnerOverrides = owner && cloneInstanceOverrideState(owner.instanceOverrides)
-
-    // A property can drive several layers; undo restores each one to what it showed.
-    const assignedValue = instance.componentPropertyAssignments[propertyId]
-    const previousValues = findComponentPropertyTargets(ctx.graph, instance, propertyId).map(
-      (target) =>
-        definition.type === 'INSTANCE_SWAP' && assignedValue
-          ? (swapTargetId(ctx, assignedValue) ?? assignedValue)
-          : targetValue(target)
-    )
-
-    if (!applyPropertyValue(ctx, instanceId, definition, value)) return
-    recordAssignmentOverride(ctx.graph, instanceId, propertyId)
-    ctx.runLayoutForNode(instanceId)
-    ctx.undo.push({
-      label: `Change ${definition.name}`,
-      forward: () => {
-        applyPropertyValue(ctx, instanceId, definition, value)
-        recordAssignmentOverride(ctx.graph, instanceId, propertyId)
-        ctx.runLayoutForNode(instanceId)
-        ctx.requestRender()
-      },
-      inverse: () => {
-        const live = ctx.graph.getNode(instanceId)
-        if (live) {
-          const restoredTargets = findComponentPropertyTargets(ctx.graph, live, propertyId)
-          ctx.graph.updateNode(instanceId, {
-            componentPropertyAssignments: previousAssignments,
-            instanceOverrides: cloneInstanceOverrideState(previousOverrides)
-          })
-          if (owner && previousOwnerOverrides) {
-            ctx.graph.updateNode(owner.id, {
-              instanceOverrides: cloneInstanceOverrideState(previousOwnerOverrides)
-            })
-          }
-          restoredTargets.forEach((target, index) =>
-            restoreTarget(live, target, previousValues[index] ?? '')
-          )
-          measurePropertyText(ctx, instanceId, definition)
-          ctx.runLayoutForNode(instanceId)
-        }
-        ctx.requestRender()
-      }
+    recordEdit(ctx, { label: `Change ${definition.name}`, selection: 'keep' }, () => {
+      if (!applyPropertyValue(ctx, instanceId, definition, value)) return
+      recordAssignmentOverride(ctx.graph, instanceId, propertyId)
+      ctx.runLayoutForNode(instanceId)
     })
     ctx.requestRender()
   }

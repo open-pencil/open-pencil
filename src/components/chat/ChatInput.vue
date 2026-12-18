@@ -8,9 +8,8 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { agentModeCategories } from '@/app/ai/agents/acp/options'
 import { revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
 import { MAX_IMAGE_ATTACHMENTS } from '@/app/ai/attachment/image/types'
-import { takeBackMessages } from '@/app/ai/chat/queue'
+import { useChatChoices, useDocumentChat } from '@/app/ai/chat/document'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
-import { chatAgentOptions } from '@/app/ai/chat/thinking'
 import { useAIChat } from '@/app/ai/chat/use'
 import { designModelProfile } from '@/app/ai/models'
 import ChatProfileSelect from '@/components/chat/ChatProfileSelect.vue'
@@ -19,6 +18,7 @@ import { useComposerCompletions } from '@/components/chat/composer/useComposerCo
 import ChatAgentAccess from '@/components/chat/input/ChatAgentAccess.vue'
 import ChatAgentModelMenu from '@/components/chat/input/ChatAgentModelMenu.vue'
 import ChatAgentModeSelect from '@/components/chat/input/ChatAgentModeSelect.vue'
+import ChatPlanModeSelect from '@/components/chat/input/ChatPlanModeSelect.vue'
 import { useAttachmentDrafts } from '@/components/chat/input/useAttachments'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
@@ -26,6 +26,8 @@ import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
 import ChatComposer from './ChatComposer.vue'
 
 const { providerID, providerDef, modelID, customModelID } = useAIChat()
+const { takeBackMessages } = useDocumentChat().queue
+const { chatAgentOptions } = useChatChoices()
 const { editor, selectedIds } = useSelectionState()
 const ai = useMessages('ai')
 
@@ -68,6 +70,7 @@ const {
 const composer = useTemplateRef<{
   restoreDraft: (text: string) => boolean
   insert: (text: string) => void
+  write: (text: string) => void
 }>('composer')
 
 const completions = useComposerCompletions()
@@ -104,7 +107,12 @@ function dropFiles(files: File[]): void {
   void addFiles(files)
 }
 
-defineExpose({ restoreDraft, dropFiles })
+/** Writes a request into the field for the person to send or change, as an example request does. */
+function writeDraft(text: string): void {
+  composer.value?.write(text)
+}
+
+defineExpose({ restoreDraft, dropFiles, writeDraft })
 
 /** A coding agent sets its own thinking effort, so the composer offers no direct-model levels. */
 const isAgentProvider = computed(() => providerKind(providerID.value) !== 'api')
@@ -202,10 +210,13 @@ const selectedProfileName = computed(
         <template v-if="isACPProvider">
           <ChatAgentModeSelect v-if="agentCategories.mode" :category="agentCategories.mode" />
           <ChatAgentAccess v-if="agentCategories.access" :category="agentCategories.access" />
-          <span class="flex-1" />
-          <ChatAgentModelMenu :access="agentCategories.access" />
+          <!-- The model control folds by the room left to it, not by the row's. -->
+          <div class="@container/model flex min-w-0 flex-1 justify-end">
+            <ChatAgentModelMenu :access="agentCategories.access" />
+          </div>
         </template>
         <template v-else>
+          <ChatPlanModeSelect v-if="!isAgentProvider" />
           <ChatProfileSelect>
             <template #value>
               <span class="min-w-0 truncate">{{ selectedProfileName }}</span>

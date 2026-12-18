@@ -24,9 +24,14 @@ export {
   Button,
   Checkbox,
   Collapsible,
+  Dialog,
+  DropdownMenu,
+  HoverCard,
   NumberField,
+  Popover,
   Progress,
   RadioGroup,
+  Select,
   Slider,
   Switch,
   Tabs,
@@ -34,9 +39,23 @@ export {
   TextField,
   Toggle,
   ToggleGroup,
+  Tooltip,
   type RekaElement,
+  type RekaInstanceProps,
   type RekaProps
 } from './behaviours/elements'
+
+export { SPEC_ELEMENT } from './specs'
+
+export {
+  bindPart,
+  createScope,
+  finishBehaviour,
+  REKA_ELEMENTS,
+  rekaRole,
+  type RekaRole,
+  type RekaScope
+} from './behaviours'
 
 export {
   type TreeNode,
@@ -57,6 +76,7 @@ export {
   resolveToTree
 } from './tree'
 
+export { componentNamesIn } from './render/order'
 export type { RenderResult } from './render/roots'
 
 export {
@@ -67,6 +87,7 @@ export {
   innerShadow,
   layerBlur,
   noise,
+  shaderEffect,
   texture,
   type BlurEffectOptions,
   type EffectColor,
@@ -74,6 +95,8 @@ export {
   type NoiseEffectOptions,
   type NoiseSize,
   type ShadowEffectOptions,
+  type ShaderEffectOptions,
+  type ShaderEffectValue,
   type TextureEffectOptions
 } from './helpers/effects'
 
@@ -110,7 +133,7 @@ export { isLayerRef, ref, type LayerRef } from './refs'
 export { createElement } from './mini-react'
 
 export { buildComponent, createDesignJSXRenderer, type DesignJSXRenderer } from './render'
-export type { ArtworkPlacement, DesignJSXServices, SVGSource } from './services'
+export type { ArtworkPlacement, DesignJSXServices, NestedRender, SVGSource } from './services'
 export type { RenderOptions } from './render/types'
 export {
   DESIGN_JSX_ELEMENTS,
@@ -140,11 +163,14 @@ export {
 } from './transform'
 
 export {
+  componentReferences,
   designJSXElement,
+  instanceElementProps,
   sceneNodeAttributes,
   sceneNodeToJSX,
   selectionToJSX,
   selectionToJSXWithLayers,
+  type ComponentReference,
   type DesignJSXElement,
   type DesignJSXWithLayers,
   type JSXAttributeSource,

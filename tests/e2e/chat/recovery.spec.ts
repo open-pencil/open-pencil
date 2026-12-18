@@ -18,9 +18,12 @@ test('recovering an unsaved document restores its selected conversation automati
   await page
     .getByRole('button', { name: 'Conversation belonging to recovered document', exact: true })
     .click()
-  await page.reload()
-  await expect(page.getByRole('alertdialog', { name: 'Recover unsaved work' })).toBeVisible()
-  await page.getByRole('button', { name: 'Restore', exact: true }).click()
+  // Leaving keeps the unsaved copy, which Home lists to open again.
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.goto('/?recent-files')
+  const kept = page.getByTestId('home-recovery').locator('[data-slot="document-entry"]')
+  await expect(kept).toHaveCount(1)
+  await kept.locator('[data-slot="trigger"]').click()
   await chat.chatTab.click()
   await expect(chat.userMessage()).toContainText('Conversation belonging to recovered document')
   await expect(chat.assistantMessage()).toBeVisible()

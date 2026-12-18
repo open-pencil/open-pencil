@@ -138,3 +138,17 @@ describe('deriveAccentPalette', () => {
     expect(dark.color.g).toBeGreaterThan(dark.color.r)
   })
 })
+
+describe('accentBaseColor', () => {
+  test("follows the desktop's accent for the system accent", () => {
+    const system = parseColor('#3584E4')
+
+    expect(accentBaseColor({ kind: 'system' }, system)).toEqual(system)
+  })
+
+  test('takes the default accent where the desktop sets none', () => {
+    expect(accentBaseColor({ kind: 'system' }, null)).toEqual(
+      accentBaseColor({ kind: 'preset', preset: 'blue' })
+    )
+  })
+})

@@ -144,6 +144,8 @@ describe('component property actions', () => {
     editor.undo.undo()
     expect(childByName(editor, instance.id, 'Badge')?.visible).toBe(true)
 
+    const original = childByName(editor, instance.id, 'Icon')
+    const originalState = { componentId: original?.componentId, childIds: original?.childIds }
     editor.setInstanceComponentProperty(instance.id, '10:3', iconB.id)
     const swapped = childByName(editor, instance.id, 'Icon B')
     expect(swapped?.componentId).toBe(iconB.id)
@@ -151,14 +153,17 @@ describe('component property actions', () => {
     editor.setInstanceComponentProperty(instance.id, '10:3', iconA.id)
     editor.undo.undo()
     expect(childByName(editor, instance.id, 'Icon B')?.componentId).toBe(iconB.id)
+    // Undo puts the copy back as the instance had it, not as the property's default would.
     editor.undo.undo()
-    const restored = childByName(editor, instance.id, 'Icon A')
-    expect(restored?.componentId).toBe(iconA.id)
+    const restored = () => {
+      const copy = childByName(editor, instance.id, 'Icon')
+      return { componentId: copy?.componentId, childIds: copy?.childIds }
+    }
+    expect(restored()).toEqual(originalState)
     editor.undo.redo()
     expect(childByName(editor, instance.id, 'Icon B')?.componentId).toBe(iconB.id)
     editor.undo.undo()
-    expect(childByName(editor, instance.id, 'Icon A')?.componentId).toBe(iconA.id)
-    expect(restored?.childIds.map((id) => editor.graph.getNode(id)?.name)).toEqual(['A shape'])
+    expect(restored()).toEqual(originalState)
   })
 
   test('preserves assignments when the main component synchronizes', () => {

@@ -40,6 +40,25 @@ describe('checkDocsIntegrity', () => {
     expect(result.localeMissingPages.ru).toEqual(['legacy.md', 'page.md'])
   })
 
+  test('rejects guide pictures without alt text or a file for each theme', async () => {
+    const docsRoot = await fixture()
+    await writeFile(join(docsRoot, 'public/_redirects'), '', 'utf8')
+    await write(join(docsRoot, 'public/guide/page/whole/light.webp'))
+    await write(join(docsRoot, 'public/guide/page/whole/dark.webp'))
+    await write(join(docsRoot, 'public/guide/page/half/light.webp'))
+    await write(
+      join(docsRoot, 'page.md'),
+      '<GuideImage name="page/whole" other="page/half" alt="A menu" />'
+    )
+    await write(join(docsRoot, 'silent.md'), '<GuideImage name="page/whole" />')
+    await write(join(docsRoot, 'example.md'), '```md\n<GuideImage name="none" />\n```')
+
+    expect(check(docsRoot).errors.toSorted()).toEqual([
+      "page.md shows missing 'public/guide/page/half/dark.webp'.",
+      'silent.md has a guide picture without alt text.'
+    ])
+  })
+
   test('rejects pages copied identically into every locale', async () => {
     const docsRoot = await fixture()
     await write(join(docsRoot, 'index.md'), '# English')
@@ -104,6 +123,34 @@ describe('checkDocsIntegrity', () => {
     await writeFile(join(docsRoot, 'public/_redirects'), '/old /page 301\n', 'utf8')
 
     expect(check(docsRoot).errors).toEqual([])
+  })
+
+  test('rejects a plain redirect after a wildcard, which Cloudflare would count as dynamic', async () => {
+    const docsRoot = await fixture()
+    await write(join(docsRoot, 'page.md'))
+    await write(join(docsRoot, 'next/page.md'))
+    await writeFile(
+      join(docsRoot, 'public/_redirects'),
+      '/before /page 301\n/old/* /next/:splat 301\n/after /page 301\n',
+      'utf8'
+    )
+
+    expect(check(docsRoot).errors).toEqual([
+      "Redirect '/after' follows the wildcard rule '/old/*'; put wildcard rules last."
+    ])
+  })
+
+  test('rejects a two-word key that Keys would show as two keys', async () => {
+    const docsRoot = await fixture()
+    await writeFile(join(docsRoot, 'public/_redirects'), '', 'utf8')
+    await write(
+      join(docsRoot, 'page.md'),
+      'Press <Keys mac="Page Down" other="Page\u00a0Down" /> or <Keys mac="⌘ Z" other="Ctrl Z" />.'
+    )
+
+    expect(check(docsRoot).errors).toEqual([
+      "page.md splits 'Page Down' into two keys; join it with a non-breaking space."
+    ])
   })
 
   test('reports missing Markdown and sidebar targets', async () => {

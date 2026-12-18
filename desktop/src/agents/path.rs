@@ -80,9 +80,10 @@ mod tests {
 
     #[test]
     fn augment_path_appends_missing_candidates_once() {
-        let current_dir = std::env::temp_dir();
-        let appended_dir = std::env::temp_dir().join("open-pencil-appended");
-        std::fs::create_dir_all(&appended_dir).expect("create candidate dir");
+        let current = tempfile::tempdir().expect("create current dir");
+        let appended = tempfile::tempdir().expect("create candidate dir");
+        let (current_dir, appended_dir) =
+            (current.path().to_path_buf(), appended.path().to_path_buf());
 
         let current =
             std::env::join_paths([PathBuf::from("/open-pencil-first"), current_dir.clone()])
@@ -98,11 +99,9 @@ mod tests {
             vec![
                 PathBuf::from("/open-pencil-first"),
                 current_dir,
-                appended_dir.clone(),
+                appended_dir,
             ]
         );
-
-        let _ = std::fs::remove_dir(&appended_dir);
     }
 
     #[test]

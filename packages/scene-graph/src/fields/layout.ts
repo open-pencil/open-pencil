@@ -24,13 +24,15 @@ export const AUTO_LAYOUT_FIELDS = [
   'gridRowGap'
 ] as const satisfies readonly (keyof SceneNode)[]
 
-/** Size limits a layer keeps however it is resized. */
+/** Size limits and relative sizes, which a layer keeps however it is resized. */
 export const SIZE_CONSTRAINT_FIELDS = [
   'minWidth',
   'maxWidth',
   'minHeight',
   'maxHeight',
-  'targetAspectRatio'
+  'targetAspectRatio',
+  'relativeWidth',
+  'relativeHeight'
 ] as const satisfies readonly (keyof SceneNode)[]
 
 /** Fields whose change moves a layer or its children, so cached absolute positions go stale. */
@@ -38,6 +40,7 @@ export const LAYOUT_AFFECTING_KEYS: ReadonlySet<string> = new Set([
   ...TRANSFORM_FIELDS,
   ...SIZE_FIELDS,
   ...AUTO_LAYOUT_FIELDS,
+  'shrinksPastPadding',
   'layoutPositioning',
   'layoutGrow',
   'layoutAlignSelf',
@@ -46,3 +49,12 @@ export const LAYOUT_AFFECTING_KEYS: ReadonlySet<string> = new Set([
   'gridPosition',
   ...SIZE_CONSTRAINT_FIELDS
 ])
+
+/** Fields layout never reads, so an edit to these alone leaves every layer where it is. */
+export const LAYOUT_NEUTRAL_FIELDS: ReadonlySet<string> = new Set([
+  'name',
+  'locked',
+  'expanded',
+  'exportSettings',
+  'pluginData'
+] satisfies (keyof SceneNode)[])

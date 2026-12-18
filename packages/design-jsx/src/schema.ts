@@ -7,9 +7,12 @@ import {
   clampLayoutLength,
   MAX_GRID_LINE,
   MAX_GRID_SPAN,
-  MAX_GRID_TRACKS
+  MAX_GRID_TRACKS,
+  MAX_LAYOUT_LENGTH,
+  MAX_SKEW
 } from '@open-pencil/scene-graph/layout'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { MAX_SPEC_SOURCE_LENGTH } from '@open-pencil/scene-graph/specs'
 
 import {
   CONNECTOR_LINE,
@@ -129,6 +132,7 @@ export const layerPropsSchema = v.object({
   opacity: v.optional(finiteNumberSchema),
   rotate: v.optional(finiteNumberSchema),
   rotation: v.optional(finiteNumberSchema),
+  skew: v.optional(v.pipe(finiteNumberSchema, v.minValue(-MAX_SKEW), v.maxValue(MAX_SKEW))),
   rounded: v.optional(layoutLengthSchema),
   cornerRadius: v.optional(layoutLengthSchema),
   borderRadius: v.optional(layoutLengthSchema),
@@ -331,6 +335,13 @@ const stickyColorSchema = v.pipe(
 )
 
 /** The props `<Sticky>` takes: its own, and the few layer props a note has. */
+/** `<Spec>`: its Markdown and width, and the props that place it; its blocks are its Markdown's. */
+export const specPropsSchema = v.object({
+  markdown: v.optional(v.pipe(v.string(), v.maxLength(MAX_SPEC_SOURCE_LENGTH))),
+  w: v.optional(v.pipe(v.number(), v.gtValue(0), v.maxValue(MAX_LAYOUT_LENGTH))),
+  ...placedOwnLayerPropsSchema.entries
+})
+
 export const stickyPropsSchema = v.object({
   color: v.optional(stickyColorSchema),
   author: v.optional(v.string()),

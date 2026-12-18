@@ -8,6 +8,7 @@ import {
 } from '@open-pencil/core/constants'
 import { appendAll } from '@open-pencil/std/arrays'
 
+import { agentCapabilities, isAgentProvider } from '@/app/ai/models/agent'
 import { modelProviderName } from '@/app/ai/models/provider-name'
 import type { AIModelCapability, AIModelProfileId, AIModelRole } from '@/app/ai/models/types'
 
@@ -30,7 +31,7 @@ export const ONBOARDING_SUBSCRIPTIONS = ['chatgpt'] as const
 /** API accounts, in the order onboarding prefers them when several are available. */
 export const ONBOARDING_API_PROVIDERS = ['anthropic', 'openai', 'google', 'openrouter'] as const
 /** Further API accounts the catalog supports, offered behind "More providers". */
-export const ONBOARDING_MORE_API_PROVIDERS = ['deepseek', 'zai', 'minimax'] as const
+export const ONBOARDING_MORE_API_PROVIDERS = ['deepseek', 'zai', 'minimax', 'opencode-go'] as const
 /** A local model server or a company proxy that speaks the OpenAI API. */
 export const ONBOARDING_SERVER_PROVIDER = 'openai-compatible'
 /** One account for models from several vendors, recommended when no API account exists yet. */
@@ -99,6 +100,9 @@ export interface CurrentOnboardingModels {
   fast: PlannedRole
 }
 
+/** Whether each coding agent said it reads images; one that has not said takes none. */
+export type AgentImageInput = Partial<Record<AIProviderID, boolean>>
+
 export interface PlanOptions {
   /** Agents run as local processes, so only a desktop app that may spawn them offers them. */
   agentsAvailable: boolean
@@ -108,6 +112,7 @@ export interface PlanOptions {
    */
   subscriptionsAvailable?: boolean
   current?: CurrentOnboardingModels
+  agentImages?: AgentImageInput
 }
 
 const NO_CURRENT: CurrentOnboardingModels = {
@@ -123,10 +128,21 @@ export function isOnboardingAgent(providerID: string): boolean {
   return providerKind(providerID) !== 'api'
 }
 
-/** Whether this app can use an access: agents and subscriptions each need the desktop app. */
+/** A provider that answers no browser requests, which only the desktop app can reach. */
+export function isDesktopOnlyProvider(providerID: string): boolean {
+  return AI_PROVIDERS.some((provider) => provider.id === providerID && provider.desktopOnly)
+}
+
+/**
+ * Whether this app can use an access: agents, subscriptions, and providers that answer no browser
+ * requests each need the desktop app.
+ */
 function accessAvailable(providerID: string, options: PlanOptions): boolean {
   if (isOnboardingAgent(providerID)) return options.agentsAvailable
-  if ((ONBOARDING_SUBSCRIPTIONS as readonly string[]).includes(providerID)) {
+  if (
+    (ONBOARDING_SUBSCRIPTIONS as readonly string[]).includes(providerID) ||
+    isDesktopOnlyProvider(providerID)
+  ) {
     return options.subscriptionsAvailable ?? options.agentsAvailable
   }
   return true
@@ -168,7 +184,29 @@ function fromCatalog(providerID: AIProviderID, model: ModelOption): PlannedModel
   }
 }
 
-function plannedModel(providerID: OnboardingAccess, serverVision = false): PlannedModel {
+/** An agent's capabilities: image input when it said it reads images and its prompts carry them. */
+function agentModelCapabilities(
+  providerID: AIProviderID,
+  agentImages: AgentImageInput
+): AIModelCapability[] {
+  return agentCapabilities(providerID, agentImages[providerID] ? ['tools', 'vision'] : ['tools'])
+}
+
+/**
+ * A configured agent model with image input added when its agent reads images, so images can go
+ * to the agent that designs instead of an API model; setup turns it on in the profile.
+ */
+function withAgentImages(model: PlannedModel, agentImages: AgentImageInput): PlannedModel {
+  if (!isAgentProvider(model.providerID) || hasVision(model)) return model
+  const capabilities = agentModelCapabilities(model.providerID, agentImages)
+  return capabilities.includes('vision') ? { ...model, capabilities } : model
+}
+
+function plannedModel(
+  providerID: OnboardingAccess,
+  serverVision = false,
+  agentImages: AgentImageInput = {}
+): PlannedModel {
   if (providerID === ONBOARDING_SERVER_PROVIDER) {
     return {
       providerID,
@@ -178,7 +216,12 @@ function plannedModel(providerID: OnboardingAccess, serverVision = false): Plann
     }
   }
   if (isOnboardingAgent(providerID)) {
-    return { providerID, modelID: '', name: modelProviderName(providerID), capabilities: ['tools'] }
+    return {
+      providerID,
+      modelID: '',
+      name: modelProviderName(providerID),
+      capabilities: agentModelCapabilities(providerID, agentImages)
+    }
   }
   const defaultID = AI_PROVIDERS.find((definition) => definition.id === providerID)?.defaultModel
   const model = catalogModels(providerID).find((candidate) => candidate.id === defaultID)
@@ -232,7 +275,8 @@ export function canFollowDesign(role: AIModelRole, design: PlannedModel | null):
 function planDesign(
   answers: OnboardingAnswers,
   access: OnboardingAccess[],
-  current: PlannedModel | null
+  current: PlannedModel | null,
+  agentImages: AgentImageInput
 ) {
   if (keepable(current, access)) return current
   const preferred: OnboardingAccess[] = [
@@ -243,7 +287,7 @@ function planDesign(
     ONBOARDING_SERVER_PROVIDER
   ]
   const existing = preferred.find((providerID) => access.includes(providerID))
-  if (existing) return plannedModel(existing, answers.serverVision)
+  if (existing) return plannedModel(existing, answers.serverVision, agentImages)
   return answers.spending === 'metered' ? plannedModel(ONBOARDING_METERED_PROVIDER) : null
 }
 
@@ -251,7 +295,8 @@ function planVision(
   answers: OnboardingAnswers,
   design: PlannedModel | null,
   access: OnboardingAccess[],
-  current: PlannedRole
+  current: PlannedRole,
+  agentImages: AgentImageInput
 ): PlannedRole {
   if (current !== null && current !== 'design' && keepable(current, access)) return current
   // Images already going to a design model that reads them keep going there.
@@ -263,16 +308,17 @@ function planVision(
   }
   if (canFollowDesign('vision', design)) return 'design'
   // A local server that reads images is preferred over a paid account, and a subscription
-  // already paid for over one billed by use.
+  // already paid for over one billed by use; an agent that reads images comes after them all.
   const candidates: OnboardingAccess[] = [
     ONBOARDING_SERVER_PROVIDER,
     ...ONBOARDING_SUBSCRIPTIONS,
     ...ONBOARDING_API_PROVIDERS,
-    ...ONBOARDING_MORE_API_PROVIDERS
+    ...ONBOARDING_MORE_API_PROVIDERS,
+    ...ONBOARDING_AGENTS
   ]
   const existing = candidates
     .filter((providerID) => access.includes(providerID))
-    .map((providerID) => plannedModel(providerID, answers.serverVision))
+    .map((providerID) => plannedModel(providerID, answers.serverVision, agentImages))
     .find(hasVision)
   if (existing) return existing
   const metered = plannedModel(ONBOARDING_METERED_PROVIDER)
@@ -341,18 +387,22 @@ function roleModels(plan: Omit<OnboardingPlan, 'connections'>): PlannedModel[] {
 
 /**
  * Proposes a model for each role, preferring what is already configured and then access the
- * person already has. Agents choose their own model and take no images until their profile says
- * so, so visual review falls back to an API model. Roles the person did not ask about keep their
- * configuration.
+ * person already has. Agents choose their own model and take images only when they said they read
+ * them, so otherwise visual review falls back to an API model. Roles the person did not ask about
+ * keep their configuration.
  */
 export function planOnboarding(answers: OnboardingAnswers, options: PlanOptions): OnboardingPlan {
   const access = availableAccess(answers, options)
   const current = usableCurrentModels(options.current ?? NO_CURRENT, options)
-  const design = answers.goals.includes('design')
-    ? planDesign(answers, access, current.design)
+  const agentImages = options.agentImages ?? {}
+  const planned = answers.goals.includes('design')
+    ? planDesign(answers, access, current.design, agentImages)
     : current.design
+  // Only visual review needs an agent designing to take images.
+  const design =
+    planned && answers.goals.includes('vision') ? withAgentImages(planned, agentImages) : planned
   const vision = answers.goals.includes('vision')
-    ? planVision(answers, design, access, current.vision)
+    ? planVision(answers, design, access, current.vision, agentImages)
     : current.vision
   const roles = {
     design,
@@ -413,16 +463,21 @@ export function roleChoiceKey(choice: PlannedRole): string {
 export function roleOptions(
   role: AIModelRole,
   plan: OnboardingPlan,
-  configured: PlannedModel[]
+  configured: PlannedModel[],
+  agentImages: AgentImageInput = {}
 ): PlannedRole[] {
   const needs: AIModelCapability = role === 'vision' ? 'vision' : 'tools'
   // Planned models come first so a provider whose catalog lists no capabilities still offers one.
-  const candidates: PlannedModel[] = [...configured, ...roleModels(plan)]
+  const candidates: PlannedModel[] = [...configured, ...roleModels(plan)].map((model) =>
+    withAgentImages(model, agentImages)
+  )
   for (const providerID of plan.connections) {
     if (isOnboardingAgent(providerID) || providerID === ONBOARDING_SERVER_PROVIDER) {
+      const planned = roleModels(plan).find((model) => model.providerID === providerID)
       candidates.push(
-        roleModels(plan).find((model) => model.providerID === providerID) ??
-          plannedModel(providerID)
+        planned
+          ? withAgentImages(planned, agentImages)
+          : plannedModel(providerID, false, agentImages)
       )
     } else {
       appendAll(

@@ -1,117 +1,65 @@
 import { describe, test, expect } from 'bun:test'
 
-import { createUndoManager, undoEntry } from '#core-tests/helpers/undo'
+import { createValueHistory, emptyEntry, setValue } from '@open-pencil/test-support/undo'
 
 describe('UndoManager', () => {
   test('initial state', () => {
-    const undo = createUndoManager()
+    const { undo } = createValueHistory()
     expect(undo.canUndo).toBe(false)
     expect(undo.canRedo).toBe(false)
     expect(undo.undoLabel).toBeNull()
     expect(undo.redoLabel).toBeNull()
   })
 
-  test('apply executes forward and enables undo', () => {
-    const undo = createUndoManager()
-    let value = 0
-    undo.apply(
-      undoEntry(
-        'increment',
-        () => {
-          value = 1
-        },
-        () => {
-          value = 0
-        }
-      )
-    )
-    expect(value).toBe(1)
+  test('push records a change already made and enables undo', () => {
+    const { undo, state, applied } = createValueHistory()
+    undo.push(setValue(state, 'value', 1, 'increment'))
+    expect(state.value).toBe(1)
+    expect(applied).toEqual([])
     expect(undo.canUndo).toBe(true)
     expect(undo.undoLabel).toBe('increment')
   })
 
-  test('push does not execute forward', () => {
-    const undo = createUndoManager()
-    let value = 0
-    undo.push(
-      undoEntry(
-        'set',
-        () => {
-          value = 1
-        },
-        () => {
-          value = 0
-        }
-      )
-    )
-    expect(value).toBe(0)
-    expect(undo.canUndo).toBe(true)
-  })
-
-  test('undo calls inverse and returns label', () => {
-    const undo = createUndoManager()
-    let value = 0
-    undo.apply(
-      undoEntry(
-        'set',
-        () => {
-          value = 1
-        },
-        () => {
-          value = 0
-        }
-      )
-    )
+  test('undo applies the before side and returns label', () => {
+    const { undo, state } = createValueHistory()
+    undo.push(setValue(state, 'value', 1, 'set'))
     const label = undo.undo()
     expect(label).toBe('set')
-    expect(value).toBe(0)
+    expect(state.value).toBe(0)
     expect(undo.canUndo).toBe(false)
     expect(undo.canRedo).toBe(true)
   })
 
-  test('redo calls forward and returns label', () => {
-    const undo = createUndoManager()
-    let value = 0
-    undo.apply(
-      undoEntry(
-        'set',
-        () => {
-          value = 1
-        },
-        () => {
-          value = 0
-        }
-      )
-    )
+  test('redo applies the after side and returns label', () => {
+    const { undo, state } = createValueHistory()
+    undo.push(setValue(state, 'value', 1, 'set'))
     undo.undo()
     const label = undo.redo()
     expect(label).toBe('set')
-    expect(value).toBe(1)
+    expect(state.value).toBe(1)
     expect(undo.canRedo).toBe(false)
   })
 
   test('new action clears redo stack', () => {
-    const undo = createUndoManager()
-    undo.apply(undoEntry('a'))
+    const { undo } = createValueHistory()
+    undo.push(emptyEntry('a'))
     undo.undo()
     expect(undo.canRedo).toBe(true)
-    undo.apply(undoEntry('b'))
+    undo.push(emptyEntry('b'))
     expect(undo.canRedo).toBe(false)
   })
 
   test('undo on empty returns null', () => {
-    const undo = createUndoManager()
-    expect(undo.undo()).toBeNull()
+    expect(createValueHistory().undo.undo()).toBeNull()
   })
 
   test('redo on empty returns null', () => {
-    const undo = createUndoManager()
-    expect(undo.redo()).toBeNull()
+    expect(createValueHistory().undo.redo()).toBeNull()
   })
 
   test('clear empties both stacks', () => {
-    const undo = createUndoManager()
-    undo.apply(undoEntry('a'))
+    const { undo } = createValueHistory()
+    undo.push(emptyEntry('a'))
     undo.undo()
     undo.clear()
     expect(undo.canUndo).toBe(false)
@@ -119,202 +67,85 @@ describe('UndoManager', () => {
   })
 
   test('history limit drops oldest entries', () => {
-    const undo = createUndoManager({ limit: 2 })
-    let val = 0
-    undo.apply(
-      undoEntry(
-        'to1',
-        () => {
-          val = 1
-        },
-        () => {
-          val = 0
-        }
-      )
-    )
-    undo.apply(
-      undoEntry(
-        'to2',
-        () => {
-          val = 2
-        },
-        () => {
-          val = 1
-        }
-      )
-    )
-    undo.apply(
-      undoEntry(
-        'to3',
-        () => {
-          val = 3
-        },
-        () => {
-          val = 2
-        }
-      )
-    )
+    const { undo, state } = createValueHistory({ limit: 2 })
+    undo.push(setValue(state, 'val', 1, 'to1'))
+    undo.push(setValue(state, 'val', 2, 'to2'))
+    undo.push(setValue(state, 'val', 3, 'to3'))
 
     expect(undo.undoLabel).toBe('to3')
+    expect(undo.stacks.undo.map(({ label }) => label)).toEqual(['to2', 'to3'])
     undo.undo()
     undo.undo()
-    expect(val).toBe(1)
+    expect(state.val).toBe(1)
     expect(undo.undo()).toBeNull()
   })
 
   test('batch combines into single entry', () => {
-    const undo = createUndoManager()
-    const log: number[] = []
+    const { undo, state, applied } = createValueHistory()
     undo.beginBatch('batch')
-    undo.apply(
-      undoEntry(
-        'a',
-        () => log.push(1),
-        () => log.push(-1)
-      )
-    )
-    undo.apply(
-      undoEntry(
-        'b',
-        () => log.push(2),
-        () => log.push(-2)
-      )
-    )
+    undo.push(setValue(state, 'a', 1))
+    undo.push(setValue(state, 'b', 2))
     undo.commitBatch()
-    expect(log).toEqual([1, 2])
     expect(undo.undoLabel).toBe('batch')
 
     undo.undo()
-    expect(log).toEqual([1, 2, -2, -1])
+    expect(applied).toEqual(['undo b', 'undo a'])
   })
 
   test('runBatch commits on success', () => {
-    const undo = createUndoManager()
-    const log: number[] = []
-
+    const { undo, state, applied } = createValueHistory()
     undo.runBatch('batch', () => {
-      undo.apply(
-        undoEntry(
-          'a',
-          () => log.push(1),
-          () => log.push(-1)
-        )
-      )
-      undo.apply(
-        undoEntry(
-          'b',
-          () => log.push(2),
-          () => log.push(-2)
-        )
-      )
+      undo.push(setValue(state, 'a', 1))
+      undo.push(setValue(state, 'b', 2))
     })
-
-    expect(log).toEqual([1, 2])
     expect(undo.undoLabel).toBe('batch')
     undo.undo()
-    expect(log).toEqual([1, 2, -2, -1])
+    expect(applied).toEqual(['undo b', 'undo a'])
   })
 
   test('runBatch rolls back on throw', () => {
-    const undo = createUndoManager()
-    const log: number[] = []
-
+    const { undo, state } = createValueHistory()
     expect(() =>
       undo.runBatch('batch', () => {
-        undo.apply(
-          undoEntry(
-            'a',
-            () => log.push(1),
-            () => log.push(-1)
-          )
-        )
+        undo.push(setValue(state, 'a', 1))
         throw new Error('boom')
       })
     ).toThrow('boom')
-
-    expect(log).toEqual([1, -1])
+    expect(state.a).toBe(0)
     expect(undo.canUndo).toBe(false)
   })
 
   test('nested batches commit as a single outer entry', () => {
-    const undo = createUndoManager()
-    const log: number[] = []
-
+    const { undo, state, applied } = createValueHistory()
     undo.runBatch('outer', () => {
-      undo.apply(
-        undoEntry(
-          'a',
-          () => log.push(1),
-          () => log.push(-1)
-        )
-      )
-      undo.runBatch('inner', () => {
-        undo.apply(
-          undoEntry(
-            'b',
-            () => log.push(2),
-            () => log.push(-2)
-          )
-        )
-      })
+      undo.push(setValue(state, 'a', 1))
+      undo.runBatch('inner', () => undo.push(setValue(state, 'b', 2)))
     })
-
     expect(undo.undoLabel).toBe('outer')
     undo.undo()
-    expect(log).toEqual([1, 2, -2, -1])
+    expect(applied).toEqual(['undo b', 'undo a'])
   })
 
   test('empty batch commits nothing', () => {
-    const undo = createUndoManager()
+    const { undo } = createValueHistory()
     undo.beginBatch('empty')
     undo.commitBatch()
     expect(undo.canUndo).toBe(false)
   })
 
   test('multiple undo/redo', () => {
-    const undo = createUndoManager()
-    let val = 0
-    undo.apply(
-      undoEntry(
-        'to1',
-        () => {
-          val = 1
-        },
-        () => {
-          val = 0
-        }
-      )
-    )
-    undo.apply(
-      undoEntry(
-        'to2',
-        () => {
-          val = 2
-        },
-        () => {
-          val = 1
-        }
-      )
-    )
-    undo.apply(
-      undoEntry(
-        'to3',
-        () => {
-          val = 3
-        },
-        () => {
-          val = 2
-        }
-      )
-    )
+    const { undo, state } = createValueHistory()
+    undo.push(setValue(state, 'val', 1, 'to1'))
+    undo.push(setValue(state, 'val', 2, 'to2'))
+    undo.push(setValue(state, 'val', 3, 'to3'))
 
     undo.undo()
-    expect(val).toBe(2)
+    expect(state.val).toBe(2)
     undo.undo()
-    expect(val).toBe(1)
+    expect(state.val).toBe(1)
     undo.redo()
-    expect(val).toBe(2)
+    expect(state.val).toBe(2)
     undo.redo()
-    expect(val).toBe(3)
+    expect(state.val).toBe(3)
   })
 })

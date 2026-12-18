@@ -2,6 +2,7 @@ import * as v from 'valibot'
 
 import type { VectorNetwork } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
@@ -9,7 +10,6 @@ import { graphOf } from '#core/figma-api/graph'
 import { prepareSlotInsertion } from '#core/figma-api/slots'
 import { layoutLength, defineTool, nodeSummary, positionInputs } from '#core/tools/schema'
 import { parseVectorNetworkJSON } from '#core/tools/vector/network'
-import { computeAccurateBounds } from '#core/vector/curve-math'
 
 interface ParsedVectorPath {
   network: VectorNetwork
@@ -82,14 +82,16 @@ export const createVector = defineTool({
       graphOf(figma).updateNode(node.id, { vectorNetwork: parsedPath.network })
     }
     if (args.fill) {
-      node.fills = [{ type: 'SOLID', color: parseColor(args.fill) }]
+      node.fills = [
+        { type: 'SOLID', color: parseColor(args.fill, graphOf(figma).documentColorSpace) }
+      ]
     }
     if (args.stroke) {
       graphOf(figma).updateNode(node.id, {
         strokes: [
           {
             type: 'SOLID',
-            color: parseColor(args.stroke),
+            color: parseColor(args.stroke, graphOf(figma).documentColorSpace),
             weight: args.stroke_weight ?? 1,
             opacity: 1,
             visible: true,

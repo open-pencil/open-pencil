@@ -1,8 +1,4 @@
-import {
-  OPEN_PENCIL_PLUGIN_DATA,
-  readPluginData,
-  withPluginData
-} from '@open-pencil/scene-graph/plugin-data'
+import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-graph/plugin-data'
 import {
   cachedStatusWorkflow,
   shownStatusState,
@@ -11,6 +7,7 @@ import {
   type StatusWorkflow
 } from '@open-pencil/scene-graph/statuses'
 
+import { recordEdit } from './history/edit'
 import type { EditorContext } from './types'
 
 /** Statuses as the canvas and panels show them, and the commands that change them. */
@@ -27,15 +24,10 @@ export function createStatusActions(ctx: EditorContext) {
 
   /** Puts `statuses` on their layers as one undo step, labelled `label`. */
   function applyStatuses(label: string, statuses: ReadonlyMap<string, string | null>): void {
-    const previous = new Map(
-      [...statuses.keys()].map((id) => [id, ctx.graph.getNode(id)?.status ?? null])
-    )
-    const write = (values: ReadonlyMap<string, string | null>) => {
-      for (const [id, status] of values) ctx.graph.updateNode(id, { status })
-      ctx.requestRender()
-    }
-    write(statuses)
-    ctx.undo.push({ label, forward: () => write(statuses), inverse: () => write(previous) })
+    recordEdit(ctx, { label, selection: 'keep' }, () => {
+      for (const [id, status] of statuses) ctx.graph.updateNode(id, { status })
+    })
+    ctx.requestRender()
   }
 
   /**
@@ -67,29 +59,22 @@ export function createStatusActions(ctx: EditorContext) {
   ): void {
     const { statuses } = OPEN_PENCIL_PLUGIN_DATA
     const rootId = ctx.graph.rootId
-    const previous = readPluginData(ctx.graph.getNode(rootId)?.pluginData, statuses)
-    const write = (value: StatusWorkflow | undefined) => {
-      const root = ctx.graph.getNode(rootId)
-      if (!root) return
-      ctx.graph.updateNode(rootId, {
-        pluginData: withPluginData(root.pluginData, statuses, value && structuredClone(value))
-      })
-      ctx.requestRender()
-    }
     const moved = new Map<string, string | null>()
     for (const node of ctx.graph.getAllNodes()) {
       const target = node.status ? moves[node.status] : undefined
       if (target !== undefined) moved.set(node.id, target)
     }
-    ctx.undo.runBatch('Edit statuses', () => {
-      write(next)
-      ctx.undo.push({
-        label: 'Edit statuses',
-        forward: () => write(next),
-        inverse: () => write(previous)
-      })
-      if (moved.size > 0) applyStatuses('Edit statuses', moved)
+    // Comments written meanwhile on the document node stay: undo never takes them back.
+    recordEdit(ctx, { label: 'Edit statuses', selection: 'keep' }, () => {
+      const root = ctx.graph.getNode(rootId)
+      if (root) {
+        ctx.graph.updateNode(rootId, {
+          pluginData: withPluginData(root.pluginData, statuses, structuredClone(next))
+        })
+      }
+      for (const [id, status] of moved) ctx.graph.updateNode(id, { status })
     })
+    ctx.requestRender()
   }
 
   return {

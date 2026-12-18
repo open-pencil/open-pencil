@@ -2,9 +2,10 @@ import { describe, expect, test } from 'bun:test'
 
 import { ignoredSecurityNotices } from '#cloud-tests/helpers/account-authentication'
 import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { pngHeader } from '#cloud-tests/helpers/pictures'
 import { createAdminAuditService, createAdminUserService } from '#cloud/server'
 import { createUserPictures } from '#cloud/server/pictures'
+
+import { pngHeader } from '@open-pencil/test-support/png'
 
 const ADMIN_ID = '11111111-1111-4111-8111-111111111111'
 const USER_ID = '22222222-2222-4222-8222-222222222222'
@@ -44,6 +45,9 @@ function authAdapter() {
       return true
     },
     async resolveAccessToken() {
+      return null
+    },
+    async resolveAppToken() {
       return null
     },
     async listAccessTokens() {
@@ -217,7 +221,7 @@ describe('deployment admin user safety', () => {
           name: 'Laptop',
           publicKey: 'key',
           userId: SUSPENDED_ID,
-          credentialID: 'credential',
+          credentialId: 'credential',
           counter: 0,
           deviceType: 'singleDevice',
           backedUp: false,

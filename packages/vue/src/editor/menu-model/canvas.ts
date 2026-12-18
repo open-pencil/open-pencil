@@ -17,12 +17,15 @@ type CanvasMenuCommand =
   | 'selection.ungroupWhenAvailable'
   | 'selection.moveToPageWhenAvailable'
   | 'selection.arrangeWhenAvailable'
+  | 'selection.isometricWhenAvailable'
+  | 'selection.thumbnailWhenAvailable'
 
 type CanvasMenuGroup = readonly CanvasMenuCommand[]
 
 type CanvasMenuTranslations = {
   moveToPage: string
   autoArrange: string
+  isometric: string
 }
 
 export type CanvasMenuOptions = {
@@ -58,7 +61,8 @@ const CANVAS_MENU_GROUPS = [
     'selection.iconActions'
   ],
   ['selection.toggleVisibility', 'selection.toggleLock'],
-  ['selection.flipHorizontal', 'selection.flipVertical'],
+  ['selection.flipHorizontal', 'selection.flipVertical', 'selection.isometricWhenAvailable'],
+  ['selection.thumbnailWhenAvailable'],
   ['selection.arrangeWhenAvailable']
 ] satisfies readonly CanvasMenuGroup[]
 
@@ -97,6 +101,18 @@ function arrangeItem({ commandMenuItem, selection, t }: CanvasMenuOptions): Menu
   return [{ label: t.autoArrange, sub } satisfies MenuActionNode]
 }
 
+function isometricItem({ commandMenuItem, selection, t }: CanvasMenuOptions): MenuEntry[] {
+  if (!selection.canLayIsometric.value) return []
+  const sub = [
+    commandMenuItem('selection.isometricTop'),
+    commandMenuItem('selection.isometricLeft'),
+    commandMenuItem('selection.isometricRight'),
+    separator(),
+    commandMenuItem('selection.isometricFlat')
+  ]
+  return [{ label: t.isometric, sub } satisfies MenuActionNode]
+}
+
 function componentItems({ commandMenuItem, selection }: CanvasMenuOptions): MenuEntry[] {
   return [
     selection.isComponent.value
@@ -122,10 +138,24 @@ function iconItems({ commandMenuItem, selection }: CanvasMenuOptions): MenuEntry
   return selection.isIcon.value ? [commandMenuItem('selection.detachIcon')] : []
 }
 
+/** Set as thumbnail on a layer that can be one, or Restore default thumbnail on the one that is. */
+function thumbnailItems({ commandMenuItem, selection }: CanvasMenuOptions): MenuEntry[] {
+  switch (selection.thumbnailAction.value) {
+    case 'set':
+      return [commandMenuItem('selection.setAsThumbnail')]
+    case 'restore':
+      return [commandMenuItem('selection.restoreDefaultThumbnail')]
+    default:
+      return []
+  }
+}
+
 function conditionalCommand(command: CanvasMenuCommand, options: CanvasMenuOptions): MenuEntry[] {
   switch (command) {
     case 'selection.moveToPageWhenAvailable':
       return moveToPageItem(options)
+    case 'selection.isometricWhenAvailable':
+      return isometricItem(options)
     case 'selection.arrangeWhenAvailable':
       return arrangeItem(options)
     case 'selection.componentAction':
@@ -136,6 +166,8 @@ function conditionalCommand(command: CanvasMenuCommand, options: CanvasMenuOptio
       return instanceItems(options)
     case 'selection.iconActions':
       return iconItems(options)
+    case 'selection.thumbnailWhenAvailable':
+      return thumbnailItems(options)
     case 'selection.ungroupWhenAvailable':
       return options.selection.canUngroup.value
         ? [options.commandMenuItem('selection.ungroup')]

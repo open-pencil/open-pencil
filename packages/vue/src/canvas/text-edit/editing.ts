@@ -218,6 +218,9 @@ export function createTextEditActions(store: Editor) {
     end: number,
     typedLength: number
   ): StyleRun[] {
+    // A style set for the caret, as after a typed mark ends, wins over the character before it.
+    const typing = start === end ? store.textEditor?.typingStyleAt(start) : null
+    if (typing) return insertRunsWithStyle(runs, start, typedLength, typing)
     if (textLength > 0) {
       return runsAfterTyping(runs, textLength, start, end, typedLength)
     }

@@ -1,7 +1,14 @@
 import { clipPolygon } from '@open-pencil/scene-graph/clipping'
-import { colorToHex, compositeOver, contrastRatio } from '@open-pencil/scene-graph/color'
+import {
+  colorToSRGBHex,
+  compositeOver,
+  contrastRatio,
+  convertColor
+} from '@open-pencil/scene-graph/color'
 import { BLACK } from '@open-pencil/scene-graph/constants'
-import { degToRad, rotatedCorners, rotatePoint } from '@open-pencil/scene-graph/geometry'
+import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import { isVisibleNonZeroPaint } from '@open-pencil/scene-graph/paints'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 
 import { defineRule } from '#core/lint/rule'
@@ -48,26 +55,29 @@ function opaque(color: Pick<Color, 'r' | 'g' | 'b'>): Color {
 /** Layers whose box is painted edge to edge, so their fills cover whatever their box covers. */
 const BOX_TYPES = new Set(['FRAME', 'RECTANGLE', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'])
 
-/** The corners of a layer's box in its parent's space; layers turn around their centre. */
+/** A layer's own space mapped into its parent's. */
+function layerMatrix(node: LintNode): Mat3 {
+  return getNodeLocalMatrix({ ...node, type: 'FRAME' })
+}
+
+/** The corners of a layer's box in its parent's space. */
 function boxCorners(node: LintNode): Vector[] {
-  const halfWidth = node.width / 2
-  const halfHeight = node.height / 2
-  return rotatedCorners(
-    node.x + halfWidth,
-    node.y + halfHeight,
-    halfWidth,
-    halfHeight,
-    node.rotation
+  const { width, height } = node
+  return toParentSpace(
+    [
+      { x: 0, y: 0 },
+      { x: width, y: 0 },
+      { x: width, y: height },
+      { x: 0, y: height }
+    ],
+    node
   )
 }
 
 /** `points` in `container`'s space, moved to its parent's space. */
 function toParentSpace(points: Vector[], container: LintNode): Vector[] {
-  const rad = degToRad(container.rotation)
-  return points.map((point) => {
-    const turned = rotatePoint(point.x, point.y, container.width / 2, container.height / 2, rad)
-    return { x: turned.x + container.x, y: turned.y + container.y }
-  })
+  const matrix = layerMatrix(container)
+  return points.map((point) => Matrix.mapPoint(matrix, point))
 }
 
 function area(polygon: Vector[]): number {
@@ -139,11 +149,38 @@ function coatUnder(
   return coats.reduceRight((bg, layer) => compositeOver(layer.color, bg, layer.alpha), coat.color)
 }
 
-/** The children of `parent` painted before `child`, topmost first. */
-function layersBelow(parent: LintNode, child: LintNode, context: RuleContext): LintNode[] {
-  const siblings = context.getChildren(parent)
-  const index = siblings.findIndex((sibling) => sibling.id === child.id)
-  return siblings.slice(0, Math.max(index, 0)).toReversed()
+interface SiblingBackdrops {
+  layers: LintNode[]
+  /** Number of candidate layers painted before each child. */
+  before: Map<string, number>
+}
+
+const NO_SIBLING_BACKDROPS: SiblingBackdrops = { layers: [], before: new Map() }
+
+// The linter creates a rule context per run and drops it when the run ends.
+const siblingBackdrops = new WeakMap<RuleContext, Map<LintNode, SiblingBackdrops>>()
+
+function backdropsIn(parent: LintNode, context: RuleContext): SiblingBackdrops {
+  if (parent.childIds.length < 2) return NO_SIBLING_BACKDROPS
+  let indexes = siblingBackdrops.get(context)
+  if (!indexes) {
+    indexes = new Map()
+    siblingBackdrops.set(context, indexes)
+  }
+  const cached = indexes.get(parent)
+  if (cached) return cached
+
+  const layers: LintNode[] = []
+  const before = new Map<string, number>()
+  for (const child of context.getChildren(parent)) {
+    if (!before.has(child.id)) before.set(child.id, layers.length)
+    if (!child.visible || child.opacity <= 0 || child.type === 'TEXT') continue
+    const paints = child.fills.some(isVisibleNonZeroPaint)
+    if (paints || child.childIds.length > 0) layers.push(child)
+  }
+  const backdrops = { layers, before }
+  indexes.set(parent, backdrops)
+  return backdrops
 }
 
 /**
@@ -159,11 +196,9 @@ function backdrop(node: LintNode, context: RuleContext): Color | undefined {
   let text = boxCorners(node)
   let branch = node
   for (let parent = context.getParent(node); parent; parent = context.getParent(parent)) {
-    for (const layer of layersBelow(parent, branch, context)) {
-      if (!layer.visible || layer.opacity <= 0 || layer.type === 'TEXT') continue
-      const paints = layer.fills.some((paint) => paint.visible && paint.opacity > 0)
-      // A layer that paints nothing itself and holds no layers leaves the text as it was.
-      if (!paints && layer.childIds.length === 0) continue
+    const { layers, before } = backdropsIn(parent, context)
+    for (let index = (before.get(branch.id) ?? 0) - 1; index >= 0; index--) {
+      const layer = layers[index]
       const covers = coverage(text, layer)
       if (covers === 'none') continue
       if (covers === 'part' || !BOX_TYPES.has(layer.type) || layer.childIds.length > 0)
@@ -192,8 +227,9 @@ export default defineRule({
     const base = node.fills.findLastIndex((paint) => isSolidPaint(paint) && paint.opacity >= 1)
     const visible = node.fills.slice(Math.max(base, 0))
     // Gradients and images are not composited yet, so a stack showing one has no single color.
-    if (visible.some((paint) => paint.visible && paint.type !== 'SOLID' && paint.opacity > 0))
+    if (visible.some((paint) => paint.type !== 'SOLID' && isVisibleNonZeroPaint(paint))) {
       return
+    }
     const text = visible.filter(isSolidPaint)
     if (!text.some((paint) => paint.opacity > 0)) return
     const bg = backdrop(node, context)
@@ -202,7 +238,13 @@ export default defineRule({
       (color, paint) => compositeOver(opaque(paint.color), color, paint.opacity),
       bg
     )
-    const ratio = contrastRatio(fg, bg)
+    // Composited in the document's profile, as the canvas blends; WCAG measures in sRGB, whose
+    // formulas hold for components past 0 and 1, so a P3 color is measured as itself.
+    const profile = context.colorProfile
+    const ratio = contrastRatio(
+      convertColor(fg, profile, 'srgb'),
+      convertColor(bg, profile, 'srgb')
+    )
     const minRatio = requiredContrast(node)
     if (ratio < minRatio)
       context.report({
@@ -212,8 +254,8 @@ export default defineRule({
         data: {
           ratio: Math.floor(ratio * 100) / 100,
           minRatio,
-          foreground: colorToHex(fg),
-          background: colorToHex(bg)
+          foreground: colorToSRGBHex(fg, profile),
+          background: colorToSRGBHex(bg, profile)
         }
       })
   }

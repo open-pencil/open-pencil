@@ -15,6 +15,7 @@ import {
 import { MIXED } from '#vue/controls/node-props/helpers'
 import { useUndoBatch } from '#vue/controls/undo-batch/use'
 import { useEditor } from '#vue/editor/context'
+import { useLocale } from '#vue/i18n/use'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 import { useRetainedActivity } from '#vue/lifecycle/retention/context'
 
@@ -35,6 +36,7 @@ function batchKey(propertyId: string, targets: SceneNode[]): string {
  */
 export function useComponentProperties(targets?: () => SceneNode[]) {
   const editor = useEditor()
+  const { locale } = useLocale()
   const batch = useUndoBatch(editor.undo, editor.beginInteractiveEdit)
   const retainedActivity = useRetainedActivity()
   /**
@@ -87,6 +89,8 @@ export function useComponentProperties(targets?: () => SceneNode[]) {
   )
   const active = computed(() => allSelectedAreInstances.value && definitions.value.length > 0)
   const controls = useSceneComputed<ComponentPropertyControl[]>(() => {
+    // Swap options sort in the app's language, so a language change sorts them again.
+    void locale.value
     if (!active.value || instances.value.length === 0) return []
     const firstInstance = instances.value[0]
     // Swap options scan the graph, so resolve that list once for every swap control.

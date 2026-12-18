@@ -10,7 +10,7 @@ import svgpath from 'svgpath'
 import type { Fill, Stroke, VectorNetwork } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSURLs, parsePaintFallback } from '@open-pencil/scene-graph/css'
-import { computeBounds } from '@open-pencil/scene-graph/geometry'
+import { computeAccurateBounds, computeBounds } from '@open-pencil/scene-graph/geometry'
 import type { IconPaint } from '@open-pencil/scene-graph/icons'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
@@ -27,7 +27,6 @@ import type {
   SVGTextRun
 } from '#core/icons/types'
 import { parseSVGSize, parseSVGViewBox } from '#core/io/formats/svg/metadata'
-import { computeAccurateBounds } from '#core/vector/curve-math'
 
 import { resolveGradientFill } from './gradients'
 import {

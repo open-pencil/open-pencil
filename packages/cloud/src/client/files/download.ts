@@ -7,8 +7,16 @@ import type { CloudObjectFetch as ObjectFetch, CloudTransferProgress } from './o
 
 const IMAGE_DOWNLOAD_CONCURRENCY = 6
 
+/** A download's bytes are not the size or checksum the server recorded for them. */
+export class CloudObjectIntegrityError extends Error {
+  constructor() {
+    super('The downloaded Cloud document does not match what the server stored')
+    this.name = 'CloudObjectIntegrityError'
+  }
+}
+
 /** An object's bytes from the store, checked against the size and checksum the server recorded. */
-async function fetchVerified(
+export async function fetchVerified(
   target: DocumentDownload['download'],
   expected: { byteSize: number; checksum: string },
   objectFetch: ObjectFetch,
@@ -25,7 +33,7 @@ async function fetchVerified(
     bytes.byteLength !== expected.byteSize ||
     (await cloudChecksum(bytes)) !== expected.checksum
   ) {
-    throw new Error('The downloaded Cloud document does not match what the server stored')
+    throw new CloudObjectIntegrityError()
   }
   return bytes
 }

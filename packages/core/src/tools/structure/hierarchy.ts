@@ -1,6 +1,12 @@
 import * as v from 'valibot'
 
-import { defineTool, nodeSummary, requireNodes, toolFailure } from '#core/tools/schema'
+import {
+  defineTool,
+  nodeSummary,
+  requireNodes,
+  toolFailure,
+  nodeNotFound
+} from '#core/tools/schema'
 
 export const reparentNode = defineTool({
   name: 'reparent_node',
@@ -14,7 +20,7 @@ export const reparentNode = defineTool({
   execute: (figma, { id, parent_id }) => {
     const node = figma.getNodeById(id)
     const parent = figma.getNodeById(parent_id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return nodeNotFound(id)
     if (!parent) return { error: `Parent "${parent_id}" not found` }
     parent.appendChild(node)
     return { id, parent_id }

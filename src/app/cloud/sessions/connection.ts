@@ -327,7 +327,17 @@ async function askServer(
   return next
 }
 
-/** Drops what the app knows about a server's session, after signing out or removing it. */
+/**
+ * Shows a server signed out at once, after this app signed out of it: no check under way may bring
+ * the account back, and nothing waits for one, since the app knows the answer.
+ */
+export function signedOutCloudConnection(serverId: string, discovery: CloudDiscovery): void {
+  generations.set(serverId, (generations.get(serverId) ?? 0) + 1)
+  checks.delete(serverId)
+  publish(serverId, { ...INITIAL, state: 'signed-out', discovery })
+}
+
+/** Drops what the app knows about a server's session, after removing it. */
 export function forgetCloudConnection(serverId: string): void {
   generations.set(serverId, (generations.get(serverId) ?? 0) + 1)
   checks.delete(serverId)

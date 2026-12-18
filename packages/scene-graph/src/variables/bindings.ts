@@ -1,10 +1,15 @@
+import { uniq } from 'es-toolkit/array'
+import { omit, pick } from 'es-toolkit/object'
 import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph } from '../graph'
-import { hasInstanceOverride } from '../instances/overrides'
+import { hasInstanceOverride } from '../instances/enclosing-overrides'
 import type { Color } from '../primitives'
+import { instanceScaleFactors } from '../scaling/levels'
+import { isTextStyleLength, textStyleLengthsThrough } from '../scaling/node'
+import { scaledThroughFloat32 } from '../scaling/precision'
 import { pixelLength } from '../text/lengths'
-import type { Effect, SceneNode, StyleRun, TextLength } from '../types'
+import type { CharacterStyleOverride, Effect, SceneNode, StyleRun, TextLength } from '../types'
 import {
   effectBindableProperties,
   effectBindingTarget,
@@ -12,8 +17,21 @@ import {
   isNumericVariableBindingField,
   type EffectBindingProperty
 } from './fields'
-import { refreshBoundPaints } from './paints'
+import { refreshBoundPaints, refreshedRunFills } from './paints'
 import { collectionsResolving } from './resolution'
+import { boundNumberAtScale, layerBoundNumber } from './scale'
+import { boundSizeChanges, isSizeField } from './size'
+import {
+  createStyleBindingLookup,
+  effectiveBoundVariables,
+  effectiveRunBoundVariables,
+  inheritedRunStyleBindings,
+  inheritedTextStyleBindings,
+  layerBindingsInEffect,
+  textStyleConsumers,
+  type TextStyleLookup,
+  type VariableBindings
+} from './style-bindings'
 import { subtreeNodes } from './subtree'
 import { variableText, variableTruthy } from './text'
 import { variableValueReferences } from './value'
@@ -24,12 +42,15 @@ export {
   effectBindingTarget,
   effectBindingVariableType,
   isNumericVariableBindingField,
+  LENGTH_FIELDS,
   paintBindingTarget,
   type EffectBindingProperty,
   TEXT_CONTENT_VARIABLE_TYPES,
   VISIBILITY_VARIABLE_TYPES,
+  withEffectBindingsShifted,
   type PaintBindingList
 } from './fields'
+export { isSizeField, sizeFollowingLockedRatio, type SizeField } from './size'
 
 /** New declarations belong to the outermost occurrence, bounded by a component definition. */
 export function variableBindingOwner(graph: SceneGraph, node: SceneNode): SceneNode {
@@ -48,7 +69,10 @@ export function assignVariableBindingUnits(
   node: SceneNode,
   field: string
 ): void {
-  if (!isNumericVariableBindingField(field)) return
+  if (!isNumericVariableBindingField(field)) {
+    node.variableBindingScales = omit(node.variableBindingScales, [field])
+    return
+  }
   const owner = variableBindingOwner(graph, node)
   node.variableBindingScales = {
     ...node.variableBindingScales,
@@ -59,10 +83,12 @@ export function assignVariableBindingUnits(
 /** Fields a bound number sets as a length in pixels, as Figma's do, whatever unit they held. */
 const TEXT_LENGTH_FIELDS: ReadonlySet<string> = new Set(['lineHeight', 'letterSpacing'])
 
-/** Whether the instance a layer sits in, or the instance itself, overrides one of its fields. */
-function overriddenInInstance(graph: SceneGraph, nodeId: string, field: string): boolean {
-  const instance = graph.closest(nodeId, (node) => node.type === 'INSTANCE')
-  return !!instance && hasInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
+/** Fields of a range of characters a bound number gives its value; the rest need fonts loaded. */
+const NUMERIC_RUN_FIELDS = ['fontSize', 'fontWeight', 'letterSpacing', 'lineHeight'] as const
+const NUMERIC_TEXT_FIELDS: ReadonlySet<string> = new Set(NUMERIC_RUN_FIELDS)
+
+export function resolvesToNumber(field: string): boolean {
+  return NUMERIC_FIELDS.has(field) || NUMERIC_TEXT_FIELDS.has(field)
 }
 
 /** A bound number as the field stores it. */
@@ -74,16 +100,30 @@ export function boundNumberValue(field: string, value: number): number | TextLen
  * The values a node's numeric bindings resolve to in its mode, in scene units, for the fields
  * whose stored value differs. A width or height an instance overrides keeps its own value.
  */
-export function resolvedNumericBindings(graph: SceneGraph, node: SceneNode): Partial<SceneNode> {
+export function resolvedNumericBindings(
+  graph: SceneGraph,
+  node: SceneNode,
+  styles: TextStyleLookup = createStyleBindingLookup(graph)
+): Partial<SceneNode> {
+  const styleBound = inheritedTextStyleBindings(node, styles)
+  return resolvedNumbers(graph, node, effectiveBoundVariables(node, styles), styleBound)
+}
+
+function resolvedNumbers(
+  graph: SceneGraph,
+  node: SceneNode,
+  bindings: VariableBindings,
+  styleBound: VariableBindings
+): Partial<SceneNode> {
   const updates: Partial<SceneNode> = {}
-  for (const [field, variableId] of Object.entries(node.boundVariables)) {
-    if (!NUMERIC_FIELDS.has(field)) continue
-    if ((field === 'width' || field === 'height') && overriddenInInstance(graph, node.id, field))
+  for (const [field, variableId] of Object.entries(bindings)) {
+    if (!resolvesToNumber(field)) continue
+    if (isSizeField(field) && hasInstanceOverride(graph, node.id, field)) {
       continue
+    }
     const value = graph.resolveNumberVariableForNode(node.id, variableId)
     if (value === undefined || !Number.isFinite(value)) continue
-    const scale = node.variableBindingScales[field] ?? 1
-    const effective = value * scale
+    const effective = layerBoundNumber(graph, node, field, value, field in styleBound)
     if (!Number.isFinite(effective)) continue
     const next = boundNumberValue(
       field,
@@ -91,7 +131,8 @@ export function resolvedNumericBindings(graph: SceneGraph, node: SceneNode): Par
     )
     if (!isEqual(node[field as keyof SceneNode], next)) Object.assign(updates, { [field]: next })
   }
-  return updates
+  const overridden = (field: string) => hasInstanceOverride(graph, node.id, field)
+  return { ...updates, ...boundSizeChanges(graph, node, updates, bindings, overridden) }
 }
 
 /**
@@ -105,7 +146,7 @@ export function resolvedValueBindings(graph: SceneGraph, node: SceneNode): Parti
   const updates: Partial<SceneNode> = {}
   const resolve = (field: 'text' | 'visible') => {
     const variableId = node.boundVariables[field]
-    if (!variableId || overriddenInInstance(graph, node.id, field)) return undefined
+    if (!variableId || hasInstanceOverride(graph, node.id, field)) return undefined
     return graph.resolveVariableForNode(node.id, variableId)
   }
   const text = node.type === 'TEXT' ? variableText(resolve('text')) : undefined
@@ -116,27 +157,54 @@ export function resolvedValueBindings(graph: SceneGraph, node: SceneNode): Parti
   return updates
 }
 
-/** Fields of a range of characters a bound number gives its value; the rest need fonts loaded. */
-const NUMERIC_RUN_FIELDS = ['fontSize', 'fontWeight', 'letterSpacing', 'lineHeight'] as const
+type RunHolder = Pick<SceneNode, 'id' | 'styleRuns' | 'componentScale'>
 
 /**
- * The runs a text's character bindings resolve to in its mode, when a bound number differs from
- * what its characters hold. Bound font families and styles are left as stored, as the text's own.
+ * The runs a text's character bindings resolve to in its mode, when a bound number or a bound
+ * colour of a range's own fills differs from what its characters hold. Bound font families and
+ * styles are left as stored, as the text's own.
  */
 export function resolvedRunBindings(
   graph: SceneGraph,
-  node: SceneNode
+  node: RunHolder,
+  styles: TextStyleLookup = createStyleBindingLookup(graph)
 ): Pick<Partial<SceneNode>, 'styleRuns'> {
+  const resolved = resolvedRuns(graph, node, (run) => effectiveRunBoundVariables(run, styles))
+  const runs = resolved.styleRuns ?? node.styleRuns
+  let painted: StyleRun[] | undefined
+  for (const [index, run] of runs.entries()) {
+    const fills = refreshedRunFills(graph, node.id, run.style)
+    if (!fills) continue
+    painted ??= [...runs]
+    painted[index] = { ...run, style: { ...run.style, fills } }
+  }
+  return painted ? { styleRuns: painted } : resolved
+}
+
+function resolvedRuns(
+  graph: SceneGraph,
+  node: RunHolder,
+  runBindings: (run: StyleRun) => VariableBindings
+): Pick<Partial<SceneNode>, 'styleRuns'> {
+  let factors: number[] | undefined
+  // The holder may carry a scale a sync is about to give the layer.
+  const levels = () => {
+    const placed = graph.getNode(node.id)
+    factors ??= placed
+      ? instanceScaleFactors(graph, { ...placed, componentScale: node.componentScale })
+      : [node.componentScale]
+    return factors
+  }
   const styleRuns = node.styleRuns.map((run): StyleRun => {
-    const bound = run.style.boundVariables
-    if (!bound) return run
+    const bound = runBindings(run)
     let style = run.style
     for (const field of NUMERIC_RUN_FIELDS) {
       const variableId = bound[field]
       if (!variableId) continue
       const value = graph.resolveNumberVariableForNode(node.id, variableId)
       if (value === undefined || !Number.isFinite(value)) continue
-      const next = boundNumberValue(field, value)
+      const scaled = isTextStyleLength(field) ? scaledThroughFloat32(value, levels()) : value
+      const next = boundNumberValue(field, scaled)
       if (isEqual(style[field], next)) continue
       style = { ...style, [field]: next }
     }
@@ -146,11 +214,26 @@ export function resolvedRunBindings(
   return changed ? { styleRuns } : {}
 }
 
-/** The variables a node binds, its own and its characters'. */
-function boundVariableIds(node: SceneNode): string[] {
+export function resolvedTextStyleBindings(
+  graph: SceneGraph,
+  node: SceneNode,
+  styles: TextStyleLookup
+): Partial<SceneNode> {
+  if (node.type !== 'TEXT') {
+    return {}
+  }
+  const styleBound = inheritedTextStyleBindings(node, styles)
+  return {
+    ...resolvedNumbers(graph, node, styleBound, styleBound),
+    ...resolvedRuns(graph, node, (run) => inheritedRunStyleBindings(run, styles))
+  }
+}
+
+/** The variables a node binds: its own, its characters' and those its text styles bind. */
+function boundVariableIds(node: SceneNode, styles: TextStyleLookup): string[] {
   return [
-    ...Object.values(node.boundVariables),
-    ...node.styleRuns.flatMap((run) => Object.values(run.style.boundVariables ?? {}))
+    ...Object.values(effectiveBoundVariables(node, styles)),
+    ...node.styleRuns.flatMap((run) => Object.values(effectiveRunBoundVariables(run, styles)))
   ].filter((id): id is string => typeof id === 'string')
 }
 
@@ -168,8 +251,16 @@ function withBoundEffectValue(
 }
 
 /** A bound effect length in an occurrence's coordinates, which are 1:1 outside instances. */
-function scaledLength(length: number | undefined, node: SceneNode): number | undefined {
-  return length === undefined ? undefined : length * node.componentScale
+function scaledLength(
+  graph: SceneGraph,
+  length: number | undefined,
+  node: SceneNode,
+  field: string
+): number | undefined {
+  if (length === undefined) {
+    return undefined
+  }
+  return boundNumberAtScale(graph, node, field, length, node.variableBindingScales[field])
 }
 
 /**
@@ -193,7 +284,7 @@ export function resolvedEffectBindings(
     const value =
       target.property === 'color'
         ? graph.resolveColorVariableForNode(node.id, variableId)
-        : scaledLength(graph.resolveNumberVariableForNode(node.id, variableId), node)
+        : scaledLength(graph, graph.resolveNumberVariableForNode(node.id, variableId), node, field)
     if (value == null || (typeof value === 'number' && !Number.isFinite(value))) continue
     const next = withBoundEffectValue(effect, target.property, value)
     if (isEqual(next, effect)) continue
@@ -234,17 +325,25 @@ export function variablesResolvingThrough(graph: SceneGraph, ids: Iterable<strin
  * those the bound variables alias, so a mode set on the subtrees can change what they show.
  */
 export function collectionsBoundIn(graph: SceneGraph, roots: Iterable<string>): Set<string> {
-  return collectionsResolving(graph, subtreeNodes(graph, roots).flatMap(boundVariableIds))
+  const styles = createStyleBindingLookup(graph)
+  return collectionsResolving(
+    graph,
+    subtreeNodes(graph, roots).flatMap((node) => boundVariableIds(node, styles))
+  )
 }
 
 /**
  * The layers a change to these variables reaches: those binding one of them, or a variable that
  * aliases one, on the layer itself or on its characters.
  */
-export function layersUsingVariables(graph: SceneGraph, ids: Iterable<string>): SceneNode[] {
+export function layersUsingVariables(
+  graph: SceneGraph,
+  ids: Iterable<string>,
+  styles: TextStyleLookup = createStyleBindingLookup(graph)
+): SceneNode[] {
   const variables = variablesResolvingThrough(graph, ids)
   return [...graph.getAllNodes()].filter((node) =>
-    boundVariableIds(node).some((id) => variables.has(id))
+    boundVariableIds(node, styles).some((id) => variables.has(id))
   )
 }
 
@@ -264,15 +363,142 @@ export function layersResolvingCollections(
     graph,
     inCollections.map((variable) => variable.id)
   )
+  const styles = createStyleBindingLookup(graph)
   return subtreeNodes(graph, roots).filter((node) =>
-    boundVariableIds(node).some((id) => variables.has(id))
+    boundVariableIds(node, styles).some((id) => variables.has(id))
   )
 }
 
-function scopedNodes(graph: SceneGraph, scope: BindingScope | undefined): Iterable<SceneNode> {
-  if (!scope) return graph.getAllNodes()
-  if ('subtrees' in scope) return subtreeNodes(graph, scope.subtrees)
-  return layersUsingVariables(graph, scope.variables)
+interface ScopedLayers {
+  nodes: Iterable<SceneNode>
+  restyled: ReadonlySet<string>
+}
+
+const NO_RESTYLED: ReadonlySet<string> = new Set()
+
+function scopedLayers(
+  graph: SceneGraph,
+  scope: BindingScope | undefined,
+  styles: TextStyleLookup
+): ScopedLayers {
+  if (!scope) {
+    return { nodes: graph.getAllNodes(), restyled: NO_RESTYLED }
+  }
+  if ('subtrees' in scope) {
+    return withTextStyleConsumers(graph, subtreeNodes(graph, scope.subtrees))
+  }
+  return { nodes: layersUsingVariables(graph, scope.variables, styles), restyled: NO_RESTYLED }
+}
+
+function withTextStyleConsumers(graph: SceneGraph, nodes: SceneNode[]): ScopedLayers {
+  const styleIds = new Set<string>()
+  for (const node of nodes) {
+    if (node.sharedStyleType === 'TEXT' && node.source.id) {
+      styleIds.add(node.source.id)
+    }
+  }
+  if (styleIds.size === 0) {
+    return { nodes, restyled: NO_RESTYLED }
+  }
+  return { nodes: uniq([...nodes, ...textStyleConsumers(graph, styleIds)]), restyled: styleIds }
+}
+
+type NumericTextValues = Pick<CharacterStyleOverride, (typeof NUMERIC_RUN_FIELDS)[number]>
+
+function unboundStyleValues(
+  styleValues: NumericTextValues,
+  current: NumericTextValues,
+  bound: VariableBindings
+): NumericTextValues | undefined {
+  let values: NumericTextValues | undefined
+  for (const field of NUMERIC_RUN_FIELDS) {
+    if (!(field in bound) && !isEqual(current[field], styleValues[field])) {
+      values = { ...values, [field]: styleValues[field] }
+    }
+  }
+  return values
+}
+
+function restyledValues(
+  graph: SceneGraph,
+  node: SceneNode,
+  styleId: string | null | undefined,
+  current: NumericTextValues,
+  bound: VariableBindings,
+  restyled: ReadonlySet<string>
+): NumericTextValues | undefined {
+  if (!styleId || !restyled.has(styleId)) {
+    return undefined
+  }
+  const style = graph.getSharedStyleNode(styleId, 'TEXT')
+  if (!style) {
+    return undefined
+  }
+  const styleValues = textStyleLengthsThrough(
+    pick(style, NUMERIC_RUN_FIELDS),
+    instanceScaleFactors(graph, node)
+  )
+  return unboundStyleValues(styleValues, current, bound)
+}
+
+function restyledRuns(
+  graph: SceneGraph,
+  node: SceneNode,
+  restyled: ReadonlySet<string>,
+  styles: TextStyleLookup
+): Pick<Partial<SceneNode>, 'styleRuns'> {
+  const styleRuns = node.styleRuns.map((run): StyleRun => {
+    const bound = effectiveRunBoundVariables(run, styles)
+    const values = restyledValues(graph, node, run.style.textStyleId, run.style, bound, restyled)
+    return values ? { ...run, style: { ...run.style, ...values } } : run
+  })
+  const changed = styleRuns.some((run, index) => run !== node.styleRuns[index])
+  return changed ? { styleRuns } : {}
+}
+
+function styleOwnValues(
+  graph: SceneGraph,
+  node: SceneNode,
+  restyled: ReadonlySet<string>,
+  styles: TextStyleLookup
+): Partial<SceneNode> {
+  if (restyled.size === 0) {
+    return {}
+  }
+  const bound = effectiveBoundVariables(node, styles)
+  return {
+    ...restyledValues(graph, node, node.textStyleId, node, bound, restyled),
+    ...restyledRuns(graph, node, restyled, styles)
+  }
+}
+
+function runReadsVariables({ style }: StyleRun): boolean {
+  return (
+    Boolean(style.textStyleId) ||
+    (style.boundVariables !== undefined && !isEmptyObject(style.boundVariables))
+  )
+}
+
+function readsVariables(node: SceneNode): boolean {
+  return (
+    !isEmptyObject(node.boundVariables) ||
+    Boolean(node.textStyleId) ||
+    node.styleRuns.some(runReadsVariables)
+  )
+}
+
+function resolvedOwnBindings(
+  graph: SceneGraph,
+  node: SceneNode,
+  styleBound: VariableBindings,
+  styles: TextStyleLookup
+): Partial<SceneNode> {
+  const own = layerBindingsInEffect(node, styles)
+  return {
+    ...resolvedNumbers(graph, node, own, styleBound),
+    ...resolvedValueBindings(graph, node),
+    ...resolvedRunBindings(graph, node, styles)
+  }
 }
 
 /**
@@ -296,18 +522,31 @@ export function reconcileVariableBindingUpdates(
   scope?: BindingScope
 ): Map<string, Partial<SceneNode>> {
   const relaid = new Map<string, Partial<SceneNode>>()
-  const nodes = [...scopedNodes(graph, scope)]
+  const styles = createStyleBindingLookup(graph)
+  const { nodes: scoped, restyled } = scopedLayers(graph, scope, styles)
+  const nodes = [...scoped]
   for (const node of nodes) refreshBoundPaints(graph, node)
   for (const node of nodes) {
-    const layoutUpdates = {
-      ...resolvedNumericBindings(graph, node),
-      ...resolvedValueBindings(graph, node),
-      ...resolvedRunBindings(graph, node)
+    if (!readsVariables(node)) {
+      continue
     }
-    const updates = { ...layoutUpdates, ...resolvedEffectBindings(graph, node) }
-    if (isEmptyObject(updates)) continue
-    graph.updateNode(node.id, updates)
-    if (!isEmptyObject(layoutUpdates)) relaid.set(node.id, layoutUpdates)
+    const unbound = styleOwnValues(graph, node, restyled, styles)
+    if (!isEmptyObject(unbound)) {
+      graph.updateNode(node.id, unbound)
+    }
+    const styleBound = inheritedTextStyleBindings(node, styles)
+    const resolved = {
+      ...resolvedNumbers(graph, node, styleBound, styleBound),
+      ...resolvedOwnBindings(graph, node, styleBound, styles)
+    }
+    const updates = { ...resolved, ...resolvedEffectBindings(graph, node) }
+    if (!isEmptyObject(updates)) {
+      graph.updateNode(node.id, updates)
+    }
+    const layoutUpdates = { ...unbound, ...resolved }
+    if (!isEmptyObject(layoutUpdates)) {
+      relaid.set(node.id, layoutUpdates)
+    }
   }
   return relaid
 }
@@ -316,26 +555,31 @@ export function reconcileVariableBindingUpdates(
 export type BoundLayerList = 'fills' | 'strokes' | 'effects'
 
 /**
- * `boundVariables` once the `list` items are rebuilt from `sources`, where `sources[i]` is the
- * position the new item `i` had before, or null for an added item. A binding moves with its item
- * and goes with a removed one, as Figma keeps a binding on its paint or effect.
+ * `bindings`, a node's `boundVariables` or `variableBindingScales`, once the `list` items are
+ * rebuilt from `sources`, where `sources[i]` is the position the new item `i` had before, or null
+ * for an added item. A binding moves with its item and goes with a removed one, as Figma keeps a
+ * binding on its paint or effect.
  */
-export function listBindingsAfterEdit(
-  boundVariables: Readonly<Record<string, string>>,
+export function listBindingsAfterEdit<Value>(
+  bindings: Readonly<Partial<Record<string, Value>>>,
   list: BoundLayerList,
   sources: readonly (number | null)[]
-): Record<string, string> {
+): Record<string, Value> {
   const prefix = `${list}/`
-  const moved: Record<string, string> = {}
-  for (const [field, variableId] of Object.entries(boundVariables)) {
+  const moved: Record<string, Value> = {}
+  for (const [field, value] of Object.entries(bindings)) {
+    if (value === undefined) {
+      continue
+    }
     if (!field.startsWith(prefix)) {
-      moved[field] = variableId
+      moved[field] = value
       continue
     }
     const [index, ...property] = field.slice(prefix.length).split('/')
     const next = sources.indexOf(Number(index))
-    if (next !== -1 && property.length > 0)
-      moved[`${prefix}${next}/${property.join('/')}`] = variableId
+    if (next !== -1 && property.length > 0) {
+      moved[`${prefix}${next}/${property.join('/')}`] = value
+    }
   }
   return moved
 }

@@ -2,12 +2,15 @@ import {
   EDIT_VIEW,
   NO_HOST_RESTRICTIONS,
   type DocumentChange,
-  type EditorProfileInputs
+  type EditorProfileInputs,
+  type UndoChange
 } from '@open-pencil/core'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { ALL_TOOLS, type ToolDef } from '@open-pencil/core/tools'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { UndoManager } from '@open-pencil/scene-graph/undo'
+
+import { replayAtomicChange } from '#core/editor/history/atomic-layout'
 
 /** The tool definition named `name`. */
 export function tool(name: string): ToolDef {
@@ -19,7 +22,12 @@ export function tool(name: string): ToolDef {
 /** An editor stub over a new graph that records the layers it lays out, and a rectangle. */
 export function setup() {
   const graph = new SceneGraph()
-  const undo = new UndoManager()
+  // Replays as the editor does an atomic step: the change, with only its layers laid out.
+  const undo = new UndoManager<UndoChange>({
+    apply: (change, side) => {
+      if (change.kind === 'document') replayAtomicChange(editor, change.change, side)
+    }
+  })
   const figma = new FigmaAPI(graph)
   const state: EditorProfileInputs = {
     documentKind: 'design',

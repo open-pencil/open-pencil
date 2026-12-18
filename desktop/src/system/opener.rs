@@ -4,12 +4,27 @@ use url::Url;
 /// another app's scheme, is refused rather than handed to the operating system.
 const EXTERNAL_SCHEMES: [&str; 3] = ["http", "https", "mailto"];
 
-fn external_url(url: &str) -> Result<Url, String> {
-    let parsed = Url::parse(url).map_err(|_| "The link is not a valid address".to_owned())?;
+/// Why a link was not opened, as the editor shows it.
+#[derive(Debug, thiserror::Error, serde_with::SerializeDisplay)]
+pub enum OpenerError {
+    #[error("The link is not a valid address")]
+    NotAnAddress,
+    #[error("The link does not open in a browser")]
+    NotForBrowser,
+    #[cfg(not(feature = "native-test"))]
+    #[error(transparent)]
+    Opener(#[from] tauri_plugin_opener::Error),
+    #[cfg(feature = "native-test")]
+    #[error("Native test opener state is unavailable")]
+    NativeTestState,
+}
+
+fn external_url(url: &str) -> Result<Url, OpenerError> {
+    let parsed = Url::parse(url).map_err(|_| OpenerError::NotAnAddress)?;
     if EXTERNAL_SCHEMES.contains(&parsed.scheme()) {
         Ok(parsed)
     } else {
-        Err("The link does not open in a browser".to_owned())
+        Err(OpenerError::NotForBrowser)
     }
 }
 
@@ -24,13 +39,11 @@ pub struct OpenedExternalUrls(pub std::sync::Mutex<Vec<String>>);
 pub fn open_external_url<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     url: String,
-) -> Result<(), String> {
+) -> Result<(), OpenerError> {
     use tauri_plugin_opener::OpenerExt;
 
     let url = external_url(&url)?;
-    app.opener()
-        .open_url(url.as_str(), None::<&str>)
-        .map_err(|error| error.to_string())
+    Ok(app.opener().open_url(url.as_str(), None::<&str>)?)
 }
 
 #[cfg(feature = "native-test")]
@@ -38,12 +51,12 @@ pub fn open_external_url<R: tauri::Runtime>(
 pub fn open_external_url(
     state: tauri::State<OpenedExternalUrls>,
     url: String,
-) -> Result<(), String> {
+) -> Result<(), OpenerError> {
     let url = external_url(&url)?;
     state
         .0
         .lock()
-        .map_err(|_| "Native test opener state is unavailable".to_owned())?
+        .map_err(|_| OpenerError::NativeTestState)?
         .push(url.into());
     Ok(())
 }

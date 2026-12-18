@@ -5,11 +5,10 @@ description: Gérer les remplissages de la sélection actuelle.
 
 # useFillControls
 
-`useFillControls()` fournit les remplissages, l’état mixte, un remplissage par défaut et les actions pour ajouter, supprimer, remplacer, modifier et changer la visibilité.
+`useFillControls()` est le composable de propriétés de remplissage utilisé par les interfaces d’édition des remplissages.
 
-Il intègre aussi les liaisons aux variables de couleur lorsque nécessaire.
+Il ajoute une valeur de remplissage par défaut réutilisable, `defaultFill`.
 
 ## Voir aussi
 
 - [PropertyListRoot](../components/property-list-root)
-- [useColorVariableBinding](../advanced/use-color-variable-binding)

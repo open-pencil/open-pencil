@@ -1,3 +1,5 @@
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
 import type { SceneGraph } from '../graph'
 import type { Color, Vector } from '../primitives'
 import type { CommentReply, CommentThread, SceneNode } from '../types'
@@ -26,7 +28,7 @@ export function commentTimestamp(): string {
 
 /** Oldest first, the order threads and replies are shown and numbered in. */
 export function byCreatedAt(a: { createdAt: string }, b: { createdAt: string }): number {
-  return a.createdAt.localeCompare(b.createdAt)
+  return compareCodeUnits(a.createdAt, b.createdAt)
 }
 
 /** A thread's replies, without the deleted ones kept as tombstones. */
@@ -49,9 +51,16 @@ export function findLiveCommentThread(
 
 /**
  * The layer a comment on `node` is kept on: its top-level layer, as Figma attaches comments, or
- * within a section the section's own child, as frames move about inside it.
+ * within a section the section's own child, as frames move about inside it. On a spec it is the
+ * block, as a spec's blocks move as the blocks above them change.
  */
 function commentLayer(graph: SceneGraph, node: SceneNode, pageId: string): SceneNode {
+  // A spec keeps its comments wherever it sits, nested in a frame or not.
+  const spec = graph.closest(node.id, (layer) => layer.type === 'SPEC')
+  if (spec) {
+    if (spec.id === node.id) return spec
+    return graph.closest(node.id, (layer) => layer.parentId === spec.id) ?? spec
+  }
   const isSection = (id: string | null) => !!id && graph.getNode(id)?.type === 'SECTION'
   return (
     graph.closest(node.id, (layer) => layer.parentId === pageId || isSection(layer.parentId)) ??

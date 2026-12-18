@@ -2,10 +2,11 @@
 import { useIntersectionObserver } from '@vueuse/core'
 import { ref, useTemplateRef } from 'vue'
 
-import { shaderEffectPreview, type ShaderEffect } from '@open-pencil/vue/controls/shader'
+import { type ShaderDefinition } from '@open-pencil/core/shaders'
+import { shaderEffectPreview } from '@open-pencil/vue/controls/shader'
 
 /** A small still of an effect, drawn the first time its row scrolls into view. */
-const { effect } = defineProps<{ effect?: ShaderEffect }>()
+const { effect } = defineProps<{ effect?: ShaderDefinition }>()
 
 const root = useTemplateRef<HTMLElement>('root')
 const src = ref<string | null>(null)

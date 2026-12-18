@@ -1,17 +1,16 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { cloneVectorNetwork } from '@open-pencil/scene-graph/copy'
-import { slotScope } from '@open-pencil/scene-graph/slots'
 import {
   transformVectorNetwork,
   vectorNetworksEqual
 } from '@open-pencil/scene-graph/vector-network'
 
-import { getNodeEditCapability } from '#core/editor/capabilities'
 import type { EditorContext } from '#core/editor/types'
 import { vectorChangesFromPagePath } from '#core/vector'
 
 import { createVectorEditHistory } from './history'
+import { pathEditable } from './limits'
 import { getLiveNetwork, setNodeEditNetwork } from './network'
 import type {
   NodeEditExitOptions,
@@ -113,26 +112,29 @@ export function createVectorEditLifecycle(ctx: EditorContext, actions: VectorEdi
    */
   function recordSession(label: string, nodeId: string, opens: boolean, options: NodeEditOptions) {
     if (options.keepOpen || ctx.undo.isReplaying) return
-    const open = () => {
-      if (ctx.state.nodeEditState?.nodeId !== nodeId) openSession(nodeId, options)
-    }
-    const leave = () => {
-      if (ctx.state.nodeEditState?.nodeId === nodeId) close()
-    }
-    ctx.undo.push({ label, forward: opens ? open : leave, inverse: opens ? leave : open })
+    const { showHandles } = options
+    ctx.undo.push({
+      label,
+      changes: [{ kind: 'path-session', nodeId, opens, ...(showHandles ? { showHandles } : {}) }]
+    })
   }
+
+  ctx.handleUndoChange('path-session', ({ nodeId, opens, showHandles }, side) => {
+    // The step that opened the session opens it again on redo; the one that left it, on undo.
+    if ((side === 'after') === opens) {
+      if (ctx.state.nodeEditState?.nodeId !== nodeId) openSession(nodeId, { showHandles })
+    } else if (ctx.state.nodeEditState?.nodeId === nodeId && !ctx.state.nodeEditState.keepOpen) {
+      // A path the host keeps open is the host's to end, so undo and redo leave it open.
+      close()
+    }
+  })
 
   function enterNodeEditMode(nodeId: string, options: NodeEditOptions = {}) {
     if (openSession(nodeId, options)) recordSession('Enter path', nodeId, true, options)
   }
 
   function openSession(nodeId: string, options: NodeEditOptions): boolean {
-    const node = ctx.graph.getNode(nodeId)
-    if (node?.type !== 'VECTOR' || !node.vectorNetwork) return false
-    // A vector inside an instance draws its component's path, so Figma does not open it.
-    if (node.parentId && slotScope(ctx.graph, node.parentId).kind === 'locked') return false
-    // A library's own layers change in the library, not in a document that uses them.
-    if (!getNodeEditCapability(ctx.graph, nodeId).editable) return false
+    if (!pathEditable(ctx.graph, nodeId)) return false
     // The path already open stays as edited; another one is committed before this one opens.
     const open = ctx.state.nodeEditState
     if (open?.nodeId === nodeId) return false

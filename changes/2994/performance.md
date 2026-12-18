@@ -1,0 +1,1 @@
+- Pages full of blurs, shadows, and blend modes open much faster the first time, most of all in Safari and the macOS app.

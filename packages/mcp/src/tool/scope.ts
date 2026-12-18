@@ -37,9 +37,12 @@ export const SELECTION_SCOPE_FILE_OUTPUT_ERROR =
   'Writing files is unavailable while OpenPencil shares only the selection; omit path'
 
 /** Commands the app may receive in selection scope besides calls of the tools above. */
-const SELECTION_SCOPE_COMMANDS: ReadonlySet<string> = new Set(['agent_session_closed'])
+const SELECTION_SCOPE_COMMANDS: ReadonlySet<string> = new Set([
+  'agent_session_opened',
+  'agent_session_closed'
+])
 
-type RPCSend = (msg: RPCJSONObject) => Promise<unknown>
+type RPCSend = (msg: RPCJSONObject, signal?: AbortSignal) => Promise<unknown>
 
 function toolName(msg: RPCJSONObject): string | null {
   const args = msg.args
@@ -55,9 +58,9 @@ function toolName(msg: RPCJSONObject): string | null {
  */
 export function scopeRPC(send: RPCSend, scope: MCPToolScope): RPCSend {
   if (scope === 'document') return send
-  return async (msg) => {
+  return async (msg, signal) => {
     const command = typeof msg.command === 'string' ? msg.command : ''
-    if (SELECTION_SCOPE_COMMANDS.has(command)) return send(msg)
+    if (SELECTION_SCOPE_COMMANDS.has(command)) return send(msg, signal)
     const name = command === 'tool' ? toolName(msg) : null
     if (!name || !isSelectionScopeTool(name)) {
       return {
@@ -66,6 +69,6 @@ export function scopeRPC(send: RPCSend, scope: MCPToolScope): RPCSend {
       }
     }
     const args = msg.args as RPCJSONObject
-    return send({ ...msg, args: { ...args, scope } })
+    return send({ ...msg, args: { ...args, scope } }, signal)
   }
 }

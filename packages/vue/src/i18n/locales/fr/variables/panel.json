@@ -12,6 +12,8 @@
   "setDefaultMode": "Définir par défaut",
   "copyAsCSS": "Copier toutes les variables en CSS",
   "copyAsTailwindTheme": "Copier toutes les variables en thème Tailwind",
+  "copyAsDesignMarkdown": "Copier tous les tokens en DESIGN.md",
+  "placeDesignMarkdownSpec": "Placer une spécification DESIGN.md",
   "deleteVariable": "Supprimer la variable",
   "modeActions": "Actions pour {mode}",
   "collectionSettings": "Paramètres de la collection",
@@ -105,8 +107,9 @@
   "scopeFontFamily": "Famille de police",
   "exportDesignTokens": "Exporter en design tokens",
   "importDesignTokens": "Importer des design tokens",
+  "importDesignTokensFolder": "Importer un dossier de design tokens",
   "libraryCollection": "Bibliothèque",
-  "libraryCollectionHint": "Copiée d'une bibliothèque. Les modifications sont enregistrées dans ce fichier et visibles dans Figma.",
+  "libraryCollectionHint": "Provient d’une bibliothèque. Modifiez-le dans le fichier de la bibliothèque, puis republiez-la.",
   "addedToLibraryCollection": "Ajoutée ici. Figma n'affiche pas les variables ajoutées à la collection d'une bibliothèque.",
   "importTokensDescription": "Choisissez où va chaque collection et chaque mode. Les variables de même nom sont mises à jour ; rien n’est supprimé.",
   "importNewCollection": "Nouvelle collection",
@@ -124,6 +127,8 @@
   "importReasonMixedTypes": "ses modes ont des types différents",
   "importInvalidFile": "{file} n’est pas un fichier de design tokens",
   "importMissingFile": "{file}, auquel {from} renvoie, n’a pas été choisi",
+  "importUnreadKey": "{file} : {key} n’a ni variable ni style, il n’a donc pas été importé",
+  "importDuplicateKey": "{file} : {key} apparaît plusieurs fois ; seule la première est lue",
   "importNothing": "Ces fichiers ne contiennent aucun design token.",
   "importAction": "Importer",
   "formula": "Formule",
@@ -133,5 +138,7 @@
   "formulaIf": "condition, alors, sinon",
   "formulaText": "nombre en texte",
   "formulaTruthy": "valeur en vrai ou faux",
-  "unsupportedExpression": "OpenPencil ne sait pas encore évaluer {name}. L’enregistrement le conserve tel quel."
+  "unsupportedExpression": "OpenPencil ne sait pas encore évaluer {name}. L’enregistrement le conserve tel quel.",
+  "numberedCollection": "{name} ({number})",
+  "appliedMode": "{collection} : {mode}"
 }

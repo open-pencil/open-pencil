@@ -1,22 +1,31 @@
-import { isEmptyObject, isUndefined, mapValues, omitBy, pick } from 'es-toolkit'
+import { isEmptyObject, isUndefined, mapValues, omitBy, partition, pick } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { INSTANCE_OVERRIDE_FIELDS } from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { autoLayoutSizingField } from '@open-pencil/scene-graph/layout'
+import { appendAll } from '@open-pencil/std/arrays'
 
-import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '../definitions'
-import { propsToOverrides } from '../overrides'
+import { designJSXProp } from '../definitions'
+import { elementProps } from '../elements'
+import { componentReferences, type ComponentReference } from '../export/components/references'
+import { explicitSize, propsToOverrides } from '../overrides'
 import { isLayerRef, type LayerRefs } from '../refs'
 import type { RenderContext } from '../render/node'
 import { applyBindings, layerMetadata, preparePropsForRender } from '../render/props'
 import type { TreeNode } from '../tree'
 import { variableModes } from '../variables/graph'
-import { assignComponentProperties, assignNamedProperties } from './assignments'
+import {
+  assignComponentProperties,
+  assignNamedProperties,
+  propertyCollisionWarnings
+} from './assignments'
 import {
   bindProperties,
   componentPropNames as namesOnInstance,
   exposeInstance,
   hasVariantValues,
+  isComponentProperty,
   type ComponentLookup
 } from './properties'
 
@@ -27,30 +36,103 @@ function findComponentByName(graph: SceneGraph, name: string): SceneNode | undef
   return undefined
 }
 
+interface VariantCollisionContext {
+  rawProps: Record<string, unknown>
+  element: string
+  warnings: string[]
+}
+
+function variantRef(refs: ComponentReference, variant: SceneNode): string {
+  const ref = refs.of(variant)
+  return typeof ref === 'string' ? ref : variant.id
+}
+
+function variantGuidance(
+  refs: ComponentReference,
+  variants: readonly SceneNode[],
+  match: SceneNode | undefined
+): string {
+  if (match) return `select it with of="${variantRef(refs, match)}"`
+  const first = variants.at(0)
+  if (first) return `select a variant directly, such as of="${variantRef(refs, first)}"`
+  return 'select the variant directly with of'
+}
+
+function warnVariantPropCollisions(
+  graph: SceneGraph,
+  componentSet: SceneNode,
+  variantDefinitions: readonly SceneNode['componentPropertyDefinitions'][number][],
+  variants: readonly SceneNode[],
+  ownProps: ReadonlySet<string>,
+  props: Record<string, unknown>,
+  requested: Record<string, string>,
+  collision: VariantCollisionContext
+): void {
+  const refs = componentReferences(graph)
+  for (const definition of variantDefinitions) {
+    const value = props[definition.name]
+    if (
+      !ownProps.has(definition.name) ||
+      value === undefined ||
+      isComponentProperty(collision.rawProps[definition.name])
+    )
+      continue
+    const wanted =
+      typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+        ? String(value)
+        : undefined
+    const match =
+      wanted === undefined
+        ? undefined
+        : (variants.find((item) =>
+            hasVariantValues(item, { ...requested, [definition.name]: wanted })
+          ) ?? variants.find((item) => item.componentPropertyValues[definition.name] === wanted))
+    collision.warnings.push(
+      `Prop "${definition.name}" on <${collision.element}> is a layer prop and does not select a variant of ${componentSet.name}; ${variantGuidance(refs, variants, match)}.`
+    )
+  }
+}
+
 function findVariantInSet(
   graph: SceneGraph,
   componentSet: SceneNode,
-  props: Record<string, unknown>
+  props: Record<string, unknown>,
+  collision?: VariantCollisionContext
 ) {
-  // A variant property named like a layer prop, such as `visible`, keeps the prop's meaning;
+  const ownProps = elementProps('instance')
+  const variantDefinitions = componentSet.componentPropertyDefinitions.filter(
+    (definition) => definition.type === 'VARIANT'
+  )
+  // A variant property named like an instance prop, such as `visible`, keeps the prop's meaning;
   // `of` names such a variant itself, as export writes it.
-  const variantNames = componentSet.componentPropertyDefinitions
-    .filter(
-      (definition) =>
-        definition.type === 'VARIANT' && !DESIGN_JSX_SUPPORTED_PROPERTIES.has(definition.name)
-    )
+  const variantNames = variantDefinitions
+    .filter((definition) => !ownProps.has(definition.name))
     .map((definition) => definition.name)
   // A prop set to undefined, as a conditional value can be, picks no variant.
   const requested = mapValues(omitBy(pick(props, variantNames), isUndefined), String)
   const variants = graph.getChildren(componentSet.id).filter((node) => node.type === 'COMPONENT')
-  if (isEmptyObject(requested)) return variants.at(0)
-  const variant = variants.find((item) => hasVariantValues(item, requested))
-  if (!variant)
+  const variant = isEmptyObject(requested)
+    ? variants.at(0)
+    : variants.find((item) => hasVariantValues(item, requested))
+  if (!isEmptyObject(requested) && !variant)
     throw new Error(
       `${componentSet.name} has no variant ${Object.entries(requested)
         .map(([key, value]) => `${key}=${value}`)
         .join(', ')}`
     )
+  if (!variant) return undefined
+  if (collision) {
+    warnVariantPropCollisions(
+      graph,
+      componentSet,
+      variantDefinitions,
+      variants,
+      ownProps,
+      props,
+      requested,
+      collision
+    )
+  }
   return variant
 }
 
@@ -82,10 +164,16 @@ function namedComponent(
 function resolveComponent(
   graph: SceneGraph,
   props: Record<string, unknown>,
-  refs?: LayerRefs
+  context?: RenderContext,
+  tree?: TreeNode
 ): SceneNode | undefined {
-  const named = namedComponent(graph, props, refs)
-  return named?.type === 'COMPONENT_SET' ? findVariantInSet(graph, named, props) : named
+  const named = namedComponent(graph, props, context?.refs)
+  if (named?.type !== 'COMPONENT_SET') return named
+  const collision =
+    context && tree
+      ? { rawProps: tree.props, element: tree.type, warnings: context.warnings }
+      : undefined
+  return findVariantInSet(graph, named, props, collision)
 }
 
 /**
@@ -102,6 +190,38 @@ export function componentPropNames(
       ? graph.getNode(rendered.componentId ?? '')
       : resolveComponent(graph, props)
   return component ? namesOnInstance(graph, component) : []
+}
+
+/** The sizing an instance's own side asks for: fixed for a number, hug for `hug` or `fill`. */
+function authoredSizing(value: unknown, pixels: number | undefined): 'FIXED' | 'HUG' | null {
+  if (pixels !== undefined) return 'FIXED'
+  return value === 'hug' || value === 'fill' ? 'HUG' : null
+}
+
+/**
+ * What an instance's own `w` and `h` change from its component, read as any layer's are. A
+ * number, `hug`, or `fill` takes the side from the component's share, now and after later syncs;
+ * any authored dimension replaces the sizing mode the instance inherits on that axis.
+ */
+function authoredSizeOverrides(
+  props: Record<string, unknown>,
+  component: SceneNode,
+  overrides: Partial<SceneNode>
+): void {
+  const size = explicitSize(props)
+  const sides = [
+    ['w', size.width, 'relativeWidth', 'HORIZONTAL'],
+    ['h', size.height, 'relativeHeight', 'VERTICAL']
+  ] as const
+  // Instances inherit their container layout, but explicitly authored dimensions
+  // must also replace the inherited sizing mode on that axis.
+  const layout = overrides.layoutMode ?? component.layoutMode
+  for (const [name, pixels, share, axis] of sides) {
+    const mode = authoredSizing(designJSXProp(props, name), pixels)
+    if (!mode) continue
+    overrides[share] = null
+    if (layout !== 'NONE') overrides[autoLayoutSizingField(layout, axis)] = mode
+  }
 }
 
 /** The error for an `<Instance>` whose component no name, ID, or ref finds. */
@@ -124,29 +244,13 @@ export async function renderInstanceNode(
   const lookup = componentIdNamed(graph, context?.refs)
   const bound = bindProperties(graph, tree.props, 'INSTANCE', parentId, lookup, context?.properties)
   const { props, bindings } = preparePropsForRender(graph, bound.props, false, { parentId, modes })
-  const component = resolveComponent(graph, props, context?.refs)
+  const component = resolveComponent(graph, props, context, tree)
   if (!component) throw componentNotFound(props)
   const overrides: Partial<SceneNode> = {
-    ...propsToOverrides(props, false, parentLayout),
+    ...propsToOverrides(props, false, parentLayout, graph.documentColorSpace),
     ...layerMetadata(modes, bound.references)
   }
-  // Instances inherit their container layout, but explicitly authored dimensions
-  // must also replace the inherited sizing mode on that axis.
-  const layout = overrides.layoutMode ?? component.layoutMode
-  if (layout !== 'NONE') {
-    const axes =
-      layout === 'HORIZONTAL'
-        ? (['primaryAxisSizing', 'counterAxisSizing'] as const)
-        : (['counterAxisSizing', 'primaryAxisSizing'] as const)
-    for (const [dimension, field] of [
-      ['w', axes[0]],
-      ['h', axes[1]]
-    ] as const) {
-      const value = props[dimension]
-      if (typeof value === 'number') overrides[field] = 'FIXED'
-      else if (value === 'hug' || value === 'fill') overrides[field] = 'HUG'
-    }
-  }
+  authoredSizeOverrides(props, component, overrides)
   const instance = graph.createInstance(component.id, parentId, overrides)
   if (!instance)
     throw new Error(`<Instance> of ${component.name} would put the component inside itself`)
@@ -159,6 +263,8 @@ export async function renderInstanceNode(
     applyInstanceOverrides(graph, instance, tree.props.overrides, context?.warnings ?? [])
     assignNamedProperties(graph, instance, props, lookup)
     assignComponentProperties(graph, instance, props.properties, lookup)
+    if (context)
+      appendAll(context.warnings, propertyCollisionWarnings(graph, instance, tree.props, tree.type))
     if (props.exposed === true) exposeInstance(graph, instance)
     return instance
   } catch (error) {
@@ -172,6 +278,9 @@ export async function renderInstanceNode(
  * shape, its place in the tree, and its component follow the component.
  */
 const OVERRIDE_FIELDS = new Set<string>(INSTANCE_OVERRIDE_FIELDS)
+
+/** The `overrides` field that swaps a nested instance: `{ 'Icon:component': 'Heart' }`. */
+const SWAP_KEY = 'component'
 
 /** What kind of value a field holds, as an override's value must match it. */
 function kind(value: unknown): string {
@@ -200,8 +309,10 @@ function sameKind(current: unknown, value: unknown): boolean {
  * `childName:prop` (e.g. 'label:text', 'icon:fills'); the child is resolved by
  * name among the instance's descendants, before any override renames one, and the
  * value is applied to both the child node and the instance's overrides record so
- * component sync keeps it. A name several descendants share is an error; a key that names no
- * layer, a field an instance cannot override, or a value of another kind is skipped with a warning.
+ * component sync keeps it. `childName:component` swaps a nested instance to the component it
+ * names, first, so the other keys name the layers the swap brings. A name several descendants
+ * share is an error; a key that names no layer, a field an instance cannot override, or a value
+ * of another kind is skipped with a warning.
  */
 function applyInstanceOverrides(
   graph: SceneGraph,
@@ -214,33 +325,54 @@ function applyInstanceOverrides(
   const entries = Object.entries(overridesProp)
   if (entries.length === 0) return
 
-  const descendants: SceneNode[] = []
-  const walk = (id: string) => {
-    const node = graph.getNode(id)
-    if (!node) return
-    descendants.push(node)
-    for (const cid of node.childIds) walk(cid)
+  const descendants = (): SceneNode[] => {
+    const found: SceneNode[] = []
+    const walk = (id: string) => {
+      const node = graph.getNode(id)
+      if (!node) return
+      found.push(node)
+      for (const cid of node.childIds) walk(cid)
+    }
+    for (const cid of instance.childIds) walk(cid)
+    return found
   }
-  for (const cid of instance.childIds) walk(cid)
-
   const skip = (key: string, reason: string) => {
     warnings.push(`overrides key "${key}" ${reason}; it is ignored.`)
     return []
   }
-  // A layer's name may hold a colon; a field's never does.
-  const targets = entries.flatMap(([key, value]) => {
-    const sep = key.lastIndexOf(':')
-    if (sep === -1) return skip(key, 'is not layer:field')
-    const childName = key.slice(0, sep)
-    const prop = key.slice(sep + 1)
-    if (!OVERRIDE_FIELDS.has(prop))
-      return skip(key, `names ${prop}, which an instance cannot override`)
-    const matches = descendants.filter((n) => n.name === childName)
+  const named = (layers: SceneNode[], key: string, childName: string) => {
+    const matches = layers.filter((n) => n.name === childName)
     if (matches.length > 1)
       throw new Error(
         `overrides key ${key} is ambiguous: ${matches.length} layers are named ${childName}`
       )
-    const child = matches.at(0)
+    return matches.at(0)
+  }
+  // A layer's name may hold a colon; a field's never does.
+  const keyed = entries.flatMap(([key, value]) => {
+    const sep = key.lastIndexOf(':')
+    if (sep === -1) return skip(key, 'is not layer:field')
+    return [{ key, value, childName: key.slice(0, sep), prop: key.slice(sep + 1) }]
+  })
+  const [swapKeys, fieldKeys] = partition(keyed, (entry) => entry.prop === SWAP_KEY)
+
+  // `Layer:component` swaps a nested instance to the component it names, as Figma's swap does.
+  // A swap brings the layers of the component it swaps to, which the other keys then name.
+  const before = descendants()
+  const swaps = swapKeys.flatMap(({ key, value, childName }) => {
+    const child = named(before, key, childName)
+    if (child?.type !== 'INSTANCE') return skip(key, `names no nested instance "${childName}"`)
+    const component = resolveComponent(graph, { component: value })
+    if (!component) return skip(key, 'names no component')
+    return [{ child, component }]
+  })
+  for (const { child, component } of swaps) graph.swapInstanceComponent(child.id, component.id)
+
+  const layers = swaps.length > 0 ? descendants() : before
+  const targets = fieldKeys.flatMap(({ key, value, childName, prop }) => {
+    if (!OVERRIDE_FIELDS.has(prop))
+      return skip(key, `names ${prop}, which an instance cannot override`)
+    const child = named(layers, key, childName)
     if (!child) return skip(key, `names no layer "${childName}" in the instance`)
     const current: unknown = child[prop as keyof SceneNode]
     if (!sameKind(current, value))
@@ -256,12 +388,17 @@ function applyInstanceOverrides(
     graph.updateNode(child.id, { [prop]: value })
     setInstanceOverride(instance.instanceOverrides, instance.id, child.id, prop, value)
   }
-  if (targets.length > 0) {
+  if (swaps.length > 0 || targets.length > 0) {
     graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
   }
 }
 
 /** The component a swap property's default names, by ID or name, as `<Instance of>` finds it. */
 export function componentIdNamed(graph: SceneGraph, refs?: LayerRefs): ComponentLookup {
-  return (reference) => resolveComponent(graph, { of: reference }, refs)?.id
+  return (reference) => {
+    const named = namedComponent(graph, { of: reference }, refs)
+    return (
+      named?.type === 'COMPONENT_SET' ? findVariantInSet(graph, named, { of: reference }) : named
+    )?.id
+  }
 }

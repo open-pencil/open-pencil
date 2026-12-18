@@ -71,6 +71,7 @@ const needsAttention = computed(
     notLive.value ||
     state.value === 'offline' ||
     state.value === 'error' ||
+    state.value === 'trashed' ||
     state.value === 'conflict'
 )
 

@@ -26,12 +26,27 @@ test('repainting and selection do not dirty a document; content mutations do', (
     expect(changes.hasUnsavedChanges()).toBe(true)
     changes.markSaved()
     expect(changes.hasUnsavedChanges()).toBe(false)
-    editor.undo.record({
-      label: 'Variable edit',
-      forward: () => undefined,
-      inverse: () => undefined
-    })
+    editor.undo.push({ label: 'Variable edit', changes: [] })
     expect(changes.hasUnsavedChanges()).toBe(true)
+  } finally {
+    changes.dispose()
+    editor.dispose()
+  }
+})
+
+test('opening a graph is not an edit, but a variable collection added after it is', () => {
+  const editor = createEditor()
+  const changes = createDocumentChanges(editor)
+  try {
+    editor.replaceGraph(new SceneGraph())
+    editor.undo.clear()
+    expect(changes.hasUnsavedDocumentEdits()).toBe(false)
+
+    editor.recordEdit({ label: 'Add collection' }, () => editor.graph.createCollection('Tokens'))
+    expect(changes.hasUnsavedChanges()).toBe(true)
+    expect(changes.hasUnsavedDocumentEdits()).toBe(true)
+    editor.undo.undo()
+    expect(changes.hasUnsavedDocumentEdits()).toBe(false)
   } finally {
     changes.dispose()
     editor.dispose()
@@ -51,6 +66,24 @@ test('saving an earlier revision cannot clear edits made while exporting or pick
     expect(changes.hasUnsavedChanges()).toBe(false)
     changes.markChanged()
     expect(changes.hasUnsavedChanges()).toBe(true)
+  } finally {
+    changes.dispose()
+    editor.dispose()
+  }
+})
+
+test("layout's changes count apart from edits, as text measured once its fonts arrive", () => {
+  const editor = createEditor()
+  const changes = createDocumentChanges(editor)
+  try {
+    const id = editor.createShape('TEXT', 0, 0, 100, 100)
+    changes.markSaved()
+    const revision = changes.revision()
+    const layout = changes.layoutRevision()
+    editor.graph.withLayoutMutations(() => editor.graph.updateNode(id, { height: 24 }))
+    expect(changes.layoutRevision()).toBeGreaterThan(layout)
+    expect(changes.revision()).toBe(revision)
+    expect(changes.hasUnsavedChanges()).toBe(false)
   } finally {
     changes.dispose()
     editor.dispose()
@@ -135,6 +168,43 @@ async function withSavedRectangle(
     editor.dispose()
   }
 }
+
+test('an edit joining the saved step by its coalesce key leaves the document unsaved', async () => {
+  const editor = createEditor()
+  const id = editor.graph.createNode('RECTANGLE', editor.state.currentPageId).id
+  const changes = createDocumentChanges(editor)
+  const drag = (x: number) =>
+    editor.recordEdit({ label: 'Drag', coalesceKey: 'drag' }, () =>
+      editor.graph.updateNode(id, { x })
+    )
+  try {
+    drag(1)
+    await settle()
+    changes.markSaved()
+    // A drag going on after the save joins the step the save was at.
+    drag(2)
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(true)
+  } finally {
+    changes.dispose()
+    editor.dispose()
+  }
+})
+
+test('a history stored and loaded back still knows the step the document was saved at', async () => {
+  await withSavedRectangle(async (editor, _id, changes) => {
+    // As a hibernated tab brings its history back: copies of the steps, not the steps themselves.
+    editor.undo.load(structuredClone(editor.undo.stacks))
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(false)
+    editor.undoAction()
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(true)
+    editor.redoAction()
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(false)
+  })
+})
 
 test('undoing or redoing back to the saved state saves the document again', async () => {
   await withSavedRectangle(async (editor, id, changes) => {
@@ -226,11 +296,7 @@ test('changes typed while editing text belong to the step the edit records when 
     expect(changes.hasUnsavedChanges()).toBe(true)
 
     editor.state.editingTextId = null
-    editor.undo.push({
-      label: 'Edit text',
-      forward: () => editor.graph.updateNode(id, { name: 'Typing more', width: 47 }),
-      inverse: () => editor.graph.updateNode(id, { name: 'Rectangle', width: 20 })
-    })
+    editor.commitNodeUpdate(id, { name: 'Rectangle', width: 20 }, 'Edit text')
     await settle()
     expect(changes.hasUnsavedChanges()).toBe(true)
 

@@ -1,9 +1,13 @@
-import { arrowCapOverflow } from './arrow-caps'
-import { joinedSegmentPairs, leavingDirection } from './paths/network'
+import { arrowCapOverflow, hasTrimmedShaft } from './arrow-caps'
+import { drawnBlurRadius, widestBlurRadius } from './blur'
+import Matrix, { type Mat3 } from './matrix'
+import { isVisibleNonZeroPaint } from './paints/shows'
+import { miterRatio } from './paths/miters'
 import type { Rect, Vector } from './primitives'
 import type {
   ArcData,
   Effect,
+  Fill,
   SceneNode,
   Stroke,
   StrokeCap,
@@ -11,7 +15,7 @@ import type {
   VectorNetwork
 } from './types'
 
-export { cubicPoint } from './cubic'
+export { computeAccurateBounds, cubicExtrema, cubicPoint } from './cubic'
 
 export function degToRad(degrees: number): number {
   return (degrees * Math.PI) / 180
@@ -20,6 +24,9 @@ export function degToRad(degrees: number): number {
 export function radToDeg(radians: number): number {
   return (radians * 180) / Math.PI
 }
+
+/** Bezier handle length, as a share of the radius, for a quarter circle. */
+export const KAPPA = (4 / 3) * (Math.SQRT2 - 1)
 
 const FULL_TURN = 2 * Math.PI
 
@@ -145,6 +152,11 @@ function includeRect(bounds: BoundsAccumulator, rect: Rect): void {
   includePoint(bounds, rect.x + rect.width, rect.y + rect.height)
 }
 
+/** `rect` as the bounds of its corners. */
+export function rectToVisualBounds(rect: Rect): VisualBounds {
+  return { minX: rect.x, minY: rect.y, maxX: rect.x + rect.width, maxY: rect.y + rect.height }
+}
+
 /** `bounds` as a rect at its top-left corner. */
 export function visualBoundsToRect(bounds: VisualBounds): Rect {
   return {
@@ -157,6 +169,39 @@ export function visualBoundsToRect(bounds: VisualBounds): Rect {
 
 function boundsToRect(bounds: BoundsAccumulator): Rect {
   return bounds.minX === Infinity ? { x: 0, y: 0, width: 0, height: 0 } : visualBoundsToRect(bounds)
+}
+
+/** The box around interleaved `x, y` coordinates, or null when there are none. */
+export function coordinateBounds(coords: readonly number[]): VisualBounds | null {
+  const bounds = createBoundsAccumulator()
+  for (let i = 0; i < coords.length; i += 2) includePoint(bounds, coords[i], coords[i + 1])
+  return bounds.minX === Infinity ? null : bounds
+}
+
+/** The box around `points`, or null when there are none. */
+export function pointBounds(points: Iterable<Vector>): VisualBounds | null {
+  const bounds = createBoundsAccumulator()
+  for (const point of points) includePoint(bounds, point.x, point.y)
+  return bounds.minX === Infinity ? null : bounds
+}
+
+/** The axis-aligned box around `rect` once `matrix` maps it, so rotation and skew count. */
+export function transformedRectBounds(matrix: Mat3, rect: Rect): VisualBounds {
+  const right = rect.x + rect.width
+  const bottom = rect.y + rect.height
+  const corners = Matrix.mapPoints(matrix, [
+    rect.x,
+    rect.y,
+    right,
+    rect.y,
+    right,
+    bottom,
+    rect.x,
+    bottom
+  ])
+  const bounds = createBoundsAccumulator()
+  for (let i = 0; i < corners.length; i += 2) includePoint(bounds, corners[i], corners[i + 1])
+  return bounds
 }
 
 export function computeBounds(items: Iterable<Rect>): Rect {
@@ -216,7 +261,8 @@ const SIDE_STROKE_TYPES: ReadonlySet<string> = new Set<SceneNode['type']>([
   'COMPONENT',
   'INSTANCE',
   'SECTION',
-  'GROUP'
+  'GROUP',
+  'SLIDE'
 ])
 
 /**
@@ -225,6 +271,27 @@ const SIDE_STROKE_TYPES: ReadonlySet<string> = new Set<SceneNode['type']>([
  */
 export function drawsStrokeSides(node: StrokeSidesInput): boolean {
   return node.independentStrokeWeights === true && (!node.type || SIDE_STROKE_TYPES.has(node.type))
+}
+
+/**
+ * Whether `stroke` draws anything on `node`. A zero weight draws nothing, as in Figma, unless the
+ * node strokes each side by its own weight.
+ */
+export function drawsStroke(
+  node: StrokeSidesInput,
+  stroke: Pick<Stroke, 'visible' | 'weight'>
+): boolean {
+  return stroke.visible && (stroke.weight > 0 || drawsStrokeSides(node))
+}
+
+/**
+ * Whether `stroke` is visible, above 0% opacity, and has a weight above 0. Unlike
+ * {@link drawsStroke}, a node that strokes each side by its own weight gets no exception.
+ */
+export function isVisibleNonZeroStroke(
+  stroke: Pick<Stroke, 'visible' | 'opacity' | 'weight'>
+): boolean {
+  return isVisibleNonZeroPaint(stroke) && stroke.weight > 0
 }
 
 /** The share of a stroke's weight that lies outside the shape it outlines. */
@@ -295,6 +362,42 @@ export interface StrokeShape extends Partial<SideStrokeNode> {
   type?: string
   strokeJoin?: StrokeJoin
   strokeMiterLimit?: number
+  cornerRadius?: number
+  fills?: readonly Pick<Fill, 'visible'>[]
+  strokeGeometry?: readonly unknown[]
+}
+
+/**
+ * How the canvas strokes a vector's network: a dashed stroke along its centerline; a centred stroke
+ * whose open ends carry heads the line stops short of, with no saved stroke geometry, along a copy
+ * of its region outlines and open chains pulled back from those heads; an unfilled centred stroke
+ * on a layer without corner radius along its stroke runs, which stop at junctions of three or more
+ * segments and take caps there; and any other along its region outlines and open chains, or its
+ * saved stroke geometry.
+ */
+export type VectorStrokeMode = 'dashed' | 'trimmed' | 'runs' | 'outline'
+
+export function vectorStrokeMode(
+  shape: StrokeShape,
+  network: VectorNetwork,
+  stroke: Pick<Stroke, 'align' | 'dashPattern' | 'cap'>,
+  fallbackCap: StrokeCap | undefined
+): VectorStrokeMode {
+  if (shape.type !== 'VECTOR') {
+    return 'outline'
+  }
+  if ((stroke.dashPattern?.length ?? 0) > 0) {
+    return 'dashed'
+  }
+  if (stroke.align !== 'CENTER') {
+    return 'outline'
+  }
+  const savedGeometry = (shape.strokeGeometry?.length ?? 0) > 0
+  if (!savedGeometry && hasTrimmedShaft(network, stroke.cap ?? fallbackCap ?? 'NONE')) {
+    return 'trimmed'
+  }
+  const filled = (shape.fills ?? []).some((fill) => fill.visible)
+  return (shape.cornerRadius ?? 0) === 0 && !filled ? 'runs' : 'outline'
 }
 
 /** How far past a path a stroke of `weight` reaches, before mitered corners: a line's stroke lies wholly to one side. */
@@ -327,119 +430,18 @@ export function strokeOverflow(
     const weight = strokeWeightOf(shape ?? {}, stroke)
     const extra = strokeExtent(weight, sided ? stroke.align : 'CENTER', line, open)
     const miter = network
-      ? miterRatio(network, stroke.join ?? shape?.strokeJoin, shape?.strokeMiterLimit)
+      ? miterRatio(
+          network,
+          vectorStrokeMode(shape ?? {}, network, stroke, fallbackCap) === 'runs',
+          stroke.join ?? shape?.strokeJoin,
+          shape?.strokeMiterLimit
+        )
       : 1
     overflow = Math.max(overflow, extra * miter)
   }
   // A line's heads sit on its stroke's middle, half a weight off the line.
   const heads = arrowCapOverflow(strokes, fallbackCap, network)
   return Math.max(overflow, heads > 0 && line ? heads + overflow / 2 : heads)
-}
-
-/**
- * How far past half the stroke the sharpest mitered corner reaches, as a multiple: a corner of
- * angle θ mitres out to 1/sin(θ/2), unless that passes the miter limit and it bevels instead.
- */
-function miterRatio(network: VectorNetwork, join: StrokeJoin | undefined, limit = 4): number {
-  let ratio = 1
-  for (const [vertex, first, second] of joinedSegmentPairs(network)) {
-    if ((network.vertices[vertex].strokeJoin ?? join ?? 'MITER') !== 'MITER') continue
-    const a = leavingDirection(network, first, vertex)
-    const b = leavingDirection(network, second, vertex)
-    const lengths = Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y)
-    if (lengths === 0) continue
-    const angle = Math.acos(Math.max(-1, Math.min(1, (a.x * b.x + a.y * b.y) / lengths)))
-    const miter = 1 / Math.sin(angle / 2)
-    if (miter <= limit) ratio = Math.max(ratio, miter)
-  }
-  return ratio
-}
-
-/**
- * The blur radius Figma draws: a negative one, which only a bound variable can give, draws as no
- * blur, though the layer keeps the value.
- */
-export function drawnBlurRadius(radius: number): number {
-  return Math.max(0, radius)
-}
-
-/**
- * The widest radius an effect blurs by: its radius, or the larger end of a progressive blur,
- * which can start wider than it ends. Bounds and padding that must hold the whole blur use it.
- */
-export function widestBlurRadius(effect: Pick<Effect, 'radius' | 'progressive'>): number {
-  return Math.max(effect.radius, effect.progressive?.startRadius ?? effect.radius)
-}
-
-const BLUR_SIGMA_PER_RADIUS = 0.43
-
-/**
- * The Gaussian sigma that draws a Figma blur radius as Figma does. Measured on Figma 126 exports,
- * layer blur, both shadows, and background blur fall off as a Gaussian of 0.43 × radius; Figma's
- * SVG export writes radius / 2, which is wider (`packages/core/tests/canvas/blur.test.ts`).
- */
-export function blurSigma(radius: number): number {
-  return drawnBlurRadius(radius) * BLUR_SIGMA_PER_RADIUS
-}
-
-/** Skia's Gaussian kernels end at 3 sigma. */
-const KERNEL_SIGMAS = 3
-
-/**
- * How far past what it blurs a Gaussian of `sigma` leaves ink on screen: where Skia's kernel
- * ends, and one more pixel holds its rounding.
- */
-export function kernelReach(sigma: number): number {
-  return sigma > 0 ? Math.ceil(KERNEL_SIGMAS * sigma) + 1 : 0
-}
-
-/** How far past what it blurs a Figma blur of `radius` leaves ink on screen (`kernelReach`). */
-export function blurReach(radius: number): number {
-  return kernelReach(blurSigma(radius))
-}
-
-/**
- * The distance, in sigmas, past a straight edge blurred by a Gaussian at which the edge's share
- * drops to `share`: the inverse of the normal tail Q, by Abramowitz and Stegun 26.2.23, which is
- * within 0.00045 of it.
- */
-function gaussianTailDistance(share: number): number {
-  if (share <= 0) {
-    return Number.POSITIVE_INFINITY
-  }
-  if (share >= 0.5) {
-    return 0
-  }
-  const s = Math.sqrt(-2 * Math.log(share))
-  return (
-    s -
-    (2.515517 + 0.802853 * s + 0.010328 * s * s) /
-      (1 + 1.432788 * s + 0.189269 * s * s + 0.001308 * s * s * s)
-  )
-}
-
-const COLOR_LEVELS = 255
-
-/**
- * How far past its shape a drop shadow of `radius` and colour alpha `alpha` leaves ink on
- * screen. Skia blurs the shape into an 8-bit mask and scales it by `alpha`, so a mask level shows
- * once `alpha` times it rounds to a level: an opaque or half-opaque shadow shows its faintest
- * level, out to where the kernel ends, and a fainter one ends sooner. Measured on CPU raster, the
- * ink ends at 3.0 sigma for alpha 1 and 0.5, 2.4 for 0.25, and 2.1 for 0.1.
- */
-export function shadowReach(radius: number, alpha: number): number {
-  const sigma = blurSigma(radius)
-  const faintestShownLevel = Math.ceil(0.5 / Math.max(alpha, 1 / COLOR_LEVELS))
-  const sigmas = Math.min(
-    KERNEL_SIGMAS,
-    gaussianTailDistance((faintestShownLevel - 1) / COLOR_LEVELS)
-  )
-  return Math.ceil(sigmas * sigma) + 1
-}
-
-/** The Figma blur radius that draws a Gaussian of `sigma`, the inverse of `blurSigma`. */
-export function blurRadiusForSigma(sigma: number): number {
-  return Math.max(0, sigma) / BLUR_SIGMA_PER_RADIUS
 }
 
 /**

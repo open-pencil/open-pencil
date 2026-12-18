@@ -25,7 +25,10 @@ export async function runCLI(args: string[], options: CLIRunOptions = {}): Promi
     stdout: 'pipe',
     stderr: 'pipe',
     stdin: options.stdin === undefined ? undefined : Buffer.from(options.stdin),
-    env: options.env ? { ...process.env, ...options.env } : undefined,
+    // Passed always: a child spawned without `env` gets the environment Bun started with, not
+    // the variables the test preload sets. An empty `OPENPENCIL_FONT_DIRS` keeps the machine's
+    // installed fonts out of the CLI wherever the tests run from; a test can still name folders.
+    env: { ...process.env, OPENPENCIL_FONT_DIRS: '', ...options.env },
     cwd: options.cwd
   })
   const [stdout, stderr] = await Promise.all([

@@ -1,0 +1,13 @@
+{
+  "decline": "거절",
+  "removeAccess": "액세스 제거",
+  "declineHeading": "{name} 님의 요청을 거절하시겠습니까?",
+  "declineDescription": "본인에게 안내 이메일이 발송되며, 나중에 다시 요청할 수 있습니다.",
+  "removeAccessHeading": "{name} 님의 액세스를 제거하시겠습니까?",
+  "removeAccessDescription": "더 이상 로그인할 수 없으며, 본인에게 안내 이메일이 발송됩니다.",
+  "reviewNote": "관리자용 메모 (선택)",
+  "noteDetail": "메모: {note}",
+  "noOneWaiting": "대기 중인 사용자가 없습니다",
+  "nothingHere": "아직 항목이 없습니다",
+  "requestsEmptyDescription": "새 요청이 여기에 표시되며, 요청이 올 때마다 관리자에게 이메일이 발송됩니다."
+}

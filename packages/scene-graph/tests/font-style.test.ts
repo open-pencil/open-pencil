@@ -83,6 +83,13 @@ describe('standardStyleName', () => {
     expect(standardStyleName(400, true)).toBe('Italic')
     expect(standardStyleName(450)).toBe('Medium')
   })
+
+  test('names weights beyond the standard range by the nearest end', () => {
+    expect(standardStyleName(950)).toBe('Black')
+    expect(standardStyleName(1000, true)).toBe('Black Italic')
+    expect(standardStyleName(40)).toBe('Thin')
+    expect(faceLoadKey(950)).toBe('Black')
+  })
 })
 
 describe('normalizeFontFamily', () => {
@@ -137,6 +144,14 @@ describe('faceStyleKey', () => {
     expect(face(600, 'Semi Bold')).toBe('SemiBold')
     expect(face(400, 'Italic', true)).toBe('Regular Italic')
     expect(face(700, 'bold')).toBe('Bold')
+  })
+
+  test("loads an italic face named by its weight alone in its slant, as an italic font's instance", () => {
+    expect(face(700, 'Bold', true)).toBe('Bold Italic')
+    expect(face(400, 'Regular', true)).toBe('Regular Italic')
+    expect(face(700, 'Condensed Bold', true)).toBe('Condensed Bold')
+    // An upright face named with a slant keeps its name, as before.
+    expect(face(700, 'Bold Italic')).toBe('Bold Italic')
   })
 
   test('loads a face its weight cannot pick by its own name', () => {

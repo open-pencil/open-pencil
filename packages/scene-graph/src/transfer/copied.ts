@@ -26,6 +26,11 @@ export interface ReferenceResolvers {
 /** Copies placed in another document, whose text links must follow the copy. */
 export interface CopiedReferenceOptions {
   followTextLinks?: boolean
+  /**
+   * Layers the target already holds in place of ones left out of the copy, by the ID each stands
+   * for. References to them point there; the layers themselves are not copies and stay as they are.
+   */
+  aliases?: ReadonlyMap<string, string>
 }
 
 function swapPropertyIds(definitions: readonly ComponentPropertyDefinition[]): string[] {
@@ -111,14 +116,14 @@ export function resolvedReferences(
  * ends follow. `mappedIds` maps each copied layer to its copy, such as a library copy or a design
  * JSX render folded into the layers it replaces; a reference outside the copy stays as it is, and
  * so do variable IDs, since the copies keep their source's variables. Text links follow the copy
- * only with `followTextLinks`.
+ * only with `followTextLinks`, and `aliases` points references at layers already there.
  */
 export function remapCopiedReferences(
   graph: SceneGraph,
   mappedIds: ReadonlyMap<string, string>,
   options: CopiedReferenceOptions = {}
 ): void {
-  const mapped = (id: string) => mappedIds.get(id) ?? id
+  const mapped = (id: string) => mappedIds.get(id) ?? options.aliases?.get(id) ?? id
   const resolve: ReferenceResolvers = {
     component: mapped,
     layer: mapped,

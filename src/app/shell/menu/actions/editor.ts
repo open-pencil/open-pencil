@@ -8,10 +8,14 @@ import {
   copySelectionProperties,
   pasteClipboardProperties
 } from '@/app/editor/clipboard/properties'
+import { openFindFromMenu } from '@/app/editor/find/open'
+import { requestTextLink } from '@/app/editor/text-link'
 import { openVariablesDialog } from '@/app/editor/tokens/dialog'
+import { openLibraryBrowser } from '@/app/libraries/browser/request'
 import {
   setCommentsOnCanvas,
   setDesignIssuesOnCanvas,
+  setMinimapShown,
   setSnappingPreference
 } from '@/app/settings/preferences/apply'
 import { appPreferences } from '@/app/settings/preferences/store'
@@ -68,6 +72,10 @@ export function createSharedEditorMenuActions(
   return {
     'copy-properties': onCanvasSelection(() => void copySelectionProperties(store)),
     'paste-properties': onCanvasSelection(() => void pasteClipboardProperties(store)),
+    find: () => openFindFromMenu(store),
+    'find-next': () => void store.find.step(1),
+    'find-previous': () => void store.find.step(-1),
+    'find-and-replace': () => void store.find.open({ replace: true }),
     'zoom-in': () => store.applyZoom(-100, window.innerWidth / 2, window.innerHeight / 2),
     'zoom-out': () => store.applyZoom(100, window.innerWidth / 2, window.innerHeight / 2),
     'view-split-right': () => store.splitPane(store.activePaneId.value, 'horizontal'),
@@ -86,6 +94,7 @@ export function createSharedEditorMenuActions(
     },
     'view-design-issues': () =>
       setDesignIssuesOnCanvas(!appPreferences.value.designCheck.showOnCanvas),
+    'view-minimap': () => setMinimapShown(!appPreferences.value.navigation.showMinimap),
     'view-comments': () => setCommentsOnCanvas(!appPreferences.value.comments.showOnCanvas),
     'snap-geometry': () =>
       setSnappingPreference('geometry', !store.state.snappingPreferences.geometry),
@@ -102,12 +111,14 @@ export function createSharedEditorMenuActions(
       store.state.iconPickerOpen = true
     },
     variables: () => openVariablesDialog(store),
+    components: () => openLibraryBrowser(),
     'theme-light': () => setTheme('light'),
     'theme-dark': () => setTheme('dark'),
     'theme-auto': () => setTheme('auto'),
     'text.bold': onCanvasSelection(toggleSelectedTextBold),
     'text.italic': onCanvasSelection(toggleSelectedTextItalic),
     'text.underline': onCanvasSelection(toggleSelectedTextUnderline),
+    'text.link': onCanvasSelection(requestTextLink),
     'arrange.align-left': onCanvasSelection(() => alignSelected('horizontal', 'min')),
     'arrange.align-center': onCanvasSelection(() => alignSelected('horizontal', 'center')),
     'arrange.align-right': onCanvasSelection(() => alignSelected('horizontal', 'max')),

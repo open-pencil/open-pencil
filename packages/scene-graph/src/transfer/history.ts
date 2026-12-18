@@ -15,6 +15,8 @@ export function captureTransferredState(
     nodeIds: new Map(original.nodeIds),
     rootIds: [...original.rootIds],
     dependencyPageIds: [...original.dependencyPageIds],
+    reused: structuredClone(original.reused),
+    joined: structuredClone(original.joined),
     nodes: original.nodes.map((entry) => {
       const node = requireValue(graph.getNode(entry.id), 'node', entry.id)
       if (!node.parentId) throw new Error(`Missing transferred parent ${entry.id}`)

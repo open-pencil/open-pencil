@@ -1,3 +1,4 @@
+import { computeAllLayouts } from '@open-pencil/core/layout'
 import type {
   Effect,
   GradientTransform,
@@ -10,6 +11,7 @@ import {
   DEFAULT_GRADIENT_TRANSFORM,
   IDENTITY_GRADIENT_TRANSFORM
 } from '@open-pencil/scene-graph/gradient'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { solid } from '../paints'
 
@@ -92,45 +94,58 @@ export function createDashedContainersScene(graph: SceneGraph, pageId: string): 
   }
 }
 
+/** A 150 px shape with an 8 px stroke, in column `column` and row `row` of a board. */
+function strokedShape(
+  graph: SceneGraph,
+  pageId: string,
+  [column, row]: [number, number],
+  dashPattern: number[],
+  { type = 'RECTANGLE', strokeAlign = 'CENTER', ...props }: Partial<SceneNode>
+): void {
+  graph.createNode(type, pageId, {
+    x: 60 + column * 200,
+    y: 80 + row * 260,
+    width: 150,
+    height: 150,
+    fills: [],
+    strokes: [{ ...solid(0.6, 0.2, 0.9), weight: 8, align: strokeAlign, dashPattern }],
+    strokeWeight: 8,
+    strokeAlign,
+    ...props
+  })
+}
+
 /**
  * Dashed rectangles with round and square dash ends, inside and outside round ends, round and
  * bevel joins, and smoothed corners with and without round ends.
  */
 export function createDashEndsScene(graph: SceneGraph, pageId: string): void {
-  const cases: Array<[string, Partial<SceneNode>]> = [
-    ['round ends', { strokeCap: 'ROUND' }],
-    ['square ends', { strokeCap: 'SQUARE' }],
-    ['inside round ends', { strokeCap: 'ROUND', strokeAlign: 'INSIDE' }],
-    ['outside round ends', { strokeCap: 'ROUND', strokeAlign: 'OUTSIDE' }],
-    ['round join', { strokeJoin: 'ROUND' }],
-    ['bevel join', { strokeJoin: 'BEVEL' }],
-    ['smoothed', { cornerRadius: 25, cornerSmoothing: 0.6 }],
-    ['smoothed round ends', { cornerRadius: 25, cornerSmoothing: 0.6, strokeCap: 'ROUND' }]
+  const cases: Partial<SceneNode>[] = [
+    { name: 'round ends', strokeCap: 'ROUND' },
+    { name: 'square ends', strokeCap: 'SQUARE' },
+    { name: 'inside round ends', strokeCap: 'ROUND', strokeAlign: 'INSIDE' },
+    { name: 'outside round ends', strokeCap: 'ROUND', strokeAlign: 'OUTSIDE' },
+    { name: 'round join', strokeJoin: 'ROUND' },
+    { name: 'bevel join', strokeJoin: 'BEVEL' },
+    { name: 'smoothed', cornerRadius: 25, cornerSmoothing: 0.6 },
+    { name: 'smoothed round ends', cornerRadius: 25, cornerSmoothing: 0.6, strokeCap: 'ROUND' }
   ]
-  for (const [index, [name, props]] of cases.entries()) {
-    const align = props.strokeAlign ?? 'CENTER'
-    graph.createNode('RECTANGLE', pageId, {
-      name,
-      x: 60 + (index % 4) * 200,
-      y: 80 + Math.floor(index / 4) * 260,
-      width: 150,
-      height: 150,
-      fills: [],
-      strokes: [
-        {
-          type: 'SOLID',
-          color: { r: 0.6, g: 0.2, b: 0.9, a: 1 },
-          opacity: 1,
-          visible: true,
-          weight: 8,
-          align,
-          dashPattern: [20, 10]
-        }
-      ],
-      strokeWeight: 8,
-      ...props,
-      strokeAlign: align
-    })
+  for (const [index, props] of cases.entries())
+    strokedShape(graph, pageId, [index % 4, Math.floor(index / 4)], [20, 10], props)
+}
+
+/**
+ * Ellipses, and rectangles with round dash ends, whose dashes have a length, no length, and a
+ * negative one: the first of each row is dashed and the rest are solid.
+ */
+export function createEmptyDashesScene(graph: SceneGraph, pageId: string): void {
+  for (const [column, dashPattern] of [
+    [20, 10],
+    [0, 0],
+    [20, -10]
+  ].entries()) {
+    strokedShape(graph, pageId, [column, 0], dashPattern, { type: 'ELLIPSE' })
+    strokedShape(graph, pageId, [column, 1], dashPattern, { strokeCap: 'ROUND' })
   }
 }
 
@@ -189,7 +204,6 @@ export function createGradientLinesScene(graph: SceneGraph, pageId: string): voi
  */
 export function createVectorStrokeAlignScene(graph: SceneGraph, pageId: string): void {
   const side = 80
-  const corner = { x: 0, y: 0 }
   for (const [column, align] of (['CENTER', 'INSIDE', 'OUTSIDE'] as const).entries()) {
     graph.createNode('VECTOR', pageId, {
       name: align,
@@ -197,21 +211,7 @@ export function createVectorStrokeAlignScene(graph: SceneGraph, pageId: string):
       y: 60,
       width: side,
       height: side,
-      vectorNetwork: {
-        vertices: [
-          { x: 0, y: 0 },
-          { x: side, y: 0 },
-          { x: side, y: side },
-          { x: 0, y: side }
-        ],
-        segments: [0, 1, 2, 3].map((start) => ({
-          start,
-          end: (start + 1) % 4,
-          tangentStart: corner,
-          tangentEnd: corner
-        })),
-        regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2, 3]] }]
-      },
+      vectorNetwork: squareNetwork(side),
       fills: [solid(0.86, 0.91, 0.98)],
       strokes: [
         {
@@ -228,6 +228,183 @@ export function createVectorStrokeAlignScene(graph: SceneGraph, pageId: string):
       ]
     })
   }
+}
+
+const ZERO = { x: 0, y: 0 }
+
+/** A closed square from the origin to `side`, the path a vector saved before layout resized it. */
+function squareNetwork(side: number): VectorNetwork {
+  return {
+    vertices: [
+      { x: 0, y: 0 },
+      { x: side, y: 0 },
+      { x: side, y: side },
+      { x: 0, y: side }
+    ],
+    segments: [0, 1, 2, 3].map((start) => ({
+      start,
+      end: (start + 1) % 4,
+      tangentStart: ZERO,
+      tangentEnd: ZERO
+    })),
+    regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2, 3]] }]
+  }
+}
+
+/** A closed rectangle from the origin, as saved fill geometry. The last byte closes the path. */
+function rectBlob(width: number, height: number, x = 0, y = 0): Uint8Array {
+  const corners: Array<[number, number]> = [
+    [x, y],
+    [x + width, y],
+    [x + width, y + height],
+    [x, y + height]
+  ]
+  const blob = new Uint8Array(corners.length * 9 + 1)
+  const view = new DataView(blob.buffer)
+  corners.forEach(([cornerX, cornerY], index) => {
+    blob[index * 9] = index === 0 ? 1 : 2
+    view.setFloat32(index * 9 + 1, cornerX, true)
+    view.setFloat32(index * 9 + 5, cornerY, true)
+  })
+  return blob
+}
+
+const SAVED_SIZE = { width: 80, height: 48 }
+const SAVED_WEIGHT = 12
+
+/**
+ * The inside stroke ring a file saved for an 80×48 box. Drawn after the box grows, it would sit in
+ * the top-left corner of the new box, as in #1982.
+ */
+const SAVED_OUTLINE = {
+  windingRule: 'EVENODD' as const,
+  commandsBlob: new Uint8Array([
+    ...rectBlob(SAVED_SIZE.width, SAVED_SIZE.height),
+    ...rectBlob(
+      SAVED_SIZE.width - SAVED_WEIGHT * 2,
+      SAVED_SIZE.height - SAVED_WEIGHT * 2,
+      SAVED_WEIGHT,
+      SAVED_WEIGHT
+    )
+  ])
+}
+
+function alignedStroke(align: Stroke['align'], weight: number): Stroke {
+  return {
+    type: 'SOLID',
+    color: { r: 0.1, g: 0.1, b: 0.2, a: 1 },
+    weight,
+    opacity: 1,
+    visible: true,
+    align,
+    cap: 'NONE',
+    join: 'MITER',
+    dashPattern: []
+  }
+}
+
+/** Writes the size layout kept, the same way a layout pass publishes a resized box. */
+/**
+ * A transparent auto-layout frame named `name` at (`x`, `y`) that a layer placed in it fills, so
+ * layout grows the layer to the frame's size less `padding`. Its name is the title the canvas
+ * draws above it, which says what the snapshot shows.
+ */
+function layoutHolder(
+  graph: SceneGraph,
+  pageId: string,
+  name: string,
+  box: Rect,
+  padding = 0
+): string {
+  return graph.createNode('FRAME', pageId, {
+    name,
+    ...box,
+    fills: [],
+    clipsContent: false,
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'FIXED',
+    counterAxisSizing: 'FIXED',
+    paddingTop: padding,
+    paddingRight: padding,
+    paddingBottom: padding,
+    paddingLeft: padding
+  }).id
+}
+
+const FILLS_HOLDER = { x: 0, y: 0, layoutGrow: 1, layoutAlignSelf: 'STRETCH' } as const
+
+/**
+ * The Badge component at the 80×48 its inside stroke was saved for, then a frame and an instance
+ * of it with that saved outline, each grown by auto layout to 200×110, and a vector path at each
+ * stroke alignment grown from 80×80 to 160×110. The stroke follows the new box: the saved outline
+ * is dropped, and the vector path scales with the box.
+ */
+export function createResizedStrokeScene(graph: SceneGraph, pageId: string): void {
+  const fill = solid(0.92, 0.25, 0.22)
+  const stroke = alignedStroke('INSIDE', SAVED_WEIGHT)
+  const saved = {
+    ...SAVED_SIZE,
+    fills: [fill],
+    strokes: [stroke],
+    strokeAlign: 'INSIDE' as const,
+    strokeWeight: SAVED_WEIGHT,
+    strokeGeometry: [SAVED_OUTLINE]
+  }
+  const badge = graph.createNode('COMPONENT', pageId, {
+    name: 'Badge',
+    x: 60,
+    y: 60,
+    ...saved
+  })
+  graph.createNode(
+    'FRAME',
+    layoutHolder(graph, pageId, 'Frame 80×48 → 200×110', {
+      x: 220,
+      y: 60,
+      width: 200,
+      height: 110
+    }),
+    { name: 'Frame', ...FILLS_HOLDER, ...saved }
+  )
+  const instance = graph.createInstance(
+    badge.id,
+    layoutHolder(graph, pageId, 'Instance 80×48 → 200×110', {
+      x: 500,
+      y: 60,
+      width: 200,
+      height: 110
+    }),
+    FILLS_HOLDER
+  )
+  if (!instance) throw new Error('Instance was not created')
+  graph.updateNode(instance.id, { strokeGeometry: [SAVED_OUTLINE] })
+
+  // The padding keeps an outside stroke inside its holder, clear of the next title.
+  const padding = 16
+  const vectorFill = solid(0.86, 0.91, 0.98)
+  for (const [column, align] of (['INSIDE', 'CENTER', 'OUTSIDE'] as const).entries()) {
+    const holder = layoutHolder(
+      graph,
+      pageId,
+      `Vector ${align.toLowerCase()} 80×80 → 160×110`,
+      { x: 60 + column * 240, y: 260, width: 160 + padding * 2, height: 110 + padding * 2 },
+      padding
+    )
+    graph.createNode('VECTOR', holder, {
+      name: align,
+      ...FILLS_HOLDER,
+      width: 80,
+      height: 80,
+      vectorNetwork: squareNetwork(80),
+      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectBlob(80, 80) }],
+      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectBlob(80, 80) }],
+      fills: [vectorFill],
+      strokes: [alignedStroke(align, 16)],
+      strokeAlign: align,
+      strokeWeight: 16
+    })
+  }
+  computeAllLayouts(graph)
 }
 
 const REGION_SIDE = 80
@@ -379,4 +556,36 @@ export function createVectorRegionsScene(graph: SceneGraph, pageId: string): voi
       effects: shadow ? [regionShadow()] : []
     })
   }
+}
+
+/**
+ * A curve whose only handle sits at its start, ending in an arrow head that points along that
+ * far handle rather than along the chord.
+ */
+export function createFarHandleArrowScene(graph: SceneGraph, pageId: string): void {
+  graph.createNode('VECTOR', pageId, {
+    name: 'Far-handle curve',
+    x: 80,
+    y: 140,
+    width: 200,
+    height: 80,
+    strokes: [
+      {
+        type: 'SOLID',
+        color: { r: 0.08, g: 0.1, b: 0.18, a: 1 },
+        weight: 4,
+        visible: true,
+        opacity: 1,
+        align: 'CENTER'
+      }
+    ],
+    vectorNetwork: {
+      vertices: [
+        { x: 0, y: 80 },
+        { x: 200, y: 80, strokeCap: 'ARROW_EQUILATERAL' }
+      ],
+      segments: [{ start: 0, end: 1, tangentStart: { x: 40, y: -160 }, tangentEnd: ZERO }],
+      regions: []
+    }
+  })
 }

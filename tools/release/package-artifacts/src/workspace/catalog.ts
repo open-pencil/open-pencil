@@ -1,32 +1,45 @@
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-
-import { readPackageJSON } from 'pkg-types'
 
 import { maxOf } from '@open-pencil/std/arrays'
 
-import { readPackageManifest } from '../manifest/read'
+import { parseJSONObject } from '../json'
+import { parsePackageManifest } from '../manifest/read'
 import type { PackageManifest, WorkspacePackage } from '../manifest/types'
 import { parseWorkspace } from './schema'
 
+/** What a package needs built before it: a build may run what it lists only for development. */
 const DEPENDENCY_FIELDS = [
   'dependencies',
+  'devDependencies',
   'peerDependencies',
   'optionalDependencies'
 ] as const satisfies ReadonlyArray<keyof PackageManifest>
 
-export async function discoverPublicPackages(root: string): Promise<WorkspacePackage[]> {
-  const rootManifest = await readPackageJSON(join(root, 'package.json'))
+/**
+ * The public packages a workspace declares, with its manifests read through `read` by their path
+ * from the root, such as from a commit instead of a checkout.
+ */
+export async function readPublicPackages(
+  read: (path: string) => Promise<string>
+): Promise<WorkspacePackage[]> {
+  const { workspaces } = parseWorkspace(
+    parseJSONObject(await read('package.json'), 'package.json'),
+    'package.json'
+  )
   const packages: WorkspacePackage[] = []
-
-  const { workspaces } = parseWorkspace(rootManifest, root)
   for (const directory of workspaces) {
-    const raw = await readPackageJSON(join(root, directory, 'package.json'))
-    if (raw.private === true) continue
-    const manifest = await readPackageManifest(join(root, directory, 'package.json'))
-    packages.push({ directory, manifest })
+    const path = `${directory}/package.json`
+    const text = await read(path)
+    if (parseJSONObject(text, path).private === true) continue
+    packages.push({ directory, manifest: parsePackageManifest(text, path) })
   }
-
   return packages
+}
+
+/** The public packages of the checkout at `root`. */
+export function discoverPublicPackages(root: string): Promise<WorkspacePackage[]> {
+  return readPublicPackages((path) => readFile(join(root, path), 'utf8'))
 }
 
 export function orderPackagesByDependencies(packages: WorkspacePackage[]): WorkspacePackage[] {
@@ -58,6 +71,32 @@ export function orderPackagesByDependencies(packages: WorkspacePackage[]): Works
 
   for (const pkg of packages) visit(pkg, [])
   return ordered
+}
+
+/**
+ * The packages named and every workspace package they need built before them, in the given order;
+ * a name that is not a workspace package is an error, so a typo does not build nothing.
+ */
+export function packagesWithDependencies(
+  packages: WorkspacePackage[],
+  names: readonly string[]
+): WorkspacePackage[] {
+  const packageByName = new Map(packages.map((pkg) => [pkg.manifest.name, pkg]))
+  const needed = new Set<string>()
+  const pending = [...names]
+  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+    if (needed.has(name)) continue
+    const pkg = packageByName.get(name)
+    if (!pkg) {
+      if (names.includes(name)) throw new Error(`No public workspace package is named ${name}`)
+      continue
+    }
+    needed.add(name)
+    for (const field of DEPENDENCY_FIELDS) {
+      for (const dependency of Object.keys(pkg.manifest[field] ?? {})) pending.push(dependency)
+    }
+  }
+  return packages.filter((pkg) => needed.has(pkg.manifest.name))
 }
 
 /**

@@ -42,6 +42,8 @@ export const FIGMA_API_INCOMPLETE_MEMBERS = [
   'getNodeByIdAsync',
   'getStyleById',
   'getStyleByIdAsync',
+  'importShaderById',
+  'listAvailableShaders',
   'mixed',
   'root',
   'variables',

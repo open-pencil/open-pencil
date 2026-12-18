@@ -1,20 +1,29 @@
 import { HEADING_RESET } from '#dom-css/behaviours/reset'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
+import { reactAttribute } from '#dom-css/export/attributes'
+import { claimName } from '#dom-css/export/storybook/names'
+import { isShadowCarrier, SHADOW_CARRIER_ATTRIBUTE } from '#dom-css/shadow-carrier'
 import dedent from 'dedent'
-import { compact } from 'es-toolkit/array'
+import { compact, partition } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
 import { camelCase } from 'es-toolkit/string'
 
 import { es, jsx } from '@open-pencil/emit'
 import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
 
+import { isAccordionHeader, needsOwnHeader } from '../groups'
+import { reactLottie } from '../lottie'
 import {
   FIELD_KINDS,
   type ComponentElement,
+  type ComponentModel,
   type ComponentGenerator,
+  type ComponentGeneratorOptions,
   type ComponentNode,
   type GeneratedKind
 } from '../model'
+import { motionDeclaration } from '../motion'
+import { holdsItemText } from '../overlays'
 import type { ComponentReference } from '../references'
 import {
   drawnEffects,
@@ -26,6 +35,7 @@ import {
   type ShaderLayer
 } from '../shaders'
 import { componentClasses } from '../styling'
+import { slotCall } from '../tailwind-variants'
 import {
   ariaInvalid,
   INPUT_PROPS,
@@ -34,11 +44,33 @@ import {
   NUMBER_STATE,
   partAttributes,
   prepend,
+  radixPlacement,
   STEPPERS
 } from './fields'
-import { PRIMITIVE, RADIX, radixImport, ROOT_ATTRIBUTES, SINGLE_PROPS } from './radix'
-import { classValue, drawing, elementLayers, moduleClass, numeric, type MarkupUses } from './shared'
-import { defaultOf, parameters, propsType, reactImport, valueArg } from './signature'
+import { contentPlacement, inOverlayParts, itemText, overlayDepth, selectValue } from './overlays'
+import {
+  PRIMITIVE,
+  RADIX,
+  radixImport,
+  radixNamespaceImport,
+  ROOT_ATTRIBUTES,
+  SINGLE_PROPS
+} from './radix'
+import {
+  classValue,
+  drawing,
+  elementLayers,
+  moduleClass,
+  numeric,
+  type MarkupUses,
+  type OwnClasses
+} from './shared'
+import { declaredNames, defaultOf, parameters, propsType, reactImport, valueArg } from './signature'
+import {
+  componentVariants,
+  variantsDeclarations,
+  type ComponentVariants
+} from './tailwind-variants'
 
 const HEADING_STYLE = jsx.container(
   es.object(
@@ -54,6 +86,7 @@ const CLASS_NAMES = es.parseExpression("$classes.filter(Boolean).join(' ')")
 /** Whether a layer renders as a native button: a button's root, or a number field's stepper. */
 const isNativeButton = (node: ComponentElement, kind: GeneratedKind) =>
   (kind === 'button' && node.part === 'root') ||
+  !!node.focusable ||
   (kind === 'numberField' && node.part !== null && Object.hasOwn(STEPPERS, node.part))
 
 /** A Radix primitive's part, a native button, or the design's tag. */
@@ -64,10 +97,49 @@ function tagOf(node: ComponentElement, kind: GeneratedKind): string {
   return isNativeButton(node, kind) ? 'button' : node.tag
 }
 
-/** `disabled || undefined`, so a native root sets `data-disabled` only while disabled. */
+/** Whether a layer is drawn by a Radix primitive, which plays no motion of the design's. */
+const isPrimitive = (node: ComponentElement, kind: GeneratedKind) =>
+  Boolean(node.part && RADIX[kind]?.parts[node.part])
+
+/**
+ * A layer with motion as a Motion element of its tag, playing its keyframes on its frame's
+ * timeline; a layer a Radix primitive draws keeps its tag.
+ */
+function motionElement(
+  node: ComponentElement,
+  uses: MarkupUses,
+  /** Whether the element takes the caller's props, whose `style` the turn joins. */
+  spreadsProps: boolean
+): { tag: string; attributes: es.SyntaxNode[] } {
+  const tag = tagOf(node, uses.kind)
+  if (!node.motion || isPrimitive(node, uses.kind)) return { tag, attributes: [] }
+  const { name, declaration, styled } = motionDeclaration(
+    node.motion,
+    node.className,
+    `HTMLMotionProps<'${tag}'>`,
+    uses.taken
+  )
+  uses.motions.push(declaration)
+  // The caller's style keeps its own declarations, and the layer's turn joins them.
+  const style = es.parseExpression(`({ ...props.style, ...${name}.style })`)
+  return {
+    tag: `motion.${tag}`,
+    attributes: [
+      jsx.spread(es.identifier(name)),
+      ...(styled && spreadsProps ? [jsx.attribute('style', jsx.container(style))] : [])
+    ]
+  }
+}
+
+/**
+ * `disabled || undefined`, so a native root sets `data-disabled` only while disabled: the prop
+ * a number field or a select reads itself, or else the one passed on to the root.
+ */
 const disabledFlag = (kind: GeneratedKind) =>
   es.parseExpression(
-    kind === 'numberField' ? 'disabled || undefined' : 'props.disabled || undefined'
+    kind === 'numberField' || kind === 'select'
+      ? 'disabled || undefined'
+      : 'props.disabled || undefined'
   )
 
 /** The Iconify component, named apart from any component the design calls `Icon`. */
@@ -82,28 +154,46 @@ function referenceValue(value: string | boolean): es.SyntaxNode | null {
 
 function reference(node: ComponentReference, uses: MarkupUses, depth: number): es.SyntaxNode {
   uses.components.add(node.component)
-  return drawing(
+  // An overlay's trigger may go on it, which then sits deeper.
+  const at = depth + overlayDepth(node, uses.component)
+  const drawn = drawing(
     jsx.element(
       node.component,
       [
         jsx.attribute('className', classValue(uses.classOf(node.className))),
         ...node.props.map((prop) => jsx.attribute(prop.name, referenceValue(prop.value))),
+        // What it swaps in is the content of the component's prop for that property.
+        ...(node.swaps ?? []).map((swap) =>
+          jsx.attribute(
+            swap.name,
+            jsx.container(
+              jsx.fragment(
+                swap.content.map((child) => element(child, uses, at + 1)),
+                at
+              )
+            )
+          )
+        ),
         ...(node.model ? [jsx.attribute(defaultOf(node.model), null)] : [])
       ],
       [],
-      depth
+      at
     ),
     node.layerId,
     uses
   )
+  return inOverlayParts(node, uses.component, drawn, depth)
 }
 
 function element(node: ComponentNode, uses: MarkupUses, depth: number): es.SyntaxNode {
   if (node.type === 'text') return jsx.text(node.value)
   if (node.type === 'textProp') return jsx.container(es.identifier(node.name))
   if (node.type === 'reference') return reference(node, uses, depth)
-  if (node.type === 'input')
-    return drawing(inputElement(node.className, uses, depth), node.layerId, uses)
+  if (node.type === 'input') {
+    // A select's label shows its value, where a field's input takes it.
+    const input = uses.component.overlay ? selectValue : inputElement
+    return drawing(input(node.className, uses, depth), node.layerId, uses)
+  }
   if (node.type === 'icon') {
     uses.icons = true
     return drawing(
@@ -128,13 +218,41 @@ function element(node: ComponentNode, uses: MarkupUses, depth: number): es.Synta
  * which the spread would otherwise lose to the generated one.
  */
 function classNameOf(node: ComponentElement, root: boolean, uses: MarkupUses): es.SyntaxNode {
-  const classes = [
-    ...(node.attrs.class ? [es.string(node.attrs.class)] : []),
-    uses.classOf(node.className),
-    ...(root ? [es.parseExpression('props.className')] : [])
-  ]
+  return uses.classOf(node.className, {
+    own: node.attrs.class,
+    caller: root ? es.parseExpression('props.className') : undefined
+  })
+}
+
+/** A layer's generated class between its own and the caller's, skipping the caller's if absent. */
+function joined(generated: es.SyntaxNode, { own, caller }: OwnClasses = {}): es.SyntaxNode {
+  const classes = [...(own ? [es.string(own)] : []), generated, ...(caller ? [caller] : [])]
   const only = classes.length === 1 ? classes.at(0) : undefined
   return only ?? es.fill(CLASS_NAMES, { $classes: es.array(classes) })
+}
+
+/** How the markup writes a layer's `className`, as the component is styled. */
+function classesOf(
+  component: ComponentModel,
+  options: ComponentGeneratorOptions,
+  variants: ComponentVariants | null
+): MarkupUses['classOf'] {
+  if (variants)
+    return (className, extra) => {
+      const found = variants.tv.classOf(className)
+      return 'slot' in found
+        ? slotCall(
+            variants.ui,
+            found.slot,
+            'className',
+            compact([extra?.own && es.string(extra.own), extra?.caller])
+          )
+        : joined(es.string(found.utilities), extra)
+    }
+  if ((options.styling ?? 'css') === 'css')
+    return (className, extra) => joined(moduleClass(className), extra)
+  const classOf = componentClasses(component, options)
+  return (className, extra) => joined(es.string(classOf(className)), extra)
 }
 
 /**
@@ -239,39 +357,82 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     ...(root && !INPUT_PROPS[kind] ? [jsx.spread(es.identifier('props'))] : []),
     ...(node.value === undefined ? [] : [jsx.attribute('value', jsx.stringValue(node.value))]),
     ...(node.disabled ? [jsx.attribute('disabled', null)] : []),
-    ...Object.entries(omit(node.attrs, ['class'])).map(([name, value]) =>
-      jsx.attribute(name, jsx.stringValue(value))
+    ...Object.entries(omit(node.attrs, ['class', SHADOW_CARRIER_ATTRIBUTE])).map(([name, value]) =>
+      jsx.attribute(reactAttribute(name), jsx.stringValue(value))
     ),
     ...partAttributes(node, uses),
+    ...contentPlacement(node, uses.component),
+    // The heading around the trigger keeps its level but not its own margins.
+    ...(isAccordionHeader(node, kind) ? [jsx.attribute('style', HEADING_STYLE)] : []),
     jsx.attribute('className', classValue(classNameOf(node, root, uses))),
-    ...bindingAttributes(node, kind, native)
+    ...bindingAttributes(node, kind, native),
+    ...uses.lottie.ref(node)
   ]
+  const played = motionElement(node, uses, root && !INPUT_PROPS[kind])
   const inline = wordsOnly(node)
-  // Radix puts an accordion item's trigger in a header, which carries the heading level.
-  const header = kind === 'accordionItem' && node.part === 'trigger'
-  const childDepth = depth + (header ? 2 : 1)
-  const content = node.children.map((child) => element(child, uses, childDepth))
-  const shader = node.shader ? [shaderCanvas(node.shader, uses, childDepth)] : []
+  // An overlay's Radix parts that render no element go around the design's.
+  const at = depth + overlayDepth(node, uses.component)
+  const shader = node.shader ? [shaderCanvas(node.shader, uses, at + 1)] : []
   const drawn = drawing(
     jsx.element(
-      tagOf(node, kind),
-      attributes,
-      [...shader, ...(node.slot ? [slotContent(node.slot, content, childDepth)] : content)],
-      depth + (header ? 1 : 0),
+      played.tag,
+      [...attributes, ...played.attributes],
+      [...shader, ...designChildren(node, uses, at)],
+      at,
       inline
     ),
     node.layerId,
     uses
   )
-  const shown = header
-    ? jsx.element(
-        `${PRIMITIVE('Accordion')}.Header`,
-        [jsx.attribute('style', HEADING_STYLE)],
-        [drawn],
-        depth
-      )
-    : drawn
-  return node.shownBy ? whenShown(node.shownBy, shown) : shown
+  const wrapped = inOverlayParts(node, uses.component, drawn, depth)
+  // A swapped instance is the caller's content when there is some, else the design's layer.
+  const shown = node.swap ? LOGICAL('??', es.identifier(node.swap), wrapped) : wrapped
+  if (node.shownBy) return whenShown(node.shownBy, shown)
+  return node.swap ? jsx.container(shown) : wrapped
+}
+
+function designChildren(node: ComponentElement, uses: MarkupUses, at: number): es.SyntaxNode[] {
+  const kind = uses.kind
+  const wrapsText = holdsItemText(node, uses.component)
+  const [carriers, layers] = partition(node.children, isShadowCarrier)
+  const slotted =
+    node.part === 'root' && isPrimitive(node, kind) && !INPUT_PROPS[kind] && carriers.length > 0
+  const childDepth = at + (wrapsText ? 2 : 1) + (slotted ? 1 : 0)
+  const drawnCarriers = carriers.map((child) => element(child, uses, at + 1))
+  // Radix puts an accordion item's trigger in a header, which carries the heading level: the
+  // header the design draws, or one put around it where the design draws none.
+  const content = layers.map((child) =>
+    needsOwnHeader(child, kind, uses.component.tree)
+      ? jsx.element(
+          `${PRIMITIVE('Accordion')}.Header`,
+          [jsx.attribute('style', HEADING_STYLE)],
+          [element(child, uses, childDepth + 1)],
+          childDepth
+        )
+      : element(child, uses, childDepth)
+  )
+  // A select item's content goes in Radix's item text, a level deeper.
+  const items = wrapsText ? [itemText(content, at + 1)] : content
+  const drawnLayers = [
+    ...(node.slot ? [slotContent(node.slot, content, childDepth)] : items),
+    ...callerChildren(node, kind)
+  ]
+  return [...drawnCarriers, ...(slotted ? [slottable(drawnLayers, uses, at + 1)] : drawnLayers)]
+}
+
+// Radix's `asChild` takes one child; a `Slottable` names it, and the shadows join its children.
+function slottable(children: es.SyntaxNode[], uses: MarkupUses, depth: number): es.SyntaxNode {
+  uses.slotAlias ??= claimName(PRIMITIVE('Slot'), uses.taken)
+  return jsx.element(`${uses.slotAlias}.Slottable`, [], children, depth)
+}
+
+function callerChildren(node: ComponentElement, kind: GeneratedKind): es.SyntaxNode[] {
+  const passesProps = node.part === 'root' && !INPUT_PROPS[kind]
+  const holdsOnlyCarriers =
+    node.children.length > 0 && node.children.every(isShadowCarrier) && !node.slot && !node.shader
+  return passesProps && holdsOnlyCarriers
+    ? [jsx.container(es.member(es.identifier('props'), 'children'))]
+    : []
 }
 
 const LOGICAL = (operator: '&&' | '??', left: es.SyntaxNode, right: es.SyntaxNode) => ({
@@ -304,6 +465,9 @@ const MODULE = es.parseModule(dedent`
 `)
 
 const ICONIFY_IMPORT = es.parseModule(`import { Icon as ${ICONIFY} } from '@iconify/react'`).body
+const MOTION_IMPORT = es.parseModule(
+  `import { motion, type HTMLMotionProps } from 'motion/react'`
+).body
 const IMPORT_COMPONENT = es.parseModule(`import { $Component } from '$path'`)
 
 /**
@@ -311,27 +475,34 @@ const IMPORT_COMPONENT = es.parseModule(`import { $Component } from '$path'`)
  * `radix-ui` package, its variants' state styles in a CSS module, and props that extend the
  * Radix root's with its other variant properties.
  */
-export const reactComponent: ComponentGenerator = async (component, options = {}) => {
+export const reactComponent: ComponentGenerator = async (drawn, options = {}) => {
+  const component = radixPlacement(drawn)
   const styling = options.styling ?? 'css'
   const stylesPath = `${component.name}.module.css`
-  const classOf = componentClasses(component, styling)
+  const taken = declaredNames(component)
+  const variants = await componentVariants(component, options, taken)
   const uses: MarkupUses = {
+    lottie: reactLottie(component.tree, taken),
     component,
-    // Styled with Tailwind, a layer's utilities are written out; otherwise its module class.
-    classOf: (className) =>
-      styling === 'css' ? moduleClass(className) : es.string(classOf(className)),
+    classOf: classesOf(component, options, variants),
     kind: component.kind,
     choice: component.choice,
     components: new Set(),
     layers: new WeakMap(),
     icons: false,
-    shaders: new Set()
+    slotAlias: undefined,
+    shaders: new Set(),
+    motions: [],
+    // The component, its props' type, what it imports, and the props it takes apart.
+    taken
   }
   const body = element(component.tree, uses, 1)
   const imports = [
+    ...(uses.motions.length > 0 ? MOTION_IMPORT : []),
     ...(uses.icons ? ICONIFY_IMPORT : []),
     ...(uses.shaders.size > 0 ? [shaderImport('shaders/react', uses.shaders)] : []),
     ...radixImport(component.kind),
+    ...(uses.slotAlias ? radixNamespaceImport('Slot', uses.slotAlias) : []),
     ...[...uses.components].sort().flatMap(
       (name) =>
         es.fill(IMPORT_COMPONENT, {
@@ -350,7 +521,9 @@ export const reactComponent: ComponentGenerator = async (component, options = {}
   }).body
   const state =
     component.kind === 'numberField' && component.range ? NUMBER_STATE(component.range) : []
-  prepend(rest.at(-1), state)
+  const declared = variantsDeclarations(variants)
+  prepend(rest.at(-1), [...state, ...declared.ui])
+  const { lottie } = uses
   const react = reactImport({
     state: state.length > 0,
     // A single choice group's props come from Radix's own type, not `ComponentProps`.
@@ -360,7 +533,17 @@ export const reactComponent: ComponentGenerator = async (component, options = {}
   const program = {
     type: 'Program',
     sourceType: 'module',
-    body: [...react, ...imports, ...(styling === 'css' ? [stylesImport] : []), ...rest]
+    body: [
+      ...react,
+      ...imports,
+      ...declared.imports,
+      ...(styling === 'css' ? [stylesImport] : []),
+      ...lottie.imports,
+      ...declared.call,
+      ...uses.motions,
+      ...lottie.declarations,
+      ...rest
+    ]
   }
   // Tailwind styles the markup itself; a CSS module is written beside it otherwise.
   const stylesheet =

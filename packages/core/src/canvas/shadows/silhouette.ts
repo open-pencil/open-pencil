@@ -1,5 +1,5 @@
 import type { Canvas } from '@open-pencil/canvaskit'
-import type { Fill, SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import type { Fill, SceneGraph, SceneNode, Stroke, StyleRun } from '@open-pencil/scene-graph'
 import {
   cornerRadii,
   fittedCornerRadii,
@@ -12,6 +12,7 @@ import {
   strokeAlignShare,
   strokeWeightOf
 } from '@open-pencil/scene-graph/geometry'
+import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { isVisibleMask } from '@open-pencil/scene-graph/masks'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { clipsChildren, isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
@@ -24,16 +25,18 @@ import { paintBooleanOperation } from '#core/canvas/boolean'
 import { renderMaskedChildIds } from '#core/canvas/masks'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { nodeOrientationMatrix } from '#core/geometry'
-import { fillsCastShadow } from '#core/geometry/shadows'
+import { fillsCastShadow, fillsShowBackgroundBlur } from '#core/geometry/shadows'
 
 /**
  * What a shadow is cast from (`cast`) or hidden under when it does not show behind the node
  * (`knockout`). Measured on Figma 126: a layer casts from the outline of every paint above 0%
  * opacity, its children included, at full strength; it hides the shadow under every shape it
  * draws, a shape's area included even at 0% fill, but a container's area only when the container
- * paints something itself or clips its content.
+ * paints something itself or clips its content. A background blur shows under what `backdrop` draws:
+ * every fill above 0%, its children's included, but no stroke; a mask among those children limits
+ * it by what `backdropMask` draws, the same with the mask's strokes too.
  */
-export type SilhouetteMode = 'cast' | 'knockout'
+export type SilhouetteMode = 'cast' | 'knockout' | 'backdrop' | 'backdropMask'
 
 const SILHOUETTE_PAINT: Fill = {
   type: 'SOLID',
@@ -65,12 +68,17 @@ function silhouetteStroke(stroke: Stroke): Stroke {
 
 /** The node with its shadow-casting paints made opaque and no effects, or null when it draws none. */
 function silhouetteProxy(node: SceneNode, mode: SilhouetteMode): SceneNode | null {
-  const strokes = node.strokes.filter(paintShows).map(silhouetteStroke)
+  const backdrop = mode === 'backdrop' || mode === 'backdropMask'
+  const strokes = mode === 'backdrop' ? [] : node.strokes.filter(paintShows).map(silhouetteStroke)
   const castsFill = fillsCastShadow(node)
   const coversArea =
     mode === 'knockout' &&
     (!isLayerContainer(node) || castsFill || strokes.length > 0 || clipsChildren(node))
-  const fills = castsFill || coversArea ? [SILHOUETTE_PAINT] : []
+  // Text whose runs alone show a blur keeps the layer's fills, which show nothing, for the rest.
+  const runsShow = backdrop && !castsFill && fillsShowBackgroundBlur(node)
+  let fills: Fill[] = []
+  if (castsFill || coversArea) fills = [SILHOUETTE_PAINT]
+  else if (runsShow) fills = node.fills
   if (fills.length === 0 && strokes.length === 0) return null
   return {
     ...node,
@@ -87,8 +95,19 @@ function silhouetteProxy(node: SceneNode, mode: SilhouetteMode): SceneNode | nul
           : region
       )
     },
+    styleRuns: backdrop ? node.styleRuns.map(opaqueRunFills) : node.styleRuns,
     effects: [],
     boundVariables: {}
+  }
+}
+
+/** A text run with the fills that show made opaque, so its glyphs draw at full strength. */
+function opaqueRunFills(run: StyleRun): StyleRun {
+  const fills = run.style.fills
+  if (!fills) return run
+  return {
+    ...run,
+    style: { ...run.style, fills: fills.some(paintShows) ? [SILHOUETTE_PAINT] : [] }
   }
 }
 
@@ -114,15 +133,18 @@ function drawChildSilhouettes(
   node: SceneNode,
   mode: SilhouetteMode
 ): void {
-  const drawChild = (childId: string) => {
+  const drawChild = (childId: string, childMode = mode) => {
     const child = graph.getNode(childId)
     if (!child || !drawsSilhouette(child)) return
     canvas.save()
     canvas.translate(child.x, child.y)
     canvas.concat(nodeOrientationMatrix(child))
-    drawSilhouette(r, canvas, graph, child, mode, true)
+    drawSilhouette(r, canvas, graph, child, childMode, true)
     canvas.restore()
   }
+  // A mask limits a background blur by all it covers, its strokes included, as in Figma.
+  const drawMask = (childId: string) =>
+    drawChild(childId, mode === 'backdrop' ? 'backdropMask' : mode)
   canvas.save()
   try {
     if (clipsChildren(node)) {
@@ -131,13 +153,13 @@ function drawChildSilhouettes(
     renderMaskedChildIds(
       r,
       canvas,
-      node.childIds,
+      paintOrder(node),
       (childId) => {
         const child = graph.getNode(childId)
         return child && !child.internalOnly && isVisibleMask(child) ? child.maskType : null
       },
       drawChild,
-      drawChild,
+      drawMask,
       (childId) => childBox(graph, childId)
     )
   } finally {

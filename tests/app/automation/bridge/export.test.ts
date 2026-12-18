@@ -124,10 +124,7 @@ describe('automation export of a page that is not on screen', () => {
     const other = store.graph.addPage('Other').id
     store.graph.createNode('FRAME', other, { width: 60, height: 25, fills: [RED] })
 
-    const response = await handleTargetCommand(target(store, other), 'export', {
-      scope: 'page',
-      format: 'png'
-    })
+    const response = await handleTargetCommand(target(store, other), 'export', { format: 'png' })
 
     expect(imageSize(resultBytes(response))).toEqual({ width: 60, height: 25 })
     expect(store.state.currentPageId).toBe(shown)
@@ -137,7 +134,7 @@ describe('automation export of a page that is not on screen', () => {
     const { store, pageId } = await storeWithUnshownPage()
     const shown = store.state.currentPageId
 
-    const response = await handleTargetCommand(target(store, pageId), 'export', { scope: 'page' })
+    const response = await handleTargetCommand(target(store, pageId), 'export', {})
 
     expect(imageSize(resultBytes(response))).toEqual({ width: 70, height: 35 })
     expect(store.state.currentPageId).toBe(shown)
@@ -169,7 +166,7 @@ describe('automation export of a page that is not on screen', () => {
     })
     store.graph.createNode('FRAME', row.id, { width: 80, height: 20, fills: [RED] })
 
-    const response = await handleTargetCommand(target(store, other), 'export', { scope: 'page' })
+    const response = await handleTargetCommand(target(store, other), 'export', {})
 
     expect(imageSize(resultBytes(response))).toEqual({ width: 80, height: 20 })
     expect(store.state.currentPageId).toBe(shown)
@@ -203,9 +200,28 @@ describe('automation export of a document whose canvas is not on screen', () => 
     const pageId = store.state.currentPageId
     store.graph.createNode('FRAME', pageId, { width: 50, height: 20, fills: [RED] })
 
-    const response = await handleTargetCommand(target(store, pageId), 'export', { scope: 'page' })
+    const response = await handleTargetCommand(target(store, pageId), 'export', {})
 
     expect(imageSize(resultBytes(response))).toEqual({ width: 50, height: 20 })
+  })
+
+  test('a raster export writes the format asked for, in either case', async () => {
+    const store = storeWithoutCanvas()
+    const pageId = store.state.currentPageId
+    store.graph.createNode('FRAME', pageId, { width: 50, height: 20, fills: [RED] })
+
+    for (const format of ['jpg', 'JPG']) {
+      const response = await handleTargetCommand(target(store, pageId), 'export', {
+        format,
+        quality: 40
+      })
+      expect(response).toMatchObject({ result: { mimeType: 'image/jpeg' } })
+      // JPEG data starts with the SOI marker.
+      expect(Array.from(resultBytes(response).subarray(0, 2))).toEqual([0xff, 0xd8])
+    }
+    await expect(
+      handleTargetCommand(target(store, pageId), 'export', { format: 'gif' })
+    ).rejects.toThrow('Invalid export arguments')
   })
 })
 

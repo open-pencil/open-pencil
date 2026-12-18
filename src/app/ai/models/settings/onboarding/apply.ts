@@ -1,5 +1,8 @@
+import { uniq } from 'es-toolkit'
+
 import { AI_PROVIDERS } from '@open-pencil/core/constants'
 
+import { isAgentProvider } from '@/app/ai/models/agent'
 import { profileModelID } from '@/app/ai/models/language-model'
 import type {
   AIModelConnection,
@@ -120,24 +123,35 @@ export function applyOnboardingPlan({
     return connection
   }
 
+  /** An agent's profile takes the image input its agent reported, so one profile serves both roles. */
+  function grantAgentCapabilities(profile: AIModelProfile, model: PlannedModel): void {
+    profile.capabilities = uniq([...profile.capabilities, ...model.capabilities])
+  }
+
   function profileFor(model: PlannedModel): AIModelProfileId | null {
     if (model.profileId) {
-      return settings.models.some((profile) => profile.id === model.profileId)
-        ? model.profileId
-        : null
+      const kept = settings.models.find((profile) => profile.id === model.profileId)
+      if (!kept) return null
+      if (isAgentProvider(model.providerID)) grantAgentCapabilities(kept, model)
+      return kept.id
     }
     if (!isOnboardingAccess(model.providerID)) return null
     const connection = connectionFor(model.providerID)
     const customModelID = details[model.providerID]?.customModelID.trim() ?? ''
     const wanted = customModelID || model.modelID
-    // Reuse only a profile that can do everything the plan relies on.
+    const agent = isAgentProvider(model.providerID)
+    // Reuse only a profile that can do everything the plan relies on, or an agent's, which gains it.
     const existing = settings.models.find(
       (profile) =>
         profile.connectionId === connection.id &&
         profileModelID(profile) === wanted &&
-        model.capabilities.every((capability) => profile.capabilities.includes(capability))
+        (agent ||
+          model.capabilities.every((capability) => profile.capabilities.includes(capability)))
     )
-    if (existing) return existing.id
+    if (existing) {
+      if (agent) grantAgentCapabilities(existing, model)
+      return existing.id
+    }
     const profile: AIModelProfile = {
       id: `model-${createId()}`,
       name: customModelID || model.name,

@@ -30,7 +30,8 @@ export const EFFECT_TYPES = [
   'FOREGROUND_BLUR',
   'NOISE',
   'TEXTURE',
-  'GLASS'
+  'GLASS',
+  'SHADER'
 ] as const satisfies readonly EffectType[]
 
 /** Read when asked, so the labels follow the language once its translations load. */
@@ -44,7 +45,8 @@ function effectLabels(): Record<(typeof EFFECT_TYPES)[number], string> {
     FOREGROUND_BLUR: panels.foregroundBlur,
     NOISE: panels.noise,
     TEXTURE: panels.texture,
-    GLASS: panels.glass
+    GLASS: panels.glass,
+    SHADER: panels.shader
   }
 }
 
@@ -53,8 +55,16 @@ export function effectOptions() {
   return EFFECT_TYPES.map((value) => ({ value, label: labels[value] }))
 }
 
-/** Effect types a layer holds one of at most, as in Figma. */
+/**
+ * Effect types a layer holds one of at most: glass and texture, as in Figma. A layer holds any
+ * number of Shader effects, as Figma lets it, and draws through each in turn.
+ */
 const ONE_PER_LAYER: ReadonlySet<EffectType> = new Set<EffectType>(['GLASS', 'TEXTURE'])
+
+/** Whether `effect` takes the one place its type has on a layer. */
+function takesOnly(effect: Effect): boolean {
+  return ONE_PER_LAYER.has(effect.type)
+}
 
 /**
  * The effect types the row at `index` can switch to: a layer holds one glass and one texture at
@@ -66,7 +76,7 @@ export function effectOptionsFor(effects: readonly Effect[], index: number) {
   const current = effects.at(index)?.type
   const taken = new Set(
     effects.flatMap((effect, i) =>
-      i !== index && ONE_PER_LAYER.has(effect.type) && effect.type !== current ? [effect.type] : []
+      i !== index && takesOnly(effect) && effect.type !== current ? [effect.type] : []
     )
   )
   return effectOptions().filter((option) => !taken.has(option.value))
@@ -226,6 +236,12 @@ export function createEffectControlActions(expandedIndex: Ref<number | null>) {
     } else if (was.type === 'NOISE') changes.noise = undefined
     if (type === 'TEXTURE') changes.texture = structuredClone(DEFAULT_TEXTURE)
     else if (was.type === 'TEXTURE') changes.texture = undefined
+    if (was.type === 'SHADER') {
+      changes.shader = undefined
+      changes.customEffectId = undefined
+      changes.customEffectAssetRef = undefined
+      changes.componentPropAssignments = undefined
+    }
     // Only a blur can be progressive; a blur changed to the other kind keeps its ramp.
     if (!isBlur(type) && was.progressive) changes.progressive = undefined
     if (!isShadow(type)) {

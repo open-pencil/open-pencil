@@ -10,7 +10,8 @@ import {
   issuesWithin,
   markersForIssues,
   mostSevereIssue,
-  toDesignIssues
+  toDesignIssues,
+  toIgnoredIssues
 } from '@/app/editor/design-check/issues'
 
 function message(
@@ -74,6 +75,33 @@ describe('design issues', () => {
       ['consistent-spacing', 1],
       ['no-default-names', 1]
     ])
+  })
+
+  test("list ignored findings in their rule's group, or in one of their own after the rest", () => {
+    const issues = toDesignIssues([message('no-hardcoded-colors', 'b', 'warning')], 'page')
+    const ignored = toIgnoredIssues(
+      [
+        {
+          ruleId: 'no-hardcoded-colors',
+          nodeId: 'a',
+          severity: 'warning',
+          messages: [message('no-hardcoded-colors', 'a', 'warning')]
+        },
+        { ruleId: 'color-contrast', nodeId: 'c', severity: 'error', messages: [] }
+      ],
+      'page'
+    )
+
+    const groups = groupIssuesByRule(issues, ignored)
+
+    expect(
+      groups.map((group) => [group.ruleId, group.issues.length, group.ignored.length])
+    ).toEqual([
+      ['no-hardcoded-colors', 1, 1],
+      ['color-contrast', 0, 1]
+    ])
+    expect(groups[0]?.ignored[0]?.issue?.nodeId).toBe('a')
+    expect(groups[1]?.ignored[0]?.issue).toBeNull()
   })
 
   test('narrow to the selected layers and everything inside them', () => {

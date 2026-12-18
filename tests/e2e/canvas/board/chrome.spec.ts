@@ -1,9 +1,12 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { boardDriver } from '#tests/helpers/canvas/board-driver'
+import { layerDriver } from '#tests/helpers/canvas/layers'
 import { stickyDriver } from '#tests/helpers/canvas/sticky-driver'
+import { openAppMenu } from '#tests/helpers/menu'
 
 const editor = useEditorSetupWithClear()
 const board = boardDriver(() => editor.page)
+const layers = layerDriver(() => editor.page)
 const sticky = stickyDriver(() => editor.page)
 
 test.beforeEach(async () => {
@@ -29,6 +32,19 @@ async function selectNoteAt(x: number, y: number) {
   await editor.canvas.click(point.x, point.y)
   await editor.canvas.waitForRender()
 }
+
+// FigJam has no rulers, so a board offers none to turn on, in the View menu or the zoom menu.
+test('a board offers no rulers', async () => {
+  await editor.page.getByTestId('editor-show-ui').click()
+  const view = await openAppMenu(editor.page, 'View')
+  await expect(view.getByRole('menuitemcheckbox', { name: 'Comments' })).toBeVisible()
+  await expect(view.getByRole('menuitemcheckbox', { name: 'Rulers' })).toHaveCount(0)
+  await editor.page.keyboard.press('Escape')
+  await editor.page.getByTestId('zoom-dropdown-trigger').click()
+  await expect(editor.page.getByRole('menuitem', { name: /Zoom to fit/ })).toBeVisible()
+  await expect(editor.page.getByRole('menuitem', { name: /^Rulers\b/ })).toHaveCount(0)
+  await editor.page.keyboard.press('Escape')
+})
 
 test('a board opens on the canvas and its tools, with the panels one click away', async () => {
   await expect(editor.page.getByTestId('editor-show-ui')).toBeVisible()
@@ -86,7 +102,7 @@ test('several layers wrap into a new section from the toolbar', async () => {
   ])
   await board.selectAll()
   await toolbar().locator('[data-property=toolbar-wrap-section]').click()
-  await expect.poll(board.layerTypes).toEqual(['SECTION'])
+  await expect.poll(layers.types).toEqual(['SECTION'])
 })
 
 test('the controls step aside while a note is dragged', async () => {
@@ -107,7 +123,9 @@ test('the controls step aside while a note is dragged', async () => {
 
 test('with the panels open, the note is edited from them instead', async () => {
   await sticky.add([{ x: 300, y: 200, text: 'Panels', author: 'Ada' }])
-  await editor.page.getByTestId('editor-show-ui').click()
+  await board.showPanels()
+  // The canvas made room for the panels, which moved the view.
+  await sticky.showOrigin()
   await selectNoteAt(320, 220)
 
   await expect(editor.page.getByRole('region', { name: 'Sticky note' })).toBeVisible()

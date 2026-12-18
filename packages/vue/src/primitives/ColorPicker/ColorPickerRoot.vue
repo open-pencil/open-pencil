@@ -3,9 +3,9 @@ import { unrefElement } from '@vueuse/core'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger, useDirection } from 'reka-ui'
 import { computed, shallowRef, useTemplateRef } from 'vue'
 
-import { colorToCSS } from '@open-pencil/scene-graph/color'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import { useColorCSS } from '#vue/controls/color-model/space'
 import { useRetainedPopup } from '#vue/lifecycle/retention/popup'
 
 import { usePickerGesture, type PickerCancelCause } from './gesture'
@@ -53,7 +53,8 @@ const emit = defineEmits<{
   cancel: [cause: PickerCancelCause]
 }>()
 
-const swatchBg = computed(() => colorToCSS(color))
+const colorCSS = useColorCSS()
+const swatchBg = computed(() => colorCSS(color))
 let pressColor: Color = { ...color }
 const gesture = usePickerGesture({
   open: () => popupOpen.value,
@@ -77,7 +78,8 @@ const { open: popupOpen, portalActive } = useRetainedPopup(
 const trigger = useTemplateRef('trigger')
 /**
  * Opened from inside another picker, such as a gradient stop's colour, it is placed against that
- * picker, so it sits beside it rather than over it, as Figma's does.
+ * picker, so it sits beside it rather than over it, their bottom edges aligned, as Figma's does
+ * whichever stop opened it.
  */
 const enclosingPicker = shallowRef<Element>()
 let openColor: Color = { ...color }
@@ -123,7 +125,7 @@ const outside = pickerOutsideHandlers(() => keepOpen)
         :class="ui?.content"
         :side-offset="4"
         :reference="enclosingPicker"
-        :align="enclosingPicker ? 'start' : 'center'"
+        :align="enclosingPicker ? 'end' : 'center'"
         :side="side"
         data-picker-content
         @escape-key-down="onEscapeKeyDown"

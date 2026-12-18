@@ -7,10 +7,18 @@ import type {
   ExportSetting,
   PluginDataEntry,
   PluginRelaunchDataEntry,
-  SceneNode
+  SceneNode,
+  VectorNetwork
 } from '@open-pencil/scene-graph'
+import { EXPORT_COLOR_PROFILE_NAMES } from '@open-pencil/scene-graph/color'
 import { compactExportSetting, type ExportFormatId } from '@open-pencil/scene-graph/export-format'
 import { clampExportScale } from '@open-pencil/scene-graph/export-scale'
+import {
+  SHAPE_ADDRESS,
+  shapeTrackData,
+  shapeTrackOfData,
+  type KeyframeTrack
+} from '@open-pencil/scene-graph/motion'
 import {
   hasPluginData,
   OPEN_PENCIL_PLUGIN_DATA,
@@ -18,26 +26,30 @@ import {
   withPluginData,
   type PluginDataField
 } from '@open-pencil/scene-graph/plugin-data'
-import type { Rect } from '@open-pencil/scene-graph/primitives'
+import type { GUID, Rect } from '@open-pencil/scene-graph/primitives'
 import { effectBindingTarget, paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
 import { readEffectiveFigmaRawField } from '../source-metadata'
 import {
+  consumptionEntryFields,
+  resolveTextStyleConsumptionEntry,
   resolveVariableConsumptionEntry,
   variableConsumptionEntries,
-  VARIABLE_BINDING_FIELDS_INVERSE,
   referencesVariable
 } from './variable/bindings'
 import { effectBindingsFromKiwi } from './variable/effects'
+import { staticVariableData } from './variable/expression'
 
-const { boundVariables, exportSettings, libraryLayer, librarySource, textPathBox } =
+const { boundVariables, exportSettings, libraryLayer, librarySource, shapeTrack, textPathBox } =
   OPEN_PENCIL_PLUGIN_DATA
 
 const NATIVE_EXPORT_FORMATS: Record<string, ExportFormatId> = {
   PNG: 'png',
   JPEG: 'jpg',
   SVG: 'svg',
-  PDF: 'pdf'
+  PDF: 'pdf',
+  LOTTIE: 'lottie',
+  DOTLOTTIE: 'dotlottie'
 }
 
 /** An OpenPencil plugin-data value on a record read from a `.fig` file. */
@@ -89,6 +101,32 @@ export function applyTextPathBoxPluginData(
   )
 }
 
+/**
+ * A vector layer's shape track, which a `.fig` has no field for, kept as plugin data beside it:
+ * Figma shows the layer's own path, its first shape. Each keyframe keeps its whole path, so a track
+ * whose shapes no longer fit the path, as after a point was added, is kept too. An easing variable
+ * is named by the ID it has in the file, as it reads back. A layer with no track keeps no entry.
+ */
+export function applyShapeTrackPluginData(
+  node: Pick<SceneNode, 'keyframeTracks' | 'pluginData'>,
+  varIdToGuid?: ReadonlyMap<string, GUID>
+): void {
+  const track = node.keyframeTracks[SHAPE_ADDRESS] as KeyframeTrack | undefined
+  const fileId = (id: string) => {
+    const guid = varIdToGuid?.get(id)
+    return guid ? guidToString(guid) : id
+  }
+  const data = track && shapeTrackData(track, fileId)
+  if (data || hasPluginData(node.pluginData, shapeTrack))
+    node.pluginData = withPluginData(node.pluginData, shapeTrack, data ?? undefined)
+}
+
+/** The shape track a record keeps beside its path, put on `own`, its path as read. */
+export function extractShapeTrack(nc: NodeChange, own: VectorNetwork | null): KeyframeTrack | null {
+  const data = readNodeChangePluginData(nc, shapeTrack)
+  return data ? shapeTrackOfData(data, own) : null
+}
+
 export function extractTextPathBox(nc: NodeChange): Rect | null {
   return readNodeChangePluginData(nc, textPathBox) ?? null
 }
@@ -108,19 +146,24 @@ export function extractBoundVariables(nc: NodeChange): Record<string, string> {
     Object.entries(bindings).filter(([field]) => !decidedByPaints(field))
   )
   for (const entry of variableConsumptionEntries(nc)) {
-    const binding = resolveVariableConsumptionEntry(entry)
-    if (binding) bindings[binding.field] = binding.variableId
-    else if (entry.variableField && !referencesVariable(entry.variableData?.dataType)) {
-      const field = VARIABLE_BINDING_FIELDS_INVERSE[entry.variableField]
-      if (field) bindings = omit(bindings, [field])
-    }
+    const binding =
+      resolveVariableConsumptionEntry(entry) ??
+      (nc.styleType === 'TEXT' ? resolveTextStyleConsumptionEntry(entry) : undefined)
+    // A face binds by style or by weight, so the record's FONT_STYLE replaces the other one.
+    if (binding)
+      bindings = {
+        ...omit(bindings, consumptionEntryFields(entry, nc.styleType === 'TEXT')),
+        [binding.field]: binding.variableId
+      }
+    else if (entry.variableField && !referencesVariable(entry.variableData?.dataType))
+      bindings = omit(bindings, consumptionEntryFields(entry, nc.styleType === 'TEXT'))
   }
   nc.fillPaints?.forEach((paint, i) => {
-    const variableGuid = paint.colorVar?.value?.alias?.guid
+    const variableGuid = staticVariableData(paint.colorVar)?.value?.alias?.guid
     if (variableGuid) bindings[`fills/${i}/color`] = guidToString(variableGuid)
   })
   nc.strokePaints?.forEach((paint, i) => {
-    const variableGuid = paint.colorVar?.value?.alias?.guid
+    const variableGuid = staticVariableData(paint.colorVar)?.value?.alias?.guid
     if (variableGuid) bindings[`strokes/${i}/color`] = guidToString(variableGuid)
   })
   if (nc.effects) Object.assign(bindings, effectBindingsFromKiwi(nc.effects))
@@ -133,6 +176,8 @@ function mapNativeImageType(imageType: unknown): ExportFormatId | null {
   if (imageType === 1) return 'jpg'
   if (imageType === 2) return 'svg'
   if (imageType === 3) return 'pdf'
+  if (imageType === 7) return 'lottie'
+  if (imageType === 8) return 'dotlottie'
   return null
 }
 
@@ -154,7 +199,6 @@ function nativeEnum<const T extends string>(names: readonly T[], value: unknown)
 }
 
 const CONSTRAINT_TYPES = ['CONTENT_SCALE', 'CONTENT_WIDTH', 'CONTENT_HEIGHT'] as const
-const COLOR_PROFILES = ['DOCUMENT', 'SRGB', 'DISPLAY_P3_V4'] as const
 const SVG_ID_MODES = ['IF_NEEDED', 'ALWAYS'] as const
 
 const nativeExportSettingSchema = v.looseObject({
@@ -188,7 +232,7 @@ function exportSettingFromNative(
     suffix: native.suffix,
     contentsOnly: native.contentsOnly,
     useAbsoluteBounds: native.useAbsoluteBounds,
-    colorProfile: nativeEnum(COLOR_PROFILES, native.colorProfile),
+    colorProfile: nativeEnum(EXPORT_COLOR_PROFILE_NAMES, native.colorProfile),
     svgOutlineText: native.svgOutlineText,
     svgIdAttribute: svgIDMode === undefined ? undefined : svgIDMode === 'ALWAYS',
     svgSimplifyStroke:

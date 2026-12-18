@@ -30,6 +30,15 @@ export function createStorageReconciliationService(database: Kysely<CloudDatabas
             .where('document.workspaceId', '=', workspace.id)
             // A document deleted forever came off the usage then, though its files wait out a grace.
             .where('document.purgedAt', 'is', null)
+            .union((union) =>
+              union
+                .selectFrom('storageObject')
+                .innerJoin('documentVersion', 'documentVersion.libraryObjectId', 'storageObject.id')
+                .innerJoin('document', 'document.id', 'documentVersion.documentId')
+                .select(['storageObject.id', 'storageObject.byteSize'])
+                .where('document.workspaceId', '=', workspace.id)
+                .where('document.purgedAt', 'is', null)
+            )
             // Images are the workspace's once, whichever revisions use them.
             .union((union) =>
               union

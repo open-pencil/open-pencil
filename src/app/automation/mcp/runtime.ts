@@ -7,9 +7,10 @@ import type { EditorStore } from '@/app/editor/active-store'
 import { isTauri } from '@/app/tauri/env'
 
 import { mcpFailure, type MCPFailure } from './failure'
-import { getAutomationHealthFailure, type AutomationHealth } from './health'
+import { automationWebSocketURL, getAutomationHealthFailure, type AutomationHealth } from './health'
 import { setMCPToolDescriptors } from './preferences'
 import {
+  automationCompatibilityFailure,
   type AutomationServerHandle,
   readAutomationHealth,
   getAutomationStartupFailure,
@@ -42,6 +43,8 @@ export interface MCPRuntimeDependencies {
   /** Diagnostics for the most recent spawn/health attempt. */
   getStartupFailure: () => MCPFailure | null
   getHealthFailure: () => MCPFailure | null
+  /** Why this app cannot use the server that answered health, or null when it can. */
+  checkCompatibility: (health: AutomationHealth) => MCPFailure | null
 }
 
 /**
@@ -71,7 +74,10 @@ function failureDetail(failure: MCPFailure): string {
 export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
   const state = reactive<MCPRuntimeState>({
     status: 'idle',
-    endpoint: getMCPServerURL(),
+    // Follows the port the server runs on, or the one Settings names before it does.
+    get endpoint() {
+      return getMCPServerURL()
+    },
     version: null,
     agentSessionEvents: false,
     failure: null,
@@ -105,6 +111,16 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
     state.checking = true
     try {
       const health = await dependencies.readHealth(server?.authToken)
+      // A server stopped for its version may still answer, or be replaced by another that is
+      // just as old; only a compatible one clears the failure.
+      const incompatible =
+        health && state.failure?.code === 'outdated'
+          ? dependencies.checkCompatibility(health)
+          : null
+      if (incompatible) {
+        state.failure = incompatible
+        return { ok: true }
+      }
       if (health) {
         applyHealth(health)
         return { ok: true }
@@ -145,7 +161,11 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
     let thrown: Error | null = null
     try {
       server = await dependencies.spawn()
-      const health = await dependencies.readHealth(server?.authToken)
+      // A start that failed says why, and a server it stopped can still answer health while it
+      // exits, so its answer would show the server running. Without a recorded failure,
+      // health finds a server someone else runs.
+      const startupFailure = server ? null : dependencies.getStartupFailure()
+      const health = startupFailure ? null : await dependencies.readHealth(server?.authToken)
       if (health) {
         state.externallyManaged = server?.managed === false
         if (activeStore && dependencies.canConnect()) {
@@ -215,13 +235,15 @@ export function localMCPAvailable(): boolean {
 }
 
 const appMCPRuntime = createMCPRuntimeService({
-  connect: (getStore, authToken) => connectAutomation(getStore, authToken).disconnect,
+  connect: (getStore, authToken) =>
+    connectAutomation(getStore, authToken, automationWebSocketURL()).disconnect,
   canConnect: localMCPAvailable,
   readHealth: readAutomationHealth,
   setToolDescriptors: setMCPToolDescriptors,
   spawn: spawnMCPIfNeeded,
   getStartupFailure: getAutomationStartupFailure,
-  getHealthFailure: getAutomationHealthFailure
+  getHealthFailure: getAutomationHealthFailure,
+  checkCompatibility: automationCompatibilityFailure
 })
 
 export const mcpRuntime = appMCPRuntime.state

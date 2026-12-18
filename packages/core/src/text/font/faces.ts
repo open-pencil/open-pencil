@@ -4,7 +4,7 @@ import {
   namesWidth,
   parseFontStyle,
   standardStyleName,
-  type ParsedFontStyle
+  type FontFaceStyle
 } from '@open-pencil/scene-graph/font-style'
 
 import { fontAxes } from './variation'
@@ -71,9 +71,7 @@ export function nearestFamilyFace(
 }
 
 /** A face text asks the font manager for: its family, its style key, and its weight and slant. */
-export interface FontFaceRef extends ParsedFontStyle {
-  family: string
-  style: string
+export interface FontFaceRef extends FontFaceStyle {
   postscriptName?: string
 }
 

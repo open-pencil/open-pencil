@@ -14,6 +14,8 @@ export const variablesMessageDefaults = {
   setDefaultMode: 'Set as default',
   copyAsCSS: 'Copy all variables as CSS',
   copyAsTailwindTheme: 'Copy all variables as a Tailwind theme',
+  copyAsDesignMarkdown: 'Copy all tokens as DESIGN.md',
+  placeDesignMarkdownSpec: 'Place a DESIGN.md spec',
   deleteVariable: 'Delete variable',
   modeActions: params('{mode} actions'),
   collectionSettings: 'Collection settings',
@@ -110,8 +112,9 @@ export const variablesMessageDefaults = {
   scopeFontFamily: 'Font family',
   exportDesignTokens: 'Export as design tokens',
   importDesignTokens: 'Import design tokens',
+  importDesignTokensFolder: 'Import design tokens folder',
   libraryCollection: 'Library',
-  libraryCollectionHint: 'Copied from a library. Edits are saved in this file and show in Figma.',
+  libraryCollectionHint: 'From a library. Change it in the library’s file and publish it again.',
   addedToLibraryCollection:
     "Added here. Figma doesn't show variables added to a library's collection.",
   importTokensDescription:
@@ -131,6 +134,8 @@ export const variablesMessageDefaults = {
   importReasonMixedTypes: 'its modes have different types',
   importInvalidFile: params('{file} isn’t a design token file'),
   importMissingFile: params('{file}, which {from} refers to, wasn’t picked'),
+  importUnreadKey: params('{file}: {key} has no variable or style, so it wasn’t imported'),
+  importDuplicateKey: params('{file}: {key} is given more than once; only its first is read'),
   importNothing: 'These files hold no design tokens.',
   importAction: 'Import',
   formula: 'Formula',
@@ -140,5 +145,7 @@ export const variablesMessageDefaults = {
   formulaIf: 'condition, then, otherwise',
   formulaText: 'number as text',
   formulaTruthy: 'value as true or false',
-  unsupportedExpression: params('OpenPencil can’t evaluate {name} yet. Saving keeps it as it is.')
+  unsupportedExpression: params('OpenPencil can’t evaluate {name} yet. Saving keeps it as it is.'),
+  numberedCollection: params('{name} ({number})'),
+  appliedMode: params('{collection}: {mode}')
 } as const

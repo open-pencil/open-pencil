@@ -1,7 +1,7 @@
 import { defineAsyncComponent, type Component } from 'vue'
 
 import type { SingleStageKind } from './kinds'
-import { SCENES, type SceneBuilder } from './scenes'
+import { SCENES, type Scene } from './scenes'
 
 /**
  * A component a stage downloads only when it shows it, with the loader, so the stage can have it
@@ -22,13 +22,14 @@ const CodePanel = lazy(() => import('@/components/CodePanel.vue'))
 const DesignCheckPanel = lazy(() => import('@/components/design-check/DesignCheckPanel.vue'))
 const DesignPanel = lazy(() => import('@/components/DesignPanel.vue'))
 const LayerTree = lazy(() => import('@/components/LayerTree/LayerTree.vue'))
+const SlidesPanel = lazy(() => import('@/components/slides/SlidesPanel.vue'))
 const TokensPanel = lazy(() => import('@/components/variables/TokensPanel.vue'))
 const AIChatPanel = lazy(() => import('./ai/AIChatPanel.vue'))
 const SdkSnippetPanel = lazy(() => import('./panels/SdkSnippetPanel.vue'))
 const TerminalPanel = lazy(() => import('./panels/TerminalPanel.vue'))
 
 export interface StageDefinition {
-  scene: SceneBuilder
+  scene: Scene
   panel?: LazyComponent
   panelProps?: Record<string, unknown>
   /** The app nests the layer tree under a "Layers" heading; the stage supplies it. */
@@ -46,6 +47,8 @@ export const STAGES: Record<SingleStageKind, StageDefinition> = {
   interactive: { scene: SCENES.hero, panel: DesignPanel, preview: true },
   tokens: { scene: SCENES.modes, panel: TokensPanel },
   shaders: { scene: SCENES.shaders, panel: DesignPanel, preview: true },
+  // A deck opens with its filmstrip, which picks the slide on the canvas.
+  slides: { scene: SCENES.deck, panel: SlidesPanel },
   // The Lint tab is always open: a stage's panel is always the one on screen.
   linting: {
     scene: SCENES.lint,

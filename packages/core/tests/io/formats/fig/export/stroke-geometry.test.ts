@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi } from '@open-pencil/fig/node-change'
+import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 function serializeMiterLimit(strokeMiterLimit: number, importedMiterLimit?: number) {
@@ -21,8 +21,14 @@ function serializeMiterLimit(strokeMiterLimit: number, importedMiterLimit?: numb
   }
   const current = graph.getNode(node.id)
   if (!current) throw new Error('Expected vector node')
-  return sceneNodeToKiwi(current, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])[0]
-    .miterLimit
+  return sceneNodeToKiwi(
+    current,
+    { sessionID: 1, localID: 1 },
+    0,
+    { value: 2 },
+    graph,
+    new FigBlobTable()
+  )[0].miterLimit
 }
 
 function serializeImportedDefaultJoin() {
@@ -41,8 +47,14 @@ function serializeImportedDefaultJoin() {
   })
   const current = graph.getNode(node.id)
   if (!current) throw new Error('Expected vector node')
-  return sceneNodeToKiwi(current, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])[0]
-    .strokeJoin
+  return sceneNodeToKiwi(
+    current,
+    { sessionID: 1, localID: 1 },
+    0,
+    { value: 2 },
+    graph,
+    new FigBlobTable()
+  )[0].strokeJoin
 }
 
 describe('Figma stroke geometry export', () => {

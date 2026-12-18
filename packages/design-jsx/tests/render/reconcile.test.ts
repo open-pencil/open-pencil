@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { reconcileRenderedLayers } from '#design-jsx/index'
 
-import { SceneGraph, type NodeType, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type Effect, type NodeType, type SceneNode } from '@open-pencil/scene-graph'
 
 interface Layer {
   type: NodeType
@@ -219,5 +219,66 @@ describe('reconcileRenderedLayers with keepChildren', () => {
     expect(() => reconcileRenderedLayers(graph, [], [after], [after])).toThrow(
       'keepChildren on "Card"'
     )
+  })
+})
+
+describe('effects JSX does not write', () => {
+  const shadow: Effect = {
+    type: 'DROP_SHADOW',
+    color: { r: 0, g: 0, b: 0, a: 0.25 },
+    offset: { x: 0, y: 2 },
+    radius: 4,
+    spread: 0,
+    visible: true
+  }
+  const blur: Effect = { ...shadow, type: 'LAYER_BLUR', offset: { x: 0, y: 0 } }
+  // A Figma shader, which OpenPencil keeps for Figma and JSX has no helper for.
+  const figmaShader: Effect = {
+    ...blur,
+    type: 'SHADER',
+    customEffectAssetRef: { key: 'k', version: '1' }
+  }
+
+  test('stay at their places when the code changes the layer’s other effects', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const collection = graph.createCollection('Tokens')
+    const radius = graph.createVariable('Blur', 'FLOAT', collection.id, 4)
+    const before = graph.createNode('RECTANGLE', page, {
+      name: 'Card',
+      effects: [shadow, figmaShader, blur]
+    })
+    graph.bindVariable(before.id, 'effects/2/radius', radius.id)
+    const after = graph.createNode('RECTANGLE', page, {
+      name: 'Card',
+      effects: [{ ...shadow, radius: 12 }, blur]
+    })
+    graph.bindVariable(after.id, 'effects/1/radius', radius.id)
+
+    reconcileRenderedLayers(graph, [before.id], [after.id])
+
+    const node = graph.getNode(before.id)
+    expect(node?.effects).toEqual([{ ...shadow, radius: 12 }, figmaShader, blur])
+    expect(node?.boundVariables).toEqual({ 'effects/2/radius': radius.id })
+  })
+
+  test('keep their own variables', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const collection = graph.createCollection('Tokens')
+    const radius = graph.createVariable('Radius', 'FLOAT', collection.id, 4)
+    const before = graph.createNode('RECTANGLE', page, {
+      name: 'Card',
+      effects: [shadow, figmaShader]
+    })
+    graph.bindVariable(before.id, 'effects/1/radius', radius.id)
+    const after = graph.createNode('RECTANGLE', page, {
+      name: 'Card',
+      effects: [{ ...shadow, radius: 12 }]
+    })
+
+    reconcileRenderedLayers(graph, [before.id], [after.id])
+
+    expect(graph.getNode(before.id)?.boundVariables).toEqual({ 'effects/1/radius': radius.id })
   })
 })

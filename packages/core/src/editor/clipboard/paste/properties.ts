@@ -1,4 +1,4 @@
-import { omitBy, pick } from 'es-toolkit/object'
+import { omit, omitBy, pick } from 'es-toolkit/object'
 
 import { materializeFigFragment } from '@open-pencil/fig'
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
@@ -17,6 +17,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 import { importClipboardDependenciesWithUndo } from '#core/editor/clipboard/dependencies'
 import type { ClipboardSnapshot } from '#core/editor/clipboard/snapshot'
 import type { EditorContext } from '#core/editor/types'
+import { readerSessionOptions } from '#core/kiwi/fig/session/options'
 
 /**
  * Figma's Paste properties: the look of the one copied layer, applied to others. Position, size,
@@ -89,7 +90,11 @@ function runsWithout(runs: StyleRun[], fields: ReadonlySet<string>): StyleRun[] 
   return runs.flatMap((run) => {
     const style = omitBy(run.style, (_, key) => overrides.has(key))
     if (style.boundVariables) {
-      const bound = omitBy(style.boundVariables, (_, key) => fields.has(key))
+      const bound = omit(
+        style.boundVariables,
+        // A paint's binding, such as `fills/0/color`, goes with the list it belongs to.
+        Object.keys(style.boundVariables).filter((key) => fields.has(fieldOf(key)))
+      )
       if (Object.keys(bound).length > 0) style.boundVariables = bound
       else delete style.boundVariables
     }
@@ -150,7 +155,10 @@ interface PastedSource {
 async function sourceFromHTML(html: string): Promise<PastedSource | null> {
   const figma = await parseFigmaClipboard(html)
   if (!figma) return null
+  // What a read skips here is a nested layer's record or a link, which the look of the one
+  // layer does not carry or which `withResolvableLinks` drops anyway, so nothing reads it.
   const fragment = materializeFigFragment(figma.nodes, figma.blobs, {
+    ...readerSessionOptions([]),
     missingComponent: 'detach-empty'
   })
   const { rootIds } = fragment

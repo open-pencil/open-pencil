@@ -14,7 +14,12 @@ import { cloudServerHost } from '@/app/cloud/servers/address'
 import { findCloudServer } from '@/app/cloud/servers/store'
 import { cloudAPIClient, recheckedCloudConnection } from '@/app/cloud/sessions/connection'
 
-import { StorageRevisionConflictError, StorageUnavailableError } from '../errors'
+import {
+  StorageDocumentInTrashError,
+  StorageDocumentNotFoundError,
+  StorageRevisionConflictError,
+  StorageUnavailableError
+} from '../errors'
 import { storageFetch } from '../s3/fetch'
 import type { StorageAdapter, StorageProviderRuntime } from '../types'
 
@@ -104,12 +109,18 @@ export function createCloudStorageAdapter(
         kind: document.kind,
         updatedAt: document.updatedAt,
         metadataAuthoritative: true,
-        revision: document.currentRevisionId
+        revision: document.currentRevisionId,
+        library: document.library ? { name: document.library.name } : null
       }))
     },
 
     async getDocument(id, onProgress, signal) {
-      const download = await (await client()).getDocument(id)
+      const download = await (await client()).getDocument(id).catch((error: unknown) => {
+        if (error instanceof CloudAPIError && error.code === 'not_found') {
+          throw new StorageDocumentNotFoundError(error.message)
+        }
+        throw error
+      })
       const bytes = await downloadCloudDocument(
         download,
         (input, init) => dependencies.objectFetch(input, init),
@@ -126,7 +137,13 @@ export function createCloudStorageAdapter(
       const kind = figArchiveKind(bytes) ?? 'design'
       // Without a revision this is the first save; the document may not exist on the server yet.
       if (!baseRevision && !(await listed(id))) {
-        await cloud.createDocument(workspaceId(), { id, name, kind })
+        await cloud.createDocument(workspaceId(), { id, name, kind }).catch((error: unknown) => {
+          // Someone moved the file to Trash before its first save landed; saves wait for a restore.
+          if (error instanceof CloudAPIError && error.code === 'document_in_trash') {
+            throw new StorageDocumentInTrashError('This file is in Cloud Trash')
+          }
+          throw error
+        })
       }
       // The workspace keeps images once; the stored file names them and uploads only those it lacks.
       const document = await prepareCloudDocument(bytes)
@@ -138,6 +155,7 @@ export function createCloudStorageAdapter(
           name,
           kind,
           baseRevision,
+          cover: options?.cover,
           objectFetch: (input, init) => dependencies.objectFetch(input, init),
           onProgress
         })
@@ -170,7 +188,13 @@ export function createCloudStorageAdapter(
 
     async getDocumentMetadata(id) {
       const document = await listed(id)
-      return document ? { name: document.name, updatedAt: document.updatedAt } : null
+      return document
+        ? {
+            name: document.name,
+            updatedAt: document.updatedAt,
+            revision: document.currentRevisionId
+          }
+        : null
     },
 
     async getUsage() {

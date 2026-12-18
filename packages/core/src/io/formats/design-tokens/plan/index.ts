@@ -11,6 +11,7 @@ import {
   type VariableType,
   type VariableValue
 } from '@open-pencil/scene-graph'
+import { formulaTokenName, formulaTokens } from '@open-pencil/scene-graph/variables'
 
 import {
   decodeVariableToken,
@@ -52,6 +53,11 @@ export interface TokenImportOptions {
   addMissing: boolean
   /** Make text and effect styles from typography and shadow tokens. */
   styles: boolean
+  /**
+   * Variables that tokens left out of the import stand for, by token path joined with `.`: an
+   * alias to such a path points at that variable.
+   */
+  references?: ReadonlyMap<string, string>
 }
 
 /** Why a token or value was left out. */
@@ -82,6 +88,12 @@ export type PlannedValue =
   | { kind: 'literal'; value: Exclude<DecodedValue, { kind: 'alias' }>['value'] }
   | { kind: 'alias'; target: AliasTarget }
 
+/** A formula to write once its variables exist: its source, and what each `{path}` names. */
+export interface PlannedFormula {
+  source: string
+  targets: AliasTarget[]
+}
+
 export interface PlannedVariable {
   name: string
   type: VariableType
@@ -90,6 +102,8 @@ export interface PlannedVariable {
   /** Values by planned mode; undefined leaves that mode as it is. */
   values: Array<PlannedValue | undefined>
   expressions: Array<string | undefined>
+  /** Formulas by planned mode, each with the variable every reference in it names, in order. */
+  formulas: Array<PlannedFormula | undefined>
   unit?: TokenUnit
   scopes?: VariableScope[]
   codeSyntax?: Partial<Record<CodeSyntaxPlatform, string>>
@@ -106,6 +120,10 @@ export interface PlannedMode {
 
 export interface PlannedCollection {
   name: string
+  /** The name the bundle's resolver gives the collection, distinct where two share a name. */
+  resolverName?: string
+  /** The resolver file that names the collection, within which its resolver name is unique. */
+  resolverFile?: string
   target: Exclude<CollectionTarget, { kind: 'skip' }>
   modes: PlannedMode[]
   modeAttribute: string | undefined
@@ -125,9 +143,9 @@ export function defaultTokenImportOptions(
   bundle: DesignTokenBundle
 ): TokenImportOptions {
   // A library's collections belong to it, so tokens of the same name make one of the file's.
-  const existing = [...graph.variableCollections.values()].filter(
-    (collection) => !isLibraryCollection(collection)
-  )
+  const existing = graph
+    .getLiveCollections()
+    .filter((collection) => !isLibraryCollection(collection))
   const claimed = new Set<string>()
   return {
     collections: bundle.collections.map((collection): CollectionImportChoice => {
@@ -177,15 +195,24 @@ interface Planner {
   paths: Array<Map<string, number>>
   existingByCollection: Array<VariableCollection | undefined>
   skipped: ImportSkip[]
+  references: ReadonlyMap<string, string> | undefined
   /** Lookups built once, on first use: large design systems resolve thousands of references. */
   indexes?: PlannerIndexes
+}
+
+/** A planned collection's index and its variables' indexes by name. */
+interface PlannedIndex {
+  index: number
+  variables: Map<string, number>
 }
 
 interface PlannerIndexes {
   /** The document's variables by name. */
   variables: Map<string, Variable[]>
   /** The first planned collection with each name: its index and its variables' indexes by name. */
-  planned: Map<string, { index: number; variables: Map<string, number> }>
+  planned: Map<string, PlannedIndex>
+  /** Each planned collection by its resolver file, then by the name that file gives it. */
+  byResolver: Map<string, Map<string, PlannedIndex>>
   /** Tokens by path in each collection's default mode, then composites, first one winning. */
   literals: Map<string, ReadToken>
 }
@@ -193,13 +220,19 @@ interface PlannerIndexes {
 function indexesOf(planner: Planner): PlannerIndexes {
   if (planner.indexes) return planner.indexes
   const variables = new Map<string, Variable[]>()
-  for (const variable of planner.graph.variables.values())
+  for (const variable of planner.graph.getLiveVariables())
     variables.set(variable.name, [...(variables.get(variable.name) ?? []), variable])
-  const planned = new Map<string, { index: number; variables: Map<string, number> }>()
+  const planned = new Map<string, PlannedIndex>()
+  const byResolver = new Map<string, Map<string, PlannedIndex>>()
   planner.collections.forEach((collection, index) => {
-    if (planned.has(collection.name)) return
     const variables = new Map(collection.variables.map((variable, at) => [variable.name, at]))
-    planned.set(collection.name, { index, variables })
+    const { resolverFile, resolverName } = collection
+    if (resolverFile && resolverName) {
+      const named = byResolver.get(resolverFile) ?? new Map<string, PlannedIndex>()
+      if (!named.has(resolverName)) named.set(resolverName, { index, variables })
+      byResolver.set(resolverFile, named)
+    }
+    if (!planned.has(collection.name)) planned.set(collection.name, { index, variables })
   })
   const literals = new Map<string, ReadToken>()
   for (const collection of planner.bundle.collections) {
@@ -213,7 +246,7 @@ function indexesOf(planner: Planner): PlannerIndexes {
     const key = token.path.join('.')
     if (!literals.has(key)) literals.set(key, token)
   }
-  planner.indexes = { variables, planned, literals }
+  planner.indexes = { variables, planned, byResolver, literals }
   return planner.indexes
 }
 
@@ -228,6 +261,37 @@ function variablesByName(graph: SceneGraph, collection: VariableCollection | und
 }
 
 /**
+ * The variable an alias names outright by collection and name, as Figma's alias data and the
+ * export's formula targets do. The resolver's name tells apart two collections that share a
+ * name, within the resolver file that read the token; a target it names that was not imported
+ * is missing, since a collection of the same name may be a different one.
+ */
+function namedTarget(
+  planner: Planner,
+  from: number,
+  value: { collection: string; name: string; resolverName?: string }
+): AliasTarget | undefined {
+  const indexes = indexesOf(planner)
+  const resolverFile = planner.collections[from]?.resolverFile
+  const scope = resolverFile ? indexes.byResolver.get(resolverFile) : undefined
+  const resolverName = scope && value.resolverName
+  const collection = resolverName ? scope.get(resolverName) : indexes.planned.get(value.collection)
+  const variable = collection?.variables.get(value.name)
+  if (collection && variable !== undefined)
+    return { kind: 'planned', collection: collection.index, variable }
+  if (resolverName) return undefined
+  const existing = indexes.variables
+    .get(value.name)
+    ?.find(
+      (candidate) =>
+        planner.graph.variableCollections.get(candidate.collectionId)?.name === value.collection
+    )
+  // A named target that is not there, say in a collection left out, is missing: the same
+  // path in another collection is a different variable.
+  return existing ? { kind: 'variable', variableId: existing.id } : undefined
+}
+
+/**
  * The variable an alias names. Figma's alias data names the collection and variable outright;
  * otherwise the path is looked up in the token's own collection, the other imported ones, and
  * then among the document's variables by name.
@@ -237,35 +301,20 @@ function aliasTarget(
   from: number,
   value: Extract<DecodedValue, { kind: 'alias' }>
 ): AliasTarget | undefined {
-  const planned = (collection: number, variable: number): AliasTarget => ({
-    kind: 'planned',
-    collection,
-    variable
-  })
-  const indexes = indexesOf(planner)
-  if (value.collection && value.name) {
-    const collection = indexes.planned.get(value.collection)
-    const variable = collection?.variables.get(value.name)
-    if (collection && variable !== undefined) return planned(collection.index, variable)
-    const existing = indexes.variables
-      .get(value.name)
-      ?.find(
-        (candidate) =>
-          planner.graph.variableCollections.get(candidate.collectionId)?.name === value.collection
-      )
-    // A named target that is not there, say in a collection left out, is missing: the same
-    // path in another collection is a different variable.
-    return existing ? { kind: 'variable', variableId: existing.id } : undefined
-  }
+  const { collection, name, resolverName } = value
+  if (collection && name) return namedTarget(planner, from, { collection, name, resolverName })
   const key = value.path.join('.')
   const order = [from, ...planner.paths.keys()].filter(
     (index, at, all) => all.indexOf(index) === at
   )
   for (const index of order) {
     const variable = planner.paths[index]?.get(key)
-    if (variable !== undefined) return planned(index, variable)
+    if (variable !== undefined) return { kind: 'planned', collection: index, variable }
   }
-  const existing = indexes.variables.get(pathName(value.path))?.at(0)
+  const referenced = planner.references?.get(key)
+  if (referenced && planner.graph.variables.has(referenced))
+    return { kind: 'variable', variableId: referenced }
+  const existing = indexesOf(planner).variables.get(pathName(value.path))?.at(0)
   return existing ? { kind: 'variable', variableId: existing.id } : undefined
 }
 
@@ -292,6 +341,7 @@ function plannedVariable(
     existingId: existing?.id ?? null,
     values: [],
     expressions: decoded.map((entry) => entry?.expression),
+    formulas: [],
     ...tokenFields(fields, existing),
     description: fields?.description
   }
@@ -325,7 +375,8 @@ function planVariables(
   const rows: Array<{ variable: PlannedVariable; decoded: Array<DecodedVariable | undefined> }> = []
   const existingByName = variablesByName(planner.graph, planner.existingByCollection[index])
   for (const [name, tokens] of tokensByName(collection, modeIndexes)) {
-    const decoded = tokens.map((token) => (token ? decodeVariableToken(token) : undefined))
+    const profile = planner.graph.documentColorSpace
+    const decoded = tokens.map((token) => (token ? decodeVariableToken(token, profile) : undefined))
     const failure = decoded.find((entry) => typeof entry === 'string')
     const usable = decoded.map((entry) => (typeof entry === 'string' ? undefined : entry))
     if (usable.every((entry) => entry === undefined)) {
@@ -395,7 +446,36 @@ function planValues(planner: Planner, index: number, rows: ReturnType<typeof pla
       }
       return { kind: 'alias', target }
     })
+    variable.formulas = decoded.map((entry) =>
+      entry?.formula
+        ? plannedFormula(planner, index, entry.formula, entry.formulaTargets)
+        : undefined
+    )
   }
+}
+
+/**
+ * A formula whose every `{path}` names a token, as the export writes it, or undefined, which
+ * leaves the mode the value the token holds.
+ */
+function plannedFormula(
+  planner: Planner,
+  index: number,
+  source: string,
+  named: DecodedVariable['formulaTargets']
+): PlannedFormula | undefined {
+  const references = formulaTokens(source).filter((token) => token.kind === 'reference')
+  // Names that do not match the references one for one say nothing reliable about them.
+  const remote = named?.length === references.length ? named : undefined
+  const targets: AliasTarget[] = []
+  for (const [at, token] of references.entries()) {
+    const path = formulaTokenName(token)
+    const target =
+      path && aliasTarget(planner, index, { kind: 'alias', path: path.split('.'), ...remote?.[at] })
+    if (!target) return undefined
+    targets.push(target)
+  }
+  return { source, targets }
 }
 
 /**
@@ -414,7 +494,8 @@ export function planTokenImport(
     collections: [],
     paths: [],
     existingByCollection: [],
-    skipped: []
+    skipped: [],
+    references: options.references
   }
   const chosen = bundle.collections.flatMap((collection, bundleIndex) => {
     const choice = options.collections.at(bundleIndex)
@@ -426,6 +507,8 @@ export function planTokenImport(
     const target = choice.target
     planner.collections.push({
       name: collection.name,
+      resolverName: collection.resolverName,
+      resolverFile: collection.resolverFile,
       target,
       modes: modeIndexes.map((modeIndex): PlannedMode => {
         const mode = collection.modes[modeIndex]

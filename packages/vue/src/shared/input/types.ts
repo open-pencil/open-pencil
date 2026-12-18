@@ -1,4 +1,4 @@
-import type { AttachModifiers, MovePlace, Tool } from '@open-pencil/core'
+import type { AttachModifiers, MovePlace, NodePreview, Tool } from '@open-pencil/core'
 import type { HandlePosition } from '@open-pencil/core/geometry'
 import type {
   DerivedTextGlyph,
@@ -184,6 +184,8 @@ export interface DragResize {
   origStrokes: Stroke[]
   origTextPathData: TextPathData | null
   origTextPathBox: Rect | null
+  /** The layer's tracks, whose shapes scale with its path. */
+  origKeyframeTracks: SceneNode['keyframeTracks']
   origChildren: Map<string, ResizeSnapshot> | null
   /** The ratio the layer is locked to, kept unless Control frees it. */
   lockedAspectRatio: number | null
@@ -251,6 +253,7 @@ export interface DragRotateSelection {
   centerY: number
   startAngle: number
   members: Array<{ nodeId: string; placement: SelectionPlacement }>
+  preview: NodePreview | null
 }
 
 export interface DragPen {
@@ -327,8 +330,14 @@ export interface DragEditMarquee {
 export interface DragBendHandle {
   type: 'bend-handle'
   vertexIndex: number
+  /** The bent point. */
   startX: number
   startY: number
+  /** Where the press was, which the drag counts its distance from. */
+  pressX: number
+  pressY: number
+  /** Whether the cursor has gone further from the press than a click does. */
+  moved: boolean
   lockedMode: 'symmetric' | 'independent' | null
   dragSamples: Vector[]
   targetSegmentIndex: number | null
@@ -360,11 +369,38 @@ export interface DragGradient {
   cancel: () => void
 }
 
+/** Dragging a point or handle of the mesh gradient whose picker is open. */
+export interface DragMesh {
+  type: 'mesh'
+  /** Moves the dragged point or handle to a screen point. */
+  update: (screenX: number, screenY: number) => void
+  commit: () => void
+  cancel: () => void
+}
+
 /** Dragging the start or end of a progressive blur whose settings are open. */
 export interface DragBlurRamp {
   type: 'blur-ramp'
   /** Moves the dragged point to a screen point. */
   update: (screenX: number, screenY: number) => void
+  commit: () => void
+  cancel: () => void
+}
+
+/** Dragging a handle of the shader component whose settings are open. */
+export interface DragShaderHandle {
+  type: 'shader-handle'
+  /** Moves the dragged handle to a screen point. */
+  update: (screenX: number, screenY: number) => void
+  commit: () => void
+  cancel: () => void
+}
+
+/** Dragging a deck's selected slides to another place in its grid. */
+export interface DragSlides {
+  type: 'slides'
+  /** Shows where the slides land for a pointer at a canvas point and a screen point. */
+  update: (canvasX: number, canvasY: number, screenX: number, screenY: number) => void
   commit: () => void
   cancel: () => void
 }
@@ -378,9 +414,26 @@ export interface DragShapeHandle {
   cancel: () => void
 }
 
+/**
+ * A press of the zoom tool, to its release: a click zooms about the point, a drag to the box it
+ * draws. Points carry canvas (`cx`, `cy`) and screen (`sx`, `sy`) coordinates.
+ */
+export interface DragZoom {
+  type: 'zoom'
+  /** Follows the pointer, and whether Alt turns the zoom outward. */
+  update: (point: { cx: number; cy: number; sx: number; sy: number }, altKey: boolean) => void
+  /** Alt going down or up with the pointer still, which turns the zoom as a move would. */
+  alt: (held: boolean) => void
+  commit: () => void
+  cancel: () => void
+}
+
 export type DragState =
+  | DragZoom
   | DragShapeHandle
+  | DragSlides
   | DragBlurRamp
+  | DragShaderHandle
   | DragDraw
   | DragStickyDraw
   | DragConnectorDraw
@@ -388,6 +441,7 @@ export type DragState =
   | DragConnectorLine
   | DragLineEnd
   | DragGradient
+  | DragMesh
   | DragMove
   | DragPan
   | DragResize

@@ -8,6 +8,8 @@ use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
+use serde_with::SerializeDisplay;
+
 const SKILL_FILE: &str = "SKILL.md";
 /// The specification asks for a SKILL.md under 500 lines; this leaves room for long ones.
 const MAX_SKILL_FILE_BYTES: u64 = 256 * 1024;
@@ -15,6 +17,29 @@ const MAX_FILE_BYTES: u64 = 1024 * 1024;
 /// Bounds the listing of a skill that is a whole repository checkout.
 const MAX_LISTED_FILES: usize = 200;
 const MAX_DEPTH: usize = 4;
+
+/// Why a skill folder or file could not be read, as the chat shows it.
+#[derive(Debug, PartialEq, Eq, thiserror::Error, SerializeDisplay)]
+pub enum SkillError {
+    #[error("The file cannot be read.")]
+    Unreadable,
+    #[error("The path is not a file.")]
+    NotAFile,
+    #[error("The file is larger than {} KB.", .0 / 1024)]
+    TooLarge(u64),
+    #[error("The file is not text.")]
+    NotText,
+    #[error("\"{0}\" is not a file in the skill.")]
+    NotInSkill(String),
+    #[error("The folder is not a skill.")]
+    NotASkill,
+    #[error("Could not look for skills folders.")]
+    Searching,
+    #[error("Could not read the skills folder.")]
+    Listing,
+    #[error("Could not read the skill file.")]
+    Reading,
+}
 
 #[derive(Debug, serde::Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -30,10 +55,7 @@ pub struct SkillFolder {
 
 /// A folder agents install skills into: `skills` inside `.agents` or `.claude`.
 fn is_skills_root(root: &Path) -> bool {
-    let mut names = root
-        .components()
-        .rev()
-        .map(|component| component.as_os_str());
+    let mut names = root.components().rev().map(std::path::Component::as_os_str);
     names.next().is_some_and(|name| name == "skills")
         && names
             .next()
@@ -51,22 +73,22 @@ fn inside_skill(skill: &Path, path: &Path) -> Option<PathBuf> {
 }
 
 /// A regular file's text, refused past `limit`: a device or a FIFO would never end.
-fn read_bounded(path: &Path, limit: u64) -> Result<String, String> {
-    let metadata = fs::metadata(path).map_err(|_| "The file cannot be read.".to_owned())?;
+fn read_bounded(path: &Path, limit: u64) -> Result<String, SkillError> {
+    let metadata = fs::metadata(path).map_err(|_| SkillError::Unreadable)?;
     if !metadata.is_file() {
-        return Err("The path is not a file.".to_owned());
+        return Err(SkillError::NotAFile);
     }
     if metadata.len() > limit {
-        return Err(format!("The file is larger than {} KB.", limit / 1024));
+        return Err(SkillError::TooLarge(limit));
     }
     let mut bytes = Vec::new();
     fs::File::open(path)
         .and_then(|file| file.take(limit + 1).read_to_end(&mut bytes))
-        .map_err(|_| "The file cannot be read.".to_owned())?;
+        .map_err(|_| SkillError::Unreadable)?;
     if bytes.len() as u64 > limit {
-        return Err(format!("The file is larger than {} KB.", limit / 1024));
+        return Err(SkillError::TooLarge(limit));
     }
-    String::from_utf8(bytes).map_err(|_| "The file is not text.".to_owned())
+    String::from_utf8(bytes).map_err(|_| SkillError::NotText)
 }
 
 /// Lists the files under `dir` inside `skill`; symlinks are followed only while they stay inside.
@@ -75,7 +97,7 @@ fn list_files(skill: &Path, dir: &Path, prefix: &str, depth: usize, files: &mut 
         return;
     };
     let mut entries: Vec<_> = entries.flatten().collect();
-    entries.sort_by_key(|entry| entry.file_name());
+    entries.sort_by_key(std::fs::DirEntry::file_name);
     for entry in entries {
         if files.len() >= MAX_LISTED_FILES {
             return;
@@ -142,23 +164,21 @@ pub fn read_skill_folders(root: &Path) -> Vec<SkillFolder> {
 }
 
 /// A file inside a skill folder, by the relative path the listing gave it.
-pub fn read_skill_folder_file(dir: &Path, path: &str) -> Result<String, String> {
+pub fn read_skill_folder_file(dir: &Path, path: &str) -> Result<String, SkillError> {
     let relative = Path::new(path);
     let plain = relative.components().all(|component| {
         matches!(component, Component::Normal(name) if name.to_str().is_some_and(is_listed_name))
     });
     if path.is_empty() || !plain {
-        return Err(format!("\"{path}\" is not a file in the skill."));
+        return Err(SkillError::NotInSkill(path.to_owned()));
     }
     if !dir.parent().is_some_and(is_skills_root) || !dir.join(SKILL_FILE).is_file() {
-        return Err("The folder is not a skill.".to_owned());
+        return Err(SkillError::NotASkill);
     }
-    let skill = dir
-        .canonicalize()
-        .map_err(|_| "The folder is not a skill.".to_owned())?;
+    let skill = dir.canonicalize().map_err(|_| SkillError::NotASkill)?;
     // A symlink inside the skill must not lead out of it.
     let target = inside_skill(&skill, &skill.join(relative))
-        .ok_or_else(|| format!("\"{path}\" is not a file in the skill."))?;
+        .ok_or_else(|| SkillError::NotInSkill(path.to_owned()))?;
     read_bounded(&target, MAX_FILE_BYTES)
 }
 
@@ -189,62 +209,54 @@ pub fn project_skill_roots(dir: &Path, home: Option<&Path>) -> Vec<PathBuf> {
 }
 
 #[tauri::command]
-pub async fn project_skill_folders(dir: PathBuf) -> Result<Vec<PathBuf>, String> {
+pub async fn project_skill_folders(dir: PathBuf) -> Result<Vec<PathBuf>, SkillError> {
     tauri::async_runtime::spawn_blocking(move || {
         project_skill_roots(&dir, std::env::home_dir().as_deref())
     })
     .await
-    .map_err(|_| "Could not look for skills folders.".to_owned())
+    .map_err(|_| SkillError::Searching)
 }
 
 #[tauri::command]
-pub async fn skill_folders(root: PathBuf) -> Result<Vec<SkillFolder>, String> {
+pub async fn skill_folders(root: PathBuf) -> Result<Vec<SkillFolder>, SkillError> {
     tauri::async_runtime::spawn_blocking(move || read_skill_folders(&root))
         .await
-        .map_err(|_| "Could not read the skills folder.".to_owned())
+        .map_err(|_| SkillError::Listing)
 }
 
 #[tauri::command]
-pub async fn skill_folder_file(dir: PathBuf, path: String) -> Result<String, String> {
+pub async fn skill_folder_file(dir: PathBuf, path: String) -> Result<String, SkillError> {
     tauri::async_runtime::spawn_blocking(move || read_skill_folder_file(&dir, &path))
         .await
-        .map_err(|_| "Could not read the skill file.".to_owned())?
+        .map_err(|_| SkillError::Reading)?
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-    struct Scratch(PathBuf);
+    /// A `.agents/skills` folder in a temporary directory, removed when it drops.
+    struct Scratch(
+        PathBuf,
+        #[expect(
+            dead_code,
+            reason = "kept only to remove the directory when the scratch drops"
+        )]
+        tempfile::TempDir,
+    );
 
     impl Scratch {
         fn new() -> Self {
-            let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            let base =
-                std::env::temp_dir().join(format!("openpencil-skills-{}-{id}", std::process::id()));
-            let _ = fs::remove_dir_all(&base);
-            let dir = base.join(".agents").join("skills");
+            let base = tempfile::tempdir().unwrap();
+            let dir = base.path().join(".agents").join("skills");
             fs::create_dir_all(&dir).unwrap();
-            Self(dir)
+            Self(dir, base)
         }
 
         fn write(&self, path: &str, text: &str) {
             let path = self.0.join(path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, text).unwrap();
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = self
-                .0
-                .parent()
-                .and_then(Path::parent)
-                .map(fs::remove_dir_all);
         }
     }
 

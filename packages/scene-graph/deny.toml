@@ -1,0 +1,31 @@
+# Licenses the crates compiled into scene-graph.wasm may carry (`bun run check:crates`).
+[graph]
+targets = ["wasm32-unknown-unknown"]
+
+[licenses]
+allow = [
+  "Apache-2.0",
+  "MIT",
+  # unicode-ident, which serde's derive macros read identifiers with.
+  "Unicode-3.0",
+  "Zlib",
+]
+confidence-threshold = 0.9
+
+# Published advisories (RustSec) and yanked crates fail the check.
+[advisories]
+yanked = "deny"
+
+# One version of each crate in the module, since a second copy is shipped twice.
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+# Crates come from crates.io, or from the forks and repositories named here.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = [
+
+]

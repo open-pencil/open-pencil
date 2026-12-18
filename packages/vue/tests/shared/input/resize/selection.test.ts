@@ -242,7 +242,11 @@ describe('a press on a multi-selection’s handle that does not move', () => {
     const { a, b } = setup()
     const layers = compact([a, b].map((id) => editor.graph.getNode(id)))
     editor.graph.applyImportedStateDuring(() => {
-      for (const node of layers) node.source.fig.rawNodeFields.vectorData = { imported: true }
+      for (const node of layers)
+        node.source.fig.rawNodeFields = {
+          ...node.source.fig.rawNodeFields,
+          vectorData: { imported: true }
+        }
     })
     const before = editor.undo.canUndo
     const drag = start(150, 150)

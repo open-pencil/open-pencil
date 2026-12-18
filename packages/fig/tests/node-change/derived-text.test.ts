@@ -4,6 +4,7 @@ import {
   buildNodeDerivedTextData,
   convertFigmaDerivedTextGlyphs,
   type DerivedTextBuildContext,
+  FigBlobTable,
   type ShapedText,
   type TextDecorationRecord
 } from '#fig/node-change/index'
@@ -34,11 +35,10 @@ function textNode(props: Partial<SceneNode> = {}): SceneNode {
 function context(
   shaped: ShapedText | null,
   decorations: TextDecorationRecord[] = []
-): DerivedTextBuildContext & { blobs: Uint8Array[] } {
+): DerivedTextBuildContext {
   return {
     digestMap: new Map(),
-    blobs: [],
-    glyphBlobMap: new Map(),
+    blobs: new FigBlobTable(),
     shapeText: () => shaped,
     textDecorations: () => decorations
   }
@@ -88,17 +88,28 @@ describe('derived text writer', () => {
     expect(data.logicalIndexToCharacterOffsetMap).toEqual([0, 8, 16, 0])
     expect(glyphs[0].commandsBlob).toBe(glyphs[1].commandsBlob)
     // Figma writes whitespace as a lone close command.
-    expect([...writer.blobs[expectDefined(glyphs[2].commandsBlob, 'space blob')]]).toEqual([0])
-    expect(writer.blobs).toHaveLength(2)
+    expect([...writer.blobs.blobs[expectDefined(glyphs[2].commandsBlob, 'space blob')]]).toEqual([
+      0
+    ])
+    expect(writer.blobs.blobs).toHaveLength(2)
   })
 
-  test('writes the layout without outlines when the shaper has none', () => {
+  test('writes no derived text when the shaper has no outlines', () => {
     const writer = context(twoLines(null))
-    const data = expectDefined(buildNodeDerivedTextData(textNode(), writer), 'derived text')
 
-    expect(data.baselines).toHaveLength(2)
-    expect(data.glyphs?.every((glyph) => glyph.commandsBlob === undefined)).toBe(true)
-    expect(writer.blobs).toHaveLength(0)
+    expect(buildNodeDerivedTextData(textNode(), writer)).toBeUndefined()
+    expect(writer.blobs.blobs).toHaveLength(0)
+  })
+
+  test('writes no derived text when any shaped glyph has no outline', () => {
+    // Figma draws baselines without outlines as blank text, whether the glyphs lack outlines or
+    // are left out; without derivedTextData it lays the text out itself.
+    const shaped = twoLines(SQUARE)
+    shaped.glyphs[1] = { ...shaped.glyphs[1], commands: null }
+    const writer = context(shaped)
+
+    expect(buildNodeDerivedTextData(textNode(), writer)).toBeUndefined()
+    expect(writer.blobs.blobs).toHaveLength(0)
   })
 
   test('writes decorations by the style of the characters they decorate', () => {

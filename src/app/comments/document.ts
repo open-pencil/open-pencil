@@ -2,6 +2,7 @@ import { ref, shallowRef, watch, type Ref } from 'vue'
 
 import type { CommentThread } from '@open-pencil/scene-graph'
 import {
+  commentAnchor,
   commentPosition,
   commentTimestamp as now,
   editCommentThread,
@@ -51,12 +52,18 @@ export function setCommentsKeptElsewhere(store: EditorStore, kept: KeptComments 
  */
 export function followDocumentComments(
   storeRef: Ref<EditorStore | undefined>,
-  onDocumentChange: () => void
+  /**
+   * Another document's comments show: `from` is the one left, when another tab came to the front
+   * rather than the same tab's document being replaced.
+   */
+  onDocumentChange: (change: { from: EditorStore | null; to: EditorStore | null }) => void
 ) {
   const threads = ref<CommentThread[]>([])
   // Where each pinned thread's layer last put it, kept as layers change rather than as pins are
   // drawn, so a pin whose layer is deleted, even unseen, stays where the layer was.
   const lastSeen = new Map<string, Vector>()
+  // The spec each thread pinned to a spec's block was in, which keeps the pin when the block goes.
+  const lastSpec = new Map<string, string>()
   let bound: EditorStore | null = null
   let unsubscribe: (() => void) | null = null
   let reconcileQueued = false
@@ -66,6 +73,9 @@ export function followDocumentComments(
     for (const thread of threads.value) {
       if (thread.deleted || !thread.nodeId || !bound.graph.getNode(thread.nodeId)) continue
       lastSeen.set(thread.id, commentPosition(bound.graph, thread))
+      const parent = bound.graph.getNode(bound.graph.getNode(thread.nodeId)?.parentId ?? '')
+      if (parent?.type === 'SPEC') lastSpec.set(thread.id, parent.id)
+      else lastSpec.delete(thread.id)
     }
   }
 
@@ -112,21 +122,29 @@ export function followDocumentComments(
     mutate((current) => editCommentThread(current, id, now(), edit))
   }
 
-  /** The layer a pin followed is gone: the pin stays where it was last seen, on the canvas. */
+  /**
+   * The layer a pin followed is gone: the pin stays where it was last seen, on the spec when the
+   * layer was one of its blocks, else on the canvas.
+   */
   function detachFromLayer(nodeId: string) {
-    if (!threads.value.some((thread) => thread.nodeId === nodeId)) return
+    if (!bound || !threads.value.some((thread) => thread.nodeId === nodeId)) return
+    const { graph } = bound
     mutate((current) =>
       current.map((thread) => {
         if (thread.nodeId !== nodeId) return thread
         const at = lastSeen.get(thread.id) ?? { x: thread.x, y: thread.y }
-        return { ...thread, nodeId: null, x: at.x, y: at.y, updatedAt: now() }
+        const spec = graph.getNode(lastSpec.get(thread.id) ?? '')
+        const anchor = spec
+          ? commentAnchor(graph, thread.pageId, at, spec)
+          : { nodeId: null, x: at.x, y: at.y }
+        return { ...thread, ...anchor, updatedAt: now() }
       })
     )
   }
 
-  function replaceDocument() {
+  function replaceDocument(from: EditorStore | null = null) {
     lastSeen.clear()
-    onDocumentChange()
+    onDocumentChange({ from, to: bound })
     show(bound ? readComments(bound.graph) : [])
   }
 
@@ -134,8 +152,9 @@ export function followDocumentComments(
     if ((store ?? null) === bound) return
     unsubscribe?.()
     unsubscribe = null
+    const from = bound
     bound = store ?? null
-    replaceDocument()
+    replaceDocument(from)
     if (!store) return
     const stops = [
       // Comments change on the document node: here, from a collaborator, or by a tool.
@@ -149,7 +168,7 @@ export function followDocumentComments(
         if (node.parentId === null) queueMicrotask(() => show(readComments(store.graph)))
       }),
       store.onEditorEvent('node:deleted', (id) => queueMicrotask(() => detachFromLayer(id))),
-      store.onEditorEvent('graph:replaced', replaceDocument)
+      store.onEditorEvent('graph:replaced', () => replaceDocument())
     ]
     unsubscribe = () => {
       for (const stop of stops) stop()

@@ -1,13 +1,15 @@
 import type { Canvas, CanvasKit, Paint } from '@open-pencil/canvaskit'
 import type {
-  VectorVertex,
-  VectorSegment,
+  SceneGraph,
+  SceneNode,
+  VectorNetwork,
   VectorRegion,
-  SceneGraph
+  VectorSegment,
+  VectorVertex
 } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { cubicPoint } from '@open-pencil/scene-graph/geometry'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
@@ -70,14 +72,15 @@ export function drawNodeEditOverlay(
   const selectedHandles = editState.selectedHandles ?? new Set<number>()
   const hovered = editState.hoveredHandleInfo ?? null
 
+  const shape = editedShape(graph, editState.nodeId, { vertices, segments, regions })
   // Draw the node shape with its original fills/strokes/effects using live vertices
-  drawLiveShape(r, canvas, graph, editState.nodeId, vertices, segments, regions)
+  if (shape) drawLiveShape(r, canvas, graph, shape)
 
   // Hatch the hovered and selected regions, as Figma does
   drawRegionHatch(r, canvas, graph, editState)
 
   // Draw technical stroke outline over the shape
-  drawTechStroke(r, canvas, graph, editState.nodeId, vertices, segments, regions)
+  if (shape) drawTechStroke(r, canvas, shape)
 
   drawSelectedSegments(
     r,
@@ -99,25 +102,38 @@ export function drawNodeEditOverlay(
 // Live shape rendering with full styles
 // ---------------------------------------------------------------------------
 
+/** The layer being edited, its world matrix, and its live network in its own frame. */
+interface EditedShape {
+  node: SceneNode
+  world: Mat3
+  localNetwork: VectorNetwork
+}
+
+/**
+ * The edit state is page-absolute; map it back into the node's local frame so static
+ * fillGeometry (multi-color vectors) stays aligned, and draw through the node's full world matrix
+ * (nesting, rotation, flips).
+ */
+function editedShape(
+  graph: SceneGraph,
+  nodeId: string,
+  network: VectorNetwork
+): EditedShape | undefined {
+  const node = graph.getNode(nodeId)
+  if (!node) return undefined
+  const world = getWorldMatrix(node, graph)
+  const inverse = Matrix.invert(world)
+  if (!inverse) return undefined
+  return { node, world, localNetwork: transformVectorNetwork(inverse, network) }
+}
+
 function drawLiveShape(
   r: SkiaRenderer,
   canvas: Canvas,
   graph: SceneGraph,
-  nodeId: string,
-  vertices: VectorVertex[],
-  segments: VectorSegment[],
-  regions: VectorRegion[]
+  { node, world, localNetwork }: EditedShape
 ): void {
-  const node = graph.getNode(nodeId)
-  if (!node) return
-
-  // The edit state is page-absolute; map it back into the node's local frame
-  // so static fillGeometry (multi-color vectors) stays aligned, and render
-  // through the node's full world matrix (nesting, rotation, flips).
-  const world = getWorldMatrix(node, graph)
-  const inverse = Matrix.invert(world)
-  if (!inverse) return
-  const localNetwork = transformVectorNetwork(inverse, { vertices, segments, regions })
+  const nodeId = node.id
 
   // Temporarily patch the node so renderShapeUncached uses our live network;
   // fills draw from fillGeometry blobs, so rebuild those from the live network.
@@ -236,19 +252,9 @@ export function disposeNodeEditPaints(paints: NodeEditPaints): void {
 function drawTechStroke(
   r: SkiaRenderer,
   canvas: Canvas,
-  graph: SceneGraph,
-  nodeId: string,
-  vertices: VectorVertex[],
-  segments: VectorSegment[],
-  regions: VectorRegion[]
+  { world, localNetwork }: EditedShape
 ): void {
   const { techStrokePaint } = r.nodeEditPaints
-  const node = graph.getNode(nodeId)
-  if (!node) return
-  const world = getWorldMatrix(node, graph)
-  const inverse = Matrix.invert(world)
-  if (!inverse) return
-  const localNetwork = transformVectorNetwork(inverse, { vertices, segments, regions })
   const paths = vectorNetworkToPath(r.ck, localNetwork)
 
   // Keep the technical outline in the same coordinate space as the live shape.
@@ -313,7 +319,6 @@ function drawEditHandles(
   selectedHandles: Set<number>,
   hovered: HandleInfo
 ): void {
-  const paints = r.nodeEditPaints
   for (const handle of shownHandles(editState)) {
     const isSel = selectedHandles.has(vectorHandleId(handle.segmentIndex, handle.tangentField))
     const isHov =
@@ -321,31 +326,45 @@ function drawEditHandles(
       !!hovered &&
       hovered.segmentIndex === handle.segmentIndex &&
       hovered.tangentField === handle.tangentField
-
-    let linePaint = paints.handleLinePaint
-    if (isSel) linePaint = paints.handleLineSelectedPaint
-    else if (isHov) linePaint = paints.handleLineHoverPaint
-
     const vertex = editState.vertices[handle.vertexIndex]
-    const anchor = toScreen(vertex.x, vertex.y)
-    const cp = toScreen(handle.point.x, handle.point.y)
-    canvas.drawLine(anchor.x, anchor.y, cp.x, cp.y, linePaint)
-
-    if (isSel) {
-      drawHandleDiamond(
-        r,
-        canvas,
-        cp.x,
-        cp.y,
-        paints.handleSelectedFill,
-        paints.handleSelectedStroke
-      )
-    } else if (isHov) {
-      drawHandleDiamond(r, canvas, cp.x, cp.y, paints.handleHoverFill, paints.handleHoverStroke)
-    } else {
-      drawHandleDiamond(r, canvas, cp.x, cp.y, r.penVertexFill, paints.vertexStroke1px)
-    }
+    drawEditHandle(
+      r,
+      canvas,
+      toScreen(vertex.x, vertex.y),
+      toScreen(handle.point.x, handle.point.y),
+      handleState(isSel, isHov)
+    )
   }
+}
+
+function handleState(selected: boolean, hovered: boolean): 'idle' | 'hovered' | 'selected' {
+  if (selected) return 'selected'
+  return hovered ? 'hovered' : 'idle'
+}
+
+/**
+ * A point's handle as vector editing draws it: a line from the point to a diamond, in the
+ * selection colour when selected and lighter when hovered. Mesh gradients draw theirs the same way.
+ */
+export function drawEditHandle(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  anchor: Vector,
+  end: Vector,
+  state: 'idle' | 'hovered' | 'selected'
+): void {
+  const paints = r.nodeEditPaints
+  const [line, fill, stroke] = {
+    selected: [
+      paints.handleLineSelectedPaint,
+      paints.handleSelectedFill,
+      paints.handleSelectedStroke
+    ],
+    hovered: [paints.handleLineHoverPaint, paints.handleHoverFill, paints.handleHoverStroke],
+    idle: [paints.handleLinePaint, r.penVertexFill, paints.vertexStroke1px]
+  }[state]
+  canvas.drawLine(anchor.x, anchor.y, end.x, end.y, line)
+  drawHandleDiamond(r, canvas, end.x, end.y, fill, stroke)
 }
 
 function drawHandleDiamond(
@@ -382,19 +401,14 @@ function drawEditVertices(
   selectedVertexIndices: Set<number>,
   toScreen: ToScreenFn
 ): void {
-  const vertexFill = r.penVertexFill
-  const { vertexStroke1px, vertexSelectedFill } = r.nodeEditPaints
-
   for (let i = 0; i < vertices.length; i++) {
-    const v = toScreen(vertices[i].x, vertices[i].y)
-    const radius = PEN_VERTEX_RADIUS
-
-    if (selectedVertexIndices.has(i)) {
-      canvas.drawCircle(v.x, v.y, radius, vertexSelectedFill)
-      canvas.drawCircle(v.x, v.y, radius, vertexStroke1px)
-    } else {
-      canvas.drawCircle(v.x, v.y, radius, vertexFill)
-      canvas.drawCircle(v.x, v.y, radius, vertexStroke1px)
-    }
+    drawEditPoint(r, canvas, toScreen(vertices[i].x, vertices[i].y), selectedVertexIndices.has(i))
   }
+}
+
+/** A point as vector editing draws it, filled with the selection colour when selected. */
+export function drawEditPoint(r: SkiaRenderer, canvas: Canvas, at: Vector, selected: boolean) {
+  const { vertexStroke1px, vertexSelectedFill } = r.nodeEditPaints
+  canvas.drawCircle(at.x, at.y, PEN_VERTEX_RADIUS, selected ? vertexSelectedFill : r.penVertexFill)
+  canvas.drawCircle(at.x, at.y, PEN_VERTEX_RADIUS, vertexStroke1px)
 }

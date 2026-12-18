@@ -3,9 +3,9 @@ import { compact, isPlainObject, isString, pull, range, uniq } from 'es-toolkit'
 import { namesComponent, rekaRole } from '../behaviours'
 import { isComponentProperty } from '../components/properties'
 import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '../definitions'
-import { elementNodeType } from '../elements'
+import { elementNodeType, elementProps } from '../elements'
 import { isLayerRef, type LayerRef } from '../refs'
-import { isTreeNode, type TreeNode } from '../tree'
+import { childElements, type TreeNode } from '../tree'
 
 /** A component as an element names it: by name, or by the `ref()` that marks it. */
 type ComponentKey = string | LayerRef
@@ -37,9 +37,13 @@ function ownUse(node: TreeNode): ComponentUse {
   }
   const of = props.component ?? props.componentId ?? props.of
   const component = isComponentProperty(of) ? of.defaultValue : of
+  const ownProps =
+    node.type === 'instance' || namesComponent(props)
+      ? elementProps('instance')
+      : DESIGN_JSX_SUPPORTED_PROPERTIES
   const assigned = [
     ...Object.entries(props)
-      .filter(([key]) => !DESIGN_JSX_SUPPORTED_PROPERTIES.has(key))
+      .filter(([key]) => !ownProps.has(key))
       .map(([, value]) => value),
     ...(isPlainObject(props.properties) ? Object.values(props.properties) : [])
   ]
@@ -59,12 +63,21 @@ function ownUse(node: TreeNode): ComponentUse {
 export class RenderOrder {
   private readonly uses = new WeakMap<TreeNode, ComponentUse>()
 
+  /** `instances` holds the `<Instance>` elements each `<Spec>`'s instance blocks render as. */
+  constructor(private readonly instances: ReadonlyMap<TreeNode, readonly TreeNode[]> = new Map()) {}
+
+  /** What `node` and its descendants define and name. */
+  useOf(node: TreeNode): ComponentUse {
+    return this.use(node)
+  }
+
   private use(node: TreeNode): ComponentUse {
     const known = this.uses.get(node)
     if (known) return known
     const parts = [
       ownUse(node),
-      ...node.children.filter(isTreeNode).map((child) => this.use(child))
+      ...childElements(node).map((child) => this.use(child)),
+      ...(this.instances.get(node) ?? []).map((instance) => this.use(instance))
     ]
     const use = {
       defines: uniq(parts.flatMap((part) => part.defines)),
@@ -107,4 +120,18 @@ export class RenderOrder {
     }
     return order
   }
+}
+
+/**
+ * The names and IDs of components `tree` may use: those its instances name and the text values
+ * their properties give, as a swap may name a component by one, even where `tree` defines one of
+ * that name, as a document's component of the name is found first. `instances` is as
+ * `RenderOrder` takes it.
+ */
+export function componentNamesIn(
+  tree: TreeNode,
+  instances?: ReadonlyMap<TreeNode, readonly TreeNode[]>
+): string[] {
+  const { names, mayName } = new RenderOrder(instances).useOf(tree)
+  return uniq([...names, ...mayName].filter(isString))
 }

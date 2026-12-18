@@ -4,6 +4,7 @@ import { decode, parsePath } from 'ufo'
 
 import { tryParseColor } from '../color'
 import type { Color } from '../primitives'
+import type { ColorProfile } from '../types'
 
 /** A CSS dimension's number and lowercase unit, or null. */
 export function dimension(value: string): { number: number; unit: string } | null {
@@ -37,10 +38,13 @@ export function parseCSSNumber(value: string | undefined): number | null {
   }
 }
 
-/** A CSS color that paints something; null for an invalid or fully transparent one. */
-export function parseCSSColor(value: string | undefined): Color | null {
+/** A CSS color that paints something, as components in `profile`; null for an invalid or transparent one. */
+export function parseCSSColor(
+  value: string | undefined,
+  profile: ColorProfile = 'srgb'
+): Color | null {
   if (!value) return null
-  const color = tryParseColor(value.trim())
+  const color = tryParseColor(value.trim(), profile)
   return color && color.a > 0 ? color : null
 }
 
@@ -122,4 +126,28 @@ export function parsePaintFallback(value: string): string | undefined {
  */
 export function parseCSSURLReferences(value: string | undefined): string[] {
   return compact(parseCSSURLs(value).map(parseFragmentReference))
+}
+
+const CSS_WHITESPACE = new Set([' ', '\t', '\n', '\f', '\r'])
+
+/**
+ * `value` without the whitespace CSS skips at either end: space, tab, and line breaks. Other
+ * spaces, such as a non-breaking one, and a space a backslash escapes are part of the value, as
+ * CSS reads them. It scans in from each end once, so whitespace inside a long value costs nothing.
+ */
+export function trimCSSWhitespace(value: string): string {
+  let start = 0
+  let end = value.length
+  while (start < end && CSS_WHITESPACE.has(value.charAt(start))) start++
+  while (end > start && CSS_WHITESPACE.has(value.charAt(end - 1))) end--
+  // A backslash escapes the whitespace after it, which is then part of the value.
+  if (end < value.length && escapes(value, end)) end++
+  return value.slice(start, end)
+}
+
+/** Whether the character at `index` follows an unescaped backslash. */
+function escapes(value: string, index: number): boolean {
+  let backslashes = 0
+  while (index - backslashes > 0 && value.charAt(index - backslashes - 1) === '\\') backslashes++
+  return backslashes % 2 === 1
 }

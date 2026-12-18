@@ -113,6 +113,35 @@ describe('tauriFetch', () => {
     expect(received).toEqual(urls)
   })
 
+  test('names the page a requested file belongs to, and none for other requests', async () => {
+    const sent: Array<ProxyHttpRequest['page_resource']> = []
+    await mockTauriIPC((command, args) => {
+      expect(command).toBe('proxy_http_request')
+      sent.push((args as InvokeArgs).request.page_resource)
+      return respond(args, { status: 204 })
+    })
+    await createTauriFetch({ pageResource: { page_url: 'https://example.test/' } })(
+      'https://cdn.example.test/style.css'
+    )
+    await createTauriFetch({ pageResource: {} })('https://cdn.example.test/picture.png')
+    await tauriFetch('https://api.example.test/models')
+    expect(sent).toEqual([{ page_url: 'https://example.test/' }, {}, undefined])
+  })
+
+  test('names itself with the user agent it is given, unless the request names one', async () => {
+    const sent: Array<string | undefined> = []
+    await mockTauriIPC((_command, args) => {
+      const { headers = [] } = (args as InvokeArgs).request
+      sent.push(headers.find(({ name }) => name.toLowerCase() === 'user-agent')?.value)
+      return respond(args, { status: 204 })
+    })
+    const fetcher = createTauriFetch({ userAgent: 'Mozilla/5.0 (Test)' })
+    await fetcher('https://example.test/')
+    await fetcher('https://example.test/', { headers: { 'User-Agent': 'Mine/1.0' } })
+    await tauriFetch('https://api.example.test/models')
+    expect(sent).toEqual(['Mozilla/5.0 (Test)', 'Mine/1.0', undefined])
+  })
+
   test('passes request timeout metadata to the desktop HTTP command', async () => {
     const captured: { value: InvokeArgs | null } = { value: null }
     await mockTauriIPC((command, args) => {
@@ -137,6 +166,50 @@ describe('tauriFetch', () => {
     expect(captured.value.request.method).toBe('POST')
     expect(captured.value.request.timeout_ms).toBe(15_000)
     expect(captured.value.request.body).toEqual([...new TextEncoder().encode('{"ok":true}')])
+  })
+
+  test('passes the read timeout to the desktop HTTP command', async () => {
+    const captured: { value: InvokeArgs | null } = { value: null }
+    await mockTauriIPC((command, args) => {
+      expect(command).toBe('proxy_http_request')
+      captured.value = args as InvokeArgs
+      return respond(args, { status: 200 }, [bytes('OK')])
+    })
+
+    const response = await createTauriFetch({ readTimeoutMs: 180_000 })(
+      'https://example.test/slow',
+      {
+        method: 'POST'
+      }
+    )
+
+    expect(response.status).toBe(200)
+    expect(captured.value?.request.read_timeout_ms).toBe(180_000)
+  })
+
+  test('lets the desktop proxy follow redirects only where the request does', async () => {
+    const followed: Array<boolean | null> = []
+    await mockTauriIPC((_command, args) => {
+      followed.push((args as InvokeArgs).request.follow_redirects ?? null)
+      return respond(args, { status: 200 }, [bytes('OK')])
+    })
+
+    await tauriFetch('https://example.test/plain')
+    await tauriFetch('https://example.test/plain', { redirect: 'manual' })
+
+    expect(followed).toEqual([true, false])
+  })
+
+  test('sends no read timeout when none is given', async () => {
+    const captured: { value: InvokeArgs | null } = { value: null }
+    await mockTauriIPC((_command, args) => {
+      captured.value = args as InvokeArgs
+      return respond(args, { status: 200 }, [bytes('OK')])
+    })
+
+    await tauriFetch('https://example.test/plain')
+
+    expect(captured.value?.request.read_timeout_ms).toBeUndefined()
   })
 
   test('accepts URL objects without treating them as Requests', async () => {

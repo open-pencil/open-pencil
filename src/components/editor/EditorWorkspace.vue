@@ -3,18 +3,23 @@ import { useElementSize } from '@vueuse/core'
 import { clamp } from 'es-toolkit'
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import { resolveEditorProfile } from '@open-pencil/core'
 import { formatShortcut } from '@open-pencil/vue/editor/commands'
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { floatingChatOpen } from '@/app/ai/chat/panel'
+import { floatingChatOpen, propertiesTab } from '@/app/ai/chat/panel'
 import { provideTabEditorStore } from '@/app/editor/active-store'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { interfaceScaleFactor } from '@/app/shell/interface-scale'
-import { loadEditorLayout, saveEditorLayout } from '@/app/shell/layout-storage'
+import {
+  defaultEditorLayout,
+  loadEditorLayout,
+  saveEditorLayout,
+  type SavedEditorLayout
+} from '@/app/shell/layout-storage'
 import { appMenuShortcut } from '@/app/shell/menu/shortcut'
 import { remToPx } from '@/app/shell/root-font-size'
 import type { Tab } from '@/app/tabs'
@@ -25,10 +30,16 @@ import ActiveRoomOverlay from '@/components/collab-room/ActiveRoomOverlay.vue'
 import { useRoomActions } from '@/components/collab-room/useRoomActions'
 import CommentDeleteDialog from '@/components/comments/CommentDeleteDialog.vue'
 import EditorCanvas from '@/components/EditorCanvas.vue'
+import FontStatusBanner from '@/components/font-status/FontStatusBanner.vue'
 import LayersPanel from '@/components/LayersPanel.vue'
+import LibraryStatusBanner from '@/components/library-status/LibraryStatusBanner.vue'
 import MobileDrawer from '@/components/MobileDrawer.vue'
 import MobileHud from '@/components/MobileHud/MobileHud.vue'
+import MotionTimeline from '@/components/motion/timeline/MotionTimeline.vue'
 import PropertiesPanel from '@/components/PropertiesPanel.vue'
+import PresentButton from '@/components/slides/present/PresentButton.vue'
+import PresentView from '@/components/slides/present/PresentView.vue'
+import SlideNotes from '@/components/slides/SlideNotes.vue'
 import StatusesDialog from '@/components/statuses/StatusesDialog.vue'
 import EditorToolbar from '@/components/toolbar/EditorToolbar.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -65,14 +76,22 @@ const sidebarMinimum = computed(() =>
     : 10
 )
 const sidebarMaximum = computed(() => (interfaceScale.value > 1 ? MAX_SCALED_SIDEBAR_PERCENT : 30))
-// Constraints may temporarily widen either sidebar without changing the user's preference.
-const preferredLayout = ref(loadEditorLayout())
+// Constraints may temporarily widen either sidebar without changing the user's preference. A
+// sidebar never resized follows the default for the interface size.
+const savedLayout = ref(loadEditorLayout())
+const defaultLayout = computed(defaultEditorLayout)
 const leftSize = computed(() =>
-  clamp(preferredLayout.value[0], sidebarMinimum.value, sidebarMaximum.value)
+  clamp(savedLayout.value[0] ?? defaultLayout.value[0], sidebarMinimum.value, sidebarMaximum.value)
 )
 const rightSize = computed(() =>
-  clamp(preferredLayout.value[2], sidebarMinimum.value, sidebarMaximum.value)
+  clamp(savedLayout.value[1] ?? defaultLayout.value[2], sidebarMinimum.value, sidebarMaximum.value)
 )
+// The splitter takes a panel's default size only as it mounts, and afterwards only keeps it
+// within its limits; a preference or limit that changes later is applied here.
+const leftPanel = useTemplateRef('leftPanel')
+const rightPanel = useTemplateRef('rightPanel')
+watch(leftSize, (size) => leftPanel.value?.resize(size))
+watch(rightSize, (size) => rightPanel.value?.resize(size))
 let displayedLayout: number[] = []
 let resizing: { sidebar: 0 | 2; startSize: number } | undefined
 /** How far apart two sizes, in percent, still count as one; the splitter rounds sizes finer. */
@@ -87,11 +106,11 @@ function finishResize() {
   if (!interaction) return
   const size = displayedLayout[interaction.sidebar]
   if (size === undefined || Math.abs(size - interaction.startSize) < LAYOUT_TOLERANCE) return
-  // The opposite sidebar may be constrained; do not save its temporary width too.
-  const layout: [number, number, number] = [preferredLayout.value[0], 0, preferredLayout.value[2]]
-  layout[interaction.sidebar] = size
-  layout[1] = 100 - layout[0] - layout[2]
-  preferredLayout.value = layout
+  // Only the resized sidebar is saved: the other keeps its own preference, not a width its
+  // limits or the interface size gave it for now.
+  const layout: SavedEditorLayout = [...savedLayout.value]
+  layout[interaction.sidebar === 0 ? 0 : 1] = size
+  savedLayout.value = layout
   saveEditorLayout(layout)
 }
 function onDragging(sidebar: 0 | 2, dragging: boolean) {
@@ -109,6 +128,7 @@ function onResizeKeyHandled(event: KeyboardEvent) {
   if (isResizeKey(event)) finishResize()
 }
 const horizontalSplitterStyles = tv(splitterTheme)({ direction: 'horizontal' })
+const verticalSplitterStyles = tv(splitterTheme)({ direction: 'vertical' })
 /**
  * A canvas whose view hides the panels takes the whole window when it is the only one shown, in the
  * canvas-only layout; split view keeps the panels for the other panes.
@@ -129,28 +149,18 @@ const toolsStay = computed(() => {
  * canvas keeps its drawing surfaces and split views rather than starting new ones.
  */
 const showPanels = computed(() => store.state.showUI && !canvasAlone.value)
-/**
- * Reka (2.11) attaches a resize handle's arrow-key listener in an effect that runs before a
- * handle mounted into an existing splitter is in the document, and never again, so handles that
- * come back with the panels could not be resized from the keyboard. They start disabled and are
- * enabled once rendered, which runs that effect again. Remove once
- * https://github.com/unovue/reka-ui/issues/3160 is fixed.
- */
-const handlesReady = ref(false)
-watch(
-  showPanels,
-  (shown) => {
-    handlesReady.value = false
-    if (shown) void nextTick(() => (handlesReady.value = true))
-  },
-  { immediate: true }
-)
+const timelineShown = computed(() => showPanels.value && propertiesTab.value === 'motion')
+const notesShown = computed(() => showPanels.value && resolveEditorProfile(store.state).filmstrip)
 const editor = useMessages('editor')
 // Until a room's document arrives there is nothing to edit, so its screen replaces the editor.
 const { pending: roomPending } = useRoomActions()
 </script>
 
 <template>
+  <!-- The document's own fonts, so the notice follows its tab and goes with it. -->
+  <FontStatusBanner />
+  <!-- Likewise the libraries it uses but can't read. -->
+  <LibraryStatusBanner />
   <div v-if="roomPending" :key="'room-' + tab.id" class="relative flex flex-1 overflow-hidden">
     <ActiveRoomOverlay />
   </div>
@@ -168,6 +178,7 @@ const { pending: roomPending } = useRoomActions()
     <template v-if="showPanels">
       <SplitterPanel
         id="layers"
+        ref="leftPanel"
         :order="0"
         :default-size="leftSize"
         :min-size="sidebarMinimum"
@@ -178,7 +189,6 @@ const { pending: roomPending } = useRoomActions()
       </SplitterPanel>
       <SplitterResizeHandle
         data-test-id="left-splitter-handle"
-        :disabled="!handlesReady"
         :class="horizontalSplitterStyles.handle()"
         @dragging="onDragging(0, $event)"
         @keydown.capture="onResizeKeyDown(0, $event)"
@@ -188,36 +198,78 @@ const { pending: roomPending } = useRoomActions()
     </template>
     <!-- Let the canvas take the remainder; its cached default must not outlive sidebar changes. -->
     <SplitterPanel id="canvas" :order="1" :min-size="30" class="flex">
-      <div class="relative flex min-w-0 flex-1">
-        <CanvasSplitRoot />
-        <ActiveRoomOverlay />
-        <EditorToolbar v-if="showPanels || (toolsStay && !canvasAlone)" />
-        <template v-if="!showPanels">
-          <WorkspacePill
-            v-if="canvasAlone"
-            mode="preview"
-            :document-name="store.state.documentName"
-            :shortcut="formatShortcut(appMenuShortcut('toggle-preview')) ?? ''"
-            @reset="store.resetPlay()"
-            @leave="store.stopPlay()"
-          />
-          <WorkspacePill
-            v-else
-            mode="collapsed"
-            :document-name="store.state.documentName"
-            :shortcut="formatShortcut(appMenuShortcut('toggle-ui')) ?? ''"
-            :chat-open="floatingChat"
-            @show-ui="store.state.showUI = true"
-            @toggle-chat="floatingChat = !floatingChat"
-          />
-          <FloatingChat v-if="!canvasAlone && floatingChat" @close="floatingChat = false" />
+      <!-- A deck keeps its speaker notes in a strip under the canvas, which a person can resize. -->
+      <SplitterGroup direction="vertical" auto-save-id="slide-notes-layout" class="flex-1">
+        <SplitterPanel id="stage" :order="0" :min-size="40" class="flex">
+          <div class="relative flex min-w-0 flex-1">
+            <CanvasSplitRoot />
+            <ActiveRoomOverlay />
+            <EditorToolbar v-if="showPanels || (toolsStay && !canvasAlone)" />
+            <template v-if="!showPanels">
+              <WorkspacePill
+                v-if="canvasAlone"
+                mode="preview"
+                :document-name="store.state.documentName"
+                :shortcut="formatShortcut(appMenuShortcut('toggle-preview')) ?? ''"
+                :motion="store.playMotionState()"
+                @toggle-motion="store.togglePlayMotion()"
+                @reset="store.resetPlay()"
+                @leave="store.stopPlay()"
+              />
+              <WorkspacePill
+                v-else
+                mode="collapsed"
+                :document-name="store.state.documentName"
+                :shortcut="formatShortcut(appMenuShortcut('toggle-ui')) ?? ''"
+                :chat-open="floatingChat"
+                @show-ui="store.state.showUI = true"
+                @toggle-chat="floatingChat = !floatingChat"
+              />
+              <FloatingChat v-if="!canvasAlone && floatingChat" @close="floatingChat = false" />
+            </template>
+          </div>
+        </SplitterPanel>
+        <template v-if="timelineShown">
+          <SplitterResizeHandle
+            data-test-id="motion-timeline-splitter-handle"
+            :class="verticalSplitterStyles.handle()"
+          >
+            <div :class="verticalSplitterStyles.divider()" />
+          </SplitterResizeHandle>
+          <SplitterPanel
+            id="timeline"
+            :order="2"
+            :default-size="30"
+            :min-size="12"
+            :max-size="60"
+            class="flex"
+          >
+            <MotionTimeline />
+          </SplitterPanel>
         </template>
-      </div>
+        <template v-if="notesShown">
+          <SplitterResizeHandle
+            data-test-id="slide-notes-splitter-handle"
+            :class="verticalSplitterStyles.handle()"
+          >
+            <div :class="verticalSplitterStyles.divider()" />
+          </SplitterResizeHandle>
+          <SplitterPanel
+            id="notes"
+            :order="1"
+            :default-size="16"
+            :min-size="8"
+            :max-size="50"
+            class="flex"
+          >
+            <SlideNotes />
+          </SplitterPanel>
+        </template>
+      </SplitterGroup>
     </SplitterPanel>
     <template v-if="showPanels">
       <SplitterResizeHandle
         data-test-id="right-splitter-handle"
-        :disabled="!handlesReady"
         :class="horizontalSplitterStyles.handle()"
         @dragging="onDragging(2, $event)"
         @keydown.capture="onResizeKeyDown(2, $event)"
@@ -226,6 +278,7 @@ const { pending: roomPending } = useRoomActions()
       </SplitterResizeHandle>
       <SplitterPanel
         id="properties"
+        ref="rightPanel"
         :order="2"
         :default-size="rightSize"
         :min-size="sidebarMinimum"
@@ -234,6 +287,7 @@ const { pending: roomPending } = useRoomActions()
       >
         <div class="flex shrink-0 items-center gap-1 border-b border-border px-1.5 py-1.5">
           <CollabPanel class="min-w-0 flex-1" />
+          <PresentButton />
           <IconButton
             :label="
               editor.startPreview({
@@ -274,6 +328,7 @@ const { pending: roomPending } = useRoomActions()
     </div>
   </div>
 
+  <PresentView v-if="store.state.presentation" />
   <VariablesDialog />
   <StatusesDialog />
   <CommentDeleteDialog />

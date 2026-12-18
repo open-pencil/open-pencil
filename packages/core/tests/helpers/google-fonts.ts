@@ -9,6 +9,13 @@ export interface GoogleFontFile {
   weight?: number | string
   /** The rule's `unicode-range`, for a family split into several files. */
   range?: string
+  /** The subset Google names in a comment before the rule, such as `latin`. */
+  subset?: string
+  /**
+   * Which stylesheets list the file: `cut` only those asking for a file cut to some characters
+   * (`text=`), `whole` only the others; both when left out.
+   */
+  served?: 'cut' | 'whole'
 }
 
 /** A family a fake Google Fonts lists, and the files its stylesheet serves. */
@@ -27,10 +34,14 @@ export interface FakeGoogleFonts {
   stylesheets: URL[]
 }
 
-function fontFaceRule(family: string, { url, weight = 400, range }: GoogleFontFile): string {
+function fontFaceRule(
+  family: string,
+  { url, weight = 400, range, subset }: GoogleFontFile
+): string {
   const format = url.endsWith('.woff2') ? 'woff2' : 'truetype'
   const unicodeRange = range ? ` unicode-range: ${range};` : ''
-  return `@font-face { font-family: '${family}'; font-style: normal; font-weight: ${weight}; src: url(${url}) format('${format}');${unicodeRange} }`
+  const rule = `@font-face { font-family: '${family}'; font-style: normal; font-weight: ${weight}; src: url(${url}) format('${format}');${unicodeRange} }`
+  return subset ? `/* ${subset} */\n${rule}` : rule
 }
 
 /**
@@ -64,9 +75,12 @@ export function fakeGoogleFonts(
       )
     if (url.href.startsWith('https://fonts.googleapis.com/css2')) {
       stylesheets.push(url)
+      const kind = url.searchParams.has('text') ? 'cut' : 'whole'
       const rules = url.searchParams.getAll('family').flatMap((param) => {
         const name = param.split(':')[0]
-        return (byName.get(name)?.files ?? []).map((file) => fontFaceRule(name, file))
+        return (byName.get(name)?.files ?? [])
+          .filter((file) => (file.served ?? kind) === kind)
+          .map((file) => fontFaceRule(name, file))
       })
       return new Response(rules.join('\n'))
     }

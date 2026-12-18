@@ -113,20 +113,21 @@ test('clicking color area changes fill color', async () => {
   await swatch.click()
 
   const colorArea = editor.page.locator('.cursor-crosshair').first()
-  await expect(colorArea).toBeVisible({ timeout: 5000 })
+  await expect(colorArea).toBeVisible()
 
   const box = await colorArea.boundingBox()
   await editor.page.mouse.click(
     expectDefined(box, 'color area bounds').x + expectDefined(box, 'color area bounds').width - 10,
     expectDefined(box, 'color area bounds').y + 10
   )
-  await editor.canvas.waitForRender()
-  await editor.page.waitForTimeout(100)
-
-  const after = await getNode(expectDefined(id, 'selected id'))
   const c1 = expectDefined(before, 'before node').fills[0].color
-  const c2 = expectDefined(after, 'after node').fills[0].color
-  expect(c1.r !== c2.r || c1.g !== c2.g || c1.b !== c2.b).toBe(true)
+  await expect
+    .poll(async () => {
+      const c2 = expectDefined(await getNode(expectDefined(id, 'selected id')), 'after node')
+        .fills[0].color
+      return c1.r !== c2.r || c1.g !== c2.g || c1.b !== c2.b
+    })
+    .toBe(true)
 
   // Close popover — click the swatch again to toggle it off
   await swatch.click()

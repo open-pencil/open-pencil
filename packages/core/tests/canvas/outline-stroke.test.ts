@@ -32,4 +32,20 @@ describe('canOutlineStroke', () => {
     expect(canOutlineStroke(rect({}))).toBe(false)
     expect(canOutlineStroke(rect({ fills: [{ ...solid, visible: false }] }))).toBe(false)
   })
+
+  test('an image fill does not keep a layer from being outlined, as in Figma', () => {
+    const image = {
+      type: 'IMAGE',
+      imageHash: 'image',
+      imageScaleMode: 'FILL',
+      color: { r: 0, g: 0, b: 0, a: 0 },
+      opacity: 1,
+      visible: true
+    } as const
+    expect(
+      canOutlineStroke(
+        rect({ fills: [image], strokes: [{ ...solid, weight: 2, align: 'CENTER' }] })
+      )
+    ).toBe(true)
+  })
 })

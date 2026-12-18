@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises'
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { repoPath } from '@open-pencil/test-support/paths'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 /** Drops files on the canvas the way a drag from the desktop delivers them. */

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 
 import * as v from 'valibot'
 
-import { nodeChangeToProps, sceneNodeToKiwi } from '@open-pencil/fig/node-change'
+import { nodeChangeToProps, sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type MaskType } from '@open-pencil/scene-graph'
 import { repoPath } from '@open-pencil/test-support/paths'
@@ -90,7 +90,7 @@ describe('Figma mask oracle', () => {
         index,
         { value: index + 2 },
         graph,
-        []
+        new FigBlobTable()
       )
 
       expect(changes[0].mask).toBe(true)

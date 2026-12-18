@@ -1,5 +1,6 @@
 export {
   clearRecentFiles,
+  forgetMissingRecentFiles,
   forgetRecentDocument,
   forgetRecentFile,
   forgetRecentStorageDocument,
@@ -25,5 +26,6 @@ export {
   drawHomeCardCover,
   cacheRecentFileThumbnail,
   loadCachedRecentFileThumbnail,
-  loadRecentFileThumbnail
+  loadRecentFileThumbnail,
+  homeCardCoverFromTiles
 } from './thumbnails'

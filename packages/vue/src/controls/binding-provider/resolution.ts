@@ -20,5 +20,9 @@ export function resolveEffectiveBindingValue(
   if (value && typeof value === 'object' && 'aliasId' in value) {
     return resolveEffectiveBindingValue(editor, value.aliasId, target, visited)
   }
+  // A formula, such as `spacing * 96`, is worked out in the layer's modes, as the canvas draws it.
+  if (value && typeof value === 'object' && 'expression' in value) {
+    return editor.graph.resolveVariableForNode(target.nodeId, variableId)
+  }
   return value
 }

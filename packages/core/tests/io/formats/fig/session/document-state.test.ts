@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { failingPopulationWorker, populationPort } from '#core-tests/helpers/fig/population-worker'
 
 import { createEditor } from '@open-pencil/core'
-import { exportFigFile } from '@open-pencil/core/io/formats/fig'
+import { exportFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
@@ -85,4 +85,50 @@ test('page preparation recovers from a failed worker without replacing the edite
     releaseFigPopulationWorker(graph)
   }
   expect(() => recoverReaderPage(graph, graph.getPages()[2].id)).toThrow('No reader recovery state')
+})
+
+test('a page loaded on this thread stops the worker, so pages it loads later keep their own layers', async () => {
+  await initCodec()
+  const source = new SceneGraph()
+  const component = source.createNode('COMPONENT', source.getPages()[0].id, { name: 'Card' })
+  source.createNode('RECTANGLE', component.id, { name: 'Body' })
+  source.createInstance(component.id, source.addPage('Second').id, { name: 'Second use' })
+  source.createInstance(component.id, source.addPage('Third').id, { name: 'Third use' })
+  const bytes = await exportFigFile(source)
+  const backend = openReaderSession(bytes.buffer as ArrayBuffer, 'first-page')
+  const graph = deserializeSceneGraph(serializeSceneGraph(backend.graph))
+  registerReaderRecovery(graph, bytes.buffer as ArrayBuffer, structuredClone(backend.checkpoint()))
+  const worker = populationPort()
+  const post = worker.port.postMessage.bind(worker.port)
+  worker.port.postMessage = (message) => {
+    post(message)
+    if (message.type !== 'populate') return
+    const result = structuredClone(backend.populate(message.pageId))
+    queueMicrotask(() =>
+      worker.send({
+        type: 'population-result',
+        requestId: message.requestId,
+        baseRevision: message.baseRevision,
+        ...result
+      })
+    )
+  }
+  registerFigPopulationWorker(graph, worker.worker, worker.port)
+  const editor = createEditor({ graph })
+  const [, second, third] = graph.getPages()
+  try {
+    // As saving after a component edit, or a PDF export, loads a page the editor has not shown.
+    expect(populateFigPage(graph, second.id)).toBe(true)
+    await editor.preparePage(third.id)
+
+    for (const page of [second, third]) {
+      const [use] = graph.getChildren(page.id)
+      const [body] = graph.getChildren(use.id)
+      expect(body.name).toBe('Body')
+      expect(body.parentId).toBe(use.id)
+    }
+    expect((await exportFigFile(graph)).byteLength).toBeGreaterThan(0)
+  } finally {
+    releaseFigPopulationWorker(graph)
+  }
 })

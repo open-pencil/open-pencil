@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 async function selectMCPSection(page: Page, mobile: boolean) {
@@ -39,7 +40,7 @@ for (const viewport of [
       page.getByText('Agents can inspect the document but cannot change it.', { exact: true })
     ).toBeVisible()
     await page.getByRole('button', { name: 'Add connection', exact: true }).click()
-    await expect(page.getByText('Enable for ACP agents', { exact: true })).toBeVisible()
+    await expect(page.getByText('Enable in the AI chat', { exact: true })).toBeVisible()
     await expect(page.getByText('Use bearer authentication', { exact: true })).toBeVisible()
     await page.getByRole('switch', { name: 'Use bearer authentication' }).click()
     await page.getByLabel('Bearer token', { exact: true }).fill('test-only-discarded-token')

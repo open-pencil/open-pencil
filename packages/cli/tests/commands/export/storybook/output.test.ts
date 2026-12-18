@@ -113,7 +113,7 @@ test('export CLI --css tailwind styles components with utilities instead of a st
 
   const invalid = await runCLI(['export', figPath, ...args, '--css', 'sass', '--output', output])
   expect(invalid.exitCode).toBe(1)
-  expect(invalid.stderr).toContain('Use inline or tailwind')
+  expect(invalid.stderr).toContain('Use inline, tailwind, tailwind-variants')
 
   const { exitCode } = await runCLI([
     'export',
@@ -127,6 +127,63 @@ test('export CLI --css tailwind styles components with utilities instead of a st
   expect(exitCode).toBe(0)
   expect(await outputEntries(output)).toEqual(['Badge.stories.ts', 'Badge.tsx'])
   expect(await Bun.file(join(output, 'Badge.tsx')).text()).toContain('"group/badge w-8 h-4')
+})
+
+test('export CLI --csf 4 writes stories from the project preview, and only for React and Vue', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'open-pencil-storybook-cli-'))
+  const figPath = await writeComponentFixture(dir, ['Badge'])
+  const output = join(dir, 'stories')
+  const args = [...STORYBOOK_EXPORT, '--no-design-images', '--output', output]
+
+  const invalid = await runCLI(['export', figPath, ...args, '--csf', '5'])
+  expect(invalid.exitCode).toBe(1)
+  expect(invalid.stderr).toContain('Use 3 or 4')
+  const html = await runCLI(['export', figPath, ...args, '--framework', 'html', '--csf', '4'])
+  expect(html.exitCode).toBe(1)
+  expect(html.stderr).toContain('HTML renderer has no definePreview')
+  const previewAlone = await runCLI(['export', figPath, ...args, '--preview', '#preview'])
+  expect(previewAlone.exitCode).toBe(1)
+  expect(previewAlone.stderr).toContain('add --csf 4')
+
+  const { exitCode } = await runCLI([
+    'export',
+    figPath,
+    ...args,
+    '--framework',
+    'vue',
+    '--csf',
+    '4',
+    '--preview',
+    '../.storybook/preview'
+  ])
+  expect(exitCode).toBe(0)
+  const stories = await Bun.file(join(output, 'Badge.stories.ts')).text()
+  expect(stories).toContain("import preview from '../.storybook/preview'")
+  expect(stories).toContain('const meta = preview.meta({')
+  expect(stories).toContain('export const Default = meta.story(')
+})
+
+test('export CLI --css tailwind-variants chooses utilities with a tv() call', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'open-pencil-storybook-cli-'))
+  const figPath = await writeComponentFixture(dir, ['Badge'])
+  const output = join(dir, 'stories')
+  const { exitCode } = await runCLI([
+    'export',
+    figPath,
+    ...STORYBOOK_EXPORT,
+    '--framework',
+    'react',
+    '--no-design-images',
+    '--css',
+    'tailwind-variants',
+    '--output',
+    output
+  ])
+  expect(exitCode).toBe(0)
+  expect(await outputEntries(output)).toEqual(['Badge.stories.ts', 'Badge.tsx'])
+  const source = await Bun.file(join(output, 'Badge.tsx')).text()
+  expect(source).toContain('import { tv } from "tailwind-variants"')
+  expect(source).toContain('root: "group/badge w-8 h-4')
 })
 
 test('export CLI keeps stories of other documents and refuses to overwrite them', async () => {

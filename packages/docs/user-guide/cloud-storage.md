@@ -1,15 +1,18 @@
 ---
-title: Cloud Storage
+pageClass: guide
+title: Bucket Storage
 description: Keep documents and component libraries in your own S3-compatible bucket — AWS S3, Backblaze B2, Cloudflare R2, MinIO, and others.
 ---
 
-# Cloud Storage
+# Bucket Storage
 
 OpenPencil can keep documents in a bucket you own on any S3-compatible service: AWS S3, Backblaze B2, Cloudflare R2, MinIO, and others. There is no OpenPencil server in between; the editor talks to your bucket directly with your own access keys.
 
+A bucket is file storage, not a server: every computer that uses it connects to it with its own keys, the last save of a document wins, and the bucket keeps no permissions or history of its own. To host OpenPencil for a team, with sharing and version history, run [OpenPencil Cloud](../development/cloud) on your own servers.
+
 ## Connect a Bucket
 
-Open **Settings → Storage**, select **S3 storage**, and fill in:
+Open **Settings → Storage**, select **S3 bucket**, and fill in:
 
 | Field                 | What to enter                                                                     |
 | --------------------- | --------------------------------------------------------------------------------- |
@@ -26,7 +29,7 @@ Endpoint examples:
 - Cloudflare R2: `https://<account-id>.r2.cloudflarestorage.com`
 - MinIO: `http://localhost:9000`, or wherever your server listens
 
-Select **Test connection** to check the endpoint, keys, and bucket before saving, then **Save**. OpenPencil addresses objects as `{endpoint}/{bucket}/{key}`, so the bucket name never goes into the endpoint.
+Select **Test connection** to check the endpoint, keys, and bucket before saving, then **Save**. OpenPencil adds the bucket to the endpoint itself, as `{endpoint}/{bucket}/{key}`, so leave the bucket name out of the endpoint.
 
 Access keys are kept in the system credential store in the desktop app. In the browser they are encrypted in browser storage, or kept only until you close the session when **Settings → General → Remember API keys on this device** is off.
 
@@ -54,7 +57,7 @@ The web app is moving from app.openpencil.dev to cloud.openpencil.dev: a rule se
 
 Open or create a document, then choose **File → Save to…**. With no Cloud workspace to choose from, the document is saved straight into the bucket; otherwise pick the bucket from the list. The tab stays bound to it: **Save** and auto-save now write to storage instead of a local file. A local `.fig` you had open keeps its last saved contents.
 
-To open stored documents, select your bucket in Home's sidebar; **File → Browse files…** opens Home where you left it. **New design** with the bucket selected creates a document in it. Home lists every document in the bucket with a preview read from the document itself, so listing a large file downloads only its embedded thumbnail.
+To open stored documents, select your bucket in Home's sidebar. **New design** with the bucket selected creates a document in it. Home lists every document in the bucket with a preview read from the document itself, so listing a large file downloads only its embedded thumbnail.
 
 ## How Saving Works
 
@@ -66,14 +69,14 @@ Documents you have opened stay cached on the device for faster reopening, up to 
 
 ## Component Libraries
 
-The bucket can also hold component libraries. In **Assets → Manage libraries**, switch the source to **Storage** to publish and enable libraries there instead of on this device. Publishing uses conditional writes, so two people publishing the same library at once can't overwrite each other's revision. See [Components](./components#component-libraries) for publishing and updating libraries.
+A document in the bucket can publish its components, styles, and variables as a library, and the bucket's other documents can use it: the library is the document itself, and publishing saves it there. Another computer finds the library once it connects to the same bucket. See [Component Libraries](./component-libraries).
 
 ## What's in the Bucket
 
-OpenPencil writes only under two prefixes and leaves everything else in the bucket alone:
+OpenPencil writes only under one prefix and leaves everything else in the bucket alone:
 
 - `open_pencil_storage/canvases/` — each document as `<id>.fig`, with its name and modification time in `<id>.meta.json`.
-- `open-pencil/libraries/` — each library's `manifest.json` and its published revisions.
+- `open_pencil_storage/libraries/` — for each library a document publishes, a small note naming that document.
 
 ## Provider Notes
 

@@ -7,8 +7,8 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { SkiaRenderer } from '#core/canvas'
-import type { RenderChunk } from '#core/canvas/renderer/chunks'
 import { recordRenderChunk, RenderChunkIndex } from '#core/canvas/renderer/chunks'
+import type { RenderChunk } from '#core/canvas/renderer/chunks'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 

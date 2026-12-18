@@ -59,7 +59,7 @@ describe('bindVariable emits node:updated event', () => {
 
 /** Variables whose only color matches the tests' 50% gray paint. */
 const GRAY_VARIABLES = {
-  counts: { COLOR: 1, FLOAT: 0, STRING: 0, BOOLEAN: 0 },
+  counts: { COLOR: 1, FLOAT: 0, STRING: 0, BOOLEAN: 0, EASING: 0, TIMING: 0 },
   colorsByHex: new Map([['#808080', { id: 'v1', name: 'Gray' }]])
 }
 
@@ -74,6 +74,9 @@ describe('no-hardcoded-colors lint checks indexed bindings', () => {
       x: 0,
       y: 0,
       rotation: 0,
+      skew: 0,
+      flipX: false,
+      flipY: false,
       visible: true,
       locked: false,
       opacity: 1,
@@ -105,6 +108,7 @@ describe('no-hardcoded-colors lint checks indexed bindings', () => {
     const messages: Array<{ message: string }> = []
     const context = {
       variables: GRAY_VARIABLES,
+      colorProfile: 'srgb' as const,
       isSharedStyle: () => false,
       report: (issue: { message: string }) => messages.push(issue),
       getConfig: () => ({}),
@@ -127,6 +131,9 @@ describe('no-hardcoded-colors lint checks indexed bindings', () => {
       x: 0,
       y: 0,
       rotation: 0,
+      skew: 0,
+      flipX: false,
+      flipY: false,
       visible: true,
       locked: false,
       opacity: 1,
@@ -158,6 +165,7 @@ describe('no-hardcoded-colors lint checks indexed bindings', () => {
     const messages: Array<{ message: string }> = []
     const context = {
       variables: GRAY_VARIABLES,
+      colorProfile: 'srgb' as const,
       isSharedStyle: () => false,
       report: (issue: { message: string }) => messages.push(issue),
       getConfig: () => ({}),
@@ -248,7 +256,7 @@ describe('bindVariable validation', () => {
     })
     const n = getNodeOrThrow(graph, node.id)
     // Set top-level dead data first
-    n.boundVariables['fills'] = 'v-color'
+    n.boundVariables = { ...n.boundVariables, fills: 'v-color' }
     // Now set a proper indexed binding — should auto-remove top-level
     graph.bindVariable(node.id, 'fills/0/color', 'v-color')
     expect(n.boundVariables['fills']).toBeUndefined()

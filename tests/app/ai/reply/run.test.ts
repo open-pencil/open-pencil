@@ -8,7 +8,7 @@ import { toRaw } from 'vue'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { markRunWork, runUndoEntries } from '@/app/ai/reply/run'
+import { markRunWork, runUndoSteps } from '@/app/ai/reply/run'
 import { currentRun, endRun, markRunPreview, runPageId, startRun } from '@/app/ai/tools'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
 import { createToolLoopTransport } from '@/app/ai/transports/tool-loop'
@@ -130,11 +130,11 @@ test("an edit that changes nothing adds no undo step and does not claim an earli
     const node = store.graph.createNode('RECTANGLE', a, { name: 'Card' })
     await runMessage(store, [{ toolName: 'delete_nodes', input: { ids: [node.id] } }])
     const deleted = expectDefined(store.undo.peekUndo(), 'delete entry')
-    expect(runUndoEntries(store)).toEqual([deleted])
+    expect(runUndoSteps(store)).toEqual([deleted.id])
 
     await runMessage(store, [{ toolName: 'delete_nodes', input: { ids: ['missing'] } }])
     expect(store.undo.peekUndo()).toBe(deleted)
-    expect(runUndoEntries(store)).toEqual([])
+    expect(runUndoSteps(store)).toEqual([])
   })
 })
 

@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { ListboxContent, ListboxGroup, ListboxGroupLabel, ListboxItem, ListboxRoot } from 'reka-ui'
+import {
+  ListboxContent,
+  ListboxGroup,
+  ListboxGroupLabel,
+  ListboxItem,
+  ListboxRoot,
+  type AcceptableValue
+} from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed, ref, useTemplateRef, type ComponentPublicInstance } from 'vue'
 
 import {
   isLibraryCollection,
   type VariableCollection,
+  type VariableType,
   type VariableValue
 } from '@open-pencil/scene-graph'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -20,6 +28,8 @@ import {
 import BindingPill from '@/components/ui/binding/BindingPill.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
+import { easingLabel } from '@/components/variables/easing/presets'
+import { easingThumbnail } from '@/components/variables/easing/thumbnail'
 import TokenCellInput from '@/components/variables/TokenCellInput.vue'
 import TokenRowMenu from '@/components/variables/TokenRowMenu.vue'
 import { VARIABLE_TYPE_ICONS } from '@/components/variables/type-icons'
@@ -48,9 +58,14 @@ const emit = defineEmits<{
 }>()
 
 const variables = useMessages('variables/panel')
+const easingText = useMessages('variables/easing')
 const ui = tv(tableTheme)()
 /** Figma does not show a variable the file adds to a library's collection; such a row says so. */
 const libraryCollection = computed(() => isLibraryCollection(collection))
+/** A library's own variable is the library's to change, as in Figma; one the file added is its. */
+function locked(row: TokenRow): boolean {
+  return libraryCollection.value && !!row.variable.key
+}
 
 const modes = computed(() =>
   modeIds ? collection.modes.filter((mode) => modeIds.includes(mode.modeId)) : collection.modes
@@ -93,6 +108,11 @@ const visibleIds = computed(() => rows.value.map((row) => row.variable.id))
 /** Where a Shift-click range starts: the last token clicked without Shift. */
 const anchorId = ref<string | null>(null)
 
+function selectIds(value: AcceptableValue) {
+  if (Array.isArray(value))
+    selectedIds.value = value.filter((id): id is string => typeof id === 'string')
+}
+
 /**
  * Pointer selection the way lists work elsewhere: Cmd or Ctrl adds or removes a token, Shift
  * selects the range from the last click, and a plain click selects just one.
@@ -118,11 +138,15 @@ function onSelect(event: CustomEvent<{ originalEvent: Event }>, id: string) {
 /** A cell being edited in place: a token's name, or one mode's number or text value. */
 const editing = ref<{ id: string; modeId?: string } | null>(null)
 
+const INLINE_TYPES = new Set<VariableType>(['FLOAT', 'TIMING', 'STRING'])
+
 function isEditing(id: string, modeId?: string) {
   return editing.value?.id === id && editing.value.modeId === modeId
 }
 
 function startRename(id: string) {
+  const row = groups.flatMap((group) => group.rows).find((item) => item.variable.id === id)
+  if (row && locked(row)) return
   editing.value = { id }
 }
 
@@ -134,11 +158,12 @@ function commitName(row: TokenRow, text: string) {
   if (path + label !== row.variable.name) emit('rename', row.variable.id, path + label)
 }
 
-/** Numbers and text edit in place; colors, booleans and aliases open the inspector instead. */
+/** Numbers, timings and text edit in place; other values and aliases open the inspector instead. */
 function editableValue(row: TokenRow, modeId: string) {
+  if (locked(row)) return false
   const value = row.variable.valuesByMode[modeId]
   const aliased = typeof value === 'object' && ('aliasId' in value || 'expression' in value)
-  return !aliased && (row.variable.type === 'FLOAT' || row.variable.type === 'STRING')
+  return !aliased && INLINE_TYPES.has(row.variable.type)
 }
 
 function startValueEdit(row: TokenRow, modeId: string) {
@@ -184,13 +209,14 @@ function dropEdge(id: string) {
 
 <template>
   <ListboxRoot
-    v-model="selectedIds"
+    :model-value="selectedIds"
     multiple
     selection-behavior="replace"
     :class="ui.root()"
     highlight-on-hover
     data-test-id="token-list"
     @keydown="onKeydown"
+    @update:model-value="selectIds"
   >
     <div :class="ui.header()" :style="columns" aria-hidden="true">
       <span>{{ labels.name }}</span>
@@ -289,6 +315,11 @@ function dropEdge(id: string) {
                   }"
                   :ui="{ root: 'size-3.5 shrink-0 rounded-sm' }"
                 />
+                <component
+                  :is="easingThumbnail(value.easing)"
+                  v-if="value.easing && !value.alias"
+                  :class="ui.icon()"
+                />
                 <template v-if="value.formula">
                   <Tip :label="value.formula">
                     <icon-lucide-square-function
@@ -308,7 +339,9 @@ function dropEdge(id: string) {
                   <BindingPill :class="ui.aliasPill()" :label="value.alias" />
                   <span v-if="value.result" :class="ui.aliasResult()">{{ value.result }}</span>
                 </template>
-                <span v-else class="truncate">{{ value.css }}</span>
+                <span v-else class="truncate">{{
+                  value.easing ? easingLabel(value.easing, easingText) : value.css
+                }}</span>
                 <!-- CSS writes the expression instead; the canvas, and this list, show the value. -->
                 <Tip v-if="value.expression" :label="value.expression">
                   <span :class="ui.expressionBadge()" :aria-label="variables.expression">CSS</span>

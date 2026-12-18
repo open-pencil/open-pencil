@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { normalizeFigFragment } from '#fig/document/fragment'
 import { derivedFrameEntriesOf, generationOverridesOf } from '#fig/node-change/generated/records'
-import { sceneNodeToKiwi } from '#fig/node-change/index'
+import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -101,7 +101,7 @@ describe('sticky notes', () => {
 
   test('export writes the sublayers on the note record, as Figma stores them', () => {
     const { graph, sticky } = importNote(scaledNote)
-    const records = sceneNodeToKiwi(sticky, guid(1), 0, { value: 10 }, graph, [])
+    const records = sceneNodeToKiwi(sticky, guid(1), 0, { value: 10 }, graph, new FigBlobTable())
     expect(records).toHaveLength(1)
     const [record] = records
     expect(record.type).toBe('STICKY')
@@ -130,7 +130,7 @@ describe('sticky notes', () => {
       author: 'Grace',
       color: STICKY_COLORS.yellow
     })
-    const [record] = sceneNodeToKiwi(note, guid(1), 0, { value: 10 }, graph, [])
+    const [record] = sceneNodeToKiwi(note, guid(1), 0, { value: 10 }, graph, new FigBlobTable())
     const { graph: reread, sticky } = importNote({ ...record, guid: guid(5) })
     expect(sticky.fills[0]?.color).toEqual(STICKY_COLORS.yellow)
     expect(sticky.effects).toHaveLength(3)
@@ -149,7 +149,7 @@ describe('sticky notes', () => {
     const { graph, sticky } = importNote(scaledNote)
     const author = expectDefined(stickySublayers(graph, sticky)).author
     graph.deleteNode(author.id)
-    const records = sceneNodeToKiwi(sticky, guid(1), 0, { value: 10 }, graph, [])
+    const records = sceneNodeToKiwi(sticky, guid(1), 0, { value: 10 }, graph, new FigBlobTable())
     expect(records.map((record) => record.type)).toEqual(['FRAME', 'TEXT'])
     expect(records[1].textData?.characters).toBe('Scaled')
     expect(records[0].nodeGenerationData).toBeUndefined()

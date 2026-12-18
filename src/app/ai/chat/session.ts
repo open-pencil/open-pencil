@@ -1,25 +1,26 @@
 import { Chat } from '@ai-sdk/vue'
 import type { ChatTransport, FinishReason, UIMessage } from 'ai'
-import type { ComputedRef, Ref } from 'vue'
 import { ref } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 
 import { acpAgentFor, AI_PROVIDERS } from '@open-pencil/core/constants'
 import type { AIProviderID } from '@open-pencil/core/constants'
+import { randomHex } from '@open-pencil/std/random'
 
 import { agentOwnChoices, type AgentChoices } from '@/app/ai/agents/acp/options'
+import type { AgentTurnUsage } from '@/app/ai/agents/acp/usage'
+import type { HarnessAuth } from '@/app/ai/agents/pi/process'
 import { readPiAccount } from '@/app/ai/agents/pi/settings'
 import { agentWorkspace } from '@/app/ai/agents/setup/native'
 import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/setup/readiness'
+import { noteReplyEnded } from '@/app/ai/chat/attention'
 import { classifyAIChatError, type AIChatFailure } from '@/app/ai/chat/failure'
-import { notifyReplyEnded } from '@/app/ai/chat/notifications'
-import { hasSteeringMessage } from '@/app/ai/chat/queue'
+import { notifyPermissionWaiting, notifyReplyEnded } from '@/app/ai/chat/notifications'
+import type { ChatQueue } from '@/app/ai/chat/queue'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
-import {
-  agentSessionChoices,
-  chatAgentChoices,
-  chatThinkingLevel,
-  chooseAgentOptions
-} from '@/app/ai/chat/thinking'
+import type { ChatChoices } from '@/app/ai/chat/thinking'
+import { pendingApprovals } from '@/app/ai/chat/tool-calls/approval'
+import { toolDisplayName } from '@/app/ai/chat/tool-calls/display'
 import {
   createAIModelRuntime,
   designModelProfile,
@@ -29,10 +30,11 @@ import {
 import { profileModelID, resolveLanguageModelID } from '@/app/ai/models/language-model'
 import { cloudCreditRefusal } from '@/app/ai/providers/openpencil/failure'
 import { OPENPENCIL_AI_PROVIDER } from '@/app/ai/providers/openpencil/provider'
+import { forgetAgentChat, linkAgentChat } from '@/app/ai/reply/run'
 import { settleMessage } from '@/app/ai/reply/settle'
 import { harnessSkills } from '@/app/ai/skills/harness'
 import { currentRun } from '@/app/ai/tools'
-import { ACPChatTransport, type AgentTurnUsage } from '@/app/ai/transports/acp'
+import { ACPChatTransport } from '@/app/ai/transports/acp'
 import { HarnessChatTransport } from '@/app/ai/transports/pi'
 import { createToolLoopTransport } from '@/app/ai/transports/tool-loop'
 import { restAgents } from '@/app/automation/agents'
@@ -44,8 +46,9 @@ import {
   recordModelStepCompleted
 } from '@/app/diagnostics/events'
 import type { AIDiagnosticContext } from '@/app/diagnostics/events/ai'
-import type { getActiveEditorStore } from '@/app/editor/active-store'
-import { buildPiMCPServers } from '@/app/integrations/mcp'
+import type { EditorStore } from '@/app/editor/active-store'
+import { buildPiMCPServers, enabledMCPConnections } from '@/app/integrations/mcp'
+import { createMCPToolSource, type MCPToolSource } from '@/app/integrations/mcp/tools'
 import { trackUsage } from '@/app/telemetry'
 
 import { createTraceStore } from './history/idb'
@@ -53,19 +56,27 @@ import type { AgentSessionLink } from './history/types'
 import { updateMessage } from './metadata'
 import { createRunRecorder } from './trace/recorder'
 
-type EditorStore = ReturnType<typeof getActiveEditorStore>
-
 type ChatSessionOptions = {
   isConfigured: ComputedRef<boolean>
   isACPProvider: ComputedRef<boolean>
   isHarnessProvider: ComputedRef<boolean>
   providerID: Ref<AIProviderID>
   credentialsReady: Promise<void>
-  getActiveEditorStore: () => EditorStore
+  /** The document this chat belongs to, whose tab it runs in whether shown or not. */
+  store: EditorStore
+  choices: ChatChoices
+  queue: ChatQueue
+  /**
+   * Bumped by settings any chat's transport reads; `harness` only by what Pi reads when its
+   * session starts, such as the skills.
+   */
+  revisions: { transport: Ref<number>; harness: Ref<number> }
 }
 
 /** The effort and modes of the profile a chat's agent session starts from. */
 export interface AgentChoicesLink {
+  /** The chat's own composer choices, which its session's offers and mode changes go to. */
+  state: ChatChoices
   profileId: AIModelProfileId
   /** The effort and modes the next prompt runs on; absent ones keep the agent's. */
   wanted: () => AgentChoices
@@ -98,7 +109,9 @@ export async function createACPTransport(
     model,
     choices: choices?.wanted,
     onChoices: (offered) => {
-      if (!choices || !offered) {
+      if (!choices) return
+      const { agentSessionChoices } = choices.state
+      if (!offered) {
         agentSessionChoices.value = null
         return
       }
@@ -118,7 +131,8 @@ export async function createACPTransport(
     },
     // Approving a plan can move the agent off Plan mode; the chat follows while it runs that profile.
     onAgentChoices: (moved) => {
-      if (choices && designModelProfile.value?.id === choices.profileId) chooseAgentOptions(moved)
+      if (choices && designModelProfile.value?.id === choices.profileId)
+        choices.state.chooseAgentOptions(moved)
     }
   })
 }
@@ -151,17 +165,30 @@ export function createChatSessionManager({
   isHarnessProvider,
   providerID,
   credentialsReady,
-  getActiveEditorStore
+  store,
+  choices,
+  queue,
+  revisions
 }: ChatSessionOptions) {
   const failure = ref<AIChatFailure | null>(null)
   // Bumped by anything that changes the transport; a chat keeps the revision it was built from.
-  let transportRevision = 0
-  let chatTransportRevision = 0
-  let currentChatStore: EditorStore | null = null
-  const currentChatMessages = new WeakMap<EditorStore, UIMessage[]>()
+  let localRevision = 0
+  const revision = () => `${revisions.transport.value}:${revisions.harness.value}:${localRevision}`
+  /** What makes this chat out of date: Pi also reads what only its session start takes. */
+  const builtFrom = (harness: boolean, at: string) => {
+    if (harness) return at
+    const [transport, , local] = at.split(':')
+    return `${transport}:${local}`
+  }
+  let chatRevision = ''
+  let chatIsHarness = false
   let chat: Chat<UIMessage> | null = null
   let acpTransportInstance: { destroy(): Promise<void> } | null = null
   let harnessTransportInstance: Pick<HarnessChatTransport, 'stop' | 'compact'> | null = null
+  /** The id the Pi agent's MCP calls carry, which ties them to this chat's document. */
+  let harnessChat: string | null = null
+  // The built-in agent's sessions with outside MCP servers, closed with its transport.
+  let mcpToolSource: MCPToolSource | null = null
   let overrideTransport: (() => ChatTransport<UIMessage>) | null = null
   let activeProviderError: unknown = null
   const runRecorder = createRunRecorder(createTraceStore())
@@ -205,15 +232,21 @@ export function createChatSessionManager({
   }
 
   function markTransportDirty() {
-    transportRevision++
+    localRevision++
   }
 
   async function destroyAgentTransports(): Promise<void> {
     const acp = acpTransportInstance
     const harness = harnessTransportInstance
+    const mcpTools = mcpToolSource
+    mcpToolSource = null
+    if (harnessChat) forgetAgentChat(harnessChat)
+    harnessChat = null
     acpTransportInstance = null
     harnessTransportInstance = null
-    const results = await Promise.allSettled([acp?.destroy(), harness?.stop()])
+    // The session that offered them ends; the next one reports its own.
+    choices.agentSessionChoices.value = null
+    const results = await Promise.allSettled([acp?.destroy(), harness?.stop(), mcpTools?.close()])
     const errors = results
       .filter((result) => result.status === 'rejected')
       .map((result) => result.reason)
@@ -252,11 +285,12 @@ export function createChatSessionManager({
       profileId === null
         ? undefined
         : {
+            state: choices,
             profileId,
             wanted: () => {
               const profile = designModelProfile.value
               const same = profile?.id === profileId && profileModelID(profile) === profileModel
-              return same ? chatAgentChoices.value : {}
+              return same ? choices.chatAgentChoices.value : {}
             }
           }
     )
@@ -264,7 +298,11 @@ export function createChatSessionManager({
     return transport
   }
 
-  async function createActiveHarnessTransport(sessionId: string, context: AIDiagnosticContext) {
+  async function createActiveHarnessTransport(
+    sessionId: string,
+    context: AIDiagnosticContext,
+    chat: string
+  ) {
     await destroyAgentTransports()
     const runtime = await createAIModelRuntime('design')
     if (runtime?.kind !== 'harness') throw new Error('The Design agent is not configured for Pi')
@@ -288,16 +326,16 @@ export function createChatSessionManager({
           permissionMode: runtime.role.profile.harnessPermissionMode ?? 'allow-edits'
         },
         instructions: systemPrompt(),
-        mcpServers: await buildPiMCPServers(),
+        mcpServers: await buildPiMCPServers({ chat }),
         skills: await harnessSkills()
       },
-      apiKey
-        ? { OPENPENCIL_HARNESS_API_KEY: apiKey }
-        : { OPENPENCIL_HARNESS_AGENT_DIR: account?.agentDir ?? '' },
+      harnessAuth(apiKey, account?.agentDir),
       undefined,
       (usage) => recordModelStepCompleted({ provider: providerID.value, model, ...usage }, context)
     )
     harnessTransportInstance = transport
+    harnessChat = chat
+    linkAgentChat(store, chat)
     return transport as ChatTransport<UIMessage>
   }
 
@@ -310,6 +348,12 @@ export function createChatSessionManager({
     if (runtime?.kind !== 'direct') {
       throw new Error('The Design model is not configured for direct API access')
     }
+    const mcpTools = createMCPToolSource(
+      () => enabledMCPConnections.value,
+      undefined,
+      diagnosticContext.sessionId
+    )
+    mcpToolSource = mcpTools
     return createToolLoopTransport({
       store,
       providerID: runtime.role.connection.providerID,
@@ -321,11 +365,13 @@ export function createChatSessionManager({
       }),
       minReasoningEffort: runtime.minReasoningEffort,
       maxOutputTokens: runtime.role.profile.maxOutputTokens,
-      thinkingLevel: () => chatThinkingLevel.value,
+      thinkingLevel: () => choices.chatThinkingLevel.value,
+      planMode: () => choices.planMode.value,
       onError: captureProviderError,
       diagnosticContext,
       recorder: runRecorder,
-      yieldWhen: hasSteeringMessage
+      yieldWhen: queue.hasSteeringMessage,
+      externalTools: (signal) => mcpTools.tools(signal)
     })
   }
 
@@ -337,15 +383,11 @@ export function createChatSessionManager({
     await credentialsReady
     if (!isConfigured.value) return null
 
-    const store = getActiveEditorStore()
-    if (currentChatStore && chat) {
-      currentChatMessages.set(currentChatStore, chat.messages)
-    }
-
-    if (!chat || chatTransportRevision !== transportRevision || currentChatStore !== store) {
+    if (!chat || builtFrom(chatIsHarness, revision()) !== chatRevision) {
       // Read before building: a change while the transport loads leaves this chat out of date.
-      const revision = transportRevision
-      const messages = initialMessages ?? currentChatMessages.get(store)
+      const startedAt = revision()
+      const harness = isHarnessProvider.value && !isACPProvider.value
+      const messages = initialMessages ?? chat?.messages
       const diagnosticContext: AIDiagnosticContext = { sessionId, runId: crypto.randomUUID() }
       // Failures belong to the provider this chat was created for, even if the profile changes.
       const chatProviderID = providerID.value
@@ -366,8 +408,9 @@ export function createChatSessionManager({
           if (chatId) restAgents('acp', chatId)
         }
       } else if (isHarnessProvider.value) {
-        restAgentsOnFinish = () => restAgents('harness')
-        transport = await createActiveHarnessTransport(sessionId, diagnosticContext)
+        const chat = randomHex(16)
+        restAgentsOnFinish = () => restAgents('harness', chat)
+        transport = await createActiveHarnessTransport(sessionId, diagnosticContext, chat)
       } else {
         transport = await createTransport(store, diagnosticContext)
       }
@@ -408,8 +451,13 @@ export function createChatSessionManager({
           if (event.isAbort || event.isDisconnect || event.isError) {
             void settleEndedReply(created, store, event.message.id, event.isAbort)
           }
+          noteReplyEnded(store, event)
           // A reply stopped by the person, or cut off with its connection, ends unannounced.
-          if (!event.isAbort && !event.isDisconnect)
+          if (event.isAbort || event.isDisconnect) return
+          const waiting = event.isError ? undefined : pendingApprovals(event.message)[0]
+          if (waiting)
+            notifyPermissionWaiting(store, providerName(chatProviderID), toolDisplayName(waiting))
+          else
             void notifyReplyEnded(
               store,
               providerName(chatProviderID),
@@ -418,19 +466,16 @@ export function createChatSessionManager({
         }
       })
       chat = created
-      currentChatStore = store
-      chatTransportRevision = revision
+      chatIsHarness = harness
+      chatRevision = builtFrom(harness, startedAt)
     }
     return chat
   }
 
   async function resetChat() {
-    if (currentChatStore) currentChatMessages.delete(currentChatStore)
     await destroyAgentTransports()
     failure.value = null
     chat = null
-    currentChatStore = null
-    chatTransportRevision = transportRevision
   }
 
   function setOverrideTransport(factory: (() => ChatTransport<UIMessage>) | null) {
@@ -452,4 +497,10 @@ export function createChatSessionManager({
     failure,
     clearFailure
   }
+}
+
+/** How the harness signs in: with the provider's API key, or else with Pi's own folder. */
+function harnessAuth(apiKey: string | null | undefined, agentDir: string | undefined): HarnessAuth {
+  if (apiKey) return { apiKey }
+  return agentDir ? { agentDir } : {}
 }

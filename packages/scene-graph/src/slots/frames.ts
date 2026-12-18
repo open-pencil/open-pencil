@@ -18,9 +18,8 @@ export function ownsSlotContent(
   propertyId = slotPropertyId(node)
 ): boolean {
   if (!propertyId) return false
-  let owner = node.parentId ? graph.nodes.get(node.parentId) : undefined
-  while (owner && owner.type !== 'INSTANCE')
-    owner = owner.parentId ? graph.nodes.get(owner.parentId) : undefined
+  if (!node.parentId) return false
+  const owner = graph.closest(node.parentId, (ancestor) => ancestor.type === 'INSTANCE')
   return !!owner && Object.hasOwn(owner.componentPropertyAssignments, propertyId)
 }
 

@@ -8,7 +8,7 @@ import {
   type FigRecordFieldPatch
 } from '@open-pencil/fig'
 import { derivedSymbolDataOf, symbolDataOf } from '@open-pencil/fig/instance-overrides'
-import type { FigNodeChangeExportRuntime } from '@open-pencil/fig/node-change'
+import type { FigBlobTable, FigNodeChangeExportRuntime } from '@open-pencil/fig/node-change'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
@@ -60,6 +60,7 @@ async function baselineRecords(
   info: FigArchiveRecordInfo,
   recordOwners: ReadonlyMap<string, string>,
   guids: ReadonlySet<string>,
+  blobs: FigBlobTable,
   write: RecordWriter
 ): Promise<Map<string, NodeChange> | null> {
   const baseline = archiveBaseline(source)
@@ -67,7 +68,7 @@ async function baselineRecords(
   const graph = archivedGraph(source, baseline)
   const setup = await prepareFigExport(graph, runtime, {
     nextLocalId: info.nextLocalId,
-    blobs: Array.from({ length: info.blobCount }, () => new Uint8Array(0)),
+    blobs,
     recordOwners,
     archiveRecordIds: info.recordIds
   })
@@ -180,6 +181,9 @@ function changedFields(saved: NodeChange, record: NodeChange): FigRecordFieldPat
  * where the document does, and the rest of the record, fields OpenPencil does not model among
  * them, stays as the archive saved it. A record whose untouched copy is unavailable is written
  * whole, as before.
+ *
+ * Both writes add to `blobs`, so geometry with the same bytes has the same index in each and
+ * compares equal, whatever order the writes made it in.
  */
 export async function narrowToChangedFields(
   source: SceneGraph,
@@ -187,6 +191,7 @@ export async function narrowToChangedFields(
   info: FigArchiveRecordInfo,
   recordOwners: ReadonlyMap<string, string>,
   written: readonly NodeChange[],
+  blobs: FigBlobTable,
   write: RecordWriter
 ): Promise<{ records: NodeChange[]; fields: FigRecordFieldPatch[] }> {
   const archived = new Set(info.recordIds)
@@ -197,7 +202,9 @@ export async function narrowToChangedFields(
     })
   )
   const baseline =
-    guids.size > 0 ? await baselineRecords(source, runtime, info, recordOwners, guids, write) : null
+    guids.size > 0
+      ? await baselineRecords(source, runtime, info, recordOwners, guids, blobs, write)
+      : null
   const records: NodeChange[] = []
   const fields: FigRecordFieldPatch[] = []
   for (const record of written) {

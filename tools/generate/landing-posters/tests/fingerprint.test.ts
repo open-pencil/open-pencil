@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -42,5 +43,17 @@ describe('landing poster fingerprint', () => {
     seen.add(await landingPosterFingerprint(dir, INPUTS))
 
     expect(seen.size).toBe(4)
+  })
+
+  test('leaves out files git ignores, such as a catalog a build writes into a source folder', async () => {
+    const dir = await fixture()
+    execFileSync('git', ['init', '-q'], { cwd: dir })
+    await writeFile(join(dir, '.gitignore'), 'src/generated.json\n')
+    const before = await landingPosterFingerprint(dir, INPUTS)
+
+    await writeFile(join(dir, 'src/generated.json'), '{}')
+    expect(await landingPosterFingerprint(dir, INPUTS)).toBe(before)
+    await writeFile(join(dir, 'src/tracked.ts'), 'export {}')
+    expect(await landingPosterFingerprint(dir, INPUTS)).not.toBe(before)
   })
 })

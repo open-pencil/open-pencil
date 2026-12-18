@@ -9,10 +9,13 @@ import { attachmentsForMessage } from '@/app/ai/attachment/presentation/store'
 import type { AttachmentPresentation } from '@/app/ai/attachment/presentation/types'
 import { compactionOf } from '@/app/ai/chat/compaction/marker'
 import { usageOf } from '@/app/ai/chat/metadata'
+import { planSpecOf } from '@/app/ai/chat/plan/mode'
 import type { QueuedMessage } from '@/app/ai/chat/queue'
+import type { PromptSuggestionGroup } from '@/app/ai/chat/suggestions/list'
 import { reviewOf } from '@/app/ai/review/message'
 import type { ReasoningDisplay } from '@/app/settings/preferences/store'
 import ChatReferenceText from '@/components/chat/reference/ChatReferenceText.vue'
+import ChatPromptSuggestions from '@/components/chat/suggestion/ChatPromptSuggestions.vue'
 import { CHAT_NODES_LIVE } from '@/components/chat/tool/context'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -22,6 +25,7 @@ import ChatMessage from './ChatMessage.vue'
 import { useScrollFollowing } from './transcript/useScrollFollowing'
 import ChatCompactionDivider from './turn/ChatCompactionDivider.vue'
 import ChatMessageQueued from './turn/ChatMessageQueued.vue'
+import ChatPlanCard from './turn/ChatPlanCard.vue'
 import ChatReviewCard from './turn/ChatReviewCard.vue'
 
 const {
@@ -38,7 +42,8 @@ const {
   sending = null,
   compacting = false,
   reviewing = false,
-  reviewsActionable = false
+  reviewsActionable = false,
+  suggestions = []
 } = defineProps<{
   messages: UIMessage[]
   status: ChatStatus
@@ -62,8 +67,10 @@ const {
   compacting?: boolean
   /** The Review model is reviewing the design, from a `/review`. */
   reviewing?: boolean
-  /** Whether a review's findings can be sent on now, which needs no live chat. */
+  /** Whether a review's findings or a plan can be sent on now, which needs no live chat. */
   reviewsActionable?: boolean
+  /** Example requests an empty chat offers; none where a message cannot be written. */
+  suggestions?: readonly PromptSuggestionGroup[]
 }>()
 const emit = defineEmits<{
   continue: []
@@ -73,6 +80,10 @@ const emit = defineEmits<{
   edit: [messageId: string, text: string]
   removeQueued: [id: string]
   fixReview: [messageId: string]
+  /** Build the plan a Plan mode reply wrote in its spec. */
+  buildPlan: [specId: string]
+  /** An example request was picked, to be put in the message field. */
+  suggest: [text: string]
 }>()
 const ai = useMessages('ai')
 provide(
@@ -90,14 +101,22 @@ const idle = computed(() => interactive && (status === 'ready' || status === 'er
 const lastMessage = computed(() => messages.at(-1))
 /**
  * Each message with the compaction it marks, which the transcript draws as a divider, and what
- * the first reply after that compaction reported its request held, or the design review it is.
+ * the first reply after that compaction reported its request held, the design review it is, or
+ * the spec its plan is in.
  */
 const entries = computed(() =>
   messages.map((message, index) => {
     // A compaction within a reply is drawn by the reply, at the step where it ran.
     const compaction = message.role === 'user' ? compactionOf(message) : null
     const review = compaction ? null : reviewOf(message)
-    return { message, compaction, review, tokensAfter: compaction ? tokensAfter(index) : null }
+    const plan = compaction || review ? null : planSpecOf(message)
+    return {
+      message,
+      compaction,
+      review,
+      plan,
+      tokensAfter: compaction ? tokensAfter(index) : null
+    }
   })
 )
 /** What the first reply after the compaction at `index` reported, before the next one. */
@@ -150,11 +169,16 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
         v-if="messages.length === 0 && sending === null && !compacting && !reviewing"
         data-test-id="chat-empty-state"
         :label="ai.describeCreateOrChange"
-        :ui="{ root: 'h-full' }"
+        :ui="{ root: 'h-full', content: 'w-full' }"
       >
         <template #icon>
           <icon-lucide-message-circle class="size-5" />
         </template>
+        <ChatPromptSuggestions
+          v-if="suggestions.length"
+          :groups="suggestions"
+          @pick="emit('suggest', $event)"
+        />
       </AppPlaceholder>
 
       <!-- Messages -->
@@ -165,7 +189,7 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
         class="flex flex-col gap-3 pb-5"
       >
         <template
-          v-for="({ message: msg, compaction, review, tokensAfter }, index) in entries"
+          v-for="({ message: msg, compaction, review, plan, tokensAfter }, index) in entries"
           :key="msg.id"
         >
           <ChatCompactionDivider
@@ -192,6 +216,12 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
             @revert="emit('revert', msg.id)"
             @restore="emit('restore', msg.id)"
             @edit="(text) => emit('edit', msg.id, text)"
+          />
+          <ChatPlanCard
+            v-if="plan && !(running && index === messages.length - 1)"
+            :spec-id="plan"
+            :can-build="reviewsActionable"
+            @build="emit('buildPlan', plan)"
           />
         </template>
 
@@ -232,7 +262,7 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
         <!-- Shown while the AI works, below whatever it has sent so far. -->
         <div v-if="isThinking" data-test-id="chat-typing-indicator" class="flex gap-2">
           <div
-            class="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted/20 text-3xs font-bold text-muted"
+            class="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted/20 text-3xs font-bold text-surface"
           >
             AI
           </div>

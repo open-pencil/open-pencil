@@ -15,6 +15,7 @@ import {
 import { limitToSelection } from '@/app/automation/bridge/selection-scope'
 import type { AutomationTarget } from '@/app/automation/bridge/target'
 import { useLibraryService } from '@/app/libraries'
+import { documentCatalog } from '@/app/libraries/catalog/document'
 
 type FigmaFactory = (
   store: AutomationTarget['store'],
@@ -76,7 +77,7 @@ export function createAutomationToolHandler(makeFigma: FigmaFactory) {
     const store = target.store
     const libraryService = useLibraryService()
     libraryService.bindEditor(store)
-    registerComponentCatalog(store.graph, libraryService)
+    registerComponentCatalog(store.graph, documentCatalog(libraryService, store))
     const figma = makeFigma(store, target.pageId, signal)
     const result = await runEditorTool({
       store,

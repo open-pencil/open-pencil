@@ -1,5 +1,8 @@
 import type { DBSchema } from 'idb'
 
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
+import { recoveryRecord } from '@/app/document/recovery/record'
 import type {
   RecoverySnapshot,
   RecoverySnapshotInput,
@@ -49,7 +52,7 @@ export function createIdbRecoveryStore(): RecoveryStore {
   return {
     async list() {
       const rows = await (await database.open()).getAll('meta')
-      return rows.toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+      return rows.toSorted((left, right) => compareCodeUnits(right.updatedAt, left.updatedAt))
     },
 
     async read(id: string) {
@@ -72,14 +75,7 @@ export function createIdbRecoveryStore(): RecoveryStore {
       const db = await database.open()
       const storeBinary = await binaryStorage()
       const transaction = db.transaction(['meta', 'fig', 'cover'], 'readwrite')
-      const metadata: RecoverySnapshotMeta = {
-        id: input.id,
-        sessionId: input.sessionId,
-        documentName: input.documentName || 'Untitled',
-        updatedAt: new Date().toISOString(),
-        byteLength: input.figBytes.byteLength,
-        formatVersion: 1
-      }
+      const metadata = recoveryRecord(input)
       await Promise.all([
         transaction.objectStore('meta').put(metadata),
         transaction.objectStore('fig').put(storeBinary(input.figBytes), input.id),
@@ -102,12 +98,14 @@ export function createIdbRecoveryStore(): RecoveryStore {
       ])
     },
 
-    async claim(id: string, sessionId: string) {
+    async claim(id: string, sessionId: string, from: string) {
       const db = await database.open()
       const transaction = db.transaction('meta', 'readwrite')
       const metadata = await transaction.store.get(id)
-      if (metadata) await transaction.store.put({ ...metadata, sessionId })
+      if (!metadata || metadata.sessionId !== from) return false
+      await transaction.store.put({ ...metadata, sessionId })
       await transaction.done
+      return true
     },
 
     async clear() {

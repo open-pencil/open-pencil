@@ -1,12 +1,12 @@
 import { reapplyInstanceComponentProperties } from '@open-pencil/core'
 import {
+  heldAssetHashes,
   materializeLibraryAsset,
   planOutdatedLibraryInstances,
   updateLibraryDefinitions,
   type ComponentLibraryRevision,
   type LibraryDefinitionUpdate
 } from '@open-pencil/core/library'
-import { captureGraphCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 
 import type { EditorStore } from '@/app/editor/session'
 import type { LibraryRevisionReader } from '@/app/libraries/updates/groups'
@@ -26,22 +26,8 @@ export function applyLibraryInstancePlans(
   plans: ReturnType<typeof planOutdatedLibraryInstances>,
   label: string
 ): void {
-  const apply = () => {
-    swapInstances(editor, plans)
-    editor.requestRender()
-  }
-  const restore = () => {
-    swapInstances(
-      editor,
-      plans.map((plan) => ({
-        instanceId: plan.instanceId,
-        componentId: plan.previousComponentId
-      }))
-    )
-    editor.requestRender()
-  }
-  apply()
-  editor.pushUndoEntry({ label, forward: apply, inverse: restore })
+  editor.recordEdit({ label, selection: 'keep' }, () => swapInstances(editor, plans))
+  editor.requestRender()
 }
 
 /**
@@ -58,6 +44,7 @@ async function withUnchanged(
 ): Promise<Set<string>> {
   const keys = new Set(assetKeys)
   const hashes = new Map(latest.manifest.assets.map((asset) => [asset.key, asset.contentHash]))
+  const heldHash = heldAssetHashes(editor.graph, latest.manifest.libraryId)
   for (const node of editor.graph.getAllNodes()) {
     const identity = node.librarySource?.identity
     if (identity?.libraryId !== latest.manifest.libraryId || keys.has(identity.assetKey)) continue
@@ -67,9 +54,13 @@ async function withUnchanged(
       keys.add(identity.assetKey)
       continue
     }
-    const previous = await getRevision(identity.libraryId, identity.revisionId)
-    const asset = previous.manifest.assets.find((entry) => entry.key === identity.assetKey)
-    if (asset?.contentHash === hash) keys.add(identity.assetKey)
+    const held = heldHash(identity.revisionId, identity.assetKey)
+    const previousHash =
+      held ??
+      (await getRevision(identity.libraryId, identity.revisionId)).manifest.assets.find(
+        (entry) => entry.key === identity.assetKey
+      )?.contentHash
+    if (previousHash === hash) keys.add(identity.assetKey)
   }
   return keys
 }
@@ -114,26 +105,16 @@ export async function updateLibraryDefinitionsInPlace(
     })
   }
   if (updates.length === 0) return false
-  const before = captureGraphCheckpoint(editor.graph)
-  const restore = (checkpoint: typeof before) => () => {
-    checkpoint.restore()
-    editor.refreshDocumentSettings()
-  }
-  try {
+  // An update that cannot be drawn, such as one leaving two components using each other, is
+  // rolled back whole, and undo puts the document back as it was.
+  editor.recordEdit({ label, selection: 'keep' }, () =>
     editor.updateEnabledLibraries(() => {
       for (const { revision, assetKeys } of updates) {
         const update = updateLibraryDefinitions(editor.graph, revision, { assetKeys })
         if (update.replaced.length > 0) replaceDefinitions(editor, revision, update)
       }
     })
-  } catch (error) {
-    // An update that cannot be drawn, such as one leaving two components using each other,
-    // must not leave half of it behind.
-    restore(before)()
-    throw error
-  }
-  const after = captureGraphCheckpoint(editor.graph)
+  )
   editor.requestRender()
-  editor.pushUndoEntry({ label, forward: restore(after), inverse: restore(before) })
   return true
 }

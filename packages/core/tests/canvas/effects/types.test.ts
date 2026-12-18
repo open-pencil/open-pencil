@@ -4,7 +4,7 @@ import { asCanvas, asDouble } from '#core-tests/canvas/helpers'
 
 import type { ImageFilter } from '@open-pencil/canvaskit'
 import { type Effect, SceneGraph } from '@open-pencil/scene-graph'
-import { blurReach } from '@open-pencil/scene-graph/geometry'
+import { blurReach } from '@open-pencil/scene-graph/blur'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -100,12 +100,12 @@ describe('Renderer handles all effect types (Behavioral)', () => {
     expect(canvas.drawPath).toHaveBeenCalled()
   })
 
-  test('handles BACKGROUND_BLUR', () => {
+  test('handles BACKGROUND_BLUR on a filled shape', () => {
     const r = createMockRenderer()
     const canvas = createMockCanvas()
     const node = effectNode({
       type: 'RECTANGLE',
-      fills: [],
+      fills: [OPAQUE_FILL],
       childIds: [],
       effects: [
         {

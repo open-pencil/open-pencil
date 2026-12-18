@@ -42,7 +42,7 @@ const font = computed(() => {
   if (variant !== 'section') return box
   return {
     ...box,
-    fontFamily: `'${SECTION_TITLE_FONT_FAMILY}', Inter, sans-serif`,
+    fontFamily: `'${SECTION_TITLE_FONT_FAMILY}', 'OpenPencil Interface', Inter, sans-serif`,
     transform: `translateY(${1 / pixelRatio.value}px)`
   }
 })

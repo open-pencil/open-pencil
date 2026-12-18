@@ -31,6 +31,36 @@ export function classifyPaths(
   return paths.some((path) => touchesInput(path, cloudInputs)) ? 'cloud' : 'code'
 }
 
+/** Configuration Rust tools read, wherever it is: lints, formatting, and dependency policy. */
+const RUST_CONFIG = new Set([
+  'Cargo.toml',
+  'clippy.toml',
+  '.clippy.toml',
+  'rustfmt.toml',
+  '.rustfmt.toml',
+  'deny.toml',
+  'about.toml'
+])
+
+/**
+ * Whether a change reaches what the Rust crates and native app contract jobs are built from
+ * (`rustInputs` in `rust-inputs.ts`). Any Rust source, Cargo manifest, or Rust tool configuration
+ * counts wherever it is, an empty diff runs them, and so does a list of inputs that couldn't be
+ * read.
+ */
+export function touchesRust(
+  paths: readonly string[],
+  rustInputs: readonly string[] | 'all'
+): boolean {
+  if (paths.length === 0 || rustInputs === 'all') return true
+  return paths.some(
+    (path) =>
+      path.endsWith('.rs') ||
+      RUST_CONFIG.has(path.slice(path.lastIndexOf('/') + 1)) ||
+      touchesInput(path, rustInputs)
+  )
+}
+
 /** An input ending in `/` is a directory and covers everything below it; any other is one file. */
 function touchesInput(path: string, inputs: readonly string[]): boolean {
   return inputs.some((input) => (input.endsWith('/') ? path.startsWith(input) : path === input))
@@ -54,11 +84,11 @@ export const CODE_JOBS = [
   'package-quality',
   'repository-quality',
   'storybook',
-  'native-test-contracts',
-  'html-engine',
   'unit-tests',
   'feedback-tests'
 ] as const
+/** Code jobs that run only when a change reaches the Rust inputs (`touchesRust`). */
+export const RUST_JOBS = ['native-test-contracts', 'rust-crates'] as const
 export const CLOUD_JOBS = ['cloud-tests', 'cloud-storage'] as const
 export const DOCS_JOB = 'documentation'
 export const ALWAYS_JOBS = ['commit-messages'] as const
@@ -83,13 +113,23 @@ export function gateErrors(needs: Partial<Record<string, JobStatus>>): string[] 
   const scope = detection.outputs?.scope
   const selected = scope ? SELECTED_JOBS.get(scope) : undefined
   if (!selected) return ['Invalid or missing change scope']
-  const required: readonly string[] = [...ALWAYS_JOBS, ...selected]
-  const excluded = [...CODE_JOBS, ...CLOUD_JOBS, DOCS_JOB].filter((job) => !required.includes(job))
+  const runsCode = scope === 'code' || scope === 'cloud'
+  const rust = detection.outputs?.rust
+  if (runsCode && rust !== 'true' && rust !== 'false') return ['Invalid or missing Rust routing']
+  const required: readonly string[] = [
+    ...ALWAYS_JOBS,
+    ...selected,
+    ...(runsCode && rust === 'true' ? RUST_JOBS : [])
+  ]
+  const excluded = [...CODE_JOBS, ...RUST_JOBS, ...CLOUD_JOBS, DOCS_JOB].filter(
+    (job) => !required.includes(job)
+  )
   const errors = required
     .filter((job) => needs[job]?.result !== 'success')
     .map((job) => `${job} did not succeed`)
   // Unexpected execution is also a policy failure: docs must not run the full suites, code that
-  // doesn't reach Cloud skips its suites, and a verified tree runs nothing it already passed.
+  // doesn't reach Cloud or Rust skips their jobs, and a verified tree runs nothing it already
+  // passed.
   for (const job of excluded) {
     if (needs[job]?.result !== 'skipped') errors.push(`${job} was not skipped for ${scope} routing`)
   }

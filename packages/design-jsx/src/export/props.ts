@@ -3,7 +3,8 @@ import { isEqual, omitBy, pick } from 'es-toolkit'
 import type { ArcData, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { DEFAULT_FONT_FAMILY } from '@open-pencil/scene-graph/constants'
 import { counterAxisSpacingOf, layoutSizing } from '@open-pencil/scene-graph/layout'
-import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
+import { createDefaultNode, defaultNodeName } from '@open-pencil/scene-graph/node-defaults'
+import { textLayerName } from '@open-pencil/scene-graph/text'
 import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
 import { vectorNetworkPaths } from '@open-pencil/scene-graph/vector-network'
 import { appendAll } from '@open-pencil/std/arrays'
@@ -21,6 +22,7 @@ import {
   formatTracks,
   getNodeContext
 } from './helpers'
+import { collectMotionProps } from './motion'
 import { collectEffectProps, collectFillProps, collectStrokeProps } from './paints'
 import { collectStateProps } from './state'
 import type { JSXProp } from './value'
@@ -130,6 +132,7 @@ function collectAppearanceProps(node: SceneNode, props: JSXProp[]): void {
   if (node.cornerSmoothing > 0) props.push(['cornerSmoothing', node.cornerSmoothing])
   if (node.opacity < 1) props.push(['opacity', Math.round(node.opacity * 100) / 100])
   if (node.rotation !== 0) props.push(['rotate', Math.round(node.rotation * 100) / 100])
+  if (node.skew !== 0) props.push(['skew', Math.round(node.skew * 100) / 100])
   if (node.flipX) props.push(['flipX', true])
   if (node.flipY) props.push(['flipY', true])
   if (node.blendMode !== 'PASS_THROUGH' && node.blendMode !== 'NORMAL') {
@@ -182,6 +185,7 @@ function collectSizingProps(
     if (node.width > 0) props.push(['w', node.width])
     if (node.height > 0) props.push(['h', node.height])
   }
+  collectRelativeSizeProps(node, props)
 
   if (!ctx.parentIsAutoLayout) return
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined
@@ -201,6 +205,22 @@ function collectSizingProps(
     const index = props.findIndex(([k]) => k === key)
     if (index === -1) props.push([key, 'fill'])
     else props[index] = [key, 'fill']
+  }
+}
+
+/** A relative size is written as its share, `"50%"` or `"100vw"`, in place of the size it gives. */
+function collectRelativeSizeProps(node: SceneNode, props: JSXProp[]): void {
+  const axes = [
+    ['w', node.relativeWidth, 'vw'],
+    ['h', node.relativeHeight, 'vh']
+  ] as const
+  for (const [key, relative, viewportUnit] of axes) {
+    if (!relative) continue
+    const unit = relative.basis === 'VIEWPORT' ? viewportUnit : '%'
+    const share = `${Number(relative.percent.toFixed(4))}${unit}`
+    const index = props.findIndex(([k]) => k === key)
+    if (index === -1) props.push([key, share])
+    else props[index] = [key, share]
   }
 }
 
@@ -354,7 +374,12 @@ export function collectProps(
   const props: JSXProp[] = []
   const ctx = getNodeContext(node, graph)
 
-  if (node.name && node.name !== node.type) props.push(['name', node.name])
+  // A name a render gives back is left out: a text's own while it follows its text, and another
+  // layer's type name. A text that keeps its name writes it, even when that is its type's name.
+  const followsText =
+    node.type === 'TEXT' && node.autoRename && node.name === textLayerName(node.text)
+  const givenBack = node.type === 'TEXT' ? followsText : node.name === defaultNodeName(node.type)
+  if (node.name && !givenBack) props.push(['name', node.name])
 
   collectPositionProps(node, ctx, props)
   collectSizingProps(node, ctx, graph, props)
@@ -368,6 +393,7 @@ export function collectProps(
   }
   collectShapeNodeProps(node, props)
   collectStateProps(node, ctx, props, variables)
+  collectMotionProps(node, graph, props)
 
   return withPropertyBindings(props, node, graph, reference)
 }

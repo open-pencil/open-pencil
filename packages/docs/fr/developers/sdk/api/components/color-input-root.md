@@ -12,4 +12,3 @@ L’application affiche le champ dans l’emplacement par défaut. Les noms `col
 ## Voir aussi
 
 - [ColorPickerRoot](./color-picker-root)
-- [useColorVariableBinding](../advanced/use-color-variable-binding)

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { lookupCollection, lookupMode } from '@open-pencil/scene-graph/variables'
+import { lookupCollection, lookupMode, lookupVariable } from '@open-pencil/scene-graph/variables'
 
 describe('variable lookup by ID or name', () => {
   test('a collection is found by its ID, then by its one exact name', () => {
@@ -37,5 +37,20 @@ describe('variable lookup by ID or name', () => {
       matches: [{ modeId: dark }, { modeId: again }]
     })
     expect(lookupMode(collection, 'Dim')).toEqual({ kind: 'missing' })
+  })
+
+  test('a variable is found by its ID, its name, or its collection and name', () => {
+    const graph = new SceneGraph()
+    const colors = graph.createCollection('Colors')
+    const sizes = graph.createCollection('Sizes')
+    const primary = graph.createVariable('color/primary', 'COLOR', colors.id)
+    const small = graph.createVariable('small', 'FLOAT', sizes.id)
+    const twin = graph.createVariable('small', 'FLOAT', colors.id)
+    expect(lookupVariable(graph, primary.id)).toEqual({ kind: 'found', value: primary })
+    expect(lookupVariable(graph, 'color/primary')).toEqual({ kind: 'found', value: primary })
+    expect(lookupVariable(graph, 'Colors/color/primary')).toEqual({ kind: 'found', value: primary })
+    expect(lookupVariable(graph, 'small')).toEqual({ kind: 'ambiguous', matches: [small, twin] })
+    expect(lookupVariable(graph, 'Sizes/small')).toEqual({ kind: 'found', value: small })
+    expect(lookupVariable(graph, 'Sizes/large')).toEqual({ kind: 'missing' })
   })
 })

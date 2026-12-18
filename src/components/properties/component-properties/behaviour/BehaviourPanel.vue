@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { useBehaviour } from '@open-pencil/vue/controls/behaviour'
+import { useBehaviour, useListingRole } from '@open-pencil/vue/controls/behaviour'
 
+import BehaviourListingSection from './BehaviourListingSection.vue'
 import BehaviourSection from './BehaviourSection.vue'
 
-/** The Behaviour section connected to the selected main component or component set. */
+/**
+ * The Behaviour section connected to the selected main component or component set, or, for a
+ * layer a menu or select lists, the role it has there.
+ */
 const behaviour = useBehaviour()
+const listing = useListingRole()
 </script>
 
 <template>
@@ -24,5 +29,15 @@ const behaviour = useBehaviour()
     @create-variant="behaviour.createVariant"
     @create-part="behaviour.createPart"
     @create-states="behaviour.createStates"
+    @add-transition="behaviour.addTransition"
+    @remove-transition="behaviour.removeTransition"
+    @set-transition="behaviour.setTransition"
+    @bind-transition="behaviour.bindTransition"
+  />
+  <!-- A main component inside another's menu or select has a role there besides its own behaviour. -->
+  <BehaviourListingSection
+    v-if="listing.role.value"
+    :listing="listing.role.value"
+    @set-role="listing.setRole"
   />
 </template>

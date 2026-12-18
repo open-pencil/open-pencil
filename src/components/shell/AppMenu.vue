@@ -1,22 +1,8 @@
 <script setup lang="ts">
 import { templateRef } from '@vueuse/core'
-import {
-  MenubarCheckboxItem,
-  MenubarContent,
-  MenubarItem,
-  MenubarItemIndicator,
-  MenubarMenu,
-  MenubarPortal,
-  MenubarSeparator,
-  MenubarSub,
-  MenubarSubContent,
-  MenubarSubTrigger,
-  MenubarTrigger
-} from 'reka-ui'
-import { shallowRef, useTemplateRef, watch } from 'vue'
-import IconChevronRight from '~icons/lucide/chevron-right'
+import { MenubarContent, MenubarMenu, MenubarPortal, MenubarTrigger } from 'reka-ui'
+import { useTemplateRef, watch } from 'vue'
 
-import type { MenuEntry } from '@open-pencil/vue/editor/menu-model'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { vTestId } from '@open-pencil/vue/testing'
 
@@ -24,27 +10,16 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { openSettingsDialog } from '@/app/settings/dialog'
 import { useAppMenu } from '@/app/shell/menu/app-menu'
 import { useDocumentNameRename } from '@/app/shell/menu/document-name'
-import {
-  hasMenuSubItems,
-  isMenuCheckbox,
-  isMenuSeparator,
-  menuChecked,
-  menuDisabled,
-  menuLabel,
-  menuShortcut,
-  menuSubItems,
-  runMenuAction,
-  updateMenuChecked
-} from '@/app/shell/menu/entry'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import { animationsEnabled } from '@/app/shell/motion'
 import { resolvedAppTheme } from '@/app/shell/theme'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import { CloudDocumentStatusHost, CloudReportButton } from '@/components/cloud/integration'
+import AppMenuItems from '@/components/shell/AppMenuItems.vue'
+import { useChosenMenuAction } from '@/components/shell/useChosenMenuAction'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { useScrollOverflow } from '@/components/ui/list/useScrollOverflow'
 import AppMenubarRoot from '@/components/ui/menu/AppMenubarRoot.vue'
-import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import { IS_TAURI } from '@/constants'
@@ -62,9 +37,7 @@ const t = useMessages('menu')
 const settings = useMessages('settings')
 
 const { topMenus } = useAppMenu()
-const menuCls = useMenuUI()
 const mainMenuCls = useMenuUI({ content: 'min-w-52' })
-const subMenuCls = useMenuUI({ content: 'min-w-44' })
 
 // A narrow panel clips the menubar; fade the clipped side and offer a chevron so it reads as scrollable.
 const menubar = useTemplateRef<HTMLElement>('menubar')
@@ -72,22 +45,7 @@ const { overflowStart, overflowEnd, scrollTowardHidden } = useScrollOverflow(men
   smooth: animationsEnabled
 })
 
-/**
- * A chosen command runs once its menu has closed and returned focus to its button, as a native
- * menu's does; run sooner, a popover it opens, such as Insert Icon's picker, would take that
- * returning focus as focus outside and close.
- */
-const chosen = shallowRef<MenuEntry | null>(null)
-
-function chooseMenuAction(entry: MenuEntry) {
-  chosen.value = entry
-}
-
-function runChosenAction() {
-  const entry = chosen.value
-  chosen.value = null
-  if (entry) runMenuAction(entry)
-}
+const { choose: chooseMenuAction, run: runChosenAction } = useChosenMenuAction()
 </script>
 
 <template>
@@ -156,71 +114,7 @@ function runChosenAction() {
                 @close-auto-focus="runChosenAction"
               >
                 <MenuScrollArea>
-                  <template v-for="(item, i) in menu.items" :key="i">
-                    <MenubarSeparator v-if="isMenuSeparator(item)" :class="menuCls.separator" />
-                    <MenubarSub v-else-if="hasMenuSubItems(item)">
-                      <MenubarSubTrigger :class="menuCls.item" :disabled="menuDisabled(item)">
-                        <span class="flex-1">{{ menuLabel(item) }}</span>
-                        <IconChevronRight data-direction="reading" class="size-3 text-muted" />
-                      </MenubarSubTrigger>
-                      <MenubarPortal>
-                        <MenubarSubContent :side-offset="4" :class="subMenuCls.content">
-                          <MenuScrollArea>
-                            <template v-for="(sub, j) in menuSubItems(item)" :key="j">
-                              <MenubarSeparator
-                                v-if="isMenuSeparator(sub)"
-                                :class="menuCls.separator"
-                              />
-                              <MenubarCheckboxItem
-                                v-else-if="isMenuCheckbox(sub)"
-                                :model-value="menuChecked(sub)"
-                                :class="menuCls.item"
-                                @update:model-value="updateMenuChecked(sub, $event as boolean)"
-                              >
-                                <span class="flex-1">{{ menuLabel(sub) }}</span>
-                                <MenubarItemIndicator class="text-surface">
-                                  <icon-lucide-check class="size-3.5" />
-                                </MenubarItemIndicator>
-                              </MenubarCheckboxItem>
-                              <MenubarItem
-                                v-else
-                                :class="menuCls.item"
-                                :disabled="menuDisabled(sub)"
-                                @select="chooseMenuAction(sub)"
-                              >
-                                <span class="flex-1">{{ menuLabel(sub) }}</span>
-                                <AppShortcutText v-if="menuShortcut(sub)">{{
-                                  menuShortcut(sub)
-                                }}</AppShortcutText>
-                              </MenubarItem>
-                            </template>
-                          </MenuScrollArea>
-                        </MenubarSubContent>
-                      </MenubarPortal>
-                    </MenubarSub>
-                    <MenubarCheckboxItem
-                      v-else-if="isMenuCheckbox(item)"
-                      :model-value="menuChecked(item)"
-                      :class="menuCls.item"
-                      @update:model-value="updateMenuChecked(item, $event as boolean)"
-                    >
-                      <span class="flex-1">{{ menuLabel(item) }}</span>
-                      <MenubarItemIndicator class="text-surface">
-                        <icon-lucide-check class="size-3.5" />
-                      </MenubarItemIndicator>
-                    </MenubarCheckboxItem>
-                    <MenubarItem
-                      v-else
-                      :class="menuCls.item"
-                      :disabled="menuDisabled(item)"
-                      @select="chooseMenuAction(item)"
-                    >
-                      <span class="flex-1">{{ menuLabel(item) }}</span>
-                      <AppShortcutText v-if="menuShortcut(item)">{{
-                        menuShortcut(item)
-                      }}</AppShortcutText>
-                    </MenubarItem>
-                  </template>
+                  <AppMenuItems :items="menu.items" @choose="chooseMenuAction" />
                 </MenuScrollArea>
               </MenubarContent>
             </MenubarPortal>

@@ -1,6 +1,15 @@
-import { bytesStream, readStreamBytes, renameFigArchive, streamFigArchive } from '@open-pencil/fig'
 import {
+  bytesStream,
+  figCheckpointRecords,
+  readStreamBytes,
+  renameFigArchive,
+  streamFigArchive,
+  type FigUnreadVariable
+} from '@open-pencil/fig'
+import {
+  isUnusedDeletedComponent,
   nameImagesForFigma,
+  placeKeyframeTracks,
   placeSlotContent,
   type FigNodeChangeExportRuntime,
   sceneNodeToKiwi
@@ -15,6 +24,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { figCompressionLevel } from '#core/io/formats/fig/compression'
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
+import { figArchive } from '#core/kiwi/fig/session/archive/access'
 import {
   hasPendingReaderPages,
   populateFigInternalPages,
@@ -26,8 +36,8 @@ import { originalFigArchive } from '#core/kiwi/fig/session/original-archive'
 import { compressFigCanvas } from './compress'
 import { archiveImagesNamedForFigma, writePatchedFigFile } from './patch'
 import { withFigExportRuntime } from './runtime'
+import { exportSchema } from './schema'
 import {
-  exportSchema,
   figExportRecordOptions,
   type FigExportSetup,
   figFileExtras,
@@ -35,9 +45,14 @@ import {
   type KiwiNodeChange,
   prepareFigExport
 } from './setup'
+import { savedSlotContentFor } from './slot-content'
 import { appendVariableNodeChanges, sequentialPositions, assignSharedStyleGuids } from './variables'
 
-type InternalResourceContext = FigExportSetup & { nodeChanges: KiwiNodeChange[] }
+type InternalResourceContext = FigExportSetup & {
+  nodeChanges: KiwiNodeChange[]
+  /** Variable records of the opened file the document never read, written back as they are. */
+  unreadVariables: readonly FigUnreadVariable[]
+}
 
 /**
  * Children already written under a canvas. Shared styles, variables and the canvas's own
@@ -78,8 +93,6 @@ function appendInternalResources(context: InternalResourceContext): void {
           nodeIdToGuid: context.nodeIdToGuid,
           fontDigestMap: context.fontDigestMap,
           varIdToGuid: context.varIdToGuid,
-          glyphBlobMap: context.glyphBlobMap,
-          blobIndexByHex: context.blobIndexByHex,
           assignedGuidValues: context.assignedGuidValues,
           componentPropertyDefinitionsById: context.componentPropertyDefinitionsById,
           modeIdToGuid: context.modeIdToGuid,
@@ -91,14 +104,15 @@ function appendInternalResources(context: InternalResourceContext): void {
       )
     )
   }
-  if (graph.variableCollections.size > 0) {
+  if (graph.variableCollections.size > 0 || context.unreadVariables.length > 0) {
     appendVariableNodeChanges(
       graph,
       nodeChanges,
       internalCanvasGuid,
       context.varIdToGuid,
       context.modeIdToGuid,
-      sequentialPositions(written + sharedStyleNodes.length)
+      sequentialPositions(written + sharedStyleNodes.length),
+      context.unreadVariables
     )
   }
 }
@@ -129,13 +143,22 @@ export async function exportFigFileStream(
       : bytesStream(originalArchive)
     if (reused) return reused
   }
+  // A layer a Shader effect draws is written with its frame standing in for it, and a patch keeps
+  // the archive's records of the frames written last time, so such a document is written whole.
+  const patches = reuseArchive && !hasShaderEffects(sourceGraph)
   return withFigExportRuntime(
     sourceGraph,
     options.ck,
     async (runtime) =>
-      (reuseArchive ? await writePatchedFigFile(sourceGraph, runtime, options) : null) ??
+      (patches ? await writePatchedFigFile(sourceGraph, runtime, options) : null) ??
       writeFigFile(sourceGraph, runtime, options)
   )
+}
+
+function hasShaderEffects(graph: SceneGraph): boolean {
+  for (const node of graph.nodes.values())
+    if (node.effects.some((effect) => effect.type === 'SHADER' && effect.shader)) return true
+  return false
 }
 
 /** `exportFigFileStream` read into one buffer, for callers that need the whole file. */
@@ -156,30 +179,47 @@ async function writeFigFile(
   // The export reads the document itself and writes nothing to it. Only pages still in the
   // archive need a copy, which they load into instead of the document.
   let graph = sourceGraph
+  let checkpoint = readerCheckpoint(sourceGraph)
   if (hasPendingReaderPages(sourceGraph)) {
     graph = cloneSceneGraphForFigExport(sourceGraph)
-    populateReaderExport(sourceGraph, graph)
+    checkpoint = populateReaderExport(sourceGraph, graph) ?? checkpoint
   }
+  const archived = await figArchive(sourceGraph)?.info()
   const setup = await prepareFigExport(graph, runtime, {
-    withoutComments: options.withoutComments
+    withoutComments: options.withoutComments,
+    // Records read from the file keep their GUIDs, slot content among them, and new ones start
+    // past every GUID the file holds.
+    recordOwners: checkpoint && figCheckpointRecords(checkpoint),
+    nextLocalId: archived?.nextLocalId,
+    unreadVariables: archived?.unreadVariables
   })
   const { compiled, schemaDeflated } = exportSchema(graph)
   const { canvasEntries, internalCanvasGuid, localIdCounter, blobs } = setup
   const nodeChanges: KiwiNodeChange[] = [setup.documentNc]
   for (const entry of canvasEntries) nodeChanges.push(entry.canvasNc)
 
-  appendInternalResources({ ...setup, nodeChanges })
+  appendInternalResources({
+    ...setup,
+    nodeChanges,
+    unreadVariables: archived?.unreadVariables ?? []
+  })
 
   const orderedCanvasEntries = [
     ...canvasEntries.filter((entry) => entry.page.internalOnly),
     ...canvasEntries.filter((entry) => !entry.page.internalOnly)
   ]
   const slotContentRecords: KiwiNodeChange[] = []
-  const recordOptions = { ...figExportRecordOptions(setup), slotContentRecords }
+  const keyframeRecords: KiwiNodeChange[] = []
+  const recordOptions = { ...figExportRecordOptions(setup), slotContentRecords, keyframeRecords }
   for (const { page, canvasGuid } of orderedCanvasEntries) {
     const children = graph
       .getChildren(page.id)
-      .filter((child) => !child.internalOnly && child.sharedStyleType === null)
+      .filter(
+        (child) =>
+          !child.internalOnly &&
+          child.sharedStyleType === null &&
+          !isUnusedDeletedComponent(graph, child)
+      )
     const base = countCanvasChildren(nodeChanges, canvasGuid)
     for (let i = 0; i < children.length; i++) {
       appendAll(
@@ -200,6 +240,22 @@ async function writeFigFile(
     const first = countCanvasChildren(nodeChanges, internalCanvasGuid)
     placeSlotContent(slotContentRecords, internalCanvasGuid, first, fractionalPosition)
     appendAll(nodeChanges, slotContentRecords)
+    let next = first + slotContentRecords.filter((record) => record.isSlotContent).length
+    const saved = savedSlotContentFor(
+      nodeChanges,
+      archived?.slotContent ?? { records: [], blobs: [] },
+      internalCanvasGuid,
+      () => fractionalPosition(next++),
+      blobs
+    )
+    appendAll(nodeChanges, saved)
+    placeKeyframeTracks(
+      keyframeRecords,
+      internalCanvasGuid,
+      countCanvasChildren(nodeChanges, internalCanvasGuid),
+      fractionalPosition
+    )
+    appendAll(nodeChanges, keyframeRecords)
   }
 
   const msg: Record<string, unknown> = {
@@ -209,13 +265,14 @@ async function writeFigFile(
     nodeChanges
   }
 
-  if (blobs.length > 0) {
-    msg.blobs = blobs.map((bytes) => ({ bytes }))
+  if (blobs.blobs.length > 0) {
+    msg.blobs = blobs.blobs.map((bytes) => ({ bytes }))
   }
 
-  const imageNames = nameImagesForFigma(nodeChanges, graph.images)
+  const images = new Map(graph.images)
+  const imageNames = nameImagesForFigma(nodeChanges, images)
   const kiwiData = compiled.encodeMessage(msg)
-  const extras = await figFileExtras(graph, imageNames, options)
+  const extras = await figFileExtras(graph, images, imageNames, options)
 
   const canvasFig = await compressFigCanvas({
     schemaDeflated,

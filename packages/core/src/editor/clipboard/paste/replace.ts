@@ -2,24 +2,12 @@ import { isNotNil } from 'es-toolkit/predicate'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@open-pencil/scene-graph/coordinate'
+import { keepUsedMainComponents } from '@open-pencil/scene-graph/instances'
 
 import { getNodeEditCapability } from '#core/editor/capabilities'
-import {
-  deleteIds,
-  type DeletedEntry,
-  recreateSnapshots,
-  restoreDeletedEntries
-} from '#core/editor/clipboard/history'
 import { translateOnCanvas } from '#core/editor/clipboard/placement'
-import { collectSubtrees, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 import { computeAllLayouts } from '#core/layout'
-
-export interface PasteHistoryOperation {
-  capture: () => void
-  undo: () => void
-  redo: () => void
-}
 
 export function selectedReplacementTargets(ctx: EditorContext) {
   const selected = [...ctx.state.selectedIds]
@@ -35,7 +23,7 @@ export function selectedReplacementTargets(ctx: EditorContext) {
 function reorderCreatedAtReplacementIndex(
   ctx: EditorContext,
   created: string[],
-  deleted: DeletedEntry[]
+  deleted: ReadonlyArray<{ parentId: string; index: number }>
 ) {
   const insertParentId = deleted[0]?.parentId
   if (!insertParentId) return
@@ -46,39 +34,6 @@ function reorderCreatedAtReplacementIndex(
     if (ctx.graph.getNode(created[i])?.parentId !== insertParentId) continue
     ctx.graph.insertChildAt(created[i], insertParentId, insertIndex + i)
   }
-}
-
-function pushPasteReplaceUndo(
-  ctx: EditorContext,
-  created: string[],
-  deleted: DeletedEntry[],
-  prevSelection: Set<string>,
-  operation?: PasteHistoryOperation
-) {
-  const createdSnapshots = collectSubtrees(ctx.graph, created)
-  const pageId = ctx.state.currentPageId
-  operation?.capture()
-  ctx.undo.push({
-    label: 'Paste to replace',
-    forward: () => {
-      ctx.graph.withBufferedEvents(() => {
-        // Restore first: validation or insertion failure must not delete the original targets.
-        if (operation) operation.redo()
-        else recreateSnapshots(ctx, createdSnapshots, pageId)
-        for (const { id } of deleted) ctx.graph.deleteNode(id)
-        reorderCreatedAtReplacementIndex(ctx, created, deleted)
-      })
-      computeAllLayouts(ctx.graph, pageId)
-      ctx.setSelectedIds(new Set(created))
-    },
-    inverse: () => {
-      if (operation) operation.undo()
-      else deleteIds(ctx, created)
-      restoreDeletedEntries(ctx, deleted)
-      computeAllLayouts(ctx.graph, pageId)
-      ctx.setSelectedIds(prevSelection)
-    }
-  })
 }
 
 /**
@@ -92,12 +47,11 @@ function alignWithTargets(ctx: EditorContext, created: string[], targets: SceneN
   translateOnCanvas(ctx.graph, created, to.x - from.x, to.y - from.y)
 }
 
+/** Puts pasted layers in the place of `targets`, which go, as Paste to replace does. */
 export function replaceTargetsWithCreated(
   ctx: EditorContext,
   created: string[],
-  targets: SceneNode[],
-  prevSelection: Set<string>,
-  operation?: PasteHistoryOperation
+  targets: SceneNode[]
 ) {
   if (created.length === 0 || targets.length === 0) return false
   const deleted = targets.map((node) => {
@@ -106,16 +60,18 @@ export function replaceTargetsWithCreated(
     return {
       id: node.id,
       parentId,
-      index: parent?.childIds.indexOf(node.id) ?? -1,
-      subtree: snapshotSubtree(ctx.graph, node.id)
+      index: parent?.childIds.indexOf(node.id) ?? -1
     }
   })
 
   alignWithTargets(ctx, created, targets)
   reorderCreatedAtReplacementIndex(ctx, created, deleted)
-  for (const { id } of deleted) ctx.graph.deleteNode(id)
+  const kept = keepUsedMainComponents(
+    ctx.graph,
+    deleted.map(({ id }) => id)
+  )
+  for (const { id } of deleted) if (!kept.has(id)) ctx.graph.deleteNode(id)
   computeAllLayouts(ctx.graph, ctx.state.currentPageId)
   ctx.setSelectedIds(new Set(created))
-  pushPasteReplaceUndo(ctx, created, deleted, prevSelection, operation)
   return true
 }

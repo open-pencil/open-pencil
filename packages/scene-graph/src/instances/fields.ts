@@ -30,6 +30,8 @@ export const INSTANCE_SYNC_FIELD_OWNERS: Readonly<Partial<Record<string, string>
   textParagraphs: 'text'
 }
 
+export const INSTANCE_ROOT_FOLLOWED_FIELDS = ['shrinksPastPadding'] as const
+
 /**
  * Where a component's layer sits and how it is shaped, which Figma refuses to override in an
  * instance ("This property cannot be overridden in an instance"), so its copies always follow.
@@ -41,6 +43,7 @@ export const INSTANCE_FOLLOWED_FIELDS = [
   'verticalConstraint',
   'layoutPositioning',
   'counterAxisAlignContent',
+  ...INSTANCE_ROOT_FOLLOWED_FIELDS,
   'isMask',
   'maskType',
   'maskIsOutline',
@@ -51,10 +54,12 @@ export const INSTANCE_FOLLOWED_FIELDS = [
   'connectorLineType',
   'connectorStartCap',
   'connectorEndCap',
-  'arcData',
-  'pointCount',
-  'starInnerRadius',
   'shapeWithTextType',
+  'slide',
+  'animation',
+  'keyframeTracks',
+  'timeline',
+  'motionPresets',
   'shapeUserHeight',
   'shapeTruncates'
 ] as const
@@ -72,6 +77,10 @@ export const INSTANCE_SYNC_PROPS: (keyof SceneNode)[] = difference(
     'gridPosition',
     'clipsContent',
     'layoutGrids',
+    // An ellipse's arc and a polygon's or star's points are the instance's to change (desktop 126).
+    'arcData',
+    'pointCount',
+    'starInnerRadius',
     'boundVariables',
     'variableModes',
     // Applied shared styles follow the component unless an instance overrides them.
@@ -79,6 +88,11 @@ export const INSTANCE_SYNC_PROPS: (keyof SceneNode)[] = difference(
   ],
   INSTANCE_FOLLOWED_FIELDS
 )
+
+export const INSTANCE_ROOT_SYNC_PROPS: (keyof SceneNode)[] = [
+  ...INSTANCE_SYNC_PROPS,
+  ...INSTANCE_ROOT_FOLLOWED_FIELDS
+]
 
 /** How a layer inside an instance sits in its parent and whether it is locked, which its overrides may change. */
 export const INSTANCE_SYNC_CHILD_PROPS = ['layoutGrow', 'layoutAlignSelf', 'locked'] as const

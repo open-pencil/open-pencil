@@ -6,7 +6,12 @@ import { placeFiles } from '@/app/document/io/place'
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 import { isDesignTokenFileName } from '@/app/editor/tokens/design-tokens'
 import { importTokenFiles } from '@/app/editor/tokens/dialog'
-import { isDOMDocumentFile, openDesignFile, openDesignFileBatch } from '@/app/shell/menu/files'
+import {
+  isDOMDocumentFile,
+  isMarkdownFile,
+  openDesignFile,
+  openDesignFileBatch
+} from '@/app/shell/menu/files'
 
 interface DroppedFile {
   file: File
@@ -51,10 +56,11 @@ function canvasUnder(event: DragEvent): HTMLCanvasElement | null {
 }
 
 /**
- * Opens documents dropped anywhere on the window in new tabs, as File → Open does. Images and
- * SVG files stay with the canvas, which places them; HTML pages dropped on the canvas of an open
- * document are placed there as layers too, as pasting them is; design token files open the
- * variables import of the document in view; any other file reports that it cannot be opened
+ * Opens documents dropped anywhere on the window in new tabs, as File → Open does. Images, SVG,
+ * and Lottie files dropped on the canvas stay with it, which places them; HTML pages and Markdown dropped on the canvas
+ * of an open document are placed there too, as layers and as a spec, a DESIGN.md as one whose front
+ * matter and the document's tokens stay in step; design token files open the variables import of
+ * the document in view; any other file reports that it cannot be opened
  * instead of being ignored.
  */
 export function useDocumentDrop() {
@@ -68,21 +74,25 @@ export function useDocumentDrop() {
     if (!event.dataTransfer || !hasFiles(event)) return
     // Without this the browser would navigate away to show the file.
     event.preventDefault()
+    // The canvas places what it can of what lands on it; anything dropped elsewhere opens here.
+    const canvas = canvasUnder(event)
     // Classify each file itself: `getAsFile()` may return a new `File`, not one from `files`.
     const dropped = droppedFiles(event.dataTransfer).filter(
-      ({ file }) => filterCanvasFiles([file]).length === 0
+      ({ file }) => !canvas || filterCanvasFiles([file]).length === 0
     )
-    // Token files are imported into the open document's variables, as its Import button does.
     const tokens = dropped.filter(({ file }) => isDesignTokenFileName(file.name))
     const store = getActiveEditorStoreOrNull()
+    // HTML and Markdown dropped on an open document's canvas join it, as images and SVG do.
+    const pages =
+      store && canvas
+        ? dropped.filter(({ file }) => isDOMDocumentFile(file.name) || isMarkdownFile(file.name))
+        : []
+    // Token files are imported into the open document's variables, as its Import button does.
     if (tokens.length > 0 && store)
       importTokenFiles(
         store,
         tokens.map(({ file }) => file)
       )
-    // HTML dropped on an open document's canvas joins it, as images and SVG do.
-    const canvas = canvasUnder(event)
-    const pages = store && canvas ? dropped.filter(({ file }) => isDOMDocumentFile(file.name)) : []
     if (store && canvas && pages.length > 0) {
       const bounds = canvas.getBoundingClientRect()
       const point = store.screenToCanvas(event.clientX - bounds.left, event.clientY - bounds.top)

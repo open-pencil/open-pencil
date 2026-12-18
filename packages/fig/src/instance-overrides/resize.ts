@@ -1,6 +1,8 @@
-import type { Vector } from '@open-pencil/kiwi/fig'
+import type { Matrix, Vector } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { constrainedChildRect, type ConstrainedRect } from '@open-pencil/scene-graph/resize'
 
+import { mapConstraint, recordAspectRatio } from '../node-change/convert'
 import type { InstanceOccurrence } from './occurrence/types'
 import { growInheritedOutlineScale } from './scale/outline'
 import { uniformScaleOf } from './types'
@@ -19,56 +21,56 @@ export function applyPlacedConstraints(
   )
 }
 
-function constrainedAxis(
-  position: number,
-  size: number,
-  before: number,
-  after: number,
-  constraint: string | undefined
-) {
-  const delta = after - before
-  if (constraint === 'SCALE' && before > 0) {
-    const factor = after / before
-    return { position: position * factor, size: size * factor }
-  }
-  if (constraint === 'MAX') return { position: position + delta, size }
-  if (constraint === 'CENTER') return { position: position + delta / 2, size }
-  if (constraint === 'STRETCH') return { position, size: Math.max(0, size + delta) }
-  return { position, size }
-}
-
 /** Apply freeform resize constraints in occurrence coordinates before saved derived bounds. */
 export function resizeFreeformOccurrence(
   root: InstanceOccurrence,
   before: Vector,
   after: Vector
 ): void {
-  if (before.x === after.x && before.y === after.y) return
+  if (before.x === after.x && before.y === after.y) {
+    return
+  }
   const autoLayout = root.properties.stackMode && root.properties.stackMode !== 'NONE'
   for (const child of root.children) {
     const props = child.properties
-    if (autoLayout && props.stackPositioning !== 'ABSOLUTE') continue
-    if (!props.size) continue
+    if (autoLayout && props.stackPositioning !== 'ABSOLUTE') {
+      continue
+    }
+    if (!props.size) {
+      continue
+    }
     const transform = props.transform ?? { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-    const x = constrainedAxis(
-      transform.m02,
-      props.size.x,
-      before.x,
-      after.x,
-      props.horizontalConstraint
+    const rect = constrainedChildRect(
+      { x: transform.m02, y: transform.m12, width: props.size.x, height: props.size.y },
+      { width: before.x, height: before.y },
+      { width: after.x, height: after.y },
+      mapConstraint(props.horizontalConstraint),
+      mapConstraint(props.verticalConstraint),
+      recordAspectRatio(props)
     )
-    const y = constrainedAxis(
-      transform.m12,
-      props.size.y,
-      before.y,
-      after.y,
-      props.verticalConstraint
-    )
-    const size = { x: x.size, y: y.size }
+    const size = { x: rect.width, y: rect.height }
     resizeFreeformOccurrence(child, props.size, size)
-    if (props.type === 'VECTOR' && props.size.x > 0 && props.size.y > 0)
+    if (props.type === 'VECTOR' && props.size.x > 0 && props.size.y > 0) {
       growInheritedOutlineScale(child, size.x / props.size.x, size.y / props.size.y)
+    }
     props.size = size
-    props.transform = { ...transform, m02: x.position, m12: y.position }
+    props.transform = placedTransform(transform, rect)
   }
+}
+
+function placedTransform(transform: Matrix, rect: ConstrainedRect): Matrix {
+  const placed = { ...transform, m02: rect.x, m12: rect.y }
+  if (rect.flipsX) {
+    placed.m00 = -transform.m00
+    placed.m10 = -transform.m10
+    placed.m02 += rect.width * transform.m00
+    placed.m12 += rect.width * transform.m10
+  }
+  if (rect.flipsY) {
+    placed.m01 = -transform.m01
+    placed.m11 = -transform.m11
+    placed.m02 += rect.height * transform.m01
+    placed.m12 += rect.height * transform.m11
+  }
+  return placed
 }

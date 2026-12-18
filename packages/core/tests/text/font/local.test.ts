@@ -100,6 +100,23 @@ describe('readLocalFace', () => {
     expect(await readLocalFace(fonts, 'Inter Variable', 'Compressed', names)).toBeNull()
     expect(reads).toEqual([])
   })
+
+  test('passes over a face it cannot read, and fails only when it found none', async () => {
+    const unreadable: FontData = {
+      ...localFace('Inter Variable Heavy', 'Display', INTER_VARIABLE),
+      blob: () => Promise.reject(new Error('The font file is gone'))
+    }
+    const readable = localFace('Inter Variable Text', 'Regular', INTER_VARIABLE)
+    expect(await familyOf(readLocalFace([unreadable, readable], 'Inter Variable', 'Bold'))).toBe(
+      'Inter Variable'
+    )
+    expect(await familyOf(readLocalFace([readable, unreadable], 'Inter Variable', 'Bold'))).toBe(
+      'Inter Variable'
+    )
+    await expect(readLocalFace([unreadable], 'Inter Variable', 'Bold')).rejects.toThrow(
+      'The font file is gone'
+    )
+  })
 })
 
 describe('the names a local face’s own font gives it', () => {

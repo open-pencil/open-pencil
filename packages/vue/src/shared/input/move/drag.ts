@@ -1,4 +1,7 @@
+import { pick } from 'es-toolkit/object'
+
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { REPARENTED_SHAPE_FIELDS } from '@open-pencil/scene-graph/fields'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -291,6 +294,23 @@ function applyFinalPositions(d: DragMove, editor: Editor, landings: Landings) {
   }
 }
 
+/**
+ * Keys the move at the playhead while a Motion timeline is open, as Figma's Motion mode does: the
+ * layers' own positions go back to where they were and each moved axis keys the drop. False when
+ * no timeline is open, a layer is not on it, or the drag duplicates, so the move lands as usual.
+ */
+function keyMoveOnTimeline(d: DragMove, editor: Editor, landings: Landings): boolean {
+  if (d.duplicated || !editor.state.motionPlayhead) return false
+  const moves = new Map(
+    [...d.originals].map(([id, orig]) => {
+      const landing = landings.get(id)
+      return [id, { x: (landing?.x ?? orig.x) - orig.x, y: (landing?.y ?? orig.y) - orig.y }]
+    })
+  )
+  restoreOriginalPositions(d, editor)
+  return editor.keyLayerMove(moves)
+}
+
 /** Closes the gaps moved layers leave in auto layout frames. */
 function layOutOriginalParents(d: DragMove, editor: Editor) {
   for (const parentId of new Set([...d.originals.values()].map((orig) => orig.parentId))) {
@@ -311,6 +331,10 @@ function ignoreTargetAutoLayout(d: DragMove, editor: Editor) {
 
 function dropMovedNodes(d: DragMove, editor: Editor) {
   const ids = [...d.originals.keys()]
+  for (const [id, place] of d.originals) {
+    const node = editor.graph.getNode(id)
+    if (node) place.shape = pick(node, REPARENTED_SHAPE_FIELDS)
+  }
   reparentDroppedNodes(editor, ids, editor.state.dropTargetId)
   for (const id of ids) {
     if (editor.graph.getNode(id)?.type === 'SECTION') editor.adoptCoveredLayers(id)
@@ -444,6 +468,12 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
 
   if (d.duplicated && !moved) {
     discardDuplicates(d, editor)
+    return
+  }
+
+  // On a Motion timeline a drag keys where the layers were dropped at the playhead.
+  if (moved && keyMoveOnTimeline(d, editor, landings)) {
+    editor.setDropTarget(null)
     return
   }
 

@@ -1,13 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 
-import {
-  agentSessionChoices,
-  chatAgentChoices,
-  chatAgentDefaults,
-  chatAgentOptions,
-  chooseAgentOption,
-  chooseAgentOptions
-} from '@/app/ai/chat/thinking'
+import { createChatChoices } from '@/app/ai/chat/thinking'
 import {
   modelSettingsSnapshot,
   replaceAIModelSettings,
@@ -21,6 +14,7 @@ const OFFERED = {
 }
 
 let original: AIModelSettings
+let choices = createChatChoices()
 
 /** Two Claude Code profiles, which may run models that offer different efforts. */
 function settings(): AIModelSettings {
@@ -51,31 +45,31 @@ function settings(): AIModelSettings {
 }
 
 beforeEach(() => {
+  choices = createChatChoices()
   original = modelSettingsSnapshot()
   replaceAIModelSettings(settings())
 })
 
 afterEach(() => {
-  agentSessionChoices.value = null
   replaceAIModelSettings(original)
 })
 
 test('the composer offers a session’s options only for the profile it started from', () => {
-  agentSessionChoices.value = {
+  choices.agentSessionChoices.value = {
     profileId: 'model-opus',
     modelID: 'opus',
     choices: OFFERED,
     defaults: {}
   }
   // An option with no values to choose from is left out.
-  expect(chatAgentOptions.value).toEqual({ thought_level: OFFERED.thought_level })
+  expect(choices.chatAgentOptions.value).toEqual({ thought_level: OFFERED.thought_level })
   // Haiku's options were never read, so it offers none until its own session reports them.
   setModelRoleAssignment('design', 'model-haiku')
-  expect(chatAgentOptions.value).toBeNull()
+  expect(choices.chatAgentOptions.value).toBeNull()
 })
 
 test('the composer drops a session’s options once its profile runs another model', () => {
-  agentSessionChoices.value = {
+  choices.agentSessionChoices.value = {
     profileId: 'model-opus',
     modelID: 'opus',
     choices: OFFERED,
@@ -83,8 +77,8 @@ test('the composer drops a session’s options once its profile runs another mod
   }
   const [opus, haiku] = settings().models
   replaceAIModelSettings({ ...settings(), models: [{ ...opus, modelID: 'sonnet' }, haiku] })
-  expect(chatAgentOptions.value).toBeNull()
-  expect(chatAgentDefaults.value).toEqual({})
+  expect(choices.chatAgentOptions.value).toBeNull()
+  expect(choices.chatAgentDefaults.value).toEqual({})
 })
 
 test('the composer’s choices go over the profile’s, for the profile they were made for', () => {
@@ -93,15 +87,22 @@ test('the composer’s choices go over the profile’s, for the profile they wer
     ...settings(),
     models: [{ ...opus, agentChoices: { thought_level: 'low', mode: 'auto' } }, haiku]
   })
-  chooseAgentOption('mode', 'plan')
-  expect(chatAgentChoices.value).toEqual({ thought_level: 'low', mode: 'plan' })
+  choices.chooseAgentOption('mode', 'plan')
+  expect(choices.chatAgentChoices.value).toEqual({ thought_level: 'low', mode: 'plan' })
   setModelRoleAssignment('design', 'model-haiku')
-  expect(chatAgentChoices.value).toEqual({})
+  expect(choices.chatAgentChoices.value).toEqual({})
 })
 
 test('another model drops the composer’s effort for its profile, and keeps its modes', () => {
-  chooseAgentOptions({ thought_level: 'max', mode: 'plan' })
+  choices.chooseAgentOptions({ thought_level: 'max', mode: 'plan' })
   const [opus, haiku] = settings().models
   replaceAIModelSettings({ ...settings(), models: [{ ...opus, modelID: 'sonnet' }, haiku] })
-  expect(chatAgentChoices.value).toEqual({ mode: 'plan' })
+  expect(choices.chatAgentChoices.value).toEqual({ mode: 'plan' })
+})
+
+test('each chat keeps its own choices', () => {
+  const other = createChatChoices()
+  choices.chooseAgentOption('mode', 'plan')
+  expect(choices.chatAgentChoices.value).toEqual({ mode: 'plan' })
+  expect(other.chatAgentChoices.value).toEqual({})
 })

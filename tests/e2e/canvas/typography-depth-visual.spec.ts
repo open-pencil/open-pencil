@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import { probeParagraphBuilds } from '#tests/helpers/canvas/text-preparation'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -74,8 +75,7 @@ test('text case vertical alignment and ending truncation', async () => {
     store.requestRender()
     return preview.id
   })
-  await editor.canvas.waitForRender()
-  await editor.page.waitForTimeout(300)
+  await waitForSettledScene(editor.page)
   editor.canvas.assertNoErrors()
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('typography-depth.png')
 

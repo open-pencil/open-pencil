@@ -7,8 +7,8 @@ import {
   parseShortcut
 } from '@open-pencil/vue/editor/commands'
 
-import type { AppMenuActionItem, AppMenuEntry, AppMenuGroupSchema } from '@/app/shell/menu/schema'
 import { APP_MENU_APP_ITEMS, APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
+import type { AppMenuActionItem, AppMenuEntry, AppMenuGroupSchema } from '@/app/shell/menu/schema'
 
 function isActionItem(entry: AppMenuEntry): entry is AppMenuActionItem {
   return !('type' in entry && entry.type === 'separator')

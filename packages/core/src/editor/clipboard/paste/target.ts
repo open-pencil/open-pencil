@@ -1,11 +1,13 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import { createsComponentCycle, cycleSafeParent } from '@open-pencil/scene-graph/instances'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { acceptingParent } from '#core/editor/components/slots'
 import type { EditorContext } from '#core/editor/types'
+import { canvasRootId } from '#core/editor/views'
 
 /**
  * Where ordinary paste and file drops insert; replacement paste uses its target's parent.
@@ -17,12 +19,16 @@ export function resolvePasteTarget(ctx: Pick<EditorContext, 'graph' | 'state'>):
 
 function pasteTargetCandidate(ctx: Pick<EditorContext, 'graph' | 'state'>): string {
   if (ctx.state.enteredContainerId) return ctx.state.enteredContainerId
+  const root = canvasRootId(ctx.graph, ctx.state)
   const ids = [...ctx.state.selectedIds]
-  if (ids.length !== 1) return ctx.state.currentPageId
+  if (ids.length !== 1) return root
   const node = ctx.graph.getNode(ids[0])
-  if (!node) return ctx.state.currentPageId
+  // A layer selected off the slide on the stage is hidden there, so the paste stays on the stage.
+  const offStage =
+    root !== ctx.state.currentPageId && node?.id !== root && !ctx.graph.isDescendant(ids[0], root)
+  if (!node || offStage) return root
   if (CONTAINER_TYPES.has(node.type) && node.type !== 'CANVAS') return node.id
-  return node.parentId ?? ctx.state.currentPageId
+  return node.parentId ?? root
 }
 
 /**
@@ -38,6 +44,11 @@ export function sourcePasteTarget(
   if (!id || rest.some((other) => other !== id)) return null
   if (ctx.state.selectedIds.size > 0 || ctx.state.enteredContainerId) return null
   if (!ctx.graph.getNode(id) || ctx.graph.pageOf(id) !== ctx.state.currentPageId) return null
+  // With a slide on the stage, layers go back only to a place on it, where they can be seen.
+  const root = canvasRootId(ctx.graph, ctx.state)
+  if (root !== ctx.state.currentPageId && id !== root && !ctx.graph.isDescendant(id, root)) {
+    return null
+  }
   return acceptingParent(ctx, id) === id ? id : null
 }
 
@@ -60,17 +71,94 @@ export function requestedPasteTarget(
 
 type PastedTree = SceneNode & { children?: PastedTree[] }
 
-/** The document's components that pasted instances point at; copied components are new ones. */
-export function pastedComponentIds(graph: SceneGraph, trees: readonly PastedTree[]): string[] {
+/**
+ * Whether a pasted component is one of this document's own, still in place: one deleted to the
+ * internal page or copied from another document pastes as a new component.
+ */
+export function livePastedComponent(
+  graph: SceneGraph,
+  node: PastedTree,
+  sameDocument: boolean
+): boolean {
+  if (!sameDocument || node.type !== 'COMPONENT') return false
+  if (graph.getNode(node.id)?.type !== 'COMPONENT') return false
+  const pageId = graph.pageOf(node.id)
+  return !pageId || !graph.getNode(pageId)?.internalOnly
+}
+
+/**
+ * The set a live variant pasted onto itself, or into its own layers, goes into as a new variant:
+ * Figma pastes a main component beside itself, and beside a variant is its set.
+ */
+function ownVariantSet(
+  graph: SceneGraph,
+  targetId: string,
+  liveComponentIds: ReadonlySet<string>
+): string | null {
+  for (const id of liveComponentIds) {
+    if (targetId !== id && !graph.isDescendant(targetId, id)) continue
+    const parentId = graph.getNode(id)?.parentId
+    if (parentId && graph.getNode(parentId)?.type === 'COMPONENT_SET') return parentId
+  }
+  return null
+}
+
+/**
+ * The document's components that pasted instances point at, with the live components that paste
+ * as instances of themselves; other copied components are new ones.
+ */
+function pastedComponentIds(
+  graph: SceneGraph,
+  trees: readonly PastedTree[],
+  liveComponentIds: ReadonlySet<string> = new Set()
+): string[] {
   const copied = new Set<string>()
   const referenced = new Set<string>()
   const visit = (node: PastedTree) => {
+    if (liveComponentIds.has(node.id)) {
+      referenced.add(node.id)
+      return
+    }
     copied.add(node.id)
     if (node.type === 'INSTANCE' && node.componentId) referenced.add(node.componentId)
     for (const child of node.children ?? []) visit(child)
   }
   for (const tree of trees) visit(tree)
   return [...referenced].filter((id) => !copied.has(id) && graph.getNode(id)?.type === 'COMPONENT')
+}
+
+/**
+ * Where a paste lands without a component containing itself: a live variant pasted onto itself
+ * tries its own set first, a set target checks snapshot subtrees because variants are tree-copied
+ * there, and climbing past a set re-checks live components as instances.
+ */
+export function cycleSafePasteTarget(
+  graph: SceneGraph,
+  requestedTarget: string,
+  trees: readonly PastedTree[],
+  liveComponentIds: ReadonlySet<string>
+): string {
+  const candidateTarget = ownVariantSet(graph, requestedTarget, liveComponentIds) ?? requestedTarget
+  if (graph.getNode(candidateTarget)?.type !== 'COMPONENT_SET') {
+    return cycleSafeParent(
+      graph,
+      candidateTarget,
+      pastedComponentIds(graph, trees, liveComponentIds)
+    )
+  }
+  const copiedIds = pastedComponentIds(graph, trees)
+  if (copiedIds.every((id) => !createsComponentCycle(graph, id, candidateTarget))) {
+    return candidateTarget
+  }
+  const instanceIds = pastedComponentIds(graph, trees, liveComponentIds)
+  const safe = graph.closest(
+    candidateTarget,
+    (node) =>
+      node.id !== candidateTarget &&
+      node.type !== 'COMPONENT_SET' &&
+      instanceIds.every((id) => !createsComponentCycle(graph, id, node.id))
+  )
+  return safe?.id ?? candidateTarget
 }
 
 /** A canvas point in the coordinates of the layer pasted into, where its new children sit. */

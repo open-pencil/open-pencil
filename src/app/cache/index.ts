@@ -1,29 +1,46 @@
-import { BaseDirectory, readFile, mkdir, writeFile, remove } from '@tauri-apps/plugin-fs'
+import { BaseDirectory, readFile, mkdir, writeFile, remove, rename } from '@tauri-apps/plugin-fs'
 import { dirname } from 'pathe'
 import * as v from 'valibot'
 
-import { IS_TAURI } from '@open-pencil/core/constants'
+import { randomHex } from '@open-pencil/std/random'
 
-const APP_CACHE_DIR = 'cache/v1'
+import { isTauri } from '@/app/tauri/env'
+
+/** The app's cache folder under AppLocalData on desktop. */
+export const APP_CACHE_DIR = 'cache/v1'
 const STORAGE_PREFIX = 'open-pencil:cache:v1:'
 
 const textEncoder = new TextEncoder()
 const textDecoder = new TextDecoder()
 
-function isTauriRuntime() {
-  return IS_TAURI || ('window' in globalThis && '__TAURI_INTERNALS__' in window)
-}
-
 function isStorageAvailable() {
   return 'window' in globalThis && !!window.localStorage
 }
 
-function cachePath(key: string) {
+/** Where a cache key lives under AppLocalData: each segment encoded, as every reader and writer uses. */
+export function cachePath(key: string) {
   return `${APP_CACHE_DIR}/${key.split('/').map(encodeURIComponent).join('/')}`
 }
 
 function cacheDirectoryPath(key: string) {
   return dirname(cachePath(key))
+}
+
+/** Writes through a temporary file, so a reader never meets one cut short by a crash. */
+async function writeCacheFile(key: string, data: Uint8Array): Promise<void> {
+  const options = { baseDir: BaseDirectory.AppLocalData }
+  await mkdir(cacheDirectoryPath(key), { ...options, recursive: true })
+  const temporary = `${cachePath(key)}.${randomHex(8)}.tmp`
+  try {
+    await writeFile(temporary, data, options)
+    await rename(temporary, cachePath(key), {
+      oldPathBaseDir: BaseDirectory.AppLocalData,
+      newPathBaseDir: BaseDirectory.AppLocalData
+    })
+  } catch (error) {
+    await remove(temporary, options).catch(() => undefined)
+    throw error
+  }
 }
 
 function storageKey(key: string) {
@@ -39,7 +56,7 @@ function removeStorageEntriesWithPrefix(prefix: string): void {
 }
 
 export async function readCacheText(key: string): Promise<string | null> {
-  if (isTauriRuntime()) {
+  if (isTauri()) {
     try {
       return textDecoder.decode(
         await readFile(cachePath(key), { baseDir: BaseDirectory.AppLocalData })
@@ -54,11 +71,8 @@ export async function readCacheText(key: string): Promise<string | null> {
 }
 
 export async function writeCacheText(key: string, value: string): Promise<void> {
-  if (isTauriRuntime()) {
-    await mkdir(cacheDirectoryPath(key), { baseDir: BaseDirectory.AppLocalData, recursive: true })
-    await writeFile(cachePath(key), textEncoder.encode(value), {
-      baseDir: BaseDirectory.AppLocalData
-    })
+  if (isTauri()) {
+    await writeCacheFile(key, textEncoder.encode(value))
     return
   }
 
@@ -67,7 +81,7 @@ export async function writeCacheText(key: string, value: string): Promise<void> 
 }
 
 export async function removeCacheEntry(key: string): Promise<void> {
-  if (isTauriRuntime()) {
+  if (isTauri()) {
     try {
       await remove(cachePath(key), { baseDir: BaseDirectory.AppLocalData })
     } catch (error) {
@@ -81,7 +95,7 @@ export async function removeCacheEntry(key: string): Promise<void> {
 }
 
 export async function readCacheBytes(key: string): Promise<ArrayBuffer | null> {
-  if (!isTauriRuntime()) return null
+  if (!isTauri()) return null
 
   try {
     const data = await readFile(cachePath(key), { baseDir: BaseDirectory.AppLocalData })
@@ -92,14 +106,13 @@ export async function readCacheBytes(key: string): Promise<ArrayBuffer | null> {
 }
 
 export async function writeCacheBytes(key: string, value: ArrayBuffer): Promise<void> {
-  if (!isTauriRuntime()) return
+  if (!isTauri()) return
 
-  await mkdir(cacheDirectoryPath(key), { baseDir: BaseDirectory.AppLocalData, recursive: true })
-  await writeFile(cachePath(key), new Uint8Array(value), { baseDir: BaseDirectory.AppLocalData })
+  await writeCacheFile(key, new Uint8Array(value))
 }
 
 export async function removeCachePrefix(prefix: string): Promise<void> {
-  if (isTauriRuntime()) {
+  if (isTauri()) {
     try {
       await remove(cachePath(prefix), { baseDir: BaseDirectory.AppLocalData, recursive: true })
     } catch (error) {

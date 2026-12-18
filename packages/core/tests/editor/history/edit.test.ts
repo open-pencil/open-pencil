@@ -113,7 +113,7 @@ describe('recordEdit', () => {
     expect(seen).toEqual([
       ['record', 'Move'],
       ['join', 'Move'],
-      ['undo', undefined]
+      ['undo', 'Move']
     ])
   })
 

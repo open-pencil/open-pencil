@@ -1,14 +1,15 @@
 import type { Editor } from '@open-pencil/core'
 
-import type { createGuideInput } from '#vue/canvas/guides/input'
 import { selectedTopLevelGuideFrameId } from '#vue/canvas/guides/input'
+import type { createGuideInput } from '#vue/canvas/guides/input'
 import { handlePenDragMove } from '#vue/canvas/pen/input'
 import { handlePencilDragMove } from '#vue/canvas/pencil/input'
-import type { createCanvasTransformInput } from '#vue/canvas/transform/input'
+import type { createTransformInputActions } from '#vue/canvas/transform/actions'
 import { cancelRotationDrag, handleSelectionRotateMove } from '#vue/canvas/transform/rotation'
 import { cancelNodeEditDrag, handleBendHandleMove } from '#vue/canvas/vector-input/input'
 import { attachModifiers, handleConnectorDrawMove } from '#vue/shared/input/connector/draw'
 import { handleDrawMove } from '#vue/shared/input/draw'
+import { restingPoint } from '#vue/shared/input/motion'
 import { cancelMove, handleMoveMove } from '#vue/shared/input/move/drag'
 import { applyResize } from '#vue/shared/input/resize/apply'
 import { applySelectionResize, cancelResizeDrag } from '#vue/shared/input/resize/selection'
@@ -23,14 +24,18 @@ type DragType = DragState['type']
 export const ESCAPABLE_DRAGS: ReadonlySet<DragType> = new Set<DragType>([
   'draw',
   'gradient',
+  'mesh',
   'blur-ramp',
+  'shader-handle',
+  'slides',
   'rotate',
   'rotate-selection',
   'connector-draw',
   'connector-end',
   'connector-line',
   'line-end',
-  'scale'
+  'scale',
+  'zoom'
 ])
 
 /** Drags that move, resize, or rotate layers, while which layout chrome steps aside. */
@@ -61,7 +66,7 @@ export const SELECTION_BOUND_DRAGS: ReadonlySet<DragType> = new Set<DragType>([
 export interface CanvasDragMoveContext {
   editor: Editor
   guideInput: ReturnType<typeof createGuideInput>
-  transform: ReturnType<typeof createCanvasTransformInput>
+  transform: ReturnType<typeof createTransformInputActions>
   /** Whether Space is held, which moves the pen anchor whose handle is being dragged out. */
   spaceHeld: () => boolean
 }
@@ -90,8 +95,18 @@ export function moveCanvasDrag(
     return
   }
 
-  if (d.type === 'blur-ramp') {
+  if (d.type === 'blur-ramp' || d.type === 'mesh' || d.type === 'shader-handle') {
     d.update(sx, sy)
+    return
+  }
+
+  if (d.type === 'slides') {
+    d.update(cx, cy, sx, sy)
+    return
+  }
+
+  if (d.type === 'zoom') {
+    d.update({ cx, cy, sx, sy }, e.altKey)
     return
   }
 
@@ -113,7 +128,8 @@ export function moveCanvasDrag(
     return
   }
   if (d.type === 'rotate') {
-    transform.handleRotateMove(d, cx, cy, e.shiftKey)
+    const at = restingPoint(editor, d.nodeId, { x: cx, y: cy })
+    transform.handleRotateMove(d, at.x, at.y, e.shiftKey)
     return
   }
   if (d.type === 'move') {
@@ -125,7 +141,9 @@ export function moveCanvasDrag(
     return
   }
   if (d.type === 'resize') {
-    applyResize(d, cx, cy, e.shiftKey, editor, e.ctrlKey)
+    // On an open Motion timeline the layer is drawn moved: the pointer is read where it rests.
+    const at = restingPoint(editor, d.nodeId, { x: cx, y: cy })
+    applyResize(d, at.x, at.y, e.shiftKey, editor, e.ctrlKey)
     return
   }
   if (d.type === 'resize-selection') {
@@ -203,6 +221,7 @@ export function moveCanvasDrag(
 
 /** Drops what a drag showed without changing the document. */
 function discardDrawnPreview(d: DragState, editor: Editor) {
+  if (d.type === 'resize' || d.type === 'rotate') editor.releaseLayerMotion(d.nodeId)
   if (d.type === 'resize' || d.type === 'resize-selection') cancelResizeDrag(d, editor)
   else if ('cancel' in d) d.cancel()
   else if (d.type === 'pencil-drag') editor.pencilCancel()
@@ -213,5 +232,6 @@ export function discardCanvasDrag(d: DragState, editor: Editor): void {
   discardDrawnPreview(d, editor)
   if (d.type === 'move') cancelMove(d, editor)
   else if (d.type === 'rotate' || d.type === 'rotate-selection') cancelRotationDrag(editor, d)
+  else if (d.type === 'marquee') editor.setMarquee(null)
   else cancelNodeEditDrag(d, editor)
 }

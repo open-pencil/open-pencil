@@ -137,5 +137,5 @@ openpencil lint design.fig --fix -o fixed.fig
 Все команды поддерживают `--json`. Результат можно передать `jq`, проверке CI или другой программе:
 
 ```sh
-openpencil tree design.fig --json | jq '.[] | .name'
+openpencil tree design.fig --json | jq '.children[] | .name'
 ```

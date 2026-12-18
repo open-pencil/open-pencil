@@ -1,11 +1,8 @@
 import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
-import {
-  collectArrowEndpoints,
-  hasTrimmedShaft,
-  trimArrowShafts
-} from '@open-pencil/scene-graph/arrow-caps'
-import { strokeSideWeights } from '@open-pencil/scene-graph/geometry'
+import { collectArrowEndpoints, trimArrowShafts } from '@open-pencil/scene-graph/arrow-caps'
+import { strokeSideWeights, vectorStrokeMode } from '@open-pencil/scene-graph/geometry'
+import { trimsStrokes, type PathTrim } from '@open-pencil/scene-graph/motion'
 import { addStrokeRunToPath, strokeRuns } from '@open-pencil/scene-graph/paths'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
@@ -19,9 +16,11 @@ import {
   getStrokeCapEntity,
   getStrokeJoinEntity,
   normalizeDashPattern,
+  trimmedStrokePath,
   withStrokeDash
 } from '#core/canvas/strokes/draw'
 import { drawIndividualSideStrokes } from '#core/canvas/strokes/sides'
+import { savedGlyphsAtDrawnBaselines } from '#core/canvas/text/derived'
 import { vectorNetworkToCenterlinePath, vectorNetworkToPath } from '#core/vector'
 import { isOpenVectorNetwork } from '#core/vector/connectivity'
 
@@ -164,17 +163,11 @@ function drawNodeStroke(
   sc: Color,
   sg: Path[] | null,
   vectorPaths: Path[] | null,
-  vectorStroke: Path[] | null
+  strokeRunPaths: Path[] | null
 ): void {
-  const shouldStrokeVectorCenterline =
-    vectorStroke &&
-    stroke.align === 'CENTER' &&
-    node.cornerRadius === 0 &&
-    node.type === 'VECTOR' &&
-    !node.fills.some((fill) => fill.visible)
-  if (shouldStrokeVectorCenterline) {
+  if (strokeRunPaths) {
     const outlineKey = strokeOutlineKey(node, stroke, 'runs')
-    drawVectorPathStrokes(r, canvas, vectorStroke, stroke, sc, node.strokeMiterLimit, outlineKey)
+    drawVectorPathStrokes(r, canvas, strokeRunPaths, stroke, sc, node.strokeMiterLimit, outlineKey)
     return
   }
   if (!sg) {
@@ -184,6 +177,14 @@ function drawNodeStroke(
   }
   if (node.type === 'VECTOR' && stroke.align !== 'CENTER') {
     drawFillSideStrokeGeometry(r, canvas, node, stroke, sc, sg)
+    return
+  }
+  const sidedTextStroke =
+    node.type === 'TEXT' && stroke.align !== 'CENTER' && !isPathTextWithStrokeGeometry(node)
+      ? glyphSideStrokeGeometry(r, node, stroke.align, sg)
+      : null
+  if (sidedTextStroke) {
+    drawVectorStrokeGeometry(r, canvas, sidedTextStroke, sc, stroke.opacity)
     return
   }
   if (stroke.align !== 'INSIDE') {
@@ -206,6 +207,37 @@ export function isPathTextWithStrokeGeometry(node: SceneNode): boolean {
     (node.derivedTextGlyphs?.length ?? 0) > 0 &&
     node.strokeGeometry.length > 0
   )
+}
+
+/**
+ * Strokes the part of a path a timeline keeps, from the path itself: the outlines saved or
+ * cached for the whole stroke do not trim. An open path's stroke is centred whatever its
+ * alignment, as Figma draws it.
+ */
+function paintTrimmedStrokes(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  node: SceneNode,
+  graph: SceneGraph,
+  trim: PathTrim
+): void {
+  const path = trimmedStrokePath(r, node, trim)
+  if (!path) return
+  try {
+    // A stroke without its own cap or join takes the layer's, as the untrimmed stroke does.
+    forVisibleStrokes(r, node, graph, (stroke, color) =>
+      drawVectorPathStrokes(
+        r,
+        canvas,
+        [path],
+        { ...stroke, cap: stroke.cap ?? node.strokeCap, join: stroke.join ?? node.strokeJoin },
+        color,
+        node.strokeMiterLimit
+      )
+    )
+  } finally {
+    path.delete()
+  }
 }
 
 /**
@@ -236,42 +268,42 @@ export function paintNodeStrokes(
   vectorPaths: Path[] | null,
   vectorStroke: Path[] | null
 ): void {
+  // A trim that keeps the whole path draws it as untrimmed, arrowheads and all.
+  const trim = r.strokeTrim
+  if (trim && (trim.start > 0 || trim.end < 1) && trimsStrokes(node)) {
+    paintTrimmedStrokes(r, canvas, node, graph, trim)
+    return
+  }
   forVisibleStrokes(r, node, graph, (stroke, color) => {
     if (node.type === 'LINE') {
       drawLineStroke(r, canvas, node, stroke, color)
       return
     }
-    if (
-      stroke.dashPattern &&
-      stroke.dashPattern.length > 0 &&
-      node.type === 'VECTOR' &&
-      node.vectorNetwork
-    ) {
+    const network = node.type === 'VECTOR' ? node.vectorNetwork : null
+    const mode = network ? vectorStrokeMode(node, network, stroke, node.strokeCap) : 'outline'
+    if (network && mode === 'dashed') {
       const key = `${node.id}|centerline|${node.cornerRadius}`
       let centerline = r.nodePaths.strokeOutline.get(key)
       if (!centerline) {
-        centerline = [vectorNetworkToCenterlinePath(r.ck, node.vectorNetwork, node.cornerRadius)]
+        centerline = [vectorNetworkToCenterlinePath(r.ck, network, node.cornerRadius)]
         r.nodePaths.store(r.nodePaths.strokeOutline, key, centerline)
       }
       drawVectorPathStrokes(r, canvas, centerline, stroke, color, node.strokeMiterLimit)
       drawNodeArrowHeads(r, canvas, node, stroke, color)
       return
     }
-    const cap = stroke.cap ?? node.strokeCap
-    if (
-      !sg &&
-      stroke.align === 'CENTER' &&
-      node.type === 'VECTOR' &&
-      node.vectorNetwork &&
-      hasTrimmedShaft(node.vectorNetwork, cap)
-    ) {
+    if (network && mode === 'trimmed') {
+      const cap = stroke.cap ?? node.strokeCap
       // The line stops short of a triangle or equilateral head, so it is stroked from its own
       // pulled-back copy rather than the cached paths; saved stroke geometry is already trimmed.
       const key = `${node.id}|trimmed|${cap}|${stroke.weight}|${node.cornerRadius}`
       let paths = r.nodePaths.strokeOutline.get(key)
       if (!paths) {
-        const network = trimArrowShafts(node.vectorNetwork, cap, stroke.weight)
-        paths = vectorNetworkToPath(r.ck, network, node.cornerRadius)
+        paths = vectorNetworkToPath(
+          r.ck,
+          trimArrowShafts(network, cap, stroke.weight),
+          node.cornerRadius
+        )
         r.nodePaths.store(r.nodePaths.strokeOutline, key, paths)
       }
       drawVectorPathStrokes(
@@ -286,7 +318,8 @@ export function paintNodeStrokes(
       drawNodeArrowHeads(r, canvas, node, stroke, color)
       return
     }
-    drawNodeStroke(r, canvas, node, stroke, color, sg, vectorPaths, vectorStroke)
+    const strokeRunPaths = mode === 'runs' ? vectorStroke : null
+    drawNodeStroke(r, canvas, node, stroke, color, sg, vectorPaths, strokeRunPaths)
     drawNodeArrowHeads(r, canvas, node, stroke, color)
   })
 }
@@ -428,4 +461,34 @@ function drawFillSideStrokeGeometry(
   }
   drawVectorStrokeGeometry(r, canvas, sg, sc, stroke.opacity)
   canvas.restore()
+}
+
+// Figma saves a text stroke as a band centred on the glyph outlines whatever its align.
+function glyphSideStrokeGeometry(
+  r: SkiaRenderer,
+  node: SceneNode,
+  align: 'INSIDE' | 'OUTSIDE',
+  sg: Path[]
+): Path[] | null {
+  const key = `${node.id}|glyph-side|${align}`
+  const cached = r.nodePaths.strokeOutline.get(key)
+  if (cached) {
+    return cached
+  }
+  const glyphs = savedGlyphsAtDrawnBaselines(r, node)
+  if (!glyphs) {
+    return null
+  }
+  const op = align === 'OUTSIDE' ? r.ck.PathOp.Difference : r.ck.PathOp.Intersect
+  const sided = sg.map((band) => r.ck.Path.MakeFromOp(band, glyphs, op))
+  glyphs.delete()
+  const built = sided.filter((path): path is Path => path !== null)
+  if (built.length !== sided.length) {
+    for (const path of built) {
+      path.delete()
+    }
+    return null
+  }
+  r.nodePaths.store(r.nodePaths.strokeOutline, key, built)
+  return built
 }

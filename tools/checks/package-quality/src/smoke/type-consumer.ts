@@ -14,6 +14,7 @@ import type { GUID as KiwiGUID } from '@open-pencil/kiwi/fig'
 import { parseFlowchart, type Flowchart } from '@open-pencil/mermaid'
 import { parsePenFile, type PenDocument } from '@open-pencil/pen'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { parseSketchFile, type SketchReadResult } from '@open-pencil/sketch'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 import { testIdSelector } from '@open-pencil/vue/testing'
 
@@ -31,9 +32,11 @@ const kiwiGuid: KiwiGUID = { sessionID: 1, localID: 2 }
 const drawioFile: DrawIOFile | null = parseDrawIOFile('<mxfile/>')
 const flowchart: Flowchart = parseFlowchart('flowchart LR\\n  A --> B')
 declare const capture: HTMLEngineCapture
+declare const sketchResult: SketchReadResult
 void editorFactory; void editor; void designDocument; void color; void vector; void maybeNode
 void penDocument; void figDocument; void kiwiGuid; void FIG_PACKAGE_STATUS
 void FIG_KIWI_DEFAULT_VERSION; void buildFigKiwi; void parsePenFile; void htmlToDesignDocument
+void parseSketchFile; void sketchResult.skipped
 void testIdSelector; void tree; void drawioFile; void flowchart; void loadHTMLEngine; void capture.nodes[0]?.box
 `
 

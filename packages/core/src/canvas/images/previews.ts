@@ -1,15 +1,26 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { imageSize } from '@open-pencil/scene-graph/images'
 
 import { ResourceCache } from '#core/cache/resource'
+
+import { decodedImageBytes } from './cache'
 
 const PREVIEW_EDGES = [128, 256, 512, 1024, 2048] as const
 const MAX_PENDING = 64
 /** Previews decoding at once; the browser decodes off the main thread. */
 const DECODE_CONCURRENCY = 4
 const PREVIEW_CACHE_BYTES = 64 * 1024 * 1024
-/** Documents with more images, or more encoded image bytes, than these draw previews. */
+/**
+ * Documents with more images, more encoded image bytes, or more decoded image bytes than these
+ * draw previews.
+ */
 const PREVIEW_IMAGE_COUNT = 128
 const PREVIEW_IMAGE_BYTES = 32 * 1024 * 1024
+/**
+ * All images decoded whole with their mipmaps: 64 megapixels. A view costs CanvasKit about four
+ * times the pixels of each whole image it draws, and its WebAssembly memory cannot grow past 2 GB.
+ */
+const PREVIEW_DECODED_BYTES = decodedImageBytes(8192, 8192)
 
 const previewDecisions = new WeakMap<SceneGraph, { count: number; needed: boolean }>()
 
@@ -21,15 +32,23 @@ export function needsImagePreviews(graph: SceneGraph): boolean {
   const count = graph.images.size
   const known = previewDecisions.get(graph)
   if (known?.count === count) return known.needed
-  let needed = count > PREVIEW_IMAGE_COUNT
-  let bytes = 0
-  for (const data of graph.images.values()) {
-    if (needed) break
-    bytes += data.byteLength
-    needed = bytes > PREVIEW_IMAGE_BYTES
-  }
+  const needed = count > PREVIEW_IMAGE_COUNT || exceedsImageBudgets(graph.images.values())
   previewDecisions.set(graph, { count, needed })
   return needed
+}
+
+function exceedsImageBudgets(images: Iterable<Uint8Array>): boolean {
+  let encodedBytes = 0
+  let decodedBytes = 0
+  for (const data of images) {
+    encodedBytes += data.byteLength
+    const size = imageSize(data)
+    if (size) decodedBytes += decodedImageBytes(size.width, size.height)
+    if (encodedBytes > PREVIEW_IMAGE_BYTES || decodedBytes > PREVIEW_DECODED_BYTES) {
+      return true
+    }
+  }
+  return false
 }
 
 export function previewEdge(node: Pick<SceneNode, 'width' | 'height'>, zoom: number, dpr = 1) {
@@ -72,8 +91,8 @@ export class ImagePreviewCache {
   private generation = 0
 
   constructor(
-    /** Called with the image's hash once one of its previews has decoded. */
-    private readonly ready: (hash: string) => void,
+    /** Called with the image's hash and the preview's key once one of its previews has decoded. */
+    private readonly ready: (hash: string, key: string) => void,
     maxBytes = PREVIEW_CACHE_BYTES
   ) {
     this.entries = new ResourceCache({
@@ -174,7 +193,7 @@ export class ImagePreviewCache {
           // Remember oversized results as failures instead of decoding them on every repaint.
           this.entries.set(job.key, { source: job.source })
         }
-        if (preview) this.ready(job.hash)
+        if (preview) this.ready(job.hash, job.key)
       }
     } finally {
       this.workers--

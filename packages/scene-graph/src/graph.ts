@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- SceneGraph is the facade over the domain modules */
-import { omitBy, pick } from 'es-toolkit/object'
+import { omit, omitBy, pick } from 'es-toolkit/object'
 import { isEmptyObject, isUndefined } from 'es-toolkit/predicate'
 
 import { removeStaleBindings } from './bindings'
@@ -8,34 +8,38 @@ import {
   getAbsolutePosition,
   getNodeLocalMatrix,
   getParentWorldMatrix,
-  isTranslationOnly,
-  localTransformFromWorld
+  isTranslationOnly
 } from './coordinate'
 import { cloneNodeProps, type NodeCloneMode } from './copy'
 import { bindNodeEvents } from './events'
 import { TRANSFORM_FIELDS } from './fields/geometry'
 import { LAYOUT_AFFECTING_KEYS } from './fields/layout'
-import { withGeneratedFrameSize } from './generated'
+import { isGeneratedFrame, withGeneratedFrameSize } from './generated'
 import * as HitTest from './hit-test'
 import { generateId } from './ids'
 import * as Instances from './instances'
+import { layoutVersionChanges } from './layout/version'
 import { LayoutWrites } from './layout/writes'
 import Matrix from './matrix'
-import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
+import { CONTAINER_TYPES, createDefaultNode, isSharedEmpty } from './node-defaults'
 import { updateNodePreview, type NodePreviewObserver } from './preview'
 import type { Color, Rect, Vector } from './primitives'
+import { SharedStyleIndex } from './shared-style-index'
 import { markSourceFieldsEdited } from './source-metadata'
+import { reparentedChanges } from './stretch'
 import { strokeLineChanges } from './strokes'
+import { newTextNameChanges, textNameChanges } from './text/name'
 import { textCacheInvalidationChanges } from './text/picture'
 import { remapCopiedReferences } from './transfer/copied'
 import type {
-  DocumentColorSpace,
+  ColorProfile,
   DocumentKind,
   EnabledLibraryBinding,
   NodeChangeObserver,
   NodeType,
   SceneGraphEventHandlers,
   SceneNode,
+  SharedStyleType,
   Variable,
   VariableCollection,
   VariableType,
@@ -45,6 +49,10 @@ import type {
 import * as Variables from './variables'
 import { normalizeVectorNetwork } from './vector-network'
 
+function indexedComponentId(node: SceneNode): string | null {
+  return node.type === 'INSTANCE' ? node.componentId : null
+}
+
 /** Scopes that graph methods check while a caller's callback runs; scopes nest. */
 type GraphScope =
   | 'preview'
@@ -53,6 +61,16 @@ type GraphScope =
   | 'layout'
   | 'derivedLayout'
   | 'componentDerived'
+  | 'peerChanges'
+
+/**
+ * Adds a child to the end of a layer's children. A layer without children shares the empty list
+ * (`createDefaultNode`), which is frozen, so its first child starts a list of its own.
+ */
+function appendChildId(parent: SceneNode, id: string): void {
+  if (isSharedEmpty(parent.childIds)) parent.childIds = [id]
+  else parent.childIds.push(id)
+}
 
 export class SceneGraph {
   nodes = new Map<string, SceneNode>()
@@ -63,7 +81,7 @@ export class SceneGraph {
   figKiwiVersion: number | null = null
   /** Deflated kiwi schema bytes from the original .fig file, preserved for roundtrip fidelity. */
   figSchemaDeflated: Uint8Array | null = null
-  documentColorSpace: DocumentColorSpace = 'srgb'
+  documentColorSpace: ColorProfile = 'srgb'
   documentKind: DocumentKind = 'design'
   enabledLibraries = new Map<string, EnabledLibraryBinding>()
   readonly emitter = new BufferedSceneEmitter()
@@ -74,7 +92,8 @@ export class SceneGraph {
     importedState: 0,
     layout: 0,
     derivedLayout: 0,
-    componentDerived: 0
+    componentDerived: 0,
+    peerChanges: 0
   }
   private previewObservers: NodePreviewObserver[] = []
   private readonly changeObservers = new Set<NodeChangeObserver>()
@@ -87,6 +106,7 @@ export class SceneGraph {
   instanceIndex = new Map<string, Set<string>>()
   /** Every connector in the graph, so routing need not scan every layer. */
   connectorIds = new Set<string>()
+  readonly sharedStyleIndex = new SharedStyleIndex(() => this.nodes)
 
   constructor(private readonly idGenerator: () => string = generateId) {
     const root = createDefaultNode(this.idGenerator, 'FRAME', {
@@ -165,6 +185,20 @@ export class SceneGraph {
   }
 
   /**
+   * Runs `write`, a collaborator's change arriving, outside every edit in progress. The change
+   * already holds what the collaborator's edit derived from it, such as the layers its component's
+   * instances gained, so this graph must not derive them again under ids of its own.
+   */
+  applyPeerChangesDuring<T>(write: () => T): T {
+    return this.withScope('peerChanges', () => this.runOutsideEdits(write))
+  }
+
+  /** Whether a collaborator's change is being applied (`applyPeerChangesDuring`). */
+  get isApplyingPeerChanges(): boolean {
+    return this.scopeDepths.peerChanges > 0
+  }
+
+  /**
    * Pauses the recorders open now, and only those, until the returned function resumes them: a
    * recorder that opens while an earlier pause is still pending, such as during a script's load
    * left unawaited, pauses for its own waits and is not resumed by the earlier one.
@@ -233,6 +267,9 @@ export class SceneGraph {
   removeVariable(id: string): void {
     Variables.removeVariable(this, id)
   }
+  deleteVariable(id: string): void {
+    Variables.deleteVariable(this, id)
+  }
   addCollection(collection: VariableCollection): void {
     Variables.addCollection(this, collection)
   }
@@ -270,6 +307,10 @@ export class SceneGraph {
 
   removeCollection(id: string): void {
     Variables.removeCollection(this, id)
+  }
+
+  deleteCollection(id: string): void {
+    Variables.deleteCollection(this, id)
   }
 
   getNodeVariableModeId(nodeId: string, collectionId: string): string {
@@ -330,6 +371,16 @@ export class SceneGraph {
 
   getVariablesByType(type: VariableType): Variable[] {
     return Variables.getVariablesByType(this, type)
+  }
+
+  /** Every variable but the deleted ones, which only their bindings still reach. */
+  getLiveVariables(): Variable[] {
+    return Variables.liveVariables(this)
+  }
+
+  /** Every collection but the deleted ones. */
+  getLiveCollections(): VariableCollection[] {
+    return Variables.liveCollections(this)
   }
 
   bindVariable(nodeId: string, field: string, variableId: string): void {
@@ -449,10 +500,23 @@ export class SceneGraph {
   private unindexInstance(componentId: string, instanceId: string): void {
     this.instanceIndex.get(componentId)?.delete(instanceId)
   }
+  private reindexInstance(node: SceneNode, indexedBefore: string | null): void {
+    const indexedAfter = indexedComponentId(node)
+    if (indexedAfter === indexedBefore) {
+      return
+    }
+    if (indexedBefore) {
+      this.unindexInstance(indexedBefore, node.id)
+    }
+    if (indexedAfter) {
+      this.indexInstance(indexedAfter, node.id)
+    }
+  }
   private registerNode(node: SceneNode, parentId: string | null): SceneNode {
     node.parentId = parentId
     this.nodes.set(node.id, node)
     if (node.type === 'CONNECTOR') this.connectorIds.add(node.id)
+    this.sharedStyleIndex.added(node)
     for (const observer of this.changeObservers) observer.created(node)
     if (node.type === 'INSTANCE' && node.componentId) this.indexInstance(node.componentId, node.id)
     this.emitter.emit('node:created', node)
@@ -465,10 +529,14 @@ export class SceneGraph {
 
   createNode(type: NodeType, parentId: string, overrides: Partial<SceneNode> = {}): SceneNode {
     const node = createDefaultNode(() => this.generateEntityId(), type, overrides)
-    Object.assign(node, strokeLineChanges(node, overrides))
+    Object.assign(
+      node,
+      strokeLineChanges(node, overrides),
+      this.textName(newTextNameChanges(node, overrides), parentId)
+    )
     const parent = this.nodes.get(parentId)
     this.willChangeNode(parent)
-    parent?.childIds.push(node.id)
+    if (parent) appendChildId(parent, node.id)
     return this.registerNode(node, parentId)
   }
   createNodeWithId(
@@ -483,7 +551,7 @@ export class SceneGraph {
     const parent = parentId ? this.nodes.get(parentId) : undefined
     if (parent && !parent.childIds.includes(id)) {
       this.willChangeNode(parent)
-      parent.childIds.push(id)
+      appendChildId(parent, id)
     }
     return this.registerNode(node, parentId)
   }
@@ -583,6 +651,11 @@ export class SceneGraph {
   get isApplyingLayout(): boolean {
     return this.scopeDepths.layout > 0
   }
+
+  get layoutChangedInputCount(): number {
+    return this.layoutWrites?.changedInputCount ?? 0
+  }
+
   updateNodePositionPreview(id: string, x: number, y: number): void {
     this.updateNodePreview(id, { x, y })
   }
@@ -590,6 +663,7 @@ export class SceneGraph {
     const node = this.nodes.get(id)
     if (node) changes = this.impliedChanges(node, changes)
     const appliedChanges = updateNodePreview(this, id, changes, (node, applied) => {
+      this.layoutWrites?.countChangedInputs(node, applied)
       for (const observer of this.changeObservers) observer.previewed?.(node)
       for (const observe of this.previewObservers) observe(node, applied)
     })
@@ -611,14 +685,41 @@ export class SceneGraph {
     this.applyNodeChanges(node, this.impliedChanges(node, omitBy(changes, isUndefined)))
   }
 
+  /** The node of the shared style with this ID, when the document holds one of `type`. */
+  getSharedStyleNode(styleId: string, type: SharedStyleType): SceneNode | undefined {
+    return this.sharedStyleIndex.styleNode(styleId, type)
+  }
+
+  private styleIndexWillChange(node: SceneNode, changes: Partial<SceneNode>): boolean {
+    return !this.isApplyingLayout && this.sharedStyleIndex.willChange(node, changes)
+  }
+
   /**
-   * `changes` with what they also set: a size from outside layout on a generated frame, and
-   * strokes and the layer's line fields kept in agreement (`strokeLineChanges`).
+   * `changes` with what they also set: a size from outside layout on a generated frame, strokes
+   * and the layer's line fields kept in agreement (`strokeLineChanges`), the layout version a
+   * frame drops with its auto layout (`layoutVersionChanges`), and the name of a text layer that
+   * follows its text (`textName`).
    */
   private impliedChanges(node: SceneNode, changes: Partial<SceneNode>): Partial<SceneNode> {
     const sized = this.isApplyingLayout ? changes : withGeneratedFrameSize(node, changes)
-    const lines = strokeLineChanges(node, sized)
-    return isEmptyObject(lines) ? sized : { ...sized, ...lines }
+    const implied = {
+      ...strokeLineChanges(node, sized),
+      ...layoutVersionChanges(node, sized),
+      ...this.textName(textNameChanges(node, sized), node.parentId)
+    }
+    return isEmptyObject(implied) ? sized : { ...sized, ...implied }
+  }
+
+  /**
+   * What a write sets on a text layer's name (`textNameChanges`, `newTextNameChanges`), except while a
+   * document loads with names of its own; in an instance, whose layers take their component's
+   * names, as Figma's do, even with their text overridden; and in a generated frame, such as a
+   * sticky note's body, which keeps its template's name while the frame is named by it.
+   */
+  private textName(named: Partial<SceneNode>, parentId: string | null): Partial<SceneNode> {
+    if (this.isApplyingImportedState || isEmptyObject(named)) return {}
+    const copied = (n: SceneNode) => n.type === 'INSTANCE' || isGeneratedFrame(n)
+    return parentId && this.closest(parentId, copied) ? {} : named
   }
 
   /** Replay captured properties without dropping explicit undefined values or absent keys. */
@@ -648,14 +749,7 @@ export class SceneGraph {
     // Fills, strokes, effects, plugin data changes do NOT affect absolute position.
     const affectsLayout = Object.keys(changes).some((k) => LAYOUT_AFFECTING_KEYS.has(k))
     if (affectsLayout) this.absPosCache.clear()
-    if (
-      node.type === 'INSTANCE' &&
-      'componentId' in changes &&
-      changes.componentId !== node.componentId
-    ) {
-      if (node.componentId) this.unindexInstance(node.componentId, id)
-      if (changes.componentId) this.indexInstance(changes.componentId, id)
-    }
+    const indexedBefore = indexedComponentId(node)
     this.markEdited(node, Object.keys(changes))
     // Cache resets that change the node travel with the change, under the caller's own values,
     // so a layout put-back cannot drop their event.
@@ -673,9 +767,12 @@ export class SceneGraph {
       changes,
       this.scopeDepths.sourceMetadata === 0 && !this.isApplyingDerivedLayout
     )
+    const restyled = this.styleIndexWillChange(node, changes)
     Object.assign(node, changes)
     this.followListBindings(node, changes)
     for (const key of absent) Reflect.deleteProperty(node, key)
+    this.reindexInstance(node, indexedBefore)
+    this.sharedStyleIndex.didChange(node, restyled)
     this.publishNodeUpdate(id, changes)
   }
 
@@ -725,22 +822,28 @@ export class SceneGraph {
     }
 
     node.parentId = newParentId
-    newParent.childIds.push(nodeId)
+    appendChildId(newParent, nodeId)
 
     const before = pick(node, TRANSFORM_FIELDS)
+    let resized: Partial<SceneNode> = {}
     if (isTranslationOnly(oldParentWorld) && isTranslationOnly(newParentWorld)) {
       node.x += oldParentWorld[2] - newParentWorld[2]
       node.y += oldParentWorld[5] - newParentWorld[5]
     } else {
       const world = Matrix.multiply(oldParentWorld, getNodeLocalMatrix(node))
-      const local = localTransformFromWorld(node, world, newParentWorld)
-      if (local) Object.assign(node, local)
+      const changes = reparentedChanges(node, world, newParentWorld)
+      if (changes) {
+        Object.assign(node, pick(changes, TRANSFORM_FIELDS))
+        resized = omit(changes, TRANSFORM_FIELDS)
+      }
     }
     // The node keeps its place on the canvas by new coordinates, which a save must write.
     this.markEdited(
       node,
       TRANSFORM_FIELDS.filter((key) => node[key] !== before[key])
     )
+    // A new size is an edit like any other: saved outlines and drawn paths follow it.
+    if (!isEmptyObject(resized)) this.updateNode(nodeId, resized)
 
     this.emitter.emit('node:reparented', nodeId, oldParentId, newParentId)
     // Bound paints show their variables in the modes the layer now sits in.
@@ -793,6 +896,7 @@ export class SceneGraph {
 
     if (node.type === 'INSTANCE' && node.componentId) this.unindexInstance(node.componentId, id)
     this.connectorIds.delete(id)
+    this.sharedStyleIndex.removed(node)
     this.nodes.delete(id)
     this.emitter.emit('node:deleted', id, node.parentId)
   }
@@ -802,8 +906,14 @@ export class SceneGraph {
   }
 
   /** `pad`, in canvas units, grows each shape's box, as Figma takes clicks just outside one. */
-  hitTestDeep(px: number, py: number, scopeId?: string, pad = 0): SceneNode | null {
-    return HitTest.hitTestDeep(this, px, py, scopeId, pad)
+  hitTestDeep(
+    px: number,
+    py: number,
+    scopeId?: string,
+    pad = 0,
+    drawn?: HitTest.DrawnPoint
+  ): SceneNode | null {
+    return HitTest.hitTestDeep(this, px, py, scopeId, pad, drawn)
   }
 
   hitTestSelectable(

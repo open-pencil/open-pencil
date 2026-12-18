@@ -58,9 +58,10 @@ function collectUnsupportedPropWarnings(
   rendered: ReadonlyMap<TreeNode, SceneNode>,
   warnings: string[]
 ): void {
-  const supported = elementProps(tree.type)
+  const node = rendered.get(tree)
+  const supported = node?.type === 'INSTANCE' ? elementProps('instance') : elementProps(tree.type)
   // An instance sets its component's properties by name, such as `State="On"` or `Title="Hi"`.
-  const properties = componentPropNames(graph, tree.props, rendered.get(tree))
+  const properties = componentPropNames(graph, tree.props, node)
   const element = TEXT_CONTENT_NAMES[tree.type] ?? tree.type
   const schema = elementSchema(tree.type)
   if (schema) appendAll(warnings, elementPropWarnings(schema, tree.props, element))
@@ -75,8 +76,10 @@ function collectUnsupportedPropWarnings(
   // Every layer reads a grid placement inside a grid, whatever element it is.
   appendAll(warnings, elementPropWarnings(gridPropsSchema, tree.props, element))
   for (const [key, value] of Object.entries(tree.props)) {
-    if (!supported.has(key) && !properties.includes(key)) {
-      warnings.push(`Unsupported prop "${key}" on <${element}> is ignored.`)
+    if (!supported.has(key)) {
+      if (!properties.includes(key)) {
+        warnings.push(`Unsupported prop "${key}" on <${element}> is ignored.`)
+      }
       continue
     }
     const values = ENUM_PROPS[key]

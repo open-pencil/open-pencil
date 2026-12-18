@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test'
-
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 test('the font settings gear opens Settings › Fonts without desktop-only cache actions', async ({
@@ -70,4 +69,9 @@ test('the font settings gear opens Settings › Fonts without desktop-only cache
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
   await expect(typography).toBeVisible()
+
+  // The notice belongs to the document whose fonts it lists, not to the window.
+  await page.keyboard.press('ControlOrMeta+t')
+  await expect(page.getByTestId('tabbar-tab')).toHaveCount(2)
+  await expect(page.getByTestId('font-status-banner')).toHaveCount(0)
 })

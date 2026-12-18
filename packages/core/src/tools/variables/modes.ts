@@ -5,7 +5,7 @@ import { lookupCollection, lookupMode } from '@open-pencil/scene-graph/variables
 
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
-import { defineTool, nodeIdInputSchema } from '#core/tools/schema'
+import { defineTool, nodeIdInputSchema, nodeNotFound } from '#core/tools/schema'
 
 const collectionInputSchema = v.pipe(
   v.string(),
@@ -80,7 +80,7 @@ function layerModes(figma: FigmaAPI, id: string) {
   const graph = graphOf(figma)
   const node = graph.getNode(id)
   if (!node) return null
-  return [...graph.variableCollections.values()].map((collection) => {
+  return graph.getLiveCollections().map((collection) => {
     const own = node.variableModes[collection.id]
     const modeId = graph.getNodeVariableModeId(id, collection.id)
     return {
@@ -103,7 +103,7 @@ export const getVariableModes = defineTool({
   input: v.strictObject({ id: nodeIdInputSchema }),
   execute: (figma, { id }) => {
     const modes = layerModes(figma, id)
-    if (!modes) return { error: `Node "${id}" not found` }
+    if (!modes) return nodeNotFound(id)
     return { id, modes }
   }
 })

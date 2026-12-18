@@ -140,6 +140,7 @@
     "@open-pencil/imports/no-app-in-packages": "error",
     "@open-pencil/imports/no-core-framework": "error",
     "@open-pencil/imports/no-inline-tauri": "error",
+    "@open-pencil/structure/browser-specs-use-fixtures": "error",
     "@open-pencil/runtime/no-direct-storage-access": "error",
     "@open-pencil/runtime/no-vite-hot-outside-reload": "error",
     "@open-pencil/types/no-local-json-object-aliases": "error",
@@ -193,6 +194,7 @@
     "@open-pencil/structure/non-component-directories-kebab-case": "error",
     "@open-pencil/structure/no-component-root-sibling-folder": "error",
     "@open-pencil/structure/no-flat-kiwi-modules": "error",
+    "@open-pencil/structure/story-exports": "error",
     "@open-pencil/structure/story-titles": "error",
     "@open-pencil/runtime/no-bun-globals-in-cli": "error",
     "@open-pencil/structure/no-top-level-prefixed-test-files": "error",
@@ -491,7 +493,9 @@
         "packages/core/src/io/formats/fig/export/worker.ts",
         "packages/core/src/kiwi/fig/parse/worker.ts",
         "src/app/code/sandbox/frame.ts",
-        "src/app/code/sandbox/worker/index.ts"
+        "src/app/code/sandbox/worker/index.ts",
+        "src/app/editor/present/link.ts",
+        "src/app/editor/present/presenter.ts"
       ],
       "rules": {
         "unicorn/require-post-message-target-origin": "off"

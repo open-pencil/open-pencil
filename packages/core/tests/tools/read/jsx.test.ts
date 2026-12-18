@@ -377,3 +377,16 @@ describe('get_jsx', () => {
     expect(await jsonSchema).not.toHaveProperty('properties.path')
   })
 })
+
+describe('get_jsx of a spec', () => {
+  test('writes the Markdown its blocks show, before they recorded what was typed', async () => {
+    const graph = new SceneGraph()
+    const figma = new FigmaAPI(graph)
+    const [spec] = await renderJSX(graph, '<Spec markdown={"# Title\\n\\nOld words.\\n"} />')
+    const paragraph = graph.getChildren(spec.id)[1]
+    graph.updateNode(paragraph.id, { text: 'New words.', styleRuns: [] })
+    const result = (await getJSXTool().execute(figma, { id: spec.id })) as JSXResult
+    expect(result.jsx).toContain('New words.')
+    expect(result.jsx).not.toContain('Old words.')
+  })
+})

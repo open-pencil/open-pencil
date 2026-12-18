@@ -1,0 +1,226 @@
+// Builds stacks.sketch inside Sketch: one frame per stack setting, saved by Sketch itself. See
+// README.md for the command. Sketch runs this as CocoaScript, which reads `[a b]` as an
+// Objective-C message and `%` as a format, so the code avoids calls inside array literals,
+// indexing with brackets, and the remainder operator. `Rectangle` in Sketch's API is a geometry
+// value; a rectangle layer is a `ShapePath`.
+const api = require('sketch')
+const { Document, Group, ShapePath, Text, StackLayout, FlexSizing, GroupBehavior } = api
+
+const out = String(context.out)
+const probeDoc = Document.open(String(context.base))
+const page = probeDoc.selectedPage
+const colors = ['#ff0000', '#00ff00', '#0000ff', '#ffaa00', '#aa00ff']
+
+let left = 0
+function pick(index) { return colors.slice(index, index + 1).pop() }
+function item(frame, index) { return frame.layers.slice(index, index + 1).pop() }
+function box(name, width, height, index, extra) {
+  const fills = []
+  fills.push(pick(index))
+  return new ShapePath(
+    Object.assign(
+      {
+        name,
+        shapeType: ShapePath.ShapeType.Rectangle,
+        frame: { x: 0, y: 0, width, height },
+        style: { fills: fills, borders: [] }
+      },
+      extra || {}
+    )
+  )
+}
+
+/** A frame stacking `layers` with `stack`, then `after` to set sizing once it has its children. */
+function probe(name, width, height, stack, layers, after) {
+  const frame = new Group({
+    parent: page,
+    name,
+    groupBehavior: GroupBehavior.Frame,
+    frame: { x: left, y: 0, width, height },
+    style: { fills: ['#eeeeee'], borders: [] },
+    layers
+  })
+  frame.stackLayout = stack
+  if (after) after(frame)
+  left += Math.max(frame.frame.width, width) + 40
+  return frame
+}
+
+probe(
+  'row-basic',
+  200,
+  100,
+  { direction: StackLayout.Direction.Row, gap: 10, padding: 20, alignItems: StackLayout.AlignItems.Center },
+  [box('a', 40, 40, 0), box('b', 40, 60, 1), box('c', 40, 20, 2)]
+)
+
+probe(
+  'column-stretch-end',
+  200,
+  240,
+  {
+    direction: StackLayout.Direction.Column,
+    gap: 8,
+    padding: { top: 10, bottom: 30, left: 5, right: 15 },
+    alignItems: StackLayout.AlignItems.Stretch,
+    justifyContent: StackLayout.JustifyContent.End
+  },
+  [box('a', 40, 40, 0), box('b', 60, 30, 1)],
+  (frame) => {
+    frame.verticalSizing = FlexSizing.Fixed
+    frame.horizontalSizing = FlexSizing.Fixed
+    frame.frame = { x: frame.frame.x, y: 0, width: 200, height: 240 }
+  }
+)
+
+probe(
+  'row-between',
+  300,
+  60,
+  { direction: StackLayout.Direction.Row, justifyContent: StackLayout.JustifyContent.Between, alignItems: StackLayout.AlignItems.Start },
+  [box('a', 40, 40, 0), box('b', 40, 40, 1), box('c', 40, 40, 2)],
+  (frame) => {
+    frame.horizontalSizing = FlexSizing.Fixed
+    frame.frame = { x: frame.frame.x, y: 0, width: 300, height: 60 }
+  }
+)
+
+probe(
+  'row-fill',
+  300,
+  60,
+  { direction: StackLayout.Direction.Row, gap: 10, padding: 10 },
+  [box('fixed', 40, 40, 0), box('fill', 40, 40, 1), box('fill2', 40, 40, 2)],
+  (frame) => {
+    frame.horizontalSizing = FlexSizing.Fixed
+    frame.frame = { x: frame.frame.x, y: 0, width: 300, height: 60 }
+    item(frame, 1).horizontalSizing = FlexSizing.Fill
+    item(frame, 2).horizontalSizing = FlexSizing.Fill
+  }
+)
+
+probe(
+  'row-fit',
+  50,
+  50,
+  { direction: StackLayout.Direction.Row, gap: 12, padding: 6 },
+  [box('a', 30, 30, 0), box('b', 50, 20, 1)],
+  (frame) => {
+    frame.horizontalSizing = FlexSizing.Fit
+    frame.verticalSizing = FlexSizing.Fit
+  }
+)
+
+probe(
+  'row-wrap',
+  140,
+  200,
+  {
+    direction: StackLayout.Direction.Row,
+    gap: 10,
+    crossAxisGap: 30,
+    wraps: true,
+    alignContent: StackLayout.AlignContent.End,
+    padding: 0
+  },
+  [box('a', 60, 30, 0), box('b', 60, 30, 1), box('c', 60, 30, 2), box('d', 60, 30, 3)],
+  (frame) => {
+    frame.horizontalSizing = FlexSizing.Fixed
+    frame.verticalSizing = FlexSizing.Fixed
+    frame.frame = { x: frame.frame.x, y: 0, width: 140, height: 200 }
+  }
+)
+
+probe(
+  'row-absolute',
+  200,
+  100,
+  { direction: StackLayout.Direction.Row, gap: 10, padding: 10 },
+  [box('a', 40, 40, 0), box('free', 30, 30, 1), box('c', 40, 40, 2)],
+  (frame) => {
+    const free = item(frame, 1)
+    free.ignoresStackLayout = true
+    free.frame = { x: 150, y: 60, width: 30, height: 30 }
+  }
+)
+
+probe(
+  'row-wrap-start',
+  140,
+  200,
+  { direction: StackLayout.Direction.Row, gap: 10, crossAxisGap: 30, wraps: true, padding: 0 },
+  [box('a', 60, 30, 0), box('b', 60, 30, 1), box('c', 60, 30, 2), box('d', 60, 30, 3)],
+  (frame) => {
+    frame.horizontalSizing = FlexSizing.Fixed
+    frame.verticalSizing = FlexSizing.Fixed
+    frame.frame = { x: frame.frame.x, y: 0, width: 140, height: 200 }
+  }
+)
+
+probe(
+  'row-around',
+  300,
+  60,
+  { direction: StackLayout.Direction.Row, justifyContent: StackLayout.JustifyContent.Around },
+  [box('a', 40, 40, 0), box('b', 40, 40, 1)],
+  (frame) => {
+    frame.horizontalSizing = FlexSizing.Fixed
+    frame.frame = { x: frame.frame.x, y: 0, width: 300, height: 60 }
+  }
+)
+
+probe(
+  'column-centre-end',
+  120,
+  200,
+  {
+    direction: StackLayout.Direction.Column,
+    gap: 12,
+    padding: 8,
+    justifyContent: StackLayout.JustifyContent.Center,
+    alignItems: StackLayout.AlignItems.End
+  },
+  [box('a', 40, 30, 0), box('b', 70, 20, 1)],
+  (frame) => {
+    frame.horizontalSizing = FlexSizing.Fixed
+    frame.verticalSizing = FlexSizing.Fixed
+    frame.frame = { x: frame.frame.x, y: 0, width: 120, height: 200 }
+  }
+)
+
+probe(
+  'row-hidden-kept',
+  200,
+  60,
+  { direction: StackLayout.Direction.Row, gap: 10, padding: 10 },
+  [box('a', 40, 40, 0), box('hidden', 40, 40, 1), box('c', 40, 40, 2)],
+  (frame) => {
+    item(frame, 1).preservesSpaceInStackLayoutWhenHidden = true
+    item(frame, 1).hidden = true
+  }
+)
+
+probe(
+  'nested',
+  300,
+  120,
+  { direction: StackLayout.Direction.Column, gap: 6, padding: 10, alignItems: StackLayout.AlignItems.Stretch },
+  [
+    new Group({
+      name: 'inner',
+      groupBehavior: GroupBehavior.Frame,
+      frame: { x: 0, y: 0, width: 100, height: 40 },
+      style: { fills: ['#cccccc'], borders: [] },
+      layers: [box('x', 20, 20, 3), box('y', 20, 20, 4)]
+    }),
+    box('below', 50, 20, 2)
+  ],
+  (frame) => {
+    item(frame, 0).stackLayout = { direction: StackLayout.Direction.Row, gap: 4, padding: 4, justifyContent: StackLayout.JustifyContent.Center }
+  }
+)
+
+probeDoc.save(out, { saveMode: Document.SaveMode.SaveTo }, (error) => {
+  console.log(error ? 'save failed: ' + error : 'saved ' + out)
+  probeDoc.close()
+})

@@ -1,4 +1,6 @@
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+import { expect } from '#tests/e2e/fixtures'
 
 /** Setup: add pages by name without visiting them. */
 export function addPages(page: Page, names: string[]): Promise<void> {
@@ -16,6 +18,11 @@ export function currentPageName(page: Page): Promise<string | undefined> {
     const store = window.openPencil?.getStore?.()
     return store?.graph.getNode(store.state.currentPageId)?.name
   })
+}
+
+/** Probe: the identity of the page being shown. */
+export function currentPageId(page: Page): Promise<string | undefined> {
+  return page.evaluate(() => window.openPencil?.getStore?.().state.currentPageId)
 }
 
 /** Driver: open a page from the Pages panel, as a user would. */

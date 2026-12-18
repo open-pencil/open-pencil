@@ -1,7 +1,8 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-const editor = useEditorSetup('/?test')
+import { expect, test, useEditorSetup, openContext } from '#tests/e2e/fixtures'
+import { CanvasHelper } from '#tests/helpers/canvas'
+const editor = useEditorSetup('/?test', { clock: true })
 
 test('layers panel resize increases width', async () => {
   const panel = editor.page.getByTestId('layers-panel')
@@ -29,8 +30,8 @@ test('layers panel resize increases width', async () => {
 })
 
 test('panel width persists after page reload', async () => {
-  // Allow Reka's auto-save debounce to flush before recording the width
-  await editor.page.waitForTimeout(300)
+  // Past Reka's wait before it saves the panel sizes.
+  await editor.page.clock.runFor(300)
   const recordedWidth = expectDefined(
     await editor.page.getByTestId('layers-panel').boundingBox(),
     'persisted layers panel bounds'
@@ -107,14 +108,16 @@ test('the properties panel reopens at one width on a narrow and a wide window', 
   browser,
   baseURL
 }) => {
-  const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } })
+  const context = await openContext(browser, { baseURL, viewport: { width: 1280, height: 900 } })
   try {
     const page = await context.newPage()
     const panel = page.getByTestId('properties-panel')
     const panelWidth = async () =>
       expectDefined(await panel.boundingBox(), 'properties panel bounds').width
 
+    const canvas = new CanvasHelper(page)
     await page.goto('/?test')
+    await canvas.waitForInit()
     await expect(panel).toBeVisible()
     const narrow = await panelWidth()
     expect(narrow).toBeGreaterThan(240)
@@ -134,6 +137,7 @@ test('the properties panel reopens at one width on a narrow and a wide window', 
     for (const width of [1920, 1280]) {
       await page.setViewportSize({ width, height: 900 })
       await page.reload()
+      await canvas.waitForInit()
       await expect(panel).toBeVisible()
       expect(Math.abs((await panelWidth()) - narrow)).toBeLessThanOrEqual(1)
     }

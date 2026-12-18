@@ -27,6 +27,16 @@ export function getActiveEditorStoreOrNull(): EditorStore | null {
   return storeRef.value ?? null
 }
 
+/**
+ * The store of `store`'s own document. App-level UI such as Manage libraries is handed a stand-in
+ * that follows the active tab; work started for a document keeps the store this returns, since the
+ * stand-in reads another document once the tab changes.
+ */
+export function ownEditorStore(store: EditorStore): EditorStore {
+  const active = storeRef.value
+  return active && active !== store && active.graph === store.graph ? active : store
+}
+
 const storeProxy = new Proxy({} as EditorStore, {
   get(_, prop) {
     return Reflect.get(getActiveEditorStore(), prop)
@@ -42,7 +52,22 @@ const TAB_STORE_KEY: InjectionKey<EditorStore> = Symbol('open-pencil-tab-store')
  */
 export function provideTabEditorStore(store: EditorStore) {
   provide(TAB_STORE_KEY, store)
-  provideEditor(store)
+  provideEditorStore(store)
+}
+
+/**
+ * Hands `store` to the SDK's `useEditor`, and has swatches and pickers show its document's colors
+ * as its canvas presents them: in Display P3 where the canvas can, clipped to sRGB where it falls
+ * back, as on WebKit.
+ */
+export function provideEditorStore(store: EditorStore) {
+  // The tab's own state, which follows the active tab, in place of the SDK's per-editor default.
+  provideEditor(store, {
+    colorSpaces: {
+      stored: () => store.state.documentColorSpace,
+      shown: () => store.state.canvasPresentation ?? store.state.documentColorSpace
+    }
+  })
 }
 
 /**

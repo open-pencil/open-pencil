@@ -1,4 +1,11 @@
+import {
+  transformedRectBounds,
+  unionVisualBounds,
+  visualBoundsToRect,
+  type VisualBounds
+} from './geometry'
 import type { SceneGraph } from './graph'
+import { MAX_SKEW } from './layout/limits'
 import Matrix, { type Mat3 } from './matrix'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
 import type { Rect, Vector } from './primitives'
@@ -24,28 +31,12 @@ export function getWorldMatrix(node: SceneNode, graph: Pick<SceneGraph, 'getNode
   return matrix
 }
 
-/** Axis-aligned box around interleaved `x, y` points; empty input gives an empty box at the origin. */
-function boundsOfPoints(points: readonly number[]): Rect {
-  if (points.length === 0) return { x: 0, y: 0, width: 0, height: 0 }
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (let i = 0; i < points.length; i += 2) {
-    minX = Math.min(minX, points[i])
-    minY = Math.min(minY, points[i + 1])
-    maxX = Math.max(maxX, points[i])
-    maxY = Math.max(maxY, points[i + 1])
-  }
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
-}
-
-function cornersOf(node: Pick<SceneNode, 'width' | 'height'>): number[] {
-  return [0, 0, node.width, 0, node.width, node.height, 0, node.height]
+function localBox(node: Pick<SceneNode, 'width' | 'height'>): Rect {
+  return { x: 0, y: 0, width: node.width, height: node.height }
 }
 
 export function getAxisAlignedWorldBounds(node: SceneNode, graph: Pick<SceneGraph, 'getNode'>) {
-  return boundsOfPoints(Matrix.mapPoints(getWorldMatrix(node, graph), cornersOf(node)))
+  return visualBoundsToRect(transformedRectBounds(getWorldMatrix(node, graph), localBox(node)))
 }
 
 /** World matrix of a parent; the document root and a missing parent are the identity. */
@@ -70,10 +61,30 @@ export function getAxisAlignedBoundsInParent(
 ): Rect {
   const toParent =
     Matrix.invert(getParentWorldMatrix(graph.getNode(parentId), graph)) ?? Matrix.identity()
-  const points = nodes.flatMap((node) =>
-    Matrix.mapPoints(Matrix.multiply(toParent, getWorldMatrix(node, graph)), cornersOf(node))
-  )
-  return boundsOfPoints(points)
+  let bounds: VisualBounds | null = null
+  for (const node of nodes) {
+    const matrix = Matrix.multiply(toParent, getWorldMatrix(node, graph))
+    bounds = unionVisualBounds(bounds, transformedRectBounds(matrix, localBox(node)))
+  }
+  return bounds ? visualBoundsToRect(bounds) : { x: 0, y: 0, width: 0, height: 0 }
+}
+
+/** Room left between a parent's content and what is placed beside it. */
+const BESIDE_CONTENT_GAP = 100
+
+/**
+ * Where content added to `parentId` goes beside what the parent already holds: `gap` to the right
+ * of its children, level with their top, or the parent's origin when it holds nothing.
+ */
+export function besideContent(
+  graph: Pick<SceneGraph, 'getNode' | 'rootId'>,
+  parentId: string,
+  gap = BESIDE_CONTENT_GAP
+): Vector {
+  const content = (graph.getNode(parentId)?.childIds ?? []).flatMap((id) => graph.getNode(id) ?? [])
+  if (content.length === 0) return { x: 0, y: 0 }
+  const bounds = getAxisAlignedBoundsInParent(content, parentId, graph)
+  return { x: bounds.x + bounds.width + gap, y: bounds.y }
 }
 
 export function getAbsolutePosition(node: SceneNode, graph: SceneGraph): Vector {
@@ -159,11 +170,25 @@ export function getNodeRotationOrigin(node: Pick<SceneNode, 'type' | 'width' | '
   return node.type === 'LINE' ? { x: 0, y: 0 } : { x: node.width / 2, y: node.height / 2 }
 }
 
-/** What places a layer in its parent: its position, size, reflection, turn, and pivot. */
+/** What places a layer in its parent: its position, size, reflection, turn, skew, and pivot. */
 export type NodePlacement = Pick<
   SceneNode,
-  'type' | 'x' | 'y' | 'width' | 'height' | 'rotation' | 'flipX' | 'flipY'
+  'type' | 'x' | 'y' | 'width' | 'height' | 'rotation' | 'skew' | 'flipX' | 'flipY'
 >
+
+/** Whether a layer is turned, skewed, or mirrored, so its axes are not its parent's. */
+export function isTransformed(
+  node: Pick<SceneNode, 'rotation' | 'skew' | 'flipX' | 'flipY'>
+): boolean {
+  return node.rotation !== 0 || node.skew !== 0 || node.flipX || node.flipY
+}
+
+/** Leans the y axis by `degrees` about `pivot`, keeping both axes' length as Figma does. */
+export function skewMatrix(degrees: number, pivot: Vector): Mat3 {
+  const angle = (degrees * Math.PI) / 180
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
+  return [1, sin, -sin * pivot.y, 0, cos, (1 - cos) * pivot.y, 0, 0, 1]
+}
 
 /** Position can be applied separately by renderers before setting up local opacity layers. */
 export function getNodeLocalMatrix(n: NodePlacement, position: Vector = n) {
@@ -178,10 +203,11 @@ export function getNodeLocalMatrix(n: NodePlacement, position: Vector = n) {
     const pivot = getNodeRotationOrigin(n)
     matrix = Matrix.multiply(matrix, Matrix.rotated((n.rotation * Math.PI) / 180, pivot.x, pivot.y))
   }
+  if (n.skew) matrix = Matrix.multiply(matrix, skewMatrix(n.skew, getNodeRotationOrigin(n)))
   return matrix
 }
-export function getNodeWorldBounds(node: SceneNode) {
-  return boundsOfPoints(Matrix.mapPoints(getNodeLocalMatrix(node), cornersOf(node)))
+export function getNodeWorldBounds(node: NodePlacement) {
+  return visualBoundsToRect(transformedRectBounds(getNodeLocalMatrix(node), localBox(node)))
 }
 
 /**
@@ -240,14 +266,44 @@ export function getWorldHandles(
   }
 }
 
-type LocalTransform = Pick<SceneNode, 'x' | 'y' | 'rotation' | 'flipX' | 'flipY'>
+type LocalTransform = Pick<SceneNode, 'x' | 'y' | 'rotation' | 'skew' | 'flipX' | 'flipY'>
+
+/** A skew smaller than this, in degrees, is the noise of a file's 32-bit transform. */
+const SKEW_TOLERANCE_DEGREES = 1e-3
+
+/** The skew left in a turned and mirrored y axis once its mirror and its turn are taken off. */
+function skewOfAxis(y: Vector, turn: number): number {
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)]
+  const skew = (Math.atan2(cos * y.x + sin * y.y, cos * y.y - sin * y.x) * 180) / Math.PI
+  if (Math.abs(skew) < SKEW_TOLERANCE_DEGREES) return 0
+  // A layer cannot be drawn edge on, so a steeper lean stops at the limit.
+  return Math.max(-MAX_SKEW, Math.min(MAX_SKEW, skew))
+}
+
+/** An axis this close to its full length is at it: the rest is rounding, or a 32-bit transform. */
+const LENGTH_TOLERANCE = 1e-6
+
+/**
+ * How far `world` stretches a layer's axes under a parent at `parentWorld`, which no layer's own
+ * transform holds: 1 each unless a skewed frame lies between, or null when the parent is flat.
+ */
+export function axisLengths(world: Mat3, parentWorld: Mat3): Vector | null {
+  const parentInverse = Matrix.invert(parentWorld)
+  if (!parentInverse) return null
+  const [a, b, , c, d] = Matrix.multiply(parentInverse, world)
+  const length = (x: number, y: number) => {
+    const value = Math.hypot(x, y)
+    return Math.abs(value - 1) < LENGTH_TOLERANCE ? 1 : value
+  }
+  return { x: length(a, c), y: length(b, d) }
+}
 
 /**
  * Local transform that draws `node` with the given world matrix once it sits under a parent
  * whose world matrix is `parentWorld`. Keeps the node's own `flipX` when the matrix allows it.
  */
 export function localTransformFromWorld(
-  node: SceneNode,
+  node: Pick<NodePlacement, 'type' | 'width' | 'height' | 'flipX'>,
   world: Mat3,
   parentWorld: Mat3
 ): LocalTransform | null {
@@ -257,10 +313,12 @@ export function localTransformFromWorld(
   const [a, b, , c, d] = local
   const sx = node.flipX ? -1 : 1
   const sy = a * d - b * c < 0 ? -sx : sx
-  let rotation = (Math.atan2(sy * c, sx * a) * 180) / Math.PI
+  const turn = Math.atan2(sy * c, sx * a)
+  const skew = skewOfAxis({ x: sx * b, y: sy * d }, turn)
+  let rotation = (turn * 180) / Math.PI
   if (Math.abs(rotation) < 1e-9) rotation = 0
-  const transform = { rotation, flipX: sx < 0, flipY: sy < 0 }
-  const origin = getNodeLocalMatrix({ ...node, ...transform }, { x: 0, y: 0 })
+  const transform = { rotation, skew, flipX: sx < 0, flipY: sy < 0 }
+  const origin = getNodeLocalMatrix({ ...node, ...transform, x: 0, y: 0 })
   return { ...transform, x: local[2] - origin[2], y: local[5] - origin[5] }
 }
 
@@ -369,19 +427,28 @@ function wholeSpan(
   return { start, size: Math.max(1, land(to) - start) }
 }
 
-/** Where a layer sits in its parent and how large it is, with its angle and flips. */
-export type LayerPlacement = Pick<
-  SceneNode,
-  'x' | 'y' | 'width' | 'height' | 'rotation' | 'flipX' | 'flipY'
->
+/** Where a layer sits in its parent and how large it is, with its angle, skew, and flips. */
+export type LayerPlacement = Omit<NodePlacement, 'type'>
+
+function sameRect(a: Rect, b: Rect): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+}
+
+/** `axis` at a length of one, or `fallback` when it has no length to take a direction from. */
+function unitAxis(axis: Vector, fallback: Vector): Vector {
+  const length = Math.hypot(axis.x, axis.y)
+  return length > 0 ? { x: axis.x / length, y: axis.y / length } : fallback
+}
+
+/** Whether a layer's axes are as long in its parent as on the canvas, as under no skewed frame. */
+function sameLengths(a: Vector, b: Vector): boolean {
+  return Math.abs(a.x - b.x) < LENGTH_TOLERANCE && Math.abs(a.y - b.y) < LENGTH_TOLERANCE
+}
 
 /**
  * Where a layer lands, in its parent's space, when a multi-selection's canvas box `from` is
- * resized to `to`. Figma scales the layer's whole transform with the box, which skews a rotated
- * layer under an uneven scale. A layer here cannot skew, so it takes what Figma then reports for
- * it, and what a `.fig` file of that result opens as: its top-left corner and x axis where the
- * scale puts them, its width and height the scaled lengths of its own axes, and its y axis square
- * to its x axis. An even scale, or a layer upright in the box, comes out exactly as in Figma.
+ * resized to `to`. The layer's whole transform scales with the box, as in Figma: its width and
+ * height become the scaled lengths of its own axes, and an uneven scale skews a rotated layer.
  */
 export function placeInResizedBounds(
   placement: SelectionPlacement,
@@ -394,35 +461,45 @@ export function placeInResizedBounds(
   }: ResizedBoundsOptions = {}
 ): LayerPlacement {
   const { node, world, parentWorld } = placement
+  // A box back at its start leaves the layer exactly as it was, with no rounding on the way.
+  if (sameRect(from, to)) {
+    const { x, y, width, height, rotation, skew, flipX, flipY } = node
+    return { x, y, width, height, rotation, skew, flipX, flipY }
+  }
   const scaleX = from.width > 0 ? to.width / from.width : 1
   const scaleY = from.height > 0 ? to.height / from.height : 1
   const scale = Matrix.multiply(
     Matrix.translated(to.x - from.x * scaleX, to.y - from.y * scaleY),
     Matrix.scaled(scaleX, scaleY)
   )
-  const [a, b, tx, c, d, ty] = Matrix.multiply(scale, world)
+  const scaled = Matrix.multiply(scale, world)
+  const [a, b, tx, c, d, ty] = scaled
   // The scaled axes: x along the first column, y along the second.
   const xLength = Math.hypot(a, c)
   const yLength = Math.hypot(b, d)
   // A layer locked to its ratio scales evenly, by the mean of the box's scales, as in Figma.
   const even = Math.sqrt(Math.abs(scaleX * scaleY))
-  let width = keepRatio ? round(node.width * even) : node.width * xLength
-  let height = keepRatio ? round(node.height * even) : node.height * yLength
-  const ux = xLength > 0 ? a / xLength : 1
-  const uy = xLength > 0 ? c / xLength : 0
+  // Its size is measured in its parent, since a skewed one stretches what it holds by itself.
+  const own = axisLengths(scaled, parentWorld) ?? { x: xLength, y: yLength }
+  let width = keepRatio ? round(node.width * even) : node.width * own.x
+  let height = keepRatio ? round(node.height * even) : node.height * own.y
+  const { x: ux, y: uy } = unitAxis({ x: a, y: c }, { x: 1, y: 0 })
   const mirrored = a * d - b * c < 0 ? -1 : 1
+  // A side scaled to nothing has no direction left, so it stands square to the x axis.
+  const { x: vx, y: vy } = unitAxis({ x: b, y: d }, { x: -uy * mirrored, y: ux * mirrored })
   let [left, top] = [tx, ty]
-  const upright = Math.abs(uy) < 1e-9 && ux > 0 && mirrored > 0
-  if (wholeEdges && !keepRatio && upright) {
+  const level = Math.abs(uy) < 1e-9 && Math.abs(vx) < 1e-9
+  const upright = level && ux > 0 && mirrored > 0
+  if (wholeEdges && !keepRatio && upright && sameLengths(own, { x: xLength, y: yLength })) {
     const across = wholeSpan({ start: to.x, end: to.x + to.width }, tx, tx + width)
     const down = wholeSpan({ start: to.y, end: to.y + to.height }, ty, ty + height)
     ;[left, width, top, height] = [across.start, across.size, down.start, down.size]
   }
-  const squared: Mat3 = [ux, -uy * mirrored, left, uy, ux * mirrored, top, 0, 0, 1]
+  const placed: Mat3 = [ux, vx, left, uy, vy, top, 0, 0, 1]
   const sized = { ...node, width, height }
-  const { x, y, rotation, flipX, flipY } =
-    localTransformFromWorld(sized, squared, parentWorld) ?? node
-  return { x, y, width, height, rotation, flipX, flipY }
+  const { x, y, rotation, skew, flipX, flipY } =
+    localTransformFromWorld(sized, placed, parentWorld) ?? node
+  return { x, y, width, height, rotation, skew, flipX, flipY }
 }
 
 /**
@@ -462,29 +539,20 @@ export function placeInResizedFrame(
   const height = Math.abs(to.height)
   const mirrorX = to.width < 0
   const mirrorY = to.height < 0
-  const turned = node.rotation !== 0 || node.flipX || node.flipY
-  if (!turned && !mirrorX && !mirrorY) {
-    return { x: to.x, y: to.y, width, height, rotation: 0, flipX: false, flipY: false }
+  const { rotation, skew, flipX, flipY } = node
+  if (!isTransformed(node) && !mirrorX && !mirrorY) {
+    return { x: to.x, y: to.y, width, height, rotation, skew, flipX, flipY }
   }
   const placed = Matrix.multiply(
     Matrix.multiply(world, Matrix.translated(to.x - from.x, to.y - from.y)),
     Matrix.scaled(mirrorX ? -1 : 1, mirrorY ? -1 : 1)
   )
   const local = localTransformFromWorld({ ...node, width, height }, placed, parentWorld)
-  if (!local)
-    return { ...to, width, height, rotation: node.rotation, flipX: node.flipX, flipY: node.flipY }
-  // Unmirrored, the angle and flips stay exactly as they were; only the position follows.
+  if (!local) return { ...to, width, height, rotation, skew, flipX, flipY }
+  // Unmirrored, the angle, skew, and flips stay exactly as they were; only the position follows.
   return mirrorX || mirrorY
     ? { ...local, width, height }
-    : {
-        x: local.x,
-        y: local.y,
-        width,
-        height,
-        rotation: node.rotation,
-        flipX: node.flipX,
-        flipY: node.flipY
-      }
+    : { x: local.x, y: local.y, width, height, rotation, skew, flipX, flipY }
 }
 
 /**

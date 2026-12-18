@@ -1,0 +1,2 @@
+- Settings shows the MCP server as stopped, with the reason, when the desktop app stops a server whose version does not match its own.
+- Nightly desktop builds have a matching MCP server on npm, published as `@open-pencil/mcp@nightly`.

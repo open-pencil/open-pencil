@@ -313,6 +313,30 @@ describe('SVG text imports as the text layers Figma makes', () => {
     expect((end?.x ?? 0) + (end?.width ?? 0)).toBeCloseTo(190)
   })
 
+  test('places text anchors by inherited direction and respects a left-to-right override', () => {
+    const [start, end, middle, override] =
+      textLayers(`<svg width="300" height="200" direction="rtl">
+      <text x="200" y="40" font-size="20">Start</text>
+      <text x="200" y="80" font-size="20" text-anchor="end">End</text>
+      <text x="200" y="120" font-size="20" direction="inherit" text-anchor="middle">Middle</text>
+      <text x="200" y="160" font-size="20" direction="rtl" style="direction:ltr">Override</text>
+    </svg>`).texts
+
+    expect(start).toMatchObject({ textDirection: 'RTL', textAlignHorizontal: 'RIGHT' })
+    expect(start && start.x + start.width).toBeCloseTo(200)
+    expect(end).toMatchObject({ textDirection: 'RTL', textAlignHorizontal: 'LEFT', x: 200 })
+    expect(middle).toMatchObject({ textDirection: 'RTL', textAlignHorizontal: 'CENTER' })
+    expect(middle && middle.x + middle.width / 2).toBeCloseTo(200)
+    expect(override).toMatchObject({ textDirection: 'LTR', textAlignHorizontal: 'LEFT', x: 200 })
+  })
+
+  test('text without a direction is left-to-right, as SVG defaults, whatever its letters', () => {
+    const [text] = textLayers(
+      '<svg width="200" height="40"><text x="100" y="30" font-size="20">שלום!</text></svg>'
+    ).texts
+    expect(text).toMatchObject({ textDirection: 'LTR', textAlignHorizontal: 'LEFT', x: 100 })
+  })
+
   test('same-line tspans style one layer; a tspan that moves starts another, grouped', () => {
     const { graph, root, texts } = textLayers(
       '<svg viewBox="0 0 300 90"><text x="10" y="30" font-size="20">Plain <tspan font-weight="700" fill="#00f">bold blue</tspan> end<tspan x="10" dy="30">second line</tspan></text></svg>'
@@ -346,6 +370,35 @@ describe('SVG text imports as the text layers Figma makes', () => {
     )
     expect(texts.map((text) => text.text)).toEqual(['HelloWorld'])
     expect(texts[0]?.styleRuns).toEqual([{ start: 5, length: 5, style: { fontWeight: 700 } }])
+  })
+
+  test('imports a weight below 600 as Regular and from 600 as Bold, keeping the slant', () => {
+    const weights = ['100', 'lighter', '500', '599', '600', 'bold', '900']
+    const { texts } = textLayers(
+      `<svg viewBox="0 0 200 400">${weights
+        .map(
+          (weight, i) => `<text x="0" y="${(i + 1) * 40}" font-weight="${weight}">${weight}</text>`
+        )
+        .join('')}<text x="0" y="380" font-weight="700" font-style="italic">tilt</text></svg>`
+    )
+    expect(texts.map(({ text, fontWeight, italic }) => [text, fontWeight, italic])).toEqual([
+      ['100', 400, false],
+      ['lighter', 400, false],
+      ['500', 400, false],
+      ['599', 400, false],
+      ['600', 700, false],
+      ['bold', 700, false],
+      ['900', 700, false],
+      // Figma imports bold italic text upright; the slant is kept here.
+      ['tilt', 700, true]
+    ])
+  })
+
+  test('styles only the runs whose imported weight differs', () => {
+    const { texts } = textLayers(
+      '<svg viewBox="0 0 300 60"><text x="10" y="30" font-size="20">Plain <tspan font-weight="300">light</tspan> <tspan font-weight="650">bold</tspan></text></svg>'
+    )
+    expect(texts[0]?.styleRuns).toEqual([{ start: 12, length: 4, style: { fontWeight: 700 } }])
   })
 
   test('keeps italic, underline, and the rotation of a transform', () => {

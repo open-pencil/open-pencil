@@ -4,13 +4,15 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { isIconModified, readIcon, readIconTint, withIcon } from '@open-pencil/scene-graph/icons'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges
 } from '@open-pencil/scene-graph/resize'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { buildIconData } from '#core/icons/artwork'
-import { detachIcon, placeIcon, recolorIcon, swapIcon } from '#core/icons/render'
+import { detachIcon, iconColor, placeIcon, recolorIcon, swapIcon } from '#core/icons/render'
 
 const BLACK = parseColor('#000000')
 const OUTLINE = '<path fill="none" stroke="currentColor" stroke-width="2" d="M4 4h16v16H4z"/>'
@@ -69,6 +71,23 @@ describe('icon glyphs', () => {
     expect(modified()).toBe(false)
     resize(graph, frame.id, 40, 20)
     expect(modified()).toBe(false)
+  })
+
+  test('a translucent icon is as placed after recoloring at another alpha, saving, and loading', async () => {
+    const graph = new SceneGraph()
+    const icon = buildIconData({ body: OUTLINE, width: 24, height: 24 }, 'test', 'icon', 24)
+    const color = parseColor('#4f46e566')
+    const frame = placeIcon(graph, graph.getPages()[0].id, icon, { size: 24, color })
+    const modified = () => isIconModified(graph, graph.getNode(frame.id) ?? frame)
+    expect(modified()).toBe(false)
+
+    recolorIcon(graph, frame.id, parseColor('#e11d48cc'))
+    expect(modified()).toBe(false)
+    const loaded = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+    const reopened = [...loaded.getAllNodes()].find((node) => readIcon(node))
+    if (!reopened) throw new Error('Expected the icon to load')
+    expect(iconColor(loaded, reopened)?.a).toBeCloseTo(0xcc / 255, 6)
+    expect(isIconModified(loaded, reopened)).toBe(false)
   })
 
   test('resizing scales the glyph with its frame', () => {
@@ -138,6 +157,75 @@ describe('icon glyphs', () => {
       buildIconData({ body: OUTLINE, width: 24, height: 24 }, 'test', 'other', 24)
     )
     expect(modified()).toBe(false)
+  })
+
+  test('an icon swapped in a main component reaches its instances as placed', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const component = graph.createNode('COMPONENT', page, { name: 'Button' })
+    const icon = (name: string) =>
+      buildIconData(
+        { body: name === 'icon' ? OUTLINE : LOGO, width: 24, height: 24 },
+        'test',
+        name,
+        24
+      )
+    const frame = placeIcon(graph, component.id, icon('icon'), { size: 24, color: BLACK })
+    const instance = graph.createInstance(component.id, page)
+    if (!instance) throw new Error('Expected an instance')
+
+    swapIcon(graph, frame.id, icon('other'))
+    graph.syncInstances(component.id)
+
+    const copy = graph.getChildren(instance.id)[0]
+    expect(readIcon(copy)?.name).toBe('test:other')
+    // The copy's mark describes the paths it now draws, so it exports as the icon by name.
+    expect(isIconModified(graph, copy)).toBe(false)
+  })
+
+  test("an instance recolored at its own alpha keeps it when its component's icon is recolored", () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const component = graph.createNode('COMPONENT', page, { name: 'Button' })
+    const icon = buildIconData({ body: OUTLINE, width: 24, height: 24 }, 'test', 'icon', 24)
+    const frame = placeIcon(graph, component.id, icon, { size: 24, color: BLACK })
+    const instance = graph.createInstance(component.id, page)
+    if (!instance) throw new Error('Expected an instance')
+    const copy = () => expectDefined(graph.getChildren(instance.id)[0])
+
+    const own = parseColor('#4f46e5cc')
+    recolorIcon(graph, copy().id, own)
+    for (const glyph of graph.getChildren(copy().id))
+      recordInstanceOverride(graph, glyph.id, ['strokes'])
+    recolorIcon(graph, frame.id, parseColor('#e11d4866'))
+    graph.syncInstances(component.id)
+
+    expect(iconColor(graph, copy())).toEqual(own)
+    expect(isIconModified(graph, copy())).toBe(false)
+  })
+
+  test("fading one path's tinted paint is an edit, unlike recoloring the icon at another alpha", () => {
+    const body =
+      '<path fill="currentColor" d="M0 0h12v12H0z"/><path fill="currentColor" d="M12 12h12v12H12z"/>'
+    const { graph, frame, modified } = placed(body)
+    recolorIcon(graph, frame.id, parseColor('#4f46e580'))
+    expect(modified()).toBe(false)
+    const [first] = graph.getChildren(frame.id)
+    for (const opacity of [0.1, 0]) {
+      graph.updateNode(first.id, { fills: first.fills.map((fill) => ({ ...fill, opacity })) })
+      expect(modified()).toBe(true)
+    }
+  })
+
+  test('showing a tinted paint drawn at no opacity of its own is an edit', () => {
+    const body =
+      '<path fill="currentColor" fill-opacity="0" stroke="currentColor" d="M4 4h16v16H4z"/>'
+    const { graph, frame, modified } = placed(body)
+    recolorIcon(graph, frame.id, parseColor('#4f46e500'))
+    expect(modified()).toBe(false)
+    const [path] = graph.getChildren(frame.id)
+    graph.updateNode(path.id, { fills: path.fills.map((fill) => ({ ...fill, opacity: 0.5 })) })
+    expect(modified()).toBe(true)
   })
 
   test('rotating or fading a path is an edit', () => {

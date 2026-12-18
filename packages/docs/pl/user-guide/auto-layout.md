@@ -1,71 +1,102 @@
 ---
-title: Automatyczny układ
-description: "Flexbox i CSS Grid w OpenPencil: kierunek, odstępy, wypełnienie, wyrównanie i rozmiary elementów potomnych."
+pageClass: guide
+title: Auto-layout
+description: Twórz ramki, które same układają swoje warstwy i zmieniają rozmiar razem z zawartością.
 ---
 
-# Automatyczny układ
+# Auto-layout
 
-Automatyczny układ rozmieszcza elementy potomne wewnątrz ramki. Dostępne są dwa tryby: **Flex** z przepływem poziomym lub pionowym oraz **Grid** z wierszami, kolumnami i konfigurowalnymi ścieżkami.
+Auto-layout sprawia, że ramka sama układa warstwy w swoim wnętrzu. Zmień tekst, dodaj wiersz albo ukryj warstwę, a cała reszta przesunie się, żeby wszystko pasowało. Używaj go do przycisków, list, kart i całych ekranów.
 
-## Włączanie
+<GuidePair>
 
-- Zaznacz ramkę i naciśnij <kbd>⇧</kbd><kbd>A</kbd>, aby włączyć lub wyłączyć automatyczny układ.
-- Zaznacz obiekty bez wspólnej ramki nadrzędnej i naciśnij <kbd>⇧</kbd><kbd>A</kbd>, aby umieścić je w nowej ramce.
+<GuideImage name="auto-layout/before" alt="Karta playlisty z dwoma utworami" caption="Dwa utwory" />
+<GuideImage name="auto-layout/after" alt="Wyższa karta playlisty z trzema utworami" caption="Dodaj jeden, a karta urośnie" />
 
-Podczas tworzenia ramki obiekty są sortowane według położenia.
+</GuidePair>
 
-## Kierunek
+## Dodawanie auto-layoutu
 
-- **Poziomy:** od lewej do prawej.
-- **Pionowy:** od góry do dołu.
-- **Zawijanie:** po wyczerpaniu miejsca obiekty przechodzą do następnego wiersza lub kolumny.
+1. Zaznacz ramkę albo warstwy, które chcesz ułożyć.
+2. Naciśnij <Keys mac="⇧ A" other="Shift A" />.
 
-## Odstępy
+Ramka zaczyna układać swoje warstwy. Luźne warstwy trafiają do nowej ramki. Naciśnij <Keys mac="⇧ A" other="Shift A" /> na ramce jeszcze raz, żeby wyłączyć auto-layout.
 
-Odstęp określa odległość między sąsiednimi elementami. Wypełnienie określa odległość między krawędzią ramki a zawartością i może być wspólne lub osobne dla każdej strony.
+## Ustawianie ramki
 
-## Wyrównanie
+Zaznacz ramkę i znajdź sekcję **Auto-layout** w panelu **Design**.
 
-### Główna oś
+<GuideLegend>
 
-- początek;
-- środek;
-- koniec;
-- równy odstęp między obiektami.
+<GuideImage name="auto-layout/panel" alt="Ustawienia auto-layoutu z sześcioma ponumerowanymi elementami" />
 
-### Oś poprzeczna
+1. **Przepływ** układa warstwy swobodnie, pionowo, poziomo albo w siatce.
+2. **Zawijanie układu** przenosi warstwy do nowej linii, gdy zabraknie im miejsca.
+3. **Wymiary** określają, jak zachowują się szerokość i wysokość ramki.
+4. **Wyrównanie** rozmieszcza warstwy w ramce. Kliknij kropkę.
+5. **Odstęp** to miejsce między warstwami. Wybierz **Auto** w jego menu, żeby rozsunąć je na boki.
+6. **Dopełnienie** to miejsce wewnątrz krawędzi ramki. Przycisk obok pozwala ustawić każdą stronę osobno.
 
-- początek;
-- środek;
-- koniec;
-- rozciągnięcie na dostępną szerokość lub wysokość.
+</GuideLegend>
 
-## Rozmiar elementów potomnych
+## Zmienianie odstępów na płótnie
 
-- **Stały:** jawna szerokość lub wysokość;
-- **Wypełnij:** zajmuje dostępne miejsce;
-- **Dopasuj:** rozmiar zależy od zawartości.
+Zaznacz ramkę i najedź kursorem na odstęp albo krawędź, żeby zobaczyć jego wielkość. Kliknij go dwukrotnie, a potem kliknij wyświetloną wartość i wpisz nową.
 
-Pierwsza rzeczywista zmiana szerokości lub wysokości przełącza tylko tę oś na tryb stały. Sam fokus pola nie zmienia trybu.
+## Wybieranie, jak warstwy zmieniają rozmiar
 
-## Zmiana kolejności
+Zaznacz warstwę, a potem otwórz menu w jej polu **W** albo **H**.
 
-Przeciągnij element wewnątrz ramki, aby zmienić jego miejsce. Wskaźnik pokazuje przyszłą pozycję.
+<GuideLegend>
 
-## CSS Grid
+<GuideImage name="auto-layout/sizing" alt="Otwarte menu szerokości z opcjami Stały, Dopasuj do zawartości i Wypełnij" />
 
-Grid rozmieszcza elementy w wierszach i kolumnach o jawnie określonych rozmiarach ścieżek.
+- **Stały** zachowuje ustawiony rozmiar.
+- **Dopasuj do zawartości** dopasowuje rozmiar do zawartości.
+- **Wypełnij** zajmuje dostępne miejsce w ramce nadrzędnej.
 
-- **fr:** część dostępnego miejsca;
-- **px:** stała liczba pikseli;
-- **auto:** rozmiar zależny od zawartości.
+</GuideLegend>
 
-Dla wierszy i kolumn można ustawić osobne odstępy. Domyślnie obiekty kolejno wypełniają komórki wierszami. We właściwościach elementu można zmienić początkowy wiersz lub kolumnę oraz liczbę zajmowanych komórek.
+W wierszu listy spróbuj ustawić **Wypełnij** dla szerokości i **Dopasuj do zawartości** dla wysokości. W tym samym menu dodasz też rozmiar minimalny i maksymalny.
 
-Grid jest eksportowany do JSX z klasami Tailwind, na przykład `grid grid-cols-3`, `gap-x-4 gap-y-2` i `col-start-2 row-span-2`.
+## Zmienianie kolejności warstw
 
-## Wskazówki
+Przeciągnij warstwę w nowe miejsce w ramce. Niebieska linia pokazuje, gdzie wyląduje.
 
-- Zagnieżdżaj ramki z automatycznym układem, aby tworzyć złożone interfejsy responsywne.
-- Tryb „Wypełnij” działa podobnie do `flex-grow: 1` w CSS.
-- Grid sprawdza się w pulpitach, galeriach, formularzach i innych strukturach dwuwymiarowych.
+<GuidePair>
+
+<GuideImage name="auto-layout/drag" alt="Kursor przeciąga Low Tide, a niebieska linia jest nad Paper Lanterns" caption="Przeciągnij Low Tide w górę" />
+<GuideImage name="auto-layout/drop" alt="Low Tide między Slow Morning a Paper Lanterns" caption="Puść, a warstwa wskoczy na miejsce" />
+
+</GuidePair>
+
+## Zawijanie warstw
+
+Włącz **Zawijanie układu** dla treści takich jak tagi, w których liczba elementów się zmienia. Drugie pole odstępu ustawia miejsce między liniami.
+
+<GuideImage name="auto-layout/wrap" alt="Siedem tagów rozłożonych w trzech liniach" />
+
+## Budowanie siatki
+
+<GuideLegend>
+
+<GuideImage name="auto-layout/grid-panel" alt="Ustawienia kolumn i wierszy siatki" />
+
+1. Zaznacz ramkę i wybierz **Siatka** w polu **Przepływ**.
+2. Użyj **+** obok **Kolumny** i **Wiersze**, żeby dodać ścieżki.
+3. Wybierz **Wypełnij (fr)** dla ścieżek, które dzielą się miejscem, albo **Stały (px)** dla ustalonego rozmiaru.
+4. Na dole ustaw odstępy między kolumnami i wierszami.
+
+</GuideLegend>
+
+<GuideImage name="auto-layout/grid" alt="Sześć okładek albumów w trzech kolumnach i dwóch wierszach" />
+
+## Swobodne umieszczanie warstwy
+
+Niektóre warstwy, na przykład plakietka w rogu, nie powinny być układane razem z resztą.
+
+1. Zaznacz warstwę.
+2. Kliknij **Ignoruj auto layout** obok **Pozycja**.
+3. Przeciągnij ją w dowolne miejsce ramki.
+
+Możesz też przytrzymać <Keys mac="⌃" other="Ctrl" /> podczas przeciągania. Warstwa trafi do ramki pod kursorem.

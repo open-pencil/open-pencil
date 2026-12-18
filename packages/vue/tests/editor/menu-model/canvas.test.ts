@@ -21,9 +21,11 @@ function menuIds(isIcon: boolean) {
       canCreateComponentSet: ref(false),
       canCreateSlot: ref(false),
       canUngroup: ref(false),
-      canAutoArrange: ref(false)
+      canAutoArrange: ref(false),
+      canLayIsometric: ref(false),
+      thumbnailAction: ref<'set' | 'restore' | null>(null)
     } as CanvasMenuOptions['selection'],
-    t: { moveToPage: 'Move to page', autoArrange: 'Auto arrange' }
+    t: { moveToPage: 'Move to page', autoArrange: 'Auto arrange', isometric: 'Isometric' }
   })
   return menu.flatMap((item) => (item.separator ? [] : [item.id]))
 }
@@ -46,6 +48,8 @@ function selection(overrides: Partial<CanvasMenuOptions['selection']> = {}) {
     canCreateSlot: ref(false),
     canUngroup: ref(false),
     canAutoArrange: ref(false),
+    canLayIsometric: ref(false),
+    thumbnailAction: ref<'set' | 'restore' | null>(null),
     ...overrides
   } as CanvasMenuOptions['selection']
 }
@@ -58,7 +62,7 @@ function options(overrides: Partial<CanvasMenuOptions> = {}): CanvasMenuOptions 
     otherPages: [],
     moveSelectionToPage: (pageId: string) => pageId,
     selection: selection(),
-    t: { moveToPage: 'Move to page', autoArrange: 'Auto arrange' },
+    t: { moveToPage: 'Move to page', autoArrange: 'Auto arrange', isometric: 'Isometric' },
     ...overrides
   } as CanvasMenuOptions
 }
@@ -106,6 +110,22 @@ describe('buildCanvasContextMenu', () => {
     ])
   })
 
+  test('offers the isometric faces only for layers that turn', () => {
+    const menu = (canLayIsometric: boolean) =>
+      buildCanvasContextMenu(
+        options({ selection: selection({ canLayIsometric: computed(() => canLayIsometric) }) })
+      )
+    const item = menu(true).find((entry) => !entry.separator && entry.label === 'Isometric')
+    expect(item && !item.separator && item.sub ? itemIds(item.sub) : []).toEqual([
+      'selection.isometricTop',
+      'selection.isometricLeft',
+      'selection.isometricRight',
+      '---',
+      'selection.isometricFlat'
+    ])
+    expect(itemIds(menu(false))).not.toContain('Isometric')
+  })
+
   test('shows instance actions only for instances', () => {
     expect(
       itemIds(
@@ -124,6 +144,21 @@ describe('buildCanvasContextMenu', () => {
     )
     expect(ids).toContain('selection.createSlot')
     expect(itemIds(buildCanvasContextMenu(options()))).not.toContain('selection.createSlot')
+  })
+
+  test('offers Set as thumbnail for a layer that can be one, and Restore on the chosen one', () => {
+    const idsFor = (action: 'set' | 'restore' | null) =>
+      itemIds(
+        buildCanvasContextMenu(
+          options({ selection: selection({ thumbnailAction: computed(() => action) }) })
+        )
+      )
+    expect(idsFor('set')).toContain('selection.setAsThumbnail')
+    expect(idsFor('set')).not.toContain('selection.restoreDefaultThumbnail')
+    expect(idsFor('restore')).toContain('selection.restoreDefaultThumbnail')
+    expect(idsFor('restore')).not.toContain('selection.setAsThumbnail')
+    expect(idsFor(null)).not.toContain('selection.setAsThumbnail')
+    expect(idsFor(null)).not.toContain('selection.restoreDefaultThumbnail')
   })
 
   test('offers Auto arrange for layers that can be arranged', () => {

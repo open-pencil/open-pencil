@@ -12,7 +12,14 @@ import { cloudConnection } from '../sessions/connection'
 import { CLOUD_STORAGE_PROVIDER_ID } from '../sessions/token'
 
 /** Where a Cloud document stands between this device and the server. */
-export type CloudSyncState = 'synced' | 'uploading' | 'pending' | 'offline' | 'conflict' | 'error'
+export type CloudSyncState =
+  | 'synced'
+  | 'uploading'
+  | 'pending'
+  | 'offline'
+  | 'conflict'
+  | 'error'
+  | 'trashed'
 
 /**
  * The state from what this device recorded about the document: a choice to make or a failure
@@ -25,6 +32,7 @@ export function cloudSyncState(
 ): CloudSyncState {
   if (meta?.syncStatus === 'conflict') return 'conflict'
   if (meta?.syncStatus === 'error') return 'error'
+  if (meta?.syncStatus === 'trashed') return 'trashed'
   if (uploading) return 'uploading'
   if (meta?.syncStatus === 'pending') return online ? 'pending' : 'offline'
   return 'synced'

@@ -1,9 +1,11 @@
+export { parseWebAddress } from './address'
 export { readBoundedBody, type BoundedBodyOptions } from './body'
 export {
   fetchRemoteFile,
   mediaTypeOfName,
   MAX_REMOTE_FILE_BYTES,
   remoteFileKind,
+  RefusedPageError,
   remoteFileTitle,
   type FetchRemoteFileOptions,
   type RemoteFile,

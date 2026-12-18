@@ -1,5 +1,7 @@
 import type { CloudServerConfig } from '#cloud/server/config'
+import type { CloudDatabase } from '#cloud/server/db'
 import type { BetterAuthOptions } from 'better-auth'
+import type { Kysely } from 'kysely'
 
 import type { AuthenticationEmailService } from './email'
 
@@ -9,8 +11,18 @@ import type { AuthenticationEmailService } from './email'
  */
 export function passwordOptions(
   config: CloudServerConfig,
+  database: Kysely<CloudDatabase>,
   authenticationEmail: AuthenticationEmailService | undefined
 ): BetterAuthOptions['emailAndPassword'] {
+  const hasPassword = async (userId: string) =>
+    Boolean(
+      await database
+        .selectFrom('account')
+        .select('id')
+        .where('userId', '=', userId)
+        .where('providerId', '=', 'credential')
+        .executeTakeFirst()
+    )
   if (!config.emailPasswordEnabled) return undefined
   return {
     enabled: true,
@@ -21,14 +33,19 @@ export function passwordOptions(
     autoSignIn: false,
     resetPasswordTokenExpiresIn: config.passwordResetExpiresIn,
     revokeSessionsOnPasswordReset: true,
+    // Resetting gives an account without a password one, so whoever reads the inbox of an account
+    // that signs in with Google or Apple could add a way in; only a password is reset. The answer
+    // stays the same, so the form tells nobody which addresses have one.
     sendResetPassword: authenticationEmail
-      ? ({ user, url, token }) =>
-          authenticationEmail.sendPasswordReset({
+      ? async ({ user, url, token }) => {
+          if (!(await hasPassword(user.id))) return
+          await authenticationEmail.sendPasswordReset({
             email: user.email,
             name: user.name,
             url,
             token
           })
+        }
       : undefined,
     onPasswordReset: authenticationEmail
       ? ({ user }) =>

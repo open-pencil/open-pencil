@@ -4,8 +4,9 @@ import { detectPlatform } from '@tanstack/hotkeys'
 import { Window } from 'happy-dom'
 import { defineComponent, h } from 'vue'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import { createDocumentGraph, createEditor, type Editor } from '@open-pencil/core'
 import type { VectorNetwork } from '@open-pencil/scene-graph'
+import { slideRows } from '@open-pencil/scene-graph/slides'
 import { createTestRenderer, hostNode } from '@open-pencil/test-support/vue/renderer'
 
 import { provideEditor } from '#vue/editor/context'
@@ -87,7 +88,13 @@ function mountKeyboard(options: EditorKeyboardOptions = {}): Editor {
 /** A key pressed with the canvas focused; returns whether the browser's own action was stopped. */
 function press(
   code: string,
-  init: { key?: string; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } = {},
+  init: {
+    key?: string
+    metaKey?: boolean
+    ctrlKey?: boolean
+    shiftKey?: boolean
+    altKey?: boolean
+  } = {},
   type: 'keydown' | 'keyup' = 'keydown'
 ): boolean {
   const event = new dom.KeyboardEvent(type, {
@@ -126,6 +133,36 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.activeTool).toBe('SELECT')
   })
 
+  test('Shift+G hides guides without editing the document or recording undo', () => {
+    const editor = mountKeyboard()
+    const page = editor.graph.getPages()[0]
+    const id = editor.addGuide(page.id, 'x', 27)
+    if (!id) throw new Error('Missing guide')
+    editor.setSelectedGuide({ ownerId: page.id, guideId: id })
+    editor.undo.clear()
+    const version = editor.state.sceneVersion
+    expect(press('KeyG', { key: 'G', shiftKey: true })).toBe(true)
+    expect(editor.state.showGuides).toBe(false)
+    expect(editor.state.guides.selected).toBeNull()
+    press('KeyG', { key: 'G', shiftKey: true })
+    expect(editor.state.showGuides).toBe(true)
+    expect(page.guides).toEqual([{ id, axis: 'x', position: 27 }])
+    expect(editor.state.sceneVersion).toBe(version)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
+  test('Shift+S adds a slide in a deck and picks the Section tool in a design', () => {
+    const editor = mountKeyboard()
+    press('KeyS', { key: 'S', shiftKey: true })
+    expect(editor.state.activeTool).toBe('SECTION')
+    editor.setTool('SELECT')
+    editor.replaceGraph(createDocumentGraph('slides', 'light'))
+    const before = slideRows(editor.graph, editor.state.currentPageId).flat().length
+    expect(press('KeyS', { key: 'S', shiftKey: true })).toBe(true)
+    expect(slideRows(editor.graph, editor.state.currentPageId).flat()).toHaveLength(before + 1)
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
   test('holds the hand while Space is down and gives the tool back on release', () => {
     const editor = mountKeyboard()
     press('KeyP')
@@ -133,6 +170,50 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.activeTool).toBe('HAND')
     press('Space', { key: ' ' }, 'keyup')
     expect(editor.state.activeTool).toBe('PEN')
+  })
+
+  test('holds the zoom while Z is down and gives the tool back on release', () => {
+    const editor = mountKeyboard()
+    press('KeyR')
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('KeyZ', {}, 'keyup')
+    expect(editor.state.activeTool).toBe('RECTANGLE')
+  })
+
+  test('holds the zoom by the letter Z, wherever the layout puts it', () => {
+    const editor = mountKeyboard()
+    press('KeyW', { key: 'z' })
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('KeyW', { key: 'z' }, 'keyup')
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test('gives the tool back when Z is let go with Option down, which types another letter', () => {
+    const editor = mountKeyboard()
+    press('KeyZ')
+    press('KeyZ', { key: 'Ω', altKey: true }, 'keyup')
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test("does not hold the zoom while the host's ignore keeps the key", () => {
+    const editor = mountKeyboard({ ignore: () => true })
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test('holds the zoom in a read-only document, and not where the host leaves it out', () => {
+    const editor = mountKeyboard()
+    editor.setReadOnly(true)
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('KeyZ', {}, 'keyup')
+    editor.setReadOnly(false)
+    editor.setHostRestrictions({ tools: new Set(['SELECT', 'HAND']) })
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('SELECT')
+    press('Space', { key: ' ' })
+    expect(editor.state.activeTool).toBe('HAND')
   })
 
   test("runs undo on the editor's history and stops the browser's own", () => {
@@ -379,6 +460,28 @@ describe('useEditorKeyboard', () => {
     press('KeyP')
     press('Space', { key: ' ' }, 'keyup')
     expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test('leaves keys pressed in a focused scroll area to it', () => {
+    const editor = mountKeyboard()
+    const rect = editor.createShape('RECTANGLE', 0, 0, 40, 40)
+    editor.select([rect])
+    const code = dom.document.createElement('pre')
+    code.setAttribute('data-scroll-region', '')
+    code.tabIndex = 0
+    dom.document.body.appendChild(code)
+    code.focus()
+    for (const [codeName, key] of [
+      ['ArrowRight', 'ArrowRight'],
+      ['Delete', 'Delete']
+    ]) {
+      code.dispatchEvent(
+        new dom.KeyboardEvent('keydown', { code: codeName, key, bubbles: true, cancelable: true })
+      )
+    }
+    expect(editor.graph.getNode(rect)?.x).toBe(0)
+    expect(editor.graph.getNode(rect)).toBeDefined()
+    code.remove()
   })
 
   test('arrow keys move nothing in a preview', () => {

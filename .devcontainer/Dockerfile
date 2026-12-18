@@ -25,6 +25,7 @@ RUN apt-get update \
         /workspace/open-pencil/packages/theme/node_modules \
         /workspace/open-pencil/packages/pen/node_modules \
         /workspace/open-pencil/packages/collab/node_modules \
+        /workspace/open-pencil/packages/embed/node_modules \
         /workspace/open-pencil/packages/kiwi/node_modules \
         /workspace/open-pencil/packages/fig/node_modules \
         /workspace/open-pencil/packages/core/node_modules \

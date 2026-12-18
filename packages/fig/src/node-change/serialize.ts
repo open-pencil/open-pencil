@@ -11,10 +11,10 @@ import { normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-graph/plugin-data'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
-import type { JSONObject } from '@open-pencil/std/json'
 
 import { effectiveFigmaRawNodeFields } from '../source-metadata'
 import { computeExportTransform, mapToFigmaType } from './basics'
+import type { FigBlobTable } from './blobs'
 import { buildNodeDerivedTextData } from './derived-text/build'
 import { fillsOwnSizingAxis } from './export/fill-sizing'
 import {
@@ -25,6 +25,12 @@ import {
 import { EMPTY_EXPORT_RUNTIME, type FigNodeChangeExportRuntime } from './export/runtime'
 import { applyFontFeaturesToKiwi } from './font/features'
 import { figmaStyleName } from './font/style'
+import {
+  normalizeStackCounterAlign,
+  normalizeStackCounterAlignItems,
+  normalizeStackJustify
+} from './layout-values'
+import { layoutVersionOf } from './layout-version'
 import { fillToKiwiPaint, safeColor } from './paint'
 import { exportTextData, fontVariationToKiwi } from './text/data-export'
 import { figmaLetterSpacing, figmaLineHeight } from './text/values'
@@ -46,27 +52,15 @@ function serializeCornerRadii(node: SceneNode, nc: KiwiNodeChange): void {
     node.bottomLeftRadius > 0 ||
     node.bottomRightRadius > 0
   if (node.cornerRadius > 0) nc.cornerRadius = node.cornerRadius
-  // Always emit individual radii when present.  A node may have
-  // independentCorners=false with non-zero individual values (e.g. imported
-  // from Figma where the flag wasn't set but per-corner values exist).
+  // A file may carry per-corner radii with the flag off, so the radii are written either way.
   if (anyIndividual || node.independentCorners) {
-    // For imported nodes, preserve the original independentCorners flag from
-    // the raw Figma data. Figma may emit per-corner radii without setting the
-    // independent flag (preserve rectangleCornerRadiiIndependent).
-    const rawIndependent = node.source.id
-      ? (effectiveFigmaRawNodeFields(node) as JSONObject | undefined)
-          ?.rectangleCornerRadiiIndependent
-      : undefined
-    nc.rectangleCornerRadiiIndependent =
-      typeof rawIndependent === 'boolean' ? rawIndependent : node.independentCorners
+    nc.rectangleCornerRadiiIndependent = node.independentCorners
     nc.rectangleTopLeftCornerRadius = node.topLeftRadius
     nc.rectangleTopRightCornerRadius = node.topRightRadius
     nc.rectangleBottomLeftCornerRadius = node.bottomLeftRadius
     nc.rectangleBottomRightCornerRadius = node.bottomRightRadius
   }
-  if (node.cornerSmoothing > 0 || 'cornerSmoothing' in effectiveFigmaRawNodeFields(node)) {
-    nc.cornerSmoothing = node.cornerSmoothing
-  }
+  if (node.cornerSmoothing > 0) nc.cornerSmoothing = node.cornerSmoothing
 }
 
 /** Paragraph spacing and list layout, which `.fig` keeps beside the lines in `textData`. */
@@ -82,8 +76,7 @@ function serializeTextProps(
   nc: KiwiNodeChange,
   _graph: SceneGraph,
   fontDigestMap: Map<string, Uint8Array> | undefined,
-  blobs: Uint8Array[],
-  glyphBlobMap: Map<string, number> | undefined,
+  blobs: FigBlobTable,
   runtime: FigNodeChangeExportRuntime
 ): void {
   node.pluginData = withPluginData(
@@ -102,11 +95,7 @@ function serializeTextProps(
     nc.fontVariations = node.fontVariations.map(fontVariationToKiwi)
   }
   if (!node.opticalSizeFromFontSize) nc.detachOpticalSizeFromFontSize = true
-  const autoResize = node.textAutoResize
-  const rawNodeFields = effectiveFigmaRawNodeFields(node)
-  if (!node.source.id || autoResize !== 'NONE' || 'textAutoResize' in rawNodeFields) {
-    nc.textAutoResize = autoResize
-  }
+  if (!node.source.id || node.textAutoResize !== 'NONE') nc.textAutoResize = node.textAutoResize
   nc.textAlignHorizontal = node.textAlignHorizontal
   nc.textAlignVertical = node.textAlignVertical
   nc.textUserLayoutVersion = 4
@@ -117,8 +106,7 @@ function serializeTextProps(
   nc.fontVariantContextualLigatures = true
   applyFontFeaturesToKiwi(nc, node.fontFeatures)
   nc.fontVersion = ''
-  // FigJam text draws Noto emoji; a file's own set is replayed from its raw fields.
-  if (!('emojiImageSet' in rawNodeFields)) nc.emojiImageSet = 'APPLE'
+  nc.emojiImageSet = 'APPLE'
   if (node.textCase !== 'ORIGINAL') nc.textCase = node.textCase
   if (node.textTruncation === 'ENDING') nc.textTruncation = 'ENDING'
   if (node.maxLines != null) nc.maxLines = node.maxLines
@@ -127,7 +115,6 @@ function serializeTextProps(
     nc.derivedTextData = buildNodeDerivedTextData(node, {
       digestMap: fontDigestMap,
       blobs,
-      glyphBlobMap: glyphBlobMap ?? new Map(),
       shapeText: (textNode) => runtime.shapeText(textNode),
       textDecorations: (textNode, glyphs) => runtime.textDecorations(textNode, glyphs),
       fontStyleName: runtime.fontStyleName
@@ -161,20 +148,6 @@ function normalizeStackSizing(value: string | undefined): KiwiNodeChange['stackP
     value === 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE'
     ? value
     : undefined
-}
-
-function normalizeStackJustify(value: string | undefined): string | undefined {
-  return value === 'SPACE_EVENLY' ? 'SPACE_BETWEEN' : value
-}
-
-function normalizeStackCounterAlign(value: string | undefined): string | undefined {
-  return value === 'SPACE_EVENLY' ? 'SPACE_BETWEEN' : value
-}
-
-function normalizeStackCounterAlignItems(value: string | undefined): string | undefined {
-  const normalized = normalizeStackCounterAlign(value)
-  // Figma models cross-axis stretch on each child, not on counterAxisAlignItems.
-  return normalized === 'STRETCH' ? 'MIN' : normalized
 }
 
 function serializeInheritedCounterAxisStretch(
@@ -274,6 +247,7 @@ function applyEditedLayoutFields(node: SceneNode, nc: KiwiNodeChange): void {
     layoutPositioning: { stackPositioning: node.layoutPositioning },
     layoutWrap: { stackWrap: node.layoutWrap },
     counterAxisSpacing: { stackCounterSpacing: figCounterAxisSpacing(node) },
+    counterAxisAlignContent: { stackCounterAlignContent: node.counterAxisAlignContent },
     strokesIncludedInLayout: { bordersTakeSpace: node.strokesIncludedInLayout },
     itemReverseZIndex: { stackReverseZIndex: node.itemReverseZIndex }
   }
@@ -328,8 +302,10 @@ function serializeLayoutProps(node: SceneNode, nc: KiwiNodeChange, graph: SceneG
     nc.stackChildPrimaryGrow = figLayout.stackChildPrimaryGrow
     nc.stackChildAlignSelf = figLayout.stackChildAlignSelf
     nc.stackCounterSpacing = figLayout.stackCounterSpacing
+    nc.stackCounterAlignContent = figLayout.stackCounterAlignContent
     nc.bordersTakeSpace = figLayout.bordersTakeSpace
     if (figLayout.stackReverseZIndex) nc.stackReverseZIndex = true
+    nc.stackLayoutVersion = layoutVersionOf(node)
     serializeInheritedCounterAxisStretch(node, nc, graph)
     applyEditedLayoutFields(node, nc)
     fixFilledOwnSizing(node, nc, graph)
@@ -347,9 +323,12 @@ function serializeLayoutProps(node: SceneNode, nc: KiwiNodeChange, graph: SceneG
     nc.stackPrimaryAlignItems = normalizeStackJustify(node.primaryAxisAlign)
     nc.stackCounterAlignItems = normalizeStackCounterAlignItems(node.counterAxisAlign)
     if (node.layoutWrap === 'WRAP') nc.stackWrap = 'WRAP'
+    if (node.counterAxisAlignContent === 'SPACE_BETWEEN')
+      nc.stackCounterAlignContent = 'SPACE_BETWEEN'
     if (node.counterAxisSpacing === null || node.counterAxisSpacing > 0)
       nc.stackCounterSpacing = figCounterAxisSpacing(node)
     nc.bordersTakeSpace = node.strokesIncludedInLayout
+    nc.stackLayoutVersion = layoutVersionOf(node)
   }
   if (node.itemReverseZIndex) nc.stackReverseZIndex = true
   if (node.layoutPositioning === 'ABSOLUTE') nc.stackPositioning = 'ABSOLUTE'
@@ -365,7 +344,7 @@ function serializeLayoutProps(node: SceneNode, nc: KiwiNodeChange, graph: SceneG
 function serializeGeometry(
   node: SceneNode,
   nc: KiwiNodeChange,
-  blobs: Uint8Array[],
+  blobs: FigBlobTable,
   styleReference: (id: string) => StyleReference
 ): void {
   if (node.isMask) {
@@ -386,9 +365,9 @@ function serializeGeometry(
 
   const vectorData: Record<string, unknown> = {}
   if (network) {
-    const blobIdx = blobs.length
-    blobs.push(encodeVectorNetworkBlob(network, styleToId, regionStyleIds))
-    vectorData.vectorNetworkBlob = blobIdx
+    vectorData.vectorNetworkBlob = blobs.add(
+      encodeVectorNetworkBlob(network, styleToId, regionStyleIds)
+    )
     vectorData.normalizedSize = { x: node.width, y: node.height }
   }
 
@@ -396,12 +375,11 @@ function serializeGeometry(
     // Fill geometry is the regions' outlines, one entry each, and Figma names the same style on both.
     const regionGeometry = node.fillGeometry.length === regionStyleIds.length
     nc.fillGeometry = node.fillGeometry.map((geometry, index) => {
-      const blobIdx = blobs.length
-      blobs.push(geometry.commandsBlob)
+      const commandsBlob = blobs.add(geometry.commandsBlob)
       const styleID = regionGeometry ? regionStyleIds[index] : 0
       return {
         windingRule: toKiwiWindingRule(geometry.windingRule),
-        commandsBlob: blobIdx,
+        commandsBlob,
         ...(styleID ? { styleID } : {})
       }
     })
@@ -412,9 +390,10 @@ function serializeGeometry(
 
   if (node.strokeGeometry.length > 0) {
     nc.strokeGeometry = node.strokeGeometry.map((g) => {
-      const blobIdx = blobs.length
-      blobs.push(g.commandsBlob)
-      return { windingRule: toKiwiWindingRule(g.windingRule), commandsBlob: blobIdx }
+      return {
+        windingRule: toKiwiWindingRule(g.windingRule),
+        commandsBlob: blobs.add(g.commandsBlob)
+      }
     })
   }
 }
@@ -462,8 +441,6 @@ export interface SceneNodeToKiwiOptions {
   nodeIdToGuid?: Map<string, GUID>
   fontDigestMap?: Map<string, Uint8Array>
   varIdToGuid?: Map<string, GUID>
-  glyphBlobMap?: Map<string, number>
-  blobIndexByHex?: Map<string, number>
   assignedGuidValues?: Set<string>
   runtime?: FigNodeChangeExportRuntime
   componentPropertyDefinitionsById?: ReadonlyMap<string, ComponentPropertyDefinition>
@@ -472,6 +449,8 @@ export interface SceneNodeToKiwiOptions {
   /** The GUID each variant's copy of a set property is written with, shared by every record. */
   propertyCopyGuids?: Map<string, GUID>
   slotContentRecords?: KiwiNodeChange[]
+  /** Receives layers' keyframe tracks for the internal canvas (`placeKeyframeTracks`). */
+  keyframeRecords?: KiwiNodeChange[]
   /** Plugin data a node is written with instead of its own, by node ID. */
   pluginDataOverrides?: ReadonlyMap<string, PluginDataEntry[]>
   recordOwners?: ReadonlyMap<string, string>
@@ -485,15 +464,13 @@ export function sceneNodeToKiwi(
   childIndex: number,
   localIdCounter: { value: number },
   graph: SceneGraph,
-  blobs: Uint8Array[],
+  blobs: FigBlobTable,
   options: SceneNodeToKiwiOptions = {}
 ): KiwiNodeChange[] {
   const {
     nodeIdToGuid,
     fontDigestMap,
     varIdToGuid,
-    glyphBlobMap = new Map<string, number>(),
-    blobIndexByHex,
     assignedGuidValues,
     runtime = EMPTY_EXPORT_RUNTIME,
     componentPropertyDefinitionsById = buildComponentPropIndex(graph),
@@ -501,6 +478,7 @@ export function sceneNodeToKiwi(
     propertyIdToGuid = new Map<string, GUID>(),
     propertyCopyGuids = new Map<string, GUID>(),
     slotContentRecords,
+    keyframeRecords,
     pluginDataOverrides,
     recordOwners,
     orderKeys,
@@ -509,17 +487,16 @@ export function sceneNodeToKiwi(
   return sceneNodeToKiwiWithContext(node, parentGuid, childIndex, localIdCounter, {
     graph,
     blobs,
-    blobIndexByHex,
     nodeIdToGuid,
     assignedGuidValues,
     fontDigestMap,
-    glyphBlobMap,
     varIdToGuid,
     modeIdToGuid,
     componentPropertyDefinitionsById,
     propertyIdToGuid,
     propertyCopyGuids,
     slotContentRecords,
+    keyframeRecords,
     pluginDataOverrides,
     recordOwners,
     orderKeys,
@@ -530,8 +507,8 @@ export function sceneNodeToKiwi(
     safeColor,
     computeExportTransform,
     serializeCornerRadii,
-    serializeTextProps: (textNode, nc, textGraph, digests, textBlobs, glyphs) =>
-      serializeTextProps(textNode, nc, textGraph, digests, textBlobs, glyphs, runtime),
+    serializeTextProps: (textNode, nc, textGraph, digests, textBlobs) =>
+      serializeTextProps(textNode, nc, textGraph, digests, textBlobs, runtime),
     serializeLayoutProps: (layoutNode, nc) => serializeLayoutProps(layoutNode, nc, graph),
     serializeGeometry,
     serializeVariableBindings,

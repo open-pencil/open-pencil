@@ -139,10 +139,14 @@ export function useAgentSetup(
     await Promise.all(unchecked.map((agent) => accounts.check(agent.definition)))
   }
 
-  /** Looks the agent up again and restarts it to read its login and reach OpenPencil's tools. */
+  /**
+   * Looks the agent up again and restarts it to read its login and reach OpenPencil's tools,
+   * first restarting an MCP server that failed before a matching copy was installed.
+   */
   async function checkAgent(providerID: string): Promise<void> {
     if (!discovery.supported) return
     await discovery.refresh(true)
+    await discovery.restartInstalledBridge()
     const agent = installedAgent(providerID)
     if (agent?.signIn) await accounts.check(agent)
   }

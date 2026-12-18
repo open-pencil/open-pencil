@@ -1,6 +1,7 @@
 import { escapeAttribute, escapeText } from 'entities'
 
 import { printExpression, printModule, type SyntaxNode } from './estree'
+import { styleText } from './html'
 
 /**
  * Text and attribute values are escaped as HTML by `entities`. Vue also reads `{{` as an
@@ -22,6 +23,8 @@ export type VueAttribute =
    * override its own of the same name, as Vue merges them in order.
    */
   | { type: 'spread'; expression: SyntaxNode }
+  /** `#name` on a `<template>`: the content it holds fills the component's slot of that name. */
+  | { type: 'slot'; name: string }
 
 export interface VueElement {
   type: 'element'
@@ -65,6 +68,8 @@ export const renderIf = (expression: SyntaxNode): VueAttribute => ({ type: 'if',
 
 export const spread = (expression: SyntaxNode): VueAttribute => ({ type: 'spread', expression })
 
+export const slotTarget = (name: string): VueAttribute => ({ type: 'slot', name })
+
 export const element = (
   tag: string,
   attributes: VueAttribute[] = [],
@@ -80,6 +85,7 @@ export const interpolation = (expression: SyntaxNode): VueInterpolation => ({
 
 function printAttribute(item: VueAttribute): string {
   if (item.type === 'static') return `${item.name}="${escapeAttribute(item.value)}"`
+  if (item.type === 'slot') return `#${item.name}`
   const value = escapeAttribute(printExpression(item.expression))
   if (item.type === 'bound') return `:${item.name}="${value}"`
   if (item.type === 'if') return `v-if="${value}"`
@@ -127,13 +133,9 @@ export interface VueComponent {
   style?: string
 }
 
-/**
- * A raw block's content, which ends at the first closing tag for its element. Strings in the
- * script and values in the stylesheet can come from an imported design, so a closing tag in
- * them is written `<\\/`, which JavaScript strings and CSS both read back as `</`.
- */
-const rawBlock = (tag: string, content: string) =>
-  `<${tag}>\n${content.trim().replace(/<\/(?=script|style)/gi, '<\\/')}\n</${tag.split(' ')[0]}>`
+/** A script or style block holding `content`. */
+const block = (tag: string, content: string) =>
+  `<${tag}>\n${content.trim()}\n</${tag.split(' ')[0]}>`
 
 /** Whether a component's script has anything to write, so it gets a script block. */
 const hasScript = (script: SyntaxNode) => printModule(script).trim() !== ''
@@ -164,9 +166,9 @@ export function printComponent({ script, template, style }: VueComponent): strin
   const code = printModule(script)
   // A component with nothing to import or declare has no script block.
   const blocks = [
-    ...(code.trim() ? [rawBlock('script setup lang="ts"', code)] : []),
+    ...(code.trim() ? [block('script setup lang="ts"', code)] : []),
     `<template>\n${printNode(template, 1)}\n</template>`,
-    ...(style ? [rawBlock('style scoped', style)] : [])
+    ...(style ? [block('style scoped', styleText(style))] : [])
   ]
   return `${blocks.join('\n\n')}\n`
 }

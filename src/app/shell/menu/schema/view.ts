@@ -64,13 +64,36 @@ export const VIEW_MENU: AppMenuGroupSchema = {
         keywords: ['tokens', 'design tokens', 'css variables', 'collections', 'modes', 'theme']
       }
     },
+    {
+      id: 'components',
+      feature: 'document',
+      label: 'Components…',
+      palette: {
+        icon: 'component',
+        keywords: ['library', 'libraries', 'assets', 'variants', 'playground', 'storybook']
+      }
+    },
     { type: 'separator' },
     {
       id: 'view-rulers',
-      feature: 'document',
+      feature: 'rulers',
       label: 'Rulers',
       checkbox: true,
       shortcut: 'Shift+R'
+    },
+    {
+      id: 'view.toggleGuides',
+      feature: 'document',
+      label: 'Layout Guides',
+      checkbox: true,
+      command: 'view.toggleGuides'
+    },
+    {
+      id: 'view-minimap',
+      feature: 'minimap',
+      label: 'Minimap',
+      checkbox: true,
+      handler: 'shell'
     },
     // Figma's View › Pixel grid, shown once zoomed in far enough.
     {

@@ -1,6 +1,6 @@
 import { pick } from 'es-toolkit'
 
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { RelativeSize, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   parseCSSAlignItems,
   parseCSSFlexDirection,
@@ -13,10 +13,12 @@ import {
   fillSizingFields,
   layoutSizing,
   layoutSizingUpdates,
+  parseRelativeSize,
   textAutoResizeFor
 } from '@open-pencil/scene-graph/layout'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
+import { contentBoxExtras, paintsBox } from './box'
 import { mergedStyle, pickStyle } from './css-values'
 import { isTableRow } from './table'
 
@@ -56,20 +58,39 @@ const INLINE_BLOCK_TAGS = new Set(['button', 'img', 'input', 'select', 'textarea
 const CENTERED_TAGS = new Set(['button'])
 
 /** What a run of text takes from its element: the properties CSS inherits, and decoration. */
-const TEXT_PROPERTIES = [
+/**
+ * What characters take from the elements around them: the properties CSS inherits, and the
+ * decoration, which CSS draws through descendants.
+ */
+export const CHARACTER_PROPERTIES = [
   'color',
   'font-family',
   'font-size',
   'font-style',
   'font-weight',
+  'font-stretch',
+  'font-optical-sizing',
   'letter-spacing',
   'line-height',
-  'text-align',
-  'text-decoration-line',
-  'text-shadow',
+  'white-space',
   'text-transform',
+  'font-variant-caps',
+  'text-decoration-line',
+  'text-decoration-style',
+  'text-decoration-color',
+  'text-decoration-thickness',
+  'text-underline-offset',
+  'text-decoration-skip-ink'
+]
+
+/** What a run of text takes from its element: its characters' style and how its lines are set. */
+const TEXT_PROPERTIES = [
+  ...CHARACTER_PROPERTIES,
+  'direction',
+  'text-align',
+  'text-shadow',
   'text-wrap-mode',
-  'white-space'
+  'text-wrap-style'
 ]
 
 /**
@@ -119,15 +140,58 @@ const LEGACY_TEXT_ALIGN: Partial<Record<string, 'left' | 'center' | 'right'>> = 
 }
 
 /** The element's `text-align`, lowercase, with a legacy value read as the side it aligns to. */
-export function textAlignOf(style: DesignStyleDeclaration): string | undefined {
+function textAlignOf(style: DesignStyleDeclaration): string | undefined {
   const align = pickStyle(style, 'text-align')?.trim().toLowerCase()
   return align === undefined ? undefined : (LEGACY_TEXT_ALIGN[align] ?? align)
 }
 
-function textAlignAxis(style: DesignStyleDeclaration) {
+/** Whether the element reads right to left. */
+export function isRightToLeft(style: DesignStyleDeclaration): boolean {
+  return pickStyle(style, 'direction')?.trim().toLowerCase() === 'rtl'
+}
+
+/**
+ * The side `text-align` puts lines against, with `start` and `end` read in the element's
+ * direction; `justify` for justified lines.
+ */
+function textAlignSide(
+  style: DesignStyleDeclaration
+): 'left' | 'center' | 'right' | 'justify' | undefined {
   const align = textAlignOf(style)
-  if (align === 'center') return 'CENTER'
-  return align === 'right' || align === 'end' ? 'MAX' : 'MIN'
+  switch (align) {
+    case 'left':
+    case 'center':
+    case 'right':
+    case 'justify':
+      return align
+    case 'start':
+      return isRightToLeft(style) ? 'right' : 'left'
+    case 'end':
+      return isRightToLeft(style) ? 'left' : 'right'
+    default:
+      return undefined
+  }
+}
+
+/** The alignment of a text layer by the side `text-align` puts its lines against. */
+const TEXT_LAYER_ALIGN = {
+  left: 'LEFT',
+  center: 'CENTER',
+  right: 'RIGHT',
+  justify: 'JUSTIFIED'
+} as const satisfies Record<string, SceneNode['textAlignHorizontal']>
+
+export function textLayerAlign(
+  style: DesignStyleDeclaration
+): SceneNode['textAlignHorizontal'] | undefined {
+  const side = textAlignSide(style)
+  return side && TEXT_LAYER_ALIGN[side]
+}
+
+function textAlignAxis(style: DesignStyleDeclaration) {
+  const side = textAlignSide(style)
+  if (side === 'center') return 'CENTER'
+  return side === 'right' ? 'MAX' : 'MIN'
 }
 
 /** Where a block can go across its container besides its start. */
@@ -303,19 +367,33 @@ function applyParentFill(
   if (parentFlow === 'flex' && grows(style)) fill(mainAxis)
   if (isFullSize(style, 'width')) fill('HORIZONTAL')
   if (isFullSize(style, 'height')) fill('VERTICAL')
-  if (parentFlow === 'flex') keepFixedCrossSize(node, parent, mainAxis, { fixedWidth, fixedHeight })
+  if (parentFlow === 'flex') {
+    keepOwnCrossSize(node, parent, mainAxis, { fixedWidth, fixedHeight }, style)
+  }
 }
 
-/** An item with its own cross size keeps it in a stretching flex container, as in CSS. */
-function keepFixedCrossSize(
+/** The sizes that size a box to its content, which a flex container does not stretch. */
+const INTRINSIC_SIZES = new Set(['fit-content', 'min-content', 'max-content'])
+
+/**
+ * An item with a cross size of its own keeps it where a flex container or the item stretches
+ * it, as in CSS, where only an `auto` cross size stretches: a fixed one, or one its content decides, as
+ * `width: fit-content` does.
+ */
+function keepOwnCrossSize(
   node: SceneNode,
   parent: SceneNode,
   mainAxis: 'HORIZONTAL' | 'VERTICAL',
-  { fixedWidth, fixedHeight }: BoxSize
+  { fixedWidth, fixedHeight }: BoxSize,
+  style: DesignStyleDeclaration
 ): void {
   const crossFixed = mainAxis === 'VERTICAL' ? fixedWidth : fixedHeight
+  const crossSize = pickStyle(style, mainAxis === 'VERTICAL' ? 'width' : 'height')
+  const own = crossFixed || (crossSize !== undefined && INTRINSIC_SIZES.has(crossSize))
   const inheritsStretch = node.layoutAlignSelf === 'AUTO' && parent.counterAxisAlign === 'STRETCH'
-  if (crossFixed && inheritsStretch) node.layoutAlignSelf = 'MIN'
+  // `align-self: stretch` too, which stretches only an `auto` cross size.
+  const stretches = inheritsStretch || pickStyle(style, 'align-self') === 'stretch'
+  if (own && stretches) node.layoutAlignSelf = 'MIN'
 }
 
 function hasDefiniteWidth(graph: SceneGraph, node: SceneNode): boolean {
@@ -369,10 +447,18 @@ export function applyFlowSizing(
   display: string,
   parentFlow: ParentFlow
 ): void {
+  const percentWidth = parentShare(style, 'width')
+  const percentHeight = parentShare(style, 'height')
+  // A share of the parent is a size of the box's own, as a fixed one is.
   const size: BoxSize = {
-    fixedWidth: parseCSSNumber(pickStyle(style, 'width')) !== null,
-    fixedHeight: parseCSSNumber(pickStyle(style, 'height')) !== null
+    fixedWidth: percentWidth !== null || parseCSSNumber(pickStyle(style, 'width')) !== null,
+    fixedHeight: percentHeight !== null || parseCSSNumber(pickStyle(style, 'height')) !== null
   }
+  // Padding and borders CSS adds outside a content-box share are no share of the parent, so such
+  // a box keeps the size it was laid out at.
+  const extras = contentBoxExtras(style)
+  const relativeWidth = extras.width === 0 ? percentWidth : null
+  const relativeHeight = extras.height === 0 ? percentHeight : null
   if (node.layoutMode !== 'NONE' && node.layoutMode !== 'GRID') {
     const own = (fixed: boolean) => (fixed ? 'FIXED' : 'HUG')
     Object.assign(
@@ -382,13 +468,52 @@ export function applyFlowSizing(
   }
   applyParentFill(graph, node, style, display, parentFlow, size)
   if (node.type === 'TEXT') applyTextSizing(graph, node, style, size)
+  if (relativeWidth) node.relativeWidth = relativeWidth
+  if (relativeHeight) node.relativeHeight = relativeHeight
+}
+
+/**
+ * The share of its parent a percentage size gives a box, as a relative size, which layout keeps
+ * as the parent resizes. `100%` fills instead, as Figma would.
+ */
+function parentShare(
+  style: DesignStyleDeclaration,
+  property: 'width' | 'height'
+): RelativeSize | null {
+  if (isFullSize(style, property)) return null
+  const share = parseRelativeSize(
+    pickStyle(style, property) ?? '',
+    property === 'width' ? 'HORIZONTAL' : 'VERTICAL'
+  )
+  return share?.basis === 'PARENT' ? share : null
+}
+
+/** Whether a style places its box by its own position rather than in the lines. */
+function placesOutOfFlow(style: DesignStyleDeclaration): boolean {
+  const position = pickStyle(style, 'position')?.trim()
+  return position === 'absolute' || position === 'fixed'
 }
 
 /** Whether a box is out of the flow, placed by its own position rather than in the lines. */
-function isOutOfFlow(node: DesignNode): boolean {
-  if (node.type !== 'element') return false
-  const position = pickStyle(mergedStyle(node), 'position')?.trim()
-  return position === 'absolute' || position === 'fixed'
+export function isOutOfFlow(node: DesignNode): boolean {
+  return node.type === 'element' && placesOutOfFlow(mergedStyle(node))
+}
+
+/**
+ * Whether a box shows nothing and takes no room in any mode: out of the flow, and either at zero
+ * opacity, which hides all it holds, or generated content that holds nothing and paints nothing,
+ * such as a `::after` that widens what a pointer can hit. A page keeps such a box for what it does
+ * rather than for how it looks.
+ */
+export function isUnseen(element: DesignElement): boolean {
+  const empty = element.tagName.startsWith('::') && element.children.length === 0
+  const styles = [mergedStyle(element), ...(element.modes ?? []).map((mode) => mode.computedStyle)]
+  return styles.every(
+    (style) =>
+      style !== undefined &&
+      placesOutOfFlow(style) &&
+      (parseCSSNumber(pickStyle(style, 'opacity')) === 0 || (empty && !paintsBox(style)))
+  )
 }
 
 /**
@@ -436,4 +561,8 @@ export function hiddenPart(element: DesignElement): 'all' | 'own' | 'none' {
       (child) => child.type === 'element' && (!hidesByVisibility(child) || showsAgain(child))
     )
   return showsAgain(element) ? 'own' : 'all'
+}
+
+export function hasContent(element: DesignElement): boolean {
+  return element.children.some((child) => child.type !== 'text' || child.text.trim().length > 0)
 }

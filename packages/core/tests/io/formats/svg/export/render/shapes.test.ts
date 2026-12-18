@@ -166,7 +166,8 @@ describe('renderNodesToSVG()', () => {
     expect(result).toContain('>Hello World</text>')
   })
 
-  test('rtl text node exports direction and logical anchor', () => {
+  // An anchor's end is where right-to-left text ends reading: its left edge.
+  test('rtl text node aligned left ends at the left edge', () => {
     const graph = makeSceneGraph('Page 1')
     const node = graph.createNode('TEXT', firstPageId(graph), {
       width: 180,
@@ -180,7 +181,7 @@ describe('renderNodesToSVG()', () => {
     const result = exportSVGOrThrow(graph, [node.id])
     expect(result).toContain('direction="rtl"')
     expect(result).toContain('text-anchor="end"')
-    expect(result).toContain('x="180"')
+    expect(result).toContain('x="0"')
   })
 
   test('text with style runs', () => {
@@ -224,6 +225,18 @@ describe('renderNodesToSVG()', () => {
     })
     const result = exportSVGOrThrow(graph, [node.id])
     expect(result).toContain('rotate(45,')
+  })
+
+  test('a skew keeps the y axis at its length', () => {
+    const graph = makeSceneGraph('Page 1')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
+      width: 100,
+      height: 60,
+      skew: 30,
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+    })
+    const result = exportSVGOrThrow(graph, [node.id])
+    expect(result).toContain('matrix(1 0 0.5 0.866025 -15 4.02)')
   })
 
   test('stroke with dash pattern', () => {

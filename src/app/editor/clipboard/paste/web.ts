@@ -1,8 +1,7 @@
 import { escapeRegExp } from 'es-toolkit'
 
-import type { ClipboardSnapshot, Editor, PastedTextLink } from '@open-pencil/core'
+import type { ClipboardSnapshot, Editor, EditorUndoEntry, PastedTextLink } from '@open-pencil/core'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-import type { UndoEntry } from '@open-pencil/scene-graph/undo'
 import { errorMessage } from '@open-pencil/std/errors'
 import { messageStores } from '@open-pencil/vue/i18n'
 
@@ -238,7 +237,7 @@ export async function pasteWebClipboard(
  * Whether the paste that made `step` is still the last edit, with the text it pasted, `pastedId`,
  * selected as the paste left it. A later paste of text has the same label but is another step.
  */
-function isLastTextPaste(editor: Editor, step: UndoEntry | null, pastedId: string): boolean {
+function isLastTextPaste(editor: Editor, step: EditorUndoEntry | null, pastedId: string): boolean {
   const selected = editor.state.selectedIds
   return (
     step !== null &&
@@ -256,7 +255,7 @@ async function offerLayers(
   editor: Editor,
   clipboard: WebClipboard,
   markup: string,
-  { step, pastedId }: { step: UndoEntry | null; pastedId: string },
+  { step, pastedId }: { step: EditorUndoEntry | null; pastedId: string },
   point: Vector
 ): Promise<void> {
   if (!(await offersLayers(clipboard).catch(() => false))) return

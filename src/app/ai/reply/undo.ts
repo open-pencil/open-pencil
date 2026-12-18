@@ -19,23 +19,19 @@ interface UndoRecordOptions {
   getEditor: () => EditorStore
 }
 
-/**
- * Keeps each reply's undone edits marked in the chat and tells the model about them. Undo and
- * Redo in the editor, as much as the chat's Revert and Restore, mark the calls they touch;
- * the next request carries a note with what changed since the model last heard.
- */
-export function useUndoRecords(options: UndoRecordOptions) {
-  function update(
-    chat: ChatInstance,
-    messageId: string,
-    change: (undo: ReplyUndo) => ReplyUndo
-  ): void {
-    updateMessage(chat, messageId, (message) => {
-      const undo = undoOf(message)
-      return undo ? withUndo(message, change(undo)) : message
-    })
-  }
+function update(chat: ChatInstance, messageId: string, change: (undo: ReplyUndo) => ReplyUndo) {
+  updateMessage(chat, messageId, (message) => {
+    const undo = undoOf(message)
+    return undo ? withUndo(message, change(undo)) : message
+  })
+}
 
+/**
+ * Marks a reply's calls as Undo and Redo in the editor, or the chat's Revert and Restore, touch
+ * them. It belongs to the document's chat rather than the panel, so an undo while the tab is in
+ * the back still reaches the reply; it stops with the scope it starts in.
+ */
+export function followTurnUndo(options: Pick<UndoRecordOptions, 'chat' | 'flush'>): void {
   const stopUndo = onTurnUndoChanged((messageId, undone) => {
     const chat = options.chat.value
     if (!chat?.messages.some((message) => message.id === messageId)) return
@@ -43,7 +39,13 @@ export function useUndoRecords(options: UndoRecordOptions) {
     void options.flush?.().catch(() => undefined)
   })
   tryOnScopeDispose(stopUndo)
+}
 
+/**
+ * Records each reply's edits and tells the model about the undone ones: the next request carries
+ * a note with what changed since the model last heard (`followTurnUndo` keeps the marks).
+ */
+export function useUndoRecords(options: UndoRecordOptions) {
   function lastAssistantId(chat: ChatInstance): string | undefined {
     return chat.messages.findLast((message) => message.role === 'assistant')?.id
   }
@@ -57,6 +59,21 @@ export function useUndoRecords(options: UndoRecordOptions) {
     const undo = await recordReplyTurn(reply, options.getEditor())
     if (!undo) return
     updateMessage(chat, reply, (message) => withUndo(message, undo))
+  }
+
+  /**
+   * Runs the rest of the last reply, after the person answered its tool calls, and adds the edits
+   * it makes to the reply's, which keeps what it told the model before.
+   */
+  async function continueTurn(chat: ChatInstance, send: () => Promise<void>): Promise<void> {
+    const reply = lastAssistantId(chat)
+    await send()
+    if (!reply || lastAssistantId(chat) !== reply) return
+    const undo = await recordReplyTurn(reply, options.getEditor(), { continues: true })
+    if (!undo) return
+    updateMessage(chat, reply, (message) =>
+      withUndo(message, { ...undo, reported: undo.reported ?? undoOf(message)?.reported })
+    )
   }
 
   /**
@@ -82,5 +99,5 @@ export function useUndoRecords(options: UndoRecordOptions) {
     }
   }
 
-  return { withTurn, note, reported }
+  return { withTurn, continueTurn, note, reported }
 }

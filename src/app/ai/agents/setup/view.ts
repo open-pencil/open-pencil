@@ -167,19 +167,33 @@ export interface AgentAccountView {
   acceptsCode: boolean
   error: AgentAccount['error']
   /**
-   * Whether a signed-in agent's session reached OpenPencil's tools, with the agent's reason when
-   * it did not; null when signed out or when the MCP server cannot report it.
+   * Whether a signed-in agent's session reached OpenPencil's tools; null when signed out or when
+   * the MCP server cannot report it.
    */
-  tools: { state: 'checking' | 'connected' | 'unreachable'; reason: string | null } | null
+  tools: AgentToolsView | null
 }
 
-function toolsView(account: AgentAccount, signedIn: boolean): AgentAccountView['tools'] {
+/** A signed-in agent's connection to OpenPencil's tools. */
+export interface AgentToolsView {
+  state: 'checking' | 'connected' | 'unreachable'
+  /** The MCP server's row fixes an unreachable connection: install or update the server. */
+  fix: 'install-mcp' | 'update-mcp' | null
+  /** The agent's own error, untranslated; null where the MCP server's row explains the failure. */
+  reason: string | null
+}
+
+function toolsView(
+  account: AgentAccount,
+  signedIn: boolean,
+  bridge: CompanionCheck
+): AgentToolsView | null {
   if (!signedIn) return null
-  if (account.checking) return { state: 'checking', reason: null }
+  if (account.checking) return { state: 'checking', fix: null, reason: null }
   const tools = account.tools
-  if (tools?.connected === true) return { state: 'connected', reason: null }
-  if (tools?.connected === false) return { state: 'unreachable', reason: tools.reason }
-  return null
+  if (tools?.connected === true) return { state: 'connected', fix: null, reason: null }
+  if (tools?.connected !== false) return null
+  if (bridge.ready) return { state: 'unreachable', fix: null, reason: tools.reason }
+  return { state: 'unreachable', fix: bridge.outdated ? 'update-mcp' : 'install-mcp', reason: null }
 }
 
 function accountState(account: AgentAccount): AgentAccountView['state'] | null {
@@ -192,7 +206,11 @@ function accountState(account: AgentAccount): AgentAccountView['state'] | null {
   return isSignedIn(account.status) ? 'signed-in' : 'signed-out'
 }
 
-function accountView(setup: AgentSetupState, mismatch: boolean): AgentAccountView | null {
+function accountView(
+  setup: AgentSetupState,
+  mismatch: boolean,
+  bridge: CompanionCheck
+): AgentAccountView | null {
   const account = setup.account
   if (!account || mismatch || setup.detected?.status !== 'available') return null
   const state = accountState(account)
@@ -207,7 +225,7 @@ function accountView(setup: AgentSetupState, mismatch: boolean): AgentAccountVie
     signInURL: account.signInURL,
     acceptsCode: account.acceptsCode,
     error: account.error,
-    tools: toolsView(account, signedIn)
+    tools: toolsView(account, signedIn, bridge)
   }
 }
 
@@ -270,7 +288,7 @@ export function agentSetupView(
       ? agentInstallCommand(agent, userAgent.includes('Windows'))
       : manualAgentCommand(agent, setup, userAgent),
     manualBridgeCommand: manualBridgeCommand(setup, bridge),
-    account: accountView(setup, mismatch),
+    account: accountView(setup, mismatch, bridge),
     adapterMismatch: mismatch
   }
 }

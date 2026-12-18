@@ -1,9 +1,8 @@
+import type { ShaderDefinition } from '@open-pencil/core/shaders'
 import { imageMimeType } from '@open-pencil/scene-graph/images'
 import type { ShaderPreset } from '@open-pencil/scene-graph/shaders'
 
 import { createShaderRasterizer } from '#vue/canvas/surface/shader/rasterizer'
-
-import type { ShaderEffect } from './catalog'
 
 /** A preview's size in CSS pixels, as a picker row shows it. */
 const PREVIEW_SIZE = { width: 48, height: 32 }
@@ -14,7 +13,7 @@ const previews = new Map<string, Promise<string | null>>()
 let rasterizer: ReturnType<typeof createShaderRasterizer> | undefined
 let queue: Promise<unknown> = Promise.resolve()
 
-function previewPreset(effect: ShaderEffect): ShaderPreset {
+function previewPreset(effect: ShaderDefinition): ShaderPreset {
   return {
     components: effect.filter ? [PREVIEW_BASE, { type: effect.name }] : [{ type: effect.name }]
   }
@@ -25,7 +24,7 @@ function previewPreset(effect: ShaderEffect): ShaderPreset {
  * shaders cannot be drawn. Previews are drawn one at a time, the first time each is asked for,
  * and kept for the session.
  */
-export function shaderEffectPreview(effect: ShaderEffect): Promise<string | null> {
+export function shaderEffectPreview(effect: ShaderDefinition): Promise<string | null> {
   const known = previews.get(effect.name)
   if (known) return known
   rasterizer ??= createShaderRasterizer()

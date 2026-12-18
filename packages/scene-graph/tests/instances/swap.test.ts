@@ -5,7 +5,11 @@ import {
   applyComponentPropertyValue,
   recordAssignmentOverride
 } from '@open-pencil/scene-graph/components'
-import { instanceMainComponent, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import {
+  hasInstanceOverride,
+  instanceMainComponent,
+  recordInstanceOverride
+} from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 
 /** A set with two variants and an instance of the first, left with the variant's name. */
@@ -273,6 +277,142 @@ describe('nested copies of a swapped instance', () => {
     expect(graph.getChildren(instance.id)[0]?.id).toBe(bg.id)
     expect(bg.name).toBe('Backdrop')
     expect(bg.opacity).toBe(0.5)
+  })
+})
+
+/**
+ * A Tab set of two variants, each holding `layer` (a label, or a caption instance), and a Tabs
+ * component holding an Off tab, with an instance of Tabs whose copy of the tab is returned.
+ */
+function tabsWithTemplate(
+  layer: (graph: SceneGraph, variantId: string) => void,
+  graph = new SceneGraph()
+) {
+  const pageId = graph.getPages()[0].id
+  const set = graph.createNode('COMPONENT_SET', pageId, { name: 'Tab' })
+  const variant = (name: string, y: number) => {
+    const node = graph.createNode('COMPONENT', set.id, { name, y })
+    layer(graph, node.id)
+    return node
+  }
+  const off = variant('Selected=Off', 0)
+  const on = variant('Selected=On', 40)
+  const tabs = graph.createNode('COMPONENT', pageId, { name: 'Tabs', x: 300 })
+  const trigger = must(graph.createInstance(off.id, tabs.id))
+  const label = () =>
+    must(graph.flattenTree(trigger.id).find(({ node }) => node.type === 'TEXT')?.node)
+  const copyOf = () => {
+    const outer = must(graph.createInstance(tabs.id, pageId, { x: 600 }))
+    return must(graph.getChildren(outer.id)[0])
+  }
+  const copyLabel = (copy: SceneNode) =>
+    must(graph.flattenTree(copy.id).find(({ node }) => node.type === 'TEXT')?.node)
+  return { graph, off, on, tabs, label, copyOf, copyLabel }
+}
+
+describe('a nested copy swapped inside an outer instance', () => {
+  test('keeps the text its outer component gave it, as Figma keeps a template’s override', () => {
+    const { graph, off, on, label, copyOf, copyLabel } = tabsWithTemplate((g, id) => {
+      g.createNode('TEXT', id, { name: 'Label', text: 'Tab' })
+    })
+    graph.updateNode(label().id, { text: 'Password' })
+    recordInstanceOverride(graph, label().id, ['text'])
+    const copy = copyOf()
+
+    graph.swapInstanceComponent(copy.id, on.id, { keepName: true })
+
+    expect(instanceMainComponent(graph, copy)?.id).toBe(on.id)
+    expect(copyLabel(copy).text).toBe('Password')
+    // And back, as Figma keeps it both ways.
+    graph.swapInstanceComponent(copy.id, off.id, { keepName: true })
+    expect(copyLabel(copy).text).toBe('Password')
+  })
+
+  test('keeps the label a component two levels up gave it, as a tab in Tabs in a Dialog', () => {
+    const { graph, on, label, tabs, copyLabel } = tabsWithTemplate((g, id) => {
+      g.createNode('TEXT', id, { name: 'Label', text: 'Tab' })
+    })
+    graph.updateNode(label().id, { text: 'Password' })
+    recordInstanceOverride(graph, label().id, ['text'])
+    const pageId = graph.getPages()[0].id
+    const dialog = graph.createNode('COMPONENT', pageId, { name: 'Dialog', y: 400 })
+    must(graph.createInstance(tabs.id, dialog.id))
+    const outer = must(graph.createInstance(dialog.id, pageId, { y: 800 }))
+    const copy = must(graph.getChildren(must(graph.getChildren(outer.id)[0]).id)[0])
+
+    graph.swapInstanceComponent(copy.id, on.id, { keepName: true })
+
+    expect(instanceMainComponent(graph, copy)?.id).toBe(on.id)
+    expect(copyLabel(copy).text).toBe('Password')
+  })
+
+  test('keeps an override its outer component gave a nested instance that matches its copy', () => {
+    const { graph, on, copyOf } = tabsWithTemplate((g, id) => {
+      let caption = [...g.getAllNodes()].find((node) => node.name === 'Caption')
+      if (!caption) {
+        caption = g.createNode('COMPONENT', g.getPages()[0].id, { name: 'Caption', x: 900 })
+        g.createNode('TEXT', caption.id, { name: 'Text', text: 'Hint' })
+      }
+      must(g.createInstance(caption.id, id))
+    })
+    const caption = (rootId: string) =>
+      must(
+        graph
+          .flattenTree(rootId)
+          .find(({ node }) => node.type === 'INSTANCE' && node.name === 'Caption')?.node
+      )
+    // The Tabs component hides its tab's caption, which the caption instance records itself.
+    const trigger = must(
+      [...graph.getAllNodes()].find(
+        (node) => node.type === 'INSTANCE' && graph.getNode(node.parentId ?? '')?.name === 'Tabs'
+      )
+    )
+    graph.updateNode(caption(trigger.id).id, { opacity: 0 })
+    recordInstanceOverride(graph, caption(trigger.id).id, ['opacity'])
+    const copy = copyOf()
+
+    graph.swapInstanceComponent(copy.id, on.id, { keepName: true })
+
+    expect(caption(copy.id).opacity).toBe(0)
+  })
+
+  test('keeps an override an instance inside the template holds, such as a caption’s', () => {
+    const { graph, on, label, copyOf, copyLabel } = tabsWithTemplate((g, id) => {
+      let caption = [...g.getAllNodes()].find((node) => node.name === 'Caption')
+      if (!caption) {
+        caption = g.createNode('COMPONENT', g.getPages()[0].id, { name: 'Caption', x: 900 })
+        g.createNode('TEXT', caption.id, { name: 'Text', text: 'Caption' })
+      }
+      must(g.createInstance(caption.id, id))
+    })
+    // Edited inside the tab's caption, the caption instance holds the override.
+    graph.updateNode(label().id, { text: 'Password' })
+    recordInstanceOverride(graph, label().id, ['text'])
+    const copy = copyOf()
+
+    graph.swapInstanceComponent(copy.id, on.id, { keepName: true })
+
+    expect(copyLabel(copy).text).toBe('Password')
+    // The swapped copy holds the override, which a layer inside the caption still reads as its own.
+    expect(hasInstanceOverride(graph, copyLabel(copy).id, 'text')).toBe(true)
+  })
+
+  test('keeps a binding its outer component gave it, and takes the new variant’s others', () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Theme')
+    const dim = graph.createVariable('Dim', 'FLOAT', collection.id, 0.5)
+    const big = graph.createVariable('Big', 'FLOAT', collection.id, 20)
+    const tabs = tabsWithTemplate((g, id) => {
+      const text = g.createNode('TEXT', id, { name: 'Label', text: 'Tab' })
+      if (g.getNode(id)?.name === 'Selected=On') g.bindVariable(text.id, 'fontSize', big.id)
+    }, graph)
+    // Bound inside the template's tab, which claims that one binding.
+    graph.bindVariable(tabs.label().id, 'opacity', dim.id)
+    const copy = tabs.copyOf()
+
+    graph.swapInstanceComponent(copy.id, tabs.on.id, { keepName: true })
+
+    expect(tabs.copyLabel(copy).boundVariables).toEqual({ fontSize: big.id, opacity: dim.id })
   })
 })
 

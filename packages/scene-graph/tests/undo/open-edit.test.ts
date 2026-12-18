@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { UndoManager } from '@open-pencil/scene-graph/undo'
+import { createValueHistory } from '@open-pencil/test-support/undo'
 
 test('an open edit records until it is ended, once', () => {
-  const undo = new UndoManager()
+  const { undo } = createValueHistory()
   expect(undo.isRecording).toBe(false)
 
   const end = undo.openEdit()
@@ -18,7 +18,7 @@ test('an open edit records until it is ended, once', () => {
 })
 
 test('a batch records as an open edit does', () => {
-  const undo = new UndoManager()
+  const { undo } = createValueHistory()
   undo.beginBatch('Drag')
   expect(undo.isRecording).toBe(true)
   undo.commitBatch()

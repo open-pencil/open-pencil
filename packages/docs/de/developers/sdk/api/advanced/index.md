@@ -15,7 +15,6 @@ Diese APIs dienen engeren Integrationsaufgaben als die zentralen Komponenten und
 
 ## Auswahlfelder, Variablen, Sprache und Editorzustand
 
-- [useColorVariableBinding](./use-color-variable-binding)
 - [useGradientStops](./use-gradient-stops)
 - [useFontPicker](./use-font-picker)
 - [useOkHCL](./use-okhcl)

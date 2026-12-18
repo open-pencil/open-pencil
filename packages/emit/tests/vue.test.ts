@@ -21,6 +21,23 @@ describe('Vue templates', () => {
     }
   )
 
+  test('fills a component’s named slot from a template', async () => {
+    const node = vue.element(
+      'Card',
+      [],
+      [vue.element('template', [vue.slotTarget('icon')], [vue.element('i')])]
+    )
+    expect(vue.printTemplate(node)).toBe(
+      '<Card>\n  <template #icon>\n    <i />\n  </template>\n</Card>'
+    )
+    const app = createSSRApp({
+      components: { Card: { template: '<b><slot name="icon">none</slot></b>' } },
+      template: vue.printTemplate(node)
+    })
+    // Vue marks the slot's fragment with comments around what fills it.
+    expect(await renderToString(app)).toBe('<b><!--[--><i></i><!--]--></b>')
+  })
+
   test('interpolate an expression, keeping text beside it as written', async () => {
     const node = vue.element(
       'p',
@@ -148,9 +165,7 @@ describe('conditional elements', () => {
     const node = vue.element('span', [
       vue.renderIf(es.parseExpression('showIcon && size !== "small"'))
     ])
-    expect(vue.printTemplate(node)).toBe(
-      '<span v-if="showIcon &amp;&amp; size !== &quot;small&quot;" />'
-    )
+    expect(vue.printTemplate(node)).toBe(`<span v-if="showIcon &amp;&amp; size !== 'small'" />`)
   })
 })
 

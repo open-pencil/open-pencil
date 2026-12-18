@@ -1,7 +1,7 @@
 import { createEventHook } from '@vueuse/core'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { errorMessage } from '@open-pencil/std/errors'
+import { errorMessage, isAbortError } from '@open-pencil/std/errors'
 import { nextShownFrame } from '@open-pencil/vue/shared/frame'
 
 import { applyImportedDocument } from '@/app/document/io/imported-document'
@@ -33,6 +33,7 @@ export function reusableTabStore(): OpeningTab {
   const source = current?.store.getSourceIdentity()
   const isUntouched =
     current?.kind === 'document' &&
+    current.store.state.preparation === null &&
     current.store.state.documentName === 'Untitled' &&
     !current.store.undo.canUndo &&
     !current.store.hasUnsavedChanges() &&
@@ -55,14 +56,14 @@ export async function releaseOpeningTab(
   if (!opening.created) return
   const tab = getTabForStore(opening.store)
   if (!tab) return
-  // The tab goes even when the recovery copy stays behind, which the next start offers again;
-  // the open's own error is the one to report.
-  if (!keepRecovery) await discardFailedRecovery(tab.store)
+  // Close synchronously with the caller's edit check so recovery I/O cannot leave the failed
+  // tab available for editing just before its store is disposed.
   const wasActive = getActiveTabId() === tab.id
   removeTab(tab)
   if (wasActive && opening.from && getTabsSnapshot().includes(opening.from)) {
     switchTab(opening.from.id)
   }
+  if (!keepRecovery) await discardFailedRecovery(tab.store)
 }
 
 async function discardFailedRecovery(store: EditorStore): Promise<void> {
@@ -81,6 +82,15 @@ const documentReplaced = createEventHook<EditorStore>()
  * so whatever was kept about the document it showed can be dropped.
  */
 export const onTabDocumentReplaced = documentReplaced.on
+
+const documentShown = createEventHook<EditorStore>()
+
+/**
+ * Hears a tab show a document it opened, once it is in, bound to where it is stored, and drawn
+ * or handed to a page switch that draws it, so what checks a document on opening sees it as the
+ * person does.
+ */
+export const onTabDocumentShown = documentShown.on
 /**
  * Puts an imported graph into a tab's store and shows it where it was left, or its first page
  * fitted; `prepare` runs once the document is in, before the page is shown.
@@ -89,35 +99,42 @@ export async function showImportedGraph(
   store: EditorStore,
   graph: SceneGraph,
   prepare?: () => void | Promise<void>,
-  load?: DocumentLoadSession
+  load?: DocumentLoadSession,
+  beforeReplace?: () => void
 ): Promise<void> {
   load?.update({ phase: 'materializing', detail: store.state.documentName })
   // The page this tab will show is prepared by switchPage below. Preparing the first page in a
   // staging editor would load its fonts twice, and an inactive Cover page stays lazy until used.
-  await applyImportedDocument(store, graph, load, { prepare: false })
+  await applyImportedDocument(store, graph, load, { prepare: false, beforeReplace })
   void documentReplaced.trigger(store)
   load?.signal.throwIfAborted()
   await prepare?.()
-  load?.signal.throwIfAborted()
-  // A document opens where it was left; a new one on its first page, fitted.
-  const remembered = rememberedDocumentView(store)
-  const firstPageId = store.graph.getPages()[0]?.id ?? store.graph.rootId
-  const pageId = remembered?.pageId ?? firstPageId
-  load?.update({ phase: 'populating-page', detail: store.graph.getNode(pageId)?.name ?? null })
-  // The view is placed before the first frame counts as shown, so the loader gives way to the
-  // page drawn where it opens rather than one that then moves and fills in.
-  await store.switchPage(pageId, {
-    preparation: load,
-    beforePresentation: async () => {
-      if (remembered) {
-        await nextShownFrame({ signal: load?.signal })
-        store.centerOn(remembered.center.x, remembered.center.y, remembered.zoom)
-      } else {
-        await store.fitCurrentPageToViewport(load?.signal)
+  try {
+    load?.signal.throwIfAborted()
+    // A document opens where it was left; a new one on its first page, fitted.
+    const remembered = rememberedDocumentView(store)
+    const firstPageId = store.graph.getPages()[0]?.id ?? store.graph.rootId
+    const pageId = remembered?.pageId ?? firstPageId
+    load?.update({ phase: 'populating-page', detail: store.graph.getNode(pageId)?.name ?? null })
+    // The view is placed before the first frame counts as shown, so the loader gives way to the
+    // page drawn where it opens rather than one that then moves and fills in.
+    await store.switchPage(pageId, {
+      preparation: load,
+      beforePresentation: async () => {
+        if (remembered) {
+          await nextShownFrame({ signal: load?.signal })
+          store.centerOn(remembered.center.x, remembered.center.y, remembered.zoom)
+        } else {
+          await store.fitCurrentPageToViewport(load?.signal)
+        }
       }
-    }
-  })
-  load?.signal.throwIfAborted()
+    })
+    load?.signal.throwIfAborted()
+  } catch (error) {
+    // The document and its source are already in the tab. The new page switch now presents it.
+    if (load?.supersededBy !== 'page-switch' || !isAbortError(error)) throw error
+  }
+  void documentShown.trigger(store)
 }
 
 /** Reports a failed open on its preparation, unless the open was cancelled. */

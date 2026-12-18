@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { blurReach, blurSigma, kernelReach } from '@open-pencil/scene-graph/geometry'
+import { blurReach, blurSigma, kernelReach } from '@open-pencil/scene-graph/blur'
 
 // Skia's Gaussian kernel ends at 3 sigma; one pixel more holds its rounding.
 test('a blur reaches where its kernel ends, a pixel past 3 sigma', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { symbolDataOf } from '#fig/instance-overrides/types'
-import { sceneNodeToKiwi } from '#fig/node-change/index'
+import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
@@ -79,7 +79,7 @@ describe('exporting an instance’s claims on its layers', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )
 
     expect(sourceText.overrideKey).toBe('2:20')
@@ -130,7 +130,7 @@ describe('exporting an instance’s claims on its layers', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )
 
     const [claim] = symbolDataOf(change)?.symbolOverrides ?? []
@@ -197,7 +197,7 @@ describe('exporting an instance’s claims on its layers', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )
 
     expect(symbolDataOf(change)?.symbolOverrides).toEqual([

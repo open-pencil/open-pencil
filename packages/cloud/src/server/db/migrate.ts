@@ -19,6 +19,13 @@ import * as comments from './migrations/015_comments'
 import * as commentNotifications from './migrations/016_comment_notifications'
 import * as invitationEmails from './migrations/017_invitation_emails'
 import * as enrollmentSource from './migrations/018_enrollment_source'
+import * as oauth from './migrations/019_oauth'
+import * as documentDescription from './migrations/020_document_description'
+import * as slides from './migrations/021_slides'
+import * as revisionCover from './migrations/022_revision_cover'
+import * as dailyActivity from './migrations/023_daily_activity'
+import * as documentLibraries from './migrations/024_document_libraries'
+import * as documentLicensing from './migrations/025_document_licensing'
 import type { CloudDatabase } from './tables'
 
 /**
@@ -47,7 +54,14 @@ const migrations: Record<string, CloudMigration> = {
   '015_comments': comments,
   '016_comment_notifications': commentNotifications,
   '017_invitation_emails': invitationEmails,
-  '018_enrollment_source': enrollmentSource
+  '018_enrollment_source': enrollmentSource,
+  '019_oauth': oauth,
+  '020_document_description': documentDescription,
+  '021_slides': slides,
+  '022_revision_cover': revisionCover,
+  '023_daily_activity': dailyActivity,
+  '024_document_libraries': documentLibraries,
+  '025_document_licensing': documentLicensing
 }
 
 /** Cloud's migrations, in order. */

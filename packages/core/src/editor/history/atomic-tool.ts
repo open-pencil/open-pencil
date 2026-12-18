@@ -1,4 +1,3 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { captureTouchedCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 
 import type { Editor } from '#core/editor/create'
@@ -8,8 +7,8 @@ import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { isAtomicTool, type ToolDef } from '#core/tools/schema'
 
+import { layoutAtomicChange, replayAtomicChange } from './atomic-layout'
 import {
-  applyDocumentChange,
   countChangedLayers,
   documentChangeFromCheckpoint,
   emptyDocumentChange,
@@ -70,18 +69,6 @@ export function executeAtomicTool(
   const checkpoint = captureTouchedCheckpoint(graph)
   let recorded = emptyDocumentChange(pageId)
 
-  const replay = (change: DocumentChange, side: 'before' | 'after') => {
-    if (editor.graph !== graph) throw new Error('The target document has been replaced')
-    applyDocumentChange(graph, change, side)
-    layout(
-      graph,
-      editor,
-      change.variables.length > 0,
-      change.updated.map((update) => update.id)
-    )
-    editor.requestRender()
-  }
-
   try {
     const result = def.execute(figma, args)
     if (result instanceof Promise) throw new Error('Atomic tools must execute synchronously')
@@ -96,19 +83,18 @@ export function executeAtomicTool(
       )
     }
     const records = recordChanges(graph, checkpoint)
-    layout(graph, editor, records.variables.length > 0, checkpoint.reported)
+    layoutAtomicChange(graph, editor, records.variables.length > 0, checkpoint.reported)
     // Layout must not restructure the document either.
     checkpoint.assertPropertiesOnly()
     checkpoint.stop()
     const change = documentChangeFromCheckpoint(graph, pageId, checkpoint, records)
     const contentChanged =
       change.variables.length > 0 || change.updated.some((update) => update.fields)
-    if (!contentChanged && change.updated.length) replay(change, 'before')
+    if (!contentChanged && change.updated.length) replayAtomicChange(editor, change, 'before')
     if (contentChanged) {
       editor.pushUndoStep({
         label: `${options.label ?? 'Agent'}: ${def.name}`,
-        inverse: () => replay(change, 'before'),
-        forward: () => replay(change, 'after')
+        changes: [{ kind: 'document', change, selection: 'keep', layout: 'changed' }]
       })
       recorded = change
       editor.requestRender()
@@ -121,45 +107,4 @@ export function executeAtomicTool(
   } finally {
     options.onRecorded?.(recorded)
   }
-}
-
-/**
- * Lays out the layers an edit changed, as the editor lays out a user's edit: each changed layer
- * with its subtree and the auto-layout frames around it. Bound values follow variables anywhere,
- * so a variable change lays out every page.
- */
-function layout(
-  graph: SceneGraph,
-  editor: MutationEditor,
-  allPages: boolean,
-  changedIds: Iterable<string>
-): void {
-  const pages = new Set(allPages ? graph.getPages().map((page) => page.id) : [])
-  for (const id of pages) editor.runLayoutForNode(id)
-  for (const id of layoutScopes(graph, changedIds)) {
-    const page = graph.pageOf(id)
-    if (!page || !pages.has(page)) editor.runLayoutForNode(id)
-  }
-}
-
-/**
- * The layers to lay out for `ids`, each once. A layer in an auto-layout frame is laid out with
- * that frame, and the frame with any auto-layout frame around it, so changed siblings share one
- * layout of their parent rather than each laying it out again. The document node is left out,
- * as laying it out would lay out every page.
- */
-function layoutScopes(graph: SceneGraph, ids: Iterable<string>): string[] {
-  const inAutoLayout = (node: SceneNode) => {
-    const parent = node.parentId ? graph.getNode(node.parentId) : undefined
-    return parent !== undefined && parent.layoutMode !== 'NONE'
-  }
-  const scopes = new Set<string>()
-  for (const id of ids) {
-    const scope = graph.closest(id, (node) => !inAutoLayout(node))
-    if (scope && scope.id !== graph.rootId) scopes.add(scope.id)
-  }
-  return [...scopes].filter((id) => {
-    const parentId = graph.getNode(id)?.parentId
-    return !parentId || !graph.closest(parentId, (node) => scopes.has(node.id))
-  })
 }

@@ -1,5 +1,6 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneNode, SceneGraph } from '@open-pencil/scene-graph'
+import { rectToVisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import type { SkiaRenderer, RenderOverlays } from '#core/canvas/renderer/skia'
 import {
@@ -28,15 +29,9 @@ function accumulateSelectionBounds(
   const nodes = [...selectedIds]
     .map((id) => graph.getNode(id))
     .filter((node): node is SceneNode => node !== undefined)
-  const geometry = createSceneGeometry(graph, overlays?.rotationPreview)
+  const geometry = createSceneGeometry(graph, overlays?.rotationPreview, overlays?.motion)
   const bounds = selectionBounds(geometry, nodes)
-  return {
-    nodes,
-    minX: bounds.x,
-    minY: bounds.y,
-    maxX: bounds.x + bounds.width,
-    maxY: bounds.y + bounds.height
-  }
+  return { nodes, ...rectToVisualBounds(bounds) }
 }
 
 function drawSizePill(
@@ -71,12 +66,17 @@ export function drawSingleSelectionSize(
   overlays: RenderOverlays,
   sizeFont: NonNullable<SkiaRenderer['chromeFonts']['size']>
 ): void {
-  const sizeText = `${panelNumber(node.width)} × ${panelNumber(node.height)}`
+  // The size the layer is drawn at, as the open timeline animates it.
+  const drawn = r.sceneGeometry(graph, overlays.rotationPreview).node(node)
+  const sizeText = `${panelNumber(drawn.width)} × ${panelNumber(drawn.height)}`
   const pillColor = r.outlineColor(node, graph)
-  const transform = frameLabelPlacement(node, graph, overlays.rotationPreview, {
-    x: 0.5,
-    y: 1
-  })
+  const transform = frameLabelPlacement(
+    node,
+    graph,
+    overlays.rotationPreview,
+    { x: 0.5, y: 1 },
+    r.chromeMotion
+  )
 
   // Keep the label's typography and gap in screen pixels rather than scaling them.
   canvas.save()

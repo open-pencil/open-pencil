@@ -12,11 +12,13 @@ import {
 } from '@open-pencil/scene-graph'
 import {
   FACE_KEYS,
+  isTextStyleField,
   rangeFontStyle,
   SHARED_TEXT_STYLE_FIELDS,
   styleDetachmentChanges
 } from '@open-pencil/scene-graph/shared-styles'
 import { appendStyleRun, characterOverrides } from '@open-pencil/scene-graph/text'
+import { paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
 /** A character's style: the text's own, with its run's overrides over it. */
 export type CharacterStyle = Required<
@@ -136,13 +138,36 @@ function definedOverrides(style: CharacterStyleOverride): Partial<CharacterStyle
   return defined as Partial<CharacterStyle>
 }
 
-/** Style runs with no override that only repeats the text's own value. */
+/** The bindings of fills' colours among `bound`, as `field=id` pairs in order. */
+function fillBindingPairs(bound: Readonly<Record<string, string>> | undefined): string[] {
+  return Object.entries(bound ?? {})
+    .filter(([field]) => field.startsWith('fills/'))
+    .map(([field, id]) => `${field}=${id}`)
+    .sort()
+}
+
+/**
+ * Whether a range's fills bind otherwise than the layer's, so that it keeps them even where
+ * they look like the layer's: bound on its own, or left unbound where the layer's are bound.
+ */
+function bindsFillsApart(node: SceneNode, style: CharacterStyleOverride): boolean {
+  return !isEqual(fillBindingPairs(style.boundVariables), fillBindingPairs(node.boundVariables))
+}
+
+/**
+ * Style runs with no override that only repeats the text's own value. Fills a range binds
+ * otherwise than the text stay its own even where they look like the text's, so a binding has its
+ * paint to colour, and an unbound range does not follow the text's variable.
+ */
 function withoutRedundantOverrides(node: SceneNode, runs: StyleRun[]): StyleRun[] {
   const base = nodeStyle(node)
   const result: StyleRun[] = []
   for (const run of runs) {
     const repeated = CHARACTER_STYLE_KEYS.filter(
-      (key) => run.style[key] !== undefined && isEqual(run.style[key], base[key])
+      (key) =>
+        run.style[key] !== undefined &&
+        isEqual(run.style[key], base[key]) &&
+        !(key === 'fills' && bindsFillsApart(node, run.style))
     )
     // A key a copy left undefined overrides nothing either.
     appendStyleRun(result, run.start, run.length, omitBy(omit(run.style, repeated), isUndefined))
@@ -177,6 +202,26 @@ function detachedStyles(
   )
 }
 
+/**
+ * Characters that start using a text style let go of their own bindings of its fields, paragraph
+ * fields included, as in Figma.
+ */
+function withoutBindingsStyleTakesOver(
+  node: SceneNode,
+  before: CharacterStyleOverride,
+  after: CharacterStyleOverride
+): CharacterStyleOverride {
+  const own = after.boundVariables
+  const styleId = after.textStyleId
+  const previousStyleId = before.textStyleId === undefined ? node.textStyleId : before.textStyleId
+  const tookStyle = Boolean(styleId) && styleId !== previousStyleId
+  if (!own || !tookStyle) {
+    return after
+  }
+  const kept = omit(own, Object.keys(own).filter(isTextStyleField))
+  return isEmptyObject(kept) ? omit(after, ['boundVariables']) : { ...after, boundVariables: kept }
+}
+
 /** Style runs with `patch` over `text[start, end)`, as Figma restyles a range. */
 export function styleRunsWithPatch(
   node: SceneNode,
@@ -205,7 +250,8 @@ export function styleRunsWithPatchOver(
         style = patches.get(fontSize) ?? sized(fontSize)
         patches.set(fontSize, style)
       }
-      chars[index] = { ...chars[index], ...style, ...detachedStyles(node, chars[index], style) }
+      const restyled = { ...chars[index], ...style, ...detachedStyles(node, chars[index], style) }
+      chars[index] = withoutBindingsStyleTakesOver(node, chars[index], restyled)
     }
   }
   // A newline takes the style of the character before it, as in Figma: a range that ends a
@@ -216,6 +262,19 @@ export function styleRunsWithPatchOver(
   const runs: StyleRun[] = []
   for (const [index, style] of chars.entries()) appendStyleRun(runs, index, 1, style)
   return withoutRedundantOverrides(node, runs)
+}
+
+/**
+ * A range's style without the variables of its own fills, which fills set on the text replace.
+ * The range keeps its binding map, even empty, so the layer's bindings it hid stay hidden.
+ */
+function withoutFillBindings(style: CharacterStyleOverride): CharacterStyleOverride {
+  if (!style.boundVariables) return style
+  const bound: TextBoundVariables = {}
+  for (const [field, variableId] of Object.entries(style.boundVariables)) {
+    if (paintBindingTarget(field)?.list !== 'fills') bound[field] = variableId
+  }
+  return { ...style, boundVariables: bound }
 }
 
 /**
@@ -240,7 +299,12 @@ export function textStyleChanges(
       ? (['fontStyle'] as const)
       : [])
   ]
-  const runs = node.styleRuns.map((run) => ({ ...run, style: omit(run.style, keys) }))
+  const runs = node.styleRuns.map((run) => ({
+    ...run,
+    style: changed.includes('fills')
+      ? withoutFillBindings(omit(run.style, keys))
+      : omit(run.style, keys)
+  }))
   const updated = { ...node, ...changes }
   const styleRuns = withoutRedundantOverrides(updated, runs)
   // A percent gives characters of another size their own length.
@@ -265,11 +329,16 @@ export function layerTextStyleChanges(
 }
 
 /**
- * The style a text layer shows as its own: its first character's, which a range may set; the
- * panel shows it, as it shows the first selected character's while text is edited.
+ * The style a text layer shows as its own: its first character's, with the text and fill styles it
+ * uses, which a range may set; the panel shows it, as it shows the first selected character's while
+ * text is edited.
  */
 export function shownTextStyle(node: SceneNode): Partial<SceneNode> | null {
   if (node.type !== 'TEXT' || node.styleRuns.length === 0 || node.text.length === 0) return null
   const [style] = characterStyles(node, 0, 1)
-  return pick(style, TEXT_STYLE_KEYS)
+  return {
+    ...pick(style, TEXT_STYLE_KEYS),
+    textStyleId: style.textStyleId,
+    fillStyleId: style.fillStyleId
+  }
 }

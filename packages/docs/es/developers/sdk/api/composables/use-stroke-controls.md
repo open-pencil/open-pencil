@@ -7,14 +7,13 @@ description: Gestionar contornos de la selección actual.
 
 `useStrokeControls()` proporciona:
 
-- contornos y estado mixto;
+- opciones de alineación del contorno;
+- lados predefinidos: todos, arriba, abajo, izquierda, derecha o personalizado;
 - contorno predeterminado;
 - grosor común o por lado;
-- alineación, extremos, uniones y patrón de guiones;
-- acciones de lista y visibilidad;
-- enlaces con variables de color.
+- extremos y uniones, con su estado mixto en la selección;
+- patrón de guiones.
 
 ## Véase también
 
 - [PropertyListRoot](../components/property-list-root)
-- [useColorVariableBinding](../advanced/use-color-variable-binding)

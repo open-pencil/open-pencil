@@ -3,9 +3,12 @@ import type * as v from 'valibot'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { connectorSublayers } from '@open-pencil/scene-graph/connectors'
-import { fitEnclosingGroups, type GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
-import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
+import {
+  fitEnclosingGroups,
+  fitBooleansAroundLayers,
+  type GroupFitOptions
+} from '@open-pencil/scene-graph/group-bounds'
+import { bindingOverrideFields, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { styleDetachmentChanges } from '@open-pencil/scene-graph/shared-styles'
 import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 import { regionFillChanges } from '@open-pencil/scene-graph/vector-network'
@@ -15,7 +18,7 @@ import { bindGraph, graphOf } from '#core/figma-api/graph'
 import { flushPendingComponentSync } from '#core/figma-api/pending-sync'
 import type { NodeProxyHost } from '#core/figma-api/proxy'
 import { parseFigma } from '#core/figma-api/validation'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 export interface NodeProxyInternals {
   id: symbol
@@ -62,7 +65,8 @@ export function assertProxyEditable(target: ProxyThis, internals: NodeProxyInter
  * refuses it there, naming the setter and the property it would have overridden (Figma desktop
  * 126); an async method's rejection names no setter, so it passes none. Slot content is the
  * instance's own and keeps the edit: a slot still showing the component's default content is
- * claimed first, as Figma does on the first edit, so a later sync leaves it alone.
+ * claimed first, as Figma does on the first edit, so a later sync leaves it alone. A layer of a
+ * read-only library definition is refused before anything is claimed.
  */
 export function prepareFollowedFieldEdit(
   scene: SceneGraph,
@@ -77,7 +81,11 @@ export function prepareFollowedFieldEdit(
     | 'handle-mirroring'
     | 'stack-counter-align-content'
     | 'shape-type'
+    | 'keyframe-track'
+    | 'animation-style'
+    | 'timeline'
 ): void {
+  assertNodeEditable(scene, node.id)
   if (!node.parentId) return
   const scope = slotScope(scene, node.parentId)
   if (scope.kind === 'locked') {
@@ -95,20 +103,21 @@ const GEOMETRY_FIELDS: ReadonlySet<string> = new Set([
   'width',
   'height',
   'rotation',
+  'skew',
   'flipX',
   'flipY'
 ])
 
-/** Refits the groups around a node's parent, as Figma does after a script changes it. */
+/**
+ * Refits the groups and booleans around a node's parent, as Figma does after a script changes it:
+ * the parent's own, and a boolean's past a frame it takes as an operand.
+ */
 export function fitGroupsAround(
   graph: SceneGraph,
   parentId: string | null | undefined,
   options: GroupFitOptions
 ): void {
-  const parent = parentId ? graph.getNode(parentId) : undefined
-  if (parent && FITTED_CONTAINER_TYPES.has(parent.type)) {
-    fitEnclosingGroups(graph, [parent.id], options)
-  }
+  if (parentId) fitEnclosingGroups(graph, [parentId], options)
 }
 
 /** Refit options of the API a proxy belongs to. */
@@ -172,16 +181,20 @@ export function applyLayerChanges(
   ) as Partial<SceneNode>
   if (Object.keys(applied).length === 0) return
   const before = g.getNode(id)
-  Object.assign(applied, textAutoResizeChanges(before, applied))
+  Object.assign(applied, textAutoResizeChanges(g, before, applied))
   if (before) Object.assign(applied, regionFillChanges(before, applied))
   const edit = before ? styleDetachmentChanges(before, applied) : applied
   // Figma overrides only what an edit changes, so setting a layer's own value claims nothing.
   const changed = Object.keys(edit).filter(
     (key) => !before || !isEqual(Reflect.get(edit, key), Reflect.get(before, key))
   )
+  const claimed = before ? [...changed, ...bindingOverrideFields(before, edit)] : changed
   g.updateNode(id, edit)
-  if (recordOverrides) recordInstanceOverride(g, id, changed)
+  if (recordOverrides) recordInstanceOverride(g, id, claimed)
+  // A group follows where its layers sit; a boolean's result follows any change to its layers.
   if (Object.keys(edit).some((key) => GEOMETRY_FIELDS.has(key))) {
     fitGroupsAround(g, g.getNode(id)?.parentId, fitOptions)
+  } else {
+    fitBooleansAroundLayers(g, [id], fitOptions)
   }
 }

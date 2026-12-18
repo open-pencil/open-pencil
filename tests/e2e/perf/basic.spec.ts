@@ -1,5 +1,4 @@
-import { test, expect } from '@playwright/test'
-
+import { test, expect, openPage } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 const NODE_COUNT = 500
@@ -9,7 +8,7 @@ test.describe('Render performance', () => {
   let helper: CanvasHelper
 
   test.beforeAll(async ({ browser, baseURL }) => {
-    const page = await browser.newPage({ baseURL })
+    const page = await openPage(browser, { baseURL })
     helper = new CanvasHelper(page)
     await page.goto('/?test&no-chrome&no-rulers')
     await helper.waitForInit()
@@ -259,5 +258,90 @@ test.describe('Render performance', () => {
     console.log(`═══════════════════════════════════════════════════════\n`)
 
     expect(results.scene.avg).toBeLessThan(50)
+  })
+
+  test('benchmark: zoom/pan pipeline throughput', async () => {
+    const ITERATIONS = 500
+
+    const results = await helper.page.evaluate((iterations: number) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+
+      // Reset viewport
+      store.state.panX = 0
+      store.state.panY = 0
+      store.state.zoom = 1
+      store.requestRepaint()
+
+      // Benchmark: applyZoom calls (store → state mutation → renderVersion bump)
+      const zoomStart = performance.now()
+      for (let i = 0; i < iterations; i++) {
+        store.applyZoom(i % 2 === 0 ? -1 : 1, 400, 300)
+      }
+      const zoomMs = performance.now() - zoomStart
+
+      // Reset
+      store.state.zoom = 1
+      store.state.panX = 0
+      store.state.panY = 0
+
+      // Benchmark: pan calls
+      const panStart = performance.now()
+      for (let i = 0; i < iterations; i++) {
+        store.pan(1, 1)
+      }
+      const panMs = performance.now() - panStart
+
+      // Benchmark: simulated wheel coalescing — many wheel events in one frame
+      store.state.zoom = 1
+      store.state.panX = 0
+      store.state.panY = 0
+
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-ready="1"]')
+      if (!canvas) throw new Error('Canvas element not found')
+      const wheelStart = performance.now()
+      for (let i = 0; i < iterations; i++) {
+        canvas.dispatchEvent(
+          new WheelEvent('wheel', {
+            deltaX: 0,
+            deltaY: -2,
+            ctrlKey: true,
+            clientX: 400,
+            clientY: 300,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+      }
+      const wheelMs = performance.now() - wheelStart
+
+      return {
+        zoom: {
+          ms: Math.round(zoomMs * 100) / 100,
+          avg: Math.round((zoomMs / iterations) * 1000) / 1000
+        },
+        pan: {
+          ms: Math.round(panMs * 100) / 100,
+          avg: Math.round((panMs / iterations) * 1000) / 1000
+        },
+        wheel: {
+          ms: Math.round(wheelMs * 100) / 100,
+          avg: Math.round((wheelMs / iterations) * 1000) / 1000
+        }
+      }
+    }, ITERATIONS)
+
+    console.log(`\n═══ ZOOM/PAN PIPELINE BENCHMARK (${ITERATIONS} iterations) ═══`)
+    console.log(`  applyZoom:     ${results.zoom.avg}ms/call  (${results.zoom.ms}ms total)`)
+    console.log(`  pan:           ${results.pan.avg}ms/call  (${results.pan.ms}ms total)`)
+    console.log(`  wheel events:  ${results.wheel.avg}ms/event  (${results.wheel.ms}ms total)`)
+    console.log(`═══════════════════════════════════════════════════════\n`)
+
+    // Each call should be sub-millisecond
+    expect(results.zoom.avg).toBeLessThan(1)
+    expect(results.pan.avg).toBeLessThan(1)
+    expect(results.wheel.avg).toBeLessThan(1)
+
+    helper.assertNoErrors()
   })
 })

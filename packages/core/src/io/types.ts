@@ -1,6 +1,5 @@
 import type { CanvasKit } from '@open-pencil/canvaskit'
-import type { SceneGraph } from '@open-pencil/scene-graph'
-import type { RenderColorSpace } from '@open-pencil/scene-graph/color'
+import type { SceneGraph, SceneNode, ColorProfile } from '@open-pencil/scene-graph'
 
 import type { SkiaRenderer } from '#core/canvas'
 import type { IconProvider } from '#core/icons'
@@ -88,13 +87,13 @@ export interface FigWriteOptions {
 export interface RasterExportOptions {
   scale?: number
   quality?: number
-  colorSpace?: RenderColorSpace
+  colorSpace?: ColorProfile
   format: RasterExportFormat
 }
 
 export interface SVGExportOptions {
   xmlDeclaration?: boolean
-  colorSpace?: RenderColorSpace
+  colorSpace?: ColorProfile
   /** Receives each effect the export leaves out because SVG cannot draw it. */
   onWarning?: (warning: ExportEffectWarning) => void
 }
@@ -105,14 +104,27 @@ export interface ExportAsset {
   content: IOData
 }
 
+/** Something other than an effect that a format cannot draw, left out or drawn only near it. */
+export interface ExportFeatureWarning {
+  code: 'unsupported-feature'
+  /** What could not be drawn, such as `blend mode` or `mask`. */
+  feature: string
+  nodeId: string
+  nodeName: string
+  message: string
+}
+
+/** What an export could not carry over, layer by layer. */
+export type ExportWarning = ExportEffectWarning | ExportFeatureWarning
+
 export interface ExportResult {
   format: string
   mimeType: string
   extension: string
   data: IOData
   encoding?: IOTextEncoding
-  /** Effects the format cannot draw, which the export left out. */
-  warnings?: ExportEffectWarning[]
+  /** What the format cannot draw, which the export left out or drew only near it. */
+  warnings?: ExportWarning[]
   /** Extra files the main file refers to, such as external images and fonts. */
   assets?: ExportAsset[]
 }
@@ -156,6 +168,11 @@ export interface IOFormatAdapter<Id extends string = string> {
   laysOutOnRead?: boolean
 
   matchesFile?(fileName: string, mimeType?: string): boolean
+  /**
+   * Whether the format exports `node`, for a format that exports only some kinds of layer, such
+   * as Markdown, which exports a spec. Left out, it exports any layer.
+   */
+  exportsNode?(node: SceneNode): boolean
 
   readDocument?(input: ReadDocumentInput, context?: IOContext): Promise<ReadDocumentResult>
   writeDocument?(graph: SceneGraph, options?: unknown, context?: IOContext): Promise<ExportResult>

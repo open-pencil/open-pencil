@@ -71,6 +71,25 @@ describe('collaboration tickets', () => {
     }
   })
 
+  test('lets a token that may only read view the room, whatever its account may do', async () => {
+    const context = await seed()
+    try {
+      const owner = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
+      const reading = await context.tickets.issueUserTicket(
+        { ...owner, scopes: ['documents:read'] },
+        context.documentId
+      )
+      expect(reading.permission).toBe('view')
+      const writing = await context.tickets.issueUserTicket(
+        { ...owner, scopes: ['documents:write'] },
+        context.documentId
+      )
+      expect(writing.permission).toBe('edit')
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
   test('binds guest tickets to capability permissions and rotated room epochs', async () => {
     const context = await seed()
     try {

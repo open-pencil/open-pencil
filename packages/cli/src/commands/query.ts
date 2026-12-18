@@ -1,10 +1,10 @@
 import { defineCommand } from 'citty'
 
-import type { QueryNodeResult } from '@open-pencil/core/rpc'
+import type { QueryNodesResult } from '@open-pencil/core/tools'
 
 import { pageOptions } from '#cli/app/target'
-import { printNodeResults, printError } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { printNodeResults } from '#cli/format'
+import { loadToolResult } from '#cli/tool-data'
 
 export default defineCommand({
   meta: {
@@ -22,13 +22,13 @@ export default defineCommand({
       required: true
     },
     limit: { type: 'string', description: 'Max results (default: 1000)', default: '1000' },
-    ...pageOptions('all pages'),
+    ...pageOptions('current page'),
     json: { type: 'boolean', description: 'Output as JSON' }
   },
   async run({ args }) {
-    const results = await loadRPCData<QueryNodeResult[] | { error: string }>(
+    const data = await loadToolResult<QueryNodesResult>(
       args.file,
-      'query',
+      'query_nodes',
       {
         selector: args.selector,
         limit: args.limit ? Number(args.limit) : undefined
@@ -36,19 +36,11 @@ export default defineCommand({
       args
     )
 
-    if ('error' in results) {
-      printError(results.error)
-      process.exit(1)
-    }
-
     if (args.json) {
-      console.log(JSON.stringify(results, null, 2))
+      console.log(JSON.stringify(data, null, 2))
       return
     }
 
-    printNodeResults(results, (n) => {
-      const q = n as { width?: number; height?: number; name: string }
-      return `${q.name}  ${q.width}×${q.height}`
-    })
+    printNodeResults(data.nodes)
   }
 })

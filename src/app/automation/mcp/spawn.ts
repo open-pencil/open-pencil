@@ -1,18 +1,18 @@
 import { invoke } from '@tauri-apps/api/core'
 import { homeDir } from '@tauri-apps/api/path'
-import { Command } from '@tauri-apps/plugin-shell'
 import { promiseTimeout } from '@vueuse/core'
 import { compact } from 'es-toolkit/array'
+import { noop } from 'es-toolkit/function'
+import * as v from 'valibot'
 
-import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
-import { serializeDisabledTools } from '@open-pencil/mcp/tools'
+import { createDeferred } from '@open-pencil/std/async'
 import { errorMessage, toError } from '@open-pencil/std/errors'
-import { randomHex } from '@open-pencil/std/random'
+import { SECOND_MS } from '@open-pencil/std/timing'
 
-import { decodeTauriStderr } from '@/app/shell/ui'
+import { companionPackageManager, globalInstallCommand } from '@/app/ai/agents/setup/companions'
 import { canRunHostProcesses } from '@/app/tauri/capabilities'
-import { resolvePlatformCommand } from '@/app/tauri/command'
 import { isTauri } from '@/app/tauri/env'
+import { startHostProgram, type HostChild, type HostClose } from '@/app/tauri/host'
 
 import { DEV_MCP_RESTART_PATH, type DevMCPConfiguration } from './dev-control'
 import {
@@ -23,25 +23,29 @@ import {
 } from './discovery'
 import {
   classifySpawnFailure,
+  failureFromError,
   mcpFailure,
-  MCP_EXECUTABLE,
   MCP_INSTALL_TARGET,
   MCPStartupError,
   type MCPFailure
 } from './failure'
 import {
   assertCompatibleMCPVersion,
-  AUTOMATION_HTTP_URL,
+  automationHTTPURL,
   pollHealth,
   probeAutomationHealth,
+  runningAutomationPort,
   waitForHealth,
   type AutomationHealth
 } from './health'
 import {
   disabledMCPTools,
   mcpAuthenticationEnabled,
+  mcpDirectories,
+  mcpPort,
   mcpRootDirectory,
-  mcpScope
+  mcpScope,
+  type MCPDirectory
 } from './preferences'
 
 export interface AutomationServerHandle {
@@ -51,14 +55,13 @@ export interface AutomationServerHandle {
 }
 
 export function getMCPServerURL(): string {
-  return `${AUTOMATION_HTTP_URL}/mcp`
+  return `${automationHTTPURL()}/mcp`
 }
 
 const DEV_AUTOMATION_AUTH_TOKEN =
   import.meta.env.DEV && typeof __OPENPENCIL_LOCAL_AUTOMATION_TOKEN__ === 'string'
     ? __OPENPENCIL_LOCAL_AUTOMATION_TOKEN__
     : null
-const noop = () => undefined
 const MAX_STARTUP_STDERR_LENGTH = 8_192
 
 interface MCPLookup {
@@ -69,12 +72,15 @@ interface MCPLookup {
 // While no app is attached, the spawned server waits this long for a register
 // or reconnect before closing itself and removing its discovery file. This
 // prevents a server that outlives a crashed/reloaded app from squatting the
-// port forever while still allowing brief renderer reloads (issue #488).
+// port forever while still allowing brief renderer reloads (issue #488). The
+// desktop app passes it as `OPENPENCIL_MCP_APP_TIMEOUT_MS` (`desktop/src/host/program.rs`).
 const MCP_APP_ATTACH_TIMEOUT_MS = 30_000
 // A server started from a cold npm shim can take longer than a few seconds to answer (14.8 s on
 // a Windows VM, issue #1167). The app waits this long for it, leaving the rest of the attach
 // grace above for the app to connect once it does.
 const MCP_STARTUP_HEALTH_DEADLINE_MS = MCP_APP_ATTACH_TIMEOUT_MS - 10_000
+// A server killed for failing the version check exits at once; this bounds the wait for it.
+const MCP_EXIT_AFTER_KILL_MS = 2 * SECOND_MS
 
 /** Delays used while a spawned server comes up; tests shorten them. */
 export interface MCPStartupTiming {
@@ -88,20 +94,55 @@ export interface MCPStartupTiming {
 const DEFAULT_STARTUP_TIMING: MCPStartupTiming = { earlyExitMs: 250, healthPollMs: 1000 }
 
 let runtimeAutomationAuthToken: string | null = DEV_AUTOMATION_AUTH_TOKEN
+/**
+ * The token agents connect with, when the desktop app runs the server and holds its own token:
+ * the editor gets this one and an app token, never the server's (`desktop/src/host/mcp.rs`).
+ */
+let runtimeClientToken: string | null = null
 let runtimeAutomationStartupError: Error | null = null
 let runtimeAutomationStartupFailure: MCPFailure | null = null
+// How many folders the last launch gave its server, which a server must be able to read as a list.
+let launchedFolderCount = 1
 
 /**
  * The startup failure recorded by the most recent spawn attempt. Settings uses
  * this so a missing install, a rejected shell command, or a server that exited
  * is reported instead of a single generic health message.
  */
+/** The token agents connect with, when the desktop app runs the server; see `runtimeClientToken`. */
+export function desktopMCPClientToken(): string | null {
+  return runtimeClientToken
+}
+
+const editorTokensSchema = v.nullable(
+  v.object({
+    appToken: v.string(),
+    clientToken: v.string(),
+    port: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(65535))
+  })
+)
+
+/** The tokens the desktop app made for the server it runs, and its port; null while it runs none. */
+async function readMCPTokens(): Promise<v.InferOutput<typeof editorTokensSchema>> {
+  return v.parse(editorTokensSchema, await invoke<unknown>('mcp_tokens'))
+}
+
 export function getAutomationStartupError(): Error | null {
   return runtimeAutomationStartupError
 }
 
 export function getAutomationStartupFailure(): MCPFailure | null {
   return runtimeAutomationStartupFailure
+}
+
+/** Why this app cannot use the server that answered health, judged as its launch would judge it. */
+export function automationCompatibilityFailure(health: AutomationHealth): MCPFailure | null {
+  try {
+    assertCompatibleMCPVersion(health, undefined, launchedFolderCount)
+    return null
+  } catch (error) {
+    return failureFromError(error)
+  }
 }
 
 function missingMCPError(searched: string[] = []): Error {
@@ -119,10 +160,14 @@ function rememberStartupError(error: unknown): null {
   return null
 }
 
+/**
+ * The server's health. When the desktop app runs the server, the editor reads it with the client
+ * token, which sees the tools, as its own app token only registers it.
+ */
 export async function readAutomationHealth(
   authToken: string | null = runtimeAutomationAuthToken
 ): Promise<AutomationHealth | null> {
-  return probeAutomationHealth(authToken)
+  return probeAutomationHealth(runtimeClientToken ?? authToken)
 }
 
 /**
@@ -210,26 +255,39 @@ async function configureDevMCP(): Promise<AutomationServerHandle> {
   if (!health)
     throw new MCPStartupError(
       'Development MCP server did not become healthy',
-      mcpFailure('timeout', `${AUTOMATION_HTTP_URL}/health`)
+      mcpFailure('timeout', `${automationHTTPURL()}/health`)
     )
   runtimeAutomationAuthToken = authToken
   return { disconnect: noop, authToken, managed: true }
 }
 
+/** Whether a server's error says another program listens on its TCP `port`. */
+function takesPort(stderr: string, port: number): boolean {
+  return stderr
+    .split('\n')
+    .some((line) => line.includes('EADDRINUSE') && line.trimEnd().endsWith(`:${port}`))
+}
+
 function exitedStartupError(
   message: string,
   event: { code: number | null; signal: number | null },
-  stderr: string
+  stderr: string,
+  port: number
 ): MCPStartupError {
   const details = stderr.trim()
   return new MCPStartupError(
     `${message} (code ${event.code ?? 'null'}, signal ${event.signal ?? 'null'})${details ? `: ${details}` : '.'}`,
-    mcpFailure(
-      'exited',
-      compact([`code=${event.code ?? 'null'}`, `signal=${event.signal ?? 'null'}`, details]).join(
-        ' '
-      )
-    )
+    // Node names a taken address with its error code; only the TCP port is the one Settings sets.
+    takesPort(details, port)
+      ? mcpFailure('port-in-use', String(port))
+      : mcpFailure(
+          'exited',
+          compact([
+            `code=${event.code ?? 'null'}`,
+            `signal=${event.signal ?? 'null'}`,
+            details
+          ]).join(' ')
+        )
   )
 }
 
@@ -238,94 +296,147 @@ async function startMCPIfNeeded(timing: MCPStartupTiming): Promise<AutomationSer
   runtimeAutomationStartupFailure = null
   if (import.meta.env.DEV) return configureDevMCP()
   if (!isTauri()) return null
-
-  const existing = await readExistingServerHandle()
-  if (existing) {
-    return existing
-  }
-  // A sandboxed package cannot start the server; one the user runs is still found by
-  // its health check, as in the browser.
-  if (!canRunHostProcesses()) return null
+  // A sandboxed package cannot start the server; one the user runs is still found through its
+  // discovery file, which the desktop app lets such a package read.
+  if (!canRunHostProcesses()) return readExistingServerHandle()
   return launchMCPServer(timing)
+}
+
+type EditorTokens = NonNullable<v.InferOutput<typeof editorTokensSchema>>
+
+/** Forgets the tokens of a server that ended, unless a later server's replaced them already. */
+function forgetDesktopTokens(tokens: EditorTokens | null) {
+  if (!tokens) return
+  if (runtimeAutomationAuthToken === tokens.appToken) runtimeAutomationAuthToken = null
+  if (runtimeClientToken === tokens.clientToken) runtimeClientToken = null
+  if (runningAutomationPort.value === tokens.port) runningAutomationPort.value = null
+}
+
+/**
+ * Has the app confirm the folders trusted in Settings, in a system dialog the editor cannot
+ * answer. A folder the person refuses has its trust turned off, so the server starts with it
+ * untrusted and the next start does not ask again.
+ */
+async function confirmTrust(directories: MCPDirectory[]): Promise<MCPDirectory[]> {
+  if (!directories.some((directory) => directory.trusted)) return directories
+  const answer = await invoke<unknown>('mcp_trust_directories', { directories })
+  const refused = new Set(v.parse(v.array(v.string()), answer))
+  if (refused.size === 0) return directories
+  const untrust = (list: MCPDirectory[]) =>
+    list.map((directory) =>
+      refused.has(directory.path) ? { ...directory, trusted: false } : directory
+    )
+  // Settings changed while the person answered keep the change, so a folder turned off meanwhile
+  // stays off; only the refused folders change. This start uses the folders that were asked
+  // about, and later changes apply from the next one, as any change in Settings does.
+  if (mcpDirectories.value) mcpDirectories.value = untrust(mcpDirectories.value)
+  return untrust(directories)
 }
 
 async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServerHandle | null> {
   const lookup = await invoke<MCPLookup>('mcp_lookup')
   if (!lookup.available) return rememberStartupError(missingMCPError(lookup.searched))
 
-  const authToken = mcpAuthenticationEnabled.value ? randomHex(32) : null
-  // Cache only after MCP startup is confirmed healthy.
-
-  // Scope file tools to the configured root, defaulting to the user's home.
-  // The app bundle directory (Tauri executableDir) is read-only and cannot be
-  // used as a safe fallback for open_document, save_document, or export tools.
-  const mcpRoot = mcpRootDirectory.value.trim() || (await resolveTauriHomeDir())
-  const resolved = resolvePlatformCommand(MCP_EXECUTABLE)
-  const command = Command.create(resolved.command, resolved.args, {
-    env: {
-      PORT: String(AUTOMATION_HTTP_PORT),
-      OPENPENCIL_MCP_AUTH_TOKEN: authToken ?? '',
-      OPENPENCIL_MCP_CORS_ORIGIN: window.location.origin,
-      OPENPENCIL_MCP_TCP: '1',
-      OPENPENCIL_MCP_ROOT: mcpRoot,
-      OPENPENCIL_MCP_APP_TIMEOUT_MS: String(MCP_APP_ATTACH_TIMEOUT_MS),
-      // Killing the shell wrapper on Windows leaves the server it started running; the app's end
-      // of the pipe closes with it, and the server exits on that.
-      OPENPENCIL_MCP_EXIT_ON_STDIN_CLOSE: '1',
-      OPENPENCIL_MCP_DISABLED_TOOLS: serializeDisabledTools(disabledMCPTools.value),
-      OPENPENCIL_MCP_SCOPE: mcpScope()
-    }
-  })
-
-  let startupStderr = ''
-  command.stderr.on('data', (raw: Uint8Array | number[] | string) => {
-    if (startupStderr.length >= MAX_STARTUP_STDERR_LENGTH) return
-    startupStderr += decodeTauriStderr(raw).slice(
-      0,
-      MAX_STARTUP_STDERR_LENGTH - startupStderr.length
+  const directories = mcpDirectories.value ?? [
+    { path: await resolveTauriHomeDir(), trusted: false }
+  ]
+  if (directories.length === 0) {
+    return rememberStartupError(
+      new Error('Add a folder in MCP settings before starting the server.')
     )
+  }
+  const [first] = directories
+  const confirmed = await confirmTrust(directories)
+  launchedFolderCount = confirmed.length
+  let startupStderr = ''
+  // The tokens this launch stored, which its server's end forgets.
+  let owned: EditorTokens | null = null
+  // The port this launch's server took, which its end gives back to Settings.
+  let launchedPort: number | null = null
+  // Set by the close handler; read through a function, since it changes between awaits.
+  const end = { seen: false }
+  const hasEnded = () => end.seen
+  const closed = createDeferred<HostClose>()
+  const childClosed = closed.promise.then(({ code, signal }) => {
+    end.seen = true
+    forgetDesktopTokens(owned)
+    if (launchedPort !== null && runningAutomationPort.value === launchedPort) {
+      runningAutomationPort.value = null
+    }
+    return { code, signal }
   })
-
-  let spawnedToken: string | null = null
-  let child: Awaited<ReturnType<typeof command.spawn>>
-  const childClosed = new Promise<{ code: number | null; signal: number | null }>((resolve) => {
-    command.on('close', (event) => {
-      resolve(event)
-      if (spawnedToken && runtimeAutomationAuthToken === spawnedToken) {
-        runtimeAutomationAuthToken = null
-      }
-    })
-  })
-
+  let child: HostChild
   try {
-    child = await command.spawn()
+    // The desktop app starts the server on its port, with the editor's origin allowed to call it.
+    child = await startHostProgram(
+      {
+        kind: 'mcpServer',
+        port: mcpPort.value,
+        tokenlessClients: !mcpAuthenticationEnabled.value,
+        root: first.path,
+        directories: confirmed,
+        disabledTools: [...disabledMCPTools.value],
+        scope: mcpScope()
+      },
+      {
+        onStderr: (text) => {
+          if (startupStderr.length >= MAX_STARTUP_STDERR_LENGTH) return
+          startupStderr += text.slice(0, MAX_STARTUP_STDERR_LENGTH - startupStderr.length)
+        },
+        onClose: (event) => closed.resolve(event)
+      }
+    )
   } catch (error) {
     return rememberStartupError(error)
   }
+  // The desktop app made the tokens: the app's registers this editor, and the client's reads the
+  // tools and connects agents.
+  const tokens = await readMCPTokens().catch(() => null)
+  if (!tokens) {
+    await child.kill().catch(() => undefined)
+    return rememberStartupError(
+      new MCPStartupError(
+        'The desktop app did not hand over the MCP server’s tokens.',
+        mcpFailure('unknown')
+      )
+    )
+  }
+  // The port the app started it on, which `OPENPENCIL_MCP_PORT` may have chosen over Settings.
+  // A server that ended already, even before its port arrived, leaves the Settings port.
+  launchedPort = tokens.port
+  if (!hasEnded()) runningAutomationPort.value = tokens.port
   const earlyExit = await Promise.race([
     childClosed,
     promiseTimeout(timing.earlyExitMs).then(() => null)
   ])
   if (earlyExit) {
     return rememberStartupError(
-      exitedStartupError('MCP server exited before startup completed', earlyExit, startupStderr)
+      exitedStartupError(
+        'MCP server exited before startup completed',
+        earlyExit,
+        startupStderr,
+        tokens.port
+      )
     )
   }
   const health = await waitForHealth(
     timing.healthDeadlineMs ?? MCP_STARTUP_HEALTH_DEADLINE_MS,
     timing.healthPollMs,
-    authToken,
+    tokens.clientToken,
     childClosed
   )
 
   if (health) {
     try {
-      assertCompatibleMCPVersion(health)
-      const discoveryPath = await resolveDiscoveryPath(health.discoveryPath)
-      const discovered = await readDiscoveryToken(discoveryPath)
-      const token = health.authRequired ? (discovered ?? authToken) : null
-      spawnedToken = token
-      runtimeAutomationAuthToken = token
+      // The manager that installed this copy updates it; another would install a second copy.
+      assertCompatibleMCPVersion(
+        health,
+        globalInstallCommand(MCP_INSTALL_TARGET, companionPackageManager(lookup.path)),
+        confirmed.length
+      )
+      runtimeAutomationAuthToken = tokens.appToken
+      runtimeClientToken = tokens.clientToken
+      owned = tokens
       runtimeAutomationStartupError = null
       runtimeAutomationStartupFailure = null
       return {
@@ -333,16 +444,16 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
           await child.kill().catch((e) => {
             console.error('[MCP] Failed to kill server:', e)
           })
-          if (runtimeAutomationAuthToken === token) {
-            runtimeAutomationAuthToken = null
-          }
+          forgetDesktopTokens(tokens)
         },
-        authToken: token,
+        authToken: tokens.appToken,
         managed: true
       }
     } catch (err) {
+      // Killing only signals the child; wait for it to exit so its port is free for the next start.
       await child.kill().catch(() => undefined)
-      runtimeAutomationAuthToken = null
+      await Promise.race([childClosed, promiseTimeout(MCP_EXIT_AFTER_KILL_MS)])
+      forgetDesktopTokens(tokens)
       throw err
     }
   }
@@ -356,7 +467,12 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
   }
   if (exitedWhileWaiting) {
     return rememberStartupError(
-      exitedStartupError('MCP server exited before it answered', exitedWhileWaiting, startupStderr)
+      exitedStartupError(
+        'MCP server exited before it answered',
+        exitedWhileWaiting,
+        startupStderr,
+        tokens.port
+      )
     )
   }
   return rememberStartupError(

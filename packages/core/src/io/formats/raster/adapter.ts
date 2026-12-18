@@ -36,6 +36,20 @@ async function renderRaster(
   return headlessRenderNodes(request.graph, target.pageId, target.nodeIds, renderOptions)
 }
 
+/** One layer drawn as a PNG at `scale`, as a raster export of it draws it. */
+export function renderNodePNG(
+  graph: ExportRequest['graph'],
+  nodeId: string,
+  scale: number,
+  context?: IOContext
+): Promise<Uint8Array | null> {
+  return renderRaster(
+    { graph, target: { scope: 'node', nodeId } },
+    { format: 'PNG', scale },
+    context
+  )
+}
+
 /** The export adapter for a raster `format`, by its lowercase extension. */
 export function rasterFormat<F extends RasterExportFormat>(
   format: F

@@ -1,4 +1,6 @@
 import { sortBy } from 'es-toolkit/array'
+import { createFetch } from 'ofetch'
+import { joinURL } from 'ufo'
 import * as v from 'valibot'
 
 import { REASONING_EFFORTS } from '@open-pencil/core/constants'
@@ -49,11 +51,7 @@ const chatGPTModelSchema = v.looseObject({
 type ChatGPTModel = v.InferOutput<typeof chatGPTModelSchema>
 
 // Entries are checked one by one, so one odd model keeps the rest.
-const chatGPTModelsResponseSchema = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.object({ models: v.array(v.unknown()) })
-)
+const chatGPTModelsResponseSchema = v.object({ models: v.array(v.unknown()) })
 
 function minReasoningEffort(model: ChatGPTModel): ReasoningEffort | undefined {
   const levels = model.supported_reasoning_levels?.map((level) => level.effort)
@@ -95,11 +93,18 @@ export async function fetchChatGPTModels(
   if (cached) return cached
   const version = await codexRelease.get()
   if (!version) return null
-  const url = new URL(`${CHATGPT_CODEX_BASE_URL}/models`)
-  url.searchParams.set('client_version', version)
-  const response = await signedFetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+  const response = await createFetch({ fetch: signedFetch }).raw<unknown>(
+    joinURL(CHATGPT_CODEX_BASE_URL, 'models'),
+    {
+      query: { client_version: version },
+      // ofetch's own timeout ends once headers arrive; this one bounds the body too.
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      retry: false,
+      ignoreResponseError: true
+    }
+  )
   if (!response.ok) return null
-  const parsed = v.safeParse(chatGPTModelsResponseSchema, await response.text())
+  const parsed = v.safeParse(chatGPTModelsResponseSchema, response._data)
   const models = parsed.success ? normalizeChatGPTModels(parsed.output.models) : []
   if (!models.length) return null
   await writeCacheJSON(CHATGPT_MODELS_CACHE_KEY, models).catch(() => undefined)

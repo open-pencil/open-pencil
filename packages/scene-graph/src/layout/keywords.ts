@@ -16,12 +16,18 @@ const DIRECTIONS = new Map<string, AutoLayoutDirection>([
   ['vertical', 'VERTICAL']
 ])
 
+/**
+ * `flow-start` and `flow-end` are what `flex-start` and `flex-end` compute to, as CSS Box
+ * Alignment now defines them and the HTML engine reports them.
+ */
 const POSITIONS = new Map<string, 'MIN' | 'CENTER' | 'MAX'>([
   ['start', 'MIN'],
   ['flex-start', 'MIN'],
+  ['flow-start', 'MIN'],
   ['center', 'CENTER'],
   ['end', 'MAX'],
-  ['flex-end', 'MAX']
+  ['flex-end', 'MAX'],
+  ['flow-end', 'MAX']
 ])
 
 function keyword(value: string | undefined): string | undefined {

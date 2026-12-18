@@ -1,4 +1,10 @@
-import type { DocumentSummary, SharedDocument, WorkspaceRole } from '#cloud/contract'
+import type {
+  DocumentCredit,
+  DocumentSummary,
+  PublishedLibraryName,
+  SharedDocument,
+  WorkspaceRole
+} from '#cloud/contract'
 import type { CloudDatabase } from '#cloud/server/db'
 import type { CreateDocumentRecord } from '#cloud/server/documents/types'
 import { uniq } from 'es-toolkit'
@@ -6,13 +12,15 @@ import type { Kysely, Transaction } from 'kysely'
 import * as v from 'valibot'
 
 import { resolveDocumentAccess } from './access'
-import { documentSummary, getDocumentSummaryRow } from './summary'
+import { documentSummary, getDocumentSummaryRow, SUMMARY_COLUMNS } from './summary'
 
 const uuidSchema = v.pipe(v.string(), v.uuid())
 
 export type DocumentDatabase = Kysely<CloudDatabase> | Transaction<CloudDatabase>
 
-export type DocumentSummaryRow = Omit<DocumentSummary, 'createdAt' | 'updatedAt'> & {
+export type DocumentSummaryRow = Omit<DocumentSummary, 'createdAt' | 'updatedAt' | 'credits'> & {
+  /** None when the column was never set. */
+  credits: DocumentCredit[] | null
   createdAt: Date | string
   updatedAt: Date | string
 }
@@ -39,22 +47,41 @@ export async function listDocuments(
   if (!(await workspaceRole(database, userId, workspaceId))) return undefined
   const rows = await database
     .selectFrom('document')
-    .select([
-      'id',
-      'workspaceId',
-      'name',
-      'kind',
-      'currentRevisionId',
-      'version',
-      'createdAt',
-      'updatedAt'
-    ])
+    .select(SUMMARY_COLUMNS)
     .where('workspaceId', '=', workspaceId)
     .where('deletedAt', 'is', null)
     .where('disabledAt', 'is', null)
     .orderBy('updatedAt', 'desc')
     .execute()
-  return rows.map(documentSummary)
+  const libraries = await newestLibraries(
+    database,
+    rows.map((row) => row.id)
+  )
+  return rows.map((row) => ({ ...documentSummary(row), library: libraries.get(row.id) ?? null }))
+}
+
+/** The library each document was last published as, for those published at all. */
+async function newestLibraries(
+  database: DocumentDatabase,
+  documentIds: string[]
+): Promise<Map<string, PublishedLibraryName>> {
+  if (documentIds.length === 0) return new Map()
+  const rows = await database
+    .selectFrom('documentVersion')
+    .select(['documentId', 'libraryId', 'libraryName'])
+    .distinctOn('documentId')
+    .where('documentId', 'in', documentIds)
+    .where('libraryObjectId', 'is not', null)
+    .orderBy('documentId')
+    .orderBy('libraryPublishedAt', 'desc')
+    .execute()
+  return new Map(
+    rows.flatMap((row) =>
+      row.libraryId && row.libraryName
+        ? [[row.documentId, { libraryId: row.libraryId, name: row.libraryName }] as const]
+        : []
+    )
+  )
 }
 
 /** Documents granted to the person directly that live in workspaces they are not a member of. */
@@ -70,6 +97,9 @@ export async function listSharedDocuments(
       'document.id',
       'document.workspaceId',
       'document.name',
+      'document.description',
+      'document.license',
+      'document.credits',
       'document.kind',
       'document.currentRevisionId',
       'document.version',
@@ -135,9 +165,15 @@ export async function findDocument(
   return { ...documentSummary(row), role }
 }
 
+/** Adds the document; false when its id is already taken, by any document in any state. */
 export async function insertDocument(
   database: DocumentDatabase,
   input: CreateDocumentRecord
-): Promise<void> {
-  await database.insertInto('document').values(input).execute()
+): Promise<boolean> {
+  const result = await database
+    .insertInto('document')
+    .values(input)
+    .onConflict((conflict) => conflict.column('id').doNothing())
+    .executeTakeFirst()
+  return result.numInsertedOrUpdatedRows !== 0n
 }

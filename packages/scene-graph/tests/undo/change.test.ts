@@ -1,20 +1,22 @@
 import { expect, test } from 'bun:test'
 
-import { UndoManager, type HistoryChange } from '@open-pencil/scene-graph/undo'
+import type { HistoryChange } from '@open-pencil/scene-graph/undo'
+import { createValueHistory, setValue } from '@open-pencil/test-support/undo'
 
 test('history says why it changed', () => {
   const changes: HistoryChange[] = []
   const recorded: (string | undefined)[] = []
-  const undo = new UndoManager({
+  const { undo, state } = createValueHistory({
     onChange: (change, step) => {
       changes.push(change)
       if (change === 'record' || change === 'join') recorded.push(step?.label)
     }
   })
-  const noop = () => undefined
-  undo.push({ label: 'Move', forward: noop, inverse: noop })
-  undo.extendLastStep({ label: 'Snap', forward: noop, inverse: noop })
-  undo.runBatch('Nudge', () => undo.push({ label: 'Nudge', forward: noop, inverse: noop }))
+  undo.push(setValue(state, 'x', 1, 'Move'))
+  undo.extendLastStep(setValue(state, 'y', 1, 'Snap'))
+  undo.runBatch('Nudge', () => undo.push(setValue(state, 'x', 2)))
+  // A batch that changed nothing is no step, so history does not change.
+  undo.runBatch('Empty', () => undefined)
   undo.undo()
   undo.redo()
   undo.clear()

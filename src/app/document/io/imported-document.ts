@@ -8,11 +8,11 @@ export async function applyImportedDocument(
   editor: Editor,
   imported: SceneGraph,
   load?: DocumentLoadSession,
-  { prepare = true }: { prepare?: boolean } = {}
+  { prepare = true, beforeReplace }: { prepare?: boolean; beforeReplace?: () => void } = {}
 ) {
+  const firstPage = imported.getPages()[0] as SceneNode | undefined
+  const pageId = firstPage?.id ?? imported.rootId
   if (prepare) {
-    const firstPage = imported.getPages()[0] as SceneNode | undefined
-    const pageId = firstPage?.id ?? imported.rootId
     const stagingEditor = createEditor({
       graph: imported,
       loadFont,
@@ -35,6 +35,12 @@ export async function applyImportedDocument(
 
   // The outgoing document's reader worker and archive copies go with it once it is replaced: the
   // tab never returns to that graph, and a large document does not fit in a page twice.
+  try {
+    beforeReplace?.()
+  } catch (error) {
+    editor.releaseGraphResources(imported)
+    throw error
+  }
   const outgoing = editor.graph
   try {
     editor.replaceGraph(imported)
@@ -43,4 +49,18 @@ export async function applyImportedDocument(
   }
   editor.undo.clear()
   editor.clearSelection()
+  // The staging editor draws no shader frames: it has no rasterizer, nor a renderer to draw a
+  // Shader effect's layer with. This editor has both, and draws those the page has not saved
+  // before the loader gives way to it. The document is in by now, so a cancelled load stops the
+  // drawing without failing the open; the frames it left are drawn on the next edit or visit. A
+  // newer open that has put its own document in owns the tab, so this one fails as cancelled.
+  if (prepare)
+    await editor
+      .drawPageShaderFrames(pageId, {
+        signal: load?.signal,
+        onProgress: (progress) => load?.update(progress)
+      })
+      .catch((error: unknown) => {
+        if (!load?.signal.aborted || editor.graph !== imported) throw error
+      })
 }

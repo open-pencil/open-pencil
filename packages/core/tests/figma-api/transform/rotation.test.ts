@@ -72,6 +72,64 @@ describe('plugin API rotation', () => {
   })
 })
 
+// Recorded in Figma desktop: it keeps a skew, normalises both axes to a length of one, and reads
+// `rotation` from the x axis alone.
+describe('plugin API skew', () => {
+  const tan = Math.tan(Math.PI / 6)
+
+  test('relativeTransform keeps a skew with both axes at a length of one', () => {
+    const { rect } = rectangle()
+    rect.resize(100, 60)
+    rect.relativeTransform = [
+      [1, tan, 5000],
+      [0, 1, 5000]
+    ]
+    expect(rounded(rect.relativeTransform)).toEqual([
+      [1, 0.5, 5000],
+      [0, 0.866, 5000]
+    ])
+    expect([rect.width, rect.height, round(rect.rotation)]).toEqual([100, 60, 0])
+    expect(box(rect.absoluteBoundingBox)).toEqual([5000, 5000, 130, 51.962])
+  })
+
+  test('a vertical skew turns the x axis', () => {
+    const { rect } = rectangle()
+    rect.resize(100, 60)
+    rect.relativeTransform = [
+      [1, 0, 5000],
+      [tan, 1, 5000]
+    ]
+    expect(rounded(rect.relativeTransform)).toEqual([
+      [0.866, 0, 5000],
+      [0.5, 1, 5000]
+    ])
+    expect(round(rect.rotation)).toBe(-30)
+    expect(box(rect.absoluteBoundingBox)).toEqual([5000, 5000, 86.603, 110])
+  })
+
+  test('turning, resizing, and moving keep the skew', () => {
+    const { rect } = rectangle()
+    rect.resize(100, 60)
+    rect.relativeTransform = [
+      [1, tan, 5000],
+      [0, 1, 5000]
+    ]
+    rect.rotation = 20
+    expect(rounded(rect.relativeTransform)).toEqual([
+      [0.94, 0.766, 5000],
+      [-0.342, 0.643, 5000]
+    ])
+    rect.rotation = 0
+    rect.resize(200, 60)
+    rect.x = 5100
+    expect(rounded(rect.relativeTransform)).toEqual([
+      [1, 0.5, 5100],
+      [0, 0.866, 5000]
+    ])
+    expect(box(rect.absoluteBoundingBox)).toEqual([5100, 5000, 230, 51.962])
+  })
+})
+
 describe('plugin API appendChild', () => {
   test('a moved node keeps its x, y, and rotation in its new parent', () => {
     const figma = new FigmaAPI(new SceneGraph())
@@ -114,5 +172,19 @@ describe('plugin API appendChild', () => {
     rect.y = 40
     frame.insertChild(0, rect)
     expect([rect.x, rect.y, frame.children.indexOf(rect)]).toEqual([30, 40, 0])
+  })
+
+  test('turning a layer relays out the hugging auto layout around it', () => {
+    const figma = new FigmaAPI(new SceneGraph())
+    const column = figma.createFrame()
+    column.layoutMode = 'VERTICAL'
+    column.primaryAxisSizingMode = 'AUTO'
+    const bar = figma.createRectangle()
+    bar.resize(1, 255)
+    column.appendChild(bar)
+    expect(column.height).toBe(255)
+
+    bar.rotation = 90
+    expect(column.height).toBe(1)
   })
 })

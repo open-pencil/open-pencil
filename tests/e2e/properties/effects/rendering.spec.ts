@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { loadSceneFonts } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -440,11 +441,11 @@ test('combined drop and inner shadow', async () => {
 })
 
 test('text drop shadow on glyphs', async () => {
-  await editor.page.evaluate(() => {
+  const textId = await editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     const pageId = store.state.currentPageId
-    store.graph.createNode('TEXT', pageId, {
+    const text = store.graph.createNode('TEXT', pageId, {
       name: 'Shadow Text',
       x: 60,
       y: 120,
@@ -468,10 +469,9 @@ test('text drop shadow on glyphs', async () => {
     })
     store.clearSelection()
     store.requestRender()
+    return text.id
   })
-  await editor.canvas.waitForRender()
-  await editor.page.waitForTimeout(500)
-  await editor.canvas.waitForRender()
+  await loadSceneFonts(editor.page, [textId])
   await expectCanvas('text-drop-shadow')
 })
 

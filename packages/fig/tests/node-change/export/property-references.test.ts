@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi } from '#fig/node-change/index'
+import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 
@@ -50,7 +50,7 @@ test('a slot frame with a bound corner radius keeps its slot reference in the pa
     0,
     { value: 2 },
     graph,
-    []
+    new FigBlobTable()
   )
   const frame = records.find((record) => record.name === 'Content')
   expect(frame).toBeDefined()

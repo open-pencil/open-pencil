@@ -5,7 +5,7 @@ import { maxOf } from '@open-pencil/std/arrays'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { VARIANT_SET_PADDING, variantSetProps } from '#core/editor/components/variants/set'
-import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
+import { recordEdit } from '#core/editor/history/edit'
 import { wrapSelectionInContainer } from '#core/editor/structure/container-wrap'
 import type { EditorContext } from '#core/editor/types'
 
@@ -16,35 +16,9 @@ import {
   getVariantOptions
 } from './model'
 
-type SetFields = Pick<
-  SceneNode,
-  'componentPropertyDefinitions' | 'width' | 'height' | 'derivedLayout'
->
-type VariantFields = Pick<
-  SceneNode,
-  'name' | 'componentPropertyValues' | 'componentPropertyDefinitions'
->
-
 /** Figma names a set's first variant property `Property 1` and its first value `Default`. */
 const FIRST_PROPERTY = 'Property 1'
 const FIRST_VALUE = 'Default'
-
-function setFields(node: SceneNode): SetFields {
-  return {
-    componentPropertyDefinitions: structuredClone(node.componentPropertyDefinitions),
-    width: node.width,
-    height: node.height,
-    derivedLayout: structuredClone(node.derivedLayout)
-  }
-}
-
-function variantFields(node: SceneNode): VariantFields {
-  return {
-    name: node.name,
-    componentPropertyValues: structuredClone(node.componentPropertyValues),
-    componentPropertyDefinitions: structuredClone(node.componentPropertyDefinitions)
-  }
-}
 
 /**
  * Make a standalone component the first variant of a new set, as Figma's Add variant does: the
@@ -61,36 +35,25 @@ function wrapInVariantSet(ctx: EditorContext, component: SceneNode): string | un
   )
   const set = setId ? ctx.graph.getNode(setId) : undefined
   if (!setId || !set) return undefined
-  const setBefore = setFields(set)
-  const componentBefore = variantFields(component)
-  const setAfter: SetFields = {
-    ...setBefore,
-    componentPropertyDefinitions: [
-      {
-        id: createComponentPropertyId(),
-        name: FIRST_PROPERTY,
-        type: 'VARIANT',
-        defaultValue: FIRST_VALUE,
-        variantOptions: [FIRST_VALUE]
-      },
-      ...structuredClone(component.componentPropertyDefinitions)
-    ]
-  }
-  const componentAfter: VariantFields = {
-    name: buildVariantName({ [FIRST_PROPERTY]: FIRST_VALUE }),
-    componentPropertyValues: { [FIRST_PROPERTY]: FIRST_VALUE },
-    componentPropertyDefinitions: []
-  }
-  const apply = (setValues: SetFields, componentValues: VariantFields) => {
-    ctx.graph.updateNode(setId, structuredClone(setValues))
-    ctx.graph.updateNode(component.id, structuredClone(componentValues))
-    ctx.requestRender()
-  }
-  ctx.undo.execute({
-    label: 'Add variant',
-    forward: () => apply(setAfter, componentAfter),
-    inverse: () => apply(setBefore, componentBefore)
+  const definitions = [
+    {
+      id: createComponentPropertyId(),
+      name: FIRST_PROPERTY,
+      type: 'VARIANT' as const,
+      defaultValue: FIRST_VALUE,
+      variantOptions: [FIRST_VALUE]
+    },
+    ...structuredClone(component.componentPropertyDefinitions)
+  ]
+  recordEdit(ctx, { label: 'Add variant', selection: 'keep' }, () => {
+    ctx.graph.updateNode(setId, { componentPropertyDefinitions: definitions })
+    ctx.graph.updateNode(component.id, {
+      name: buildVariantName({ [FIRST_PROPERTY]: FIRST_VALUE }),
+      componentPropertyValues: { [FIRST_PROPERTY]: FIRST_VALUE },
+      componentPropertyDefinitions: []
+    })
   })
+  ctx.requestRender()
   return setId
 }
 
@@ -142,47 +105,28 @@ export function appendVariant(
     fields.x = source.x
     fields.y = bottom + VARIANT_SET_PADDING
   }
-  const clone = ctx.graph.cloneTree(source.id, setId, fields)
-  if (!clone) return undefined
-  const setBefore = setFields(set)
-  const setAfter: SetFields = {
-    componentPropertyDefinitions: set.componentPropertyDefinitions.map((item) =>
-      value && item.id === definition?.id
-        ? { ...item, variantOptions: [...(item.variantOptions ?? []), value] }
-        : item
-    ),
-    width: laidOut ? set.width : Math.max(set.width, clone.x + clone.width + VARIANT_SET_PADDING),
-    height: laidOut
-      ? set.height
-      : Math.max(set.height, clone.y + clone.height + VARIANT_SET_PADDING),
-    derivedLayout: laidOut ? null : set.derivedLayout
-  }
-  // Auto layout sizes the set and places the copy; the stored size is only a starting point.
-  const apply = (fields: SetFields) => {
-    ctx.graph.updateNode(setId, structuredClone(fields))
+  const cloneId = recordEdit(ctx, { label: 'Add variant', selection: 'restore' }, () => {
+    const clone = ctx.graph.cloneTree(source.id, setId, fields)
+    if (!clone) return undefined
+    // Auto layout sizes the set and places the copy; the stored size is only a starting point.
+    ctx.graph.updateNode(setId, {
+      componentPropertyDefinitions: set.componentPropertyDefinitions.map((item) =>
+        value && item.id === definition?.id
+          ? { ...item, variantOptions: [...(item.variantOptions ?? []), value] }
+          : item
+      ),
+      width: laidOut ? set.width : Math.max(set.width, clone.x + clone.width + VARIANT_SET_PADDING),
+      height: laidOut
+        ? set.height
+        : Math.max(set.height, clone.y + clone.height + VARIANT_SET_PADDING),
+      derivedLayout: laidOut ? null : set.derivedLayout
+    })
     if (laidOut) ctx.runLayoutForNode(setId)
-  }
-  apply(setAfter)
-  const snapshots = snapshotSubtree(ctx.graph, clone.id)
-  ctx.setSelectedIds(new Set([clone.id]))
-  ctx.undo.push({
-    label: 'Add variant',
-    forward: () => {
-      const root = snapshots.get(clone.id)
-      if (root) restoreSubtree(ctx.graph, root, setId, snapshots)
-      apply(setAfter)
-      ctx.setSelectedIds(new Set([clone.id]))
-      ctx.requestRender()
-    },
-    inverse: () => {
-      ctx.graph.deleteNode(clone.id)
-      apply(setBefore)
-      ctx.setSelectedIds(new Set([source.id]))
-      ctx.requestRender()
-    }
+    ctx.setSelectedIds(new Set([clone.id]))
+    return clone.id
   })
   ctx.requestRender()
-  return clone.id
+  return cloneId
 }
 
 /**

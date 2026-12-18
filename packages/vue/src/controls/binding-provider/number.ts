@@ -10,6 +10,34 @@ import { resolveEffectiveBindingValue } from './resolution'
 
 const FALLBACK_NUMBER_VARIABLE_NAME = 'New number'
 
+/** The numeric fields and effect properties a number field binds to a variable. */
+export type NumberBindingPath =
+  | 'width'
+  | 'height'
+  | 'minWidth'
+  | 'maxWidth'
+  | 'minHeight'
+  | 'maxHeight'
+  | 'cornerRadius'
+  | 'topLeftRadius'
+  | 'topRightRadius'
+  | 'bottomLeftRadius'
+  | 'bottomRightRadius'
+  | 'itemSpacing'
+  | 'counterAxisSpacing'
+  | 'paddingTop'
+  | 'paddingRight'
+  | 'paddingBottom'
+  | 'paddingLeft'
+  | 'opacity'
+  | 'fontSize'
+  | 'fontWeight'
+  | 'lineHeight'
+  | 'letterSpacing'
+  | 'paragraphSpacing'
+  | 'paragraphIndent'
+  | `effects/${number}/${'radius' | 'spread' | 'offsetX' | 'offsetY'}`
+
 function numberCollection(editor: Editor): VariableCollection {
   const existing = editor
     .getCollections()

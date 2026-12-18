@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
+import { readSourceLibraryPublication } from '@open-pencil/core/library'
 import type { LibraryAssetChange } from '@open-pencil/core/library'
-import {
-  ensureLibraryAssetKeys,
-  publishableLibraryAssets,
-  readSourceLibraryPublication
-} from '@open-pencil/core/library'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { useEditorStore } from '@/app/editor/active-store'
+import { ownEditorStore, useEditorStore } from '@/app/editor/active-store'
 import { publishLibraryDialogOpen, useLibraryService } from '@/app/libraries'
+import { documentBucket } from '@/app/libraries/places/bucket'
+import {
+  LibraryNotSavedError,
+  LibraryPublishedNotSavedError,
+  newPublicationChanges
+} from '@/app/libraries/publish/document'
+import { toast } from '@/app/shell/ui'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import {
   AppDialogFooter,
@@ -27,6 +30,7 @@ const editor = useEditorStore()
 const dialog = useDialogUI()
 const service = useLibraryService()
 const libraryMessages = useMessages('panels/libraries')
+const commonMessages = useMessages('common')
 const libraryId = ref('')
 const libraryName = ref('')
 const description = ref('')
@@ -42,7 +46,16 @@ const changeLabels = computed(() => ({
   renamed: libraryMessages.value.libraryChangeRenamed,
   removed: libraryMessages.value.libraryChangeRemoved
 }))
-const publication = computed(() => readSourceLibraryPublication(editor.graph))
+/** The library this file publishes, once checked against the catalog; its ID can't change. */
+const ownPublication = shallowRef<ReturnType<typeof readSourceLibraryPublication>>(null)
+/** The file holds the ID of a library another file publishes, as a copy of that file does. */
+const idTaken = ref(false)
+/** Where the library lives once published: always the file, which its workspace or bucket lists. */
+const destinationLabel = computed(() => {
+  if (service.places.workspaceOf(editor)) return libraryMessages.value.libraryDestinationWorkspace
+  if (documentBucket(editor)) return libraryMessages.value.libraryDestinationBucket
+  return libraryMessages.value.libraryDestinationFile
+})
 const visibleChanges = computed(() => {
   const normalized = query.value.trim().toLowerCase()
   return normalized
@@ -56,31 +69,48 @@ const selectionState = computed<boolean | 'indeterminate'>(() => {
   return selectedVisible === visibleKeys.length ? true : 'indeterminate'
 })
 
+/** Counts openings, so a read from one the dialog was reopened past changes nothing. */
+let opening = 0
+
 watch(publishLibraryDialogOpen, async (open) => {
+  const request = ++opening
+  // Closed, a read still running for the last opening changes nothing.
   if (!open) return
+  // The document itself, which the opening stays with though another tab comes to the front.
+  const target = ownEditorStore(editor)
   error.value = ''
   query.value = ''
+  // A read that fails shows no rows, so nothing from an earlier opening can be published.
+  changes.value = []
+  selectedKeys.value = new Set()
   loading.value = true
-  const existing = publication.value
-  libraryId.value = existing?.libraryId ?? libraryId.value
-  libraryName.value = existing?.name ?? editor.graph.getNode(editor.graph.rootId)?.name ?? ''
+  const recorded = readSourceLibraryPublication(target.graph)
+  libraryId.value = recorded?.libraryId ?? libraryId.value
+  libraryName.value = recorded?.name ?? target.graph.getNode(target.graph.rootId)?.name ?? ''
+  idTaken.value = false
   try {
-    if (existing) {
-      const discovered = await service.discoverPublicationChanges(editor)
+    const discovered = recorded ? await service.discoverPublicationChanges(target) : null
+    if (request !== opening) return
+    ownPublication.value = discovered?.publication ?? null
+    if (discovered?.publication) {
+      // The file publishes this library, so its ID is the recorded one, whatever was typed.
+      libraryId.value = discovered.publication.libraryId
       changes.value = discovered.changes
     } else {
-      ensureLibraryAssetKeys(editor.graph)
-      changes.value = publishableLibraryAssets(editor.graph).map((asset) => ({
-        kind: 'added' as const,
-        asset: { ...asset, contentHash: '' }
-      }))
+      // A copy of a library's file holds that library's ID, which another file publishes.
+      if (recorded) {
+        idTaken.value = true
+        libraryId.value = ''
+      }
+      changes.value = newPublicationChanges(target)
     }
     selectedKeys.value = new Set(changes.value.map((change) => change.asset.key))
   } catch (cause) {
+    if (request !== opening) return
     error.value =
       cause instanceof Error ? cause.message : libraryMessages.value.libraryPublishFailed
   } finally {
-    loading.value = false
+    if (request === opening) loading.value = false
   }
 })
 
@@ -107,8 +137,10 @@ async function publish() {
   if (!id || !name || selectedKeys.value.size === 0 || publishing.value) return
   publishing.value = true
   error.value = ''
+  // The document itself, which publishing stays with though another tab comes to the front.
+  const target = ownEditorStore(editor)
   try {
-    await service.publishSelected(editor, {
+    await service.publishSelected(target, {
       libraryId: id,
       name,
       description: description.value,
@@ -116,8 +148,23 @@ async function publish() {
     })
     publishLibraryDialogOpen.value = false
   } catch (cause) {
+    if (cause instanceof LibraryPublishedNotSavedError) {
+      // Published all the same: the document keeps the version, which a save writes to its file.
+      publishLibraryDialogOpen.value = false
+      toast.warning(libraryMessages.value.libraryPublishedNotSaved, {
+        label: commonMessages.value.save,
+        run: (toastId) => {
+          toast.remove(toastId)
+          void target.saveFigFile()
+        }
+      })
+      return
+    }
+    // A save that failed has said why itself.
     error.value =
-      cause instanceof Error ? cause.message : libraryMessages.value.libraryPublishFailed
+      cause instanceof Error && !(cause instanceof LibraryNotSavedError)
+        ? cause.message
+        : libraryMessages.value.libraryPublishFailed
   } finally {
     publishing.value = false
   }
@@ -137,7 +184,13 @@ async function publish() {
       <div class="grid grid-cols-2 gap-3">
         <label class="flex flex-col gap-1.5 text-xs text-muted">
           {{ libraryMessages.libraryId }}
-          <AppInput v-model="libraryId" required size="md" :disabled="!!publication" />
+          <AppInput
+            v-model="libraryId"
+            required
+            size="md"
+            :disabled="loading || !!ownPublication"
+          />
+          <span v-if="idTaken">{{ libraryMessages.libraryIdTaken }}</span>
         </label>
         <label class="flex flex-col gap-1.5 text-xs text-muted">
           {{ libraryMessages.libraryName }}
@@ -158,11 +211,7 @@ async function publish() {
         class="flex items-center justify-between rounded-lg border border-border bg-input px-3 py-2 text-xs"
       >
         <span class="text-muted">{{ libraryMessages.libraryDestination }}</span>
-        <span>{{
-          service.catalogSource === 'storage'
-            ? libraryMessages.storageLibraries
-            : libraryMessages.localLibraries
-        }}</span>
+        <span>{{ destinationLabel }}</span>
       </div>
       <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
         <div class="flex items-center gap-2 border-b border-border px-3 py-2 text-xs font-medium">

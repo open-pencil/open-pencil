@@ -15,7 +15,8 @@ const {
   named = false,
   selected = false,
   last = false,
-  current = false
+  current = false,
+  library = null
 } = defineProps<{
   label: string
   description?: string | null
@@ -26,6 +27,8 @@ const {
   last?: boolean
   /** The Current version entry, which names the document as it is now. */
   current?: boolean
+  /** Says which library was published at this version, which files using it may still name. */
+  library?: string | null
 }>()
 
 const emit = defineEmits<{ select: [] }>()
@@ -50,6 +53,10 @@ const ui = cloudVersions()
       <span :class="ui.body()">
         <span :class="ui.title()">{{ label }}</span>
         <span v-if="description" :class="ui.description()">{{ description }}</span>
+        <span v-if="library" :class="ui.library()">
+          <icon-lucide-library class="size-3 shrink-0" aria-hidden="true" />
+          <span class="truncate">{{ library }}</span>
+        </span>
         <span v-if="author" :class="ui.author()">{{ author }}</span>
         <RelativeTime v-if="at && named" :at="at" :class="ui.time()" />
       </span>

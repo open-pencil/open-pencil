@@ -1,75 +1,70 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test, vi } from 'bun:test'
+
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 import { saveExportedFile } from '@/app/document/export/files'
+import * as capability from '@/app/document/io/capability'
 import { watchTauriFile } from '@/app/document/io/watch/targets'
-import { chooseTauriOpenPaths, readTauriDesignFile } from '@/app/shell/menu/files'
 
 import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await clearTauriMocks()
   Reflect.deleteProperty(globalThis, 'window')
 })
 
-describe('Tauri file actions', () => {
-  test('chooses multiple design files through plugin-dialog', async () => {
-    await mockTauriIPC((cmd, args) => {
-      expect(cmd).toBe('plugin:dialog|open')
-      expect(args).toEqual({
-        options: {
-          filters: [
-            {
-              name: 'Design file',
-              extensions: [
-                'fig',
-                'jam',
-                'pen',
-                'drawio',
-                'dio',
-                'mmd',
-                'mermaid',
-                'html',
-                'htm',
-                'xhtml'
-              ]
-            }
-          ],
-          multiple: true
-        }
-      })
-      return ['/tmp/design.fig', '/tmp/design.pen']
-    })
+describe('browser export delivery', () => {
+  const bytes = new Uint8Array([1, 2, 3])
+  const save = (download: Parameters<typeof saveExportedFile>[5]) =>
+    saveExportedFile(bytes, 'Export.png', 'PNG', '.png', 'image/png', download)
 
-    await expect(chooseTauriOpenPaths()).resolves.toEqual(['/tmp/design.fig', '/tmp/design.pen'])
-  })
-
-  test('rejects unsupported Tauri design files before reading them', async () => {
-    await expect(readTauriDesignFile('/tmp/design.sketch')).rejects.toThrow(
-      'Unsupported document format: /tmp/design.sketch'
+  test('dismissing the picker cancels without downloading', async () => {
+    vi.spyOn(capability, 'supportsFileSystemAccess').mockReturnValue(true)
+    vi.spyOn(capability, 'pickBrowserSaveFile').mockRejectedValue(
+      new DOMException('Picker dismissed', 'AbortError')
     )
+    const download = vi.fn()
+
+    await expect(save(download)).resolves.toBe(false)
+    expect(download).not.toHaveBeenCalled()
   })
 
-  test('reads a Tauri design file into a File object', async () => {
-    await mockTauriIPC((cmd, args) => {
-      expect(cmd).toBe('plugin:fs|read_file')
-      expect(args).toEqual({ path: '/tmp/design.pen', options: undefined })
-      return [123, 34, 97, 34, 58, 49, 125]
+  test.each([
+    ['an aborted commit', 'write', 'close', new DOMException('Commit aborted', 'AbortError')],
+    ['a failed write', 'close', 'write', new DOMException('Disk full', 'QuotaExceededError')]
+  ] as const)('reports %s to a picked file instead of downloading', async (_, ok, fails, error) => {
+    vi.spyOn(capability, 'supportsFileSystemAccess').mockReturnValue(true)
+    const writable = asDouble<FileSystemWritableFileStream>({
+      [ok]: vi.fn(async () => undefined),
+      [fails]: vi.fn(async () => {
+        throw error
+      })
     })
+    const handle = asDouble<FileSystemFileHandle>({ createWritable: async () => writable })
+    vi.spyOn(capability, 'pickBrowserSaveFile').mockResolvedValue(handle)
+    const download = vi.fn()
 
-    const file = await readTauriDesignFile('/tmp/design.pen')
-
-    expect(file.name).toBe('design.pen')
-    await expect(file.text()).resolves.toBe('{"a":1}')
+    await expect(save(download)).rejects.toBe(error)
+    expect(download).not.toHaveBeenCalled()
   })
 
-  test('names a file read from a Windows path by its last segment', async () => {
-    await mockTauriIPC(() => [123, 125])
+  test('downloads when a browser cannot write a picked file', async () => {
+    vi.spyOn(capability, 'supportsFileSystemAccess').mockReturnValue(true)
+    const handle = asDouble<FileSystemFileHandle>({
+      createWritable: async () => {
+        throw new DOMException('File writes unavailable here', 'NotAllowedError')
+      }
+    })
+    vi.spyOn(capability, 'pickBrowserSaveFile').mockResolvedValue(handle)
+    const download = vi.fn()
 
-    const file = await readTauriDesignFile('C:\\Users\\me\\Design File.pen')
-
-    expect(file.name).toBe('Design File.pen')
+    await expect(save(download)).resolves.toBe(true)
+    expect(download).toHaveBeenCalledWith(bytes, 'Export.png', 'image/png')
   })
+})
 
+describe('Tauri export and watch actions', () => {
   test('saves exports through Tauri dialog and fs APIs', async () => {
     const calls: Array<{ cmd: string; args: unknown; options: unknown }> = []
     await mockTauriIPC((cmd, args, options) => {

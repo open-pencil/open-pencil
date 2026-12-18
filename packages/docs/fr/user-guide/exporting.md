@@ -1,36 +1,60 @@
 ---
-title: Exporter
-description: Exporter la sélection en PNG, JPG, WEBP ou SVG et enregistrer des fichiers `.fig`.
+pageClass: guide
+title: Exportation
+description: Enregistrez des calques en images, en PDF ou en diapositives, ou copiez-les dans une autre application.
 ---
 
-# Exporter
+# Exportation
 
-## Exportation d’images
+Enregistrez un calque dans un fichier, ou copiez-le directement dans une autre application. Pour continuer à travailler sur un design plus tard, [enregistrez plutôt le document](./files).
 
-Sélectionnez un objet et ouvrez **Exporter** dans le panneau des propriétés. Chaque réglage définit :
+## Exporter un calque
 
-- le format : PNG, JPG, WEBP ou SVG ;
-- l’échelle ou une largeur explicite ;
-- le suffixe du nom ;
-- la qualité pour JPG et WEBP.
+1. Sélectionnez un ou plusieurs calques. Si rien n’est sélectionné, vous exportez la page.
+2. Dans le panneau **Design**, cliquez sur **+** à côté de **Export**.
+3. Choisissez une taille et un format.
+4. Cliquez sur **Export**.
 
-Un objet peut avoir plusieurs réglages. L’aperçu apparaît sur un damier afin de vérifier la transparence.
+<GuideLegend>
 
-Vous pouvez aussi ouvrir **Exporter…** depuis le menu contextuel.
+<GuideImage name="exporting/panel" alt="Les réglages d’export avec quatre commandes numérotées" />
 
-## Copier comme
+1. **Mettre à l’échelle** définit la taille de l’image. Choisissez une valeur ou saisissez la vôtre, comme `2.5`.
+2. **Format** définit le type de fichier.
+3. **Export** enregistre chaque ligne dans un fichier. Plusieurs fichiers arrivent dans un seul ZIP.
+4. **Aperçu** montre ce que vous allez obtenir.
 
-Le menu contextuel copie la sélection comme texte, SVG, PNG ou JSX.
+</GuideLegend>
 
-## Enregistrer les documents
-
-**Enregistrer** met à jour le fichier actuel. **Enregistrer sous…** choisit un nouvel emplacement. Tauri utilise des dialogues natifs ; Chrome et Edge peuvent utiliser File System Access API ; les autres navigateurs téléchargent le fichier.
-
-Les fichiers `.fig` exportés contiennent les données Kiwi, la compression Zstandard et une miniature. Les composants et ensembles sont conservés pour pouvoir rouvrir le fichier dans Figma.
+Pour obtenir un calque en plusieurs tailles, cliquez de nouveau sur **+**. Chaque nouvelle ligne double l’échelle de la précédente.
 
 ## Choisir un format
 
-- PNG conserve la transparence et convient aux interfaces.
-- JPG réduit la taille des photographies.
-- WEBP offre une bonne compression pour le Web.
-- SVG conserve les vecteurs modifiables et convient aux icônes et au code.
+| Pour | Utilisez |
+| --- | --- |
+| Captures d’écran et images avec transparence | PNG |
+| Photos, quand la transparence n’a pas d’importance | JPG |
+| Images plus légères pour le web | WEBP |
+| Icônes et illustrations qui restent nettes à toutes les tailles | SVG |
+| Impression et partage de pages | PDF |
+| Présentations | PPTX |
+| Diagrammes | draw.io |
+
+L’échelle ne s’applique qu’aux formats PNG, JPG et WEBP.
+
+**Fichier → Exporter la sélection** enregistre aussi un fichier `.fig` contenant uniquement les calques sélectionnés.
+
+## Copier dans une autre application
+
+Faites un clic droit sur un calque et choisissez **Copier/Coller en tant que**.
+
+<GuideLegend>
+
+<GuideImage name="exporting/copy-as" other="exporting/copy-as-other" alt="Le menu Copier/Coller en tant que" />
+
+- **Copier en PNG** sert pour les discussions et les documents. Appuyez sur <Keys mac="⇧ ⌘ C" other="Ctrl Shift C" />.
+- **Copier en SVG** sert pour le code et les éditeurs vectoriels.
+- **Copier en JSX** sert pour le code.
+- **Copier en texte** copie le texte d’un calque de texte.
+
+</GuideLegend>

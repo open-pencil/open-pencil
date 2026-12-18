@@ -1,7 +1,8 @@
 import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 import { serializeHTML } from '../export/html'
-import { joinAdjacentText } from '../import/adjacent-text'
+import { NON_RENDERED_TAGS } from '../import/rendered'
+import { joinAdjacentText } from '../import/text/adjacent'
 import type {
   CSSComputeOptions,
   CSSRuntime,
@@ -14,7 +15,7 @@ import type {
 import { showFormText } from './form-text'
 import { showGeneratedContent } from './generated'
 import { recordLayout } from './layout'
-import { attachImages, backgroundImageURLs, canvasBackground, fontFaceRules } from './resources'
+import { attachImages, canvasBackground, fontFaceRules, stylesPictures } from './resources'
 
 export interface BrowserCSSRuntimeOptions {
   document?: Document
@@ -84,6 +85,7 @@ const DEFAULT_COMPUTED_PROPERTIES = [
   'color',
   'column-gap',
   'content',
+  'direction',
   'display',
   'fill',
   'fill-opacity',
@@ -114,12 +116,18 @@ const DEFAULT_COMPUTED_PROPERTIES = [
   'left',
   'letter-spacing',
   'line-height',
+  'list-style-position',
   'list-style-type',
   'margin-bottom',
   'margin-left',
   'margin-right',
   'margin-top',
+  'mask-clip',
   'mask-image',
+  'mask-origin',
+  'mask-position',
+  'mask-repeat',
+  'mask-size',
   'max-height',
   'max-width',
   'min-height',
@@ -200,8 +208,6 @@ function styleToRecord(style: CSSStyleDeclaration): Record<string, string> | und
   }
   return Object.keys(entries).length > 0 ? entries : undefined
 }
-
-const NON_RENDERED_TAGS = new Set(['head', 'link', 'meta', 'script', 'style', 'template', 'title'])
 
 function domNodeToDesignNode(node: Node): DesignNode | null {
   if (node.nodeType === 3) {
@@ -511,7 +517,10 @@ async function copyComputedStyles(
     // The address the picture loaded from, its `srcset` choice and the page's base applied.
     if (domElement instanceof view.HTMLImageElement && domElement.currentSrc)
       images.push([designElement, domElement.currentSrc])
-    if (backgroundImageURLs(designElement).length > 0) backgrounds.push(designElement)
+    // A video shows its poster until it plays, resolved against the page's base as `src` is.
+    if (domElement instanceof view.HTMLVideoElement && domElement.poster)
+      images.push([designElement, domElement.poster])
+    if (stylesPictures(designElement)) backgrounds.push(designElement)
   }
   // After the styles are copied: reading layout switches transforms off for a moment.
   if (options.layout) recordLayout(pairs, frame.origin, frame.styleRoot)

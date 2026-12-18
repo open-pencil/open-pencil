@@ -1,4 +1,7 @@
-import { CONSTRAINT_PARENT_TYPES } from './constraints'
+import { pick } from 'es-toolkit/object'
+
+import { constrainedAxis, keepLockedRatio } from './constrained-axis'
+import { CONSTRAINT_PARENT_TYPES, resizedChildRect } from './constraints'
 import { getNodeLocalMatrix } from './coordinate'
 import {
   cloneVectorNetwork,
@@ -8,9 +11,17 @@ import {
   copyStrokes,
   scaleGeometryPaths
 } from './copy'
-import { groupFitChanges } from './group-bounds'
+import { computeAccurateBounds } from './cubic'
+import {
+  groupFitChanges,
+  movedBooleanBox,
+  placementChanged,
+  type OperandPlacement
+} from './group-bounds'
 import { enforcedAspectRatio } from './layout/aspect-ratio'
+import { relativeChildRect, viewportAfterResize } from './layout/relative'
 import Matrix, { type Mat3 } from './matrix'
+import { scaledShapeTracks } from './motion/shape'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
 import type { Rect } from './primitives'
 import { followsPath } from './text/path'
@@ -22,24 +33,25 @@ import type { ConstraintType, DerivedTextGlyph, SceneNode, Stroke, VectorNetwork
  * geometry that must scale with the node, and textPathBox is the layout box the
  * glyphs were reflowed against.
  */
-export type ResizeSnapshot = Pick<
-  SceneNode,
-  | 'type'
-  | 'x'
-  | 'y'
-  | 'width'
-  | 'height'
-  | 'flipX'
-  | 'flipY'
-  | 'vectorNetwork'
-  | 'fillGeometry'
-  | 'strokeGeometry'
-  | 'derivedTextGlyphs'
-  | 'strokes'
-  | 'textPathData'
-  | 'textPathBox'
->
+const RESIZE_SNAPSHOT_FIELDS = [
+  'type',
+  'x',
+  'y',
+  'width',
+  'height',
+  'flipX',
+  'flipY',
+  'vectorNetwork',
+  'fillGeometry',
+  'strokeGeometry',
+  'derivedTextGlyphs',
+  'strokes',
+  'textPathData',
+  'textPathBox',
+  'keyframeTracks'
+] as const satisfies readonly (keyof SceneNode)[]
 
+export type ResizeSnapshot = Pick<SceneNode, (typeof RESIZE_SNAPSHOT_FIELDS)[number]>
 interface ResizeGraph {
   readonly rootId: string
   getNode(id: string): SceneNode | undefined
@@ -54,87 +66,8 @@ const CONSTRAINT_CONTAINER_TYPES = new Set<SceneNode['type']>([
   ...FITTED_CONTAINER_TYPES
 ])
 
-type AxisPlacement = { position: number; size: number; flipped?: boolean }
-
 /** A child's box after its parent resizes, and the axes on which it turned over. */
 export type ConstrainedRect = Rect & { flipsX?: boolean; flipsY?: boolean }
-
-/**
- * Where a constraint places a child on one axis when its parent goes from `parentBefore` to
- * `parentAfter`, as Figma does (live-measured, #1060, #1816): Right and Left & right move or grow
- * it by the change in the parent's size rounded to whole pixels, Center by the change in its
- * rounded half, and Scale by the exact ratio. The child's own box is never rounded, so a resize
- * to the same size changes nothing. Left & right that would leave no size keeps the axis as it
- * was; past zero, the child turns over and its box runs back from the edge it was pinned to, as
- * the layer is mirrored in Figma.
- */
-function constrainedAxis(
-  position: number,
-  size: number,
-  parentBefore: number,
-  parentAfter: number,
-  constraint: ConstraintType
-): AxisPlacement {
-  const delta = Math.round(parentAfter) - Math.round(parentBefore)
-  if (constraint === 'MAX') return { position: position + delta, size }
-  if (constraint === 'CENTER') {
-    return { position: position + Math.round(parentAfter / 2) - Math.round(parentBefore / 2), size }
-  }
-  if (constraint === 'STRETCH') {
-    const stretched = size + delta
-    if (stretched === 0) return { position, size }
-    if (stretched > 0) return { position, size: stretched }
-    return { position: position + stretched, size: -stretched, flipped: true }
-  }
-  if (constraint === 'SCALE' && parentBefore > 0) {
-    const scale = parentAfter / parentBefore
-    return { position: position * scale, size: size * scale }
-  }
-  return { position, size }
-}
-
-const FLEXIBLE_CONSTRAINTS: ReadonlySet<ConstraintType> = new Set(['STRETCH', 'SCALE'])
-
-/** The axis at `size`, keeping the edge or centre its constraint pins where it was placed. */
-function resizedInPlace(
-  placed: AxisPlacement,
-  size: number,
-  constraint: ConstraintType
-): AxisPlacement {
-  if (constraint === 'MAX') return { position: placed.position + placed.size - size, size }
-  if (constraint === 'CENTER') return { position: placed.position + (placed.size - size) / 2, size }
-  return { position: placed.position, size }
-}
-
-/** Keep a placed box's constrained edges or center when its content determines its size. */
-export function resizedChildRect(
-  placed: Rect,
-  size: Pick<Rect, 'width' | 'height'>,
-  horizontal: ConstraintType,
-  vertical: ConstraintType
-): Rect {
-  const x = resizedInPlace({ position: placed.x, size: placed.width }, size.width, horizontal)
-  const y = resizedInPlace({ position: placed.y, size: placed.height }, size.height, vertical)
-  return { x: x.position, y: y.position, width: x.size, height: y.size }
-}
-
-/**
- * A locked aspect ratio holds when exactly one axis follows the parent, as in Figma: that axis
- * sizes the other. With both axes following the parent, or neither, the ratio gives way.
- */
-function keepLockedRatio(
-  x: AxisPlacement,
-  y: AxisPlacement,
-  horizontal: ConstraintType,
-  vertical: ConstraintType,
-  aspectRatio: number | null
-): { x: AxisPlacement; y: AxisPlacement } {
-  const flexibleX = FLEXIBLE_CONSTRAINTS.has(horizontal)
-  if (aspectRatio === null || flexibleX === FLEXIBLE_CONSTRAINTS.has(vertical)) return { x, y }
-  return flexibleX
-    ? { x, y: resizedInPlace(y, x.size / aspectRatio, vertical) }
-    : { x: resizedInPlace(x, y.size * aspectRatio, horizontal), y }
-}
 
 /**
  * A child's box after its parent resizes, by a handle, `resize()`, layout, or an instance taking
@@ -224,7 +157,9 @@ export function createResizeSnapshot(node: SceneNode): ResizeSnapshot {
     derivedTextGlyphs: copyDerivedGlyphs(node.derivedTextGlyphs),
     strokes: copyStrokes(node.strokes),
     textPathData: node.textPathData ? structuredClone(node.textPathData) : null,
-    textPathBox: node.textPathBox ? { ...node.textPathBox } : null
+    textPathBox: node.textPathBox ? { ...node.textPathBox } : null,
+    // Tracks are replaced, never changed in place, so the resize keeps the ones it started from.
+    keyframeTracks: node.keyframeTracks
   }
 }
 
@@ -272,7 +207,8 @@ export function scaledGeometryChanges(
     | 'strokes'
     | 'textPathData'
     | 'textPathBox'
-  >,
+  > &
+    Partial<Pick<ResizeSnapshot, 'keyframeTracks'>>,
   origWidth: number,
   origHeight: number,
   width: number,
@@ -293,6 +229,10 @@ export function scaledGeometryChanges(
     height
   )
   if (resizedVN) changes.vectorNetwork = resizedVN
+  const tracks = scaledShapeTracks(orig.keyframeTracks, (network) =>
+    scaleVectorNetworkForResize(network, origWidth, origHeight, width, height)
+  )
+  if (tracks) changes.keyframeTracks = tracks
 
   if (orig.fillGeometry.length > 0) {
     changes.fillGeometry = scaleGeometryPaths(orig.fillGeometry, sx, sy)
@@ -329,6 +269,31 @@ export function scaledGeometryChanges(
   return changes
 }
 
+/**
+ * A layer's geometry resized from `from` to `width` by `height`, as Figma's resize does. A side
+ * that goes to zero keeps the path along it, and a vector side already at zero scales from its
+ * path's own extent, so sizing the layer again gets the shape back.
+ */
+export function resizedGeometryChanges(
+  node: SceneNode,
+  from: Pick<Rect, 'width' | 'height'>,
+  width: number,
+  height: number
+): Partial<SceneNode> {
+  const network = node.type === 'VECTOR' ? node.vectorNetwork : null
+  const bounds =
+    network && (from.width <= 0 || from.height <= 0) ? computeAccurateBounds(network) : null
+  const fromWidth = from.width > 0 ? from.width : (bounds?.width ?? 0)
+  const fromHeight = from.height > 0 ? from.height : (bounds?.height ?? 0)
+  return scaledGeometryChanges(
+    node,
+    fromWidth,
+    fromHeight,
+    width || fromWidth,
+    height || fromHeight
+  )
+}
+
 /** Copies of the geometry a resize may change, as the snapshot held it before the resize. */
 function snapshotGeometry(orig: ResizeSnapshot): Partial<SceneNode> {
   return {
@@ -337,7 +302,8 @@ function snapshotGeometry(orig: ResizeSnapshot): Partial<SceneNode> {
     strokeGeometry: copyGeometryPaths(orig.strokeGeometry),
     derivedTextGlyphs: copyDerivedGlyphs(orig.derivedTextGlyphs),
     strokes: copyStrokes(orig.strokes),
-    textPathBox: orig.textPathBox ? { ...orig.textPathBox } : null
+    textPathBox: orig.textPathBox ? { ...orig.textPathBox } : null,
+    keyframeTracks: orig.keyframeTracks
   }
 }
 
@@ -347,11 +313,11 @@ function scalesGeometry(orig: ResizeSnapshot, size: Pick<Rect, 'width' | 'height
 }
 
 /**
- * A child's geometry for its constrained `box`, scaled from the snapshot. At a box that scales
- * nothing, after an earlier frame of the same drag scaled it, the child takes its snapshot
- * geometry again, as nothing else would undo that scaling.
+ * A layer's geometry for `box`, scaled from the snapshot. At a box that scales nothing, after an
+ * earlier step of the same edit scaled it, the layer takes its snapshot geometry again, as
+ * nothing else would undo that scaling.
  */
-function constrainedGeometryChanges(
+export function constrainedGeometryChanges(
   orig: ResizeSnapshot,
   current: Pick<SceneNode, 'width' | 'height'>,
   box: Pick<Rect, 'width' | 'height'>
@@ -361,9 +327,19 @@ function constrainedGeometryChanges(
   return scalesGeometry(orig, current) ? snapshotGeometry(orig) : {}
 }
 
+/**
+ * A node's resize state holding its own geometry rather than copies of it. It stays the state the
+ * resize began from only while nothing edits that geometry in place, as a resize plan does not:
+ * it writes new paths and outlines.
+ */
+export function sharedResizeSnapshot(node: SceneNode): ResizeSnapshot {
+  return pick(node, RESIZE_SNAPSHOT_FIELDS)
+}
+
 export function collectResizeDescendants(
   graph: ResizeGraph,
-  rootId: string
+  rootId: string,
+  snapshot: (node: SceneNode) => ResizeSnapshot = createResizeSnapshot
 ): Map<string, ResizeSnapshot> | null {
   const root = graph.getNode(rootId)
   if (!root || !CONSTRAINT_CONTAINER_TYPES.has(root.type)) return null
@@ -375,7 +351,7 @@ export function collectResizeDescendants(
     for (const childId of parent.childIds) {
       const child = graph.getNode(childId)
       if (!child) continue
-      snapshots.set(childId, createResizeSnapshot(child))
+      snapshots.set(childId, snapshot(child))
       collect(childId)
     }
   }
@@ -404,11 +380,36 @@ export function flipChanges(
 
 type Size = Pick<Rect, 'width' | 'height'>
 
+export type KeptSizes = ReadonlyMap<string, Partial<Size>>
+
 /** One constrained resize: the graph, where each layer was when it began, and what it changes. */
 interface ResizePlan {
   graph: ResizeGraph
   originals: ReadonlyMap<string, ResizeSnapshot>
+  keptSizes: KeptSizes
   changes: Map<string, Partial<SceneNode>>
+  /** The size of the viewport `vw` and `vh` measure after the resize, when there is one. */
+  viewport: Size | null
+}
+
+function keptSizeRect(
+  rect: ConstrainedRect,
+  kept: Partial<Size> | undefined,
+  horizontal: ConstraintType,
+  vertical: ConstraintType
+): ConstrainedRect {
+  if (!kept) {
+    return rect
+  }
+  const size = { width: kept.width ?? rect.width, height: kept.height ?? rect.height }
+  const placed: ConstrainedRect = resizedChildRect(rect, size, horizontal, vertical)
+  if (rect.flipsX && kept.width === undefined) {
+    placed.flipsX = true
+  }
+  if (rect.flipsY && kept.height === undefined) {
+    placed.flipsY = true
+  }
+  return placed
 }
 
 /** The layer as the resize found it, or as the resize leaves it with its changes so far. */
@@ -436,7 +437,9 @@ function placeConstrained(
   rect: ConstrainedRect,
   toParent: Mat3 | null
 ) {
-  const { flipsX, flipsY, ...box } = rect
+  const kept = plan.keptSizes.get(child.id)
+  const placed = keptSizeRect(rect, kept, child.horizontalConstraint, child.verticalConstraint)
+  const { flipsX, flipsY, ...box } = placed
   const position = toParent ? Matrix.mapPoint(toParent, box) : box
   plan.changes.set(child.id, {
     ...box,
@@ -444,8 +447,13 @@ function placeConstrained(
     ...flipChanges(original, child, flipsX, flipsY),
     ...constrainedGeometryChanges(original, child, box)
   })
-  // The final pass sees layout containers after layout has resolved HUG/FILL sizing.
-  placeChildren(plan, child.id, original, child.layoutMode === 'NONE' ? box : child)
+  // The final pass sees layout containers after layout has resolved HUG/FILL sizing, except on a
+  // side whose size the resize keeps: that is the size the container ends at.
+  const after =
+    child.layoutMode === 'NONE'
+      ? box
+      : { width: kept?.width ?? child.width, height: kept?.height ?? child.height }
+  placeChildren(plan, child.id, original, after)
 }
 
 /**
@@ -472,20 +480,24 @@ function placeGroupedLayers(
       continue
     }
     const inFrame = Matrix.mapPoint(toFrame, original)
-    const rect = constrainedChildRect(
-      { ...inFrame, width: original.width, height: original.height },
-      frameBefore,
-      frameAfter,
-      child.horizontalConstraint,
-      child.verticalConstraint,
-      enforcedAspectRatio(child)
+    // A group is no box to be a share of, but the viewport still is.
+    const rect = relativeChildRect(
+      child,
+      constrainedChildRect(
+        { ...inFrame, width: original.width, height: original.height },
+        frameBefore,
+        frameAfter,
+        child.horizontalConstraint,
+        child.verticalConstraint,
+        enforcedAspectRatio(child)
+      ),
+      null,
+      plan.viewport
     )
     placeConstrained(plan, child, original, rect, Matrix.invert(toFrame))
   }
   fitPlannedGroup(plan, group.id)
 }
-
-const PLACEMENT_KEYS = ['x', 'y', 'width', 'height'] as const
 
 /**
  * Fits a group to its layers where the resize put them, when any of them moved: a boolean's box
@@ -500,13 +512,29 @@ function fitPlannedGroup(plan: ResizePlan, groupId: string) {
   const moved = group.childIds.some((id) => {
     const start = startOf(plan, id)
     const planned = plannedOf(plan, id)
-    return start && planned && PLACEMENT_KEYS.some((key) => start[key] !== planned[key])
+    return start && planned && placementChanged(start, planned)
   })
   if (!moved) return
   const reader = { rootId: plan.graph.rootId, getNode: (id: string) => plannedOf(plan, id) }
   const children = group.childIds.flatMap((id) => reader.getNode(id) ?? [])
-  const fit = groupFitChanges(reader, group, children)
+  const fit = groupFitChanges(reader, group, children, {
+    booleanBounds: (boolean) =>
+      movedBooleanBox(
+        boolean,
+        operandPlacements(plan, boolean),
+        (id) => startOf(plan, id),
+        (id) => plannedOf(plan, id)
+      )
+  })
   for (const [id, changes] of fit ?? []) mergeChanges(plan, id, changes)
+}
+
+function operandPlacements(plan: ResizePlan, boolean: SceneNode): OperandPlacement[] {
+  return boolean.childIds.flatMap((id) => {
+    const start = startOf(plan, id)
+    const placed = plannedOf(plan, id)
+    return start && placed ? [{ start, placed }] : []
+  })
 }
 
 /**
@@ -533,13 +561,18 @@ function placeChildren(plan: ResizePlan, parentId: string, parentBefore: Size, p
     }
     const rect: ConstrainedRect = scalesChildren
       ? scaledChildRect(original, parentBefore, parentAfter)
-      : constrainedChildRect(
-          original,
-          parentBefore,
+      : relativeChildRect(
+          child,
+          constrainedChildRect(
+            original,
+            parentBefore,
+            parentAfter,
+            child.horizontalConstraint,
+            child.verticalConstraint,
+            enforcedAspectRatio(child)
+          ),
           parentAfter,
-          child.horizontalConstraint,
-          child.verticalConstraint,
-          enforcedAspectRatio(child)
+          plan.viewport
         )
     placeConstrained(plan, child, original, rect, null)
   }
@@ -554,9 +587,11 @@ export function computeConstrainedResizeChanges(
   rootId: string,
   rootBefore: Size,
   rootAfter: Size,
-  originals: ReadonlyMap<string, ResizeSnapshot>
+  originals: ReadonlyMap<string, ResizeSnapshot>,
+  keptSizes: KeptSizes = new Map()
 ): Map<string, Partial<SceneNode>> {
-  const plan: ResizePlan = { graph, originals, changes: new Map() }
+  const viewport = viewportAfterResize(graph, rootId, rootAfter)
+  const plan: ResizePlan = { graph, originals, keptSizes, changes: new Map(), viewport }
   placeChildren(plan, rootId, rootBefore, rootAfter)
   return plan.changes
 }

@@ -1,5 +1,6 @@
-import type { Component } from 'vue'
 import { computed } from 'vue'
+import type { Component } from 'vue'
+import IconComponent from '~icons/lucide/component'
 import IconDownload from '~icons/lucide/download'
 import IconEye from '~icons/lucide/eye'
 import IconFile from '~icons/lucide/file'
@@ -31,6 +32,7 @@ import { openSettingsDialog } from '@/app/settings/dialog'
 import {
   setCommentsOnCanvas,
   setDesignIssuesOnCanvas,
+  setMinimapShown,
   setSnappingPreference
 } from '@/app/settings/preferences/apply'
 import { appPreferences } from '@/app/settings/preferences/store'
@@ -41,6 +43,7 @@ import { visibleMenuEntries } from '@/app/shell/menu/entry'
 import { menuFeatureAvailable } from '@/app/shell/menu/features'
 import { createHelpMenuActions } from '@/app/shell/menu/help'
 import { createSaveMenuActions } from '@/app/shell/menu/save-actions'
+import { APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
 import type {
   AppMenuActionItem,
   AppMenuEntry,
@@ -48,7 +51,6 @@ import type {
   AppMenuGroupSchema,
   AppMenuIcon
 } from '@/app/shell/menu/schema'
-import { APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
 import { appMenuShortcut, appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import { useAppTheme } from '@/app/shell/theme'
 
@@ -71,6 +73,7 @@ const APP_MENU_ICONS: Record<AppMenuIcon, Component> = {
   type: IconType,
   undo: IconUndo,
   variables: IconVariables,
+  component: IconComponent,
   'zoom-in': IconZoomIn,
   'zoom-out': IconZoomOut
 }
@@ -132,17 +135,24 @@ export function useAppMenu() {
     'copy-properties': 'copyProperties',
     'paste-properties': 'pasteProperties',
     'selection.rename': 'renameSelection',
+    find: 'find',
+    'find-next': 'findNext',
+    'find-previous': 'findPrevious',
+    'find-and-replace': 'findAndReplace',
     'selection.moveToPage': 'moveToPage',
     'arrange-layout': 'autoArrange',
+    isometric: 'isometric',
     language: 'language',
     preferences: 'preferences',
     settings: 'settings',
     variables: 'variables',
+    components: 'components',
     'insert-icon': 'insertIcon',
     'view-rulers': 'rulers',
     'view-pixel-grid': 'pixelGrid',
     'view-multiplayer-cursors': 'multiplayerCursors',
     'view-design-issues': 'designIssues',
+    'view-minimap': 'minimap',
     'view-comments': 'comments',
     'snap-geometry': 'snapToGeometry',
     'snap-objects': 'snapToObjects',
@@ -162,6 +172,7 @@ export function useAppMenu() {
     'text.bold': 'bold',
     'text.italic': 'italic',
     'text.underline': 'underline',
+    'text.link': 'addLink',
     'arrange.align-left': 'arrangeAlignLeft',
     'arrange.align-center': 'arrangeAlignCenter',
     'arrange.align-right': 'arrangeAlignRight',
@@ -218,6 +229,8 @@ export function useAppMenu() {
         return store.state.showRemoteCursors
       case 'view-design-issues':
         return appPreferences.value.designCheck.showOnCanvas
+      case 'view-minimap':
+        return appPreferences.value.navigation.showMinimap
       case 'view-comments':
         return appPreferences.value.comments.showOnCanvas
       case 'snap-geometry':
@@ -241,7 +254,7 @@ export function useAppMenu() {
     switch (item.id) {
       case 'autosave':
         return (value: boolean) => {
-          store.state.autosaveEnabled = value
+          store.setAutosave(value)
         }
       case 'profiler':
         return () => store.toggleProfiler()
@@ -259,6 +272,8 @@ export function useAppMenu() {
         }
       case 'view-design-issues':
         return (value: boolean) => setDesignIssuesOnCanvas(value)
+      case 'view-minimap':
+        return (value: boolean) => setMinimapShown(value)
       case 'view-comments':
         return (value: boolean) => setCommentsOnCanvas(value)
       case 'snap-geometry':
@@ -329,8 +344,15 @@ export function useAppMenu() {
     }
 
     if (entry.command) {
+      const item = commandMenuItem(entry.command, appMenuShortcut(entry.id))
+      if (entry.command === 'view.toggleGuides') {
+        item.checked = store.state.showGuides !== false
+        item.onCheckedChange = (value) => {
+          if (value !== (store.state.showGuides !== false)) item.action?.()
+        }
+      }
       return {
-        ...commandMenuItem(entry.command, appMenuShortcut(entry.id)),
+        ...item,
         menuId: entry.id,
         palette: resolvePalette(entry),
         paletteShortcut: appMenuShortcut(entry.id)

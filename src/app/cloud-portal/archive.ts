@@ -3,6 +3,7 @@ import { limitAsync } from 'es-toolkit'
 
 import { createCloudAPIClient, downloadCloudDocument } from '@open-pencil/cloud/client'
 import type { CloudAccountDeletion } from '@open-pencil/cloud/contract'
+import { fileName } from '@open-pencil/core/io/file-names'
 import type { DocumentKind } from '@open-pencil/scene-graph'
 import { isAbortError } from '@open-pencil/std/errors'
 
@@ -27,11 +28,14 @@ const DOCUMENT_CONCURRENCY = 3
  * The extension each kind saves under, as the editor's own Save does (Core's
  * `DOCUMENT_EXTENSIONS`, which the portal does not load).
  */
-const EXTENSIONS = { design: 'fig', board: 'jam' } as const satisfies Record<DocumentKind, string>
+const EXTENSIONS = { design: 'fig', board: 'jam', slides: 'deck' } as const satisfies Record<
+  DocumentKind,
+  string
+>
 
-/** The name a document is saved under when it leaves Cloud: `Poster.fig`, or `Retro.jam`. */
+/** The name a document is saved under when it leaves Cloud: `Poster.fig`, `Retro.jam`, or `Pitch.deck`. */
 export function documentFileName(name: string, kind: DocumentKind): string {
-  return `${name}.${EXTENSIONS[kind]}`
+  return fileName(name, { tail: `.${EXTENSIONS[kind]}` })
 }
 
 export type AccountArchiveProgress = { done: number; total: number }

@@ -5,6 +5,7 @@ import type { Fill } from '@open-pencil/scene-graph'
 import {
   computeImageHash,
   IMPORTABLE_RASTER_TYPES,
+  isLottieFileName,
   isSVGFile
 } from '@open-pencil/scene-graph/images'
 import { maxOf } from '@open-pencil/std/arrays'
@@ -12,6 +13,8 @@ import { maxOf } from '@open-pencil/std/arrays'
 import { TRANSPARENT } from '#core/constants'
 import { parentLocalPoint, resolvePasteTarget } from '#core/editor/clipboard/paste/target'
 import type { EditorContext } from '#core/editor/types'
+import { importLottie } from '#core/io/formats/lottie/import'
+import { readLottieSource, type LottieSource } from '#core/io/formats/lottie/source'
 import {
   createSVGNodesFromImport,
   isSVGMarkup,
@@ -19,6 +22,7 @@ import {
   svgImportFonts,
   type SVGImportData
 } from '#core/io/formats/svg'
+import { prepareSVGStyles } from '#core/io/formats/svg/styles/engine'
 import { computeAllLayouts } from '#core/layout'
 
 const IMAGE_MAX_DIMENSION = 4096
@@ -41,7 +45,15 @@ interface PreparedSVGAsset {
   height: number
 }
 
-type PreparedAsset = PreparedRasterAsset | PreparedSVGAsset
+interface PreparedLottieAsset {
+  kind: 'lottie'
+  source: LottieSource
+  name: string
+  width: number
+  height: number
+}
+
+type PreparedAsset = PreparedRasterAsset | PreparedSVGAsset | PreparedLottieAsset
 
 type PushCreatedNodesUndo = (
   created: string[],
@@ -77,7 +89,9 @@ export function createClipboardAssetActions(
 
   async function prepareAsset(file: File): Promise<PreparedAsset | null> {
     if (isSVGFile(file)) {
-      const data = prepareSVGImport(await file.text())
+      const markup = await file.text()
+      await prepareSVGStyles(markup)
+      const data = prepareSVGImport(markup)
       return data
         ? {
             kind: 'svg',
@@ -85,6 +99,18 @@ export function createClipboardAssetActions(
             name: filename(file.name) || undefined,
             width: data.width,
             height: data.height
+          }
+        : null
+    }
+    if (isLottieFileName(file.name)) {
+      const source = readLottieSource(new Uint8Array(await file.arrayBuffer()))
+      return source
+        ? {
+            kind: 'lottie',
+            source,
+            name: filename(file.name) ?? file.name,
+            width: source.width,
+            height: source.height
           }
         : null
     }
@@ -119,6 +145,24 @@ export function createClipboardAssetActions(
     }).id
   }
 
+  function createAssetNode(
+    asset: PreparedAsset,
+    parentId: string,
+    x: number,
+    y: number
+  ): string | undefined {
+    if (asset.kind === 'raster') return createRasterNode(asset, parentId, x, y)
+    // A Lottie animation becomes layers that Motion plays, in a frame of its size.
+    if (asset.kind === 'lottie')
+      return importLottie(ctx.graph, parentId, asset.source.animation, {
+        name: asset.name,
+        x,
+        y,
+        source: asset.source
+      }).nodeId
+    return createSVGNodesFromImport(ctx.graph, parentId, asset.data, { name: asset.name, x, y })?.id
+  }
+
   function placeAssets(prepared: PreparedAsset[], cx: number, cy: number, label: string): boolean {
     if (prepared.length === 0) return false
 
@@ -133,14 +177,7 @@ export function createClipboardAssetActions(
 
     try {
       for (const asset of prepared) {
-        const id =
-          asset.kind === 'raster'
-            ? createRasterNode(asset, parentId, x, y)
-            : createSVGNodesFromImport(ctx.graph, parentId, asset.data, {
-                name: asset.name,
-                x,
-                y
-              })?.id
+        const id = createAssetNode(asset, parentId, x, y)
         if (id) created.push(id)
         x += asset.width + ASSET_GAP
       }
@@ -167,7 +204,10 @@ export function createClipboardAssetActions(
     )
   }
 
-  /** Places pictures and SVG files around a point; false when none of them could be read. */
+  /**
+   * Places pictures, SVG files, and Lottie animations around a point; false when none of them
+   * could be read.
+   */
   async function placeFiles(files: File[], cx: number, cy: number): Promise<boolean> {
     const prepared = (await Promise.all(files.map(prepareAsset))).filter(
       (asset): asset is PreparedAsset => asset !== null
@@ -178,7 +218,9 @@ export function createClipboardAssetActions(
 
   /** Paste SVG markup as layers, as Figma does; false when the text is not SVG. */
   async function pasteSVG(markup: string, cx: number, cy: number): Promise<boolean> {
-    const data = isSVGMarkup(markup) ? prepareSVGImport(markup) : null
+    if (!isSVGMarkup(markup)) return false
+    await prepareSVGStyles(markup)
+    const data = prepareSVGImport(markup)
     if (!data) return false
     const asset: PreparedAsset = { kind: 'svg', data, width: data.width, height: data.height }
     await loadSVGFonts([asset])

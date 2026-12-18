@@ -6,7 +6,6 @@ import { isEqual } from 'es-toolkit/predicate'
 import { cloneNodeProps, copyEffects, copyFills, copyStrokes, copyStyleRuns } from '../copy'
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
-import { scaleNodeChanges } from '../scaling/node'
 import { ownsSlotContent, slotPropertyId } from '../slots/frames'
 import {
   STROKE_LINE_FIELDS,
@@ -16,16 +15,27 @@ import {
   withStrokeLines
 } from '../strokes'
 import type { SceneNode } from '../types'
-import { resolvedNumericBindings } from '../variables/bindings'
-import { isNumericVariableBindingField } from '../variables/fields'
+import {
+  resolvedNumericBindings,
+  resolvedRunBindings,
+  resolvesToNumber,
+  resolvedValueBindings
+} from '../variables/bindings'
 import {
   applyBoundPaintColorsIn,
   copyAppliedBoundPaints,
   keepCopyBoundPaints
 } from '../variables/paints'
-import { scaleVariableBindingUnits } from '../variables/units'
+import { boundSizeChanges } from '../variables/size'
+import {
+  createStyleBindingLookup,
+  effectiveBoundVariables,
+  type TextStyleLookup
+} from '../variables/style-bindings'
 import { applyEnclosingAssignments, assignedFieldValues, propertyDrivenFields } from './assignments'
+import { syncedContentMarks } from './content-marks'
 import { keepOwnContentSize, remeasureChangedText, type SyncedPlacement } from './content-size'
+import { sourceInTargetCoordinates } from './coordinates'
 import {
   createInstanceSyncContext,
   hasUnplacedCopiesBelow,
@@ -33,14 +43,15 @@ import {
   unplacedCopy,
   type InstanceSyncContext
 } from './copies'
+import { sourceWithEffectiveComponent } from './effective-source'
 import { INSTANCE_SYNC_FIELD_OWNERS, INSTANCE_SYNC_FIELDS } from './fields'
-import { sourceWithEffectiveFill } from './main-component'
 import { matchFallbackChildren, matchLinkedChildren } from './matching'
 import {
   copiedComponentLayerId,
   hasInstanceOverride as hasNodeInstanceOverride,
   type InstanceOverrideState
 } from './overrides'
+import { followPathLettering } from './path-lettering'
 import { fitCopiedGroup, PLACEMENT_FIELDS, placedByConstraints } from './placement'
 import {
   childBindingProtection,
@@ -90,17 +101,6 @@ export function copyProp(
   }
 }
 
-export function sourceInTargetCoordinates(source: SceneNode, targetScale: number): SceneNode {
-  const factor = targetScale / source.componentScale
-  if (!Number.isFinite(factor) || factor <= 0) throw new Error('Invalid component coordinate scale')
-  if (factor === 1) return source
-  return {
-    ...source,
-    ...scaleNodeChanges(source, factor, true),
-    ...scaleVariableBindingUnits(source, factor)
-  }
-}
-
 const SYNCED_FIELDS = INSTANCE_SYNC_FIELDS.filter((key) => key !== 'boundVariables').map((key) => ({
   key,
   owner: INSTANCE_SYNC_FIELD_OWNERS[key],
@@ -144,7 +144,6 @@ function copySyncedFields(
   // New paints bring their style link, unless the copy keeps a style of its own.
   if (updates.fills)
     updates.fillStyleId = skip('fillStyleId') ? copy.fillStyleId : source.fillStyleId
-  followVectorGeometry(updates, copy, source)
   remeasureChangedText(updates, copy)
   return { placed, x: !placedByLayout && !skip('x'), y: !placedByLayout && !skip('y') }
 }
@@ -154,15 +153,20 @@ export function updateSyncedProps(
   target: SceneNode,
   updates: Partial<SceneNode>,
   /** A field the copy keeps as its own, which the sync leaves as it is. */
-  kept: (field: string) => boolean = () => false
+  kept: (field: string) => boolean = () => false,
+  /** The component's layer, whose letters a text on a path takes while it looks the same. */
+  source?: SceneNode
 ): void {
   resolveBoundNumbersInPlace(graph, target, updates, kept)
+  resolveBoundValuesInPlace(graph, target, updates, kept)
   if (updates.fills || updates.strokes || updates.boundVariables) {
     applySyncedModes(graph, target, updates)
     keepCopyBoundPaints(graph, target, updates)
   }
   // After the copy's own bound paints, which can bring its strokes into the write.
   applySyncedStrokeLines(target, updates, kept)
+  // Once the copy's words, style, and strokes are its own: a variable can resolve otherwise here.
+  if (source) followPathLettering(updates, target, source)
   let changed: Partial<SceneNode> | undefined
   for (const key of Object.keys(updates)) {
     const current = target[key as keyof SceneNode]
@@ -225,19 +229,95 @@ function resolveBoundNumbersInPlace(
   updates: Partial<SceneNode>,
   kept: (field: string) => boolean
 ): void {
+  const own = updates.boundVariables ?? target.boundVariables
+  // The fields the sync writes, and the ones whose binding it changes, which keep an equal value
+  // only in the component's mode.
+  const rebound = updates.boundVariables ? changedBindings(target.boundVariables, own) : []
+  const styles = styleBindingsOf(graph)
+  const textStyleId = updates.textStyleId === undefined ? target.textStyleId : updates.textStyleId
+  const bound = effectiveBoundVariables(
+    { type: target.type, textStyleId, boundVariables: own },
+    styles
+  )
+  const restyled = textStyleId !== target.textStyleId ? Object.keys(bound) : []
+  const synced = uniq([...Object.keys(updates), ...rebound, ...restyled]).filter(
+    (field) => resolvesToNumber(field) && bound[field] && !kept(field)
+  )
+  resolveSyncedRunsInPlace(graph, target, updates, styles)
+  if (synced.length === 0) return
+  applySyncedModes(graph, target, updates)
+  const copied = { ...target, ...updates }
+  const resolved = pick(
+    resolvedNumericBindings(graph, copied, styles),
+    synced as (keyof SceneNode)[]
+  )
+  Object.assign(updates, resolved, boundSizeChanges(graph, copied, resolved, bound, kept))
+}
+
+/**
+ * Bound text and visibility the sync writes, or whose binding it changes, take the value they
+ * resolve to where the copy sits, as bound numbers do, rather than the one the component holds
+ * in its own mode.
+ */
+function resolveBoundValuesInPlace(
+  graph: SceneGraph,
+  target: SceneNode,
+  updates: Partial<SceneNode>,
+  kept: (field: string) => boolean
+): void {
   const bound = updates.boundVariables ?? target.boundVariables
-  // The fields the sync writes, and the ones it binds anew, which keep an equal value only in
-  // the component's mode.
-  const rebound = updates.boundVariables
-    ? Object.keys(bound).filter((field) => bound[field] !== target.boundVariables[field])
-    : []
-  const synced = uniq([...Object.keys(updates), ...rebound]).filter(
-    (field) => isNumericVariableBindingField(field) && bound[field] && !kept(field)
+  const rebound = updates.boundVariables ? changedBindings(target.boundVariables, bound) : []
+  const synced = (['text', 'visible'] as const).filter(
+    (field) =>
+      (updates[field] !== undefined || rebound.includes(field)) && bound[field] && !kept(field)
   )
   if (synced.length === 0) return
   applySyncedModes(graph, target, updates)
-  const resolved = resolvedNumericBindings(graph, { ...target, ...updates })
-  Object.assign(updates, pick(resolved, synced as (keyof SceneNode)[]))
+  const resolved = resolvedValueBindings(graph, { ...target, ...updates })
+  Object.assign(updates, pick(resolved, synced))
+}
+
+function changedBindings(before: Record<string, string>, after: Record<string, string>): string[] {
+  return uniq([...Object.keys(before), ...Object.keys(after)]).filter(
+    (field) => before[field] !== after[field]
+  )
+}
+
+function resolveSyncedRunsInPlace(
+  graph: SceneGraph,
+  target: SceneNode,
+  updates: Partial<SceneNode>,
+  styles: TextStyleLookup
+): void {
+  if (!updates.styleRuns) {
+    return
+  }
+  applySyncedModes(graph, target, updates)
+  const copy = {
+    id: target.id,
+    styleRuns: updates.styleRuns,
+    componentScale: updates.componentScale ?? target.componentScale
+  }
+  Object.assign(updates, resolvedRunBindings(graph, copy, styles))
+}
+
+const styleBindingsDuringSync = new WeakMap<SceneGraph, TextStyleLookup>()
+
+export function withSyncedStyleBindings(graph: SceneGraph, sync: () => void): void {
+  if (styleBindingsDuringSync.has(graph)) {
+    sync()
+    return
+  }
+  styleBindingsDuringSync.set(graph, createStyleBindingLookup(graph))
+  try {
+    sync()
+  } finally {
+    styleBindingsDuringSync.delete(graph)
+  }
+}
+
+function styleBindingsOf(graph: SceneGraph): TextStyleLookup {
+  return styleBindingsDuringSync.get(graph) ?? createStyleBindingLookup(graph)
 }
 
 /** The modes the copy takes in this sync decide what its bindings resolve to. */
@@ -335,8 +415,11 @@ export function syncCopy(
       : (key: string) => driven.has(key) || isProtectedSyncField(instChild, key, protectedField)
   const componentScale =
     (compChild.componentScale * instParent.componentScale) / compParent.componentScale
-  const effectiveSource = sourceWithEffectiveFill(graph, compChild, instChild)
-  const source = sourceInTargetCoordinates(effectiveSource, componentScale)
+  const effectiveSource =
+    linkedLayerId === undefined
+      ? sourceWithEffectiveComponent(graph, compChild, instChild)
+      : compChild
+  const source = sourceInTargetCoordinates(effectiveSource, componentScale, instChild)
   // Which properties a layer serves is the component's to say; a slot or exposed layer
   // created on the component becomes one in every instance.
   const updates: Partial<SceneNode> = {}
@@ -356,9 +439,25 @@ export function syncCopy(
     factor: componentScale / compChild.componentScale,
     skip: kept
   })
+  // So are the marks only plugin data keeps, such as its icon or what it is in a listing, as the
+  // paints they belong to follow. A swapped copy shows another component, so keeps its own.
+  const pluginData = syncedContentMarks({
+    copy: instChild,
+    layer: compChild,
+    synced: {
+      fills: updates.fills ?? instChild.fills,
+      strokes: updates.strokes ?? instChild.strokes,
+      effects: updates.effects ?? instChild.effects
+    },
+    kept,
+    swapped: effectiveSource !== compChild
+  })
+  if (pluginData) updates.pluginData = pluginData
   Object.assign(updates, assignedFieldValues(graph, instChild, compChild))
   keepOwnContentSize(graph, updates, instChild, source, placement)
-  updateSyncedProps(graph, instChild, updates, kept)
+  // The path is drawn at the size the copy ends up with, which content sizing can keep as its own.
+  followVectorGeometry(updates, instChild, source)
+  updateSyncedProps(graph, instChild, updates, kept, source)
   return placement.placed !== source
 }
 
@@ -466,7 +565,8 @@ export function syncChildren(
     // True when its constraints placed the copy elsewhere than the component's layer.
     if (syncCopy(graph, match, protection)) constrained = true
     if (
-      compChild.childIds.length > 0 &&
+      // A copy of an empty layer can still hold a copy of a layer from elsewhere, which goes.
+      (compChild.childIds.length > 0 || instChild.childIds.length > 0) &&
       !hasNodeInstanceOverride(overrides, instParentId, instChild.id, 'componentId') &&
       // The component's frame is the authority on which slot this is; instance copies of
       // its bindings are not synced.

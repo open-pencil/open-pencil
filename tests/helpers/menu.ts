@@ -1,4 +1,6 @@
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+import { expect } from '#tests/e2e/fixtures'
 
 /**
  * Opens a top-level menu of the app's menubar and returns it. A menu closed while its opening

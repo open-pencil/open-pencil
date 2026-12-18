@@ -14,7 +14,7 @@ import {
 } from '@open-pencil/core/lint'
 
 import { bold, dim, fail, fmtList, ok, printError } from '#cli/format'
-import { loadDocument, populateWholeDocument, writeFigDocument } from '#cli/headless'
+import { editDocument, loadDocument, populateWholeDocument, writeFigDocument } from '#cli/headless'
 
 function formatSeverity(severity: LintMessage['severity']) {
   if (severity === 'error') return fail('error')
@@ -95,7 +95,10 @@ export default defineCommand({
     let result = linter.lintGraph(graph)
 
     if (args.fix && args.output) {
-      const applied = applyLintFixes(graphFixTarget(graph), safeFixes(result.messages))
+      // As an edit in the app: instances follow the components a fix changed, then layout runs.
+      const applied = await editDocument(graph, () =>
+        applyLintFixes(graphFixTarget(graph), safeFixes(result.messages))
+      )
       computeAllLayouts(graph)
       const output = resolve(args.output)
       await writeFigDocument(graph, output)

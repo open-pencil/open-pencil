@@ -3,6 +3,7 @@ import { groupBy } from 'es-toolkit/array'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { WHITE } from '@open-pencil/scene-graph/constants'
 import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
+import type { IconPaint } from '@open-pencil/scene-graph/icons'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 
 import { BLACK } from '#core/constants'
@@ -18,7 +19,8 @@ import {
 
 import { parseSVGDocument } from './document'
 import { parseSVGSize, svgRootId } from './metadata'
-import { createSVGText } from './text/import'
+import { withLoadedStylesheets } from './styles/engine'
+import { createSVGText, importedTextWeights } from './text/import'
 
 export type SVGImportData = SVGVectorizeResult &
   Size & {
@@ -35,25 +37,47 @@ export interface SVGImportOptions {
   y?: number
   /** Keep the frame of an SVG that draws nothing, as `figma.createNodeFromSvg` does. */
   keepEmpty?: boolean
+  /** Told each vector whose fill or stroke `currentColor` painted, in `defaultColor`. */
+  onTint?: (nodeId: string, tint: readonly IconPaint[]) => void
+  /**
+   * Keep each text weight as CSS gives it, as a page draws its inline SVG, rather than taking
+   * it as Regular or Bold, as an SVG file imports.
+   */
+  keepTextWeights?: boolean
+  /** Draw it scaled to fit within this box, keeping its proportions, rather than at its own size. */
+  fit?: { width: number; height: number }
+  /**
+   * Leave a sized SVG's frame without the white fill Figma gives a pasted file, for a drawing
+   * that is not a page of its own, such as one a model generated.
+   */
+  transparentFrame?: boolean
 }
 
 /** The layers SVG markup draws, or null when it does not parse as SVG. */
 export function prepareSVGImport(
   source: string,
-  options: Pick<SVGImportOptions, 'defaultColor'> = {}
+  options: Pick<SVGImportOptions, 'defaultColor' | 'keepTextWeights' | 'fit'> = {}
 ): SVGImportData | null {
   if (!parseSVGDocument(source)) return null
-  const sized = parseSVGSize(source, { width: 0, height: 0 }).width > 0
-  const { width, height } = parseSVGSize(source)
+  // Stylesheets apply once their engine is loaded (`loadSVGStyles`); until then they are skipped.
+  const markup = withLoadedStylesheets(source)
+  const sized = parseSVGSize(markup, { width: 0, height: 0 }).width > 0
+  const own = parseSVGSize(markup)
+  const scale = options.fit
+    ? Math.min(options.fit.width / own.width, options.fit.height / own.height)
+    : 1
+  const width = own.width * scale
+  const height = own.height * scale
   const vectorized = svgToVectorPaths(
-    source,
+    markup,
     { width, height },
     {
       defaultColor: options.defaultColor,
       preserveAspectRatio: true
     }
   ) ?? { paths: [], texts: [], contentBounds: { x: 0, y: 0, width: 0, height: 0 } }
-  return { width, height, name: svgRootId(source), sized, ...vectorized }
+  const texts = options.keepTextWeights ? vectorized.texts : importedTextWeights(vectorized.texts)
+  return { width, height, name: svgRootId(markup), sized, ...vectorized, texts }
 }
 
 function createGroup(graph: SceneGraph, parentId: string, props: Partial<SceneNode>): string {
@@ -101,7 +125,12 @@ interface Drawable {
 }
 
 /** Paths and texts in drawing order: each text goes before the path it preceded. */
-function drawables(graph: SceneGraph, data: SVGImportData, parentIds: Set<string>): Drawable[] {
+function drawables(
+  graph: SceneGraph,
+  data: SVGImportData,
+  parentIds: Set<string>,
+  onTint: SVGImportOptions['onTint']
+): Drawable[] {
   const pathDrawable = (path: VectorizedPath): Drawable => ({
     elements: path.elements,
     clips: path.clips,
@@ -113,6 +142,7 @@ function drawables(graph: SceneGraph, data: SVGImportData, parentIds: Set<string
         ...vectorizedPathPaints(path)
       })
       if (vector) parentIds.add(parentId)
+      if (vector && path.tint.length > 0) onTint?.(vector.id, path.tint)
     }
   })
   const textDrawable = (text: VectorizedText): Drawable => ({
@@ -140,10 +170,15 @@ function drawables(graph: SceneGraph, data: SVGImportData, parentIds: Set<string
  * per text, each named by its `id`, and a clip group around anything clipped. Groups are fitted
  * to their layers last.
  */
-function createSVGLayers(graph: SceneGraph, rootId: string, data: SVGImportData): void {
+function createSVGLayers(
+  graph: SceneGraph,
+  rootId: string,
+  data: SVGImportData,
+  onTint: SVGImportOptions['onTint']
+): void {
   const open: Array<{ key: number; parentId: string }> = []
   const parentIds = new Set<string>()
-  for (const drawable of drawables(graph, data, parentIds)) {
+  for (const drawable of drawables(graph, data, parentIds, onTint)) {
     const groups = drawable.elements.slice(0, -1)
     const shape = drawable.elements.at(-1)
     if (!shape) continue
@@ -182,7 +217,9 @@ export function createSVGNodesFromImport(
         ...position,
         width: data.width,
         height: data.height,
-        fills: [{ type: 'SOLID', color: WHITE, opacity: 1, visible: true }],
+        fills: options.transparentFrame
+          ? []
+          : [{ type: 'SOLID', color: WHITE, opacity: 1, visible: true }],
         clipsContent: true
       })
     : graph.createNode('GROUP', parentId, {
@@ -191,7 +228,7 @@ export function createSVGNodesFromImport(
       })
 
   try {
-    createSVGLayers(graph, root.id, data)
+    createSVGLayers(graph, root.id, data, options.onTint)
     const created = graph.getNode(root.id)
     if (created && (options.keepEmpty || graph.getChildren(root.id).length > 0)) return created
     if (created) graph.deleteNode(root.id)

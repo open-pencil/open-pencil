@@ -1,4 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { flowChildren } from '@open-pencil/scene-graph/layout'
 
 import { keepsSavedLayout } from './derived'
 
@@ -24,13 +25,6 @@ function sizesFitParent(
   const available = axis === 'width' ? parent.width : parent.height
   const total = sizes.reduce<number>((sum, size) => sum + (size ?? 0), padding + gap)
   return Math.abs(total - available) < 0.001
-}
-
-/** The children `parent`'s auto layout places: visible and not absolutely positioned. */
-function flowChildren(graph: SceneGraph, parent: SceneNode): SceneNode[] {
-  return graph
-    .getChildren(parent.id)
-    .filter((candidate) => candidate.visible && candidate.layoutPositioning !== 'ABSOLUTE')
 }
 
 /**

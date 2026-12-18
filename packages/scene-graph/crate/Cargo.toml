@@ -1,0 +1,27 @@
+[package]
+name = "open-pencil-scene-graph"
+version = "0.2.0"
+description = "OpenPencil's scene graph semantics over .fig documents: variables, their modes, aliases, and formulas, and the values layers bind."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["figma", "fig", "variables", "design"]
+categories = ["parser-implementations", "graphics"]
+publish = ["crates-io"]
+
+[features]
+# The raw exports a WebAssembly host calls (`alloc`, `read_variables`, `result`), which
+# `packages/fig/tests/crate/` loads to compare variables with the TypeScript reader. Off by
+# default, so a crate depending on this one keeps those symbol names.
+exports = []
+
+[dependencies]
+open-pencil-fig.workspace = true
+serde = { version = "1", features = ["derive"] }
+# Reads the names the fig crate's model gives its enum members, as the file writes them.
+serde_json = "1"
+
+[lints]
+workspace = true

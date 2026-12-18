@@ -1,20 +1,43 @@
 import { filename } from 'pathe/utils'
 
 import {
+  deckDocument,
   exportHTMLBundle,
+  isWholeDeck,
   sceneNodesToDesignDocument,
-  type DesignDocument
+  type DesignDocument,
+  type LottieFileSource
 } from '@open-pencil/dom-css/export'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
+import { lottieFileSource } from '#core/io/formats/lottie/files'
+import { withBooleanOutlines } from '#core/io/formats/svg/boolean/combine'
+import type { SVGBooleanOutlines } from '#core/io/formats/svg/boolean/outline'
 import type { ExportAsset, HTMLExportOptions } from '#core/io/types'
 import { exportWebFontFaceAssets } from '#core/text/web-font/assets'
 
-import { vectorElement } from './vectors'
+import { vectorElementWith } from './vectors'
 
-/** The layers as one document, which keeps the tokens they reference for its stylesheet. */
-function designDocument(graph: SceneGraph, nodeIds: string[]): DesignDocument {
-  return sceneNodesToDesignDocument(graph, nodeIds, { vectorElement })
+/**
+ * The layers as one document, which keeps the tokens they reference for its stylesheet. A deck's
+ * whole page, as a standalone page, is the page that presents it, a slide at a time.
+ */
+function designDocument(
+  graph: SceneGraph,
+  nodeIds: string[],
+  booleanOutlines: SVGBooleanOutlines | undefined,
+  lottieFile: LottieFileSource | undefined,
+  standalone: boolean
+): DesignDocument {
+  const services = { vectorElement: vectorElementWith(booleanOutlines), lottieFile }
+  const pageId = nodeIds[0]
+    ? graph.closest(nodeIds[0], (node) => node.type === 'CANVAS')?.id
+    : undefined
+  const deck =
+    standalone && pageId && isWholeDeck(graph, pageId, nodeIds)
+      ? deckDocument(graph, pageId, services)
+      : null
+  return deck ?? sceneNodesToDesignDocument(graph, nodeIds, services)
 }
 
 /** `card.html` keeps its external files in `card.assets/` next to it, whatever the path style. */
@@ -29,7 +52,11 @@ export async function renderNodesToHTML(
   options: HTMLExportOptions = {},
   fileName?: string
 ): Promise<{ html: string; assets: ExportAsset[] }> {
-  const bundle = await exportHTMLBundle(designDocument(graph, nodeIds), {
+  const lottieFile = await lottieFileSource(graph, nodeIds)
+  const design = await withBooleanOutlines(graph, nodeIds, async (booleanOutlines) =>
+    designDocument(graph, nodeIds, booleanOutlines, lottieFile, options.html === 'standalone')
+  )
+  const bundle = await exportHTMLBundle(design, {
     html: options.html,
     style: options.style,
     assets: options.assets,

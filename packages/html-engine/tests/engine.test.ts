@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { loadHTMLEngine, rasterImageSize, type HTMLEngineCapture } from '@open-pencil/html-engine'
+import { createHTMLEngine } from '@open-pencil/html-engine/styles'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
 const VIEWPORT = { width: 800, height: 600 }
@@ -82,6 +83,60 @@ describe('the HTML engine', () => {
 
     expect(card?.style).toMatchObject({ display: 'flex', 'background-color': 'rgb(255, 0, 0)' })
     expect(card?.style?.opacity).toBeUndefined()
+  })
+
+  test('captures each mode with the transitions its change starts ended', async () => {
+    const engine = await loadHTMLEngine()
+    const capture = await engine.layout(
+      `<style>
+        #box { background: #ff0000; transition: background-color 5s }
+        .dark #box { background: #0000ff }
+        #fade { opacity: 0.5; animation: in 2s }
+        @keyframes in { from { opacity: 0 } }
+      </style><div id="box"></div><div id="fade"></div>`,
+      { viewport: VIEWPORT, modes: [{ class: 'dark' }] }
+    )
+    const style = (nodes: HTMLEngineCapture['nodes'], id: string) =>
+      nodes.find((node) => node.attrs?.id === id)?.style
+    expect(
+      [capture, ...capture.modes].map(({ nodes }) => style(nodes, 'box')?.['background-color'])
+    ).toEqual(['rgb(255, 0, 0)', 'rgb(0, 0, 255)'])
+    expect(style(capture.nodes, 'fade')?.opacity).toBe('0.5')
+  })
+
+  test("captures a text field's value, or its placeholder as its ::placeholder styles it", async () => {
+    const engine = await loadHTMLEngine()
+    const capture = await engine.layout(
+      `<style>
+        :root { --muted: #0000ff }
+        .field { font: 16px/20px sans-serif; color: #ff0000; padding: 4px; border: 0 }
+        .field::placeholder { color: var(--muted) }
+      </style>
+      <input id="empty" class="field" placeholder="Email">
+      <input id="filled" class="field" value="sam@example.com">
+      <input id="secret" class="field" type="password" value="abc">
+      <textarea id="message" class="field" rows="3" placeholder="Message"></textarea>`,
+      { viewport: VIEWPORT, references: true }
+    )
+    const { nodes } = capture
+    const field = (id: string) => {
+      const index = nodes.findIndex((node) => node.attrs?.id === id)
+      const block = nodes.find((node) => node.parent === index)
+      const text = nodes.find((node) => node.parent === nodes.indexOf(block ?? nodes[0]))
+      return { block, text: text?.text }
+    }
+    const empty = field('empty')
+    expect(empty).toMatchObject({ block: { tag: '::placeholder' }, text: 'Email' })
+    expect(empty.block?.style?.color).toBe('rgb(0, 0, 255)')
+    expect(empty.block?.style?.display).toBe('block')
+    expect(empty.block?.references?.color).toBe('var(--muted)')
+    const filled = field('filled')
+    expect(filled).toMatchObject({ block: { tag: '::value' }, text: 'sam@example.com' })
+    // The value is in the field's own text style, without its box.
+    expect(filled.block?.style?.color).toBe('rgb(255, 0, 0)')
+    expect(filled.block?.style?.['padding-top']).toBeUndefined()
+    expect(field('secret').text).toBe('•••')
+    expect(field('message')).toMatchObject({ block: { tag: '::placeholder' }, text: 'Message' })
   })
 
   test('applies the stylesheets and images the host fetches', async () => {
@@ -176,6 +231,78 @@ describe('the HTML engine', () => {
     )
 
     expect(boxOf(capture, 'box')[3]).toBe(10)
+  })
+
+  test('lays out at once without the resources a document asks for', async () => {
+    const engine = await createHTMLEngine()
+    const capture = engine.layoutSync(
+      '<link rel="stylesheet" href="site.css"><style>@import "more.css"; #box { height: 10px }</style><div id="box"></div>',
+      { baseURL: 'https://example.com/', viewport: VIEWPORT }
+    )
+
+    expect(boxOf(capture, 'box')[3]).toBe(10)
+  })
+
+  test('lays out at once only while no layout waits for its requests', async () => {
+    const engine = await createHTMLEngine()
+    const { promise: answered, resolve: answer } = Promise.withResolvers<null>()
+    const { promise: asked, resolve: ask } = Promise.withResolvers<undefined>()
+    const waiting = engine.layout(
+      '<link rel="stylesheet" href="slow.css"><div id="box" style="height:10px"></div>',
+      {
+        baseURL: 'https://example.com/',
+        viewport: VIEWPORT,
+        fetch: () => {
+          ask(undefined)
+          return answered
+        }
+      }
+    )
+    // The module's one open document is the waiting layout's, so a layout at once would replace it.
+    await asked
+    expect(() => engine.layoutSync('<div></div>', { viewport: VIEWPORT })).toThrow(
+      'laying out another document'
+    )
+    // An engine of its own lays out meanwhile.
+    const own = await createHTMLEngine()
+    expect(
+      boxOf(
+        own.layoutSync('<div id="box" style="height:4px"></div>', { viewport: VIEWPORT }),
+        'box'
+      )[3]
+    ).toBe(4)
+    answer(null)
+    expect(boxOf(await waiting, 'box')[3]).toBe(10)
+    expect(
+      boxOf(
+        engine.layoutSync('<div id="box" style="height:6px"></div>', { viewport: VIEWPORT }),
+        'box'
+      )[3]
+    ).toBe(6)
+  })
+
+  test('lays out at once only while nothing a layout calls opens another document', async () => {
+    const engine = await createHTMLEngine()
+    const nested = () => engine.layoutSync('<div></div>', { viewport: VIEWPORT })
+    let reentry: unknown
+    const options = {
+      viewport: VIEWPORT,
+      get rootAttributes() {
+        try {
+          nested()
+        } catch (error) {
+          reentry = error
+        }
+        return { class: 'dark' }
+      }
+    }
+    const layout = engine.layoutSync('<div id="box" style="height:8px"></div>', options)
+
+    expect(reentry).toBeInstanceOf(Error)
+    expect(boxOf(layout, 'box')[3]).toBe(8)
+    // A layout that threw leaves the engine free for the next.
+    expect(() => engine.layoutSync('<div></div>', { viewport: { width: -1, height: 1 } })).toThrow()
+    expect(nested().nodes.length).toBeGreaterThan(0)
   })
 })
 

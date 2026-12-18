@@ -9,7 +9,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import type { TextLayout } from '#core/canvas/text/layout'
 import { buildParagraph } from '#core/canvas/text/layout/build'
 import { getCanvasKit } from '#core/canvaskit'
-import { estimateTextSize } from '#core/layout/text-measurement'
+import { estimateTextSize } from '#core/layout/text/measurement'
 import { fontManager } from '#core/text/font/manager'
 
 const run = (start: number, length: number, style: StyleRun['style']): StyleRun => ({
@@ -250,6 +250,60 @@ describe('lines of mixed sizes', () => {
   })
 })
 
+describe('truncation to the box height', () => {
+  // Measured in Figma desktop 126: Inter 16 lines step by 19 px, and a line is kept while the
+  // line boxes so far end at most a pixel past the box, less the cap-height trim rounded to a
+  // pixel (4 px here); paragraph spacing is not counted.
+  test.each([
+    [
+      'wrapped',
+      {},
+      [
+        [10, 1],
+        [36.5, 1],
+        [37, 2],
+        [55.75, 2],
+        [56, 3]
+      ]
+    ],
+    [
+      'cap-height trimmed',
+      { leadingTrim: 'CAP_HEIGHT' },
+      [
+        [32.75, 1],
+        [33, 2],
+        [51.5, 2],
+        [52, 3]
+      ]
+    ],
+    [
+      'spaced paragraphs',
+      { text: 'First para\nSecond para\nThird para', paragraphSpacing: 20 },
+      [
+        [36.5, 1],
+        [37, 2],
+        [50, 2],
+        [56, 3]
+      ]
+    ]
+  ] as const)('fits %s lines to the box height as Figma does', (_, props, cases) => {
+    for (const [height, lines] of cases) {
+      const layout = layOut({
+        text: 'Sphinx of black quartz, judge my vow and pack five jugs',
+        fontSize: 16,
+        width: 200,
+        textAutoResize: 'NONE',
+        textTruncation: 'ENDING',
+        ...props,
+        height
+      })
+      expect([height, layout.getLineMetrics().length]).toEqual([height, lines])
+      expect(layout.didExceedMaxLines()).toBe(lines < 3)
+      layout.delete()
+    }
+  })
+})
+
 /** Each line's baseline below the first. */
 function baselineSteps(layout: TextLayout): number[] {
   const [first, ...rest] = layout.getLineMetrics().map((line) => line.baseline)
@@ -422,4 +476,66 @@ describe('baselines as Figma saves and draws them', () => {
       layout.delete()
     })
   }
+})
+
+describe('horizontal alignment', () => {
+  const WIDTH = 300
+  const SENTENCE = 'The table is yours, the table is yours, the table is yours.'
+
+  /** Where each line's text starts and ends across the box. */
+  function lineEdges(props: Partial<SceneNode>): Array<[number, number]> {
+    const layout = layOut({ width: WIDTH, textAutoResize: 'HEIGHT', ...props })
+    const edges = layout
+      .getLineMetrics()
+      .map((line): [number, number] => [line.left, line.left + line.width])
+    layout.delete()
+    return edges
+  }
+
+  // Figma aligns to the side alignment names, whatever the direction the text reads in.
+  test.each(['LTR', 'RTL'] as const)('puts %s text against the side it names', (textDirection) => {
+    const [[left]] = lineEdges({ text: 'Hello', textDirection, textAlignHorizontal: 'LEFT' })
+    const [[, right]] = lineEdges({ text: 'Hello', textDirection, textAlignHorizontal: 'RIGHT' })
+    const [[start, end]] = lineEdges({
+      text: 'Hello',
+      textDirection,
+      textAlignHorizontal: 'CENTER'
+    })
+
+    expect(left).toBeCloseTo(0, 0)
+    expect(right).toBeCloseTo(WIDTH, 0)
+    expect(start).toBeCloseTo(WIDTH - end, 0)
+  })
+
+  test.each([
+    { textDirection: 'LTR', side: 'left' },
+    { textDirection: 'RTL', side: 'right' }
+  ] as const)(
+    'starts the last justified line of $textDirection text at the $side',
+    ({ textDirection, side }) => {
+      const lines = lineEdges({ text: SENTENCE, textDirection, textAlignHorizontal: 'JUSTIFIED' })
+      const [start, end] = expectDefined(lines.at(-1), 'last line')
+
+      expect(lines.length).toBeGreaterThan(1)
+      expect(lines[0][1] - lines[0][0]).toBeCloseTo(WIDTH, 0)
+      if (side === 'left') expect(start).toBeCloseTo(0, 0)
+      else expect(end).toBeCloseTo(WIDTH, 0)
+    }
+  )
+})
+
+describe('words too long for a line', () => {
+  function lineTexts(text: string): string[] {
+    const layout = layOut({ text, fontSize: 48, width: 110, textAutoResize: 'HEIGHT' })
+    const lines = layout
+      .getLineMetrics()
+      .map((line) => text.slice(line.startIndex, line.endExcludingWhitespaces))
+    layout.delete()
+    return lines
+  }
+
+  // Figma starts a word too long for any line on a line of its own before it breaks the word.
+  test('starts a word on a new line before breaking it', () => {
+    expect(lineTexts('dssdds grows')).toEqual(['dssd', 'ds', 'grow', 's'])
+  })
 })

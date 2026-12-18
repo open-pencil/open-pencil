@@ -1,6 +1,10 @@
+import { readBehaviour, renameBehaviourProperties, withBehaviour } from '../behaviours/model'
+import { mapTransitionVariables, transitionVariableIds } from '../behaviours/transition'
 import { cloneNodeProps } from '../copy'
 import { overriddenBindingField, remapInstanceOverrideState } from '../instances/overrides'
+import { keyframeVariableIds, mapKeyframeVariables } from '../motion/variables'
 import { referencedStyleIds } from '../shared-styles'
+import { mapSlideVariables, slideVariableIds } from '../slides/motion'
 import { styleRunReferences } from '../text/references'
 import type { ComponentPropertyType, SceneNode } from '../types'
 import { requireTransferReference as required } from './references'
@@ -9,9 +13,13 @@ import type { VariableTransferReferences } from './variables'
 
 export function semanticTransferReferences(node: SceneNode): string[] {
   const runs = styleRunReferences(node.styleRuns)
+  const behaviour = readBehaviour(node)
   return [
     ...(node.componentId ? [node.componentId] : []),
     ...Object.values(node.boundVariables),
+    ...(behaviour ? transitionVariableIds(behaviour) : []),
+    ...slideVariableIds(node),
+    ...keyframeVariableIds(node),
     ...runs.variables,
     ...referencedStyleIds(node),
     ...Object.entries(node.componentPropertyAssignments).flatMap(([id, value]) => [id, value]),
@@ -44,13 +52,25 @@ export interface NodeTransferReferences extends VariableTransferReferences {
   propertyTypes: ReadonlyMap<string, ComponentPropertyType>
 }
 
+export interface NodeTransferOptions {
+  /**
+   * Let go of a binding to a variable the transfer does not carry, such as one a file kept after
+   * the variable was deleted, and keep the layer's own value, as transitions and keyframes are.
+   * Without it such a binding is refused, as checking a prepared transfer needs.
+   */
+  releaseUncarriedVariables?: boolean
+}
+
 /** Prepare runtime references without rewriting original format identities or ordinary text. */
 export function prepareNodeTransfer(
   source: SceneNode,
-  refs: NodeTransferReferences
+  refs: NodeTransferReferences,
+  options: NodeTransferOptions = {}
 ): Partial<SceneNode> {
   const node = (id: string) => required(refs.nodes, id, 'node')
-  const variable = (id: string) => required(refs.variables, id, 'variable')
+  const variable = options.releaseUncarriedVariables
+    ? (id: string) => refs.variables.get(id)
+    : (id: string) => required(refs.variables, id, 'variable')
   const property = (id: string) => required(refs.properties, id, 'property')
   const style = (id: string) => required(refs.styles, id, 'style')
   const propertyValue = (id: string, value: string): string => {
@@ -98,6 +118,30 @@ export function prepareNodeTransfer(
     return propertyId ? [{ ...reference, propertyId }] : []
   })
   result.componentPropertyAssignments = values(source.componentPropertyAssignments)
+  // A behaviour's bindings follow the properties the copy brings, as references do, and its
+  // transition the variables; a variable it left behind is let go, and the transition keeps its
+  // own value. A binding to a property the copy does not define keeps naming it.
+  const behaviour = readBehaviour(source)
+  if (behaviour)
+    result.pluginData = withBehaviour(
+      source,
+      mapTransitionVariables(
+        renameBehaviourProperties(behaviour, (id) => refs.properties.get(id) ?? id),
+        (id) => refs.variables.get(id)
+      )
+    )
+  // So do a slide's transition and a layer's animation.
+  if (slideVariableIds(source).length > 0)
+    Object.assign(
+      result,
+      mapSlideVariables(source, (id) => refs.variables.get(id))
+    )
+  // So do a layer's keyframes.
+  if (keyframeVariableIds(source).length > 0)
+    Object.assign(
+      result,
+      mapKeyframeVariables(source, (id) => refs.variables.get(id))
+    )
   // Variant values are keyed by display names, unlike definition-ID assignments.
   result.componentPropertyValues = { ...source.componentPropertyValues }
   return result

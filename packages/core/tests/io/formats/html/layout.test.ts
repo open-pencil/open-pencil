@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
+import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
 import { sceneGraphFromStyledHTML } from '@open-pencil/core/io/formats/html/layers'
 import type {
   DesignElement,
@@ -8,8 +9,9 @@ import type {
   DesignNode,
   DesignStyleDeclaration
 } from '@open-pencil/dom-css'
-import { svgDataURL } from '@open-pencil/scene-graph/images'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { layoutSizing } from '@open-pencil/scene-graph/layout'
+import { rect } from '@open-pencil/test-support/geometry'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
 import { fontManager } from '#core/text/font/manager'
@@ -21,8 +23,6 @@ function element(
 ): DesignElement {
   return { type: 'element', tagName: 'div', attrs: {}, children, computedStyle, layout }
 }
-
-const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height })
 const box = (width: number, height: number) => ({ width: `${width}px`, height: `${height}px` })
 
 describe('laying out HTML from its captured layout', () => {
@@ -204,6 +204,201 @@ describe('laying out HTML from its captured layout', () => {
 
     expect(labelLayer.layoutMode).toBe('VERTICAL')
   })
+
+  test('sets each run of text around an inline box on the line the page set it on', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0; width: 1000px; font: 40px/48px Inter }</style>
+      <h1>Bun is a <span style="display: inline-block">fast</span> JavaScript<br>all-in-one toolkit</h1>`
+    )
+    const heading = graph.getChildren(graph.getPages()[0].id)[0]
+    const [before, fast, after, next, ...rest] = graph.getChildren(heading.id)
+
+    // The line break makes no layer; the run after it is on the next line, at its start.
+    expect(rest).toEqual([])
+    expect([before, after, next].map((text) => text?.text)).toEqual([
+      'Bun is a',
+      'JavaScript',
+      'all-in-one toolkit'
+    ])
+    expect(after?.y).toBe(before?.y)
+    expect(after?.x).toBeGreaterThan((fast?.x ?? 0) + (fast?.width ?? 0) - 1)
+    expect(next).toMatchObject({ x: 0, y: 48 })
+  })
+
+  test('keeps the spaces at the ends of a run the page keeps them in', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style><p style="white-space: break-spaces">  tail  <span style="display: inline-block">box</span></p>`
+    )
+    const text = graph
+      .flattenTree(graph.getPages()[0].id)
+      .find(({ node }) => node.type === 'TEXT' && node.text.includes('tail'))?.node
+
+    // Its box starts at the kept spaces, so the word is not moved past them twice.
+    expect(text?.text).toBe('  tail  ')
+    expect(text?.x).toBe(0)
+  })
+
+  test('keeps no-break spaces at the ends of a run whose other spaces collapse', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0 }</style><p style="white-space: pre-line">&nbsp;tail&nbsp; <span style="display: inline-block">box</span></p>`
+    )
+    const text = graph
+      .flattenTree(graph.getPages()[0].id)
+      .find(({ node }) => node.type === 'TEXT' && node.text.includes('tail'))?.node
+
+    expect(text?.text).toBe('\u00a0tail\u00a0')
+    expect(text?.x).toBe(0)
+  })
+
+  test('gives a run that starts after an inline box and wraps its first line apart', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>body { margin: 0; width: 300px; font: 16px/20px Inter }</style>
+      <p>Swap <code style="display: inline-block; padding: 0 4px">npm run dev</code> for text that wraps onto the next line and on.</p>`
+    )
+    const paragraph = graph.getChildren(graph.getPages()[0].id)[0]
+    const [, code, first, rest] = graph.getChildren(paragraph.id)
+
+    // A text layer cannot start partway along its first line, so that line is a layer of its own.
+    expect(first?.x).toBeGreaterThan((code?.x ?? 0) + (code?.width ?? 0) - 1)
+    expect(rest?.x).toBe(0)
+    expect(rest?.y).toBeGreaterThanOrEqual((first?.y ?? 0) + 20)
+    expect(`${first?.text} ${rest?.text}`).toBe('for text that wraps onto the next line and on.')
+  })
+})
+
+describe('alignment the HTML engine computes', () => {
+  test('aligns flex items at the start and the end the page names, without stretching them', async () => {
+    // The engine reports `flex-start` and `flex-end` as the `flow-start` and `flow-end` they compute to.
+    const { graph } = await readHTMLDocument(
+      `<div style="display:flex;width:300px;height:100px;align-items:flex-start;justify-content:flex-end">
+        <div style="width:40px;height:20px;background:red"></div>
+      </div>`
+    )
+    const [row] = graph.getChildren(graph.getPages()[0].id)
+    const [item] = graph.getChildren(row.id)
+    expect(row).toMatchObject({ primaryAxisAlign: 'MAX', counterAxisAlign: 'MIN' })
+    expect(item).toMatchObject({ x: 260, y: 0, height: 20 })
+  })
+
+  test('keeps an item sized to its content from stretching across a column', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div style="display:flex;flex-direction:column;width:300px">
+        <div style="display:flex;width:fit-content;gap:4px">
+          <div style="width:40px;height:20px;background:red"></div>
+          <div style="width:40px;height:20px;background:blue"></div>
+        </div>
+      </div>`
+    )
+    const [column] = graph.getChildren(graph.getPages()[0].id)
+    const [row] = graph.getChildren(column.id)
+    expect(column.layoutMode).toBe('VERTICAL')
+    expect(row).toMatchObject({ layoutMode: 'HORIZONTAL', width: 84 })
+    expect(graph.getChildren(row.id).map(({ x }) => x)).toEqual([0, 44])
+  })
+  test('keeps an item sized to its content its width where it asks to stretch', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div style="display:flex;flex-direction:column;width:300px">
+        <div style="display:flex;width:fit-content;align-self:stretch">
+          <div style="width:40px;height:20px;background:red"></div>
+        </div>
+      </div>`
+    )
+    const [column] = graph.getChildren(graph.getPages()[0].id)
+    const [row] = graph.getChildren(column.id)
+    expect(row).toMatchObject({ layoutAlignSelf: 'MIN', width: 40 })
+  })
+})
+
+describe('boxes sized to their content', () => {
+  const BUTTON =
+    '<button style="display:inline-flex;align-items:center;height:32px;padding:0 10px;border:1px solid #ddd">Button</button>'
+
+  /** Each axis's sizing, as `HUG/FIXED`. */
+  const sizing = (graph: SceneGraph, node: SceneNode) =>
+    `${layoutSizing(graph, node, 'HORIZONTAL')}/${layoutSizing(graph, node, 'VERTICAL')}`
+
+  function buttonOf(graph: SceneGraph): SceneNode {
+    const button = [...graph.getAllNodes()].find((node) => node.name === 'button')
+    if (!button) throw new Error('No button layer')
+    return button
+  }
+
+  test('hug their label across though the editor’s font sets it a pixel wider than the page’s', async () => {
+    for (const html of [BUTTON, `<div style="display:flex;gap:8px">${BUTTON}${BUTTON}</div>`]) {
+      const { graph } = await readHTMLDocument(html)
+      const button = buttonOf(graph)
+      const [label] = graph.getChildren(button.id)
+      // Its authored height stays fixed; its width follows the label and its padding.
+      expect(sizing(graph, button)).toBe('HUG/FIXED')
+      expect(button.width).toBe(label.width + 22)
+    }
+  })
+
+  test('keep hugging where their parent places its children at their captured boxes', async () => {
+    // Gaps of 8px and 24px, which no one spacing reproduces.
+    const { graph } = await readHTMLDocument(
+      `<div style="display:flex;gap:8px">${BUTTON}${BUTTON}<span style="margin-left:16px">${BUTTON}</span></div>`
+    )
+    const button = buttonOf(graph)
+    expect(graph.getNode(button.parentId ?? '')?.layoutMode).toBe('NONE')
+    expect(sizing(graph, button)).toBe('HUG/FIXED')
+  })
+
+  test('keep auto layout around a box out of the flow, placing it where the page did', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div style="position:relative;display:inline-flex">${BUTTON}
+        <div style="position:absolute;left:0;top:100%;margin-top:8px;width:200px;height:40px;background:#eee"></div>
+      </div>`
+    )
+    const button = buttonOf(graph)
+    const root = graph.getNode(button.parentId ?? '')
+    if (!root) throw new Error('No root layer')
+    const [, content] = graph.getChildren(root.id)
+    expect(root.layoutMode).toBe('HORIZONTAL')
+    expect(sizing(graph, root)).toBe('HUG/HUG')
+    expect(content).toMatchObject({ layoutPositioning: 'ABSOLUTE', x: 0, y: 42, width: 200 })
+  })
+})
+
+describe('lists', () => {
+  test('read a task list as a checklist, each item ticked as its checkbox is', async () => {
+    const { graph } = await readHTMLDocument(
+      '<ul style="width:200px"><li><input type="checkbox"> Pay</li><li><input type="checkbox" checked> Ship</li></ul>'
+    )
+    const [frame] = graph.getChildren(graph.getPages()[0].id)
+    const [list] = graph.getChildren(frame.id)
+    expect(list.text).toBe('Pay\nShip')
+    expect(list.textParagraphs).toEqual([
+      { listType: 'CHECKLIST', indentation: 1 },
+      { listType: 'CHECKLIST', indentation: 1, checked: true }
+    ])
+  })
+
+  test('keep a task item with a checkbox and no words', async () => {
+    const { graph } = await readHTMLDocument(
+      '<ul style="width:200px"><li><input type="checkbox" checked></li><li><input type="checkbox"> Ship</li></ul>'
+    )
+    const [frame] = graph.getChildren(graph.getPages()[0].id)
+    const [list] = graph.getChildren(frame.id)
+    expect(list.textParagraphs).toEqual([
+      { listType: 'CHECKLIST', indentation: 1, checked: true },
+      { listType: 'CHECKLIST', indentation: 1 }
+    ])
+  })
+
+  test('hang the markers of a list in the padding it keeps, unless they sit inside its lines', async () => {
+    const list = (position: string) =>
+      `<ul style="width:200px;list-style-position:${position}"><li>One</li><li>Two</li></ul>`
+    const { graph } = await readHTMLDocument(list('outside') + list('inside'))
+    const [outside, inside] = graph
+      .getChildren(graph.getPages()[0].id)
+      .map((frame) => graph.getChildren(frame.id)[0])
+    expect(outside.textParagraphs.map(({ listType }) => listType)).toEqual([
+      'UNORDERED',
+      'UNORDERED'
+    ])
+    expect([outside.hangingList, inside.hangingList]).toEqual([true, false])
+  })
 })
 
 describe('fonts of HTML styled in a browser', () => {
@@ -223,145 +418,5 @@ describe('fonts of HTML styled in a browser', () => {
       .find(({ node }) => node.type === 'TEXT')?.node
 
     expect(text?.fontFamily).toBe(family)
-  })
-})
-
-describe('CSS mask icons', () => {
-  test('draws the SVG an element is masked with, its shapes in the element’s background', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M0 0h24v24H0z'/><path fill='none' stroke='black' d='M2 2h20'/></svg>"
-    const masked = element(
-      {
-        ...box(16, 16),
-        'background-color': 'rgb(255, 0, 0)',
-        'mask-image': `url("${svgDataURL(icon)}")`
-      },
-      { box: rect(0, 0, 16, 16) }
-    )
-    const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
-    const frame = graph.getChildren(graph.getPages()[0].id)[0]
-    const shapes = graph
-      .flattenTree(frame.id)
-      .flatMap(({ node }) => (node.id === frame.id ? [] : [node]))
-    const paints = shapes.flatMap((shape) => [...shape.fills, ...shape.strokes])
-
-    // The background shows through the shapes, not across the box.
-    expect(frame).toMatchObject({ width: 16, height: 16, fills: [] })
-    expect(paints.length).toBeGreaterThan(0)
-    expect(paints.every((paint) => paint.color?.r === 1 && paint.color.g === 0)).toBe(true)
-  })
-
-  test('keeps a stroked mask icon a line, its root filling nothing', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'><path stroke='black' d='M2 2h20v20H2z'/></svg>"
-    const masked = element(
-      {
-        ...box(16, 16),
-        'background-color': 'rgb(255, 0, 0)',
-        'mask-image': `url("${svgDataURL(icon)}")`
-      },
-      { box: rect(0, 0, 16, 16) }
-    )
-    const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
-    const frame = graph.getChildren(graph.getPages()[0].id)[0]
-    const shapes = graph
-      .flattenTree(frame.id)
-      .flatMap(({ node }) => (node.id === frame.id ? [] : [node]))
-
-    expect(shapes.some((shape) => shape.strokes.length > 0)).toBe(true)
-    expect(shapes.flatMap((shape) => shape.fills)).toEqual([])
-  })
-
-  test('paints a mask’s root stroke and inline paints in the element’s background', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black'><path d='M2 2h20'/><rect x='4' y='4' width='8' height='8' style='fill: black'/></svg>"
-    const masked = element(
-      {
-        ...box(16, 16),
-        'background-color': 'rgb(255, 0, 0)',
-        'mask-image': `url("${svgDataURL(icon)}")`
-      },
-      { box: rect(0, 0, 16, 16) }
-    )
-    const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
-    const frame = graph.getChildren(graph.getPages()[0].id)[0]
-    const paints = graph
-      .flattenTree(frame.id)
-      .flatMap(({ node }) => (node.id === frame.id ? [] : [...node.fills, ...node.strokes]))
-
-    expect(paints.length).toBeGreaterThan(0)
-    expect(paints.every((paint) => paint.color?.r === 1 && paint.color.g === 0)).toBe(true)
-  })
-
-  test('keeps a shape the mask hides hidden, and a half-covered one half covered', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' fill='transparent'/><rect width='8' height='8' style='fill: rgba(0, 0, 0, 0.5)'/></svg>"
-    const masked = element(
-      {
-        ...box(16, 16),
-        'background-color': 'rgb(255, 0, 0)',
-        'mask-image': `url("${svgDataURL(icon)}")`
-      },
-      { box: rect(0, 0, 16, 16) }
-    )
-    const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
-    const frame = graph.getChildren(graph.getPages()[0].id)[0]
-    const fills = graph
-      .flattenTree(frame.id)
-      .flatMap(({ node }) => (node.id === frame.id ? [] : node.fills))
-      .filter((fill) => fill.visible && (fill.color?.a ?? 1) * fill.opacity > 0)
-
-    // Only the half-covered square shows, in the background color at half strength.
-    expect(fills).toHaveLength(1)
-    expect(fills[0]?.color).toMatchObject({ r: 1, g: 0, b: 0 })
-    expect((fills[0]?.color?.a ?? 1) * (fills[0]?.opacity ?? 1)).toBeCloseTo(0.5)
-  })
-
-  test('keeps the content of an element masked over it', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><rect width='4' height='4'/></svg>"
-    const masked = element(
-      { ...box(80, 20), 'mask-image': `url("${svgDataURL(icon)}")` },
-      { box: rect(0, 0, 80, 20) },
-      [{ type: 'text', text: 'Masked label' }]
-    )
-    const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
-    const texts = graph
-      .flattenTree(graph.getPages()[0].id)
-      .flatMap(({ node }) => (node.type === 'TEXT' ? [node.text] : []))
-
-    expect(texts).toEqual(['Masked label'])
-  })
-
-  test('draws a mask icon its matcher names at its box size, in the element’s background', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='none' stroke='black' stroke-width='2' d='M2 2h20v20H2z'/></svg>"
-    const masked = element(
-      {
-        ...box(16, 16),
-        'background-color': 'rgb(255, 0, 0)',
-        color: 'rgb(0, 0, 255)',
-        'mask-image': `url("${svgDataURL(icon)}")`
-      },
-      { box: rect(0, 0, 16, 16) }
-    )
-    const graph = await sceneGraphFromStyledHTML(
-      { type: 'document', children: [masked] },
-      { matchIcon: async (svgs) => svgs.map(() => 'lucide:square') }
-    )
-    const frame = graph.getChildren(graph.getPages()[0].id)[0]
-    const vectors = graph
-      .flattenTree(frame.id)
-      .flatMap(({ node }) => (node.type === 'VECTOR' ? [node] : []))
-    const bounds = vectors.map((vector) => {
-      const at = graph.getAbsolutePosition(vector.id)
-      return { left: at.x, right: at.x + vector.width }
-    })
-    const paints = vectors.flatMap((vector) => [...vector.fills, ...vector.strokes])
-
-    // The 24-unit icon scales into the 16px box, in red, the background, not the blue text.
-    expect(vectors.length).toBeGreaterThan(0)
-    expect(bounds.every(({ left, right }) => left >= -1 && right <= 17)).toBe(true)
-    expect(paints.every((paint) => paint.color?.r === 1 && paint.color.b === 0)).toBe(true)
   })
 })

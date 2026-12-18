@@ -33,7 +33,7 @@ export interface PenPress extends PenPressEvent {
 }
 
 interface PenGestureActions {
-  penAddVertex: (x: number, y: number) => void
+  penAddVertex: (x: number, y: number, parentId?: string) => void
   penSetPendingClose: (pending: boolean) => void
   penSetClosingToFirst: (closing: boolean) => void
   penCommit: (closed: boolean) => void
@@ -84,9 +84,10 @@ export function createPenGesture(
 
   /**
    * Presses the pen at `press`, its point snapped to `point`, and returns where the press's drag
-   * starts; null when the host refused the press, which then did nothing.
+   * starts; null when the host refused the press, which then did nothing. A press that starts a
+   * path puts it into `parentId`, the frame the host found under the point.
    */
-  function penPress(at: Vector, point: Vector = at): PenPress | null {
+  function penPress(at: Vector, point: Vector = at, parentId?: string): PenPress | null {
     // Each press, with its drag, is one undo step.
     history.begin()
     const event = classify(at, point)
@@ -108,7 +109,7 @@ export function createPenGesture(
       const incoming = ps?.segments.at(-1)?.tangentEnd ?? { x: 0, y: 0 }
       return { ...event, anchor: event.at, incoming: { ...incoming } }
     }
-    actions.penAddVertex(event.at.x, event.at.y)
+    actions.penAddVertex(event.at.x, event.at.y, event.kind === 'start' ? parentId : undefined)
     return { ...event, anchor: event.at, incoming: null }
   }
 

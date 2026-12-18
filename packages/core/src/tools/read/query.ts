@@ -6,6 +6,12 @@ import { graphOf } from '#core/figma-api/graph'
 import { toolNumber, defineTool } from '#core/tools/schema'
 import { queryByXPath } from '#core/xpath'
 
+/** `query_nodes`: the layers a selector matches, with each text layer's text. */
+export interface QueryNodesResult {
+  count: number
+  nodes: { id: string; name: string; type: string; text?: string }[]
+}
+
 export const queryNodes = defineTool({
   name: 'query_nodes',
   description: `Query nodes using XPath selectors. Returns id, name, and type, plus text for TEXT nodes. Node types are element names (FRAME, TEXT, RECTANGLE, ELLIPSE, etc.). Attributes: id, name, width, height, x, y, visible, opacity, cornerRadius, fontSize, fontFamily, fontWeight, layoutMode, itemSpacing, paddingTop/Right/Bottom/Left, strokeWeight, rotation, locked, blendMode, text, lineHeight, letterSpacing.
@@ -31,7 +37,7 @@ Examples:
         page: args.page ?? figma.currentPage.name,
         limit: args.limit
       })
-      return {
+      const result: QueryNodesResult = {
         count: nodes.length,
         nodes: nodes.map((node) => ({
           id: node.id,
@@ -40,6 +46,7 @@ Examples:
           ...(node.type === 'TEXT' ? { text: node.text } : {})
         }))
       }
+      return result
     } catch (err) {
       return { error: `XPath error: ${errorMessage(err)}` }
     }

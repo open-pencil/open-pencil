@@ -5,17 +5,23 @@ import { computeBounds } from '@open-pencil/scene-graph/geometry'
 import { graphOf } from '#core/figma-api/graph'
 import { defineTool, nodeNotFound } from '#core/tools/schema'
 
+/** `list_pages`: the current page's name and every page's id and name, in order. */
+export interface ListPagesResult {
+  current: string
+  pages: { id: string; name: string }[]
+}
+
 export const listPages = defineTool({
   name: 'list_pages',
   description: 'List all pages in the document.',
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({}),
   execute: (figma) => {
-    const pages = figma.root.children
-    return {
+    const result: ListPagesResult = {
       current: figma.currentPage.name,
-      pages: pages.map((page) => ({ id: page.id, name: page.name }))
+      pages: figma.root.children.map((page) => ({ id: page.id, name: page.name }))
     }
+    return result
   }
 })
 

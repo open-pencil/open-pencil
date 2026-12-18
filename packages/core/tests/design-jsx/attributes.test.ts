@@ -6,6 +6,7 @@ import { pick } from 'es-toolkit'
 import { renderJSX } from '@open-pencil/core/design-jsx'
 import { sceneNodeToJSX } from '@open-pencil/design-jsx'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { meshOfPaint } from '@open-pencil/scene-graph/mesh'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
@@ -73,6 +74,54 @@ describe('design JSX export round trip', () => {
       expect(sceneNodeToJSX(renderedRoot, graph)).toBe(jsx)
     }
   )
+})
+
+describe('mesh paints', () => {
+  test('a mesh fill keeps its mesh in the layer and exports as mesh()', async () => {
+    const graph = new SceneGraph()
+    const [source] = await renderJSX(
+      graph,
+      `<Frame w={80} h={40} bg={mesh({ columns: 2, rows: 2, colors: ['#ff0000', '#00ff00', '#0000ff', '#ffffff'], points: [[0, 0], { position: [1, 0], left: [-0.4, 0.1] }, [0, 1], [1, 1]] }, { opacity: 0.5 })} />`
+    )
+    const node = getNodeOrThrow(graph, source.id)
+    const [paint] = node.fills
+    expect(paint).toMatchObject({ type: 'IMAGE', opacity: 0.5 })
+    expect(paint).not.toHaveProperty('mesh')
+    const stored = expectDefined(meshOfPaint(node, paint), 'mesh').mesh
+    expect(stored.points[1]).toEqual({ position: { x: 1, y: 0 }, left: { x: -0.4, y: 0.1 } })
+
+    const jsx = sceneNodeToJSX(source.id, graph)
+    expect(jsx).toContain('{ position: [1, 0], left: [-0.4, 0.1] }')
+    const [result] = await renderJSX(graph, jsx)
+    const copy = getNodeOrThrow(graph, result.id)
+    expect(meshOfPaint(copy, copy.fills[0])?.mesh).toEqual(stored)
+  })
+
+  test('a uniform mesh exports without its points', async () => {
+    const graph = new SceneGraph()
+    const [source] = await renderJSX(
+      graph,
+      "<Frame w={10} h={10} bg={mesh({ columns: 2, rows: 2, colors: ['#000', '#fff', '#000', '#fff'] })} />"
+    )
+    expect(sceneNodeToJSX(source.id, graph)).not.toContain('points')
+  })
+
+  test('a huge grid is refused before any of it is built', async () => {
+    const graph = new SceneGraph()
+    await expect(
+      renderJSX(
+        graph,
+        "<Frame bg={mesh({ columns: 1000000000, rows: 2, colors: ['#000', '#000', '#000', '#000'] })} />"
+      )
+    ).rejects.toThrow(/mesh\(\) expects/)
+  })
+
+  test('a mesh whose colours do not fill its grid says what it expects', async () => {
+    const graph = new SceneGraph()
+    await expect(
+      renderJSX(graph, "<Frame bg={mesh({ columns: 3, rows: 2, colors: ['#000'] })} />")
+    ).rejects.toThrow(/mesh\(\) expects/)
+  })
 })
 
 describe('shader paints', () => {

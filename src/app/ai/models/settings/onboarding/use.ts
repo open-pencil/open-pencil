@@ -23,6 +23,7 @@ import { isTauri } from '@/app/tauri/env'
 import { applyOnboardingPlan } from './apply'
 import { existingOnboardingConnection, useOnboardingConnections } from './connections'
 import { currentOnboardingModels } from './current'
+import { useAgentImageInput } from './images'
 import {
   isOnboardingAccess,
   ONBOARDING_AGENTS,
@@ -79,12 +80,26 @@ export function useAIOnboarding({
   const busy = ref(false)
   const saveResult = ref<SettingsSaveResult | null>(null)
 
-  const availability = { agentsAvailable, subscriptionsAvailable, current }
-  const recommended = computed(() => planOnboarding(answers, availability))
-  const roles = useOnboardingRoles(recommended, configured)
+  const agents = useAgentSetup()
+  // Whether the installed agents the person selected, or already uses, read images.
+  const agentImages = useAgentImageInput(() =>
+    agentsAvailable
+      ? uniq([...answers.access, ...configured.map((model) => model.providerID)]).filter(
+          (providerID) => agents.agentSetup(providerID).detected?.status === 'available'
+        )
+      : []
+  )
+  const availability = computed(() => ({
+    agentsAvailable,
+    subscriptionsAvailable,
+    current,
+    agentImages: agentImages.value
+  }))
+  const recommended = computed(() => planOnboarding(answers, availability.value))
+  const roles = useOnboardingRoles(recommended, configured, agentImages)
   const { plan } = roles
   /** Requested goals nothing selected covers; setup offers OpenRouter for them. */
-  const gaps = computed(() => uncoveredGoals(answers, availability))
+  const gaps = computed(() => uncoveredGoals(answers, availability.value))
   /** Setup can finish once there is a design model, planned or already configured. */
   const hasDesign = computed(() => recommended.value.design !== null || current.design !== null)
 
@@ -101,7 +116,6 @@ export function useAIOnboarding({
   const connections = useOnboardingConnections({ plannedModel })
   const { connection, ready, markKeySaved } = connections
   const signIn = useOnboardingSignIn(connections)
-  const agents = useAgentSetup()
   // Look for installed agents when they are offered and when they are about to be connected.
   watch(step, (current) => {
     if (current === 'access' || current === 'connect') void agents.refreshAgents()

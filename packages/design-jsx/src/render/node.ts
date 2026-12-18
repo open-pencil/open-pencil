@@ -6,11 +6,13 @@ import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { centerGlyph, iconOptionsSchema, readIconTint } from '@open-pencil/scene-graph/icons'
 import type { Size } from '@open-pencil/scene-graph/primitives'
+import { clearSlotContent } from '@open-pencil/scene-graph/slots'
 
 import type { RekaScope } from '../behaviours'
 import { renderRekaNode } from '../behaviours/render'
 import { componentIdNamed, renderInstanceNode } from '../components/instances'
 import { bindProperties, inferComponentSetProperties } from '../components/properties'
+import { instanceSlotFills } from '../components/slots'
 import { designJSXPropertyNames } from '../definitions'
 import { elementNodeType, elementOwnLayer, type OwnLayerRenderer } from '../elements'
 import {
@@ -20,10 +22,12 @@ import {
   propsToOverrides,
   shapeOverrides
 } from '../overrides'
+import { motionOverrides } from '../overrides/motion'
 import { placeVectorPaths } from '../overrides/vector'
 import type { LayerRefs } from '../refs'
-import { readElementProps, readLayerProps, type LayerProps } from '../schema'
-import type { DesignJSXServices, MarkdownService } from '../services'
+import { readElementProps, readLayerProps, specPropsSchema, type LayerProps } from '../schema'
+import type { DesignJSXServices, MarkdownReader, NestedRender } from '../services'
+import { SPEC_ELEMENT } from '../specs'
 import { isTextContent, TEXT_CONTENT_NAMES, textContentFields } from '../text-content'
 import { isTreeNode } from '../tree'
 import type { TreeNode } from '../tree'
@@ -31,6 +35,7 @@ import { isVariable } from '../variables'
 import { requireVariableId, resolveForLayer, variableModes } from '../variables/graph'
 import type { RenderOrder } from './order'
 import { applyBindings, layerMetadata, preparePropsForRender } from './props'
+import { resolvedArtworkShares, sizedToShares } from './shares'
 import type { RenderOptions } from './types'
 
 /**
@@ -59,7 +64,12 @@ function renderOwnLayerElement(
   const parentLayout = graph.getNode(parentId)?.layoutMode ?? 'NONE'
   const layer = omitBy(
     {
-      ...propsToOverrides(readElementProps(element.layer, props), false, parentLayout),
+      ...propsToOverrides(
+        readElementProps(element.layer, props),
+        false,
+        parentLayout,
+        graph.documentColorSpace
+      ),
       ...layerMetadata(modes, bound.references)
     },
     (value) => value === undefined
@@ -72,7 +82,8 @@ function renderOwnLayerElement(
       propsToOverrides(
         preparePropsForRender(graph, spanProps, true, { parentId, modes }).props,
         true,
-        'NONE'
+        'NONE',
+        graph.documentColorSpace
       )
     graph.updateNode(textLayer.id, textContentFields(tree, {}, textLayer, spanOverrides))
   }
@@ -127,27 +138,39 @@ function applyIconSize(
   if (typeof h !== 'number') overrides.height = size
 }
 
+/**
+ * An `<Icon>`, fetched at the size its box gives when it is asked for. Its box is read again once
+ * the icon arrives, as a share of the parent may have changed while it loaded, and the glyph is
+ * placed in that box, at the shorter side, centered along the other.
+ */
 async function renderIconNode<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
   tree: TreeNode,
   parentId: string
-): Promise<SceneNode> {
-  const props = readLayerProps(tree.props)
-  const iconName = props.name
+): Promise<{ node: SceneNode; shares: Partial<SceneNode> }> {
+  const { name: iconName, options: written } = readLayerProps(tree.props)
   if (!iconName) throw new Error('<Icon> requires a name prop (e.g. name="lucide:heart")')
-
-  // An icon is square, so it fits the smaller side of its box and sits in the middle of the other.
-  const box = artworkBox(props)
-  const size = Math.min(box.width, box.height)
-  const options = v.safeParse(iconOptionsSchema, props.options ?? {})
+  const options = v.safeParse(iconOptionsSchema, written ?? {})
   if (!options.success)
     throw new Error('<Icon> options map option names to numbers or strings (e.g. { wght: 600 })')
-  const artwork = await graph.waitOutsideEdit(services.icon(iconName, size, options.output))
+  // A box that starts empty asks at the default size: artwork built at nothing cannot scale to
+  // the box a share gives it once the parent has room.
+  const side = artworkSide(resolvedArtworkShares(graph, tree.props, parentId).props)
+  const asked = side > 0 ? side : DEFAULT_ARTWORK_SIZE
+  const artwork = await graph.waitOutsideEdit(services.icon(iconName, asked, options.output))
   if (!artwork) throw new Error(`Icon "${iconName}" not found`)
-  const node = placeArtwork(services, graph, artwork, props, size, parentId)
+  const { props, shares } = resolvedArtworkShares(graph, tree.props, parentId)
+  const size = artworkSide(props)
+  const node = placeArtwork(services, graph, artwork, readLayerProps(props), size, parentId)
   centerGlyph(graph, node.id, size)
-  return graph.getNode(node.id) ?? node
+  return { node: graph.getNode(node.id) ?? node, shares }
+}
+
+/** The side of the square an icon fits: its box's shorter one. */
+function artworkSide(props: Record<string, unknown>): number {
+  const box = artworkBox(readLayerProps(props))
+  return Math.min(box.width, box.height)
 }
 
 function placeArtwork<Artwork>(
@@ -166,12 +189,15 @@ function placeArtwork<Artwork>(
   if (modes) overrides.variableModes = modes
   const variableId = isVariable(props.color) ? requireVariableId(graph, props.color) : undefined
   const resolved = variableId && resolveForLayer(graph, variableId, parentId, modes)
-  if (isVariable(props.color) && typeof resolved !== 'object')
+  const resolvedColor = typeof resolved === 'object' && 'r' in resolved ? resolved : undefined
+  if (isVariable(props.color) && !resolvedColor)
     throw new Error(`Cannot resolve color variable ${props.color.name} for color`)
-  const color =
-    typeof resolved === 'object'
-      ? resolved
-      : parseColor(typeof props.color === 'string' ? props.color : '#000000')
+  const color = resolvedColor
+    ? resolvedColor
+    : parseColor(
+        typeof props.color === 'string' ? props.color : '#000000',
+        graph.documentColorSpace
+      )
   const node = services.createArtwork(graph, artwork, { parentId, size, color, overrides })
   if (variableId) bindSolidPaints(graph, node, variableId)
   return node
@@ -219,6 +245,16 @@ function renderSVGNode<Artwork>(
   return placeArtwork(services, graph, artwork, props, Math.max(box.width, box.height), parentId)
 }
 
+function renderSVGArtwork<Artwork>(
+  services: DesignJSXServices<Artwork>,
+  graph: SceneGraph,
+  tree: TreeNode,
+  parentId: string
+): { node: SceneNode; shares: Partial<SceneNode> } {
+  const { props, shares } = resolvedArtworkShares(graph, tree.props, parentId)
+  return { node: renderSVGNode(services, graph, { ...tree, props }, parentId), shares }
+}
+
 async function renderArtworkNode<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
@@ -234,12 +270,14 @@ async function renderArtworkNode<Artwork>(
     componentIdNamed(graph),
     context?.properties
   )
-  const artwork = { ...tree, props: bound.props }
-  const node =
+  const { node, shares } =
     tree.type === 'icon'
-      ? await renderIconNode(services, graph, artwork, parentId)
-      : renderSVGNode(services, graph, artwork, parentId)
-  const metadata: Partial<SceneNode> = layerMetadata(undefined, bound.references)
+      ? await renderIconNode(services, graph, { ...tree, props: bound.props }, parentId)
+      : renderSVGArtwork(services, graph, { ...tree, props: bound.props }, parentId)
+  const metadata: Partial<SceneNode> = {
+    ...layerMetadata(undefined, bound.references),
+    ...shares
+  }
   if (typeof bound.props.visible === 'boolean') metadata.visible = bound.props.visible
   if (Object.keys(metadata).length > 0) graph.updateNode(node.id, metadata)
   return node
@@ -258,7 +296,7 @@ export function elementOverrides(
   tree: TreeNode,
   parentId: string,
   context?: RenderContext,
-  markdown?: MarkdownService
+  markdown?: MarkdownReader
 ): ElementOverrides {
   const parentLayout = graph.getNode(parentId)?.layoutMode ?? 'NONE'
   const isText = nodeType === 'TEXT'
@@ -274,15 +312,21 @@ export function elementOverrides(
   const layer = { parentId, modes }
   const { props, bindings } = preparePropsForRender(graph, bound.props, isText, layer)
   const overrides = {
-    ...propsToOverrides(props, isText, parentLayout),
+    ...propsToOverrides(props, isText, parentLayout, graph.documentColorSpace),
     ...shapeOverrides(nodeType, props),
+    ...motionOverrides(graph, props),
     ...layerMetadata(modes, bound.references)
   }
 
   if (isText) {
     // A span's variables give their values; characters keep no bindings of their own.
     const spanOverrides = (spanProps: Record<string, unknown>) =>
-      propsToOverrides(preparePropsForRender(graph, spanProps, true, layer).props, true, 'NONE')
+      propsToOverrides(
+        preparePropsForRender(graph, spanProps, true, layer).props,
+        true,
+        'NONE',
+        graph.documentColorSpace
+      )
     Object.assign(overrides, textContentFields(tree, props, overrides, spanOverrides, markdown))
   }
   return { overrides, bindings }
@@ -298,6 +342,10 @@ export interface RenderContext {
   created: string[]
   /** The component properties the render created, which a failed render removes. */
   properties: string[]
+  /** The Markdown of the render's `<Text markdown>` elements, read before it drew. */
+  markdown?: MarkdownReader
+  /** Renders into the graph within this render, as a `<Spec>`'s instance blocks do. */
+  nested: NestedRender
 }
 
 /**
@@ -320,6 +368,32 @@ async function renderChildren(
   return rendered
 }
 
+/**
+ * `<Instance>`: the instance, with the layers written for its slots in place of the component's.
+ * A slot that fails to render takes the instance with it, as a failed binding does.
+ */
+async function renderInstanceElement(
+  graph: SceneGraph,
+  tree: TreeNode,
+  parentId: string,
+  context: RenderContext | undefined,
+  render: (child: TreeNode, slotId: string) => Promise<SceneNode>
+): Promise<SceneNode> {
+  const instance = await renderInstanceNode(graph, tree, parentId, context)
+  try {
+    for (const { slot, content } of instanceSlotFills(graph, instance, tree)) {
+      clearSlotContent(graph, slot)
+      await renderChildren(graph, content, slot.frame.id, context, (child) =>
+        render(child, slot.frame.id)
+      )
+    }
+  } catch (error) {
+    graph.deleteNode(instance.id)
+    throw error
+  }
+  return instance
+}
+
 export async function renderNode<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
@@ -335,6 +409,33 @@ export async function renderNode<Artwork>(
 }
 
 /**
+ * `<Spec>`: the spec with its Markdown, its blocks drawn by the engine's `spec` service, its
+ * instance blocks within this render.
+ */
+async function renderSpecElement<Artwork>(
+  services: DesignJSXServices<Artwork>,
+  graph: SceneGraph,
+  tree: TreeNode,
+  parentId: string,
+  context?: RenderContext
+): Promise<SceneNode> {
+  if (!services.spec) throw new Error('<Spec> needs an engine that draws Markdown')
+  if (!context) throw new Error('<Spec> renders only within a render')
+  const element = elementOwnLayer(SPEC_ELEMENT)
+  if (!element) throw new Error('<Spec> is not defined')
+  const spec = renderOwnLayerElement(graph, tree, parentId, element, context)
+  const { markdown } = readElementProps(specPropsSchema, tree.props)
+  try {
+    await services.spec(graph, spec.id, markdown ?? '', context.nested)
+  } catch (error) {
+    // A failed render leaves no layers behind, as one whose binding fails.
+    graph.deleteNode(spec.id)
+    throw error
+  }
+  return spec
+}
+
+/**
  * The elements rendered their own way rather than as the layer their definition names, or null
  * for any other element.
  */
@@ -343,14 +444,19 @@ function renderOwnElement<Artwork>(
   graph: SceneGraph,
   tree: TreeNode,
   parentId: string,
-  context?: RenderContext
+  context?: RenderContext,
+  onNode?: RenderOptions['onNode']
 ): Promise<SceneNode> | null {
   switch (tree.type) {
     case 'icon':
     case 'svg':
       return renderArtworkNode(services, graph, tree, parentId, context)
     case 'instance':
-      return renderInstanceNode(graph, tree, parentId, context)
+      return renderInstanceElement(graph, tree, parentId, context, (child, slotId) =>
+        renderNode(services, graph, child, slotId, onNode, undefined, context)
+      )
+    case SPEC_ELEMENT:
+      return renderSpecElement(services, graph, tree, parentId, context)
     default: {
       const element = elementOwnLayer(tree.type)
       return element
@@ -369,9 +475,9 @@ async function renderNodeContent<Artwork>(
   scope?: RekaScope,
   context?: RenderContext
 ): Promise<SceneNode> {
-  const own = renderOwnElement(services, graph, tree, parentId, context)
+  const own = renderOwnElement(services, graph, tree, parentId, context, onNode)
   if (own) {
-    const node = await own
+    const node = sizedToShares(graph, await own)
     context?.created.push(node.id)
     return node
   }
@@ -387,16 +493,22 @@ async function renderNodeContent<Artwork>(
         element,
         elementParentId,
         context,
-        services.markdown
+        context?.markdown
       )
-      const created = graph.createNode(nodeType, elementParentId, overrides)
+      const created = sizedToShares(graph, graph.createNode(nodeType, elementParentId, overrides))
       context?.created.push(created.id)
       applyBindings(graph, created.id, bindings)
       placeVectorPaths(graph, created, element.props, (network) => services.vectorBounds(network))
       return created
     },
     instance: async (element, elementParentId) => {
-      const instance = await renderInstanceNode(graph, element, elementParentId, context)
+      const instance = await renderInstanceElement(
+        graph,
+        element,
+        elementParentId,
+        context,
+        (child, slotId) => renderNode(services, graph, child, slotId, onNode, scope, context)
+      )
       context?.created.push(instance.id)
       return instance
     },
@@ -415,9 +527,9 @@ async function renderNodeContent<Artwork>(
     tree,
     parentId,
     context,
-    services.markdown
+    context?.markdown
   )
-  const node = graph.createNode(nodeType, parentId, overrides)
+  const node = sizedToShares(graph, graph.createNode(nodeType, parentId, overrides))
   context?.created.push(node.id)
   applyBindings(graph, node.id, bindings)
   placeVectorPaths(graph, node, tree.props, (network) => services.vectorBounds(network))

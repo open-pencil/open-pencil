@@ -1,5 +1,6 @@
 import type { Editor, NodeEditState } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { pointBounds, visualBoundsToRect } from '@open-pencil/scene-graph/geometry'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
 import { explicitSnapTargets } from '#vue/shared/input/snap/explicit-targets'
@@ -11,22 +12,12 @@ import {
 import type { DragEditNode } from '#vue/shared/input/types'
 
 function draggedVertexBounds(drag: DragEditNode, dx: number, dy: number): Rect | null {
-  if (drag.origPositions.size === 0) return null
-
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const position of drag.origPositions.values()) {
-    const x = position.x + dx
-    const y = position.y + dy
-    minX = Math.min(minX, x)
-    minY = Math.min(minY, y)
-    maxX = Math.max(maxX, x)
-    maxY = Math.max(maxY, y)
-  }
-
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+  const moved = Array.from(drag.origPositions.values(), (position) => ({
+    x: position.x + dx,
+    y: position.y + dy
+  }))
+  const bounds = pointBounds(moved)
+  return bounds && visualBoundsToRect(bounds)
 }
 
 function siblingSnapTargets(editor: Editor, editedNode: SceneNode): SceneNode[] {

@@ -364,6 +364,35 @@ describe('AI model profiles and role assignments', () => {
     expect(parsed?.models[1]?.capabilities).toEqual(['tools', 'vision'])
   })
 
+  test('keeps what a model OpenRouter’s list has since retired can do', () => {
+    const settings = settingsFixture()
+    const [design, fast] = settings.models
+    if (!fast) throw new Error('fixture has no fast model')
+    const parsed = parseAIModelSettings({
+      ...settings,
+      connections: [
+        ...settings.connections,
+        {
+          id: 'connection-openrouter',
+          providerID: 'openrouter',
+          customBaseURL: '',
+          customAPIType: 'completions',
+          credentialProfileId: 'openrouter-main'
+        }
+      ],
+      models: [
+        design,
+        {
+          ...fast,
+          connectionId: 'connection-openrouter',
+          modelID: 'google/gemini-4-argon',
+          capabilities: ['tools']
+        }
+      ]
+    })
+    expect(parsed?.models[1]?.capabilities).toEqual(['tools', 'vision'])
+  })
+
   test('repairs assignments when removing a model', () => {
     expect(canRemoveModelProfile('model-design')).toBe(true)
     removeModelProfile('model-design')

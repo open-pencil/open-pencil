@@ -4,17 +4,17 @@ import { until, useMediaQuery } from '@vueuse/core'
 import { onMounted, onScopeDispose, shallowRef, watch } from 'vue'
 import IconSparkles from '~icons/lucide/sparkles'
 
+import type { JoinCollabRoom } from '@open-pencil/collab'
 import { CHAPTERS } from '@open-pencil/demo-tools/chapters'
 import { colorToCSS } from '@open-pencil/scene-graph/color'
 
 import type { useCollabIdentity } from '@/app/collab/identity'
 import { openRoomSession, type RoomSession } from '@/app/collab/session'
-import type { JoinCollabRoom } from '@/app/collab/transport'
 import type { EditorStore } from '@/app/editor/active-store'
 import AppButton from '@/components/ui/button/AppButton.vue'
 
 import { useRecordedChat } from '../ai/useRecordedChat'
-import { chapterSubject, frameStage, SCENES } from '../scenes'
+import { chapterSubject, frameStage, sceneBuilder, SCENES } from '../scenes'
 import StageCanvas from '../StageCanvas.vue'
 import { useStageDocument } from '../useStageDocument'
 import { useWheelEngagement } from '../useWheelEngagement'
@@ -48,8 +48,10 @@ function openRoom(store: EditorStore, origin: 'shared' | 'joined'): RoomSession 
   return opened
 }
 
+const heroStill = sceneBuilder(SCENES.heroStill)
+
 async function hostScene(store: EditorStore): Promise<void> {
-  await SCENES.heroStill(store)
+  await heroStill(store)
   openRoom(store, 'shared').shareDocument()
 }
 

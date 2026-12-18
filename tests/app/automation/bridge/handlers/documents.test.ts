@@ -39,16 +39,19 @@ describe('activate_document', () => {
   })
 })
 
-describe('graph commands', () => {
-  test('read the page page_id names rather than the first page', async () => {
+describe('read tools', () => {
+  test('read the page page_id names rather than the page on screen', async () => {
     const { store } = createTab()
     const pageId = store.graph.addPage('Second').id
     store.graph.createNode('FRAME', pageId, { name: 'On Second' })
 
-    const response = await settle(request('tree', { page_id: pageId }))
+    const response = await settle(
+      request('tool', { page_id: pageId, name: 'get_page_tree', args: {} })
+    )
 
     expect(response.result).toMatchObject({
-      page: { id: pageId, name: 'Second' },
+      page: 'Second',
+      pageId,
       children: [{ name: 'On Second' }]
     })
     expect(response.target).toMatchObject({ pageId })
@@ -109,6 +112,30 @@ describe("an MCP client's calls that name no document", () => {
   })
   afterEach(async () => {
     for (const session of ['mcp-1', 'mcp-2']) await request('agent_session_closed', { session })
+  })
+
+  test('a second eviction before the first document call keeps the original target', async () => {
+    const first = createTab()
+    await draw({ session: 'mcp-1', kind: 'mcp' })
+    createTab()
+    await request('agent_session_closed', { session: 'mcp-1', evicted: true })
+    await request('list_documents', { agent: { session: 'middle', kind: 'mcp', resumes: 'mcp-1' } })
+    await request('agent_session_closed', { session: 'middle', evicted: true, resumes: 'mcp-1' })
+    expect(
+      (await draw({ session: 'mcp-2', kind: 'mcp', resumes: 'middle' })).target?.documentId
+    ).toBe(first.id)
+  })
+
+  test('a lost initialize response and a missing open notice cannot redirect a resumed edit', async () => {
+    const first = createTab()
+    await draw({ session: 'mcp-1', kind: 'mcp' })
+    const second = createTab()
+    await request('agent_session_closed', { session: 'mcp-1', evicted: true })
+    await request('agent_session_opened', { session: 'lost', kind: 'mcp', resumes: 'mcp-1' })
+    const agent = { session: 'mcp-2', kind: 'mcp', resumes: 'mcp-1' }
+    expect((await draw(agent)).target?.documentId).toBe(first.id)
+    await draw(agent, { document_id: second.id })
+    expect((await draw(agent)).target?.documentId).toBe(second.id)
   })
 
   test('stay on the document the session last worked on when another tab comes to the front', async () => {

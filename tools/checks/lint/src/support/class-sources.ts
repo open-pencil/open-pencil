@@ -117,9 +117,12 @@ function visitTheme(node: ValueNode, visitor: ClassVisitor): void {
       }
       const key = keyName(property)
       if (key === 'defaultVariants') continue
-      if (key === 'compoundVariants' && property.value.type === 'ArrayExpression') {
-        for (const entry of property.value.elements)
+      const variants = key === 'compoundVariants' ? unwrap(property.value) : null
+      if (variants?.type === 'ArrayExpression') {
+        for (const element of variants.elements) {
+          const entry = unwrap(element)
           if (entry?.type === 'ObjectExpression') visitClassKey(entry, visitor)
+        }
         continue
       }
       visitTheme(property.value, visitor)

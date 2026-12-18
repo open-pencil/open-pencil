@@ -1,9 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import ColorFillStates from './examples/States.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Vue SDK/Primitives/Color and Fill',
   component: ColorFillStates,
   tags: ['autodocs'],
@@ -15,12 +16,9 @@ const meta = {
       }
     }
   }
-} satisfies Meta<typeof ColorFillStates>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const StateMatrix: Story = {
+export const StateMatrix = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('img', { name: 'Transparent fill' })).toHaveAttribute(
@@ -57,4 +55,4 @@ export const StateMatrix: Story = {
     await userEvent.keyboard('{Home}')
     await expect(slider).toHaveAttribute('aria-valuenow', '0')
   }
-}
+})

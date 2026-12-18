@@ -2,6 +2,8 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import type { EditorContext } from '#core/editor/types'
 
+import { recordFieldEdits } from './edit'
+
 export function collectNodePositions(
   ctx: EditorContext,
   ids: Iterable<string>
@@ -14,17 +16,18 @@ export function collectNodePositions(
   return positions
 }
 
+/** Records layers already moved from `originals` to where they are now as one undo step. */
 export function pushPositionUndo(
   ctx: EditorContext,
   label: string,
-  originals: Map<string, Vector>,
-  finals: Map<string, Vector>
+  originals: ReadonlyMap<string, Vector>
 ): void {
-  ctx.undo.push({
-    label,
-    forward: () => applyPositions(ctx, finals),
-    inverse: () => applyPositions(ctx, originals)
-  })
+  recordFieldEdits(
+    ctx,
+    { label },
+    // Positions only, whatever else a caller's map carries.
+    [...originals].map(([id, { x, y }]) => ({ id, before: { x, y } }))
+  )
 }
 
 /**
@@ -37,18 +40,5 @@ export function commitPositionChange(
   originals: Map<string, Vector>
 ): void {
   for (const id of originals.keys()) ctx.runLayoutForNode(id)
-  const finals = collectNodePositions(ctx, originals.keys())
-  const moved = [...finals].some(([id, place]) => {
-    const before = originals.get(id)
-    return !before || before.x !== place.x || before.y !== place.y
-  })
-  if (moved) pushPositionUndo(ctx, label, originals, finals)
-}
-
-function applyPositions(ctx: EditorContext, positions: Map<string, Vector>): void {
-  for (const [id, pos] of positions) {
-    // Positions only, whatever else a caller's map carries.
-    ctx.graph.updateNode(id, { x: pos.x, y: pos.y })
-    ctx.runLayoutForNode(id)
-  }
+  pushPositionUndo(ctx, label, originals)
 }

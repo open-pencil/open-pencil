@@ -11,6 +11,7 @@ import { readFigDocument } from '@/app/document/io/fig'
 import { applyImportedDocument } from '@/app/document/io/imported-document'
 import { readReloadSource } from '@/app/document/io/reload-source'
 import { captureReloadState, restoreReloadState } from '@/app/document/io/reload-state'
+import { readFileModified } from '@/app/document/io/source/modified'
 import type { NamedDocumentState, OpenFileOptions } from '@/app/document/io/state'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import { notificationMessages } from '@/app/i18n/notifications'
@@ -22,7 +23,8 @@ type ReloadActionsOptions = {
   getFilePath: () => string | null
   getFileHandle: () => FileSystemFileHandle | null
   hasUnsavedChanges: () => boolean
-  markDocumentSaved: () => void
+  /** `modified` is the file's time, read before its bytes. */
+  markDocumentSaved: (modified: number | null) => void
   preparationController: EditorPreparationController
 }
 
@@ -38,6 +40,7 @@ export function createOpenActions({
     let succeeded = false
     try {
       load.update({ phase: 'reading', detail: file.name })
+      const modified = await readFileModified({ path, handle })
       await nextFrame()
       load.update({ phase: 'decoding', detail: file.name })
       const imported = await readFigDocument(file, load.signal)
@@ -47,7 +50,7 @@ export function createOpenActions({
       // Into a reused tab too, the document opens with the panels its kind starts with.
       state.showUI = resolveEditorProfile(editor.state).panelsOpen
       state.documentName = filename(file.name) ?? file.name
-      setDocumentSource(file.name, 'fig', handle, path)
+      setDocumentSource(file.name, 'fig', handle, path, modified)
       await fitCurrentPageToViewport()
       load.update({ phase: 'preparing-render', detail: state.documentName })
       editor.requestRender()
@@ -141,19 +144,25 @@ export function createReloadActions({
       // and it keeps loading pages and writing its archive from the copy this thread holds.
       stopFigReaderWorker(editor.graph)
       load.update({ phase: 'reading', detail: state.documentName })
+      // One file for both reads; its time, read before the bytes, is never newer than they are.
+      const path = getFilePath()
+      const handle = getFileHandle()
+      const modified = await readFileModified({ path, handle })
       const imported = await readReloadSource({
-        filePath: getFilePath(),
-        fileHandle: getFileHandle(),
+        filePath: path,
+        fileHandle: handle,
         signal: load.signal
       })
-      if (!imported) {
+      // A save to another file meanwhile, as Save As, leaves the document attached to that one.
+      const sameFile = () => getFilePath() === path && getFileHandle() === handle
+      if (!imported || !sameFile()) {
         succeeded = true
         return
       }
       await applyImportedDocument(editor, imported, load)
       // Saved as read, before the page it showed loads: an edit made while it loads, such as a
-      // page rename, is not in the file.
-      markDocumentSaved()
+      // page rename, is not in the file. Nor is it the file the document saves to now.
+      if (sameFile()) markDocumentSaved(modified)
       await restoreReloadState(editor, state, snapshot)
       editor.requestRender()
       succeeded = true

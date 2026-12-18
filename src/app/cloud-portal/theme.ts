@@ -2,6 +2,7 @@ import { useLocalStorage, usePreferredDark } from '@vueuse/core'
 import { watchEffect } from 'vue'
 
 import {
+  applyPageTheme,
   DEFAULT_THEME,
   resolveAppTheme,
   THEME_STORAGE_KEY,
@@ -20,8 +21,6 @@ export function usePortalTheme(): void {
   })
   const prefersDark = usePreferredDark()
   watchEffect(() => {
-    const value = resolveAppTheme(setting.value, prefersDark.value)
-    document.documentElement.dataset.theme = value
-    document.documentElement.style.colorScheme = value
+    applyPageTheme(resolveAppTheme(setting.value, prefersDark.value))
   })
 }

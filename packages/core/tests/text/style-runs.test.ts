@@ -81,6 +81,18 @@ describe('runsAfterTyping', () => {
     expect(runsAfterTyping([bold], 8, 5, 5, 2)).toEqual([{ ...bold, length: 5 }])
   })
 
+  test('typing after characters bound to a variable takes their style but not the binding', () => {
+    const token: StyleRun = {
+      start: 2,
+      length: 3,
+      style: { fontWeight: 700, boundVariables: { characters: 'VariableID:1:2', fontSize: 'v' } }
+    }
+    expect(runsAfterTyping([token], 8, 5, 5, 2)).toEqual([
+      token,
+      { start: 5, length: 2, style: { fontWeight: 700, boundVariables: { fontSize: 'v' } } }
+    ])
+  })
+
   test('typing at the start of a run takes the style before it', () => {
     expect(runsAfterTyping([bold], 8, 2, 2, 1)).toEqual([{ ...bold, start: 3 }])
   })

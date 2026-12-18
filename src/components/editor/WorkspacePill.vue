@@ -8,13 +8,14 @@ import IconButton from '@/components/ui/button/IconButton.vue'
 
 /**
  * The pill of the canvas-only layout: the document name and the way back. In preview it says
- * so, resets the controls, and leaves preview.
+ * so, pauses and plays the page's motion, resets the controls and the motion, and leaves preview.
  */
 const {
   documentName,
   mode,
   shortcut,
-  chatOpen = false
+  chatOpen = false,
+  motion = null
 } = defineProps<{
   documentName: string
   mode: 'collapsed' | 'preview'
@@ -22,8 +23,16 @@ const {
   shortcut: string
   /** Whether the AI chat floats over the canvas, which the pill opens and closes. */
   chatOpen?: boolean
+  /** Whether preview plays the page's motion or holds it paused; none without motion. */
+  motion?: 'playing' | 'paused' | null
 }>()
-const emit = defineEmits<{ showUi: []; toggleChat: []; reset: []; leave: [] }>()
+const emit = defineEmits<{
+  showUi: []
+  toggleChat: []
+  reset: []
+  leave: []
+  toggleMotion: []
+}>()
 const editor = useMessages('editor')
 </script>
 
@@ -60,6 +69,15 @@ const editor = useMessages('editor')
         <icon-lucide-play class="size-3" />
         {{ editor.previewing }}
       </span>
+      <IconButton
+        v-if="motion"
+        :label="motion === 'playing' ? editor.pausePreview : editor.playPreview"
+        data-property="preview-motion"
+        @click="emit('toggleMotion')"
+      >
+        <icon-lucide-pause v-if="motion === 'playing'" class="size-3.5" />
+        <icon-lucide-play v-else class="size-3.5" />
+      </IconButton>
       <AppButton size="xs" variant="soft" data-property="preview-reset" @click="emit('reset')">
         <icon-lucide-rotate-ccw class="size-3" />
         {{ editor.resetPreview }}

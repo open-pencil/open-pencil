@@ -1,7 +1,8 @@
-import { test, expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { test, expect, openPage } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { getSelectedNode, getEditingTextId, getNodeById } from '#tests/helpers/store'
 
@@ -11,7 +12,8 @@ let canvas: CanvasHelper
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
+  // Tall enough for the whole Typography section, which its screenshot shows.
+  page = await openPage(browser, { viewport: { width: 1280, height: 1100 } })
   await page.goto('/?test')
   canvas = new CanvasHelper(page)
   await canvas.waitForInit()
@@ -38,10 +40,8 @@ test.afterAll(async () => {
 
 test('double-click enters text edit mode', async () => {
   await canvas.dblclick(275, 215)
-  await page.waitForTimeout(200)
 
-  const editingId = await getEditingTextId(page)
-  expect(editingId).not.toBeNull()
+  await expect.poll(() => getEditingTextId(page)).not.toBeNull()
   canvas.assertNoErrors()
 })
 
@@ -77,6 +77,10 @@ test('typography controls use compact labeled anatomy', async () => {
 })
 
 test('advanced typography controls update case, alignment, truncation, and features', async () => {
+  await canvas.pressKey('Escape')
+  await canvas.waitForRender()
+  await canvas.click(275, 215)
+  await canvas.waitForRender()
   const typography = page.getByRole('region', { name: 'Typography' })
   const nodeId = expectDefined(await getSelectedNode(page), 'selected text node').id
 
@@ -140,21 +144,11 @@ test('bold button toggles fontWeight to 700 then back to 400', async () => {
   const boldBtn = page.getByRole('toolbar', { name: 'Text formatting' }).getByRole('button', {
     name: /^Bold/
   })
-  await expect(boldBtn).toBeVisible({ timeout: 3000 })
-  await page.waitForTimeout(200)
   await boldBtn.click()
-  await page.waitForTimeout(500)
-  await canvas.waitForRender()
-
-  const bold = await getNodeById(page, nodeId)
-  expect(bold?.fontWeight).toBe(700)
+  await expect.poll(async () => (await getNodeById(page, nodeId))?.fontWeight).toBe(700)
 
   await boldBtn.click()
-  await page.waitForTimeout(500)
-  await canvas.waitForRender()
-
-  const normal = await getNodeById(page, nodeId)
-  expect(normal?.fontWeight).toBe(400)
+  await expect.poll(async () => (await getNodeById(page, nodeId))?.fontWeight).toBe(400)
   canvas.assertNoErrors()
 })
 
@@ -164,7 +158,7 @@ test('Cmd+I toggles italic', async () => {
   const nodeId = expectDefined(await getSelectedNode(page), 'selected text node').id
 
   await canvas.dblclick(275, 215)
-  await expect.poll(() => getEditingTextId(page), { timeout: 5000 }).toBeTruthy()
+  await expect.poll(() => getEditingTextId(page)).toBeTruthy()
 
   await page.keyboard.press('End')
   await page.keyboard.press('Meta+i')
@@ -183,7 +177,8 @@ test('double-click word select changes canvas screenshot', async () => {
   const baseline = await canvas.screenshotCanvas()
 
   await canvas.dblclick(275, 215)
-  await page.waitForTimeout(200)
+  await expect.poll(() => getEditingTextId(page)).not.toBeNull()
+  await canvas.waitForRender()
 
   const selected = await canvas.screenshotCanvas()
 
@@ -195,7 +190,7 @@ test('double-click word select changes canvas screenshot', async () => {
 
 test('Alt+ArrowRight word navigation stays in text edit mode', async () => {
   await canvas.dblclick(275, 215)
-  await page.waitForTimeout(200)
+  await expect.poll(() => getEditingTextId(page)).not.toBeNull()
 
   await page.keyboard.press('Alt+ArrowRight')
   await canvas.waitForRender()

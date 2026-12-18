@@ -59,7 +59,12 @@ const files = useMessages('files')
       </template>
     </AppAlert>
 
-    <div v-if="state === 'loading'" :class="ui.list()" :aria-label="t.homeLoadingFiles">
+    <div
+      v-if="state === 'loading'"
+      :class="ui.list()"
+      role="status"
+      :aria-label="t.homeLoadingFiles"
+    >
       <div v-for="index in 3" :key="index" :class="ui.skeleton()" />
     </div>
 
@@ -91,7 +96,13 @@ const files = useMessages('files')
         <span :class="ui.body()">
           <span :class="ui.name()">
             <span v-if="document.kind" class="sr-only">
-              {{ document.kind === 'board' ? files.createBoard : files.createDesign }},
+              {{
+                {
+                  design: files.createDesign,
+                  board: files.createBoard,
+                  slides: files.createSlides
+                }[document.kind ?? 'design']
+              }},
             </span>
             {{ document.name }}
           </span>

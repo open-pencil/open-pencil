@@ -41,31 +41,33 @@ export const metricsTileTheme = {
     value: 'text-2xl font-semibold tabular-nums',
     detail: 'flex flex-wrap items-center gap-x-1 text-2xs text-muted tabular-nums',
     change: 'font-medium data-[direction=up]:text-success data-[direction=down]:text-error',
-    trend: 'mt-2 h-8'
+    reading: 'font-medium text-surface',
+    // Pinned to the bottom, so a detail that wraps never lifts one tile's bars above the others.
+    trend: 'mt-auto box-content h-8 pt-2'
   }
 } as const
 
-/** Recent sign-ups, drawn like the Cloud console's lists. */
-export const metricsWaitlistTheme = {
-  slots: {
-    list: 'flex flex-col',
-    row: 'flex min-h-9 items-center gap-3 border-b border-border py-1.5 text-xs last:border-b-0',
-    domain: 'min-w-0 flex-1 truncate font-medium',
-    time: 'shrink-0 text-2xs text-muted tabular-nums',
-    more: 'mt-2',
-    status:
-      'shrink-0 rounded px-1.5 py-px text-3xs font-medium data-[confirmed=false]:bg-panel-field data-[confirmed=false]:text-muted data-[confirmed=true]:bg-success/10 data-[confirmed=true]:text-success'
-  }
-} as const
-
-/** The busiest networks as a compact table: AS number, operator, share, and pings. */
+/** The busiest networks as a compact table: AS number, operator, new, unchecked, share, and pings. */
 export const metricsNetworksTheme = {
   slots: {
     table: 'w-full table-fixed text-xs',
     row: 'h-9 border-b border-border last:border-b-0 [&>th]:h-7 [&>th]:text-2xs [&>th]:font-normal [&>th]:text-muted',
-    asn: 'w-16 text-start text-muted tabular-nums',
+    asn: 'w-14 text-start text-muted tabular-nums',
     name: 'truncate pe-3 text-start font-medium',
-    number: 'w-16 text-end tabular-nums'
+    number: 'w-18 text-end tabular-nums'
+  }
+} as const
+
+/** Every install's returns from the pings: one row per app, first days and the share reaching each day. */
+export const metricsStepReturnsTheme = {
+  slots: {
+    root: 'flex flex-col gap-1',
+    heading: 'text-2xs font-medium text-muted',
+    note: 'text-2xs text-muted',
+    table: 'w-full table-fixed text-xs',
+    row: 'h-9 border-b border-border last:border-b-0 [&>th]:h-7 [&>th]:text-2xs [&>th]:font-normal [&>th]:text-muted',
+    name: 'truncate pe-3 text-start font-medium',
+    number: 'w-18 text-end tabular-nums'
   }
 } as const
 
@@ -87,7 +89,9 @@ export const metricsRangePickerTheme = {
 /** Day 1, 7, and 30 above the retention curve; a day without data yet is a quiet dash. */
 export const metricsRetentionTheme = {
   slots: {
-    root: 'flex flex-col gap-3',
+    root: 'mt-2 flex flex-col gap-1 border-t border-border pt-3',
+    heading: 'text-2xs font-medium text-muted',
+    note: 'mb-2 text-2xs text-muted',
     stats: 'grid grid-cols-3 gap-4',
     stat: 'flex flex-col gap-0.5',
     statLabel: 'text-2xs text-muted',

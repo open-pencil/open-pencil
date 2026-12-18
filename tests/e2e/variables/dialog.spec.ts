@@ -181,9 +181,9 @@ test('color swatch opens color picker', async () => {
   await createColorVariable('SwatchVar')
   // close dialog if open from previous test
   await editor.page.keyboard.press('Escape')
-  await editor.page.waitForTimeout(200)
+  await expect(editor.page.getByTestId('variables-dialog')).toBeHidden()
   await openVariables().click()
-  await expect(editor.page.getByTestId('variables-dialog')).toBeVisible({ timeout: 3000 })
+  await expect(editor.page.getByTestId('variables-dialog')).toBeVisible()
 
   await variableRows().filter({ hasText: 'SwatchVar' }).click()
   await expect(

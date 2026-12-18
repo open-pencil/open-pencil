@@ -1,10 +1,11 @@
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import type { EditorState } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { colorToHex } from '@open-pencil/scene-graph/color'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import { expect } from '#tests/e2e/fixtures'
 import { showView } from '#tests/helpers/canvas/page-scene'
 import { toolbarToolTestId } from '#tests/helpers/test-ids'
 
@@ -13,6 +14,9 @@ export const ORIGIN = 100
 
 /** A board tool the toolbar keeps hidden until Customize toolbar shows it. */
 export type HiddenTool = 'STICKY' | 'CONNECTOR' | 'SHAPE_WITH_TEXT'
+
+/** A tool that places a generated frame: a hidden board tool, or the spec tool, always shown. */
+export type GeneratedFrameTool = HiddenTool | 'SPEC'
 
 export interface ToolFocus {
   tool: string
@@ -38,7 +42,7 @@ export function hexColor(color: Color | undefined): string {
  * What every driver of a hidden board tool shares, on a page shown at 100% with its origin
  * `ORIGIN` px into the canvas: the view, page points, focus, and showing and picking the tool.
  */
-export function toolDriver(page: () => Page, tool: HiddenTool, switchName: string) {
+export function toolDriver(page: () => Page, tool: GeneratedFrameTool, switchName: string) {
   const button = () => page().getByTestId(toolbarToolTestId(tool))
   return {
     /** Setup: shows the page's origin at a known canvas point. */

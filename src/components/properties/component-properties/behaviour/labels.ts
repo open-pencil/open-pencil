@@ -1,6 +1,10 @@
 import { computed } from 'vue'
 
-import type { BehaviourKind, InteractionState } from '@open-pencil/scene-graph/behaviours'
+import type {
+  BehaviourKind,
+  InteractionState,
+  ListingPart
+} from '@open-pencil/scene-graph/behaviours'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 /** Translated names of behaviour kinds, values, parts, and interaction states. */
@@ -33,7 +37,16 @@ export function useBehaviourLabels() {
         label: p.behaviourCollapsible,
         description: p.behaviourCollapsibleDescription
       },
-      accordion: { label: p.behaviourAccordion, description: p.behaviourAccordionDescription }
+      accordion: { label: p.behaviourAccordion, description: p.behaviourAccordionDescription },
+      popover: { label: p.behaviourPopover, description: p.behaviourPopoverDescription },
+      tooltip: { label: p.behaviourTooltip, description: p.behaviourTooltipDescription },
+      hoverCard: { label: p.behaviourHoverCard, description: p.behaviourHoverCardDescription },
+      dropdownMenu: {
+        label: p.behaviourDropdownMenu,
+        description: p.behaviourDropdownMenuDescription
+      },
+      select: { label: p.behaviourSelect, description: p.behaviourSelectDescription },
+      dialog: { label: p.behaviourDialog, description: p.behaviourDialogDescription }
     }
     const values: Record<string, string> = {
       value: p.behaviourValue,
@@ -52,6 +65,9 @@ export function useBehaviourLabels() {
       trigger: p.behaviourTrigger,
       content: p.behaviourContent,
       panels: p.behaviourPanels,
+      title: p.behaviourTitle,
+      description: p.behaviourDescription,
+      viewport: p.behaviourViewport,
       items: p.behaviourItems,
       increment: p.behaviourIncrement,
       decrement: p.behaviourDecrement
@@ -74,8 +90,15 @@ export function useBehaviourLabels() {
       textField: p.behaviourText,
       textarea: p.behaviourText
     }
+    const listingRoles: Record<ListingPart | 'item', string> = {
+      item: p.listingItem,
+      group: p.listingGroup,
+      label: p.listingLabel,
+      separator: p.listingSeparator
+    }
     return {
       state: (state: InteractionState) => states[state],
+      listingRole: (role: ListingPart | 'item') => listingRoles[role],
       /** A value's name for this kind of control. */
       valueOf: (kind: BehaviourKind, id: string) =>
         (id === 'value' ? mainValue[kind] : undefined) ??

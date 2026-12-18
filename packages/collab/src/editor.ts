@@ -1,20 +1,23 @@
 import type {
-  DocumentColorSpace,
+  ColorProfile,
   DocumentKind,
   SceneGraph,
   SceneGraphEvents
 } from '@open-pencil/scene-graph'
-import type { HistoryChange, UndoEntry } from '@open-pencil/scene-graph/undo'
+import type { HistoryChange } from '@open-pencil/scene-graph/undo'
 import type { BindingScope } from '@open-pencil/scene-graph/variables'
 
 /** The editor events a room follows to send this peer's edits. */
 export interface CollabEditorEvents extends Omit<SceneGraphEvents, 'node:previewUpdated'> {
-  'history:changed': (change: HistoryChange, step?: UndoEntry) => void
+  'history:changed': (change: HistoryChange) => void
   /** An edit or batch ended without a step, rolled back or changing nothing. */
   'edit:discarded': () => void
   'document:libraries-changed': () => void
-  'document:color-space-changed': (colorSpace: DocumentColorSpace) => void
+  'document:color-space-changed': (colorSpace: ColorProfile) => void
   'document:kind-changed': (kind: DocumentKind) => void
+  /** A page's layers start loading from the editor's file; `page:loaded` follows when it ends. */
+  'page:loading': (pageId: string) => void
+  'page:loaded': (pageId: string) => void
 }
 
 /**
@@ -37,4 +40,9 @@ export interface CollabEditor {
   refreshVariables(scope: BindingScope): void
   /** Applies the document settings a peer changed: libraries, color space, kind. */
   refreshDocumentSettings(): void
+  /**
+   * Whether a page's layers are still in the file the editor opened, to be loaded when the page
+   * is first shown. Without it, every page is loaded.
+   */
+  isPagePending?(pageId: string): boolean
 }

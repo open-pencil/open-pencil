@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { setRawFields } from '#core-tests/helpers/fig/raw-fields'
+
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
@@ -31,15 +33,17 @@ describe('page backgrounds in the plugin API', () => {
     const page = graph.getNode(api.currentPage.id)
     expect(page).toBeDefined()
     if (!page) return
-    page.source.fig.rawNodeFields.backgroundPaints = [
-      {
-        type: 'SOLID',
-        color: { r: 0.5, g: 0.75, b: 1, a: 1 },
-        opacity: 1,
-        visible: true,
-        blendMode: 'NORMAL'
-      }
-    ]
+    setRawFields(page, {
+      backgroundPaints: [
+        {
+          type: 'SOLID',
+          color: { r: 0.5, g: 0.75, b: 1, a: 1 },
+          opacity: 1,
+          visible: true,
+          blendMode: 'NORMAL'
+        }
+      ]
+    })
 
     expect(api.currentPage.backgrounds).toEqual([
       {

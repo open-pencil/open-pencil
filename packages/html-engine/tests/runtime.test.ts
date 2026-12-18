@@ -3,6 +3,7 @@ import { join } from 'node:path'
 
 import { htmlToDesignDocument, type DesignDocument, type DesignElement } from '@open-pencil/dom-css'
 import { createHTMLEngineRuntime, loadHTMLEngine } from '@open-pencil/html-engine'
+import { computeStylesSync, createHTMLEngine } from '@open-pencil/html-engine/styles'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
@@ -31,6 +32,35 @@ async function styled(html: string, baseURL?: string) {
 }
 
 describe('the HTML engine runtime', () => {
+  test('styles a col written outside a colgroup, and the rows after it', async () => {
+    const element = (
+      tagName: string,
+      attrs: Record<string, string>,
+      children: DesignElement[] = []
+    ): DesignElement => ({
+      type: 'element',
+      tagName,
+      attrs,
+      children
+    })
+    // A document built without the HTML parser, which would have wrapped the col in a colgroup.
+    const document: DesignDocument = {
+      type: 'document',
+      children: [
+        element('table', {}, [
+          element('col', { id: 'column', style: 'opacity: 0.5' }),
+          element('tbody', {}, [
+            element('tr', {}, [element('td', { id: 'cell', style: 'opacity: 0.25' })])
+          ])
+        ])
+      ]
+    }
+    const styled = computeStylesSync(await createHTMLEngine(), document)
+
+    expect(elementById(styled, 'column').computedStyle?.opacity).toBe('0.5')
+    expect(elementById(styled, 'cell').computedStyle?.opacity).toBe('0.25')
+  })
+
   test('gives each element its computed style and its box', async () => {
     const document = await styled(
       `<style>.row { display: flex; gap: 10px; overflow: hidden }</style>
@@ -112,6 +142,27 @@ describe('the HTML engine runtime', () => {
 
     expect(span.layout?.fragments?.length).toBeGreaterThan(1)
     expect(span.layout?.lines).toBeUndefined()
+  })
+
+  test('records the words of each run of text on each line, and where each line starts', async () => {
+    const document = await styled(
+      `<p id="p" style="width: 220px; font: 16px/20px Inter">Swap <span id="box" style="display: inline-block; width: 60px">box</span> for text that runs on to the next line</p>`
+    )
+    const [before, , after] = elementById(document, 'p').children
+    const box = elementById(document, 'box').layout?.box
+    if (before?.type !== 'text' || after?.type !== 'text' || !box) throw new Error('Expected runs')
+    const [line] = before.lines ?? []
+    const [first, second] = after.lines ?? []
+    const start = after.lineStarts?.[1] ?? 0
+
+    // One line before the box, ending where it starts; the run after it starts on that line, past
+    // the box, and wraps from the left.
+    expect(before.lineStarts).toEqual([0])
+    expect(line.x + line.width).toBeLessThan(box.x)
+    expect(first.x).toBeGreaterThan(box.x + box.width - 1)
+    expect(second.x).toBe(line.x)
+    expect(after.text.slice(0, start).trim()).not.toBe('')
+    expect(after.text.slice(start)).toMatch(/^\S/)
   })
 
   test('lays text out in a font registered under an alias by either name', async () => {
@@ -238,14 +289,14 @@ describe('the HTML engine runtime', () => {
     expect(lines('b', 'row')).toEqual(['2', '4'])
   })
 
-  test('reports the SVG paint a stylesheet gives a shape', async () => {
+  test('reports the SVG paint a stylesheet gives a shape, its own color as currentcolor', async () => {
     const document = await styled(
       '<style>.icon path { fill: currentColor; stroke: rgb(0, 0, 255); stroke-width: 2 }</style><div style="color: rgb(204, 0, 0)"><svg class="icon"><path id="p" d="M0 0h1v1z"/></svg></div>'
     )
     const style = elementById(document, 'p').computedStyle ?? {}
 
     expect([style.fill, style.stroke, style['stroke-width']]).toEqual([
-      'rgb(204, 0, 0)',
+      'currentcolor',
       'rgb(0, 0, 255)',
       '2px'
     ])

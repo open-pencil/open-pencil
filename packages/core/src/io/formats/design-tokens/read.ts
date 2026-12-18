@@ -5,7 +5,7 @@ import * as v from 'valibot'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { pathName } from './paths'
-import { OPENPENCIL_EXTENSION } from './types'
+import { OPENPENCIL_EXTENSION, type DesignTokenFile } from './types'
 
 /** A file the user picked: its path within the folder or archive, and its text. */
 export interface DesignTokenSourceFile {
@@ -34,6 +34,10 @@ export interface ReadMode {
 
 export interface ReadCollection {
   name: string
+  /** The name a resolver file gives the collection, distinct where two share a name. */
+  resolverName?: string
+  /** The resolver file that names the collection, within which its resolver name is unique. */
+  resolverFile?: string
   modes: ReadMode[]
   modeAttribute: string | undefined
 }
@@ -41,6 +45,10 @@ export interface ReadCollection {
 export type DesignTokenReadIssue =
   | { kind: 'invalid-file'; file: string }
   | { kind: 'missing-file'; file: string; from: string }
+  /** A DESIGN.md key that has no token, such as `components`, by its dotted path. */
+  | { kind: 'unread-key'; file: string; key: string }
+  /** A DESIGN.md key given again in a later YAML block, which only its first gives. */
+  | { kind: 'duplicate-key'; file: string; key: string }
 
 /** What a set of token files holds: collections of modes, and composite tokens for styles. */
 export interface DesignTokenBundle {
@@ -56,8 +64,7 @@ const COMPOSITE_TYPES = new Set([
   'border',
   'gradient',
   'transition',
-  'strokeStyle',
-  'cubicBezier'
+  'strokeStyle'
 ])
 
 const documentSchema = v.pipe(v.string(), v.parseJson(), v.record(v.string(), v.unknown()))
@@ -224,6 +231,8 @@ function readResolver(reader: Reader, path: string, parsed: Document): ReadColle
     const { tokens, info } = sourceTokens(reader, path, set.sources)
     return {
       name: info.collection ?? name,
+      resolverName: name,
+      resolverFile: path,
       modes: [{ name: info.mode ?? 'Mode 1', tokens, isDefault: true, condition: info.condition }],
       modeAttribute: info.modeAttribute
     }
@@ -237,6 +246,8 @@ function readResolver(reader: Reader, path: string, parsed: Document): ReadColle
     }))
     collections.push({
       name: modes.find((entry) => entry.info.collection)?.info.collection ?? name,
+      resolverName: name,
+      resolverFile: path,
       modes: modes.map(({ context, tokens, info }) => ({
         name: info.mode ?? context,
         tokens,
@@ -335,15 +346,21 @@ function splitComposites(collections: readonly ReadCollection[]) {
 /**
  * Reads token files into collections and modes. A resolver document, a Tokens Studio `$themes`
  * file, or OpenPencil's mode extension says how files combine; otherwise each file is a mode of a
- * collection named after its folder, as Figma imports one mode per file.
+ * collection named after its folder, as Figma imports one mode per file. `documents` are token
+ * documents already read, which join the files.
  */
-export function readDesignTokens(files: readonly DesignTokenSourceFile[]): DesignTokenBundle {
+export function readDesignTokens(
+  files: readonly DesignTokenSourceFile[],
+  documents: readonly DesignTokenFile[] = []
+): DesignTokenBundle {
   const reader: Reader = { documents: new Map(), used: new Set(), issues: [] }
   for (const file of files) {
     const result = v.safeParse(documentSchema, file.text)
     if (result.success) reader.documents.set(pickedPath(file.path), result.output)
     else reader.issues.push({ kind: 'invalid-file', file: file.path })
   }
+  // Documents already read, such as a DESIGN.md's tokens, join the files.
+  for (const file of documents) reader.documents.set(pickedPath(file.path), file.content)
   const collections: ReadCollection[] = []
   for (const [path, parsed] of reader.documents) {
     if (!isResolver(parsed)) continue

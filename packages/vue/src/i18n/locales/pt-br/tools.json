@@ -11,11 +11,13 @@
   "pencil": "Lápis",
   "text": "Texto",
   "sticky": "Nota adesiva",
+  "spec": "Especificação",
   "shape": "Forma",
   "connector": "Conector",
   "hand": "Mão",
   "comment": "Comentário",
   "eyedropper": "Conta-gotas",
   "eyedropperSample": "Capturar uma cor da tela",
-  "scale": "Escalar"
+  "scale": "Escalar",
+  "zoom": "Zoom"
 }

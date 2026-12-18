@@ -25,8 +25,14 @@ const NODE_LIST_FIELDS = ['results', 'selection', 'nodes']
 const agentSessionSchema = v.object({
   session: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_SESSION_ID)),
   kind: v.picklist(['mcp', 'acp', 'harness']),
+  resumes: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_SESSION_ID))),
   client: v.fallback(
     v.optional(v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAME_LENGTH))),
+    undefined
+  ),
+  /** The name the call gave its agent, when several agents share the session. */
+  name: v.fallback(
+    v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_NAME_LENGTH))),
     undefined
   ),
   /** The app chat whose agent made the call, and the call's id in that chat. */
@@ -55,6 +61,8 @@ interface SessionAgent {
   store: EditorStore
   /** The ACP session of the subagent this agent shows, or undefined for the session's own agent. */
   subagent: string | undefined
+  /** The name its calls ask for, which the person may since have changed on the canvas. */
+  name: string | undefined
   handle: AgentHandle
   kind: AgentSession['kind']
   /**
@@ -67,8 +75,9 @@ interface SessionAgent {
 }
 
 /**
- * Each session's agents: its own in every document it works in, and one for each of its
- * subagents in every document they work in; tool calls name their document.
+ * Each session's agents: its own in every document it works in, one for each name its calls
+ * give, and one for each of its subagents in every document they work in; tool calls name their
+ * document.
  */
 const sessionAgents = new Set<SessionAgent>()
 
@@ -83,7 +92,8 @@ function findAgent(store: EditorStore, session: AgentSession): SessionAgent | un
     if (
       agent.session === session.session &&
       agent.store === store &&
-      agent.subagent === session.subagent
+      agent.subagent === session.subagent &&
+      agent.name === session.name
     ) {
       return agent
     }
@@ -99,7 +109,8 @@ function sessionAgent(store: EditorStore, session: AgentSession): SessionAgent {
       chat: session.chat,
       store,
       subagent: session.subagent,
-      handle: addAgent(store, session.kind, session.client || undefined),
+      name: session.name,
+      handle: addAgent(store, session.kind, session.client || undefined, session.name),
       kind: session.kind,
       replies: ++replyTokens
     }
@@ -201,8 +212,8 @@ export function agentFinished(
  * The app's own ACP or Pi chat ended a reply, finished, stopped, or failed: that chat's agent
  * rests now rather than when its idle timer runs out, and its subagents leave. Only the app's
  * chats send these kinds (`src/app/integrations/mcp`), so no outside MCP client is touched.
- * An ACP chat names itself with `chat`, so a reply ending leaves other chats' agents at work;
- * a Pi chat carries no chat id, so without one every agent of the kind rests.
+ * Each chat names itself with `chat`, so a reply ending leaves other chats' agents at work;
+ * without one, every agent of the kind rests.
  */
 export function restAgents(kind: Exclude<AgentSession['kind'], 'mcp'>, chat?: string): void {
   for (const agent of sessionAgents) {

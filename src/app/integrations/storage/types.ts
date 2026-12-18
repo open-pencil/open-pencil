@@ -1,5 +1,6 @@
 import type { CloudTransferProgress } from '@open-pencil/cloud/client'
-import type { DocumentKind } from '@open-pencil/scene-graph'
+import type { SkiaRenderer } from '@open-pencil/core/canvas'
+import type { DocumentKind, SceneGraph } from '@open-pencil/scene-graph'
 
 import type { CredentialResolver } from '@/app/settings/credentials/types'
 
@@ -40,6 +41,8 @@ export type StorageDocument = StorageDocumentMetadata & {
    * local copy based on the same revision is current.
    */
   revision?: string | null
+  /** The library the document was published as, when the provider keeps libraries. */
+  library?: { name: string } | null
 }
 
 /** Stored bytes and the revision they are, when the provider tracks revisions. */
@@ -54,7 +57,19 @@ export type StoragePutOptions = {
    * the write with `StorageRevisionConflictError` when the stored revision has moved on.
    */
   baseRevision?: string | null
+  /** The cover the save drew, which a provider that shows covers, as Cloud does, stores with it. */
+  cover?: Uint8Array | null
 }
+
+/**
+ * Draws a cover of `graph` with `renderer`, starting from `pageId`, the page in view; null when
+ * there is nothing to draw.
+ */
+export type StorageCoverDrawer = (
+  graph: SceneGraph,
+  renderer: SkiaRenderer,
+  pageId: string
+) => Uint8Array | null
 
 export type StoragePutResult = {
   /** The revision the write created, or null when the provider does not track revisions. */
@@ -116,7 +131,23 @@ export interface StorageAdapter {
     options?: StoragePutOptions
   ): Promise<StoragePutResult>
   deleteDocument(id: string): Promise<void>
-  getDocumentMetadata?(id: string): Promise<StorageDocumentMetadata | null>
+  /**
+   * The document's name and time, and, from a provider that tracks revisions, the revision it is
+   * at, so a local copy is judged current by it; null for a document that is not there.
+   */
+  getDocumentMetadata?(
+    id: string
+  ): Promise<(StorageDocumentMetadata & Pick<StorageDocument, 'revision'>) | null>
+  /**
+   * A mark of the document's stored bytes that changes whenever they do, read without them; null
+   * when the document is not there.
+   */
+  getDocumentRevision?(id: string): Promise<string | null>
+  /**
+   * The document's stored bytes with the mark `getDocumentRevision` reports for them, from one
+   * read; null bytes when the document is not there.
+   */
+  getDocumentObject?(id: string): Promise<LibraryObjectValue>
   getUsage(): Promise<StorageUsage>
   getThumbnail?(id: string): Promise<Uint8Array | null>
   libraryObjects?: LibraryObjectStore
@@ -155,6 +186,11 @@ export type StorageProviderRegistration = {
    * then leave them out, and the app reads them from the provider.
    */
   keepsComments?: boolean
+  /**
+   * Draws the cover the provider shows of each saved file, as Cloud's gallery and link previews
+   * do; a provider without one shows none, and its saves draw none.
+   */
+  drawCover?: StorageCoverDrawer
   createAdapter(runtime: StorageProviderRuntime): StorageAdapter
 }
 

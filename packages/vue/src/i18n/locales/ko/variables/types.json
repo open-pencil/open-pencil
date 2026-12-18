@@ -1,0 +1,14 @@
+{
+  "color": "색상",
+  "colorHint": "채우기 값",
+  "number": "숫자",
+  "numberHint": "크기, 간격, 불투명도",
+  "text": "텍스트",
+  "textHint": "문구 및 레이블",
+  "boolean": "불리언",
+  "booleanHint": "참 또는 거짓",
+  "easing": "이징",
+  "easingHint": "곡선 및 스프링",
+  "timing": "타이밍",
+  "timingHint": "지속 시간 및 지연"
+}

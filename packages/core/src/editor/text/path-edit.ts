@@ -7,7 +7,7 @@ import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { rangeFontStyle } from '@open-pencil/scene-graph/shared-styles'
 import { textLengthPixels } from '@open-pencil/scene-graph/text'
 
-import { getGlyphOutlineMetricsSync } from '#core/text/font/glyphs'
+import { getGlyphOutlineMetricsSync, hasGlyphOutlines } from '#core/text/font/glyphs'
 import {
   calibratePathTextLayout,
   getTextPathData,
@@ -248,4 +248,18 @@ function alignedRun(
     runWidth(metrics, letterSpacing)
   )
   return { anchor: anchor + (direction * shift) / path.length, count: metrics.length }
+}
+
+/**
+ * Path text is edited by re-flowing glyph OUTLINES along its path. When the font
+ * is unavailable we can't produce new glyphs, so editing would corrupt the baked
+ * lettering — treat it as a baked graphic and refuse to enter edit mode. Non-path
+ * text still edits (system-font fallback); path text with the font available
+ * edits fully (add/remove characters reflow). "Available" is deliberately broad:
+ * today that means loaded locally, but a future remote provider (e.g. Google
+ * Fonts) would extend hasGlyphOutlines without changing this gate.
+ */
+export function isPathTextEditable(node: SceneNode): boolean {
+  if (!node.textPathData) return true
+  return hasGlyphOutlines(node.fontFamily, faceStyleKey(node))
 }

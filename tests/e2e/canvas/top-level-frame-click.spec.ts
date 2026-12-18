@@ -69,12 +69,10 @@ test('clicks keep the selected layer and double-clicks go one level deeper each'
   for (let i = 0; i < 2; i++) {
     await editor.canvas.click(point.x, point.y)
     await expect.poll(async () => (await scene.state()).selected).toEqual([ids.grid])
-    await editor.page.waitForTimeout(600)
   }
   for (const expected of [ids.cell, ids.label]) {
     await editor.canvas.dblclick(point.x, point.y)
     await expect.poll(async () => (await scene.state()).selected).toEqual([expected])
-    await editor.page.waitForTimeout(600)
   }
   editor.canvas.assertNoErrors()
 })

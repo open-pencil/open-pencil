@@ -26,4 +26,4 @@ Graph operations are low-level document mutations. They do not automatically con
 
 Library imports, agent tools, and the `eval` scripting environment are distinct entry points. The installed execution environment determines which objects and functions an agent can access. Do not assume `graph`, `editor`, or arbitrary package imports are available in `eval` simply because those APIs exist in the library. Existing Figma-compatible scripting remains supported.
 
-Shared authoring guidance is maintained in Core and composed into chat/codegen prompts and the installable skill. Examples belong with their implementation and should be exercised against the public API.
+Shared authoring guidance is maintained in Core and composed into the chat prompt, the MCP server's `get_authoring_reference` tool, and the installable skill. Examples belong with their implementation and should be exercised against the public API.

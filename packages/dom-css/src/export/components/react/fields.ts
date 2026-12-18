@@ -1,9 +1,11 @@
+import { layerClassNames } from '#dom-css/behaviours/states/names'
 import dedent from 'dedent'
 
 import { es, jsx } from '@open-pencil/emit'
 
-import { progressWidth } from '../fields'
-import type { ComponentElement, ComponentModel, GeneratedKind } from '../model'
+import { freeStyles, progressWidth } from '../fields'
+import type { ComponentElement, ComponentModel, ComponentNode, GeneratedKind } from '../model'
+import { overlayParameters } from './overlays'
 import { classValue, numeric, type MarkupUses } from './shared'
 
 /** Kinds whose native input takes the caller's props, rather than their root. */
@@ -107,8 +109,12 @@ export interface Parameter {
   default?: es.SyntaxNode
 }
 
-/** Props a kind reads itself: a progress bar's value, a number field's start and changes. */
+/**
+ * Props a kind reads itself: a progress bar's value, a number field's start and changes, and an
+ * overlay's state, which its Radix root takes.
+ */
 export function kindParameters(component: ComponentModel): Parameter[] {
+  if (component.overlay) return overlayParameters(component)
   const { range } = component
   if (component.kind === 'progress' && range)
     return [{ name: 'value', default: es.number(range.default) }]
@@ -144,4 +150,31 @@ export function prepend(declaration: es.SyntaxNode | undefined, statements: es.S
   const body = es.child(fn, 'body')
   if (!body || statements.length === 0) return
   body.body = [...statements, ...es.children(body, 'body')]
+}
+
+/**
+ * Parts Radix lays out in a box of its own that it places, so they sit in that box rather than
+ * placing themselves: a slider's thumb, which Reka places directly.
+ */
+const RADIX_WRAPPED: Partial<Record<GeneratedKind, Record<string, readonly string[]>>> = {
+  slider: { thumb: ['position', 'top', 'bottom'] }
+}
+
+/** The component with each part Radix wraps free of its own place; the model stays as it is. */
+export function radixPlacement(component: ComponentModel): ComponentModel {
+  const wrapped = RADIX_WRAPPED[component.kind]
+  if (!wrapped) return component
+  const copy = structuredClone(component)
+  const byClass = new Map(
+    [...layerClassNames(copy.styles)].map(([element, className]) => [className, element])
+  )
+  const visit = (node: ComponentNode) => {
+    if (node.type !== 'element') return
+    const properties = node.part ? wrapped[node.part] : undefined
+    const element = properties && byClass.get(node.className)
+    if (properties && element) freeStyles(element, properties)
+    node.children.forEach(visit)
+  }
+  visit(copy.tree)
+  return copy
 }

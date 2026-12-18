@@ -1,6 +1,6 @@
 import type { EditorStore } from '@/app/editor/session/create'
-import type { NavigationRecording, NavigationRecorder } from '@/app/performance/navigation/recorder'
 import { startNavigationRecorder } from '@/app/performance/navigation/recorder'
+import type { NavigationRecording, NavigationRecorder } from '@/app/performance/navigation/recorder'
 
 export interface NavigationBenchmarkHooks {
   startRecording: (name: string) => void

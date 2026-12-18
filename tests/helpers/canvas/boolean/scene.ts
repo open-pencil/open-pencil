@@ -1,6 +1,6 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
-import { solid } from '../paints'
+import { linearGradient, solid } from '../paints'
 
 const STROKE_VARIANTS = [
   { align: 'INSIDE', cornerRadius: 0 },
@@ -46,4 +46,111 @@ export function createBooleanStrokeAlignmentScene(graph: SceneGraph, pageId: str
       height: 104
     })
   }
+}
+
+const FILL_BLEND_MODES = ['NORMAL', 'OVERLAY', 'MULTIPLY', 'SCREEN'] as const
+
+const GREY_RAMP = [
+  { r: 0.2, g: 0.2, b: 0.2, a: 1 },
+  { r: 0.9, g: 0.9, b: 0.9, a: 1 }
+]
+
+export function createBooleanFillBlendScene(graph: SceneGraph, pageId: string): void {
+  for (const [index, blendMode] of FILL_BLEND_MODES.entries()) {
+    const fills = [solid(0.9, 0.1, 0.1), { ...linearGradient(GREY_RAMP), opacity: 0.5, blendMode }]
+    const x = 72 + index * 152
+    graph.createNode('ELLIPSE', pageId, {
+      name: `${blendMode} ellipse`,
+      x,
+      y: 32,
+      width: 112,
+      height: 112,
+      fills
+    })
+    const ring = graph.createNode('BOOLEAN_OPERATION', pageId, {
+      name: `${blendMode} ring`,
+      x,
+      y: 168,
+      width: 112,
+      height: 112,
+      booleanOperation: 'SUBTRACT',
+      fills
+    })
+    graph.createNode('ELLIPSE', ring.id, { name: `${blendMode} outer`, width: 112, height: 112 })
+    graph.createNode('ELLIPSE', ring.id, {
+      name: `${blendMode} hole`,
+      x: 32,
+      y: 32,
+      width: 48,
+      height: 48
+    })
+  }
+}
+
+const RING_RED = solid(0.9, 0.2, 0.2)
+
+export function createBooleanImageOperandScene(graph: SceneGraph, pageId: string): void {
+  const ring = graph.createNode('BOOLEAN_OPERATION', pageId, {
+    name: 'Image operand ring',
+    x: 120,
+    y: 80,
+    width: 160,
+    height: 160,
+    booleanOperation: 'SUBTRACT',
+    fills: [RING_RED]
+  })
+  graph.createNode('ELLIPSE', ring.id, {
+    name: 'Image outer',
+    width: 160,
+    height: 160,
+    fills: [
+      RING_RED,
+      {
+        type: 'IMAGE',
+        imageHash: 'missing',
+        imageScaleMode: 'FILL',
+        color: { r: 0, g: 0, b: 0, a: 0 },
+        visible: true,
+        opacity: 1
+      }
+    ]
+  })
+  graph.createNode('ELLIPSE', ring.id, {
+    name: 'Inner',
+    x: 20,
+    y: 20,
+    width: 120,
+    height: 120,
+    fills: [RING_RED]
+  })
+}
+
+const SUNSET = [
+  { r: 0.96, g: 0.62, b: 0.04, a: 1 },
+  { r: 0.86, g: 0.15, b: 0.47, a: 1 },
+  { r: 0.31, g: 0.27, b: 0.9, a: 1 }
+]
+
+/**
+ * A subtraction whose box is its result: a 160 by 120 base with its right half cut away by a
+ * cutter of the same size, under a left to right gradient. Returns the cutter, whose corner radius
+ * a spec rounds to widen the result, and with it the box the gradient spans.
+ */
+export function createBooleanGradientRefitScene(graph: SceneGraph, pageId: string): string {
+  const cut = graph.createNode('BOOLEAN_OPERATION', pageId, {
+    name: 'Gradient cut',
+    x: 120,
+    y: 80,
+    width: 80,
+    height: 120,
+    booleanOperation: 'SUBTRACT',
+    fills: [linearGradient(SUNSET)]
+  })
+  graph.createNode('RECTANGLE', cut.id, { name: 'Base', width: 160, height: 120 })
+  return graph.createNode('RECTANGLE', cut.id, {
+    name: 'Cutter',
+    x: 80,
+    width: 160,
+    height: 120
+  }).id
 }

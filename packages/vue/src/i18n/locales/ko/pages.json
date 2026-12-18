@@ -1,0 +1,11 @@
+{
+  "newPage": "새 페이지",
+  "rename": "이름 바꾸기",
+  "delete": "삭제",
+  "pageName": "페이지 {number}",
+  "pages": "페이지",
+  "goToPage": "페이지로 이동…",
+  "recentPage": "최근",
+  "currentPage": "현재 페이지",
+  "pageNameLabel": "페이지 이름"
+}

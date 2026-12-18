@@ -1,9 +1,12 @@
 import type { ViteDevServer } from 'vite'
 
-import { serveComponent } from '#tests/helpers/dom-css/components/app'
+import { serveComponent, serveLayerComponent } from '#tests/helpers/dom-css/components/app'
 import {
   disclosureGraph,
+  drawnMotionGraph,
   numberFieldGraph,
+  overlayGraph,
+  pulsingSwitchGraph,
   radioGroupGraph,
   sectionGraph,
   sliderGraph,
@@ -13,6 +16,8 @@ import {
 } from '#tests/helpers/dom-css/components/graphs'
 
 import { expect, test } from '../fixtures'
+
+const OVERLAYS = ['popover', 'tooltip', 'hoverCard', 'dropdownMenu', 'select', 'dialog'] as const
 
 for (const framework of ['vue', 'react'] as const) {
   test.describe(`generated ${framework} components in a browser`, () => {
@@ -45,6 +50,78 @@ for (const framework of ['vue', 'react'] as const) {
       await expect(disabled).toHaveAttribute('data-state', 'unchecked')
     })
 
+    test('a layer with motion plays it with the Motion library, looping', async ({
+      page
+    }, info) => {
+      server = await serveComponent(pulsingSwitchGraph(), framework, info.outputPath('pulse'))
+      await page.goto(server.resolvedUrls?.local[0] ?? '')
+      const glow = page.locator('#enabled [class*="switch__glow"]')
+      const opacity = () => glow.evaluate((element) => Number(getComputedStyle(element).opacity))
+      // It fades out and back as the timeline loops, and the switch still works.
+      // Polled more often than the loop's second, which a backing-off poll would land in phase with.
+      const often = { intervals: [50] }
+      await expect.poll(opacity, often).toBeLessThan(0.3)
+      await expect.poll(opacity, often).toBeGreaterThan(0.7)
+      // A second fade shows it loops rather than playing once.
+      await expect.poll(opacity, often).toBeLessThan(0.3)
+      const control = page.locator('#enabled').getByRole('switch')
+      await control.click()
+      await expect(control).toHaveAttribute('data-state', 'checked')
+    })
+
+    test("a vector's paint, a line's trim, and a text stagger play with the Motion library", async ({
+      page
+    }, info) => {
+      const warnings: string[] = []
+      page.on('console', (message) => {
+        if (message.type() === 'error' || message.type() === 'warning')
+          warnings.push(message.text())
+      })
+      const { graph, frameId } = drawnMotionGraph()
+      server = await serveLayerComponent(graph, frameId, framework, info.outputPath('drawn'))
+      await page.goto(server.resolvedUrls?.local[0] ?? '')
+      const often = { intervals: [50] }
+      // The star turns from red toward blue as the 2 s timeline plays.
+      const star = page.locator('svg[class*="star"]')
+      const blue = () =>
+        star.evaluate((element) => {
+          const [, , b] = getComputedStyle(element).fill.match(/\d+/g)?.map(Number) ?? []
+          return b ?? 0
+        })
+      // Between red and blue in one sample: it moves through them, not jumps between.
+      await expect
+        .poll(async () => {
+          const value = await blue()
+          return value > 64 && value < 192
+        }, often)
+        .toBe(true)
+      // The line draws on: its shown dash grows over its length of 1.
+      const drawn = () =>
+        page.locator('svg[class*="rule"] line').evaluate((line) => {
+          const dashes = getComputedStyle(line).strokeDasharray.split(',').map(Number.parseFloat)
+          return dashes[2] ?? 0
+        })
+      await expect
+        .poll(async () => {
+          const length = await drawn()
+          return length > 0.25 && length < 0.75
+        }, often)
+        .toBe(true)
+      // The title's second word comes in after its first.
+      const words = page.locator('[class*="title"] > span')
+      await expect(words).toHaveCount(2)
+      const faded = () =>
+        words.evaluateAll((spans) => spans.map((span) => Number(getComputedStyle(span).opacity)))
+      await expect
+        .poll(async () => {
+          const [first = 0, second = 0] = await faded()
+          return first > second + 0.2
+        }, often)
+        .toBe(true)
+      // React takes SVG attributes in camelCase, so it warns of none.
+      expect(warnings.filter((text) => /Invalid DOM property/.test(text))).toEqual([])
+    })
+
     test("the default story's play function turns the switch on", async ({ page }, info) => {
       server = await serveComponent(switchGraph(), framework, info.outputPath('story'))
       await page.goto(server.resolvedUrls?.local[0] ?? '')
@@ -54,6 +131,19 @@ for (const framework of ['vue', 'react'] as const) {
         'checked'
       )
     })
+
+    for (const kind of OVERLAYS)
+      test(`the default story's play function opens and closes a ${kind}`, async ({
+        page
+      }, info) => {
+        const served = await serveComponent(overlayGraph(kind), framework, info.outputPath(kind))
+        try {
+          await page.goto(served.resolvedUrls?.local[0] ?? '')
+          await expect(page.locator('#story')).toHaveAttribute('data-played', 'yes')
+        } finally {
+          await served.close()
+        }
+      })
 
     test('a switch in the content of a section is the generated switch, operable', async ({
       page

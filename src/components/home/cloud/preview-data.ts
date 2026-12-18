@@ -54,7 +54,8 @@ export const previewDocuments: CloudDocumentRow[] = [
     editedAt: 'Edited 3 days ago',
     editedBy: 'Ana',
     sync: 'synced',
-    permission: 'view'
+    permission: 'view',
+    libraryName: 'Acme UI'
   },
   {
     id: '5',

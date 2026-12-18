@@ -1,11 +1,15 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 
 // Recorded in Figma desktop 126 with ⌘G and ⌥⌘G (scratch/pr-oracle/grouping).
 
+const editors: Editor[] = []
+afterEach(() => editors.splice(0).forEach((editor) => editor.dispose()))
+
 function setup() {
   const editor = createEditor()
+  editors.push(editor)
   const pageId = editor.state.currentPageId
   const rect = (parentId: string, name: string, x = 0, y = 0) =>
     editor.graph.createNode('RECTANGLE', parentId, { name, x, y, width: 40, height: 30 })
@@ -60,6 +64,28 @@ describe('groupSelected', () => {
     expect(names(pageId)).toEqual(['Group 1'])
     expect(names(editor.graph.getChildren(pageId)[0]?.id ?? '')).toEqual(['F'])
     expect(names(frame.id)).toEqual(['A'])
+  })
+
+  test('groups a large selection in layer order and restores its placement on redo', () => {
+    const { editor, pageId, rect, names, selected } = setup()
+    const layers = Array.from({ length: 40 }, (_, index) => rect(pageId, `Layer ${index}`))
+    const members = layers.filter((_, index) => index % 2 === 0)
+    const untouched = layers.filter((_, index) => index % 2 === 1)
+    const memberIds = members.map((node) => node.id)
+    const pageOrder = [...untouched.slice(0, -1).map((node) => node.name), 'Group 1', 'Layer 39']
+    editor.select(memberIds.toReversed())
+    editor.groupSelected()
+
+    expect(selected()[0]?.childIds).toEqual(memberIds)
+    expect(names(pageId)).toEqual(pageOrder)
+
+    editor.undoAction()
+    expect(names(pageId)).toEqual(layers.map((node) => node.name))
+    expect([...editor.state.selectedIds]).toEqual(memberIds.toReversed())
+
+    editor.redoAction()
+    expect(selected()[0]?.childIds).toEqual(memberIds)
+    expect(names(pageId)).toEqual(pageOrder)
   })
 })
 

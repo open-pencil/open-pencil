@@ -6,6 +6,7 @@ import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-grap
 
 import { figCompressionOf } from '#core/io/formats/fig/compression'
 
+import { recordEdit } from './history/edit'
 import type { EditorContext } from './types'
 
 /** How tightly the document's `.fig` is compressed, and the command that changes it. */
@@ -18,7 +19,7 @@ export function createFigCompressionActions(ctx: EditorContext) {
   function setFigCompression(next: FigCompression): void {
     const previous = figCompression()
     if (previous === next) return
-    const write = (value: FigCompression) => {
+    recordEdit(ctx, { label: 'Change compression', selection: 'keep' }, () => {
       const rootId = ctx.graph.rootId
       const root = ctx.graph.getNode(rootId)
       if (!root) return
@@ -26,15 +27,9 @@ export function createFigCompressionActions(ctx: EditorContext) {
         pluginData: withPluginData(
           root.pluginData,
           OPEN_PENCIL_PLUGIN_DATA.figCompression,
-          value === DEFAULT_FIG_COMPRESSION ? undefined : value
+          next === DEFAULT_FIG_COMPRESSION ? undefined : next
         )
       })
-    }
-    write(next)
-    ctx.undo.push({
-      label: 'Change compression',
-      forward: () => write(next),
-      inverse: () => write(previous)
     })
   }
 

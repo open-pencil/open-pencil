@@ -1,4 +1,5 @@
 import { isToolUIPart, type UIMessage } from 'ai'
+import { isPlainObject, mapValues } from 'es-toolkit'
 import { toRaw } from 'vue'
 
 import {
@@ -12,6 +13,23 @@ import { readToolChange, setToolChange } from '@/app/ai/tools/changes/store'
 
 import type { ConversationMessage } from './types'
 
+/**
+ * `value` without Vue's reactive proxies at any level, which `structuredClone` cannot copy. Chat's
+ * own updates, such as an answered tool call, copy parts out of its reactive messages and so
+ * leave proxies deep inside.
+ */
+function rawDeep<T>(value: T): T {
+  const raw = toRaw(value)
+  if (Array.isArray(raw)) return raw.map(rawDeep) as T
+  if (isPlainObject(raw)) return mapValues(raw, rawDeep)
+  return raw
+}
+
+/** `messages` as plain data, which the model's request copies, as it cannot copy a proxy. */
+export function plainMessages(messages: readonly UIMessage[]): UIMessage[] {
+  return messages.map(rawDeep)
+}
+
 export function snapshotMessages(messages: UIMessage[]): ConversationMessage[] {
   return messages.map((message) => {
     const text = message.parts
@@ -19,7 +37,7 @@ export function snapshotMessages(messages: UIMessage[]): ConversationMessage[] {
       .map((part) => part.text)
       .join('')
     return {
-      message: structuredClone(toRaw(message)),
+      message: structuredClone(rawDeep(message)),
       displayText: visibleMessageText(message.id, text),
       attachments: attachmentsForMessage(message.id).value.map((attachment) =>
         structuredClone(toRaw(attachment))

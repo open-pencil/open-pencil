@@ -1,4 +1,4 @@
-export { CSS_BLEND_MODE } from './blend'
+export { CSS_BLEND_MODE, blendModeFromCSS } from './blend'
 export { parseCSSGridTracks } from './grid'
 export {
   parseCSSAlignItems,
@@ -8,6 +8,7 @@ export {
   parseCSSJustifyContent,
   type CSSAspectRatio
 } from './layout'
+export { parseCSSEasing, parseCSSTime } from './motion'
 export { parseCSSShadows } from './shadows'
 export {
   CSS_GENERIC_FONT_FAMILIES,
@@ -35,5 +36,6 @@ export {
   parsePaintFallback,
   parseFragmentReference,
   splitCSSLayers,
-  splitCSSValue
+  splitCSSValue,
+  trimCSSWhitespace
 } from './values'

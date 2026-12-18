@@ -181,7 +181,12 @@ export function getRangeListOptions(
   mixed: symbol
 ): TextListOptions | symbol {
   assertTextRange('getRangeListOptions', node, start, end)
-  const types = new Set(rangeParagraphStyles(node, start, end).map((style) => style.listType))
+  // Figma's API has no checklist: its items read as the bulleted list they are drawn like.
+  const types = new Set(
+    rangeParagraphStyles(node, start, end).map((style) =>
+      style.listType === 'CHECKLIST' ? 'UNORDERED' : style.listType
+    )
+  )
   const [type] = types
   return types.size === 1 ? { type } : mixed
 }

@@ -517,3 +517,51 @@ test('a copy that fills its parent keeps the size layout gave it', () => {
   graph.syncInstances(stepper.id)
   expect(copyColumn.height).toBe(28)
 })
+
+test('a path edited in a component reaches a copy that fills its parent at the copy’s size', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const bar = graph.createNode('COMPONENT', page, {
+    width: 100,
+    height: 20,
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'FIXED'
+  })
+  const track = graph.createNode('VECTOR', bar.id, {
+    width: 100,
+    height: 20,
+    layoutGrow: 1,
+    vectorNetwork: polygon([
+      [0, 0],
+      [100, 0],
+      [100, 20]
+    ])
+  })
+  const wide = expectDefined(graph.createInstance(bar.id, page))
+  graph.updateNode(wide.id, { width: 200 })
+  const [copy] = graph.getChildren(wide.id)
+  graph.updateNode(copy.id, {
+    width: 200,
+    vectorNetwork: polygon([
+      [0, 0],
+      [200, 0],
+      [200, 20]
+    ])
+  })
+
+  graph.updateNode(track.id, {
+    vectorNetwork: polygon([
+      [0, 0],
+      [100, 0],
+      [100, 10]
+    ])
+  })
+  graph.syncInstances(bar.id)
+
+  expect(copy.width).toBe(200)
+  expect(corners(copy.vectorNetwork)).toEqual([
+    [0, 0],
+    [200, 0],
+    [200, 10]
+  ])
+})

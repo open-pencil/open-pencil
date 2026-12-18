@@ -1,14 +1,6 @@
 import { constants } from 'node:fs'
-import {
-  lstat,
-  mkdir,
-  open,
-  readlink,
-  realpath,
-  writeFile,
-  type FileHandle
-} from 'node:fs/promises'
-import { dirname, basename, isAbsolute, join, parse, resolve, sep as osSep } from 'node:path'
+import { lstat, mkdir, open, readlink, realpath, type FileHandle } from 'node:fs/promises'
+import { dirname, basename, join, parse, resolve, sep as osSep } from 'node:path'
 
 import { compact } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
@@ -18,6 +10,7 @@ import { MAX_REMOTE_FILE_BYTES } from '@open-pencil/core/io/remote'
 
 import { ok } from '#mcp/result'
 import type { MCPResult } from '#mcp/result'
+import type { MCPRoots } from '#mcp/root'
 
 /** Returns true for filesystem errors that indicate a missing or unresolvable path (ENOENT, ENOTDIR, ELOOP). */
 function isMissingPathError(e: unknown): boolean {
@@ -127,105 +120,52 @@ export interface SafePathResult {
 
 const MAX_SYMLINK_DEPTH = 16
 
-/**
- * Resolve a dangling symlink's target. When realpath fails on a symlink,
- * read the link target and recursively validate it is inside root.
- * Returns the canonical realPath of the target, or undefined if `resolved`
- * is not a symlink.
- */
-async function resolveDanglingSymlink(
-  resolved: string,
-  root: string,
-  realRoot: string,
-  symlinkDepth: number
-): Promise<string | undefined> {
-  try {
-    const stat = await lstat(resolved)
-    if (!stat.isSymbolicLink()) return undefined
-    // Dangling symlink — realpath already failed, which means the
-    // target doesn't exist. Read the symlink target and validate it
-    // is inside root. Absolute-path targets pointing outside root are
-    // rejected. Relative targets are resolved relative to the symlink
-    // directory and checked against root.
-    const linkTarget = await readlink(resolved)
-    const linkDir = dirname(resolved)
-    const resolvedTarget = isAbsolute(linkTarget) ? linkTarget : resolve(linkDir, linkTarget)
-    // Recursively validate the target (handles nested symlinks).
-    // Pass the already-canonical realRoot so the recursive call skips
-    // redundant assertNarrowRoot + realpath(root) work.
-    const targetResult = await resolveSafePathInternal(
-      resolvedTarget,
-      root,
-      symlinkDepth + 1,
-      realRoot
-    )
-    return targetResult.realPath
-  } catch (e) {
-    if (e instanceof Error) {
-      // Re-throw security, root-scope, and depth-limit errors — these must
-      // not be swallowed. They indicate genuine validation failures, not
-      // the expected "path doesn't exist" case.
-      if (
-        e.message.includes('outside the allowed root') ||
-        e.message.includes('Root path is too broad') ||
-        e.message.includes('depth limit exceeded')
-      )
-        throw e
-    }
-    if (!isMissingPathError(e)) throw e
-    // lstat failed (file doesn't exist at all) — not a symlink
-    return undefined
-  }
-}
-
-async function resolveSafePathInternal(
-  filePath: string,
-  root: string,
-  symlinkDepth: number,
-  realRoot?: string
-): Promise<SafePathResult> {
-  if (symlinkDepth >= MAX_SYMLINK_DEPTH) {
+/** Resolve even a dangling leaf before checking containment; missing parent components must not be links. */
+async function canonicalTarget(resolved: string, depth = 0): Promise<string> {
+  if (depth >= MAX_SYMLINK_DEPTH)
     throw new Error(
-      `Symlink resolution depth limit exceeded (possible circular symlinks): ${filePath}`
+      `Symlink resolution depth limit exceeded (possible circular symlinks): ${resolved}`
     )
-  }
-
-  const normalizedRoot = resolve(root)
-  const resolved = isAbsolute(filePath) ? resolve(filePath) : resolve(normalizedRoot, filePath)
-
-  if (!realRoot) {
-    assertNarrowRoot(root, root)
-
-    try {
-      realRoot = await realpath(root)
-    } catch (e) {
-      if (!isMissingPathError(e)) throw e
-      const { realAncestor, remainder } = await resolveRealAncestor(root)
-      realRoot = remainder ? join(realAncestor, remainder.slice(osSep.length)) : realAncestor
-    }
-
-    assertNarrowRoot(realRoot, root)
-  }
-
-  const realSep = realRoot.endsWith('/') || realRoot.endsWith('\\') ? '' : osSep
-
-  let realPath: string
   try {
-    realPath = await realpath(resolved)
-  } catch (e) {
-    if (!isMissingPathError(e)) throw e
-    const symlinkRealPath = await resolveDanglingSymlink(resolved, root, realRoot, symlinkDepth)
-    realPath = symlinkRealPath ?? (await resolveRealPath(resolved))
+    return await realpath(resolved)
+  } catch (error) {
+    if (!isMissingPathError(error)) throw error
   }
-
-  if (!realPath.startsWith(realRoot + realSep) && realPath !== realRoot) {
-    throw new Error(`Path is outside the allowed root: ${root}`)
+  try {
+    if ((await lstat(resolved)).isSymbolicLink()) {
+      const target = await readlink(resolved)
+      return await canonicalTarget(resolve(dirname(resolved), target), depth + 1)
+    }
+  } catch (error) {
+    if (!isMissingPathError(error)) throw error
   }
-  return { resolved, realPath }
+  return resolveRealPath(resolved)
 }
 
-export async function resolveSafePath(filePath: string, root: string): Promise<SafePathResult> {
-  return resolveSafePathInternal(filePath, root, 0)
+/** The legacy single directory may not exist yet. */
+async function canonicalLegacyRoot(root: string): Promise<string> {
+  assertNarrowRoot(root, root)
+  const { realAncestor, remainder } = await resolveRealAncestor(root)
+  await assertNoSymlinksInRemainder(realAncestor, remainder)
+  const directory = join(realAncestor, remainder.slice(osSep.length))
+  assertNarrowRoot(directory, root)
+  return directory
+}
+
+export async function resolveSafePath(filePath: string, root: MCPRoots): Promise<SafePathResult> {
+  const first = typeof root === 'string' ? root : root[0]
+  if (!first) throw new Error('No MCP roots configured')
+  const resolved = resolve(first, filePath)
+  const directories = typeof root === 'string' ? [await canonicalLegacyRoot(root)] : root
+  const realPath = await canonicalTarget(resolved)
+  if (
+    !directories.some(
+      (directory) => realPath === directory || realPath.startsWith(directory + osSep)
+    )
+  ) {
+    throw new Error('Path is outside the allowed roots')
+  }
+  return { realPath, resolved }
 }
 
 /**
@@ -271,26 +211,48 @@ export function writesFileOutput(toolName: string): boolean {
   return toolName in FILE_OUTPUTS
 }
 
-/** Write `content` to a path inside `root`, creating its folders, and return where it landed. */
+/**
+ * Write `content` to a path inside `root`, creating its folders, and return where it landed.
+ * `approved` marks a canonical path the person was asked about: the write then fails if its
+ * folder resolves anywhere else, such as a folder swapped for a link while they were asked.
+ */
 export async function writeInsideRoot(
   filePath: string,
-  root: string,
-  content: string | Uint8Array
+  root: MCPRoots,
+  content: string | Uint8Array,
+  { approved = false }: { approved?: boolean } = {}
 ): Promise<{ written: string; byteLength: number }> {
-  const { resolved, realPath } = await resolveSafePath(filePath, root)
-  // Use the canonical realPath for filesystem operations to prevent TOCTOU:
-  // an attacker could swap a directory component with a symlink between
-  // resolveSafePath's validation and the writeFile call. Writing to the
-  // realpath-validated path ensures the write lands inside root.
-  const parentDir = dirname(realPath)
+  const { resolved } = await resolveSafePath(filePath, root)
+  // The folder is used by its canonical path, so a folder swapped for a link above the file
+  // cannot move the write out of the root; it is checked again once made.
+  const { realPath: parentDir } = await resolveSafePath(dirname(resolved), root)
+  const moved = async (folder: string) => {
+    if (approved && folder !== dirname(resolved)) {
+      throw new Error(`The folder of ${resolved} changed after it was approved.`)
+    }
+  }
+  await moved(parentDir)
   await mkdir(parentDir, { recursive: true })
-  // TOCTOU mitigation: re-verify the parent directory still resolves inside
-  // the root after mkdir. An attacker who replaces an ancestor directory
-  // with a symlink between resolveSafePath and the write would be detected
-  // here — realpath follows the ancestor symlink and resolves outside root.
-  await resolveSafePath(parentDir, root)
-  await writeFile(realPath, content)
-  await resolveSafePath(realPath, root)
+  await moved((await resolveSafePath(parentDir, root)).realPath)
+  // The file itself is written by name, never through a link in its place, such as one put
+  // there while the person was asked about the file. Windows has no O_NOFOLLOW (it is undefined
+  // there), so the file is emptied only once the one opened is the regular file of that name.
+  const target = join(parentDir, basename(resolved))
+  const handle = await open(target, constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW)
+  try {
+    const [opened, named] = await Promise.all([
+      handle.stat({ bigint: true }),
+      lstat(target, { bigint: true })
+    ])
+    if (!named.isFile() || named.dev !== opened.dev || named.ino !== opened.ino) {
+      throw new Error(`${resolved} is not a regular file.`)
+    }
+    await handle.truncate(0)
+    await handle.writeFile(content)
+  } finally {
+    await handle.close()
+  }
+  await resolveSafePath(target, root)
   const byteLength =
     typeof content === 'string' ? Buffer.byteLength(content, 'utf8') : content.byteLength
   return { written: resolved, byteLength }
@@ -325,9 +287,17 @@ async function readBounded(handle: FileHandle, name: string): Promise<Uint8Array
 }
 
 /** Read a file inside `root`, refusing one larger than `MAX_REMOTE_FILE_BYTES`. */
+/** Which file a path named when it was checked: its device and inode. */
+export interface FileIdentity {
+  dev: number
+  ino: number
+}
+
 export async function readInsideRoot(
   filePath: string,
-  root: string
+  root: MCPRoots,
+  /** The file approved earlier; a different one at the path now is refused. */
+  expected?: FileIdentity
 ): Promise<Uint8Array<ArrayBuffer>> {
   const { realPath } = await resolveSafePath(filePath, root)
   // One descriptor for the checks and the read, so the file cannot be swapped between them; a
@@ -337,6 +307,9 @@ export async function readInsideRoot(
   try {
     const stats = await handle.stat()
     if (!stats.isFile()) throw new Error(`"${basename(realPath)}" is not a file`)
+    if (expected && (stats.dev !== expected.dev || stats.ino !== expected.ino)) {
+      throw new Error(`"${basename(realPath)}" changed while it was asked about`)
+    }
     if (stats.size > MAX_REMOTE_FILE_BYTES) {
       throw new Error(`"${basename(realPath)}" is larger than ${MAX_REMOTE_FILE_BYTES} bytes`)
     }
@@ -351,9 +324,14 @@ export async function writeToolOutput(
   toolName: string,
   result: Record<string, unknown>,
   filePath: string,
-  root: string
+  root: MCPRoots,
+  /** Asked before the file is written, with its canonical path. */
+  consent?: (path: string) => Promise<void>
 ): Promise<MCPResult | null> {
   const content = FILE_OUTPUTS[toolName]?.(result)
   if (content == null) return null
-  return ok(await writeInsideRoot(filePath, root, content))
+  // The file written is the one asked about, even if a link inside the root changes meanwhile.
+  const { realPath } = await resolveSafePath(filePath, root)
+  await consent?.(realPath)
+  return ok(await writeInsideRoot(realPath, root, content, { approved: consent !== undefined }))
 }

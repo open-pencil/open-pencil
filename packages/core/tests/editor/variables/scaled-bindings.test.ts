@@ -39,12 +39,13 @@ test('token edits through aliases reflow scaled layout and undo without changing
 
 test('a binding edit recomputes the saved Hug size of a placed instance root', () => {
   const { editor, variable, collection, frame, child } = setup(true)
+  const saved = { width: frame.width, x: child.x }
   editor.updateVariableValue(variable.id, collection.defaultModeId, 20)
   expect(frame.width).toBe(10)
   expect(child.x).toBe(5)
+  // Undo puts back the saved size the edit found, which the file decided, not one laid out anew.
   editor.undo.undo()
-  expect(frame.width).toBe(7.5)
-  expect(child.x).toBe(2.5)
+  expect({ width: frame.width, x: child.x }).toEqual(saved)
 })
 
 test('modes inherited from the page and set on the layer use the same numeric conversion', () => {

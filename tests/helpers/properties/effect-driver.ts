@@ -1,5 +1,9 @@
 import type { Page } from '@playwright/test'
 
+import type * as ThemeModule from '@/app/shell/theme'
+
+import { pageModule } from '#tests/helpers/runner/browser/handle'
+
 /**
  * Builds a selected rectangle with one drop shadow in the light theme, and reads back its first
  * effect as the document holds it.
@@ -9,9 +13,8 @@ export function effectDriver(page: () => Page) {
 
   return {
     async build() {
-      id = await page().evaluate(async () => {
-        const path = '/src/app/shell/theme.ts'
-        const module = await import(path)
+      const themeModule = await pageModule<typeof ThemeModule>(page(), '/src/app/shell/theme.ts')
+      id = await themeModule.evaluate(async (module) => {
         module.useAppTheme().setTheme('light')
         const store = window.openPencil?.getStore?.()
         if (!store) throw new Error('OpenPencil store not initialized')

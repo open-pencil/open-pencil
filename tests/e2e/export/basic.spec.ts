@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises'
 
-import { test, expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import type { ExportSetting } from '@open-pencil/scene-graph'
 
-import { expectInViewport } from '#tests/e2e/fixtures'
+import { expectInViewport, test, expect, openPage } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { propertyItems, propertySection } from '#tests/helpers/properties'
 
@@ -14,7 +14,7 @@ let canvas: CanvasHelper
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
+  page = await openPage(browser)
   await page.setViewportSize({ width: 1440, height: 1100 })
   await page.goto('/?test')
   canvas = new CanvasHelper(page)

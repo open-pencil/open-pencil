@@ -1,4 +1,4 @@
-import type { SharedStyleKind } from '@open-pencil/scene-graph'
+import type { ColorProfile, SharedStyleKind, VariableType } from '@open-pencil/scene-graph'
 
 export type Severity = 'error' | 'warning' | 'info' | 'off'
 
@@ -62,11 +62,24 @@ export interface LintMessage {
   suggestions?: LintFix[]
 }
 
+/** A layer and one rule checked on it, as an ignore names them. */
+export type LintTarget = Pick<LintMessage, 'nodeId' | 'ruleId'>
+
+/** A rule a layer ignores, with what the rule reports on it now. */
+export interface LintIgnored extends LintTarget {
+  severity: Exclude<Severity, 'off'>
+  /** The findings the ignore hides; none once the layer no longer has them. */
+  messages: LintMessage[]
+}
+
 export interface LintResult {
+  /** Findings to show; those a layer ignores are in `ignored` instead, and left out of counts. */
   messages: LintMessage[]
   errorCount: number
   warningCount: number
   infoCount: number
+  /** Every enabled rule a checked layer ignores, in walk order. */
+  ignored: LintIgnored[]
 }
 
 export interface LintConfig {
@@ -83,6 +96,9 @@ export interface LintNode {
   x: number
   y: number
   rotation: number
+  skew: number
+  flipX: boolean
+  flipY: boolean
   visible: boolean
   locked: boolean
   opacity: number
@@ -136,13 +152,15 @@ export interface LintNode {
 /** The document's variables, which decide whether a rule suggesting a binding is actionable. */
 export interface LintVariables {
   /** Number of local variables by type; a rule suggesting a binding needs a candidate to bind. */
-  counts: Readonly<Record<'COLOR' | 'FLOAT' | 'STRING' | 'BOOLEAN', number>>
+  counts: Readonly<Record<VariableType, number>>
   /** Color variables by their resolved `#RRGGBB` value, for suggesting an exact match. */
   colorsByHex: ReadonlyMap<string, { id: string; name: string }>
 }
 
 export interface RuleContext {
   variables: LintVariables
+  /** The profile the document's colors are in, which color rules read them in. */
+  colorProfile: ColorProfile
   /** Whether `id`, a layer's style link, names a shared style of that kind in the document. */
   isSharedStyle(kind: SharedStyleKind, id: string | null): boolean
   report(issue: {

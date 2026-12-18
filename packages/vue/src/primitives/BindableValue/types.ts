@@ -10,6 +10,7 @@ import type {
   BindingTarget,
   BoundEditPolicy
 } from '#vue/controls/binding-provider/types'
+import type { LibraryVariableOption } from '#vue/controls/library-assets/types'
 
 export type BindableValueTriggerProps = PrimitiveProps
 
@@ -37,6 +38,8 @@ export interface BindableValueStateAttrs {
 
 export interface BindableValueActions<V = unknown> {
   bind(variableId: string): void
+  /** Brings a variable of the file's libraries in and binds it. */
+  bindLibrary(optionId: string): void
   unbind(): void
   create(name: string): void
   openPicker(): void
@@ -59,6 +62,7 @@ export interface BindableValueSlotProps<V = unknown> {
   open: boolean
   searchTerm: string
   variables: Variable[]
+  libraryVariables: LibraryVariableOption[]
   stateAttrs: BindableValueStateAttrs
   actions: BindableValueActions<V>
 }
@@ -79,6 +83,8 @@ export interface BindableValueContext<V = unknown> {
   open: Ref<boolean>
   searchTerm: Ref<string>
   variables: ComputedRef<Variable[]>
+  /** Variables of the file's libraries it does not hold yet, matching the search. */
+  libraryVariables: ComputedRef<LibraryVariableOption[]>
   stateAttrs: ComputedRef<BindableValueStateAttrs>
   slotProps: ComputedRef<BindableValueSlotProps<V>>
   actions: BindableValueActions<V>

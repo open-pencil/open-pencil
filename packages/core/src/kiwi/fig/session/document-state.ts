@@ -24,6 +24,16 @@ interface ReaderState {
   complete?: true
 }
 const states = new WeakMap<SceneGraph, ReaderState>()
+/** Stops the population worker loading this graph's pages, while one does. */
+const workerStops = new WeakMap<SceneGraph, () => void>()
+
+/**
+ * Registers how to stop the population worker loading `graph`'s pages. Both readers would name
+ * the layers they build alike, so a reader opened on this thread stops the worker first.
+ */
+export function registerReaderWorkerStop(graph: SceneGraph, stop: () => void): void {
+  workerStops.set(graph, stop)
+}
 
 export function registerReaderRecovery(
   graph: SceneGraph,
@@ -49,13 +59,15 @@ export function readerDiagnostics(graph: SceneGraph): readonly FigReaderDiagnost
 export function isReaderPagePending(graph: SceneGraph, pageId: string): boolean {
   const state = states.get(graph)
   if (!state || state.complete) return false
-  const checkpoint = state.session?.checkpoint() ?? state.checkpoint
-  const sourceId = checkpoint?.sources.find(([, graphId]) => graphId === pageId)?.[0]
-  if (!sourceId) return false
   const session = state.session
-  return session
-    ? session.pages.some((page) => page.id === sourceId) && !session.loadedPageIds.has(sourceId)
-    : !checkpoint.loadedPageIds.includes(sourceId)
+  // A session answers from its pages; its checkpoint copies every record's layer and component.
+  if (session) {
+    const page = session.pages.find((candidate) => session.graphPageId(candidate.id) === pageId)
+    return page !== undefined && !session.loadedPageIds.has(page.id)
+  }
+  const checkpoint = state.checkpoint
+  const sourceId = checkpoint?.sources.find(([, graphId]) => graphId === pageId)?.[0]
+  return sourceId !== undefined && !checkpoint?.loadedPageIds.includes(sourceId)
 }
 
 /**
@@ -143,12 +155,19 @@ export function hasPendingReaderPages(graph: SceneGraph): boolean {
   return !session || !session.pages.every((page) => session.loadedPageIds.has(page.id))
 }
 
-export function populateReaderExport(source: SceneGraph, target: SceneGraph): boolean {
+/**
+ * Load the pages the document has not loaded into `target`, a copy of it, for an export. Returns
+ * where that reader stands, which names the record each layer of the copy came from.
+ */
+export function populateReaderExport(
+  source: SceneGraph,
+  target: SceneGraph
+): FigSessionCheckpoint | undefined {
   const state = states.get(source)
-  if (!state || state.complete) return false
+  if (!state || state.complete) return undefined
   const live = state.session
   // Every page is already in the graph the target was copied from.
-  if (live?.pages.every((page) => live.loadedPageIds.has(page.id))) return false
+  if (live?.pages.every((page) => live.loadedPageIds.has(page.id))) return undefined
   const checkpoint = live?.checkpoint() ?? state.checkpoint
   if (!checkpoint || !state.bytes) throw new Error('Missing reader checkpoint')
   const session = createFigDocumentSession(state.bytes, readerSessionOptions(state.diagnostics), {
@@ -158,7 +177,7 @@ export function populateReaderExport(source: SceneGraph, target: SceneGraph): bo
   // Export must include internal content too, not just the dependency closure needed
   // for visible pages. Loading happens on the isolated target, never the live graph.
   for (const page of session.pages) session.loadPage(page.id)
-  return true
+  return session.checkpoint()
 }
 
 export function updateReaderRecovery(graph: SceneGraph, checkpoint: FigSessionCheckpoint): void {
@@ -168,13 +187,19 @@ export function updateReaderRecovery(graph: SceneGraph, checkpoint: FigSessionCh
 
 export function releaseReaderRecovery(graph: SceneGraph): void {
   states.delete(graph)
+  workerStops.delete(graph)
 }
 
-/** The live session, opened on this thread from the checkpoint once a worker has stopped loading. */
+/**
+ * The live session on this thread, opened from the checkpoint. The worker stops loading first:
+ * both readers would carry on from that checkpoint and give the layers they build the same IDs.
+ */
 function liveReaderSession(
   graph: SceneGraph,
   state: ReaderState
 ): ReturnType<typeof createFigDocumentSession> {
+  workerStops.get(graph)?.()
+  workerStops.delete(graph)
   if (!state.session) {
     if (!state.checkpoint || !state.bytes) throw new Error('Missing reader checkpoint')
     state.session = createFigDocumentSession(state.bytes, readerSessionOptions(state.diagnostics), {

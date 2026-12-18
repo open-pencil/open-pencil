@@ -5,8 +5,8 @@ import type { CloudLegalDiscovery } from '@open-pencil/cloud/contract'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { portalPublic } from '@/components/cloud-portal/ui'
+import LinkedText from '@/components/links/LinkedText.vue'
 
-import PortalLinkedText from '../layout/PortalLinkedText.vue'
 import { legalLinks, legalSentence } from './legal'
 
 /**
@@ -27,7 +27,7 @@ const links = computed(() => legalLinks(messages.value, legal))
 
 <template>
   <p v-if="consent || age" :class="ui.note()">
-    <PortalLinkedText v-if="consent" :text="consent" :links="links" :link-class="ui.inlineLink()" />
+    <LinkedText v-if="consent" :text="consent" :links="links" :link-class="ui.inlineLink()" />
     {{ age }}
   </p>
 </template>

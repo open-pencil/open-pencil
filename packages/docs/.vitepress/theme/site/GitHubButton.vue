@@ -77,4 +77,9 @@ const label = computed(() =>
   width: 13px;
   height: 13px;
 }
+
+/* Lucide draws the star as an outline on its path, so the fill goes there. */
+.star :deep(path) {
+  fill: currentColor;
+}
 </style>

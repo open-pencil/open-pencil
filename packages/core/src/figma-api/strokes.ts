@@ -1,14 +1,22 @@
 import type { SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import {
+  independentStrokeWeightChanges,
+  STROKE_WEIGHT_SIDES,
+  uniformStrokeWeightChanges,
+  type StrokeSideWeightField
+} from '@open-pencil/scene-graph/strokes'
+import { applySidesApart } from '@open-pencil/scene-graph/variables'
 
 /**
  * Sets the weight of all of a node's strokes and the weight it keeps with none, as Figma's
- * node-level `strokeWeight` does; the graph gives the strokes the layer's value
- * (`strokeLineChanges`).
+ * node-level `strokeWeight` does, on every side of strokes set apart by side too; the graph gives
+ * the strokes the layer's value (`strokeLineChanges`).
  */
 export function setStrokeWeight(graph: SceneGraph, node: SceneNode, weight: number): void {
-  graph.updateNode(node.id, { strokeWeight: weight })
-  recordInstanceOverride(graph, node.id, ['strokeWeight'])
+  const changes = { ...uniformStrokeWeightChanges(node), strokeWeight: weight }
+  graph.updateNode(node.id, changes)
+  recordInstanceOverride(graph, node.id, Object.keys(changes))
 }
 
 /** Sets the alignment of all of a node's strokes and the one it keeps with none. */
@@ -30,32 +38,11 @@ export function setDashPattern(
 export function setIndependentStrokeWeight(
   graph: SceneGraph,
   nodeId: string,
-  field: 'borderTopWeight' | 'borderRightWeight' | 'borderBottomWeight' | 'borderLeftWeight',
+  field: StrokeSideWeightField,
   value: number
 ): void {
   const node = graph.getNode(nodeId)
-  // Read before the write: the stored node is the object `updateNode` changes.
-  const separated = node?.independentStrokeWeights === true
-  // The first side set apart keeps the others at the stroke's weight, as in Figma (desktop, live:
-  // a 1px stroke given a 20px right side keeps 1px on the other three).
-  const others =
-    node && !separated
-      ? Object.fromEntries(SIDE_FIELDS.map((side) => [side, node.strokeWeight]))
-      : {}
-  graph.updateNode(nodeId, {
-    ...others,
-    [field]: value,
-    independentStrokeWeights: true
-  })
-  recordInstanceOverride(graph, nodeId, [
-    ...(separated ? [field] : SIDE_FIELDS),
-    'independentStrokeWeights'
-  ])
+  if (!node) return
+  const changes = { ...independentStrokeWeightChanges(node), [field]: value }
+  applySidesApart(graph, node, changes, STROKE_WEIGHT_SIDES, field)
 }
-
-const SIDE_FIELDS = [
-  'borderTopWeight',
-  'borderRightWeight',
-  'borderBottomWeight',
-  'borderLeftWeight'
-] as const

@@ -1,5 +1,5 @@
 import { useEventListener } from '@vueuse/core'
-import { onScopeDispose, ref, watch, type Ref } from 'vue'
+import { getCurrentInstance, onDeactivated, onScopeDispose, ref, watch, type Ref } from 'vue'
 
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
@@ -18,16 +18,18 @@ import {
 } from '#vue/canvas/pointer/drag'
 import { createCanvasPointer } from '#vue/canvas/pointer/use'
 import { createTextEditInput } from '#vue/canvas/text-edit/input'
-import { hoverCanvasTool, pressCanvasTool } from '#vue/canvas/tools/input'
+import { altCanvasTool, hoverCanvasTool, pressCanvasTool } from '#vue/canvas/tools/input'
 import type { CanvasToolContext, CanvasToolPointer } from '#vue/canvas/tools/registry'
-import { createCanvasTransformInput } from '#vue/canvas/transform/input'
+import { createTransformInputActions } from '#vue/canvas/transform/actions'
 import { finishMarquee } from '#vue/canvas/transform/marquee'
 import { commitRotationDrag } from '#vue/canvas/transform/rotation'
 import { handleNodeEditPointerUp, updateNodeEditHover } from '#vue/canvas/vector-input/input'
+import { useActiveWindow } from '#vue/lifecycle/active-window'
 import { resolveAutoLayoutHover } from '#vue/shared/input/auto-layout/hover'
 import { createClickCounter } from '#vue/shared/input/click-count'
 import { refreshConnectorDrag } from '#vue/shared/input/connector/draw'
 import { handleMoveUp } from '#vue/shared/input/move/drag'
+import { usePanDragNavigation } from '#vue/shared/input/pan/drag'
 import { setupPanZoom } from '#vue/shared/input/pan/zoom'
 import { commitResizePreview } from '#vue/shared/input/resize/apply'
 import { commitSelectionResize } from '#vue/shared/input/resize/selection'
@@ -75,6 +77,7 @@ export function useCanvasInput(
   let metaHeld = false
   let controlHeld = false
   const spaceHeld = useSpaceHeld()
+  const panNavigation = usePanDragNavigation(editor)
   const { recordClick, getClickCount } = createClickCounter()
 
   const { getCoords, canvasToLocal, hitTestLayer, hitFns } = createCanvasPointer(
@@ -128,9 +131,17 @@ export function useCanvasInput(
     return editsLayers() ? resolveShapeHandleHover(editor, sx, sy, altKey) : null
   }
 
-  function updateModifier(code: string, held: boolean) {
+  /** `altKey`: whether either Alt is down after the key, which one Alt let go of leaves on. */
+  function updateModifier(code: string, held: boolean, altKey: boolean) {
     if (!isEnabled()) return
-    if (code === 'AltLeft' || code === 'AltRight') altHeld = held
+    if (code === 'AltLeft' || code === 'AltRight') {
+      altHeld = held
+      const d = drag.value
+      if (d?.type === 'zoom') {
+        d.alt(altKey)
+        altCanvasTool(altKey, toolContext, 'ZOOM')
+      } else if (!d && pointerInside.value) altCanvasTool(altKey, toolContext)
+    }
     if (code === 'MetaLeft' || code === 'MetaRight') metaHeld = held
     if (code === 'ControlLeft' || code === 'ControlRight') controlHeld = held
     if (code.startsWith('Alt') || code.startsWith('Meta') || code.startsWith('Control')) {
@@ -145,6 +156,17 @@ export function useCanvasInput(
     editor.setMeasurementMode('off')
   }
 
+  /** Set while the canvas was hidden: the next pointer move says which modifiers are held now. */
+  let modifiersUnknown = false
+  function reconcileModifiers(e: MouseEvent) {
+    if (!modifiersUnknown) return
+    modifiersUnknown = false
+    altHeld = e.altKey
+    metaHeld = e.metaKey
+    controlHeld = e.ctrlKey
+    refreshMeasurement()
+  }
+
   function setDrag(d: DragState) {
     editor.setMeasurementMode('off')
     drag.value = d
@@ -155,12 +177,17 @@ export function useCanvasInput(
     editor,
     canvasToLocal,
     setDrag,
+    cancelGuideDrag() {
+      if (drag.value?.type !== 'guide') return false
+      drag.value = null
+      return true
+    },
     setCursor: (cursor) => {
       cursorOverride.value = cursor
     }
   })
 
-  const { handleTextEditClick, pressDeeper } = createTextEditInput({
+  const { handleTextEditClick, pressDeeper, tickChecklistBoxAt } = createTextEditInput({
     editor,
     getCoords,
     hitTestLayer,
@@ -172,7 +199,7 @@ export function useCanvasInput(
     setDrag
   })
 
-  const transform = createCanvasTransformInput(editor, setDrag)
+  const transform = createTransformInputActions(editor, setDrag)
   const { tryStartRotation } = transform
   const dragMoveContext: CanvasDragMoveContext = {
     editor,
@@ -242,6 +269,16 @@ export function useCanvasInput(
     hoverLayers
   }
 
+  /**
+   * Whether a press may edit a guide. Guides belong to the document, so a read-only one neither
+   * moves nor gains them. A press with the Comment tool places a comment instead, and leaves a
+   * selected guide selected; one with the zoom tool zooms wherever it lands.
+   */
+  function guidesTakePress() {
+    const tool = editor.state.activeTool
+    return editsLayers() && tool !== 'COMMENT' && tool !== 'ZOOM'
+  }
+
   function onMouseDown(e: MouseEvent) {
     onActivate?.()
     if (!isEnabled()) return
@@ -260,10 +297,8 @@ export function useCanvasInput(
     if (!editor.state.editingTextId) canvasRef.value?.focus()
     editor.setHoveredNode(null)
     const { sx, sy, cx, cy } = getCoords(e)
-    // Guides belong to the document, so a read-only one neither moves nor gains them. A press
-    // with the Comment tool places a comment instead, and leaves a selected guide selected.
     const commenting = editor.state.activeTool === 'COMMENT'
-    const guidesEditable = e.button === 0 && editsLayers() && !commenting
+    const guidesEditable = e.button === 0 && guidesTakePress()
     if (guidesEditable && guideInput.tryStartExisting(sx, sy, e.altKey)) {
       e.preventDefault()
       return
@@ -275,6 +310,8 @@ export function useCanvasInput(
     if (!commenting) editor.setSelectedGuide(null)
 
     const clickCount = recordClick(sx, sy, e.detail)
+    // Each press on a checklist box ticks it, however quickly they follow, as a checkbox does.
+    if (pressesChecklistBox(e, cx, cy)) return
     if (clickCount >= 2 && takesMultiClick(e)) {
       onMultiClickDown(e, clickCount)
       return
@@ -282,11 +319,24 @@ export function useCanvasInput(
     pressCanvasTool({ event: e, cx, cy, sx, sy }, toolContext)
   }
 
+  /**
+   * Whether a plain press with the Select tool lands on a checklist box, which ticks it. Typing
+   * reads its own presses, and vector editing keeps its presses for its points.
+   */
+  function pressesChecklistBox(e: MouseEvent, cx: number, cy: number): boolean {
+    if (e.button !== 0 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return false
+    const { activeTool, editingTextId, nodeEditState } = editor.state
+    if (activeTool !== 'SELECT' || !editsLayers() || editingTextId || nodeEditState) return false
+    return tickChecklistBoxAt(cx, cy)
+  }
+
   function onMouseMove(e: MouseEvent) {
     if (!isEnabled()) return
     pointerInside.value = true
     const coords = getCoords(e)
     lastPointer.value = { cx: coords.cx, cy: coords.cy, sx: coords.sx, sy: coords.sy }
+    // After where the pointer is, which measuring reads.
+    reconcileModifiers(e)
     if (onCursorMove) {
       onCursorMove(coords.cx, coords.cy)
     }
@@ -300,12 +350,14 @@ export function useCanvasInput(
       hoverCanvasTool({ event: e, ...coords }, toolContext)
     }
 
+    if (drag.value?.type === 'pan') panNavigation.move()
     if (drag.value) moveCanvasDrag(drag.value, e, () => getCoords(e), dragMoveContext)
   }
 
   function onMouseUp() {
     if (!drag.value) return
     const d = drag.value
+    if (d.type === 'pan') panNavigation.end()
 
     if (handleNodeEditPointerUp(drag, editor)) return
 
@@ -315,7 +367,9 @@ export function useCanvasInput(
     else if (d.type === 'text-select') {
       drag.value = null
       return
-    } else if (d.type === 'resize') commitResizePreview(d, editor)
+    } else if (d.type === 'resize')
+      // On an open Motion timeline the resize keys what the layer ends as, as one step.
+      editor.keyHeldMotion(d.nodeId, 'Resize', () => commitResizePreview(d, editor))
     else if (d.type === 'resize-selection') commitSelectionResize(d, editor)
     else if (d.type === 'pen-drag') {
       // Cleared first: a host that refuses the release cancels the gesture, which drops the drag.
@@ -323,7 +377,9 @@ export function useCanvasInput(
       editor.penRelease()
       return
     } else if (d.type === 'pencil-drag') finishPencilDrag(editor)
-    else if (d.type === 'rotate' || d.type === 'rotate-selection') commitRotationDrag(editor, d)
+    else if (d.type === 'rotate')
+      editor.keyHeldMotion(d.nodeId, 'Rotate', () => commitRotationDrag(editor, d))
+    else if (d.type === 'rotate-selection') commitRotationDrag(editor, d)
     else if ('commit' in d) d.commit()
     else if (d.type === 'marquee') finishMarquee(editor, d)
 
@@ -344,13 +400,14 @@ export function useCanvasInput(
     const d = drag.value
     // Cleared first: ending a preview fires events whose listeners cancel again.
     drag.value = null
+    if (d?.type === 'pan') panNavigation.end()
     if (d) discardCanvasDrag(d, editor)
     cursorOverride.value = null
     clearTransientInteractionFeedback()
   }
 
   function onPointerDown(e: PointerEvent) {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return
+    if (e.pointerType !== 'mouse' || (e.button !== 0 && e.button !== 1)) return
     canvasRef.value?.setPointerCapture(e.pointerId)
   }
 
@@ -370,6 +427,8 @@ export function useCanvasInput(
     }
   }
 
+  // Keys reach this canvas only while its tab is in front.
+  const activeWindow = useActiveWindow()
   useEventListener(canvasRef, 'pointerdown', onPointerDown)
   useEventListener(canvasRef, 'pointerup', onPointerUp)
   useEventListener(canvasRef, 'pointercancel', onPointerCancel)
@@ -377,19 +436,19 @@ export function useCanvasInput(
   useEventListener(canvasRef, 'mousedown', onMouseDown)
   useEventListener(canvasRef, 'mousemove', onMouseMove)
   useEventListener(canvasRef, 'mouseup', onMouseUp)
-  useEventListener(window, 'keydown', (event) => {
+  useEventListener(activeWindow, 'keydown', (event: KeyboardEvent) => {
     if (guideInput.deleteSelected(event)) return
-    updateModifier(event.code, true)
+    updateModifier(event.code, true, event.altKey)
     refreshConnectorDrag(drag.value, lastPointer.value, event, editor)
   })
-  useEventListener(window, 'keyup', (event) => {
-    updateModifier(event.code, false)
+  useEventListener(activeWindow, 'keyup', (event: KeyboardEvent) => {
+    updateModifier(event.code, false, event.altKey)
     refreshConnectorDrag(drag.value, lastPointer.value, event, editor)
   })
   useEventListener(
-    window,
+    activeWindow,
     'keydown',
-    (event) => {
+    (event: KeyboardEvent) => {
       if (event.code !== 'Escape' || event.isComposing || !isEnabled()) return
       const type = drag.value?.type
       // A vector edit marquee carries on through Escape, as in Figma, and keeps the path open.
@@ -410,16 +469,31 @@ export function useCanvasInput(
     drag.value.keepParents = held || profile().layerEdits === 'move'
     if (held) editor.setDropTarget(null)
   }
-  useEventListener(window, 'keydown', (event) => holdParentsDuringMove(event, true), {
-    capture: true
-  })
-  useEventListener(window, 'keyup', (event) => holdParentsDuringMove(event, false), {
-    capture: true
-  })
-  useEventListener(window, 'blur', () => {
+  useEventListener(
+    activeWindow,
+    'keydown',
+    (event: KeyboardEvent) => holdParentsDuringMove(event, true),
+    { capture: true }
+  )
+  useEventListener(
+    activeWindow,
+    'keyup',
+    (event: KeyboardEvent) => holdParentsDuringMove(event, false),
+    { capture: true }
+  )
+  useEventListener(activeWindow, 'blur', () => {
     resetMeasurementModifiers()
     cancelPointerInteraction()
   })
+  // A canvas kept hidden hears no key going up, as Alt released in another tab, nor the blur;
+  // one held through the switch is read back from the first pointer move once it is shown.
+  if (getCurrentInstance()) {
+    onDeactivated(() => {
+      resetMeasurementModifiers()
+      cancelPointerInteraction()
+      modifiersUnknown = true
+    })
+  }
   useEventListener(canvasRef, 'mouseleave', () => {
     pointerInside.value = false
     if (!isEnabled()) return
@@ -431,7 +505,7 @@ export function useCanvasInput(
     }
   })
   useEventListener(
-    window,
+    activeWindow,
     'mouseup',
     () => {
       if (drag.value) onMouseUp()
@@ -449,7 +523,19 @@ export function useCanvasInput(
   const stopToolListener = editor.onEditorEvent('tool:changed', () => {
     if (!isEnabled()) return
     editor.setMeasurementMode('off')
+    // A zoom drag outlives the Z that started it, as in Figma: letting Z go finishes it on release.
+    if (drag.value?.type === 'zoom') return
     cancelPointerInteraction()
+  })
+  // Undo or redo mid-drag in vector edit mode: history commits the drag's change so far as a step
+  // first, so undo takes the drag back. The drag ends there, kept off the path history restored.
+  const stopHistoryListener = editor.onEditorEvent('history:changed', (change) => {
+    const type = drag.value?.type
+    if (change !== 'undo' && change !== 'redo') return
+    if (type !== 'edit-node' && type !== 'edit-handle' && type !== 'bend-handle') return
+    drag.value = null
+    cursorOverride.value = null
+    clearTransientInteractionFeedback()
   })
   // A document that turns read-only mid-gesture drops the gesture and any open inline edit.
   /** Abandons the gestures that change layers once layers may no longer change. */
@@ -475,6 +561,7 @@ export function useCanvasInput(
     stopGestureListener()
     stopRotationListener()
     stopToolListener()
+    stopHistoryListener()
     stopReadOnlyListener()
     stopRestrictionsListener()
     for (const stop of stopPlayListeners) stop()
@@ -483,7 +570,13 @@ export function useCanvasInput(
     canvasLabelEdit.commit()
   })
 
-  setupPanZoom(canvasRef, editor, drag, onMouseDown, onMouseMove, onMouseUp, zoomSpeed)
+  setupPanZoom(
+    canvasRef,
+    editor,
+    drag,
+    { down: onMouseDown, move: onMouseMove, up: onMouseUp, cancel: cancelPointerInteraction },
+    zoomSpeed
+  )
   return {
     drag,
     cursorOverride,

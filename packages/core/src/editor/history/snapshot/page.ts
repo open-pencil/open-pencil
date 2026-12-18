@@ -51,10 +51,25 @@ function changedVariables(graph: SceneGraph, snapshot: PageSnapshot): string[] {
   return [...differs(graph.variables, snapshot.variables), ...inChangedCollection]
 }
 
-/** Make `target` hold exactly the records of `saved`. */
-function restoreRecords<T extends object>(target: Map<string, T>, saved: Map<string, T>): void {
-  for (const id of target.keys()) if (!saved.has(id)) writeRecord(target, id, null)
-  for (const [id, value] of saved) writeRecord(target, id, value)
+/**
+ * Make `target` hold exactly the records of `saved`, reporting each to `willChange` first, so an
+ * edit recording meanwhile copies it.
+ */
+function restoreRecords<T extends object>(
+  target: Map<string, T>,
+  saved: Map<string, T>,
+  willChange: (id: string) => void
+): void {
+  for (const id of target.keys()) {
+    if (saved.has(id)) continue
+    willChange(id)
+    writeRecord(target, id, null)
+  }
+  for (const [id, value] of saved) {
+    if (isEqual(target.get(id), value)) continue
+    willChange(id)
+    writeRecord(target, id, value)
+  }
 }
 
 /** Restore the page the snapshot was taken of, whichever page is on screen, and its variables. */
@@ -66,8 +81,11 @@ export function restorePageFromSnapshot(ctx: EditorContext, snapshot: PageSnapsh
   if (!page) return
 
   const variables = changedVariables(ctx.graph, snapshot)
-  restoreRecords(ctx.graph.variableCollections, snapshot.collections)
-  restoreRecords(ctx.graph.variables, snapshot.variables)
+  const graph = ctx.graph
+  restoreRecords(graph.variableCollections, snapshot.collections, (id) =>
+    graph.willChangeCollection(id)
+  )
+  restoreRecords(graph.variables, snapshot.variables, (id) => graph.willChangeVariable(id))
   for (const childId of page.childIds.slice()) ctx.graph.deleteNode(childId)
   restoreChildren(ctx.graph, snapshot.nodes, page.id, pageSnap.childIds)
 

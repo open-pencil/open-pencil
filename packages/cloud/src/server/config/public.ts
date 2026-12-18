@@ -35,6 +35,7 @@ export function cloudDiscoveryFromConfig(config: CloudServerConfig): CloudDiscov
     authentication.emailPassword = {
       signIn: true,
       signUp: config.emailPasswordSignUpEnabled,
+      listed: config.emailPasswordListed,
       minimumPasswordLength: config.emailPasswordMinimumLength
     }
     if (config.captchaProvider && config.captchaSiteKey) {
@@ -63,7 +64,10 @@ export function cloudDiscoveryFromConfig(config: CloudServerConfig): CloudDiscov
     capabilities: {
       documents: true,
       workspaces: true,
-      collaboration: true
+      collaboration: true,
+      embedding: config.embeddingEnabled,
+      apps: config.oauthEnabled,
+      agents: config.agentPairing
     },
     listing: config.listingMinimumEditorVersion
       ? { minimumEditorVersion: config.listingMinimumEditorVersion }

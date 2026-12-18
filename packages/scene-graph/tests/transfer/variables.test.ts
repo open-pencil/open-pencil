@@ -79,3 +79,46 @@ test('variable transfer rejects missing references and target collisions before 
     'Colliding variable'
   )
 })
+
+test('variable transfer leaves unresolved what an unread expression names outside the copy', () => {
+  const unread: Variable = {
+    ...structuredClone(variables[0]),
+    id: 'unread',
+    valuesByMode: {
+      mode: {
+        expression: 'UNSUPPORTED',
+        function: 'PAINT_TO_COLOR',
+        value: {},
+        references: ['paint', 'color', null],
+        modes: []
+      }
+    }
+  }
+  const transfer = references()
+  transfer.variables.set('unread', 'new-unread')
+  const listed = structuredClone(collections)
+  listed[0].variableIds.push('unread')
+  const prepared = prepareVariableTransfer([...variables, unread], listed, transfer)
+  expect(prepared.variables[2].valuesByMode['new-mode']).toMatchObject({
+    references: [null, 'new-color', null]
+  })
+})
+
+test('variable transfer carries a deleted variable its collection no longer lists', () => {
+  const deleted: Variable = { ...structuredClone(variables[0]), id: 'gone', deleted: true }
+  const transfer = references()
+  transfer.variables.set('gone', 'new-gone')
+  const prepared = prepareVariableTransfer([...variables, deleted], collections, transfer)
+  expect(prepared.collections[0].variableIds).toEqual(['new-color', 'new-alias'])
+  expect(prepared.variables[2]).toMatchObject({
+    id: 'new-gone',
+    collectionId: 'new-set',
+    deleted: true
+  })
+
+  const listed = structuredClone(collections)
+  listed[0].variableIds.push('gone')
+  expect(() => prepareVariableTransfer([...variables, deleted], listed, transfer)).toThrow(
+    'Deleted variable gone listed'
+  )
+})

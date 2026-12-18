@@ -1,8 +1,17 @@
 import type { SkPicture } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
+import { clearPatternTiles, invalidatePatternTargets } from '#core/canvas/patterns/tiles'
+import type { PageKey } from '#core/canvas/renderer/page-key'
+import { type SampledPicture, SamplingSlots } from '#core/canvas/renderer/sampling-slots'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { changesShaping } from '#core/canvas/text/paragraph/inputs'
+import {
+  AI_DONE_DURATION_MS,
+  FLASH_ATTACK_MS,
+  FLASH_HOLD_MS,
+  FLASH_RELEASE_MS
+} from '#core/constants'
 
 export interface NodeFlash {
   nodeId: string
@@ -21,39 +30,37 @@ export function createFeedbackMarks(): FeedbackMarks {
 }
 
 /** A node's picture of itself with its effects, good while the font generation holds. */
-export interface NodePictureEntry {
+export interface NodePictureEntry extends SampledPicture {
   picture: SkPicture
   fontGeneration: number
+  dithered: boolean
 }
 
-/** The whole page in one picture, with what it was recorded for; stale when any of those moved. */
+export interface ScenePicture extends SampledPicture {
+  picture: SkPicture
+}
+
 export interface WholeScenePicture {
-  picture: SkPicture | null
-  version: number
+  readonly pictures: SamplingSlots<ScenePicture>
+  /** The page the pictures show, or null before any is recorded and once they are let go. */
+  page: PageKey | null
   fontGeneration: number
-  positionPreviewVersion: number
-  pageId: string | null
 }
 
 export function createWholeScenePicture(): WholeScenePicture {
-  return {
-    picture: null,
-    version: -1,
-    fontGeneration: -1,
-    positionPreviewVersion: -1,
-    pageId: null
-  }
+  return { pictures: new SamplingSlots(), page: null, fontGeneration: -1 }
 }
 
 export function invalidateScenePicture(r: SkiaRenderer): void {
-  r.wholeScene.picture?.delete()
-  r.wholeScene.picture = null
-  r.wholeScene.version = -1
+  r.wholeScene.pictures.release()
+  r.wholeScene.page = null
   r.wholeScene.fontGeneration = -1
 }
 
 export function clearNodePictures(r: Pick<SkiaRenderer, 'nodePictures'>): void {
-  for (const { picture } of r.nodePictures.values()) picture.delete()
+  for (const slots of r.nodePictures.values()) {
+    slots.release()
+  }
   r.nodePictures.clear()
 }
 
@@ -64,6 +71,7 @@ export function invalidateAllPictures(r: SkiaRenderer): void {
   r.tiledScene.invalidateStructure()
   clearNodePictures(r)
   r.renderedBounds.clear()
+  clearPatternTiles(r)
 }
 
 export function invalidateNodePicture(
@@ -75,12 +83,11 @@ export function invalidateNodePicture(
     keepShaping: changedKeys !== undefined && !changesShaping(changedKeys)
   })
   r.textFonts.readiness.delete(nodeId)
+  invalidatePatternTargets(r, nodeId)
   r.renderedBounds.forget(nodeId)
-  const cached = r.nodePictures.get(nodeId)
-  if (cached) {
-    cached.picture.delete()
-    r.nodePictures.delete(nodeId)
-  }
+  r.layoutGrids.forget(nodeId)
+  r.nodePictures.get(nodeId)?.release()
+  r.nodePictures.delete(nodeId)
 }
 
 export function flashNode(r: SkiaRenderer, nodeId: string): void {
@@ -107,8 +114,13 @@ export function aiFlashDone(r: SkiaRenderer, nodeIds: string[]): void {
   }
 }
 
-export function aiClearActive(r: SkiaRenderer): void {
-  r.feedback.aiActive.clear()
+/** Stops the pulse on the layers named, or on every layer. */
+export function aiClearActive(r: SkiaRenderer, nodeIds?: readonly string[]): void {
+  if (!nodeIds) {
+    r.feedback.aiActive.clear()
+    return
+  }
+  for (const id of nodeIds) r.feedback.aiActive.delete(id)
 }
 
 export function aiClearAll(r: SkiaRenderer): void {
@@ -116,7 +128,20 @@ export function aiClearAll(r: SkiaRenderer): void {
   r.feedback.aiDone.length = 0
 }
 
-export function hasActiveFlashes(r: SkiaRenderer): boolean {
+function dropExpired(flashes: NodeFlash[], durationMs: number, now: number): void {
+  for (let i = flashes.length - 1; i >= 0; i--) {
+    if (now - flashes[i].startTime > durationMs) flashes.splice(i, 1)
+  }
+}
+
+/**
+ * Whether feedback is still showing. Timed flashes past their end are dropped here as well as
+ * when drawn, since a canvas that never draws overlays would otherwise keep them for good.
+ */
+export function hasActiveFlashes(r: Pick<SkiaRenderer, 'feedback'>): boolean {
+  const now = performance.now()
+  dropExpired(r.feedback.flashes, FLASH_ATTACK_MS + FLASH_HOLD_MS + FLASH_RELEASE_MS, now)
+  dropExpired(r.feedback.aiDone, AI_DONE_DURATION_MS, now)
   return (
     r.feedback.flashes.length > 0 || r.feedback.aiActive.size > 0 || r.feedback.aiDone.length > 0
   )

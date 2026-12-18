@@ -20,8 +20,13 @@ import { DEFAULT_ACCENT } from '@/app/shell/accent/palette'
 import { interfaceScalePreference } from '@/app/shell/interface-scale'
 import { animationPreference } from '@/app/shell/motion'
 import { useAppTheme } from '@/app/shell/theme'
+import { WINDOW_FRAME_CHOOSABLE, windowFramePreference } from '@/app/shell/title-bar'
+import { DEFAULT_WARM_TABS } from '@/app/tabs/warm/limit'
+import { warmTabs } from '@/app/tabs/warm/preference'
+import { WARM_TABS_MAX, WARM_TABS_MIN } from '@/app/tabs/warm/schema'
 import CredentialSettingsSection from '@/components/settings/credentials/CredentialSettingsSection.vue'
 import AccentColorPicker from '@/components/settings/general/AccentColorPicker.vue'
+import CacheSettingsSection from '@/components/settings/general/CacheSettingsSection.vue'
 import CollaborationNameSection from '@/components/settings/general/CollaborationNameSection.vue'
 import SupportSettingsSection from '@/components/settings/general/SupportSettingsSection.vue'
 import UpdatesSettingsSection from '@/components/settings/general/UpdatesSettingsSection.vue'
@@ -44,6 +49,11 @@ const recentFilesRangeMessage = computed(() =>
   settings.value.recentFilesLimitRange({ min: RECENT_FILES_LIMIT_MIN, max: RECENT_FILES_LIMIT_MAX })
 )
 
+const warmTabsPresets = [0, 3, 5, 10]
+const warmTabsRangeMessage = computed(() =>
+  settings.value.warmTabsRange({ min: WARM_TABS_MIN, max: WARM_TABS_MAX })
+)
+
 const { theme } = useAppTheme()
 
 const language = computed<Locale>({
@@ -57,6 +67,7 @@ const languageOptions = availableLocales.map((value) => ({
 }))
 
 const defaultAnimations = DEFAULT_APP_PREFERENCES.appearance.animations
+const defaultWindowFrame = DEFAULT_APP_PREFERENCES.appearance.windowFrame
 const defaultRecovery = DEFAULT_APP_PREFERENCES.recovery.enabled
 const accentModified = computed(
   () => !isEqual(appPreferences.value.appearance.accent, DEFAULT_ACCENT)
@@ -142,6 +153,25 @@ const interfaceScaleOptions = computed(() => {
           />
         </SettingsRow>
         <SettingsRow
+          v-if="WINDOW_FRAME_CHOOSABLE"
+          as="label"
+          :label="settings.windowFrame"
+          :description="settings.windowFrameDescription"
+          :modified="windowFramePreference !== defaultWindowFrame"
+          @reset="windowFramePreference = defaultWindowFrame"
+        >
+          <AppSelect
+            v-model="windowFramePreference"
+            :label="settings.windowFrame"
+            :options="[
+              { value: 'system', label: settings.windowFrameSystem },
+              { value: 'compact', label: settings.windowFrameCompact }
+            ]"
+            :ui="settingsSelectUI"
+            data-test-id="settings-window-frame"
+          />
+        </SettingsRow>
+        <SettingsRow
           :label="settings.accentColor"
           :modified="accentModified"
           class="flex-wrap gap-y-2"
@@ -213,7 +243,32 @@ const interfaceScaleOptions = computed(() => {
       </SettingsGroup>
     </SettingsSection>
 
+    <SettingsSection>
+      <template #title>{{ settings.tabs }}</template>
+      <template #description>{{ settings.tabsDescription }}</template>
+      <SettingsGroup>
+        <SettingsRow
+          :label="settings.warmTabs"
+          class="max-sm:flex-col max-sm:items-stretch"
+          :modified="warmTabs !== DEFAULT_WARM_TABS"
+          @reset="warmTabs = DEFAULT_WARM_TABS"
+        >
+          <PresetNumberField
+            v-model:number="warmTabs"
+            :presets="warmTabsPresets"
+            :min="WARM_TABS_MIN"
+            :max="WARM_TABS_MAX"
+            :label="settings.warmTabs"
+            :custom-label="settings.warmTabsCustom"
+            :range-message="warmTabsRangeMessage"
+          />
+        </SettingsRow>
+      </SettingsGroup>
+    </SettingsSection>
+
     <UpdatesSettingsSection />
+
+    <CacheSettingsSection />
 
     <CredentialSettingsSection />
 

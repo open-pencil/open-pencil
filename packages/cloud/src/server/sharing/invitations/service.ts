@@ -1,3 +1,4 @@
+import { cloudInvitationURL } from '#cloud/contract'
 import type {
   AcceptDocumentInvitationInput,
   AcceptedInvitation,
@@ -7,7 +8,6 @@ import type {
   InvitationPreview,
   WorkspaceRole
 } from '#cloud/contract'
-import { cloudInvitationURL } from '#cloud/contract'
 import type { CloudActor } from '#cloud/server/auth'
 import type { CloudDatabase } from '#cloud/server/db'
 import { DocumentNotFoundError } from '#cloud/server/documents/errors'

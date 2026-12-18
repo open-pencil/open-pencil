@@ -70,6 +70,15 @@ function split(direction: SplitDirection) {
         <icon-lucide-play class="size-3" />
         <span :class="headerCls.badgeLabel()">{{ editor.previewing }}</span>
       </span>
+      <IconButton
+        v-if="store.playMotionState()"
+        :label="store.playMotionState() === 'playing' ? editor.pausePreview : editor.playPreview"
+        size="xs"
+        @click="store.togglePlayMotion()"
+      >
+        <icon-lucide-pause v-if="store.playMotionState() === 'playing'" :class="headerCls.icon()" />
+        <icon-lucide-play v-else :class="headerCls.icon()" />
+      </IconButton>
       <IconButton :label="editor.resetPreview" size="xs" @click="store.resetPlay()">
         <icon-lucide-rotate-ccw :class="headerCls.icon()" />
       </IconButton>

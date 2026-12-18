@@ -8,7 +8,8 @@ import {
   faceLoadKey,
   namesWeight,
   normalizeFontFamily,
-  parseFontStyle
+  parseFontStyle,
+  type FontFaceStyle
 } from '@open-pencil/scene-graph/font-style'
 import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
@@ -31,13 +32,14 @@ import { LocalFonts } from '#core/text/font/local'
 import { sameFontFile, SharedReads, withHarfBuzz } from '#core/text/font/reads'
 import {
   UnsupportedFontFormatError,
-  type DownloadedFontCache,
   type FontFamilyOption,
   type FontInfo,
   type FontLoadedSource,
   type FontUnavailableReason,
   type HostFontLoader,
-  type LocalFontAccessState
+  type HostPostScriptLookup,
+  type LocalFontAccessState,
+  type WebFontStore
 } from '#core/text/font/sources'
 import { fontStandIn, standInFont } from '#core/text/font/stand-in'
 import {
@@ -79,6 +81,11 @@ export class FontManager {
    */
   private replacedFileData = new Map<string, Set<ArrayBuffer>>()
   /**
+   * Where a shard's `@font-face` rule comes among its page's, which keeps a face's shards in the
+   * page's order, whichever loaded first; a shard without one comes after those with one.
+   */
+  private shardOrder = new WeakMap<ArrayBuffer, number>()
+  /**
    * Faces drawn from a variable file loaded for another style of their family, rather than a file
    * of their own: a document's later variable file replaces these, never a face it registered.
    */
@@ -96,12 +103,15 @@ export class FontManager {
   private providerCanvasKits = new WeakMap<TypefaceFontProvider, CanvasKit>()
   private registrationGeneration = 0
   private providerRegistrations = new WeakMap<TypefaceFontProvider, Map<string, Set<ArrayBuffer>>>()
-  private downloadedFontCache: DownloadedFontCache | null = null
   private fallbackUserAgent: string | undefined
   private hostFontLoader: HostFontLoader | null = null
+  private hostPostScriptLookup: HostPostScriptLookup | null = null
   private readonly hostFontRequests = new SharedReads()
   private webFonts = new WebFontResolver()
   private readonly faceListeners = new Set<(family: string, style: string) => void>()
+  private readonly blockListeners = new Set<
+    (graph: SceneGraph, nodeIds: readonly string[]) => void
+  >()
   private readonly unblockListeners = new Set<
     (graph: SceneGraph, nodeIds: readonly string[]) => void
   >()
@@ -208,7 +218,13 @@ export class FontManager {
       blocked = new Map()
       this.blockedNodes.set(graph, blocked)
     }
-    for (const nodeId of nodeIds) blocked.set(nodeId, (blocked.get(nodeId) ?? 0) + 1)
+    const held: string[] = []
+    for (const nodeId of nodeIds) {
+      const holds = blocked.get(nodeId) ?? 0
+      if (holds === 0) held.push(nodeId)
+      blocked.set(nodeId, holds + 1)
+    }
+    if (held.length > 0) for (const listener of this.blockListeners) listener(graph, held)
   }
 
   unblockNodes(graph: SceneGraph, nodeIds: readonly string[]): void {
@@ -223,6 +239,12 @@ export class FontManager {
     if (shown.length > 0) for (const listener of this.unblockListeners) listener(graph, shown)
   }
 
+  /** Calls the listener with the layers of `graph` a first block keeps off the canvas. */
+  onNodesBlocked(listener: (graph: SceneGraph, nodeIds: readonly string[]) => void): () => void {
+    this.blockListeners.add(listener)
+    return () => this.blockListeners.delete(listener)
+  }
+
   /**
    * Calls the listener with the layers of `graph` whose last block ended, which the canvas left
    * out while blocked and draws again now.
@@ -230,6 +252,10 @@ export class FontManager {
   onNodesUnblocked(listener: (graph: SceneGraph, nodeIds: readonly string[]) => void): () => void {
     this.unblockListeners.add(listener)
     return () => this.unblockListeners.delete(listener)
+  }
+
+  hasBlockedNodes(graph: SceneGraph): boolean {
+    return (this.blockedNodes.get(graph)?.size ?? 0) > 0
   }
 
   isNodeBlocked(graph: SceneGraph, nodeId: string): boolean {
@@ -240,8 +266,9 @@ export class FontManager {
     return this.localFonts.accessState()
   }
 
-  setDownloadedFontCache(cache: DownloadedFontCache | null): void {
-    this.downloadedFontCache = cache
+  /** Keeps downloaded faces and provider metadata between sessions; see {@link WebFontStore}. */
+  setWebFontStore(store: WebFontStore | null): void {
+    this.webFonts.setStore(store)
   }
 
   setFallbackUserAgent(userAgent: string | undefined): void {
@@ -251,6 +278,29 @@ export class FontManager {
   setHostFontLoader(loader: HostFontLoader | null): void {
     this.hostFontLoader = loader
     this.hostFontRequests.clear()
+  }
+
+  /** Lets a host that lists installed fonts find a face by the PostScript name its font gives it. */
+  setHostPostScriptLookup(lookup: HostPostScriptLookup | null): void {
+    this.hostPostScriptLookup = lookup
+  }
+
+  /**
+   * The face a PostScript name names, as design files such as Sketch's name faces, with the
+   * weight and slant it draws at: an installed face, one of the browser's local fonts once
+   * listed, or a bundled one; `null` when none is it.
+   */
+  async faceForPostScriptName(postscriptName: string): Promise<FontFaceStyle | null> {
+    const installed = await this.hostPostScriptLookup?.(postscriptName).catch((error: unknown) => {
+      // The local and bundled fonts still answer when the host cannot list its own.
+      console.warn(`Installed fonts could not be searched for "${postscriptName}":`, error)
+      return null
+    })
+    if (installed) return installed
+    const local = this.localFonts.list()?.find((font) => font.postscriptName === postscriptName)
+    // The browser lists a face by its style name alone, which gives its weight and slant.
+    if (local) return { family: local.family, style: local.style, ...parseFontStyle(local.style) }
+    return this.bundled.postScriptFace(postscriptName)
   }
 
   /** Lets a host that bundles `@open-pencil/core/assets` itself say where each file ended up. */
@@ -321,24 +371,6 @@ export class FontManager {
     return this.webFonts.enabledProviders()
   }
 
-  loadCachedFont(family: string, style = 'Regular', characters = ''): Promise<ArrayBuffer | null> {
-    return withHarfBuzz(this.restoreCachedFont(family, style, characters))
-  }
-
-  private async restoreCachedFont(
-    family: string,
-    style = 'Regular',
-    characters = ''
-  ): Promise<ArrayBuffer | null> {
-    const cached = await this.readDownloadedFont(family, style, characters)
-    if (!cached) return null
-    const key = `${family}|${style}`
-    const loadedCoverage = this.remoteCoverage.get(key) ?? new Set<string>()
-    for (const character of normalizedCoverageText(characters)) loadedCoverage.add(character)
-    this.remoteCoverage.set(key, loadedCoverage)
-    return this.registerAndCache(family, style, cached, 'cache')
-  }
-
   async requestLocalFontAccess(): Promise<FontInfo[]> {
     const fonts = await this.localFonts.requestAccess()
     this.faces.forget()
@@ -366,7 +398,8 @@ export class FontManager {
     return options.map((option) => option.family)
   }
 
-  async listFamilyOptions(): Promise<FontFamilyOption[]> {
+  /** Every family the picker offers, sorted for `locale`, the language the list is shown in. */
+  async listFamilyOptions(locale = 'en'): Promise<FontFamilyOption[]> {
     const fonts = this.localFonts.list() ?? (await this.requestLocalFontAccess())
     const webFontFamilies = await Promise.all(
       this.enabledOnlineFontProviders().map(async (provider) => ({
@@ -387,7 +420,7 @@ export class FontManager {
       ...this.faces.hostFamilies()
     ]
     for (const family of installed) byFamily.set(family, { family, source: 'local' })
-    return [...byFamily.values()].sort((a, b) => a.family.localeCompare(b.family))
+    return [...byFamily.values()].sort((a, b) => a.family.localeCompare(b.family, locale))
   }
 
   preloadWebFontFamilies(): void {
@@ -486,7 +519,6 @@ export class FontManager {
       const primary = resolved.buffers[0]
       // Providers serve faces by weight; a named face comes only from a variable file that has it.
       if (!namesWeight(style) && !hasNamedInstance(primary, style)) return null
-      await this.writeDownloadedFont(family, style, primary, requestedCharacters)
       const registered = this.registerAndCache(family, style, primary, resolved.provider)
       const loadedCoverage = this.remoteCoverage.get(`${family}|${style}`) ?? new Set<string>()
       for (const character of requestedCharacters) loadedCoverage.add(character)
@@ -543,7 +575,6 @@ export class FontManager {
 
     const found =
       (await this.loadBundledFont(family, style)) ??
-      (await this.loadCachedFont(family, style, characters)) ??
       (await this.loadRemoteFont(family, style, characters, signal)) ??
       (await this.loadStandIn(family, style))
     if (!found) this.missingFaces.add(`${family}|${style}`)
@@ -699,18 +730,70 @@ export class FontManager {
   }
 
   /**
+   * Makes `data` the file of a face a document splits into files by `unicode-range`, ahead of
+   * the one loaded for it so far, which stays one of the files the face draws the characters it
+   * lacks from, in the place `behind` its rule takes: a split web font's first subset that loads
+   * after another of its subsets.
+   */
+  async markLoadedAhead(
+    family: string,
+    style: string,
+    data: ArrayBuffer,
+    behind: number
+  ): Promise<void> {
+    const previous = this.loadedFamilies.get(`${family}|${style}`)
+    await this.markLoaded(family, style, data)
+    if (previous) this.declareShard(family, style, previous, behind)
+  }
+
+  /**
+   * Makes `data` a subset of a face a page splits into files, in the place `order` its rule
+   * takes: of the face, and of the weights drawn from a file equal to the face's own, as the file
+   * each keeps, which an earlier page may have replaced in it. Faces a document loaded for
+   * themselves keep what they replaced.
+   */
+  private declareShard(family: string, style: string, data: ArrayBuffer, order?: number): void {
+    const own = this.loadedFamilies.get(`${family}|${style}`)
+    const drawnFromOwn = [...this.inferredFaces].filter((key) => {
+      const file = this.loadedFamilies.get(key)
+      return (
+        key.startsWith(`${family}|`) &&
+        own !== undefined &&
+        file !== undefined &&
+        sameFontFile(file, own)
+      )
+    })
+    for (const key of new Set([`${family}|${style}`, ...drawnFromOwn])) {
+      const kept = this.registerSupplemental(
+        family,
+        key.slice(family.length + 1),
+        data,
+        'registered'
+      )
+      this.replacedFileData.get(key)?.delete(kept)
+      if (order !== undefined) this.shardOrder.set(kept, order)
+      this.sortShards(key)
+    }
+  }
+
+  /** Puts a face's shards in their rules' order, those without one last. */
+  private sortShards(key: string): void {
+    const order = (file: ArrayBuffer) => this.shardOrder.get(file) ?? Number.POSITIVE_INFINITY
+    this.supplementalFamilyData.get(key)?.sort((a, b) => order(a) - order(b))
+  }
+
+  /**
    * Adds a file that covers more of a face's characters than the file loaded for it, such as one
    * of the subsets a web page splits a font into by `unicode-range`; text draws what the face's
-   * own file lacks from it.
+   * own file lacks from it, from the face's subsets in their `order`, their rules' in the page.
    */
-  async addFaceShard(family: string, style: string, data: ArrayBuffer): Promise<void> {
-    this.registerSupplemental(family, style, data, 'registered')
-    // The weights drawn from this face's file draw what it lacks from the same subsets.
-    const file = this.loadedFamilies.get(`${family}|${style}`)
-    for (const key of this.inferredFaces) {
-      if (!key.startsWith(`${family}|`) || !file || this.loadedFamilies.get(key) !== file) continue
-      this.registerSupplemental(family, key.slice(family.length + 1), data, 'registered')
-    }
+  async addFaceShard(
+    family: string,
+    style: string,
+    data: ArrayBuffer,
+    order?: number
+  ): Promise<void> {
+    this.declareShard(family, style, data, order)
     await loadHarfBuzz()
   }
 
@@ -1029,34 +1112,6 @@ export class FontManager {
       }
       console.warn(`Host fallback font load failed for "${family}" ${style}:`, e)
       return null
-    }
-  }
-
-  private async readDownloadedFont(
-    family: string,
-    style: string,
-    characters = ''
-  ): Promise<ArrayBuffer | null> {
-    if (!this.downloadedFontCache) return null
-    try {
-      return await this.downloadedFontCache.read(family, style, characters)
-    } catch (e) {
-      console.warn(`Downloaded font cache read failed for "${family}" ${style}:`, e)
-      return null
-    }
-  }
-
-  private async writeDownloadedFont(
-    family: string,
-    style: string,
-    data: ArrayBuffer,
-    characters = ''
-  ): Promise<void> {
-    if (!this.downloadedFontCache) return
-    try {
-      await this.downloadedFontCache.write(family, style, data, characters)
-    } catch (e) {
-      console.warn(`Downloaded font cache write failed for "${family}" ${style}:`, e)
     }
   }
 

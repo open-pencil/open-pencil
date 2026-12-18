@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi } from '#fig/node-change/index'
+import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 
@@ -36,7 +36,7 @@ describe('Figma stroke join', () => {
         0,
         { value: 2 },
         graph,
-        []
+        new FigBlobTable()
       )
       expect(change.strokeJoin).toBe(join)
     }

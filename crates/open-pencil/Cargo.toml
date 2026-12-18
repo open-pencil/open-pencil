@@ -1,0 +1,19 @@
+[package]
+name = "open-pencil"
+version = "0.3.0"
+description = "Rust crates of OpenPencil, an open-source design editor: reading Figma .fig files and their variables."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["design", "figma", "fig", "editor"]
+categories = ["parser-implementations", "graphics"]
+publish = ["crates-io"]
+
+[dependencies]
+open-pencil-fig.workspace = true
+open-pencil-scene-graph.workspace = true
+
+[lints]
+workspace = true

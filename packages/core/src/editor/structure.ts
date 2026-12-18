@@ -1,12 +1,12 @@
-import { pick } from 'es-toolkit'
-
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { TRANSFORM_FIELDS } from '@open-pencil/scene-graph/fields'
 import { generatedFrameKind } from '@open-pencil/scene-graph/generated'
 import { createsComponentCycle } from '@open-pencil/scene-graph/instances'
+import { defaultNodeName } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { renameChanges } from '@open-pencil/scene-graph/text'
 
 import { acceptingParent, acceptsChildren, prepareSlotEdits } from '#core/editor/components/slots'
+import { recordEdit } from '#core/editor/history/edit'
 import { fitEnclosingGroupsWithUndo } from '#core/editor/structure/group/bounds'
 
 import { layerTheme, newLayerDefaults } from './shapes/defaults'
@@ -24,17 +24,14 @@ import { flattenSelected as flattenSelectedImpl } from './structure/flatten'
 import { canUngroupNode, ungroupSelected as ungroupImpl } from './structure/group/ungroup'
 import { createLayerTypeActions } from './structure/layer-type'
 import { outlineStrokeSelected as outlineStrokeSelectedImpl } from './structure/outline-stroke'
-import {
-  defaultNodeName,
-  previewRenamedNodes,
-  type RenameSelectionOptions
-} from './structure/rename'
+import { previewRenamedNodes, type RenameSelectionOptions } from './structure/rename'
 import { createStructureReorderActions } from './structure/reorder'
-import { scaleLayers } from './structure/scale'
+import { handleScaleReplay, scaleLayers } from './structure/scale'
 import { createStructureStateActions } from './structure/state'
 import type { EditorContext } from './types'
 
 export function createStructureActions(ctx: EditorContext) {
+  handleScaleReplay(ctx)
   const reorderActions = createStructureReorderActions(ctx)
   const stateActions = createStructureStateActions(ctx)
   const layerTypeActions = createLayerTypeActions(ctx)
@@ -146,30 +143,18 @@ export function createStructureActions(ctx: EditorContext) {
         const parent = node?.parentId ? ctx.graph.getNode(node.parentId) : undefined
         if (!node || !parent || parent.id === pageId) return []
         const index = parent.childIds.indexOf(id)
-        return [{ id, parentId: parent.id, index, place: pick(node, TRANSFORM_FIELDS) }]
+        return [{ id, parentId: parent.id, index }]
       })
       .sort((a, b) => a.index - b.index)
     if (origins.length === 0) return
     const parentIds = origins.map((origin) => origin.parentId)
-    const move = () => {
-      for (const { id } of origins) ctx.graph.reparentNode(id, pageId)
-      ctx.runLayoutForParents(parentIds)
-    }
-    move()
-    ctx.setSelectedIds(new Set())
     // Groups the layers left shrink to the rest, or go when empty, in the same undo step.
     ctx.undo.runBatch('Move to page', () => {
-      ctx.undo.push({
-        label: 'Move to page',
-        forward: move,
-        inverse: () => {
-          for (const { id, parentId, index, place } of origins) {
-            ctx.graph.insertChildAt(id, parentId, index)
-            ctx.graph.updateNode(id, place)
-          }
-          ctx.runLayoutForParents(parentIds)
-        }
+      recordEdit(ctx, { label: 'Move to page', selection: 'keep' }, () => {
+        for (const { id } of origins) ctx.graph.reparentNode(id, pageId)
+        ctx.runLayoutForParents(parentIds)
       })
+      ctx.setSelectedIds(new Set())
       fitEnclosingGroupsWithUndo(ctx, parentIds)
     })
   }
@@ -187,36 +172,26 @@ export function createStructureActions(ctx: EditorContext) {
   function renameSelected(options: RenameSelectionOptions) {
     const nodes = selectedNodes()
     if (nodes.length === 0) return
-    const before = new Map(nodes.map((node) => [node.id, node.name]))
     const preview = previewRenamedNodes(nodes, options)
     if (preview.error) return
-    const applyNames = (names: ReadonlyMap<string, string>) => {
-      for (const [id, nextName] of names) ctx.graph.updateNode(id, { name: nextName })
-    }
-
-    applyNames(preview.names)
-    ctx.undo.push({
-      label: 'Rename selection',
-      forward: () => applyNames(preview.names),
-      inverse: () => applyNames(before)
+    const renamed = nodes.filter((node) => preview.names.has(node.id))
+    recordEdit(ctx, { label: 'Rename selection', selection: 'keep' }, () => {
+      for (const node of renamed) {
+        ctx.graph.updateNode(node.id, renameChanges(node, preview.names.get(node.id) ?? node.name))
+      }
     })
   }
 
   function renameNode(id: string, name: string) {
     const node = ctx.graph.getNode(id)
     if (!node) return
-    const previous = { name: node.name, autoRename: node.autoRename }
     const next = name.trim() || defaultNodeName(node.type)
-    if (next === previous.name) return
-    // A layer named by its text, as a sticky note is, keeps the name it is given, as in FigJam.
-    const namedByText = generatedFrameKind(node)?.namedByText ?? false
-    const renamed = { name: next, autoRename: namedByText ? false : node.autoRename }
-    ctx.graph.updateNode(id, renamed)
-    ctx.undo.push({
-      label: 'Rename',
-      forward: () => ctx.graph.updateNode(id, renamed),
-      inverse: () => ctx.graph.updateNode(id, previous)
-    })
+    if (next === node.name) return
+    // A layer named by its text, as a text layer or a sticky note is, keeps the name it is given.
+    const renamed = generatedFrameKind(node)?.namedByText
+      ? { name: next, autoRename: false }
+      : renameChanges(node, next)
+    recordEdit(ctx, { label: 'Rename', selection: 'keep' }, () => ctx.graph.updateNode(id, renamed))
   }
 
   return {

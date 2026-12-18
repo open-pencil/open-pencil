@@ -4,13 +4,13 @@ import { getAxisAlignedBoundsInParent, getParentWorldMatrix, getWorldMatrix } fr
 import { computeBounds } from '../geometry'
 import type { SceneGraph } from '../graph'
 import Matrix from '../matrix'
-import type { Vector } from '../primitives'
+import type { Rect, Vector } from '../primitives'
 import type { ConnectorControlPoint, ConnectorEndpoint, SceneNode, StrokeCap } from '../types'
 import { elbowControlPoints } from './controls'
 import { CONNECTOR_LABEL_PADDING, placeConnectorLabel, type ConnectorLabelLayout } from './label'
 import { connectorNetwork, piecesBounds, type ConnectorPiece } from './pieces'
-import { routeConnector, type ConnectorRouteControls } from './route'
-import { connectorSides, type ConnectorRouteEnd, type ConnectorSide } from './sides'
+import { routeConnectorBySides, type ConnectorRouteControls } from './route'
+import type { ConnectorRouteEnd, ConnectorSide } from './sides'
 import { connectorRouteEnds, connectorSublayers, type ConnectorSublayers } from './sublayers'
 
 /**
@@ -58,6 +58,53 @@ function routeEnd(
   }
 }
 
+function overlapsBox(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+
+function holdsPoint(box: Rect, point: Vector): boolean {
+  return (
+    point.x >= box.x &&
+    point.x <= box.x + box.width &&
+    point.y >= box.y &&
+    point.y <= box.y + box.height
+  )
+}
+
+/** Whether a connector routes itself as an elbow, rather than along segments it was dragged to. */
+function routesItself(connector: SceneNode): boolean {
+  return connector.connectorLineType === 'ELBOWED' && connector.connectorControlPoints.length === 0
+}
+
+/**
+ * The layers an elbow that routes itself goes around, in its parent's axes: its visible siblings,
+ * except other connectors, the layers its ends follow or sit in, and layers under or over an end,
+ * such as a background or a section behind them.
+ */
+function routeObstacles(
+  graph: SceneGraph,
+  connector: SceneNode,
+  start: ConnectorRouteEnd,
+  end: ConnectorRouteEnd
+): Rect[] {
+  const parentId = connector.parentId
+  const parent = parentId ? graph.getNode(parentId) : undefined
+  if (!parentId || !parent || !routesItself(connector)) return []
+  const endIds = compact([connector.connectorStart?.nodeId, connector.connectorEnd?.nodeId])
+  const obstacles: Rect[] = []
+  for (const id of parent.childIds) {
+    const node = graph.getNode(id)
+    if (!node?.visible || node.type === 'CONNECTOR') continue
+    if (endIds.some((endId) => endId === id || graph.isDescendant(endId, id))) continue
+    const box = getAxisAlignedBoundsInParent([node], parentId, graph)
+    const touchesEnd = [start, end].some((routeEnd) =>
+      routeEnd.box ? overlapsBox(box, routeEnd.box) : holdsPoint(box, routeEnd.point)
+    )
+    if (!touchesEnd) obstacles.push(box)
+  }
+  return obstacles
+}
+
 /** Writes only the fields that differ, so a route that did not move changes nothing. */
 function changesFor(node: SceneNode, changes: Partial<SceneNode>): Partial<SceneNode> | null {
   const differing = Object.fromEntries(
@@ -88,9 +135,12 @@ function shiftControls(
 export interface ConnectorRoute {
   start: ConnectorRouteEnd
   end: ConnectorRouteEnd
+  /** The sides it leaves and arrives by: other than `connectorSides` gives, round other layers. */
   sides: [ConnectorSide, ConnectorSide]
   /** The line before its label cuts it. */
   pieces: ConnectorPiece[]
+  /** Whether it is an elbow going around other layers, off the route FigJam would draw. */
+  around: boolean
   /** Its control points in its parent's axes. */
   controls: ConnectorRouteControls
 }
@@ -120,13 +170,15 @@ export function connectorRoute(graph: SceneGraph, connector: SceneNode): Connect
     connector.connectorCurveHandles,
     connector
   )
-  return {
+  const { pieces, sides, around } = routeConnectorBySides(
+    connector.connectorLineType,
     start,
     end,
-    sides: connectorSides(start, end),
-    pieces: routeConnector(connector.connectorLineType, start, end, weight, controls),
-    controls
-  }
+    weight,
+    controls,
+    routeObstacles(graph, connector, start, end)
+  )
+  return { start, end, sides, pieces, around, controls }
 }
 
 /**
@@ -249,31 +301,50 @@ function* connectorsIn(graph: SceneGraph): Generator<SceneNode> {
 
 /**
  * The connectors with an end on one of `ids` or a layer inside them, which go when those layers
- * are deleted, as in FigJam. Connectors inside `ids` themselves are left out.
+ * are deleted, as in FigJam. Connectors inside `ids` themselves are left out, and so are ends
+ * within `kept`, layers inside `ids` the delete keeps.
  */
-export function attachedConnectors(graph: SceneGraph, ids: Iterable<string>): SceneNode[] {
+export function attachedConnectors(
+  graph: SceneGraph,
+  ids: Iterable<string>,
+  kept: ReadonlySet<string> = new Set()
+): SceneNode[] {
   const roots = new Set(ids)
   const attached: SceneNode[] = []
   for (const node of connectorsIn(graph)) {
     if (withinAny(graph, node.id, roots)) continue
     const ends = [node.connectorStart?.nodeId, node.connectorEnd?.nodeId]
-    if (ends.some((id) => id && withinAny(graph, id, roots))) attached.push(node)
+    const goes = (id: string | null | undefined) =>
+      !!id && withinAny(graph, id, roots) && !withinAny(graph, id, kept)
+    if (ends.some(goes)) attached.push(node)
   }
   return attached
 }
 
 /**
  * The connectors an edit to `ids` moves: those with an end on one of them or on a layer inside
- * them, those inside them, and those whose line or label is among them.
+ * them, those inside them, those whose line or label is among them, and elbows that route
+ * themselves beside one of them, which may have to go around it. `parents` are layers that
+ * gained or lost a child, whose elbows that route themselves may have to go round it or no
+ * longer.
  */
-export function connectorsAffectedBy(graph: SceneGraph, ids: ReadonlySet<string>): SceneNode[] {
-  if (ids.size === 0) return []
+export function connectorsAffectedBy(
+  graph: SceneGraph,
+  ids: ReadonlySet<string>,
+  parents: ReadonlySet<string> = new Set()
+): SceneNode[] {
+  if (ids.size === 0 && parents.size === 0) return []
+  const siblingParents = new Set([
+    ...parents,
+    ...compact([...ids].map((id) => graph.getNode(id)?.parentId))
+  ])
   const affected: SceneNode[] = []
   for (const node of connectorsIn(graph)) {
     const watched = [node.id, node.connectorStart?.nodeId, node.connectorEnd?.nodeId]
     const touched =
       watched.some((id) => id && withinAny(graph, id, ids)) ||
-      node.childIds.some((id) => ids.has(id))
+      node.childIds.some((id) => ids.has(id)) ||
+      (routesItself(node) && siblingParents.has(node.parentId ?? ''))
     if (touched) affected.push(node)
   }
   return affected

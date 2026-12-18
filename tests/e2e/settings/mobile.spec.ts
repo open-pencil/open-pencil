@@ -1,15 +1,16 @@
-import { expect, test } from '@playwright/test'
+import type * as ThemeModule from '@/app/shell/theme'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
-for (const theme of ['light', 'dark']) {
+for (const theme of ['light', 'dark'] as const) {
   test(`mobile settings navigation and storage actions in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/?test')
     await new CanvasHelper(page).waitForInit()
-    await page.evaluate(async (value) => {
-      const path = '/src/app/shell/theme.ts'
-      const themeModule = await import(path)
+    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+    await themeModule.evaluate(async (themeModule, value) => {
       themeModule.useAppTheme().setTheme(value)
     }, theme)
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')

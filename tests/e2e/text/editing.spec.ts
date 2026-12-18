@@ -1,7 +1,7 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { getSelectedNode } from '#tests/helpers/store'
+import { getEditingTextId, getSelectedNode } from '#tests/helpers/store'
 
 const editor = useEditorSetup()
 
@@ -30,14 +30,10 @@ test('pressing T activates text tool', async () => {
 
 test('clicking with text tool creates a text node', async () => {
   await editor.canvas.click(200, 200)
-  await editor.canvas.waitForRender()
 
-  // Wait a tick for text editing mode to activate
-  await editor.page.waitForTimeout(200)
-
-  const children = await getPageChildren()
-  const textNode = children.find((c) => c.type === 'TEXT')
-  expect(textNode).toBeTruthy()
+  await expect
+    .poll(async () => (await getPageChildren()).some((child) => child.type === 'TEXT'))
+    .toBe(true)
 })
 
 test('point text is selected and auto-sizes after creation', async () => {
@@ -146,14 +142,7 @@ test('Enter key opens text editing and selects all without erasing', async () =>
   expect(before?.type).toBe('TEXT')
 
   await editor.page.keyboard.press('Enter')
-  await editor.page.waitForTimeout(200)
-
-  const editing = await editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.editingTextId
-  })
-  expect(editing).toBe(textId)
+  await expect.poll(() => getEditingTextId(editor.page)).toBe(textId)
 
   const after = await editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()

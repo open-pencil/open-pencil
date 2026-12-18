@@ -19,7 +19,8 @@ const label = computed(
       pending: t.value.syncPending,
       offline: t.value.syncOffline,
       conflict: t.value.syncConflict,
-      error: t.value.syncError
+      error: t.value.syncError,
+      trashed: t.value.syncTrashed
     })[state]
 )
 </script>
@@ -37,6 +38,7 @@ const label = computed(
         v-else-if="state === 'conflict'"
         class="size-3 text-warning"
       />
+      <icon-lucide-trash-2 v-else-if="state === 'trashed'" class="size-3 text-error" />
       <icon-lucide-circle-alert v-else class="size-3 text-error" />
     </span>
   </Tip>

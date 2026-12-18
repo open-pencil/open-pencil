@@ -27,5 +27,7 @@ export const editorMessageDefaults = {
   previewing: 'Previewing',
   startPreview: params('Preview ({shortcut})'),
   resetPreview: 'Reset',
+  pausePreview: 'Pause motion',
+  playPreview: 'Play motion',
   leavePreview: params('Leave preview ({shortcut})')
 } as const

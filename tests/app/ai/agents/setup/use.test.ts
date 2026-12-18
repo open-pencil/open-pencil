@@ -18,6 +18,7 @@ import {
   mcpServerSetupView,
   piSetupView,
   type AgentSetupState,
+  type AgentToolsView,
   type MCPServerSetupState,
   type PiSetupState
 } from '@/app/ai/agents/setup/view'
@@ -310,17 +311,31 @@ describe('agent account in setup', () => {
 
   test("shows whether a signed-in agent reached OpenPencil's tools", () => {
     const signedIn = { kind: 'account' as const, label: 'Claude Max' }
-    const toolsOf = (overrides: Partial<AgentAccount>) =>
+    const toolsOf = (overrides: Partial<AgentAccount>, setup: Partial<AgentSetupState> = {}) =>
       agentSetupView(
         claude,
-        agentState({ detected: installed, account: account({ status: signedIn, ...overrides }) })
+        agentState({
+          detected: installed,
+          account: account({ status: signedIn, ...overrides }),
+          ...setup
+        })
       ).account?.tools
-    expect(toolsOf({ tools: { connected: true } })).toEqual({ state: 'connected', reason: null })
-    expect(toolsOf({ tools: { connected: false, reason: 'failed to start' } })).toEqual({
-      state: 'unreachable',
-      reason: 'failed to start'
-    })
-    expect(toolsOf({ checking: true })).toEqual({ state: 'checking', reason: null })
+    const unreachable = { tools: { connected: false, reason: 'failed to start' } } as const
+    const tools = (
+      state: AgentToolsView['state'],
+      fix: AgentToolsView['fix'],
+      reason: string | null
+    ): AgentToolsView => ({ state, fix, reason })
+    expect(toolsOf({ tools: { connected: true } })).toEqual(tools('connected', null, null))
+    expect(toolsOf(unreachable)).toEqual(tools('unreachable', null, 'failed to start'))
+    // The MCP server's row explains a missing or outdated server; the agent's error repeats it.
+    expect(toolsOf(unreachable, { bridgeOutdated: true })).toEqual(
+      tools('unreachable', 'update-mcp', null)
+    )
+    expect(toolsOf(unreachable, { bridge: false })).toEqual(
+      tools('unreachable', 'install-mcp', null)
+    )
+    expect(toolsOf({ checking: true })).toEqual(tools('checking', null, null))
     // An older MCP server cannot tell, and a signed-out agent has no sessions to check.
     expect(toolsOf({ tools: { connected: null } })).toBeNull()
     expect(

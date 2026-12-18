@@ -1,10 +1,10 @@
 import { defineCommand } from 'citty'
 
-import type { FindNodeResult } from '@open-pencil/core/rpc'
+import type { FindNodesResult } from '@open-pencil/core/tools'
 
 import { pageOptions } from '#cli/app/target'
 import { printNodeResults } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { loadToolResult } from '#cli/tool-data'
 
 export default defineCommand({
   meta: { description: 'Find nodes by name or type' },
@@ -17,26 +17,26 @@ export default defineCommand({
     name: { type: 'string', description: 'Node name (partial match, case-insensitive)' },
     type: { type: 'string', description: 'Node type: FRAME, TEXT, RECTANGLE, INSTANCE, etc.' },
     limit: { type: 'string', description: 'Max results (default: 100)', default: '100' },
-    ...pageOptions('all pages'),
+    ...pageOptions('current page'),
     json: { type: 'boolean', description: 'Output as JSON' }
   },
   async run({ args }) {
-    const results = await loadRPCData<FindNodeResult[]>(
+    const data = await loadToolResult<FindNodesResult>(
       args.file,
-      'find',
+      'find_nodes',
       {
         name: args.name,
-        type: args.type,
+        type: args.type?.toUpperCase(),
         limit: args.limit ? Number(args.limit) : undefined
       },
       args
     )
 
     if (args.json) {
-      console.log(JSON.stringify(results, null, 2))
+      console.log(JSON.stringify(data, null, 2))
       return
     }
 
-    printNodeResults(results)
+    printNodeResults(data.nodes, data.count)
   }
 })

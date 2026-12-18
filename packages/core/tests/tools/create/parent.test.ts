@@ -1,8 +1,13 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
-import { ALL_TOOLS, type ToolDef } from '@open-pencil/core/tools'
+import {
+  ALL_TOOLS,
+  setVectorGenerator,
+  setWebPageImporter,
+  type ToolDef
+} from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { graphOf } from '#core/figma-api/graph'
@@ -44,7 +49,9 @@ const ARGS: Partial<Record<string, ArgsFor>> = {
     svg: '<svg width="10" height="10"><rect width="10" height="10"/></svg>',
     parent_id: parent
   }),
+  generate_vector: (parent) => ({ prompt: 'a square', parent_id: parent, width: 10, height: 10 }),
   import_mermaid: (parent) => ({ mermaid: 'graph TD; A-->B', parent_id: parent }),
+  import_web_page: (parent) => ({ url: 'example.com', parent_id: parent }),
   insert_icon: (parent) => ({ name: 'lucide:heart', parent_id: parent }),
   insert_library_component: (parent) => ({
     library_id: 'library',
@@ -88,6 +95,32 @@ async function run(def: ToolDef, figma: FigmaAPI, args: Record<string, unknown>)
   }
 }
 
+/** Drawings and pages the tools were asked for; a refused parent must not cost one. */
+let drawings = 0
+
+beforeAll(() =>
+  setVectorGenerator({
+    aspectRatios: ['1:1'],
+    async generate() {
+      drawings += 1
+      return '<svg width="10" height="10"><rect width="10" height="10"/></svg>'
+    }
+  })
+)
+afterAll(() => setVectorGenerator(null))
+
+beforeAll(() =>
+  setWebPageImporter({
+    async import() {
+      drawings += 1
+      const page = new SceneGraph()
+      page.createNode('FRAME', page.getPages()[0].id, { name: 'Example', width: 10, height: 10 })
+      return page
+    }
+  })
+)
+afterAll(() => setWebPageImporter(null))
+
 describe('tools that take a parent', () => {
   test('every tool that takes a parent has arguments here', () => {
     expect(Object.keys(ARGS).toSorted()).toEqual(parentTools.map((def) => def.name).toSorted())
@@ -99,9 +132,11 @@ describe('tools that take a parent', () => {
       const fixture = build()
       const graph = graphOf(fixture.figma)
       const before = [...graph.nodes.keys()]
+      const drawn = drawings
       const { error } = await run(def, fixture.figma, args(fixture.locked, fixture))
       expect(error).toContain('New parent is an instance or is inside of an instance')
       expect([...graph.nodes.keys()]).toEqual(before)
+      expect(drawings).toBe(drawn)
       expect(graph.getNode(fixture.loose)?.parentId).toBe(fixture.figma.currentPage.id)
       // Layers the component does not know would leave the instance unsaveable.
       await io.writeDocument('fig', graph)

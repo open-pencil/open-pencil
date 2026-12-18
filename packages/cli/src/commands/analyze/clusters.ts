@@ -1,13 +1,11 @@
 import { defineCommand } from 'citty'
-import { mean, sumBy } from 'es-toolkit'
+import { sumBy } from 'es-toolkit'
 
-import type { AnalyzeClustersResult } from '@open-pencil/core/rpc'
-import { calcClusterConfidence } from '@open-pencil/core/tools'
-import { maxOf, minOf } from '@open-pencil/std/arrays'
+import type { AnalyzeClustersResult } from '@open-pencil/core/tools'
 
-import { appTargetOptions } from '#cli/app/target'
+import { pageOptions } from '#cli/app/target'
 import { bold, fmtList, fmtSummary } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { loadToolResult } from '#cli/tool-data'
 
 function formatSignature(sig: string): string {
   const [typeSize, children] = sig.split('|')
@@ -37,17 +35,17 @@ export default defineCommand({
     limit: { type: 'string', description: 'Max clusters to show', default: '20' },
     'min-size': { type: 'string', description: 'Min node size in px', default: '30' },
     'min-count': { type: 'string', description: 'Min instances to form cluster', default: '2' },
-    ...appTargetOptions,
+    ...pageOptions('current page'),
     json: { type: 'boolean', description: 'Output as JSON' }
   },
   async run({ args }) {
-    const data = await loadRPCData<AnalyzeClustersResult>(
+    const data = await loadToolResult<AnalyzeClustersResult>(
       args.file,
       'analyze_clusters',
       {
         limit: Number(args.limit),
-        minSize: Number(args['min-size']),
-        minCount: Number(args['min-count'])
+        min_size: Number(args['min-size']),
+        min_count: Number(args['min-count'])
       },
       args
     )
@@ -67,37 +65,24 @@ export default defineCommand({
     console.log('')
 
     const items = data.clusters.map((c) => {
-      const first = c.nodes[0]
-      const confidence = calcClusterConfidence(c.nodes)
-
-      const widths = c.nodes.map((n) => n.width)
-      const heights = c.nodes.map((n) => n.height)
-      const wRange = maxOf(widths) - minOf(widths)
-      const hRange = maxOf(heights) - minOf(heights)
-      const avgW = Math.round(mean(widths))
-      const avgH = Math.round(mean(heights))
-
-      const sizeStr =
-        wRange <= 4 && hRange <= 4
-          ? `${avgW}×${avgH}`
-          : `${avgW}×${avgH} (±${Math.max(wRange, hRange)}px)`
-
+      const name = c.examples.at(0)?.name ?? ''
+      const type = c.signature.split(':')[0].toLowerCase()
+      const spread = Math.max(c.widthRange, c.heightRange)
+      const size =
+        spread <= 4 ? `${c.avgWidth}×${c.avgHeight}` : `${c.avgWidth}×${c.avgHeight} (±${spread}px)`
       return {
-        header: `${c.nodes.length}× ${first.type.toLowerCase()} "${first.name}" (${confidence}% match)`,
+        header: `${c.count}× ${type} "${name}" (${c.confidence}% match)`,
         details: {
-          size: sizeStr,
+          size,
           structure: formatSignature(c.signature),
-          examples: c.nodes
-            .slice(0, 3)
-            .map((n) => n.id)
-            .join(', ')
+          examples: c.examples.map((n) => n.id).join(', ')
         }
       }
     })
 
     console.log(fmtList(items, { numbered: true }))
 
-    const clusteredNodes = sumBy(data.clusters, (c) => c.nodes.length)
+    const clusteredNodes = sumBy(data.clusters, (c) => c.count)
     console.log('')
     console.log(
       fmtSummary({

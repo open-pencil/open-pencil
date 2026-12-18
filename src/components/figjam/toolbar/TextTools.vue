@@ -40,6 +40,7 @@ const sizeLabel = computed(
 const bold = computed(() => typography.activeFormatting.value.includes('bold'))
 const strikethrough = computed(() => typography.activeFormatting.value.includes('strikethrough'))
 const bulleted = computed(() => typography.listType.value === 'UNORDERED')
+const checklist = computed(() => typography.listType.value === 'CHECKLIST')
 
 type TextAlign = SceneNode['textAlignHorizontal']
 
@@ -118,6 +119,16 @@ function setSize(value: FigJamTextSize) {
     @click="typography.setListType(bulleted ? 'NONE' : 'UNORDERED')"
   >
     <icon-lucide-list class="size-4" />
+  </IconButton>
+  <IconButton
+    size="md"
+    toggle
+    :label="panels.listChecklist"
+    :active="checklist"
+    data-property="toolbar-checklist"
+    @click="typography.setListType(checklist ? 'NONE' : 'CHECKLIST')"
+  >
+    <icon-lucide-list-todo class="size-4" />
   </IconButton>
   <template v-if="align">
     <span :class="styles.divider()" />

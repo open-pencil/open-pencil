@@ -40,6 +40,7 @@ mode = "self-hosted"
 public_url = "${environment.CLOUD_WORKER_URL}"
 indexing = "deny"
 trusted_origins = []
+agent_pairing = true
 
 [database]
 
@@ -91,7 +92,7 @@ try {
   await writeFile(environment.OPENPENCIL_CLOUD_CONFIG, config)
   await run([...compose, 'up', '-d', '--wait', 'postgres', 'seaweedfs'])
   await run([...compose, 'run', '--rm', 'seaweedfs-init'])
-  await run(['bun', cloudPackagePath('src/runtime/node/migrate.ts')], cloudPackagePath())
+  await run(['bun', cloudPackagePath('src/runtime/node/main.ts'), 'migrate'], cloudPackagePath())
   worker = Bun.spawn(
     [
       'bunx',

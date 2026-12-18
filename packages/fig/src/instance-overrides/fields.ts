@@ -80,6 +80,14 @@ export const OVERRIDE_FIELDS = {
   },
   rectangleCornerRadiiIndependent: { scene: ['independentCorners'], kind: 'node', absent: false },
   cornerSmoothing: { scene: ['cornerSmoothing'], kind: 'node', absent: 0 },
+  // A copy that makes its ellipse whole again claims the whole turn, which it stores as no arc.
+  arcData: {
+    scene: ['arcData'],
+    kind: 'node',
+    absent: { startingAngle: 0, endingAngle: 2 * Math.PI, innerRadius: 0 }
+  },
+  count: { scene: ['pointCount'], kind: 'node' },
+  starInnerScale: { scene: ['starInnerRadius'], kind: 'node' },
   strokeWeight: { scene: ['strokeWeight'], kind: 'node', length: true },
   strokeAlign: { scene: ['strokeAlign'], kind: 'node', absent: 'CENTER' },
   borderTopWeight: { scene: ['borderTopWeight'], kind: 'node', length: true },
@@ -106,6 +114,7 @@ export const OVERRIDE_FIELDS = {
   stackPrimaryAlignItems: { scene: ['primaryAxisAlign'], kind: 'node' },
   stackCounterAlignItems: { scene: ['counterAxisAlign'], kind: 'node' },
   stackPositioning: { scene: ['layoutPositioning'], kind: 'node' },
+  bordersTakeSpace: { scene: ['strokesIncludedInLayout'], kind: 'scalar' },
   fontName: { scene: ['fontFamily', 'fontWeight', 'italic', 'fontStyle'], kind: 'node' },
   fontVariations: { scene: ['fontVariations'], kind: 'node', absent: [] },
   detachOpticalSizeFromFontSize: {
@@ -118,6 +127,7 @@ export const OVERRIDE_FIELDS = {
   paragraphSpacing: { scene: ['paragraphSpacing'], kind: 'node', length: true, absent: 0 },
   textCase: { scene: ['textCase'], kind: 'node', absent: 'ORIGINAL' },
   textDecoration: { scene: ['textDecoration'], kind: 'node', absent: 'NONE' },
+  leadingTrim: { scene: ['leadingTrim'], kind: 'node', absent: 'NONE' },
   textAlignHorizontal: { scene: ['textAlignHorizontal'], kind: 'node' },
   textAlignVertical: { scene: ['textAlignVertical'], kind: 'node' },
   textTruncation: { scene: ['textTruncation'], kind: 'node', absent: 'DISABLED' },

@@ -183,6 +183,25 @@ export function createSelectionCommands({
         })
       }
     },
+    'selection.setAsThumbnail': {
+      id: 'selection.setAsThumbnail',
+      get label() {
+        return t.value.setAsThumbnail
+      },
+      enabled: capabilities.canSetAsThumbnail,
+      run: () => {
+        const node = editor.getSelectedNode()
+        if (node) editor.setDocumentThumbnailNode(node.id)
+      }
+    },
+    'selection.restoreDefaultThumbnail': {
+      id: 'selection.restoreDefaultThumbnail',
+      get label() {
+        return t.value.restoreDefaultThumbnail
+      },
+      enabled: capabilities.canRestoreDefaultThumbnail,
+      run: () => editor.setDocumentThumbnailNode(null)
+    },
     'selection.goToMainComponent': {
       id: 'selection.goToMainComponent',
       get label() {
@@ -287,6 +306,38 @@ export function createSelectionCommands({
       },
       enabled: capabilities.canFlip,
       run: () => editor.flipNodes([...selection.selectedIds.value], 'vertical')
+    },
+    'selection.isometricTop': {
+      id: 'selection.isometricTop',
+      get label() {
+        return t.value.isometricTop
+      },
+      enabled: capabilities.canLayIsometric,
+      run: () => editor.setIsometricFace([...selection.selectedIds.value], 'top')
+    },
+    'selection.isometricLeft': {
+      id: 'selection.isometricLeft',
+      get label() {
+        return t.value.isometricLeft
+      },
+      enabled: capabilities.canLayIsometric,
+      run: () => editor.setIsometricFace([...selection.selectedIds.value], 'left')
+    },
+    'selection.isometricRight': {
+      id: 'selection.isometricRight',
+      get label() {
+        return t.value.isometricRight
+      },
+      enabled: capabilities.canLayIsometric,
+      run: () => editor.setIsometricFace([...selection.selectedIds.value], 'right')
+    },
+    'selection.isometricFlat': {
+      id: 'selection.isometricFlat',
+      get label() {
+        return t.value.isometricFlat
+      },
+      enabled: capabilities.canLayFlat,
+      run: () => editor.setIsometricFace([...selection.selectedIds.value], null)
     },
     'selection.distributeHorizontal': {
       id: 'selection.distributeHorizontal',

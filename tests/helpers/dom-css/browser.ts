@@ -1,14 +1,20 @@
-import process from 'node:process'
+import type * as BrowserRuntimeModule from '#dom-css/runtime/browser'
+import type { Page } from '@playwright/test'
+import { groupBy, pick } from 'es-toolkit'
 
-import { test, type Page } from '@playwright/test'
-import { pick } from 'es-toolkit'
-
+import type * as LayersModule from '@open-pencil/core/io/formats/html/layers'
 import type { CSSComputeOptions, DesignDocument, DesignNode } from '@open-pencil/dom-css'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type * as DOMCSSBrowserModule from '@open-pencil/dom-css/browser'
+import type * as ExportModule from '@open-pencil/dom-css/export'
+import type { SceneGraph, SceneNode, Variable } from '@open-pencil/scene-graph'
+import type * as SceneGraphModule from '@open-pencil/scene-graph'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
-const BROWSER_RUNTIME_MODULE = `/@fs${process.cwd()}/packages/dom-css/src/runtime/browser.ts`
-const DOM_CSS_BROWSER_MODULE = '/@id/@open-pencil/dom-css/browser'
+import { test } from '#tests/e2e/fixtures'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
+
+const BROWSER_RUNTIME_MODULE = '/packages/dom-css/src/runtime/browser.ts'
+const DOM_CSS_BROWSER_MODULE = '@open-pencil/dom-css/browser'
 
 async function ensureAppPage(page: Page) {
   const baseURL = test.info().project.use.baseURL
@@ -25,10 +31,10 @@ async function ensureAppPage(page: Page) {
  */
 export async function browserTokenStylesheet(page: Page) {
   await ensureAppPage(page)
-  return page.evaluate(
-    async ({ exportModule, graphModule }) => {
-      const { tokenStylesheet } = await import(exportModule)
-      const { SceneGraph } = await import(graphModule)
+  const exportModule = await pageModule<typeof ExportModule>(page, '@open-pencil/dom-css/export')
+  const graphModule = await pageModule<typeof SceneGraphModule>(page, '@open-pencil/scene-graph')
+  return exportModule.evaluate(
+    async ({ tokenStylesheet }, { graphModule: { SceneGraph } }) => {
       const graph = new SceneGraph()
       graph.addCollection({
         id: 'theme',
@@ -41,7 +47,13 @@ export async function browserTokenStylesheet(page: Page) {
         defaultModeId: 'light',
         variableIds: []
       })
-      const add = (id: string, name: string, type: string, values: object, extra = {}) =>
+      const add = (
+        id: string,
+        name: string,
+        type: Variable['type'],
+        values: Variable['valuesByMode'],
+        extra = {}
+      ) =>
         graph.addVariable({
           id,
           name,
@@ -79,10 +91,7 @@ export async function browserTokenStylesheet(page: Page) {
       const { css, issues } = await tokenStylesheet(graph, { format: 'css' })
       return { css, issues: issues.map((issue: { message: string }) => issue.message) }
     },
-    {
-      exportModule: '/@id/@open-pencil/dom-css/export',
-      graphModule: '/@id/@open-pencil/scene-graph'
-    }
+    { graphModule }
   )
 }
 
@@ -101,16 +110,15 @@ export async function browserRuntimeComputeStyles(
 ) {
   await ensureAppPage(page)
 
-  return page.evaluate(
-    async ({ designDocument, css, modulePath, computeOptions }) => {
-      const { createBrowserCSSRuntime } = await import(modulePath)
+  const runtimeModule = await pageModule<typeof BrowserRuntimeModule>(page, BROWSER_RUNTIME_MODULE)
+  return runtimeModule.evaluate(
+    async ({ createBrowserCSSRuntime }, { designDocument, css, computeOptions }) => {
       const runtime = createBrowserCSSRuntime({ document: window.document })
       return runtime.computeStyles(designDocument, css, computeOptions)
     },
     {
       designDocument: document,
       css: cssText,
-      modulePath: BROWSER_RUNTIME_MODULE,
       computeOptions: compute
     }
   )
@@ -127,9 +135,9 @@ async function importedFirstLayer(page: Page, source: BrowserImportSource, cssTe
   await ensureAppPage(page)
   await page.setContent('<main></main>')
 
-  return page.evaluate(
-    async ({ from, css, modulePath }) => {
-      const { browserHTMLToSceneGraph, browserJSXToSceneGraph, jsx } = await import(modulePath)
+  const browserModule = await pageModule<typeof DOMCSSBrowserModule>(page, DOM_CSS_BROWSER_MODULE)
+  return browserModule.evaluate(
+    async ({ browserHTMLToSceneGraph, browserJSXToSceneGraph, jsx }, { from, css }) => {
       const graph: SceneGraph =
         'html' in from
           ? await browserHTMLToSceneGraph(from.html, { cssText: css })
@@ -144,7 +152,7 @@ async function importedFirstLayer(page: Page, source: BrowserImportSource, cssTe
       const layer = pageNode ? graph.getChildren(pageNode.id)[0] : undefined
       return layer ? { layer, storedImages: [...graph.images.keys()] } : null
     },
-    { from: source, css: cssText, modulePath: DOM_CSS_BROWSER_MODULE }
+    { from: source, css: cssText }
   )
 }
 
@@ -182,13 +190,13 @@ export async function publicBrowserTextNode(page: Page, html: string, cssText: s
   await ensureAppPage(page)
   await page.setContent('<main></main>')
 
-  return page.evaluate(
-    async ({ sourceHTML, css, modulePath }) => {
-      const { browserHTMLToSceneGraph } = await import(modulePath)
+  const browserModule = await pageModule<typeof DOMCSSBrowserModule>(page, DOM_CSS_BROWSER_MODULE)
+  return browserModule.evaluate(
+    async ({ browserHTMLToSceneGraph }, { sourceHTML, css }) => {
       const graph = await browserHTMLToSceneGraph(sourceHTML, { cssText: css })
-      return graph.getAllNodes().find((node: SceneNode) => node.type === 'TEXT')
+      return [...graph.getAllNodes()].find((node: SceneNode) => node.type === 'TEXT')
     },
-    { sourceHTML: html, css: cssText, modulePath: DOM_CSS_BROWSER_MODULE }
+    { sourceHTML: html, css: cssText }
   )
 }
 
@@ -205,7 +213,7 @@ export async function computedStyleProperties(
   }, properties)
 }
 
-const CORE_HTML_LAYERS_MODULE = '/@id/@open-pencil/core/io/formats/html/layers'
+const CORE_HTML_LAYERS_MODULE = '@open-pencil/core/io/formats/html/layers'
 
 /** A layer of imported HTML, as the probes below report it. */
 export interface ImportedLayerSummary {
@@ -224,7 +232,11 @@ export interface ImportedLayerSummary {
 interface BrowserImport {
   /** The box the browser laid out for each element with an id. */
   captured: Record<string, Rect>
-  /** Every layer in tree order, with its position on the page. */
+  /** The words of each block with an id that holds only text, which its text layer holds. */
+  texts: Record<string, string>
+  /** The widest of the lines each element with an id wrapped its text to. */
+  widestLines: Record<string, number>
+  /** Every layer in tree order, with its box on the page before any rotation. */
   layers: (ImportedLayerSummary & { x: number; y: number; layoutMode: SceneNode['layoutMode'] })[]
 }
 
@@ -238,44 +250,66 @@ async function importInBrowser(
   viewport: { width: number; height: number }
 ): Promise<BrowserImport> {
   await ensureAppPage(page)
-  return page.evaluate(
-    async ({ source, size, domModule, layersModule }) => {
-      const { browserHTMLToDesignDocument } = await import(domModule)
-      const { sceneGraphFromStyledHTML } = await import(layersModule)
+  const browserModule = await pageModule<typeof DOMCSSBrowserModule>(page, DOM_CSS_BROWSER_MODULE)
+  const layersModule = await pageModule<typeof LayersModule>(page, CORE_HTML_LAYERS_MODULE)
+  return browserModule.evaluate(
+    async (
+      { browserHTMLToDesignDocument },
+      { source, size, layersModule: { sceneGraphFromStyledHTML } }
+    ) => {
       const styled: DesignDocument = await browserHTMLToDesignDocument(source, {
         compute: { layout: true, viewport: size }
       })
       const graph: SceneGraph = await sceneGraphFromStyledHTML(styled)
       const captured: Record<string, Rect> = {}
+      const texts: Record<string, string> = {}
+      const widestLines: Record<string, number> = {}
       const walk = (nodes: DesignNode[]) => {
         for (const node of nodes) {
           if (node.type !== 'element') continue
           if (node.attrs.id && node.layout) captured[node.attrs.id] = node.layout.box
+          if (node.attrs.id && node.layout?.lines && node.layout.lines.length > 1) {
+            widestLines[node.attrs.id] = node.layout.lines.reduce(
+              (widest, line) => Math.max(widest, line.width),
+              0
+            )
+          }
+          const words = node.children.map((child) => (child.type === 'text' ? child.text : null))
+          // A block's text layer takes the box of its lines; an inline element's box is shorter.
+          if (node.attrs.id && node.layout?.lines?.length && !words.includes(null)) {
+            texts[node.attrs.id] = words.join('').replace(/\s+/g, ' ').trim()
+          }
           walk(node.children)
         }
       }
       walk(styled.children)
       const layers = graph.flattenTree(graph.getPages()[0].id).map(({ node }) => {
         const position = graph.getAbsolutePosition(node.id)
+        // A layer's position is its rotated corner; the box before rotation shares its center,
+        // as a browser's layout box does with its transformed box.
+        const turn = (node.rotation * Math.PI) / 180
+        const center = {
+          x: position.x + (node.width / 2) * Math.cos(turn) - (node.height / 2) * Math.sin(turn),
+          y: position.y + (node.width / 2) * Math.sin(turn) + (node.height / 2) * Math.cos(turn)
+        }
         return {
           name: node.name,
           type: node.type,
           text: node.text,
-          x: position.x,
-          y: position.y,
+          x: center.x - node.width / 2,
+          y: center.y - node.height / 2,
           width: node.width,
           height: node.height,
           paints: [...node.fills, ...node.strokes].filter((paint) => paint.visible).length,
           layoutMode: node.layoutMode
         }
       })
-      return { captured, layers }
+      return { captured, texts, widestLines, layers }
     },
     {
       source: html,
       size: viewport,
-      domModule: DOM_CSS_BROWSER_MODULE,
-      layersModule: CORE_HTML_LAYERS_MODULE
+      layersModule
     }
   )
 }
@@ -283,23 +317,35 @@ async function importInBrowser(
 /** An element with an id: its captured box, and the box of the layer named for it. */
 export interface ImportedLayer {
   id: string
+  type: SceneNode['type']
   captured: Rect
   layer: Rect
   layoutMode: SceneNode['layoutMode']
+  /** For text that wrapped, the widest of its lines. */
+  widestLine?: number
 }
 
-/** Imports HTML as the app does, and pairs each element with an id with the layer named for it. */
+/** Imports HTML as the app does, and pairs each element with an id with the layer built for it. */
 export async function browserImportedLayers(
   page: Page,
   html: string,
   viewport: { width: number; height: number }
 ): Promise<ImportedLayer[]> {
-  const { captured, layers } = await importInBrowser(page, html, viewport)
-  return layers.flatMap(({ name, x, y, width, height, layoutMode }) =>
-    name in captured
-      ? [{ id: name, captured: captured[name], layer: { x, y, width, height }, layoutMode }]
-      : []
+  const { captured, texts, widestLines, layers } = await importInBrowser(page, html, viewport)
+  // A layer is named for its element's id, except a text layer the element itself became, which
+  // is named for its words; elements with the same words pair with their layers in order.
+  const named = new Set(layers.map((layer) => layer.name))
+  const byText = groupBy(
+    Object.entries(texts).filter(([id]) => !named.has(id)),
+    ([, words]) => words
   )
+  return layers.flatMap(({ name, type, text, x, y, width, height, layoutMode }) => {
+    const byWords = type === 'TEXT' ? byText[text.trim()]?.shift()?.[0] : undefined
+    const id = name in captured ? name : byWords
+    if (!id) return []
+    const layer = { x, y, width, height }
+    return [{ id, type, captured: captured[id], layer, layoutMode, widestLine: widestLines[id] }]
+  })
 }
 
 /**

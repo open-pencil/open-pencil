@@ -136,6 +136,27 @@ describe('namedInstanceVariations', () => {
     ])
   })
 
+  test('takes the instance named by the same weight and slant, as "Regular Italic" for "Italic"', () => {
+    const italic = variableFont(
+      [
+        { tag: 'YAXS', min: 294, max: 900 },
+        { tag: 'wght', min: 294, max: 900 }
+      ],
+      [
+        { name: 'Light Italic', coordinates: [294, 294] },
+        { name: 'Regular Italic', coordinates: [324, 400] },
+        { name: 'Display Italic', coordinates: [500, 400] }
+      ]
+    )
+    expect(namedInstanceVariations(italic, 'Italic')).toEqual([
+      { axis: 'YAXS', value: 324 },
+      { axis: 'wght', value: 400 }
+    ])
+    // A name of its own is that instance or none, and a slant is never another's.
+    expect(namedInstanceVariations(SF_PRO_LIKE, 'Italic')).toEqual([{ axis: 'wght', value: 400 }])
+    expect(namedInstanceVariations(italic, 'Book')).toEqual([{ axis: 'wght', value: 400 }])
+  })
+
   test('clamps the style weight to the wght axis without a matching instance', () => {
     expect(namedInstanceVariations(SF_PRO_LIKE, 'Black')).toEqual([{ axis: 'wght', value: 900 }])
     const narrow = variableFont([{ tag: 'wght', min: 300, max: 600 }], [])

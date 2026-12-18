@@ -77,3 +77,49 @@ test('writes lists as Figma does and reads them back', async () => {
     [6, 10, 12, true]
   )
 })
+
+test('writes a checklist as Figma stores one, its ticks and drawn boxes included, and reads it back', async () => {
+  const CHECKLIST: TextParagraphStyle[] = [
+    { listType: 'CHECKLIST', indentation: 1 },
+    { listType: 'CHECKLIST', indentation: 1, checked: true },
+    { listType: 'CHECKLIST', indentation: 2 }
+  ]
+  const graph = new SceneGraph()
+  graph.createNode('TEXT', graph.getPages()[0].id, {
+    text: 'Pay\nShip\nWrap',
+    fontFamily: 'Inter',
+    fontSize: 16,
+    width: 300,
+    height: 100,
+    textParagraphs: CHECKLIST
+  })
+  const bytes = await exportFigFile(graph)
+
+  const written = expectDefined(
+    parseFigBuffer(bytes.slice().buffer).nodeChanges.find((node) => node.type === 'TEXT'),
+    'written text'
+  )
+  expect(
+    written.textData?.lines?.map((line) => [
+      line.lineType,
+      line.indentationLevel,
+      line.isLineChecked
+    ])
+  ).toEqual([
+    ['CHECKLIST', 1, false],
+    ['CHECKLIST', 1, true],
+    ['CHECKLIST', 2, false]
+  ])
+  // Each box is saved as a glyph of no character, as a bullet is, so the file shows it as drawn.
+  const markers = written.derivedTextData?.glyphs?.filter(
+    (glyph) => glyph.firstCharacter === undefined
+  )
+  expect(markers?.length).toBe(3)
+
+  const reopened = await parseFigFile(bytes.slice().buffer)
+  const text = expectDefined(
+    [...reopened.getAllNodes()].find((node) => node.type === 'TEXT'),
+    'reopened text'
+  )
+  expect(text.textParagraphs).toEqual(CHECKLIST)
+})

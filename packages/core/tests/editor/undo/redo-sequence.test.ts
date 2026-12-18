@@ -8,17 +8,10 @@ describe('undo/redo multi-step sequences', () => {
   test('create → move → duplicate → move copy → undo all → redo all', () => {
     const { editor, pageId } = setupEditorPage()
 
-    const frame = createHistoryFrame(editor, pageId, { x: 100, y: 100 })
+    const frame = editor.recordEdit({ label: 'Create' }, () =>
+      createHistoryFrame(editor, pageId, { x: 100, y: 100 })
+    )
     editor.select([frame.id])
-    const createSnapshot = structuredClone(getNodeOrThrow(editor.graph, frame.id))
-    editor.pushUndoEntry({
-      label: 'Create',
-      forward: () => {
-        const { parentId: _p, childIds: _c, ...rest } = createSnapshot
-        editor.graph.createNode('FRAME', pageId, rest)
-      },
-      inverse: () => editor.graph.deleteNode(frame.id)
-    })
 
     editor.graph.updateNode(frame.id, { x: 300, y: 50 })
     editor.commitMove(new Map([[frame.id, { x: 100, y: 100 }]]))

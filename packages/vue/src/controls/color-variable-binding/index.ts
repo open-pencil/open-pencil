@@ -1,1 +1,0 @@
-export { useColorVariableBinding } from './use'

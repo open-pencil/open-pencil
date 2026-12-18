@@ -46,7 +46,7 @@ Collegamenti, trigger, azioni, animazioni, sovrapposizioni, scorrimento, flussi,
 
 ## Importazione ed esportazione
 
-Importazione/esportazione `.fig`, salvataggio, appunti Figma ed esportazione in immagini, SVG, PDF, PPTX e draw.io funzionano. La cronologia delle versioni è parziale: esiste solo per i documenti OpenPencil Cloud (in anteprima), non per i file locali. Manca l’importazione Sketch.
+Importazione/esportazione `.fig`, salvataggio, appunti Figma ed esportazione in immagini, SVG, PDF, PPTX e draw.io funzionano. La cronologia delle versioni è parziale: esiste solo per i documenti OpenPencil Cloud (in anteprima), non per i file locali. L’importazione Sketch funziona per i file `.sketch` dal formato di file 121: simboli e override, simboli di libreria, stili condivisi, variabili di colore, Smart Layout e stack come auto-layout dove dispone i livelli come Sketch; nell’app macOS si possono incollare livelli da Sketch.
 
 ## API dei plugin e scripting
 

@@ -4,11 +4,10 @@ import { chromium } from '@playwright/test'
 import { toUint8Array } from 'js-base64'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { stillFramePixels, stillContentKey } from '@open-pencil/scene-graph/paints'
 import {
   isShaderFrameCurrent,
-  shaderFramePixels,
   shaderOfPaint,
-  shaderPresetKey,
   withShaderPaints,
   type ShaderPaint
 } from '@open-pencil/scene-graph/shaders'
@@ -104,7 +103,7 @@ export async function drawShaderStills(graph: SceneGraph): Promise<number> {
       timeout: STILL_TIMEOUT_MS
     })
     for (const { node, shader } of jobs) {
-      const pixels = shaderFramePixels(node)
+      const pixels = stillFramePixels(node)
       // Runs in the page, so the check is written out here rather than shared.
       const dataURL = await withDeadline(
         page.evaluate(
@@ -128,7 +127,7 @@ export async function drawShaderStills(graph: SceneGraph): Promise<number> {
       const frame = {
         width: node.width,
         height: node.height,
-        preset: shaderPresetKey(shader.preset)
+        preset: stillContentKey(shader.preset)
       }
       graph.updateNode(node.id, {
         pluginData: withShaderPaints(

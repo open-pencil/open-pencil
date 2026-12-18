@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="Row extends { day: string }">
+import { sumBy } from 'es-toolkit'
 import {
   Bar,
   BarChart,
@@ -12,7 +13,10 @@ import {
 } from 'vccs'
 import { computed } from 'vue'
 
-import { formatCount, formatDay } from '@/app/metrics/format'
+import { maxOf } from '@open-pencil/std/arrays'
+
+import { countTicks } from '@/app/metrics/axis'
+import { formatCompact, formatDay } from '@/app/metrics/format'
 
 import type { Release } from './types'
 
@@ -56,10 +60,21 @@ const markers = computed(() =>
     .filter((release) => days.some((day) => day.day === release.day))
     .map((release) => ({ ...release, label: dayLabel(release.day) }))
 )
+// The tallest bar: a stack's total, or the biggest single bar side by side.
+const ticks = computed(() => {
+  const heights = days.map((row) => {
+    const values = series.map((item) => {
+      const cell = row[item.key]
+      return typeof cell === 'number' ? cell : 0
+    })
+    return stacked ? sumBy(values, (value) => value) : maxOf([0, ...values])
+  })
+  return countTicks(maxOf([0, ...heights]))
+})
 const PARTIAL_OPACITY = 0.45
 const STACK = 'day'
 const formatTick = (value: unknown) =>
-  typeof value === 'number' ? formatCount(value) : String(value)
+  typeof value === 'number' ? formatCompact(value) : String(value)
 // Stacked bars round only the top segment; side-by-side bars round each one.
 const radius = (index: number): [number, number, number, number] =>
   !stacked || index === series.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]
@@ -83,6 +98,8 @@ const radius = (index: number): [number, number, number, number] =>
       :tick-line="false"
       :axis-line="false"
       :tick-formatter="formatTick"
+      :ticks="ticks"
+      :domain="[0, ticks.at(-1) ?? 1]"
       :allow-decimals="false"
     />
     <ReferenceLine

@@ -10,6 +10,7 @@ export const LAYER_OUTLINE_FIELDS = [
   'width',
   'height',
   'rotation',
+  'skew',
   'flipX',
   'flipY',
   'cornerRadius',
@@ -27,15 +28,19 @@ export const LAYER_OUTLINE_FIELDS = [
 
 export type LayerOutline = Pick<SceneNode, (typeof LAYER_OUTLINE_FIELDS)[number]>
 
+/** What a layer stands for beyond its kind, which its row shows in place of the kind's glyph. */
+export type LayerRole = 'slot' | 'icon' | 'web-page' | 'lottie'
+
 export interface LayerNode {
   id: string
   name: string
   type: string
   layoutMode: string
-  /** Whether the layer is a slot frame holding a slot property's content. */
-  slot?: boolean
-  /** Whether the layer is an icon from a set, which keeps its name to be swapped or exported. */
-  icon?: boolean
+  /**
+   * A slot frame holding a slot property's content, an icon from a set, which keeps its name to be
+   * swapped or exported, or a frame showing a web page, which keeps the address it came from.
+   */
+  role?: LayerRole
   /** A shape with text's kind, which its row draws. */
   shapeWithTextType?: ShapeWithTextType
   /** A shape layer's own outline, which its row draws as its icon. */
@@ -46,8 +51,8 @@ export interface LayerNode {
   mask?: boolean
   visible: boolean
   locked: boolean
-  /** The variable modes set on the layer itself, which Figma tags its row with. */
-  modeIds?: string[]
+  /** The variable modes set on the layer itself by collection id, which Figma tags its row with. */
+  variableModes?: Record<string, string>
   children?: LayerNode[]
 }
 

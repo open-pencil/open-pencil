@@ -12,6 +12,8 @@
   "setDefaultMode": "Ustaw jako domyślny",
   "copyAsCSS": "Kopiuj wszystkie zmienne jako CSS",
   "copyAsTailwindTheme": "Kopiuj wszystkie zmienne jako motyw Tailwind",
+  "copyAsDesignMarkdown": "Kopiuj wszystkie tokeny jako DESIGN.md",
+  "placeDesignMarkdownSpec": "Umieść specyfikację DESIGN.md",
   "deleteVariable": "Usuń zmienną",
   "modeActions": "Akcje dla: {mode}",
   "collectionSettings": "Ustawienia kolekcji",
@@ -105,8 +107,9 @@
   "scopeFontFamily": "Rodzina czcionek",
   "exportDesignTokens": "Eksportuj jako tokeny projektowe",
   "importDesignTokens": "Importuj tokeny projektowe",
+  "importDesignTokensFolder": "Importuj folder tokenów projektowych",
   "libraryCollection": "Biblioteka",
-  "libraryCollectionHint": "Skopiowana z biblioteki. Zmiany są zapisywane w tym pliku i widoczne w Figmie.",
+  "libraryCollectionHint": "Z biblioteki. Zmień to w pliku biblioteki i opublikuj ją ponownie.",
   "addedToLibraryCollection": "Dodana tutaj. Figma nie pokazuje zmiennych dodanych do kolekcji biblioteki.",
   "importTokensDescription": "Wybierz, dokąd trafi każda kolekcja i każdy tryb. Zmienne o tej samej nazwie zostaną zaktualizowane; nic nie zostanie usunięte.",
   "importNewCollection": "Nowa kolekcja",
@@ -124,6 +127,8 @@
   "importReasonMixedTypes": "jego tryby mają różne typy",
   "importInvalidFile": "{file} nie jest plikiem tokenów projektowych",
   "importMissingFile": "Nie wybrano pliku {file}, do którego odwołuje się {from}",
+  "importUnreadKey": "{file}: {key} nie ma zmiennej ani stylu, więc nie został zaimportowany",
+  "importDuplicateKey": "{file}: {key} występuje więcej niż raz; czytane jest tylko pierwsze wystąpienie",
   "importNothing": "Te pliki nie zawierają tokenów projektowych.",
   "importAction": "Importuj",
   "formula": "Formuła",
@@ -133,5 +138,7 @@
   "formulaIf": "warunek, wtedy, w przeciwnym razie",
   "formulaText": "liczba jako tekst",
   "formulaTruthy": "wartość jako prawda lub fałsz",
-  "unsupportedExpression": "OpenPencil nie potrafi jeszcze obliczyć {name}. Zapis zachowuje je bez zmian."
+  "unsupportedExpression": "OpenPencil nie potrafi jeszcze obliczyć {name}. Zapis zachowuje je bez zmian.",
+  "numberedCollection": "{name} ({number})",
+  "appliedMode": "{collection}: {mode}"
 }

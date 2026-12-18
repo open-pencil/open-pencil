@@ -12,6 +12,8 @@
   "setDefaultMode": "Establecer como predeterminado",
   "copyAsCSS": "Copiar todas las variables como CSS",
   "copyAsTailwindTheme": "Copiar todas las variables como tema de Tailwind",
+  "copyAsDesignMarkdown": "Copiar todos los tokens como DESIGN.md",
+  "placeDesignMarkdownSpec": "Colocar una especificación DESIGN.md",
   "deleteVariable": "Eliminar variable",
   "modeActions": "Acciones de {mode}",
   "collectionSettings": "Ajustes de la colección",
@@ -105,8 +107,9 @@
   "scopeFontFamily": "Familia tipográfica",
   "exportDesignTokens": "Exportar como design tokens",
   "importDesignTokens": "Importar design tokens",
+  "importDesignTokensFolder": "Importar carpeta de design tokens",
   "libraryCollection": "Biblioteca",
-  "libraryCollectionHint": "Copiada de una biblioteca. Los cambios se guardan en este archivo y se ven en Figma.",
+  "libraryCollectionHint": "De una biblioteca. Cámbialo en el archivo de la biblioteca y vuelve a publicarla.",
   "addedToLibraryCollection": "Añadida aquí. Figma no muestra las variables añadidas a la colección de una biblioteca.",
   "importTokensDescription": "Elige adónde va cada colección y cada modo. Las variables con el mismo nombre se actualizan; no se elimina nada.",
   "importNewCollection": "Nueva colección",
@@ -124,6 +127,8 @@
   "importReasonMixedTypes": "sus modos tienen tipos distintos",
   "importInvalidFile": "{file} no es un archivo de design tokens",
   "importMissingFile": "No se eligió {file}, al que hace referencia {from}",
+  "importUnreadKey": "{file}: {key} no tiene variable ni estilo, así que no se importó",
+  "importDuplicateKey": "{file}: {key} aparece más de una vez; solo se lee la primera",
   "importNothing": "Estos archivos no contienen design tokens.",
   "importAction": "Importar",
   "formula": "Fórmula",
@@ -133,5 +138,7 @@
   "formulaIf": "condición, entonces, si no",
   "formulaText": "número como texto",
   "formulaTruthy": "valor como verdadero o falso",
-  "unsupportedExpression": "OpenPencil aún no puede evaluar {name}. Al guardar se conserva tal cual."
+  "unsupportedExpression": "OpenPencil aún no puede evaluar {name}. Al guardar se conserva tal cual.",
+  "numberedCollection": "{name} ({number})",
+  "appliedMode": "{collection}: {mode}"
 }

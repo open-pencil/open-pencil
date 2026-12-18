@@ -7,6 +7,7 @@ import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { makeBooleanOperationPath } from '#core/canvas/boolean'
 
@@ -62,6 +63,28 @@ describe('boolean operation bounds', () => {
     expect(box(combine('intersect', square(0, 0), square(100, 0)))).toEqual([0, 0, 150, 50])
   })
 
+  test('renaming an operand with nothing to measure keeps the result box', () => {
+    const graph = new SceneGraph()
+    const measured = new FigmaAPI(graph)
+    measured.setRenderer(renderer)
+    const [base, cutter] = [0, 25].map((x) => {
+      const rect = measured.createRectangle()
+      rect.x = x
+      rect.resize(50, 50)
+      return rect
+    })
+    const subtract = measured.subtract(
+      [expectDefined(base), expectDefined(cutter)],
+      measured.currentPage
+    )
+    expect(box(subtract)).toEqual([0, 0, 25, 50])
+
+    const unmeasured = new FigmaAPI(graph)
+    const renamed = expectDefined(unmeasured.getNodeById(expectDefined(cutter).id))
+    renamed.name = 'Cutter'
+    expect(box(subtract)).toEqual([0, 0, 25, 50])
+  })
+
   test('moving an operand refits the boolean to its new result', () => {
     const { figma, square } = api()
     const moving = square(20, 20)
@@ -83,6 +106,25 @@ describe('boolean operation bounds', () => {
       [20, 20, 30, 30],
       [20, 0, 90, 50]
     ])
+  })
+
+  test('switching the operation of a boolean without operands keeps its saved geometry', () => {
+    const graph = new SceneGraph()
+    const figma = new FigmaAPI(graph)
+    figma.setRenderer(renderer)
+    const fillGeometry = [{ windingRule: 'NONZERO' as const, commandsBlob: new Uint8Array([0]) }]
+    const saved = graph.createNode('BOOLEAN_OPERATION', graph.getPages()[0].id, {
+      x: 200,
+      y: 100,
+      width: 40,
+      height: 40,
+      fillGeometry
+    })
+    const boolean = figma.getNodeById(saved.id)
+    if (boolean?.type !== 'BOOLEAN_OPERATION') throw new Error('Expected the boolean')
+    boolean.booleanOperation = 'SUBTRACT'
+    const node = graph.getNode(saved.id)
+    expect(node && [box(node), node.fillGeometry.length]).toEqual([[200, 100, 40, 40], 1])
   })
 
   test('from the canvas, a boolean takes the box of its result too', () => {

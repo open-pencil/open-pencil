@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createLinter, type LintMessage } from '@open-pencil/core/lint'
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type ColorProfile, type SceneNode } from '@open-pencil/scene-graph'
 
 const WHITE = { r: 1, g: 1, b: 1, a: 1 }
+const BLACK = { r: 0, g: 0, b: 0, a: 1 }
 const BLUE = { r: 0.23, g: 0.51, b: 0.96, a: 1 }
 const LIGHT_GRAY = { r: 0.8, g: 0.8, b: 0.8, a: 1 }
 const DARK_GREEN = { r: 25 / 255, g: 62 / 255, b: 51 / 255, a: 1 }
@@ -88,6 +89,27 @@ describe('color-contrast', () => {
       foreground: '#CCCCCC',
       background: '#FFFFFF'
     })
+  })
+
+  test("measures a Display P3 document's colors as the colors they are", () => {
+    const ratioIn = (profile: ColorProfile) => {
+      const graph = new SceneGraph()
+      graph.documentColorSpace = profile
+      const pageId = graph.getPages()[0].id
+      const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: solid(WHITE) })
+      graph.createNode('TEXT', card.id, {
+        name: 'Label',
+        text: 'Hello',
+        fills: solid({ r: 1, g: 0.4, b: 0.4, a: 1 })
+      })
+      return lint(graph, 'color-contrast')[0]?.data?.ratio
+    }
+    // The same numbers are a more saturated, darker-reading red in P3, so the ratio differs.
+    const srgb = ratioIn('srgb')
+    const p3 = ratioIn('display-p3')
+    expect(srgb).toBeDefined()
+    expect(p3).toBeDefined()
+    expect(p3).not.toBe(srgb)
   })
 
   test('large text needs 3:1, as WCAG AA asks of it', () => {
@@ -248,6 +270,30 @@ describe('color-contrast', () => {
     expect(lint(graph, 'color-contrast').map((message) => message.nodeId)).toEqual([label.id])
   })
 
+  test('finds text over the lean of a mirrored skewed layer', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const card = graph.createNode('FRAME', page, { width: 300, height: 300, fills: solid(WHITE) })
+    graph.createNode('RECTANGLE', card.id, {
+      x: 100,
+      width: 100,
+      height: 100,
+      skew: 30,
+      flipX: true,
+      fills: solid(BLACK)
+    })
+    // Inside the mirrored lean, and outside the one the other way.
+    const label = graph.createNode('TEXT', card.id, {
+      text: 'Hi',
+      x: 90,
+      y: 75,
+      width: 5,
+      height: 5,
+      fills: solid(BLACK)
+    })
+    expect(lint(graph, 'color-contrast').map((message) => message.nodeId)).toEqual([label.id])
+  })
+
   test('uses the ancestor fill when sibling fills do not affect the text background', () => {
     const graph = new SceneGraph()
     const pageId = graph.getPages()[0].id
@@ -285,8 +331,6 @@ describe('color-contrast', () => {
 })
 
 describe('color-contrast over layers under the text', () => {
-  const BLACK = { r: 0, g: 0, b: 0, a: 1 }
-
   /** A white card holding a dark background and, in a frame of its own, a label. */
   function card(background: Partial<SceneNode>, label: SceneNode['fills']) {
     const graph = new SceneGraph()
@@ -358,6 +402,22 @@ describe('color-contrast over layers under the text', () => {
     const { graph, text } = card({ width: 60, fills: [] }, solid(WHITE))
 
     expect(lint(graph, 'color-contrast').map((message) => message.nodeId)).toEqual([text.id])
+  })
+
+  test('uses each label’s paint order and refreshes it after a reorder', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const frame = graph.createNode('FRAME', pageId, { fills: solid(WHITE) })
+    const label = { text: 'Hello', width: 80, height: 20, fills: solid(DARK_GREEN) }
+    const first = graph.createNode('TEXT', frame.id, label)
+    const background = graph.createNode('RECTANGLE', frame.id, { fills: solid(DARK_GREEN) })
+    const second = graph.createNode('TEXT', frame.id, label)
+    const linter = createLinter({ config: { rules: { 'color-contrast': 'error' } } })
+    const findings = () => linter.lintGraph(graph, [pageId]).messages.map(({ nodeId }) => nodeId)
+
+    expect(findings()).toEqual([second.id])
+    graph.insertChildAt(background.id, frame.id, 0)
+    expect(findings()).toEqual([first.id, second.id])
   })
 })
 

@@ -184,8 +184,9 @@ describe('MCP server', () => {
 
   test('lists all registered tools', async () => {
     const { tools } = await client.listTools()
+    // The app has a design open, so tools for other kinds of document are not listed.
     const expectedNames = createToolDescriptors(false)
-      .filter((tool) => tool.availability === 'default')
+      .filter((tool) => tool.availability === 'default' && !tool.documentKinds)
       .map((tool) => tool.name)
       .sort()
     expect(tools.map((tool) => tool.name).sort()).toEqual(expectedNames)
@@ -471,12 +472,12 @@ describe('MCP server sharing only the selection', () => {
       expect(
         await request('delete', 'tool', { name: 'delete_nodes', args: { ids: ['0:1'] } })
       ).toMatchObject({ ok: false })
-      expect(browser.requests).toEqual([])
+      expect(browser.requests.map((item) => item.command)).toEqual(['agent_session_opened'])
 
       // What the selection allows goes through, marked with the scope whatever the caller wrote.
       await request('read', 'tool', { name: 'get_node', args: { id: '0:1' }, scope: 'document' })
-      expect(browser.requests).toHaveLength(1)
-      expect(browser.requests[0]).toMatchObject({
+      expect(browser.requests).toHaveLength(2)
+      expect(browser.requests[1]).toMatchObject({
         command: 'tool',
         args: { name: 'get_node', scope: 'selection' }
       })
@@ -1025,6 +1026,14 @@ describe('MCP sessions as agents', () => {
     return (request?.args as { agent?: unknown } | undefined)?.agent
   }
 
+  test('every resumed call carries its predecessor even if the open notice is lost', async () => {
+    const resumes = '123e4567-e89b-12d3-a456-426614174000'
+    await withAgentClient({ 'x-openpencil-resumes': resumes }, async (client, browser) => {
+      await client.callTool({ name: 'get_page_tree', arguments: {} })
+      expect(agentOf(browser)).toMatchObject({ resumes })
+    })
+  })
+
   test('a tool call names its session and client, so the app can show it as an agent', async () => {
     await withAgentClient({}, async (client, browser) => {
       await client.callTool({ name: 'get_page_tree', arguments: {} })
@@ -1043,7 +1052,8 @@ describe('MCP sessions as agents', () => {
       const closed = () => browser.requests.find((item) => item.command === 'agent_session_closed')
       // The notice reaches the app over its socket after the DELETE is answered.
       for (let attempt = 0; attempt < 50 && !closed(); attempt++) await Bun.sleep(10)
-      expect(closed()?.args).toEqual({ session: agent.session })
+      // A client that ends its own session leaves for good: nothing is kept for a successor.
+      expect(closed()?.args).toEqual({ session: agent.session, evicted: false })
     })
   })
 

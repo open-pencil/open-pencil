@@ -2,6 +2,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 
 import type { SceneDependencyClosure } from './dependency-closure'
 import type { AssemblyState } from './materialize'
+import { recordMapWrites, recordSetWrites } from './writes'
 
 /** Roll back selected-page mutations without cloning unrelated document payloads. */
 export function loadPageTransaction(
@@ -10,7 +11,6 @@ export function loadPageTransaction(
   action: () => void
 ): void {
   const { graph } = state
-  const existingIds = new Set(graph.nodes.keys())
   const snapshots = new Map<SceneNode, SceneNode>()
   const candidateIds = new Set([graph.rootId, ...graph.getPages(true).map((page) => page.id)])
   for (const source of [...closure.contentIds, ...closure.ancestorIds]) {
@@ -21,20 +21,28 @@ export function loadPageTransaction(
     const node = graph.getNode(id)
     if (node) snapshots.set(node, structuredClone(node))
   }
-  const sources = new Map(state.sources)
-  const components = new Map(state.components)
-  const componentIds = new Map(state.componentIds)
-  const sizes = new Set(state.savedSizeNodes)
+  // A load writes a page's worth of entries; recording those keeps a failed one undoable
+  // without copying what the document holds already, which grows with every page.
+  const nodes = recordMapWrites(graph.nodes)
+  const maps = [
+    recordMapWrites(state.sources),
+    recordMapWrites(state.components),
+    recordMapWrites(state.componentIds)
+  ]
+  const sets = [recordSetWrites(state.savedSizeNodes), recordSetWrites(graph.connectorIds)]
+  const recorders = [nodes, ...maps, ...sets]
   const nextImportedId = state.nextImportedId
   graph.withBufferedEvents(() => {
     try {
       action()
     } catch (error) {
-      for (const [id, node] of graph.nodes) {
-        if (existingIds.has(id)) continue
-        if (node.componentId) graph.instanceIndex.get(node.componentId)?.delete(id)
-        graph.nodes.delete(id)
+      for (const recorder of recorders) recorder.stop()
+      for (const [id, before] of nodes.prior) {
+        if (before.had) continue
+        const node = graph.nodes.get(id)
+        if (node?.componentId) graph.instanceIndex.get(node.componentId)?.delete(id)
       }
+      for (const recorder of recorders) recorder.undo()
       for (const [node, snapshot] of snapshots) {
         if (node.componentId) graph.instanceIndex.get(node.componentId)?.delete(node.id)
         Object.assign(node, snapshot)
@@ -44,15 +52,14 @@ export function loadPageTransaction(
           graph.instanceIndex.set(node.componentId, entries)
         }
       }
-      state.sources = sources
-      state.components = components
-      state.componentIds = componentIds
-      state.savedSizeNodes = sizes
       state.nextImportedId = nextImportedId
       for (const [id, entries] of graph.instanceIndex)
         if (!entries.size) graph.instanceIndex.delete(id)
       graph.clearAbsPosCache()
+      graph.sharedStyleIndex.invalidate()
       throw error
+    } finally {
+      for (const recorder of recorders) recorder.stop()
     }
   })
 }
@@ -69,16 +76,41 @@ function mergeSavedOrder(
   const rank = new Map(saved.map((id, index) => [id, index]))
   const present = new Set(current)
   const earlier = new Set(previous)
-  const kept = previous.filter((id) => present.has(id))
-  for (const id of current) {
-    if (earlier.has(id)) {
-      continue
+  const added = new Set(current.filter((id) => !earlier.has(id)))
+  const merged: string[] = []
+  let savedIndex = 0
+
+  function appendSavedBefore(end: number): void {
+    while (savedIndex < end) {
+      const id = saved[savedIndex]
+      if (rank.get(id) === savedIndex && added.delete(id)) merged.push(id)
+      savedIndex++
     }
-    const own = rank.get(id) ?? Number.POSITIVE_INFINITY
-    const next = kept.findIndex((existing) => (rank.get(existing) ?? -1) > own)
-    kept.splice(next === -1 ? kept.length : next, 0, id)
   }
-  return kept
+
+  // An edited sibling order can visit ranks out of order. Each saved child is emitted once,
+  // before the first retained sibling whose rank is greater.
+  for (const id of previous) {
+    if (!present.has(id)) continue
+    appendSavedBefore(rank.get(id) ?? -1)
+    merged.push(id)
+  }
+
+  // An addition without a saved rank originally appended after everything inserted so far.
+  // Its position in the tail is after the greatest saved rank reached when it arrived.
+  const unsaved: { id: string; after: number }[] = []
+  let lastRank = savedIndex - 1
+  for (const id of added) {
+    const index = rank.get(id)
+    if (index === undefined) unsaved.push({ id, after: lastRank })
+    else lastRank = Math.max(lastRank, index)
+  }
+  for (const { id, after } of unsaved) {
+    appendSavedBefore(after + 1)
+    merged.push(id)
+  }
+  appendSavedBefore(saved.length)
+  return merged
 }
 
 /**

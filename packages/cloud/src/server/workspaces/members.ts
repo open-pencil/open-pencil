@@ -1,3 +1,4 @@
+import { cloudInvitationURL } from '#cloud/contract'
 import type {
   CreateWorkspaceInvitationInput,
   CreatedWorkspaceInvitation,
@@ -7,7 +8,6 @@ import type {
   WorkspaceRole,
   WorkspaceSummary
 } from '#cloud/contract'
-import { cloudInvitationURL } from '#cloud/contract'
 import type { CloudActor } from '#cloud/server/auth'
 import { workspaceRoleCan, type AccessRequest } from '#cloud/server/auth/access-control'
 import { userIdText, type CloudDatabase } from '#cloud/server/db'

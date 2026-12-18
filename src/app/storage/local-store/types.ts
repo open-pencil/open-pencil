@@ -6,7 +6,8 @@ type LocalCanvasLocation = {
   containerId?: string
 }
 
-export type LocalSyncStatus = 'synced' | 'pending' | 'error' | 'conflict'
+/** `trashed`: the provider holds the document in its Trash, and saves wait for a restore. */
+export type LocalSyncStatus = 'synced' | 'pending' | 'error' | 'conflict' | 'trashed'
 
 /** Metadata for a stored canvas cached on device (document bytes stored separately). */
 export type LocalCanvasMeta = LocalCanvasLocation & {
@@ -51,6 +52,11 @@ export type LocalCanvasWriteInput = LocalCanvasLocation & {
   /** The `.fig`; a Blob, as a save produces, is stored without being read into memory. */
   figBytes: Uint8Array | Blob
   thumbBytes?: Uint8Array | null
+  /**
+   * The cover the save drew for a provider that shows one, as Cloud's gallery does; a write
+   * without one drops the cover an earlier write left, which no longer matches the file.
+   */
+  coverBytes?: Uint8Array | null
   /** If set, keep this revision; otherwise increment from existing. */
   revision?: number
   syncStatus?: LocalSyncStatus

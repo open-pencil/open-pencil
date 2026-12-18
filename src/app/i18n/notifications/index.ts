@@ -14,9 +14,11 @@ export const notificationMessageDefaults = {
   linkCopied: 'Link copied to clipboard.',
   clipboardMissingDesignData: 'Clipboard does not contain design data.',
   clipboardAccessBlocked: 'Clipboard access is blocked in this browser context.',
+  clipboardNothingToPaste: 'The clipboard holds nothing OpenPencil can paste.',
   copiedAs: params('Copied as {format}.'),
   copiedProperties: 'Copied properties.',
   tokensLeftOut: params('Left out of the stylesheet: {names}.'),
+  exportLeftOut: params('Left out of {file}: parts of {layers}.'),
   designTokensLeftOut: params('Left out of the design tokens: {names}.'),
   designTokensAmbiguous: params(
     'These styles refer to a variable whose path another collection also has, so other tools may read the wrong one: {names}.'
@@ -69,6 +71,7 @@ const localeLoaders = {
   fr: () => import('./locales/fr.json'),
   it: () => import('./locales/it.json'),
   ja: () => import('./locales/ja.json'),
+  ko: () => import('./locales/ko.json'),
   pl: () => import('./locales/pl.json'),
   'pt-BR': () => import('./locales/pt-br.json'),
   ru: () => import('./locales/ru.json'),

@@ -85,9 +85,12 @@ export function outlineNode(
 ): void {
   const node = nodeId ? graph.getNode(nodeId) : undefined
   if (!node) return
-  inNodeSpace(r, canvas, r.sceneGeometry(graph, preview), node, () =>
+  const geometry = r.sceneGeometry(graph, preview)
+  // The box the layer is drawn as, an open timeline's size included.
+  const drawn = geometry.node(node)
+  inNodeSpace(r, canvas, geometry, node, () =>
     withScreenStroke(r, stroke, (paint) =>
-      canvas.drawRect(r.ltrb(0, 0, node.width, node.height), paint)
+      canvas.drawRect(r.ltrb(0, 0, drawn.width, drawn.height), paint)
     )
   )
 }
@@ -103,8 +106,10 @@ export function outlineHoveredNode(
   r.auxStroke.setStrokeWidth((node.type === 'SECTION' ? SECTION_HOVER_STROKE_WIDTH : 1) / r.zoom)
   r.auxStroke.setColor(r.outlineColor(node, graph))
   r.auxStroke.setPathEffect(null)
+  const geometry = r.sceneGeometry(graph, preview)
   canvas.save()
-  canvas.concat(r.sceneGeometry(graph, preview).screenMatrix(node, r))
-  strokeNodeShape(r, canvas, node, r.auxStroke)
+  canvas.concat(geometry.screenMatrix(node, r))
+  // The shape the layer is drawn as, an open timeline's size and corners included.
+  strokeNodeShape(r, canvas, geometry.node(node), r.auxStroke)
   canvas.restore()
 }

@@ -3,16 +3,19 @@ import type { EditorCommandId } from '@open-pencil/vue/editor/commands'
 import type { runFocusedCommand } from '@/app/shell/commands/focused'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const editor = useEditorSetup()
 
 type FocusedCommands = { runFocusedCommand: typeof runFocusedCommand }
 
 /** Runs a command as the native menu does, and returns the commands that reached the editor. */
-function runAsNativeMenu(id: EditorCommandId): Promise<string[]> {
-  return editor.page.evaluate(async (id) => {
-    const modulePath = '/src/app/shell/commands/focused.ts'
-    const commands: FocusedCommands = await import(modulePath)
+async function runAsNativeMenu(id: EditorCommandId): Promise<string[]> {
+  const focusedModule = await pageModule<FocusedCommands>(
+    editor.page,
+    '/src/app/shell/commands/focused.ts'
+  )
+  return focusedModule.evaluate(async (commands, id) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     const ran: string[] = []

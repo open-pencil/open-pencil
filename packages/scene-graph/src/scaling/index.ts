@@ -1,4 +1,11 @@
-export { scaleNodeChanges } from './node'
+export {
+  instanceScaleFactors,
+  instanceScaleLevels,
+  ownInstanceScale,
+  type InstanceScaleLevel
+} from './levels'
+export { scaleNodeChanges, scaledTextStyleLengths, textStyleLengthsThrough } from './node'
+export { sameAtFloat32, scaledAtFloat32, scaledThroughFloat32 } from './precision'
 export {
   MIN_RESCALE,
   rescaleNodeChanges,

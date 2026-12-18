@@ -176,6 +176,24 @@ describe('TransformMatrix.invert', () => {
   })
 })
 
+describe('TransformMatrix.toAffine', () => {
+  test('keeps the two affine rows of a 3x3 matrix', () => {
+    expect(TransformMatrix.toAffine([1, 2, 3, 4, 5, 6, 0, 0, 1])).toEqual({
+      m00: 1,
+      m01: 2,
+      m02: 3,
+      m10: 4,
+      m11: 5,
+      m12: 6
+    })
+  })
+
+  test('undoes fromAffine', () => {
+    const t = { m00: 0.5, m01: -0.25, m02: 0.1, m10: 2, m11: 1, m12: -3 }
+    expect(TransformMatrix.toAffine(TransformMatrix.fromAffine(t))).toEqual(t)
+  })
+})
+
 describe('TransformMatrix.mapPoints', () => {
   test('identity maps points to themselves', () => {
     const id = TransformMatrix.identity()
