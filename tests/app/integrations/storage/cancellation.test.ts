@@ -172,8 +172,14 @@ test('an upload with progress whose answer never comes fails as timed out', asyn
   class SilentRequest {
     upload: { onprogress?: unknown; onload?: unknown } = {}
     responseType = ''
-    open() {}
-    setRequestHeader() {}
+    headers: string[] = []
+    url = ''
+    open(_method: string, url: string) {
+      this.url = url
+    }
+    setRequestHeader(name: string) {
+      this.headers.push(name)
+    }
     abort() {
       aborted = true
     }
