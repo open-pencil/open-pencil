@@ -374,10 +374,13 @@ describe('a window opening a document another window saves meanwhile', () => {
 })
 
 describe('a window opening a document another window opens newer meanwhile', () => {
-  test('shows that newer copy rather than the older version it downloaded', async () => {
+  /**
+   * A window opens a listed revision and downloads it; before it keeps the download, a newer
+   * revision is stored and another window opens it, keeping it as the copy, and then `meanwhile`.
+   */
+  async function openWhileAnotherOpensNewer(meanwhile?: () => Promise<unknown>) {
     const newer = await openWindow()
     newer.graph.createNode('FRAME', newer.state.currentPageId, { name: 'Newer' })
-    // The next window to open lists a revision stored from another device, then downloads it.
     storage.provider.saveElsewhere(binding.documentId, new Uint8Array(stored()))
     const downloaded = createDeferred<undefined>()
     const shown = createDeferred<undefined>()
@@ -390,13 +393,26 @@ describe('a window opening a document another window opens newer meanwhile', () 
     })
     const opening = openWindow()
     await downloaded.promise
-    // Meanwhile a newer revision is stored, and another window opens it, keeping it as the copy.
     storage.provider.saveElsewhere(binding.documentId, await exportFigFile(newer.graph))
     const other = await openWindow()
+    await meanwhile?.()
     shown.resolve(undefined)
-    const opened = await opening
+    return { other, opened: await opening }
+  }
+
+  test('shows that newer copy rather than the older version it downloaded', async () => {
+    const { other, opened } = await openWhileAnotherOpensNewer()
 
     expect(frameNames(other)).toEqual(['Newer'])
+    expect(frameNames(opened)).toEqual(['Newer'])
+    expect(await framesIn(await local())).toEqual(['Newer'])
+  })
+
+  test('downloads again when that newer copy’s file was evicted since', async () => {
+    const { opened } = await openWhileAnotherOpensNewer(() =>
+      storage.store.clearFig(binding.documentId)
+    )
+
     expect(frameNames(opened)).toEqual(['Newer'])
     expect(await framesIn(await local())).toEqual(['Newer'])
   })

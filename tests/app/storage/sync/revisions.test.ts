@@ -316,6 +316,26 @@ describe('a new document’s first saves from two windows', () => {
 })
 
 describe('retrying saves', () => {
+  test('records an upload that Retry rescheduled while it was sent', async () => {
+    await save('canvas-1', [1])
+    // Retry is pressed in some window while the next save uploads.
+    const putDocument = provider.adapter.putDocument.bind(provider.adapter)
+    spyOn(provider.adapter, 'putDocument').mockImplementationOnce(async (...args) => {
+      const written = await putDocument(...args)
+      await resumeStorageSync()
+      return written
+    })
+
+    await save('canvas-1', [1, 2])
+
+    expect(provider.writes.map((write) => write.base)).toEqual([null, 'r1'])
+    expect(await getOutbox().list()).toEqual([])
+    expect(await store.getMeta('canvas-1')).toMatchObject({
+      syncStatus: 'synced',
+      syncedRevision: 2
+    })
+  })
+
   test('keeps the save a replace rebased since the retry read the queue', async () => {
     await save('canvas-1', [1])
     provider.saveElsewhere('canvas-1', new Uint8Array([9]))

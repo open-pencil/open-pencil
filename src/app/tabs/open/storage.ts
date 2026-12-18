@@ -63,6 +63,9 @@ async function readLocalCopy(local: LocalCanvasStore, id: string, signal: AbortS
   return { localMetadata, localBytes }
 }
 
+/** How many times an open keeps a download over a copy that other windows keep changing. */
+const OPEN_PASSES = 5
+
 /**
  * A stored document's bytes: this device's copy when current, otherwise downloaded and kept. Its
  * base is what the bytes are: the copy's revision, on the provider revision the copy builds on,
@@ -78,9 +81,14 @@ export async function readStorageDocument(
   let content: StorageDocumentContent | null = null
   // The download is kept only over the copy as it was read: a copy written meanwhile, as by a save
   // or an upload in another window, is at least as new as the download, and is shown instead.
+  // One whose file was evicted since cannot be shown, and the download is then older than it, so
+  // the document is downloaded again. Each pass needs another window to write the copy between
+  // reading it and keeping the download; past a few, the open gives up rather than race on.
   let overtaken = false
-  for (;;) {
+  for (let pass = 0; ; pass++) {
+    if (pass >= OPEN_PASSES) throw new Error('The document kept changing while it opened')
     const { localMetadata, localBytes } = await readLocalCopy(local, document.id, load.signal)
+    if (overtaken && !localBytes) content = null
     const current = localMetadata && (overtaken || localCopyIsCurrent(localMetadata, document))
     if (localBytes && localMetadata && current) {
       return {
