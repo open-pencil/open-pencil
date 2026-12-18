@@ -196,8 +196,8 @@ export type SeedStorageCanvasOptions = StorageLocation & {
   markSynced?: boolean
   /** The provider revision the bytes are, so later uploads build on it. */
   remoteRevision?: string | null
-  /** Writes only over this revision of the copy; a copy saved over since stays. */
-  ifRevision?: number
+  /** Writes only over this revision of the copy, or with null while there is none; a copy saved over since stays. */
+  ifRevision?: number | null
 }
 
 /**

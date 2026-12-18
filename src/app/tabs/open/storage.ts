@@ -13,6 +13,7 @@ import {
   storageLocationOf,
   type StorageDocument,
   type StorageDocumentBinding,
+  type StorageDocumentContent,
   type StorageLocation
 } from '@/app/integrations/storage'
 import { rememberRecentStorageDocument } from '@/app/recent-files'
@@ -74,39 +75,46 @@ export async function readStorageDocument(
 ): Promise<StorageContentWithBase> {
   load.update({ phase: 'reading', detail: document.name })
   const local = getLocalCanvasStore()
-  const { localMetadata, localBytes } = await readLocalCopy(local, document.id, load.signal)
-  if (localBytes && localMetadata && localCopyIsCurrent(localMetadata, document)) {
-    return {
-      bytes: localBytes,
-      base: {
-        localRevision: localMetadata.revision,
-        remoteRevision: localMetadata.remoteRevision ?? null
+  let content: StorageDocumentContent | null = null
+  // The download is kept only over the copy as it was read: a save another window writes
+  // meanwhile is newer than it, and the copy is read again and shown instead.
+  for (;;) {
+    const { localMetadata, localBytes } = await readLocalCopy(local, document.id, load.signal)
+    if (localBytes && localMetadata && localCopyIsCurrent(localMetadata, document)) {
+      return {
+        bytes: localBytes,
+        base: {
+          localRevision: localMetadata.revision,
+          remoteRevision: localMetadata.remoteRevision ?? null
+        }
       }
     }
+    content ??= await createStorageAdapter(binding).getDocument(
+      document.id,
+      (progress) =>
+        load.update({
+          phase: 'reading',
+          detail: document.name,
+          completed: progress.transferredBytes,
+          total: progress.totalBytes,
+          unit: 'bytes'
+        }),
+      load.signal
+    )
+    const localRevision = await seedStorageCanvasFromRemote({
+      ...storageLocationOf(binding),
+      canvasId: document.id,
+      name: document.name,
+      updatedAt: document.updatedAt,
+      figBytes: content.bytes,
+      remoteRevision: content.revision,
+      ifRevision: localMetadata?.revision ?? null
+    })
+    load.signal.throwIfAborted()
+    if (localRevision !== null) {
+      return { bytes: content.bytes, base: { localRevision, remoteRevision: content.revision } }
+    }
   }
-
-  const content = await createStorageAdapter(binding).getDocument(
-    document.id,
-    (progress) =>
-      load.update({
-        phase: 'reading',
-        detail: document.name,
-        completed: progress.transferredBytes,
-        total: progress.totalBytes,
-        unit: 'bytes'
-      }),
-    load.signal
-  )
-  const localRevision = await seedStorageCanvasFromRemote({
-    ...storageLocationOf(binding),
-    canvasId: document.id,
-    name: document.name,
-    updatedAt: document.updatedAt,
-    figBytes: content.bytes,
-    remoteRevision: content.revision
-  })
-  load.signal.throwIfAborted()
-  return { bytes: content.bytes, base: { localRevision, remoteRevision: content.revision } }
 }
 
 function findStorageTab(target: StorageDocumentBinding): Tab | undefined {
