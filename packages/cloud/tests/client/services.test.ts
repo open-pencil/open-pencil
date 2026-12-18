@@ -7,7 +7,7 @@ import {
   createCloudServicesClient,
   createCloudAPIClient
 } from '#cloud/client'
-import { CLOUD_SERVICES_API_PATHS } from '#cloud/contract'
+import { CLOUD_SERVICES_API_PATHS, type InspirationResult } from '#cloud/contract'
 
 const workspaceId = '11111111-1111-4111-8111-111111111111'
 const catalog = {
@@ -126,6 +126,37 @@ describe('Cloud AI client', () => {
     expect(requests[0]?.url).toBe(`https://services.example.com${CLOUD_SERVICES_API_PATHS.search}`)
     expect(requests[0]?.method).toBe('POST')
     expect(await requests[0]?.json()).toEqual({ query: 'grids', numResults: 3 })
+  })
+
+  test('searches a gallery for inspiration with a JSON body and reads the pages', async () => {
+    const requests: Request[] = []
+    const results: InspirationResult[] = [
+      {
+        url: 'https://studio.example.com',
+        title: 'Studio',
+        thumbnailURL: 'https://services.example.com/v1/inspiration/thumbnails/studio.jpg',
+        headline: null,
+        tags: [{ kind: 'style', label: 'Minimal' }],
+        source: { name: 'One Page Love', url: 'https://onepagelove.com/studio' },
+        authors: []
+      }
+    ]
+    const client = createCloudServicesClient({
+      endpoint: 'https://services.example.com',
+      tokens: tokens('token').source,
+      fetch: async (input, init) => {
+        requests.push(new Request(input, init))
+        return Response.json({ results })
+      }
+    })
+    expect(await client.searchInspiration({ query: 'portfolio', numResults: 2 })).toEqual({
+      results
+    })
+    expect(requests[0]?.url).toBe(
+      `https://services.example.com${CLOUD_SERVICES_API_PATHS.inspiration}`
+    )
+    expect(requests[0]?.method).toBe('POST')
+    expect(await requests[0]?.json()).toEqual({ query: 'portfolio', numResults: 2 })
   })
 
   test('generates an image and reads its bytes and media type', async () => {
