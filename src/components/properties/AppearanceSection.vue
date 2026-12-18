@@ -158,8 +158,8 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             </template>
           </NumberField>
         </PanelFieldGroup>
-        <!-- Figma shows smoothing beside a shape's one radius; a rectangle's waits for its corners,
-             which a selection of several layers never splits here. -->
+        <!-- Smoothing sits beside the radius for every shape. Figma hides a rectangle's until its
+             corners are split, which left it out of sight; the split corners show it again. -->
         <div class="flex h-6 items-center justify-end gap-0.5">
           <IconButton
             v-if="splitsCorners"
@@ -172,7 +172,6 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             <icon-lucide-square-round-corner class="size-3" />
           </IconButton>
           <AppearanceCornerSmoothingPopover
-            v-if="!splitsCorners || isMulti"
             :percent="cornerSmoothingPercent"
             :disabled="cornerRadiusDisabled"
             @update="actions.updateCornerProp('cornerSmoothing', $event / 100)"

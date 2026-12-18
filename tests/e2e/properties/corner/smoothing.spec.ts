@@ -57,14 +57,14 @@ async function showIndependentCorners() {
   await expect(page.locator('[data-corner-grid]')).toBeVisible()
 }
 
-// Figma desktop: a rectangle's smoothing waits behind its independent corners, in a popover the
-// button beside the bottom row opens; a line has none.
-test("offers smoothing beside a rectangle's independent corners", async () => {
+// The popover's button sits beside the radius, and beside the bottom row once the corners split;
+// a line has none.
+test('offers smoothing beside the radius and the independent corners', async () => {
   await drawFrame(100, 100)
   const smoothing = propertySection(page, 'Appearance').getByRole('button', {
     name: 'Corner smoothing'
   })
-  await expect(smoothing).toHaveCount(0)
+  await expect(smoothing).toBeVisible()
 
   await showIndependentCorners()
   await expect(smoothing).toBeVisible()
