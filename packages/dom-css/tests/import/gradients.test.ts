@@ -126,6 +126,30 @@ describe('how a gradient is written', () => {
   })
 })
 
+describe('a gradient at its limits', () => {
+  test('one cut where a color fades out keeps the color’s hue', () => {
+    const fill = gradientFillFromCSS(
+      'radial-gradient(circle 50px, red -50%, transparent 50%)',
+      200,
+      100
+    )
+    expect(fill?.gradientStops?.at(0)).toEqual({ position: 0, color: { r: 1, g: 0, b: 0, a: 0.5 } })
+  })
+
+  test('a radial gradient with no size is its last color', () => {
+    for (const css of [
+      'radial-gradient(circle 0px at center, red, blue)',
+      'radial-gradient(closest-side at left top, red, blue)',
+      'radial-gradient(ellipse closest-side at left center, red, blue)'
+    ]) {
+      expect(gradientFillFromCSS(css, 200, 100)).toMatchObject({
+        type: 'SOLID',
+        color: { r: 0, g: 0, b: 1 }
+      })
+    }
+  })
+})
+
 describe('what is no gradient fill', () => {
   test('a repeating gradient, a direction that is none, and a box without a size', () => {
     expect(gradientFillFromCSS('repeating-linear-gradient(red, blue 10px)', 100, 100)).toBeNull()
@@ -232,6 +256,51 @@ describe('gradients among an element’s backgrounds', () => {
       { backgroundImages: [{ url, bytes: PNG, contentType: 'image/png' }] }
     )
     expect(layer.fills.map((fill) => fill.type)).toEqual(['IMAGE', 'GRADIENT_LINEAR'])
+  })
+
+  test('fill their box along a side left auto, having no proportions of their own', () => {
+    const { graph, layer } = layerOf({
+      'background-image': 'linear-gradient(red, blue)',
+      'background-size': '50% auto',
+      'background-repeat': 'no-repeat'
+    })
+    expect(graph.getChildren(layer.id).at(0)).toMatchObject({ width: 100, height: 100 })
+  })
+
+  test('are read whatever box they would be nothing in', () => {
+    // In a box of one pixel its nearest side is no distance away.
+    const { layer } = layerOf({
+      'background-image': 'radial-gradient(circle closest-side at 1px 1px, red, blue)',
+      'background-repeat': 'no-repeat'
+    })
+    expect(layer.fills.map((fill) => fill.type)).toEqual(['GRADIENT_RADIAL'])
+  })
+
+  test('give way, with every background, to the picture an image shows', () => {
+    const { graph, layer } = layerOf(
+      { 'background-image': 'linear-gradient(red, blue)', 'background-color': 'rgb(0, 0, 0)' },
+      {
+        tagName: 'img',
+        attrs: { src: 'photo.png' },
+        image: { url: 'https://site.example.test/photo.png', bytes: PNG, contentType: 'image/png' }
+      }
+    )
+    expect(layer.fills.map((fill) => fill.type)).toEqual(['IMAGE'])
+    expect(graph.getChildren(layer.id)).toEqual([])
+  })
+
+  test('repeat as a pattern cut to their layer’s corners', () => {
+    const { graph, layer } = layerOf({
+      'background-image': 'linear-gradient(red, blue)',
+      'background-size': '10px 10px',
+      'border-radius': '12px',
+      'border-top-left-radius': '12px',
+      'border-top-right-radius': '12px',
+      'border-bottom-right-radius': '12px',
+      'border-bottom-left-radius': '12px'
+    })
+    expect(graph.getChildren(layer.id).at(0)?.cornerRadius).toBe(layer.cornerRadius)
+    expect(layer.cornerRadius).toBe(12)
   })
 
   test('repeat as a pattern when sized smaller than their box', () => {

@@ -1,3 +1,5 @@
+import { pick } from 'es-toolkit'
+
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { TRANSPARENT } from '@open-pencil/scene-graph/constants'
 import { dimension, splitCSSValue } from '@open-pencil/scene-graph/css'
@@ -17,9 +19,19 @@ function lengthOf(value: string | undefined, total: number): number | null {
   return parsed.unit === 'px' || parsed.unit === '' ? parsed.number : null
 }
 
-/** The size `background-size` draws a picture of `natural` size at in `box`. */
-function pictureSize(size: string, box: Size, natural: Size): Size {
+/**
+ * The size `background-size` draws a picture of `natural` size at in `box`. A picture with no
+ * proportions of its own, as a gradient is, fills the box along every side left `auto`.
+ */
+function pictureSize(size: string, box: Size, natural: Size, proportional = true): Size {
   const sizing = size.trim().toLowerCase()
+  if (!proportional) {
+    const [across, down = 'auto'] = splitCSSValue(sizing)
+    return {
+      width: lengthOf(across, box.width) ?? box.width,
+      height: lengthOf(down, box.height) ?? box.height
+    }
+  }
   if (sizing === 'cover' || sizing === 'contain') {
     const scale = (sizing === 'cover' ? Math.max : Math.min)(
       box.width / natural.width,
@@ -69,8 +81,14 @@ function pictureOffset(position: string, box: Size, size: Size): Vector {
  * Where `background-size` and `background-position`, or their `mask-` twins, put a picture of
  * `natural` size in `box`, from the box's top left.
  */
-export function pictureRect(size: string, position: string, box: Size, natural: Size): Rect {
-  const drawn = pictureSize(size, box, natural)
+export function pictureRect(
+  size: string,
+  position: string,
+  box: Size,
+  natural: Size,
+  proportional = true
+): Rect {
+  const drawn = pictureSize(size, box, natural, proportional)
   return { ...pictureOffset(position, box, drawn), ...drawn }
 }
 
@@ -146,7 +164,7 @@ function pictureArea(
   const origin = insetArea(node, picture.origin)
   const natural = naturalSize(origin)
   if (natural.width <= 0 || natural.height <= 0) return null
-  const size = pictureSize(picture.size, origin, natural)
+  const size = pictureSize(picture.size, origin, natural, picture.image.kind !== 'gradient')
   if (size.width <= 0 || size.height <= 0) return null
   const offset = pictureOffset(picture.position, origin, size)
   const rect = { x: origin.x + offset.x, y: origin.y + offset.y, ...size }
@@ -281,7 +299,13 @@ function repeatedPlacement(
   const origin = insetArea(node, picture.origin)
   const natural = naturalSize(origin)
   if (natural.width <= 0 || natural.height <= 0) return null
-  const placed = pictureRect(picture.size, picture.position, origin, natural)
+  const placed = pictureRect(
+    picture.size,
+    picture.position,
+    origin,
+    natural,
+    picture.image.kind !== 'gradient'
+  )
   const rect = { ...placed, x: origin.x + placed.x, y: origin.y + placed.y }
   if (rect.width <= 0 || rect.height <= 0) return null
   const clip = insetArea(node, picture.clip)
@@ -333,6 +357,10 @@ function placePattern(
   if (image.kind !== 'svg' && !copy) return 0
   if (isMask) liftBackground(graph, node, 0, true)
   const frame = placeLayer(graph, node, clip, [], isMask ? 0 : index, isMask ? 'mask' : undefined)
+  // Over the whole layer the pattern is cut to its corners, which the layer itself clips nothing to.
+  if (clip.x === 0 && clip.y === 0 && clip.width === node.width && clip.height === node.height) {
+    graph.updateNode(frame.id, cornerRadii(node))
+  }
   if (isMask) graph.updateNode(frame.id, { isMask: true, maskType: 'ALPHA' })
   const pattern = graph.createNode('FRAME', frame.id, {
     name: 'pattern',
@@ -359,6 +387,18 @@ function placePattern(
     artwork.push({ frameId: source.id, markup: image.markup, picture: whole, prune: false })
   }
   return isMask ? 2 : 1
+}
+
+/** A layer's corner radii, for a layer that covers it to be cut to the same outline. */
+function cornerRadii(node: SceneNode) {
+  return pick(node, [
+    'cornerRadius',
+    'topLeftRadius',
+    'topRightRadius',
+    'bottomRightRadius',
+    'bottomLeftRadius',
+    'independentCorners'
+  ])
 }
 
 function patternFill(sourceNodeId: string): Fill {

@@ -19,16 +19,16 @@ function imageScaleModeFromObjectFit(value: string | undefined): ImageScaleMode 
 }
 
 /**
- * Fills an `<img>`, or a `<video>` with a poster, with the picture it shows, or keeps its address
- * when nothing could draw it.
+ * Fills an `<img>`, or a `<video>` with a poster, with the picture it shows, in place of its
+ * backgrounds, or keeps its address when nothing could draw it. Whether it filled it.
  */
 export function applyImageFill(
   graph: SceneGraph,
   node: SceneNode,
   element: DesignElement,
   style: DesignStyleDeclaration
-): void {
-  if (!showsPicture(element)) return
+): boolean {
+  if (!showsPicture(element)) return false
   const source = pictureSource(element)
   const picture = imagePicture(element)
   // A picture nothing could draw keeps its address, which exporting the layer writes back.
@@ -39,7 +39,7 @@ export function applyImageFill(
         { pluginId: DOM_CSS_PLUGIN_ID, key: IMAGE_SOURCE_URL_KEY, value: source }
       ]
     }
-    return
+    return false
   }
 
   const { bytes } = picture
@@ -55,6 +55,7 @@ export function applyImageFill(
       visible: true
     }
   ]
+  return true
 }
 
 /** Whether a background layer repeats its picture at the picture's own size, as a tile does. */

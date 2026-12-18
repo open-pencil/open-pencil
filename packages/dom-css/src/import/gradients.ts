@@ -8,6 +8,7 @@ import {
   ellipticalGradientTransform,
   linearGradientTransform
 } from '@open-pencil/scene-graph/gradient'
+import { solidPaintColor } from '@open-pencil/scene-graph/paints'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 /**
@@ -131,17 +132,19 @@ function resolvedPositions(stops: readonly WrittenStop[]): number[] {
   return positions.map((position) => position ?? 0)
 }
 
-/** The color at `at` between two stops, by how far along it is from one to the other. */
+/**
+ * The color at `at` between two stops, by how far along it is from one to the other. Colors
+ * blend with their alpha taken into them, as CSS blends a gradient's, so a color fading to
+ * transparent keeps its hue.
+ */
 function colorBetween(from: GradientStop, to: GradientStop, at: number): GradientStop['color'] {
   const span = to.position - from.position
   const share = span > 0 ? (at - from.position) / span : 0
   const mix = (a: number, b: number) => a + (b - a) * share
-  return {
-    r: mix(from.color.r, to.color.r),
-    g: mix(from.color.g, to.color.g),
-    b: mix(from.color.b, to.color.b),
-    a: mix(from.color.a, to.color.a)
-  }
+  const alpha = mix(from.color.a, to.color.a)
+  const channel = (key: 'r' | 'g' | 'b') =>
+    alpha > 0 ? mix(from.color[key] * from.color.a, to.color[key] * to.color.a) / alpha : 0
+  return { r: channel('r'), g: channel('g'), b: channel('b'), a: alpha }
 }
 
 /**
@@ -347,9 +350,13 @@ const radialGradient: GradientReader = (shape, stopLayers, box) => {
   const { before, at } = splitAt(shape)
   const center = at ? position(at, box) : { x: 0.5, y: 0.5 }
   const radii = center && radialRadii(before, center, box)
-  if (!center || !radii || radii.x <= 0 || radii.y <= 0) return null
-  const stops = writtenStops(stopLayers, (node) => share(node, radii.x))
+  if (!center || !radii || radii.x < 0 || radii.y < 0) return null
+  // A gradient with no size is all past its edge, where its last color is.
+  const sized = radii.x > 0 && radii.y > 0
+  const stops = writtenStops(stopLayers, (node) => share(node, sized ? radii.x : 1))
   if (!stops) return null
+  const last = stops.at(-1)
+  if (!sized) return last ? { type: 'SOLID', ...solidPaintColor(last.color), visible: true } : null
   // Stops past the edge widen the gradient; none lies before its centre.
   const { stops: gradientStops, to } = fillStops(stops, { before: false, after: true })
   return gradientFill(
@@ -407,7 +414,10 @@ const GRADIENTS: ReadonlyMap<string, GradientReader> = new Map([
   ['conic-gradient', conicGradient]
 ])
 
-/** Whether one `background-image` layer is a gradient `gradientFillFromCSS` reads. */
+/**
+ * Whether one `background-image` layer is a gradient `gradientFillFromCSS` reads. How it is
+ * written decides that and not the box it is read for: one of any size reads it or does not.
+ */
 export function isCSSGradient(layer: string): boolean {
   return gradientFillFromCSS(layer, 1, 1) !== null
 }
