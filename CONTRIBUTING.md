@@ -72,6 +72,8 @@ Pull requests must be reviewable without guessing the author's intent.
 
 ### Reviews
 
+For an optional check before pushing, run `bun run review:branch` on a clean branch with a current `origin/master`. Throng runs `lint:structure` alongside two independent reviews of the committed diff. Your signed-in Claude Code and Codex CLIs receive the patch, so check it for sensitive data first. Provider charges may apply. Use text diffs under 80 KB. The JSON result groups findings by changed line. This local check does not use CodeRabbit quota or replace the checks above.
+
 - CodeRabbit reviews each push to a pull request that is ready for review and skips drafts. It pauses after five reviewed commits, to save review quota, and does not come back to a pull request it skipped while rate limited; ask for a review with `@coderabbitai review` when one of those is ready for another look.
 - Answer each review thread, human or CodeRabbit, with the commit that fixes it or the reason you disagree, rather than resolving it silently; CodeRabbit resolves its own threads once it sees the fix.
 
