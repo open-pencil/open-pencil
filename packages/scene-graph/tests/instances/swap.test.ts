@@ -13,6 +13,7 @@ import {
   instanceLayerSource,
   instanceMainComponent,
   recordInstanceOverride,
+  renameKeptOverrides,
   setLayerOverride
 } from '@open-pencil/scene-graph/instances'
 
@@ -598,5 +599,20 @@ describe('layers a switch adds', () => {
     const restored = must(graph.getChildren(chip.id)[0])
     expect(restored.boundVariables.itemSpacing).toBe(gap.id)
     expect(restored.variableBindingScales.itemSpacing).toBe(2)
+  })
+})
+
+describe('overrides a switch kept', () => {
+  test('are dropped from an id another instance is renamed onto', () => {
+    const { graph, instance, offVariant, onVariant, child, override } = swappable(
+      rectangles('Bg'),
+      () => undefined
+    )
+    override(child('Bg').id, { opacity: 0.5 })
+    graph.swapInstanceComponent(instance.id, onVariant.id)
+    const other = must(graph.createInstance(onVariant.id, graph.getPages()[0].id))
+    renameKeptOverrides(graph, new Map([[other.id, instance.id]]))
+    graph.swapInstanceComponent(instance.id, offVariant.id)
+    expect(child('Bg').opacity).toBe(1)
   })
 })
