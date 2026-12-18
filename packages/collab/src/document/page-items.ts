@@ -22,41 +22,64 @@ function recordsOf(records: YRecords) {
   return items
 }
 
-/** Compare against actual room indices: concurrent inserts can share an index in the room. */
-export function writePageItems(records: YRecords, outline: PageItems, deletedPage?: string) {
-  const previous = recordsOf(records)
-  const items = new Map<string, Item>()
-  // An outline edit omits canvases still in transit. Keep their room records and
-  // reserve their sibling positions until the canvases arrive or are deleted.
-  const known = new Set(outline.map((item) => item.id))
-  const reserved = new Map<string | null, Set<number>>()
+/** Attach in-transit pages to surviving neighbours, not absolute indices. Walk the old
+ * preorder so a removed folder's children occupy the slot it left in its parent. */
+function mergePending(previous: Map<string, Item>, outline: PageItems, deletedPage?: string) {
+  const known = new Map(outline.map((item) => [item.id, item]))
   const pending = [...previous].some(
     ([id, item]) => item.name === undefined && id !== deletedPage && !known.has(id)
   )
-  if (pending) {
-    // Reserve the positions peers see, not raw indices that can tie or have gaps.
-    const positions = new Map<string | null, number>()
-    for (const { id, parentId, name } of resolvedOutline(previous)) {
-      if (id === deletedPage) continue
-      const index = positions.get(parentId) ?? 0
-      positions.set(parentId, index + 1)
-      if (name !== undefined || known.has(id)) continue
-      const slots = reserved.get(parentId) ?? new Set<number>()
-      slots.add(index)
-      reserved.set(parentId, slots)
-      items.set(id, { parentId, index })
+  if (!pending) return outline
+
+  const promoted = new Map<string, string | null>()
+  const waiting = new Map<string | null, PageItems>()
+  const before = new Map<string, PageItems>()
+  for (const item of resolvedOutline(previous)) {
+    const { id, name } = item
+    if (id === deletedPage) continue
+    const parentId =
+      item.parentId === null || known.has(item.parentId)
+        ? item.parentId
+        : (promoted.get(item.parentId) ?? null)
+    const current = known.get(id)
+    if (!current) {
+      if (name !== undefined) {
+        promoted.set(id, parentId)
+        continue
+      }
+      const group = waiting.get(parentId) ?? []
+      group.push({ id, parentId })
+      waiting.set(parentId, group)
+    } else if (current.parentId === parentId) {
+      const group = waiting.get(parentId)
+      if (group) before.set(id, group)
+      waiting.delete(parentId)
     }
   }
+  // writePageItems counts siblings independently for each parent. The pages without a
+  // surviving right neighbour go last in their own parent, even in an otherwise empty folder.
+  const merged: PageItems = []
+  for (const item of outline) {
+    for (const page of before.get(item.id) ?? []) merged.push(page)
+    merged.push(item)
+  }
+  for (const group of waiting.values()) for (const page of group) merged.push(page)
+  return merged
+}
+
+/** Compare against actual room indices: concurrent inserts can share an index in the room. */
+export function writePageItems(records: YRecords, outline: PageItems, deletedPage?: string) {
+  const previous = recordsOf(records)
+  const merged = mergePending(previous, outline, deletedPage)
+  const items = new Map<string, Item>()
   const counts = new Map<string | null, number>()
-  for (const { id, parentId, name } of outline) {
-    let index = counts.get(parentId) ?? 0
-    const slots = reserved.get(parentId)
-    while (slots?.has(index)) index++
+  for (const { id, parentId, name } of merged) {
+    const index = counts.get(parentId) ?? 0
     counts.set(parentId, index + 1)
     items.set(id, { parentId, name, index })
   }
   writeChanges(records, items, previous)
-  return reserved.size > 0
+  return merged !== outline
 }
 
 /** Rebuild file preorder without depending on the order in which updates reached this peer. */

@@ -335,6 +335,9 @@ export function bindDocumentSync({
     editor.onEditorEvent('node:created', (node) => {
       if (node.type === 'CANVAS' && !editor.graph.isApplyingPeerChanges) send()
     }),
+    editor.onEditorEvent('node:reordered', (_id, parentId) => {
+      if (parentId === editor.graph.rootId && !editor.graph.isApplyingPeerChanges) send()
+    }),
     editor.onEditorEvent('node:deleted', (id) => {
       if (data.pageItems.has(id) && !editor.graph.isApplyingPeerChanges) send(id)
     }),
