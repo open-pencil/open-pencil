@@ -10,7 +10,8 @@ export type RenamedHistory = Pick<UndoManager, 'isRecording' | 'isReplaying' | '
  * Clears the history when layers take new ids that its steps cannot follow: with no edit
  * recording them, or while edits are paused, as for a collaborator's change or for another edit
  * made while one waits on a font. Steps name layers by id, so undoing one afterwards would remove
- * or put back whichever layer holds an id by then.
+ * or put back whichever layer holds an id by then. An edit that lost track of its layers while it
+ * waited records no step either, and clears the history itself if it renamed any (`recordEdit`).
  */
 export function clearHistoryOnUnrecordedRenames(
   graph: SceneGraph,

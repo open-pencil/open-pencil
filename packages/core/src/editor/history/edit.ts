@@ -93,6 +93,9 @@ function begin(ctx: EditorContext, options: RecordEditOptions) {
     // An edit whose layers were renamed while it waited names them by ids others hold now: no
     // step of it enters the history, and a failure is not rolled back onto those layers.
     if (untracked) {
+      // Layers it renamed itself keep ids that no step records, so the steps before, which name
+      // them by the ids they had, would undo onto whichever layer holds those ids by then.
+      if (change.renames.length > 0) ctx.undo.clear()
       options.onRecorded?.(emptyDocumentChange(pageId))
       return true
     }
