@@ -348,5 +348,4 @@ describe('web fonts', () => {
       errors.mockRestore()
     }
   })
-
 })
