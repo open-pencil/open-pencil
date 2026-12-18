@@ -205,6 +205,7 @@ function swapProperty() {
   card.appendChild(button.createInstance())
   const copy = card.createInstance()
   const nested = copy.children[0]
+  if (nested.type !== 'INSTANCE') throw new Error('No nested Button')
   const glyphOf = (node: FigmaNodeProxy) => node.children[0]
   return { api, icon, other, button, property, copy, nested, glyphOf }
 }
