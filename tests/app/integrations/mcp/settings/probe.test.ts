@@ -28,7 +28,7 @@ test('a connection test sends the entered token, else the saved one unless it wa
   try {
     const state = scope.run(() =>
       useMCPConnectionTest(
-        { draft, token, tokenStatus, credentialCleared, savedURL: ref(connection.transport.url) },
+        { draft, token, tokenStatus, credentialCleared, saved: ref(connection) },
         {
           savedToken: async () => 'saved',
           test: async (probe) => {
@@ -65,7 +65,7 @@ test('editing the URL drops a connection test result', async () => {
           token: ref(''),
           tokenStatus: ref('missing'),
           credentialCleared: ref(false),
-          savedURL: ref(connection.transport.url)
+          saved: ref(connection)
         },
         { savedToken: async () => null, test: async () => ({ ok: true, tools: 3 }) }
       )
@@ -76,6 +76,36 @@ test('editing the URL drops a connection test result', async () => {
     draft.value.url = 'https://example.com/other'
     await nextTick()
     expect(state.result.value).toBeNull()
+  } finally {
+    scope.stop()
+  }
+})
+
+test('a disabled connection lends no saved token, as a half-finished save leaves one disabled', async () => {
+  const scope = effectScope()
+  const sent: (string | null)[] = []
+  try {
+    const state = scope.run(() =>
+      useMCPConnectionTest(
+        {
+          draft: ref(createMCPConnectionDraft(connection)),
+          token: ref(''),
+          tokenStatus: ref<CredentialStatus>('configured'),
+          credentialCleared: ref(false),
+          saved: ref({ ...connection, enabled: false })
+        },
+        {
+          savedToken: async () => 'saved',
+          test: async (probe) => {
+            sent.push(await probe.token())
+            return { ok: false, reason: 'missing-token' }
+          }
+        }
+      )
+    )
+    if (!state) throw new Error('Missing scope')
+    await state.test()
+    expect(sent).toEqual([null])
   } finally {
     scope.stop()
   }

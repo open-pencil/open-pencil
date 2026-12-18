@@ -129,7 +129,7 @@ test('MCP failed writes preserve replacements and staged removals', async () => 
     if (!state) throw new Error('Missing scope')
     state.draft.value.id = connection.id
     state.draft.value.authenticationType = 'bearer'
-    expect(await state.save()).toBe('failed')
+    expect(await state.save()).toBe('partial')
     expect(state.error.value).toBe('Offline')
     expect(token.value).toBe('replacement')
     state.clearCredential()
@@ -139,38 +139,6 @@ test('MCP failed writes preserve replacements and staged removals', async () => 
     expect(await state.save()).toBe('partial')
     expect(state.error.value).toBe('Offline')
     expect(state.credentialCleared.value).toBe(true)
-  } finally {
-    scope.stop()
-  }
-})
-
-test('a failed token write puts the saved URL back, so the old token stays with it', async () => {
-  const scope = effectScope()
-  const saved: string[] = []
-  try {
-    const state = scope.run(() =>
-      useMCPConnectionSettings(
-        ref(createMCPConnectionDraft()),
-        ref('new-token'),
-        ref({ bearerTokenRequired: 'Required' }),
-        {
-          status: async () => 'configured',
-          setCredential: async () => {
-            throw new Error('Keychain locked')
-          },
-          save: (draft) => {
-            saved.push(draft.url)
-            return { ...connection, transport: { type: 'streamable-http', url: draft.url } }
-          },
-          remove: async () => undefined
-        }
-      )
-    )
-    if (!state) throw new Error('Missing scope')
-    state.draft.value = { ...createMCPConnectionDraft(connection), authenticationType: 'bearer' }
-    state.draft.value.url = 'https://elsewhere.example/mcp'
-    expect(await state.save()).toBe('failed')
-    expect(saved).toEqual(['https://elsewhere.example/mcp', connection.transport.url])
   } finally {
     scope.stop()
   }

@@ -6,13 +6,16 @@ import { settingsErrorMessage } from '@/app/settings/credentials/errors'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 
 import { testMCPConnection, type MCPConnectionTestResult } from '../probe'
-import { mcpConnectionCredentialRef } from '../store'
-import type { MCPConnectionDraft, MCPConnectionID } from '../types'
+import { mcpConnectionCredentialRef, validateMCPConnectionURL } from '../store'
+import type { MCPConnection, MCPConnectionDraft, MCPConnectionID } from '../types'
 
-/** Whether `draft` names `saved`, as the store writes URLs normalized. */
-function sameURL(draft: string, saved: string | undefined): boolean {
-  if (!saved || !URL.canParse(draft.trim())) return false
-  return new URL(draft.trim()).toString() === saved
+/** Whether `draft` names `saved`, normalized as the store writes URLs. */
+function sameURL(draft: string, saved: string): boolean {
+  try {
+    return validateMCPConnectionURL(draft.trim()).toString() === saved
+  } catch {
+    return false
+  }
 }
 
 const probeServices = {
@@ -22,9 +25,11 @@ const probeServices = {
 }
 
 /**
- * Tests the connection the editor shows: its URL, and the token entered or else the one saved, unless
- * the editor cleared it or the URL is no longer the saved one, so a token never reaches a server it
- * was not saved for. A result is dropped once the URL or authentication changes.
+ * Tests the connection the editor shows: its URL, and the token entered or else the one saved. The
+ * saved token is used only for an enabled connection still at its saved URL, unless the editor
+ * cleared it. Save writes a connection disabled until its URL and token are both stored, so a
+ * half-finished save, whose URL may not be the one its token belongs to, never lends its token. A
+ * result is dropped once the URL or authentication changes.
  */
 export function useMCPConnectionTest(
   state: {
@@ -32,8 +37,8 @@ export function useMCPConnectionTest(
     token: Ref<string>
     tokenStatus: Ref<CredentialStatus>
     credentialCleared: Ref<boolean>
-    /** The URL the connection was saved with, the only place its saved token may be sent. */
-    savedURL: Ref<string | undefined>
+    /** The connection as saved, if it is. */
+    saved: Ref<MCPConnection | undefined>
   },
   services = probeServices
 ) {
@@ -51,16 +56,16 @@ export function useMCPConnectionTest(
   }
 
   async function savedToken(): Promise<string | null> {
-    const id = state.draft.value.id
+    const saved = state.saved.value
     if (
-      !id ||
+      !saved?.enabled ||
       state.credentialCleared.value ||
       state.tokenStatus.value !== 'configured' ||
-      !sameURL(state.draft.value.url, state.savedURL.value)
+      !sameURL(state.draft.value.url, saved.transport.url)
     ) {
       return null
     }
-    return services.savedToken(id)
+    return services.savedToken(saved.id)
   }
 
   async function test(): Promise<void> {
