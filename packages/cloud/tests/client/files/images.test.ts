@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { imageCommitBatches } from '#cloud/client'
+import { imageCommitBatches, uploadCloudImages } from '#cloud/client'
 import { CLOUD_API_MAX_BODY_BYTES, CLOUD_MAX_DOCUMENT_IMAGES } from '#cloud/contract'
 
 describe('image commit batches', () => {
@@ -31,4 +31,40 @@ describe('image commit batches', () => {
     const uploads = [{ uploadId: crypto.randomUUID(), checksum: `${'A'.repeat(43)}=` }]
     expect(imageCommitBatches(uploads)).toEqual([uploads])
   })
+})
+
+test('a large save commits each image batch before asking for the next one', async () => {
+  const images = Array.from({ length: 2064 }, (_, index) => ({
+    bytes: Uint8Array.of(index),
+    checksum: String(index)
+  }))
+  const committed: string[] = []
+  let requested = 0
+  await uploadCloudImages({
+    documentId: 'doc',
+    images: [...images, images[0]!],
+    objectFetch: async () => new Response(null),
+    cloud: {
+      async requestImageUploads(_, input) {
+        expect(committed.length).toBe(requested)
+        expect(input.images.length).toBeLessThanOrEqual(64)
+        requested += input.images.length
+        return input.images.map(({ checksum }) => ({
+          checksum,
+          uploadId: checksum,
+          upload: {
+            kind: 'single' as const,
+            url: 'https://storage.example/image',
+            method: 'PUT' as const,
+            headers: {},
+            expiresAt: new Date().toISOString()
+          }
+        }))
+      },
+      async commitImageUploads(_, uploads) {
+        committed.push(...uploads.map((upload) => upload.checksum))
+      }
+    }
+  })
+  expect(committed).toEqual(images.map((image) => image.checksum))
 })

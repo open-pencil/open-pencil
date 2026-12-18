@@ -57,6 +57,38 @@ describe('fig export/import with images', () => {
     expect(imageKeys).toHaveLength(0)
   })
 
+  test('saving a change keeps unloaded pages and every original image', async () => {
+    const graph = new SceneGraph()
+    const first = graph.getPages()[0]
+    const other = graph.addPage('Unvisited')
+    const hash = storeImageBytes(graph, Uint8Array.of(1, 2, 3))
+    const unused = storeImageBytes(graph, Uint8Array.of(4, 5, 6))
+    graph.createNode('RECTANGLE', other.id, {
+      name: 'Poster',
+      fills: [
+        {
+          type: 'IMAGE',
+          imageHash: hash,
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          visible: true
+        }
+      ]
+    })
+    const bytes = await exportFigFile(graph)
+    const partial = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
+    const [cover, unvisited] = partial.getPages()
+    expect(partial.getChildren(unvisited.id)).toHaveLength(0)
+    partial.updateNode(cover.id, { name: first.name + ' edited' })
+    const saved = await exportFigFile(partial, { withoutComments: true })
+    const reopened = await parseFigFile(saved.slice().buffer)
+    const pages = reopened.getPages()
+    expect(pages[0].name).toBe(first.name + ' edited')
+    expect(reopened.getChildren(pages[1].id)[0].fills[0].imageHash).toBe(hash)
+    for (const key of [hash, unused])
+      expect(reopened.images.get(key)).toEqual(graph.images.get(key))
+  })
+
   test('round-trip preserves images', async () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]

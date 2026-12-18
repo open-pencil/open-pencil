@@ -186,6 +186,21 @@ const photo: Image = { name: '0a1b', checksum: checksumOf('P'), byteSize: 1000 }
 const logo: Image = { name: '2c3d', checksum: checksumOf('L'), byteSize: 300 }
 
 describe('Cloud document images', () => {
+  test('later links allow for large images ahead of them in the download queue', async () => {
+    const context = await testApp()
+    try {
+      const images = [{ ...photo, byteSize: 128 * 1024 * 1024 }, logo]
+      await context.uploadImages(images)
+      expect(await context.save(images)).toBe('ok')
+      const download = await context.download()
+      const expiry = download.images.map((image) => Date.parse(image.download.expiresAt))
+      expect(expiry[0]).toBe(Date.parse(download.download.expiresAt))
+      expect(expiry[1]).toBeGreaterThan(expiry[0]!)
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
   test('stores each image once and gives a save its images back under their names', async () => {
     const context = await testApp()
     try {
