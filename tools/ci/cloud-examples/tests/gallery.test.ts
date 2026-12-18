@@ -179,6 +179,13 @@ describe('publishing a gallery example', () => {
     expect(server.calls).toEqual(['create', 'describe', 'upload', 'upload'])
   })
 
+  test('describes a published example only once its new file is saved', async () => {
+    const server = fakeCloud()
+    await server.publish('Tour', file('first'), undefined, 'A tour.')
+    await server.publish('Tour', file('second'), undefined, 'A tour of the editor.')
+    expect(server.calls).toEqual(['create', 'describe', 'upload', 'upload', 'describe'])
+  })
+
   test('saves the file again when only its cover changed', async () => {
     const server = fakeCloud()
     const cover = (label: string) => strToU8(label)
