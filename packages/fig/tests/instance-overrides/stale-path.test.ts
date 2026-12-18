@@ -5,7 +5,8 @@ import { interpretInstance } from '#fig/instance-overrides/interpret'
 import type { InstancePathDiagnostic } from '#fig/instance-overrides/occurrence/types'
 import { DEFAULT_SLOT_CONTENT } from '#fig/instance-overrides/types'
 
-import type { GUID, NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 import fixture from './fixtures/stale-chevron-override.json'
