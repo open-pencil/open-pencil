@@ -19,7 +19,7 @@ const panels = useMessages('panels')
 </script>
 
 <template>
-  <PanelFieldGroup :label="panels.cornerSmoothing">
+  <PanelFieldGroup :label="panels.smoothing">
     <NumberField
       suffix="%"
       :model-value="percent"
