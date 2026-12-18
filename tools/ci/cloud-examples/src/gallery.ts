@@ -124,8 +124,9 @@ async function storedMatches(
 
 /**
  * Publishes one example to the gallery workspace as the editor saves a document: created on its
- * first run, a new revision only when the file or its cover changed, its description, license,
- * and credits set when they differ, and, for a release, its current state named after it once.
+ * first run, its description, license, and credits set when they differ, before any file is
+ * saved, a new revision only when the file or its cover changed, and, for a release, its current
+ * state named after it once.
  * Running it again with the same file, description, credits, and release changes nothing.
  */
 export async function publishExample(input: {
@@ -147,6 +148,15 @@ export async function publishExample(input: {
   const kind = figArchiveKind(input.bytes) ?? 'design'
   const existing = await exampleDocument(cloud, workspaceId, name)
   const document = existing ?? (await cloud.createDocument(workspaceId, { name, kind }))
+  // Described before its file goes up: a saved file is public in the gallery, and must never be
+  // listed without the license and credits it is shared under.
+  const about = {
+    description: input.description,
+    license: input.license,
+    credits: [...input.credits]
+  }
+  const described = !isEqual(pick(document, ['description', 'license', 'credits']), about)
+  if (described) await cloud.updateDocument(document.id, about)
   const prepared = await prepareCloudDocument(input.bytes)
   const cover = input.cover ? await cloudChecksum(input.cover) : null
   const uploaded =
@@ -164,13 +174,6 @@ export async function publishExample(input: {
       objectFetch: input.objectFetch
     })
   }
-  const about = {
-    description: input.description,
-    license: input.license,
-    credits: [...input.credits]
-  }
-  const described = !isEqual(pick(document, ['description', 'license', 'credits']), about)
-  if (described) await cloud.updateDocument(document.id, about)
   let version: ExampleOutcome['version'] = null
   let release: ExampleOutcome['release'] = null
   if (input.release) {
