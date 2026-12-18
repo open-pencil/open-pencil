@@ -13,6 +13,7 @@ describe('editor event subscriptions', () => {
       const stopSecond = editor.onEditorEvent('rotation:preview-changed', handler)
 
       stopFirst()
+      stopFirst()
       editor.setRotationPreview({ nodeId: node.id, angle: 40 })
       expect(angles).toEqual([40])
 
