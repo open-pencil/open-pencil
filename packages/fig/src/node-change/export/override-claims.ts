@@ -188,7 +188,7 @@ function rawClaim(
         ? { fillPaints: createFillPaints(context, target) }
         : { strokePaints: createStrokePaints(context, target) }
     case 'size':
-      return target.type === 'INSTANCE' ? { size: unscaledRootSize(instance, target) } : undefined
+      return { size: unscaledRootSize(instance, target) }
     case 'layout-distance':
       return componentLengthClaim(raw, target[field], instance)
     case 'layout-mode':

@@ -105,6 +105,20 @@ export const INSTANCE_OVERRIDE_FIELDS = [
   'visible'
 ] as const
 
+const INSTANCE_OVERRIDE_FIELD_SET: ReadonlySet<string> = new Set(INSTANCE_OVERRIDE_FIELDS)
+const SIZE_FIELD_SET: ReadonlySet<string> = new Set(SIZE_FIELDS)
+
+/**
+ * Whether an edit to `field` of `layer`, the instance itself or a layer inside it, is an override
+ * the instance keeps. Only an instance, the edited one or one nested in it, has a size of its own:
+ * any other layer's size is its component's, placed by constraints or measured by layout, and
+ * Figma's files never claim one (`takesOwnSize` keeps edits from setting it).
+ */
+export function isInstanceOverrideField(layer: Pick<SceneNode, 'type'>, field: string): boolean {
+  if (SIZE_FIELD_SET.has(field)) return layer.type === 'INSTANCE'
+  return INSTANCE_OVERRIDE_FIELD_SET.has(field)
+}
+
 /** Fields a component's layer gives the copies of it in every instance. */
 export const INSTANCE_SYNC_FIELDS = [
   ...INSTANCE_OVERRIDE_FIELDS,

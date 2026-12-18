@@ -3,6 +3,7 @@ import { isEqual } from 'es-toolkit/predicate'
 import type { Effect as KiwiEffect, NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { scaleGeometryPaths } from '@open-pencil/scene-graph/copy'
+import { isInstanceOverrideField } from '@open-pencil/scene-graph/instances'
 import {
   assignmentOverrideField,
   bindingOverrideField,
@@ -362,6 +363,10 @@ function claimApplies(field: OverrideField, value: unknown, target: SceneNode): 
   // A text style claim names the style the layer took, or clears the component's; one that
   // resolved to neither, such as a library style missing here, is not claimed.
   if (field.kind === 'text-style') return Boolean(target.textStyleId) || isClearedStyle(value)
+  // Figma claims a size only for an instance. One an older OpenPencil wrote for another layer is
+  // not an override: the layer keeps the size it was saved at until its component places it.
+  if (field.kind === 'size')
+    return field.scene.every((scene) => isInstanceOverrideField(target, scene))
   return true
 }
 

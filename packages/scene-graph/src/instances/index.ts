@@ -27,7 +27,7 @@ import {
   removeLeftoverCopies
 } from './copies'
 import { canCreateInstance } from './cycles'
-import { INSTANCE_OVERRIDE_FIELDS, INSTANCE_ROOT_SYNC_PROPS } from './fields'
+import { INSTANCE_ROOT_SYNC_PROPS, isInstanceOverrideField } from './fields'
 import { findInstanceAncestor, instanceMainComponent } from './main-component'
 import {
   clearInstanceOverrides,
@@ -68,7 +68,8 @@ export {
   INSTANCE_OVERRIDE_FIELDS,
   INSTANCE_SYNC_FIELDS,
   INSTANCE_SYNC_PROPS,
-  INSTANCE_SYNC_TEXT_PROPS
+  INSTANCE_SYNC_TEXT_PROPS,
+  isInstanceOverrideField
 } from './fields'
 
 export function copyInstanceComponentProps(component: SceneNode): Partial<SceneNode> {
@@ -233,12 +234,9 @@ function templateOverrides(
   return fields
 }
 
-/** Whether adoption keeps a field: one an edit records, or a binding's own marker. */
-function isAdoptedField(field: string): boolean {
-  return (
-    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field) ||
-    overriddenBindingField(field) !== null
-  )
+/** Whether adoption keeps a field of `layer`: one an edit records, or a binding's own marker. */
+function isAdoptedField(layer: SceneNode, field: string): boolean {
+  return isInstanceOverrideField(layer, field) || overriddenBindingField(field) !== null
 }
 
 /**
@@ -258,7 +256,7 @@ function adoptTemplateOverrides(graph: SceneGraph, copy: SceneNode): void {
     if (!layer) continue
     for (const [field, value] of templateOverrides(graph, template, layer)) {
       const current = overrides ?? copy.instanceOverrides
-      if (!isAdoptedField(field) || hasNodeInstanceOverride(current, copy.id, node.id, field))
+      if (!isAdoptedField(node, field) || hasNodeInstanceOverride(current, copy.id, node.id, field))
         continue
       // A new state rather than an edit of the old one, so a preview that captured the old
       // state puts it back on cancel.
@@ -559,10 +557,10 @@ export function recordInstanceOverride(
   const instance = findInstanceAncestor(graph, nodeId)
   if (!instance) return
 
+  const node = graph.getNode(nodeId)
+  if (!node) return
   const relevant = [...fields].filter(
-    (field) =>
-      (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field) ||
-      overriddenBindingField(field) !== null
+    (field) => isInstanceOverrideField(node, field) || overriddenBindingField(field) !== null
   )
 
   const added = relevant.filter(
