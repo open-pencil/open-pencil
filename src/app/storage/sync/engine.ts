@@ -244,14 +244,7 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
     await getLocalCanvasStore()
       .updateMeta(job.canvasId, { lastSyncError: null })
       .catch(warnStatusWrite)
-    const conflicted = await getLocalCanvasStore().getMeta(job.canvasId)
-    if (conflicted) {
-      emitStorageWorkspaceEvent({
-        ...storageLocationOf(conflicted),
-        documentId: job.canvasId,
-        kind: 'changed'
-      })
-    }
+    await announceChanged(job)
     scheduleWake(50)
     return
   }
@@ -265,14 +258,7 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
         { unlessSyncedSince: job.revision }
       )
       .catch(warnStatusWrite)
-    const trashed = await getLocalCanvasStore().getMeta(job.canvasId)
-    if (trashed) {
-      emitStorageWorkspaceEvent({
-        ...storageLocationOf(trashed),
-        documentId: job.canvasId,
-        kind: 'changed'
-      })
-    }
+    await announceChanged(job)
     setSyncUI('error', message)
     // Other work carries on: the next pump finds the queue's next due job and wakes for it.
     scheduleWake(50)
@@ -297,6 +283,7 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
       { syncStatus: 'error', lastSyncError: message },
       { unlessSyncedSince: job.revision }
     )
+    await announceChanged(job)
     setSyncUI('error', message.slice(0, 120))
     return
   }
@@ -312,11 +299,23 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
     { syncStatus: 'pending', lastSyncError: message },
     { unlessSyncedSince: job.revision }
   )
+  await announceChanged(job)
   // Wake for the next ready job across the whole queue — not this job's
   // full backoff, which starved other jobs that were ready sooner.
   const all = runnableJobs(await getOutbox().list())
   const nextAt = minOf(all.map((j) => j.nextAttemptAt))
   scheduleWake(Math.max(250, nextAt - Date.now()))
+}
+
+/** Tells this window and the others that the document's state changed with `job`'s verdict. */
+async function announceChanged(job: OutboxJob): Promise<void> {
+  const meta = await getLocalCanvasStore().getMeta(job.canvasId)
+  if (!meta) return
+  emitStorageWorkspaceEvent({
+    ...storageLocationOf(meta),
+    documentId: job.canvasId,
+    kind: 'changed'
+  })
 }
 
 function warnStatusWrite(error: unknown) {
