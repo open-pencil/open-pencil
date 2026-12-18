@@ -80,7 +80,8 @@ export function useCanvas(
     hitTestComponentLabel,
     hitTestFrameTitle,
     hitTestIssueMarker,
-    hitTestStatusLabel
+    hitTestStatusLabel,
+    hitTestTitleButton
   } = createCanvasHitTests(editor, surface.getRenderer)
 
   return {
@@ -91,6 +92,7 @@ export function useCanvas(
     hitTestComponentLabel,
     hitTestFrameTitle,
     hitTestIssueMarker,
-    hitTestStatusLabel
+    hitTestStatusLabel,
+    hitTestTitleButton
   }
 }

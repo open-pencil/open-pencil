@@ -7,9 +7,11 @@ import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { LABEL_FONT_SIZE } from '#core/constants'
 import { panelNumber } from '#core/geometry'
 
+import { drawTitleButtons, titleButtonsOf, titleButtonsWidth } from './buttons'
 import {
   drawStatusDot,
   placeStatusLabel,
+  screenRect,
   STATUS_DOT_SIZE,
   statusDotCenter,
   statusDotHitRect
@@ -22,30 +24,9 @@ export type TitleMark = (typeof TITLE_MARKS)[number]
 /** The marks a title shows until a host chooses others: the name and the status, as in Figma. */
 export const DEFAULT_TITLE_MARKS: readonly TitleMark[] = ['name', 'status']
 
-/**
- * The buttons a host puts at the right end of one title: how many, and for which layer. The
- * canvas leaves them room; the host draws them.
- */
-export interface TitleActions {
-  nodeId: string
-  count: number
-}
-
-/** A title button's width and height in screen pixels. */
-export const TITLE_ACTION_SIZE = 20
-/** Space between the marks and the first button. */
-const ACTIONS_GAP = 4
-/** The room a title keeps for its marks before it gives any to buttons. */
-const MIN_MARKS_WIDTH = 36
 /** The narrowest a name gets to make room for the size, which then goes unshown. */
 const MIN_NAME_WIDTH = 40
 const MARK_GAP: Readonly<Record<TitleMark, number>> = { name: 5, status: 5, size: 6 }
-
-/** How many of `count` buttons fit a title `width` screen pixels wide; the rest go in a menu. */
-export function titleActionsShown(width: number, count: number): number {
-  const room = Math.floor((width - MIN_MARKS_WIDTH - ACTIONS_GAP) / TITLE_ACTION_SIZE)
-  return Math.max(0, Math.min(count, room))
-}
 
 export interface TitleMarkPlan {
   /** The marks with room to show, in order. */
@@ -108,9 +89,8 @@ export function drawTitleMarks(
   // A slide's name is its handle in the deck, so a deck keeps its titles as they are.
   const order =
     node.type === 'SLIDE' ? DEFAULT_TITLE_MARKS : (overlays?.titleMarks ?? DEFAULT_TITLE_MARKS)
-  const actions = overlays?.titleActions
-  const shown = actions?.nodeId === node.id ? titleActionsShown(width, actions.count) : 0
-  const room = shown > 0 ? shown * TITLE_ACTION_SIZE + ACTIONS_GAP : 0
+  const { buttons, play } = titleButtonsOf(node, width, overlays)
+  const room = titleButtonsWidth(buttons.length)
   const status = order.includes('status') ? shownStatusState(graph, node) : null
   const provider = r.fontProvider
   if (!provider) return
@@ -134,6 +114,21 @@ export function drawTitleMarks(
   if (order.includes('size')) sizeLabel((metrics) => (sizeWidth = metrics.width))
   const plan = planTitleMarks(order, width - room, { status: !!status, size: sizeWidth })
   r.titleNames.set(node.id, null)
+  const hovered = overlays?.hoveredTitleButton
+  drawTitleButtons(
+    r,
+    canvas,
+    buttons,
+    {
+      x: width - room,
+      centerY: textY + LABEL_FONT_SIZE / 2 + 1,
+      color,
+      hovered: hovered?.nodeId === node.id ? hovered.button : null,
+      paused: play?.state === 'paused'
+    },
+    (button, rect) =>
+      r.titleButtons.push({ nodeId: node.id, button, rect: screenRect(matrix, rect) })
+  )
   let x = 0
   for (const [index, mark] of plan.marks.entries()) {
     if (index > 0) x += MARK_GAP[mark]

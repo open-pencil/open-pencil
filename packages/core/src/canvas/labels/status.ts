@@ -25,8 +25,8 @@ export interface PlacedStatusLabel {
   rect: Rect
 }
 
-/** Records where a label drawn under `matrix` went, so a click on it finds its layer. */
-export function placeStatusLabel(r: SkiaRenderer, nodeId: string, matrix: Mat3, local: Rect): void {
+/** Where a rectangle drawn under `matrix` is on the canvas element, as the box around it. */
+export function screenRect(matrix: Mat3, local: Rect): Rect {
   const corners = [
     Matrix.mapPoint(matrix, { x: local.x, y: local.y }),
     Matrix.mapPoint(matrix, { x: local.x + local.width, y: local.y }),
@@ -37,10 +37,12 @@ export function placeStatusLabel(r: SkiaRenderer, nodeId: string, matrix: Mat3, 
   const ys = corners.map((corner) => corner.y)
   const x = minOf(xs)
   const y = minOf(ys)
-  r.statusLabels.push({
-    nodeId,
-    rect: { x, y, width: maxOf(xs) - x, height: maxOf(ys) - y }
-  })
+  return { x, y, width: maxOf(xs) - x, height: maxOf(ys) - y }
+}
+
+/** Records where a label drawn under `matrix` went, so a click on it finds its layer. */
+export function placeStatusLabel(r: SkiaRenderer, nodeId: string, matrix: Mat3, local: Rect): void {
+  r.statusLabels.push({ nodeId, rect: screenRect(matrix, local) })
 }
 
 /** The topmost status label under a point; labels drawn last are on top. */

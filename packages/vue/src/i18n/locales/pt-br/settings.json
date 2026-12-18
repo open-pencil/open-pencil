@@ -125,9 +125,9 @@
   "cacheClearFailed": "Não foi possível limpar o cache.",
   "cacheMeasureFailed": "Não foi possível medir o cache.",
   "frameHeader": "Cabeçalho do frame",
-  "frameHeaderDescription": "O que a tela mostra acima de frames e componentes.",
-  "frameHeaderMarks": "Em todos os frames",
-  "frameHeaderActions": "No frame selecionado",
+  "frameHeaderDescription": "O que a tela mostra ao lado dos nomes de frames e componentes. Botões que não cabem vão para Mais.",
+  "frameHeaderMarks": "Detalhes",
+  "frameHeaderActions": "Botões",
   "frameHeaderPlayHint": "Aparece em frames com controles ou movimento",
   "customizeFrameHeader": "Personalizar cabeçalho do frame…"
 }

@@ -9,7 +9,7 @@ import { type PageKey, pageKeyFor } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { warmUpEffectPrograms } from '#core/canvas/warm-up'
 import type { EditorState } from '#core/editor/types'
-import { liveFrames } from '#core/editor/views/preview'
+import { framePlay, liveFrames } from '#core/editor/views/preview'
 import { resolveEditorProfile } from '#core/editor/views/profile'
 import { stagedSlide } from '#core/editor/views/stage'
 import type { EditorProfile } from '#core/editor/views/types'
@@ -179,6 +179,8 @@ export function renderFromEditorState(
       showSizeLabels: state.showSizeLabels,
       titleMarks: state.titleMarks,
       titleActions: state.titleActions,
+      titlePlay: (node) => framePlay(graph, state, node.id),
+      hoveredTitleButton: editChrome ? state.hoveredTitleButton : null,
       gradientEdit: state.gradientEdit,
       blurRampEdit: state.blurRampEdit,
       meshEdit: state.meshEdit,
@@ -343,6 +345,7 @@ function drawAboveScene(
   clipToStage(r, canvas, graph)
   r.labelCache.update(graph, page.pageId, page.sceneVersion, page.positionPreviewVersion)
   r.statusLabels = []
+  r.titleButtons = []
   if (!overlays.playing) {
     if (overlays.showGuides !== false) r.layoutGrids.draw(r, canvas, page, overlays)
     drawLabelPass(r, canvas, graph, selectedIds, overlays)

@@ -125,9 +125,9 @@
   "cacheClearFailed": "No se pudo borrar la caché.",
   "cacheMeasureFailed": "No se pudo medir la caché.",
   "frameHeader": "Encabezado del marco",
-  "frameHeaderDescription": "Lo que el lienzo muestra sobre los marcos y componentes.",
-  "frameHeaderMarks": "En todos los marcos",
-  "frameHeaderActions": "En el marco seleccionado",
+  "frameHeaderDescription": "Lo que el lienzo muestra junto a los nombres de marcos y componentes. Los botones que no caben van a Más.",
+  "frameHeaderMarks": "Detalles",
+  "frameHeaderActions": "Botones",
   "frameHeaderPlayHint": "Aparece en marcos con controles o movimiento",
   "customizeFrameHeader": "Personalizar encabezado del marco…"
 }

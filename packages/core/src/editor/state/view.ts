@@ -40,7 +40,8 @@ export function createDefaultEditorViewState(pageId: string): EditorViewState {
     cursorCanvasY: null,
     focusedSlideId: null,
     canvasView: { id: 'edit' },
-    playingFrames: new Map()
+    playingFrames: new Map(),
+    hoveredTitleButton: null
   }
 }
 
@@ -65,7 +66,8 @@ export function copyEditorViewState(source: EditorViewState): EditorViewState {
     navigation: { ...source.navigation },
     nodeEditState: structuredClone(source.nodeEditState),
     canvasView: { ...source.canvasView },
-    playingFrames: new Map(source.playingFrames)
+    playingFrames: new Map(source.playingFrames),
+    hoveredTitleButton: source.hoveredTitleButton && { ...source.hoveredTitleButton }
   }
 }
 

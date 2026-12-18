@@ -73,6 +73,7 @@ de:panels/behaviours.behaviourStateHover
 de:panels/behaviours.behaviourText
 de:panels/behaviours.behaviourValueField
 de:panels.shader
+de:settings.frameHeaderMarks
 de:settings.mcp
 de:settings.navigation
 de:settings.tabs

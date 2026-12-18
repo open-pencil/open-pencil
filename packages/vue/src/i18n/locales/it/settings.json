@@ -125,9 +125,9 @@
   "cacheClearFailed": "Impossibile svuotare la cache.",
   "cacheMeasureFailed": "Impossibile misurare la cache.",
   "frameHeader": "Intestazione della cornice",
-  "frameHeaderDescription": "Cosa mostra l’area di lavoro sopra cornici e componenti.",
-  "frameHeaderMarks": "Su ogni cornice",
-  "frameHeaderActions": "Sulla cornice selezionata",
+  "frameHeaderDescription": "Cosa mostra l’area di lavoro accanto ai nomi di cornici e componenti. I pulsanti che non entrano vanno in Altro.",
+  "frameHeaderMarks": "Dettagli",
+  "frameHeaderActions": "Pulsanti",
   "frameHeaderPlayHint": "Appare sulle cornici con controlli o movimento",
   "customizeFrameHeader": "Personalizza intestazione della cornice…"
 }

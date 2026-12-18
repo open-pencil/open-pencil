@@ -48,6 +48,6 @@ export function titles(graph: SceneGraph, pageId: string) {
       width: 260,
       height: 80
     }).id,
-    withButtons: frame(graph, pageId, 'A selected frame with a long name', 380, 220, 220)
+    withButtons: frame(graph, pageId, 'A frame with a long name', 380, 220, 220)
   }
 }

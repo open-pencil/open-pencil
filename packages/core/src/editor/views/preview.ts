@@ -3,6 +3,7 @@ import { readLottie } from '@open-pencil/scene-graph/lottie'
 import { motionLayerIds, motionTimeline, timelineFrame } from '@open-pencil/scene-graph/motion'
 import { readShaderPaints } from '@open-pencil/scene-graph/shaders'
 
+import type { TitlePlay } from '#core/canvas/labels/buttons'
 import { playIslandRoots, runsAsIsland } from '#core/editor/play/islands'
 import type { EditorState } from '#core/editor/types'
 import type { TimelineMoment } from '#core/geometry/motion'
@@ -83,6 +84,28 @@ export function canPlay(graph: SceneGraph, frame: SceneNode): boolean {
     previewFrame(graph, frame) !== null ||
     holds(graph, frame, paintsShader)
   )
+}
+
+const playable = new WeakMap<SceneNode, { sceneVersion: number; playable: boolean }>()
+
+/**
+ * Whether a frame can play and how it plays now on a canvas, as its title's Play shows it. Whether
+ * it can is read again only when the document changes, as titles ask on every frame drawn.
+ */
+export function framePlay(graph: SceneGraph, state: LiveInputs, frameId: string): TitlePlay {
+  const node = graph.getNode(frameId)
+  if (!node) return { playable: false, state: null }
+  let known = playable.get(node)
+  if (known?.sceneVersion !== state.sceneVersion) {
+    known = { sceneVersion: state.sceneVersion, playable: canPlay(graph, node) }
+    playable.set(node, known)
+  }
+  const { frames, inPlace } = liveFrames(graph, state)
+  if (!inPlace?.includes(frameId)) return { playable: known.playable, state: null }
+  const frame = frames.find((live) => live.frameId === frameId)
+  const motion = frame?.motion
+  if (!motion) return { playable: known.playable, state: 'still' }
+  return { playable: known.playable, state: motion.pausedAt === null ? 'playing' : 'paused' }
 }
 
 /** A frame whose timeline plays now, and the clock it plays on. */

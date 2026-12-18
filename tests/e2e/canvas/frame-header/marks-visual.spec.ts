@@ -7,11 +7,11 @@ const frames = frameHeaderDriver(
   () => editor.canvas
 )
 
-test('titles show their marks in the order chosen and leave one frame’s buttons room', async () => {
+test('titles show their marks in the order chosen, and their buttons where there is room', async () => {
   const ids = await frames.scene.build('titles')
   await frames.showTitles(
     ['size', 'name', 'status'],
-    { nodeId: ids.withButtons, count: 3 },
+    ['export', 'chat', 'more'],
     Object.values(ids)
   )
   editor.canvas.assertNoErrors()

@@ -6,6 +6,7 @@ import type { EditorContext } from '#core/editor/types'
 import { createMotionActions } from './motion'
 import {
   canPlay,
+  framePlay,
   isWithin,
   liveFrames,
   liveTimelineTime,
@@ -125,11 +126,7 @@ export function createCanvasViewActions(
    * or `still` when nothing in it moves on one.
    */
   function framePlayState(frameId: string): 'playing' | 'paused' | 'still' | null {
-    const { frames, inPlace } = liveFrames(ctx.graph, ctx.state)
-    if (!inPlace?.includes(frameId)) return null
-    const frame = frames.find((live) => live.frameId === frameId)
-    if (!frame) return 'still'
-    return frame.motion.pausedAt === null ? 'playing' : 'paused'
+    return framePlay(ctx.graph, ctx.state, frameId).state
   }
 
   /**

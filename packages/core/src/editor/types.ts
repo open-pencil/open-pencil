@@ -18,7 +18,8 @@ import type { HistoryChange } from '@open-pencil/scene-graph/undo'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
-import type { TitleActions, TitleMark } from '#core/canvas/labels/marks'
+import type { TitleAction, TitleButton } from '#core/canvas/labels/buttons'
+import type { TitleMark } from '#core/canvas/labels/marks'
 import type { RenderLayer } from '#core/canvas/renderer/pipeline'
 import type { RulerTheme, SkiaRenderer } from '#core/canvas/renderer/skia'
 import type { MeasurementMode, PresenceCursor, SelectionTheme } from '#core/canvas/renderer/types'
@@ -173,8 +174,11 @@ export interface EditorSharedState {
    * the name and the status when unset.
    */
   titleMarks?: readonly TitleMark[]
-  /** The title the host puts buttons on, which the canvas leaves room for; none when unset. */
-  titleActions?: TitleActions | null
+  /**
+   * The buttons at the right end of every frame's and component's title, in order, such as Play
+   * on the frames that can play; none when unset.
+   */
+  titleActions?: readonly TitleAction[]
   /** The gradient being edited, whose handles the canvas draws and drags. */
   gradientEdit?: GradientEdit | null
   /** The progressive blur being edited, whose start and end the canvas draws and drags. */
@@ -325,6 +329,8 @@ export interface EditorViewState {
    * ID. Read through `liveFrames`, which leaves out the ones that cannot play now.
    */
   playingFrames: ReadonlyMap<string, LiveRun>
+  /** The title button under the pointer, which the canvas draws on a tint. */
+  hoveredTitleButton: { nodeId: string; button: TitleButton } | null
 }
 
 export type NavigationPhase = 'idle' | 'pan' | 'zoom' | 'momentum' | 'settling'

@@ -39,7 +39,7 @@ test('the selection button mentions the selected layers, which history shows', a
     .toContain(encodeURIComponent(nodeId))
 })
 
-test('Add to chat on a frame’s header mentions it in the message being written', async ({
+test('Add to chat on a frame’s title mentions it in the message being written', async ({
   configuredChat: chat
 }) => {
   const { page } = chat
@@ -47,9 +47,9 @@ test('Add to chat on a frame’s header mentions it in the message being written
     () => page,
     () => new CanvasHelper(page)
   )
-  await frames.select(await frames.scene.build('plainFrame', 'Checkout', 80, 120))
-  await frames.action('More actions').click()
-  await page.getByRole('menuitem', { name: 'Add to chat' }).click()
+  const id = await frames.scene.build('plainFrame', 'Checkout', 80, 120)
+  await frames.showTitles(['name'], ['chat'])
+  await frames.clickButton(id, 'chat')
   await expect(chat.input.locator('[data-slot="chat-reference"]')).toHaveText('Checkout')
 })
 

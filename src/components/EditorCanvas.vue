@@ -36,7 +36,6 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { useCanvasCollaborationAwareness } from '@/app/editor/canvas/collaboration-awareness'
 import { createCanvasContextSelection } from '@/app/editor/canvas/context-selection'
 import { canvasOverlayObstacles } from '@/app/editor/canvas/obstacles'
-import { shownMarks } from '@/app/editor/frame-header/layout'
 import { requestTextLink } from '@/app/editor/text-link'
 import { useFollowView } from '@/app/presence/follow-view'
 import { appRuntimeConfig } from '@/app/runtime/config'
@@ -57,7 +56,9 @@ import { motionStyles } from '@/theme/motion/styles'
 import { floatingSurface } from '@/theme/overlay'
 
 import CanvasMenu from './canvas/CanvasMenu.vue'
-import FrameHeader from './canvas/frame-header/FrameHeader.vue'
+import TitleButtonMenu from './canvas/frame-header/TitleButtonMenu.vue'
+import TitleButtonTip from './canvas/frame-header/TitleButtonTip.vue'
+import { useFrameHeader } from './canvas/frame-header/use'
 import CanvasLabelEditor from './canvas/labels/CanvasLabelEditor.vue'
 import { canvasLabelPresentation } from './canvas/labels/presentation'
 import NumberField from './inputs/NumberField.vue'
@@ -141,7 +142,8 @@ const {
   hitTestComponentLabel,
   hitTestFrameTitle,
   hitTestIssueMarker,
-  hitTestStatusLabel
+  hitTestStatusLabel,
+  hitTestTitleButton
 } = useCanvas(canvasRef, store, {
   layer: 'overlays',
   // The scene canvas reports a canvas that cannot start.
@@ -203,6 +205,13 @@ const { cursor: statusLabelCursor } = useCanvasStatusLabels(canvasRef, store, {
     openStatusLabel.value = label
   }
 })
+const frameHeader = useFrameHeader(
+  canvasRef,
+  store,
+  hitTestTitleButton,
+  getOverlayRenderer,
+  activatePane
+)
 const { detailMarker: hoveredIssueMarker, cursor: issueMarkerCursor } = useCanvasIssueMarkers(
   canvasRef,
   store,
@@ -277,21 +286,6 @@ const canvasLabelEditPresentation = computed(() =>
   canvasLabelPresentation(store, canvasLabelEditNode.value ?? null, canvasLabelEdit.value?.kind)
 )
 
-// Titles show what Settings › Frame header chose, on every canvas of the document.
-watch(
-  () => shownMarks(appPreferences.value.frameHeader),
-  (marks) => {
-    store.state.titleMarks = marks
-    store.requestRepaint()
-  },
-  { immediate: true }
-)
-
-/** Where the selected frame's buttons show: on the canvas being worked in, while it is edited. */
-const frameHeader = computed(
-  () => appRuntimeConfig.showChrome && isActivePane.value && paneProfile.value.editChrome
-)
-
 /** Names the selected section on the canvas, as its title does on a double-click. */
 function renameSelectedSection() {
   const [id] = store.state.selectedIds
@@ -343,7 +337,10 @@ const cursor = computed(() =>
     ? 'none'
     : toolCursor(
         store.state.activeTool,
-        issueMarkerCursor.value ?? statusLabelCursor.value ?? cursorOverride.value
+        issueMarkerCursor.value ??
+          statusLabelCursor.value ??
+          frameHeader.cursor.value ??
+          cursorOverride.value
       )
 )
 </script>
@@ -395,7 +392,19 @@ const cursor = computed(() =>
           @commit="commitCanvasLabelEdit"
           @cancel="cancelCanvasLabelEdit"
         />
-        <FrameHeader v-if="frameHeader" :view="overlayView" :hidden="!!canvasLabelEdit" />
+        <TitleButtonTip
+          :button="frameHeader.menu.value ? null : frameHeader.hovered.value"
+          :label="frameHeader.hoveredLabel.value"
+          :canvas="canvasRef"
+        />
+        <TitleButtonMenu
+          :at="frameHeader.menu.value?.at ?? null"
+          :canvas="canvasRef"
+          :items="frameHeader.menuItems.value"
+          @run="frameHeader.run"
+          @customize="frameHeader.customize"
+          @close="frameHeader.menu.value = null"
+        />
         <SpecInsertMenu v-if="isActivePane" :canvas="canvasRef" :view="overlayView" />
         <SelectionToolbar
           v-if="selectionToolbar"

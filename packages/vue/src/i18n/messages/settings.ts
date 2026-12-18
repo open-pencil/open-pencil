@@ -51,9 +51,10 @@ export const settingsMessageDefaults = {
   toolbarAlignBottom: 'Bottom',
   customizeToolbar: 'Customize toolbar…',
   frameHeader: 'Frame header',
-  frameHeaderDescription: 'What the canvas shows above frames and components.',
-  frameHeaderMarks: 'On every frame',
-  frameHeaderActions: 'On the selected frame',
+  frameHeaderDescription:
+    'What the canvas shows beside the names of frames and components. Buttons that do not fit go in More.',
+  frameHeaderMarks: 'Details',
+  frameHeaderActions: 'Buttons',
   frameHeaderPlayHint: 'Shown on frames with controls or motion',
   customizeFrameHeader: 'Customize frame header…',
   title: 'Settings',

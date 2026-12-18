@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { titleActionsShown } from '@open-pencil/core/canvas'
-
 import { planTitleMarks } from '#core/canvas/labels/marks'
 
 describe('title marks', () => {
@@ -24,11 +22,5 @@ describe('title marks', () => {
     expect(planTitleMarks(order, 200, { status: true, size: 50 }).marks).toEqual([...order])
     const without = planTitleMarks(order, 200, { status: false, size: 50 })
     expect(without.marks).toEqual(['size', 'name'])
-  })
-
-  test('buttons fit only where the marks keep some room', () => {
-    expect(titleActionsShown(400, 3)).toBe(3)
-    expect(titleActionsShown(85, 3)).toBe(2)
-    expect(titleActionsShown(20, 3)).toBe(0)
   })
 })

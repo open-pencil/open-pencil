@@ -76,6 +76,7 @@ import * as Effects from '#core/canvas/effects'
 import * as Fills from '#core/canvas/fills/paint'
 import { IssueMarkerStage } from '#core/canvas/issues/stage'
 import type { PlacedIssueMarker } from '#core/canvas/issues/types'
+import type { PlacedTitleButton } from '#core/canvas/labels/buttons'
 import type { PlacedTitleName } from '#core/canvas/labels/marks'
 import type { PlacedStatusLabel } from '#core/canvas/labels/status'
 import { LayoutGridOverlay } from '#core/canvas/overlays/layout-grids'
@@ -285,6 +286,8 @@ export class SkiaRenderer {
   issueMarkers: PlacedIssueMarker[] = []
   /** Status labels drawn in the last label pass; clicks on them open the status menu. */
   statusLabels: PlacedStatusLabel[] = []
+  /** The title buttons drawn in the last frame, for hit testing. */
+  titleButtons: PlacedTitleButton[] = []
   /**
    * Where each title last drew its layer's name, from its left end in screen pixels, for hit
    * testing and renaming; null for a title that shows none.

@@ -1,0 +1,44 @@
+import { describe, expect, test } from 'bun:test'
+
+import { fitTitleButtons, TITLE_ACTIONS } from '@open-pencil/core/canvas'
+
+import { titleButtonsShown } from '#core/canvas/labels/buttons'
+
+const PLAYING = { playable: true, state: 'playing' } as const
+const STILL = { playable: false, state: null } as const
+const ALL = [...TITLE_ACTIONS]
+
+describe('title buttons', () => {
+  test('every action is on the title or in More', () => {
+    for (const room of [1, 2, 3, 4, 5]) {
+      const { shown, menu } = fitTitleButtons(ALL, ALL, PLAYING, room)
+      expect(shown.length).toBeLessThanOrEqual(room)
+      expect(shown).toContain('more')
+      expect(new Set([...shown, ...menu])).toEqual(
+        new Set(['stop', 'motion', 'reset', 'export', 'chat', 'more'])
+      )
+    }
+  })
+
+  test('a narrow title keeps Stop beside More', () => {
+    expect(fitTitleButtons(ALL, ALL, PLAYING, 2).shown).toEqual(['stop', 'more'])
+  })
+
+  test('a hidden More comes back only while buttons do not fit', () => {
+    const shown = ['play', 'export', 'chat'] as const
+    expect(fitTitleButtons(shown, ALL, PLAYING, 5).shown).not.toContain('more')
+    expect(fitTitleButtons(shown, ALL, PLAYING, 2).shown).toContain('more')
+  })
+
+  test('a frame with nothing to play has no Play, on its title or in More', () => {
+    const { shown, menu } = fitTitleButtons(ALL, ALL, STILL, 4)
+    expect([...shown, ...menu]).not.toContain('play')
+    expect(fitTitleButtons(['play'], ALL, STILL, 4).shown).toEqual([])
+  })
+
+  test('buttons fit only where the title keeps room for its marks', () => {
+    expect(titleButtonsShown(400, 3)).toBe(3)
+    expect(titleButtonsShown(80, 3)).toBe(2)
+    expect(titleButtonsShown(20, 3)).toBe(0)
+  })
+})

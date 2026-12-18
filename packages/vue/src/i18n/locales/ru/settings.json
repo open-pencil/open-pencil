@@ -125,9 +125,9 @@
   "cacheClearFailed": "Не удалось очистить кэш.",
   "cacheMeasureFailed": "Не удалось измерить кэш.",
   "frameHeader": "Заголовок фрейма",
-  "frameHeaderDescription": "Что холст показывает над фреймами и компонентами.",
-  "frameHeaderMarks": "На каждом фрейме",
-  "frameHeaderActions": "На выбранном фрейме",
+  "frameHeaderDescription": "Что холст показывает рядом с именами фреймов и компонентов. Кнопки, которым не хватает места, уходят в «Ещё».",
+  "frameHeaderMarks": "Сведения",
+  "frameHeaderActions": "Кнопки",
   "frameHeaderPlayHint": "Видно на фреймах с элементами управления или анимацией",
   "customizeFrameHeader": "Настроить заголовок фрейма…"
 }

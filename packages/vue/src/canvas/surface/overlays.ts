@@ -2,6 +2,7 @@ import { stagedSlide, type Editor } from '@open-pencil/core'
 import {
   hitTestIssueMarkers,
   hitTestStatusLabels,
+  hitTestTitleButtons,
   type SkiaRenderer
 } from '@open-pencil/core/canvas'
 
@@ -72,7 +73,14 @@ export function createCanvasHitTests(editor: Editor, getRenderer: () => SkiaRend
     return renderer ? hitTestStatusLabels(renderer.statusLabels, screenX, screenY) : null
   }
 
+  /** Title button under a point in canvas-element CSS pixels, from the last drawn frame. */
+  function hitTestTitleButton(screenX: number, screenY: number) {
+    const renderer = getRenderer()
+    return renderer ? hitTestTitleButtons(renderer.titleButtons, screenX, screenY) : null
+  }
+
   return {
+    hitTestTitleButton,
     hitTestSectionTitle,
     hitTestComponentLabel,
     hitTestFrameTitle,

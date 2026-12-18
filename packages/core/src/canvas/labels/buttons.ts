@@ -1,0 +1,198 @@
+import type { Canvas, Path } from '@open-pencil/canvaskit'
+import type { SceneNode } from '@open-pencil/scene-graph'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
+
+import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
+
+/** What a host can put at the right end of a frame's or component's title, in its default order. */
+export const TITLE_ACTIONS = ['play', 'export', 'chat', 'more'] as const
+export type TitleAction = (typeof TITLE_ACTIONS)[number]
+
+/** One button a title draws; playing takes up to three in Play's place. */
+export type TitleButton = 'play' | 'motion' | 'reset' | 'stop' | 'export' | 'chat' | 'more'
+
+/** Whether a frame can play, and how it does while it plays in place. */
+export interface TitlePlay {
+  playable: boolean
+  state: 'playing' | 'paused' | 'still' | null
+}
+
+/** A title button drawn in the last frame, in canvas-element CSS pixels, for hit testing. */
+export interface PlacedTitleButton {
+  nodeId: string
+  button: TitleButton
+  rect: Rect
+}
+
+/** A title button's width and height in screen pixels, its icon's, and the gap before the first. */
+export const TITLE_BUTTON_SIZE = 18
+const ICON_SIZE = 12
+const BUTTONS_GAP = 2
+/** The room a title keeps for its marks before it gives any to buttons. */
+const MIN_MARKS_WIDTH = 36
+
+/** The buttons an action draws: Play becomes Stop, then Pause or Play motion, then Restart. */
+export function titleActionButtons(action: TitleAction, play: TitlePlay): TitleButton[] {
+  if (action !== 'play') return [action]
+  // Stop takes Play's place, the last to give way where the frame is narrow.
+  if (play.state === 'still') return ['stop', 'reset']
+  if (play.state !== null) return ['stop', 'motion', 'reset']
+  return play.playable ? ['play'] : []
+}
+
+/** How many of `count` buttons fit a title `width` screen pixels wide. */
+export function titleButtonsShown(width: number, count: number): number {
+  const room = Math.floor((width - MIN_MARKS_WIDTH - BUTTONS_GAP) / TITLE_BUTTON_SIZE)
+  return Math.max(0, Math.min(count, room))
+}
+
+/**
+ * The buttons a title shows from the `shown` actions, in `room` buttons' space, and what More
+ * lists from `all` the actions: those that did not fit, and those the title does not show.
+ * Buttons that do not all fit give way to More, shown or not, so none is out of reach.
+ */
+export function fitTitleButtons(
+  shown: readonly TitleAction[],
+  all: readonly TitleAction[],
+  play: TitlePlay,
+  room: number
+): { shown: TitleButton[]; menu: TitleButton[] } {
+  const wanted = shown.flatMap((action) => titleActionButtons(action, play))
+  const own = wanted.filter((button) => button !== 'more')
+  const overflows = wanted.length > room
+  const fitted = overflows ? own.slice(0, Math.max(0, room - 1)) : own
+  const menu = all
+    .flatMap((action) => titleActionButtons(action, play))
+    .filter((button) => button !== 'more' && !fitted.includes(button))
+  const more = room > 0 && (overflows || wanted.includes('more'))
+  return { shown: more ? [...fitted, 'more'] : fitted, menu }
+}
+
+const NO_PLAY: TitlePlay = { playable: false, state: null }
+
+/**
+ * The buttons a layer's title shows `width` screen pixels wide: every titled frame and component
+ * has them, as it has its name, and a deck's slides none.
+ */
+export function titleButtonsOf(
+  node: SceneNode,
+  width: number,
+  overlays: RenderOverlays | undefined
+): { buttons: TitleButton[]; play: TitlePlay | null } {
+  const actions = node.type === 'SLIDE' ? [] : (overlays?.titleActions ?? [])
+  const play = actions.includes('play') && overlays?.titlePlay ? overlays.titlePlay(node) : null
+  const wanted = fitTitleButtons(actions, actions, play ?? NO_PLAY, Infinity).shown
+  const room = titleButtonsShown(width, wanted.length)
+  return { buttons: fitTitleButtons(actions, actions, play ?? NO_PLAY, room).shown, play }
+}
+
+/** How much of a title's width its buttons take, the gap before them included. */
+export function titleButtonsWidth(count: number): number {
+  return count > 0 ? count * TITLE_BUTTON_SIZE + BUTTONS_GAP : 0
+}
+
+/** The topmost title button under a point; buttons drawn last are on top. */
+export function hitTestTitleButtons(
+  placed: readonly PlacedTitleButton[],
+  x: number,
+  y: number
+): PlacedTitleButton | null {
+  return (
+    placed.findLast(
+      ({ rect }) =>
+        x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height
+    ) ?? null
+  )
+}
+
+/** Lucide's icons in its 24 unit box, as SVG path data, drawn with its 2 unit round strokes. */
+const ICONS: Readonly<Record<TitleButton, string>> = {
+  play: 'M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z',
+  stop: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z',
+  motion:
+    'M15 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z' +
+    'M6 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',
+  reset: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5',
+  export: 'M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5',
+  chat: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM12 7v6M9 10h6',
+  more:
+    'M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z' +
+    'M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z'
+}
+
+/** A paused timeline shows Play motion in place of Pause. */
+const PLAY_MOTION = ICONS.play
+
+/** Each icon's path, made once per renderer. */
+const paths = new WeakMap<SkiaRenderer, Map<string, Path | null>>()
+
+function iconPath(r: SkiaRenderer, data: string): Path | null {
+  let made = paths.get(r)
+  if (!made) {
+    made = new Map()
+    paths.set(r, made)
+  }
+  if (!made.has(data)) made.set(data, r.ck.Path.MakeFromSVGString(data))
+  return made.get(data) ?? null
+}
+
+/** Lets go of the icons a renderer made, as it is destroyed. */
+export function releaseTitleIcons(r: SkiaRenderer): void {
+  for (const path of paths.get(r)?.values() ?? []) path?.delete()
+  paths.delete(r)
+}
+
+/**
+ * Draws a title's buttons from `x` in its pixel space, each icon in the title's `color`, the one
+ * under the pointer on a tint of it, and reports each button's place through `place`.
+ */
+export function drawTitleButtons(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  buttons: readonly TitleButton[],
+  {
+    x,
+    centerY,
+    color,
+    hovered,
+    paused
+  }: {
+    x: number
+    centerY: number
+    color: Float32Array
+    hovered: TitleButton | null
+    paused: boolean
+  },
+  place: (button: TitleButton, rect: Rect) => void
+): void {
+  const top = centerY - TITLE_BUTTON_SIZE / 2
+  const scale = ICON_SIZE / 24
+  const inset = (TITLE_BUTTON_SIZE - ICON_SIZE) / 2
+  for (const [index, button] of buttons.entries()) {
+    const left = x + BUTTONS_GAP + index * TITLE_BUTTON_SIZE
+    const rect = { x: left, y: top, width: TITLE_BUTTON_SIZE, height: TITLE_BUTTON_SIZE }
+    place(button, rect)
+    const strong = r.ck.Color4f(color[0], color[1], color[2], 1)
+    if (button === hovered) {
+      r.auxFill.setColorComponents(color[0], color[1], color[2], 0.14)
+      canvas.drawRRect(
+        r.ck.RRectXY(r.ck.LTRBRect(left, top, left + rect.width, top + rect.height), 4, 4),
+        r.auxFill
+      )
+    }
+    const path = iconPath(r, button === 'motion' && paused ? PLAY_MOTION : ICONS[button])
+    if (!path) continue
+    canvas.save()
+    canvas.translate(left + inset, top + inset)
+    canvas.scale(scale, scale)
+    r.auxStroke.setColor(button === hovered ? strong : color)
+    r.auxStroke.setStrokeWidth(2)
+    r.auxStroke.setPathEffect(null)
+    r.auxStroke.setStrokeCap(r.ck.StrokeCap.Round)
+    r.auxStroke.setStrokeJoin(r.ck.StrokeJoin.Round)
+    canvas.drawPath(path, r.auxStroke)
+    r.auxStroke.setStrokeCap(r.ck.StrokeCap.Butt)
+    r.auxStroke.setStrokeJoin(r.ck.StrokeJoin.Miter)
+    canvas.restore()
+  }
+}

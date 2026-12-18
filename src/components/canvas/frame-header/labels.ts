@@ -9,11 +9,12 @@ import IconRuler from '~icons/lucide/ruler-dimension-line'
 import IconSquare from '~icons/lucide/square'
 import IconType from '~icons/lucide/type'
 
+import type { TitleButton } from '@open-pencil/core/canvas'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import type { FrameHeaderButton, FrameHeaderEntry } from '@/app/editor/frame-header/layout'
+import type { FrameHeaderEntry } from '@/app/editor/frame-header/layout'
 
-type LabelledButton = Exclude<FrameHeaderButton, 'motion'>
+type LabelledButton = Exclude<TitleButton, 'motion'>
 
 /** Names for everything the header can show; Pause and Play motion depend on the frame. */
 export function useFrameHeaderLabels() {

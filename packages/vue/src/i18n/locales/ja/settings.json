@@ -125,9 +125,9 @@
   "cacheClearFailed": "キャッシュをクリアできませんでした。",
   "cacheMeasureFailed": "キャッシュのサイズを測定できませんでした。",
   "frameHeader": "フレームヘッダー",
-  "frameHeaderDescription": "キャンバスでフレームとコンポーネントの上に表示する項目です。",
-  "frameHeaderMarks": "すべてのフレーム",
-  "frameHeaderActions": "選択中のフレーム",
+  "frameHeaderDescription": "キャンバスでフレームとコンポーネントの名前の横に表示する項目です。入りきらないボタンは「その他」に入ります。",
+  "frameHeaderMarks": "詳細",
+  "frameHeaderActions": "ボタン",
   "frameHeaderPlayHint": "コントロールやモーションのあるフレームに表示",
   "customizeFrameHeader": "フレームヘッダーをカスタマイズ…"
 }
