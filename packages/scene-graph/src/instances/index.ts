@@ -535,6 +535,28 @@ export function recordInstanceOverride(
   nodeId: string,
   fields: Iterable<string>
 ): void {
+  writeOverrideValues(graph, nodeId, fields, true)
+}
+
+/**
+ * Gives the fields among `fields` that a layer inside an instance already overrides the values
+ * it shows now: a change that follows the layer's source, such as a style it uses, keeps what the
+ * instance claims in step with what it draws, and claims nothing new.
+ */
+export function refreshInstanceOverrideValues(
+  graph: SceneGraph,
+  nodeId: string,
+  fields: Iterable<string>
+): void {
+  writeOverrideValues(graph, nodeId, fields, false)
+}
+
+function writeOverrideValues(
+  graph: SceneGraph,
+  nodeId: string,
+  fields: Iterable<string>,
+  claim: boolean
+): void {
   const node = graph.nodes.get(nodeId)
   const target = node && overrideTarget(graph, node)
   if (!target) return
@@ -547,9 +569,10 @@ export function recordInstanceOverride(
       overriddenBindingField(field) === null
     )
       continue
+    const recorded = hasOverrideAt(owner.instanceOverrides, path, field)
+    if (!recorded && !claim) continue
     const value = layerOverrideValue(node, field)
-    const recorded = getOverrideAt(owner.instanceOverrides, path, field)
-    if (!hasOverrideAt(owner.instanceOverrides, path, field) || !isEqual(recorded, value))
+    if (!recorded || !isEqual(getOverrideAt(owner.instanceOverrides, path, field), value))
       changed.push([field, value])
   }
   if (changed.length === 0) return
