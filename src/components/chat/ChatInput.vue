@@ -74,15 +74,16 @@ const composer = useTemplateRef<{
   write: (text: string) => void
 }>('composer')
 
-// Add to chat on the canvas mentions the frame here, once the field is there to write in.
+// Add to chat on the canvas mentions the frame here: at once, or as soon as the field mounts when
+// the chat opened for it. A field locked by a message being sent or restored takes none, so the
+// request never competes with putting back a draft; the person adds the frame again after.
 watch(
-  () => [requestedMention(editor), composer.value, disabled] as const,
-  ([nodeIds, field, locked]) => {
-    // A locked message takes it once it can be written again.
-    if (!nodeIds || !field || locked) return
+  () => [requestedMention(editor), composer.value] as const,
+  ([nodeIds, field]) => {
+    if (!nodeIds || !field) return
     takeMentionRequest(editor)
-    // Layers deleted while the field waited mention nothing, and leave the draft as it is.
-    const mentions = layerMentions(nodeIds)
+    // Layers deleted since mention nothing, and leave the draft as it is.
+    const mentions = disabled ? '' : layerMentions(nodeIds)
     if (mentions) field.insert(mentions)
   },
   { immediate: true, flush: 'post' }

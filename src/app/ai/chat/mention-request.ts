@@ -7,9 +7,9 @@ import { openChat } from '@/app/ai/chat/panel'
 import type { EditorStore } from '@/app/editor/active-store'
 
 /**
- * The layers each document's chat is asked to mention, until its own message field takes them. A
- * chat not set up yet has no field, and takes them once it is. Each request keeps the graph its
- * layers are in, as opening another file in the tab replaces it and its layers with it.
+ * The layers each document's chat is asked to mention, until its message field takes them, which
+ * it does as soon as it is there. Each request keeps the graph its layers are in, as opening
+ * another file in the tab replaces it and its layers with it.
  */
 const requests = shallowReactive(
   new WeakMap<Editor, { graph: SceneGraph; nodeIds: readonly string[] }>()
