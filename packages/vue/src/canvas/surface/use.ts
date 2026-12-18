@@ -81,7 +81,8 @@ export function useCanvas(
     hitTestFrameTitle,
     hitTestIssueMarker,
     hitTestStatusLabel,
-    hitTestTitleButton
+    hitTestTitleButton,
+    hitTestTitleRow
   } = createCanvasHitTests(editor, surface.getRenderer)
 
   return {
@@ -93,6 +94,7 @@ export function useCanvas(
     hitTestFrameTitle,
     hitTestIssueMarker,
     hitTestStatusLabel,
-    hitTestTitleButton
+    hitTestTitleButton,
+    hitTestTitleRow
   }
 }

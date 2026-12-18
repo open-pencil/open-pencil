@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
+  actionVisibility,
   DEFAULT_FRAME_HEADER,
   normalizeFrameHeader,
   placeFrameHeaderEntry,
+  setActionVisibility,
   shownActions,
   shownMarks
 } from '@/app/editor/frame-header/layout'
@@ -22,13 +24,28 @@ describe('frame header layout', () => {
     expect(new Set(layout.hidden)).toEqual(new Set(['name', 'size', 'export']))
     expect(shownMarks(layout)).toEqual(['status'])
     expect(shownActions(layout)).toEqual(['chat', 'play', 'more'])
+    // A header stored before buttons could show on hover keeps More for hover, as new ones do.
+    expect(layout.onHover).toEqual(['more'])
   })
 
   test('nothing stored reads as the default, which shows the name, the status, and Play', () => {
     const layout = normalizeFrameHeader({ marks: [], actions: [], hidden: [] })
     expect(layout).toEqual({ ...DEFAULT_FRAME_HEADER })
     expect(shownMarks(layout)).toEqual(['name', 'status'])
-    expect(shownActions(layout)).toEqual(['play'])
+    expect(shownActions(layout)).toEqual(['play', 'more'])
+    expect(actionVisibility(layout, 'play')).toBe('always')
+    expect(actionVisibility(layout, 'more')).toBe('hover')
+    expect(actionVisibility(layout, 'export')).toBe('off')
+  })
+
+  test('a button set to show on hover, always, or never is stored that way', () => {
+    let layout = setActionVisibility(DEFAULT_FRAME_HEADER, 'export', 'hover')
+    expect(actionVisibility(layout, 'export')).toBe('hover')
+    layout = setActionVisibility(layout, 'export', 'always')
+    expect(actionVisibility(layout, 'export')).toBe('always')
+    layout = setActionVisibility(layout, 'more', 'off')
+    expect(normalizeFrameHeader(layout)).toEqual(layout)
+    expect(actionVisibility(layout, 'more')).toBe('off')
   })
 
   test('moving an action past More leaves More last', () => {

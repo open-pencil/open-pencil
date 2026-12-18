@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
-import { fitTitleButtons, TITLE_ACTIONS } from '@open-pencil/core/canvas'
+import { fitTitleButtons, TITLE_ACTIONS, type TitleAction } from '@open-pencil/core/canvas'
+import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 
-import { titleButtonsShown } from '#core/canvas/labels/buttons'
+import { titleButtonsOf, titleButtonsShown } from '#core/canvas/labels/buttons'
 
 const PLAYING = { playable: true, state: 'playing' } as const
 const STILL = { playable: false, state: null } as const
@@ -40,5 +41,25 @@ describe('title buttons', () => {
     expect(titleButtonsShown(400, 3)).toBe(3)
     expect(titleButtonsShown(80, 3)).toBe(2)
     expect(titleButtonsShown(20, 3)).toBe(0)
+  })
+})
+
+describe('buttons shown on hover', () => {
+  const node = createDefaultNode(() => 'frame', 'FRAME', { width: 400 })
+  const overlays = {
+    titleActions: ['play', 'export', 'more'] satisfies TitleAction[],
+    titleHoverActions: ['export', 'more'] satisfies TitleAction[],
+    titlePlay: () => ({ playable: true, state: null })
+  }
+
+  test('join on hover to the left, leaving room only for the buttons always there', () => {
+    expect(titleButtonsOf(node, 400, overlays, false)).toMatchObject({
+      buttons: ['play'],
+      reserved: 1
+    })
+    expect(titleButtonsOf(node, 400, overlays, true)).toMatchObject({
+      buttons: ['export', 'more', 'play'],
+      reserved: 1
+    })
   })
 })

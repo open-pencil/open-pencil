@@ -125,9 +125,13 @@
   "cacheClearFailed": "Impossible de vider le cache.",
   "cacheMeasureFailed": "Impossible de mesurer le cache.",
   "frameHeader": "En-tête du cadre",
-  "frameHeaderDescription": "Ce que le canevas affiche à côté du nom des cadres et des composants. Les boutons qui ne tiennent pas vont dans Plus.",
+  "frameHeaderDescription": "Ce que le canevas affiche à côté du nom des cadres et des composants. Les boutons « Au survol » apparaissent quand un cadre est survolé ou sélectionné ; ceux qui ne tiennent pas vont dans Plus.",
   "frameHeaderMarks": "Détails",
   "frameHeaderActions": "Boutons",
   "frameHeaderPlayHint": "Affiché sur les cadres avec des contrôles ou du mouvement",
-  "customizeFrameHeader": "Personnaliser l’en-tête du cadre…"
+  "customizeFrameHeader": "Personnaliser l’en-tête du cadre…",
+  "frameHeaderShowWhen": "Quand afficher {tool}",
+  "frameHeaderAlways": "Toujours",
+  "frameHeaderOnHover": "Au survol",
+  "frameHeaderOff": "Désactivé"
 }

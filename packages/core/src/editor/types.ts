@@ -179,6 +179,8 @@ export interface EditorSharedState {
    * on the frames that can play; none when unset.
    */
   titleActions?: readonly TitleAction[]
+  /** Those of them shown only while their layer is hovered or selected. */
+  titleHoverActions?: readonly TitleAction[]
   /** The gradient being edited, whose handles the canvas draws and drags. */
   gradientEdit?: GradientEdit | null
   /** The progressive blur being edited, whose start and end the canvas draws and drags. */

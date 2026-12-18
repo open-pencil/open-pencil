@@ -159,11 +159,14 @@ function onGripKey(event: KeyboardEvent) {
         </DropdownMenuContent>
       </DropdownMenuPortal>
     </AppDropdownMenuRoot>
-    <AppSwitch
-      :model-value="!hidden"
-      :disabled="pinned"
-      :label="settings.toolbarShow({ tool: label })"
-      @update:model-value="emit('update:shown', $event)"
-    />
+    <!-- Whether the entry shows; a list whose entries show in more ways than on and off has its own. -->
+    <slot name="control">
+      <AppSwitch
+        :model-value="!hidden"
+        :disabled="pinned"
+        :label="settings.toolbarShow({ tool: label })"
+        @update:model-value="emit('update:shown', $event)"
+      />
+    </slot>
   </div>
 </template>

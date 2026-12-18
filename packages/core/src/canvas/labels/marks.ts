@@ -1,13 +1,20 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
+import type { Color } from '@open-pencil/scene-graph/primitives'
 import { shownStatusState } from '@open-pencil/scene-graph/statuses'
 
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { LABEL_FONT_SIZE } from '#core/constants'
 import { panelNumber } from '#core/geometry'
 
-import { drawTitleButtons, titleButtonsOf, titleButtonsWidth } from './buttons'
+import {
+  drawTitleButtons,
+  drawTitleButtonsBackdrop,
+  TITLE_BUTTONS_FADE,
+  titleButtonsOf,
+  titleButtonsWidth
+} from './buttons'
 import {
   drawStatusDot,
   placeStatusLabel,
@@ -71,6 +78,10 @@ export interface TitlePlacement {
   /** The top of the text. */
   textY: number
   color: Float32Array
+  /** Whether the layer is hovered or selected, which shows the buttons kept for hover. */
+  focused: boolean
+  /** What the title is drawn over, read only when buttons are laid over the end of its name. */
+  background: () => Color
 }
 
 /**
@@ -82,15 +93,16 @@ export function drawTitleMarks(
   r: SkiaRenderer,
   canvas: Canvas,
   graph: SceneGraph,
-  { node, width, matrix, textY, color }: TitlePlacement,
+  placement: TitlePlacement,
   overlays: RenderOverlays | undefined,
   drawName: (maxWidth: number) => number | null
 ): void {
+  const { node, width, matrix, textY, color, focused } = placement
   // A slide's name is its handle in the deck, so a deck keeps its titles as they are.
   const order =
     node.type === 'SLIDE' ? DEFAULT_TITLE_MARKS : (overlays?.titleMarks ?? DEFAULT_TITLE_MARKS)
-  const { buttons, play } = titleButtonsOf(node, width, overlays)
-  const room = titleButtonsWidth(buttons.length)
+  const picked = titleButtonsOf(node, width, overlays, focused)
+  const room = titleButtonsWidth(picked.reserved)
   const status = order.includes('status') ? shownStatusState(graph, node) : null
   const provider = r.fontProvider
   if (!provider) return
@@ -114,21 +126,6 @@ export function drawTitleMarks(
   if (order.includes('size')) sizeLabel((metrics) => (sizeWidth = metrics.width))
   const plan = planTitleMarks(order, width - room, { status: !!status, size: sizeWidth })
   r.titleNames.set(node.id, null)
-  const hovered = overlays?.hoveredTitleButton
-  drawTitleButtons(
-    r,
-    canvas,
-    buttons,
-    {
-      x: width - room,
-      centerY: textY + LABEL_FONT_SIZE / 2 + 1,
-      color,
-      hovered: hovered?.nodeId === node.id ? hovered.button : null,
-      paused: play?.state === 'paused'
-    },
-    (button, rect) =>
-      r.titleButtons.push({ nodeId: node.id, button, rect: screenRect(matrix, rect) })
-  )
   let x = 0
   for (const [index, mark] of plan.marks.entries()) {
     if (index > 0) x += MARK_GAP[mark]
@@ -150,4 +147,45 @@ export function drawTitleMarks(
       x += STATUS_DOT_SIZE
     }
   }
+  drawButtons(r, canvas, placement, overlays, picked, x)
+}
+
+/**
+ * Draws a title's buttons at its right end. Those shown only on hover lie over the end of the name
+ * on the title's own background rather than move it, and the whole row keeps them shown while the
+ * pointer is on it, so they stay put on the way to them.
+ */
+function drawButtons(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  { node, width, matrix, textY, color, background }: TitlePlacement,
+  overlays: RenderOverlays | undefined,
+  { buttons, reserved, play }: ReturnType<typeof titleButtonsOf>,
+  /** Where the marks end, which buttons shown on hover may reach over. */
+  marksEnd: number
+): void {
+  const top = textY - 3
+  const bottom = textY + LABEL_FONT_SIZE + 3
+  if (overlays?.titleHoverActions?.length) {
+    const row = { x: 0, y: top, width, height: bottom - top }
+    r.titleRows.push({ nodeId: node.id, rect: screenRect(matrix, row) })
+  }
+  const from = width - titleButtonsWidth(buttons.length)
+  if (buttons.length > reserved && marksEnd > from - TITLE_BUTTONS_FADE)
+    drawTitleButtonsBackdrop(r, canvas, { from, to: width, top, bottom, background: background() })
+  const hovered = overlays?.hoveredTitleButton
+  drawTitleButtons(
+    r,
+    canvas,
+    buttons,
+    {
+      x: from,
+      centerY: textY + LABEL_FONT_SIZE / 2 + 1,
+      color,
+      hovered: hovered?.nodeId === node.id ? hovered.button : null,
+      paused: play?.state === 'paused'
+    },
+    (button, rect) =>
+      r.titleButtons.push({ nodeId: node.id, button, rect: screenRect(matrix, rect) })
+  )
 }

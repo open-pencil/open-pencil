@@ -2,11 +2,13 @@ import { useEventListener } from '@vueuse/core'
 import { computed, onScopeDispose, shallowRef, type Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
-import type { PlacedTitleButton } from '@open-pencil/core/canvas'
+import type { PlacedTitleButton, PlacedTitleRow } from '@open-pencil/core/canvas'
 
 export interface CanvasTitleButtonOptions {
   /** Title button under a point in canvas-element CSS pixels; `useCanvas()` returns one. */
   hitTest: (screenX: number, screenY: number) => PlacedTitleButton | null
+  /** Title row under a point, whose buttons shown on hover stay while the pointer is on it. */
+  hitTestRow?: (screenX: number, screenY: number) => PlacedTitleRow | null
   /** Called on a primary click on a button, after its layer is selected. */
   onActivate: (button: PlacedTitleButton) => void
   /** Called on a right-click on a button, in place of the canvas's own menu. */
@@ -15,7 +17,8 @@ export interface CanvasTitleButtonOptions {
 
 /**
  * Makes the buttons drawn at the right end of frame and component titles work: hovering one tints
- * it and lights up its layer, and a click selects the layer and runs it. Listeners run in the
+ * it and lights up its layer, as the rest of its title row does to keep buttons shown on hover, and
+ * a click selects the layer and runs it. Listeners run in the
  * capture phase so a click never starts a selection drag or a tool.
  */
 export function useCanvasTitleButtons(
@@ -25,11 +28,20 @@ export function useCanvasTitleButtons(
 ) {
   const hovered = shallowRef<PlacedTitleButton | null>(null)
 
+  function pointOf(event: MouseEvent) {
+    const rect = canvasRef.value?.getBoundingClientRect()
+    return rect ? { x: event.clientX - rect.left, y: event.clientY - rect.top } : null
+  }
+
   function buttonAt(event: MouseEvent) {
-    const canvas = canvasRef.value
-    if (!canvas) return null
-    const rect = canvas.getBoundingClientRect()
-    return options.hitTest(event.clientX - rect.left, event.clientY - rect.top)
+    const point = pointOf(event)
+    return point ? options.hitTest(point.x, point.y) : null
+  }
+
+  /** The layer whose title row is under the pointer, between and beside its buttons. */
+  function rowAt(event: MouseEvent) {
+    const point = pointOf(event)
+    return point ? (options.hitTestRow?.(point.x, point.y) ?? null) : null
   }
 
   function hover(button: PlacedTitleButton | null) {
@@ -41,9 +53,11 @@ export function useCanvasTitleButtons(
   }
 
   function onMouseMove(event: MouseEvent) {
-    hover(event.buttons === 0 ? buttonAt(event) : null)
-    if (!hovered.value) return
-    editor.setHoveredNode(hovered.value.nodeId)
+    const idle = event.buttons === 0
+    hover(idle ? buttonAt(event) : null)
+    const nodeId = hovered.value?.nodeId ?? (idle ? rowAt(event)?.nodeId : undefined)
+    if (!nodeId) return
+    editor.setHoveredNode(nodeId)
     event.stopImmediatePropagation()
   }
 

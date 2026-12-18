@@ -52,9 +52,11 @@ export { DEFAULT_TITLE_MARKS, TITLE_MARKS, type TitleMark } from './labels/marks
 export {
   fitTitleButtons,
   hitTestTitleButtons,
+  hitTestTitleRows,
   TITLE_ACTIONS,
   titleActionButtons,
   type PlacedTitleButton,
+  type PlacedTitleRow,
   type TitleAction,
   type TitleButton,
   type TitlePlay

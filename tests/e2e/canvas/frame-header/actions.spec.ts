@@ -28,7 +28,8 @@ test('a frame plays in place from its title while the rest of the canvas is edit
   const control = island(page, frameId).getByRole('switch')
   await control.click()
   await expect(control).toHaveAttribute('aria-checked', 'true')
-  await expect.poll(() => frames.buttonsOn(frameId)).toEqual(['stop', 'reset'])
+  // Playing selected the frame, so More, shown on hover and selection, joins Stop and Restart.
+  await expect.poll(() => frames.buttonsOn(frameId)).toEqual(['more', 'stop', 'reset'])
 
   // Editing another frame leaves this one as it is.
   await frames.clickName(plainId)
@@ -43,7 +44,7 @@ test('a frame plays in place from its title while the rest of the canvas is edit
   await expect(control).toHaveAttribute('aria-checked', 'true')
   await control.press('Escape')
   await expect(island(page, frameId)).toHaveCount(0)
-  await expect.poll(() => frames.buttonsOn(frameId)).toEqual(['play'])
+  await expect.poll(() => frames.buttonsOn(frameId)).toEqual(['more', 'play'])
 })
 
 test('a playing frame follows a drag by its name', async () => {
@@ -68,9 +69,13 @@ test('the titles are customized from a button’s menu and stay so after a reloa
   await frames.clickButton(frameId, 'play', 'right')
   await frames.menu().getByRole('button', { name: 'Customize frame header…' }).click()
   const settings = page.getByTestId('settings-frame-header')
-  await settings.getByRole('switch', { name: 'Show Play' }).click()
-  await settings.getByRole('switch', { name: 'Show Export as PNG' }).click()
-  await settings.getByRole('switch', { name: 'Show More actions' }).click()
+  const showWhen = async (action: string, choice: string) => {
+    await settings.getByRole('combobox', { name: `When to show ${action}` }).click()
+    await page.getByRole('option', { name: choice, exact: true }).click()
+  }
+  await showWhen('Play', 'Off')
+  await showWhen('Export as PNG', 'Always')
+  await showWhen('More actions', 'Always')
   await page.getByTestId('app-settings-done').click()
   await expect(page.getByTestId('app-settings-dialog')).toBeHidden()
   await expect.poll(() => frames.buttonsOn(plainId)).toEqual(['export', 'more'])
@@ -89,7 +94,23 @@ test('the titles are customized from a button’s menu and stay so after a reloa
   await settings.getByRole('button', { name: 'Reset to default' }).click()
   await page.getByTestId('app-settings-done').click()
   await expect(page.getByTestId('app-settings-dialog')).toBeHidden()
-  await expect.poll(() => frames.buttonsOn(reloaded.plainId)).toEqual([])
+  // Back to the default: the selected frame keeps More, shown on hover and selection.
+  await expect.poll(() => frames.buttonsOn(reloaded.plainId)).toEqual(['more'])
+})
+
+test('buttons shown on hover join a title while its frame is hovered or selected', async () => {
+  const { frameId, plainId } = await createFrames()
+  // More shows on hover by default; Play is always there, and stays where it is.
+  await expect.poll(() => frames.buttonsOn(frameId)).toEqual(['play'])
+  await frames.select(frameId)
+  await expect.poll(() => frames.buttonsOn(frameId)).toEqual(['more', 'play'])
+  await frames.clickButton(frameId, 'more')
+  await expect(frames.menu().getByRole('button', { name: 'Customize frame header…' })).toBeVisible()
+  await editor.page.keyboard.press('Escape')
+  // A frame with nothing to play has only More, and only while it is hovered or selected.
+  expect(await frames.buttonsOn(plainId)).toEqual([])
+  await frames.select(plainId)
+  await expect.poll(() => frames.buttonsOn(plainId)).toEqual(['more'])
 })
 
 test('a header entry moved from its options keeps the keyboard where it lands', async () => {
@@ -119,7 +140,7 @@ test('a frame keeps playing in its pane while another pane is used', async () =>
   await expect(page.locator('canvas[data-ready="1"]')).toHaveCount(4)
   // The new pane starts as a copy, playing too; stopping it there leaves the first one's run.
   await frames.clickButton(id, 'stop')
-  await expect.poll(() => frames.buttonsOn(id)).toEqual(['play'])
+  await expect.poll(() => frames.buttonsOn(id)).toEqual(['more', 'play'])
   const canvas = playing.getByTestId('scene-canvas-element')
   // It keeps changing, not once as the pane settles into its new size.
   for (let change = 0; change < 4; change++) {

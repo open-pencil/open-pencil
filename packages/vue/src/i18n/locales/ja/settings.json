@@ -125,9 +125,13 @@
   "cacheClearFailed": "キャッシュをクリアできませんでした。",
   "cacheMeasureFailed": "キャッシュのサイズを測定できませんでした。",
   "frameHeader": "フレームヘッダー",
-  "frameHeaderDescription": "キャンバスでフレームとコンポーネントの名前の横に表示する項目です。入りきらないボタンは「その他」に入ります。",
+  "frameHeaderDescription": "キャンバスでフレームとコンポーネントの名前の横に表示する項目です。「ホバー時」のボタンはフレームにポインタを合わせているか選択しているときに表示され、入りきらないボタンは「その他」に入ります。",
   "frameHeaderMarks": "詳細",
   "frameHeaderActions": "ボタン",
   "frameHeaderPlayHint": "コントロールやモーションのあるフレームに表示",
-  "customizeFrameHeader": "フレームヘッダーをカスタマイズ…"
+  "customizeFrameHeader": "フレームヘッダーをカスタマイズ…",
+  "frameHeaderShowWhen": "{tool}を表示するタイミング",
+  "frameHeaderAlways": "常に",
+  "frameHeaderOnHover": "ホバー時",
+  "frameHeaderOff": "オフ"
 }

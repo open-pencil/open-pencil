@@ -8,7 +8,10 @@ import {
   type SkiaRenderer,
   type TitleButton
 } from '@open-pencil/core/canvas'
-import { useCanvasTitleButtons } from '@open-pencil/vue/canvas/title-buttons'
+import {
+  useCanvasTitleButtons,
+  type CanvasTitleButtonOptions
+} from '@open-pencil/vue/canvas/title-buttons'
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -28,10 +31,16 @@ import { frameHeaderIcons, useFrameHeaderLabels } from './labels'
 export function useFrameHeader(
   canvasRef: Ref<HTMLCanvasElement | null>,
   store: EditorStore,
-  hitTest: (x: number, y: number) => PlacedTitleButton | null,
-  /** The canvas's overlay renderer, which knows the buttons it drew last. */
-  getRenderer: () => SkiaRenderer | null,
-  activate: () => void
+  {
+    hitTest,
+    hitTestRow,
+    getRenderer,
+    activate
+  }: Pick<CanvasTitleButtonOptions, 'hitTest' | 'hitTestRow'> & {
+    /** The canvas's overlay renderer, which knows the buttons it drew last. */
+    getRenderer: () => SkiaRenderer | null
+    activate: () => void
+  }
 ) {
   const editor = useMessages('editor')
   const labels = useFrameHeaderLabels()
@@ -40,10 +49,11 @@ export function useFrameHeader(
 
   // Titles show what Settings › Frame header chose, on every canvas of the document.
   watch(
-    () => [shownMarks(layout.value), shownActions(layout.value)] as const,
-    ([marks, actions]) => {
+    () => [shownMarks(layout.value), shownActions(layout.value), layout.value.onHover] as const,
+    ([marks, actions, onHover]) => {
       store.state.titleMarks = marks
       store.state.titleActions = actions
+      store.state.titleHoverActions = onHover
       store.requestRepaint()
     },
     { immediate: true }
@@ -79,6 +89,7 @@ export function useFrameHeader(
 
   const { hovered, cursor } = useCanvasTitleButtons(canvasRef, store, {
     hitTest,
+    hitTestRow,
     onActivate: (at) => {
       activate()
       if (at.button === 'more') menu.value = { at, full: true }

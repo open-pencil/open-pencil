@@ -143,7 +143,8 @@ const {
   hitTestFrameTitle,
   hitTestIssueMarker,
   hitTestStatusLabel,
-  hitTestTitleButton
+  hitTestTitleButton,
+  hitTestTitleRow
 } = useCanvas(canvasRef, store, {
   layer: 'overlays',
   // The scene canvas reports a canvas that cannot start.
@@ -205,13 +206,12 @@ const { cursor: statusLabelCursor } = useCanvasStatusLabels(canvasRef, store, {
     openStatusLabel.value = label
   }
 })
-const frameHeader = useFrameHeader(
-  canvasRef,
-  store,
-  hitTestTitleButton,
-  getOverlayRenderer,
-  activatePane
-)
+const frameHeader = useFrameHeader(canvasRef, store, {
+  hitTest: hitTestTitleButton,
+  hitTestRow: hitTestTitleRow,
+  getRenderer: getOverlayRenderer,
+  activate: activatePane
+})
 const { detailMarker: hoveredIssueMarker, cursor: issueMarkerCursor } = useCanvasIssueMarkers(
   canvasRef,
   store,

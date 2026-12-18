@@ -45,12 +45,12 @@ export function placeStatusLabel(r: SkiaRenderer, nodeId: string, matrix: Mat3, 
   r.statusLabels.push({ nodeId, rect: screenRect(matrix, local) })
 }
 
-/** The topmost status label under a point; labels drawn last are on top. */
-export function hitTestStatusLabels(
-  placed: readonly PlacedStatusLabel[],
+/** The topmost of `placed` under a point, in the space their rectangles are in; last drawn on top. */
+export function placedAt<T extends { rect: Rect }>(
+  placed: readonly T[],
   x: number,
   y: number
-): PlacedStatusLabel | null {
+): T | null {
   return (
     placed.findLast(
       ({ rect }) =>
@@ -58,6 +58,9 @@ export function hitTestStatusLabels(
     ) ?? null
   )
 }
+
+/** The topmost status label under a point; labels drawn last are on top. */
+export const hitTestStatusLabels = placedAt<PlacedStatusLabel>
 
 /** A pill with no name, only the dot. */
 const NO_TEXT = { width: 0, height: SECTION_TITLE_FONT_SIZE }

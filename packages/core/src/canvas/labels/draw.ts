@@ -9,7 +9,7 @@ import { SECTION_TITLE_RADIUS } from '#core/constants'
 import { labelLayout, labelViewport, type LabelLayout } from './layout'
 import { drawTitleMarks } from './marks'
 import { drawSectionStatus, placeStatusLabel, SECTION_STATUS_ROOM } from './status'
-import { frameTitleColor, sectionLabelColors } from './style'
+import { frameTitleBackground, frameTitleColor, sectionLabelColors } from './style'
 import { frameLabelPlacement, labelScreenMatrix, labelTransform } from './transform'
 
 export function drawSectionTitles(
@@ -100,6 +100,7 @@ export function drawComponentLabels(
   r: SkiaRenderer,
   canvas: Canvas,
   graph: SceneGraph,
+  selectedIds: ReadonlySet<string>,
   overlays?: RenderOverlays
 ): void {
   if (!r.chromeFonts.componentLabel || !r.fontProvider) return
@@ -121,7 +122,15 @@ export function drawComponentLabels(
     canvas.save()
     const matrix = labelScreenMatrix(labelTransform(node, graph, overlays?.rotationPreview), r)
     canvas.concat(matrix)
-    const placement = { node, width, matrix, textY: title.text.y, color: compColor }
+    const placement = {
+      node,
+      width,
+      matrix,
+      textY: title.text.y,
+      color: compColor,
+      focused: selectedIds.has(node.id) || overlays?.hoveredNodeId === node.id,
+      background: () => frameTitleBackground(r, graph, node, title, overlays?.rotationPreview)
+    }
     drawTitleMarks(r, canvas, graph, placement, overlays, (maxWidth) => {
       const layout = labelLayout('component', maxWidth, inside)
       if (!layout?.icon) return 0
@@ -208,7 +217,15 @@ export function drawFrameTitles(
     canvas.save()
     const matrix = labelScreenMatrix(transform, r)
     canvas.concat(matrix)
-    const placement = { node, width, matrix, textY: title.text.y, color }
+    const placement = {
+      node,
+      width,
+      matrix,
+      textY: title.text.y,
+      color,
+      focused: highlighted,
+      background: () => frameTitleBackground(r, graph, node, title, overlays?.rotationPreview)
+    }
     drawTitleMarks(r, canvas, graph, placement, overlays, (maxWidth) => {
       const layout = labelLayout('frame', maxWidth)
       return layout ? drawFrameName(r, canvas, provider, node.name, layout, color) : 0

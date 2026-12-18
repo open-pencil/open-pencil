@@ -15,22 +15,32 @@ export const LAST_FRAME_ACTION: TitleAction = 'more'
 
 /**
  * What the header above a frame shows: marks and buttons, on every frame and component the canvas
- * names, as long as its title is wide enough. Hidden entries keep their place so showing them restores it.
+ * names, as long as its title is wide enough. Hidden entries keep their place so showing them
+ * restores it; buttons `onHover` show only while their frame is hovered or selected.
  */
 export interface FrameHeaderLayout {
   marks: TitleMark[]
   actions: TitleAction[]
   hidden: FrameHeaderEntry[]
+  onHover: TitleAction[]
 }
 
-/** Only Play shows until chosen otherwise, and only on frames that can play; More then holds the
- * rest when a title is too narrow for its buttons. */
-const HIDDEN_ACTIONS: readonly TitleAction[] = ['export', 'chat', 'more']
+/** When a button shows: on every title, on the title of a frame hovered or selected, or never. */
+export const ACTION_VISIBILITIES = ['always', 'hover', 'off'] as const
+export type ActionVisibility = (typeof ACTION_VISIBILITIES)[number]
+
+/**
+ * Play shows on every frame that can play; More shows on hover, holding the actions the title does
+ * not show and the way to customize them, and the rest are off until chosen.
+ */
+const HIDDEN_ACTIONS: readonly TitleAction[] = ['export', 'chat']
+const HOVER_ACTIONS: readonly TitleAction[] = ['more']
 
 export const DEFAULT_FRAME_HEADER: Readonly<FrameHeaderLayout> = {
   marks: [...TITLE_MARKS],
   actions: [...TITLE_ACTIONS],
-  hidden: [...TITLE_MARKS.filter((mark) => !DEFAULT_TITLE_MARKS.includes(mark)), ...HIDDEN_ACTIONS]
+  hidden: [...TITLE_MARKS.filter((mark) => !DEFAULT_TITLE_MARKS.includes(mark)), ...HIDDEN_ACTIONS],
+  onHover: [...HOVER_ACTIONS]
 }
 
 /** The stored entries still known, each once, with those added since at their default places. */
@@ -52,6 +62,7 @@ export function normalizeFrameHeader(stored: {
   marks: readonly unknown[]
   actions: readonly unknown[]
   hidden: readonly unknown[]
+  onHover?: readonly unknown[]
 }): FrameHeaderLayout {
   const marks = completeOrder(stored.marks, TITLE_MARKS)
   const actions = completeOrder(stored.actions, TITLE_ACTIONS)
@@ -59,7 +70,34 @@ export function normalizeFrameHeader(stored: {
   const hidden = [...marks, ...actions].filter((entry) =>
     known.has(entry) ? stored.hidden.includes(entry) : DEFAULT_FRAME_HEADER.hidden.includes(entry)
   )
-  return { marks, actions: withMoreLast(actions), hidden }
+  const onHover = actions.filter(
+    (action) =>
+      !hidden.includes(action) &&
+      (known.has(action) && stored.onHover
+        ? stored.onHover.includes(action)
+        : HOVER_ACTIONS.includes(action))
+  )
+  return { marks, actions: withMoreLast(actions), hidden, onHover }
+}
+
+/** When an action's button shows. */
+export function actionVisibility(layout: FrameHeaderLayout, action: TitleAction): ActionVisibility {
+  if (layout.hidden.includes(action)) return 'off'
+  return layout.onHover.includes(action) ? 'hover' : 'always'
+}
+
+export function setActionVisibility(
+  layout: FrameHeaderLayout,
+  action: TitleAction,
+  visibility: ActionVisibility
+): FrameHeaderLayout {
+  const hidden = layout.hidden.filter((entry) => entry !== action)
+  const onHover = layout.onHover.filter((entry) => entry !== action)
+  return {
+    ...layout,
+    hidden: visibility === 'off' ? [...hidden, action] : hidden,
+    onHover: visibility === 'hover' ? [...onHover, action] : onHover
+  }
 }
 
 function withMoreLast(actions: readonly TitleAction[]): TitleAction[] {

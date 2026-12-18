@@ -89,6 +89,8 @@ export interface RenderOverlays {
   titleMarks?: readonly TitleMark[]
   /** The buttons at the right end of every frame's and component's title, in order. */
   titleActions?: readonly TitleAction[]
+  /** Those of them shown only while their layer is hovered or selected. */
+  titleHoverActions?: readonly TitleAction[]
   /** Whether a layer can play, and how it plays now, for its title's Play. */
   titlePlay?: (node: SceneNode) => TitlePlay
   /** The title button under the pointer, drawn on a tint. */

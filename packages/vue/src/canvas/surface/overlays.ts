@@ -3,6 +3,7 @@ import {
   hitTestIssueMarkers,
   hitTestStatusLabels,
   hitTestTitleButtons,
+  hitTestTitleRows,
   type SkiaRenderer
 } from '@open-pencil/core/canvas'
 
@@ -79,8 +80,15 @@ export function createCanvasHitTests(editor: Editor, getRenderer: () => SkiaRend
     return renderer ? hitTestTitleButtons(renderer.titleButtons, screenX, screenY) : null
   }
 
+  /** Title row whose buttons show on hover, under a point in canvas-element CSS pixels. */
+  function hitTestTitleRow(screenX: number, screenY: number) {
+    const renderer = getRenderer()
+    return renderer ? hitTestTitleRows(renderer.titleRows, screenX, screenY) : null
+  }
+
   return {
     hitTestTitleButton,
+    hitTestTitleRow,
     hitTestSectionTitle,
     hitTestComponentLabel,
     hitTestFrameTitle,

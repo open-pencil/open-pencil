@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, type ComponentPublicInstance } from 'vue'
 
+import { TITLE_ACTIONS, type TitleAction } from '@open-pencil/core/canvas'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { useFlatReorderDrag } from '@open-pencil/vue/shared/drag'
 
 import {
+  ACTION_VISIBILITIES,
+  actionVisibility,
   LAST_FRAME_ACTION,
+  setActionVisibility,
+  type ActionVisibility,
   placeFrameHeaderEntry,
   setFrameHeaderEntryHidden,
   type FrameHeaderEntry,
@@ -16,6 +21,7 @@ import ToolbarLayoutJoint from '@/components/settings/toolbar/ToolbarLayoutJoint
 import ToolbarLayoutRow, {
   type ToolbarRowControl
 } from '@/components/settings/toolbar/ToolbarLayoutRow.vue'
+import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 /**
  * One end of the frame header, its marks or its actions, each with a switch and a place in the
@@ -53,6 +59,24 @@ const dropJoint = computed(() => {
 
 function setupRow(element: Element | ComponentPublicInstance | null, entry: FrameHeaderEntry) {
   drag.setupItem(element instanceof HTMLElement ? element : null, () => ({ id: entry }))
+}
+
+const visibilityOptions = computed(() =>
+  ACTION_VISIBILITIES.map((value) => ({
+    value,
+    label: {
+      always: settings.value.frameHeaderAlways,
+      hover: settings.value.frameHeaderOnHover,
+      off: settings.value.frameHeaderOff
+    }[value]
+  }))
+)
+
+const isAction = (entry: FrameHeaderEntry): entry is TitleAction =>
+  TITLE_ACTIONS.some((action) => action === entry)
+
+function setVisibility(action: TitleAction, value: ActionVisibility) {
+  layout.value = setActionVisibility(layout.value, action, value)
 }
 
 /** The control used to move a row, which keeps focus where the row lands. */
@@ -94,7 +118,18 @@ function move(entry: FrameHeaderEntry, step: -1 | 1, control: ToolbarRowControl)
             @move="(step, control) => move(entry, step, control)"
             @focused="focusRequest = null"
             @update:shown="(shown) => (layout = setFrameHeaderEntryHidden(layout, entry, !shown))"
-          />
+          >
+            <template v-if="isAction(entry)" #control>
+              <AppSelect
+                :model-value="actionVisibility(layout, entry)"
+                :options="visibilityOptions"
+                :label="settings.frameHeaderShowWhen({ tool: labels[entry] })"
+                size="xs"
+                :ui="{ trigger: 'w-32' }"
+                @update:model-value="(value) => setVisibility(entry, value)"
+              />
+            </template>
+          </ToolbarLayoutRow>
         </div>
       </template>
       <ToolbarLayoutJoint kind="end" :dropping="dropJoint === entries.length" />

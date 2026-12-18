@@ -179,6 +179,7 @@ export function renderFromEditorState(
       showSizeLabels: state.showSizeLabels,
       titleMarks: state.titleMarks,
       titleActions: state.titleActions,
+      titleHoverActions: state.titleHoverActions,
       titlePlay: (node) => framePlay(graph, state, node.id),
       hoveredTitleButton: editChrome ? state.hoveredTitleButton : null,
       gradientEdit: state.gradientEdit,
@@ -346,6 +347,7 @@ function drawAboveScene(
   r.labelCache.update(graph, page.pageId, page.sceneVersion, page.positionPreviewVersion)
   r.statusLabels = []
   r.titleButtons = []
+  r.titleRows = []
   if (!overlays.playing) {
     if (overlays.showGuides !== false) r.layoutGrids.draw(r, canvas, page, overlays)
     drawLabelPass(r, canvas, graph, selectedIds, overlays)

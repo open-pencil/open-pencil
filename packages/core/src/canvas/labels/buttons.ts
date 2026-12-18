@@ -1,8 +1,10 @@
 import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
-import type { Rect } from '@open-pencil/scene-graph/primitives'
+import type { Color, Rect } from '@open-pencil/scene-graph/primitives'
 
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
+
+import { placedAt } from './status'
 
 /** What a host can put at the right end of a frame's or component's title, in its default order. */
 export const TITLE_ACTIONS = ['play', 'export', 'chat', 'more'] as const
@@ -15,6 +17,15 @@ export type TitleButton = 'play' | 'motion' | 'reset' | 'stop' | 'export' | 'cha
 export interface TitlePlay {
   playable: boolean
   state: 'playing' | 'paused' | 'still' | null
+}
+
+/**
+ * The row of a title whose buttons show on hover, in canvas-element CSS pixels: the pointer over
+ * any of it keeps them shown, so they stay put on the way to them.
+ */
+export interface PlacedTitleRow {
+  nodeId: string
+  rect: Rect
 }
 
 /** A title button drawn in the last frame, in canvas-element CSS pixels, for hit testing. */
@@ -72,18 +83,29 @@ const NO_PLAY: TitlePlay = { playable: false, state: null }
 
 /**
  * The buttons a layer's title shows `width` screen pixels wide: every titled frame and component
- * has them, as it has its name, and a deck's slides none.
+ * has them, as it has its name, and a deck's slides none. Those the host shows only on hover join
+ * them while the layer is hovered or selected (`focused`), to the left of the rest; the title keeps
+ * room only for the rest, so neither its name nor those buttons move.
  */
 export function titleButtonsOf(
   node: SceneNode,
   width: number,
-  overlays: RenderOverlays | undefined
-): { buttons: TitleButton[]; play: TitlePlay | null } {
+  overlays: RenderOverlays | undefined,
+  focused: boolean
+): { buttons: TitleButton[]; reserved: number; play: TitlePlay | null } {
   const actions = node.type === 'SLIDE' ? [] : (overlays?.titleActions ?? [])
+  const onHover = overlays?.titleHoverActions ?? []
   const play = actions.includes('play') && overlays?.titlePlay ? overlays.titlePlay(node) : null
-  const wanted = fitTitleButtons(actions, actions, play ?? NO_PLAY, Infinity).shown
-  const room = titleButtonsShown(width, wanted.length)
-  return { buttons: fitTitleButtons(actions, actions, play ?? NO_PLAY, room).shown, play }
+  const fit = (shown: readonly TitleAction[]) => {
+    const wanted = fitTitleButtons(shown, actions, play ?? NO_PLAY, Infinity).shown
+    return fitTitleButtons(shown, actions, play ?? NO_PLAY, titleButtonsShown(width, wanted.length))
+      .shown
+  }
+  const always = fit(actions.filter((action) => !onHover.includes(action)))
+  if (!focused || onHover.length === 0) return { buttons: always, reserved: always.length, play }
+  // Those shown on hover come in to the left, so the buttons always there stay where they were.
+  const joining = fit(actions).filter((button) => !always.includes(button))
+  return { buttons: [...joining, ...always], reserved: always.length, play }
 }
 
 /** How much of a title's width its buttons take, the gap before them included. */
@@ -91,19 +113,11 @@ export function titleButtonsWidth(count: number): number {
   return count > 0 ? count * TITLE_BUTTON_SIZE + BUTTONS_GAP : 0
 }
 
+/** The title row under a point, for keeping its buttons shown while the pointer is on it. */
+export const hitTestTitleRows = placedAt<PlacedTitleRow>
+
 /** The topmost title button under a point; buttons drawn last are on top. */
-export function hitTestTitleButtons(
-  placed: readonly PlacedTitleButton[],
-  x: number,
-  y: number
-): PlacedTitleButton | null {
-  return (
-    placed.findLast(
-      ({ rect }) =>
-        x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height
-    ) ?? null
-  )
-}
+export const hitTestTitleButtons = placedAt<PlacedTitleButton>
 
 /**
  * Lucide's icons in its 24 unit box, as SVG path data, drawn with its 2 unit round strokes: Play,
@@ -141,6 +155,44 @@ function iconPath(r: SkiaRenderer, data: string): Path | null {
   }
   if (!made.has(data)) made.set(data, r.ck.Path.MakeFromSVGString(data))
   return made.get(data) ?? null
+}
+
+/** How far the fade before buttons drawn over a name runs, in screen pixels. */
+export const TITLE_BUTTONS_FADE = 12
+
+/**
+ * Lays the title's background under buttons drawn over the end of its name, `from` the first of
+ * them to `to`, after a short fade, so the name runs out under them instead of being cut short.
+ */
+export function drawTitleButtonsBackdrop(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  {
+    from,
+    to,
+    top,
+    bottom,
+    background
+  }: {
+    from: number
+    to: number
+    top: number
+    bottom: number
+    background: Color
+  }
+): void {
+  const { r: red, g, b } = background
+  const shader = r.ck.Shader.MakeLinearGradient(
+    [from - TITLE_BUTTONS_FADE, 0],
+    [from, 0],
+    [r.ck.Color4f(red, g, b, 0), r.ck.Color4f(red, g, b, 1)],
+    null,
+    r.ck.TileMode.Clamp
+  )
+  r.auxFill.setShader(shader)
+  canvas.drawRect(r.ck.LTRBRect(from - TITLE_BUTTONS_FADE, top, to, bottom), r.auxFill)
+  r.auxFill.setShader(null)
+  shader.delete()
 }
 
 /** Lets go of the icons a renderer made, as it is destroyed. */
