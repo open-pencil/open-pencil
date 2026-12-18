@@ -124,4 +124,24 @@ describe('layers renamed where history cannot follow them', () => {
 
     expect(editor.graph.getNode(cardId)?.width).toBe(10)
   })
+
+  test('an edit that lost track of its layers and renames more clears the history', async () => {
+    const { editor, card } = setup()
+    const font = Promise.withResolvers<undefined>()
+
+    const waiting = editor.recordEditAsync({ label: 'Agent' }, async () => {
+      editor.graph.updateNode(card.id, { width: 120 })
+      await editor.graph.waitOutsideEdit(font.promise)
+      editor.graph.renameNodes(new Map([['renamed', 'again']]))
+    })
+    editor.recordEdit({ label: 'Rename' }, () =>
+      editor.graph.renameNodes(new Map([[card.id, 'renamed']]))
+    )
+    font.resolve(undefined)
+    await waiting
+
+    // The rename step names the card by an id the edit gave away, and no step records that.
+    expect(editor.undo.canUndo).toBe(false)
+    expect(editor.graph.getNode('again')?.width).toBe(120)
+  })
 })
