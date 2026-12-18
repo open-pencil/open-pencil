@@ -144,4 +144,24 @@ describe('layers renamed where history cannot follow them', () => {
     expect(editor.undo.canUndo).toBe(false)
     expect(editor.graph.getNode('again')?.width).toBe(120)
   })
+
+  test('an edit that lost track of its layers reports its changes as unrecorded, not discarded', async () => {
+    const { editor, card } = setup()
+    const events: string[] = []
+    editor.onEditorEvent('edit:discarded', () => events.push('discarded'))
+    editor.onEditorEvent('edit:unrecorded', () => events.push('unrecorded'))
+    const font = Promise.withResolvers<undefined>()
+
+    const waiting = editor.recordEditAsync({ label: 'Agent' }, async () => {
+      editor.graph.updateNode(card.id, { width: 120 })
+      await editor.graph.waitOutsideEdit(font.promise)
+    })
+    editor.recordEdit({ label: 'Rename' }, () =>
+      editor.graph.renameNodes(new Map([[card.id, 'renamed']]))
+    )
+    font.resolve(undefined)
+    await waiting
+
+    expect(events).toEqual(['unrecorded'])
+  })
 })
