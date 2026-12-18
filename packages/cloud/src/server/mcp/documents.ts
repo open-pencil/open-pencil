@@ -46,6 +46,14 @@ function withLink(caller: MCPCaller, document: DocumentSummary) {
   return { ...document, url: documentLink(caller, document.id) }
 }
 
+/** The page of history a `list_versions` call asks for, in the API's query terms. */
+function versionPage(args: Record<string, unknown>): { before?: string; limit?: string } {
+  const page: { before?: string; limit?: string } = {}
+  if (typeof args.cursor === 'string') page.before = args.cursor
+  if (typeof args.limit === 'number') page.limit = String(args.limit)
+  return page
+}
+
 const DOCUMENT_TOOLS: DocumentTool[] = [
   {
     name: 'list_workspaces',
@@ -129,14 +137,27 @@ const DOCUMENT_TOOLS: DocumentTool[] = [
   },
   {
     name: 'list_versions',
-    description: "List a document's version history: named versions and checkpoints.",
+    description:
+      "List a document's version history: named versions and checkpoints, newest first. Pass the answer's nextCursor as cursor for the next, older page.",
     scope: 'documents:read',
-    input: v.object({ document_id: documentIdSchema }),
+    input: v.object({
+      document_id: documentIdSchema,
+      cursor: v.optional(id("The previous page's nextCursor; leave out for the newest versions.")),
+      limit: v.optional(
+        v.pipe(
+          v.number(),
+          v.integer(),
+          v.minValue(1),
+          v.maxValue(100),
+          v.description('How many versions to list, at most 100; 50 when left out.')
+        )
+      )
+    }),
     run: async (caller, args) =>
       jsonResult(
         await caller.api.versions.list({
           params: { documentId: idOf(args.document_id) },
-          query: {}
+          query: versionPage(args)
         })
       )
   },
