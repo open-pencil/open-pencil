@@ -252,7 +252,7 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
       .updateMeta(
         job.canvasId,
         { syncStatus: 'trashed', lastSyncError: message },
-        { unlessSynced: job.revision }
+        { unlessSyncedSince: job.revision }
       )
       .catch(warnStatusWrite)
     const trashed = await getLocalCanvasStore().getMeta(job.canvasId)
@@ -285,7 +285,7 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
     await getLocalCanvasStore().updateMeta(
       job.canvasId,
       { syncStatus: 'error', lastSyncError: message },
-      { unlessSynced: job.revision }
+      { unlessSyncedSince: job.revision }
     )
     setSyncUI('error', message.slice(0, 120))
     return
@@ -300,7 +300,7 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
   await getLocalCanvasStore().updateMeta(
     job.canvasId,
     { syncStatus: 'pending', lastSyncError: message },
-    { unlessSynced: job.revision }
+    { unlessSyncedSince: job.revision }
   )
   // Wake for the next ready job across the whole queue — not this job's
   // full backoff, which starved other jobs that were ready sooner.

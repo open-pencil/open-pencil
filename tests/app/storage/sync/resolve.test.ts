@@ -1,0 +1,236 @@
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+
+import type { StorageLocation } from '@/app/integrations/storage'
+import {
+  getOutbox,
+  keepBothVersions,
+  persistStorageCanvasLocally,
+  readStorageConflict,
+  replaceStoredVersion,
+  StorageConflictChangedError,
+  takeStoredVersion,
+  type StorageConflict
+} from '@/app/storage/sync'
+import { enqueuePutCanvas, type PutCanvasInput } from '@/app/storage/sync/engine'
+
+import {
+  drainStorageSync as drain,
+  offeredConflict,
+  useRevisionedStorage
+} from '#tests/helpers/storage/revisions'
+import { restoreOnline, setOnline } from '#tests/helpers/storage/windows'
+
+const location: StorageLocation = {
+  providerId: 'test-provider',
+  profileId: 'server-a',
+  containerId: 'workspace-1'
+}
+
+const { installed, save } = useRevisionedStorage(location)
+
+afterEach(restoreOnline)
+
+/** A save that conflicted with a revision stored elsewhere, and the choice offered for it. */
+async function namedConflict() {
+  await save('canvas-1', [1])
+  installed.provider.saveElsewhere('canvas-1', new Uint8Array([9]))
+  await save('canvas-1', [1, 2])
+  return offeredConflict('canvas-1')
+}
+
+describe('replacing with a save while another window resolves the same conflict', () => {
+  /** Runs `meanwhile` as replacing writes the document's state. */
+  function duringStateWrite(meanwhile: () => Promise<unknown>) {
+    const updateMeta = installed.store.updateMeta.bind(installed.store)
+    spyOn(installed.store, 'updateMeta').mockImplementationOnce(async (...args) => {
+      await meanwhile()
+      return updateMeta(...args)
+    })
+  }
+
+  test('keeping both leaves the upload a replace finished after the download, refusing', async () => {
+    const offered = await namedConflict()
+    // The stored version is downloaded, then another window replaces with the save, which uploads.
+    const removeUnlessChanged = getOutbox().removeUnlessChanged.bind(getOutbox())
+    spyOn(getOutbox(), 'removeUnlessChanged').mockImplementationOnce(async (...args) => {
+      await replaceStoredVersion('canvas-1', offered)
+      await drain()
+      return removeUnlessChanged(...args)
+    })
+
+    await expect(keepBothVersions('canvas-1', 'Design (copy)', offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
+
+    expect([...(installed.provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1, 2])
+    expect([...((await installed.store.readFig('canvas-1')) ?? [])]).toEqual([1, 2])
+    // Synced as the save it uploaded, not as the stored version downloaded before.
+    expect(await installed.store.getMeta('canvas-1')).toMatchObject({
+      syncStatus: 'synced',
+      syncedRevision: 2,
+      syncedRemoteRevision: 'r4'
+    })
+  })
+
+  test('leaves the stored version another window took, refusing', async () => {
+    const offered = await namedConflict()
+    duringStateWrite(() => takeStoredVersion('canvas-1', offered))
+
+    await expect(replaceStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
+
+    expect(await installed.store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'synced' })
+    expect(await getOutbox().list()).toEqual([])
+  })
+
+  test('leaves the copy a replace that finished meanwhile synced, refusing', async () => {
+    const offered = await namedConflict()
+    // Another window replaces with the save, and it uploads.
+    duringStateWrite(async () => {
+      await replaceStoredVersion('canvas-1', offered)
+      await drain()
+    })
+
+    await expect(replaceStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
+
+    expect(await installed.store.getMeta('canvas-1')).toMatchObject({
+      syncStatus: 'synced',
+      remoteRevision: 'r3'
+    })
+    expect(await getOutbox().list()).toEqual([])
+  })
+
+  test('leaves a newer conflict the same save met since, refusing', async () => {
+    const offered = await namedConflict()
+    // Another window replaces with the save, and it conflicts again with a newer revision.
+    duringStateWrite(async () => {
+      await replaceStoredVersion('canvas-1', offered)
+      installed.provider.saveElsewhere('canvas-1', new Uint8Array([8]))
+      await drain()
+    })
+
+    await expect(replaceStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
+    await drain()
+
+    expect(await readStorageConflict('canvas-1')).toMatchObject({ conflictRevision: 'r3' })
+    // The other window's replace met the newer revision; this one sent nothing more.
+    expect(installed.provider.writes.map((write) => write.base)).toEqual([null, 'r1', 'r2'])
+  })
+})
+
+describe('taking the stored version while a save made from the conflicting one is queued', () => {
+  /**
+   * The tab of the conflicting save saves again, from it; `beforeQueued` runs once its bytes are
+   * in the copy and before it is queued, as another window's choice can.
+   */
+  async function saveFromConflict(offered: StorageConflict, beforeQueued: () => Promise<void>) {
+    return persistStorageCanvasLocally(
+      {
+        ...location,
+        canvasId: 'canvas-1',
+        name: 'Design',
+        figBytes: new Uint8Array([1, 2, 3]),
+        coverBytes: null,
+        base: { localRevision: offered.revision, remoteRevision: 'r1' }
+      },
+      {
+        store: installed.store,
+        enqueueCanvas: async (input: PutCanvasInput) => {
+          await beforeQueued()
+          return enqueuePutCanvas(input)
+        }
+      }
+    )
+  }
+
+  /** The descendant's save conflicts on its own, built on what the conflicting save built on. */
+  async function expectConflictsOnItsOwn(revision: number) {
+    await drain()
+    expect([...((await installed.store.readFig('canvas-1')) ?? [])]).toEqual([1, 2, 3])
+    expect([...(installed.provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([9])
+    // Nothing uploads on a base the conflict was not settled to.
+    expect(installed.provider.writes.map((write) => write.base)).toEqual([null, 'r1', 'r1'])
+    expect(await readStorageConflict('canvas-1')).toEqual({ revision, conflictRevision: 'r2' })
+  }
+
+  test('refuses Use Cloud in another window before the save is queued', async () => {
+    const offered = await namedConflict()
+    setOnline(false)
+    const refused: unknown[] = []
+
+    const saved = await saveFromConflict(offered, () =>
+      takeStoredVersion('canvas-1', offered).then(
+        () => undefined,
+        (error: unknown) => void refused.push(error)
+      )
+    )
+    setOnline(true)
+
+    expect(refused).toHaveLength(1)
+    expect(refused[0]).toBeInstanceOf(StorageConflictChangedError)
+    await expectConflictsOnItsOwn(saved.revision)
+  })
+
+  test('refuses Keep both in another window before the save is queued', async () => {
+    const offered = await namedConflict()
+    setOnline(false)
+    const refused: unknown[] = []
+
+    const saved = await saveFromConflict(offered, () =>
+      keepBothVersions('canvas-1', 'Design (copy)', offered).then(
+        () => undefined,
+        (error: unknown) => void refused.push(error)
+      )
+    )
+    setOnline(true)
+
+    expect(refused[0]).toBeInstanceOf(StorageConflictChangedError)
+    await expectConflictsOnItsOwn(saved.revision)
+  })
+
+  test('refuses Use Cloud once the save is queued in the conflicting one’s place', async () => {
+    const offered = await namedConflict()
+    setOnline(false)
+    const saved = await saveFromConflict(offered, async () => undefined)
+
+    await expect(takeStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
+    setOnline(true)
+
+    await expectConflictsOnItsOwn(saved.revision)
+  })
+
+  test('leaves nothing on the base of a replace refused meanwhile', async () => {
+    const offered = await namedConflict()
+    // As a replace has written the copy's base and waits to rebase the conflicting save, a save
+    // is made from it and Use Cloud is chosen in another window before that save is queued.
+    const update = getOutbox().update.bind(getOutbox())
+    spyOn(getOutbox(), 'update').mockImplementationOnce(async (job, matches) => {
+      setOnline(false)
+      await saveFromConflict(offered, () =>
+        takeStoredVersion('canvas-1', offered).then(
+          () => undefined,
+          () => undefined
+        )
+      )
+      setOnline(true)
+      return update(job, matches)
+    })
+
+    await expect(replaceStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
+    await drain()
+
+    expect([...(installed.provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([9])
+    expect(installed.provider.writes.map((write) => write.base)).not.toContain('r2')
+    expect(await readStorageConflict('canvas-1')).not.toBeNull()
+    expect([...((await installed.store.readFig('canvas-1')) ?? [])]).toEqual([1, 2, 3])
+  })
+})

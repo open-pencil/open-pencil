@@ -14,7 +14,8 @@ import {
   resumeStorageSync,
   StorageConflictChangedError,
   syncUIState,
-  takeStoredVersion
+  takeStoredVersion,
+  type OutboxJob
 } from '@/app/storage/sync'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
@@ -284,99 +285,6 @@ describe('storage revisions', () => {
   })
 })
 
-describe('replacing with a save while another window resolves the same conflict', () => {
-  /** A save that conflicted with a revision stored elsewhere, and the choice offered for it. */
-  async function namedConflict() {
-    await save('canvas-1', [1])
-    provider.saveElsewhere('canvas-1', new Uint8Array([9]))
-    await save('canvas-1', [1, 2])
-    return offeredConflict('canvas-1')
-  }
-
-  /** Runs `meanwhile` as replacing writes the document's state. */
-  function duringStateWrite(meanwhile: () => Promise<unknown>) {
-    const updateMeta = store.updateMeta.bind(store)
-    spyOn(store, 'updateMeta').mockImplementationOnce(async (...args) => {
-      await meanwhile()
-      return updateMeta(...args)
-    })
-  }
-
-  test('keeping both leaves the upload a replace finished after the download, refusing', async () => {
-    const offered = await namedConflict()
-    // The stored version is downloaded, then another window replaces with the save, which uploads.
-    const removeUnlessChanged = getOutbox().removeUnlessChanged.bind(getOutbox())
-    spyOn(getOutbox(), 'removeUnlessChanged').mockImplementationOnce(async (...args) => {
-      await replaceStoredVersion('canvas-1', offered)
-      await drain()
-      return removeUnlessChanged(...args)
-    })
-
-    await expect(keepBothVersions('canvas-1', 'Design (copy)', offered)).rejects.toBeInstanceOf(
-      StorageConflictChangedError
-    )
-
-    expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1, 2])
-    expect([...((await store.readFig('canvas-1')) ?? [])]).toEqual([1, 2])
-    // Synced as the save it uploaded, not as the stored version downloaded before.
-    expect(await store.getMeta('canvas-1')).toMatchObject({
-      syncStatus: 'synced',
-      syncedRevision: 2,
-      syncedRemoteRevision: 'r4'
-    })
-  })
-
-  test('leaves the stored version another window took, refusing', async () => {
-    const offered = await namedConflict()
-    duringStateWrite(() => takeStoredVersion('canvas-1', offered))
-
-    await expect(replaceStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
-      StorageConflictChangedError
-    )
-
-    expect(await store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'synced' })
-    expect(await getOutbox().list()).toEqual([])
-  })
-
-  test('leaves the copy a replace that finished meanwhile synced, refusing', async () => {
-    const offered = await namedConflict()
-    // Another window replaces with the save, and it uploads.
-    duringStateWrite(async () => {
-      await replaceStoredVersion('canvas-1', offered)
-      await drain()
-    })
-
-    await expect(replaceStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
-      StorageConflictChangedError
-    )
-
-    expect(await store.getMeta('canvas-1')).toMatchObject({
-      syncStatus: 'synced',
-      remoteRevision: 'r3'
-    })
-    expect(await getOutbox().list()).toEqual([])
-  })
-
-  test('leaves a newer conflict the same save met since, refusing', async () => {
-    const offered = await namedConflict()
-    // Another window replaces with the save, and it conflicts again with a newer revision.
-    duringStateWrite(async () => {
-      await replaceStoredVersion('canvas-1', offered)
-      provider.saveElsewhere('canvas-1', new Uint8Array([8]))
-      await drain()
-    })
-
-    await expect(replaceStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
-      StorageConflictChangedError
-    )
-    await drain()
-
-    expect(await readStorageConflict('canvas-1')).toMatchObject({ conflictRevision: 'r3' })
-    // The other window's replace met the newer revision; this one sent nothing more.
-    expect(provider.writes.map((write) => write.base)).toEqual([null, 'r1', 'r2'])
-  })
-})
-
 describe('retrying saves', () => {
   test('keeps the save a replace rebased since the retry read the queue', async () => {
     await save('canvas-1', [1])
@@ -499,40 +407,82 @@ describe('a failed upload of a save another window uploaded meanwhile', () => {
     })
   })
 
-  test('leaves the copy synced when that upload finishes after the failure is recorded', async () => {
-    await save('canvas-1', [1])
-    const putDocument = provider.adapter.putDocument.bind(provider.adapter)
+  /** Another window uploads the copy's save `revision` and finishes it, removing its job. */
+  async function uploadedElsewhere(revision: number, jobId: string) {
+    const bytes = await store.readFig('canvas-1')
+    if (!bytes) throw new Error('Expected the copy')
+    const base = provider.documents.get('canvas-1')?.revision ?? null
+    const written = await putDocument(
+      'canvas-1',
+      bytes,
+      { name: 'Design', updatedAt: '' },
+      () => undefined,
+      {
+        baseRevision: base
+      }
+    )
+    await store.updateMeta('canvas-1', {
+      syncedRevision: revision,
+      syncedRemoteRevision: written.revision,
+      remoteRevision: written.revision,
+      syncStatus: 'synced',
+      lastSyncError: null
+    })
+    await getOutbox().remove(jobId)
+  }
+
+  let putDocument: RevisionedProvider['adapter']['putDocument']
+
+  /** This window's next upload fails, and `meanwhile` runs once it has rescheduled the save. */
+  function failingWhile(meanwhile: (job: OutboxJob) => Promise<void>) {
+    putDocument = provider.adapter.putDocument.bind(provider.adapter)
     spyOn(provider.adapter, 'putDocument').mockRejectedValueOnce(new Error('network down'))
-    // Another window uploads the save and finishes it once this window has rescheduled it.
     const update = getOutbox().update.bind(getOutbox())
     spyOn(getOutbox(), 'update').mockImplementationOnce(async (job, matches) => {
       const recorded = await update(job, matches)
-      const bytes = await store.readFig('canvas-1')
-      if (!bytes) throw new Error('Expected the copy')
-      const written = await putDocument(
-        'canvas-1',
-        bytes,
-        { name: 'Design', updatedAt: '' },
-        () => undefined,
-        {
-          baseRevision: 'r1'
-        }
-      )
-      await store.updateMeta('canvas-1', {
-        syncedRevision: job.revision,
-        syncedRemoteRevision: written.revision,
-        remoteRevision: written.revision,
-        syncStatus: 'synced',
-        lastSyncError: null
-      })
-      await getOutbox().remove(job.id)
+      await meanwhile(job)
       return recorded
+    })
+  }
+
+  test('leaves the copy synced when that upload finishes after the failure is recorded', async () => {
+    await save('canvas-1', [1])
+    failingWhile((job) => uploadedElsewhere(job.revision, job.id))
+
+    await save('canvas-1', [1, 2])
+
+    expect(await getOutbox().list()).toEqual([])
+    expect(await store.getMeta('canvas-1')).toMatchObject({
+      syncStatus: 'synced',
+      lastSyncError: null
+    })
+  })
+
+  test('leaves the copy synced when a later save uploads too after the failure is recorded', async () => {
+    await save('canvas-1', [1])
+    failingWhile(async (job) => {
+      await uploadedElsewhere(job.revision, job.id)
+      // A save made from it then uploads as well.
+      setOnline(false)
+      const later = await persistStorageCanvasLocally({
+        ...location,
+        canvasId: 'canvas-1',
+        name: 'Design',
+        figBytes: new Uint8Array([1, 2, 3]),
+        coverBytes: null,
+        base: { localRevision: job.revision, remoteRevision: null }
+      })
+      const [queued] = await getOutbox().list()
+      if (!queued) throw new Error('Expected the later save to be queued')
+      await uploadedElsewhere(later.revision, queued.id)
+      setOnline(true)
     })
 
     await save('canvas-1', [1, 2])
 
     expect(await getOutbox().list()).toEqual([])
     expect(await store.getMeta('canvas-1')).toMatchObject({
+      revision: 3,
       syncStatus: 'synced',
       lastSyncError: null
     })

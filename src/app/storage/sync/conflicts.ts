@@ -1,8 +1,12 @@
 import { createStorageAdapter, storageLocationOf } from '@/app/integrations/storage'
 import { createCanvasId } from '@/app/storage/id'
-import { getLocalCanvasStore, type LocalCanvasMeta } from '@/app/storage/local-store'
+import {
+  getLocalCanvasStore,
+  type LocalCanvasMeta,
+  type LocalCanvasStore
+} from '@/app/storage/local-store'
 import { kickSyncEngine } from '@/app/storage/sync/engine'
-import { getOutbox } from '@/app/storage/sync/outbox'
+import { getOutbox, type Outbox } from '@/app/storage/sync/outbox'
 import {
   persistStorageCanvasLocally,
   seedStorageCanvasFromRemote
@@ -101,7 +105,8 @@ export async function dropCanvasSaves(canvasId: string, revisions: ReadonlySet<n
  */
 async function seedUnlessWaiting(
   meta: LocalCanvasMeta,
-  content: { bytes: Uint8Array; revision: string | null }
+  content: { bytes: Uint8Array; revision: string | null },
+  ifRevision = meta.revision
 ): Promise<number | null> {
   if ((await queuedSaves(getOutbox(), meta.id)).length > 0) return null
   return seedStorageCanvasFromRemote({
@@ -111,8 +116,28 @@ async function seedUnlessWaiting(
     updatedAt: new Date().toISOString(),
     figBytes: content.bytes,
     remoteRevision: content.revision,
-    ifRevision: meta.revision
+    ifRevision
   })
+}
+
+/**
+ * The copy's revision the stored version may be written over in place of `conflicting`: refused
+ * while the copy holds a newer save that is neither queued nor settled, one a tab wrote and has
+ * yet to queue. A copy the provider's bytes were written to, as by an earlier take, is synced as
+ * that revision.
+ */
+async function revisionToTakeOver(
+  store: LocalCanvasStore,
+  outbox: Outbox,
+  conflicting: OutboxJob
+): Promise<number | undefined> {
+  // The copy first, then the queue: a save queued in between is then seen queued.
+  const copy = await store.getMeta(conflicting.canvasId)
+  if (!copy || copy.revision <= conflicting.revision) return copy?.revision
+  if (copy.syncedRevision === copy.revision) return copy.revision
+  const queued = await queuedSaves(outbox, conflicting.canvasId)
+  if (queued.some((job) => job.revision === copy.revision)) return copy.revision
+  throw new StorageConflictChangedError(conflicting.canvasId)
 }
 
 /**
@@ -141,6 +166,11 @@ async function takeStoredOver(
   const location = storageLocationOf(meta)
   const outbox = getOutbox()
   const content = await createStorageAdapter(location).getDocument(canvasId)
+  // A save written over the copy and not queued yet, as one made from the conflicting save is for
+  // a moment, would be lost under the stored version: the choice is offered again once it is
+  // queued, when it has taken the conflicting save's place and conflicts itself. The stored
+  // version goes only over the copy as checked, so a save written after the check stays too.
+  const checked = (await revisionToTakeOver(store, outbox, conflicting)) ?? meta.revision
   // Only while it still waits on that conflict: replaced with meanwhile, its upload goes ahead.
   // A save made from it that took its place stays, and conflicts in turn.
   const stillConflicted = (job: OutboxJob) =>
@@ -154,7 +184,7 @@ async function takeStoredOver(
     throw new StorageConflictChangedError(canvasId)
   }
   await store.dropKeptSaves(canvasId, conflicting.revision)
-  const localRevision = await seedUnlessWaiting(meta, content)
+  const localRevision = await seedUnlessWaiting(meta, content, checked)
   // A save made over the discarded one while the copy still held it, as while the stored
   // version was written, set it aside again; once the copy holds neither, nothing keeps it.
   await store.dropKeptSaves(canvasId, conflicting.revision)
@@ -206,6 +236,8 @@ export async function keepBothVersions(
   // replaced it in the queue, which then uploads and conflicts in turn.
   const conflicted = await conflictedCanvas(canvasId, conflict)
   const { store, meta, conflicting } = conflicted
+  // A save made from it and written over the copy, not queued yet, holds its edits by now.
+  await revisionToTakeOver(store, getOutbox(), conflicting)
   const local = (await readQueuedSave(store, canvasId, conflicting.revision))?.fig
   if (!local?.byteLength) throw new Error('This device no longer has its version of the document')
   const copyId = createCanvasId()
@@ -241,19 +273,20 @@ export async function replaceStoredVersion(
   const baseRevision = newest ?? meta.remoteRevision ?? null
   const outbox = getOutbox()
   // Only over the copy as it was checked: another window taking the stored version or keeping both
-  // meanwhile rewrote it, and its state stands. Nor once the save uploaded, as another window's
-  // replace of the same conflict finished meanwhile: the copy is synced as that upload left it.
+  // meanwhile rewrote it, and its state stands. Nor once the save uploaded, or a later one did,
+  // as another window's replace of the same conflict finished meanwhile: the copy is synced as
+  // that upload left it.
   // Until then the two write the same, and the upload, landing after, sets what it became.
   await store.updateMeta(
     canvasId,
     { syncStatus: 'pending', lastSyncError: null },
-    { expectedRevision: meta.revision, unlessSynced: conflicting.revision }
+    { expectedRevision: meta.revision, unlessSyncedSince: conflicting.revision }
   )
   // The copy's bytes now build on that revision, while they are the save that conflicted.
   await store.updateMeta(
     canvasId,
     { remoteRevision: baseRevision },
-    { expectedRevision: conflicting.revision, unlessSynced: conflicting.revision }
+    { expectedRevision: conflicting.revision, unlessSyncedSince: conflicting.revision }
   )
   // It builds on that revision alone, whatever an earlier save of its own uploaded as, and no
   // longer waits on the conflict. A save made from it that replaced it meanwhile builds on what

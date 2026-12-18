@@ -10,8 +10,11 @@ import type {
 export type UpdateLocalCanvasMetaOptions = {
   /** Apply only if the row still has this revision. */
   expectedRevision?: number
-  /** Apply only if this revision has not uploaded: the row's synced revision is another. */
-  unlessSynced?: number
+  /**
+   * Apply only while the copy has not uploaded this revision or a later one: its synced revision,
+   * if any, is older. Revisions upload in order, so a later one synced means this one is settled.
+   */
+  unlessSyncedSince?: number
 }
 
 export type RemoveLocalCanvasOptions = {

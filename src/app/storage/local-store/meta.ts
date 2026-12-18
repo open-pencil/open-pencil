@@ -16,7 +16,8 @@ export function metaUpdateApplies(
   if (options.expectedRevision != null && existing.revision !== options.expectedRevision) {
     return false
   }
-  return options.unlessSynced == null || existing.syncedRevision !== options.unlessSynced
+  const since = options.unlessSyncedSince
+  return since == null || existing.syncedRevision == null || existing.syncedRevision < since
 }
 
 /** Newest-first, tombstones hidden unless asked for. */
