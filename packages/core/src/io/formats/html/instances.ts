@@ -52,8 +52,26 @@ const PLACEMENT = [
 ] as const satisfies readonly (keyof SceneNode)[]
 
 /**
+ * Whether the page fixes a layer inside an instance at a size other than its component's
+ * layer, `main`, gives it. Only an instance has a size of its own (`isInstanceOverrideField`), so
+ * such a layer is not one an instance can show; a size its content or layout decides is the
+ * component's to decide.
+ */
+function fixesOwnSize(graph: SceneGraph, layer: SceneNode, main: SceneNode): boolean {
+  if (main.type === 'INSTANCE') return false
+  const axes = [
+    ['HORIZONTAL', 'width'],
+    ['VERTICAL', 'height']
+  ] as const
+  return axes.some(
+    ([axis, size]) => layer[size] !== main[size] && layoutSizing(graph, layer, axis) === 'FIXED'
+  )
+}
+
+/**
  * Whether `layer` draws what the component `main` draws, but for its text and its size: the
- * same layers in the same order, each looking the same.
+ * same layers in the same order, each looking the same, and none inside fixed at a size of its
+ * own.
  */
 function drawsAs(graph: SceneGraph, layer: SceneNode, main: SceneNode, root = true): boolean {
   // A layer that becomes a component has its strokes' line caps and joins written out, and an
@@ -67,7 +85,7 @@ function drawsAs(graph: SceneGraph, layer: SceneNode, main: SceneNode, root = tr
   const same = root
     ? isEqual({ ...look(layer), type: 'COMPONENT' }, look(main))
     : isEqual(look(layer), look(main))
-  if (!same) return false
+  if (!same || (!root && fixesOwnSize(graph, layer, main))) return false
   const children = graph.getChildren(layer.id)
   const mains = graph.getChildren(main.id)
   return (
