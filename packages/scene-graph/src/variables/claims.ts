@@ -4,6 +4,7 @@ import { forgetInstanceOverride, recordInstanceOverride } from '../instances'
 import { instanceLayerSource, overrideTarget } from '../instances/addressing'
 import { hasInstanceOverride } from '../instances/enclosing-overrides'
 import { INSTANCE_OVERRIDE_FIELDS } from '../instances/fields'
+import { instanceMainComponent } from '../instances/main-component'
 import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
 import type { SceneNode } from '../types'
 import type { SideField, SidedField } from './sides'
@@ -76,7 +77,11 @@ function claimedSides(
   named?: string
 ): SideField[] {
   const { whole, sides, independent } = field
-  const component = instanceLayerSource(graph, node)
+  // A copy compares with the layer it copies; an instance itself, which copies no layer, with its
+  // main component.
+  const component =
+    instanceLayerSource(graph, node) ??
+    (node.type === 'INSTANCE' ? instanceMainComponent(graph, node) : undefined)
   const reference = component ?? node
   // The component's values in the copy's coordinates, as a sync gives them.
   const factor = component ? node.componentScale / component.componentScale : 1
