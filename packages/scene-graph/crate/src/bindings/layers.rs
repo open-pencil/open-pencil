@@ -70,9 +70,11 @@ pub(super) fn is_text(record: &NodeChange) -> bool {
 }
 
 /// The fields an override entry sets that its instance then owns, as materializing records them.
-fn overridden_fields(entry: &NodeChange) -> Vec<Overridden> {
+/// A size is an override only of an instance; one claimed for another layer is not
+/// (`isInstanceOverrideField` in `packages/scene-graph/src/instances/fields.ts`).
+fn overridden_fields(entry: &NodeChange, target_is_instance: bool) -> Vec<Overridden> {
     let mut fields = Vec::new();
-    if entry.size().is_some() {
+    if target_is_instance && entry.size().is_some() {
         fields.push(Overridden::Size);
     }
     if entry.visible().is_some() {
@@ -105,6 +107,7 @@ pub(super) fn layers(
     let mut layers = Vec::with_capacity(expansion.occurrences.len());
     for (occurrence, placed) in expansion.occurrences.iter_enumerated() {
         let record = properties.of(occurrence)?;
+        let is_instance = record.r#type() == Some(&NodeType::Instance);
         let mut overrides = Vec::new();
         let mut derived_size = false;
         let mut scales = Vec::new();
@@ -143,7 +146,7 @@ pub(super) fn layers(
                             if records[expansion.occurrences[layer.owner].record].ty == ids.instance
                             {
                                 overrides.extend(
-                                    overridden_fields(&entry)
+                                    overridden_fields(&entry, is_instance)
                                         .into_iter()
                                         .map(|field| (layer.owner, field)),
                                 );
@@ -180,7 +183,7 @@ pub(super) fn layers(
         }
         layers.push(Layer {
             modes: modes_set(&record).unwrap_or_default(),
-            instance: record.r#type() == Some(&NodeType::Instance),
+            instance: is_instance,
             text: is_text(&record),
             bindings: bindings(&record),
             parent: placed.parent,
