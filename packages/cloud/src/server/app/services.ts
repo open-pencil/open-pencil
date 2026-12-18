@@ -22,16 +22,19 @@ import type { ForwardedRequestId } from '#cloud/server/logging'
 import type { ObjectStore } from '#cloud/server/objects'
 import { createUserPictures } from '#cloud/server/pictures'
 import {
+  CLOUD_FEATURE_KEYS,
   createConfiguredCloudPolicy,
   createDefaultCloudPolicy,
   createEntitlementService,
   EntitlementOpenFeatureProvider,
+  workspacePolicyContext,
   type CloudPolicy,
   type EntitlementSource
 } from '#cloud/server/policy'
 import { createDocumentReportService } from '#cloud/server/reports'
 import { createServicesTokenService, type ServicesSigningKey } from '#cloud/server/services'
 import { createDocumentSharingService } from '#cloud/server/sharing'
+import { createWebhookEndpointService, createWebhookRecorder } from '#cloud/server/webhooks'
 import { createWorkspaceMemberService, createWorkspaceService } from '#cloud/server/workspaces'
 import type { Kysely } from 'kysely'
 
@@ -90,6 +93,8 @@ export type CloudServices = {
    * it the work runs on its own, as Node lets it.
    */
   runInBackground?: (task: Promise<unknown>) => void
+  /** Told when a webhook delivery is queued, so a runtime may send it once the request finishes. */
+  onWebhookQueued?: () => void
   /** Logs errors no route handled, and reports them when the deployment configures error tracking. */
   reportError?: CloudErrorReporter
   /** The request ID this runtime trusts from what stands in front of it, such as `cf-ray`. */
@@ -124,10 +129,16 @@ export function createAppServices(services: CloudServices) {
         if (services.runInBackground) services.runInBackground(task)
       }
     : undefined
+  const webhooks = createWebhookRecorder({
+    encryptionSecret: config.authSecret,
+    publicURL: config.publicURL,
+    onQueued: services.onWebhookQueued
+  })
   const workspaceMembers = createWorkspaceMemberService(database, {
     email: services.transactionalEmail,
     publicURL: config.publicURL,
-    onSeatsChanged
+    onSeatsChanged,
+    webhooks
   })
   const enrollment =
     services.enrollment ??
@@ -139,6 +150,7 @@ export function createAppServices(services: CloudServices) {
       : createConfiguredCloudPolicy(config, database))
   const documents = createDocumentService(database, objects, {
     policy,
+    webhooks,
     technicalMaximumUploadBytes: config.technicalLimits.maximumUploadBytes,
     onVersionsChanged: services.onDocumentVersionsChanged,
     trash: {
@@ -151,6 +163,7 @@ export function createAppServices(services: CloudServices) {
   })
   const versions = createDocumentVersionService(database, objects, {
     policy,
+    webhooks,
     deploymentMode: config.deployment,
     onRestored: services.onDocumentRestored,
     onVersionsChanged: services.onDocumentVersionsChanged
@@ -200,6 +213,7 @@ export function createAppServices(services: CloudServices) {
     : undefined
   const comments = createCommentService(database, {
     sharing,
+    webhooks,
     onCommentsChanged: services.onDocumentCommentsChanged,
     notifier: services.transactionalEmail
       ? { email: services.transactionalEmail, publicURL: config.publicURL }
@@ -210,6 +224,20 @@ export function createAppServices(services: CloudServices) {
     email: services.transactionalEmail,
     adminRecipients: config.enrollmentAdminNotificationEmails,
     publicURL: config.publicURL
+  })
+  const webhookEndpoints = createWebhookEndpointService(database, {
+    encryptionSecret: config.authSecret,
+    allowPrivateAddresses: config.webhookAllowPrivateAddresses,
+    webhooksAllowed: async (workspaceId) => {
+      const context = await workspacePolicyContext(
+        database,
+        { workspaceId },
+        { deploymentMode: config.deployment }
+      )
+      // A workspace that is gone has no plan to take webhooks from.
+      return context ? policy.boolean(CLOUD_FEATURE_KEYS.webhooks, true, context) : false
+    },
+    onQueued: services.onWebhookQueued
   })
   const documentTools = createDocumentToolService({
     database,
@@ -232,7 +260,9 @@ export function createAppServices(services: CloudServices) {
     servicesTokens,
     billingTokens,
     comments,
-    reports
+    reports,
+    webhooks,
+    webhookEndpoints
   }
 }
 

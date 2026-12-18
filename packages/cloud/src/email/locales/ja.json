@@ -143,5 +143,13 @@
   "commentSomeone": "だれか",
   "openComment": "コメントを開く",
   "commentSettings": "これらのメールは通知設定に従って届きます。{link}で変更できます。",
-  "commentSettingsLink": "アカウント設定"
+  "commentSettingsLink": "アカウント設定",
+  "webhookPausedSubject": "{workspace} の Webhook が一時停止されました",
+  "webhookPausedHeading": "Webhook が一時停止されました",
+  "webhookPausedPreview": "OpenPencil は {url} へのイベント送信を停止しました。",
+  "webhookPaused": "OpenPencil は、ワークスペース「{workspace}」で {url} にイベントを送信する Webhook を一時停止しました。",
+  "webhookPausedFailing": "この Webhook への配信が 3 日間失敗し続けました。",
+  "webhookPausedGone": "このアドレスが、もう存在しないためこれ以上リクエストを送らないよう応答しました。",
+  "webhookPausedResume": "管理者が OpenPencil のワークスペースの Webhook 設定で再びオンにするまで、何も送信されません。",
+  "webhookPausedAction": "OpenPencil を開く"
 }

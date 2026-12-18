@@ -47,6 +47,11 @@ const DEFAULT_FLAGS = {
     defaultVariant: 'enabled',
     disabled: false
   },
+  [CLOUD_FEATURE_KEYS.webhooks]: {
+    variants: { enabled: true, disabled: false },
+    defaultVariant: 'enabled',
+    disabled: false
+  },
   [CLOUD_FEATURE_KEYS.maximumFileBytes]: {
     variants: { default: CLOUD_PROTOCOL_MAX_UPLOAD_BYTES },
     defaultVariant: 'default',

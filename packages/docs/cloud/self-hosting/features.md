@@ -69,6 +69,19 @@ The table also opens the MCP endpoint at `/mcp`, which apps such as ChatGPT, Cla
 
 To list your server's app in ChatGPT's app directory, OpenAI checks that you control its domain with a token from its platform. Put the token in the table, beside `enabled = true`, as `openai_apps_challenge = "<token>"`, and the server answers it as plain text at `/.well-known/openai-apps-challenge`.
 
+## Webhooks
+
+Workspace admins can add [webhooks](../webhooks) that tell other services what happens in a workspace. They're on unless `[entitlements.webhooks] enabled = false` turns them off, or a plan from the database does for an account's workspaces.
+
+Requests go only to public HTTPS addresses: the server refuses an address that resolves to a private, loopback, or link-local network, and follows no redirects. For a server whose members you trust with your network, such as one inside a company, let webhooks reach it too:
+
+```toml
+[webhooks]
+allow_private_addresses = true
+```
+
+This also takes plain `http:` addresses. Deliveries go through an outbox in PostgreSQL, like email, with each request's body encrypted until it's sent; tune it under `[workers.webhooks]`. On Cloudflare, a request sends what it queued once it finishes, and the Cron Trigger sends the rest, so a retry or a `document.changed` event waits for the next run.
+
 ## Community Gallery
 
 Add a `[community]` table with a workspace's ID to make that workspace a public gallery:

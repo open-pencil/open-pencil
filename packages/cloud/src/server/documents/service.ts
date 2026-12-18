@@ -49,6 +49,7 @@ import type { ObjectStore } from '#cloud/server/objects'
 import type { CloudPolicy } from '#cloud/server/policy/policy'
 import { storageLimitReached } from '#cloud/server/policy/storage'
 import { createStorageQuotaService, StorageQuotaExceededError } from '#cloud/server/quota'
+import { noWebhooks, type WebhookRecorder } from '#cloud/server/webhooks/record'
 import { isEmptyObject } from 'es-toolkit'
 import type { Kysely } from 'kysely'
 
@@ -61,6 +62,8 @@ export type DocumentServiceOptions = {
   trash?: DocumentTrashOptions
   /** Where cleanup the service runs itself, such as of expired uploads, reports a failure. */
   reportError?: CloudErrorReporter
+  /** Tells the workspace's webhooks about documents created, saved, trashed, and restored. */
+  webhooks?: WebhookRecorder
 }
 
 /**
@@ -105,7 +108,11 @@ export function createDocumentService(
   const cleanup = createUploadCleanupService(database, objects, options.reportError)
   const quota = createStorageQuotaService(database)
   const images = createDocumentImages(database, objects, quota)
-  const trash = createDocumentTrash(database, objects, options.trash ?? DEFAULT_TRASH_OPTIONS)
+  const webhooks = options.webhooks ?? noWebhooks
+  const trash = createDocumentTrash(database, objects, {
+    ...(options.trash ?? DEFAULT_TRASH_OPTIONS),
+    webhooks
+  })
   const { objectUploads, ...uploads } = createDocumentUploads(database, objects, {
     quota,
     images,
@@ -278,12 +285,22 @@ export function createDocumentService(
       if (!canEditDocument(access) || !(await canDeleteDocument(database, userId, documentId))) {
         throw new DocumentForbiddenError()
       }
-      await database
-        .updateTable('document')
-        .set({ deletedAt: new Date(), deletedBy: userId })
-        .where('id', '=', documentId)
-        .where('deletedAt', 'is', null)
-        .execute()
+      await database.transaction().execute(async (transaction) => {
+        const trashed = await transaction
+          .updateTable('document')
+          .set({ deletedAt: new Date(), deletedBy: userId })
+          .where('id', '=', documentId)
+          .where('deletedAt', 'is', null)
+          .returning(['id', 'workspaceId', 'name', 'kind'])
+          .executeTakeFirst()
+        if (!trashed) return
+        await webhooks.record(transaction, {
+          workspaceId: trashed.workspaceId,
+          type: 'document.trashed',
+          actor: { userId },
+          data: { document: webhooks.document(trashed) }
+        })
+      })
     },
 
     async create(
@@ -309,12 +326,22 @@ export function createDocumentService(
         throw new StorageQuotaExceededError('The owner holds their whole storage allowance')
       }
       const documentId = input.id ?? crypto.randomUUID()
-      const inserted = await insertDocument(database, {
-        id: documentId,
-        workspaceId,
-        name: input.name,
-        kind: input.kind,
-        createdBy: userId
+      const inserted = await database.transaction().execute(async (transaction) => {
+        const record = {
+          id: documentId,
+          workspaceId,
+          name: input.name,
+          kind: input.kind,
+          createdBy: userId
+        }
+        if (!(await insertDocument(transaction, record))) return false
+        await webhooks.record(transaction, {
+          workspaceId,
+          type: 'document.created',
+          actor: { userId },
+          data: { document: webhooks.document(record) }
+        })
+        return true
       })
       // Another create for the same id can land between the check above and this one.
       if (!inserted && !(await holdsDocumentId(database, workspaceId, documentId))) {

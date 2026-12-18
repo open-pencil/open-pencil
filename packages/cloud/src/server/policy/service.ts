@@ -61,6 +61,7 @@ export function createEntitlementService(
       collaboration,
       revisionHistory,
       cloudServices,
+      webhooks,
       maximumFileBytes,
       maximumStorage,
       maximumParticipants,
@@ -73,6 +74,7 @@ export function createEntitlementService(
       policy.boolean(CLOUD_FEATURE_KEYS.collaboration, false, context),
       policy.boolean(CLOUD_FEATURE_KEYS.revisionHistory, false, context),
       policy.boolean(CLOUD_FEATURE_KEYS.cloudServices, false, context),
+      policy.boolean(CLOUD_FEATURE_KEYS.webhooks, false, context),
       policy.number(CLOUD_FEATURE_KEYS.maximumFileBytes, technicalMaximumFileBytes, context),
       policy.number(CLOUD_FEATURE_KEYS.maximumStorageBytes, Number.MAX_SAFE_INTEGER, context),
       policy.number(CLOUD_FEATURE_KEYS.maximumParticipants, technicalMaximumParticipants, context),
@@ -88,7 +90,8 @@ export function createEntitlementService(
         guestPresence,
         collaboration,
         revisionHistory,
-        cloudServices
+        cloudServices,
+        webhooks
       },
       limits: {
         maximumFileBytes: Math.min(technicalMaximumFileBytes, maximumFileBytes),

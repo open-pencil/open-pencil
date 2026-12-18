@@ -143,5 +143,13 @@
   "commentSomeone": "شخص ما",
   "openComment": "افتح التعليق",
   "commentSettings": "تصلك هذه الرسائل وفق إعدادات الإشعارات لديك. غيّرها في {link}.",
-  "commentSettingsLink": "إعدادات حسابك"
+  "commentSettingsLink": "إعدادات حسابك",
+  "webhookPausedSubject": "تم إيقاف Webhook مؤقتًا في {workspace}",
+  "webhookPausedHeading": "تم إيقاف Webhook مؤقتًا",
+  "webhookPausedPreview": "توقّف OpenPencil عن إرسال الأحداث إلى {url}.",
+  "webhookPaused": "أوقف OpenPencil مؤقتًا Webhook في مساحة العمل «{workspace}» يرسل الأحداث إلى {url}.",
+  "webhookPausedFailing": "ظل إرسال الأحداث إليه يفشل طوال ثلاثة أيام.",
+  "webhookPausedGone": "أجاب العنوان بأنه لم يعد موجودًا وطلب عدم إرسال مزيد من الطلبات.",
+  "webhookPausedResume": "لن يُرسل إليه شيء بعد الآن إلى أن يعيد أحد مسؤولي مساحة العمل تشغيله من إعدادات Webhooks لمساحة العمل في OpenPencil.",
+  "webhookPausedAction": "فتح OpenPencil"
 }

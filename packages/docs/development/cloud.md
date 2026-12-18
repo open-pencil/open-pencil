@@ -759,6 +759,14 @@ and a worker claims bounded batches with retries. The Node runtime sends through
 Nodemailer. On Cloudflare, Email Service sends what a request queued once the request finishes, and
 a Cron Trigger retries the rest; `email.transport = "none"` disables delivery.
 
+## Webhooks
+
+A workspace's admins name endpoints that hear about its documents, versions, statuses, comments, and members (`packages/cloud/src/contract/webhooks.ts`). A domain records an event through the `WebhookRecorder` in the transaction that made the change, so one that rolls back sends nothing: the recorder writes one `webhook_delivery` row for each endpoint that subscribes, its body encrypted with a key derived from the server's secret and the endpoint. `document.changed` coalesces: the first save of a burst waits five minutes as a pending row, and later saves only replace its body, through a unique index on pending rows' coalesce key.
+
+Delivery mirrors the email outbox: a batch is claimed with `FOR UPDATE SKIP LOCKED`, each request is signed as Standard Webhooks describe (`v1` HMAC-SHA256, with a rotated-out secret beside the new one for a day), and failures back off from a minute to four hours over twelve attempts. A `410` pauses the endpoint, as do three days without a success, and its admins get an email. Runtimes own the transport: Node resolves the host once, refuses any address that is not public, and pins the connection to the checked addresses; a Worker resolves and checks the host, then fetches by name, since it cannot pin. Neither follows redirects nor reads a response body.
+
+Layer statuses live inside the document, which the server never decodes, so each save from the editor lists its layers with a status, and the server compares the list with the previous save's to tell `status.changed`. A save that lists nothing keeps the last list; the first list of a document with earlier saves only sets where the comparison starts.
+
 ## Tests
 
 | Level       | Location                                                      | Needs                   |

@@ -7,6 +7,7 @@ import type { ObjectStore } from '#cloud/server/objects'
 import type { CloudPolicy } from '#cloud/server/policy/policy'
 import { createStorageLimitNoticeService } from '#cloud/server/quota'
 import { createRateLimitCleanupService } from '#cloud/server/rate-limit/cleanup'
+import { pruneWebhookDeliveries } from '#cloud/server/webhooks/delivery'
 import type { Kysely } from 'kysely'
 
 import { createDocumentCleanupService } from './documents'
@@ -37,6 +38,7 @@ export function createCleanupServices(
     }),
     rateLimits: createRateLimitCleanupService(database),
     pairingCodes: createPairingCodeCleanupService(database),
+    webhookDeliveries: { prune: (before) => pruneWebhookDeliveries(database, before) },
     storageLimits: email
       ? createStorageLimitNoticeService(database, {
           policy,

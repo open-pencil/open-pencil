@@ -10,7 +10,8 @@ export const CLOUD_FEATURE_KEYS = {
   maximumStorageBytes: 'cloud.storage.maximum-bytes',
   maximumParticipants: 'cloud.collaboration.maximum-participants',
   cloudServices: 'cloud.services.enabled',
-  monthlyCreditAllowance: 'cloud.services.monthly-credit-allowance'
+  monthlyCreditAllowance: 'cloud.services.monthly-credit-allowance',
+  webhooks: 'cloud.webhooks.enabled'
 } as const
 
 export type CloudPolicyContext = {

@@ -190,6 +190,14 @@ const rawCloudServerConfigSchema = v.object({
   usageReportToken: v.optional(v.pipe(v.string(), v.minLength(32))),
   /** Whether people may connect apps through OAuth, with this server as their authorization server. */
   oauthEnabled: v.optional(v.boolean(), false),
+  /** Whether webhooks may reach private networks and plain HTTP; see `[webhooks]`. */
+  webhookAllowPrivateAddresses: v.optional(v.boolean(), false),
+  webhookBatchSize: v.optional(
+    v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1000)),
+    50
+  ),
+  webhookIntervalMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1000)), 15_000),
+  webhookLeaseDurationMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1000)), 2 * 60_000),
   /** The token that proves the server's domain to OpenAI when its app is submitted to ChatGPT. */
   openAIAppsChallenge: v.optional(v.pipe(v.string(), v.regex(/^\S+$/))),
   /**

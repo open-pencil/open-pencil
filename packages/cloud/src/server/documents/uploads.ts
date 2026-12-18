@@ -1,6 +1,8 @@
 import type {
+  CloudDocumentKind,
   CommitImageUploadsInput,
   CommitUploadInput,
+  SavedLayerStatus,
   CreateUploadInput,
   DocumentSummary,
   ImageUploadOffer,
@@ -24,6 +26,8 @@ import type { ObjectStore, StoredObject } from '#cloud/server/objects'
 import { storageLimitReached } from '#cloud/server/policy/storage'
 import { StorageQuotaExceededError, type StorageQuotaService } from '#cloud/server/quota'
 import { recordSave } from '#cloud/server/usage/activity'
+import { noWebhooks } from '#cloud/server/webhooks/record'
+import { layerStatusChanges } from '#cloud/server/webhooks/statuses'
 import { isUndefined, limitAsync, omitBy, uniq, uniqBy } from 'es-toolkit'
 import type { Kysely, Transaction } from 'kysely'
 
@@ -60,10 +64,12 @@ export function createDocumentUploads(
     images: DocumentImages
     options: Pick<
       DocumentServiceOptions,
-      'policy' | 'technicalMaximumUploadBytes' | 'onVersionsChanged'
+      'policy' | 'technicalMaximumUploadBytes' | 'onVersionsChanged' | 'webhooks'
     >
   }
 ) {
+  const webhooks = options.webhooks ?? noWebhooks
+
   /**
    * Refuses to land an upload once its document's owner holds their whole storage allowance, as
    * when their plan shrank after the upload was offered; an upload already landed is not landed
@@ -73,6 +79,57 @@ export function createDocumentUploads(
     if (await storageLimitReached(database, options.policy, { documentId })) {
       throw new StorageQuotaExceededError('The owner holds their whole storage allowance')
     }
+  }
+
+  /**
+   * Tells the workspace's webhooks what a save changed: its title, its content, which they hear
+   * of once per burst of saves, and the statuses of its layers. A document's first save with a
+   * list compares it with no statuses, unless it had saves before, whose statuses nobody listed:
+   * that list only sets where the next save starts from.
+   */
+  async function recordSaveEvents(
+    transaction: Transaction<CloudDatabase>,
+    save: {
+      userId: string
+      workspaceId: string
+      revisionId: string
+      before: {
+        currentRevisionId: string | null
+        name: string
+        statuses: SavedLayerStatus[] | null
+      }
+      after: { id: string; name: string; kind: CloudDocumentKind }
+      statuses: CommitUploadInput['statuses']
+    }
+  ): Promise<void> {
+    const document = webhooks.document(save.after)
+    const actor = { userId: save.userId }
+    const { workspaceId } = save
+    if (save.after.name !== save.before.name) {
+      await webhooks.record(transaction, {
+        workspaceId,
+        type: 'document.renamed',
+        actor,
+        data: { document, previousName: save.before.name }
+      })
+    }
+    await webhooks.record(transaction, {
+      workspaceId,
+      type: 'document.changed',
+      actor,
+      data: { document, revision: { id: save.revisionId, savedAt: new Date().toISOString() } }
+    })
+    if (!save.statuses) return
+    const previous = save.before.statuses ?? (save.before.currentRevisionId ? null : [])
+    if (!previous) return
+    const layers = layerStatusChanges(previous, save.statuses)
+    if (layers.length === 0) return
+    await webhooks.record(transaction, {
+      workspaceId,
+      type: 'status.changed',
+      actor,
+      data: { document, revision: { id: save.revisionId }, layers }
+    })
   }
 
   /**
@@ -91,7 +148,8 @@ export function createDocumentUploads(
       images: revisionImages,
       cover,
       name,
-      kind
+      kind,
+      statuses
     }: {
       userId: string
       uploadId: string
@@ -108,6 +166,7 @@ export function createDocumentUploads(
       cover: CommitUploadInput['cover']
       name: CommitUploadInput['name']
       kind: CommitUploadInput['kind']
+      statuses: CommitUploadInput['statuses']
     }
   ): Promise<boolean> {
     const lockedUpload = await transaction
@@ -120,7 +179,7 @@ export function createDocumentUploads(
     if (lockedUpload.status !== 'finalizing') throw new UploadInvalidError()
     const document = await transaction
       .selectFrom('document')
-      .select(['currentRevisionId'])
+      .select(['currentRevisionId', 'name', 'kind', 'statuses'])
       .where('id', '=', upload.documentId)
       .forUpdate()
       .executeTakeFirstOrThrow()
@@ -169,11 +228,21 @@ export function createDocumentUploads(
       .set({
         // A revision may also retitle its document, or say the file it holds is a board.
         ...omitBy({ name, kind }, isUndefined),
+        // A save that lists no statuses, as an older editor's, leaves the last list to compare with.
+        ...(statuses ? { statuses: JSON.stringify(statuses) } : {}),
         currentRevisionId: revisionId,
         version: (expression) => expression('version', '+', 1)
       })
       .where('id', '=', upload.documentId)
       .execute()
+    await recordSaveEvents(transaction, {
+      userId,
+      workspaceId: upload.workspaceId,
+      revisionId,
+      before: document,
+      after: { id: upload.documentId, name: name ?? document.name, kind: kind ?? document.kind },
+      statuses
+    })
     const checkpointed = await recordCheckpoint(transaction, {
       documentId: upload.documentId,
       previousRevisionId: document.currentRevisionId,
@@ -317,7 +386,8 @@ export function createDocumentUploads(
                   images: input.images,
                   cover: input.cover,
                   name: input.name,
-                  kind: input.kind
+                  kind: input.kind,
+                  statuses: input.statuses
                 })
               )
             )

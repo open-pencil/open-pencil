@@ -23,6 +23,7 @@ import type { ObjectStore } from '#cloud/server/objects'
 import type { CloudPolicyContext } from '#cloud/server/policy/keys'
 import type { CloudPolicy } from '#cloud/server/policy/policy'
 import { recordSave } from '#cloud/server/usage/activity'
+import { noWebhooks, type WebhookRecorder } from '#cloud/server/webhooks/record'
 import type { Kysely, Transaction } from 'kysely'
 
 import { announceVersions, keepRevision } from './checkpoint'
@@ -75,9 +76,12 @@ export function createDocumentVersionService(
     onRestored?: (documentId: string) => void
     /** Called once the history changes: a version named, renamed, or turned back into an autosave. */
     onVersionsChanged?: (documentId: string) => void
+    /** Tells the workspace's webhooks about versions someone saved. */
+    webhooks?: WebhookRecorder
   } = {}
 ) {
   const deploymentMode = options.deploymentMode ?? 'self-hosted'
+  const webhooks = options.webhooks ?? noWebhooks
   function versions() {
     return database
       .selectFrom('documentVersion')
@@ -257,24 +261,36 @@ export function createDocumentVersionService(
       const revisionId = document.currentRevisionId
       if (!revisionId) throw new DocumentNotFoundError()
       const description = input.description || null
-      await database
-        .insertInto('documentVersion')
-        .values({
-          id: crypto.randomUUID(),
-          documentId,
-          revisionId,
-          kind: 'named',
-          name: input.name,
-          description,
-          createdBy: userId,
-          restoredFromVersionId: null
+      await database.transaction().execute(async (transaction) => {
+        const saved = await transaction
+          .insertInto('documentVersion')
+          .values({
+            id: crypto.randomUUID(),
+            documentId,
+            revisionId,
+            kind: 'named',
+            name: input.name,
+            description,
+            createdBy: userId,
+            restoredFromVersionId: null
+          })
+          .onConflict((conflict) =>
+            conflict
+              .column('revisionId')
+              .doUpdateSet({ kind: 'named', name: input.name, description })
+          )
+          .returning('id')
+          .executeTakeFirstOrThrow()
+        await webhooks.record(transaction, {
+          workspaceId: document.workspaceId,
+          type: 'version.created',
+          actor: { userId },
+          data: {
+            document: webhooks.document(document),
+            version: { id: saved.id, title: input.name, description: description ?? '' }
+          }
         })
-        .onConflict((conflict) =>
-          conflict
-            .column('revisionId')
-            .doUpdateSet({ kind: 'named', name: input.name, description })
-        )
-        .execute()
+      })
       announceVersions(options.onVersionsChanged, documentId)
       const row = await versions()
         .where('documentVersion.revisionId', '=', revisionId)

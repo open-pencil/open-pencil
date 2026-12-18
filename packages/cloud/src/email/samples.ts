@@ -132,5 +132,14 @@ export const EMAIL_SAMPLES: TransactionalEmailContent[] = [
       actionURL: EMAIL_SAMPLE_URL,
       settingsURL: EMAIL_SAMPLE_URL
     }
+  },
+  {
+    kind: 'webhook-paused',
+    payload: {
+      workspaceName: 'Studio',
+      endpointURL: 'https://hooks.example.com/openpencil',
+      reason: 'failing',
+      manageURL: EMAIL_SAMPLE_URL
+    }
   }
 ]

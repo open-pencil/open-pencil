@@ -12,6 +12,7 @@ import {
   createConfiguredCloudPolicy,
   createInvitationOutbox,
   createTransactionalEmailService,
+  createWebhookDeliveries,
   reportCloudError,
   runCleanup,
   type CloudErrorReporter,
@@ -38,6 +39,7 @@ import {
 } from './relay'
 import { finishAfterResponse } from './response'
 import { assetSiteFiles } from './site'
+import { createCloudflareWebhookTransport } from './webhooks'
 import { provideXMLParser } from './xml'
 
 function emailTransport({ config }: PreparedCloudflareCloud, env: CloudflareCloudEnvironment) {
@@ -107,6 +109,19 @@ function cloudServices(
       leaseDurationMs: config.emailLeaseDurationMs,
       maximumAttempts: config.emailMaximumAttempts
     })
+  // Webhooks a request queued go out once it is done, as its email does; the cron sends the rest.
+  let webhooksQueued = false
+  const webhooks = createWebhookDeliveries(database, config, {
+    transport: createCloudflareWebhookTransport({
+      allowPrivateAddresses: config.webhookAllowPrivateAddresses
+    }),
+    email: transport ? email : undefined
+  })
+  const deliverWebhooks = () =>
+    webhooks.deliverPending({
+      batchSize: config.webhookBatchSize,
+      leaseDurationMs: config.webhookLeaseDurationMs
+    })
   return {
     config,
     database,
@@ -115,11 +130,17 @@ function cloudServices(
     transport,
     runInBackground,
     deliver,
+    deliverWebhooks,
+    onWebhookQueued: () => {
+      webhooksQueued = true
+    },
     reporter,
     /** Sends what the request queued and closes the database after everything it started. */
     finish() {
       context.waitUntil(
         Promise.allSettled(background)
+          .then(() => (webhooksQueued ? deliverWebhooks() : undefined))
+          .catch((error: unknown) => reportError('Sending webhooks failed', error, 'webhooks'))
           .then(() => (enqueued && transport ? deliver() : undefined))
           .catch((error: unknown) => reportError('Sending email failed', error, 'email'))
           .then(() => database.destroy())
@@ -128,7 +149,10 @@ function cloudServices(
   }
 }
 
-/** Cleanup, and email that failed to send after its request or that a full batch left behind. */
+/**
+ * Cleanup, webhooks due now, such as a document's changes after their window or a retry, and email
+ * that failed to send after its request or that a full batch left behind.
+ */
 async function runScheduled(
   prepared: PreparedCloudflareCloud,
   env: CloudflareCloudEnvironment,
@@ -151,6 +175,11 @@ async function runScheduled(
         cleanupPassOptions(config)
       )
     }
+    await services.deliverWebhooks().catch((error: unknown) =>
+      reportCloudError(services.reporter, 'Sending webhooks failed', error, {
+        source: 'webhooks'
+      })
+    )
     if (services.transport) await services.deliver()
   } finally {
     services.finish()
@@ -224,6 +253,7 @@ export function createCloudflareCloud(
                 pairingFor(c.env, pairing, relayJurisdiction).callPairedTool(pairing, call)
             : undefined,
           runInBackground,
+          onWebhookQueued: services.onWebhookQueued,
           reportError: services.reporter,
           forwardedRequestId: cloudflareRayId
         })
