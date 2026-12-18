@@ -23,22 +23,8 @@ export function createEditorSignals(state: EditorState) {
     events.emit(event, ...args)
   }
 
-  /**
-   * Stopping a subscription removes that subscription only. nanoevents' own stop function removes
-   * every registration of the handler, which would also end other subscriptions of the same function.
-   */
   function onEditorEvent<K extends EditorEventName>(event: K, handler: EditorEvents[K]) {
-    events.on(event, handler)
-    let subscribed = true
-    return () => {
-      if (!subscribed) return
-      subscribed = false
-      const registrations: Partial<Record<EditorEventName, unknown[]>> = events.events
-      const listeners = registrations[event]
-      const index = listeners?.indexOf(handler) ?? -1
-      // A new array, as nanoevents does, so an emit in progress keeps its own list.
-      if (listeners && index >= 0) registrations[event] = listeners.filter((_, at) => at !== index)
-    }
+    return events.on(event, handler)
   }
 
   function requestRender() {
