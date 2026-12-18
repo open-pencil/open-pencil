@@ -1,4 +1,3 @@
 - A layer inside an instance shows no resize handles and its W and H can't be typed, as in Figma, so it keeps its component's size. A slot's content still resizes, the component's default content too, which then stops following the component.
 - Scripts, the Scale tool, and patches resize a slot's content, its default content included, and a patch that sizes another layer inside an instance fails instead of setting a size Figma ignores.
 - A saved `.fig` file no longer claims a size for a layer inside an instance, which Figma ignores, and such a size from an older file or shared room no longer keeps that layer from following its component.
-- Importing HTML, an element marked as an instance stays as plain layers when the page gives a layer inside it a fixed size other than its component's, since an instance cannot keep that size.

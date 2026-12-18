@@ -155,16 +155,18 @@ describe('instances a page marks', () => {
     expect(types).toEqual(['FRAME', 'INSTANCE'])
   })
 
-  test('stay layers where the page fixes a layer inside them at a size of its own', async () => {
-    // Only an instance has a size of its own; a layer inside one takes its component's.
+  test('keep the size the page fixes a layer inside them at when their component changes', async () => {
     const bar = (marks: string, width: number) =>
       `<div ${marks} style="display:flex;padding:2px;background:#eee"><div style="width:${width}px;height:4px;background:#111"></div></div>`
     const { graph } = await readHTMLDocument(
-      `${bar('data-op-component="Bar"', 40)}<div id="row">${bar('data-op-instance="Bar"', 80)}${bar('data-op-instance="Bar"', 40)}</div>`,
+      `${bar('data-op-component="Bar"', 40)}<div id="row">${bar('data-op-instance="Bar"', 80)}</div>`,
       { components: true }
     )
-    const types = graph.getChildren(used(graph, 'row').id).map(({ type }) => type)
-    expect(types).toEqual(['FRAME', 'INSTANCE'])
+    const [instance] = graph.getChildren(used(graph, 'row').id)
+    expect(instance.type).toBe('INSTANCE')
+    graph.syncInstances(instance.componentId ?? '')
+    const [fill] = graph.getChildren(instance.id)
+    expect(fill.width).toBe(80)
   })
 
   test('name a component the page marks inside an instance another replaces', async () => {
@@ -176,15 +178,19 @@ describe('instances a page marks', () => {
     ).rejects.toThrow('The page marks an instance of Toggle, which it marks no component')
   })
 
-  test('stay layers where the page fixes a layer inside them that their component hugs', async () => {
+  test('keep the size the page fixes a layer inside them at where their component hugs it', async () => {
     const bar = (marks: string, inner: string) =>
       `<div ${marks} style="display:flex;padding:2px;background:#eee"><div style="display:flex;${inner}background:#111"><span style="display:block;width:8px;height:4px"></span></div></div>`
     const { graph } = await readHTMLDocument(
       `${bar('data-op-component="Bar"', '')}<div id="row">${bar('data-op-instance="Bar"', 'width:80px;')}</div>`,
       { components: true }
     )
-    const [layer] = graph.getChildren(used(graph, 'row').id)
-    expect(layer.type).toBe('FRAME')
+    const [instance] = graph.getChildren(used(graph, 'row').id)
+    expect(instance.type).toBe('INSTANCE')
+    graph.syncInstances(instance.componentId ?? '')
+    const [fill] = graph.getChildren(instance.id)
+    expect(fill.width).toBe(80)
+    expect(fill.primaryAxisSizing).toBe('FIXED')
   })
 
   test('stay layers where an instance inside them is of another component than their own', async () => {
