@@ -27,6 +27,13 @@ export function shadowSilhouetteDriver(page: () => Page) {
   }
 }
 
+/** Builds the inner shadow spread scene on the open page and leaves it unselected for a snapshot. */
+export function innerShadowSpreadDriver(page: () => Page) {
+  return {
+    show: () => scenes(page).build('createInnerShadowSpreadScene')
+  }
+}
+
 /** Builds the noise and texture scene on the open page and leaves it unselected for a snapshot. */
 export function grainEffectsDriver(page: () => Page) {
   return {
