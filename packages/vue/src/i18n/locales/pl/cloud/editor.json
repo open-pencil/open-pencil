@@ -144,6 +144,7 @@
   "conflictYourCopyName": "{name} (Twoja kopia)",
   "conflictYouOnThisDevice": "Ty, na tym urządzeniu",
   "conflictResolveFailed": "Nie udało się rozwiązać konfliktu. Twoje zmiany nadal są na tym urządzeniu.",
+  "conflictCopyKept": "Kopia Twojej wersji została zapisana jako „{name}”.",
   "statusViewOnlyDetail": "Możesz przeglądać i obserwować innych; Twoje zmiany do nikogo nie dotrą.",
   "statusStorageFull": "Brak miejsca",
   "statusStorageFullDetail": "Właściciel tego pliku wykorzystał całe swoje miejsce, więc plik jest tylko do odczytu, dopóki miejsce się nie zwolni lub jego plan się nie powiększy. Nadal można go otworzyć, pobrać i usunąć.",

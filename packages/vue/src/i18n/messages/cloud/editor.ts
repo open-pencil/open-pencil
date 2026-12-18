@@ -196,6 +196,7 @@ export const cloudMessageDefaults = {
   conflictYourCopyName: params('{name} (your copy)'),
   conflictYouOnThisDevice: 'You, on this device',
   conflictResolveFailed: 'Couldn’t resolve the conflict. Your changes are still on this device.',
+  conflictCopyKept: params('A copy of your version was saved as “{name}”.'),
 
   // Status
   statusViewOnlyDetail: 'You can look around and follow others; your changes won’t reach anyone.',

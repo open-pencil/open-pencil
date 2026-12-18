@@ -22,7 +22,7 @@ import {
 } from '#tests/helpers/storage/windows'
 
 const storage = useStorageWindows()
-const { openWindow, editAndSave, stored, bases } = storage
+const { openWindow, editAndSave, stored, local, bases } = storage
 
 describe('two windows of one stored document', () => {
   test('a save from content another window has since replaced conflicts', async () => {
@@ -343,5 +343,27 @@ describe('a room’s saver', () => {
     expect(bases()).toEqual(['r2'])
     expect(stored()).toEqual(roomWork)
     expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+  })
+})
+
+describe('a window opening a document another window saves meanwhile', () => {
+  test('keeps that save rather than the version it downloaded', async () => {
+    const saving = await openWindow()
+    // A newer revision is stored from another device, so the next window to open downloads it.
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array(stored()))
+    const read = storage.provider.holdNextRead()
+    const opening = openWindow()
+    await read.reached
+    // The other window saves while the download is on its way.
+    setOnline(false)
+    const saved = await editAndSave(saving, 'Saved')
+    read.release()
+    await opening
+    setOnline(true)
+    await drain()
+
+    // It builds on the revision its window opened, so it conflicts with the newer one, kept.
+    expect(await readStorageConflict(binding.documentId)).not.toBeNull()
+    expect(await local()).toEqual(saved)
   })
 })

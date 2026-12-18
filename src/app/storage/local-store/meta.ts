@@ -78,9 +78,12 @@ export class LocalCopyChangedError extends Error {
   }
 }
 
-/** Refuses a conditional write over a copy that moved on from its `ifRevision`, or is gone. */
+/**
+ * Refuses a conditional write over a copy that moved on from its `ifRevision`, or is gone; with a
+ * null one, over a copy written since there was none.
+ */
 export function checkWriteOver(input: LocalCanvasWriteInput, existing: LocalCanvasMeta | null) {
-  if (input.ifRevision !== undefined && existing?.revision !== input.ifRevision) {
+  if (input.ifRevision !== undefined && (existing?.revision ?? null) !== input.ifRevision) {
     throw new LocalCopyChangedError(input.id)
   }
 }

@@ -77,9 +77,10 @@ export type LocalCanvasWriteInput = LocalCanvasLocation & {
   editedFrom?: string | null
   /**
    * Writes only over this revision of the copy, checked with the write; a copy another window
-   * saved over since stays, and the write fails with `LocalCopyChangedError`.
+   * saved over since stays, and the write fails with `LocalCopyChangedError`. Null writes only
+   * while there is no copy yet; left out, the write goes over whatever copy there is.
    */
-  ifRevision?: number
+  ifRevision?: number | null
 }
 
 /** The state a copy must still be in for a conditional removal to go ahead. */

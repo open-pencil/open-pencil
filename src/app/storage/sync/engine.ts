@@ -124,10 +124,15 @@ async function runJob(job: OutboxJob): Promise<void> {
   // mid-upload; saves made from anything else keep the revision they were made from.
   // Recorded whether or not the provider names revisions, so a retry after this finishes only
   // what is left here rather than sending the save again.
-  await store.updateMeta(job.canvasId, {
-    syncedRevision: job.revision,
-    syncedRemoteRevision: written.revision
-  })
+  // Only while no upload of it, or of a later save, is recorded yet: another window that sent the
+  // same save meanwhile, as a replace after this upload's answer was delayed, left the copy as
+  // its upload stored it, and this answer is the older one.
+  const recorded = await store.updateMeta(
+    job.canvasId,
+    { syncedRevision: job.revision, syncedRemoteRevision: written.revision },
+    { unlessSyncedSince: job.revision }
+  )
+  if (!recorded) return
   await finishUpload(job, location, written.revision)
 }
 

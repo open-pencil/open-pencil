@@ -141,9 +141,15 @@ async function confirm(picked: CloudConflictChoice) {
       conflict
     )
   } catch (error) {
-    // Resolved elsewhere meanwhile: the choice opens again for a save that conflicted since.
-    if (!(error instanceof StorageConflictChangedError)) toast.error(t.value.conflictResolveFailed)
-    else if (await openConflict()) toast.info(t.value.statusConflictDetail)
+    if (!(error instanceof StorageConflictChangedError)) {
+      toast.error(t.value.conflictResolveFailed)
+      return
+    }
+    // Resolved elsewhere meanwhile: the choice opens again for a save that conflicted since. A
+    // copy keeping both made before the original refused stays, and the person is told of it.
+    const reopened = await openConflict()
+    if (error.keptCopy) toast.info(t.value.conflictCopyKept({ name: error.keptCopy.name }))
+    else if (reopened) toast.info(t.value.statusConflictDetail)
   }
 }
 

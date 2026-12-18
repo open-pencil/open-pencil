@@ -1,4 +1,4 @@
-import { afterEach, beforeEach } from 'bun:test'
+import { afterEach, beforeEach, spyOn } from 'bun:test'
 
 import { createDeferred } from '@open-pencil/std/async'
 
@@ -212,4 +212,13 @@ export function useRevisionedStorage(location: StorageLocation) {
     await drainStorageSync()
   }
   return { installed, save }
+}
+
+/** The next write to `store`'s document states waits for `meanwhile`, as another window's work. */
+export function duringNextStateWrite(store: LocalCanvasStore, meanwhile: () => Promise<unknown>) {
+  const updateMeta = store.updateMeta.bind(store)
+  spyOn(store, 'updateMeta').mockImplementationOnce(async (...args) => {
+    await meanwhile()
+    return updateMeta(...args)
+  })
 }
