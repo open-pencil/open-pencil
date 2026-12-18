@@ -56,10 +56,10 @@ const kilobytes = (bytes: Uint8Array) => `${Math.max(1, Math.round(bytes.byteLen
 
 /**
  * Lumen's motion, as a team would hand it to an app: three phone screens, a landing hero, and
- * playing their timelines, two boards of micro-interactions and shape keyframes, and a handoff
- * listing the Lottie files. Two are Airbnb's samples brought in as files, the heart recoloured in
- * Lumen's violet; the third is the tuning rings drawn here, exported as Lottie, and brought back
- * into the Tuning screen.
+ * the screens laid on an isometric stack, each playing its timeline; two boards of
+ * micro-interactions and shape keyframes; and a handoff listing the Lottie files. Two are Airbnb's
+ * samples brought in as files, the heart recoloured in Lumen's violet; the third is the tuning
+ * rings drawn here, exported as Lottie, and brought back into the Tuning screen.
  */
 export async function buildDemoMotion(): Promise<Uint8Array> {
   return withMeasuringRenderer(async (renderer) => {
