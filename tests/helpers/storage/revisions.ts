@@ -1,3 +1,5 @@
+import { afterEach, beforeEach } from 'bun:test'
+
 import { createDeferred } from '@open-pencil/std/async'
 
 import {
@@ -14,6 +16,7 @@ import {
   createMemoryOutbox,
   getOutbox,
   kickSyncEngine,
+  persistStorageCanvasLocally,
   readStorageConflict,
   resetOutboxForTests,
   type StorageConflict
@@ -186,4 +189,27 @@ export async function offeredConflict(id: string): Promise<StorageConflict> {
   const conflict = await readStorageConflict(id)
   if (!conflict) throw new Error(`${id} has no conflict`)
   return conflict
+}
+
+/**
+ * Revisioned storage at `location`, installed before each test and removed after it: what is
+ * installed, and a save of `bytes` that the queue then drains.
+ */
+export function useRevisionedStorage(location: StorageLocation) {
+  const installed = {} as ReturnType<typeof installRevisionedStorage>
+  beforeEach(() => {
+    Object.assign(installed, installRevisionedStorage(location))
+  })
+  afterEach(resetRevisionedStorage)
+  async function save(canvasId: string, bytes: number[]) {
+    await persistStorageCanvasLocally({
+      ...location,
+      canvasId,
+      name: 'Design',
+      figBytes: new Uint8Array(bytes),
+      coverBytes: null
+    })
+    await drainStorageSync()
+  }
+  return { installed, save }
 }
