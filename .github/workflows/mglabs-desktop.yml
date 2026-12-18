@@ -154,7 +154,7 @@ jobs:
           else
             grep -Eiq 'x86[_-]64|amd64' <<< "$description"
           fi
-          version=$(node -p 'require("./package.json").version')
+          version=$(node -p 'require("./desktop/tauri.mglabs.conf.json").version')
           mkdir -p installers
           case "$RUNNER_OS" in
             Windows) extensions=(exe) ;;

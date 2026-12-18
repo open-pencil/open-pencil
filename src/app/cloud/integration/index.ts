@@ -1,7 +1,8 @@
 import { watchEffect } from 'vue'
 
 import { siteProfile } from '@/app/settings/site-profile'
-import { IS_CLOUD_SITE } from '@/constants'
+import { activeTab } from '@/app/tabs'
+import { IS_CLOUD_SITE, IS_TAURI } from '@/constants'
 
 import { watchCloudComments } from '../comments/sync'
 import { watchCloudDocumentNotices } from '../documents/notifications'
@@ -12,10 +13,11 @@ import { watchCloudDocumentNotices } from '../documents/notifications'
  */
 import type { SaveToCloud } from '../drafts/save'
 import { watchCloudRooms } from '../rooms/live'
-import { cloudServers, isCloudSiteServer } from '../servers/store'
+import { cloudServers, homeCloudServer, isCloudSiteServer } from '../servers/store'
 import { cloudConnection } from '../sessions/connection'
 import { watchCloudAccountSwitches } from '../sessions/forget'
 import { startCloudSessions } from '../sessions/startup'
+import { CLOUD_STORAGE_PROVIDER_ID } from '../sessions/token'
 
 export {
   cloudAIAvailable,
@@ -60,8 +62,17 @@ export function startCloud(options: {
   saveTo: SaveToCloud
 }): () => void {
   const stopProfile = watchEffect(() => {
-    const server = IS_CLOUD_SITE && cloudServers.value.find((entry) => isCloudSiteServer(entry.id))
-    const connection = server ? cloudConnection(server.id) : null
+    const binding = IS_TAURI ? activeTab.value?.store.getStorageBinding() : null
+    const desktopServer =
+      binding?.providerId === CLOUD_STORAGE_PROVIDER_ID
+        ? binding.profileId
+        : homeCloudServer.value?.id
+    const serverId = IS_CLOUD_SITE
+      ? cloudServers.value.find((entry) => isCloudSiteServer(entry.id))?.id
+      : IS_TAURI
+        ? desktopServer
+        : null
+    const connection = serverId ? cloudConnection(serverId) : null
     siteProfile.value = connection?.state === 'signed-in' ? connection.account : null
   })
   const stopRooms = watchCloudRooms()

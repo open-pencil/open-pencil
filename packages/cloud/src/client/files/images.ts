@@ -3,12 +3,14 @@ import {
   type CommitImageUploadsInput,
   type ObjectUploadTarget
 } from '#cloud/contract'
-import { limitAsync, sumBy } from 'es-toolkit'
+import { chunk, limitAsync, sumBy } from 'es-toolkit'
 
 import type { CloudAPIClient } from '../api'
 import { putCloudObject, type CloudObjectFetch } from './objects'
 
 const IMAGE_UPLOAD_CONCURRENCY = 4
+// Keep upload URLs fresh and commit progress before requesting another batch.
+const IMAGE_OFFER_BATCH = 64
 /** How much of a request one image commit may fill: each upload brings its parts' ETags. */
 const IMAGE_COMMIT_BYTES = CLOUD_API_MAX_BODY_BYTES / 2
 
@@ -65,25 +67,27 @@ export async function uploadCloudImages(input: {
 }): Promise<void> {
   if (input.images.length === 0) return
   const byChecksum = new Map(input.images.map((image) => [image.checksum, image.bytes]))
-  const offers = await input.cloud.requestImageUploads(input.documentId, {
-    images: [...byChecksum].map(([checksum, bytes]) => ({ checksum, byteSize: bytes.byteLength }))
-  })
-  if (offers.length === 0) return
   const put = limitAsync(
     (target: ObjectUploadTarget, bytes: Uint8Array) =>
       putCloudObject(target, { bytes, objectFetch: input.objectFetch, signal: input.signal }),
     IMAGE_UPLOAD_CONCURRENCY
   )
-  const uploaded = await Promise.all(
-    offers.map(async (offer) => {
-      const bytes = byChecksum.get(offer.checksum)
-      if (!bytes) throw new Error('The server offered an upload for an image this save lacks')
-      const multipart = await put(offer.upload, bytes)
-      return { uploadId: offer.uploadId, checksum: offer.checksum, multipart }
+  for (const entries of chunk([...byChecksum], IMAGE_OFFER_BATCH)) {
+    input.signal?.throwIfAborted()
+    const offers = await input.cloud.requestImageUploads(input.documentId, {
+      images: entries.map(([checksum, bytes]) => ({ checksum, byteSize: bytes.byteLength }))
     })
-  )
-  // As few commits as fit the server's body limit, in turn, however many images a save adds.
-  for (const batch of imageCommitBatches(uploaded)) {
-    await input.cloud.commitImageUploads(input.documentId, batch)
+    const uploaded = await Promise.all(
+      offers.map(async (offer) => {
+        const bytes = byChecksum.get(offer.checksum)
+        if (!bytes) throw new Error('The server offered an upload for an image this save lacks')
+        const multipart = await put(offer.upload, bytes)
+        return { uploadId: offer.uploadId, checksum: offer.checksum, multipart }
+      })
+    )
+    // As few commits as fit the server's body limit, in turn, however many images a save adds.
+    for (const batch of imageCommitBatches(uploaded)) {
+      await input.cloud.commitImageUploads(input.documentId, batch)
+    }
   }
 }
