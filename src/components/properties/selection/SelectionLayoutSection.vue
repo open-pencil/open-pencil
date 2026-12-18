@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { inheritsInstanceSize } from '@open-pencil/scene-graph/slots'
+import { takesOwnSize } from '@open-pencil/scene-graph/slots'
 import { useSelectionLayout } from '@open-pencil/vue/controls/selection-layout'
 import { useEditorCommands } from '@open-pencil/vue/editor/commands'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -23,7 +23,7 @@ import PanelSection from '@/components/ui/panel/PanelSection.vue'
  */
 const layout = useSelectionLayout()
 const sizeInherited = computed(() =>
-  layout.nodes.value.some((node) => inheritsInstanceSize(layout.editor.graph, node))
+  layout.nodes.value.some((node) => !takesOwnSize(layout.editor.graph, node))
 )
 const { getCommand } = useEditorCommands()
 const wrapInAutoLayout = getCommand('selection.wrapInAutoLayout')

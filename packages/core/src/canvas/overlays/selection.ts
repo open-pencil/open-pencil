@@ -1,8 +1,8 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { DECK_TYPES, layerRotates } from '@open-pencil/scene-graph/generated'
+import { DECK_TYPES, layerResizes, layerRotates } from '@open-pencil/scene-graph/generated'
 import Matrix from '@open-pencil/scene-graph/matrix'
-import { canResizeLayer, inheritsInstanceSize } from '@open-pencil/scene-graph/slots'
+import { takesOwnSize } from '@open-pencil/scene-graph/slots'
 
 import { drawSelectionLabels } from '#core/canvas/labels/selection'
 import { drawConnectorHover, drawConnectorSelection } from '#core/canvas/overlays/connectors'
@@ -243,7 +243,7 @@ function drawTextPathSelection(
             width: box.width,
             height: box.height
           }),
-          !inheritsInstanceSize(graph, node)
+          takesOwnSize(graph, node)
         )
       }
 
@@ -360,7 +360,7 @@ export function drawNodeSelection(
               width: x2 - x1,
               height: y2 - y1
             }),
-        !inheritsInstanceSize(graph, node)
+        takesOwnSize(graph, node)
       )
     },
     preview
@@ -398,7 +398,9 @@ export function drawGroupBounds(
   r.auxStroke.setColor(r.selColor(SELECTION_DASH_ALPHA))
   r.auxStroke.setPathEffect(null)
   canvas.drawRect(r.ck.LTRBRect(minX, minY, maxX, maxY), r.auxStroke)
-  const showResize = nodes.some((node) => canResizeLayer(graph, node))
+  const showResize = nodes.some(
+    (node) => !node.locked && layerResizes(node) && takesOwnSize(graph, node)
+  )
   drawBoundsHandlesScreenSpace(r, canvas, minX, minY, maxX, maxY, showRotation, showResize)
 }
 

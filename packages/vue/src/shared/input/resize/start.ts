@@ -2,9 +2,10 @@ import type { Editor } from '@open-pencil/core'
 import type { HandlePosition } from '@open-pencil/core/geometry'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { selectionPlacement } from '@open-pencil/scene-graph/coordinate'
+import { layerResizes } from '@open-pencil/scene-graph/generated'
 import { enforcedAspectRatio } from '@open-pencil/scene-graph/layout'
 import { collectResizeDescendants, createResizeSnapshot } from '@open-pencil/scene-graph/resize'
-import { canResizeLayer } from '@open-pencil/scene-graph/slots'
+import { takesOwnSize } from '@open-pencil/scene-graph/slots'
 
 import { getHitHandleByMatrix } from '#vue/shared/input/geometry'
 import type { DragResize } from '#vue/shared/input/types'
@@ -44,8 +45,8 @@ export function tryStartResize(cx: number, cy: number, editor: Editor): DragResi
   for (const id of editor.state.selectedIds) {
     const node = editor.graph.getNode(id)
     // A sticky note only scales, from its corners; see `tryStartStickyScale`. A connector is
-    // shaped by its ends.
-    if (!node || !canResizeLayer(editor.graph, node)) continue
+    // shaped by its ends. A layer an instance takes from its component has no size of its own.
+    if (!node || node.locked || !layerResizes(node) || !takesOwnSize(editor.graph, node)) continue
     const handleResult = getHitHandleByMatrix(
       cx,
       cy,

@@ -1,6 +1,6 @@
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { layerResizes, layerRotates } from '@open-pencil/scene-graph/generated'
-import { inheritsInstanceSize } from '@open-pencil/scene-graph/slots'
+import { takesOwnSize } from '@open-pencil/scene-graph/slots'
 
 import { connectorLineCursor } from '#vue/shared/input/connector/line'
 import {
@@ -33,7 +33,7 @@ function getResizeCursorForSelection(cx: number, cy: number, editor: Editor): st
     // As a press does: only a layer its handles resize or scale shows a resize cursor on them.
     if (
       !node ||
-      inheritsInstanceSize(editor.graph, node) ||
+      !takesOwnSize(editor.graph, node) ||
       (!layerResizes(node) && !scalesByHandles(node))
     )
       continue

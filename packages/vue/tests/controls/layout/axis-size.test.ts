@@ -291,16 +291,27 @@ describe('a typed width or height on a vector', () => {
     }
   })
 
-  test('scales the path of a vector inside an instance', () => {
+  test('scales the path of a vector an instance’s slot owns', () => {
     const editor = createEditor()
     let scope: ReturnType<typeof effectScope> | undefined
     try {
       const page = editor.state.currentPageId
-      const card = editor.graph.createNode('COMPONENT', page, { width: 100, height: 100 })
-      triangleIn(editor, card.id)
+      const card = editor.graph.createNode('COMPONENT', page, {
+        width: 100,
+        height: 100,
+        componentPropertyDefinitions: [{ id: 'body', name: 'Body', type: 'SLOT', defaultValue: '' }]
+      })
+      editor.graph.createNode('FRAME', card.id, {
+        width: 100,
+        height: 100,
+        componentPropertyReferences: [{ propertyId: 'body', field: 'SLOT_CONTENT' }]
+      })
       const instance = editor.graph.createInstance(card.id, page)
-      const copy = instance && editor.graph.getChildren(instance.id)[0]
-      if (!copy) throw new Error('Expected the instance to copy the vector')
+      const slot = instance && editor.graph.getChildren(instance.id)[0]
+      if (!slot) throw new Error('Expected the instance to copy the slot')
+      // Adding a layer makes the slot's content the instance's own.
+      editor.createShape('RECTANGLE', 0, 0, 10, 10, slot.id)
+      const copy = triangleIn(editor, slot.id)
       const panel = panelActions(editor, copy.id)
       scope = panel.scope
       panel.actions.updateAxisSize('width', 40)

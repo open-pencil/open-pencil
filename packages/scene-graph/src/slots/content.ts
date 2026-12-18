@@ -1,4 +1,4 @@
-import { isGeneratedFrame, layerResizes } from '../generated'
+import { isGeneratedFrame } from '../generated'
 import type { SceneGraph } from '../graph'
 import { getInstanceOverride, setInstanceOverride } from '../instances/overrides'
 import { cloneChildrenWithMapping } from '../instances/sync'
@@ -43,17 +43,18 @@ export function slotScope(graph: SceneGraph, parentId: string): SlotScope {
   return { kind: 'free' }
 }
 
-/** Component layers inherit their dimensions. An instance's own slot content has its own size. */
-export function inheritsInstanceSize(graph: SceneGraph, node: SceneNode): boolean {
-  if (!node.parentId) return false
+/**
+ * Whether a layer's size may be set directly: by a handle, the W and H fields, the Scale tool, or
+ * a script's `resize()`. A layer an instance takes from its component, a nested instance included,
+ * has no size of its own, as in Figma, and neither has a layer of a generated frame. Content an
+ * instance's slot owns is the instance's own and keeps its size; a slot still showing its
+ * component's content follows the component until the instance claims it.
+ */
+export function takesOwnSize(graph: SceneGraph, node: SceneNode): boolean {
+  if (!node.parentId) return true
   const scope = slotScope(graph, node.parentId)
-  if (scope.kind === 'locked') return scope.owner.type === 'INSTANCE'
-  return scope.kind === 'slot' && !ownsSlotContent(graph, scope.frame, scope.propertyId)
-}
-
-/** Whether the selection's resize handles can directly resize this layer. */
-export function canResizeLayer(graph: SceneGraph, node: SceneNode): boolean {
-  return !node.locked && layerResizes(node) && !inheritsInstanceSize(graph, node)
+  if (scope.kind === 'slot') return ownsSlotContent(graph, scope.frame, scope.propertyId)
+  return scope.kind === 'free'
 }
 
 /** Every layer below `node`; `enterInstances` also walks the layers of nested instances. */

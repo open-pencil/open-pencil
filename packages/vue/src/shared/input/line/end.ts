@@ -1,7 +1,7 @@
 import type { Editor } from '@open-pencil/core'
 import { isLineLike, lineWorldEnds, TRANSFORM_ZONE, type LineEnd } from '@open-pencil/core/geometry'
 import { layerRotates } from '@open-pencil/scene-graph/generated'
-import { inheritsInstanceSize } from '@open-pencil/scene-graph/slots'
+import { takesOwnSize } from '@open-pencil/scene-graph/slots'
 
 import type { DragState } from '#vue/shared/input/types'
 
@@ -24,7 +24,7 @@ export function lineEndAt(
     line.locked ||
     !isLineLike(line) ||
     !layerRotates(line) ||
-    inheritsInstanceSize(editor.graph, line)
+    !takesOwnSize(editor.graph, line)
   )
     return null
   const reach = TRANSFORM_ZONE.resizeReach / (editor.renderer?.zoom ?? state.zoom)

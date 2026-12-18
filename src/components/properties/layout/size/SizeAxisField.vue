@@ -2,7 +2,7 @@
 import { SelectLabel, SelectSeparator } from 'reka-ui'
 
 import { panelNumber } from '@open-pencil/core/geometry'
-import { inheritsInstanceSize } from '@open-pencil/scene-graph/slots'
+import { takesOwnSize } from '@open-pencil/scene-graph/slots'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
 
@@ -42,7 +42,7 @@ const {
       :icon="icon"
       :aria-label="label"
       :model-value="panelNumber(relative?.percent ?? ctx.node[axis])"
-      :disabled="inheritsInstanceSize(ctx.editor.graph, ctx.node)"
+      :disabled="!takesOwnSize(ctx.editor.graph, ctx.node)"
       :suffix="relative ? relativeUnit : undefined"
       :units="relative ? [relativeUnit] : undefined"
       :min="0"
