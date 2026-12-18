@@ -4,8 +4,9 @@ import { toolModelMessageSchema } from 'ai'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { errorMessage } from '@open-pencil/std/errors'
 
-import { evalCode } from '#core/tools/analyze/eval'
+import { evalCode, ScriptError } from '#core/tools/analyze/eval'
 
 function run(code: string) {
   return evalCode.execute(new FigmaAPI(new SceneGraph()), { code })
@@ -41,4 +42,19 @@ test('reports a script with no result, keeps a null one, and describes a functio
   expect(await run('const x = 1')).toEqual({ ok: true, message: 'Code executed (no return value)' })
   expect(await run('return figma.getNodeById("missing")')).toBeNull()
   expect(await run('return () => 1')).toBe('() => 1')
+})
+
+test('fails with what the script threw, as a script error with the same message', async () => {
+  const error: unknown = await Promise.resolve()
+    .then(() => run('return figma.getNodeById("missing").fills'))
+    .catch((e: unknown) => e)
+
+  expect(error).toBeInstanceOf(ScriptError)
+  if (!(error instanceof ScriptError)) return
+  expect(error.cause).toBeInstanceOf(TypeError)
+  expect(error.message).toBe(errorMessage(error.cause))
+})
+
+test('a script that does not parse fails as a script error too', async () => {
+  await expect(run('return {')).rejects.toBeInstanceOf(ScriptError)
 })
