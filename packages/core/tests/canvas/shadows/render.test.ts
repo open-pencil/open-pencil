@@ -325,6 +325,25 @@ describe('only boxes and ellipses take a spread, as in Figma', () => {
     expect(group(20)).toEqual(group(0))
   })
 
+  test('an outside stroke casts its inner shadow from the silhouette, shrunk by the spread (red channel)', () => {
+    const values = row(
+      (graph, hostId) =>
+        graph.createNode('RECTANGLE', hostId, {
+          ...square,
+          fills: [RED],
+          strokes: [{ ...BLUE, weight: 8, align: 'OUTSIDE' }],
+          strokeWeight: 8,
+          strokeAlign: 'OUTSIDE',
+          effects: [shadow('INNER_SHADOW', sharp)]
+        }),
+      150,
+      104,
+      298,
+      0
+    )
+    expectFigmaRow(values, FIGMA['outside-stroke-inner-spread'])
+  })
+
   test('a star casts its drop shadow without the spread', () => {
     const values = row(
       (graph, hostId) =>
