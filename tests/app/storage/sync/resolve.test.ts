@@ -305,3 +305,56 @@ describe('an upload whose answer arrives after another window replaced with it',
     expect(installed.provider.writes.map((write) => write.base)).toEqual([null, 'r1', 'r2', 'r3'])
   })
 })
+
+describe('taking the stored version while a later save of the copy uploads', () => {
+  test.each([
+    ['Use Cloud', (offered: StorageConflict) => takeStoredVersion('canvas-1', offered)],
+    [
+      'Keep both',
+      (offered: StorageConflict) => keepBothVersions('canvas-1', 'Design (copy)', offered)
+    ]
+  ])('%s leaves it, refusing', async (_choice, choose) => {
+    const offered = await namedConflict()
+    const [conflicting] = await getOutbox().list()
+    let checked = false
+    // The stored version is downloaded; meanwhile another window replaces with the conflicting
+    // save, and a save made on what that stored is queued, then uploads once the choice has
+    // checked the copy and before it writes the stored version.
+    const getDocument = installed.provider.adapter.getDocument.bind(installed.provider.adapter)
+    spyOn(installed.provider.adapter, 'getDocument').mockImplementationOnce(async (...args) => {
+      const downloaded = await getDocument(...args)
+      await replaceStoredVersion('canvas-1', offered)
+      await drain()
+      setOnline(false)
+      await persistStorageCanvasLocally({
+        ...location,
+        canvasId: 'canvas-1',
+        name: 'Design',
+        figBytes: new Uint8Array([1, 2, 3]),
+        coverBytes: null
+      })
+      checked = true
+      return downloaded
+    })
+    const removeUnlessChanged = getOutbox().removeUnlessChanged.bind(getOutbox())
+    spyOn(getOutbox(), 'removeUnlessChanged').mockImplementation(async (id, matches) => {
+      // Only the choice's own step: the engine removes its jobs the same way.
+      if (checked && id === conflicting?.id) {
+        checked = false
+        setOnline(true)
+        await drain()
+      }
+      return removeUnlessChanged(id, matches)
+    })
+
+    await expect(choose(offered)).rejects.toBeInstanceOf(StorageConflictChangedError)
+
+    expect([...((await installed.store.readFig('canvas-1')) ?? [])]).toEqual([1, 2, 3])
+    // Synced as the later save the server holds.
+    expect([...(installed.provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1, 2, 3])
+    expect(await installed.store.getMeta('canvas-1')).toMatchObject({
+      syncStatus: 'synced',
+      syncedRemoteRevision: installed.provider.documents.get('canvas-1')?.revision
+    })
+  })
+})
