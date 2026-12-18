@@ -59,6 +59,11 @@ export function createToolAvailability(sendRPC: RPCSender) {
     apply()
   }
 
+  async function refreshAvailability(): Promise<void> {
+    const result = await appResult(sendRPC, 'tool_availability')
+    if (result !== undefined) followAvailability(result)
+  }
+
   return {
     follow,
 
@@ -69,21 +74,21 @@ export function createToolAvailability(sendRPC: RPCSender) {
     },
 
     /** Asks the app which tools it cannot run now, apart from a document list it may delay. */
-    async refreshAvailability(): Promise<void> {
-      const result = await appResult(sendRPC, 'tool_availability')
-      if (result !== undefined) followAvailability(result)
-    },
+    refreshAvailability,
 
-    /** Asks the app which documents are open and which tools it cannot run now. */
+    /**
+     * Asks the app which documents are open and which tools it cannot run now, following each
+     * answer as it comes, so a slow one does not hold the other back.
+     */
     async refresh(): Promise<void> {
-      const [documents, availability] = await Promise.all([
-        tools.some(({ kinds }) => kinds !== null)
-          ? appResult(sendRPC, 'list_documents')
-          : undefined,
-        appResult(sendRPC, 'tool_availability')
+      const documents = async () => {
+        const result = await appResult(sendRPC, 'list_documents')
+        if (result !== undefined) follow(result)
+      }
+      await Promise.all([
+        tools.some(({ kinds }) => kinds !== null) ? documents() : undefined,
+        refreshAvailability()
       ])
-      if (documents !== undefined) follow(documents)
-      if (availability !== undefined) followAvailability(availability)
     }
   }
 }
