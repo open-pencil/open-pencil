@@ -1,0 +1,1 @@
+- Corner smoothing opens from a button beside the corner radii, as in Figma: a slider marked iOS at 60
