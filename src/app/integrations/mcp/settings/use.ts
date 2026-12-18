@@ -3,37 +3,46 @@ import { computed, ref, watch, type Ref } from 'vue'
 
 import {
   createMCPConnectionDraft,
-  mcpConnectionCredentialStatus,
   mcpConnectionSettings,
-  removeMCPConnection,
-  saveMCPConnectionDraft,
-  setMCPConnectionCredential,
   type MCPConnectionDraft
 } from '@/app/integrations/mcp'
+import { settingsErrorMessage } from '@/app/settings/credentials/errors'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
+import type { SettingsSaveResult } from '@/app/settings/save-result'
 
 import { enqueueMCPConnectionMutation } from '../mutations'
+import type { MCPOAuthGrant } from '../oauth/grant'
 import type { MCPConnectionID } from '../types'
+import {
+  connectionServices,
+  recordedAuthentication,
+  writeConnectionCredentials,
+  type MCPCredentialChange
+} from './credentials'
 
-const connectionServices = {
-  status: mcpConnectionCredentialStatus,
-  save: saveMCPConnectionDraft,
-  setCredential: setMCPConnectionCredential,
-  remove: removeMCPConnection
+/** The editor's OAuth sign-in, which a save writes and opening another connection drops. */
+export interface MCPConnectionSignInDraft {
+  grant: Ref<MCPOAuthGrant | null>
+  reset(): void
 }
-
-import { settingsErrorMessage } from '@/app/settings/credentials/errors'
-import type { SettingsSaveResult } from '@/app/settings/save-result'
 
 export function useMCPConnectionSettings(
   draft: Ref<MCPConnectionDraft>,
   tokenDraft: Ref<string>,
-  automation: Readonly<Ref<{ bearerTokenRequired: string }>>,
-  services = connectionServices
+  automation: Readonly<Ref<{ bearerTokenRequired: string; signInRequired: string }>>,
+  services = connectionServices,
+  signIn: MCPConnectionSignInDraft = {
+    grant: ref<MCPOAuthGrant | null>(null),
+    reset: () => undefined
+  }
 ) {
   const tokenStatus = ref<CredentialStatus>('missing')
+  /** Whether the connection being edited had a sign-in saved when the editor opened it. */
+  const grantStatus = ref<CredentialStatus>('missing')
   /** Whether the connection being edited had a token when the editor opened it, or saved one since. */
   let hadToken = false
+  /** Whether the connection being edited had a sign-in when the editor opened it, or saved one since. */
+  let hadGrant = false
   const credentialCleared = ref(false)
   const error = ref('')
   const saveResult = ref<SettingsSaveResult | null>(null)
@@ -61,7 +70,10 @@ export function useMCPConnectionSettings(
     version++
     saveResult.value = null
     draft.value = createMCPConnectionDraft()
+    signIn.reset()
     hadToken = false
+    hadGrant = false
+    grantStatus.value = 'missing'
     credentialCleared.value = false
     tokenDraft.value = ''
     tokenStatus.value = 'missing'
@@ -76,17 +88,24 @@ export function useMCPConnectionSettings(
     pending.value++
     saveResult.value = null
     draft.value = createMCPConnectionDraft(connection)
+    signIn.reset()
     hadToken = connection.authentication.type === 'bearer'
+    hadGrant = connection.authentication.type === 'oauth'
     credentialCleared.value = false
     tokenDraft.value = ''
     tokenStatus.value = 'missing'
+    grantStatus.value = 'missing'
     error.value = ''
 
     try {
-      const status = await services.status(connection.id)
+      const [status, grant] = await Promise.all([
+        services.status(connection.id),
+        services.grantStatus(connection.id)
+      ])
       if (!current(request)) return false
 
       tokenStatus.value = status
+      grantStatus.value = grant
       return true
     } catch (cause) {
       if (!current(request)) return false
@@ -95,6 +114,17 @@ export function useMCPConnectionSettings(
       return true
     } finally {
       pending.value--
+    }
+  }
+
+  /** Refuses to enable a connection with neither the credential entered nor one saved. */
+  function checkCredentialEntered(change: MCPCredentialChange): void {
+    if (!change.enabled) return
+    if (change.type === 'bearer' && !change.token.trim() && tokenStatus.value !== 'configured') {
+      throw new Error(automation.value.bearerTokenRequired)
+    }
+    if (change.type === 'oauth' && !change.grant && grantStatus.value !== 'configured') {
+      throw new Error(automation.value.signInRequired)
     }
   }
 
@@ -107,49 +137,49 @@ export function useMCPConnectionSettings(
     draft.value.id = id
     const target = { ...draft.value, id }
     const token = tokenDraft.value
+    const grant = signIn.grant.value
     const clearToken = credentialCleared.value
-    // Only a connection that used a token can hold one: a new one without a token never reaches
-    // the credential store, which may be paused or locked.
+    const type = target.authenticationType
+    // Only a connection that used a token or a sign-in can hold one: a new one without either
+    // never reaches the credential store, which may be paused or locked.
     const mayHoldToken = clearToken || hadToken || tokenStatus.value === 'configured'
-    const removing = target.authenticationType === 'none' || (clearToken && !token.trim())
+    const mayHoldGrant = hadGrant || grantStatus.value === 'configured'
+    const change: MCPCredentialChange = {
+      type,
+      enabled: target.enabled,
+      token,
+      grant,
+      removeToken: mayHoldToken && (type !== 'bearer' || (clearToken && !token.trim())),
+      removeGrant: mayHoldGrant && type !== 'oauth'
+    }
     error.value = ''
 
     try {
-      if (
-        target.enabled &&
-        target.authenticationType === 'bearer' &&
-        !token.trim() &&
-        tokenStatus.value !== 'configured'
-      ) {
-        throw new Error(automation.value.bearerTokenRequired)
-      }
-
+      checkCredentialEntered(change)
       await enqueueMCPConnectionMutation(id, async () => {
-        // A token being removed stays on record until it is gone, so a save after a failed
-        // removal, even after a restart, tries again.
         const connection = services.save({
           ...target,
           enabled: false,
-          ...(removing && mayHoldToken ? { authenticationType: 'bearer' } : {})
+          authenticationType: recordedAuthentication(change)
         })
         progress.persisted = true
-        if (removing) {
-          if (mayHoldToken) {
-            await services.setCredential(connection.id, '')
-            hadToken = false
-          }
-        } else if (token.trim()) {
-          await services.setCredential(connection.id, token)
-          hadToken = true
-        } else if (target.enabled && (await services.status(connection.id)) !== 'configured') {
-          throw new Error(automation.value.bearerTokenRequired)
-        }
-
+        const held = await writeConnectionCredentials(
+          services,
+          connection,
+          change,
+          automation.value
+        )
+        hadToken = held.token ?? hadToken
+        hadGrant = held.grant ?? hadGrant
         services.save({ ...target, id: connection.id })
       })
       if (!current(request)) return 'partial'
 
       if (tokenDraft.value === token) tokenDraft.value = ''
+      if (grant && signIn.grant.value === grant) {
+        signIn.grant.value = null
+        grantStatus.value = 'configured'
+      }
       saveResult.value = 'saved'
       return 'saved'
     } catch (cause) {
@@ -205,6 +235,7 @@ export function useMCPConnectionSettings(
     busy,
     cancel: startAdd,
     tokenStatus,
+    grantStatus,
     credentialCleared,
     error,
     saveResult,

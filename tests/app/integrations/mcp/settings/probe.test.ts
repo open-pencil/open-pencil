@@ -7,6 +7,7 @@ import {
   mcpConnectionCredentialRef,
   type MCPConnection
 } from '@/app/integrations/mcp'
+import { memoryGrantStore, type MCPOAuthGrant } from '@/app/integrations/mcp/oauth/grant'
 import { useMCPConnectionTest } from '@/app/integrations/mcp/settings/probe'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 
@@ -16,6 +17,12 @@ const connection: MCPConnection = {
   enabled: true,
   transport: { type: 'streamable-http', url: 'https://example.com/mcp' },
   authentication: { type: 'bearer', credentialRef: mcpConnectionCredentialRef('mcp-test') }
+}
+
+/** The OAuth state of a connection that never signed in. */
+const signedOut = {
+  grant: ref<MCPOAuthGrant | null>(null),
+  grantStatus: ref<CredentialStatus>('missing')
 }
 
 test('a connection test sends the entered token, else the saved one unless it was cleared or the URL changed', async () => {
@@ -28,8 +35,9 @@ test('a connection test sends the entered token, else the saved one unless it wa
   try {
     const state = scope.run(() =>
       useMCPConnectionTest(
-        { draft, token, tokenStatus, credentialCleared, saved: ref(connection) },
+        { draft, token, tokenStatus, credentialCleared, ...signedOut, saved: ref(connection) },
         {
+          savedGrant: () => memoryGrantStore(),
           savedToken: async () => 'saved',
           test: async (probe) => {
             sent.push(await probe.token())
@@ -65,9 +73,14 @@ test('editing the URL drops a connection test result', async () => {
           token: ref(''),
           tokenStatus: ref('missing'),
           credentialCleared: ref(false),
+          ...signedOut,
           saved: ref(connection)
         },
-        { savedToken: async () => null, test: async () => ({ ok: true, tools: 3 }) }
+        {
+          savedGrant: () => memoryGrantStore(),
+          savedToken: async () => null,
+          test: async () => ({ ok: true, tools: 3 })
+        }
       )
     )
     if (!state) throw new Error('Missing scope')
@@ -92,9 +105,11 @@ test('a disabled connection lends no saved token, as a half-finished save leaves
           token: ref(''),
           tokenStatus: ref<CredentialStatus>('configured'),
           credentialCleared: ref(false),
+          ...signedOut,
           saved: ref({ ...connection, enabled: false })
         },
         {
+          savedGrant: () => memoryGrantStore(),
           savedToken: async () => 'saved',
           test: async (probe) => {
             sent.push(await probe.token())
@@ -106,6 +121,52 @@ test('a disabled connection lends no saved token, as a half-finished save leaves
     if (!state) throw new Error('Missing scope')
     await state.test()
     expect(sent).toEqual([null])
+  } finally {
+    scope.stop()
+  }
+})
+
+test('an OAuth connection tests with the sign-in made in the editor, and asks for one without it', async () => {
+  const scope = effectScope()
+  const draft = ref(createMCPConnectionDraft({ ...connection, authentication: { type: 'none' } }))
+  draft.value.authenticationType = 'oauth'
+  const grant = ref<MCPOAuthGrant | null>(null)
+  const providers: boolean[] = []
+  try {
+    const state = scope.run(() =>
+      useMCPConnectionTest(
+        {
+          draft,
+          token: ref(''),
+          tokenStatus: ref('missing'),
+          credentialCleared: ref(false),
+          grant,
+          grantStatus: ref<CredentialStatus>('missing'),
+          saved: ref(connection)
+        },
+        {
+          savedGrant: () => memoryGrantStore(),
+          savedToken: async () => null,
+          test: async (probe) => {
+            providers.push(probe.authProvider !== undefined && probe.authProvider !== null)
+            return { ok: true, tools: 1 }
+          }
+        }
+      )
+    )
+    if (!state) throw new Error('Missing scope')
+    await state.test()
+    expect(state.result.value).toEqual({ ok: false, reason: 'sign-in' })
+    expect(providers).toEqual([])
+
+    grant.value = {
+      serverURL: connection.transport.url,
+      tokens: { access_token: 'signed-in', token_type: 'Bearer' }
+    }
+    await nextTick()
+    await state.test()
+    expect(state.result.value).toEqual({ ok: true, tools: 1 })
+    expect(providers).toEqual([true])
   } finally {
     scope.stop()
   }

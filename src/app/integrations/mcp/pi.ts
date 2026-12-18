@@ -7,7 +7,7 @@ import {
 import { getMCPClientToken } from '@/app/automation/mcp/client-token'
 import { getMCPServerURL } from '@/app/automation/mcp/spawn'
 
-import { mcpConnectionHeaders } from './headers'
+import { mcpAgentHeaders } from './headers'
 import { enabledMCPConnections } from './store'
 import type { MCPConnection } from './types'
 export type PiMCPServer = {
@@ -17,7 +17,7 @@ export type PiMCPServer = {
 }
 
 async function externalPiMCPServer(connection: MCPConnection): Promise<PiMCPServer> {
-  const headers = await mcpConnectionHeaders(connection)
+  const headers = await mcpAgentHeaders(connection)
   return {
     url: connection.transport.url,
     ...(Object.keys(headers).length ? { headers } : {}),

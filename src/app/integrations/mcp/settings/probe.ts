@@ -5,31 +5,31 @@ import { appCredentialServices } from '@/app/settings/credentials/app'
 import { settingsErrorMessage } from '@/app/settings/credentials/errors'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 
+import {
+  connectionGrantStore,
+  memoryGrantStore,
+  type MCPOAuthGrant,
+  type MCPOAuthGrantStore
+} from '../oauth/grant'
+import { mcpOAuthProvider } from '../oauth/provider'
 import { testMCPConnection, type MCPConnectionTestResult } from '../probe'
-import { mcpConnectionCredentialRef, validateMCPConnectionURL } from '../store'
+import { mcpConnectionCredentialRef, sameMCPConnectionURL } from '../store'
 import type { MCPConnection, MCPConnectionDraft, MCPConnectionID } from '../types'
-
-/** Whether `draft` names `saved`, normalized as the store writes URLs. */
-function sameURL(draft: string, saved: string): boolean {
-  try {
-    return validateMCPConnectionURL(draft.trim()).toString() === saved
-  } catch {
-    return false
-  }
-}
 
 const probeServices = {
   test: testMCPConnection,
   savedToken: (id: MCPConnectionID) =>
-    appCredentialServices.resolver.resolve(mcpConnectionCredentialRef(id))
+    appCredentialServices.resolver.resolve(mcpConnectionCredentialRef(id)),
+  savedGrant: (id: MCPConnectionID): MCPOAuthGrantStore => connectionGrantStore(id)
 }
 
 /**
  * Tests the connection the editor shows: its URL, and the token entered or else the one saved. The
  * saved token is used only for an enabled connection still at its saved URL, unless the editor
  * cleared it. Save writes a connection disabled until its URL and token are both stored, so a
- * half-finished save, whose URL may not be the one its token belongs to, never lends its token. A
- * result is dropped once the URL or authentication changes.
+ * half-finished save, whose URL may not be the one its token belongs to, never lends its token. An
+ * OAuth connection tests with the sign-in made in the editor, else the saved one for the same URL,
+ * which counts for no other. A result is dropped once the URL or authentication changes.
  */
 export function useMCPConnectionTest(
   state: {
@@ -37,6 +37,9 @@ export function useMCPConnectionTest(
     token: Ref<string>
     tokenStatus: Ref<CredentialStatus>
     credentialCleared: Ref<boolean>
+    /** The sign-in made in the editor and not saved yet. */
+    grant: Ref<MCPOAuthGrant | null>
+    grantStatus: Ref<CredentialStatus>
     /** The connection as saved, if it is. */
     saved: Ref<MCPConnection | undefined>
   },
@@ -61,11 +64,27 @@ export function useMCPConnectionTest(
       !saved?.enabled ||
       state.credentialCleared.value ||
       state.tokenStatus.value !== 'configured' ||
-      !sameURL(state.draft.value.url, saved.transport.url)
+      !sameMCPConnectionURL(state.draft.value.url, saved.transport.url)
     ) {
       return null
     }
     return services.savedToken(saved.id)
+  }
+
+  /** The OAuth client the test signs in with; null when the connection has no sign-in to use. */
+  function authProvider(url: string) {
+    if (state.draft.value.authenticationType !== 'oauth') return undefined
+    const draftGrant = state.grant.value
+    if (draftGrant) return mcpOAuthProvider(url, memoryGrantStore(draftGrant))
+    const saved = state.saved.value
+    if (
+      !saved ||
+      state.grantStatus.value !== 'configured' ||
+      !sameMCPConnectionURL(url, saved.transport.url)
+    ) {
+      return null
+    }
+    return mcpOAuthProvider(saved.transport.url, services.savedGrant(saved.id))
   }
 
   async function test(): Promise<void> {
@@ -75,14 +94,20 @@ export function useMCPConnectionTest(
     testing.value = true
     const entered = state.token.value.trim()
     try {
-      const outcome = await services.test(
-        {
-          url: state.draft.value.url.trim(),
-          bearer: state.draft.value.authenticationType === 'bearer',
-          token: async () => entered || (await savedToken())
-        },
-        current.signal
-      )
+      const url = state.draft.value.url.trim()
+      const oauth = authProvider(url)
+      const outcome =
+        oauth === null
+          ? ({ ok: false, reason: 'sign-in' } as const)
+          : await services.test(
+              {
+                url,
+                bearer: state.draft.value.authenticationType === 'bearer',
+                token: async () => entered || (await savedToken()),
+                authProvider: oauth
+              },
+              current.signal
+            )
       if (controller === current) result.value = outcome
     } catch (cause) {
       // A newer test, an edit, or the editor closing aborts this one; otherwise the saved token
@@ -103,7 +128,8 @@ export function useMCPConnectionTest(
       state.draft.value.url,
       state.draft.value.authenticationType,
       state.token.value,
-      state.credentialCleared.value
+      state.credentialCleared.value,
+      state.grant.value
     ],
     reset
   )

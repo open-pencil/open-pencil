@@ -7,7 +7,11 @@ export type MCPHTTPTransport = {
   url: string
 }
 
-export type MCPAuthentication = { type: 'none' } | { type: 'bearer'; credentialRef: CredentialRef }
+export type MCPAuthentication =
+  | { type: 'none' }
+  | { type: 'bearer'; credentialRef: CredentialRef }
+  /** Signed in with OAuth; the credential holds the grant (`MCPOAuthGrant`) for the connection's URL. */
+  | { type: 'oauth'; credentialRef: CredentialRef }
 
 export type MCPConnection = {
   id: MCPConnectionID

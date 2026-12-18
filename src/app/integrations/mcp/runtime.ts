@@ -9,7 +9,7 @@ import {
 
 import { getMCPServerURL } from '@/app/automation/mcp/spawn'
 
-import { mcpConnectionHeaders } from './headers'
+import { mcpAgentHeaders } from './headers'
 import { enabledMCPConnections } from './store'
 import type { MCPConnection } from './types'
 
@@ -39,7 +39,7 @@ export function builtInMCPServer(options: BuiltInMCPServerOptions): McpServer {
 }
 
 async function externalMCPServer(connection: MCPConnection): Promise<McpServer> {
-  const headers = Object.entries(await mcpConnectionHeaders(connection)).map(([name, value]) => ({
+  const headers = Object.entries(await mcpAgentHeaders(connection)).map(([name, value]) => ({
     name,
     value
   }))
