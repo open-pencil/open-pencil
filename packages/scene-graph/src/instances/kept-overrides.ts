@@ -12,7 +12,12 @@ import { propertyDrivenFields } from './assignments'
 import { copyPath } from './build'
 import { overridePathKey } from './layer-ids'
 import { instanceMainComponent } from './main-component'
-import { bindingOverrideField, instanceOverridesAt, overriddenAssignmentId } from './overrides'
+import {
+  bindingOverrideField,
+  claimsEveryBinding,
+  instanceOverridesAt,
+  overriddenAssignmentId
+} from './overrides'
 import {
   appliedOverrideValue,
   layerOverrideValue,
@@ -81,6 +86,8 @@ export function renameKeptOverrides(graph: SceneGraph, renames: ReadonlyMap<stri
   if (!byInstance) return
   const moved = [...renames].map(([from, to]) => [to, byInstance.get(from)] as const)
   for (const from of renames.keys()) byInstance.delete(from)
+  // What an earlier holder of a new id left there is not the renamed instance's.
+  for (const to of renames.values()) byInstance.delete(to)
   for (const [to, kept] of moved) if (kept) byInstance.set(to, kept)
 }
 
@@ -232,7 +239,8 @@ function bindingClaims(
   node: SceneNode
 ): ReadonlyMap<string, unknown> {
   const all = fields.get('boundVariables')
-  if (!isPlainObject(all)) return fields
+  // Beside a claim on one binding, it says which binding the layer holds, not all of them.
+  if (!isPlainObject(all) || !claimsEveryBinding(fields.keys())) return fields
   const claims = new Map(fields)
   for (const field of uniq([...Object.keys(node.boundVariables), ...Object.keys(all)])) {
     const claim = bindingOverrideField(field)
