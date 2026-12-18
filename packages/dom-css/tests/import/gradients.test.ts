@@ -356,6 +356,26 @@ describe('gradients among an element’s backgrounds', () => {
     expect(gradient).toMatchObject({ width: 200, height: 100, cornerRadius: 12 })
   })
 
+  test('are cut, as a layer over part of their element, to the corners that part reaches', () => {
+    const { graph, layer } = layerOf({
+      'background-image': 'linear-gradient(red, blue)',
+      'background-size': '50px 50px',
+      'background-repeat': 'no-repeat',
+      'border-radius': '20px',
+      'border-top-left-radius': '20px',
+      'border-top-right-radius': '20px',
+      'border-bottom-right-radius': '20px',
+      'border-bottom-left-radius': '20px'
+    })
+    expect(graph.getChildren(layer.id).at(0)).toMatchObject({
+      independentCorners: true,
+      topLeftRadius: 20,
+      topRightRadius: 0,
+      bottomRightRadius: 0,
+      bottomLeftRadius: 0
+    })
+  })
+
   test('repeat as a pattern cut to their layer’s corners', () => {
     const { graph, layer } = layerOf({
       'background-image': 'linear-gradient(red, blue)',

@@ -1,5 +1,3 @@
-import { pick } from 'es-toolkit'
-
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { TRANSPARENT } from '@open-pencil/scene-graph/constants'
 import { dimension, splitCSSValue } from '@open-pencil/scene-graph/css'
@@ -346,8 +344,8 @@ function placeFill(
     return 0
   }
   const layer = placeLayer(graph, node, area, [fill], index)
-  // Over the whole layer it is cut to the layer's corners, as the fill it stands for would be.
-  if (covers) graph.updateNode(layer.id, cornerRadii(node))
+  // Cut to the layer's corners where it reaches them, as the fill it stands for would be.
+  graph.updateNode(layer.id, cornerRadii(node, area))
   return 1
 }
 
@@ -429,10 +427,9 @@ function placePattern(
   if (image.kind !== 'svg' && !copy) return 0
   if (isMask) liftBackground(graph, node, 0, true)
   const frame = placeLayer(graph, node, clip, [], isMask ? 0 : index, isMask ? 'mask' : undefined)
-  // Over the whole layer the pattern is cut to its corners, which the layer itself clips nothing to.
-  if (clip.x === 0 && clip.y === 0 && clip.width === node.width && clip.height === node.height) {
-    graph.updateNode(frame.id, cornerRadii(node))
-  }
+  // The pattern is cut to the layer's corners where it reaches them, which the layer itself
+  // clips nothing to.
+  graph.updateNode(frame.id, cornerRadii(node, clip))
   if (isMask) graph.updateNode(frame.id, { isMask: true, maskType: 'ALPHA' })
   const pattern = graph.createNode('FRAME', frame.id, {
     name: 'pattern',
@@ -461,16 +458,31 @@ function placePattern(
   return isMask ? 2 : 1
 }
 
-/** A layer's corner radii, for a layer that covers it to be cut to the same outline. */
-function cornerRadii(node: SceneNode) {
-  return pick(node, [
-    'cornerRadius',
-    'topLeftRadius',
-    'topRightRadius',
-    'bottomRightRadius',
-    'bottomLeftRadius',
-    'independentCorners'
-  ])
+/**
+ * The corner radii that cut a layer over the part `area` of `node` to the node's outline: the
+ * node's own at each corner the area reaches, where it touches both sides that meet there, and
+ * none at the others, which lie inside the node.
+ */
+function cornerRadii(node: SceneNode, area: Rect) {
+  const own = (radius: number) => (node.independentCorners ? radius : node.cornerRadius)
+  const top = area.y <= 0
+  const left = area.x <= 0
+  const bottom = area.y + area.height >= node.height
+  const right = area.x + area.width >= node.width
+  const topLeftRadius = top && left ? own(node.topLeftRadius) : 0
+  const topRightRadius = top && right ? own(node.topRightRadius) : 0
+  const bottomRightRadius = bottom && right ? own(node.bottomRightRadius) : 0
+  const bottomLeftRadius = bottom && left ? own(node.bottomLeftRadius) : 0
+  const independentCorners =
+    new Set([topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius]).size > 1
+  return {
+    cornerRadius: independentCorners ? 0 : topLeftRadius,
+    topLeftRadius,
+    topRightRadius,
+    bottomRightRadius,
+    bottomLeftRadius,
+    independentCorners
+  }
 }
 
 function patternFill(sourceNodeId: string): Fill {
