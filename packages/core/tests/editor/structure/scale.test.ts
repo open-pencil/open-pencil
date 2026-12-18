@@ -463,4 +463,32 @@ describe('scaleSelected', () => {
     expect(text.fontSize).toBe(30)
     expect(current(component.id).width).toBe(200)
   })
+
+  test('scales content an instance’s slot owns, and leaves a layer its component gives it', () => {
+    editor = createEditor()
+    const page = editor.state.currentPageId
+    const component = editor.graph.createNode('COMPONENT', page, {
+      width: 200,
+      height: 100,
+      componentPropertyDefinitions: [{ id: 'body', name: 'Body', type: 'SLOT', defaultValue: '' }]
+    })
+    editor.graph.createNode('RECTANGLE', component.id, { width: 40, height: 20 })
+    editor.graph.createNode('FRAME', component.id, {
+      width: 100,
+      height: 100,
+      componentPropertyReferences: [{ propertyId: 'body', field: 'SLOT_CONTENT' }]
+    })
+    const instance = editor.graph.createInstance(component.id, page, { x: 300 })
+    if (!instance) throw new Error('no instance')
+    const [inherited, slot] = editor.graph.getChildren(instance.id)
+    const own = editor.createShape('RECTANGLE', 0, 0, 40, 20, slot.id)
+
+    for (const id of [inherited.id, own]) {
+      editor.select([id])
+      editor.scaleSelected(2, { x: 0, y: 0 })
+    }
+
+    expect(current(inherited.id)).toMatchObject({ width: 40, height: 20 })
+    expect(current(own)).toMatchObject({ width: 80, height: 40 })
+  })
 })

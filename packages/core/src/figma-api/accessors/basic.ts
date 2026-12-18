@@ -9,7 +9,7 @@ import {
   graphFitOptions,
   type GroupFitOptions
 } from '@open-pencil/scene-graph/group-bounds'
-import { findInstanceAncestor, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { recapturedAspectRatio } from '@open-pencil/scene-graph/layout'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
@@ -21,7 +21,7 @@ import {
   type ResizeSnapshot
 } from '@open-pencil/scene-graph/resize'
 import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
-import { slotPropertyId } from '@open-pencil/scene-graph/slots'
+import { slotPropertyId, takesOwnSize } from '@open-pencil/scene-graph/slots'
 import { renameChanges } from '@open-pencil/scene-graph/text'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
@@ -283,7 +283,7 @@ export function installBasicNodeProxyAccessors(
       const scene = graphOf(this)
       const node = raw(this, internals)
       flushPendingLayoutBefore(scene, node, { placesChildren: true })
-      if (node.parentId && findInstanceAncestor(scene, node.parentId))
+      if (!takesOwnSize(scene, node))
         throw new Error('This property cannot be overridden in an instance: size')
       rescaleNodeTree(scene, node.id, scale)
       // Its Hug frames' constrained layers are scaled with them, so the next hug moves them from the
@@ -416,7 +416,7 @@ function resizeNode(
   flushPendingLayoutBefore(scene, node, { placesChildren: constrained })
   const { width, height } = resizedSize(node, requestedWidth, requestedHeight, constrained)
   // Figma has no size for a layer inside an instance: the resize does nothing, and records nothing.
-  if (node.parentId && findInstanceAncestor(scene, node.parentId)) return
+  if (!takesOwnSize(scene, node)) return
   const before = containerTransform(node, scene)
   const size = { width: node.width, height: node.height }
   // An instance's layers follow its constraints however it is resized, as in Figma.

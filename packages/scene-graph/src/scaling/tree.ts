@@ -1,5 +1,6 @@
 import type { SceneGraph } from '../graph'
 import { findInstanceAncestor } from '../instances'
+import { takesOwnSize } from '../slots/content'
 import type { SceneNode } from '../types'
 import { scaleVariableBindingUnits } from '../variables/units'
 import { scaleNodeChanges } from './node'
@@ -33,14 +34,14 @@ export interface RescaleOptions {
 }
 
 /**
- * The selected layers the Scale tool scales: unlocked layers of a type that rescales, outside any
- * instance, and not inside another of them, which scales them with itself.
+ * The selected layers the Scale tool scales: unlocked layers of a type that rescales, with a size
+ * of their own (`takesOwnSize`), and not inside another of them, which scales them with itself.
  */
 export function scaleRoots(graph: SceneGraph, nodes: readonly SceneNode[]): SceneNode[] {
   const ids = new Set(nodes.map((node) => node.id))
   return nodes.filter((node) => {
     if (node.locked || !RESCALABLE_NODE_TYPES.has(node.type) || !node.parentId) return false
-    if (findInstanceAncestor(graph, node.parentId)) return false
+    if (!takesOwnSize(graph, node)) return false
     return !graph.closest(node.parentId, (parent) => ids.has(parent.id))
   })
 }

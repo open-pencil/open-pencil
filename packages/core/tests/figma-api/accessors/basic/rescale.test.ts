@@ -102,6 +102,18 @@ describe('rescale', () => {
     }
   })
 
+  test('rescale scales content an instance’s slot owns', () => {
+    const { api } = setup()
+    const component = api.createComponent()
+    component.createSlot()
+    const slot = component.createInstance().children.find((child) => child.type === 'SLOT')
+    if (!slot || !('appendChild' in slot)) throw new Error('Missing instance slot')
+    const own = api.createRectangle()
+    slot.appendChild(own)
+    own.rescale(2)
+    expect([own.width, own.height]).toEqual([200, 200])
+  })
+
   test('rescale rejects non-Figma scale factors and pages', () => {
     const { api } = setup()
     const rect = api.createRectangle()

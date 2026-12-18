@@ -95,6 +95,24 @@ describe('resize inside an instance', () => {
     }
   })
 
+  test('resizes content the instance’s slot owns, but not the component’s content it shows', () => {
+    const graph = new SceneGraph()
+    const figma = new FigmaAPI(graph)
+    const component = figma.createComponent()
+    const slot = component.createSlot()
+    slot.appendChild(Object.assign(figma.createRectangle(), { name: 'Default' }))
+    const instanceSlot = component.createInstance().children.find((child) => child.type === 'SLOT')
+    if (!instanceSlot || !('appendChild' in instanceSlot)) throw new Error('Missing instance slot')
+    const [shown] = instanceSlot.children as FigmaNodeProxy[]
+    shown.resize(55, 66)
+    expect(size(shown)).toEqual([100, 100])
+
+    const own = figma.createRectangle()
+    instanceSlot.appendChild(own)
+    own.resize(55, 66)
+    expect(size(own)).toEqual([55, 66])
+  })
+
   test('still refuses a negative side', () => {
     const { layers } = instanceLayers()
     expect(() => layers[1].resize(-5, 10)).toThrow(
