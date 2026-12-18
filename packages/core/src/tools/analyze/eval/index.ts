@@ -21,7 +21,7 @@ export class ScriptError extends Error {
 /** Reading what a script threw runs its code too, such as a `toString` that throws. */
 function scriptErrorMessage(cause: unknown): string {
   try {
-    return errorMessage(cause)
+    return String(errorMessage(cause))
   } catch {
     return 'The script threw a value that has no message'
   }

@@ -67,4 +67,7 @@ test('a script that fails while its result is printed fails as a script error', 
 
 test('a script that throws a value with no message still fails as a script error', async () => {
   await expect(run('throw Object.create(null)')).rejects.toBeInstanceOf(ScriptError)
+  await expect(
+    run('throw Object.assign(new Error(), { message: Object.create(null) })')
+  ).rejects.toBeInstanceOf(ScriptError)
 })
