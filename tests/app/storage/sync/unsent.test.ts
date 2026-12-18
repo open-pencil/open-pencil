@@ -294,3 +294,25 @@ describe('a save set aside while another window renames the document', () => {
     expect(await queued()).toBe(0)
   })
 })
+
+describe('a save whose cleanup fails once it is queued', () => {
+  test('is saved, and the next save builds on it', async () => {
+    const first = await openWindow()
+    const second = await openWindow()
+    setOnline(false)
+    await editAndSave(second, 'Second')
+    // Dropping what was kept of the save it was made from fails once its own is queued.
+    spyOn(storage.store, 'dropKeptSaves').mockRejectedValueOnce(new Error('database closed'))
+    first.graph.createNode('FRAME', first.state.currentPageId, { name: 'First' })
+    first.markDocumentChanged()
+
+    expect(await first.saveFigFile()).toBe(true)
+
+    const copy = await storage.store.getMeta(binding.documentId)
+    expect(first.getStorageSaveBase()?.localRevision).toBe(copy?.revision)
+    setOnline(true)
+    await drain()
+    expect(await queued()).toBe(1)
+    expect(await conflict()).toMatchObject({ revision: copy?.revision })
+  })
+})

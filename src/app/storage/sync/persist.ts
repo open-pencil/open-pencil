@@ -165,8 +165,12 @@ export async function persistStorageCanvasLocally(
     )
   }
   // This save replaces the one it was made from in the queue, so what was set aside of it goes.
+  // The save is in either way: a failure leaves it for the engine's next pump to drop, as a save
+  // a queued one was made from.
   if (base.localRevision !== null && base.localRevision !== copy?.revision) {
-    await runtime.store.dropKeptSaves(options.canvasId, base.localRevision)
+    await runtime.store
+      .dropKeptSaves(options.canvasId, base.localRevision)
+      .catch((error: unknown) => console.warn('[Storage] dropping a replaced save failed:', error))
   }
   emitStorageWorkspaceEvent({
     ...storageLocationOf(options),
