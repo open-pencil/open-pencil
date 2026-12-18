@@ -373,19 +373,21 @@ function renderInnerShadow(
   includeChildren: boolean
 ): void {
   if (!includeChildren && !paintsCastShadow(node)) return
+  // The layer's own rule decides whether its inner shadow spreads at all: Figma draws none on an
+  // unclipped or unfilled frame, or a group, even where a child takes the shadow (live).
+  const spread = shadowSpread(node, effect)
   const children = includeChildren
     ? separateShadowChildren(graph, node, shadowGap(effect, 0))
     : null
   if (children?.every(castsFromOwnShape)) {
     for (const child of children) {
       withChildCoordinates(canvas, child, effect, (local) =>
-        drawShapeInnerShadow(r, canvas, child, local, shadowSpreadOf(child, local))
+        drawShapeInnerShadow(r, canvas, child, local, shadowSpreadOf(child, { spread }))
       )
     }
     return
   }
   if (!includeChildren && castsFromOwnShape(node)) {
-    const spread = shadowSpreadOf(node, effect)
     drawShapeInnerShadow(r, canvas, node, effect, spread, isolatesInnerShadows(node))
     return
   }
