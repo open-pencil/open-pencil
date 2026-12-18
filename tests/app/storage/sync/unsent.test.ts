@@ -152,6 +152,30 @@ describe('saves from two windows that have not uploaded yet', () => {
     expect(await keptSaves()).toBe(1)
   })
 
+  test('a save queued late and replaced with records its upload, and the next save builds on it', async () => {
+    const first = await openWindow()
+    const second = await openWindow()
+    const outbox = getOutbox()
+    const enqueue = outbox.enqueue.bind(outbox)
+    // As above: the second window's later save uploads before the first window's is queued.
+    spyOn(outbox, 'enqueue').mockImplementationOnce(async (job) => {
+      await editAndSave(second, 'Second')
+      await drain()
+      return enqueue(job)
+    })
+    await editAndSave(first, 'First')
+    await drain()
+    // The person replaces the newer version with the first window's save, which uploads.
+    await replaceStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
+    await drain()
+
+    await editAndSave(first, 'Again')
+    await drain()
+
+    expect(await conflict()).toBeNull()
+    expect(await framesIn(stored())).toEqual(['First', 'Again'])
+  })
+
   test('deleting the document drops its queued saves and what was kept of them', async () => {
     await saveOfflineInTurn()
     await deleteStoredDocument({ id: binding.documentId, name: 'Design', updatedAt: '' }, location)

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, spyOn } from 'bun:test'
+import { afterEach, beforeEach, mock, spyOn } from 'bun:test'
 
 import { createDeferred } from '@open-pencil/std/async'
 
@@ -200,7 +200,11 @@ export function useRevisionedStorage(location: StorageLocation) {
   beforeEach(() => {
     Object.assign(installed, installRevisionedStorage(location))
   })
-  afterEach(resetRevisionedStorage)
+  afterEach(() => {
+    // The spies a test set on what was installed go with it.
+    mock.restore()
+    resetRevisionedStorage()
+  })
   async function save(canvasId: string, bytes: number[]) {
     await persistStorageCanvasLocally({
       ...location,

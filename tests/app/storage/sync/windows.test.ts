@@ -1,5 +1,8 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
+import { exportFigFile } from '@open-pencil/core/io/formats/fig'
+import { createDeferred } from '@open-pencil/std/async'
+
 import { resolveCloudConflict } from '@/app/cloud/documents/conflict'
 import type { StorageDocumentBinding } from '@/app/integrations/storage'
 import {
@@ -9,7 +12,9 @@ import {
   replaceStoredVersion,
   takeStoredVersion
 } from '@/app/storage/sync'
-import { reloadStorageDocumentInTab } from '@/app/tabs/open/storage'
+import { closeTab, getTabForStore } from '@/app/tabs'
+import { openStorageDocumentInNewTab, reloadStorageDocumentInTab } from '@/app/tabs/open/storage'
+import * as tabState from '@/app/tabs/state'
 
 import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
 import {
@@ -365,5 +370,61 @@ describe('a window opening a document another window saves meanwhile', () => {
     // It builds on the revision its window opened, so it conflicts with the newer one, kept.
     expect(await readStorageConflict(binding.documentId)).not.toBeNull()
     expect(await local()).toEqual(saved)
+  })
+})
+
+describe('a window opening a document another window opens newer meanwhile', () => {
+  test('shows that newer copy rather than the older version it downloaded', async () => {
+    const newer = await openWindow()
+    newer.graph.createNode('FRAME', newer.state.currentPageId, { name: 'Newer' })
+    // The next window to open lists a revision stored from another device, then downloads it.
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array(stored()))
+    const downloaded = createDeferred<undefined>()
+    const shown = createDeferred<undefined>()
+    const getDocument = storage.provider.adapter.getDocument.bind(storage.provider.adapter)
+    spyOn(storage.provider.adapter, 'getDocument').mockImplementationOnce(async (...args) => {
+      const content = await getDocument(...args)
+      downloaded.resolve(undefined)
+      await shown.promise
+      return content
+    })
+    const opening = openWindow()
+    await downloaded.promise
+    // Meanwhile a newer revision is stored, and another window opens it, keeping it as the copy.
+    storage.provider.saveElsewhere(binding.documentId, await exportFigFile(newer.graph))
+    const other = await openWindow()
+    shown.resolve(undefined)
+    const opened = await opening
+
+    expect(frameNames(other)).toEqual(['Newer'])
+    expect(frameNames(opened)).toEqual(['Newer'])
+    expect(await framesIn(await local())).toEqual(['Newer'])
+  })
+})
+
+describe('a document that holds nothing yet, opened in two windows', () => {
+  test('keeps both windows’ first saves, the later one conflicting', async () => {
+    const fresh = { id: crypto.randomUUID(), name: 'Fresh', updatedAt: '', revision: null }
+    const first = await openStorageDocumentInNewTab(fresh, location)
+    // Another window of the app opens it too; this process has one list of tabs.
+    spyOn(tabState, 'getTabsSnapshot').mockReturnValueOnce([])
+    const second = await openStorageDocumentInNewTab(fresh, location)
+    const opened = [first, second].map((store) => getTabForStore(store)?.id)
+    setOnline(false)
+    for (const [window, name] of [
+      [first, 'First'],
+      [second, 'Second']
+    ] as const) {
+      window.graph.createNode('FRAME', window.state.currentPageId, { name })
+      window.markDocumentChanged()
+      expect(await window.saveFigFile()).toBe(true)
+    }
+    setOnline(true)
+    await drain()
+
+    const storedFresh = storage.provider.documents.get(fresh.id)?.bytes ?? new Uint8Array()
+    expect(await framesIn([...storedFresh])).toEqual(['First'])
+    expect(await readStorageConflict(fresh.id)).not.toBeNull()
+    for (const id of opened) if (id) await closeTab(id, 'discard')
   })
 })

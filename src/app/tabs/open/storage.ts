@@ -76,11 +76,13 @@ export async function readStorageDocument(
   load.update({ phase: 'reading', detail: document.name })
   const local = getLocalCanvasStore()
   let content: StorageDocumentContent | null = null
-  // The download is kept only over the copy as it was read: a save another window writes
-  // meanwhile is newer than it, and the copy is read again and shown instead.
+  // The download is kept only over the copy as it was read: a copy written meanwhile, as by a save
+  // or an upload in another window, is at least as new as the download, and is shown instead.
+  let overtaken = false
   for (;;) {
     const { localMetadata, localBytes } = await readLocalCopy(local, document.id, load.signal)
-    if (localBytes && localMetadata && localCopyIsCurrent(localMetadata, document)) {
+    const current = localMetadata && (overtaken || localCopyIsCurrent(localMetadata, document))
+    if (localBytes && localMetadata && current) {
       return {
         bytes: localBytes,
         base: {
@@ -114,6 +116,7 @@ export async function readStorageDocument(
     if (localRevision !== null) {
       return { bytes: content.bytes, base: { localRevision, remoteRevision: content.revision } }
     }
+    overtaken = true
   }
 }
 
@@ -139,7 +142,12 @@ async function showStorageDocument(
     await showImportedGraph(
       store,
       emptyDocumentGraph(document.kind ?? 'design'),
-      () => store.setStorageDocumentSource(binding, document.name),
+      // Made from nothing: a save another window made of it meanwhile is not this one's parent.
+      () =>
+        store.setStorageDocumentSource(binding, document.name, {
+          localRevision: null,
+          remoteRevision: null
+        }),
       load
     )
     return
