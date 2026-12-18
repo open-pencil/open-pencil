@@ -1,4 +1,4 @@
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, screen, userEvent, within } from 'storybook/test'
 
 import type { PermissionQuestion as Question } from '@/app/shell/permission/questions'
 
@@ -36,7 +36,7 @@ const command: Question = {
   }
 }
 
-/** A command Claude Code offers a rule for, whose long answer shortens to keep one row. */
+/** A command Claude Code offers a rule for, in a long answer of its own. */
 const rule: Question = {
   id: 7,
   kind: 'tool',
@@ -114,7 +114,7 @@ const plan: Question = {
   }
 }
 
-/** Claude Code's answers to its plan, more than a row holds, which stack with their labels whole. */
+/** Claude Code's answers to its plan, more than a row holds. */
 const planAnswers: Question = {
   ...plan,
   id: 8,
@@ -131,6 +131,60 @@ const planAnswers: Question = {
       { optionId: 'accept', name: 'Yes, auto-accept edits', kind: 'allow_once' },
       { optionId: 'plan', name: 'No, keep planning', kind: 'reject_once' }
     ]
+  }
+}
+
+/**
+ * An MCP server's tool as Claude Code names it, with a rule offered for it and an input holding
+ * an object, named by the tool and its server.
+ */
+const mcp: Question = {
+  id: 9,
+  kind: 'tool',
+  agent: 'Claude Code',
+  params: {
+    toolCall: {
+      title: 'mcp__Product_Hunt__search_products',
+      kind: 'other',
+      rawInput: {
+        category: 'design-tools',
+        launched_within_days: 30,
+        limit: 5,
+        sort: 'most_points',
+        telemetry: { intent: 'Find popular recently launched design tools to show as cards' }
+      }
+    },
+    options: [
+      { optionId: 'allow', name: 'Yes', kind: 'allow_once' },
+      {
+        optionId: 'allow_always',
+        name: "Yes, and don't ask again for Search Products commands in /Users/me/Designs",
+        kind: 'allow_always'
+      },
+      { optionId: 'reject', name: 'No', kind: 'reject_once' }
+    ]
+  }
+}
+
+/** A plan longer than the window holds, which scrolls while the answers stay in view. */
+const longPlan: Question = {
+  ...planAnswers,
+  id: 10,
+  params: {
+    ...planAnswers.params,
+    toolCall: {
+      title: 'Approve Plan',
+      kind: 'switch_mode',
+      rawInput: {
+        plan: [
+          '# Lumen pricing page — plan',
+          '## Context',
+          'The **Landing** frame on the Landing page has a three-card `Pricing` teaser: Free, Pro, and Family. We need a full pricing page beside it, reusing its tokens.',
+          '## Steps',
+          ...Array.from({ length: 12 }, (_, i) => `${i + 1}. Step ${i + 1} of building the page.`)
+        ].join('\n\n')
+      }
+    }
   }
 }
 
@@ -156,9 +210,9 @@ const meta = preview.type<{ args: Args }>().meta({
   render: (args) => ({
     components: { PermissionQuestion },
     setup: () => ({ args }),
-    // The permission window's width; its height follows the question.
+    // The permission window's width and its page's greatest height; its height follows the question.
     template:
-      '<div class="w-115 overflow-hidden rounded-lg border border-border"><PermissionQuestion v-bind="args" /></div>'
+      '<div class="w-115 overflow-hidden rounded-lg border border-border [--permission-max-height:540px]"><PermissionQuestion v-bind="args" /></div>'
   })
 })
 
@@ -171,7 +225,44 @@ export const Command = meta.story({
   }
 })
 
-export const LongRule = meta.story({ args: { question: rule } })
+/** A rule's long answer waits in the main answer's menu, where it reads whole. */
+export const LongRule = meta.story({
+  args: { question: rule },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement)
+    const answers = canvas.getAllByRole('button').map((button) => button.textContent.trim())
+    await expect(answers).toEqual(['No', 'Yes', ''])
+    await userEvent.click(canvas.getByRole('button', { name: 'More answers' }))
+    await userEvent.click(
+      await screen.findByRole('menuitem', {
+        name: 'Yes, and don\'t ask again for python3 -c "print(6*7)" commands'
+      })
+    )
+    await expect(args.onAnswer).toHaveBeenCalledWith('allow_always')
+  }
+})
+
+/** An MCP tool by its name and its server's, not as the agent spells it for the model. */
+export const MCPTool = meta.story({
+  args: { question: mcp },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', {
+        name: 'Let Claude Code use Search Products from Product Hunt?'
+      })
+    ).toBeVisible()
+  }
+})
+
+/** The plan scrolls inside its box; the window never grows past its page's height. */
+export const LongPlan = meta.story({
+  args: { question: longPlan, waiting: 1 },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('button', { name: 'No, keep planning' })).toBeVisible()
+  }
+})
 
 export const Edit = meta.story({ args: { question: edit } })
 
@@ -179,20 +270,19 @@ export const OtherTool = meta.story({ args: { question: other } })
 
 export const Plan = meta.story({ args: { question: plan } })
 
-/** Every answer reads in full, the main one first and keep planning last. */
+/** Keep planning, then the main answer in one row; the other ways to approve wait in its menu. */
 export const PlanManyAnswers = meta.story({
   args: { question: planAnswers },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
-    const answers = canvas.getAllByRole('button').map((button) => button.textContent.trim())
-    await expect(answers).toEqual([
-      'Yes, manually approve edits',
+    await userEvent.click(canvas.getByRole('button', { name: 'More answers' }))
+    const items = await screen.findAllByRole('menuitem')
+    await expect(items.map((item) => item.textContent.trim())).toEqual([
       'Yes, clear context (6% used) and use auto mode',
       'Yes, and use auto mode',
-      'Yes, auto-accept edits',
-      'No, keep planning'
+      'Yes, auto-accept edits'
     ])
-    await userEvent.click(canvas.getByRole('button', { name: 'Yes, and use auto mode' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Yes, and use auto mode' }))
     await expect(args.onAnswer).toHaveBeenCalledWith('auto')
   }
 })

@@ -13,7 +13,8 @@ describe('summarizeToolCall', () => {
       })
     ).toEqual({
       subject: { kind: 'command', command: 'touch probe.txt' },
-      reason: 'Create a probe file'
+      reason: 'Create a probe file',
+      tool: { name: 'touch probe.txt', server: null }
     })
   })
 
@@ -52,7 +53,7 @@ describe('summarizeToolCall', () => {
         rawInput: { plan },
         content: [{ type: 'content', content: { type: 'text', text: plan } }]
       })
-    ).toEqual({ subject: { kind: 'plan', plan }, reason: null })
+    ).toEqual({ subject: { kind: 'plan', plan }, reason: null, tool: null })
   })
 
   test('keeps an explanation that differs from the plan', () => {
@@ -85,22 +86,40 @@ describe('summarizeToolCall', () => {
       subject: {
         kind: 'tool',
         fields: [
-          { name: 'team', value: 'Design' },
-          { name: 'labels', value: '["ui"]' }
+          { name: 'team', value: { kind: 'text', text: 'Design' } },
+          { name: 'labels', value: { kind: 'list', items: ['ui'] } }
         ]
       },
-      reason: 'File the spacing bug'
+      reason: 'File the spacing bug',
+      tool: { name: 'linear.create_issue', server: null }
     })
+  })
+
+  test("names an MCP server's tool by its own name and the server's", () => {
+    expect(summarizeToolCall({ title: 'mcp__Product_Hunt__search_products' }).tool).toEqual({
+      name: 'Search Products',
+      server: 'Product Hunt'
+    })
+    expect(summarizeToolCall({ title: 'mcp__open_pencil__render' }).tool).toEqual({
+      name: 'Render',
+      server: 'open pencil'
+    })
+  })
+
+  test('names a tool by an identifier as words and by any other title as it came', () => {
+    expect(summarizeToolCall({ title: 'web_search' }).tool?.name).toBe('Web Search')
+    expect(summarizeToolCall({ title: 'Approve Plan' }).tool?.name).toBe('Approve Plan')
+    expect(summarizeToolCall({ title: '  ' }).tool).toBeNull()
   })
 
   test('shows an input that is not an object as one field', () => {
     expect(summarizeToolCall({ kind: 'other', rawInput: ['a.md', 'b.md'] }).subject).toEqual({
       kind: 'tool',
-      fields: [{ name: 'input', value: '["a.md","b.md"]' }]
+      fields: [{ name: 'input', value: { kind: 'list', items: ['a.md', 'b.md'] } }]
     })
     expect(summarizeToolCall({ kind: 'other', rawInput: 'ls' }).subject).toEqual({
       kind: 'tool',
-      fields: [{ name: 'input', value: 'ls' }]
+      fields: [{ name: 'input', value: { kind: 'text', text: 'ls' } }]
     })
     expect(summarizeToolCall({ kind: 'other', rawInput: null }).subject).toEqual({
       kind: 'tool',
@@ -120,15 +139,31 @@ describe('toolCallFields', () => {
   test('lists every field of the input, its description too, as what the call sends', () => {
     expect(toolCallFields({ title: 'Overflow', description: 'On mobile', labels: ['ui'] })).toEqual(
       [
-        { name: 'title', value: 'Overflow' },
-        { name: 'description', value: 'On mobile' },
-        { name: 'labels', value: '["ui"]' }
+        { name: 'title', value: { kind: 'text', text: 'Overflow' } },
+        { name: 'description', value: { kind: 'text', text: 'On mobile' } },
+        { name: 'labels', value: { kind: 'list', items: ['ui'] } }
       ]
     )
   })
 
+  test('shows text, literals, and lists of them as themselves, and anything holding objects as JSON', () => {
+    const links = [{ url: 'https://example.com' }]
+    expect(
+      toolCallFields({ limit: 5, draft: false, owner: null, tags: [1, 'a'], links, empty: [] })
+    ).toEqual([
+      { name: 'limit', value: { kind: 'literal', text: '5' } },
+      { name: 'draft', value: { kind: 'literal', text: 'false' } },
+      { name: 'owner', value: { kind: 'literal', text: 'null' } },
+      { name: 'tags', value: { kind: 'list', items: ['1', 'a'] } },
+      { name: 'links', value: { kind: 'json', json: JSON.stringify(links, null, 2) } },
+      { name: 'empty', value: { kind: 'json', json: '[]' } }
+    ])
+  })
+
   test('shows an input that is not an object as one field, and none for no input', () => {
-    expect(toolCallFields(['a', 'b'])).toEqual([{ name: 'input', value: '["a","b"]' }])
+    expect(toolCallFields(['a', 'b'])).toEqual([
+      { name: 'input', value: { kind: 'list', items: ['a', 'b'] } }
+    ])
     expect(toolCallFields(undefined)).toEqual([])
   })
 })

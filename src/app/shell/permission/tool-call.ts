@@ -2,6 +2,8 @@ import * as v from 'valibot'
 
 import { isRecord } from '@open-pencil/std/records'
 
+import { mcpToolNameParts, toolNameWords } from '@/app/integrations/mcp/names'
+
 import type { toolCallSchema } from './schema'
 
 export type ToolCall = v.InferOutput<typeof toolCallSchema>
@@ -12,15 +14,36 @@ export type ToolCallSubject =
   | { kind: 'files'; action: 'change' | 'delete' | 'read'; paths: string[] }
   | { kind: 'page'; url: string }
   | { kind: 'plan'; plan: string }
-  | { kind: 'tool'; fields: { name: string; value: string }[] }
+  | { kind: 'tool'; fields: ToolCallField[] }
 
-/** One field of a call's input, as text. */
-export type ToolCallField = Extract<ToolCallSubject, { kind: 'tool' }>['fields'][number]
+/**
+ * A field's value as the person reads it: text as itself, a number, `true`, `false`, or `null` as
+ * a literal, a list of such values item by item, and anything holding objects as indented JSON.
+ */
+export type ToolCallValue =
+  | { kind: 'text'; text: string }
+  | { kind: 'literal'; text: string }
+  | { kind: 'list'; items: string[] }
+  | { kind: 'json'; json: string }
+
+/** One field of a call's input. */
+export interface ToolCallField {
+  name: string
+  value: ToolCallValue
+}
+
+/** The tool a call runs, as the person reads its name, and the MCP server that offers it. */
+export interface ToolCallTool {
+  name: string
+  server: string | null
+}
 
 export interface ToolCallSummary {
   subject: ToolCallSubject
   /** What the agent said the call is for, when it said. */
   reason: string | null
+  /** The tool, named from the call's title; null when the agent gave none. */
+  tool: ToolCallTool | null
 }
 
 /** What a call of an ACP kind does to the files it names, if it touches files. */
@@ -57,19 +80,44 @@ function reasonOf(call: ToolCall): string | null {
   return stringAt(call.rawInput, 'description')
 }
 
+function isPlain(value: unknown): value is string | number | boolean | null {
+  return value === null || ['string', 'number', 'boolean'].includes(typeof value)
+}
+
+/** A value as the person reads it (`ToolCallValue`). */
+function valueOf(value: unknown): ToolCallValue {
+  if (typeof value === 'string') return { kind: 'text', text: value }
+  if (isPlain(value)) return { kind: 'literal', text: String(value) }
+  if (Array.isArray(value) && value.length > 0 && value.every(isPlain)) {
+    return { kind: 'list', items: value.map(String) }
+  }
+  // Parsed input holds no `undefined`, which JSON would drop, but an agent's own object might.
+  if (value === undefined) return { kind: 'literal', text: 'undefined' }
+  // An empty list or object, or one holding others.
+  return { kind: 'json', json: JSON.stringify(value, null, 2) }
+}
+
 /**
  * A call's input as named fields of text, as the person is asked about it. An input that is not an
  * object, such as a list or a single value, shows as one field.
  */
 export function toolCallFields(input: unknown): ToolCallField[] {
   if (input === undefined || input === null) return []
-  if (!isRecord(input)) {
-    return [{ name: 'input', value: typeof input === 'string' ? input : JSON.stringify(input) }]
-  }
-  return Object.entries(input).map(([name, value]) => ({
-    name,
-    value: typeof value === 'string' ? value : JSON.stringify(value)
-  }))
+  if (!isRecord(input)) return [{ name: 'input', value: valueOf(input) }]
+  return Object.entries(input).map(([name, value]) => ({ name, value: valueOf(value) }))
+}
+
+/**
+ * The tool a call runs, from its title: an MCP server's tool by its own name and the server's, as
+ * Claude Code titles one `mcp__<server>__<tool>`, and an identifier as words.
+ */
+function toolOf(call: ToolCall): ToolCallTool | null {
+  const title = call.title?.trim()
+  if (!title) return null
+  const parts = mcpToolNameParts(title)
+  if (!parts) return { name: toolNameWords(title), server: null }
+  // Agents spell a server's name with `_` for spaces and other characters a tool name refuses.
+  return { name: toolNameWords(parts.tool), server: parts.server.replace(/_/g, ' ') }
 }
 
 /** The input's fields; the description is shown as the reason instead. */
@@ -107,5 +155,5 @@ export function summarizeToolCall(call: ToolCall): ToolCallSummary {
   // Claude Code also sends a plan as the call's text, which would show it again as one
   // unformatted paragraph above it; an explanation of its own still shows.
   const repeatsPlan = subject.kind === 'plan' && reason?.trim() === subject.plan.trim()
-  return { subject, reason: repeatsPlan ? null : reason }
+  return { subject, reason: repeatsPlan ? null : reason, tool: toolOf(call) }
 }

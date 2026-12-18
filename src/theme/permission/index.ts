@@ -1,35 +1,30 @@
 export default {
   slots: {
-    root: 'flex flex-col bg-panel text-surface select-none',
-    main: 'flex gap-4 px-5 pt-5 pb-4',
-    icon: 'size-12 shrink-0',
-    content: 'flex min-w-0 flex-1 flex-col',
-    title: 'text-sm font-semibold text-surface',
-    subtitle: 'mt-1 text-xs text-muted select-text',
+    /**
+     * The question's page: at most the window's page height (`--permission-max-height`, set by the
+     * permission window), past which the detail shrinks and scrolls so the answers stay in view.
+     */
+    root: 'flex max-h-(--permission-max-height) flex-col overflow-hidden bg-panel text-surface select-none',
+    header: 'flex shrink-0 items-start gap-3 px-5 pt-5 pb-4',
+    icon: 'size-10 shrink-0',
+    heading: 'flex min-w-0 flex-1 flex-col gap-1 self-center',
+    title: 'text-sm/5 font-semibold text-balance wrap-anywhere text-surface',
+    subtitle: 'text-xs/4 wrap-anywhere text-muted select-text',
+    /** The plan, command, files, page, or input, as wide as the window and scrolling on its own. */
     detail:
-      'mt-3 flex max-h-72 min-h-0 flex-col gap-1 overflow-auto rounded-lg border border-border bg-input px-3 py-2 select-text',
-    code: 'font-mono text-2xs break-all whitespace-pre-wrap text-surface',
+      'mx-5 mb-4 flex min-h-9 shrink flex-col gap-1 overflow-auto rounded-lg border border-border bg-input px-3 py-2.5 select-text',
+    code: 'font-mono text-2xs/4 wrap-anywhere whitespace-pre-wrap text-surface',
     plan: 'text-xs',
-    field: 'flex min-w-0 gap-2 text-2xs',
-    fieldName: 'shrink-0 text-muted',
-    fieldValue: 'min-w-0 font-mono break-all whitespace-pre-wrap text-surface',
-    footer: 'flex min-h-14 shrink-0 items-center gap-2 border-t border-border px-5 py-3',
+    footer: 'flex shrink-0 items-center gap-2 border-t border-border px-5 py-3',
     waiting: 'text-2xs text-muted',
-    /** One row: a long answer, such as a rule the agent offers to keep, shortens instead. */
     actions: 'ms-auto flex min-w-0 items-center justify-end gap-2',
-    option: 'min-w-0 shrink',
-    optionLabel: 'min-w-0 truncate'
-  },
-  variants: {
-    /** Many answers: a column of full-width answers, each label whole, as the agent's prompt lists them. */
-    stacked: {
-      true: {
-        footer: 'flex-col items-stretch',
-        waiting: 'self-start',
-        actions: 'ms-0 flex-col items-stretch',
-        option: 'h-auto min-h-8 w-full justify-start py-1.5',
-        optionLabel: 'text-start whitespace-normal'
-      }
-    }
+    /** The main answer, joined to the menu of the agent's other allowing answers when it has any. */
+    split: 'flex min-w-0',
+    main: 'min-w-0 data-[split]:rounded-e-none',
+    mainLabel: 'truncate',
+    more: 'rounded-s-none border-s border-current/20 px-1.5',
+    /** Every other allowing answer whole, however long, within the window's width. */
+    menu: 'max-w-[calc(100vw-2.5rem)]',
+    menuItem: 'whitespace-normal wrap-anywhere'
   }
 } as const
