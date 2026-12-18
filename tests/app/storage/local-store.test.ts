@@ -8,6 +8,8 @@ import {
   resetLocalCanvasStoreForTests
 } from '@/app/storage/local-store'
 import { createIdbLocalCanvasStore } from '@/app/storage/local-store/idb'
+import type { LocalCanvasStore } from '@/app/storage/local-store/store'
+
 describe('local canvas store (memory)', () => {
   test('writes and reads fig bytes outside localStorage', async () => {
     const store = createMemoryLocalCanvasStore()
@@ -109,7 +111,10 @@ describe('local canvas store (IndexedDB)', () => {
 describe.each([
   ['memory', createMemoryLocalCanvasStore],
   ['IndexedDB', createIdbLocalCanvasStore]
-] as const)('local canvas covers (%s)', (_kind, createStore) => {
+] as const)('local canvas revision extras (%s)', (_kind, createStore) => {
+  const readCover = async (store: LocalCanvasStore, revision: number) =>
+    (await store.readRevisionExtras('covered', revision)).cover
+
   test('keeps the cover a write drew for its revision until a write without one', async () => {
     const store = createStore()
     const write = (coverBytes?: Uint8Array) =>
@@ -122,15 +127,44 @@ describe.each([
       })
 
     const first = await write(new Uint8Array([7, 7]))
-    expect([...expectDefined(await store.readCover('covered', first.revision))]).toEqual([7, 7])
+    expect([...expectDefined(await readCover(store, first.revision))]).toEqual([7, 7])
     // Another revision's file never goes up with this cover.
-    expect(await store.readCover('covered', first.revision + 1)).toBeNull()
+    expect(await readCover(store, first.revision + 1)).toBeNull()
     // A later file without a cover must not go up with the earlier file's.
     const second = await write()
-    expect(await store.readCover('covered', second.revision)).toBeNull()
+    expect(await readCover(store, second.revision)).toBeNull()
 
     const third = await write(new Uint8Array([8]))
     await store.remove('covered')
-    expect(await store.readCover('covered', third.revision)).toBeNull()
+    expect(await readCover(store, third.revision)).toBeNull()
+  })
+
+  test('keeps the statuses a write listed for its revision, with or without a cover', async () => {
+    const store = createStore()
+    const statuses = [{ id: '1:2', name: 'Card', status: { id: 'ready-for-dev', name: 'Ready' } }]
+    const write = (options: { coverBytes?: Uint8Array; statuses?: typeof statuses }) =>
+      store.writeCanvas({
+        id: 'covered',
+        providerId: 'openpencil-cloud',
+        name: 'Covered',
+        figBytes: new Uint8Array([1]),
+        ...options
+      })
+
+    const first = await write({ statuses })
+    expect(await store.readRevisionExtras('covered', first.revision)).toEqual({
+      cover: null,
+      statuses
+    })
+    expect((await store.readRevisionExtras('covered', first.revision + 1)).statuses).toBeUndefined()
+
+    const second = await write({ coverBytes: new Uint8Array([7]), statuses: [] })
+    const extras = await store.readRevisionExtras('covered', second.revision)
+    expect(extras.statuses).toEqual([])
+    expect([...expectDefined(extras.cover)]).toEqual([7])
+
+    // A write that could not list them sends none, not the earlier revision's.
+    const third = await write({ coverBytes: new Uint8Array([8]) })
+    expect((await store.readRevisionExtras('covered', third.revision)).statuses).toBeUndefined()
   })
 })

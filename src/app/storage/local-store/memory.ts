@@ -1,3 +1,4 @@
+import type { StorageLayerStatus } from '@/app/integrations/storage/types'
 import {
   buildIndexMeta,
   buildWriteMeta,
@@ -12,7 +13,10 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
   const metas = new Map<string, LocalCanvasMeta>()
   const figs = new Map<string, Uint8Array>()
   const thumbs = new Map<string, Uint8Array>()
-  const covers = new Map<string, { revision: number; bytes: Uint8Array }>()
+  const extras = new Map<
+    string,
+    { revision: number; cover: Uint8Array | null; statuses?: StorageLayerStatus[] }
+  >()
 
   return {
     async listMetas(includeTombstones = false) {
@@ -33,9 +37,13 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
       return bytes ? new Uint8Array(bytes) : null
     },
 
-    async readCover(id: string, revision: number) {
-      const cover = covers.get(id)
-      return cover?.revision === revision ? new Uint8Array(cover.bytes) : null
+    async readRevisionExtras(id: string, revision: number) {
+      const kept = extras.get(id)
+      if (kept?.revision !== revision) return { cover: null }
+      return {
+        cover: kept.cover && new Uint8Array(kept.cover),
+        statuses: kept.statuses && structuredClone(kept.statuses)
+      }
     },
 
     async writeCanvas(input: LocalCanvasWriteInput) {
@@ -60,10 +68,14 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
 
       const meta = buildWriteMeta(input, existing, hasThumb)
       metas.set(input.id, meta)
-      if (input.coverBytes?.byteLength) {
-        covers.set(input.id, { revision: meta.revision, bytes: new Uint8Array(input.coverBytes) })
+      if (input.coverBytes?.byteLength || input.statuses) {
+        extras.set(input.id, {
+          revision: meta.revision,
+          cover: input.coverBytes?.byteLength ? new Uint8Array(input.coverBytes) : null,
+          statuses: input.statuses && structuredClone(input.statuses)
+        })
       } else {
-        covers.delete(input.id)
+        extras.delete(input.id)
       }
       return meta
     },
@@ -130,7 +142,7 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
       metas.delete(id)
       figs.delete(id)
       thumbs.delete(id)
-      covers.delete(id)
+      extras.delete(id)
       return true
     },
 
@@ -138,7 +150,7 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
       metas.clear()
       figs.clear()
       thumbs.clear()
-      covers.clear()
+      extras.clear()
     }
   }
 }

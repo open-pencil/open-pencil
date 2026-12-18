@@ -225,6 +225,7 @@ export function createDocumentSourceActions({
       const renderer = getRenderer()
       return renderer ? draw(editor.graph, renderer, state.currentPageId) : null
     },
+    listStatuses: (list) => list(editor.graph),
     startWatchingFile: () => {
       void startWatchingFile()
     },

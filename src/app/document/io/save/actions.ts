@@ -9,7 +9,11 @@ import { chooseBrowserFigSaveHandle, chooseTauriFigSavePath } from '@/app/docume
 import type { NamedDocumentState } from '@/app/document/io/state'
 import type { DocumentSourceAccess } from '@/app/document/io/types'
 import { createDocumentWriter } from '@/app/document/io/write'
-import type { StorageCoverDrawer } from '@/app/integrations/storage/types'
+import type {
+  StorageCoverDrawer,
+  StorageLayerStatus,
+  StorageStatusLister
+} from '@/app/integrations/storage/types'
 import { rememberRecentFile } from '@/app/recent-files'
 import { IS_TAURI } from '@/constants'
 
@@ -25,6 +29,8 @@ type SaveActionsOptions = Omit<
   startWatchingFile: () => void
   /** Draws the cover storage shows of the document as it is saved, with the provider's `draw`. */
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
+  /** Lists the layers with a status in the document as it is saved, with the provider's `list`. */
+  listStatuses?: (list: StorageStatusLister) => StorageLayerStatus[] | undefined
   onWriteSuccess?: (version: number) => void | Promise<void>
   onDownloadSuccess?: (version: number) => void | Promise<void>
   /** After Save As writes the document to a new file, which it now saves to. */
@@ -51,6 +57,7 @@ export function createSaveActions({
   setLastWriteTime,
   startWatchingFile,
   buildCover,
+  listStatuses,
   onWriteSuccess,
   onDownloadSuccess,
   onSavedToNewFile
@@ -65,6 +72,7 @@ export function createSaveActions({
     setSavedVersion,
     setLastWriteTime,
     buildCover,
+    listStatuses,
     onFileReplaced: startWatchingFile,
     onWriteSuccess
   })

@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import { STATUS_NODE_TYPES } from '@open-pencil/scene-graph/statuses'
+import { layersShowingStatus } from '@open-pencil/scene-graph/statuses'
 
 import { graphOf } from '#core/figma-api/graph'
 import { OpenPencilAPI } from '#core/openpencil-api'
@@ -19,12 +19,12 @@ export const getStatuses = defineTool({
   execute: (figma, { status }) => {
     const api = new OpenPencilAPI(figma)
     const graph = graphOf(figma)
-    const layers = [...graph.getAllNodes()].flatMap((node) => {
-      if (!STATUS_NODE_TYPES.has(node.type) || !node.status) return []
-      const name = api.getStatus(node.id)
-      if (!name || (status !== undefined && name !== status)) return []
+    const layers = layersShowingStatus(graph).flatMap(({ node, state }) => {
+      if (status !== undefined && state.name !== status) return []
       const page = graph.getNode(graph.pageOf(node.id) ?? '')
-      return [{ id: node.id, name: node.name, type: node.type, page: page?.name, status: name }]
+      return [
+        { id: node.id, name: node.name, type: node.type, page: page?.name, status: state.name }
+      ]
     })
     return { statuses: api.statuses, layers }
   }

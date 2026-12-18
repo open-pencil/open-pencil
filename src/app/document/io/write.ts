@@ -7,8 +7,13 @@ import { createMutex } from '@open-pencil/std/async'
 import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
 import type { DocumentKeeper } from '@/app/document/io/types'
 import { storageLocationOf } from '@/app/integrations/storage/location'
-import { storageCoverDrawer } from '@/app/integrations/storage/providers'
-import type { StorageCoverDrawer, StorageDocumentBinding } from '@/app/integrations/storage/types'
+import { storageCoverDrawer, storageStatusLister } from '@/app/integrations/storage/providers'
+import type {
+  StorageCoverDrawer,
+  StorageDocumentBinding,
+  StorageLayerStatus,
+  StorageStatusLister
+} from '@/app/integrations/storage/types'
 import { persistStorageCanvasLocally } from '@/app/storage/sync/persist'
 import { isTauri } from '@/app/tauri/env'
 
@@ -26,6 +31,8 @@ type DocumentWriterOptions = {
   setLastWriteTime: (time: number) => void
   /** Draws the cover storage shows of the document as it is saved, with the provider's `draw`. */
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
+  /** Lists the layers with a status in the document as it is saved, with the provider's `list`. */
+  listStatuses?: (list: StorageStatusLister) => StorageLayerStatus[] | undefined
   /** A desktop save replaced the file, which a watcher on the old one may no longer see. */
   onFileReplaced?: () => void
   onWriteSuccess?: (version: number) => void | Promise<void>
@@ -106,6 +113,7 @@ export function createDocumentWriter({
   setSavedVersion,
   setLastWriteTime,
   buildCover,
+  listStatuses,
   onFileReplaced,
   onWriteSuccess
 }: DocumentWriterOptions) {
@@ -133,12 +141,15 @@ export function createDocumentWriter({
         // Drawn before the file is read out, from the same state the file holds.
         const draw = storageCoverDrawer(storage.providerId)
         const coverBytes = draw ? (buildCover?.(draw) ?? null) : null
+        const list = storageStatusLister(storage.providerId)
+        const statuses = list ? listStatuses?.(list) : undefined
         await persistStorageCanvasLocally({
           ...storageLocationOf(storage),
           canvasId: storage.documentId,
           name: state.documentName || 'Untitled',
           figBytes: await new Response(stream).blob(),
-          coverBytes
+          coverBytes,
+          statuses
         })
         return await finishWrite(version)
       }

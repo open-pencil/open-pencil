@@ -119,3 +119,23 @@ export function shownStatusState(graph: SceneGraph, node: SceneNode): StatusStat
   const id = effectiveStatus(graph, node)
   return id === null ? null : (findStatusState(cachedStatusWorkflow(graph), id) ?? null)
 }
+
+/** A layer and the state it shows. */
+export interface ShownLayerStatus {
+  node: SceneNode
+  state: StatusState
+}
+
+/**
+ * The layers that show a status, with the state each shows. A status hidden where its layer
+ * sits, or naming a state the workflow lacks, is left out.
+ */
+export function layersShowingStatus(graph: SceneGraph): ShownLayerStatus[] {
+  const shown: ShownLayerStatus[] = []
+  for (const node of graph.getAllNodes()) {
+    if (!node.status) continue
+    const state = shownStatusState(graph, node)
+    if (state) shown.push({ node, state })
+  }
+  return shown
+}

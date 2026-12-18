@@ -1,7 +1,7 @@
 import { extractFigThumbnailFromReader } from '@open-pencil/fig'
 
 import { storageLocationOf } from '@/app/integrations/storage/location'
-import type { StorageLocation } from '@/app/integrations/storage/types'
+import type { StorageLayerStatus, StorageLocation } from '@/app/integrations/storage/types'
 import { evictLocalFigCache } from '@/app/storage/cache-eviction'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
 import type { LocalCanvasStore } from '@/app/storage/local-store/store'
@@ -20,6 +20,8 @@ export type PersistStorageCanvasOptions = StorageLocation & {
   figBytes: Uint8Array | Blob
   /** The cover the save drew, for a provider that shows one; syncing sends it with the file. */
   coverBytes?: Uint8Array | null
+  /** The layers with a status in the file, for a provider that reports them; syncing sends them with it. */
+  statuses?: StorageLayerStatus[]
 }
 
 /** The preview a `.fig` carries, read in place. */
@@ -57,6 +59,7 @@ export async function persistStorageCanvasLocally(
     figBytes: options.figBytes,
     thumbBytes: thumbnailBytes,
     coverBytes: options.coverBytes,
+    statuses: options.statuses,
     syncStatus: 'pending'
   })
   await runtime.enqueueCanvas(options.canvasId, metadata.revision)
