@@ -26,6 +26,7 @@ import { getOutbox, type Outbox } from '@/app/storage/sync/outbox'
 import { setUploadProgress } from '@/app/storage/sync/progress'
 import { pruneKeptSaves, readQueuedSave } from '@/app/storage/sync/queued'
 import { setPendingSyncCount, setSyncUI, syncUIState } from '@/app/storage/sync/status'
+import { inEngineTurn } from '@/app/storage/sync/turns'
 import {
   isParkedJob,
   PARKED_ATTEMPT_AT,
@@ -382,7 +383,9 @@ export async function kickSyncEngine(): Promise<void> {
     // Drain a few jobs per kick to avoid long tight loops blocking the tab.
     for (let i = 0; i < 3; i++) {
       const before = (await getOutbox().list()).length
-      await pumpOnce()
+      // In turn with other windows' engines, so no two send or record the same job at once; this
+      // window waits for its turn once, however many kicks arrive meanwhile.
+      await inEngineTurn(pumpOnce)
       const after = (await getOutbox().list()).length
       if (after === 0 || after >= before) break
     }
