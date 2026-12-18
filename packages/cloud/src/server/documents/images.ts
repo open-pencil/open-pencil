@@ -12,7 +12,7 @@ import type { StorageQuotaService } from '#cloud/server/quota'
 import { uniq, uniqBy } from 'es-toolkit'
 import type { Kysely, Transaction } from 'kysely'
 
-import { DAY_MS, MINUTE_MS } from '@open-pencil/std/timing'
+import { DAY_MS, MINUTE_MS, SECOND_MS } from '@open-pencil/std/timing'
 
 /** Images are stored as the bytes their file holds, whatever format those are. */
 export const IMAGE_CONTENT_TYPE = 'application/octet-stream'
@@ -290,13 +290,26 @@ export async function revisionImageDownloads(
     .where('revisionImage.revisionId', '=', revisionId)
     .orderBy('revisionImage.name')
     .execute()
+  // All links are issued together, but the client downloads only six images at a time.
+  // Allow for the queue ahead of each image on slower connections (512 KiB/s),
+  // keeping short links for small files and a hard limit for very large archives.
+  const bytesPerSecond = 512 * 1024
+  let queuedBytes = 0
   return Promise.all(
-    rows.map(async (row) => ({
-      name: row.name,
-      checksum: row.checksum,
-      byteSize: Number(row.byteSize),
-      download: await objects.createDownload({ key: row.objectKey, expiresAt })
-    }))
+    rows.map(async (row) => {
+      const queueTime = Math.floor(queuedBytes / bytesPerSecond) * SECOND_MS
+      const extra = Math.min(55 * MINUTE_MS, Math.max(0, queueTime - 2 * MINUTE_MS))
+      queuedBytes += Number(row.byteSize)
+      return {
+        name: row.name,
+        checksum: row.checksum,
+        byteSize: Number(row.byteSize),
+        download: await objects.createDownload({
+          key: row.objectKey,
+          expiresAt: new Date(expiresAt.getTime() + extra)
+        })
+      }
+    })
   )
 }
 
