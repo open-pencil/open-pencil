@@ -1,6 +1,6 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import { type SceneNode, type SceneGraph, type Fill } from '@open-pencil/scene-graph'
-import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import { getNodeLocalMatrix, isTransformed } from '@open-pencil/scene-graph/coordinate'
 import { intersectVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { asMaskShape, isVisibleMask } from '@open-pencil/scene-graph/masks'
@@ -19,8 +19,8 @@ import { renderLeafWithEffects } from './effects'
 import { drawVectorMultiStyleFills, paintFills } from './fills/paint'
 import { drawLayerAt } from './images/sampling'
 import {
-  animatedNode,
   applyLayerMotion,
+  drawnNode,
   heldBackByMotion,
   holdsMovingLayer,
   layerMotionOffset,
@@ -28,6 +28,7 @@ import {
   turnsOrScales,
   withStrokeTrim
 } from './layer-motion'
+import { drawLottieFrame } from './lottie/frames'
 import { renderMaskedChildIds } from './masks'
 import { withNoiseEffects } from './noise/render'
 import { drawShapeThroughNodePicture } from './renderer/node-pictures'
@@ -66,10 +67,6 @@ export function drawVisibleFills(
   paintFills(r, node.fills, node, graph, draw)
 }
 
-function hasNodeTransform(node: SceneNode): boolean {
-  return node.rotation !== 0 || node.flipX || node.flipY
-}
-
 /**
  * The frame a node's children are placed in, composed on the way down: null while every ancestor
  * is an unrotated, unflipped translation, which `absX`/`absY` carry more cheaply; from the first
@@ -84,7 +81,7 @@ function childFrame(
 ): Mat3 | null {
   const projected = projectedNode(node, preview)
   if (frame) return Matrix.multiply(frame, getNodeLocalMatrix(projected))
-  if (!hasNodeTransform(projected)) return null
+  if (!isTransformed(projected)) return null
   return Matrix.multiply(Matrix.translated(parentAbsX, parentAbsY), getNodeLocalMatrix(projected))
 }
 
@@ -102,7 +99,7 @@ function animatedChildFrame(
 ): Mat3 | null {
   const motion = layerMotionMatrix(node, overlays)
   const projected = projectedNode(node, overlays.rotationPreview)
-  if (!motion || (!frame && !hasNodeTransform(projected) && !turnsOrScales(node, overlays)))
+  if (!motion || (!frame && !isTransformed(projected) && !turnsOrScales(node, overlays)))
     return childFrame(frame, node, parentAbsX, parentAbsY, overlays.rotationPreview)
   return Matrix.multiply(
     frame ?? Matrix.translated(parentAbsX, parentAbsY),
@@ -143,7 +140,7 @@ function isCulled(
   if (hasOverflowPathTextPaint(node)) return false
   const own = r.renderedBounds.ownAxes(graph, node, preview)
   const bounds =
-    frame || hasNodeTransform(projectedNode(node, preview))
+    frame || isTransformed(projectedNode(node, preview))
       ? mapLayerBounds(worldMatrixIn(frame, node, absX - node.x, absY - node.y, preview), own)
       : {
           minX: absX + own.minX,
@@ -162,7 +159,7 @@ function isCulled(
 
 function applyNodeTransforms(canvas: Canvas, node: SceneNode, overlays: RenderOverlays): void {
   // Most layers are neither rotated nor flipped: their orientation is the identity, not a call.
-  if (!hasNodeTransform(projectedNode(node, overlays.rotationPreview))) return
+  if (!isTransformed(projectedNode(node, overlays.rotationPreview))) return
   canvas.concat(nodeOrientationMatrix(node, overlays.rotationPreview))
 }
 function renderNodeContent(
@@ -208,10 +205,7 @@ function renderMaskNodeContent(
     r.opacityPaint.setBlendMode(r.ck.BlendMode.SrcOver)
     const content = blurredContent(graph, node, overlays)
     r.opacityPaint.setImageFilter(blur ? layerBlurFilter(r, node, blur, overlays, content) : null)
-    canvas.saveLayer(
-      r.opacityPaint,
-      nodeLayerBounds(r, graph, node, world, overlays.rotationPreview)
-    )
+    canvas.saveLayer(r.opacityPaint, nodeLayerBounds(r, graph, node, world, overlays))
     r.opacityPaint.setImageFilter(null)
   }
   applyNodeTransforms(canvas, node, overlays)
@@ -262,7 +256,7 @@ function renderChildIds(
           r,
           canvas,
           graph,
-          animatedNode(child, overlays),
+          drawnNode(r, child, overlays),
           overlays,
           absX,
           absY,
@@ -292,13 +286,18 @@ function renderChildren(
   frame: Mat3 | null
 ): void {
   if (node.type === 'BOOLEAN_OPERATION') return
+  // A Lottie frame still as imported is drawn as its file, its layers kept for editing.
+  const draw = () => {
+    if (!drawLottieFrame(r, canvas, graph, node, overlays.moments))
+      renderChildIds(r, canvas, graph, paintOrder(node), overlays, absX, absY, frame)
+  }
   if (clipsChildren(node) && node.childIds.length > 0) {
     canvas.save()
     r.clipNodeShape(canvas, node)
-    renderChildIds(r, canvas, graph, paintOrder(node), overlays, absX, absY, frame)
+    draw()
     canvas.restore()
   } else {
-    renderChildIds(r, canvas, graph, paintOrder(node), overlays, absX, absY, frame)
+    draw()
   }
 }
 export function renderNodeSelf(
@@ -360,23 +359,31 @@ const NOTHING: VisualBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 }
  * The bounds every layer a node opens shares: what its subtree puts on screen, cut to the
  * viewport when the renderer bounds layers to it. The layers open after the node's x/y
  * translation and before its rotation and flips, so the subtree is measured through its
- * orientation matrix, and the viewport through the world matrix without it.
+ * orientation matrix, and the viewport through the world matrix without it. A subtree a
+ * playing timeline moves may draw past where it rests, so only the viewport bounds it, if
+ * anything.
  */
 function nodeLayerBounds(
   r: SkiaRenderer,
   graph: SceneGraph,
   node: SceneNode,
   world: () => Mat3,
-  preview: RenderOverlays['rotationPreview']
-): Float32Array {
+  overlays: RenderOverlays
+): Float32Array | null {
+  const preview = overlays.rotationPreview
   const orientation = nodeOrientationMatrix(node, preview)
-  const subtree = mapLayerBounds(orientation, r.renderedBounds.ownAxes(graph, node, preview))
-  if (!r.boundEffectLayersToViewport) {
-    return r.ck.LTRBRect(subtree.minX, subtree.minY, subtree.maxX, subtree.maxY)
-  }
-  const viewport = viewportLayerBounds(r, world(), orientation, drawnLayerBlurReach(node))
-  const bounds = viewport ? (intersectVisualBounds(viewport, subtree) ?? NOTHING) : subtree
-  return r.ck.LTRBRect(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY)
+  const moving = turnsOrScales(node, overlays) || holdsMovingLayer(graph, node, overlays)
+  const subtree = moving
+    ? null
+    : mapLayerBounds(orientation, r.renderedBounds.ownAxes(graph, node, preview))
+  const viewport = r.boundEffectLayersToViewport
+    ? viewportLayerBounds(r, world(), orientation, drawnLayerBlurReach(node))
+    : null
+  const bounds =
+    viewport && subtree
+      ? (intersectVisualBounds(viewport, subtree) ?? NOTHING)
+      : (viewport ?? subtree)
+  return bounds && r.ck.LTRBRect(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY)
 }
 
 /**
@@ -415,7 +422,8 @@ export function renderNode(
 ): void {
   const found = graph.getNode(nodeId)
   if (!found || !drawsNode(graph, found, overlays)) return
-  const node = animatedNode(
+  const node = drawnNode(
+    r,
     stickyPlaceholderNode(graph, found, r.stickyPlaceholder) ?? found,
     overlays
   )
@@ -448,7 +456,7 @@ export function renderNode(
             graph,
             node,
             () => worldMatrixIn(frame, node, parentAbsX, parentAbsY, overlays.rotationPreview),
-            overlays.rotationPreview
+            overlays
           )
         : null
     const drawLayer = () => {

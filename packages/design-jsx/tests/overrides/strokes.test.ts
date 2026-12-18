@@ -39,6 +39,12 @@ describe('stroke props', () => {
     expect(untyped.strokes?.[0]).toMatchObject({ type: 'SOLID', align: 'CENTER', visible: true })
   })
 
+  test('leaves out a stroke whose colour channels are not numbers', () => {
+    const color = { r: 'bad', g: 0, b: 0, a: 1 }
+    expect(strokeOverrides({ strokes: [{ color }] }).strokes).toBeUndefined()
+    expect(strokeOverrides({ stroke: color }).strokes).toBeUndefined()
+  })
+
   test('a shader stroke reads like any other stroke and keeps its shader', () => {
     const red = { r: 1, g: 0, b: 0, a: 0.5 }
     const asset = { key: 'abc', version: 'v1' }

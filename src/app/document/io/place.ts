@@ -24,9 +24,9 @@ import { showsDocument } from '@/app/tabs'
 const PLACED_SPEC_GAP = 40
 
 /**
- * Places files on the current page at `point`: images and SVG as the canvas places them, HTML
- * pages as their layers, laid out as HTML import lays them out, as pasting HTML does, and
- * Markdown as a spec. Other files are left out.
+ * Places files on the current page at `point`: images, SVG, and Lottie animations as the canvas
+ * places them, HTML pages as their layers, laid out as HTML import lays them out, as pasting HTML
+ * does, and Markdown as a spec. Other files are left out.
  */
 export async function placeFiles(
   editor: Editor,
@@ -77,10 +77,15 @@ function reportFailure(name: string, error: unknown): void {
   toast.error(notificationMessages.get().openFileFailed({ name, error: detail }))
 }
 
-/** What File → Place… offers: the images and SVG the canvas places, HTML pages, and Markdown. */
+/**
+ * What File → Place… offers: the images, SVG, and Lottie animations the canvas places, HTML
+ * pages, and Markdown.
+ */
 const PLACEABLE = [
   ...IMPORTABLE_RASTER_TYPES,
   '.svg',
+  '.json',
+  '.lottie',
   ...[...DOM_DOCUMENT_EXTENSIONS, ...MARKDOWN_EXTENSIONS].map((extension) => `.${extension}`)
 ].join(',')
 
@@ -92,7 +97,10 @@ placeDialog.onChange((files) => {
   void placeFiles(editor, Array.from(files), pastePoint(editor))
 })
 
-/** File → Place…: picks images, SVG, HTML pages, or Markdown and places them in the view. */
+/**
+ * File → Place…: picks images, SVG, Lottie animations, HTML pages, or Markdown and places them in
+ * the view.
+ */
 export function createPlaceMenuActions() {
   return {
     place: () => {

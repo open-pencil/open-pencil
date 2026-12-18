@@ -271,6 +271,24 @@ test('a text in a scaled instance keeps the layout Figma saved at the scaled siz
   expect(label.derivedTextGlyphs).toHaveLength(1)
 })
 
+test('a text in a scaled instance keeps the layout Figma saved at its float32 glyph size', () => {
+  const scale = Math.fround(1.6)
+  const label = savedText(Math.fround(20 * scale), scale)
+
+  expect(label.fontSize).toBe(Math.fround(20 * scale))
+  expect(label.derivedLayout).toEqual({ width: 12, height: 24 })
+  expect(label.derivedTextGlyphs).toHaveLength(1)
+})
+
+test('a text in a scaled instance drops a saved layout shaped at another size', () => {
+  const scale = Math.fround(1.6)
+  const label = savedText(Math.fround(14 * scale), scale)
+
+  expect(label.fontSize).toBe(Math.fround(20 * scale))
+  expect(label.derivedLayout).toBeNull()
+  expect(label.derivedTextGlyphs).toBeNull()
+})
+
 test('a text drops a saved layout shaped at another size', () => {
   const label = savedText(14)
 

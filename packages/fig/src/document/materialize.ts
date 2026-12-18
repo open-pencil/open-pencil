@@ -1,6 +1,12 @@
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
-import { generateId, SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import {
+  generateId,
+  SceneGraph,
+  type SceneNode,
+  type VectorNetwork
+} from '@open-pencil/scene-graph'
+import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 import { remapStyleRunReferences } from '@open-pencil/scene-graph/text'
@@ -31,7 +37,7 @@ import {
   type KeyframeTrackLookup,
   type MotionPresetLookup
 } from '../node-change/motion'
-import { readNodeChangePluginData } from '../node-change/plugin-data'
+import { extractShapeTrack, readNodeChangePluginData } from '../node-change/plugin-data'
 import { linkSlideAnimations } from '../node-change/slides'
 import { applyDocumentEffectBindings } from './bindings/effects'
 import { applyDocumentLayoutBindings } from './bindings/layout'
@@ -374,8 +380,10 @@ function assembleReader(
    * The keyframe tracks and presets a layer's record names, read from the records apart from it
    * that hold them.
    */
-  const motion = (record: NodeChange): Partial<SceneNode> => {
+  const motion = (record: NodeChange, own: VectorNetwork | null): Partial<SceneNode> => {
     const keyframeTracks = keyframeTracksOf(record, state.keyframeTrack)
+    const shape = extractShapeTrack(record, own)
+    if (shape) keyframeTracks[SHAPE_ADDRESS] = shape
     const motionPresets = motionPresetsOf(record, state.motionPreset)
     return {
       ...(Object.keys(keyframeTracks).length > 0 && { keyframeTracks }),
@@ -392,7 +400,7 @@ function assembleReader(
       return
     }
     const { nodeType, ...props } = nodeChangeToProps(occurrence.properties, blobs)
-    Object.assign(props, motion(occurrence.properties))
+    Object.assign(props, motion(occurrence.properties, props.vectorNetwork ?? null))
     if (nodeType === 'DOCUMENT' || nodeType === 'VARIABLE')
       throw new Error(`Unsupported scene type ${nodeType}`)
     const id = recordId(occurrence)
@@ -445,17 +453,25 @@ function assembleReader(
     const existingNodes = new Map<InstanceOccurrence, SceneNode>()
     /** Definitions an earlier step built inside this one: they keep the layers they have. */
     const nested: Array<[InstanceOccurrence, MaterializedComponentOccurrence]> = []
-    const collectExisting = (node: InstanceOccurrence): void => {
+    /** Places built again for records no layer holds, whose new layers take those records. */
+    const missing: InstanceOccurrence[] = []
+    const collectExisting = (node: InstanceOccurrence, parent: string | undefined): void => {
       const id = sources.get(node.sourceId)
-      const existing = id ? graph.getNode(id) : undefined
+      const layer = id ? graph.getNode(id) : undefined
+      // A layer moved live to another parent stays there with its record, so its place here is
+      // built again as a new layer, like a missing layer's.
+      const existing = layer?.parentId === parent ? layer : undefined
       if (existing) existingNodes.set(node, existing)
+      else if (!layer) missing.push(node)
       // A definition deleted since it was built is built again, like any missing layer.
       const component =
         existing && node.properties.type === 'SYMBOL' ? components.get(node.sourceId) : undefined
       if (component) nested.push([node, component])
-      else if (node.mainComponentId === null) node.children.forEach(collectExisting)
+      else if (node.mainComponentId === null) {
+        for (const child of node.children) collectExisting(child, existing?.id)
+      }
     }
-    collectExisting(item.occurrence)
+    collectExisting(item.occurrence, parentId)
     const built = materializeInstance(graph, parentId, item.occurrence, componentIds, {
       blobs,
       motion,
@@ -464,6 +480,10 @@ function assembleReader(
       recordId
     })
     rememberDerivedSizes(built.nodes)
+    for (const node of missing) {
+      const layer = built.nodes.get(node)
+      if (layer) sources.set(node.sourceId, layer.id)
+    }
     if (deleted && formerParentId) built.root.deletedFrom = layerPath(graph, formerParentId)
     if (edited) {
       reconcileLiveComponentEdits(graph, built)

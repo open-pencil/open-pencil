@@ -1,0 +1,1 @@
+- Design JSX `<Instance>` now resolves component-set variants and component properties named like non-instance props (such as `size`, `step`, `label`, `textAlign`, or `content`), warns on case mismatches against variant properties, and warns how to select the variant or set the property when its name is also a layer prop of the instance, such as `visible`.

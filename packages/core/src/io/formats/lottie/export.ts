@@ -25,6 +25,7 @@ import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import type { SkiaRenderer } from '#core/canvas'
+import { followDrawnPath } from '#core/canvas/layer-motion'
 import { subtreeVisualBounds } from '#core/canvas/renderer/visual-bounds'
 import type { ExportWarning } from '#core/io/types'
 
@@ -60,6 +61,11 @@ const LOTTIE_VERSION = '5.12.0'
 export interface LottieExportOptions {
   /** Frames a second; 60 by default. */
   frameRate?: number
+  /**
+   * Leave out the layer's own opacity, paints, effects, and tracks, as a page that draws the
+   * layer around the animation applies them itself; only what it holds plays.
+   */
+  contentOnly?: boolean
 }
 
 export interface LottieExportResult {
@@ -216,6 +222,8 @@ function describeAt(ctx: ExportContext, node: SceneNode, plan: LayerPlan) {
     const values = hasMotion(node) ? layerMotionAt(node, time, ctx.graph) : new Map()
     const layer = animatedLayer(node, values, time)
     const drawn: SceneNode = { ...node, ...layer.fields }
+    // A path that changes shape is drawn afresh at each moment.
+    followDrawnPath(ctx.r, node, drawn)
     const [ox, oy] = plan.offset
     const [px, py] = plan.parentOffset
     const matrix = Matrix.multiply(
@@ -449,9 +457,20 @@ export function renderNodeToLottie(
     x: 0,
     y: 0,
     rotation: 0,
+    skew: 0,
     flipX: false,
     flipY: false,
-    visible: true
+    visible: true,
+    ...(options.contentOnly && {
+      opacity: 1,
+      fills: [],
+      strokes: [],
+      effects: [],
+      keyframeTracks: {},
+      motionPresets: [],
+      // The page clips the frame around the animation, as its corners animate too.
+      clipsContent: false
+    })
   }
   const layers = numbered(nodeLayers(ctx, root))
   return {

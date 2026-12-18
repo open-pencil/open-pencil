@@ -27,6 +27,7 @@ export { readFigBytes } from '@/app/tabs/open/fig'
 export {
   discardRecoverySnapshot,
   listRecoverySnapshots,
+  RecoveryCopyUnavailableError,
   restoreRecoverySnapshot
 } from '@/app/tabs/open/recovery'
 export { onTabDocumentReplaced, onTabDocumentShown } from '@/app/tabs/open/show'

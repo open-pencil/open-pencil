@@ -169,17 +169,15 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           const appArgs = resolvedRoot
             ? await readFileInput(def.name, toolArgs, resolvedRoot, consent(def.name, 'read'))
             : withoutOutputPath(def.name, toolArgs)
-          const result = await sendRPC({
-            command: 'tool',
-            args: {
-              ...target,
-              name: def.name,
-              args: appArgs,
-              agent: agent(context, args),
-              // A client limited to the selection says so, whatever the server's own scope.
-              ...(policy.scope === 'selection' ? { scope: policy.scope } : {})
-            }
-          })
+          const call = {
+            ...target,
+            name: def.name,
+            args: appArgs,
+            agent: agent(context, args),
+            // A client limited to the selection says so, whatever the server's own scope.
+            ...(policy.scope === 'selection' ? { scope: policy.scope } : {})
+          }
+          const result = await sendRPC({ command: 'tool', args: call }, context.mcpReq.signal)
           const res = result as { ok?: boolean; result?: unknown; error?: string }
           if (res.ok === false) return fail(new Error(res.error))
           const r = res.result as RPCJSONObject | undefined

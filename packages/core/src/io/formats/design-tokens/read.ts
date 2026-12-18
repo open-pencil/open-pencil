@@ -34,6 +34,10 @@ export interface ReadMode {
 
 export interface ReadCollection {
   name: string
+  /** The name a resolver file gives the collection, distinct where two share a name. */
+  resolverName?: string
+  /** The resolver file that names the collection, within which its resolver name is unique. */
+  resolverFile?: string
   modes: ReadMode[]
   modeAttribute: string | undefined
 }
@@ -227,6 +231,8 @@ function readResolver(reader: Reader, path: string, parsed: Document): ReadColle
     const { tokens, info } = sourceTokens(reader, path, set.sources)
     return {
       name: info.collection ?? name,
+      resolverName: name,
+      resolverFile: path,
       modes: [{ name: info.mode ?? 'Mode 1', tokens, isDefault: true, condition: info.condition }],
       modeAttribute: info.modeAttribute
     }
@@ -240,6 +246,8 @@ function readResolver(reader: Reader, path: string, parsed: Document): ReadColle
     }))
     collections.push({
       name: modes.find((entry) => entry.info.collection)?.info.collection ?? name,
+      resolverName: name,
+      resolverFile: path,
       modes: modes.map(({ context, tokens, info }) => ({
         name: info.mode ?? context,
         tokens,

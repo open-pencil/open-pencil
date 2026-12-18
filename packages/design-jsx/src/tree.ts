@@ -5,6 +5,10 @@ import type { KeyframesSpec, PresetSpec, TimelineSpec } from '@open-pencil/scene
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import type { ComponentProperty } from './components/properties'
+import type {
+  DESIGN_JSX_SHAPE_ARTWORK_PROPERTY_NAMES,
+  DESIGN_JSX_TEXT_PROPERTY_NAMES
+} from './definitions'
 import type { LayerRef } from './refs'
 import type { DesignMode, DesignVariable } from './variables'
 
@@ -150,8 +154,10 @@ export type StyleProps = {
   alignItems?: 'start' | 'end' | 'center' | 'stretch' | 'baseline'
   grow?: number
 
-  w?: number | 'fill' | 'hug' | DesignVariable
-  h?: number | 'fill' | 'hug' | DesignVariable
+  /** Pixels, `'hug'`, `'fill'`, or a share: `'50%'` of the parent, `'100vw'` of the viewport. */
+  w?: number | 'fill' | 'hug' | `${number}%` | `${number}vw` | DesignVariable
+  /** Pixels, `'hug'`, `'fill'`, or a share: `'50%'` of the parent, `'100vh'` of the viewport. */
+  h?: number | 'fill' | 'hug' | `${number}%` | `${number}vh` | DesignVariable
   minW?: number
   maxW?: number
   minH?: number
@@ -187,9 +193,11 @@ export type StyleProps = {
   mask?: boolean | 'alpha' | 'luminance' | 'vector'
   rotate?: number
   rotation?: number
-  /** Reflects the layer across its vertical centre line, before it turns. */
+  /** Leans the layer's y axis by this many degrees, before it turns; both axes keep their length. */
+  skew?: number
+  /** Reflects the layer across its vertical centre line, after it turns. */
   flipX?: boolean
-  /** Reflects the layer across its horizontal centre line, before it turns. */
+  /** Reflects the layer across its horizontal centre line, after it turns. */
   flipY?: boolean
   overflow?: 'hidden' | 'visible'
   shadow?: string
@@ -238,7 +246,7 @@ export type StyleProps = {
   textAutoResize?: 'none' | 'width' | 'height'
 }
 
-type NodeProps = StyleProps & {
+type CommonProps = {
   name?: string
   key?: string | number
   children?: unknown
@@ -249,7 +257,7 @@ type NodeProps = StyleProps & {
   [key: string]: unknown
 }
 
-export type BaseProps = NodeProps & { properties?: never }
+export type BaseProps = StyleProps & CommonProps & { properties?: never }
 
 /** An `<Ellipse>`'s arc: angles in degrees, clockwise from three o'clock, and its hole. */
 export type EllipseProps = {
@@ -326,15 +334,21 @@ export type ParagraphProps = {
 
 export type ComponentProps = BaseProps
 
-export type InstanceProps = NodeProps & {
-  component?: string
-  componentId?: string
-  of?: string | LayerRef | ComponentProperty<string | LayerRef>
-  /** Show the instance's own properties on instances of the component it is in, as Figma does. */
-  exposed?: boolean
-  /** Values by property ID or name, or an exposed nested instance's values by its name. */
-  properties?: Record<
-    string,
-    string | boolean | number | LayerRef | Record<string, string | boolean | number>
-  >
-}
+/** The style props an instance does not read, whose names its component's properties may have. */
+type ComponentNamedProp =
+  | (typeof DESIGN_JSX_TEXT_PROPERTY_NAMES)[number]
+  | (typeof DESIGN_JSX_SHAPE_ARTWORK_PROPERTY_NAMES)[number]
+
+export type InstanceProps = Omit<StyleProps, ComponentNamedProp> &
+  CommonProps & {
+    component?: string
+    componentId?: string
+    of?: string | LayerRef | ComponentProperty<string | LayerRef>
+    /** Show the instance's own properties on instances of the component it is in, as Figma does. */
+    exposed?: boolean
+    /** Values by property ID or name, or an exposed nested instance's values by its name. */
+    properties?: Record<
+      string,
+      string | boolean | number | LayerRef | Record<string, string | boolean | number>
+    >
+  }

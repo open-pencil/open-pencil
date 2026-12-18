@@ -112,12 +112,10 @@ jobs:
           tool: cargo-about@0.9.3
       - name: Write third-party notices
         run: bun .pipeline/tools/release/release-packages/src/cli.ts notices
-      # Nightlies publish no npm packages.
+      # A nightly publishes its packages too, so the desktop app has an MCP server of its version.
       - name: Prepare npm packages
-        if: needs.plan.outputs.kind == 'release'
         run: bun .pipeline/tools/release/release-packages/src/cli.ts prepare
       - name: Pack and validate npm tarballs
-        if: needs.plan.outputs.kind == 'release'
         run: bun .pipeline/tools/release/release-packages/src/cli.ts pack
       - name: Extract exact release notes
         if: needs.plan.outputs.kind == 'release'
@@ -143,7 +141,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: needs.plan.outputs.kind == 'release'
         with:
           name: release-npm
           path: .npm-packages/*.tgz
@@ -296,11 +293,14 @@ jobs:
           cache-save: 'false'
       - name: Install pinned workflow tooling
         run: bun install --cwd .pipeline --frozen-lockfile
+      # The publication plan reads package versions from this checkout; they must match the tarballs.
+      - name: Stamp the nightly version
+        if: needs.plan.outputs.kind == 'nightly'
+        run: bun .pipeline/tools/release/release-packages/src/nightly/stamp.ts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-frontend
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.plan.outputs.kind == 'release'
         with:
           name: release-npm
           path: .npm-packages
@@ -325,8 +325,8 @@ jobs:
         env:
           ATTESTATION_BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
         run: bun .pipeline/tools/release/release-packages/src/native/attestations.ts
+      # A nightly's go under the `nightly` dist-tag, before the nightly release names its version.
       - name: Publish verified npm artifacts with provenance
-        if: needs.plan.outputs.kind == 'release'
         run: bun .pipeline/tools/release/release-packages/src/cli.ts publish
       # After npm has the version the entry names; skips betas and an unset key.
       - name: List the MCP server in the MCP Registry

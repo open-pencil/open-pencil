@@ -154,6 +154,8 @@ export function getNodeById(page: Page, id: string) {
       maxWidth: n.maxWidth,
       minHeight: n.minHeight,
       maxHeight: n.maxHeight,
+      relativeWidth: n.relativeWidth,
+      relativeHeight: n.relativeHeight,
       childIds: n.childIds,
       cornerRadius: n.cornerRadius,
       flipX: n.flipX,

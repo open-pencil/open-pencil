@@ -585,6 +585,19 @@ export interface ArcData {
 export type LayoutMode = 'NONE' | 'HORIZONTAL' | 'VERTICAL' | 'GRID'
 /** A node's sizing along one axis; fill is stored on the child, see `layoutSizing`. */
 export type LayoutSizing = 'FIXED' | 'HUG' | 'FILL'
+
+/**
+ * What a relative size is a share of: the parent's box inside its padding, as CSS `%` measures
+ * a child in the flow, or the viewport, the top-level frame the layer is in, as `vw` and `vh`.
+ */
+export type RelativeBasis = 'PARENT' | 'VIEWPORT'
+export const RELATIVE_BASES = ['PARENT', 'VIEWPORT'] as const satisfies readonly RelativeBasis[]
+
+/** A size as a percentage of its basis: `{ percent: 50, basis: 'PARENT' }` is CSS `50%`. */
+export interface RelativeSize {
+  percent: number
+  basis: RelativeBasis
+}
 /** Whether an auto-layout frame keeps its size or hugs its children along one of its axes. */
 export type AxisSizingMode = 'FIXED' | 'HUG'
 
@@ -863,6 +876,11 @@ export interface SceneNode {
   width: number
   height: number
   rotation: number
+  /**
+   * How far the layer's y axis leans from square to its x axis, in degrees within ±`MAX_SKEW`.
+   * Both axes keep their length, as in Figma, which holds a skew in a layer's transform matrix.
+   */
+  skew: number
   source: SourceMetadata
   /** Materialized layout hint imported or generated outside the live layout pass. */
   derivedLayout: Partial<Rect> | null
@@ -999,6 +1017,14 @@ export interface SceneNode {
   minHeight: number | null
   maxHeight: number | null
   /**
+   * A width that follows a share of its parent or of the viewport, as CSS `%` and `vw` do, kept
+   * by OpenPencil beside the width it last laid out at, which Figma reads as fixed. Null is a
+   * width of the layer's own.
+   */
+  relativeWidth: RelativeSize | null
+  /** As `relativeWidth`, for the height: CSS `%` of the parent, or `vh`. */
+  relativeHeight: RelativeSize | null
+  /**
    * The size whose proportions the layer keeps, as Figma stores it: the width and height it had
    * when the ratio was locked, not a reduced ratio. Null leaves the proportions free.
    */
@@ -1036,6 +1062,11 @@ export interface SceneNode {
   counterAxisAlignContent: 'AUTO' | 'SPACE_BETWEEN'
   itemReverseZIndex: boolean
   strokesIncludedInLayout: boolean
+  /**
+   * Laid out as Figma's auto layout was before its version 1: the frame can be smaller than its
+   * padding, and Fill siblings share room equally whatever theirs is.
+   */
+  shrinksPastPadding: boolean
 
   expanded: boolean
   textTruncation: 'DISABLED' | 'ENDING'

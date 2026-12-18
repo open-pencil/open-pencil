@@ -1,0 +1,2 @@
+- Files can be saved after deleting a main component that slot content still uses, and the slot keeps the component's layers.
+- Pages that use a deleted main component open even when a layer was moved out of the component before it was deleted.

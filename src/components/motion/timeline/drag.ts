@@ -29,7 +29,7 @@ export interface TimelineDrag {
 
 /**
  * Drags along the timeline: a keyframe retimed, a preset moved or trimmed. The layer changes as
- * the pointer moves and the whole drag is one undo step; Escape puts it back.
+ * the pointer moves and the whole drag is one undo step; Escape, undo, and redo put it back.
  */
 export function useTimelineDrag(context: {
   store: EditorStore
@@ -64,8 +64,11 @@ export function useTimelineDrag(context: {
     const from = event.clientX
     let preview: ReturnType<typeof store.beginNodePreview> | null = null
 
+    // On the window, as a row scrolled out of view is unmounted under the drag it began.
+    const own = (other: PointerEvent) => other.pointerId === event.pointerId
     const stops = [
-      useEventListener(target, 'pointermove', (moved: PointerEvent) => {
+      useEventListener(window, 'pointermove', (moved: PointerEvent) => {
+        if (!own(moved)) return
         const dx = moved.clientX - from
         if (!preview && Math.abs(dx) < DRAG_THRESHOLD) return
         preview ??= store.beginNodePreview(drag.label)
@@ -73,9 +76,13 @@ export function useTimelineDrag(context: {
         preview.update(drag.nodeId, changes)
         live.value = { nodeId: drag.nodeId, changes }
       }),
-      useEventListener(target, 'pointerup', () => finish?.(false)),
-      useEventListener(target, 'pointercancel', () => finish?.(true)),
-      // A row redrawn under the pointer loses its capture and would never see the release.
+      useEventListener(window, 'pointerup', (released: PointerEvent) => {
+        if (own(released)) finish?.(false)
+      }),
+      useEventListener(window, 'pointercancel', (released: PointerEvent) => {
+        if (own(released)) finish?.(true)
+      }),
+      // Capture taken by something else ends the drag.
       useEventListener(target, 'lostpointercapture', () => finish?.(true)),
       useEventListener(
         window,
@@ -86,7 +93,12 @@ export function useTimelineDrag(context: {
           finish?.(true)
         },
         { capture: true }
-      )
+      ),
+      // What was pressed may be gone, or no longer as it was: an undo or redo ends the drag, and
+      // any edit a press that is not a drag yet.
+      store.onEditorEvent('history:changed', (change) => {
+        if (!preview || change === 'undo' || change === 'redo') finish?.(true)
+      })
     ]
     finish = (cancelled) => {
       finish = null

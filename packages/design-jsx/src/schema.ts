@@ -8,7 +8,8 @@ import {
   MAX_GRID_LINE,
   MAX_GRID_SPAN,
   MAX_GRID_TRACKS,
-  MAX_LAYOUT_LENGTH
+  MAX_LAYOUT_LENGTH,
+  MAX_SKEW
 } from '@open-pencil/scene-graph/layout'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { MAX_SPEC_SOURCE_LENGTH } from '@open-pencil/scene-graph/specs'
@@ -131,6 +132,7 @@ export const layerPropsSchema = v.object({
   opacity: v.optional(finiteNumberSchema),
   rotate: v.optional(finiteNumberSchema),
   rotation: v.optional(finiteNumberSchema),
+  skew: v.optional(v.pipe(finiteNumberSchema, v.minValue(-MAX_SKEW), v.maxValue(MAX_SKEW))),
   rounded: v.optional(layoutLengthSchema),
   cornerRadius: v.optional(layoutLengthSchema),
   borderRadius: v.optional(layoutLengthSchema),

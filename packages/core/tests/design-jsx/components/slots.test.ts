@@ -127,6 +127,23 @@ describe('instance slots', () => {
     )
   })
 
+  test('fills by name a slot named like a non-instance prop such as content', async () => {
+    const graph = new SceneGraph()
+    const [component] = await renderJSX(
+      graph,
+      '<Component name="Panel" flex="col"><Frame name="content" flex="col" /></Component>'
+    )
+    const [frame] = graph.getChildren(component.id)
+    if (!frame || !createSlotProperty(graph, frame.id, createComponentPropertyId()))
+      throw new Error('Cannot make content a slot')
+    const [instance] = await renderJSX(
+      graph,
+      '<Instance of="Panel" content={<Text name="Copy">Hi</Text>} />'
+    )
+    expect(instance.warnings).toBeUndefined()
+    expect(slotLayers(graph, instance)).toEqual({ content: ['Copy'] })
+  })
+
   test('renders a component a named fill uses before the fill, wherever it is written', async () => {
     const graph = await card('Body', 'Footer')
     const [instance] = await renderJSX(

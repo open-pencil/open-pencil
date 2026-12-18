@@ -56,8 +56,15 @@ function createEditor() {
 
   return {
     editor: editor as Editor,
-    emit(event: EditorEventName) {
-      for (const handler of handlers.get(event) ?? []) handler()
+    emit(
+      event: EditorEventName,
+      versions: Parameters<EditorEvents['repaint:requested']>[0] = {
+        renderVersion: 1,
+        sceneVersion: 0,
+        layer: 'full'
+      }
+    ) {
+      for (const handler of handlers.get(event) ?? []) handler(versions as never)
     }
   }
 }
@@ -341,4 +348,46 @@ describe('canvas render loop', () => {
       scheduler.restore()
     }
   })
+})
+
+test('preview ticks repaint the scene without clearing an unchanged overlay', () => {
+  const scheduler = createFrameScheduler()
+  try {
+    const { editor, emit } = createEditor()
+    const painted: string[] = []
+    for (const layer of ['scene', 'overlays', 'full'] as const) {
+      createCanvasRenderLoop(editor, () => painted.push(layer), { layer })
+    }
+    emit('repaint:requested', { renderVersion: 1, sceneVersion: 0, layer: 'scene' })
+    scheduler.flush()
+    expect(painted).toEqual(['scene', 'full'])
+    painted.length = 0
+    emit('repaint:requested', { renderVersion: 2, sceneVersion: 0, layer: 'full' })
+    scheduler.flush()
+    expect(painted).toEqual(['scene', 'overlays', 'full'])
+  } finally {
+    scheduler.restore()
+  }
+})
+
+test('preview ticks refresh the profiler overlay only while its HUD is visible', () => {
+  const scheduler = createFrameScheduler()
+  try {
+    const { editor, emit } = createEditor()
+    let visible = true
+    let draws = 0
+    createCanvasRenderLoop(editor, () => draws++, {
+      layer: 'overlays',
+      isProfilerVisible: () => visible
+    })
+    emit('repaint:requested', { renderVersion: 1, sceneVersion: 0, layer: 'scene' })
+    scheduler.flush()
+    expect(draws).toBe(1)
+    visible = false
+    emit('repaint:requested', { renderVersion: 2, sceneVersion: 0, layer: 'scene' })
+    scheduler.flush()
+    expect(draws).toBe(1)
+  } finally {
+    scheduler.restore()
+  }
 })

@@ -39,6 +39,7 @@ function layerTarget(
     x: 0,
     y: 0,
     rotation: 0,
+    skew: 0,
     flipX: false,
     flipY: false,
     opacity: 1,

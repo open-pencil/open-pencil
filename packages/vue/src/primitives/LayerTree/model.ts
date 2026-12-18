@@ -4,6 +4,7 @@ import { toRaw } from 'vue'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { embedsLayer, isGeneratedFrame } from '@open-pencil/scene-graph/generated'
 import { readIcon } from '@open-pencil/scene-graph/icons'
+import { readLottie } from '@open-pencil/scene-graph/lottie'
 import { isVisibleNonZeroPaint } from '@open-pencil/scene-graph/paints'
 import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
@@ -23,6 +24,7 @@ export function layerRole(node: SceneNode): LayerRole | undefined {
   if (slotPropertyId(node)) return 'slot'
   if (readIcon(node)) return 'icon'
   if (readWebPage(node)) return 'web-page'
+  if (readLottie(node)) return 'lottie'
   return undefined
 }
 
