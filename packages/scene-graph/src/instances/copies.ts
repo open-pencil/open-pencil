@@ -138,6 +138,8 @@ export function restoreRemovedCopy(
     graph.willChangeNode(context.owner)
     for (const [key, fields] of restored)
       context.owner.instanceOverrides.layers.set(key, new Map(fields))
+    // Written through updateNode, so collaboration sends the owner's overrides with the copy.
+    graph.updateNode(context.owner.id, { instanceOverrides: context.owner.instanceOverrides })
   }
   return graph.nodes.get(root.id)
 }
@@ -182,6 +184,7 @@ export function removeLeftoverCopies(
     if (overrides.size > 0) {
       graph.willChangeNode(owner)
       for (const key of overrides.keys()) owner.instanceOverrides.layers.delete(key)
+      graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
     }
     let copies = store.byOwner.get(owner.id)
     if (!copies) {
