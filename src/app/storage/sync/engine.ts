@@ -124,13 +124,16 @@ async function runJob(job: OutboxJob): Promise<void> {
   // mid-upload; saves made from anything else keep the revision they were made from.
   // Recorded whether or not the provider names revisions, so a retry after this finishes only
   // what is left here rather than sending the save again.
-  // Only while no upload of it, or of a later save, is recorded yet: another window that sent the
-  // same save meanwhile, as a replace after this upload's answer was delayed, left the copy as
-  // its upload stored it, and this answer is the older one.
+  // Not over another window's record of the same save: one it rebased meanwhile, as a replace
+  // after this upload's answer was delayed, runs again from the queue, and one it sent and
+  // finished is recorded as its upload stored it, which this older answer must not undo. A save
+  // made from this one that took its place in the queue builds on this upload, which is recorded.
+  const queued = (await getOutbox().list()).find((candidate) => candidate.id === job.id)
+  if (queued && !isEqual(queued, job)) return
   const recorded = await store.updateMeta(
     job.canvasId,
     { syncedRevision: job.revision, syncedRemoteRevision: written.revision },
-    { unlessSyncedSince: job.revision }
+    queued ? {} : { unlessSyncedSince: job.revision }
   )
   if (!recorded) return
   await finishUpload(job, location, written.revision)
@@ -207,7 +210,8 @@ async function pumpOnce(): Promise<void> {
 
   try {
     await runJob(job)
-    await outbox.remove(job.id)
+    // Done, unless another window changed it meanwhile, as a replace rebases it: that runs next.
+    await outbox.removeUnlessChanged(job.id, unchanged(job))
     const remaining = await outbox.list()
     setPendingSyncCount(remaining.length)
     if (remaining.length === 0) setSyncUI('idle')
