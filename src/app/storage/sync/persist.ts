@@ -119,7 +119,8 @@ async function writeOverCopy(
         coverBytes: options.coverBytes,
         syncStatus,
         editedFrom: baseRevision,
-        ifRevision: copy?.revision
+        // A document's first save writes only while there is still no copy.
+        ifRevision: copy?.revision ?? null
       })
       return { copy, base, baseRevision, metadata }
     } catch (error) {

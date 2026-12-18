@@ -285,6 +285,35 @@ describe('storage revisions', () => {
   })
 })
 
+describe('a new document’s first saves from two windows', () => {
+  test('keep both saves, the later one conflicting with the earlier one’s upload', async () => {
+    setOnline(false)
+    const first = (bytes: number[]) =>
+      persistStorageCanvasLocally({
+        ...location,
+        canvasId: 'canvas-new',
+        name: 'Design',
+        figBytes: new Uint8Array(bytes),
+        coverBytes: null,
+        base: { localRevision: null, remoteRevision: null }
+      })
+    // One window writes its first save while the other has read that there is no copy yet.
+    const writeCanvas = store.writeCanvas.bind(store)
+    spyOn(store, 'writeCanvas').mockImplementationOnce(async (input) => {
+      await first([2])
+      return writeCanvas(input)
+    })
+
+    await first([1])
+    setOnline(true)
+    await drain()
+
+    expect([...(provider.documents.get('canvas-new')?.bytes ?? [])]).toEqual([2])
+    expect([...((await store.readFig('canvas-new')) ?? [])]).toEqual([1])
+    expect(await readStorageConflict('canvas-new')).not.toBeNull()
+  })
+})
+
 describe('retrying saves', () => {
   test('keeps the save a replace rebased since the retry read the queue', async () => {
     await save('canvas-1', [1])
