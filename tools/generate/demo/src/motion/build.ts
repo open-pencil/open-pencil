@@ -21,7 +21,7 @@ import { nowPlaying } from './screens/now-playing'
 import { LIKE_SLOT, PIN_SLOT, RINGS_SLOT } from './screens/slots'
 import { ringsCard, tuning } from './screens/tuning'
 
-/** Where each frame stands on the page: the phones, the landing, and the stack on top, boards below. */
+/** Where each frame stands: phones, landing, and stack on top, the boards below. */
 const SCENES: { tree: () => TreeNode; x: number; y: number }[] = [
   { tree: nowPlaying, x: 0, y: 0 },
   { tree: concerts, x: 450, y: 0 },
