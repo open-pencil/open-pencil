@@ -1,7 +1,7 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
-import type { Color } from '@open-pencil/scene-graph/primitives'
+import type { Color, Rect } from '@open-pencil/scene-graph/primitives'
 import { shownStatusState } from '@open-pencil/scene-graph/statuses'
 
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -195,4 +195,14 @@ function drawButtons(
       if (area) r.titleButtons.push({ nodeId: node.id, button, ...area })
     }
   )
+  // A status the buttons now cover, as a long title's under a button shown on hover, takes no
+  // clicks meant for them.
+  const covered = r.titleButtons.filter((placed) => placed.nodeId === node.id)
+  r.statusLabels = r.statusLabels.filter(
+    (label) => label.nodeId !== node.id || !covered.some(({ rect }) => overlaps(rect, label.rect))
+  )
+}
+
+function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 }

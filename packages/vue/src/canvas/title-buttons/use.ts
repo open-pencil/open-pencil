@@ -79,11 +79,15 @@ export function useCanvasTitleButtons(
   }
 
   function onMouseDown(event: MouseEvent) {
-    if (event.button !== 0) return
+    // A held Space or Z drags the view, wherever it starts.
+    const tool = editor.state.activeTool
+    if (event.button !== 0 || tool === 'HAND' || tool === 'ZOOM') return
     const button = buttonAt(event)
     if (!button) return
     event.preventDefault()
     event.stopImmediatePropagation()
+    // The canvas takes focus as a press on it would, so its keys work after.
+    canvasRef.value?.focus()
     editor.select([button.nodeId])
     options.onActivate(button)
   }

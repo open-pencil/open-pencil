@@ -71,18 +71,34 @@ describe('buttons shown on hover', () => {
 })
 
 describe('buttons shown always and on hover', () => {
-  test('share one room, those always shown keeping their places', () => {
+  test('share one room, More keeping in reach what does not fit', () => {
     const node = createDefaultNode(() => 'frame', 'FRAME', { width: 92 })
     const overlays = {
       titleActions: ['export', 'chat', 'play'] satisfies TitleAction[],
       titleHoverActions: ['export', 'chat'] satisfies TitleAction[],
       titlePlay: () => ({ playable: true, state: 'playing' as const })
     }
-    const idle = titleButtonsOf(node, 92, overlays, false)
     const focused = titleButtonsOf(node, 92, overlays, true)
     const room = titleButtonsShown(92, Infinity)
     expect(focused.buttons.length).toBeLessThanOrEqual(room)
-    expect(focused.buttons.slice(-idle.buttons.length)).toEqual(idle.buttons)
+    // Too many for the room: More keeps the rest in reach, and Stop stays.
+    expect(focused.buttons).toContain('more')
+    expect(focused.buttons).toContain('stop')
+  })
+})
+
+describe('a narrow title while its frame plays', () => {
+  test('keeps More in reach when playing fills the room', () => {
+    const node = createDefaultNode(() => 'frame', 'FRAME', { width: 92 })
+    const overlays = {
+      titleActions: ['play', 'chat', 'more'] satisfies TitleAction[],
+      titleHoverActions: ['chat', 'more'] satisfies TitleAction[],
+      titlePlay: () => ({ playable: true, state: 'playing' as const })
+    }
+    const { buttons } = titleButtonsOf(node, 92, overlays, true)
+    expect(buttons).toContain('more')
+    expect(buttons).toContain('stop')
+    expect(buttons.length).toBeLessThanOrEqual(titleButtonsShown(92, Infinity))
   })
 })
 
