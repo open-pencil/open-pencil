@@ -31,7 +31,7 @@ describe('exporting an instance’s claims on its layers', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )
 
     const sizes = symbolDataOf(change)?.symbolOverrides?.flatMap((claim) => claim.size ?? [])
