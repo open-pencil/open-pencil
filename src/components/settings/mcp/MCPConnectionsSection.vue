@@ -91,6 +91,8 @@ async function save() {
 async function testConnection() {
   if (busy.value) return
   const { valid } = await form.blur('url')
+  // Cancel may close the editor while the URL is checked; a closed editor sends nothing.
+  if (!editing.value) return
   if (!valid) {
     await editorElement.value?.focusInvalid()
     return
