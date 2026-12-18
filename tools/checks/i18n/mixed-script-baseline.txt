@@ -872,3 +872,9 @@ ja:automation.allowUnattended
 zh-cn:automation.allowUnattended
 ja:automation.fileFoldersHint
 zh-cn:automation.fileFoldersHint
+ja:cloud/webhooks.webhookURLHint
+ja:cloud/webhooks.webhookURLInvalid
+ja:cloud/webhooks.webhookURLRefused
+zh-cn:cloud/webhooks.webhookURLHint
+zh-cn:cloud/webhooks.webhookURLInvalid
+zh-cn:cloud/webhooks.webhookURLRefused
