@@ -2,8 +2,10 @@ import { describe, expect, test } from 'bun:test'
 
 import { gradientToCSS } from '#dom-css/export/css'
 import { gradientFillFromCSS } from '#dom-css/import/gradients'
-import { designDocumentToLayers } from '#dom-css/import/scene-graph'
+import { designDocumentToLayers, placeBackgroundPictures } from '#dom-css/import/scene-graph'
 import type { DesignElement } from '#dom-css/types'
+
+import type { Fill } from '@open-pencil/scene-graph'
 
 /** A CSS gradient read over a box and written back as CSS over the same box. */
 function reread(css: string, width: number, height: number): string | null {
@@ -86,6 +88,44 @@ describe('a CSS conic gradient as a fill', () => {
   })
 })
 
+describe('how a gradient is written', () => {
+  test('the color space it blends in may come before what shapes it', () => {
+    expect(reread('linear-gradient(in oklab to right, red, blue)', 200, 100)).toBe(
+      reread('linear-gradient(to right in oklab, red, blue)', 200, 100)
+    )
+    expect(reread('linear-gradient(in oklch longer hue 90deg, red, blue)', 200, 100)).toBe(
+      'linear-gradient(90deg, #FF0000 0%, #0000FF 100%)'
+    )
+    expect(reread('radial-gradient(in oklab circle at 20% 20%, red, blue)', 364, 255)).toBe(
+      reread('radial-gradient(circle at 20% 20%, red, blue)', 364, 255)
+    )
+  })
+
+  test('a position names its axes by keyword in either order', () => {
+    expect(reread('radial-gradient(at center left, red, blue)', 200, 100)).toBe(
+      reread('radial-gradient(at left center, red, blue)', 200, 100)
+    )
+    expect(reread('conic-gradient(at bottom right, red, blue)', 200, 100)).toBe(
+      'conic-gradient(from 0deg at 100% 100%, #FF0000 0%, #0000FF 100%)'
+    )
+    expect(gradientFillFromCSS('radial-gradient(at left right, red, blue)', 200, 100)).toBeNull()
+  })
+
+  test('a stop before the start of a gradient that cannot stretch leaves its blend at the start', () => {
+    // Halfway from red at -50% to blue at 50%.
+    const radial = gradientFillFromCSS('radial-gradient(circle 50px, red -50%, blue 50%)', 200, 100)
+    expect(radial?.gradientStops).toEqual([
+      { position: 0, color: { r: 0.5, g: 0, b: 0.5, a: 1 } },
+      { position: 0.5, color: { r: 0, g: 0, b: 1, a: 1 } }
+    ])
+    const conic = gradientFillFromCSS('conic-gradient(red 50%, blue 150%)', 100, 100)
+    expect(conic?.gradientStops).toEqual([
+      { position: 0.5, color: { r: 1, g: 0, b: 0, a: 1 } },
+      { position: 1, color: { r: 0.5, g: 0, b: 0.5, a: 1 } }
+    ])
+  })
+})
+
 describe('what is no gradient fill', () => {
   test('a repeating gradient, a direction that is none, and a box without a size', () => {
     expect(gradientFillFromCSS('repeating-linear-gradient(red, blue 10px)', 100, 100)).toBeNull()
@@ -96,21 +136,41 @@ describe('what is no gradient fill', () => {
 })
 
 describe('gradients among an element’s backgrounds', () => {
-  function layerOf(style: Record<string, string>) {
+  // The smallest PNG header a reader takes for a picture: signature, then a 1×1 IHDR.
+  const PNG = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1,
+    0, 0, 0, 1, 8, 6, 0, 0, 0
+  ])
+
+  /** An element's layer once its backgrounds are placed, at `size` when layout gave it one. */
+  function layerOf(
+    style: Record<string, string>,
+    extra: Partial<DesignElement> = {},
+    size?: { width: number; height: number }
+  ) {
     const element: DesignElement = {
       type: 'element',
       tagName: 'div',
       attrs: {},
       computedStyle: { display: 'block', width: '200px', height: '100px', ...style },
-      children: []
+      children: [],
+      ...extra
     }
-    const { graph } = designDocumentToLayers({ type: 'document', children: [element] })
+    const { graph, backgroundPictures } = designDocumentToLayers({
+      type: 'document',
+      children: [element]
+    })
     const [layer] = graph.getChildren(graph.getPages()[0].id)
-    return layer
+    if (size) graph.updateNode(layer.id, size)
+    placeBackgroundPictures(graph, backgroundPictures)
+    return { graph, layer: graph.getNode(layer.id) ?? layer }
   }
 
+  const css = (fill: Fill | undefined, width: number, height: number) =>
+    fill && gradientToCSS(fill, width, height, 'srgb')
+
   test('stack over the background color, the first layer on top', () => {
-    const layer = layerOf({
+    const { layer } = layerOf({
       'background-color': 'rgb(0, 0, 0)',
       'background-image': 'linear-gradient(red, blue), radial-gradient(lime, black)'
     })
@@ -121,9 +181,79 @@ describe('gradients among an element’s backgrounds', () => {
     ])
   })
 
-  test('add none when sized as a pattern or clipped to the text', () => {
-    const image = { 'background-image': 'linear-gradient(red, blue)' }
-    expect(layerOf({ ...image, 'background-size': '10px 10px' }).fills).toEqual([])
-    expect(layerOf({ ...image, 'background-clip': 'text' }).fills).toEqual([])
+  test('are read for the size their layer ends up with', () => {
+    const image = { 'background-image': 'linear-gradient(90deg, red 20px, blue)' }
+    const { layer } = layerOf(image, {}, { width: 400, height: 100 })
+    expect(css(layer.fills.at(0), 400, 100)).toBe(
+      'linear-gradient(90deg, #FF0000 5%, #0000FF 100%)'
+    )
+  })
+
+  test('cover their box at any size that is its own', () => {
+    const image = {
+      'background-image': 'linear-gradient(red, blue)',
+      'background-repeat': 'no-repeat'
+    }
+    for (const size of ['auto', 'auto auto', 'contain', 'cover', '100%', '100% 100%']) {
+      const { layer } = layerOf({ ...image, 'background-size': size })
+      expect(layer.fills.map((fill) => fill.type)).toEqual(['GRADIENT_LINEAR'])
+    }
+  })
+
+  test('paint the box their origin and clip name, as a layer of their own', () => {
+    const { graph, layer } = layerOf({
+      'background-image': 'linear-gradient(90deg, red, blue)',
+      'background-origin': 'content-box',
+      'background-clip': 'content-box',
+      'background-repeat': 'no-repeat',
+      padding: '20px',
+      'padding-top': '20px',
+      'padding-right': '20px',
+      'padding-bottom': '20px',
+      'padding-left': '20px',
+      'box-sizing': 'border-box'
+    })
+    expect(layer.fills).toEqual([])
+    const [placed] = graph.getChildren(layer.id)
+    expect(placed).toMatchObject({ x: 20, y: 20, width: 160, height: 60 })
+    expect(css(placed.fills.at(0), 160, 60)).toBe(
+      'linear-gradient(90deg, #FF0000 0%, #0000FF 100%)'
+    )
+  })
+
+  test('stay above a picture listed after them', () => {
+    const url = 'https://site.example.test/photo.png'
+    const { layer } = layerOf(
+      {
+        'background-image': `linear-gradient(red, blue), url("${url}")`,
+        'background-size': '100% 100%',
+        'background-repeat': 'no-repeat'
+      },
+      { backgroundImages: [{ url, bytes: PNG, contentType: 'image/png' }] }
+    )
+    expect(layer.fills.map((fill) => fill.type)).toEqual(['IMAGE', 'GRADIENT_LINEAR'])
+  })
+
+  test('repeat as a pattern when sized smaller than their box', () => {
+    const { graph, layer } = layerOf({
+      'background-image': 'linear-gradient(red, blue)',
+      'background-size': '10px 10px'
+    })
+    expect(layer.fills).toEqual([])
+    const [frame] = graph.getChildren(layer.id)
+    const [pattern] = graph.getChildren(frame.id)
+    expect(pattern.fills.map((fill) => fill.type)).toEqual(['PATTERN'])
+    const [copy] = graph.getChildren(pattern.id)
+    expect(copy).toMatchObject({ width: 10, height: 10 })
+    expect(copy.fills.map((fill) => fill.type)).toEqual(['GRADIENT_LINEAR'])
+  })
+
+  test('add nothing to the box when clipped to the text', () => {
+    const { graph, layer } = layerOf({
+      'background-image': 'linear-gradient(red, blue)',
+      'background-clip': 'text'
+    })
+    expect(layer.fills).toEqual([])
+    expect(graph.getChildren(layer.id)).toEqual([])
   })
 })

@@ -1,10 +1,12 @@
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { TRANSPARENT } from '@open-pencil/scene-graph/constants'
 import { dimension, splitCSSValue } from '@open-pencil/scene-graph/css'
+import { gradientTransformInBox } from '@open-pencil/scene-graph/gradient'
 import type { Matrix, Rect, Size, Vector } from '@open-pencil/scene-graph/primitives'
 
 import type { ContentInsets } from './box'
-import type { BackgroundPicture, Repeat } from './image-fills'
+import { gradientFillFromCSS } from './gradients'
+import type { BackgroundImage, BackgroundPicture, Repeat } from './image-fills'
 import { liftBackground } from './stacking'
 
 /** A length or percentage of `total`, as one value of `background-size` or `-position` gives. */
@@ -72,9 +74,6 @@ export function pictureRect(size: string, position: string, box: Size, natural: 
   return { ...pictureOffset(position, box, drawn), ...drawn }
 }
 
-/** A crop of the whole image, which stretches it over its layer. */
-const WHOLE_IMAGE: Matrix = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-
 /** Maps a layer's area onto the part of a picture at `picture` in its parent that the area shows. */
 function cropTransform(area: Rect, picture: Rect): Matrix {
   return {
@@ -84,6 +83,31 @@ function cropTransform(area: Rect, picture: Rect): Matrix {
     m10: 0,
     m11: area.height / picture.height,
     m12: (area.y - picture.y) / picture.height
+  }
+}
+
+/**
+ * The fill a picture paints over the part `area` of a layer when the whole picture sits at
+ * `picture` there: a raster image cropped to the area, or a gradient read for the picture's box
+ * and moved so that the area shows its part of it. Null for a gradient that cannot be read.
+ */
+function pictureFill(
+  image: Exclude<BackgroundImage, { kind: 'svg' }>,
+  area: Rect,
+  picture: Rect
+): Fill | null {
+  const crop = cropTransform(area, picture)
+  if (image.kind !== 'gradient') return cropFill(image.imageHash, crop)
+  const fill = gradientFillFromCSS(image.css, picture.width, picture.height)
+  if (!fill?.gradientTransform) return fill
+  return {
+    ...fill,
+    gradientTransform: gradientTransformInBox(fill.gradientTransform, {
+      x: crop.m02,
+      y: crop.m12,
+      width: crop.m00,
+      height: crop.m11
+    })
   }
 }
 
@@ -183,6 +207,15 @@ export function placeBackgroundPictures(
 }
 
 /**
+ * The size a picture has of its own in its origin box: a raster image's pixels, SVG's as its
+ * markup gives it, and for a gradient, which has none, the box itself.
+ */
+function naturalPictureSize(image: BackgroundImage, origin: Rect, svgSize: SVGPictureSize): Size {
+  if (image.kind === 'svg') return svgSize(image.markup, origin)
+  return image.kind === 'gradient' ? origin : image
+}
+
+/**
  * Places one picture in `node`, the layers before it holding `index` pictures already, and
  * returns how many layers it added there. A picture that repeats is a pattern; any other one copy.
  */
@@ -195,8 +228,7 @@ function placePicture(
   artwork: BackgroundArtwork[]
 ): number {
   const { image } = picture
-  const naturalSize = (origin: Rect) =>
-    image.kind === 'svg' ? svgSize(image.markup, origin) : image
+  const naturalSize = (origin: Rect) => naturalPictureSize(image, origin, svgSize)
   const repeated = repeatedPlacement(node, picture, naturalSize)
   if (repeated) return placePattern(graph, node, picture, repeated, index, artwork)
   const placement = pictureArea(node, picture, naturalSize)
@@ -212,14 +244,16 @@ function placePicture(
     artwork.push({ frameId: frame.id, markup: image.markup, picture: at })
     return 1
   }
-  const fill = cropFill(image.imageHash, cropTransform(area, rect))
+  const fill = pictureFill(image, area, rect)
+  if (!fill) return 0
   if (image.kind === 'mask') {
     placeMask(graph, node, { area, fill })
     return 2
   }
   const covers =
     area.x <= 0 && area.y <= 0 && area.width >= node.width && area.height >= node.height
-  if (covers && !image.overArtwork) {
+  // A fill paints under every layer, so over artwork or a picture placed as one it is a layer.
+  if (covers && !image.overArtwork && index === 0) {
     graph.updateNode(node.id, { fills: [...node.fills, fill] })
     return 0
   }
@@ -293,6 +327,10 @@ function placePattern(
     if (isMask) placeMask(graph, node, null)
     return isMask ? 2 : 0
   }
+  const whole = { x: 0, y: 0, width: rect.width, height: rect.height }
+  const copy = image.kind === 'svg' ? null : pictureFill(image, whole, whole)
+  // A gradient that cannot be read repeats nothing.
+  if (image.kind !== 'svg' && !copy) return 0
   if (isMask) liftBackground(graph, node, 0, true)
   const frame = placeLayer(graph, node, clip, [], isMask ? 0 : index, isMask ? 'mask' : undefined)
   if (isMask) graph.updateNode(frame.id, { isMask: true, maskType: 'ALPHA' })
@@ -313,12 +351,11 @@ function placePattern(
     width: rect.width,
     height: rect.height,
     // The whole image over the copy, stretched to the size CSS draws it at.
-    fills: image.kind === 'svg' ? [] : [cropFill(image.imageHash, WHOLE_IMAGE)],
+    fills: copy ? [copy] : [],
     clipsContent: true
   })
   graph.updateNode(pattern.id, { fills: [patternFill(source.id)] })
   if (image.kind === 'svg') {
-    const whole = { x: 0, y: 0, width: rect.width, height: rect.height }
     artwork.push({ frameId: source.id, markup: image.markup, picture: whole, prune: false })
   }
   return isMask ? 2 : 1

@@ -3,7 +3,7 @@ import valueParser, { type Node } from 'postcss-value-parser'
 import type { Fill, GradientStop } from '@open-pencil/scene-graph'
 import { tryParseColor } from '@open-pencil/scene-graph/color'
 import { TRANSPARENT } from '@open-pencil/scene-graph/constants'
-import { cssLayerNodes, dimension } from '@open-pencil/scene-graph/css'
+import { cssLayerNodes, dimension, parseCSSPosition } from '@open-pencil/scene-graph/css'
 import {
   ellipticalGradientTransform,
   linearGradientTransform
@@ -65,11 +65,14 @@ const isWord = (node: Node | undefined, value: string) =>
 
 /**
  * The parts before a gradient's stops without the color space it blends in, which the canvas
- * does not follow: `in oklab`, `in oklch longer hue`.
+ * does not follow: `in oklab`, or `in oklch longer hue`, before or after what shapes it.
  */
 function withoutInterpolation(nodes: readonly Node[]): Node[] {
   const at = nodes.findIndex((node) => isWord(node, 'in'))
-  return at === -1 ? [...nodes] : nodes.slice(0, at)
+  if (at === -1) return [...nodes]
+  // `in`, the color space, and with a hue's direction its two words.
+  const length = isWord(nodes.at(at + 3), 'hue') ? 4 : 2
+  return [...nodes.slice(0, at), ...nodes.slice(at + length)]
 }
 
 /**
@@ -128,10 +131,41 @@ function resolvedPositions(stops: readonly WrittenStop[]): number[] {
   return positions.map((position) => position ?? 0)
 }
 
+/** The color at `at` between two stops, by how far along it is from one to the other. */
+function colorBetween(from: GradientStop, to: GradientStop, at: number): GradientStop['color'] {
+  const span = to.position - from.position
+  const share = span > 0 ? (at - from.position) / span : 0
+  const mix = (a: number, b: number) => a + (b - a) * share
+  return {
+    r: mix(from.color.r, to.color.r),
+    g: mix(from.color.g, to.color.g),
+    b: mix(from.color.b, to.color.b),
+    a: mix(from.color.a, to.color.a)
+  }
+}
+
+/**
+ * The stops from `from` to `to`: those before or past that span are left out, and the color the
+ * gradient has where it is cut stands at the cut, so what is left looks as it did.
+ */
+function stopsWithin(stops: readonly GradientStop[], from: number, to: number): GradientStop[] {
+  const within = stops.filter((stop) => stop.position >= from && stop.position <= to)
+  const before = stops.findLast((stop) => stop.position < from)
+  const after = stops.find((stop) => stop.position > to)
+  const first = stops.find((stop) => stop.position >= from)
+  const last = stops.findLast((stop) => stop.position <= to)
+  const start = before && {
+    position: from,
+    color: first ? colorBetween(before, first, from) : before.color
+  }
+  const end = after && { position: to, color: last ? colorBetween(last, after, to) : after.color }
+  return [...(start ? [start] : []), ...within, ...(end ? [end] : [])]
+}
+
 /**
  * The stops of a fill and the span of the gradient's length they cover: a fill's stops lie from
  * 0 to 1, so stops written before the start or past the end stretch the gradient to hold them,
- * where `stretch` allows it, and are otherwise held at its ends.
+ * where `stretch` allows it, and are otherwise cut off there.
  */
 function fillStops(
   stops: readonly WrittenStop[],
@@ -141,13 +175,16 @@ function fillStops(
   const from = stretch.before ? Math.min(0, positions.at(0) ?? 0) : 0
   // Positions never fall, so the last is the farthest.
   const to = stretch.after ? Math.max(1, positions.at(-1) ?? 1) : 1
-  const span = to - from
+  const placed = stops.map((stop, index) => ({
+    color: stop.color,
+    position: positions.at(index) ?? 0
+  }))
   return {
     from,
     to,
-    stops: stops.map((stop, index) => ({
+    stops: stopsWithin(placed, from, to).map((stop) => ({
       color: stop.color,
-      position: Math.min(1, Math.max(0, ((positions[index] ?? 0) - from) / span))
+      position: (stop.position - from) / (to - from)
     }))
   }
 }
@@ -237,30 +274,13 @@ const linearGradient: GradientReader = (shape, stopLayers, box) => {
   )
 }
 
-const POSITION_KEYWORDS: Record<string, { axis: 'x' | 'y' | null; share: number }> = {
-  left: { axis: 'x', share: 0 },
-  right: { axis: 'x', share: 1 },
-  top: { axis: 'y', share: 0 },
-  bottom: { axis: 'y', share: 1 },
-  center: { axis: null, share: 0.5 }
-}
-
-/**
- * A position of one or two parts in the layer's unit square, as `at` takes it: keywords,
- * percentages, and lengths, the horizontal first unless keywords say otherwise.
- */
+/** A position in the layer's unit square, as `at` takes it. */
 function position(nodes: readonly Node[], box: Box): Vector | null {
-  if (nodes.length === 0 || nodes.length > 2) return null
-  const result: { x: number | null; y: number | null } = { x: null, y: null }
-  for (const node of nodes) {
-    const keyword = node.type === 'word' ? POSITION_KEYWORDS[node.value.toLowerCase()] : undefined
-    const axis = keyword?.axis ?? (result.x === null ? 'x' : 'y')
-    if (result[axis] !== null) return null
-    const value = keyword?.share ?? share(node, axis === 'x' ? box.width : box.height)
-    if (value === null) return null
-    result[axis] = value
-  }
-  return { x: result.x ?? 0.5, y: result.y ?? 0.5 }
+  const at = parseCSSPosition(
+    nodes.map((node) => valueParser.stringify(node)),
+    box
+  )
+  return at && { x: at.x / box.width, y: at.y / box.height }
 }
 
 /** What follows `at` among a gradient's first layer, with what came before it. */
@@ -386,6 +406,11 @@ const GRADIENTS: ReadonlyMap<string, GradientReader> = new Map([
   ['radial-gradient', radialGradient],
   ['conic-gradient', conicGradient]
 ])
+
+/** Whether one `background-image` layer is a gradient `gradientFillFromCSS` reads. */
+export function isCSSGradient(layer: string): boolean {
+  return gradientFillFromCSS(layer, 1, 1) !== null
+}
 
 /**
  * The fill a CSS gradient paints over a box of `width` by `height` pixels, as one

@@ -6,7 +6,7 @@ import { computeImageHash, imageHeader } from '@open-pencil/scene-graph/images'
 import type { DesignElement, DesignResource, DesignStyleDeclaration } from '../types'
 import { borderWidths, contentInsets, type ContentInsets } from './box'
 import { pickStyle } from './css-values'
-import { gradientFillFromCSS } from './gradients'
+import { isCSSGradient } from './gradients'
 import { imagePicture, maskRaster, pictureSource, showsPicture, SVG_TYPE } from './pictures'
 
 const DOM_CSS_PLUGIN_ID = 'open-pencil-dom-css'
@@ -65,8 +65,9 @@ function tiles(size: string | undefined, repeat: string | undefined): boolean {
 }
 
 /**
- * What a background layer shows: a raster image, by its hash and its own size in pixels, or SVG,
- * which is drawn as artwork, sized by its markup.
+ * What a background layer shows: a raster image, by its hash and its own size in pixels, SVG,
+ * which is drawn as artwork, sized by its markup, or a CSS gradient, which has no size of its own
+ * and is read for the box it is placed in.
  */
 export type BackgroundImage =
   | {
@@ -82,6 +83,7 @@ export type BackgroundImage =
     }
   | { kind: 'mask'; imageHash: string; width: number; height: number }
   | { kind: 'svg'; markup: string }
+  | { kind: 'gradient'; css: string; overArtwork?: boolean }
 
 /** The axes a picture repeats along, from `background-repeat` or `mask-repeat`. */
 export interface Repeat {
@@ -131,12 +133,12 @@ function boxInsets(box: string | undefined, style: DesignStyleDeclaration): Cont
 }
 
 /**
- * The image fills an element's `background-image` layers paint, bottom to top as fills stack,
- * where CSS lists the top layer first: each a picture the runtime that styled the page loaded. A
- * picture repeated at its own size tiles the layer now; any other is added to `pictures`, to be
- * placed once the layer has its size, repeated there as its `background-repeat` says. A gradient
- * that covers the layer is a gradient fill; one sized or repeated as a pattern, one clipped to
- * the text, and a picture the runtime did not load add none.
+ * The image fills an element's `background-image` layers paint now, bottom to top as fills
+ * stack, where CSS lists the top layer first. A picture the runtime that styled the page loaded,
+ * repeated at its own size with nothing placed below it, tiles the layer now. Any other picture
+ * and every gradient is added to `pictures`, to be placed in that order once the layer has its
+ * size, repeated there as its `background-repeat` says. A gradient clipped to the text and a
+ * picture the runtime did not load add none.
  */
 export function backgroundImageFills(
   graph: SceneGraph,
@@ -149,42 +151,29 @@ export function backgroundImageFills(
   const layers = splitCSSLayers(pickStyle(style, 'background-image') ?? '')
   const layerStyle = backgroundLayerStyles(style)
   const fills: Fill[] = []
+  /** Whether a layer below is placed later, which a fill made now would paint under. */
+  let placedBelow = false
   let artworkBelow = false
   // Bottom layer first, as fills stack and as the placed pictures are added.
   for (const [index, layer] of [...layers.entries()].toReversed()) {
     const { size, position, repeat, origin, clip } = layerStyle(index)
     const [url] = parseCSSURLs(layer)
-    if (!url) {
-      const gradient = coversLayer(size, clip)
-        ? gradientFillFromCSS(layer, node.width, node.height)
-        : null
-      if (gradient) fills.push(gradient)
-      continue
-    }
-    const resource = loaded.find((picture) => picture.url === url)
-    const image = resource && backgroundImage(graph, resource)
+    const resource = url ? loaded.find((picture) => picture.url === url) : undefined
+    const image = layerImage(graph, layer, resource, clip)
     if (!image) continue
     const placed = {
       nodeId: node.id,
       image,
-      size: size ?? 'auto',
-      position: position ?? '0% 0%',
-      repeat: repeatAxes(repeat),
-      origin: boxInsets(origin ?? 'padding-box', style),
-      clip: boxInsets(clip ?? 'border-box', style)
+      size: size || 'auto',
+      position: position || '0% 0%',
+      repeat: repeatAxes(repeat || undefined),
+      origin: boxInsets(origin || 'padding-box', style),
+      clip: boxInsets(clip || 'border-box', style)
     }
-    if (image.kind === 'svg' || artworkBelow) {
-      pictures.push(
-        image.kind === 'raster' ? { ...placed, image: { ...image, overArtwork: true } } : placed
-      )
-      artworkBelow = true
-      continue
-    }
-    const { imageHash } = image
-    if (tiles(size, repeat)) {
+    if (image.kind === 'raster' && !placedBelow && tiles(size, repeat)) {
       fills.push({
         type: 'IMAGE',
-        imageHash,
+        imageHash: image.imageHash,
         imageScaleMode: 'TILE',
         color: TRANSPARENT,
         opacity: 1,
@@ -192,18 +181,27 @@ export function backgroundImageFills(
       })
       continue
     }
-    pictures.push(placed)
+    // Over SVG artwork, which is a layer, a fill would paint under it, so it is a layer too.
+    const over = artworkBelow && image.kind !== 'svg' && image.kind !== 'mask'
+    pictures.push(over ? { ...placed, image: { ...image, overArtwork: true } } : placed)
+    placedBelow = true
+    artworkBelow ||= image.kind === 'svg'
   }
   return fills
 }
 
 /**
- * Whether a gradient layer paints the layer's whole box once, as a fill does: at its own size,
- * which is the box's, and not clipped to the text.
+ * What one `background-image` layer shows: the picture loaded for its `url()`, or a gradient
+ * this reads that is not clipped to the text, which is the text's paint and not the box's.
  */
-function coversLayer(size: string | undefined, clip: string | undefined): boolean {
-  const whole = !size || size === 'auto' || size === '100% 100%' || size === 'cover'
-  return whole && clip !== 'text'
+function layerImage(
+  graph: SceneGraph,
+  layer: string,
+  resource: DesignResource | undefined,
+  clip: string | undefined
+): BackgroundImage | null {
+  if (resource) return backgroundImage(graph, resource)
+  return clip !== 'text' && isCSSGradient(layer) ? { kind: 'gradient', css: layer } : null
 }
 
 /**

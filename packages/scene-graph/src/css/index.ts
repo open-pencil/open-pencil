@@ -21,6 +21,7 @@ export {
   type CSSFontFamily
 } from './text'
 export {
+  parseCSSPosition,
   parseCSSTransform,
   parseCSSTransformOrigin,
   parseCSSTransforms,
