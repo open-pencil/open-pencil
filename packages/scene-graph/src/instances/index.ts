@@ -10,10 +10,8 @@ import {
   computeConstrainedResizeChanges,
   sharedResizeSnapshot
 } from '../resize'
-import { slotScope } from '../slots/content'
 import {
   detachOwnedSlotContent,
-  ownsSlotContent,
   restoreOwnedSlotContent,
   type ParkedSlotContent
 } from '../slots/frames'
@@ -355,9 +353,7 @@ function ownSyncedProps(
 const syncingComponentsByGraph = new WeakMap<SceneGraph, Set<string>>()
 
 export function syncInstances(graph: SceneGraph, componentId: string): void {
-  const component = graph.nodes.get(componentId)
-  if (component?.type === 'COMPONENT')
-    syncInstancesOf(graph, component, getInstances(graph, componentId))
+  syncInstancesOf(graph, componentId, getInstances(graph, componentId))
 }
 
 /**
@@ -374,15 +370,7 @@ export function syncInstancesTogether(graph: SceneGraph, componentIds: Iterable<
 export function syncInstance(graph: SceneGraph, instanceId: string): void {
   const instance = graph.nodes.get(instanceId)
   if (instance?.type !== 'INSTANCE' || !instance.componentId) return
-  const source = graph.nodes.get(instance.componentId)
-  if (source?.type === 'INSTANCE' && instance.parentId) {
-    // Claiming a slot keeps the template instance's link and its local values.
-    const scope = slotScope(graph, instance.parentId)
-    if (scope.kind !== 'slot' || !ownsSlotContent(graph, scope.frame)) return
-    if (!instanceMainComponent(graph, instance) || graph.isDescendant(source.id, instance.id))
-      return
-  } else if (source?.type !== 'COMPONENT') return
-  syncInstancesOf(graph, source, [instance])
+  syncInstancesOf(graph, instance.componentId, [instance])
 }
 
 /**
@@ -413,10 +401,11 @@ export function repairDoubledCopies(graph: SceneGraph, rootId: string): number {
 
 function syncInstancesOf(
   graph: SceneGraph,
-  component: SceneNode,
+  componentId: string,
   instances: Iterable<SceneNode>
 ): void {
-  const componentId = component.id
+  const component = graph.nodes.get(componentId)
+  if (component?.type !== 'COMPONENT') return
   let syncing = syncingComponentsByGraph.get(graph)
   if (!syncing) {
     syncing = new Set()
