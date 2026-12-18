@@ -104,6 +104,11 @@ ja:automation.bearerTokenPlaceholder
 ja:automation.bearerTokenRequired
 ja:automation.connectionNameHint
 ja:automation.connectionNameInvalid
+ja:automation.connectionTestAuthFailed
+ja:automation.connectionTestMissingToken
+ja:automation.connectionTestNetwork
+ja:automation.connectionTestNotFound
+ja:automation.connectionTestNotMCP
 ja:automation.connections
 ja:automation.connectionsDescription
 ja:automation.deleteConnectionDescription
@@ -356,6 +361,11 @@ zh-cn:automation.bearerTokenPlaceholder
 zh-cn:automation.bearerTokenRequired
 zh-cn:automation.connectionNameHint
 zh-cn:automation.connectionNameInvalid
+zh-cn:automation.connectionTestAuthFailed
+zh-cn:automation.connectionTestMissingToken
+zh-cn:automation.connectionTestNetwork
+zh-cn:automation.connectionTestNotFound
+zh-cn:automation.connectionTestNotMCP
 zh-cn:automation.connections
 zh-cn:automation.connectionsDescription
 zh-cn:automation.deleteConnectionDescription

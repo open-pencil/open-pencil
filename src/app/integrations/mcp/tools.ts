@@ -236,22 +236,29 @@ export function mcpTools(
   return result
 }
 
+/** The MCP client SDK, loaded once a chat or Settings first reaches an outside server. */
+export function loadMCPClient() {
+  return import('@modelcontextprotocol/client')
+}
+
 /**
- * Connects over Streamable HTTP; the desktop app sends the requests itself, free of CORS. Each
- * request reads the token again, so one replaced in Settings applies to the session at once.
+ * Opens a session with the server at `url` over Streamable HTTP; the desktop app sends the requests
+ * itself, free of CORS. `headers` is read again for each request.
  */
-export const connectMCPTools: MCPToolConnector = async (connection, signal) => {
-  const { Client, StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client')
+export async function openMCPSession(
+  url: string,
+  headers: () => Promise<Record<string, string>>,
+  signal?: AbortSignal
+): Promise<MCPToolSession> {
+  const { Client, StreamableHTTPClientTransport } = await loadMCPClient()
   const send = IS_TAURI ? tauriFetch : fetch
   const client = new Client(CLIENT_INFO)
   await client.connect(
-    new StreamableHTTPClientTransport(new URL(connection.transport.url), {
-      fetch: async (url, init) => {
-        const headers = new Headers(init?.headers)
-        for (const [name, value] of Object.entries(await mcpConnectionHeaders(connection))) {
-          headers.set(name, value)
-        }
-        return send(url, { ...init, headers })
+    new StreamableHTTPClientTransport(new URL(url), {
+      fetch: async (target, init) => {
+        const sent = new Headers(init?.headers)
+        for (const [name, value] of Object.entries(await headers())) sent.set(name, value)
+        return send(target, { ...init, headers: sent })
       }
     }),
     { signal }
@@ -264,6 +271,10 @@ export const connectMCPTools: MCPToolConnector = async (connection, signal) => {
     close: () => client.close()
   }
 }
+
+/** Each request reads the token again, so one replaced in Settings applies to the session at once. */
+export const connectMCPTools: MCPToolConnector = (connection, signal) =>
+  openMCPSession(connection.transport.url, () => mcpConnectionHeaders(connection), signal)
 
 type OpenSession = { connection: MCPConnection; session: Promise<MCPToolSession> }
 
