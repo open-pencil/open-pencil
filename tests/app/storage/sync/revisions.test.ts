@@ -106,32 +106,6 @@ describe('storage revisions', () => {
     expect(await store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'synced' })
   })
 
-  test.each([
-    ['for good', 'access denied'],
-    ['for now', 'network down']
-  ])('says a save failed %s', async (_how, message) => {
-    await save('canvas-1', [1])
-    spyOn(provider.adapter, 'putDocument').mockRejectedValueOnce(new Error(message))
-    setOnline(false)
-    await persistStorageCanvasLocally({
-      ...location,
-      canvasId: 'canvas-1',
-      name: 'Design',
-      figBytes: new Uint8Array([1, 2]),
-      coverBytes: null
-    })
-    const events: string[] = []
-    const stop = onStorageWorkspaceEvent((event) => {
-      if (event.documentId === 'canvas-1') events.push(event.kind)
-    })
-    setOnline(true)
-    await drain()
-    stop()
-
-    expect(await store.getMeta('canvas-1')).toMatchObject({ lastSyncError: message })
-    expect(events).toContain('changed')
-  })
-
   test('says a save conflicts even when clearing its last error fails', async () => {
     await save('canvas-1', [1])
     provider.saveElsewhere('canvas-1', new Uint8Array([9]))

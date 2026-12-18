@@ -278,11 +278,13 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
     // Never discard a document mutation. Keep it durable until the user
     // repairs credentials/permissions and explicitly wakes synchronization.
     if (!(await recordVerdict(job, { attempts, nextAttemptAt: PARKED_ATTEMPT_AT }))) return
-    await getLocalCanvasStore().updateMeta(
-      job.canvasId,
-      { syncStatus: 'error', lastSyncError: message },
-      { unlessSyncedSince: job.revision }
-    )
+    await getLocalCanvasStore()
+      .updateMeta(
+        job.canvasId,
+        { syncStatus: 'error', lastSyncError: message },
+        { unlessSyncedSince: job.revision }
+      )
+      .catch(warnStatusWrite)
     await announceChanged(job)
     setSyncUI('error', message.slice(0, 120))
     return
