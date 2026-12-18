@@ -130,8 +130,7 @@ describe('resize inside an instance', () => {
       // The instance claims no size for its slot's content; a nested instance keeps its own.
       expect(graph.getNode(instance.id)?.instanceOverrides.descendants.size).toBe(0)
 
-      const [source] = slot.children as FigmaNodeProxy[]
-      source.opacity = 0.5
+      graph.updateNode(slot.children[0].id, { opacity: 0.5 })
       graph.syncInstances(expectDefined(graph.getNode(instance.id)?.componentId))
       expect(shown.opacity).toBe(1)
     }
