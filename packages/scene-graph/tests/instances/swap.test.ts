@@ -11,7 +11,8 @@ import {
   instanceLayerId,
   instanceLayerSource,
   instanceMainComponent,
-  recordInstanceOverride
+  recordInstanceOverride,
+  setLayerOverride
 } from '@open-pencil/scene-graph/instances'
 
 import { must, rectangles, swappable, type Layers } from '../helpers/swappable'
