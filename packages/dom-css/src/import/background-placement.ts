@@ -61,25 +61,59 @@ const POSITION_KEYWORDS: Partial<Record<string, string>> = {
   bottom: '100%'
 }
 
+/** The edges a position's offsets are measured from: the axis each is on, and whether from its end. */
+const POSITION_EDGES: ReadonlyMap<string, { axis: 'x' | 'y'; end: boolean }> = new Map([
+  ['left', { axis: 'x', end: false }],
+  ['right', { axis: 'x', end: true }],
+  ['top', { axis: 'y', end: false }],
+  ['bottom', { axis: 'y', end: true }]
+])
+
+/**
+ * Where a position of three or four parts puts a picture with `room` left around it: each edge
+ * keyword with the offset from that edge that may follow it, as `bottom 10px right 20px` has,
+ * and the middle of an axis none names. `along` gives an offset on an axis.
+ */
+function edgeOffsets(
+  parts: readonly string[],
+  room: Vector,
+  along: (value: string, axis: 'x' | 'y') => number
+): Vector {
+  const at = { x: room.x / 2, y: room.y / 2 }
+  for (const [index, part] of parts.entries()) {
+    const edge = POSITION_EDGES.get(part)
+    if (!edge) continue
+    const next = parts.at(index + 1)
+    const offset =
+      next === undefined || next === 'center' || POSITION_EDGES.has(next)
+        ? 0
+        : along(next, edge.axis)
+    at[edge.axis] = edge.end ? room[edge.axis] - offset : offset
+  }
+  return at
+}
+
 /**
  * Where `background-position` puts a picture of `size` in `box`: a percentage of the room left.
- * A keyword names its own axis, so `top right` and a lone `top` are read as CSS reads them.
+ * A keyword names its own axis, so `top right` and a lone `top` are read as CSS reads them, and
+ * an edge may be followed by an offset from it.
  */
 function pictureOffset(position: string, box: Size, size: Size): Vector {
-  const [first = 'center', second = 'center'] = splitCSSValue(position.trim().toLowerCase())
+  const parts = splitCSSValue(position.trim().toLowerCase())
+  const room = { x: box.width - size.width, y: box.height - size.height }
+  const total = { x: box.width, y: box.height }
+  const along = (value: string, axis: 'x' | 'y') => {
+    const parsed = dimension(value)
+    if (parsed?.unit === '%') return (room[axis] * parsed.number) / 100
+    return lengthOf(value, total[axis]) ?? room[axis] / 2
+  }
+  if (parts.length > 2) return edgeOffsets(parts, room, along)
+  const [first = 'center', second = 'center'] = parts
   const swapped = first === 'top' || first === 'bottom' || second === 'left' || second === 'right'
   const [across, down] = (swapped ? [second, first] : [first, second]).map(
     (value) => POSITION_KEYWORDS[value] ?? value
   )
-  const along = (value: string, room: number, total: number) => {
-    const parsed = dimension(value)
-    if (parsed?.unit === '%') return (room * parsed.number) / 100
-    return lengthOf(value, total) ?? room / 2
-  }
-  return {
-    x: along(across, box.width - size.width, box.width),
-    y: along(down, box.height - size.height, box.height)
-  }
+  return { x: along(across, 'x'), y: along(down, 'y') }
 }
 
 /**
@@ -263,6 +297,8 @@ function placePicture(
     return image.kind === 'mask' ? 2 : 0
   }
   const { rect, area } = placement
+  // Artwork is a layer, which would paint over the picture its layer shows.
+  if (image.kind === 'svg' && picture.underPicture) return 0
   if (image.kind === 'svg') {
     const frame = placeLayer(graph, node, area, [], index)
     const at = { ...rect, x: rect.x - area.x, y: rect.y - area.y }

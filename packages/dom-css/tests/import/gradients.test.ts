@@ -304,6 +304,33 @@ describe('gradients among an element’s backgrounds', () => {
     expect(placed('right top')).toEqual({ x: 150, y: 0 })
     expect(placed('bottom')).toEqual({ x: 75, y: 80 })
     expect(placed('left')).toEqual({ x: 0, y: 40 })
+    // An edge with an offset from it, in any order, and the middle of the axis none names.
+    expect(placed('bottom 10px right 20px')).toEqual({ x: 130, y: 70 })
+    expect(placed('left 10px top')).toEqual({ x: 10, y: 0 })
+    expect(placed('right 10% center')).toEqual({ x: 135, y: 40 })
+  })
+
+  test('leave out artwork, which is a layer, on an element that shows a picture', () => {
+    const url = 'https://site.example.test/mark.svg'
+    const markup =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><rect width="20" height="10"/></svg>'
+    const { graph, layer } = layerOf(
+      {
+        'background-image': `url("${url}")`,
+        'background-size': '100% 100%',
+        'background-repeat': 'no-repeat'
+      },
+      {
+        tagName: 'img',
+        attrs: { src: 'photo.png' },
+        image: { url: 'https://site.example.test/photo.png', bytes: PNG, contentType: 'image/png' },
+        backgroundImages: [
+          { url, bytes: new TextEncoder().encode(markup), contentType: 'image/svg+xml' }
+        ]
+      }
+    )
+    expect(layer.fills.map((fill) => fill.type)).toEqual(['IMAGE'])
+    expect(graph.getChildren(layer.id)).toEqual([])
   })
 
   test('repeat as a pattern cut to their layer’s corners', () => {
