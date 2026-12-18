@@ -1,1 +1,1 @@
-- Corner smoothing opens from a button beside the corner radii, as in Figma: a slider marked iOS at 60% and a percentage.
+- Corner smoothing sits beside the corner radius in Appearance, and under the corners once they are set one by one.

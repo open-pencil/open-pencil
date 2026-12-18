@@ -22,7 +22,7 @@ Un clic senza trascinare crea una forma di 100 × 100, o una linea lunga 100. In
 
 Passa il puntatore su un rettangolo selezionato: in ogni angolo compare un punto. Trascinane uno per arrotondare gli angoli: tutti quanti finché sono uguali, o solo quello quando sono diversi. Tieni premuto <Keys mac="⌥" other="Alt" /> per fare il contrario, e <Keys mac="⇧" other="Shift" /> per procedere a passi di 10.
 
-Per inserire un raggio, usa **Raggio** nel pannello Design. Il pulsante accanto imposta ogni angolo separatamente. **Smussatura degli angoli** fa iniziare la curva prima, come nell’icona di un’app. Il suo pulsante compare accanto agli angoli quando li imposti separatamente, o accanto al raggio di un poligono o di una stella; il segno **iOS** sul cursore, al 60%, corrisponde alle icone delle app di Apple.
+Per inserire un raggio, usa **Raggio** nel pannello Design. Il pulsante accanto imposta ogni angolo separatamente. **Smussatura degli angoli** fa iniziare la curva prima, come nell’icona di un’app.
 
 Un poligono o una stella ha un punto per il raggio, sotto la punta superiore, e altri due:
 

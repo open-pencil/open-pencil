@@ -405,7 +405,6 @@
   "opacity": "Opacité",
   "radius": "Rayon",
   "cornerSmoothing": "Lissage des coins",
-  "cornerSmoothingIOS": "iOS",
   "pointCount": "Nombre",
   "starRatio": "Rapport",
   "spread": "Diffusion",

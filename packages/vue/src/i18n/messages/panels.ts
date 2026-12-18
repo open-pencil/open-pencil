@@ -89,8 +89,6 @@ export const panelMessageDefaults = {
   variableModeHeading: 'Mode',
   radius: 'Radius',
   cornerSmoothing: 'Corner smoothing',
-  /** The mark at 60% on the corner smoothing slider, as Figma labels it. */
-  cornerSmoothingIOS: 'iOS',
   /** A polygon's sides or a star's points. */
   pointCount: 'Count',
   /** A star's inner radius as a share of its outer one. */

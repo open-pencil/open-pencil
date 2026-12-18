@@ -22,7 +22,7 @@ Un clic sin arrastrar crea una forma de 100 × 100, o una línea de 100 de largo
 
 Pasa el puntero sobre un rectángulo seleccionado: aparece un punto dentro de cada esquina. Arrastra uno para redondear las esquinas: todas mientras sean iguales, o solo esa cuando sean distintas. Mantén pulsada <Keys mac="⌥" other="Alt" /> para hacer lo contrario, y <Keys mac="⇧" other="Shift" /> para avanzar en pasos de 10.
 
-Para escribir un radio, usa **Redondeado** en el panel Diseño. El botón que hay a su lado define cada esquina por separado. **Suavizado de esquinas** hace que la curva empiece antes, como en el icono de una app. Su botón aparece junto a las esquinas cuando las defines por separado, o junto al radio de un polígono o una estrella; la marca **iOS** del control deslizante, en el 60 %, coincide con los iconos de las apps de Apple.
+Para escribir un radio, usa **Redondeado** en el panel Diseño. El botón que hay a su lado define cada esquina por separado. **Suavizado de esquinas** hace que la curva empiece antes, como en el icono de una app.
 
 Un polígono o una estrella tiene un punto de radio, debajo de su vértice superior, y dos más:
 

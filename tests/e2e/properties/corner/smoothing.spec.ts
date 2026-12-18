@@ -36,43 +36,40 @@ async function selectedSmoothing() {
   })
 }
 
-/** Types a smoothing into the Corner smoothing popover, opening it from its panel button. */
 async function fillSmoothing(value: string) {
   const section = propertySection(page, 'Appearance')
-  await section.getByRole('button', { name: 'Corner smoothing' }).click()
-  const popover = page.getByRole('dialog', { name: 'Corner smoothing' })
-  const input = popover.getByRole('spinbutton', { name: 'Corner smoothing' })
-  await input.focus()
+  await section.getByRole('spinbutton', { name: 'Corner smoothing' }).focus()
+  const input = section.getByRole('spinbutton', { name: 'Corner smoothing' })
   await input.fill(value)
   await input.press('Enter')
-  await page.keyboard.press('Escape')
-  await expect(popover).toBeHidden()
   await canvas.waitForRender()
 }
 
-async function showIndependentCorners() {
-  await propertySection(page, 'Appearance')
-    .getByRole('button', { name: 'Independent corner radii' })
-    .click()
-  await expect(page.locator('[data-corner-grid]')).toBeVisible()
-}
-
-// The popover's button sits beside the radius, and beside the bottom row once the corners split;
-// a line has none.
-test('offers smoothing beside the radius and the independent corners', async () => {
+test('shows smoothing for corner-capable nodes and keeps it with independent radii', async () => {
   await drawFrame(100, 100)
-  const smoothing = propertySection(page, 'Appearance').getByRole('button', {
-    name: 'Corner smoothing'
-  })
+  const smoothing = page.locator('[data-property="corner-smoothing"]')
   await expect(smoothing).toBeVisible()
+  // Beside the radius, in its row, as Opacity sits beside Blend mode.
+  const section = propertySection(page, 'Appearance')
+  const radiusBox = await section
+    .getByRole('spinbutton', { name: 'Radius', exact: true })
+    .boundingBox()
+  const smoothingBox = await smoothing.boundingBox()
+  expect(smoothingBox?.y).toBe(radiusBox?.y)
+  expect(smoothingBox?.x).toBeGreaterThan((radiusBox?.x ?? 0) + (radiusBox?.width ?? 0))
 
-  await showIndependentCorners()
+  const independent = propertySection(page, 'Appearance').getByRole('button', {
+    name: 'Independent corner radii'
+  })
+  await independent.click()
+  await canvas.waitForRender()
+  await expect(page.locator('[data-corner-grid]')).toBeVisible()
   await expect(smoothing).toBeVisible()
 
   await canvas.pressKey('l')
   await canvas.drag(300, 100, 420, 160)
   await canvas.waitForRender()
-  await expect(smoothing).toHaveCount(0)
+  await expect(smoothing).not.toBeVisible()
 })
 
 test('updates normalized smoothing and undoes the committed edit', async () => {
@@ -83,7 +80,6 @@ test('updates normalized smoothing and undoes the committed edit', async () => {
     const id = [...store.state.selectedIds][0]
     if (id) store.updateNode(id, { cornerRadius: 24 })
   })
-  await showIndependentCorners()
   await fillSmoothing('75')
   expect(await selectedSmoothing()).toEqual([0.75])
 
@@ -113,28 +109,4 @@ test('restores mixed per-node values in one undo step', async () => {
   await canvas.pressKey('Meta+z')
   await canvas.waitForRender()
   expect(await selectedSmoothing()).toEqual([0.2, 0.8])
-})
-
-test('the popover slider shows the smoothing and steps it as one undo step', async () => {
-  await canvas.clearCanvas()
-  await drawFrame(100, 100)
-  await page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const id = [...store.state.selectedIds][0]
-    if (id) store.updateNode(id, { cornerRadius: 24, cornerSmoothing: 0.6 })
-  })
-  await showIndependentCorners()
-  await propertySection(page, 'Appearance')
-    .getByRole('button', { name: 'Corner smoothing' })
-    .click()
-  const slider = page.getByRole('dialog', { name: 'Corner smoothing' }).getByRole('slider')
-  await expect(slider).toHaveAttribute('aria-valuenow', '60')
-
-  await slider.press('ArrowRight')
-  await expect.poll(selectedSmoothing).toEqual([0.61])
-  await page.keyboard.press('Escape')
-  await canvas.pressKey('Meta+z')
-  await canvas.waitForRender()
-  expect(await selectedSmoothing()).toEqual([0.6])
 })

@@ -28,7 +28,8 @@ test('appearance fields share control height and show variable actions', async (
   const controls = [
     section.getByRole('combobox', { name: 'Blend mode' }),
     section.getByRole('spinbutton', { name: 'Opacity' }),
-    section.getByRole('spinbutton', { name: 'Radius' })
+    section.getByRole('spinbutton', { name: 'Radius' }),
+    section.getByRole('spinbutton', { name: 'Corner smoothing' })
   ]
   for (const control of controls) {
     await expect(control).toHaveCSS('height', '24px')

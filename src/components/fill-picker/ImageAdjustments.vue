@@ -7,9 +7,7 @@ import type { Fill, ImageFilters } from '@open-pencil/scene-graph'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import LeftToRight from '@/components/ui/direction/LeftToRight.vue'
-import { trackPosition } from '@/components/ui/slider/track'
 import fillPickerTheme from '@/theme/fill-picker'
-import sliderTheme from '@/theme/input/slider'
 
 type Adjustment = keyof ImageFilters
 
@@ -35,7 +33,6 @@ const emit = defineEmits<{ update: [fill: Fill] }>()
 
 const panels = useMessages('panels')
 const styles = tv(fillPickerTheme)
-const slider = tv(sliderTheme)
 
 const dragging = ref(false)
 
@@ -50,9 +47,12 @@ function set(key: Adjustment, value: number | undefined) {
   emit('update', { ...fill, filters: { ...fill.filters, [key]: next } })
 }
 
-/** Where `value`, from -1 to 1, sits along the track. */
+/**
+ * Where `value` sits along the track, which reaches half a thumb past the slider at each end so
+ * the thumb stays inside it while the pointer maps to the value across the slider, as Figma's does.
+ */
 function at(value: number): string {
-  return trackPosition((value + 1) / 2)
+  return `calc(0.4375rem + (100% - 0.875rem) * ${(value + 1) / 2})`
 }
 
 function rangeStyle(value: number) {
@@ -68,7 +68,7 @@ function rangeStyle(value: number) {
       <span :class="styles().adjustmentLabel()">{{ panels[adjustment.label] }}</span>
       <LeftToRight>
         <SliderRoot
-          :class="slider().root()"
+          :class="styles().adjustmentSlider()"
           :model-value="[valueOf(adjustment.key)]"
           :min="-1"
           :max="1"
@@ -79,14 +79,17 @@ function rangeStyle(value: number) {
           @value-commit="dragging = false"
           @update:model-value="(values) => set(adjustment.key, values?.[0])"
         >
-          <SliderTrack :class="slider().track()">
+          <SliderTrack :class="styles().adjustmentTrack()">
             <template v-if="valueOf(adjustment.key) !== 0">
-              <span :class="slider().range()" :style="rangeStyle(valueOf(adjustment.key))" />
-              <span :class="slider().mark({ class: 'left-1/2' })" />
+              <span
+                :class="styles().adjustmentRange()"
+                :style="rangeStyle(valueOf(adjustment.key))"
+              />
+              <span :class="styles().adjustmentOrigin()" />
             </template>
           </SliderTrack>
           <SliderThumb
-            :class="slider({ adjusted: valueOf(adjustment.key) !== 0 }).thumb()"
+            :class="styles({ adjusted: valueOf(adjustment.key) !== 0 }).adjustmentThumb()"
             :aria-label="panels[adjustment.label]"
           />
         </SliderRoot>
