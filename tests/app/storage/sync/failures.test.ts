@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
-import type { StorageLocation } from '@/app/integrations/storage'
-import { persistStorageCanvasLocally } from '@/app/storage/sync'
+import { StorageUnavailableError, type StorageLocation } from '@/app/integrations/storage'
+import { getOutbox, persistStorageCanvasLocally } from '@/app/storage/sync'
+import { isParkedJob } from '@/app/storage/sync/types'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 import { drainStorageSync as drain, useRevisionedStorage } from '#tests/helpers/storage/revisions'
@@ -65,5 +66,13 @@ describe('a save that fails to send', () => {
     const events = await failingSave(new Error('access denied'), { statusFails: true })
 
     expect(events).toContain('changed')
+  })
+
+  test('says it waits for storage to be reachable again, and keeps waiting', async () => {
+    const events = await failingSave(new StorageUnavailableError('Sign in to sync'))
+
+    expect(events).toContain('changed')
+    const [job] = await getOutbox().list()
+    expect(job && isParkedJob(job)).toBe(true)
   })
 })

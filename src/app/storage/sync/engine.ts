@@ -266,6 +266,8 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
   }
   if (error instanceof StorageUnavailableError) {
     if (!(await recordVerdict(job, { nextAttemptAt: PARKED_ATTEMPT_AT }))) return
+    // Parked until sign-in or settings are repaired; windows following the save hear it waits.
+    await announceChanged(job)
     setSyncUI('error', message)
     return
   }
