@@ -403,6 +403,11 @@ function followLayers(swap: Swap, compParent: SceneNode, instParent: SceneNode):
     if (!layer) {
       return
     }
+    // Slot content parked for the switch may still have the id of this layer's copy, as content
+    // claimed from the component's does; it goes back into its slot, so no default copy is made.
+    if (!matched[index] && swap.parked.has(copyLayerId(graph, swap.context.scope, layer))) {
+      return
+    }
     const copy = matched[index] ?? cloneLayer(swap, compParent, instParent, layer)
     if (instParent.childIds[index] !== copy.id) {
       graph.insertChildAt(copy.id, instParent.id, index)
