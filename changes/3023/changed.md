@@ -1,1 +1,1 @@
-- Corner smoothing opens from a button beside the corner radii, as in Figma: a slider marked iOS at 60
+- Corner smoothing opens from a button beside the corner radii, as in Figma: a slider marked iOS at 60% and a percentage.
