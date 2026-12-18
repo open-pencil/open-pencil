@@ -54,7 +54,7 @@ async function failureReason(error: unknown): Promise<MCPConnectionTestFailure> 
 }
 
 /**
- * Connects to the server as the chat would and lists its tools, then closes the session. Settings
+ * Connects to the server as the chat would and lists its tools, then ends the session. Settings
  * tests a connection before it is saved, so the URL and token are the form's, not the stored ones.
  * Reading the token counts against the deadline; a failure to read it rejects with its cause.
  */
@@ -76,7 +76,9 @@ export async function testMCPConnection(
         if (probe.bearer && !token) return null
         const headers = async (): Promise<Record<string, string>> =>
           token ? { Authorization: `Bearer ${token}` } : {}
-        const session = await open(probe.url, headers, bounded)
+        const session = await open(probe.url, headers, bounded, {
+          endSessionWithinMs: DEADLINE_MS.probe
+        })
         try {
           return await session.listTools(bounded)
         } finally {

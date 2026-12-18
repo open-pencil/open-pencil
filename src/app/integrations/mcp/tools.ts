@@ -241,6 +241,15 @@ export function loadMCPClient() {
   return import('@modelcontextprotocol/client')
 }
 
+export type MCPSessionOptions = {
+  /**
+   * Tells the server to end the session on close, waiting at most this long before closing anyway.
+   * Only for a session whose token cannot change: the request reads `headers` again, so a chat
+   * session would send its connection's current token, which may belong to another URL by then.
+   */
+  endSessionWithinMs?: number
+}
+
 /**
  * Opens a session with the server at `url` over Streamable HTTP; the desktop app sends the requests
  * itself, free of CORS. `headers` is read again for each request.
@@ -248,7 +257,8 @@ export function loadMCPClient() {
 export async function openMCPSession(
   url: string,
   headers: () => Promise<Record<string, string>>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  { endSessionWithinMs }: MCPSessionOptions = {}
 ): Promise<MCPToolSession> {
   const { Client, StreamableHTTPClientTransport } = await loadMCPClient()
   const send = IS_TAURI ? tauriFetch : fetch
@@ -260,15 +270,24 @@ export async function openMCPSession(
       return send(target, { ...init, headers: sent })
     }
   })
-  await client.connect(transport, { signal })
+  try {
+    await client.connect(transport, { signal })
+  } catch (error) {
+    void client.close().catch(() => undefined)
+    throw error
+  }
   return {
     listTools: async (listSignal) =>
       (await client.listTools(undefined, { signal: listSignal })).tools,
     callTool: (name, input, signal) =>
       client.callTool({ name, arguments: isRecord(input) ? input : {} }, { signal }),
-    // A server that issued a session ID keeps it until told otherwise; closing ends only our side.
-    close: async () => {
-      await transport.terminateSession().catch(() => undefined)
+    async close() {
+      if (endSessionWithinMs !== undefined) {
+        // Closing the client aborts a termination the server is still holding open.
+        await withDeadline(endSessionWithinMs, () => transport.terminateSession()).catch(
+          () => undefined
+        )
+      }
       await client.close()
     }
   }
