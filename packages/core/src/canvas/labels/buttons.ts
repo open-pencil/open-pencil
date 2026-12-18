@@ -123,21 +123,20 @@ export function titleButtonsOf(
     room
   ).shown
   if (!focused || onHover.length === 0) return { buttons: always, reserved: always.length, play }
-  const all = fitTitleButtons(actions, actions, done, room).shown
-  // Too many for the room: More takes a slot, so what did not fit stays in reach, and the buttons
-  // always shown keep the rest, in their order.
-  if (all.includes('more') && !always.includes('more')) {
-    const kept = always.filter((button) => all.includes(button))
-    return {
-      buttons: [...all.filter((button) => !kept.includes(button)), ...kept],
-      reserved: always.length,
-      play
-    }
+  const wanted = fitTitleButtons(actions, actions, done, Infinity).shown
+  if (room === 0) return { buttons: [], reserved: 0, play }
+  if (wanted.length > room) {
+    // Too many for the room: the buttons always shown keep their order first, Stop leading, More
+    // takes a slot so what did not fit stays in reach, and those shown on hover take what is left.
+    const kept = always.filter((button) => button !== 'more').slice(0, Math.max(0, room - 1))
+    const free = Math.max(0, room - 1 - kept.length)
+    const joining = wanted
+      .filter((button) => button !== 'more' && !always.includes(button))
+      .slice(0, free)
+    return { buttons: [...joining, 'more', ...kept], reserved: always.length, play }
   }
   // Those shown on hover come in to the left, so the buttons always there stay where they were.
-  const joining = all
-    .filter((button) => !always.includes(button))
-    .slice(0, Math.max(0, room - always.length))
+  const joining = wanted.filter((button) => !always.includes(button))
   return { buttons: [...joining, ...always], reserved: always.length, play }
 }
 
