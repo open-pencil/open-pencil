@@ -139,7 +139,12 @@ async function showStorageDocument(
     await showImportedGraph(
       store,
       emptyDocumentGraph(document.kind ?? 'design'),
-      () => store.setStorageDocumentSource(binding, document.name),
+      // Made from nothing: a save another window made of it meanwhile is not this one's parent.
+      () =>
+        store.setStorageDocumentSource(binding, document.name, {
+          localRevision: null,
+          remoteRevision: null
+        }),
       load
     )
     return

@@ -9,7 +9,9 @@ import {
   replaceStoredVersion,
   takeStoredVersion
 } from '@/app/storage/sync'
-import { reloadStorageDocumentInTab } from '@/app/tabs/open/storage'
+import { closeTab, getTabForStore } from '@/app/tabs'
+import { openStorageDocumentInNewTab, reloadStorageDocumentInTab } from '@/app/tabs/open/storage'
+import * as tabState from '@/app/tabs/state'
 
 import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
 import {
@@ -365,5 +367,32 @@ describe('a window opening a document another window saves meanwhile', () => {
     // It builds on the revision its window opened, so it conflicts with the newer one, kept.
     expect(await readStorageConflict(binding.documentId)).not.toBeNull()
     expect(await local()).toEqual(saved)
+  })
+})
+
+describe('a document that holds nothing yet, opened in two windows', () => {
+  test('keeps both windows’ first saves, the later one conflicting', async () => {
+    const fresh = { id: crypto.randomUUID(), name: 'Fresh', updatedAt: '', revision: null }
+    const first = await openStorageDocumentInNewTab(fresh, location)
+    // Another window of the app opens it too; this process has one list of tabs.
+    spyOn(tabState, 'getTabsSnapshot').mockReturnValueOnce([])
+    const second = await openStorageDocumentInNewTab(fresh, location)
+    const opened = [first, second].map((store) => getTabForStore(store)?.id)
+    setOnline(false)
+    for (const [window, name] of [
+      [first, 'First'],
+      [second, 'Second']
+    ] as const) {
+      window.graph.createNode('FRAME', window.state.currentPageId, { name })
+      window.markDocumentChanged()
+      expect(await window.saveFigFile()).toBe(true)
+    }
+    setOnline(true)
+    await drain()
+
+    const storedFresh = storage.provider.documents.get(fresh.id)?.bytes ?? new Uint8Array()
+    expect(await framesIn([...storedFresh])).toEqual(['First'])
+    expect(await readStorageConflict(fresh.id)).not.toBeNull()
+    for (const id of opened) if (id) await closeTab(id, 'discard')
   })
 })
