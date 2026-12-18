@@ -41,6 +41,20 @@ export function overriddenBindingField(field: InstanceOverrideField): string | n
     : null
 }
 
+/**
+ * Whether overrides claim every binding of a layer: `boundVariables` alone does, but beside a
+ * claim on one binding it only marks that the layer has bindings of its own, so the others keep
+ * following the component.
+ */
+export function claimsEveryBinding(fields: Iterable<InstanceOverrideField>): boolean {
+  let whole = false
+  for (const field of fields) {
+    if (field === 'boundVariables') whole = true
+    else if (overriddenBindingField(field) !== null) return false
+  }
+  return whole
+}
+
 export function createInstanceOverrideState(): InstanceOverrideState {
   return { self: new Map(), layers: new Map() }
 }

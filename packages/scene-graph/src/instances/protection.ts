@@ -4,7 +4,7 @@ import { isEmptyObject } from 'es-toolkit/predicate'
 import type { SceneNode } from '../types'
 import { effectBindingTarget, paintBindingTarget } from '../variables/fields'
 import { ownsFillField } from './main-component'
-import { bindingOverrideField, overriddenBindingField } from './overrides'
+import { bindingOverrideField, claimsEveryBinding, overriddenBindingField } from './overrides'
 
 /** Protection for a copy that keeps nothing of its own. */
 export const NOTHING_PROTECTED = (_field: string): boolean => false
@@ -12,9 +12,9 @@ export const NOTHING_PROTECTED = (_field: string): boolean => false
 export function bindingProtection(scopes: ReadonlySet<string>[]): (field: string) => boolean {
   const fields = new Set<string>()
   for (const scope of scopes) {
-    const perField = [...scope].some((field) => overriddenBindingField(field) !== null)
+    const every = claimsEveryBinding(scope)
     for (const field of scope) {
-      if (field !== 'boundVariables' || !perField) fields.add(field)
+      if (field !== 'boundVariables' || every) fields.add(field)
     }
   }
   return (field) => {

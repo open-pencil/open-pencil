@@ -96,3 +96,18 @@ test('an edited copy the component wraps in a new frame keeps its edit', () => {
   expect(copy.parentId).toBe(instanceLayerId(instance.id, [wrapper.id]))
   expect(read(copy)).toEqual({ ...RED, a: 0.3 })
 })
+
+test("a copy's own opacity binding leaves its fill bindings following the component", () => {
+  const { graph, page, component, shape, copyOf } = setup()
+  const collection = must([...graph.variableCollections.values()][0], 'collection')
+  const fade = graph.createVariable('Fade', 'FLOAT', collection.id, 0.5)
+  const accent = graph.createVariable('Accent', 'COLOR', collection.id, BLUE)
+  const instance = must(graph.createInstance(component.id, page), 'instance')
+  graph.bindVariable(copyOf(instance).id, 'opacity', fade.id)
+  graph.bindVariable(shape.id, 'fills/0/color', accent.id)
+  graph.syncInstances(component.id)
+  expect(copyOf(instance).boundVariables).toEqual({
+    opacity: fade.id,
+    'fills/0/color': accent.id
+  })
+})
