@@ -550,6 +550,34 @@ test('a cancelled drag hides neither an edit still open nor one already made', a
   }
 })
 
+test('an edit whose layers were renamed while it waited keeps what it changed unsaved', async () => {
+  const editor = createEditor()
+  const changes = createDocumentChanges(editor)
+  try {
+    const page = editor.state.currentPageId
+    const card = editor.graph.createNode('RECTANGLE', page, { x: 0, width: 10, height: 10 })
+    const font = Promise.withResolvers<undefined>()
+    const agent = editor.recordEditAsync({ label: 'Agent: render' }, async () => {
+      editor.graph.updateNode(card.id, { x: 40 })
+      await editor.graph.waitOutsideEdit(font.promise)
+      editor.graph.createNode('RECTANGLE', page, { width: 20, height: 20 })
+    })
+    editor.recordEdit({ label: 'Rename' }, () =>
+      editor.graph.renameNodes(new Map([[card.id, 'renamed']]))
+    )
+    changes.markSaved()
+
+    font.resolve(undefined)
+    await agent
+    await Promise.resolve()
+    // No step records the layer the edit added, so only a save settles it.
+    expect(changes.hasUnsavedChanges()).toBe(true)
+  } finally {
+    changes.dispose()
+    editor.dispose()
+  }
+})
+
 test('an edit that changes nothing does not hide a change made outside the history', async () => {
   const editor = createEditor()
   const changes = createDocumentChanges(editor)

@@ -97,7 +97,10 @@ function begin(ctx: EditorContext, options: RecordEditOptions) {
       // them by the ids they had, would undo onto whichever layer holds those ids by then.
       if (change.renames.length > 0) ctx.undo.clear()
       options.onRecorded?.(emptyDocumentChange(pageId))
-      return true
+      // What it changed stays, outside the history, rather than being undone as a discard's is.
+      // The change cannot tell: it lost the layers renamed away from it.
+      ctx.emitEditorEvent('edit:unrecorded')
+      return false
     }
     // A response whose step has moved on would change a document that is no longer the one it
     // answered, so it goes back as a failed edit does.
