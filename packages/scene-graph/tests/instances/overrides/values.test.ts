@@ -72,6 +72,45 @@ describe('override values', () => {
     expect(getInstanceOverride(instance.instanceOverrides, [rect.id], 'opacity')).toBe(0.5)
   })
 
+  test('a copy built again takes every binding its owner records in one map', () => {
+    const { graph, card, rect, instance, copyId } = scaledCard()
+    const collection = graph.createCollection('Theme')
+    const faint = graph.createVariable('Faint', 'FLOAT', collection.id, 0.2)
+    const strong = graph.createVariable('Strong', 'FLOAT', collection.id, 0.9)
+    graph.bindVariable(rect.id, 'opacity', faint.id)
+    graph.syncInstances(card.id)
+    setInstanceOverride(instance.instanceOverrides, [rect.id], 'boundVariables', {
+      opacity: strong.id
+    })
+    graph.deleteNode(copyId)
+
+    graph.syncInstances(card.id)
+
+    expect(graph.getNode(copyId)?.boundVariables.opacity).toBe(strong.id)
+  })
+
+  test('a copy built again shows the text a variable its owner binds gives', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const card = graph.createNode('COMPONENT', page, { name: 'Card' })
+    const label = graph.createNode('TEXT', card.id, { name: 'Label', text: 'Default' })
+    const instance = expectDefined(graph.createInstance(card.id, page), 'instance')
+    const collection = graph.createCollection('Copy')
+    const variable = graph.createVariable('Title', 'STRING', collection.id, 'From variable')
+    setInstanceOverride(
+      instance.instanceOverrides,
+      [label.id],
+      bindingOverrideField('text'),
+      variable.id
+    )
+    const copyId = instanceLayerId(instance.id, [label.id])
+    graph.deleteNode(copyId)
+
+    graph.syncInstances(card.id)
+
+    expect(graph.getNode(copyId)?.text).toBe('From variable')
+  })
+
   test('a new copy draws its strokes with the line fields its owner records', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0].id

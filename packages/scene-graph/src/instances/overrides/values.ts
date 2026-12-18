@@ -1,12 +1,15 @@
-// The values instance overrides hold: what a layer shows, in its component's own space.
 import type { SceneGraph } from '#scene-graph/graph'
 import { scaleFieldValue } from '#scene-graph/scaling/node'
 import type { SceneNode } from '#scene-graph/types'
 import { scaleVariableBindingUnits } from '#scene-graph/variables/units'
 
+// The values instance overrides hold: what a layer shows, in its component's own space.
+import { isRecord } from '@open-pencil/std/records'
+
 import { INSTANCE_OVERRIDE_FIELDS } from '../fields'
 import { instanceLayerId, parseOverridePathKey } from '../layer-ids'
 import {
+  claimsEveryBinding,
   overriddenAssignmentId,
   overriddenBindingField,
   variableModeOverrideCollection,
@@ -92,8 +95,17 @@ export function recordedBindingChanges(
   componentScale: number
 ): Pick<SceneNode, 'boundVariables' | 'variableBindingScales'> | undefined {
   let changes: Pick<SceneNode, 'boundVariables' | 'variableBindingScales'> | undefined
-  for (const [key, value] of overridden) {
-    const field = overriddenBindingField(key)
+  // A record of every binding, as design JSX writes, replaces the layer's, unless the owner
+  // records single bindings beside it, as a sync keeps them (`bindingProtection`).
+  const whole = overridden.get('boundVariables')
+  const entries: [string | null, unknown][] = []
+  if (isRecord(whole) && claimsEveryBinding(overridden.keys())) {
+    for (const field of Object.keys(layer.boundVariables))
+      if (!Object.hasOwn(whole, field)) entries.push([field, null])
+    for (const [field, value] of Object.entries(whole)) entries.push([field, value])
+  }
+  for (const [key, value] of overridden) entries.push([overriddenBindingField(key), value])
+  for (const [field, value] of entries) {
     if (field === null || (value !== null && typeof value !== 'string')) continue
     changes ??= {
       boundVariables: { ...layer.boundVariables },
