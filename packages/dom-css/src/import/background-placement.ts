@@ -72,12 +72,13 @@ const POSITION_EDGES: ReadonlyMap<string, { axis: 'x' | 'y'; end: boolean }> = n
 /**
  * Where a position of three or four parts puts a picture with `room` left around it: each edge
  * keyword with the offset from that edge that may follow it, as `bottom 10px right 20px` has,
- * and the middle of an axis none names. `along` gives an offset on an axis.
+ * and the middle of an axis none names. `along` gives an offset on an axis, or null for one it
+ * cannot read, such as a `calc()`, which leaves the picture at the edge.
  */
 function edgeOffsets(
   parts: readonly string[],
   room: Vector,
-  along: (value: string, axis: 'x' | 'y') => number
+  along: (value: string, axis: 'x' | 'y') => number | null
 ): Vector {
   const at = { x: room.x / 2, y: room.y / 2 }
   for (const [index, part] of parts.entries()) {
@@ -87,7 +88,7 @@ function edgeOffsets(
     const offset =
       next === undefined || next === 'center' || POSITION_EDGES.has(next)
         ? 0
-        : along(next, edge.axis)
+        : (along(next, edge.axis) ?? 0)
     at[edge.axis] = edge.end ? room[edge.axis] - offset : offset
   }
   return at
@@ -102,12 +103,14 @@ function pictureOffset(position: string, box: Size, size: Size): Vector {
   const parts = splitCSSValue(position.trim().toLowerCase())
   const room = { x: box.width - size.width, y: box.height - size.height }
   const total = { x: box.width, y: box.height }
-  const along = (value: string, axis: 'x' | 'y') => {
+  const offset = (value: string, axis: 'x' | 'y') => {
     const parsed = dimension(value)
     if (parsed?.unit === '%') return (room[axis] * parsed.number) / 100
-    return lengthOf(value, total[axis]) ?? room[axis] / 2
+    return lengthOf(value, total[axis])
   }
-  if (parts.length > 2) return edgeOffsets(parts, room, along)
+  if (parts.length > 2) return edgeOffsets(parts, room, offset)
+  // A part of a two-part position that cannot be read is the middle, as `center` is.
+  const along = (value: string, axis: 'x' | 'y') => offset(value, axis) ?? room[axis] / 2
   const [first = 'center', second = 'center'] = parts
   const swapped = first === 'top' || first === 'bottom' || second === 'left' || second === 'right'
   const [across, down] = (swapped ? [second, first] : [first, second]).map(

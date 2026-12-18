@@ -19,10 +19,10 @@ function imageScaleModeFromObjectFit(value: string | undefined): ImageScaleMode 
 }
 
 /**
- * Fills an `<img>`, or a `<video>` with a poster, with the picture it shows, over its
- * backgrounds, which show where the picture is clear, or keeps its address when nothing could
- * draw it. Backgrounds among `pictures` from `placedLater` on are the element's, to place under
- * the picture.
+ * Fills an `<img>`, or a `<video>` with a poster, with the picture it shows, over the fills its
+ * backgrounds are, which show where the picture is clear, or keeps its address when nothing
+ * could draw it. Backgrounds among `pictures` from `placedLater` on are the element's, to place
+ * under the picture where they can be fills: see `BackgroundPicture.underPicture`.
  */
 export function applyImageFill(
   graph: SceneGraph,
@@ -130,7 +130,8 @@ export interface BackgroundPicture {
   /**
    * Whether its layer shows a picture of its own, as an `<img>` does, which paints over every
    * background: it is then a fill under that picture where it covers the layer, and left out
-   * where it would be a layer of its own, which would paint over the picture.
+   * where it would be a layer of its own, as a partial or repeated one and SVG artwork are, since
+   * a layer paints over its parent's fills, the picture among them.
    */
   underPicture?: boolean
 }

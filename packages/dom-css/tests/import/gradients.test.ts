@@ -308,6 +308,8 @@ describe('gradients among an element’s backgrounds', () => {
     expect(placed('bottom 10px right 20px')).toEqual({ x: 130, y: 70 })
     expect(placed('left 10px top')).toEqual({ x: 10, y: 0 })
     expect(placed('right 10% center')).toEqual({ x: 135, y: 40 })
+    // An offset this cannot read leaves the picture at its edge.
+    expect(placed('left calc(10px + 5%) top')).toEqual({ x: 0, y: 0 })
   })
 
   test('leave out artwork, which is a layer, on an element that shows a picture', () => {
