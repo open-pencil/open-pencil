@@ -94,6 +94,12 @@ export const panelMessageDefaults = {
   /** A star's inner radius as a share of its outer one. */
   starRatio: 'Ratio',
   spread: 'Spread',
+  spreadUnsupportedType:
+    'Spread is only supported for rectangles, ellipses, frames, and components',
+  spreadNeedsFill: 'Spread is only supported for frames or components with visible fill paints',
+  spreadNeedsClip: params(
+    'Spread is only supported for frames or components when “{clipContent}” is on'
+  ),
   blur: 'Blur',
   blurType: 'Blur type',
   uniformBlur: 'Uniform',
