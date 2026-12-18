@@ -72,6 +72,30 @@ describe('replacing with a save while another window resolves the same conflict'
     })
   })
 
+  test('taking the stored version leaves a later save that uploaded meanwhile, refusing', async () => {
+    const offered = await namedConflict()
+    // The stored version is downloaded; meanwhile another window replaces with the save, and a
+    // save made from it uploads too.
+    const getDocument = installed.provider.adapter.getDocument.bind(installed.provider.adapter)
+    spyOn(installed.provider.adapter, 'getDocument').mockImplementationOnce(async (...args) => {
+      const downloaded = await getDocument(...args)
+      await replaceStoredVersion('canvas-1', offered)
+      await drain()
+      await save('canvas-1', [1, 2, 3])
+      return downloaded
+    })
+
+    await expect(takeStoredVersion('canvas-1', offered)).rejects.toBeInstanceOf(
+      StorageConflictChangedError
+    )
+
+    expect([...((await installed.store.readFig('canvas-1')) ?? [])]).toEqual([1, 2, 3])
+    expect(await installed.store.getMeta('canvas-1')).toMatchObject({
+      syncStatus: 'synced',
+      syncedRemoteRevision: 'r4'
+    })
+  })
+
   test('leaves the stored version another window took, refusing', async () => {
     const offered = await namedConflict()
     duringStateWrite(() => takeStoredVersion('canvas-1', offered))
