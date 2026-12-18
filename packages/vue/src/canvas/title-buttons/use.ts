@@ -115,5 +115,13 @@ export function useCanvasTitleButtons(
   const stopViewport = editor.onEditorEvent('viewport:changed', () => hover(null))
   onScopeDispose(stopViewport)
 
-  return { hovered, cursor: computed(() => (hovered.value ? 'pointer' : null)) }
+  return {
+    hovered,
+    // The Hand and Zoom tools show their own cursor over the buttons too.
+    cursor: computed(() =>
+      hovered.value && editor.state.activeTool !== 'HAND' && editor.state.activeTool !== 'ZOOM'
+        ? 'pointer'
+        : null
+    )
+  }
 }

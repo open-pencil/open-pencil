@@ -13,9 +13,9 @@ import {
   drawTitleButtonsBackdrop,
   TITLE_BUTTONS_FADE,
   titleButtonsOf,
-  titleButtonsWidth,
-  titleHitArea
+  titleButtonsWidth
 } from './buttons'
+import { labelHitArea } from './hit-area'
 import {
   drawStatusDot,
   placeStatusLabel,
@@ -147,7 +147,8 @@ export function drawTitleMarks(
       // A status the buttons cover, as a long title's under one shown on hover, leaves the click
       // to them; compared in the title's own space, where a turned title's parts sit apart.
       const hit = statusDotHitRect(center)
-      if (hit.x + hit.width <= buttonsFrom) placeStatusLabel(r, node.id, matrix, hit)
+      if (picked.buttons.length === 0 || hit.x + hit.width <= buttonsFrom)
+        placeStatusLabel(r, node.id, matrix, hit)
       x += STATUS_DOT_SIZE
     }
   }
@@ -176,7 +177,7 @@ function drawButtons(
     const shown = titleButtonsOf(node, width, overlays, true).buttons
     const zone = titleButtonsWidth(shown.length)
     const row = { x: width - zone, y: top, width: zone, height: bottom - top }
-    const area = titleHitArea(matrix, row)
+    const area = labelHitArea(matrix, row)
     if (area) r.titleRows.push({ nodeId: node.id, ...area })
   }
   const from = width - titleButtonsWidth(buttons.length)
@@ -195,7 +196,7 @@ function drawButtons(
       paused: play?.state === 'paused'
     },
     (button, rect) => {
-      const area = titleHitArea(matrix, rect)
+      const area = labelHitArea(matrix, rect)
       if (area) r.titleButtons.push({ nodeId: node.id, button, ...area })
     }
   )

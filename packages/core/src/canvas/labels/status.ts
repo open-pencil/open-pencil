@@ -1,8 +1,7 @@
 import type { Canvas, Paragraph } from '@open-pencil/canvaskit'
-import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { StatusState } from '@open-pencil/scene-graph/statuses'
-import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import {
@@ -11,6 +10,7 @@ import {
   SECTION_TITLE_RADIUS
 } from '#core/constants'
 
+import { labelAreaAt, labelHitArea, type LabelHitArea } from './hit-area'
 import { pillLayout, type LabelTextMetrics, type PillLayout } from './layout'
 
 /** Space between a section's title and its status pill, in screen pixels. */
@@ -19,48 +19,19 @@ const PILL_GAP = 4
 const DOT_RADIUS = 3.5
 const DOT_GAP = 5
 
-/** A status label drawn in the last frame, in canvas-element CSS pixels, for hit testing. */
-export interface PlacedStatusLabel {
+/** A status label drawn in the last frame, for hit testing. */
+export interface PlacedStatusLabel extends LabelHitArea {
   nodeId: string
-  rect: Rect
-}
-
-/** Where a rectangle drawn under `matrix` is on the canvas element, as the box around it. */
-export function screenRect(matrix: Mat3, local: Rect): Rect {
-  const corners = [
-    Matrix.mapPoint(matrix, { x: local.x, y: local.y }),
-    Matrix.mapPoint(matrix, { x: local.x + local.width, y: local.y }),
-    Matrix.mapPoint(matrix, { x: local.x, y: local.y + local.height }),
-    Matrix.mapPoint(matrix, { x: local.x + local.width, y: local.y + local.height })
-  ]
-  const xs = corners.map((corner) => corner.x)
-  const ys = corners.map((corner) => corner.y)
-  const x = minOf(xs)
-  const y = minOf(ys)
-  return { x, y, width: maxOf(xs) - x, height: maxOf(ys) - y }
 }
 
 /** Records where a label drawn under `matrix` went, so a click on it finds its layer. */
 export function placeStatusLabel(r: SkiaRenderer, nodeId: string, matrix: Mat3, local: Rect): void {
-  r.statusLabels.push({ nodeId, rect: screenRect(matrix, local) })
+  const area = labelHitArea(matrix, local)
+  if (area) r.statusLabels.push({ nodeId, ...area })
 }
 
-/** The topmost of `placed` under a point, in the space their rectangles are in; last drawn on top. */
-export function placedAt<T extends { rect: Rect }>(
-  placed: readonly T[],
-  x: number,
-  y: number
-): T | null {
-  return (
-    placed.findLast(
-      ({ rect }) =>
-        x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height
-    ) ?? null
-  )
-}
-
-/** The topmost status label under a point; labels drawn last are on top. */
-export const hitTestStatusLabels = placedAt<PlacedStatusLabel>
+/** The topmost status label under a point, read in its label's own space. */
+export const hitTestStatusLabels = labelAreaAt<PlacedStatusLabel>
 
 /** A pill with no name, only the dot. */
 const NO_TEXT = { width: 0, height: SECTION_TITLE_FONT_SIZE }

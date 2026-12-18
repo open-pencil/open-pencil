@@ -1,11 +1,10 @@
 import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
-import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color, Rect } from '@open-pencil/scene-graph/primitives'
 
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 
-import { placedAt, screenRect } from './status'
+import { labelAreaAt, type LabelHitArea } from './hit-area'
 
 /** What a host can put at the right end of a frame's or component's title, in its default order. */
 export const TITLE_ACTIONS = ['play', 'export', 'chat', 'more'] as const
@@ -24,27 +23,12 @@ export interface TitlePlay {
  * The row of a title whose buttons show on hover, in canvas-element CSS pixels: the pointer over
  * any of it keeps them shown, so they stay put on the way to them.
  */
-export interface PlacedTitleRow extends TitleHitArea {
+export interface PlacedTitleRow extends LabelHitArea {
   nodeId: string
 }
 
-/** Where something on a title is: on the canvas element, and in the title's own, maybe turned, space. */
-export interface TitleHitArea {
-  /** The box around it on the canvas element, for a quick test. */
-  rect: Rect
-  /** It in its title's own pixel space, and the map from canvas-element pixels into it. */
-  local: Rect
-  inverse: Mat3
-}
-
-/** Where `local`, drawn in a title's space under `matrix`, is for hit testing; null if flat. */
-export function titleHitArea(matrix: Mat3, local: Rect): TitleHitArea | null {
-  const inverse = Matrix.invert(matrix)
-  return inverse && { rect: screenRect(matrix, local), local, inverse }
-}
-
 /** A title button drawn in the last frame, in canvas-element CSS pixels, for hit testing. */
-export interface PlacedTitleButton extends TitleHitArea {
+export interface PlacedTitleButton extends LabelHitArea {
   nodeId: string
   button: TitleButton
 }
@@ -145,25 +129,11 @@ export function titleButtonsWidth(count: number): number {
   return count > 0 ? count * TITLE_BUTTON_SIZE + BUTTONS_GAP : 0
 }
 
-/**
- * The topmost of `placed` under a point. A turned title's parts are turned too, so the point is
- * read in their own space, not by the boxes around them, which overlap their neighbours'.
- */
-function titleAreaAt<T extends TitleHitArea>(placed: readonly T[], x: number, y: number): T | null {
-  return (
-    placed.findLast(({ rect, local, inverse }) => {
-      if (!placedAt([{ rect }], x, y)) return false
-      const point = Matrix.mapPoint(inverse, { x, y })
-      return placedAt([{ rect: local }], point.x, point.y) !== null
-    }) ?? null
-  )
-}
-
 /** The title row under a point, for keeping its buttons shown while the pointer is on it. */
-export const hitTestTitleRows = titleAreaAt<PlacedTitleRow>
+export const hitTestTitleRows = labelAreaAt<PlacedTitleRow>
 
 /** The topmost title button under a point; buttons drawn last are on top. */
-export const hitTestTitleButtons = titleAreaAt<PlacedTitleButton>
+export const hitTestTitleButtons = labelAreaAt<PlacedTitleButton>
 
 /**
  * Lucide's icons in its 24 unit box, as SVG path data, drawn with its 2 unit round strokes: Play,
