@@ -1,0 +1,1 @@
+- Stopping one editor event subscription made with `onEditorEvent`, or with the Vue SDK's `useEditorEvent`, no longer stops other subscriptions of the same function.

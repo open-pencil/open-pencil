@@ -23,8 +23,15 @@ export function createEditorSignals(state: EditorState) {
     events.emit(event, ...args)
   }
 
+  /**
+   * Each call subscribes its own listener: nanoevents unsubscribes by function, so stopping one
+   * subscription of a handler would otherwise stop every other subscription of the same handler.
+   */
   function onEditorEvent<K extends EditorEventName>(event: K, handler: EditorEvents[K]) {
-    return events.on(event, handler)
+    const listener = ((...args: Parameters<EditorEvents[K]>) => {
+      Reflect.apply(handler, undefined, args)
+    }) as EditorEvents[K]
+    return events.on(event, listener)
   }
 
   function requestRender() {
