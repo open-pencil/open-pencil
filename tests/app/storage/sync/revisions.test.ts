@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 
 import { isEqual } from 'es-toolkit'
 
@@ -42,6 +42,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  mock.restore()
   restoreOnline()
   resetRevisionedStorage()
 })
