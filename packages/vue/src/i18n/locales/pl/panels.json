@@ -411,6 +411,7 @@
   "opacity": "Krycie",
   "radius": "Promień",
   "cornerSmoothing": "Wygładzanie narożników",
+  "cornerSmoothingIOS": "iOS",
   "pointCount": "Liczba",
   "starRatio": "Proporcja",
   "spread": "Rozproszenie",

@@ -79,6 +79,7 @@
   "variableModeHeading": "Modo",
   "radius": "Raio",
   "cornerSmoothing": "Suavização dos cantos",
+  "cornerSmoothingIOS": "iOS",
   "pointCount": "Quantidade",
   "starRatio": "Proporção",
   "spread": "Propagação",

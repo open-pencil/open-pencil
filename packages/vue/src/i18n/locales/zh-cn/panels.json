@@ -399,6 +399,7 @@
   "opacity": "不透明度",
   "radius": "圆角",
   "cornerSmoothing": "圆角平滑度",
+  "cornerSmoothingIOS": "iOS",
   "pointCount": "数量",
   "starRatio": "比例",
   "spread": "扩展",

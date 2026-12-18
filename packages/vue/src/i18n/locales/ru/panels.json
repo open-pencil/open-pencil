@@ -411,6 +411,7 @@
   "opacity": "Непрозрачность",
   "radius": "Радиус",
   "cornerSmoothing": "Сглаживание углов",
+  "cornerSmoothingIOS": "iOS",
   "pointCount": "Количество",
   "starRatio": "Соотношение",
   "spread": "Размах",

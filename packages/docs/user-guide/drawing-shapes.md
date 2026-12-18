@@ -22,7 +22,7 @@ A click without a drag makes a 100 × 100 shape, or a line 100 long. Start insid
 
 Hover a selected rectangle: a dot shows inside each corner. Drag one to round the corners: all of them while they're equal, or only that one when they differ. Hold <Keys mac="⌥" other="Alt" /> to do the opposite, and <Keys mac="⇧" other="Shift" /> to go in steps of 10.
 
-To type a radius, use **Radius** in the Design panel. The button next to it sets each corner on its own. **Corner smoothing** starts the curve earlier, as on an app icon.
+To type a radius, use **Radius** in the Design panel. The button next to it sets each corner on its own. **Corner smoothing** starts the curve earlier, as on an app icon. Its button sits beside the corners once you set them on their own, or beside a polygon's or star's radius; the slider's **iOS** mark, at 60%, matches Apple's app icons.
 
 A polygon or star has one radius dot, below its top point, and two more:
 

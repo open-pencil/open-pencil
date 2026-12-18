@@ -79,6 +79,7 @@
   "variableModeHeading": "الوضع",
   "radius": "نصف القطر",
   "cornerSmoothing": "تنعيم الزوايا",
+  "cornerSmoothingIOS": "iOS",
   "pointCount": "العدد",
   "starRatio": "النسبة",
   "spread": "الانتشار",

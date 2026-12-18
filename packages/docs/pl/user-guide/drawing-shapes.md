@@ -22,7 +22,7 @@ Kliknięcie bez przeciągania tworzy kształt 100 × 100 albo linię o długośc
 
 Wskaż zaznaczony prostokąt: w każdym narożniku pojawi się kropka. Przeciągnij jedną z nich, aby zaokrąglić narożniki: wszystkie, jeśli są jednakowe, albo tylko ten jeden, jeśli się różnią. Przytrzymaj <Keys mac="⌥" other="Alt" />, aby zrobić odwrotnie, i <Keys mac="⇧" other="Shift" />, aby zmieniać promień co 10.
 
-Aby wpisać promień, użyj pola **Promień** w panelu **Design**. Przycisk obok niego pozwala ustawić każdy narożnik osobno. **Wygładzanie narożników** sprawia, że krzywa zaczyna się wcześniej, tak jak na ikonie aplikacji.
+Aby wpisać promień, użyj pola **Promień** w panelu **Design**. Przycisk obok niego pozwala ustawić każdy narożnik osobno. **Wygładzanie narożników** sprawia, że krzywa zaczyna się wcześniej, tak jak na ikonie aplikacji. Jego przycisk pojawia się obok narożników, gdy ustawiasz je osobno, albo obok promienia wielokąta lub gwiazdy; znacznik **iOS** na suwaku, przy 60%, odpowiada ikonom aplikacji Apple.
 
 Wielokąt i gwiazda mają jedną kropkę promienia, pod górnym wierzchołkiem, oraz dwie dodatkowe:
 

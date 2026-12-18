@@ -22,7 +22,7 @@ Un clic sans glisser crée une forme de 100 × 100, ou une ligne de 100 de long.
 
 Survolez un rectangle sélectionné : un point apparaît à l’intérieur de chaque coin. Faites-en glisser un pour arrondir les coins : tous à la fois tant qu’ils sont égaux, ou seulement celui-ci s’ils diffèrent. Maintenez <Keys mac="⌥" other="Alt" /> pour faire l’inverse, et <Keys mac="⇧" other="Shift" /> pour avancer par pas de 10.
 
-Pour saisir un rayon, utilisez **Rayon** dans le panneau **Design**. Le bouton à côté règle chaque coin séparément. **Lissage des coins** fait commencer la courbe plus tôt, comme sur une icône d’application.
+Pour saisir un rayon, utilisez **Rayon** dans le panneau **Design**. Le bouton à côté règle chaque coin séparément. **Lissage des coins** fait commencer la courbe plus tôt, comme sur une icône d’application. Son bouton apparaît à côté des coins dès que vous les réglez séparément, ou à côté du rayon d’un polygone ou d’une étoile ; le repère **iOS** du curseur, à 60 %, correspond aux icônes d’applications d’Apple.
 
 Un polygone ou une étoile a un point de rayon, sous sa pointe du haut, et deux autres :
 

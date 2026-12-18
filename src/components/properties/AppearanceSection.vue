@@ -15,6 +15,7 @@ import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
+import AppearanceCornerSmoothingPopover from './appearance/AppearanceCornerSmoothingPopover.vue'
 import VariableBoundRow from './binding/VariableBoundRow.vue'
 import PropertyBoundField from './component-properties/PropertyBoundField.vue'
 import VariableModeMenu from './variable-modes/VariableModeMenu.vue'
@@ -157,8 +158,11 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             </template>
           </NumberField>
         </PanelFieldGroup>
-        <div v-if="splitsCorners" class="flex h-6 items-center justify-end">
+        <!-- Figma shows smoothing beside a shape's one radius; a rectangle's waits for its corners,
+             which a selection of several layers never splits here. -->
+        <div class="flex h-6 items-center justify-end gap-0.5">
           <IconButton
+            v-if="splitsCorners"
             :label="panels.independentCornerRadii"
             size="xs"
             :active="showIndependentCorners"
@@ -167,13 +171,20 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
           >
             <icon-lucide-square-round-corner class="size-3" />
           </IconButton>
+          <AppearanceCornerSmoothingPopover
+            v-if="!splitsCorners || isMulti"
+            :percent="cornerSmoothingPercent"
+            :disabled="cornerRadiusDisabled"
+            @update="actions.updateCornerProp('cornerSmoothing', $event / 100)"
+            @commit="(v, p) => actions.commitCornerProp('cornerSmoothing', v / 100, p / 100)"
+          />
         </div>
       </PanelGrid>
 
       <PanelGrid
         v-else-if="hasCornerRadius && !isMulti && node"
         :columns="2"
-        class="mt-1.5 [&>[data-slot=actions]]:self-start"
+        class="mt-1.5 [&>[data-slot=actions]]:h-auto [&>[data-slot=actions]]:flex-col [&>[data-slot=actions]]:justify-between [&>[data-slot=actions]]:self-stretch"
         data-corner-grid
       >
         <VariableNumberField
@@ -221,6 +232,11 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
           >
             <icon-lucide-square-round-corner class="size-3" />
           </IconButton>
+          <AppearanceCornerSmoothingPopover
+            :percent="cornerSmoothingPercent"
+            @update="actions.updateCornerProp('cornerSmoothing', $event / 100)"
+            @commit="(v, p) => actions.commitCornerProp('cornerSmoothing', v / 100, p / 100)"
+          />
         </template>
       </PanelGrid>
 
@@ -256,28 +272,6 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
           >
             <template #icon>
               <icon-lucide-star class="size-3" />
-            </template>
-          </NumberField>
-        </PanelFieldGroup>
-      </PanelGrid>
-
-      <PanelGrid v-if="hasCornerRadius && !cornerRadiusDisabled" :columns="2" class="mt-1.5">
-        <PanelFieldGroup :label="panels.cornerSmoothing">
-          <NumberField
-            suffix="%"
-            :model-value="cornerSmoothingPercent"
-            :min="0"
-            :max="100"
-            :aria-label="panels.cornerSmoothing"
-            data-property="corner-smoothing"
-            @update:model-value="actions.updateCornerProp('cornerSmoothing', $event / 100)"
-            @commit="
-              (v: number, p: number) =>
-                actions.commitCornerProp('cornerSmoothing', v / 100, p / 100)
-            "
-          >
-            <template #icon>
-              <icon-lucide-squircle class="size-3" />
             </template>
           </NumberField>
         </PanelFieldGroup>

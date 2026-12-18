@@ -22,7 +22,7 @@ Ein Klick ohne Ziehen erzeugt eine Form von 100 × 100 oder eine Linie mit der L
 
 Zeige auf ein ausgewähltes Rechteck: In jeder Ecke erscheint ein Punkt. Zieh einen davon, um die Ecken abzurunden: alle, solange sie gleich sind, oder nur diese eine, wenn sie sich unterscheiden. Halte <Keys mac="⌥" other="Alt" /> gedrückt, um das Gegenteil zu tun, und <Keys mac="⇧" other="Shift" />, um in 10er-Schritten zu gehen.
 
-Um einen Radius einzutippen, nutze **Radius** im Design-Panel. Der Button daneben legt jede Ecke einzeln fest. **Eckenglättung** lässt die Rundung früher beginnen, wie bei einem App-Symbol.
+Um einen Radius einzutippen, nutze **Radius** im Design-Panel. Der Button daneben legt jede Ecke einzeln fest. **Eckenglättung** lässt die Rundung früher beginnen, wie bei einem App-Symbol. Ihr Button erscheint neben den Ecken, sobald du sie einzeln festlegst, oder neben dem Radius eines Polygons oder Sterns; die Markierung **iOS** auf dem Schieberegler, bei 60 %, entspricht Apples App-Symbolen.
 
 Ein Polygon oder Stern hat einen Radiuspunkt unter seiner oberen Spitze und zwei weitere:
 
