@@ -2,10 +2,10 @@ import { computed, type Component } from 'vue'
 import IconCircleDot from '~icons/lucide/circle-dot'
 import IconDownload from '~icons/lucide/download'
 import IconEllipsis from '~icons/lucide/ellipsis'
-import IconMessageSquarePlus from '~icons/lucide/message-square-plus'
 import IconPlay from '~icons/lucide/play'
 import IconRotateCcw from '~icons/lucide/rotate-ccw'
 import IconRuler from '~icons/lucide/ruler-dimension-line'
+import IconSparkles from '~icons/lucide/sparkles'
 import IconSquare from '~icons/lucide/square'
 import IconType from '~icons/lucide/type'
 
@@ -40,6 +40,6 @@ export const frameHeaderIcons: Readonly<Record<FrameHeaderEntry | LabelledButton
   reset: IconRotateCcw,
   stop: IconSquare,
   export: IconDownload,
-  chat: IconMessageSquarePlus,
+  chat: IconSparkles,
   more: IconEllipsis
 }

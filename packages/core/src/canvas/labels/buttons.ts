@@ -105,7 +105,10 @@ export function hitTestTitleButtons(
   )
 }
 
-/** Lucide's icons in its 24 unit box, as SVG path data, drawn with its 2 unit round strokes. */
+/**
+ * Lucide's icons in its 24 unit box, as SVG path data, drawn with its 2 unit round strokes: Play,
+ * Square, Pause, Rotate CCW, Download, Sparkles as AI is shown everywhere, and Ellipsis.
+ */
 const ICONS: Readonly<Record<TitleButton, string>> = {
   play: 'M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z',
   stop: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z',
@@ -113,11 +116,15 @@ const ICONS: Readonly<Record<TitleButton, string>> = {
     'M15 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z' +
     'M6 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',
   reset: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5',
-  export: 'M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5',
-  chat: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM12 7v6M9 10h6',
+  export: 'M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5l5-5',
+  chat:
+    'M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 ' +
+    '1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 ' +
+    '0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4M22 ' +
+    '4h-4M2 20a2 2 0 1 0 4 0a2 2 0 1 0-4 0z',
   more:
-    'M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z' +
-    'M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z'
+    'M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0zM18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0z' +
+    'M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0z'
 }
 
 /** A paused timeline shows Play motion in place of Pause. */
