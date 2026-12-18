@@ -17,7 +17,8 @@ const probeServices = {
 
 /**
  * Tests the connection the editor shows: its URL, and the token entered or else the one saved, unless
- * the editor cleared it. A result is dropped once the URL or authentication changes.
+ * the editor cleared it or the URL is no longer the saved one, so a token never reaches a server it
+ * was not saved for. A result is dropped once the URL or authentication changes.
  */
 export function useMCPConnectionTest(
   state: {
@@ -25,6 +26,8 @@ export function useMCPConnectionTest(
     token: Ref<string>
     tokenStatus: Ref<CredentialStatus>
     credentialCleared: Ref<boolean>
+    /** The URL the connection was saved with, the only place its saved token may be sent. */
+    savedURL: Ref<string | undefined>
   },
   services = probeServices
 ) {
@@ -43,7 +46,12 @@ export function useMCPConnectionTest(
 
   async function savedToken(): Promise<string | null> {
     const id = state.draft.value.id
-    if (!id || state.credentialCleared.value || state.tokenStatus.value !== 'configured') {
+    if (
+      !id ||
+      state.credentialCleared.value ||
+      state.tokenStatus.value !== 'configured' ||
+      state.draft.value.url.trim() !== state.savedURL.value
+    ) {
       return null
     }
     return services.savedToken(id)

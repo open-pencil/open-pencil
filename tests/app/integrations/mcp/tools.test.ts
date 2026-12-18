@@ -3,10 +3,12 @@ import { describe, expect, test } from 'bun:test'
 import type { CallToolResult, Tool as MCPTool } from '@modelcontextprotocol/client'
 import type { ModelMessage, ToolSet } from 'ai'
 
+import { isRecord } from '@open-pencil/std/records'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import {
   createMCPToolSource,
+  openMCPSession,
   mcpModelOutput,
   MCPToolError,
   mcpToolName,
@@ -350,5 +352,49 @@ describe('createMCPToolSource', () => {
     const tools = source.tools(stop.signal)
     stop.abort()
     expect(await tools).toEqual({})
+  })
+})
+
+describe('openMCPSession', () => {
+  test('ends the session on the server when it closes', async () => {
+    const methods: string[] = []
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      if (request.method === 'DELETE') {
+        methods.push(`DELETE ${request.headers.get('mcp-session-id')}`)
+        return new Response(null, { status: 200 })
+      }
+      const message: unknown = await request.json()
+      if (!isRecord(message) || typeof message.method !== 'string') throw new Error('Not a request')
+      methods.push(message.method)
+      if (!('id' in message)) return new Response(null, { status: 202 })
+      const params = isRecord(message.params) ? message.params : {}
+      const result =
+        message.method === 'initialize'
+          ? {
+              protocolVersion: params.protocolVersion,
+              capabilities: { tools: {} },
+              serverInfo: { name: 'fake', version: '1' }
+            }
+          : { tools: [SEARCH_TOOL] }
+      return Response.json(
+        { jsonrpc: '2.0', id: message.id, result },
+        { headers: { 'mcp-session-id': 'session-1' } }
+      )
+    }) as typeof fetch
+    try {
+      const session = await openMCPSession('https://example.com/mcp', async () => ({}))
+      expect(await session.listTools()).toHaveLength(1)
+      await session.close()
+    } finally {
+      globalThis.fetch = realFetch
+    }
+    expect(methods).toEqual([
+      'initialize',
+      'notifications/initialized',
+      'tools/list',
+      'DELETE session-1'
+    ])
   })
 })

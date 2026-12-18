@@ -37,7 +37,8 @@ const connectionTest = useMCPConnectionTest({
   draft,
   token: tokenDraft,
   tokenStatus,
-  credentialCleared: connection.credentialCleared
+  credentialCleared: connection.credentialCleared,
+  savedURL: computed(() => connection.savedConnection.value?.transport.url)
 })
 watch(
   () => Boolean(tokenDraft.value.trim() || tokenStatus.value === 'configured'),

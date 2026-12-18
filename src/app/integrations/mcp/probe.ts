@@ -28,6 +28,14 @@ export type MCPConnectionProbe = {
 
 type MCPSessionOpener = typeof openMCPSession
 
+/** The token could not be read; the caller reports this, as it is not the server's answer. */
+class MCPTokenReadError extends Error {
+  constructor(message: string, options: ErrorOptions) {
+    super(message, options)
+    this.name = 'MCPTokenReadError'
+  }
+}
+
 async function failureReason(error: unknown): Promise<MCPConnectionTestFailure> {
   if (isDeadline(error)) return 'timeout'
   const { SdkError, SdkHttpError, UnauthorizedError } = await loadMCPClient()
@@ -48,20 +56,26 @@ async function failureReason(error: unknown): Promise<MCPConnectionTestFailure> 
 /**
  * Connects to the server as the chat would and lists its tools, then closes the session. Settings
  * tests a connection before it is saved, so the URL and token are the form's, not the stored ones.
+ * Reading the token counts against the deadline; a failure to read it rejects with its cause.
  */
 export async function testMCPConnection(
   probe: MCPConnectionProbe,
   signal?: AbortSignal,
-  open: MCPSessionOpener = openMCPSession
+  open: MCPSessionOpener = openMCPSession,
+  deadlineMs: number = DEADLINE_MS.request
 ): Promise<MCPConnectionTestResult> {
-  const token = probe.bearer ? await probe.token() : null
-  if (probe.bearer && !token) return { ok: false, reason: 'missing-token' }
-  const headers = async (): Promise<Record<string, string>> =>
-    token ? { Authorization: `Bearer ${token}` } : {}
   try {
     const tools = await withDeadline(
-      DEADLINE_MS.request,
+      deadlineMs,
       async (bounded) => {
+        const token = probe.bearer
+          ? await probe.token().catch((cause: unknown) => {
+              throw new MCPTokenReadError('The saved token could not be read', { cause })
+            })
+          : null
+        if (probe.bearer && !token) return null
+        const headers = async (): Promise<Record<string, string>> =>
+          token ? { Authorization: `Bearer ${token}` } : {}
         const session = await open(probe.url, headers, bounded)
         try {
           return await session.listTools(bounded)
@@ -71,9 +85,10 @@ export async function testMCPConnection(
       },
       signal
     )
-    return { ok: true, tools: tools.length }
+    return tools ? { ok: true, tools: tools.length } : { ok: false, reason: 'missing-token' }
   } catch (error) {
     if (signal?.aborted) throw error
+    if (error instanceof MCPTokenReadError) throw error.cause
     return { ok: false, reason: await failureReason(error) }
   }
 }

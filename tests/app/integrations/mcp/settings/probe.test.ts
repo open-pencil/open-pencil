@@ -18,7 +18,7 @@ const connection: MCPConnection = {
   authentication: { type: 'bearer', credentialRef: mcpConnectionCredentialRef('mcp-test') }
 }
 
-test('a connection test sends the entered token, else the saved one unless it was cleared', async () => {
+test('a connection test sends the entered token, else the saved one unless it was cleared or the URL changed', async () => {
   const scope = effectScope()
   const draft = ref(createMCPConnectionDraft(connection))
   const token = ref('')
@@ -28,7 +28,7 @@ test('a connection test sends the entered token, else the saved one unless it wa
   try {
     const state = scope.run(() =>
       useMCPConnectionTest(
-        { draft, token, tokenStatus, credentialCleared },
+        { draft, token, tokenStatus, credentialCleared, savedURL: ref(connection.transport.url) },
         {
           savedToken: async () => 'saved',
           test: async (probe) => {
@@ -43,9 +43,12 @@ test('a connection test sends the entered token, else the saved one unless it wa
     token.value = ' entered '
     await state.test()
     token.value = ''
+    draft.value.url = 'https://elsewhere.example/mcp'
+    await state.test()
+    draft.value.url = connection.transport.url
     credentialCleared.value = true
     await state.test()
-    expect(sent).toEqual(['saved', 'entered', null])
+    expect(sent).toEqual(['saved', 'entered', null, null])
   } finally {
     scope.stop()
   }
@@ -57,7 +60,13 @@ test('editing the URL drops a connection test result', async () => {
   try {
     const state = scope.run(() =>
       useMCPConnectionTest(
-        { draft, token: ref(''), tokenStatus: ref('missing'), credentialCleared: ref(false) },
+        {
+          draft,
+          token: ref(''),
+          tokenStatus: ref('missing'),
+          credentialCleared: ref(false),
+          savedURL: ref(connection.transport.url)
+        },
         { savedToken: async () => null, test: async () => ({ ok: true, tools: 3 }) }
       )
     )

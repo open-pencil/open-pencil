@@ -253,22 +253,24 @@ export async function openMCPSession(
   const { Client, StreamableHTTPClientTransport } = await loadMCPClient()
   const send = IS_TAURI ? tauriFetch : fetch
   const client = new Client(CLIENT_INFO)
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(url), {
-      fetch: async (target, init) => {
-        const sent = new Headers(init?.headers)
-        for (const [name, value] of Object.entries(await headers())) sent.set(name, value)
-        return send(target, { ...init, headers: sent })
-      }
-    }),
-    { signal }
-  )
+  const transport = new StreamableHTTPClientTransport(new URL(url), {
+    fetch: async (target, init) => {
+      const sent = new Headers(init?.headers)
+      for (const [name, value] of Object.entries(await headers())) sent.set(name, value)
+      return send(target, { ...init, headers: sent })
+    }
+  })
+  await client.connect(transport, { signal })
   return {
     listTools: async (listSignal) =>
       (await client.listTools(undefined, { signal: listSignal })).tools,
     callTool: (name, input, signal) =>
       client.callTool({ name, arguments: isRecord(input) ? input : {} }, { signal }),
-    close: () => client.close()
+    // A server that issued a session ID keeps it until told otherwise; closing ends only our side.
+    close: async () => {
+      await transport.terminateSession().catch(() => undefined)
+      await client.close()
+    }
   }
 }
 

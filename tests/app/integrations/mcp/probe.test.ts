@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { SdkErrorCode, SdkHttpError, UnauthorizedError } from '@modelcontextprotocol/client'
 
+import { createDeferred } from '@open-pencil/std/async'
+
 import { testMCPConnection } from '@/app/integrations/mcp/probe'
 import type { MCPToolSession } from '@/app/integrations/mcp/tools'
 
@@ -88,6 +90,27 @@ describe('testMCPConnection', () => {
     )
     expect(result).toEqual({ ok: false, reason: 'missing-token' })
     expect(connected).toBe(false)
+  })
+
+  test('reports a token read that never finishes as a timeout', async () => {
+    const stalled = createDeferred<string | null>()
+    const result = await testMCPConnection(
+      { url: URL, bearer: true, token: () => stalled.promise },
+      undefined,
+      async () => session(),
+      10
+    )
+    expect(result).toEqual({ ok: false, reason: 'timeout' })
+  })
+
+  test('rejects with the cause when the saved token cannot be read', async () => {
+    const locked = new Error('Keychain locked')
+    const pending = testMCPConnection(
+      { url: URL, bearer: true, token: () => Promise.reject(locked) },
+      undefined,
+      async () => session()
+    )
+    await expect(pending).rejects.toBe(locked)
   })
 
   test.each([
