@@ -197,6 +197,11 @@ async function takeStoredOver(
     throw new StorageConflictChangedError(canvasId)
   }
   await store.dropKeptSaves(canvasId, conflicting.revision)
+  // Checked again once nothing is queued: a later save of the copy, queued when it was checked,
+  // may have uploaded since, and its upload is recorded before it leaves the queue.
+  if ((await queuedSaves(outbox, canvasId)).length === 0) {
+    await revisionToTakeOver(store, outbox, conflicting, content)
+  }
   const localRevision = await seedUnlessWaiting(meta, content, checked)
   // A save made over the discarded one while the copy still held it, as while the stored
   // version was written, set it aside again; once the copy holds neither, nothing keeps it.

@@ -99,6 +99,17 @@ async function runJob(job: OutboxJob): Promise<void> {
     await finishUpload(job, location, meta.syncedRemoteRevision ?? null)
     return
   }
+  // A provider that names no revisions has no base for this save to conflict with, so a save
+  // older than one already stored there would replace it: as before saves were set aside for
+  // their turn, the newer upload stands and this one is not sent.
+  if (
+    meta.syncedRemoteRevision === null &&
+    meta.syncedRevision != null &&
+    meta.syncedRevision > job.revision
+  ) {
+    await store.dropKeptSaves(job.canvasId, job.revision)
+    return
+  }
   const save = await readQueuedSave(store, job.canvasId, job.revision)
   // Replaced by a later save made from it, which uploads instead.
   if (!save) return
@@ -244,14 +255,7 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
     await getLocalCanvasStore()
       .updateMeta(job.canvasId, { lastSyncError: null })
       .catch(warnStatusWrite)
-    const conflicted = await getLocalCanvasStore().getMeta(job.canvasId)
-    if (conflicted) {
-      emitStorageWorkspaceEvent({
-        ...storageLocationOf(conflicted),
-        documentId: job.canvasId,
-        kind: 'changed'
-      })
-    }
+    await announceChanged(job)
     scheduleWake(50)
     return
   }
@@ -265,14 +269,7 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
         { unlessSyncedSince: job.revision }
       )
       .catch(warnStatusWrite)
-    const trashed = await getLocalCanvasStore().getMeta(job.canvasId)
-    if (trashed) {
-      emitStorageWorkspaceEvent({
-        ...storageLocationOf(trashed),
-        documentId: job.canvasId,
-        kind: 'changed'
-      })
-    }
+    await announceChanged(job)
     setSyncUI('error', message)
     // Other work carries on: the next pump finds the queue's next due job and wakes for it.
     scheduleWake(50)
@@ -280,6 +277,8 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
   }
   if (error instanceof StorageUnavailableError) {
     if (!(await recordVerdict(job, { nextAttemptAt: PARKED_ATTEMPT_AT }))) return
+    // Parked until sign-in or settings are repaired; windows following the save hear it waits.
+    await announceChanged(job)
     setSyncUI('error', message)
     return
   }
@@ -292,11 +291,14 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
     // Never discard a document mutation. Keep it durable until the user
     // repairs credentials/permissions and explicitly wakes synchronization.
     if (!(await recordVerdict(job, { attempts, nextAttemptAt: PARKED_ATTEMPT_AT }))) return
-    await getLocalCanvasStore().updateMeta(
-      job.canvasId,
-      { syncStatus: 'error', lastSyncError: message },
-      { unlessSyncedSince: job.revision }
-    )
+    await getLocalCanvasStore()
+      .updateMeta(
+        job.canvasId,
+        { syncStatus: 'error', lastSyncError: message },
+        { unlessSyncedSince: job.revision }
+      )
+      .catch(warnStatusWrite)
+    await announceChanged(job)
     setSyncUI('error', message.slice(0, 120))
     return
   }
@@ -312,11 +314,23 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
     { syncStatus: 'pending', lastSyncError: message },
     { unlessSyncedSince: job.revision }
   )
+  await announceChanged(job)
   // Wake for the next ready job across the whole queue — not this job's
   // full backoff, which starved other jobs that were ready sooner.
   const all = runnableJobs(await getOutbox().list())
   const nextAt = minOf(all.map((j) => j.nextAttemptAt))
   scheduleWake(Math.max(250, nextAt - Date.now()))
+}
+
+/** Tells this window and the others that the document's state changed with `job`'s verdict. */
+async function announceChanged(job: OutboxJob): Promise<void> {
+  const meta = await getLocalCanvasStore().getMeta(job.canvasId)
+  if (!meta) return
+  emitStorageWorkspaceEvent({
+    ...storageLocationOf(meta),
+    documentId: job.canvasId,
+    kind: 'changed'
+  })
 }
 
 function warnStatusWrite(error: unknown) {

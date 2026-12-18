@@ -51,16 +51,19 @@ export function conflictChoices(
 
 /**
  * The local preview of the save `conflict` is for: the cover its provider drew for that revision,
- * which the copy keeps only while it holds that save. The copy's thumbnail is the document's,
- * which a preview fetched from the server replaces; a save without a cover shows none.
+ * which the copy keeps while it holds that save, and which goes aside with the save once another
+ * window's takes the copy. The copy's thumbnail is the document's, which a preview fetched from
+ * the server replaces; a save without a cover shows none.
  */
-export function readConflictPreview(
+export async function readConflictPreview(
   documentId: string,
   conflict: StorageConflict
 ): Promise<Uint8Array | null> {
-  return getLocalCanvasStore()
-    .readCover(documentId, conflict.revision)
-    .catch(() => null)
+  const store = getLocalCanvasStore()
+  const own = await store.readCover(documentId, conflict.revision).catch(() => null)
+  if (own) return own
+  const kept = await store.readKeptSave(documentId, conflict.revision).catch(() => null)
+  return kept?.cover ?? null
 }
 
 /**

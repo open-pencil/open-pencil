@@ -176,6 +176,34 @@ describe('saves from two windows that have not uploaded yet', () => {
     expect(await framesIn(stored())).toEqual(['First', 'Again'])
   })
 
+  test('on a provider without revisions, an older save queued late does not replace a newer upload', async () => {
+    // The provider stores every write as it comes and names no revision, as S3 does.
+    const put = storage.provider.adapter.putDocument.bind(storage.provider.adapter)
+    spyOn(storage.provider.adapter, 'putDocument').mockImplementation(
+      async (id, bytes, metadata, progress, options) => {
+        const current = storage.provider.documents.get(id)?.revision ?? null
+        await put(id, bytes, metadata, progress, { ...options, baseRevision: current })
+        return { revision: null }
+      }
+    )
+    const first = await openWindow()
+    const second = await openWindow()
+    let secondWork: number[] = []
+    const outbox = getOutbox()
+    const enqueue = outbox.enqueue.bind(outbox)
+    // As above: the second window's later save uploads before the first window's is queued.
+    spyOn(outbox, 'enqueue').mockImplementationOnce(async (job) => {
+      secondWork = await editAndSave(second, 'Second')
+      await drain()
+      return enqueue(job)
+    })
+    await editAndSave(first, 'First')
+    await drain()
+
+    expect(stored()).toEqual(secondWork)
+    expect(await local()).toEqual(secondWork)
+  })
+
   test('deleting the document drops its queued saves and what was kept of them', async () => {
     await saveOfflineInTurn()
     await deleteStoredDocument({ id: binding.documentId, name: 'Design', updatedAt: '' }, location)

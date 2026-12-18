@@ -109,6 +109,14 @@ describe('a conflict choice’s preview', () => {
     expect(await readConflictPreview(binding.documentId, offered)).toEqual(new Uint8Array([5]))
   })
 
+  test('is the cover of that save once another window’s save set it aside', async () => {
+    // Another window, open from before, saves without a cover, and the copy holds its save.
+    const other = await openWindow()
+    const { offered } = await coveredConflict()
+    await editAndSave(other, 'Other')
+    expect(await readConflictPreview(binding.documentId, offered)).toEqual(new Uint8Array([5]))
+  })
+
   test('is not a preview of the document fetched from the server since', async () => {
     const { offered } = await coveredConflict()
     // Home fetched the stored version's preview for the document, as it does without a local one.

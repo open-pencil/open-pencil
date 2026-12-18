@@ -30,12 +30,30 @@ function oneWindowAtATime(move: () => Promise<void>): Promise<void> {
 }
 
 /**
+ * Gives each queued save that names no base the one the copy holds now. Every start does, so a
+ * storage that moved its conflicts before this was added is stamped too; a save already stamped
+ * is left as it is.
+ */
+async function stampPreviousBases(store: LocalCanvasStore, outbox: Outbox): Promise<void> {
+  for (const job of await outbox.list()) {
+    if (job.type !== 'putCanvas' || job.baseRevision !== undefined) continue
+    const copy = await store.getMeta(job.canvasId)
+    await outbox.update(
+      { ...job, baseRevision: copy?.remoteRevision ?? null },
+      (queued) => queued.baseRevision === undefined
+    )
+  }
+}
+
+/**
  * Moves the conflicts the previous release recorded on copies' records onto their parked saves,
  * where this release reads them, so they still wait for the person. A conflicted copy whose save is
  * no longer queued gets one, parked on the conflict, so its edits stay offered rather than unsent.
  * Windows move them in turn, `exclusively`, so one starting meanwhile reads the records as the
  * first and the person left them, and moves nothing resolved since. Each save is written before
- * its record, so a move cut short leaves the record to move again.
+ * its record, so a move cut short leaves the record to move again. Saves the previous release
+ * queued say only their local revision, and are given the provider revision the copy builds on
+ * first, while the copy still holds them, so a later save moving the copy on leaves their base.
  */
 export function adoptPreviousConflicts(
   store: LocalCanvasStore,
@@ -46,6 +64,7 @@ export function adoptPreviousConflicts(
 }
 
 async function movePreviousConflicts(store: LocalCanvasStore, outbox: Outbox): Promise<void> {
+  await stampPreviousBases(store, outbox)
   for (const meta of await store.listMetas()) {
     const previous = v.safeParse(previousConflictSchema, meta)
     if (!previous.success) continue

@@ -50,16 +50,19 @@ describe('engines of several windows', () => {
     })
     setOnline(true)
     const waiting = kickSyncEngine()
-    await turns.requested
-    // More kicks arrive while this window waits; it waits for one turn only.
-    await kickSyncEngine()
-    await kickSyncEngine()
+    try {
+      await turns.requested
+      // More kicks arrive while this window waits; it waits for one turn only.
+      await kickSyncEngine()
+      await kickSyncEngine()
 
-    expect(installed.provider.writes).toEqual([])
-    expect(turns.asked()).toBe(1)
-
-    release()
-    await waiting
+      expect(installed.provider.writes).toEqual([])
+      expect(turns.asked()).toBe(1)
+    } finally {
+      // The other window's turn ends, and this window's pump finishes before the test does.
+      release()
+      await waiting
+    }
     await drain()
     expect(installed.provider.writes).toEqual([{ id: 'canvas-1', base: null }])
   })

@@ -25,6 +25,7 @@ import {
   resetRevisionedStorage,
   type RevisionedProvider
 } from '#tests/helpers/storage/revisions'
+import { restoreOnline, setOnline } from '#tests/helpers/storage/windows'
 
 const location: StorageLocation = {
   providerId: 'test-provider',
@@ -39,7 +40,10 @@ beforeEach(() => {
   ;({ store, provider } = installRevisionedStorage(location))
 })
 
-afterEach(resetRevisionedStorage)
+afterEach(() => {
+  restoreOnline()
+  resetRevisionedStorage()
+})
 
 async function save(canvasId: string, bytes: number[]) {
   await persistStorageCanvasLocally({
@@ -235,5 +239,44 @@ describe('two windows moving the previous release’s conflicts at once', () => 
     expect(await readStorageConflict('doc')).toBeNull()
     expect(await getOutbox().list()).toEqual([])
     expect(await store.getMeta('doc')).toMatchObject({ syncStatus: 'synced' })
+  })
+})
+
+describe('a save the previous release queued, without the revision it builds on', () => {
+  test('conflicts with a revision stored since, though a later save moved the copy on', async () => {
+    await save('doc', [1])
+    // The previous release queued a save offline, saying only its local revision.
+    setOnline(false)
+    await persistStorageCanvasLocally({
+      ...location,
+      canvasId: 'doc',
+      name: 'Design',
+      figBytes: new Uint8Array([1, 2])
+    })
+    const outbox = getOutbox()
+    const [queued] = await outbox.list()
+    if (!queued) throw new Error('Expected the save to be queued')
+    await outbox.remove(queued.id)
+    await outbox.enqueue({ canvasId: 'doc', type: 'putCanvas', revision: queued.revision })
+    // The app starts on it, still offline, and someone else stores a newer revision meanwhile.
+    const restarted = createMemoryOutbox()
+    resetOutboxForTests(restarted)
+    for (const job of await outbox.list()) await restarted.enqueue(job)
+    // What sync does first as it starts.
+    await adoptPreviousConflicts(store, restarted)
+    provider.saveElsewhere('doc', new Uint8Array([9]))
+    // A window that opened that newer revision saves, setting the previous release's save aside.
+    await persistStorageCanvasLocally({
+      ...location,
+      canvasId: 'doc',
+      name: 'Design',
+      figBytes: new Uint8Array([9, 1]),
+      base: { localRevision: null, remoteRevision: 'r2' }
+    })
+    setOnline(true)
+    await drain()
+
+    expect(provider.writes.at(1)).toEqual({ id: 'doc', base: 'r1' })
+    expect(await readStorageConflict('doc')).not.toBeNull()
   })
 })
