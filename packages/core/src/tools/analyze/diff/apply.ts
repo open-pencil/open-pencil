@@ -14,7 +14,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { SIZE_FIELDS, TRANSFORM_FIELDS } from '@open-pencil/scene-graph/fields'
 import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
-import { slotScope, takesOwnSize } from '@open-pencil/scene-graph/slots'
+import { prepareSizeEdit, slotScope, takesOwnSize } from '@open-pencil/scene-graph/slots'
 import { appendAll, insertAll } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
 
@@ -228,6 +228,7 @@ function resizesLayer(update: NodeUpdate): boolean {
 function commitUpdate(graph: SceneGraph, update: NodeUpdate): void {
   const node = graph.getNode(update.id)
   if (node && movesLayer(update)) prepareFollowedFieldEdit(graph, node, null, 'relative-transform')
+  if (node && resizesLayer(update)) prepareSizeEdit(graph, node)
   graph.updateNode(update.id, update.fields)
   recordInstanceOverride(graph, update.id, Object.keys(update.fields))
   for (const field of update.unbind) graph.unbindVariable(update.id, field)

@@ -5,6 +5,8 @@ import { effectScope } from 'vue'
 import { createEditor } from '@open-pencil/core'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { MAX_LAYOUT_LENGTH } from '@open-pencil/scene-graph/layout'
+import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { createLayoutActions } from '#vue/controls/layout/helpers'
 import { createSelectedNodeState } from '#vue/editor/selection-state/nodes'
@@ -57,6 +59,46 @@ describe('a typed width or height', () => {
       scope.stop()
       editor.dispose()
     }
+  })
+
+  test('types a size into the component’s default slot content, which makes the slot the instance’s', () => {
+    const editor = createEditor()
+    const { graph } = editor
+    const page = editor.state.currentPageId
+    const icon = graph.createNode('COMPONENT', page, { width: 16, height: 16 })
+    const component = graph.createNode('COMPONENT', page, {
+      width: 120,
+      height: 100,
+      componentPropertyDefinitions: [{ id: 'body', name: 'Body', type: 'SLOT', defaultValue: '' }]
+    })
+    const frame = graph.createNode('FRAME', component.id, {
+      width: 100,
+      height: 100,
+      componentPropertyReferences: [{ propertyId: 'body', field: 'SLOT_CONTENT' }]
+    })
+    graph.createNode('RECTANGLE', frame.id, { width: 40, height: 20 })
+    const group = graph.createNode('FRAME', frame.id, { width: 40, height: 20 })
+    graph.createNode('RECTANGLE', group.id, { width: 40, height: 20 })
+    graph.createInstance(icon.id, frame.id)
+    // A plain layer takes the size itself, a frame with layers resizes as a handle does, and a
+    // nested instance in the slot is slot content like the rest. Each claims its slot.
+    for (const index of [0, 1, 2]) {
+      const instance = graph.createInstance(component.id, page)
+      if (!instance) throw new Error('Expected an instance')
+      const [slot] = graph.getChildren(instance.id)
+      const layer = graph.getChildren(slot.id)[index]
+      const { actions, scope } = panelActions(editor, layer.id)
+      try {
+        actions.updateAxisSize('width', 70)
+        actions.commitAxisSize('width', 70, layer.width)
+        expect(graph.getNode(layer.id)?.width).toBe(70)
+        expect(ownsSlotContent(graph, expectDefined(graph.getNode(slot.id)))).toBe(true)
+        expect(graph.getNode(instance.id)?.instanceOverrides.descendants.size).toBe(0)
+      } finally {
+        scope.stop()
+      }
+    }
+    editor.dispose()
   })
 
   function setup() {

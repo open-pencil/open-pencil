@@ -94,6 +94,7 @@ export function tryStartScale(cx: number, cy: number, editor: Editor): DragScale
   if (roots.length === 0) return null
   const handle = pressedHandle(cx, cy, roots, editor)
   if (!handle) return null
+  editor.prepareSizeEdit(roots.map((root) => root.id))
 
   const snapshot = snapshotScale(editor.graph, roots)
   const single = roots.length === 1 && editor.state.selectedIds.size === 1 ? roots[0] : null

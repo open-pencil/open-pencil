@@ -61,6 +61,7 @@ export function tryStartStickyScale(
     editor.state.rotationPreview
   )
   if (!hit) return null
+  editor.prepareSizeEdit([node.id])
   const wide = isWideSticky(editor.graph, node)
   const drag: DragStickyScale = {
     type: 'sticky-scale',

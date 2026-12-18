@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { hasInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
+import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 
 // Text edits need the text's font loaded, as in Figma; this file must not rely on another's.
@@ -95,22 +97,87 @@ describe('resize inside an instance', () => {
     }
   })
 
-  test('resizes content the instance’s slot owns, but not the component’s content it shows', () => {
+  // Figma (current build, 2026-12-18): slot content resizes like any layer, the content the
+  // instance was given and the component's default content alike, and resizing default content
+  // makes the slot the instance's own, so it stops following the component.
+  function slotLayers() {
     const graph = new SceneGraph()
     const figma = new FigmaAPI(graph)
+    const icon = figma.createComponent()
+    icon.resize(20, 20)
     const component = figma.createComponent()
     const slot = component.createSlot()
     slot.appendChild(Object.assign(figma.createRectangle(), { name: 'Default' }))
-    const instanceSlot = component.createInstance().children.find((child) => child.type === 'SLOT')
+    slot.appendChild(Object.assign(icon.createInstance(), { name: 'Icon' }))
+    const instance = component.createInstance()
+    const instanceSlot = instance.children.find((child) => child.type === 'SLOT')
     if (!instanceSlot || !('appendChild' in instanceSlot)) throw new Error('Missing instance slot')
-    const [shown] = instanceSlot.children as FigmaNodeProxy[]
-    shown.resize(55, 66)
-    expect(size(shown)).toEqual([100, 100])
+    const owns = () => ownsSlotContent(graph, expectDefined(graph.getNode(instanceSlot.id)))
+    return { graph, figma, slot, instance, instanceSlot, owns }
+  }
 
+  test.each(['resize', 'resizeWithoutConstraints'] as const)(
+    '%s resizes the component’s default slot content and makes the slot the instance’s',
+    (resize) => {
+      const { graph, slot, instance, instanceSlot, owns } = slotLayers()
+      const [shown, nested] = instanceSlot.children as FigmaNodeProxy[]
+      expect(owns()).toBe(false)
+      shown[resize](55, 66)
+      expect(size(shown)).toEqual([55, 66])
+      expect(owns()).toBe(true)
+      nested[resize](30, 40)
+      expect(size(nested)).toEqual([30, 40])
+      // The instance claims no size for its slot's content; a nested instance keeps its own.
+      expect(graph.getNode(instance.id)?.instanceOverrides.descendants.size).toBe(0)
+
+      const [source] = slot.children as FigmaNodeProxy[]
+      source.opacity = 0.5
+      graph.syncInstances(expectDefined(graph.getNode(instance.id)?.componentId))
+      expect(shown.opacity).toBe(1)
+    }
+  )
+
+  test('resizes content the instance’s slot was given', () => {
+    const { figma, instanceSlot } = slotLayers()
     const own = figma.createRectangle()
     instanceSlot.appendChild(own)
     own.resize(55, 66)
     expect(size(own)).toEqual([55, 66])
+  })
+
+  // Figma (current build, 2026-12-18): a hugging frame inside an instance set to Fixed records
+  // only its sizing mode and keeps the component's width, through its text growing, a component
+  // change, and a resize, which still does nothing.
+  test('a hugging layer set to Fixed keeps its component’s width', async () => {
+    const graph = new SceneGraph()
+    const figma = new FigmaAPI(graph)
+    const card = figma.createComponent()
+    const row = figma.createFrame()
+    row.layoutMode = 'HORIZONTAL'
+    row.primaryAxisSizingMode = 'AUTO'
+    row.counterAxisSizingMode = 'AUTO'
+    const label = figma.createText()
+    label.characters = 'Hi'
+    row.appendChild(label)
+    card.appendChild(row)
+    const instance = card.createInstance()
+    const [copy] = instance.children as FigmaNodeProxy[]
+    if (!('layoutSizingHorizontal' in copy) || !('children' in copy)) throw new Error('No frame')
+    const width = row.width
+
+    copy.layoutSizingHorizontal = 'FIXED'
+    const [copyLabel] = copy.children as FigmaNodeProxy[]
+    if (!('characters' in copyLabel)) throw new Error('No text')
+    copyLabel.characters = 'A much longer label than before'
+    expect(copy.width).toBe(width)
+    expect(hasInstanceOverride(graph, copy.id, 'primaryAxisSizing')).toBe(true)
+    expect(hasInstanceOverride(graph, copy.id, 'width')).toBe(false)
+
+    card.opacity = 0.5
+    graph.syncInstances(card.id)
+    expect(copy.width).toBe(width)
+    copy.resize(300, copy.height)
+    expect(copy.width).toBe(width)
   })
 
   test('still refuses a negative side', () => {

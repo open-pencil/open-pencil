@@ -21,7 +21,13 @@ import {
   type ResizeSnapshot
 } from '@open-pencil/scene-graph/resize'
 import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
-import { slotPropertyId, takesOwnSize } from '@open-pencil/scene-graph/slots'
+import {
+  ownsSlotContent,
+  prepareSizeEdit,
+  slotPropertyId,
+  slotScope,
+  takesOwnSize
+} from '@open-pencil/scene-graph/slots'
 import { renameChanges } from '@open-pencil/scene-graph/text'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
@@ -285,6 +291,10 @@ export function installBasicNodeProxyAccessors(
       flushPendingLayoutBefore(scene, node, { placesChildren: true })
       if (!takesOwnSize(scene, node))
         throw new Error('This property cannot be overridden in an instance: size')
+      // Figma claims a default slot for a nested instance in it, and leaves the instance's size.
+      const defaultInstance = node.type === 'INSTANCE' && !ownsSlotAround(scene, node)
+      prepareSizeEdit(scene, node)
+      if (defaultInstance) return
       rescaleNodeTree(scene, node.id, scale)
       // Its Hug frames' constrained layers are scaled with them, so the next hug moves them from the
       // scaled size, not again from the size they had before.
@@ -326,6 +336,12 @@ function topLevelFrame(scene: SceneGraph, node: SceneNode): SceneNode | undefine
 /** Every layer below a node, which a resize may place by its constraints. */
 function descendants(scene: SceneGraph, node: SceneNode): SceneNode[] {
   return scene.getChildren(node.id).flatMap((child) => [child, ...descendants(scene, child)])
+}
+
+/** Whether `node` sits in a slot its instance owns, rather than the component's default content. */
+function ownsSlotAround(scene: SceneGraph, node: SceneNode): boolean {
+  const scope = node.parentId ? slotScope(scene, node.parentId) : undefined
+  return scope?.kind !== 'slot' || ownsSlotContent(scene, scope.frame, scope.propertyId)
 }
 
 /** The least size Figma's `resize` gives a side; `resizeWithoutConstraints` allows zero. */
@@ -416,7 +432,7 @@ function resizeNode(
   flushPendingLayoutBefore(scene, node, { placesChildren: constrained })
   const { width, height } = resizedSize(node, requestedWidth, requestedHeight, constrained)
   // Figma has no size for a layer inside an instance: the resize does nothing, and records nothing.
-  if (!takesOwnSize(scene, node)) return
+  if (!prepareSizeEdit(scene, node)) return
   const before = containerTransform(node, scene)
   const size = { width: node.width, height: node.height }
   // An instance's layers follow its constraints however it is resized, as in Figma.

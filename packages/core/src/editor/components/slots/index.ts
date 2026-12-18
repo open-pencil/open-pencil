@@ -86,5 +86,16 @@ export function createSlotActions(ctx: EditorContext) {
     return created.id
   }
 
-  return { resetSlot, clearSlot, addInstanceToSlot }
+  /**
+   * Readies an edit of these layers' sizes, as `prepareSizeEdit` in the scene graph does: false
+   * when one has no size of its own (`takesOwnSize`), and otherwise each slot still showing its
+   * component's content becomes the instance's first, in an undo step of its own. Handles, the W
+   * and H fields, and the Scale tool call it before they change anything.
+   */
+  function prepareSizeEdit(ids: Iterable<string>): boolean {
+    const parentIds = [...ids].flatMap((id) => ctx.graph.getNode(id)?.parentId ?? [])
+    return prepareSlotEdits(ctx, parentIds)
+  }
+
+  return { resetSlot, clearSlot, addInstanceToSlot, prepareSizeEdit }
 }

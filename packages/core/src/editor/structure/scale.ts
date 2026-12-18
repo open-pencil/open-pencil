@@ -10,6 +10,7 @@ import {
 } from '@open-pencil/scene-graph/scaling'
 import type { UndoSide } from '@open-pencil/scene-graph/undo'
 
+import { prepareSlotEdits } from '#core/editor/components/slots'
 import { isEmptyDocumentChange, type DocumentChange } from '#core/editor/history/document-change'
 import { recordEdit } from '#core/editor/history/edit'
 import type { UndoChange } from '#core/editor/history/step'
@@ -64,6 +65,13 @@ export function scaleLayers(
   if (!Number.isFinite(scale) || scale < MIN_RESCALE || scale === 1) return
   const roots = scaleRoots(ctx.graph, nodes)
   if (roots.length === 0) return
+  if (
+    !prepareSlotEdits(
+      ctx,
+      roots.flatMap((root) => root.parentId ?? [])
+    )
+  )
+    return
   const changes = scaledSnapshotChanges(ctx.graph, snapshotScale(ctx.graph, roots), scale, anchor)
   // The reach is measured after layout sets each text's width, so it is placed apart from the rest.
   const reaches = new Map<string, Reach>()

@@ -44,6 +44,7 @@ export function tryStartLineEndDrag(
 ): boolean {
   const hit = lineEndAt(editor, cx, cy)
   if (!hit) return false
+  editor.prepareSizeEdit([hit.nodeId])
   editor.lineEndBegin(hit.nodeId, hit.end, cx, cy)
   setDrag({
     type: 'line-end',

@@ -10,7 +10,10 @@ import { takesOwnSize } from '@open-pencil/scene-graph/slots'
 import { getHitHandleByMatrix } from '#vue/shared/input/geometry'
 import type { DragResize } from '#vue/shared/input/types'
 
-/** A resize of `node` from `handle`, holding the drag-start state every step scales from. */
+/**
+ * A resize of `node` from `handle`, holding the drag-start state every step scales from. The
+ * component's default content of a slot becomes the instance's first (`prepareSizeEdit`).
+ */
 export function createResizeDrag(
   node: SceneNode,
   handle: HandlePosition,
@@ -18,6 +21,7 @@ export function createResizeDrag(
   cy: number,
   editor: Editor
 ): DragResize {
+  editor.prepareSizeEdit([node.id])
   const snap = createResizeSnapshot(node)
   return {
     type: 'resize',

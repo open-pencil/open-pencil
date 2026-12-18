@@ -101,6 +101,7 @@ export function usePanelSize(editor: Editor) {
     if (!edits) {
       if (!nodes.every((node) => takesOwnSize(editor.graph, node))) return
       if (!nodes.every(resizesLikeAHandle)) {
+        editor.prepareSizeEdit(nodes.map((node) => node.id))
         fallback()
         return
       }

@@ -4,6 +4,7 @@ import { solidFill } from '#core-tests/helpers/figma-api'
 
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 
@@ -102,16 +103,47 @@ describe('rescale', () => {
     }
   })
 
-  test('rescale scales content an instance’s slot owns', () => {
-    const { api } = setup()
+  // Figma (current build, 2026-12-18): slot content rescales like any layer, given or default,
+  // and rescaling default content makes the slot the instance's own. A default nested instance
+  // keeps its size, but the slot is claimed all the same.
+  test('rescale scales slot content and makes a default slot the instance’s', () => {
+    const { api, graph } = setup()
+    const icon = api.createComponent()
+    icon.resize(20, 20)
     const component = api.createComponent()
-    component.createSlot()
-    const slot = component.createInstance().children.find((child) => child.type === 'SLOT')
-    if (!slot || !('appendChild' in slot)) throw new Error('Missing instance slot')
+    const slot = component.createSlot()
+    slot.appendChild(api.createRectangle())
+    slot.appendChild(icon.createInstance())
+    const instanceSlot = component.createInstance().children.find((child) => child.type === 'SLOT')
+    if (!instanceSlot || !('appendChild' in instanceSlot)) throw new Error('Missing instance slot')
+    const owns = () => ownsSlotContent(graph, expectDefined(graph.getNode(instanceSlot.id)))
+    const [shown, nested] = instanceSlot.children as FigmaNodeProxy[]
+
+    nested.rescale(2)
+    expect([nested.width, nested.height]).toEqual([20, 20])
+    expect(owns()).toBe(true)
+    shown.rescale(2)
+    expect([shown.width, shown.height]).toEqual([200, 200])
+
     const own = api.createRectangle()
-    slot.appendChild(own)
+    instanceSlot.appendChild(own)
     own.rescale(2)
     expect([own.width, own.height]).toEqual([200, 200])
+  })
+
+  test('rescale on a default nested instance claims the slot even before anything else', () => {
+    const { api, graph } = setup()
+    const icon = api.createComponent()
+    const component = api.createComponent()
+    component.createSlot().appendChild(icon.createInstance())
+    const instanceSlot = component.createInstance().children.find((child) => child.type === 'SLOT')
+    if (!instanceSlot || !('appendChild' in instanceSlot)) throw new Error('Missing instance slot')
+    const [nested] = instanceSlot.children as FigmaNodeProxy[]
+    nested.rescale(3)
+    expect(ownsSlotContent(graph, expectDefined(graph.getNode(instanceSlot.id)))).toBe(true)
+    // A resize of it does take.
+    nested.resize(30, 40)
+    expect([nested.width, nested.height]).toEqual([30, 40])
   })
 
   test('rescale rejects non-Figma scale factors and pages', () => {
