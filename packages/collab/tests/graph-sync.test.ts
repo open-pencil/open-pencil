@@ -4,6 +4,7 @@ import { createYjsGraphSync, registerYjsObservers, type CollabEditor } from '#co
 import * as Y from 'yjs'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import {
   createSlide,
   createSlideGrid,
@@ -80,6 +81,27 @@ describe('room document to graph', () => {
       slide: settings
     })
     expect(graph.getNode(title.id)?.animation).toEqual(defaultLayerAnimation(0))
+  })
+
+  test('drops a size an older build recorded for a layer inside an instance, and keeps a nested instance’s', () => {
+    const source = new SceneGraph()
+    const page = source.getPages()[0].id
+    const icon = source.createNode('COMPONENT', page, { width: 16, height: 16 })
+    const card = source.createNode('COMPONENT', page, { width: 120, height: 100 })
+    source.createNode('RECTANGLE', card.id, { width: 40, height: 20 })
+    source.createInstance(icon.id, card.id)
+    const instance = source.createInstance(card.id, page)
+    if (!instance) throw new Error('Expected an instance')
+    const [bar, glyph] = source.getChildren(instance.id)
+    for (const layer of [bar, glyph])
+      for (const field of ['width', 'height', 'opacity'])
+        setInstanceOverride(instance.instanceOverrides, instance.id, layer.id, field)
+    const room = new Y.Doc()
+    graphSync(room, headlessEditor(source)).syncAllNodesToYjs()
+
+    const kept = readRoom(room).getNode(instance.id)?.instanceOverrides.descendants
+    expect([...(kept?.get(bar.id)?.keys() ?? [])]).toEqual(['opacity'])
+    expect([...(kept?.get(glyph.id)?.keys() ?? [])]).toEqual(['width', 'height', 'opacity'])
   })
 
   test('reads a room saved as a Yjs update into a graph without an editor', () => {

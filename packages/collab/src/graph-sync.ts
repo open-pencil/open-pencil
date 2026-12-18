@@ -2,7 +2,7 @@ import { isEmptyObject, isEqual, omit, pickBy } from 'es-toolkit'
 import * as Y from 'yjs'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
+import { instanceMainComponent, withoutSublayerSizes } from '@open-pencil/scene-graph/instances'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 import { appendAll } from '@open-pencil/std/arrays'
@@ -422,6 +422,14 @@ export function createYjsGraphSync({
     wait = true
   ): boolean {
     const decoded = decodeNodeFromYjs(ynode)
+    if (decoded.instanceOverrides) {
+      // Older builds recorded a size for layers inside an instance, which only an instance has.
+      const ynodes = getYnodes()
+      decoded.instanceOverrides = withoutSublayerSizes(decoded.instanceOverrides, (id) => {
+        const type = graph.getNode(id)?.type ?? ynodes?.get(id)?.get('type')
+        return typeof type === 'string' ? type === 'INSTANCE' : undefined
+      })
+    }
     // The document node's plugin data arrives entry by entry (`document/sync.ts`).
     const props: ReturnType<typeof decodeNodeFromYjs> =
       nodeId === roomRoot || nodeId === graph.rootId ? omit(decoded, DOCUMENT_NODE_FIELDS) : decoded

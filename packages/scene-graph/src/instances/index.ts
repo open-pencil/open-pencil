@@ -69,7 +69,8 @@ export {
   INSTANCE_SYNC_FIELDS,
   INSTANCE_SYNC_PROPS,
   INSTANCE_SYNC_TEXT_PROPS,
-  isInstanceOverrideField
+  isInstanceOverrideField,
+  withoutSublayerSizes
 } from './fields'
 
 export function copyInstanceComponentProps(component: SceneNode): Partial<SceneNode> {

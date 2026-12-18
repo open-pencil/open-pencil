@@ -6,6 +6,7 @@ import { AUTO_LAYOUT_FIELDS, SIZE_CONSTRAINT_FIELDS } from '../fields/layout'
 import { TEXT_STYLE_FIELDS } from '../fields/text'
 import { STYLE_LINK_FIELDS } from '../shared-styles'
 import type { SceneNode } from '../types'
+import type { InstanceOverrideState } from './overrides'
 
 export const INSTANCE_SYNC_TEXT_PROPS = [
   'name',
@@ -117,6 +118,29 @@ const SIZE_FIELD_SET: ReadonlySet<string> = new Set(SIZE_FIELDS)
 export function isInstanceOverrideField(layer: Pick<SceneNode, 'type'>, field: string): boolean {
   if (SIZE_FIELD_SET.has(field)) return layer.type === 'INSTANCE'
   return INSTANCE_OVERRIDE_FIELD_SET.has(field)
+}
+
+/**
+ * `state` without the sizes it holds for layers that are not instances, which builds before
+ * `isInstanceOverrideField` recorded. `isInstance` says whether a layer is one, or nothing for a
+ * layer it does not know, whose entries stay.
+ */
+export function withoutSublayerSizes(
+  state: InstanceOverrideState,
+  isInstance: (id: string) => boolean | undefined
+): InstanceOverrideState {
+  const stale = [...state.descendants].filter(
+    ([id, fields]) =>
+      isInstance(id) === false && [...fields.keys()].some((field) => SIZE_FIELD_SET.has(field))
+  )
+  if (stale.length === 0) return state
+  const descendants = new Map(state.descendants)
+  for (const [id, fields] of stale) {
+    const kept = new Map([...fields].filter(([field]) => !SIZE_FIELD_SET.has(field)))
+    if (kept.size > 0) descendants.set(id, kept)
+    else descendants.delete(id)
+  }
+  return { self: state.self, descendants }
 }
 
 /** Fields a component's layer gives the copies of it in every instance. */
