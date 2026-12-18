@@ -525,7 +525,8 @@ export async function restartCloudRoom(store: EditorStore): Promise<void> {
   try {
     leaveCloudRoom(store)
     // The tab shows what it downloaded: another tab of the document may still write the local copy.
-    await reloadStorageDocumentInTab(store, await adoptStoredVersion(binding.documentId))
+    // A tab moved to another document meanwhile keeps what it shows.
+    await reloadStorageDocumentInTab(store, await adoptStoredVersion(binding.documentId), binding)
     // The restore is in the history now; the old room closed before it could say so.
     versionsChanged(store)
     await startCloudRoom(store)
