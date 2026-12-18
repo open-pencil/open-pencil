@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/mglabs-desktop.yml'
       - 'desktop/tauri.mglabs.conf.json'
+      - 'tools/release/release-packages/src/native/sign-mglabs-macos.sh'
 
 permissions:
   contents: read
@@ -88,7 +89,7 @@ jobs:
             bundles: dmg
             arch: x64
           - name: macos-apple-silicon
-            runner: macos-26
+            runner: macos-latest
             target: aarch64-apple-darwin
             bundles: dmg
             arch: arm64
@@ -176,8 +177,45 @@ jobs:
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: OpenPencil-MGLabs-${{ matrix.name }}
+          name: ${{ runner.os == 'macOS' && 'unsigned-' || '' }}OpenPencil-MGLabs-${{ matrix.name }}
           path: installers/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: ${{ runner.os == 'macOS' && 7 || 90 }}
+
+  mac-sign:
+    needs: native
+    if: github.repository == 'AKEB/open-pencil' && github.ref == 'refs/heads/mglabs/corporate-sso'
+    environment: mglabs-macos-signing
+    runs-on: macos-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macos-apple-silicon, macos-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/release/release-packages/src/native/sign-mglabs-macos.sh
+            /desktop/Entitlements.plist
+            /desktop/tauri.mglabs.conf.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-OpenPencil-MGLabs-${{ matrix.platform }}
+          path: input
+      - name: Sign and verify the macOS app and DMG
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          MACOS_DEVELOPER_ID_P12: ${{ secrets.MACOS_DEVELOPER_ID_P12 }}
+          MACOS_DEVELOPER_ID_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_PASSWORD }}
+        run: bash tools/release/release-packages/src/native/sign-mglabs-macos.sh "$PLATFORM" input signed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OpenPencil-MGLabs-${{ matrix.platform }}
+          path: signed/*.dmg
           if-no-files-found: error
           compression-level: 0
           retention-days: 90
