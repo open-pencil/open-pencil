@@ -81,7 +81,9 @@ watch(
     // A locked message takes it once it can be written again.
     if (!nodeIds || !field || locked) return
     takeMentionRequest(editor)
-    field.insert(layerMentions(nodeIds))
+    // Layers deleted while the field waited mention nothing, and leave the draft as it is.
+    const mentions = layerMentions(nodeIds)
+    if (mentions) field.insert(mentions)
   },
   { immediate: true, flush: 'post' }
 )
