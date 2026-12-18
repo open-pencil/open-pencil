@@ -18,11 +18,15 @@ export function walkInstanceSources(
   const component = graph.getNode(instance.componentId)
   if (!component) return
   const scope = instanceScope(instance)
-  const walk = (sourceParent: SceneNode): void => {
+  const walk = (sourceParent: SceneNode, targetParent: SceneNode): void => {
     for (const source of graph.getChildren(sourceParent.id)) {
       const target = graph.getNode(copyLayerId(graph, scope, source))
-      if (target && visit(source, target) && !ownsSlotContent(graph, target)) walk(source)
+      // A copy stands under the copy of its layer's parent. One elsewhere has the id of a layer
+      // that moved in the component since the instance last synced, such as content the
+      // instance claimed from a slot, which follows nothing.
+      if (target?.parentId !== targetParent.id) continue
+      if (visit(source, target) && !ownsSlotContent(graph, target)) walk(source, target)
     }
   }
-  walk(component)
+  walk(component, instance)
 }

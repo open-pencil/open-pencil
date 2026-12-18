@@ -256,6 +256,28 @@ describe('content an instance claimed', () => {
     expect(graph.getChildren(slot.id).map((child) => child.text)).toEqual(['Default'])
   })
 
+  test('keeps its text when its component layer moves out and a property changes before sync', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const { small } = panel(graph, page)
+    const label = { id: 'label', name: 'Label', type: 'TEXT' as const, defaultValue: 'Default' }
+    graph.updateNode(small.id, {
+      componentPropertyDefinitions: [...small.componentPropertyDefinitions, label]
+    })
+    const side = graph.createNode('FRAME', small.id, { name: 'Side' })
+    const defaultText = graph.getChildren(graph.getChildren(small.id)[0].id)[0]
+    graph.updateNode(defaultText.id, {
+      componentPropertyReferences: [{ propertyId: label.id, field: 'TEXT' }]
+    })
+    graph.syncInstances(small.id)
+    const { instance, slot } = claimed(graph, page, small)
+
+    graph.reparentNode(defaultText.id, side.id)
+    applyComponentPropertyValue(graph, instance.id, label, 'Changed')
+
+    expect(graph.getChildren(slot.id).map((child) => child.text)).toEqual(['Default'])
+  })
+
   test('stays in the slot when its component layer moves out, which gets a new copy', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
