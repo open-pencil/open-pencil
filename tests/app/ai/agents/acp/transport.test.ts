@@ -406,8 +406,34 @@ describe('an ACP turn in the chat', () => {
     ])
   })
 
-  test('an image an agent generates shows as one, its data kept once', async () => {
+  test('a step an update names without input keeps the input the call had', async () => {
     const [call] = await transcript([
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'read-2',
+        title: 'Read',
+        kind: 'read',
+        status: 'in_progress',
+        rawInput: { file_path: 'notes.md' }
+      },
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'read-2',
+        locations: [{ path: '/home/example/notes.md' }]
+      }
+    ])
+    expect(expectDefined(call, 'tool part')).toMatchObject({
+      toolMetadata: { agentStep: { action: 'read', paths: ['/home/example/notes.md'] } },
+      input: { file_path: 'notes.md' }
+    })
+  })
+
+  test('an image an agent reports shows as one, its data kept once and its text kept', async () => {
+    const png: NonNullable<ToolCallUpdate['content']>[number] = {
+      type: 'content',
+      content: { type: 'image', data: 'iVBORw0K', mimeType: 'image/png' }
+    }
+    const [generated, viewed] = await transcript([
       {
         sessionUpdate: 'tool_call',
         toolCallId: 'image-1',
@@ -420,23 +446,27 @@ describe('an ACP turn in the chat', () => {
         sessionUpdate: 'tool_call_update',
         toolCallId: 'image-1',
         status: 'completed',
-        content: [
-          { type: 'content', content: { type: 'image', data: 'iVBORw0K', mimeType: 'image/png' } }
-        ],
-        rawOutput: { status: 'completed', revisedPrompt: 'Rain', result: 'iVBORw0K' }
+        content: [png],
+        rawOutput: { revisedPrompt: 'Rain', result: 'iVBORw0K' }
+      },
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'view-1',
+        title: 'View Image cover.png',
+        kind: 'read',
+        status: 'completed',
+        content: [{ type: 'content', content: { type: 'text', text: 'A cover' } }, png]
       }
     ])
-    expect(expectDefined(call, 'tool part')).toMatchObject({
+    const image = { base64: 'iVBORw0K', mimeType: 'image/png' }
+    expect(expectDefined(generated, 'generation')).toMatchObject({
       toolMetadata: { agentStep: { action: 'image' } },
-      state: 'output-available',
-      output: {
-        status: 'completed',
-        revisedPrompt: 'Rain',
-        base64: 'iVBORw0K',
-        mimeType: 'image/png'
-      }
+      output: { revisedPrompt: 'Rain', ...image }
     })
-    expect(call && 'output' in call ? call.output : null).not.toHaveProperty('result')
+    expect(generated && 'output' in generated ? generated.output : null).not.toHaveProperty(
+      'result'
+    )
+    expect(expectDefined(viewed, 'view')).toMatchObject({ output: { text: 'A cover', ...image } })
   })
 
   test('a tool_call that arrives already failed ends with its error', async () => {

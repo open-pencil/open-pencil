@@ -182,12 +182,15 @@ export type ToolStepRow =
   | { kind: 'call'; part: ToolCallPart }
   | { kind: 'checks'; parts: ToolCallPart[] }
 
-/** A run of calls as rows, each run of consecutive checks in one row. */
+/**
+ * A run of calls as rows, each run of consecutive checks in one row. A check that waits for the
+ * person to allow it stands as a row of its own, so the question is never folded away.
+ */
 export function toolStepRows(parts: readonly ToolCallPart[]): ToolStepRow[] {
   const rows: ToolStepRow[] = []
   for (const part of parts) {
     const last = rows.at(-1)
-    if (!isCheckStep(part)) rows.push({ kind: 'call', part })
+    if (!isCheckStep(part) || part.state === 'approval-requested') rows.push({ kind: 'call', part })
     else if (last?.kind === 'checks') last.parts.push(part)
     else rows.push({ kind: 'checks', parts: [part] })
   }

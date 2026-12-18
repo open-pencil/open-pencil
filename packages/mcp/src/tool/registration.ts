@@ -90,7 +90,7 @@ function agentCallId(meta: Record<string, unknown> | undefined): string | undefi
   return typeof id === 'string' && id.length > 0 && id.length <= 128 ? id : undefined
 }
 
-export function registerTools(mcpServer: McpServer, options: RegisterToolsOptions): void {
+export function registerTools(mcpServer: McpServer, options: RegisterToolsOptions) {
   const { policy, sendRPC, agentSession } = options
   // Sent with each tool call: the session, the client's name once it has introduced itself, the
   // name the call gave its agent, and for an app chat's agent, the chat and the call's id in it.
@@ -244,7 +244,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
       try {
         const res = await sendCommand(sendRPC, 'list_documents', { agent: agent(context, args) })
         availability.follow(res.result)
-        await availability.refreshAvailability()
+        void availability.refreshAvailability()
         return ok(res.result ?? {})
       } catch (e) {
         return fail(e)
@@ -547,6 +547,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
   if (agentSession?.defersTools) registerCallTool(mcpServer, callable, options.onToolSettled)
   // A session starts with the tools for the kinds of document the app has open and can run.
   void availability.refresh()
+  return availability
 }
 
 /** A registered tool as `call_mcp_tool` runs it: its input, and its handler. */

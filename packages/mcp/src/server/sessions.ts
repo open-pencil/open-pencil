@@ -21,6 +21,7 @@ import { MINUTE_MS } from '@open-pencil/std/timing'
 import { MCP_SERVER_INSTRUCTIONS } from '#mcp/instructions'
 import type { MCPRoots } from '#mcp/root'
 import { createPendingRequests } from '#mcp/server/pending-requests'
+import type { RegisteredTools } from '#mcp/tool/availability'
 import { resolveSafePath } from '#mcp/tool/output'
 import { parseDisabledTools } from '#mcp/tool/policy'
 import { MCP_AGENT_KINDS, type MCPAgentSession, type MCPToolSettled } from '#mcp/tool/registration'
@@ -38,6 +39,8 @@ type MCPSession = {
   activeRequests: number
   initialized: boolean
   agent: MCPAgentSession
+  /** The session's tools, when registering gave a way to ask the app again what it can run. */
+  tools?: RegisteredTools
 }
 
 /** Who opens a session, as its first request's headers say. */
@@ -57,7 +60,7 @@ type MCPSessionManagerOptions = {
     session: MCPAgentSession,
     onToolSettled: MCPToolSettled,
     restrictions?: MCPSessionOpener['restrictions']
-  ) => void | Promise<void>
+  ) => RegisteredTools | undefined | Promise<RegisteredTools | undefined>
   /** Told when a client's initialize succeeds, so an app chat knows its agent reached the tools. */
   onSessionOpened?: (session: MCPAgentSession) => void
   /**
@@ -180,8 +183,10 @@ export function createMCPSessionManager({
     }
   }
 
+  /** The app came or went: each session asks it again what it can run, and its client relists. */
   function notifyToolsChanged() {
     for (const session of sessions.values()) {
+      void session.tools?.refresh()
       try {
         session.server.sendToolListChanged()
       } catch {
@@ -228,11 +233,13 @@ export function createMCPSessionManager({
         enableJsonResponse: true
       })
       const requests = createPendingRequests(transport)
+      let tools: RegisteredTools | undefined
       // Connect the SDK before exposing its transport. The client's HTTP
       // InitializeRequest is processed later by handleRequest; connect() alone
       // does not establish a valid MCP session.
       try {
-        await registerTools(server, agent, requests.releaseCancelled, restrictions)
+        tools =
+          (await registerTools(server, agent, requests.releaseCancelled, restrictions)) ?? undefined
         await server.connect(transport)
       } catch (e) {
         await closeSession({ transport, server })
@@ -253,6 +260,7 @@ export function createMCPSessionManager({
         activeRequests: 0,
         initialized: false,
         agent,
+        tools,
         transport: {
           close: () => transport.close(),
           handleRequest: (request) => handleSessionRequest(id, session, request)

@@ -68,7 +68,7 @@ export function createToolAvailability(sendRPC: RPCSender) {
       tools.push({ tool, name, kinds })
     },
 
-    /** Asks the app which tools it cannot run now. */
+    /** Asks the app which tools it cannot run now, apart from a document list it may delay. */
     async refreshAvailability(): Promise<void> {
       const result = await appResult(sendRPC, 'tool_availability')
       if (result !== undefined) followAvailability(result)
@@ -87,3 +87,6 @@ export function createToolAvailability(sendRPC: RPCSender) {
     }
   }
 }
+
+/** A session's tools, which can ask the app again which of them it can run, as when it returns. */
+export type RegisteredTools = Pick<ReturnType<typeof createToolAvailability>, 'refresh'>

@@ -16,7 +16,7 @@ import { recoveredFailures } from '@/components/chat/tool/state'
 
 import { toolCall } from '#tests/helpers/chat/tool-call'
 
-const ai = messageStores['ai/steps'].get()
+const steps = messageStores['ai/steps'].get()
 
 const call = toolCall
 
@@ -41,7 +41,7 @@ describe('agent steps', () => {
       { action: 'command' },
       { command: 'cp /Users/example/.codex/generated_images/cover.png .', cwd: '/Users/example' }
     )
-    expect(toolStepTitle(copy, ai)).toBe('Run a command')
+    expect(toolStepTitle(copy, steps)).toBe(steps.command)
     expect(toolStepSummary(copy)).toBeNull()
     expect(isCheckStep(copy)).toBe(false)
   })
@@ -51,16 +51,16 @@ describe('agent steps', () => {
       action: 'read',
       paths: ['/Users/example/.codex/skills/design/SKILL.md']
     })
-    expect(toolStepTitle(read, ai)).toBe('Read a file')
+    expect(toolStepTitle(read, steps)).toBe(steps.readFile)
     expect(toolStepSummary(read)).toEqual({ kind: 'text', text: 'SKILL.md' })
     expect(isCheckStep(read)).toBe(true)
     const listing = agentCall('List files', { action: 'read' })
-    expect(toolStepTitle(listing, ai)).toBe('Read files')
+    expect(toolStepTitle(listing, steps)).toBe(steps.readFiles)
   })
 
   test('an image the agent generates is titled so, without the id it gave the call', () => {
     const image = agentCall('Image generation', { action: 'image' }, { id: 'exec-b88db0c9' })
-    expect(toolStepTitle(image, ai)).toBe('Generate an image')
+    expect(toolStepTitle(image, steps)).toBe(steps.image)
     expect(toolStepSummary(image)).toBeNull()
     expect(isCheckStep(image)).toBe(false)
   })
@@ -70,20 +70,20 @@ describe('agent steps', () => {
     expect(isCheckStep(agentCall('grep cover', { action: 'search' }))).toBe(true)
     const edit = agentCall('Edit notes.md', { action: 'edit', paths: ['/home/example/notes.md'] })
     expect(isCheckStep(edit)).toBe(false)
-    expect(toolStepTitle(edit, ai)).toBe('Edit a file')
+    expect(toolStepTitle(edit, steps)).toBe(steps.edit)
     expect(toolStepSummary(edit)).toEqual({ kind: 'text', text: 'notes.md' })
   })
 
   test('another title keeps its words, without the home folder', () => {
     const other = agentCall('Open /Users/example/Desktop/brief.pdf', { action: 'other' })
-    expect(toolStepTitle(other, ai)).toBe('Open ~/Desktop/brief.pdf')
+    expect(toolStepTitle(other, steps)).toBe('Open ~/Desktop/brief.pdf')
   })
 
   test('a reply recorded before steps were kept shows its title without the home folder', () => {
     const read = agentCall("Read file '/Users/example/notes/brief.md'", null, {
       path: '/Users/example/notes/brief.md'
     })
-    expect(toolStepTitle(read, ai)).toBe("Read file '~/notes/brief.md'")
+    expect(toolStepTitle(read, steps)).toBe("Read file '~/notes/brief.md'")
     expect(toolStepSummary(read)).toEqual({ kind: 'text', text: 'brief.md' })
     expect(isCheckStep(read)).toBe(false)
     // Nor does an id the agent gave its call show.
@@ -104,7 +104,7 @@ describe("OpenPencil's steps", () => {
     expect(
       toolStepSummary(call({ type: 'tool-generate_image', input: { id: '1:2', prompt: 'Rain' } }))
     ).toEqual({ kind: 'text', text: 'Rain' })
-    expect(toolStepTitle(call({ type: 'tool-get_node' }), ai)).toBe('Get Node')
+    expect(toolStepTitle(call({ type: 'tool-get_node' }), steps)).toBe('Get Node')
   })
 
   test("another server's ids are its own, shown as they came", () => {
@@ -148,6 +148,19 @@ describe("OpenPencil's steps", () => {
         row.kind === 'call' ? row.part.toolCallId : row.parts.map((part) => part.toolCallId)
       )
     ).toEqual([['a', 'b'], 'c', ['d', 'e'], 'f'])
+  })
+})
+
+describe('a check waiting for the person', () => {
+  test('stands as a row of its own, so its question is never folded away', () => {
+    const waiting = call({
+      type: 'tool-get_node',
+      toolCallId: 'waiting',
+      state: 'approval-requested',
+      approval: { id: 'approval-1' }
+    })
+    const rows = toolStepRows([call({ type: 'tool-describe', toolCallId: 'a' }), waiting])
+    expect(rows.map((row) => row.kind)).toEqual(['checks', 'call'])
   })
 })
 

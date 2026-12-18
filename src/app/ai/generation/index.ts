@@ -27,13 +27,33 @@ export async function generatorsFor(connection: GeneratorConnection): Promise<Ge
 }
 
 let refresh = 0
+/** The latest refresh, settled however it ended. */
+let refreshing: Promise<void> = Promise.resolve()
 
 /**
  * Points `generate_image` and `generate_vector` at what the Design model's provider generates
  * with: Cloud's services when its catalog offers them, the person's ChatGPT plan for images, and
  * otherwise nothing, for the built-in chat and for agents reaching OpenPencil's tools alike.
  */
-export async function refreshGenerators(connection: GeneratorConnection | null): Promise<void> {
+export function refreshGenerators(connection: GeneratorConnection | null): Promise<void> {
+  const work = installGenerators(connection)
+  refreshing = work.catch(() => undefined)
+  return work
+}
+
+/**
+ * Resolves once no refresh is under way, so what generates is the Design model's own and not the
+ * nothing a refresh installs while it reads the provider.
+ */
+export async function generatorsSettled(): Promise<void> {
+  let awaited: Promise<void>
+  do {
+    awaited = refreshing
+    await awaited
+  } while (awaited !== refreshing)
+}
+
+async function installGenerators(connection: GeneratorConnection | null): Promise<void> {
   const current = ++refresh
   // Until the new provider is read, nothing generates, so no call is charged to the old one.
   setImageGenerator(null)

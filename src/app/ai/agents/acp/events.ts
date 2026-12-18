@@ -173,9 +173,14 @@ function agentStep(update: ToolCallReport): AgentStep {
   return paths.length > 0 ? { action, paths } : { action }
 }
 
-/** A step whose kind or files an update names anew, as Claude's adapter sends them late. */
-function updatedStep(step: AgentStep, update: ToolCallReport): AgentStep {
-  const action = update.kind ? agentStep(update).action : step.action
+/**
+ * A step whose kind or files an update names anew, as Claude's adapter sends them late. An update
+ * without a title is read with the call's own, so it keeps what the title told.
+ */
+function updatedStep(step: AgentStep, update: ToolCallReport, title: string): AgentStep {
+  const action = update.kind
+    ? agentStep({ ...update, title: update.title ?? title }).action
+    : step.action
   const paths = update.locations?.map((location) => location.path) ?? step.paths
   return paths && paths.length > 0 ? { action, paths } : { action }
 }
@@ -304,9 +309,12 @@ function agentToolOutput(update: ToolCallReport, fallback: string | undefined): 
     return parsed.success ? [parsed.output.content] : []
   })[0]
   if (!image) return output
-  const fields = isRecord(output)
-    ? Object.fromEntries(Object.entries(output).filter(([, value]) => value !== image.data))
-    : {}
+  let fields: Record<string, unknown> = {}
+  if (isRecord(output)) {
+    fields = Object.fromEntries(Object.entries(output).filter(([, value]) => value !== image.data))
+  } else if (typeof output === 'string') {
+    fields = { text: output }
+  }
   return { ...fields, base64: image.data, mimeType: image.mimeType }
 }
 
@@ -338,6 +346,10 @@ export function createUpdateMapper(idPrefix: string) {
   const tools = new Map<string, ToolIdentity>()
   /** Calls held back until an update identifies them, with the report they started with. */
   const unnamed = new Map<string, ToolCallReport>()
+  /** Each agent call's latest input, sent again when an update changes its step. */
+  const inputs = new Map<string, unknown>()
+  /** Calls that have their result. */
+  const finished = new Set<string>()
 
   function callOf(id: string, identity: ToolIdentity, title: string | undefined): ReplyToolCall {
     // The agent's own tools keep its title; OpenPencil's are named by the tool.
@@ -347,6 +359,7 @@ export function createUpdateMapper(idPrefix: string) {
 
   function resultChunks(update: ToolCallReport, identity: ToolIdentity): UIMessageChunk[] {
     if (update.status !== 'completed' && update.status !== 'failed') return []
+    finished.add(update.toolCallId)
     const result = toolResult(update, identity)
     return result.ok
       ? stream.toolResult(update.toolCallId, result.output)
@@ -362,6 +375,7 @@ export function createUpdateMapper(idPrefix: string) {
     const call = callOf(update.toolCallId, identity, title)
     const chunks = stream.toolStart(call)
     const input = identity.input ?? update.rawInput
+    if (input) inputs.set(update.toolCallId, input)
     // A call can arrive already finished, as Codex reports an MCP server that failed to start.
     if (input || isFinished(update)) appendAll(chunks, stream.toolInput(call, input ?? {}))
     appendAll(chunks, resultChunks(update, identity))
@@ -383,18 +397,22 @@ export function createUpdateMapper(idPrefix: string) {
       return startCall(update, identify(report), report.title ?? undefined)
     }
     let identity = tools.get(update.toolCallId) ?? identify(update)
+    let restep = false
     // An update can name the kind or the files only now, as Claude's adapter does.
     if (identity.step && (update.kind || update.locations)) {
-      identity = { ...identity, step: updatedStep(identity.step, update) }
+      identity = { ...identity, step: updatedStep(identity.step, update, identity.name) }
       tools.set(update.toolCallId, identity)
+      restep = true
     }
     const chunks: UIMessageChunk[] = []
+    const call = callOf(update.toolCallId, identity, undefined)
     // Claude's adapter sends a call's complete input once it has streamed in.
     if (update.rawInput && identity.input === undefined) {
-      appendAll(
-        chunks,
-        stream.toolInput(callOf(update.toolCallId, identity, undefined), update.rawInput)
-      )
+      inputs.set(update.toolCallId, update.rawInput)
+      appendAll(chunks, stream.toolInput(call, update.rawInput))
+    } else if (restep && !finished.has(update.toolCallId)) {
+      // The input it had, again, carrying the new step; a finished call keeps its result.
+      appendAll(chunks, stream.toolInput(call, inputs.get(update.toolCallId) ?? {}))
     }
     appendAll(chunks, resultChunks(update, identity))
     return chunks
