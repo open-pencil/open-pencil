@@ -191,12 +191,31 @@ export async function parseFigFile(
   )
 }
 
+/** Read a local file with byte progress without buffering a second copy of the archive. */
+function readWithProgress(file: File, report: (loaded: number) => void, signal?: AbortSignal) {
+  return new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader()
+    const abort = () => reader.abort()
+    reader.onprogress = (event) => report(event.loaded)
+    reader.onload = () => resolve(reader.result as ArrayBuffer)
+    reader.onerror = () => reject(reader.error)
+    reader.onabort = () => reject(signal?.reason)
+    reader.onloadend = () => signal?.removeEventListener('abort', abort)
+    reader.readAsArrayBuffer(file)
+    signal?.addEventListener('abort', abort, { once: true })
+  })
+}
+
 export async function readFigFile(
   file: File,
-  options: ParseFigFileOptions = {}
+  options: ParseFigFileOptions & { onRead?: (loaded: number) => void } = {}
 ): Promise<SceneGraph> {
   options.signal?.throwIfAborted()
-  const buffer = await file.arrayBuffer()
+  const buffer =
+    options.onRead && typeof FileReader !== 'undefined'
+      ? await readWithProgress(file, options.onRead, options.signal)
+      : await file.arrayBuffer()
+  options.onRead?.(file.size)
   return parseFigSource(
     { buffer, forWorker: () => buffer, readAgain: () => file.arrayBuffer() },
     options

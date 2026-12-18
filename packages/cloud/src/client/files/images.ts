@@ -64,6 +64,7 @@ export async function uploadCloudImages(input: {
   images: { checksum: string; bytes: Uint8Array }[]
   objectFetch: CloudObjectFetch
   signal?: AbortSignal
+  onBatchCommitted?: (bytes: number) => void
 }): Promise<void> {
   if (input.images.length === 0) return
   const byChecksum = new Map(input.images.map((image) => [image.checksum, image.bytes]))
@@ -89,5 +90,6 @@ export async function uploadCloudImages(input: {
     for (const batch of imageCommitBatches(uploaded)) {
       await input.cloud.commitImageUploads(input.documentId, batch)
     }
+    input.onBatchCommitted?.(sumBy(entries, ([, bytes]) => bytes.byteLength))
   }
 }

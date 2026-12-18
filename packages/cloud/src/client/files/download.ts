@@ -47,6 +47,7 @@ export async function downloadCloudDocument(
 ): Promise<Uint8Array> {
   const totalBytes = download.byteSize + sumBy(download.images, (image) => image.byteSize)
   let transferredBytes = 0
+  options.onProgress?.({ transferredBytes, totalBytes })
   const received = (bytes: Uint8Array) => {
     transferredBytes += bytes.byteLength
     options.onProgress?.({ transferredBytes, totalBytes })

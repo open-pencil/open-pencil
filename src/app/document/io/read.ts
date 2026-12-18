@@ -39,8 +39,7 @@ export function createOpenActions({
     try {
       load.update({ phase: 'reading', detail: file.name })
       await nextFrame()
-      load.update({ phase: 'decoding', detail: file.name })
-      const imported = await readFigDocument(file, load.signal)
+      const imported = await readFigDocument(file, load.signal, load)
       await nextFrame()
       load.update({ phase: 'materializing', detail: file.name })
       await applyImportedDocument(editor, imported, load)

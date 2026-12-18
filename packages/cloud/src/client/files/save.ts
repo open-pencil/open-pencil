@@ -54,7 +54,21 @@ export async function saveCloudDocument(input: {
 }): Promise<DocumentSummary> {
   const { cloud, documentId, document, objectFetch } = input
   const save = async () => {
-    await uploadCloudImages({ cloud, documentId, images: document.images, objectFetch })
+    // Include image batches already present in the workspace as completed work.
+    const images = new Map(document.images.map((image) => [image.checksum, image.bytes.byteLength]))
+    const totalBytes =
+      document.lean.byteLength + Array.from(images.values()).reduce((a, b) => a + b, 0)
+    let ready = 0
+    await uploadCloudImages({
+      cloud,
+      documentId,
+      images: document.images,
+      objectFetch,
+      onBatchCommitted(bytes) {
+        ready += bytes
+        input.onProgress?.({ transferredBytes: ready, totalBytes })
+      }
+    })
     const upload = await uploadCloudObject({
       cloud,
       documentId,
@@ -62,7 +76,8 @@ export async function saveCloudDocument(input: {
       checksum: document.checksum,
       baseRevision: input.baseRevision,
       objectFetch,
-      onProgress: input.onProgress
+      onProgress: ({ transferredBytes }) =>
+        input.onProgress?.({ transferredBytes: ready + transferredBytes, totalBytes })
     })
     return cloud.commitUpload(upload.uploadId, {
       checksum: document.checksum,

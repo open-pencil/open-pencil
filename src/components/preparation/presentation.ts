@@ -30,5 +30,6 @@ export function preparationLabel(
 
 export function preparationPercent(progress: EditorPreparationProgress | null): number | null {
   if (!progress || progress.total <= 0) return null
-  return Math.min(100, Math.max(0, Math.round((progress.completed / progress.total) * 100)))
+  if (progress.completed >= progress.total) return 100
+  return Math.min(99, Math.max(0, Math.round((progress.completed / progress.total) * 100)))
 }

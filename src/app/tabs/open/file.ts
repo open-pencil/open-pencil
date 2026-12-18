@@ -128,8 +128,7 @@ export async function openFileInNewTab(
     let imported: SceneGraph
     let sourceFormat: string
     if (isFig) {
-      load.update({ phase: 'decoding', detail: file.name })
-      imported = await readFigDocument(file, load.signal)
+      imported = await readFigDocument(file, load.signal, load)
       sourceFormat = 'fig'
     } else {
       const result = await io.readDocument(
