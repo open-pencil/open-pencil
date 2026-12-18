@@ -36,6 +36,7 @@ import { parseInstanceLayerId } from './layer-ids'
 import { instanceMainComponent } from './main-component'
 import {
   cloneInstanceOverrideState,
+  copyInstanceOverrideState,
   bindingOverrideField,
   createInstanceOverrideState,
   deleteInstanceOverride,
@@ -578,8 +579,8 @@ function writeOverrideValues(
   if (changed.length === 0) return
 
   // A new state rather than an edit of the old one, so a preview that captured the old state
-  // puts it back on cancel.
-  const overrides = cloneInstanceOverrideState(owner.instanceOverrides)
+  // puts it back on cancel. Its values are shared, as a slider records one on every frame.
+  const overrides = copyInstanceOverrideState(owner.instanceOverrides)
   for (const [field, value] of changed) setInstanceOverride(overrides, path, field, value)
   graph.updateNode(owner.id, { instanceOverrides: overrides })
 }
