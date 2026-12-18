@@ -19,16 +19,20 @@ function imageScaleModeFromObjectFit(value: string | undefined): ImageScaleMode 
 }
 
 /**
- * Fills an `<img>`, or a `<video>` with a poster, with the picture it shows, in place of its
- * backgrounds, or keeps its address when nothing could draw it. Whether it filled it.
+ * Fills an `<img>`, or a `<video>` with a poster, with the picture it shows, over its
+ * backgrounds, which show where the picture is clear, or keeps its address when nothing could
+ * draw it. Backgrounds among `pictures` from `placedLater` on are the element's, to place under
+ * the picture.
  */
 export function applyImageFill(
   graph: SceneGraph,
   node: SceneNode,
   element: DesignElement,
-  style: DesignStyleDeclaration
-): boolean {
-  if (!showsPicture(element)) return false
+  style: DesignStyleDeclaration,
+  pictures: BackgroundPicture[] = [],
+  placedLater = pictures.length
+): void {
+  if (!showsPicture(element)) return
   const source = pictureSource(element)
   const picture = imagePicture(element)
   // A picture nothing could draw keeps its address, which exporting the layer writes back.
@@ -39,13 +43,15 @@ export function applyImageFill(
         { pluginId: DOM_CSS_PLUGIN_ID, key: IMAGE_SOURCE_URL_KEY, value: source }
       ]
     }
-    return false
+    return
   }
 
   const { bytes } = picture
   const imageHash = computeImageHash(bytes)
   graph.images.set(imageHash, bytes)
+  for (const picture of pictures.slice(placedLater)) picture.underPicture = true
   node.fills = [
+    ...node.fills,
     {
       type: 'IMAGE',
       imageHash,
@@ -55,7 +61,6 @@ export function applyImageFill(
       visible: true
     }
   ]
-  return true
 }
 
 /** Whether a background layer repeats its picture at the picture's own size, as a tile does. */
@@ -122,6 +127,12 @@ export interface BackgroundPicture {
   origin: ContentInsets
   /** How far inside the layer's edges the box `background-clip` paints the picture in is. */
   clip: ContentInsets
+  /**
+   * Whether its layer shows a picture of its own, as an `<img>` does, which paints over every
+   * background: it is then a fill under that picture where it covers the layer, and left out
+   * where it would be a layer of its own, which would paint over the picture.
+   */
+  underPicture?: boolean
 }
 
 const NO_INSETS: ContentInsets = { top: 0, right: 0, bottom: 0, left: 0 }

@@ -113,8 +113,8 @@ function applyElementStyle(
     ...backgroundImageFills(graph, node, element, style, pictures)
   ]
   if (fills.length > 0) node.fills = fills
-  // The picture an element shows stands in place of its backgrounds, those placed later too.
-  if (applyImageFill(graph, node, element, style)) pictures.length = placedLater
+  // The picture an element shows paints over its backgrounds, those placed later too.
+  applyImageFill(graph, node, element, style, pictures, placedLater)
   recordRasterMask(graph, node, element, style, pictures)
 
   applyBorder(node, element, style)

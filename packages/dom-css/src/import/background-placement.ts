@@ -61,9 +61,14 @@ const POSITION_KEYWORDS: Partial<Record<string, string>> = {
   bottom: '100%'
 }
 
-/** Where `background-position` puts a picture of `size` in `box`: a percentage of the room left. */
+/**
+ * Where `background-position` puts a picture of `size` in `box`: a percentage of the room left.
+ * A keyword names its own axis, so `top right` and a lone `top` are read as CSS reads them.
+ */
 function pictureOffset(position: string, box: Size, size: Size): Vector {
-  const [across = '50%', down = '50%'] = splitCSSValue(position.trim().toLowerCase()).map(
+  const [first = 'center', second = 'center'] = splitCSSValue(position.trim().toLowerCase())
+  const swapped = first === 'top' || first === 'bottom' || second === 'left' || second === 'right'
+  const [across, down] = (swapped ? [second, first] : [first, second]).map(
     (value) => POSITION_KEYWORDS[value] ?? value
   )
   const along = (value: string, room: number, total: number) => {
@@ -248,6 +253,8 @@ function placePicture(
   const { image } = picture
   const naturalSize = (origin: Rect) => naturalPictureSize(image, origin, svgSize)
   const repeated = repeatedPlacement(node, picture, naturalSize)
+  // Only a fill can paint under the picture its layer shows, which is the layer's top fill.
+  if (repeated && picture.underPicture) return 0
   if (repeated) return placePattern(graph, node, picture, repeated, index, artwork)
   const placement = pictureArea(node, picture, naturalSize)
   if (!placement) {
@@ -271,6 +278,11 @@ function placePicture(
   const covers =
     area.x <= 0 && area.y <= 0 && area.width >= node.width && area.height >= node.height
   // A fill paints under every layer, so over artwork or a picture placed as one it is a layer.
+  if (picture.underPicture) {
+    const under = node.fills.slice(0, -1)
+    if (covers) graph.updateNode(node.id, { fills: [...under, fill, ...node.fills.slice(-1)] })
+    return 0
+  }
   if (covers && !image.overArtwork && index === 0) {
     graph.updateNode(node.id, { fills: [...node.fills, fill] })
     return 0

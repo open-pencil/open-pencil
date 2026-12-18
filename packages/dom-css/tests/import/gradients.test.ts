@@ -276,7 +276,7 @@ describe('gradients among an element’s backgrounds', () => {
     expect(layer.fills.map((fill) => fill.type)).toEqual(['GRADIENT_RADIAL'])
   })
 
-  test('give way, with every background, to the picture an image shows', () => {
+  test('stay under the picture an image shows, with its other backgrounds', () => {
     const { graph, layer } = layerOf(
       { 'background-image': 'linear-gradient(red, blue)', 'background-color': 'rgb(0, 0, 0)' },
       {
@@ -285,8 +285,25 @@ describe('gradients among an element’s backgrounds', () => {
         image: { url: 'https://site.example.test/photo.png', bytes: PNG, contentType: 'image/png' }
       }
     )
-    expect(layer.fills.map((fill) => fill.type)).toEqual(['IMAGE'])
+    expect(layer.fills.map((fill) => fill.type)).toEqual(['SOLID', 'GRADIENT_LINEAR', 'IMAGE'])
     expect(graph.getChildren(layer.id)).toEqual([])
+  })
+
+  test('are placed by a keyword on the axis it names', () => {
+    const placed = (position: string) => {
+      const { graph, layer } = layerOf({
+        'background-image': 'linear-gradient(red, blue)',
+        'background-size': '50px 20px',
+        'background-repeat': 'no-repeat',
+        'background-position': position
+      })
+      const [at] = graph.getChildren(layer.id)
+      return { x: at.x, y: at.y }
+    }
+    expect(placed('top right')).toEqual({ x: 150, y: 0 })
+    expect(placed('right top')).toEqual({ x: 150, y: 0 })
+    expect(placed('bottom')).toEqual({ x: 75, y: 80 })
+    expect(placed('left')).toEqual({ x: 0, y: 40 })
   })
 
   test('repeat as a pattern cut to their layer’s corners', () => {
