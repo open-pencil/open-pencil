@@ -13,6 +13,7 @@ export const MOTION_SCENES = {
   interactions: 'Micro-interactions',
   shapes: 'Shape keyframes',
   rings: 'Tuning rings',
+  ringsCard: 'Made here',
   handoff: 'Handoff'
 } as const
 

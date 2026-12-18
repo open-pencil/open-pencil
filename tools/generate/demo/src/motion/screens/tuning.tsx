@@ -40,7 +40,6 @@ function tuningRings(): TreeNode {
       rounded={RINGS_SIZE / 2}
       overflow="hidden"
       bg="#120D1F"
-      timeline={{ duration: 3, loop: true }}
     >
       {RINGS.map((ring) => (
         <Vector
@@ -94,7 +93,15 @@ function tuningRings(): TreeNode {
 /** The rings as drawn and keyed here, on a card beside the handoff that lists their export. */
 export function ringsCard(): TreeNode {
   return (
-    <Frame name="Made here" w={260} h={420} rounded={32} bg={LUMEN.surface}>
+    <Frame
+      name={MOTION_SCENES.ringsCard}
+      w={260}
+      h={420}
+      rounded={32}
+      bg={LUMEN.surface}
+      // The rings play on the timeline of the top-level frame they sit in, which this card is.
+      timeline={{ duration: 3, loop: true }}
+    >
       <Text name="Heading" x={40} y={40} size={22} weight={700} color={LUMEN.text}>
         Made here
       </Text>

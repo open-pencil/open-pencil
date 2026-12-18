@@ -49,7 +49,7 @@ describe('demo motion', () => {
       MOTION_SCENES.landing,
       MOTION_SCENES.interactions,
       MOTION_SCENES.shapes,
-      MOTION_SCENES.rings
+      MOTION_SCENES.ringsCard
     ])
       expect(named(name).timeline?.loop).toBe(true)
   })
@@ -74,6 +74,9 @@ describe('demo motion', () => {
     expect(graph.isDescendant(rings.id, named(MOTION_SCENES.tuning).id)).toBe(true)
     const keyed = named(MOTION_SCENES.rings)
     expect([rings.width, rings.height]).toEqual([keyed.width, keyed.height])
+    // The whole three-second loop, which the card the rings are keyed in plays them on.
+    expect(named(MOTION_SCENES.ringsCard).timeline?.duration).toBe(3)
+    expect(rings.timeline?.duration).toBe(3)
   })
 
   test('lists each animation in the handoff', () => {
