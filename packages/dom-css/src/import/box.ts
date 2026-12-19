@@ -259,12 +259,20 @@ function cornerRadiusOf(value: string | undefined, box: Size | undefined): numbe
   return radius === null ? null : Math.min(radius, PILL_RADIUS)
 }
 
-/** Corner radii, a percentage of `box`, the size the element was laid out at. */
+/**
+ * Corner radii, a percentage of `box`, the size the element was laid out at, and the smoothing a
+ * `corner-shape` gives them.
+ */
 export function applyCornerRadii(
   node: SceneNode,
   style: DesignStyleDeclaration,
   box: Size | undefined
 ): void {
+  applyRadii(node, style, box)
+  applyCornerShape(node, style)
+}
+
+function applyRadii(node: SceneNode, style: DesignStyleDeclaration, box: Size | undefined): void {
   const radius = (property: string) => cornerRadiusOf(pickStyle(style, property), box)
   const cornerRadius = radius('border-radius')
   const topLeft = radius('border-top-left-radius')
@@ -354,7 +362,7 @@ function firstRoundedCorner(node: SceneNode): number {
  * superellipse gives the layer its one smoothing (`../corner-shape.ts`), and every radius shrinks
  * back to the corner radius Figma smooths. Shapes Figma cannot draw read as round corners.
  */
-export function applyCornerShape(node: SceneNode, style: DesignStyleDeclaration): void {
+function applyCornerShape(node: SceneNode, style: DesignStyleDeclaration): void {
   const rounded = firstRoundedCorner(node)
   const k = rounded < 0 ? null : cornerShapes(style)[rounded]
   if (k === null || !(k > 1)) return

@@ -10,7 +10,6 @@ import {
   applyBorder,
   applyBoxSizing,
   applyCornerRadii,
-  applyCornerShape,
   applyFlexGap,
   clipsOverflow,
   applyPadding,
@@ -126,7 +125,6 @@ function applyElementStyle(
   if (opacity !== null) node.opacity = opacity
 
   applyCornerRadii(node, style, element.layout?.box ?? node)
-  applyCornerShape(node, style)
 
   if (clipsOverflow(style) || spreadsByClipping(node, element, style)) node.clipsContent = true
 
