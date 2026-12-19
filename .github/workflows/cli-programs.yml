@@ -22,8 +22,9 @@ permissions:
   contents: read
 
 concurrency:
-  # A called workflow reads its caller's name here, so a build and a pull request never share one.
-  group: cli-programs-${{ github.workflow }}-${{ github.ref }}
+  # A called workflow reads its caller's name and ref here, so builds of different commits, which
+  # can all start from master, are told apart by the commit.
+  group: cli-programs-${{ github.workflow }}-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:

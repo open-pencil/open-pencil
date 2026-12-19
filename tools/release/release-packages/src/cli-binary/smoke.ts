@@ -46,9 +46,10 @@ const run = promisify(execFile)
 /** Runs the program's commands in `folder`, failing on a non-zero exit or a missing file. */
 function runner(folder: string, program: string, image: string | undefined) {
   return async (...args: string[]): Promise<string> => {
-    const container = `run --rm --network none --platform linux/amd64 --volume ${folder}:/work --workdir /work`
+    const container = ['run', '--rm', '--network', 'none', '--platform', 'linux/amd64']
+    container.push('--volume', `${folder}:/work`, '--workdir', '/work')
     const [command, ...prefix] = image
-      ? ['docker', ...container.split(' '), image, `/work/${program}`]
+      ? ['docker', ...container, image, `/work/${program}`]
       : [join(folder, program)]
     const { stdout, stderr } = await run(command, [...prefix, ...args], {
       cwd: folder,
