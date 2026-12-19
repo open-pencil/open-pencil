@@ -14,6 +14,9 @@ export type RuntimeName = 'bun' | 'node'
 const RUNTIMES = ['node', 'bun'] as const
 const IMPORT_CONCURRENCY = 4
 
+/** Modules only Bun imports: Core's embedded assets are Bun file imports, which Node rejects. */
+const BUN_ONLY = new Set(['@open-pencil/core/runtime-assets/embed'])
+
 const RUNTIME_TIMEOUT_MS = 30_000
 
 function runtimeEvalArgs(runtime: RuntimeName, code: string): string[] {
@@ -69,12 +72,14 @@ export async function verifyPublicImports(
     .sort()
 
   const requests: CommandRequest[] = RUNTIMES.flatMap((runtime) =>
-    specifiers.map((specifier) => ({
-      command: runtime,
-      args: runtimeEvalArgs(runtime, publicImportCheck(specifier)),
-      cwd: consumerDirectory,
-      timeoutMs: RUNTIME_TIMEOUT_MS
-    }))
+    specifiers
+      .filter((specifier) => runtime === 'bun' || !BUN_ONLY.has(specifier))
+      .map((specifier) => ({
+        command: runtime,
+        args: runtimeEvalArgs(runtime, publicImportCheck(specifier)),
+        cwd: consumerDirectory,
+        timeoutMs: RUNTIME_TIMEOUT_MS
+      }))
   )
   await runPackageChecks(requests, execute, IMPORT_CONCURRENCY)
 }
