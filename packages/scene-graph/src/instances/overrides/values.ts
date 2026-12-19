@@ -80,6 +80,26 @@ export function overrideValueChanges(
   return changes
 }
 
+/**
+ * The modes a copy shows with those its owner records for single collections over `modes`, as a
+ * `.fig` instance claims them (`variableModes/<collection>`): a recorded mode sets its collection,
+ * and null leaves the collection to its parent. Undefined when the owner records none.
+ */
+export function recordedModeChanges(
+  overridden: ReadonlyMap<InstanceOverrideField, unknown>,
+  modes: SceneNode['variableModes']
+): SceneNode['variableModes'] | undefined {
+  let changes: SceneNode['variableModes'] | undefined
+  for (const [field, value] of overridden) {
+    const collection = variableModeOverrideCollection(field)
+    if (collection === undefined || (value !== null && typeof value !== 'string')) continue
+    changes ??= { ...modes }
+    if (value === null) Reflect.deleteProperty(changes, collection)
+    else changes[collection] = value
+  }
+  return changes
+}
+
 type Bindings = Pick<SceneNode, 'boundVariables' | 'variableBindingScales'>
 
 /**
