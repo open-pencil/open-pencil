@@ -270,11 +270,10 @@ describe('an instance placed in a slot an instance owns', () => {
     const placed = expectDefined(graph.createInstance(icon.id, slot.id))
     recordInstanceOverride(graph, placed.id, ['opacity'])
 
-    expect(instanceOverrides(graph, instance).map((entry) => entry.id)).not.toContain(placed.id)
+    expect(instanceOverrides(graph, placed)).toEqual([])
     graph.updateNode(placed.id, { opacity: 0.5 })
-    expect(instanceOverrides(graph, instance)).toContainEqual({
-      id: placed.id,
-      overriddenFields: ['opacity']
-    })
+    expect(instanceOverrides(graph, placed)).toEqual([
+      { id: placed.id, overriddenFields: ['opacity'] }
+    ])
   })
 })
