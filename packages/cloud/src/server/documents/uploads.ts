@@ -1,8 +1,6 @@
 import type {
-  CloudDocumentKind,
   CommitImageUploadsInput,
   CommitUploadInput,
-  SavedLayerStatus,
   CreateUploadInput,
   DocumentSummary,
   ImageUploadOffer,
@@ -27,7 +25,7 @@ import { storageLimitReached } from '#cloud/server/policy/storage'
 import { StorageQuotaExceededError, type StorageQuotaService } from '#cloud/server/quota'
 import { recordSave } from '#cloud/server/usage/activity'
 import { noWebhooks } from '#cloud/server/webhooks/record'
-import { layerStatusChanges } from '#cloud/server/webhooks/statuses'
+import { recordRevisionEvents } from '#cloud/server/webhooks/revisions'
 import { isUndefined, limitAsync, omitBy, uniq, uniqBy } from 'es-toolkit'
 import type { Kysely, Transaction } from 'kysely'
 
@@ -82,57 +80,6 @@ export function createDocumentUploads(
   }
 
   /**
-   * Tells the workspace's webhooks what a save changed: its title, its content, which they hear
-   * of once per burst of saves, and the statuses of its layers. A document's first save with a
-   * list compares it with no statuses, unless it had saves before, whose statuses nobody listed:
-   * that list only sets where the next save starts from.
-   */
-  async function recordSaveEvents(
-    transaction: Transaction<CloudDatabase>,
-    save: {
-      userId: string
-      workspaceId: string
-      revisionId: string
-      before: {
-        currentRevisionId: string | null
-        name: string
-        statuses: SavedLayerStatus[] | null
-      }
-      after: { id: string; name: string; kind: CloudDocumentKind }
-      statuses: CommitUploadInput['statuses']
-    }
-  ): Promise<void> {
-    const document = webhooks.document(save.after)
-    const actor = { userId: save.userId }
-    const { workspaceId } = save
-    if (save.after.name !== save.before.name) {
-      await webhooks.record(transaction, {
-        workspaceId,
-        type: 'document.renamed',
-        actor,
-        data: { document, previousName: save.before.name }
-      })
-    }
-    await webhooks.record(transaction, {
-      workspaceId,
-      type: 'document.changed',
-      actor,
-      data: { document, revision: { id: save.revisionId, savedAt: new Date().toISOString() } }
-    })
-    if (!save.statuses) return
-    const previous = save.before.statuses ?? (save.before.currentRevisionId ? null : [])
-    if (!previous) return
-    const layers = layerStatusChanges(previous, save.statuses)
-    if (layers.length === 0) return
-    await webhooks.record(transaction, {
-      workspaceId,
-      type: 'status.changed',
-      actor,
-      data: { document, revision: { id: save.revisionId }, layers }
-    })
-  }
-
-  /**
    * Makes a committed upload the document's current revision, unless it already was, and records
    * the checkpoint the save adds, if any. Whether the history gained one.
    */
@@ -179,7 +126,7 @@ export function createDocumentUploads(
     if (lockedUpload.status !== 'finalizing') throw new UploadInvalidError()
     const document = await transaction
       .selectFrom('document')
-      .select(['currentRevisionId', 'name', 'kind', 'statuses'])
+      .select(['currentRevisionId', 'name', 'kind'])
       .where('id', '=', upload.documentId)
       .forUpdate()
       .executeTakeFirstOrThrow()
@@ -204,6 +151,7 @@ export function createDocumentUploads(
         parentRevisionId: upload.baseRevisionId,
         storageObjectId,
         coverChecksum: cover ?? null,
+        statuses: statuses ? JSON.stringify(statuses) : null,
         createdBy: userId
       })
       .execute()
@@ -228,20 +176,30 @@ export function createDocumentUploads(
       .set({
         // A revision may also retitle its document, or say the file it holds is a board.
         ...omitBy({ name, kind }, isUndefined),
-        // A save that lists no statuses, as an older editor's, leaves the last list to compare with.
-        ...(statuses ? { statuses: JSON.stringify(statuses) } : {}),
         currentRevisionId: revisionId,
         version: (expression) => expression('version', '+', 1)
       })
       .where('id', '=', upload.documentId)
       .execute()
-    await recordSaveEvents(transaction, {
+    const saved = {
+      id: upload.documentId,
+      name: name ?? document.name,
+      kind: kind ?? document.kind
+    }
+    if (saved.name !== document.name) {
+      await webhooks.record(transaction, {
+        workspaceId: upload.workspaceId,
+        type: 'document.renamed',
+        actor: { userId },
+        data: { document: webhooks.document(saved), previousName: document.name }
+      })
+    }
+    await recordRevisionEvents(webhooks, transaction, {
       userId,
       workspaceId: upload.workspaceId,
-      revisionId,
-      before: document,
-      after: { id: upload.documentId, name: name ?? document.name, kind: kind ?? document.kind },
-      statuses
+      document: saved,
+      previousRevisionId: document.currentRevisionId,
+      revisionId
     })
     const checkpointed = await recordCheckpoint(transaction, {
       documentId: upload.documentId,

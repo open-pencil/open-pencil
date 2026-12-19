@@ -20,7 +20,7 @@ import type { Kysely, Selectable, Updateable } from 'kysely'
 import * as v from 'valibot'
 
 import { decryptWebhookValue, encryptWebhookValue } from './crypto'
-import { WEBHOOK_PREVIOUS_SECRET_MS } from './delivery'
+import { failWaiting, WEBHOOK_PREVIOUS_SECRET_MS } from './delivery'
 import { rotatedSecrets } from './secrets'
 import { createWebhookSecret } from './signing'
 import { webhookAddressRefusal } from './transport'
@@ -57,6 +57,8 @@ export interface WebhookEndpointServiceOptions {
   encryptionSecret: string
   /** Whether endpoints may be on private networks and plain HTTP, as a server's operator allows. */
   allowPrivateAddresses: boolean
+  /** Whether the runtime can send to an address written as an IP; a Worker's `fetch` cannot. */
+  allowIPAddresses?: boolean
   /** Whether the workspace's plan includes webhooks; every workspace's does without it. */
   webhooksAllowed?: (workspaceId: string) => Promise<boolean>
   /** Told when a delivery is queued, so a runtime may send it once the request finishes. */
@@ -133,7 +135,10 @@ export function createWebhookEndpointService(
   }
 
   function checkAddress(url: string): void {
-    const refusal = webhookAddressRefusal(url, options.allowPrivateAddresses)
+    const refusal = webhookAddressRefusal(url, {
+      allowPrivate: options.allowPrivateAddresses,
+      allowIP: options.allowIPAddresses ?? true
+    })
     if (refusal) throw new WebhookAddressError(refusal)
   }
 
@@ -255,12 +260,20 @@ export function createWebhookEndpointService(
         input.enabled === false && Object.keys(endpointChanges(input)).length === 1
       if (!onlyTurningOff) await requirePlan(workspaceId)
       if (input.url !== undefined) checkAddress(input.url)
-      const row = await database
-        .updateTable('webhookEndpoint')
-        .set({ ...endpointChanges(input), updatedAt: now() })
-        .where('id', '=', current.id)
-        .returningAll()
-        .executeTakeFirstOrThrow()
+      const at = now()
+      const changes = endpointChanges(input)
+      // A new address starts with none of the old one's failures.
+      if (input.url !== undefined && input.url !== current.url) changes.failingSince = null
+      const row = await database.transaction().execute(async (transaction) => {
+        const updated = await transaction
+          .updateTable('webhookEndpoint')
+          .set({ ...changes, updatedAt: at })
+          .where('id', '=', current.id)
+          .returningAll()
+          .executeTakeFirstOrThrow()
+        if (input.enabled === false) await failWaiting(transaction, current.id, at)
+        return updated
+      })
       return endpointView(row)
     },
 

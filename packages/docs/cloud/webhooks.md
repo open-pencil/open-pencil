@@ -18,16 +18,16 @@ Webhooks belong to a workspace, and its admins manage them. A server offers them
 
 **Send test** sends a `webhook.ping` event right away. **Recent deliveries** lists what was sent, with the answer each got, and **Resend** sends one again.
 
-The address must be HTTPS and reachable from the internet. A server your team runs can also allow addresses on its own network.
+The address must be HTTPS and reachable from the internet. A server your team runs can also allow addresses on its own network, while one hosted on Cloudflare needs a host name rather than an IP address.
 
 ## Events
 
 | Event | When |
 | --- | --- |
 | `document.created`, `document.renamed`, `document.trashed`, `document.restored`, `document.deleted` | A document is created, renamed, moved to Trash or back, or deleted forever from Trash. |
-| `document.changed` | A document's content changed. Saves in the five minutes after the first one count as one change, so the event names the latest revision. It arrives about five minutes after the first save. |
+| `document.changed` | A document's content changed, by a save or by restoring a version. Saves in the five minutes after the first one count as one change, so the event names the latest revision. It arrives about five minutes after the first save. |
 | `version.created` | Someone saved a named version. |
-| `status.changed` | A save changed the [status](/user-guide/statuses) of one or more layers, such as **Ready for dev**. Saves from older versions of OpenPencil don't report statuses. |
+| `status.changed` | A save, or restoring a version, changed the [status](/user-guide/statuses) of one or more layers, such as **Ready for dev**. The editor that saves reports the statuses. Saves from older versions of OpenPencil don't, so a change isn't told when either side of it was saved by one. |
 | `comment.created`, `comment.resolved`, `comment.reopened` | Someone commented or replied, or resolved or reopened a thread. |
 | `member.added`, `member.removed`, `member.role_changed` | Someone joined or left the workspace, or their role changed. |
 | `invitation.created` | Someone was invited to the workspace. |
@@ -70,7 +70,7 @@ Requests follow [Standard Webhooks](https://www.standardwebhooks.com), so its li
 
 Check the signature against the body exactly as it arrived, before parsing it.
 
-**Rotate secret** makes a new one. For a day, requests carry signatures from both, separated by a space, so you can switch the receiving service over without missing any.
+**Rotate secret** makes a new one. For a day, requests also carry a signature from each one it replaced, separated by spaces, so you can switch the receiving service over without missing any.
 
 ## Delivery and Retries
 
@@ -78,4 +78,4 @@ A request counts as delivered when the address answers with a `2xx` status withi
 
 **Recent deliveries** keeps each delivery for 30 days.
 
-An address that answers `410 Gone` stops receiving at once. One that keeps failing for three days is paused, and the workspace's admins get an email. Turn it back on in **Webhooks** once it works again.
+An address that answers `410 Gone` stops receiving at once. One that keeps failing for three days is paused, and the workspace's admins get an email. Turn it back on in **Webhooks** once it works again. What was waiting when a webhook was paused or turned off isn't sent later.

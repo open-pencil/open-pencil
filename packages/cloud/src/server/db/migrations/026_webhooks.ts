@@ -10,8 +10,8 @@ const TABLES = ['webhook_endpoint', 'webhook_delivery']
 
 /**
  * Outbound webhooks: the URLs a workspace's admins name, and an outbox of what to send each, which
- * a worker drains as it does email. A document keeps the statuses its last save reported, which
- * the next save is compared with to tell which statuses changed.
+ * a worker drains as it does email. A revision keeps the statuses its save reported, which the
+ * next one is compared with to tell which statuses changed.
  */
 export async function up(database: Kysely<unknown>): Promise<void> {
   await database.schema
@@ -74,7 +74,7 @@ export async function up(database: Kysely<unknown>): Promise<void> {
     .unique()
     .where(sql.ref('status'), '=', 'pending')
     .execute()
-  await database.schema.alterTable('document').addColumn('statuses', 'jsonb').execute()
+  await database.schema.alterTable('document_revision').addColumn('statuses', 'jsonb').execute()
   await replaceChecks(database, 'widen', [['transactional_email', 'kind', WEBHOOK_EMAIL_KINDS]])
 }
 
@@ -82,6 +82,6 @@ export async function down(database: Kysely<unknown>): Promise<void> {
   await replaceChecks(database, 'narrow', [
     ['transactional_email', 'kind', [...COMMENT_EMAIL_KINDS, 'enrollment-invited']]
   ])
-  await database.schema.alterTable('document').dropColumn('statuses').execute()
+  await database.schema.alterTable('document_revision').dropColumn('statuses').execute()
   await dropTables(database, TABLES)
 }

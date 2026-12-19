@@ -36,7 +36,7 @@ const people = {
 
 const HOOK = 'https://hooks.example.com/openpencil'
 
-async function testApp() {
+async function testApp({ webhookIPAddresses }: { webhookIPAddresses?: boolean } = {}) {
   const runtime = await createCloudTestDatabase()
   await runtime.database
     .insertInto('user')
@@ -58,6 +58,7 @@ async function testApp() {
     auth: createBetterAuthAdapter(config, runtime.database),
     objects: createMemoryObjectStore().store,
     resolveSession: async () => actor,
+    webhookIPAddresses,
     onWebhookQueued: () => {
       queued++
     }
@@ -155,6 +156,25 @@ describe('webhook endpoints', () => {
       expect(await outcome(add(HOOK))).toEqual({ status: 409, code: 'webhook_limit_reached' })
     } finally {
       await runtime.close()
+    }
+  })
+
+  test('takes a public IP address only where the runtime can send to one', async () => {
+    for (const webhookIPAddresses of [true, false]) {
+      const { runtime, as } = await testApp({ webhookIPAddresses })
+      try {
+        const { workspace } = await as(people.alice).workspaces.create({ body: { name: 'Studio' } })
+        const added = as(people.alice).webhooks.create({
+          params: { workspaceId: workspace.id },
+          body: { url: 'https://1.1.1.1/hook', events: ['comment.created'] }
+        })
+        if (webhookIPAddresses) expect((await added).endpoint.url).toBe('https://1.1.1.1/hook')
+        else {
+          expect(await outcome(added)).toEqual({ status: 422, code: 'webhook_address_refused' })
+        }
+      } finally {
+        await runtime.close()
+      }
     }
   })
 

@@ -34,9 +34,13 @@ export interface WebhookTransport {
 /**
  * Whether the server takes `value` as an endpoint's address: HTTPS without credentials, and, for
  * an address written as an IP, a public one; a server that allows private addresses also takes
- * plain HTTP and any address. Names are checked again when a delivery resolves them.
+ * plain HTTP and any address. Without `allowIP`, as where a runtime reaches hosts by name alone,
+ * it takes no IP at all. Names are checked again when a delivery resolves them.
  */
-export function webhookAddressRefusal(value: string, allowPrivate: boolean): string | null {
+export function webhookAddressRefusal(
+  value: string,
+  { allowPrivate, allowIP }: { allowPrivate: boolean; allowIP: boolean }
+): string | null {
   let url: URL
   try {
     url = new URL(value)
@@ -45,7 +49,9 @@ export function webhookAddressRefusal(value: string, allowPrivate: boolean): str
   }
   if (url.username || url.password) return 'credentials'
   if (url.protocol !== 'https:' && !(allowPrivate && url.protocol === 'http:')) return 'not_https'
+  const host = classifyHost(url.hostname)
+  if (!allowIP && host.literal !== 'fqdn') return 'ip_address'
   if (allowPrivate) return null
   // An IP that is not public, `localhost`, and cloud metadata names alike.
-  return classifyHost(url.hostname).kind === 'public' ? null : 'private_address'
+  return host.kind === 'public' ? null : 'private_address'
 }

@@ -97,6 +97,8 @@ export type CloudServices = {
   runInBackground?: (task: Promise<unknown>) => void
   /** Told when a webhook delivery is queued, so a runtime may send it once the request finishes. */
   onWebhookQueued?: () => void
+  /** Whether webhooks can go to an address written as an IP, as they can unless told otherwise. */
+  webhookIPAddresses?: boolean
   /** Logs errors no route handled, and reports them when the deployment configures error tracking. */
   reportError?: CloudErrorReporter
   /** The request ID this runtime trusts from what stands in front of it, such as `cf-ray`. */
@@ -230,6 +232,7 @@ export function createAppServices(services: CloudServices) {
   const webhookEndpoints = createWebhookEndpointService(database, {
     encryptionSecret: config.authSecret,
     allowPrivateAddresses: config.webhookAllowPrivateAddresses,
+    allowIPAddresses: services.webhookIPAddresses,
     webhooksAllowed: webhooksAllowedBy(database, policy, config.deployment),
     onQueued: services.onWebhookQueued
   })

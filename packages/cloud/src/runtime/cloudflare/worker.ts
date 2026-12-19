@@ -260,6 +260,7 @@ export function createCloudflareCloud(
             : undefined,
           runInBackground,
           onWebhookQueued: services.onWebhookQueued,
+          webhookIPAddresses: false,
           reportError: services.reporter,
           forwardedRequestId: cloudflareRayId
         })

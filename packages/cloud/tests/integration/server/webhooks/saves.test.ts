@@ -120,9 +120,7 @@ describe('webhook events from saves', () => {
       const second = await saveDocument(saver, documentId, first, 'two', undefined, {
         statuses: [{ ...layer, status: READY }]
       })
-      // An editor that lists nothing leaves the last list to compare with.
-      const third = await saveDocument(saver, documentId, second, 'three')
-      await saveDocument(saver, documentId, third, 'four', undefined, { statuses: [] })
+      await saveDocument(saver, documentId, second, 'three', undefined, { statuses: [] })
       expect((await events('status.changed')).map((event) => event.data)).toEqual([
         expect.objectContaining({
           revision: { id: first },
@@ -149,6 +147,56 @@ describe('webhook events from saves', () => {
         statuses: [{ id: '1:4', name: 'Payment', status: READY }]
       })
       expect(await events('status.changed')).toEqual([])
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('a save after one that reported no statuses is not told as changing them', async () => {
+    const { runtime, saver, documentId, events } = await savedDocument()
+    try {
+      const layer = { id: '1:4', name: 'Payment' }
+      const first = await saveDocument(saver, documentId, null, 'one', undefined, { statuses: [] })
+      // An older editor may have set the status the next save reports.
+      const second = await saveDocument(saver, documentId, first, 'two')
+      const third = await saveDocument(saver, documentId, second, 'three', undefined, {
+        statuses: [{ ...layer, status: READY }]
+      })
+      expect(await events('status.changed')).toEqual([])
+      await saveDocument(saver, documentId, third, 'four', undefined, { statuses: [] })
+      expect(await events('status.changed')).toHaveLength(1)
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('a restore tells what it changed, and the next save only its own changes', async () => {
+    const { runtime, saver, documentId, events } = await savedDocument()
+    try {
+      const statuses = [{ id: '1:4', name: 'Payment', status: READY }]
+      await saveDocument(saver, documentId, null, 'one', undefined, { statuses })
+      const { version } = await saver.api.versions.save({
+        params: { documentId },
+        body: { name: 'Approved' }
+      })
+      await saveDocument(saver, documentId, version.revisionId, 'two', undefined, { statuses: [] })
+      const { document } = await saver.api.versions.restore({
+        params: { documentId, versionId: version.id }
+      })
+      const restored = document.currentRevisionId
+      const told = (await events('status.changed')).map((event) => event.data)
+      expect(told).toHaveLength(3)
+      expect(told).toContainEqual(
+        expect.objectContaining({
+          revision: { id: restored },
+          layers: [{ id: '1:4', name: 'Payment', status: READY, previousStatus: null }]
+        })
+      )
+      expect((await events('document.changed')).map((event) => event.data)).toEqual([
+        expect.objectContaining({ revision: expect.objectContaining({ id: restored }) })
+      ])
+      await saveDocument(saver, documentId, restored, 'three', undefined, { statuses })
+      expect(await events('status.changed')).toHaveLength(3)
     } finally {
       await runtime.close()
     }

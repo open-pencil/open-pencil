@@ -73,6 +73,20 @@ type Outcome = {
   lastError: string | null
 }
 
+/** Fails what still waits for an endpoint that stopped taking requests. */
+export async function failWaiting(
+  executor: Kysely<CloudDatabase>,
+  endpointId: string,
+  at: Date
+): Promise<void> {
+  await executor
+    .updateTable('webhookDelivery')
+    .set({ status: 'failed', lastError: 'endpoint_paused', nextAttemptAt: at, updatedAt: at })
+    .where('endpointId', '=', endpointId)
+    .where('status', '=', 'pending')
+    .execute()
+}
+
 export function createWebhookDeliveryService(
   database: Kysely<CloudDatabase>,
   options: WebhookDeliveryServiceOptions
@@ -96,10 +110,12 @@ export function createWebhookDeliveryService(
           'webhookEndpoint.id as endpointId',
           'webhookEndpoint.workspaceId'
         ])
-        .where('webhookEndpoint.paused', 'is', null)
+        // One a stopped worker left half sent is taken back even for a paused endpoint, for which
+        // it fails, so it is forgotten in time like any other.
         .where((expression) =>
           expression.or([
             expression.and([
+              expression('webhookEndpoint.paused', 'is', null),
               expression('webhookDelivery.status', '=', 'pending'),
               expression('webhookDelivery.nextAttemptAt', '<=', now)
             ]),
@@ -156,16 +172,16 @@ export function createWebhookDeliveryService(
     return endpoint
   }
 
-  /** Records how an attempt went, as long as this worker still holds the delivery. */
-  function settle(
+  /** Records how an attempt went; whether this worker still held the delivery to record it. */
+  async function settle(
     candidate: Claimed,
     claimId: string,
     at: Date,
     outcome: Outcome,
     executor: Kysely<CloudDatabase> = database
-  ) {
+  ): Promise<boolean> {
     const attemptCount = candidate.attemptCount + 1
-    return executor
+    const settled = await executor
       .updateTable('webhookDelivery')
       .set({
         ...outcome,
@@ -181,7 +197,8 @@ export function createWebhookDeliveryService(
       })
       .where('id', '=', candidate.id)
       .where('claimId', '=', claimId)
-      .execute()
+      .executeTakeFirst()
+    return settled.numUpdatedRows > 0n
   }
 
   /**
@@ -207,30 +224,27 @@ export function createWebhookDeliveryService(
         .where('paused', 'is', null)
         .executeTakeFirst()
       if (paused.numUpdatedRows === 0n) return
-      await transaction
-        .updateTable('webhookDelivery')
-        .set({ status: 'failed', lastError: 'endpoint_paused', nextAttemptAt: at, updatedAt: at })
-        .where('endpointId', '=', endpointId)
-        .where('status', '=', 'pending')
-        .execute()
+      await failWaiting(transaction, endpointId, at)
       await options.onPaused?.({ endpointId, workspaceId, url, reason }, transaction)
     })
   }
 
   /**
    * Notes a failure on the endpoint, as it stands now: the start of a run of failures, which a
-   * success since the batch was claimed has reset. Answers when the run started.
+   * success since the batch was claimed has reset. Answers when the run started, or null for an
+   * endpoint moved since, whose new address has not failed.
    */
-  async function failing(endpointId: string, at: Date): Promise<Date> {
+  async function failing({ id, url }: Admitted, at: Date): Promise<Date | null> {
     const row = await database
       .updateTable('webhookEndpoint')
       .set((expression) => ({
         failingSince: expression.fn.coalesce('failingSince', expression.val(at))
       }))
-      .where('id', '=', endpointId)
+      .where('id', '=', id)
+      .where('url', '=', url)
       .returning('failingSince')
       .executeTakeFirst()
-    return row?.failingSince ?? at
+    return row?.failingSince ?? null
   }
 
   /**
@@ -283,15 +297,17 @@ export function createWebhookDeliveryService(
     const settled = clock()
 
     if (responseStatus !== null && responseStatus >= 200 && responseStatus < 300) {
-      await settle(candidate, claimId, settled, {
+      const held = await settle(candidate, claimId, settled, {
         status: 'delivered',
         responseStatus,
         lastError: null
       })
+      if (!held) return null
       await database
         .updateTable('webhookEndpoint')
         .set({ failingSince: null })
-        .where('id', '=', candidate.endpointId)
+        .where('id', '=', admitted.id)
+        .where('url', '=', admitted.url)
         .where('failingSince', 'is not', null)
         .execute()
       return 'delivered'
@@ -310,13 +326,14 @@ export function createWebhookDeliveryService(
     // An address this runtime can never send to fails at once; anything else may recover.
     const exhausted = candidate.attemptCount + 1 >= WEBHOOK_MAXIMUM_ATTEMPTS
     const status = exhausted || error === 'invalid_address' ? 'failed' : 'pending'
-    await settle(candidate, claimId, settled, {
+    const held = await settle(candidate, claimId, settled, {
       status,
       responseStatus,
       lastError: error ?? `http_${responseStatus}`
     })
-    const since = await failing(candidate.endpointId, settled)
-    if (settled.getTime() - since.getTime() >= WEBHOOK_FAILING_PAUSE_MS) {
+    if (!held) return null
+    const since = await failing(admitted, settled)
+    if (since && settled.getTime() - since.getTime() >= WEBHOOK_FAILING_PAUSE_MS) {
       await pause(candidate, admitted, 'failing', settled)
     }
     return status

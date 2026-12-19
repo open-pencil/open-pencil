@@ -116,6 +116,7 @@ async function setUp(
       .executeTakeFirstOrThrow()
   return Object.assign(hook, {
     workspaceId,
+    endpoints,
     endpoint,
     secret,
     recorder,
@@ -485,6 +486,63 @@ describe('webhook delivery', () => {
       const later = new Date(Date.now() + 2 * DELIVERY.leaseDurationMs)
       await hook.deliveries.deliverPending({ ...DELIVERY, now: later })
       expect((await hook.state()).paused).toBe('gone')
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('an address changed mid-send leaves the old one’s failure behind', async () => {
+    const runtime = await createCloudTestDatabase()
+    try {
+      const hook = await setUp(runtime, ['document.created'])
+      await hook.created()
+      const started = new Date(Date.now() - WEBHOOK_FAILING_PAUSE_MS)
+      await runtime.database.updateTable('webhookEndpoint').set({ failingSince: started }).execute()
+      hook.onSend.push(async () => {
+        await hook.endpoints.update(alice.id, hook.workspaceId, hook.endpoint.id, {
+          url: 'https://new.example.com/hook'
+        })
+      })
+      hook.answers.push(500)
+      await hook.deliveries.deliverPending(DELIVERY)
+      expect(await hook.state()).toEqual({ paused: null, failingSince: null })
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('turning an endpoint off fails what waits for it', async () => {
+    const runtime = await createCloudTestDatabase()
+    try {
+      const hook = await setUp(runtime, ['document.created'])
+      await hook.created()
+      const turn = (enabled: boolean) =>
+        hook.endpoints.update(alice.id, hook.workspaceId, hook.endpoint.id, { enabled })
+      await turn(false)
+      await turn(true)
+      expect(await hook.deliveries.deliverPending(DELIVERY)).toMatchObject({ claimed: 0 })
+      expect((await hook.rows())[0]).toMatchObject({
+        status: 'failed',
+        lastError: 'endpoint_paused'
+      })
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('a delivery a stopped worker left half sent fails once its endpoint is paused', async () => {
+    const runtime = await createCloudTestDatabase()
+    try {
+      const hook = await setUp(runtime, ['document.created'])
+      await hook.created()
+      await runtime.database
+        .updateTable('webhookDelivery')
+        .set({ status: 'sending', claimId: crypto.randomUUID(), claimedAt: new Date(0) })
+        .execute()
+      await runtime.database.updateTable('webhookEndpoint').set({ paused: 'failing' }).execute()
+      expect(await hook.deliveries.deliverPending(DELIVERY)).toMatchObject({ failed: 1 })
+      expect(hook.sent).toEqual([])
+      expect((await hook.rows())[0]?.status).toBe('failed')
     } finally {
       await runtime.close()
     }
