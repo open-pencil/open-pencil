@@ -312,3 +312,19 @@ describe('reset and a renamed instance in slot content', () => {
     expect(first.name).toBe('Icon')
   })
 })
+
+describe('reset around swaps and slots', () => {
+  test('resetting a card puts a swapped icon back and keeps the content of its slot', () => {
+    const { api, icon, other, card } = nestedIcon()
+    icon.createSlot()
+    other.createSlot()
+    const copy = card.createInstance()
+    const glyph = () => copy.children[0]
+    glyph().swapComponent(other)
+    const supplied = api.createRectangle()
+    glyph().children[1].appendChild(supplied)
+    copy.removeOverrides()
+    expect(shown(glyph())).toBe(icon.id)
+    expect(glyph().children[1].children.map((node) => node.id)).toEqual([supplied.id])
+  })
+})
