@@ -81,9 +81,16 @@ export function electCloudSaver(
 async function catchUpWithServer(store: EditorStore): Promise<void> {
   const binding = store.getStorageBinding()
   if (!binding) return
+  const before = store.getStorageSaveBase()
   const documents = await createStorageAdapter(binding).listDocuments()
   const current = documents.find((document) => document.id === binding.documentId)
-  if (current?.revision && store.getStorageBinding() === binding) {
+  // A save made meanwhile already builds on the room's edits, and its successors on it: its base
+  // stays, so the room can tell its upload is the tab's own.
+  if (
+    current?.revision &&
+    store.getStorageBinding() === binding &&
+    store.getStorageSaveBase() === before
+  ) {
     store.setStorageSaveBase({ localRevision: null, remoteRevision: current.revision })
   }
 }

@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { createDeferred } from '@open-pencil/std/async'
 
@@ -8,7 +8,7 @@ import { readStorageConflict, takeStoredVersion } from '@/app/storage/sync'
 
 import { openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/cloud'
 import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
-import { binding, useStorageWindows } from '#tests/helpers/storage/windows'
+import { binding, setOnline, useStorageWindows } from '#tests/helpers/storage/windows'
 
 const storage = useStorageWindows()
 const { openWindow } = storage
@@ -56,5 +56,41 @@ describe('a room’s checkpoint that conflicts', () => {
 
     expect(room.session.saves.unsaved()).toBe(true)
     current.resolve(false)
+  })
+})
+
+describe('a room’s saver catching up with the server', () => {
+  test('tells the room a save that landed meanwhile is saved once it uploads', async () => {
+    const inRoom = await openWindow()
+    // The saver reads the server's latest revision as it is elected; the answer waits.
+    const listed = createDeferred<undefined>()
+    const answer = createDeferred<undefined>()
+    const list = storage.provider.adapter.listDocuments.bind(storage.provider.adapter)
+    let answered: Promise<unknown> = Promise.resolve()
+    spyOn(storage.provider.adapter, 'listDocuments').mockImplementationOnce(() => {
+      listed.resolve(undefined)
+      const answering = (async () => {
+        await answer.promise
+        return list()
+      })()
+      answered = answering
+      return answering
+    })
+    const room = openRoom(await startRelay(), inRoom, {
+      documentId: binding.documentId,
+      name: 'Grace'
+    })
+    await listed.promise
+    // An edit is saved while the answer waits, and uploads only once the saver has caught up.
+    setOnline(false)
+    editRoom(inRoom, 'Room')
+    await until(() => room.session.saves.unsaved())
+    expect(await inRoom.saveFigFile()).toBe(true)
+    answer.resolve(undefined)
+    await answered
+    setOnline(true)
+    await drain()
+
+    await until(() => !room.session.saves.unsaved())
   })
 })
