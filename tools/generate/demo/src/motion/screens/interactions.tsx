@@ -1,4 +1,7 @@
 /** @jsxImportSource @open-pencil/design-jsx */
+
+import { Icon } from '#demo/document/elements'
+
 import {
   Ellipse,
   Frame,
@@ -11,13 +14,12 @@ import {
 
 import { MOTION_SCENES } from '../names'
 import { LUMEN } from '../palette'
+import { blob, circle, curve, evenly, polygons, polyline, type Point } from '../paths'
 
 const TILES = ['Loading', 'Saved', 'Liked', 'Alert', 'Download'] as const
-const RING = 'M32 2A30 30 0 1 1 31.99 2'
-const HEART =
-  'M30 52C30 52 2 35 2 17C2 8.5 8.5 2 17 2C22.5 2 27.5 5 30 9.5C32.5 5 37.5 2 43 2C51.5 2 58 8.5 58 17C58 35 30 52 30 52Z'
-const BELL =
-  'M24 2C14 2 8 10 8 20V34L2 42H46L40 34V20C40 10 34 2 24 2ZM18 48C18 51.5 20.5 54 24 54S30 51.5 30 48'
+/** The spinner's circle, 30 px round, with room in its 64 px box for the stroke. */
+const RING = circle(30, 2)
+const ICON_SIZE = 56
 
 /** A heading and a caption at the top of a board. */
 function header(title: string, caption: string, x: number) {
@@ -135,7 +137,11 @@ export function interactions(): TreeNode {
           y={20}
           w={32}
           h={24}
-          d="M2 12L12 22L30 2"
+          d={polyline([
+            [2, 12],
+            [12, 22],
+            [30, 2]
+          ])}
           stroke={LUMEN.green}
           strokeWidth={5}
           strokeCap="round"
@@ -149,36 +155,43 @@ export function interactions(): TreeNode {
           ]}
         />
       </Ellipse>
-      <Vector
+      <Frame
         name="Heart"
-        x={400}
-        y={186}
-        w={60}
-        h={54}
-        d={HEART}
-        bg={LUMEN.line}
+        x={402}
+        y={185}
+        w={ICON_SIZE}
+        h={ICON_SIZE}
         keyframes={{
-          'fills/0/color': [
-            { time: 0.4, value: LUMEN.line },
-            { time: 0.6, value: LUMEN.pink, easing: 'ease-out' },
-            { time: 2.6, value: LUMEN.pink },
-            { time: 3, value: LUMEN.line, easing: 'ease-in' }
-          ],
           scale: [
             { time: 0.4, value: { x: 1, y: 1 } },
             { time: 0.6, value: { x: 0.75, y: 0.75 }, easing: 'ease-in' },
             { time: 1.2, value: { x: 1, y: 1 }, easing: 'SPRING_PRESET_TWO' }
           ]
         }}
-      />
-      <Vector
+      >
+        <Icon name="lucide:heart" size={ICON_SIZE} color={LUMEN.faint} />
+        <Frame
+          name="Liked"
+          w={ICON_SIZE}
+          h={ICON_SIZE}
+          keyframes={{
+            opacity: [
+              { time: 0.4, value: 0 },
+              { time: 0.6, value: 1, easing: 'ease-out' },
+              { time: 2.6, value: 1 },
+              { time: 3, value: 0, easing: 'ease-in' }
+            ]
+          }}
+        >
+          <Icon name="lucide:heart" size={ICON_SIZE} color={LUMEN.pink} />
+        </Frame>
+      </Frame>
+      <Frame
         name="Bell"
-        x={570}
-        y={182}
-        w={48}
-        h={56}
-        d={BELL}
-        bg="#FBBF24"
+        x={566}
+        y={184}
+        w={ICON_SIZE}
+        h={ICON_SIZE}
         keyframes={{
           rotation: [
             { time: 0.3, value: 0 },
@@ -189,7 +202,9 @@ export function interactions(): TreeNode {
             { time: 1.2, value: 0, easing: 'GENTLE_SPRING' }
           ]
         }}
-      />
+      >
+        <Icon name="lucide:bell" size={ICON_SIZE} color="#FBBF24" />
+      </Frame>
       <Ellipse
         name="Badge"
         x={604}
@@ -217,17 +232,12 @@ export function interactions(): TreeNode {
         stroke={LUMEN.muted}
         strokeWidth={4}
       />
-      <Vector
+      <Frame
         name="Arrow"
-        x={724}
+        x={720}
         y={178}
-        w={32}
+        w={40}
         h={40}
-        d="M16 2V36M4 24L16 36L28 24"
-        stroke={LUMEN.sky}
-        strokeWidth={5}
-        strokeCap="round"
-        strokeJoin="round"
         keyframes={{
           translationY: [
             { time: 0, value: -10 },
@@ -240,22 +250,74 @@ export function interactions(): TreeNode {
             { time: 0.3, value: 1, easing: 'ease-out' }
           ]
         }}
-      />
+      >
+        <Icon name="lucide:arrow-down" size={40} color={LUMEN.sky} />
+      </Frame>
     </Frame>
   )
 }
 
-const PLAY_GLYPH = 'M10 4L27.3 14.2L27.3 33.8L10 44ZM26.7 13.8L44 23.5L44 24.5L26.7 34.2Z'
-const PAUSE_GLYPH = 'M8 4L20 4L20 44L8 44ZM28 4L40 4L40 44L28 44Z'
+/**
+ * Play and pause, each as two four-cornered shapes so one can become the other: play is a
+ * triangle cut in two, pause its two bars.
+ */
+const PLAY_GLYPH = polygons([
+  [
+    [10, 4],
+    [27.3, 14.2],
+    [27.3, 33.8],
+    [10, 44]
+  ],
+  [
+    [26.7, 13.8],
+    [44, 23.5],
+    [44, 24.5],
+    [26.7, 34.2]
+  ]
+])
+const PAUSE_GLYPH = polygons([
+  [
+    [8, 4],
+    [20, 4],
+    [20, 44],
+    [8, 44]
+  ],
+  [
+    [28, 4],
+    [40, 4],
+    [40, 44],
+    [28, 44]
+  ]
+])
+
+/** The waveform's three shapes: its peaks, 40 px apart, at the heights each has. */
 const WAVES = [
-  'M0 30C20 30 20 6 40 6C60 6 60 54 80 54C100 54 100 14 120 14C140 14 140 30 160 30',
-  'M0 30C20 30 20 48 40 48C60 48 60 4 80 4C100 4 100 50 120 50C140 50 140 30 160 30',
-  'M0 30C20 30 20 20 40 20C60 20 60 40 80 40C100 40 100 24 120 24C140 24 140 30 160 30'
-] as const
-const BLOBS = [
-  'M0 44C0 10 60 0 120 8C180 16 240 0 300 10C340 17 360 24 360 44C360 70 320 88 240 80C180 74 120 88 60 80C20 75 0 70 0 44Z',
-  'M0 44C0 24 60 20 120 4C180 0 240 22 300 2C340 6 360 30 360 44C360 60 320 70 240 88C180 84 120 66 60 86C20 82 0 60 0 44Z'
-] as const
+  [30, 6, 54, 14, 30],
+  [30, 48, 4, 50, 30],
+  [30, 20, 40, 24, 30]
+].map((heights) => curve(evenly(40, heights)))
+
+/** The blob breathing between two outlines, each through the same six points moved. */
+const BLOBS = (
+  [
+    [
+      [0, 44],
+      [120, 8],
+      [300, 10],
+      [360, 44],
+      [240, 80],
+      [60, 80]
+    ],
+    [
+      [0, 44],
+      [120, 4],
+      [300, 2],
+      [360, 44],
+      [240, 88],
+      [60, 86]
+    ]
+  ] satisfies Point[][]
+).map(blob)
 
 /**
  * Paths that change shape, which Lottie carries and CSS cannot: a play glyph that becomes pause

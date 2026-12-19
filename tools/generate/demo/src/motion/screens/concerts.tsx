@@ -10,6 +10,7 @@ import {
 
 import { MOTION_SCENES } from '../names'
 import { LUMEN, PHONE } from '../palette'
+import { area, segments, type Point } from '../paths'
 import { PIN_SLOT } from './slots'
 
 const SHOWS = [
@@ -23,6 +24,52 @@ const SHOWS = [
   { name: 'Neon Tide', place: 'Lux Frágil · 23:30', a: '#06B6D4', b: LUMEN.deep, tag: 'Few left' },
   { name: 'Glasshouse', place: 'Musicbox · Sat 22:00', a: '#22C55E', b: '#0EA5E9', tag: 'Sat' }
 ] as const
+
+type Street = readonly [Point, Point]
+
+/** The map's wide roads, each from one edge of the map to another. */
+const AVENUES: Street[] = [
+  [
+    [0, 118],
+    [350, 61]
+  ],
+  [
+    [0, 218],
+    [350, 171]
+  ],
+  [
+    [61, 0],
+    [108, 300]
+  ],
+  [
+    [221, 0],
+    [249, 300]
+  ]
+]
+
+/** The narrow streets between them. */
+const STREETS: Street[] = [
+  [
+    [0, 39],
+    [350, 11]
+  ],
+  [
+    [0, 168],
+    [350, 116]
+  ],
+  [
+    [151, 0],
+    [174, 300]
+  ],
+  [
+    [301, 0],
+    [319, 300]
+  ],
+  [
+    [11, 0],
+    [39, 300]
+  ]
+]
 
 /** Concerts near you: a map whose venue pin is Airbnb's PinJump, brought in as its file. */
 export function concerts(): TreeNode {
@@ -69,7 +116,16 @@ export function concerts(): TreeNode {
           y={190}
           w={350}
           h={110}
-          d="M0 60C60 30 120 70 190 50C250 33 300 10 350 20V110H0Z"
+          d={area(
+            [
+              [0, 60],
+              [95, 48],
+              [190, 50],
+              [270, 28],
+              [350, 20]
+            ],
+            110
+          )}
           bg="#1E1B3A"
         />
         <Vector
@@ -78,7 +134,7 @@ export function concerts(): TreeNode {
           y={0}
           w={350}
           h={300}
-          d="M0 118L350 61M0 218L350 171M61 0L108 300M221 0L249 300"
+          d={segments(AVENUES)}
           stroke={LUMEN.line}
           strokeWidth={10}
           strokeCap="round"
@@ -89,7 +145,7 @@ export function concerts(): TreeNode {
           y={0}
           w={350}
           h={300}
-          d="M0 39L350 11M0 168L350 116M151 0L174 300M301 0L319 300M11 0L39 300"
+          d={segments(STREETS)}
           stroke={LUMEN.raised}
           strokeWidth={4}
           strokeCap="round"

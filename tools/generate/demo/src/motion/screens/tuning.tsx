@@ -10,6 +10,7 @@ import {
 
 import { MOTION_SCENES } from '../names'
 import { LUMEN, PHONE } from '../palette'
+import { circle } from '../paths'
 import { RINGS_SLOT } from './slots'
 
 /** The rings' size: the disc on the Tuning screen holds them whole. */
@@ -21,9 +22,6 @@ const RINGS = [
   { radius: 54, color: LUMEN.pink, turn: 360, grow: 0.25 },
   { radius: 34, color: LUMEN.amber, turn: -720, grow: 0.5 }
 ] as const
-
-/** A whole circle of `radius` as path data, from its top, in a box twice the radius. */
-const circle = (radius: number) => `M${radius} 0A${radius} ${radius} 0 1 1 ${radius - 0.01} 0`
 
 /**
  * Tuning rings, drawn and keyed here: three arcs that grow, shrink, and turn at their own speeds

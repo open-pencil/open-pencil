@@ -1,4 +1,7 @@
 /** @jsxImportSource @open-pencil/design-jsx */
+
+import { Icon } from '#demo/document/elements'
+
 import {
   Ellipse,
   Frame,
@@ -12,6 +15,7 @@ import {
 
 import { MOTION_SCENES } from '../names'
 import { LUMEN, PHONE } from '../palette'
+import { area } from '../paths'
 import { LIKE_SLOT } from './slots'
 
 /** The equalizer's bars and the moments each changes height, every half second of the loop. */
@@ -175,7 +179,16 @@ export function nowPlaying(): TreeNode {
           y={170}
           w={250}
           h={140}
-          d="M0 60C40 30 80 20 125 45C170 70 210 40 250 25V140H0Z"
+          d={area(
+            [
+              [0, 60],
+              [70, 28],
+              [125, 45],
+              [185, 58],
+              [250, 25]
+            ],
+            140
+          )}
           bg="#4C1D95"
           opacity={0.9}
           keyframes={{
@@ -191,7 +204,16 @@ export function nowPlaying(): TreeNode {
           y={215}
           w={250}
           h={95}
-          d="M0 50C50 20 95 35 140 50C185 65 220 40 250 30V95H0Z"
+          d={area(
+            [
+              [0, 50],
+              [70, 28],
+              [140, 50],
+              [200, 58],
+              [250, 30]
+            ],
+            95
+          )}
           bg="#2E1065"
           keyframes={{
             translationY: [
@@ -284,16 +306,16 @@ export function nowPlaying(): TreeNode {
       <Text name="Length" x={326} y={570} w={32} textAlign="right" size={12} color={LUMEN.muted}>
         3:52
       </Text>
-      <Vector
+      <Frame
         name="Previous"
-        x={84}
-        y={636}
-        w={26}
-        h={24}
-        d="M24 2L8 12L24 22ZM2 2H6V22H2Z"
-        bg={LUMEN.text}
+        x={83}
+        y={634}
+        w={28}
+        h={28}
         presets={[{ kind: 'opacity', offset: 1.3, settings: { duration: 0.5 } }]}
-      />
+      >
+        <Icon name="lucide:skip-back" size={28} color={LUMEN.text} />
+      </Frame>
       <Ellipse
         name="Play"
         x={159}
@@ -313,26 +335,20 @@ export function nowPlaying(): TreeNode {
           ]
         }}
       >
-        <Vector
-          name="Pause"
-          x={25}
-          y={23}
-          w={22}
-          h={26}
-          d="M0 0H8V26H0ZM14 0H22V26H14Z"
-          bg="#FFFFFF"
-        />
+        <Frame name="Pause" x={20} y={20} w={32} h={32}>
+          <Icon name="lucide:pause" size={32} color="#FFFFFF" />
+        </Frame>
       </Ellipse>
-      <Vector
+      <Frame
         name="Next"
-        x={280}
-        y={636}
-        w={26}
-        h={24}
-        d="M2 2L18 12L2 22ZM20 2H24V22H20Z"
-        bg={LUMEN.text}
+        x={279}
+        y={634}
+        w={28}
+        h={28}
         presets={[{ kind: 'opacity', offset: 1.3, settings: { duration: 0.5 } }]}
-      />
+      >
+        <Icon name="lucide:skip-forward" size={28} color={LUMEN.text} />
+      </Frame>
       <Frame name="Equalizer" x={150} y={724} w={90} h={36}>
         {Array.from({ length: BARS }, (_, bar) => (
           <Rectangle

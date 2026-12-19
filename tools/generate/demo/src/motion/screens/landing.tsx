@@ -1,4 +1,7 @@
 /** @jsxImportSource @open-pencil/design-jsx */
+
+import { Icon } from '#demo/document/elements'
+
 import {
   Ellipse,
   Frame,
@@ -12,6 +15,7 @@ import {
 
 import { MOTION_SCENES } from '../names'
 import { LUMEN, WIDE } from '../palette'
+import { curve, type Point } from '../paths'
 
 const LOOP = 7
 
@@ -39,8 +43,23 @@ const SPARKLES = [
   { x: 740, y: 560, size: 26, shows: 2.6 }
 ] as const
 
-const WAVEFORM =
-  'M0 30C20 30 25 8 45 8S70 52 90 52S115 14 135 14S160 46 180 46S205 2 225 2S250 58 270 58S295 18 315 18S340 42 360 42S385 10 405 10S430 50 450 50S475 22 495 22S520 36 540 36S555 30 560 30'
+/** The waveform under the headline: its peaks, swinging wide in the middle and settling. */
+const WAVEFORM = curve([
+  [0, 30],
+  [45, 8],
+  [90, 52],
+  [135, 14],
+  [180, 46],
+  [225, 2],
+  [270, 58],
+  [315, 18],
+  [360, 42],
+  [405, 10],
+  [450, 50],
+  [495, 22],
+  [540, 36],
+  [560, 30]
+] satisfies Point[])
 
 /**
  * Lumen 3's landing hero on a seven-second loop: the headline staggers in by word with a blur, the
@@ -209,15 +228,10 @@ export function landing(): TreeNode {
         <Text size={16} weight={600} color="#FFFFFF">
           Start listening
         </Text>
-        <Vector
+        <Frame
           name="Arrow"
-          w={16}
-          h={14}
-          d="M0 7H14M8 1L14 7L8 13"
-          stroke="#FFFFFF"
-          strokeWidth={2}
-          strokeCap="round"
-          strokeJoin="round"
+          w={18}
+          h={18}
           keyframes={{
             translationX: [
               { time: 3, value: 0 },
@@ -225,7 +239,9 @@ export function landing(): TreeNode {
               { time: 3.9, value: 0, easing: 'GENTLE_SPRING' }
             ]
           }}
-        />
+        >
+          <Icon name="lucide:arrow-right" size={18} color="#FFFFFF" />
+        </Frame>
       </Frame>
       <Text
         name="Trial"
