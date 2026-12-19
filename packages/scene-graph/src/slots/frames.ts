@@ -89,7 +89,8 @@ interface ParkedSlot {
   name: string
   /** Content layer ids, in layer order. */
   content: string[]
-  ownerId: string
+  /** The instance whose slot held it, which a switch may rename but keeps. */
+  owner: SceneNode
   propertyId: string
 }
 
@@ -148,7 +149,7 @@ export function detachOwnedSlotContent(graph: SceneGraph, instance: SceneNode): 
         continue
       const content = [...frame.childIds]
       for (const id of content) graph.insertChildAt(id, instance.id, instance.childIds.length)
-      parked.slots.push({ path, name, content, ownerId: owner.id, propertyId })
+      parked.slots.push({ path, name, content, owner, propertyId })
       // A nested copy may be renamed after the layer it copies next; restoring assigns it again.
       if (owner.id !== instance.id) unassignSlotContent(graph, owner, propertyId)
     }
@@ -158,7 +159,8 @@ export function detachOwnedSlotContent(graph: SceneGraph, instance: SceneNode): 
 }
 
 function assignsOtherContent(owner: SceneNode, propertyId: string, slot: ParkedSlot): boolean {
-  const parkedFromHere = owner.id === slot.ownerId && propertyId === slot.propertyId
+  // The same layer, though the switch may have renamed it after the one it copies now.
+  const parkedFromHere = owner === slot.owner && propertyId === slot.propertyId
   return !parkedFromHere && Object.hasOwn(owner.componentPropertyAssignments, propertyId)
 }
 

@@ -314,6 +314,32 @@ describe('content an instance claimed', () => {
     expect(graph.getNode(content.id)).toBe(content)
   })
 
+  test('stays in a nested instance’s slot through a switch between variants that fill it too', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const { small } = panel(graph, page)
+    const set = graph.createNode('COMPONENT_SET', page.id, { name: 'Outer' })
+    const variant = (name: string) => {
+      const component = graph.createNode('COMPONENT', set.id, { name })
+      const nested = expectDefined(graph.createInstance(small.id, component.id))
+      const scope = slotScope(graph, graph.getChildren(nested.id)[0].id)
+      if (scope.kind === 'slot') claimSlotContent(graph, scope)
+      return component
+    }
+    const first = variant('State=First')
+    const second = variant('State=Second')
+    const outer = expectDefined(graph.createInstance(first.id, page.id))
+    const nested = () => graph.getChildren(outer.id)[0]
+    const scope = slotScope(graph, graph.getChildren(nested().id)[0].id)
+    if (scope.kind !== 'slot') throw new Error('Expected a slot')
+    claimSlotContent(graph, scope)
+    const mine = graph.createNode('TEXT', scope.frame.id, { name: 'Mine' })
+
+    graph.swapInstanceComponent(outer.id, second.id)
+
+    expect(slotChildren(graph, nested())).toContain(mine.name)
+  })
+
   test('reset drops what the instance overrode inside a nested instance in the slot', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
