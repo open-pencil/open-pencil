@@ -1,0 +1,1 @@
+- HTML import takes the corner radius a page draws when a stylesheet rule overrides the one in an element's `style` attribute.
