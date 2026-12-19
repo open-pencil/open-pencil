@@ -1,8 +1,14 @@
 import { expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { hasLayerOverride, setLayerOverride } from '@open-pencil/scene-graph/instances'
+import {
+  hasLayerOverride,
+  instanceLayerId,
+  recordInstanceOverride,
+  setLayerOverride
+} from '@open-pencil/scene-graph/instances'
 import { DEFAULT_HISTORY_LIMIT } from '@open-pencil/scene-graph/undo'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 /**
  * A List component whose layer A an instance overrides, deleted, then `edits` other edits that
@@ -90,4 +96,58 @@ test('a removed copy inside a nested instance an outer switch renamed comes back
   const back = extraCopy()
   expect(back?.opacity).toBe(0.3)
   expect(back && hasLayerOverride(graph, back, 'opacity')).toBe(true)
+})
+
+/** A Row holding two Badge instances, and an instance of it overriding both Badges' Extra layer. */
+function rowWithBadges() {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
+  const extra = graph.createNode('RECTANGLE', badge.id, { name: 'Extra' })
+  const row = graph.createNode('COMPONENT', page, { name: 'Row' })
+  const badges = [0, 1].map(() => expectDefined(graph.createInstance(badge.id, row.id)))
+  const instance = expectDefined(graph.createInstance(row.id, page))
+  const nested = graph.getChildren(instance.id)
+  for (const { id } of nested) {
+    const copy = expectDefined(graph.getNode(id)?.childIds[0])
+    graph.updateNode(copy, { opacity: 0.3 })
+    recordInstanceOverride(graph, copy, ['opacity'])
+  }
+  const removeExtra = () => {
+    graph.deleteNode(extra.id)
+    graph.syncInstances(badge.id)
+  }
+  const restoreExtra = () => {
+    graph.createNodeWithId(extra.id, 'RECTANGLE', badge.id, { name: 'Extra' })
+    graph.syncInstances(badge.id)
+  }
+  return { graph, page, badge, row, badges, instance, nested, removeExtra, restoreExtra }
+}
+
+test('copies renamed in a chain are all forgotten once undo can no longer reach them', () => {
+  const { graph, page, badge, row, badges, instance, nested, removeExtra, restoreExtra } =
+    rowWithBadges()
+  removeExtra()
+  // A Badge the Row gains before its instances sync, whose id the second copy takes.
+  const third = expectDefined(graph.createInstance(badge.id, row.id))
+  const [firstId, secondId] = nested.map((node) => node.id)
+  expect(secondId).toBe(instanceLayerId(instance.id, [badges[1].id]))
+  graph.renameNodes(
+    new Map([
+      [firstId, secondId],
+      [secondId, instanceLayerId(instance.id, [third.id])]
+    ])
+  )
+  const other = graph.createNode('COMPONENT', page, { name: 'Other' })
+  graph.createInstance(other.id, page)
+  for (let i = 0; i < DEFAULT_HISTORY_LIMIT; i++) {
+    const layer = graph.createNode('RECTANGLE', other.id)
+    graph.syncInstances(other.id)
+    graph.deleteNode(layer.id)
+    graph.syncInstances(other.id)
+  }
+
+  restoreExtra()
+
+  expect(nested.map((node) => graph.getChildren(node.id)[0].opacity)).toEqual([1, 1])
 })

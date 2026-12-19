@@ -112,12 +112,17 @@ export function renameRemovedCopies(graph: SceneGraph, renames: ReadonlyMap<stri
     }
     const copies = store.byOwner.get(owner)
     if (!copies) continue
+    // A removal names the copies it kept, so their keys move along. A copy a later removal kept
+    // again belongs to that one. One pass reads every key as it was, as renames can chain.
+    for (const removals of new Set([...copies.values()].map((entry) => entry.removals)))
+      removals.keys = removals.keys.map(([ownerId, copyId]) =>
+        ownerId === owner && copies.get(copyId)?.removals === removals
+          ? [ownerId, rebaseId(copyId)]
+          : [ownerId, copyId]
+      )
     const moved = new Map<string, RemovedCopy>()
     for (const [copyId, entry] of copies) {
-      const id = rebaseId(copyId)
-      // A removal names the copy it kept, which a later sync keeps from evicting it.
-      for (const key of entry.removals.keys) if (key[0] === owner && key[1] === copyId) key[1] = id
-      moved.set(id, {
+      moved.set(rebaseId(copyId), {
         nodes: entry.nodes.map((node) => ({
           ...node,
           id: rebaseId(node.id),
