@@ -6,6 +6,7 @@ import {
   generatedFrameKind,
   generatedFrameOwner,
   generatedFrameText,
+  inspectedFrame,
   isGeneratedFrame
 } from '@open-pencil/scene-graph/generated'
 import { maxOf } from '@open-pencil/std/arrays'
@@ -208,8 +209,10 @@ export function createTextEditInput(options: TextEditInputOptions) {
     if (!generated && !editor.graph.isContainer(selectedId)) return false
     const hit = getContainerDescendantHit(selectedId, cx, cy)
     // A generated frame is gone into only at a layer it embeds, such as a spec's instance; the
-    // sublayers it draws are edited through it.
-    if (generated && !(hit?.parentId === selectedId && embedsLayer(selectedNode, hit))) return false
+    // sublayers it draws are edited through it, unless it lets them be read.
+    const reads = generatedFrameKind(selectedNode)?.inspects === true
+    if (generated && !reads && !(hit?.parentId === selectedId && embedsLayer(selectedNode, hit)))
+      return false
     editor.enterContainer(selectedId)
     // A text one level down is selected first; the next double-click edits it, as in Figma.
     if (hit) editor.select([hit.id])
@@ -235,6 +238,11 @@ export function createTextEditInput(options: TextEditInputOptions) {
 
     const found = hitTestLayer(cx, cy, true)
     if (!found) return
+    // A layer a generated frame drew to be read is selected, never typed into.
+    if (inspectedFrame(editor.graph, found)) {
+      editor.select([found.id])
+      return
+    }
     // A generated frame's sublayers are edited through the frame.
     const hit = generatedFrameOwner(editor.graph, found) ?? found
     // A read-only document selects what a double-click would edit, as Figma does.

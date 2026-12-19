@@ -53,6 +53,14 @@ export class MoveOnlyLayersError extends RefusedEditError {
   }
 }
 
+/** Raised by an edit while a layer a generated frame drew is selected to be read. */
+export class InspectedLayerError extends RefusedEditError {
+  constructor() {
+    super("Can't change a rendered layer; change its component's source or props")
+    this.name = 'InspectedLayerError'
+  }
+}
+
 function isThenable(value: unknown): value is PromiseLike<unknown> {
   return (
     typeof value === 'object' &&
@@ -265,6 +273,11 @@ export function createReadOnlyActions(
   function refusal(action: string, args: readonly unknown[] = []): RefusedEditError | null {
     if (action === 'undoAction') return historyRefusal('undo')
     if (action === 'redoAction') return historyRefusal('redo')
+    // What a generated frame drew is read: not even its paths are reshaped, which fixed layers
+    // still allow.
+    if (ctx.state.inspecting && !movePolicy.isHostEdit() && !READ_ONLY_ACTIONS.has(action)) {
+      return new InspectedLayerError()
+    }
     return refusalFor(action, judgedProfile(), args, ctx.graph)
   }
 

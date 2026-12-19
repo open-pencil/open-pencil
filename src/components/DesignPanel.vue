@@ -16,6 +16,7 @@ import { openLibraryReview, useLibraryService } from '@/app/libraries'
 import { openLibraryBrowser } from '@/app/libraries/browser/request'
 import { instanceCommunityLibrary } from '@/app/libraries/main-component'
 import CodeComponentSection from '@/components/code-component/CodeComponentSection.vue'
+import RenderedLayerPanel from '@/components/code-component/RenderedLayerPanel.vue'
 import ConnectorSection from '@/components/figjam/connector/ConnectorSection.vue'
 import ShapeWithTextSection from '@/components/figjam/shape-with-text/ShapeWithTextSection.vue'
 import StickySection from '@/components/figjam/sticky/StickySection.vue'
@@ -129,6 +130,9 @@ const communityLibrary = computed(() => {
     <FramePresetsSection />
   </div>
 
+  <!-- A layer a code component rendered is read, not edited. -->
+  <RenderedLayerPanel v-else-if="store.state.inspecting && multiCount === 1 && node" :node="node" />
+
   <!-- Multi-select summary -->
   <div
     v-else-if="multiCount > 1"
@@ -168,7 +172,9 @@ const communityLibrary = computed(() => {
   </div>
 
   <!-- Single selection: retain one paused subtree while frame presets are shown. -->
-  <RetainedPanel :active="activeTool !== 'FRAME' && multiCount === 1 && !!node">
+  <RetainedPanel
+    :active="activeTool !== 'FRAME' && multiCount === 1 && !!node && !store.state.inspecting"
+  >
     <div
       v-if="node"
       data-test-id="design-panel-single"

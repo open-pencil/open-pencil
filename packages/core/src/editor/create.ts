@@ -90,7 +90,7 @@ export function createEditor(options?: EditorOptions) {
   const state: EditorState = options?.state ?? createDefaultEditorState(_graph.getPages()[0].id)
   state.documentKind = _graph.documentKind
   state.activeTool = offeredTool(state, state.activeTool)
-  const signals = createEditorSignals(state)
+  const signals = createEditorSignals(state, () => _graph)
   const {
     emitEditorEvent,
     onEditorEvent,

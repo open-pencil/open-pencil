@@ -60,7 +60,7 @@ async function run(action: HostAction): Promise<Pick<HostSuccess, 'snapshot' | '
     await mount.component.update(action.props, action.slots ?? [])
     await settled(mount.element)
     return {
-      snapshot: snapshot(mount.element),
+      snapshot: action.reads === false ? undefined : await snapshot(mount.element),
       props: mount.component.props,
       slots: mount.slots
     }
@@ -91,7 +91,11 @@ async function run(action: HostAction): Promise<Pick<HostSuccess, 'snapshot' | '
     )
     mounts.set(action.mount, { element, style, component: mounted, slots: compiled.slots })
     await settled(element)
-    return { snapshot: snapshot(element), props: mounted.props, slots: compiled.slots }
+    return {
+      snapshot: action.reads === false ? undefined : await snapshot(element),
+      props: mounted.props,
+      slots: compiled.slots
+    }
   } catch (error) {
     if (!mounts.has(action.mount)) {
       element.remove()

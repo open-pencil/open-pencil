@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { createEditor, InspectedLayerError, resolveEditorProfile } from '@open-pencil/core'
 import {
   createCodeInstance,
   type CodeComponentRender,
@@ -10,6 +11,8 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import {
   codePropControls,
+  codeSourceLayers,
+  withCodeSource,
   codeSlotBoxes,
   codeSlotPlaceholderId,
   codeSlotRows,
@@ -226,5 +229,73 @@ test('its slots are those its source declared, then any other its layers are con
   })
   expect(codeSlotRows(graph, getNodeOrThrow(graph, react.id))).toEqual([
     { slot: 'default', layerIds: [] }
+  ])
+})
+
+/** An editor on a code instance whose card and text say where their source writes them. */
+function editorWithRender() {
+  const { graph, id } = instanceWithLayers()
+  const card = graph.getChildren(id)[0]
+  const text = graph.getChildren(card.id)[0]
+  graph.updateNode(card.id, { pluginData: withCodeSource(card, '1:11') })
+  graph.updateNode(text.id, { pluginData: withCodeSource(text, '3:5') })
+  const editor = createEditor({ graph })
+  return { editor, id, card, text }
+}
+
+test('a rendered layer is selected to be read, and nothing changes while it is', () => {
+  const { editor, id, card, text } = editorWithRender()
+
+  editor.select([text.id])
+  expect([...editor.state.selectedIds]).toEqual([text.id])
+  expect(resolveEditorProfile(editor.state).layerEdits).toBe('none')
+  expect(() => editor.updateNode(text.id, { x: 99 })).toThrow(InspectedLayerError)
+  expect(() => editor.deleteSelected()).toThrow(InspectedLayerError)
+  expect(getNodeOrThrow(editor.graph, text.id).x).toBe(16)
+
+  // Enter and Shift+Enter move through the render as through any layers.
+  editor.select([id])
+  expect(resolveEditorProfile(editor.state).layerEdits).toBe('all')
+  editor.selectChildren()
+  expect([...editor.state.selectedIds]).toEqual([card.id])
+  editor.selectParent()
+  expect([...editor.state.selectedIds]).toEqual([id])
+})
+
+test('the host draws a component again while one of its layers is read', () => {
+  const { editor, id, text } = editorWithRender()
+  editor.select([text.id])
+
+  editor.asHost(() =>
+    editor.recordEdit({ label: 'Draw components', selection: 'keep' }, () => {
+      setCodeInstanceLayers(editor.graph, id, rendered('Again'))
+    })
+  )
+
+  const card = editor.graph.getChildren(id)[0]
+  expect(editor.graph.getChildren(card.id)[0].text).toBe('Again')
+})
+
+test("slot content stays the document's own to change beside what was rendered", () => {
+  const { editor, id } = editorWithRender()
+  const slot = editor.graph.createNode('FRAME', id, { name: 'Content', width: 50, height: 20 })
+  editor.graph.updateNode(slot.id, { pluginData: withCodeSlot(slot, 'default') })
+
+  editor.select([slot.id])
+  expect(resolveEditorProfile(editor.state).layerEdits).toBe('all')
+  editor.updateNode(slot.id, { width: 80 })
+  expect(getNodeOrThrow(editor.graph, slot.id).width).toBe(80)
+})
+
+test('the layers that say where their source is are listed in layer order, without slot content', () => {
+  const { editor, id, card, text } = editorWithRender()
+  const slot = editor.graph.createNode('FRAME', id, { name: 'Content' })
+  editor.graph.updateNode(slot.id, {
+    pluginData: withCodeSource({ pluginData: withCodeSlot(slot, 'default') }, '9:9')
+  })
+
+  expect(codeSourceLayers(editor.graph, id)).toEqual([
+    { id: card.id, source: { line: 1, column: 11 } },
+    { id: text.id, source: { line: 3, column: 5 } }
   ])
 })

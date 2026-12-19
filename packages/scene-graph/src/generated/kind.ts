@@ -19,6 +19,11 @@ export interface GeneratedFrameKind {
    * frame draws: selected, drilled into, and edited as anywhere else, as a spec's instance is.
    */
   embeds?(child: SceneNode): boolean
+  /**
+   * Whether the layers the frame draws are selected, listed, and read as any layer is, while none
+   * of them changes: what a code component rendered is looked at, and changed in its source.
+   */
+  inspects?: boolean
   /** Whether the frame turns; FigJam keeps sticky notes upright. */
   rotates: boolean
   /** Whether the frame's resize handles and W and H fields resize it freely. */
