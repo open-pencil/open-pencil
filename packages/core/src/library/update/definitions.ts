@@ -89,6 +89,36 @@ function revisionDefinitionRoot(
 /** What pairs a layer copied before definitions recorded their library layer: its kind and name. */
 const layerKey = (node: SceneNode) => `${node.type}:${node.name}`
 
+/**
+ * A layer the revision adds inside a nested instance is a copy, which `copyLibraryTrees` leaves
+ * to the instance's sync and so to its component's values. It is copied here under the document's
+ * instance, so the values the definition overrides on it come with it: the update draws it as it
+ * draws every pair, `renameCopiedLayers` names it after the document's layers, and the sync keeps
+ * what the instance overrides.
+ */
+function copyNestedLayers(
+  graph: SceneGraph,
+  revision: ComponentLibraryRevision,
+  sourceId: string,
+  parentId: string,
+  owner: string,
+  tree: Map<string, string>,
+  pairs: DefinitionPair[]
+): void {
+  const copy = (id: string, parent: string) => {
+    const source = revision.graph.getNode(id)
+    const address = parseInstanceLayerId(id)
+    if (!source || !address) return
+    const targetId = instanceLayerId(owner, address.path)
+    if (graph.getNode(targetId)) return
+    const target = graph.createNodeWithId(targetId, source.type, parent, { name: source.name })
+    tree.set(id, targetId)
+    pairs.push({ source, target, tree, copied: true })
+    for (const childId of source.childIds) copy(childId, targetId)
+  }
+  copy(sourceId, parentId)
+}
+
 /** Copies a revision tree into the document, pairing each copy with the layer it draws. */
 function copyTree(
   graph: SceneGraph,
@@ -98,6 +128,12 @@ function copyTree(
   tree: Map<string, string>,
   pairs: DefinitionPair[]
 ): void {
+  const address = parseInstanceLayerId(sourceId)
+  const owner = address && tree.get(address.owner)
+  if (owner) {
+    copyNestedLayers(graph, revision, sourceId, parentId, owner, tree, pairs)
+    return
+  }
   const copied = new Map<string, string>()
   copyLibraryTrees(revision.graph, graph, [sourceId], parentId, copied)
   for (const [id, targetId] of copied) {

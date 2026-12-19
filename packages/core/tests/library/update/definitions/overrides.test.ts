@@ -163,4 +163,21 @@ describe('updating library definitions keeps the overrides of their instances', 
     expect(graph.getChildren(instance).map((node) => node.name)).toEqual(['Icon', 'Label', 'Note'])
     expect(graph.getNode(instance)?.instanceOverrides.layers.size).toBe(0)
   })
+
+  test('gives a layer it adds inside a nested instance the value the definition overrides', async () => {
+    const { graph, instance } = await updated(
+      () => undefined,
+      ({ graph, button }) => {
+        const zap = [...graph.getAllNodes()].find((node) => node.name === 'Zap')
+        graph.createNode('ELLIPSE', zap?.id ?? '', { name: 'Dot', width: 4, height: 4 })
+        graph.syncInstances(zap?.id ?? '')
+        const dot = layer(graph, layer(graph, button, 'Icon').id, 'Dot')
+        graph.updateNode(dot.id, { opacity: 0.3 })
+        recordInstanceOverride(graph, dot.id, ['opacity'])
+      }
+    )
+    const button = graph.getNode(instance)?.componentId ?? ''
+    expect(layer(graph, layer(graph, button, 'Icon').id, 'Dot').opacity).toBe(0.3)
+    expect(layer(graph, layer(graph, instance, 'Icon').id, 'Dot').opacity).toBe(0.3)
+  })
 })
