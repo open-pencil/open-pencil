@@ -1,11 +1,11 @@
 import { pick } from 'es-toolkit'
 
 import { SceneGraph, type Effect, type SceneNode } from '@open-pencil/scene-graph'
-import { CODE_SOURCE_ATTRIBUTE, withCodeSource } from '@open-pencil/scene-graph/code-components'
 import { parseCSSAlignSelf, parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { maxOf } from '@open-pencil/std/arrays'
 
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
+import { recordSource } from './attributes/code-source'
 import { COMPONENT_ATTRIBUTES, isMarked, isRekaPart } from './attributes/component'
 import {
   applyBorder,
@@ -278,9 +278,7 @@ function recordElement(
 ) {
   const captured = capturedLayerBox(element, node.type === 'TEXT')
   record(graph, recorded, node, captured)
-  recorded.sources.set(node.id, element)
-  // An element a code component rendered says where its source writes it.
-  node.pluginData = withCodeSource(node, element.attrs[CODE_SOURCE_ATTRIBUTE])
+  recordSource(recorded.sources, node, element)
   recordCSSTransform(recorded.transforms, node.id, style, captured)
 }
 
