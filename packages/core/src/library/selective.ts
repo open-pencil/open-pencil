@@ -1,9 +1,9 @@
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { copyImages } from '@open-pencil/scene-graph/images'
+import { instanceSwapPropertyIds } from '@open-pencil/scene-graph/instances/overrides'
 import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 import {
   copyVariableTables,
-  instanceSwapPropertyIds,
   layerDependencies,
   type ReferenceResolvers,
   remapCopiedReferences,

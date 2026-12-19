@@ -4,12 +4,14 @@ import { componentPropertyDefinitions } from '../components/properties'
 import type { SceneGraph } from '../graph'
 import {
   instanceSwapLookup,
+  instanceSwapPropertyIds,
   overriddenAssignmentId,
   remapInstanceOverrideState,
+  swapPropertyIds,
   type InstanceOverrideState
 } from '../instances/overrides'
 import { remapStyleRunReferences } from '../text/references'
-import type { ComponentPropertyDefinition, SceneNode } from '../types'
+import type { SceneNode } from '../types'
 
 /** How a layer's references to other layers are resolved anew. */
 export interface ReferenceResolvers {
@@ -38,22 +40,11 @@ export interface CopiedReferenceOptions {
   aliases?: ReadonlyMap<string, string>
 }
 
-function swapPropertyIds(definitions: readonly ComponentPropertyDefinition[]): string[] {
-  return definitions
-    .filter((definition) => definition.type === 'INSTANCE_SWAP')
-    .map((definition) => definition.id)
-}
-
 /** Whether an instance records a property value for an instance inside it. */
 function recordsPropertyValues(state: InstanceOverrideState): boolean {
   for (const fields of state.layers.values())
     for (const field of fields.keys()) if (overriddenAssignmentId(field) !== undefined) return true
   return false
-}
-
-/** The instance-swap properties `nodes` define, whose values name components. */
-export function instanceSwapPropertyIds(nodes: Iterable<SceneNode>): Set<string> {
-  return new Set([...nodes].flatMap((node) => swapPropertyIds(node.componentPropertyDefinitions)))
 }
 
 /**

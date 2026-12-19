@@ -245,23 +245,33 @@ function remapOverrideValue(
   return structuredClone(value)
 }
 
+type PropertyDefinitions = Pick<SceneNode, 'componentPropertyDefinitions'>
+
+/** The ids of the instance-swap properties among `definitions`, whose values name components. */
+export function swapPropertyIds(
+  definitions: PropertyDefinitions['componentPropertyDefinitions']
+): string[] {
+  return definitions
+    .filter((definition) => definition.type === 'INSTANCE_SWAP')
+    .map((definition) => definition.id)
+}
+
+/** The instance-swap properties `nodes` define, whose values name components. */
+export function instanceSwapPropertyIds(nodes: Iterable<PropertyDefinitions>): Set<string> {
+  return new Set([...nodes].flatMap((node) => swapPropertyIds(node.componentPropertyDefinitions)))
+}
+
 /**
  * Whether a component property is an instance swap, by the definitions `nodes` hold, for
  * `InstanceOverrideReferenceMapper.swapProperty`. The definitions are read on the first ask, so
  * a remap that meets no property value reads none.
  */
 export function instanceSwapLookup(
-  nodes: () => Iterable<Pick<SceneNode, 'componentPropertyDefinitions'>>
+  nodes: () => Iterable<PropertyDefinitions>
 ): (propertyId: string) => boolean {
   let ids: Set<string> | undefined
   return (propertyId) => {
-    ids ??= new Set(
-      [...nodes()].flatMap((node) =>
-        node.componentPropertyDefinitions.flatMap((definition) =>
-          definition.type === 'INSTANCE_SWAP' ? [definition.id] : []
-        )
-      )
-    )
+    ids ??= instanceSwapPropertyIds(nodes())
     return ids.has(propertyId)
   }
 }
