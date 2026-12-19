@@ -18,6 +18,7 @@ const PHASE_MESSAGES = {
   'resolving-fallbacks': 'preparationResolvingFallbacks',
   layout: 'preparationLayout',
   'drawing-shaders': 'preparationDrawingShaders',
+  'drawing-components': 'preparationDrawingComponents',
   'preparing-render': 'preparationPreparingRender'
 } as const satisfies Record<EditorPreparation['phase'], keyof FileMessages>
 
