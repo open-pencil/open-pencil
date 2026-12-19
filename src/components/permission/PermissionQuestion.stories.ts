@@ -290,6 +290,9 @@ export const MCPTool = meta.story({
     await expect(await screen.findByRole('tooltip')).toHaveTextContent(
       'mcp__Product_Hunt__search_products'
     )
+    await expect(canvas.getByRole('heading', { level: 1 })).toHaveAccessibleDescription(
+      'mcp__Product_Hunt__search_products'
+    )
   }
 })
 

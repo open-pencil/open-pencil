@@ -6,7 +6,7 @@ import {
   DropdownMenuTrigger
 } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 import { acpPermissionOptionTestId, vTestId } from '@open-pencil/vue/testing'
@@ -75,6 +75,7 @@ const exactTitle = computed(() => {
     subject?.kind === 'plan' || (subject?.kind === 'tool' && tool.title !== tool.name)
   return isHidden ? tool.title : undefined
 })
+const exactTitleId = useId()
 
 const options = computed(() => (question.kind === 'tool' ? question.params.options : []))
 // The refusal comes first and the agent's first allowing answer last, as dialogs order Cancel and
@@ -99,12 +100,13 @@ const menu = useMenuUI()
             <!-- Focusable, so the keyboard reaches the exact title as the pointer does. -->
             <h1
               :tabindex="exactTitle ? 0 : undefined"
-              :aria-description="exactTitle"
+              :aria-describedby="exactTitle ? exactTitleId : undefined"
               :class="ui.title()"
             >
               {{ toolHeading }}
             </h1>
           </Tip>
+          <span v-if="exactTitle" :id="exactTitleId" hidden>{{ exactTitle }}</span>
           <p v-if="summary.reason" :class="ui.subtitle()">{{ summary.reason }}</p>
         </template>
         <template v-else-if="question.kind === 'file'">
