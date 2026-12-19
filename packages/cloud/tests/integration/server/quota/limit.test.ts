@@ -131,6 +131,23 @@ describe('an owner at their storage limit', () => {
     }
   })
 
+  test('gives the storage limit as the reason when an older build would view anyway', async () => {
+    const context = await seed(MAXIMUM_BYTES)
+    try {
+      await context.runtime.database
+        .updateTable('document')
+        .set({ collaborationFormat: TREE_FORMAT })
+        .where('id', '=', context.documentId)
+        .execute()
+      const ticket = await context.tickets.issueUserTicket(editor, context.documentId, {
+        treeFormat: TREE_FORMAT - 1
+      })
+      expect(ticket).toMatchObject({ permission: 'view', readOnly: 'storage-limit' })
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
   test('saves nothing and makes no documents, but still deletes', async () => {
     const context = await seed(MAXIMUM_BYTES)
     try {

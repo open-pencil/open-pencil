@@ -138,6 +138,47 @@ describe('collaboration tickets', () => {
     }
   })
 
+  test('tells an editor that said its format, and only one, that a newer build holds the room', async () => {
+    const context = await seed()
+    try {
+      const owner = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
+      const viewer = { userId: 'viewer', name: 'Viewer', email: 'viewer@example.com' }
+      const ticket = async (actor: typeof owner, treeFormat?: number) =>
+        await context.tickets.issueUserTicket(actor, context.documentId, { treeFormat })
+      expect((await ticket(owner, TREE_FORMAT)).readOnly).toBeUndefined()
+      expect(await ticket(owner, TREE_FORMAT - 1)).toMatchObject({
+        permission: 'view',
+        readOnly: 'editor-outdated'
+      })
+      // A build that sends no format reads no reason but the storage limit.
+      const unsaid = await ticket(owner)
+      expect(unsaid.permission).toBe('view')
+      expect(unsaid.readOnly).toBeUndefined()
+      // A viewer could not edit with any build.
+      expect((await ticket(viewer, TREE_FORMAT - 1)).readOnly).toBeUndefined()
+      // A format newer than the server's is the server being behind, not the editor.
+      expect((await ticket(owner, TREE_FORMAT + 1)).readOnly).toBeUndefined()
+
+      const link = await context.sharing.createShare('owner', context.documentId, {
+        permission: 'edit'
+      })
+      const guest = async (treeFormat?: number) =>
+        await context.tickets.issueShareTicket(link.share.id, {
+          secret: link.secret,
+          guestId: 'stable-guest-identity',
+          treeFormat
+        })
+      expect(await guest(TREE_FORMAT - 1)).toMatchObject({
+        permission: 'view',
+        readOnly: 'editor-outdated'
+      })
+      expect((await guest()).readOnly).toBeUndefined()
+      expect((await guest(TREE_FORMAT)).readOnly).toBeUndefined()
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
   test('binds guest tickets to capability permissions and rotated room epochs', async () => {
     const context = await seed()
     try {
