@@ -1,7 +1,8 @@
 import { CORNER_SHAPE_SUPPORT, splitSupported } from '#dom-css/supports'
 import { tokenStylesheet, type TokenStylesheetFormat } from '#dom-css/tokens/stylesheet'
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
-import cssesc from 'cssesc'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import { omit, pick } from 'es-toolkit/object'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
@@ -32,14 +33,12 @@ function supportedRule(selector: string, style: DesignStyleDeclaration | undefin
 }
 
 /**
- * A class named by all a smoothed corner's rules declare, as a Tailwind utility is by its value,
- * so equal corners share them and no two different ones do.
+ * A class named by a hash of the declarations its rules hold, so equal corners share it, and
+ * fragments set into one page do not restyle each other.
  */
 function cornerClass(...declared: DesignStyleDeclaration[]): string {
-  const written = declared
-    .flatMap((style) => Object.entries(style))
-    .map(([property, value]) => (property === 'border-radius' ? value : `${property}:${value}`))
-  return `op-corner-${written.join('/').replaceAll('_', '\\_').replaceAll(' ', '_')}`
+  const hash = sha256(utf8ToBytes(JSON.stringify(declared)))
+  return `op-corner-${bytesToHex(hash).slice(0, 10)}`
 }
 
 /**
@@ -58,7 +57,7 @@ export function supportedClasses(nodes: readonly DesignNode[]): {
     const properties = Object.keys(supported)
     const everywhere = pick(plain, properties)
     const name = cornerClass(everywhere, supported)
-    const selector = `.${cssesc(name, { isIdentifier: true })}`
+    const selector = `.${name}`
     const rule = styleDeclarations(everywhere)
     rules.set(
       name,

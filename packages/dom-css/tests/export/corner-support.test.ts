@@ -40,9 +40,8 @@ async function page(options: ExportHTMLBundleOptions, ...props: Partial<SceneNod
 describe('smoothed corners behind @supports', () => {
   test('a fragment keeps the layer’s radius inline and brings the rule, once for equal corners', async () => {
     const html = await page({}, SMOOTHED, SMOOTHED, { cornerRadius: 8 })
-    const name = 'op-corner-40px/47.12px/corner-shape:superellipse(1.29)'
-    const selector = String.raw`.op-corner-40px\/47\.12px\/corner-shape\:superellipse\(1\.29\)`
-    const rules = `${selector}{border-radius: 40px}@supports (corner-shape: round){${selector}{border-radius: 47.12px; corner-shape: superellipse(1.29)}}`
+    const name = /class="(op-corner-[0-9a-f]{10})"/.exec(html)?.[1]
+    const rules = `.${name}{border-radius: 40px}@supports (corner-shape: round){.${name}{border-radius: 47.12px; corner-shape: superellipse(1.29)}}`
     expect(html.startsWith(`<style>${rules}</style>`)).toBe(true)
     expect(html.split(`class="${name}"`)).toHaveLength(3)
     // A style attribute would win over the rule.
@@ -66,7 +65,6 @@ describe('smoothed corners behind @supports', () => {
     const { nodes, css } = supportedClasses(names.map(corner))
     const classes = nodes.map((node) => (node.type === 'element' ? node.attrs.class : ''))
     expect(new Set(classes).size).toBe(names.length)
-    for (const name of classes) expect(name).not.toContain(' ')
     expect(css.match(/@supports/g)).toHaveLength(names.length)
   })
 

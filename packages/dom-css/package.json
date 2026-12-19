@@ -103,6 +103,7 @@
   },
   "dependencies": {
     "@acemir/cssom": "^0.10.1",
+    "@noble/hashes": "^2.4.0",
     "@open-pencil/emit": "workspace:*",
     "@open-pencil/std": "workspace:*",
     "css-tree": "^3.2.1",
