@@ -11,6 +11,8 @@ import {
   hasInstanceOverride,
   recordInstanceOverride
 } from '@open-pencil/scene-graph/instances'
+import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 /** A library whose button holds an icon instance, a label and two notes, with two icon components. */
 function library() {
@@ -180,4 +182,33 @@ describe('updating library definitions keeps the overrides of their instances', 
     expect(layer(graph, layer(graph, button, 'Icon').id, 'Dot').opacity).toBe(0.3)
     expect(layer(graph, layer(graph, instance, 'Icon').id, 'Dot').opacity).toBe(0.3)
   })
+})
+
+test('a slot the library adds inside a nested instance arrives with the content it was given', async () => {
+  const { graph, instance } = await updated(
+    () => undefined,
+    ({ graph: source, button }) => {
+      const icon = layer(source, button, 'Icon')
+      const zap = expectDefined(source.getNode(icon.componentId ?? ''))
+      source.updateNode(zap.id, {
+        componentPropertyDefinitions: [{ id: 'body', name: 'Body', type: 'SLOT', defaultValue: '' }]
+      })
+      source.createNode('FRAME', zap.id, {
+        name: 'Body',
+        componentPropertyReferences: [{ propertyId: 'body', field: 'SLOT_CONTENT' }]
+      })
+      source.syncInstances(zap.id)
+      source.syncInstances(button)
+      const scope = slotScope(source, layer(source, icon.id, 'Body').id)
+      if (scope.kind !== 'slot') throw new Error('Expected a slot')
+      claimSlotContent(source, scope)
+      source.createNode('TEXT', scope.frame.id, { name: 'Badge', text: 'New' })
+    }
+  )
+  const body = (parentId: string) => layer(graph, layer(graph, parentId, 'Icon').id, 'Body')
+  const component = expectDefined(
+    graph.getNode(expectDefined(graph.getNode(instance)).componentId ?? '')
+  )
+  for (const parentId of [component.id, instance])
+    expect(graph.getChildren(body(parentId).id).map((node) => node.text)).toEqual(['New'])
 })

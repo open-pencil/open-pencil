@@ -108,7 +108,12 @@ function copyNestedLayers(
   const copy = (id: string, parent: string) => {
     const source = revision.graph.getNode(id)
     const address = parseInstanceLayerId(id)
-    if (!source || !address) return
+    if (!source) return
+    // A layer of the instance's own, in a slot it fills, is no copy: it comes as any other does.
+    if (!address) {
+      copyTree(graph, revision, id, parent, tree, pairs)
+      return
+    }
     const targetId = instanceLayerId(owner, address.path)
     if (graph.getNode(targetId)) return
     const target = graph.createNodeWithId(targetId, source.type, parent, { name: source.name })
