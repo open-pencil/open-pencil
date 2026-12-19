@@ -9,7 +9,7 @@ import {
   mcpConnectionCredentialRef,
   type MCPConnection
 } from '@/app/integrations/mcp'
-import { memoryGrantStore, type MCPOAuthGrant } from '@/app/integrations/mcp/oauth/grant'
+import type { MCPOAuthGrant } from '@/app/integrations/mcp/oauth/grant'
 import { useMCPConnectionTest } from '@/app/integrations/mcp/settings/probe'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 
@@ -39,7 +39,7 @@ test('a connection test sends the entered token, else the saved one unless it wa
       useMCPConnectionTest(
         { draft, token, tokenStatus, credentialCleared, ...signedOut, saved: ref(connection) },
         {
-          savedGrant: () => memoryGrantStore(),
+          savedSignIn: () => undefined,
           savedToken: async () => 'saved',
           test: async (probe) => {
             sent.push(await probe.token())
@@ -79,7 +79,7 @@ test('editing the URL drops a connection test result', async () => {
           saved: ref(connection)
         },
         {
-          savedGrant: () => memoryGrantStore(),
+          savedSignIn: () => undefined,
           savedToken: async () => null,
           test: async () => ({ ok: true, tools: 3 })
         }
@@ -111,7 +111,7 @@ test('a disabled connection lends no saved token, as a half-finished save leaves
           saved: ref({ ...connection, enabled: false })
         },
         {
-          savedGrant: () => memoryGrantStore(),
+          savedSignIn: () => undefined,
           savedToken: async () => 'saved',
           test: async (probe) => {
             sent.push(await probe.token())
@@ -147,7 +147,7 @@ test('an OAuth connection tests with the sign-in made in the editor, and asks fo
           saved: ref(connection)
         },
         {
-          savedGrant: () => memoryGrantStore(),
+          savedSignIn: () => undefined,
           savedToken: async () => null,
           test: async (probe) => {
             providers.push(probe.authProvider !== undefined && probe.authProvider !== null)
@@ -197,11 +197,11 @@ test('a connection test signs in with the editor’s sign-in at the URL as typed
           saved: ref(connection)
         },
         {
-          savedGrant: () => memoryGrantStore(),
+          savedSignIn: () => undefined,
           savedToken: async () => null,
           test: async (probe) => {
             const provider = probe.authProvider
-            if (!provider) throw new Error('No sign-in')
+            if (!provider || !('saveTokens' in provider)) throw new Error('No unsaved sign-in')
             sent.push((await provider.tokens())?.access_token)
             // The SDK refreshes the token during the test, spending the old refresh token.
             await provider.saveTokens({
@@ -251,11 +251,13 @@ test('a test that was dropped no longer changes the editor’s sign-in', async (
           saved: ref(connection)
         },
         {
-          savedGrant: () => memoryGrantStore(),
+          savedSignIn: () => undefined,
           savedToken: async () => null,
           test: async (probe) => {
             await answer.promise
-            await probe.authProvider?.saveTokens({ access_token: 'late', token_type: 'Bearer' })
+            const provider = probe.authProvider
+            if (!provider || !('saveTokens' in provider)) throw new Error('No unsaved sign-in')
+            await provider.saveTokens({ access_token: 'late', token_type: 'Bearer' })
             return { ok: true, tools: 1 }
           }
         }

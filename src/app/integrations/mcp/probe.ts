@@ -1,4 +1,4 @@
-import type { OAuthClientProvider } from '@modelcontextprotocol/client'
+import type { AuthProvider, OAuthClientProvider } from '@modelcontextprotocol/client'
 
 import { IS_TAURI } from '@open-pencil/core/constants'
 import { DEADLINE_MS, isDeadline, withDeadline } from '@open-pencil/std/timing'
@@ -30,7 +30,7 @@ export type MCPConnectionProbe = {
   /** The token entered or saved, read only for a connection with bearer authentication. */
   token: () => Promise<string | null>
   /** Signs the test in with OAuth: the sign-in made in the editor, or the one saved. */
-  authProvider?: OAuthClientProvider
+  authProvider?: AuthProvider | OAuthClientProvider
 }
 
 type MCPSessionOpener = typeof openMCPSession

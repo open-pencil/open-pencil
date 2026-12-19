@@ -7,7 +7,7 @@ import type { CredentialStatus } from '@/app/settings/credentials/types'
 
 import type { MCPOAuthGrant, MCPOAuthGrantStore } from '../oauth/grant'
 import { mcpOAuthProvider } from '../oauth/provider'
-import { liveGrantStore } from '../oauth/session'
+import { connectionAuthProvider } from '../oauth/session'
 import { testMCPConnection, type MCPConnectionTestResult } from '../probe'
 import {
   mcpConnectionCredentialRef,
@@ -20,7 +20,7 @@ const probeServices = {
   test: testMCPConnection,
   savedToken: (id: MCPConnectionID) =>
     appCredentialServices.resolver.resolve(mcpConnectionCredentialRef(id)),
-  savedGrant: (connection: MCPConnection) => liveGrantStore(connection)
+  savedSignIn: (connection: MCPConnection) => connectionAuthProvider(connection)
 }
 
 /**
@@ -98,9 +98,9 @@ export function useMCPConnectionTest(
     }
     if (state.grant.value) return mcpOAuthProvider(serverURL, draftGrantStore(test))
     const saved = state.saved.value
-    const grantURL = state.grantURL.value
-    if (!saved || grantURL !== serverURL) return null
-    return mcpOAuthProvider(grantURL, services.savedGrant(saved))
+    const signedInAt = state.grantURL.value
+    if (saved?.transport.url !== serverURL || signedInAt !== serverURL) return null
+    return services.savedSignIn(saved) ?? null
   }
 
   async function test(): Promise<void> {

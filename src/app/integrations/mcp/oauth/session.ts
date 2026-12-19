@@ -1,4 +1,4 @@
-import type { OAuthClientProvider } from '@modelcontextprotocol/client'
+import type { AuthProvider } from '@modelcontextprotocol/client'
 
 import { anySignal, DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
@@ -25,54 +25,51 @@ function stillSignedIn(connection: MCPConnection): boolean {
   )
 }
 
-/**
- * `store`, written only while Settings still has `connection` signing in at the same URL and
- * `live` holds, so a refresh that ends after the connection was removed never writes it back.
- */
-export function liveGrantStore(
-  connection: MCPConnection,
-  store: MCPOAuthGrantStore = connectionGrantStore(connection.id),
-  live: () => boolean = () => true
-): MCPOAuthGrantStore {
-  return {
-    read: () => store.read(),
-    write: async (grant) => {
-      if (live() && stillSignedIn(connection)) await store.write(grant)
-    }
-  }
-}
-
-/** The OAuth client a saved connection signs its sessions in with; none without OAuth. */
-export function connectionOAuthProvider(
-  connection: MCPConnection
-): OAuthClientProvider | undefined {
-  if (connection.authentication.type !== 'oauth') return undefined
-  return mcpOAuthProvider(connection.transport.url, liveGrantStore(connection))
+export interface MCPOAuthSessionOptions {
+  /** Where the sign-in is kept; the connection's credential unless given. */
+  store?: MCPOAuthGrantStore
+  fetch?: typeof mcpFetch
+  redirectURL?: string
+  /** How long a refresh may take, as Settings' changes to the connection wait for it. */
+  deadlineMs?: number
 }
 
 /**
- * Refreshes the grant in turn with Settings' changes to the connection. The changes wait for it,
- * so it ends by a deadline, after which it writes nothing.
+ * Refreshes the grant when its token is expired, or is `refused`, the one the server turned down.
+ * It takes turns with Settings' changes to the connection, so it neither outlives a removal nor
+ * overwrites a newer sign-in, and its turn ends by a deadline: once no write is under way, and
+ * with no write after it.
  */
 function refreshGrant(
   connection: MCPConnection,
-  store: MCPOAuthGrantStore,
   {
-    fetch,
+    store = connectionGrantStore(connection.id),
+    fetch = mcpOAuthFetch(connection.transport.url),
     redirectURL,
-    deadlineMs
-  }: { fetch: typeof mcpFetch; redirectURL?: string; deadlineMs: number }
+    deadlineMs = DEADLINE_MS.request
+  }: MCPOAuthSessionOptions,
+  refused?: string
 ): Promise<MCPOAuthGrant | null> {
   const url = connection.transport.url
   return enqueueMCPConnectionMutation(connection.id, async () => {
     if (!stillSignedIn(connection)) return null
-    // Another caller may have refreshed it while this one waited its turn.
+    // Another caller may have refreshed it, or a new sign-in replaced it, while this one waited.
     const current = await grantFor(store, url)
-    if (!current?.tokens || !grantExpired(current)) return current
+    if (!current?.tokens) return null
+    if (!grantExpired(current) && current.tokens.access_token !== refused) return current
+
     let live = true
+    let writing: Promise<void> = Promise.resolve()
     const provider = mcpOAuthProvider(
       url,
-      liveGrantStore(connection, store, () => live),
+      {
+        read: () => store.read(),
+        write: async (grant) => {
+          if (!live) return
+          writing = store.write(grant)
+          await writing
+        }
+      },
       { redirectURL }
     )
     const { auth } = await loadMCPClient()
@@ -86,35 +83,49 @@ function refreshGrant(
       )
     } finally {
       live = false
+      // One that failed rejects the refresh itself, unless the deadline ended it first.
+      await writing.catch(() => undefined)
     }
     return grantFor(store, url)
   })
 }
 
 /**
- * A current access token for an OAuth connection, for agents that take the connection as headers
- * and cannot sign in themselves. A token about to expire is refreshed first; one that cannot be
- * refreshed needs the person to sign in again in Settings.
+ * A current access token for an OAuth connection, refreshed first when it is about to expire. One
+ * that cannot be refreshed needs the person to sign in again in Settings.
  */
 export async function mcpOAuthAccessToken(
   connection: MCPConnection,
-  {
-    store = connectionGrantStore(connection.id),
-    fetch = mcpOAuthFetch(connection.transport.url),
-    redirectURL,
-    deadlineMs = DEADLINE_MS.request
-  }: {
-    store?: MCPOAuthGrantStore
-    fetch?: typeof mcpFetch
-    redirectURL?: string
-    deadlineMs?: number
-  } = {}
+  options: MCPOAuthSessionOptions = {}
 ): Promise<string> {
+  const store = options.store ?? connectionGrantStore(connection.id)
   let grant = await grantFor(store, connection.transport.url)
   if (grant?.tokens && grantExpired(grant)) {
-    grant = await refreshGrant(connection, store, { fetch, redirectURL, deadlineMs })
+    grant = await refreshGrant(connection, { ...options, store })
   }
   const token = grant?.tokens?.access_token
   if (!token) throw new MCPSignInRequiredError()
   return token
+}
+
+/**
+ * Signs a saved connection's sessions in with its OAuth sign-in; none without OAuth. Every refresh
+ * goes through `refreshGrant`, the one way a saved sign-in changes outside Settings.
+ */
+export function connectionAuthProvider(
+  connection: MCPConnection,
+  options: MCPOAuthSessionOptions = {}
+): AuthProvider | undefined {
+  if (connection.authentication.type !== 'oauth') return undefined
+  let given: string | undefined
+  return {
+    async token() {
+      given = await mcpOAuthAccessToken(connection, options)
+      return given
+    },
+    async onUnauthorized() {
+      const grant = await refreshGrant(connection, options, given)
+      if (!grant?.tokens) throw new MCPSignInRequiredError()
+    }
+  }
 }

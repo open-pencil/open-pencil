@@ -1,5 +1,6 @@
 import type {
   CallToolResult,
+  AuthProvider,
   OAuthClientProvider,
   Tool as MCPTool
 } from '@modelcontextprotocol/client'
@@ -16,7 +17,7 @@ import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagn
 
 import { loadMCPClient, mcpFetch, mcpOAuthFetch } from './client'
 import { mcpConnectionHeaders } from './headers'
-import { connectionOAuthProvider } from './oauth/session'
+import { connectionAuthProvider } from './oauth/session'
 import type { MCPConnection, MCPConnectionID } from './types'
 
 /** Providers take tool names of at most 64 letters, digits, `_` and `-`. */
@@ -248,7 +249,7 @@ export type MCPSessionOptions = {
    */
   endSessionWithinMs?: number
   /** Signs the session's requests in with OAuth, refreshing its token when the server refuses it. */
-  authProvider?: OAuthClientProvider
+  authProvider?: AuthProvider | OAuthClientProvider
 }
 
 /**
@@ -307,7 +308,7 @@ export async function openMCPSession(
  */
 export const connectMCPTools: MCPToolConnector = (connection, signal) =>
   openMCPSession(connection.transport.url, () => mcpConnectionHeaders(connection), signal, {
-    authProvider: connectionOAuthProvider(connection)
+    authProvider: connectionAuthProvider(connection)
   })
 
 type OpenSession = { connection: MCPConnection; session: Promise<MCPToolSession> }

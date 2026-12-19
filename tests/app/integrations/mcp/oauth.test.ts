@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { createDeferred } from '@open-pencil/std/async'
 
@@ -14,7 +14,7 @@ import {
   type MCPOAuthGrantStore
 } from '@/app/integrations/mcp/oauth/grant'
 import { mcpOAuthProvider, MCPSignInRequiredError } from '@/app/integrations/mcp/oauth/provider'
-import { liveGrantStore, mcpOAuthAccessToken } from '@/app/integrations/mcp/oauth/session'
+import { connectionAuthProvider, mcpOAuthAccessToken } from '@/app/integrations/mcp/oauth/session'
 import { signInToMCPServer } from '@/app/integrations/mcp/oauth/sign-in'
 import type { MCPConnection, MCPConnectionSettings } from '@/app/integrations/mcp/types'
 
@@ -155,6 +155,14 @@ function removeConnection(store: { current: MCPOAuthGrant | null }, before?: Pro
   })
 }
 
+const REFUSED = { access_token: 'refused', token_type: 'Bearer' }
+/** A server's 401, as the SDK's transport passes it on. */
+const CHALLENGE = {
+  response: new Response(null, { status: 401 }),
+  serverUrl: new URL(OAUTH_MCP_URL),
+  fetchFn: () => Promise.reject(new Error('The connection has a fetch of its own'))
+}
+
 describe('MCP OAuth access tokens', () => {
   let original: MCPConnectionSettings
   beforeEach(() => {
@@ -238,15 +246,72 @@ describe('MCP OAuth access tokens', () => {
     expect(store.current).toBeNull()
   })
 
-  test('keeps a refreshed grant only while Settings still has the connection', async () => {
-    const store = clearableStore(expiringGrant())
-    const live = liveGrantStore(connection, store)
-    const refreshed = grant()
-    await live.write(refreshed)
-    expect(store.current).toEqual(refreshed)
+  test('a session refreshes the token its server refused, once for all that were refused it', async () => {
+    const server = fakeAuthorizationServer()
+    const store = memoryGrantStore(grant({ tokens: { ...grant().tokens, ...REFUSED } }))
+    const options = { store, fetch: server.fetch, redirectURL: OAUTH_REDIRECT_URL }
+    const first = connectionAuthProvider(connection, options)
+    const second = connectionAuthProvider(connection, options)
+    expect(await first?.token()).toBe('refused')
+    expect(await second?.token()).toBe('refused')
+    await Promise.all([first?.onUnauthorized?.(CHALLENGE), second?.onUnauthorized?.(CHALLENGE)])
+    expect(await first?.token()).toBe('access-1')
+    expect(server.tokenRequests).toHaveLength(1)
+  })
+
+  test('a session’s refresh leaves a newer sign-in, and a removed connection, alone', async () => {
+    const server = fakeAuthorizationServer()
+    const store = clearableStore(grant({ tokens: { ...grant().tokens, ...REFUSED } }))
+    const session = connectionAuthProvider(connection, {
+      store,
+      fetch: server.fetch,
+      redirectURL: OAUTH_REDIRECT_URL
+    })
+    await session?.token()
+    const newer = grant({ tokens: { access_token: 'newer', token_type: 'Bearer' } })
+    const saving = enqueueMCPConnectionMutation(connection.id, () => store.write(newer))
+    await session?.onUnauthorized?.(CHALLENGE)
+    await saving
+    expect(store.current).toEqual(newer)
     await removeConnection(store)
-    await live.write(refreshed)
+    await expect(session?.onUnauthorized?.(CHALLENGE)).rejects.toBeInstanceOf(
+      MCPSignInRequiredError
+    )
     expect(store.current).toBeNull()
+    expect(server.tokenRequests).toEqual([])
+  })
+
+  test('a refresh past its deadline waits for the write it began before Settings’ turn', async () => {
+    const server = fakeAuthorizationServer()
+    const store = clearableStore(expiringGrant())
+    const began = createDeferred<undefined>()
+    const stored = createDeferred<undefined>()
+    const deadline = new AbortController()
+    const timeout = spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+    const token = mcpOAuthAccessToken(connection, {
+      store: {
+        read: store.read,
+        write: async (next) => {
+          began.resolve(undefined)
+          await stored.promise
+          await store.write(next)
+        }
+      },
+      fetch: server.fetch,
+      redirectURL: OAUTH_REDIRECT_URL
+    })
+    try {
+      const refused = expect(token).rejects.toThrow('Too late')
+      await began.promise
+      const removed = removeConnection(store)
+      deadline.abort(new Error('Too late'))
+      stored.resolve(undefined)
+      await refused
+      await removed
+      expect(store.current).toBeNull()
+    } finally {
+      timeout.mockRestore()
+    }
   })
 
   test('asks for a new sign-in without a grant, or with one given for another URL', async () => {
