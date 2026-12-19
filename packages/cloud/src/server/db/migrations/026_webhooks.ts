@@ -46,12 +46,14 @@ export async function up(database: Kysely<unknown>): Promise<void> {
     .addColumn('coalesce_key', 'text')
     .addColumn('payload_encrypted', 'text', required)
     .addColumn('status', 'text', (column) => column.notNull().defaultTo('pending'))
+    // What the attempts so far got, and when the next is due.
     .addColumn('attempt_count', 'integer', (column) => column.notNull().defaultTo(0))
-    .addColumn('next_attempt_at', 'timestamptz', now)
-    .addColumn('claim_id', 'uuid')
-    .addColumn('claimed_at', 'timestamptz')
     .addColumn('response_status', 'integer')
     .addColumn('last_error', 'text')
+    .addColumn('next_attempt_at', 'timestamptz', now)
+    // The worker sending it now, which a stale claim gives up after its lease.
+    .addColumn('claim_id', 'uuid')
+    .addColumn('claimed_at', 'timestamptz')
     .addColumn('created_at', 'timestamptz', now)
     .addColumn('updated_at', 'timestamptz', now)
     .addColumn('delivered_at', 'timestamptz')
