@@ -4,6 +4,7 @@ import { watch } from 'vue'
 import type { Editor } from '@open-pencil/core'
 import { staleCodeInstances } from '@open-pencil/core/code-components'
 import { codeInstanceKey } from '@open-pencil/scene-graph/code-components'
+import { anySignal } from '@open-pencil/std/timing'
 
 import { codeComponentsDevServer } from '@/app/code/components/dev-server'
 import {
@@ -21,14 +22,14 @@ const PROJECT_REDRAW_DELAY_MS = 200
 /** Draws the code instances a page needs before it is shown. */
 export interface CodeInstanceDrawing {
   /**
-   * Draws the instances of the page `name` not drawn yet within `preparation`, so the page is
-   * shown with them. A document just put in, as `current` says, has its failed components tried
-   * again.
+   * Draws the instances of the page `pageId` not drawn yet within `preparation`, so the page is
+   * shown with them; another page's are drawn when it is shown. A document just put in, as
+   * `current` says, has its failed components tried again.
    */
   drawBeforePresentation(
     preparation: Pick<EditorPreparationHandle, 'update' | 'signal'>,
     current: EditorPreparation | null,
-    name: string | undefined
+    pageId: string
   ): Promise<void>
   /** Stops following the project and the document; a redraw waiting to start is dropped. */
   dispose(): void
@@ -48,13 +49,17 @@ export function keepCodeInstancesDrawn(editor: Editor): CodeInstanceDrawing {
     const node = editor.graph.getNode(id)
     return node && codeInstanceKey(editor.graph, node)
   }
-  let disposed = false
+  /** Ends with the editor, so a redraw waiting its turn or rendering then changes nothing. */
+  const lifetime = new AbortController()
+  const ended = () => lifetime.signal.aborted
   const draw = async (how: Omit<DrawStaleOptions, 'skip'> = {}) => {
-    if (disposed) return
+    if (ended()) return
     const failures = await drawStaleCodeInstances(editor, {
       ...how,
+      signal: anySignal([lifetime.signal, how.signal]),
       skip: (instance) => failed.has(instance.id) && failed.get(instance.id) === state(instance.id)
     })
+    if (ended()) return
     for (const failure of failures) {
       failed.set(failure.id, failure.key)
       toast.error(failure.message)
@@ -73,14 +78,18 @@ export function keepCodeInstancesDrawn(editor: Editor): CodeInstanceDrawing {
   // Another server may render the same modules otherwise, which nothing in the document says.
   const stopServer = watch(codeComponentsDevServer, () => void drawProject())
   return {
-    async drawBeforePresentation(preparation, current, name) {
+    async drawBeforePresentation(preparation, current, pageId) {
       if (current && opensDocument(current.kind)) failed.clear()
-      if (staleCodeInstances(editor.graph).length === 0) return
-      preparation.update({ phase: 'drawing-components', detail: name ?? null })
-      await draw({ opening: true, signal: preparation.signal })
+      const graph = editor.graph
+      if (!staleCodeInstances(graph).some((node) => graph.pageOf(node.id) === pageId)) return
+      preparation.update({
+        phase: 'drawing-components',
+        detail: graph.getNode(pageId)?.name ?? null
+      })
+      await draw({ opening: true, signal: preparation.signal, pageId })
     },
     dispose() {
-      disposed = true
+      lifetime.abort()
       stopHistory()
       stopProject()
       stopServer()

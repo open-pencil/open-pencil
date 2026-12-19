@@ -398,11 +398,36 @@ function viewportPlaced(
   const remembered = known.get(element)
   if (remembered !== undefined) return remembered
   const parent = element.parentElement
+  const inherited = parent !== null && viewportPlaced(parent, origin, view, known)
   const placed =
-    view.getComputedStyle(element).position === 'fixed' ||
-    (parent !== null && viewportPlaced(parent, origin, view, known))
+    inherited ||
+    (view.getComputedStyle(element).position === 'fixed' && !heldWithin(element, origin, view))
   known.set(element, placed)
   return placed
+}
+
+/** What an ancestor's `contain` or `will-change` names when it holds its fixed boxes itself. */
+const HOLDS_FIXED_BOXES = /\b(layout|paint|strict|content|transform|perspective|filter)\b/
+
+/** Whether a computed value names something, rather than being empty or `none`. */
+const isSet = (value: string): boolean => value !== '' && value !== 'none'
+
+/**
+ * Whether an element between `element` and `origin`, `origin` included, holds fixed boxes in
+ * place of the viewport: one with a filter, a perspective, or containment of its layout or paint.
+ */
+function heldWithin(element: Element, origin: Element, view: DocumentView): boolean {
+  for (let holder = element.parentElement; holder; holder = holder.parentElement) {
+    const style = view.getComputedStyle(holder)
+    if (
+      [style.filter, style.perspective, style.backdropFilter].some(isSet) ||
+      HOLDS_FIXED_BOXES.test(`${style.contain} ${style.willChange}`)
+    ) {
+      return true
+    }
+    if (holder === origin) return false
+  }
+  return false
 }
 
 /**

@@ -334,6 +334,7 @@ async function changeCodeInstance(
       )
       return
     }
+    throw new Error('The component kept changing while it rendered; the change was not made')
   })
 }
 
@@ -456,6 +457,8 @@ export interface DrawStaleOptions {
   opening?: boolean
   /** Ends the drawing between components once aborted; what has rendered by then is dropped. */
   signal?: AbortSignal
+  /** The one page whose instances are drawn, as the page about to be shown; every page without. */
+  pageId?: string
 }
 
 /** The code instances whose component is a project's module. */
@@ -486,15 +489,21 @@ export function drawStaleCodeInstances(
   return componentChanges.run(async () => {
     const failures = new Map<string, CodeInstanceFailure>()
     // A component that is slot content of another changes that one's slot when it is drawn.
+    let again: readonly string[] = []
     for (let pass = 0; pass < MAX_DRAW_PASSES; pass++) {
       if (options.signal?.aborted) break
-      const drawn = await drawStalePass(editor, {
-        ...options,
-        // A project's components are all drawn once; what that makes stale follows as usual.
-        project: options.project === true && pass === 0,
-        skip: (instance) => failures.has(instance.id) || (options.skip?.(instance) ?? false)
-      })
+      const drawn = await drawStalePass(
+        editor,
+        {
+          ...options,
+          // A project's components are all drawn once; what that makes stale follows as usual.
+          project: options.project === true && pass === 0,
+          skip: (instance) => failures.has(instance.id) || (options.skip?.(instance) ?? false)
+        },
+        again
+      )
       for (const failure of drawn.failures) failures.set(failure.id, failure)
+      again = drawn.skipped
       if (!drawn.changed) break
     }
     return [...failures.values()]
@@ -504,17 +513,44 @@ export function drawStaleCodeInstances(
 /** How deep code components nest as each other's slot content before drawing stops following. */
 const MAX_DRAW_PASSES = 4
 
-/** Draws the instances stale now; whether any was drawn, and those whose component failed. */
+/** What one pass of drawing did. */
+interface DrawnPass {
+  /** Whether any instance was drawn, or is to be tried again. */
+  changed: boolean
+  /** The instances whose component failed. */
+  failures: CodeInstanceFailure[]
+  /**
+   * The instances that changed while they rendered, which the next pass draws whether or not
+   * they are stale: one of a project that changed back to what it was has layers from before the
+   * project's files changed.
+   */
+  skipped: string[]
+}
+
+/** The instances a pass draws: every one of a project's or the stale ones, and those in `again`. */
+function instancesToDraw(
+  graph: SceneGraph,
+  options: DrawStaleOptions,
+  again: readonly string[]
+): SceneNode[] {
+  const found = options.project ? projectCodeInstances(graph) : staleCodeInstances(graph)
+  const all = uniq([...found, ...again.flatMap((id) => graph.getNode(id) ?? [])])
+  const { pageId } = options
+  return pageId === undefined ? all : all.filter((node) => graph.pageOf(node.id) === pageId)
+}
+
+/** Draws the instances stale now, and those in `again`. */
 async function drawStalePass(
   editor: Editor,
-  options: DrawStaleOptions
-): Promise<{ changed: boolean; failures: CodeInstanceFailure[] }> {
+  options: DrawStaleOptions,
+  again: readonly string[]
+): Promise<DrawnPass> {
   const graph = editor.graph
   const drawn = new Map<string, { render: CodeComponentRender; key: string }>()
   const failures: CodeInstanceFailure[] = []
-  const instances = options.project ? projectCodeInstances(graph) : staleCodeInstances(graph)
-  for (const instance of instances) {
-    if (options.signal?.aborted) return { changed: false, failures }
+  const skipped: string[] = []
+  for (const instance of instancesToDraw(graph, options, again)) {
+    if (options.signal?.aborted) return { changed: false, failures, skipped }
     const component = readCodeComponent(instance)
     if (!component || options.skip?.(instance)) continue
     const slots = codeSlotBoxes(graph, instance.id)
@@ -527,14 +563,18 @@ async function drawStalePass(
   }
   // Another document opened while these rendered, or what asked for them was cancelled.
   if (drawn.size === 0 || editor.graph !== graph || options.signal?.aborted) {
-    return { changed: false, failures }
+    return { changed: false, failures, skipped }
   }
   const draw = () => {
     const pages = new Set<string>()
     for (const [id, { render, key }] of drawn) {
       const instance = graph.getNode(id)
-      // Deleted, or changed since it rendered: one changed is still stale, for the next pass.
-      if (!instance || codeInstanceKey(graph, instance) !== key) continue
+      if (!instance) continue
+      // Changed since it rendered: the next pass draws what it has by then.
+      if (codeInstanceKey(graph, instance) !== key) {
+        skipped.push(id)
+        continue
+      }
       setCodeInstanceLayers(graph, id, render)
       const page = graph.pageOf(id)
       if (page) pages.add(page)
@@ -543,7 +583,7 @@ async function drawStalePass(
   }
   if (options.opening) {
     editor.asHost(draw)
-    return { changed: true, failures }
+    return { changed: true, failures, skipped }
   }
   const step = options.joinStep ? { joinStep: options.joinStep } : { ownStep: true }
   recordRedraw(
@@ -552,5 +592,5 @@ async function drawStalePass(
     (instanceId) => drawn.has(instanceId),
     draw
   )
-  return { changed: true, failures }
+  return { changed: true, failures, skipped }
 }
