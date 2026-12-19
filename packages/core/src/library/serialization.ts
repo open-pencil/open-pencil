@@ -110,7 +110,12 @@ function cloneLibraryNode(node: SceneNode): SceneNode {
   return Array.isArray(cloned.guides) ? cloned : { ...cloned, guides: [] }
 }
 
-export function deserializeLibraryRevision(
+/**
+ * A stored revision as it was published, whose assets hash as its manifest says. One from before
+ * copies were named by their paths still holds them under ids of their own, so only a check of
+ * the revision reads this; `deserializeLibraryRevision` gives it to everything else.
+ */
+export function deserializePublishedRevision(
   revision: SerializedComponentLibraryRevision
 ): ComponentLibraryRevision {
   const graph = new SceneGraph()
@@ -125,7 +130,14 @@ export function deserializeLibraryRevision(
   for (const node of graph.getAllNodes())
     if (node.type === 'CONNECTOR') graph.connectorIds.add(node.id)
   graph.reindexInstances()
-  // Revisions published before copies were named by their paths hold them under ids of their own.
-  migrateInstanceLayers(graph)
   return { manifest: structuredClone(revision.manifest), graph }
+}
+
+/** A stored revision in the current model, with copies named by their paths. */
+export function deserializeLibraryRevision(
+  revision: SerializedComponentLibraryRevision
+): ComponentLibraryRevision {
+  const published = deserializePublishedRevision(revision)
+  migrateInstanceLayers(published.graph)
+  return published
 }

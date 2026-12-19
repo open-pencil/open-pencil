@@ -7,6 +7,7 @@ import {
   deserializeLibraryRevision,
   encodeStoredLibraryRevision,
   libraryRevisionId,
+  readLibraryRevision,
   storedLibraryRevisionSchema,
   validateLibraryRevision
 } from '@open-pencil/core/library'
@@ -16,6 +17,8 @@ import {
   getInstanceOverride,
   setInstanceOverride
 } from '@open-pencil/scene-graph/instances/overrides'
+
+import formatTwoRevision from './fixtures/format-2-nested.json'
 
 describe('stored library revisions', () => {
   test('keep values shaped like the tags they are stored with', async () => {
@@ -66,6 +69,17 @@ describe('stored library revisions', () => {
 
     expect(read.manifest.schemaVersion).toBe(2)
     expect(await validateLibraryRevision(read)).toBeUndefined()
+  })
+
+  // Published by the last build that wrote format 2: a Card holding a Button holding an Icon.
+  test('read a format-2 library whose components nest instances, and name its copies', async () => {
+    const stored = v.parse(storedLibraryRevisionSchema, formatTwoRevision)
+    const { graph } = await readLibraryRevision(stored)
+    const card = [...graph.getAllNodes()].find((node) => node.componentKey === 'card')
+    const [button] = card ? graph.getChildren(card.id) : []
+    const [icon] = graph.getChildren(button.id)
+    expect(icon.id).toStartWith(`I${button.id};`)
+    expect(graph.getNode(icon.componentId ?? '')?.componentKey).toBe('icon')
   })
 
   test('name the copies of a revision stored before copies were named by their paths', async () => {
