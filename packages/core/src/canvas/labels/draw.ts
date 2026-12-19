@@ -240,7 +240,6 @@ export function drawFrameTitles(
     overlays?.rotationPreview
   )
   for (const { node } of frames) {
-    if (node.id === overlays?.renamingLabelId) continue
     const transform = frameLabelPlacement(node, graph, overlays?.rotationPreview)
     const width = transform.width * r.zoom
     const title = labelLayout('frame', width)
@@ -253,6 +252,8 @@ export function drawFrameTitles(
     const context = { graph, selectedIds, overlays }
     const placement = titlePlacementOf(r, node, { width, matrix, title, color }, context)
     drawTitleMarks(r, canvas, placement, (maxWidth) => {
+      // The field renaming a frame stands in for its name, at the place this title gives it.
+      if (node.id === overlays?.renamingLabelId) return null
       const layout = labelLayout('frame', maxWidth)
       return layout ? drawFrameName(r, canvas, provider, node.name, layout, color) : 0
     })

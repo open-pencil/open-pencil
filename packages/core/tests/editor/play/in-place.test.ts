@@ -9,6 +9,8 @@ import {
 import { DEFAULT_MOTION_TIMELINE } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 
+import { framePlay } from '#core/editor/play/in-place'
+
 /** The clock timelines read, moved by hand, in seconds. */
 let now = 100
 let clock: ReturnType<typeof spyOn> | undefined
@@ -155,4 +157,16 @@ test('each canvas of a document reads the clock of its own runs', () => {
   now += 0.5
   expect(liveTimelineTime(editor.graph, editor.state, id)).toBeCloseTo(0.5)
   expect(liveTimelineTime(editor.graph, other, id)).toBeNull()
+})
+
+test('editors sharing a graph each see when a frame can play', () => {
+  const { graph, state: first } = editor
+  const second = createDefaultEditorState(first.currentPageId)
+  const frame = graph.createNode('FRAME', first.currentPageId)
+  const version = first.sceneVersion
+  expect(framePlay(graph, first, frame.id).playable).toBe(false)
+
+  graph.updateNode(frame.id, { motionPresets: [{ kind: 'rotation', settings: {}, offset: 0 }] })
+  second.sceneVersion = version
+  expect(framePlay(graph, second, frame.id).playable).toBe(true)
 })

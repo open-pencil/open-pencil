@@ -4,6 +4,7 @@ import type { Color, Rect } from '@open-pencil/scene-graph/primitives'
 import type { TitleButton, TitleIcons } from '#core/canvas/labels/title/types'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { extractPaths } from '#core/icons/svg'
+import { applySVGTransformToPath } from '#core/vector/vectorize/svg/transform'
 
 import { BUTTONS_GAP, TITLE_BUTTON_SIZE } from './fit'
 
@@ -33,8 +34,8 @@ function iconPath(r: SkiaRenderer, svg: string): Path | null {
  * origin.
  */
 function joinedPath(r: SkiaRenderer, svg: string): Path | null {
-  const data = extractPaths(svg).map(({ d }) => {
-    const shape = r.ck.Path.MakeFromSVGString(d)
+  const data = extractPaths(svg).map(({ d, transform }) => {
+    const shape = r.ck.Path.MakeFromSVGString(applySVGTransformToPath(d, transform ?? null))
     const absolute = shape?.toSVGString() ?? ''
     shape?.delete()
     return absolute

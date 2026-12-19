@@ -85,12 +85,13 @@ export function titleButtonsOf(
   const all = allTitleButtons(actions, play ?? NO_PLAY)
   // One room for all of them: those always shown take it first, then those joining on hover.
   const room = titleButtonRoom(width, all.length)
-  const always = fitTitleButtons(
+  const fitted = fitTitleButtons(
     actions.filter((action) => !onHover.includes(action)),
     play ?? NO_PLAY,
     room
   )
-  const hovering = onHover.length > 0 ? withHoverButtons(all, always, room) : always
+  const { always, hovering } =
+    onHover.length > 0 ? withHoverButtons(all, fitted, room) : { always: fitted, hovering: fitted }
   return {
     buttons: focused ? hovering : always,
     reserved: always.length,
@@ -99,22 +100,22 @@ export function titleButtonsOf(
   }
 }
 
-/** The buttons shown on hover joined to those `always` shown, in `room` buttons' space. */
+/**
+ * The buttons `always` shown, and those shown on hover joined to their left, in `room` buttons'
+ * space. The ones always shown are the same at the right end of both, so no other button comes
+ * under the pointer as it reaches them.
+ */
 function withHoverButtons(
   all: readonly TitleButton[],
-  always: readonly TitleButton[],
+  fitted: readonly TitleButton[],
   room: number
-): TitleButton[] {
-  if (room === 0) return []
-  if (all.length <= room) {
-    // Those shown on hover come in to the left, so those always shown stay where they were.
-    return [...all.filter((button) => !always.includes(button)), ...always]
-  }
-  // Too many for the room: those always shown keep their order first, Stop leading, More takes a
-  // slot so what did not fit stays in reach, and those shown on hover take what is left.
-  const kept = always.filter((button) => button !== 'more').slice(0, room - 1)
+): { always: TitleButton[]; hovering: TitleButton[] } {
+  // More joins on hover when not all fit, so its place is kept free until then.
+  const moreJoins = all.length > room && room > 0 && !fitted.includes('more')
+  const always = moreJoins ? fitted.slice(0, room - 1) : [...fitted]
+  const last: TitleButton[] = moreJoins ? ['more', ...always] : always
   const joining = all
-    .filter((button) => button !== 'more' && !always.includes(button))
-    .slice(0, room - 1 - kept.length)
-  return [...joining, 'more', ...kept]
+    .filter((button) => !last.includes(button) && (button !== 'more' || all.length <= room))
+    .slice(0, room - last.length)
+  return { always, hovering: [...joining, ...last] }
 }

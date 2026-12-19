@@ -73,7 +73,7 @@ const paintsShader = (node: SceneNode) => readShaderPaints(node).length > 0
 
 /** Whether a layer, or one inside it, is what `matches` looks for. */
 function holds(graph: SceneGraph, node: SceneNode, matches: (node: SceneNode) => boolean): boolean {
-  return matches(node) || graph.getChildren(node.id).some((child) => holds(graph, child, matches))
+  return matches(node) || graph.flattenTree(node.id).some((inside) => matches(inside.node))
 }
 
 /** Whether playing a frame would show anything: a control, a timeline, or an animated shader. */

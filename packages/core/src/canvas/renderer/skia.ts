@@ -576,7 +576,7 @@ export class SkiaRenderer {
       const image = source && this.surface.makeImageFromTextureSource(textureSource(source))
       if (image) this.images.live.set(hash, { image, surface: this.surface, nodeIds: playing })
     }
-    for (const id of changed) this.redrawNode(id)
+    this.redrawLiveNodes(changed)
     return this.images.live.has(hash)
   }
 
@@ -589,8 +589,13 @@ export class SkiaRenderer {
     if (!live) return
     const before = live.nodeIds
     live.nodeIds = nodeIds
-    for (const id of new Set([...before, ...nodeIds]))
-      if (before.has(id) !== nodeIds.has(id)) this.redrawNode(id)
+    this.redrawLiveNodes([...before, ...nodeIds].filter((id) => before.has(id) !== nodeIds.has(id)))
+  }
+
+  /** Redraws layers whose live image changed, which the whole scene's picture recorded too. */
+  private redrawLiveNodes(nodeIds: Iterable<string>): void {
+    for (const id of nodeIds) this.redrawNode(id)
+    this.invalidateScenePicture()
   }
 
   /**

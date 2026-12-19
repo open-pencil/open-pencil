@@ -103,6 +103,28 @@ describe('a narrow title while its frame plays', () => {
   })
 })
 
+describe('the buttons always shown', () => {
+  const layouts: { actions: TitleAction[]; hoverActions: TitleAction[] }[] = [
+    { actions: ['play', 'chat', 'more'], hoverActions: ['chat', 'more'] },
+    { actions: ['play', 'export', 'chat', 'more'], hoverActions: ['chat'] },
+    { actions: ['export', 'chat', 'play'], hoverActions: ['export', 'chat'] }
+  ]
+  test('stay at the right end in their places as others join on hover, at any width', () => {
+    for (const titleLayout of layouts)
+      for (const state of [null, 'still', 'playing'] as const)
+        for (let width = 20; width <= 220; width += 6) {
+          const node = createDefaultNode(() => 'frame', 'FRAME', { width })
+          const overlays = { titleLayout, titlePlay: () => ({ playable: true, state }) }
+          const idle = titleButtonsOf(node, width, overlays, false)
+          const { buttons } = titleButtonsOf(node, width, overlays, true)
+          expect(buttons.slice(buttons.length - idle.buttons.length)).toEqual(idle.buttons)
+          expect(buttons.length).toBeLessThanOrEqual(titleButtonRoom(width, Infinity))
+          expect(new Set(buttons).size).toBe(buttons.length)
+          expect(idle.reserved).toBe(idle.buttons.length)
+        }
+  })
+})
+
 describe('a turned title row', () => {
   test('is found by the pointer on the row itself, not in the box around it', () => {
     // A 100 by 20 row turned 45 degrees about its start, at (200, 200) on the canvas element.

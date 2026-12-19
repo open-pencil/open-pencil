@@ -26,7 +26,11 @@ export interface FramePlay {
   state: FramePlayState
 }
 
-const playable = new WeakMap<SceneNode, { sceneVersion: number; playable: boolean }>()
+// By editor too: editors sharing a graph count their scene versions apart.
+const playable = new WeakMap<
+  LiveInputs,
+  WeakMap<SceneNode, { sceneVersion: number; playable: boolean }>
+>()
 
 /**
  * Whether a frame can play and how it plays now on a canvas, as its title's Play shows it. Whether
@@ -35,10 +39,15 @@ const playable = new WeakMap<SceneNode, { sceneVersion: number; playable: boolea
 export function framePlay(graph: SceneGraph, state: LiveInputs, frameId: string): FramePlay {
   const node = graph.getNode(frameId)
   if (!node) return { playable: false, state: null }
-  let known = playable.get(node)
+  let byNode = playable.get(state)
+  if (!byNode) {
+    byNode = new WeakMap()
+    playable.set(state, byNode)
+  }
+  let known = byNode.get(node)
   if (known?.sceneVersion !== state.sceneVersion) {
     known = { sceneVersion: state.sceneVersion, playable: canPlay(graph, node) }
-    playable.set(node, known)
+    byNode.set(node, known)
   }
   const { frames, inPlace } = liveFrames(graph, state)
   if (!inPlace?.includes(frameId)) return { playable: known.playable, state: null }
@@ -99,7 +108,11 @@ export function liveFrames(graph: SceneGraph, state: LiveInputs): LiveFrames {
       inPlace: null
     }
   }
-  if (state.playingFrames.size === 0 || !profile.editChrome) return NOTHING_LIVE
+  if (state.playingFrames.size === 0 || !profile.editChrome) {
+    // What played last would keep a document since replaced in memory.
+    played.delete(state)
+    return NOTHING_LIVE
+  }
   const key = {
     graph,
     pageId: state.currentPageId,
