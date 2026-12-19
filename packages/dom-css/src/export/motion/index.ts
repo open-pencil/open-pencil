@@ -1,4 +1,4 @@
-import { splitSupported } from '#dom-css/supports'
+import { splitSupported, whenSupported } from '#dom-css/supports'
 import { collectionVariables, variableCSSNames } from '#dom-css/tokens/names'
 import { easingToCSS } from '#dom-css/tokens/values'
 import type { DesignElement } from '#dom-css/types'
@@ -167,23 +167,36 @@ function playTracks(
   }: { timeline: MotionTimeline; name: string; plays: (target: MotionTarget) => boolean }
 ): DesignElement {
   const resolveEasing = (keyframe: Keyframe) => keyframeEasing(motion.graph, node.id, keyframe)
-  // Keyframes hold no condition, so they play what every browser draws.
+  // Keyframes hold no condition, so these play what every browser draws.
   const styleOf: StyleOf = (layer) => splitSupported(projected(layer)).plain
-  const animated = layerAnimationCSS({
-    node,
-    timeline,
-    name,
-    styleOf,
-    easingOf: (keyframe) => motion.easingCSS(keyframe, node.id),
-    resolveEasing,
-    plays
-  })
+  const animation = (variant: string, drawn: StyleOf) =>
+    layerAnimationCSS({
+      node,
+      timeline,
+      name: variant,
+      styleOf: drawn,
+      easingOf: (keyframe) => motion.easingCSS(keyframe, node.id),
+      resolveEasing,
+      plays
+    })
+  const animated = animation(name, styleOf)
   if (!animated) {
     return element
   }
-  // A corner whose radius moves stays round, in step with its keyframes in every browser.
-  const moves = animated.keyframes.some((rule) => /-radius:/.test(rule))
-  const style = { ...(moves ? splitSupported(element.inlineStyle).plain : element.inlineStyle) }
+  const style = { ...element.inlineStyle }
+  // A smoothed corner follows the layer's radius and size, so where those move, browsers with
+  // `corner-shape` play keyframes of their own, under a name the condition gives.
+  const smoothed =
+    node.cornerSmoothing > 0
+      ? animation(`${name}-smoothed`, (layer) => {
+          const { plain, supported } = splitSupported(projected(layer))
+          return { ...plain, ...supported }
+        })
+      : null
+  if (smoothed?.keyframes.some((rule) => /-radius:|corner-shape:/.test(rule))) {
+    style[whenSupported('animation')] = smoothed.animation
+    appendAll(motion.keyframes, smoothed.keyframes)
+  }
   const turns = animated.keyframes.some((rule) => /\b(rotate|scale):/.test(rule))
   if (
     turns &&

@@ -6,6 +6,7 @@ import {
   CORNER_SHAPE_SUPPORT,
   HEADING_RESET,
   isShadowCarrier,
+  scriptedStyle,
   splitSupported,
   type ControlModel,
   type ControlRole,
@@ -77,7 +78,10 @@ function shaderImage(element: DesignElement): string | undefined {
 
 /** A layer's style as this browser draws it, smoothed corners included where it has `corner-shape`. */
 function drawnStyle(element: DesignElement): Record<string, string> {
-  const { plain, supported } = splitSupported(element.inlineStyle)
+  const { motion, inlineStyle } = element
+  const { plain, supported } = splitSupported(
+    motion ? scriptedStyle(inlineStyle, motion) : inlineStyle
+  )
   const supports = typeof CSS !== 'undefined' && CSS.supports(CORNER_SHAPE_SUPPORT)
   return supports ? { ...plain, ...supported } : plain
 }

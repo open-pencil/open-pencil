@@ -5,11 +5,15 @@ import {
   stateStylesToCSS,
   stateStylesToTailwind
 } from '#dom-css/behaviours/states/index'
+import { difference } from '#dom-css/behaviours/states/model'
+import { supportedClasses } from '#dom-css/export/bundle/styles'
+import { whenSupported } from '#dom-css/supports'
 
 import {
   exportHTMLBundle,
   sceneNodesToDesignDocument,
   sceneNodesToTailwindJSX,
+  type DesignNode,
   type ExportHTMLBundleOptions
 } from '@open-pencil/dom-css/export'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -36,11 +40,34 @@ async function page(options: ExportHTMLBundleOptions, ...props: Partial<SceneNod
 describe('smoothed corners behind @supports', () => {
   test('a fragment keeps the layer’s radius inline and brings the rule, once for equal corners', async () => {
     const html = await page({}, SMOOTHED, SMOOTHED, { cornerRadius: 8 })
-    const rule =
-      '@supports (corner-shape: round){.op-corner-47_12px-superellipse-1_29{border-radius: 47.12px !important; corner-shape: superellipse(1.29) !important}}'
-    expect(html.startsWith(`<style>${rule}</style>`)).toBe(true)
-    expect(html.match(/class="op-corner-47_12px-superellipse-1_29"/g)).toHaveLength(2)
-    expect(html.match(/border-radius: 40px/g)).toHaveLength(2)
+    const name = 'op-corner-40px/47.12px/corner-shape:superellipse(1.29)'
+    const selector = String.raw`.op-corner-40px\/47\.12px\/corner-shape\:superellipse\(1\.29\)`
+    const rules = `${selector}{border-radius: 40px}@supports (corner-shape: round){${selector}{border-radius: 47.12px; corner-shape: superellipse(1.29)}}`
+    expect(html.startsWith(`<style>${rules}</style>`)).toBe(true)
+    expect(html.split(`class="${name}"`)).toHaveLength(3)
+    // A style attribute would win over the rule.
+    expect(html.slice(html.indexOf('</style>'))).not.toContain('border-radius: 40px')
+    expect(html).toContain('border-radius: 8px')
+  })
+
+  test('corners bound to variables of any name keep rules of their own', () => {
+    const corner = (variable: string): DesignNode => ({
+      type: 'element',
+      tagName: 'div',
+      attrs: {},
+      inlineStyle: {
+        'border-radius': `var(--${variable})`,
+        [whenSupported('border-radius')]: `calc(var(--${variable}) * 1.178)`,
+        [whenSupported('corner-shape')]: 'superellipse(1.29)'
+      },
+      children: []
+    })
+    const names = ['角丸', '半径', 'a-b', 'a--b', 'a_b']
+    const { nodes, css } = supportedClasses(names.map(corner))
+    const classes = nodes.map((node) => (node.type === 'element' ? node.attrs.class : ''))
+    expect(new Set(classes).size).toBe(names.length)
+    for (const name of classes) expect(name).not.toContain(' ')
+    expect(css.match(/@supports/g)).toHaveLength(names.length)
   })
 
   test('a fragment without smoothed corners brings no style element', async () => {
@@ -91,5 +118,29 @@ describe('smoothed corners behind @supports', () => {
     const classes = root?.type === 'element' ? (root.attrs.class ?? '') : ''
     expect(classes).toContain(' supports-[corner-shape:round]:rounded-[47.12px]')
     expect(classes).toMatch(/\S+:supports-\[corner-shape:round\]:rounded-lg/)
+  })
+
+  test('a variant keeps its corners when it has four radii and the rest one, or the other way', () => {
+    const sides = ['top-left', 'top-right', 'bottom-right', 'bottom-left']
+    /** The four radii a browser without `corner-shape` ends with, declarations applied in order. */
+    const drawn = (...styles: Record<string, string>[]) => {
+      const radii = new Map(sides.map((side) => [side, '0px']))
+      for (const [property, value] of styles.flatMap((style) => Object.entries(style))) {
+        const values = value === 'unset' ? ['0px'] : value.split(' ')
+        if (property === 'border-radius')
+          for (const [index, side] of sides.entries()) radii.set(side, values[index] ?? values[0])
+        const side = /^border-(.+-.+)-radius$/.exec(property)?.[1]
+        if (side) radii.set(side, values[0])
+      }
+      return [...radii.values()]
+    }
+    const one = { 'border-radius': '40px' }
+    const four = { 'border-top-left-radius': '8px', 'border-bottom-right-radius': '4px' }
+    expect(drawn(one, difference(one, four))).toEqual(['8px', '0px', '4px', '0px'])
+    expect(drawn(four, difference(four, one))).toEqual(['40px', '40px', '40px', '40px'])
+    expect(drawn(one, difference(one, { 'border-radius': '8px' }))).toEqual(
+      drawn({ 'border-radius': '8px' })
+    )
+    expect(drawn(one, difference(one, {}))).toEqual(drawn({}))
   })
 })

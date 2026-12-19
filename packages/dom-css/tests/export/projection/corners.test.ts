@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   sceneNodeToDesignDocument,
+  scriptedStyle,
   splitSupported,
   type DesignElement,
   type DesignNode
@@ -103,19 +104,56 @@ describe('smoothed corners', () => {
     expect(carrier(0).supported).toEqual({})
   })
 
-  test('a corner whose radius moves stays round, in step with its keyframes', () => {
+  test('a corner whose radius or size moves plays keyframes of its own behind the condition', () => {
     const at = (time: number, value: number) => ({
       time,
       value: { type: 'FLOAT' as const, value },
       easing: easingPreset('LINEAR')
     })
-    const smoothed = { cornerRadius: 40, cornerSmoothing: 0.6 }
-    const moving = (field: string, from: number, to: number) =>
-      exported({
-        ...smoothed,
+    const moving = (field: string, from: number, to: number) => {
+      const graph = new SceneGraph()
+      const card = graph.createNode('FRAME', graph.getPages()[0].id, {
+        width: 400,
+        height: 300,
+        cornerRadius: 40,
+        cornerSmoothing: 0.6,
         keyframeTracks: { [field]: { operation: 'SET', keyframes: [at(0, from), at(1, to)] } }
       })
-    expect(moving('cornerRadius', 40, 80).supported).toEqual({})
-    expect(moving('opacity', 0, 1).supported['border-radius']).toBe('47.12px')
+      const document = sceneNodeToDesignDocument(graph, card.id)
+      const { plain, supported } = splitSupported(element(document.children[0]).inlineStyle)
+      const rule = (animation: string | undefined) =>
+        document.keyframes?.find((each) =>
+          each.startsWith(`@keyframes ${animation?.split(' ')[0]} `)
+        )
+      return { plain: rule(plain.animation), supported: rule(supported.animation), document }
+    }
+    const radius = moving('cornerRadius', 40, 80)
+    expect(radius.plain).toMatch(
+      /0% \{ border-top-left-radius: 40px.*50% \{ border-top-left-radius: 80px/
+    )
+    expect(radius.supported).toMatch(
+      /0% \{ border-top-left-radius: 47\.12px.*50% \{ border-top-left-radius: 94\.24px/
+    )
+
+    // At 80px wide the corner has no edge left to smooth, so it ends as round as in any browser.
+    const width = moving('width', 400, 80)
+    expect(width.plain).not.toContain('radius')
+    expect(width.supported).toMatch(/0% \{[^}]*border-top-left-radius: 47\.12px/)
+    expect(width.supported).toMatch(/0% \{[^}]*corner-shape: superellipse\(1\.29\)/)
+    expect(width.supported).toMatch(/50% \{[^}]*border-top-left-radius: 40px/)
+    expect(width.supported).toMatch(/50% \{[^}]*corner-shape: round/)
+
+    const opacity = moving('opacity', 0, 1)
+    expect(opacity.supported).toBeUndefined()
+    expect(opacity.document.keyframes).toHaveLength(1)
+  })
+
+  test('a corner a script moves stays round, since a script writes it under no condition', () => {
+    const { inlineStyle } = exportedLayer({ cornerRadius: 40, cornerSmoothing: 0.6 })
+    const still = { keyframes: [0, 1], times: [0, 1], ease: [] }
+    const corners = (value: string) =>
+      splitSupported(scriptedStyle(inlineStyle, { values: { [value]: still } })).supported
+    expect(corners('borderTopLeftRadius')).toEqual({})
+    expect(corners('opacity')['border-radius']).toBe('47.12px')
   })
 })

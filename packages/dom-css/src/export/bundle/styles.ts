@@ -1,6 +1,9 @@
 import { CORNER_SHAPE_SUPPORT, splitSupported } from '#dom-css/supports'
 import { tokenStylesheet, type TokenStylesheetFormat } from '#dom-css/tokens/stylesheet'
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
+import cssesc from 'cssesc'
+import { omit, pick } from 'es-toolkit/object'
+import { isEmptyObject } from 'es-toolkit/predicate'
 
 import { mapElements, mergeClassNames, styleDeclarations } from '../html'
 
@@ -22,31 +25,27 @@ export async function tokenCSS(
   return css
 }
 
+/** The rule for what a style holds for browsers with `corner-shape`; empty for a style without any. */
+function supportedRule(selector: string, style: DesignStyleDeclaration | undefined): string {
+  const declarations = styleDeclarations(splitSupported(style).supported)
+  return declarations ? `@supports ${CORNER_SHAPE_SUPPORT}{${selector}{${declarations}}}` : ''
+}
+
 /**
- * The rule for what a style holds for browsers with `corner-shape`, empty for a style without any.
- * `important` wins over the element's own `style` attribute.
+ * A class named by all a smoothed corner's rules declare, as a Tailwind utility is by its value,
+ * so equal corners share them and no two different ones do.
  */
-function supportedRule(
-  selector: string,
-  style: DesignStyleDeclaration | undefined,
-  important = ''
-): string {
-  const declarations = Object.entries(splitSupported(style).supported)
-    .map(([property, value]) => `${property}: ${value}${important}`)
-    .join('; ')
-  return declarations && `@supports ${CORNER_SHAPE_SUPPORT}{${selector}{${declarations}}}`
-}
-
-/** A class for a smoothed corner, named by what it declares, so equal corners share its rule. */
-function cornerClass(style: DesignStyleDeclaration): string {
-  const { supported } = splitSupported(style)
-  const written = Object.values(supported).join(' ').replaceAll('.', '_')
-  return `op-corner-${written.replace(/[^\w]+/g, '-').replace(/-$/, '')}`
+function cornerClass(...declared: DesignStyleDeclaration[]): string {
+  const written = declared
+    .flatMap((style) => Object.entries(style))
+    .map(([property, value]) => (property === 'border-radius' ? value : `${property}:${value}`))
+  return `op-corner-${written.join('/').replaceAll('_', '\\_').replaceAll(' ', '_')}`
 }
 
 /**
- * `nodes` left styled inline, with a class on each smoothed layer and the rules for a `<style>`
- * beside them: a `style` attribute cannot hold a condition.
+ * `nodes` left styled inline but for what a smoothed corner draws differently where browsers have
+ * `corner-shape`: a `style` attribute holds no condition and wins over a rule that does, so those
+ * properties go to a class, whose rules a `<style>` beside the layers holds.
  */
 export function supportedClasses(nodes: readonly DesignNode[]): {
   nodes: DesignNode[]
@@ -54,13 +53,21 @@ export function supportedClasses(nodes: readonly DesignNode[]): {
 } {
   const rules = new Map<string, string>()
   const styled = mapElements(nodes, (node, children) => {
-    const name = node.inlineStyle && cornerClass(node.inlineStyle)
-    const rule = name && supportedRule(`.${name}`, node.inlineStyle, ' !important')
-    if (!rule) return { ...node, children }
-    rules.set(name, rule)
+    const { plain, supported } = splitSupported(node.inlineStyle)
+    if (isEmptyObject(supported)) return { ...node, children }
+    const properties = Object.keys(supported)
+    const everywhere = pick(plain, properties)
+    const name = cornerClass(everywhere, supported)
+    const selector = `.${cssesc(name, { isIdentifier: true })}`
+    const rule = styleDeclarations(everywhere)
+    rules.set(
+      name,
+      `${rule ? `${selector}{${rule}}` : ''}${supportedRule(selector, node.inlineStyle)}`
+    )
     return {
       ...node,
       attrs: { ...node.attrs, class: mergeClassNames(node.attrs.class, name) ?? name },
+      inlineStyle: omit(plain, properties),
       children
     }
   })
