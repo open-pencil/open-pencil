@@ -79,18 +79,10 @@
   "describeCreateOrChange": "صف ما تريد إنشاءه أو تغييره.",
   "stopGenerating": "إيقاف التوليد",
   "sendMessage": "إرسال الرسالة",
-  "attachImages": "إرفاق صور",
-  "removeImageAttachment": "إزالة الصورة {name}",
-  "dropImagesToAttach": "أفلت الصور لإرفاقها",
   "queueMessage": "وجّه الوكيل… {shortcut} ينتظر حتى ينتهي",
   "queuedSteer": "تُرسل بعد الخطوة الحالية",
   "queuedFollowUp": "تُرسل عندما ينتهي الوكيل",
   "removeQueuedMessage": "إزالة الرسالة المنتظرة",
-  "dropImagesAfterReply": "أرفق الصور بعد الرد",
-  "dropImagesLimit": "حتى {count} صور لكل رسالة",
-  "viewAttachment": "عرض المرفق {name}",
-  "attachmentPreview": "معاينة المرفق",
-  "closeAttachmentPreview": "إغلاق معاينة المرفق",
   "mentionSelection": "الإشارة إلى الطبقات المحددة",
   "thinking": "يفكّر…",
   "reasoning": "الاستدلال",
@@ -518,5 +510,7 @@
   "replyTokens": "{input} داخل · {output} خارج",
   "replyCachedTokens": "{cached} من الذاكرة المؤقتة",
   "skillErrorNoDescription": "لا يوجد وصف في البيانات الأمامية لملف SKILL.md.",
-  "skillErrorNoName": "لا يوجد اسم في البيانات الأمامية لملف SKILL.md."
+  "skillErrorNoName": "لا يوجد اسم في البيانات الأمامية لملف SKILL.md.",
+  "continueReply": "تابع من حيث توقفت",
+  "noModelChosen": "لا يوجد نموذج"
 }

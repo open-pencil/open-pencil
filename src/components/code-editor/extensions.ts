@@ -11,6 +11,7 @@ import {
   DESIGN_JSX_PROPERTIES,
   elementPropsByName
 } from '@open-pencil/design-jsx'
+import { messageStores } from '@open-pencil/vue/i18n'
 
 const ELEMENTS = DESIGN_JSX_ELEMENTS.map(({ name }) => name)
 const PROPS = DESIGN_JSX_PROPERTIES.map(({ name }) => name)
@@ -102,7 +103,7 @@ function semanticDiagnostics(view: EditorView): Diagnostic[] {
           from: node.from,
           to: node.to,
           severity: 'warning',
-          message: `Unknown OpenPencil property “${name}”.`
+          message: messageStores.code.get().unknownProperty({ name })
         })
         return
       }
@@ -117,7 +118,7 @@ function semanticDiagnostics(view: EditorView): Diagnostic[] {
           from: node.from,
           to: node.to,
           severity: 'warning',
-          message: `Unknown OpenPencil element <${name}>.`
+          message: messageStores.code.get().unknownElement({ name })
         })
       }
     }
@@ -135,7 +136,7 @@ function syntaxDiagnostics(view: EditorView): Diagnostic[] {
           from: node.from,
           to: Math.max(node.from + 1, node.to),
           severity: 'error',
-          message: 'Invalid JSX syntax.'
+          message: messageStores.code.get().invalidSyntax
         })
       }
     }

@@ -79,18 +79,10 @@
   "describeCreateOrChange": "Опишите, что вы хотите создать или изменить.",
   "stopGenerating": "Остановить генерацию",
   "sendMessage": "Отправить сообщение",
-  "attachImages": "Прикрепить изображения",
-  "removeImageAttachment": "Удалить изображение {name}",
-  "dropImagesToAttach": "Перетащите изображения, чтобы прикрепить",
   "queueMessage": "Направьте агента… {shortcut} дождётся, пока он закончит",
   "queuedSteer": "Отправится после текущего шага",
   "queuedFollowUp": "Отправится, когда агент закончит",
   "removeQueuedMessage": "Убрать ожидающее сообщение",
-  "dropImagesAfterReply": "Прикрепите изображения после ответа",
-  "dropImagesLimit": "До {count} изображений в сообщении",
-  "viewAttachment": "Просмотреть вложение {name}",
-  "attachmentPreview": "Предпросмотр вложения",
-  "closeAttachmentPreview": "Закрыть предпросмотр вложения",
   "mentionSelection": "Упомянуть выделенные слои",
   "thinking": "Размышляет…",
   "reasoning": "Рассуждение",
@@ -518,5 +510,7 @@
   "replyTokens": "{input} на входе · {output} на выходе",
   "replyCachedTokens": "{cached} из кэша",
   "skillErrorNoDescription": "Во frontmatter файла SKILL.md нет описания.",
-  "skillErrorNoName": "Во frontmatter файла SKILL.md нет имени."
+  "skillErrorNoName": "Во frontmatter файла SKILL.md нет имени.",
+  "continueReply": "Продолжи с того места, где остановился",
+  "noModelChosen": "Нет модели"
 }

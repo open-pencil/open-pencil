@@ -16,5 +16,6 @@
   "bucket": "存储桶",
   "region": "区域",
   "accessKeyID": "访问密钥 ID",
-  "secretAccessKey": "机密访问密钥"
+  "secretAccessKey": "机密访问密钥",
+  "providerS3Description": "AWS S3、Backblaze B2、Cloudflare R2、MinIO 及兼容存储"
 }

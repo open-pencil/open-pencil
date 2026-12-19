@@ -44,5 +44,6 @@
   "autosaveFailed": "Impossibile salvare «{name}»: {error}",
   "saveFailedTitle": "Impossibile salvare «{name}»",
   "notifySaveFailed": "Salvataggi non riusciti",
-  "notifySaveFailedHint": "Non è stato possibile salvare automaticamente un documento aperto."
+  "notifySaveFailedHint": "Non è stato possibile salvare automaticamente un documento aperto.",
+  "unexpectedError": "Si è verificato un errore imprevisto"
 }

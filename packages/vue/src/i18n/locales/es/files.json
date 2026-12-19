@@ -77,5 +77,11 @@
   "deleteDocumentDescription": "El documento se elimina para todas las personas que pueden abrirlo. No se puede deshacer.",
   "deleteDocumentFailed": "No se pudo eliminar «{name}». Inténtalo de nuevo.",
   "saveAsPrompt": "Guardar como:",
-  "browserFileAPINotSupported": "Tu navegador no admite la API de archivos locales. Los archivos se descargarán en lugar de guardarse en el mismo lugar."
+  "browserFileAPINotSupported": "Tu navegador no admite la API de archivos locales. Los archivos se descargarán en lugar de guardarse en el mismo lugar.",
+  "preparingDocument": "Preparando documento",
+  "designFileType": "Archivo de diseño",
+  "libraryFileType": "Archivo de biblioteca",
+  "figmaFileType": "Archivo de Figma",
+  "figJamFileType": "Tablero de FigJam",
+  "figmaSlidesFileType": "Presentación de Figma Slides"
 }

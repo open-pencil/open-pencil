@@ -1,6 +1,7 @@
 import { filename } from 'pathe/utils'
 
 import { isSVGFile } from '@open-pencil/scene-graph/images'
+import { messageStores } from '@open-pencil/vue/i18n'
 
 import { IMAGE_ATTACHMENT_MEDIA_TYPES } from '@/app/ai/attachment/image/types'
 import type {
@@ -31,8 +32,10 @@ export function revokeImagePreviewURL(url: string): void {
 }
 
 export function validateImageAttachmentFile(file: File): string | null {
-  if (!isImageAttachmentMediaType(file.type)) return 'Choose a PNG, JPEG, or WebP image.'
-  if (file.size > MAX_IMAGE_FILE_BYTES) return 'Images must be 20 MB or smaller.'
+  if (!isImageAttachmentMediaType(file.type))
+    return messageStores['ai/attachments'].get().attachmentImageType
+  if (file.size > MAX_IMAGE_FILE_BYTES)
+    return messageStores['ai/attachments'].get().attachmentImageSize
   return null
 }
 

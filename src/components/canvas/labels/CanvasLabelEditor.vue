@@ -15,6 +15,7 @@ import {
 } from '@open-pencil/core/constants'
 import type { CanvasLabelEdit } from '@open-pencil/vue/canvas/labels'
 import { useColorCSS } from '@open-pencil/vue/controls/color-model'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { CanvasLabelPresentation } from '@/components/canvas/labels/presentation'
 import InlineLabelEditor, {
@@ -22,6 +23,7 @@ import InlineLabelEditor, {
 } from '@/components/ui/input/InlineLabelEditor.vue'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 
+const rename = useMessages('rename')
 const { edit, presentation, reference } = defineProps<{
   edit: CanvasLabelEdit | null
   presentation: CanvasLabelPresentation
@@ -106,7 +108,7 @@ const emit = defineEmits<{
       >
         <InlineLabelEditor
           :model-value="edit.value"
-          label="Layer name"
+          :label="rename.layerName"
           :metrics="metrics"
           :variant="compact ? 'name' : 'section'"
           @update:model-value="emit('update', $event)"

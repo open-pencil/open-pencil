@@ -77,5 +77,11 @@
   "deleteDocumentDescription": "Документ будет удалён для всех, кто может его открыть. Это действие нельзя отменить.",
   "deleteDocumentFailed": "Не удалось удалить «{name}». Попробуйте ещё раз.",
   "saveAsPrompt": "Сохранить как:",
-  "browserFileAPINotSupported": "Ваш браузер не поддерживает API локальных файлов. Вместо сохранения на месте файлы будут скачиваться."
+  "browserFileAPINotSupported": "Ваш браузер не поддерживает API локальных файлов. Вместо сохранения на месте файлы будут скачиваться.",
+  "preparingDocument": "Подготовка документа",
+  "designFileType": "Файл дизайна",
+  "libraryFileType": "Файл библиотеки",
+  "figmaFileType": "Файл Figma",
+  "figJamFileType": "Доска FigJam",
+  "figmaSlidesFileType": "Презентация Figma Slides"
 }
