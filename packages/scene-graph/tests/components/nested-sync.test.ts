@@ -89,3 +89,16 @@ test('an assignment the same instance overrides outranks its text edit', () => {
 
   expect(label.text).toBe('Assigned')
 })
+
+test('a frame wrapped around a label keeps the outer instance’s text edit of it', () => {
+  const { graph, badge, card, label, siblingLabel } = cardWithAssignedBadge()
+  const [badgeLabel] = graph.getChildren(badge.id)
+  const frame = graph.createNode('FRAME', badge.id, { name: 'Wrapper' })
+  graph.reparentNode(badgeLabel.id, frame.id)
+
+  for (const component of [badge, card]) graph.syncInstances(component.id)
+
+  expect(graph.getNode(label.parentId ?? '')?.name).toBe('Wrapper')
+  expect(label.text).toBe('Bonus amount')
+  expect(siblingLabel.text).toBe('Multiplier')
+})

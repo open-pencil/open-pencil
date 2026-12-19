@@ -7,7 +7,12 @@ import type { SceneNode } from '../types'
 import { applyBoundPaintColors, applyBoundPaintColorsIn } from '../variables/paints'
 import { componentLayerAt, overriddenFields } from './addressing'
 import { adoptLayers } from './adopt'
-import { applyEnclosingAssignments, assignedFieldValues, propertyDrivenFields } from './assignments'
+import {
+  applyEnclosingAssignments,
+  applyOwnEnclosingAssignments,
+  assignedFieldValues,
+  propertyDrivenFields
+} from './assignments'
 import {
   contentsOf,
   copyPath,
@@ -230,11 +235,15 @@ export function syncChildren(
     }
     if (created) {
       // A new copy takes the values the instances around it assign, and shows its bound paints
-      // where it sits. Below one the recursion filled, new copies showed theirs as they were
+      // where it sits. Below one the recursion filled, new copies took theirs as they were
       // made, and copies it moved in keep theirs, edits included.
-      applyEnclosingAssignments(graph, copy)
-      if (recursed) applyBoundPaintColors(graph, copy)
-      else applyBoundPaintColorsIn(graph, copy.id)
+      if (recursed) {
+        applyOwnEnclosingAssignments(graph, copy)
+        applyBoundPaintColors(graph, copy)
+      } else {
+        applyEnclosingAssignments(graph, copy)
+        applyBoundPaintColorsIn(graph, copy.id)
+      }
     }
   }
   for (const childId of instParent.childIds)

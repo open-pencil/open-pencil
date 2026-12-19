@@ -130,6 +130,12 @@ function hasEnclosingAssignment(graph: SceneGraph, node: SceneNode, propertyId: 
  * it keeps the component's default while every other instance layer shows the assigned value.
  */
 export function applyEnclosingAssignments(graph: SceneGraph, clone: SceneNode): void {
+  applyOwnEnclosingAssignments(graph, clone)
+  for (const child of graph.getChildren(clone.id)) applyEnclosingAssignments(graph, child)
+}
+
+/** `applyEnclosingAssignments` for the clone alone, whose layers may be copies it did not make. */
+export function applyOwnEnclosingAssignments(graph: SceneGraph, clone: SceneNode): void {
   for (const reference of clone.componentPropertyReferences) {
     const field = PROPERTY_REFERENCE_FIELDS[reference.field]
     if (!field) continue
@@ -146,7 +152,6 @@ export function applyEnclosingAssignments(graph: SceneGraph, clone: SceneNode): 
       graph.swapInstanceComponent(clone.id, value)
     }
   }
-  for (const child of graph.getChildren(clone.id)) applyEnclosingAssignments(graph, child)
 }
 
 /**
