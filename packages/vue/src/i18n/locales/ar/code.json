@@ -28,5 +28,9 @@
   "sameParentToEdit": "حدّد طبقات لها العنصر الأصل نفسه قبل تعديل الكود.",
   "unknownProperty": "خاصية OpenPencil غير معروفة: “{name}”.",
   "unknownElement": "عنصر OpenPencil غير معروف: <{name}>.",
-  "invalidSyntax": "صياغة JSX غير صالحة."
+  "invalidSyntax": "صياغة JSX غير صالحة.",
+  "componentResetProps": "إعادة تعيين الخصائص",
+  "componentAddSlotFrame": "إضافة إطار إلى الفتحة",
+  "renderedBy": "تم العرض بواسطة {component}",
+  "renderedHint": "للقراءة فقط. لتغييره، غيّر مصدر المكوّن أو خصائصه."
 }

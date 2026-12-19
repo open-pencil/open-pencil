@@ -28,5 +28,9 @@
   "sameParentToEdit": "Wähle Ebenen mit demselben übergeordneten Element aus, bevor du den Code bearbeitest.",
   "unknownProperty": "Unbekannte OpenPencil-Eigenschaft „{name}“.",
   "unknownElement": "Unbekanntes OpenPencil-Element <{name}>.",
-  "invalidSyntax": "Ungültige JSX-Syntax."
+  "invalidSyntax": "Ungültige JSX-Syntax.",
+  "componentResetProps": "Eigenschaften zurücksetzen",
+  "componentAddSlotFrame": "Frame zum Slot hinzufügen",
+  "renderedBy": "Gerendert von {component}",
+  "renderedHint": "Schreibgeschützt. Ändere den Quellcode oder die Eigenschaften der Komponente, um es zu ändern."
 }

@@ -22,6 +22,7 @@ import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 const { name, itemCount } = defineProps<{ name: string; itemCount: number }>()
 const emit = defineEmits<{ add: []; selectLayers: []; deleteContents: [] }>()
 const panels = useMessages('panels')
+const code = useMessages('code')
 const menu = useMenuUI({ content: 'min-w-40' })
 const item = menuItem({ justify: 'start' })
 </script>
@@ -38,7 +39,7 @@ const item = menuItem({ justify: 'start' })
         </span>
       </PanelField>
       <IconButton
-        :label="panels.codeComponentAddSlotFrame"
+        :label="code.componentAddSlotFrame"
         :data-test-id="`code-slot-add-${name}`"
         @click="emit('add')"
       >
