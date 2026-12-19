@@ -1,0 +1,1 @@
+- Opening a large design file through MCP `open_document` or `openpencil documents open` no longer times out after 20 seconds while the app is still rendering it.
