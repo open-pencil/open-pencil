@@ -113,6 +113,7 @@
   "restoreTurn": "Przywróć zmiany",
   "regenerate": "Wygeneruj ponownie",
   "revertAndRegenerate": "Cofnij i wygeneruj ponownie",
+  "chatLoadFailed": "Nie udało się wczytać czatu. Sprawdź połączenie i odśwież stronę.",
   "retryRequest": "Ponów",
   "editMessage": "Edytuj wiadomość",
   "cancelEdit": "Anuluj",

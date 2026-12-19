@@ -1,5 +1,10 @@
 {
   "newPage": "Nouvelle page",
+  "newFolder": "Nouveau dossier",
+  "folderNameLabel": "Nom du dossier",
+  "removeFolder": "Supprimer le dossier et conserver son contenu",
+  "groupPages": "Regrouper les pages sélectionnées",
+  "searchPages": "Rechercher des pages",
   "rename": "Renommer",
   "delete": "Supprimer",
   "pageName": "Page {number}",

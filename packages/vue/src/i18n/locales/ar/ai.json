@@ -113,6 +113,7 @@
   "restoreTurn": "استعادة التغييرات",
   "regenerate": "إعادة التوليد",
   "revertAndRegenerate": "التراجع وإعادة التوليد",
+  "chatLoadFailed": "تعذّر تحميل لوحة المحادثة. تحقّق من الاتصال وأعد التحميل.",
   "retryRequest": "إعادة المحاولة",
   "editMessage": "تحرير الرسالة",
   "cancelEdit": "إلغاء",

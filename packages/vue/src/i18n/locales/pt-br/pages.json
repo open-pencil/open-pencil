@@ -1,5 +1,10 @@
 {
   "newPage": "Nova página",
+  "newFolder": "Nova pasta",
+  "folderNameLabel": "Nome da pasta",
+  "removeFolder": "Remover pasta e manter conteúdo",
+  "groupPages": "Agrupar páginas selecionadas",
+  "searchPages": "Pesquisar páginas",
   "rename": "Renomear",
   "delete": "Excluir",
   "pageName": "Página {number}",

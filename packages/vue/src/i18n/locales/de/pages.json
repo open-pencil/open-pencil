@@ -1,5 +1,10 @@
 {
   "newPage": "Neue Seite",
+  "newFolder": "Neuer Ordner",
+  "folderNameLabel": "Ordnername",
+  "removeFolder": "Ordner entfernen, Inhalt behalten",
+  "groupPages": "Ausgewählte Seiten gruppieren",
+  "searchPages": "Seiten durchsuchen",
   "rename": "Umbenennen",
   "delete": "Löschen",
   "pageName": "Seite {number}",

@@ -1,5 +1,10 @@
 {
   "newPage": "새 페이지",
+  "newFolder": "새 폴더",
+  "folderNameLabel": "폴더 이름",
+  "removeFolder": "내용을 유지하고 폴더 제거",
+  "groupPages": "선택한 페이지 그룹화",
+  "searchPages": "페이지 검색",
   "rename": "이름 바꾸기",
   "delete": "삭제",
   "pageName": "페이지 {number}",

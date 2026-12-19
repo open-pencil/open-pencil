@@ -10,7 +10,7 @@ import { useAIChat } from '@/app/ai/chat/use'
 import { isVersionHistoryOpen } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
 import { countIssues } from '@/app/editor/design-check/issues'
-import ChatPanel from '@/components/chat/ChatPanel.vue'
+import { ChatPanel } from '@/components/chat/lazy'
 import { CloudVersionHistory } from '@/components/cloud/integration'
 import propertiesTabsTheme from '@/theme/panel/properties-tabs'
 
@@ -25,6 +25,8 @@ import AnimatePanel from './slides/animate/AnimatePanel.vue'
 const propertiesTabs = tv(propertiesTabsTheme)
 
 const { activeTab } = useAIChat()
+// Load chat on first use, then keep the composer and any running reply mounted.
+const chatOpened = computed<boolean>((opened) => opened || activeTab.value === 'ai')
 const panels = useMessages('panels')
 const checkMessages = useMessages('design-check')
 const slideMessages = useMessages('slides')
@@ -177,7 +179,7 @@ const problemCount = computed(() => {
         :force-mount="true"
         :hidden="activeTab !== 'ai'"
       >
-        <ChatPanel />
+        <ChatPanel v-if="chatOpened" />
       </TabsContent>
     </TabsRoot>
   </aside>

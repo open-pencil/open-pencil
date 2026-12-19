@@ -16,7 +16,12 @@ const io = new IORegistry(BUILTIN_IO_FORMATS)
 
 /** Mutating tools that build or move layers under a `parent_id`. */
 const parentTools = ALL_TOOLS.filter(
-  (def) => def.mutates && 'parent_id' in (def.input as { entries: object }).entries
+  (def) =>
+    def.mutates &&
+    // Page tools take a folder ID, not a layer. Their parent checks live in pages.test.ts.
+    def.name !== 'create_page_folder' &&
+    def.name !== 'move_page_item' &&
+    'parent_id' in (def.input as { entries: object }).entries
 )
 
 interface Fixture {

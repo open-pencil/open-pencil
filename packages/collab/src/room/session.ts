@@ -164,6 +164,7 @@ export function openCollabRoom({
     yvariables,
     ycollections,
     documentData.entries,
+    documentData.pageItems,
     documentData.threads,
     documentData.libraries,
     documentData.settings
