@@ -55,33 +55,16 @@ export function onProjectChanged(listener: () => void): () => void {
   return () => projectListeners.delete(listener)
 }
 
-/** The session's hosts by name, each started with the first component it renders. */
-const hosts = new Map<string, ComponentHost>()
+/** Tells everything that follows the project that its files changed. */
+function projectChanged(): void {
+  for (const listener of projectListeners) listener()
+}
 
-/**
- * The host that renders `component`, loaded with the first component it renders: the compilers
- * the editor's own carries, or a frame of a project's dev server. A project's host at an address
- * the settings no longer name is taken down.
- */
-async function componentHost(component: Pick<CodeComponent, 'module'>): Promise<ComponentHost> {
-  const { componentHostName, createNamedHost } = await import('@/app/code/components/host')
-  const name = componentHostName(component)
-  // The project's address is the settings', whichever component is rendered now.
-  const project = componentHostName({ module: '/' })
-  for (const [other, host] of hosts) {
-    if (other === '' || other === name || other === project) continue
-    host.dispose()
-    hosts.delete(other)
-  }
-  const host =
-    hosts.get(name) ??
-    createNamedHost(name, {
-      onChanged: () => {
-        for (const listener of projectListeners) listener()
-      }
-    })
-  hosts.set(name, host)
-  return host
+/** The host that renders `component`, started with the first component it renders. */
+async function componentHost(component: CodeComponent): Promise<ComponentHost> {
+  const { componentHostName } = await import('@/app/code/components/host')
+  const { startedHost } = await import('@/app/code/components/host/pool')
+  return startedHost(componentHostName(component), projectChanged)
 }
 
 /**
@@ -89,15 +72,15 @@ async function componentHost(component: Pick<CodeComponent, 'module'>): Promise<
  * with the plugin answers there.
  */
 export async function projectComponents(): Promise<ProjectComponent[]> {
-  const { componentHostName } = await import('@/app/code/components/host')
-  const name = componentHostName({ module: '/' })
-  const host = await componentHost({ module: '/' })
+  const { projectHostName } = await import('@/app/code/components/host')
+  const { startedHost, stopHost } = await import('@/app/code/components/host/pool')
+  const name = projectHostName()
+  const host = startedHost(name, projectChanged)
   try {
     return await host.list()
   } catch (error) {
     // A frame of a server that was not there never answers: the next try starts another.
-    if (hosts.get(name) === host) hosts.delete(name)
-    host.dispose()
+    stopHost(name, host)
     throw error
   }
 }
