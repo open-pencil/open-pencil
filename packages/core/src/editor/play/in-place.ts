@@ -99,6 +99,9 @@ export type LiveInputs = Pick<
  */
 export function liveFrames(graph: SceneGraph, state: LiveInputs): LiveFrames {
   const profile = resolveEditorProfile(state)
+  const playsInPlace = !profile.live && state.playingFrames.size > 0 && profile.editChrome
+  // What played last would keep a document since replaced in memory.
+  if (!playsInPlace) played.delete(state)
   if (profile.live) {
     const run = profile.live
     const { frames, islands } = previewPage(graph, state)
@@ -108,11 +111,7 @@ export function liveFrames(graph: SceneGraph, state: LiveInputs): LiveFrames {
       inPlace: null
     }
   }
-  if (state.playingFrames.size === 0 || !profile.editChrome) {
-    // What played last would keep a document since replaced in memory.
-    played.delete(state)
-    return NOTHING_LIVE
-  }
+  if (!playsInPlace) return NOTHING_LIVE
   const key = {
     graph,
     pageId: state.currentPageId,

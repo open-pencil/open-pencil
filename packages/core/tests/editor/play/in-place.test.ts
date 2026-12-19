@@ -9,6 +9,7 @@ import {
 import { DEFAULT_MOTION_TIMELINE } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 
+import { nextFrame } from '#core/editor/next-frame'
 import { framePlay } from '#core/editor/play/in-place'
 
 /** The clock timelines read, moved by hand, in seconds. */
@@ -169,4 +170,51 @@ test('editors sharing a graph each see when a frame can play', () => {
   graph.updateNode(frame.id, { motionPresets: [{ kind: 'rotation', settings: {}, offset: 0 }] })
   second.sceneVersion = version
   expect(framePlay(graph, second, frame.id).playable).toBe(true)
+})
+
+test('a frame plays on once a path edited in it is left', async () => {
+  const { id } = animatedFrame()
+  const path = editor.graph.createNode('VECTOR', id, {
+    width: 10,
+    height: 10,
+    vectorNetwork: {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 10, y: 10 }
+      ],
+      segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+      regions: []
+    }
+  })
+  editor.playFrame(id)
+  for (const commit of [true, false]) {
+    editor.enterNodeEditMode(path.id)
+    expect(playing()).toEqual([])
+    // The frame already asked for finds nothing playing, and asks for no more.
+    await new Promise<void>((resolve) => {
+      nextFrame(resolve)
+    })
+    let repaints = 0
+    const stop = editor.onEditorEvent('repaint:requested', () => repaints++)
+    editor.exitNodeEditMode(commit)
+    stop()
+    expect(playing()).toEqual([id])
+    expect(repaints).toBeGreaterThan(0)
+  }
+})
+
+test('a page preview lets go of what played in place before it', () => {
+  const { id } = animatedFrame()
+  editor.playFrame(id)
+  const inPlace = liveFrames(editor.graph, editor.state)
+  const { canvasView } = editor.state
+  expect(liveFrames(editor.graph, editor.state)).toBe(inPlace)
+  editor.state.canvasView = {
+    id: 'play',
+    revision: 0,
+    motion: { startedAt: now, pausedAt: null, started: true }
+  }
+  expect(playing()).toBeNull()
+  editor.state.canvasView = canvasView
+  expect(liveFrames(editor.graph, editor.state)).not.toBe(inPlace)
 })
