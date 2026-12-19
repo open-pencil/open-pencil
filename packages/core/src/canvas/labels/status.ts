@@ -10,7 +10,7 @@ import {
   SECTION_TITLE_RADIUS
 } from '#core/constants'
 
-import { labelAreaAt, labelHitArea, type LabelHitArea } from './hit-area'
+import { labelAreaAt, labelHitArea, type LabelHitArea } from './hit-test'
 import { pillLayout, type LabelTextMetrics, type PillLayout } from './layout'
 
 /** Space between a section's title and its status pill, in screen pixels. */

@@ -4,7 +4,7 @@ import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { shownStatusState } from '@open-pencil/scene-graph/statuses'
 
-import { labelHitArea } from '#core/canvas/labels/hit-area'
+import { labelHitArea } from '#core/canvas/labels/hit-test'
 import {
   drawStatusDot,
   placeStatusLabel,

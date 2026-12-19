@@ -1,4 +1,4 @@
-import { labelAreaAt, type LabelHitArea } from '#core/canvas/labels/hit-area'
+import { labelAreaAt, type LabelHitArea } from '#core/canvas/labels/hit-test'
 
 import type { TitleButtonRef } from './types'
 
