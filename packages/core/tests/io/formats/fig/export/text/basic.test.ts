@@ -2,6 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { decompressFigKiwiDataAsync } from '@open-pencil/kiwi/fig/container'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -10,9 +11,49 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { parseFixture } from '@open-pencil/test-support/fig/fixtures'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 import { runsHeavyTests } from '@open-pencil/test-support/heavy'
+import { readFixtureArrayBuffer } from '@open-pencil/test-support/paths'
+
+import { fontManager } from '#core/text/font/manager'
 setDefaultTimeout(60_000)
 
 describe('text node export', () => {
+  test('writes the source and derived directions of Arabic and explicitly directed text', async () => {
+    const fontFamily = 'Noto Naskh Arabic'
+    const font = readFixtureArrayBuffer('fonts/NotoNaskhArabic-Regular.ttf')
+    await fontManager.markLoaded(fontFamily, 'Regular', font)
+
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const cases = [
+      { name: 'Automatic Arabic', text: 'مرحبا', textDirection: 'AUTO', direction: 'RTL' },
+      { name: 'Forced RTL', text: '123', textDirection: 'RTL', direction: 'RTL' },
+      { name: 'Forced LTR Arabic', text: 'مرحبا', textDirection: 'LTR', direction: 'LTR' }
+    ] as const
+    for (const { name, text, textDirection } of cases) {
+      graph.createNode('TEXT', page.id, {
+        name,
+        text,
+        textDirection,
+        fontFamily,
+        fontSize: 32,
+        width: 260,
+        height: 50
+      })
+    }
+
+    const bytes = await exportFigFile(graph)
+    const { nodeChanges } = parseFigBuffer(bytes.slice().buffer)
+    for (const { name, textDirection, direction } of cases) {
+      const change = expectDefined(
+        nodeChanges.find((entry) => entry.name === name),
+        name
+      )
+      expect(change.textData?.lines?.[0]).toMatchObject({ sourceDirectionality: textDirection })
+      expect(change.derivedTextData?.derivedLines).toEqual([{ directionality: direction }])
+      expect(change.derivedTextData?.glyphs?.length).toBeGreaterThan(0)
+    }
+  })
+
   test('text nodes have derivedTextData and textUserLayoutVersion', async () => {
     await initCodec()
 

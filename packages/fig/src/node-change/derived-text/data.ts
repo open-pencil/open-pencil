@@ -1,5 +1,6 @@
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
 
 type DerivedTextData = NonNullable<NodeChange['derivedTextData']>
 
@@ -22,7 +23,7 @@ export function buildDerivedTextData(
     ...(options.decorations ? { decorations: options.decorations } : {}),
     fontMetaData: options.fontMetaData,
     logicalIndexToCharacterOffsetMap: options.logicalIndexToCharacterOffsetMap,
-    derivedLines: [{ directionality: 'LTR' }],
+    derivedLines: [{ directionality: resolveNodeTextDirection(options.node) }],
     truncationStartIndex: -1,
     truncatedHeight: -1
   }
