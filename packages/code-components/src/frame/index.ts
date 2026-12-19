@@ -7,7 +7,7 @@ import * as v from 'valibot'
 
 import { createMutex } from '@open-pencil/std/async'
 import { errorMessage } from '@open-pencil/std/errors'
-import { DEADLINE_MS, isDeadline, SECOND_MS, withDeadline } from '@open-pencil/std/timing'
+import { DEADLINE_MS, isDeadline, SECOND_MS, sleep, withDeadline } from '@open-pencil/std/timing'
 
 import {
   HOST_CHANGED,
@@ -86,6 +86,9 @@ const REQUEST_MS = DEADLINE_MS.request
  * never loads leaves the read time to answer within the request.
  */
 const SETTLE_MS = 3 * SECOND_MS
+
+/** How long a request past its deadline is given to let go of the page before the next enters. */
+const WIND_DOWN_MS = SECOND_MS
 
 /** Settles once `image` has loaded or failed to. */
 function loaded(image: HTMLImageElement): Promise<void> {
@@ -249,8 +252,9 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
           })
         } finally {
           // A request past its deadline still holds the page, as a read with other mounts'
-          // styles off does: the next one waits until it has let go.
-          await work.catch(() => undefined)
+          // styles off does: the next one waits until it has let go. Work that never ends, as
+          // a module that never loads, is waited for only so long, so the host answers again.
+          await Promise.race([work.catch(() => undefined), sleep(WIND_DOWN_MS)])
         }
       })
       .then(

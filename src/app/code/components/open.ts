@@ -52,14 +52,18 @@ export function keepCodeInstancesDrawn(editor: Editor): CodeInstanceDrawing {
   /** Ends with the editor, so a redraw waiting its turn or rendering then changes nothing. */
   const lifetime = new AbortController()
   const ended = () => lifetime.signal.aborted
+  /** Counts the project's changes, so a draw from before one reports nothing it failed at. */
+  let projectVersion = 0
   const draw = async (how: Omit<DrawStaleOptions, 'skip'> = {}) => {
     if (ended()) return
+    const version = projectVersion
     const failures = await drawStaleCodeInstances(editor, {
       ...how,
       signal: anySignal([lifetime.signal, how.signal]),
       skip: (instance) => failed.has(instance.id) && failed.get(instance.id) === state(instance.id)
     })
-    if (ended()) return
+    // The project has changed since: what failed may render now, and is tried again.
+    if (ended() || version !== projectVersion) return
     for (const failure of failures) {
       failed.set(failure.id, failure.key)
       toast.error(failure.message)
@@ -71,6 +75,7 @@ export function keepCodeInstancesDrawn(editor: Editor): CodeInstanceDrawing {
   })
   // A project's files change in bursts, as a save touches several: one redraw follows them.
   const drawProject = useDebounceFn(() => {
+    projectVersion += 1
     failed.clear()
     return draw({ project: true })
   }, PROJECT_REDRAW_DELAY_MS)

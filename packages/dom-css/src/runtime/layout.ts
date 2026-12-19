@@ -406,8 +406,11 @@ function viewportPlaced(
   return placed
 }
 
-/** What an ancestor's `contain` or `will-change` names when it holds its fixed boxes itself. */
-const HOLDS_FIXED_BOXES = /\b(layout|paint|strict|content|transform|perspective|filter)\b/
+/** The `contain` keywords under which an element holds its fixed boxes itself. */
+const CONTAINS_FIXED_BOXES: ReadonlySet<string> = new Set(['layout', 'paint', 'strict', 'content'])
+
+/** The properties whose `will-change` makes an element hold its fixed boxes itself. */
+const WILL_HOLD_FIXED_BOXES: ReadonlySet<string> = new Set(['transform', 'perspective', 'filter'])
 
 /** Whether a computed value names something, rather than being empty or `none`. */
 const isSet = (value: string): boolean => value !== '' && value !== 'none'
@@ -421,7 +424,8 @@ function heldWithin(element: Element, origin: Element, view: DocumentView): bool
     const style = view.getComputedStyle(holder)
     if (
       [style.filter, style.perspective, style.backdropFilter].some(isSet) ||
-      HOLDS_FIXED_BOXES.test(`${style.contain} ${style.willChange}`)
+      style.contain.split(/\s+/).some((keyword) => CONTAINS_FIXED_BOXES.has(keyword)) ||
+      style.willChange.split(',').some((name) => WILL_HOLD_FIXED_BOXES.has(name.trim()))
     ) {
       return true
     }
