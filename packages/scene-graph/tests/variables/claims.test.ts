@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { getLayerOverride, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { bindingOverrideField } from '@open-pencil/scene-graph/instances/overrides'
 import {
   STROKE_WEIGHT_SIDES,
   independentStrokeWeightChanges
@@ -35,4 +36,28 @@ test('an instance with its own stroke weight keeps it on the sides it sets apart
     synced.borderBottomWeight,
     synced.borderLeftWeight
   ]).toEqual([4, 3, 3, 3])
+})
+
+test('removing a variable clears the bindings instances recorded to it', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const collection = graph.createCollection('Theme')
+  const fade = graph.createVariable('Fade', 'FLOAT', collection.id, 0.5)
+  const round = graph.createVariable('Round', 'FLOAT', collection.id, 6)
+  const card = graph.createNode('COMPONENT', page)
+  graph.createNode('RECTANGLE', card.id)
+  const instance = expectDefined(graph.createInstance(card.id, page), 'instance')
+  const layer = expectDefined(graph.getNode(instance.childIds[0]), 'layer')
+  graph.bindVariable(layer.id, 'opacity', fade.id)
+  graph.bindVariable(layer.id, 'cornerRadius', round.id)
+
+  graph.removeVariable(fade.id)
+
+  expect(getLayerOverride(graph, layer, bindingOverrideField('opacity'))).toBeNull()
+  expect(getLayerOverride(graph, layer, bindingOverrideField('cornerRadius'))).toBe(round.id)
+
+  graph.deleteNode(layer.id)
+  graph.syncInstances(card.id)
+
+  expect(graph.getNode(layer.id)?.boundVariables).toEqual({ cornerRadius: round.id })
 })

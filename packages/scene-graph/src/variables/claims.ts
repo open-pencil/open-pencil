@@ -5,7 +5,12 @@ import { instanceLayerSource, overrideTarget } from '../instances/addressing'
 import { hasInstanceOverride } from '../instances/enclosing-overrides'
 import { INSTANCE_OVERRIDE_FIELDS } from '../instances/fields'
 import { instanceMainComponent } from '../instances/main-component'
-import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
+import {
+  bindingOverrideField,
+  instanceOverridesAt,
+  overriddenBindingField,
+  setInstanceOverride
+} from '../instances/overrides'
 import { layerOverrideValue } from '../instances/overrides/values'
 import type { SceneNode } from '../types'
 import type { SideField, SidedField } from './sides'
@@ -38,7 +43,12 @@ export function claimInstanceBindings(
   graph.willChangeNode(owner)
   const state = owner.instanceOverrides
   setInstanceOverride(state, path, 'boundVariables', layerOverrideValue(node, 'boundVariables'))
-  for (const field of fields) {
+  // With no field named, bindings claimed alone before still say what the layer binds, so a new
+  // copy does not take back one it lost.
+  const claimed = [...instanceOverridesAt(state, path).keys()]
+    .map(overriddenBindingField)
+    .filter((field) => field !== null)
+  for (const field of fields.length > 0 ? fields : claimed) {
     const claim = bindingOverrideField(field)
     setInstanceOverride(state, path, claim, layerOverrideValue(node, claim))
     // An unbound layer keeps the value it showed, which a component change then leaves alone,
