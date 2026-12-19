@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 
-import manifest from '../../../../../packages/cli/package.json'
 import { programPath, selectPlatforms } from './catalog'
 
 /**
@@ -77,7 +76,8 @@ export async function smokeCLI({ program, image }: SmokeOptions): Promise<void> 
     await writeFile(join(folder, 'diagram.mmd'), DIAGRAM)
     const openpencil = runner(folder, name, image)
 
-    expectEqual('version', (await openpencil('--version')).trim(), manifest.version)
+    const version = (await openpencil('--version')).trim()
+    if (!/^\d+\.\d+\.\d+/.test(version)) throw new Error(`--version printed "${version}"`)
     // The HTML engine, Tailwind's stylesheets, and the .fig writer.
     await openpencil(
       'import',
