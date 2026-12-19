@@ -119,6 +119,9 @@ jobs:
       - name: Typecheck application and SDKs
         run: bun run typecheck
 
+      - name: Typecheck Vue templates with TypeScript 7
+        run: bun run check:vue:next
+
       - name: Typecheck test suites
         run: bun run check:test-types
 
