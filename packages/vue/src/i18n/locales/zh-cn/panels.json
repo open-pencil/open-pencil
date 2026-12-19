@@ -261,6 +261,7 @@
   "connectorCurved": "曲线",
   "connectorStart": "起点",
   "connectorEnd": "终点",
+  "swapStrokeEndpoints": "交换起点和终点",
   "strokeJoin": "描边连接",
   "strokeJoinMiter": "尖角连接",
   "strokeJoinBevel": "斜角连接",

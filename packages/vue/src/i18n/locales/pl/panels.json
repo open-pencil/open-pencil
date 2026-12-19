@@ -261,6 +261,7 @@
   "connectorCurved": "Zakrzywiona",
   "connectorStart": "Punkt początkowy",
   "connectorEnd": "Punkt końcowy",
+  "swapStrokeEndpoints": "Zamień początek i koniec",
   "strokeJoin": "Łączenie obrysu",
   "strokeJoinMiter": "Łączenie ostre",
   "strokeJoinBevel": "Łączenie ścięte",

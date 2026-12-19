@@ -1,0 +1,1 @@
+- On an open vector path, choose an arrowhead for each end or swap the two from the Stroke panel.

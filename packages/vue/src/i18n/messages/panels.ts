@@ -443,6 +443,7 @@ export const panelMessageDefaults = {
   connectorCurved: 'Curved',
   connectorStart: 'Start point',
   connectorEnd: 'End point',
+  swapStrokeEndpoints: 'Swap start and end',
   strokeJoin: 'Stroke join',
   strokeJoinMiter: 'Miter join',
   strokeJoinBevel: 'Bevel join',

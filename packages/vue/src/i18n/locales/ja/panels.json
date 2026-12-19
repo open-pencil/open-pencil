@@ -312,6 +312,7 @@
   "connectorCurved": "曲線",
   "connectorStart": "始点",
   "connectorEnd": "終点",
+  "swapStrokeEndpoints": "始点と終点を入れ替え",
   "strokeJoin": "線の結合",
   "strokeJoinMiter": "マイター結合",
   "strokeJoinBevel": "ベベル結合",

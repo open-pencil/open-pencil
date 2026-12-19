@@ -312,6 +312,7 @@
   "connectorCurved": "Curva",
   "connectorStart": "Punto inicial",
   "connectorEnd": "Punto final",
+  "swapStrokeEndpoints": "Intercambiar inicio y fin",
   "strokeJoin": "Unión del trazo",
   "strokeJoinMiter": "Unión en inglete",
   "strokeJoinBevel": "Unión biselada",

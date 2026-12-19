@@ -46,6 +46,7 @@ const {
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import StrokeEndpointControls from './StrokeEndpointControls.vue'
 import StrokeSettingsPopover from './StrokeSettingsPopover.vue'
 
 const strokeCtx = useStrokeControls()
@@ -283,6 +284,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
       </div>
 
       <StrokeSettingsPopover v-if="isMixed && advancedActive" />
+      <StrokeEndpointControls :endpoints="strokeCtx.endpoints" />
 
       <div
         v-if="!isMixed && items.length > 0 && sidesShown"

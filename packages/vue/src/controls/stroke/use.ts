@@ -24,6 +24,8 @@ import {
 import { useEditor } from '#vue/editor/context'
 import { useMessages } from '#vue/i18n'
 
+import { createStrokeEndpoints } from './endpoints'
+
 /**
  * Returns stroke-related helpers for property panels.
  *
@@ -57,6 +59,7 @@ export function useStrokeControls() {
   const { selectSide, updateBorderWeight } = createStrokeSideActions(store, sideMenuOpen)
 
   return {
+    endpoints: createStrokeEndpoints(store, nodes),
     alignOptions,
     capOptions,
     joinOptions,

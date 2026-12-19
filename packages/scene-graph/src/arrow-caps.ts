@@ -121,6 +121,22 @@ function withoutHandleNoise(segment: VectorSegment): VectorSegment {
   }
 }
 
+/** The outward angle at a segment end, or null if a head there would have no direction. */
+export function arrowEndpointAngle(
+  network: VectorNetwork,
+  index: number,
+  side: 'start' | 'end'
+): number | null {
+  const segment = withoutHandleNoise(network.segments[index])
+  const intoPath = sideLeavingDirection(
+    { vertices: network.vertices, segments: [segment] },
+    0,
+    side
+  )
+  if (intoPath.x === 0 && intoPath.y === 0) return null
+  return Math.atan2(-intoPath.y, -intoPath.x)
+}
+
 /**
  * Finds the open path ends that should carry an arrow head: vertices used by
  * exactly one segment, with a per-vertex cap override falling back to the
@@ -133,17 +149,10 @@ export function collectArrowEndpoints(
 ): ArrowEndpoint[] {
   const endpoints: ArrowEndpoint[] = []
   for (const { segment: index, side, cap } of openArrowEnds(network, fallbackCap)) {
-    const segment = withoutHandleNoise(network.segments[index])
-    const vertex = network.vertices[segment[side]]
-    const intoPath = sideLeavingDirection(
-      { vertices: network.vertices, segments: [segment] },
-      0,
-      side
-    )
-    if (intoPath.x === 0 && intoPath.y === 0) {
-      continue
-    }
-    endpoints.push({ x: vertex.x, y: vertex.y, angle: Math.atan2(-intoPath.y, -intoPath.x), cap })
+    const angle = arrowEndpointAngle(network, index, side)
+    if (angle === null) continue
+    const { x, y } = network.vertices[network.segments[index][side]]
+    endpoints.push({ x, y, angle, cap })
   }
   return endpoints
 }
