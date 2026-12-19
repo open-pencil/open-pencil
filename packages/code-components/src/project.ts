@@ -1,5 +1,7 @@
 import { joinURL } from 'ufo'
 
+import { isRecord } from '@open-pencil/std/records'
+
 /** Where a project's dev server serves its component host page, under the server's address. */
 export const PROJECT_HOST_PATH = '/__open-pencil/code-components'
 
@@ -17,6 +19,23 @@ export const PROJECT_CHANGED_EVENT = 'open-pencil:code-components-changed'
  * again, as it does once it has bundled a dependency it had not met.
  */
 export const PROJECT_RELOADING_EVENT = 'open-pencil:code-components-reloading'
+
+/**
+ * Whether the full reload Vite's client announces with `payload` (`vite:beforeFullReload`)
+ * replaces the host page at `pagePath`, under the server's public `base`. Vite announces a
+ * reload to every page and then reloads only those it concerns: a change to another HTML page
+ * leaves this one, as its client checks it.
+ */
+export function reloadsHostPage(payload: unknown, pagePath: string, base: string): boolean {
+  const path = isRecord(payload) && typeof payload.path === 'string' ? payload.path : undefined
+  if (!path?.endsWith('.html')) return true
+  const changed = base + path.slice(1)
+  return (
+    pagePath === changed ||
+    path === '/index.html' ||
+    (pagePath.endsWith('/') && `${pagePath}index.html` === changed)
+  )
+}
 
 /** The element of a project's host page that holds its settings, as JSON. */
 export const PROJECT_HOST_CONFIG_ID = 'open-pencil-code-components'

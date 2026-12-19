@@ -237,8 +237,8 @@ export function renderNode(
     : parentPath
   // What a layer draws inside its own element, such as an icon's paths, is no control of its own.
   const role = node.sourceSceneNodeId ? context.roles.get(path) : undefined
-  const live = renderCodeComponent(context, node, path)
-  if (live) return live
-  const base = (override?: ElementOverride) => renderElement(context, node, path, override)
+  // A code component runs live in place of its layers, inside whatever its role wraps it in.
+  const base = (override?: ElementOverride) =>
+    renderCodeComponent(context, node, path) ?? renderElement(context, node, path, override)
   return role ? wrapRole(context, role, node, base) : base()
 }

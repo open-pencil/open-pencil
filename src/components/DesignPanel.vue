@@ -274,7 +274,11 @@ const communityLibrary = computed(() => {
       <LottieSection />
       <StickySection />
       <SpecSection v-if="node.type === 'SPEC'" :node-id="node.id" />
-      <CodeComponentSection v-if="node.type === 'COMPONENT_RENDER'" :node-id="node.id" />
+      <CodeComponentSection
+        v-if="node.type === 'COMPONENT_RENDER'"
+        :key="node.id"
+        :node-id="node.id"
+      />
       <ShapeWithTextSection />
       <ConnectorSection />
       <!-- A connector is placed and shaped by its ends, and styled by its line; a deck places its slides. -->

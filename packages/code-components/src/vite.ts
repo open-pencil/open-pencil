@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
 
+import { joinURL } from 'ufo'
 import * as v from 'valibot'
 import type { Plugin, ViteDevServer } from 'vite'
 
@@ -99,7 +100,9 @@ function startSource(
   globs: readonly string[],
   setup: string | undefined
 ): string {
-  const tell = (event: string) => `() => dispatchEvent(new Event(${JSON.stringify(event)}))`
+  // A reload's payload goes with its event: the page stops only for a reload that replaces it.
+  const tell = (event: string) =>
+    `(detail) => dispatchEvent(new CustomEvent(${JSON.stringify(event)}, { detail }))`
   return [
     ...frameworks.map((name) => `import '@open-pencil/code-components/host/${name}'`),
     `import { startProjectHost } from '@open-pencil/code-components/host/start'`,
@@ -116,10 +119,13 @@ function startSource(
 /** A path from the project's root as the server's dependency scan takes it: without the slash. */
 const rooted = (path: string) => path.replace(/^\//, '')
 
-/** The host page: its settings, an element to mount in, and the module that starts it. */
-function hostPage(editors: readonly string[]): string {
+/**
+ * The host page: its settings, an element to mount in, and the module that starts it, which the
+ * server's HTML transform puts under its public `base`.
+ */
+function hostPage(editors: readonly string[], base: string): string {
   // JSON in a script element ends at `</script`, which `<` written as an escape never spells.
-  const config = JSON.stringify({ editors }).replaceAll('<', String.raw`\u003c`)
+  const config = JSON.stringify({ editors, base }).replaceAll('<', String.raw`\u003c`)
   return [
     '<!doctype html><html><head><meta charset="utf-8"><title>OpenPencil code components</title></head>',
     `<body style="margin:0"><div id="${HOST_ROOT_ID}"></div>`,
@@ -147,7 +153,10 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
   ): Promise<void> {
     let html: string
     try {
-      html = await server.transformIndexHtml(PROJECT_HOST_PATH, hostPage(editors))
+      html = await server.transformIndexHtml(
+        PROJECT_HOST_PATH,
+        hostPage(editors, server.config.base)
+      )
     } catch (error) {
       next(error)
       return
@@ -181,11 +190,16 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
         : undefined
     },
     configureServer(server) {
-      server.middlewares.use(PROJECT_HOST_PATH, (request, response, next) => {
-        // The page itself, not a file under its path.
-        if (request.url !== '/' && request.url !== '') next()
-        else void answer(server, response, next)
-      })
+      // Under the server's public base, as the editor asks for it: middleware added here runs
+      // before Vite's own strips the base from a request.
+      server.middlewares.use(
+        joinURL(server.config.base, PROJECT_HOST_PATH),
+        (request, response, next) => {
+          // The page itself, not a file under its path.
+          if (request.url !== '/' && request.url !== '') next()
+          else void answer(server, response, next)
+        }
+      )
     }
   }
 }

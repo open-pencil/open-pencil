@@ -15,9 +15,11 @@ const NON_RENDERED_SELECTOR = [...NON_RENDERED_TAGS].join(',')
  *
  * Reading leaves marks: generated content becomes elements, and stylesheets come and go. They
  * land on a copy of `root`, laid out after it for as long as the read takes, so whatever renders
- * into `root` never meets them. The copy shows an element's attributes, not what was typed into
- * a field or drawn on a canvas since. With `fetch`, the pictures its images and backgrounds show
- * are read and go with their elements.
+ * into `root` never meets them; boxes placed against the viewport are measured from `root`, as
+ * they show beside it. A clone takes what each field holds now, typed or set by a script, as the
+ * HTML standard's cloning steps for `input` and `textarea` copy it, but not what was drawn on a
+ * canvas. With `fetch`, the pictures its images and backgrounds show are read and go with their
+ * elements.
  */
 export async function liveElementToDesignDocument(
   root: Element,
@@ -43,7 +45,8 @@ export async function liveElementToDesignDocument(
     }
     const copied = await copyComputedStyles(view, document, copy, options, {
       origin: copy,
-      styleRoot: sheets
+      styleRoot: sheets,
+      viewportOrigin: root
     })
     await attachImages(copied.images, options.fetch, copied.backgrounds)
     return copied.document
