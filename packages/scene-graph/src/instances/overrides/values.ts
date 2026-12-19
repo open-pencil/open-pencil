@@ -62,9 +62,16 @@ const APPLIED_FIELDS: ReadonlySet<string> = new Set(
 )
 
 /**
+ * Bound fields whose recorded value wins over their variable: an outer instance's edit of bound
+ * text or visibility holds as a sync keeps it.
+ */
+const OVERRIDING_BOUND_FIELDS: ReadonlySet<string> = new Set(['text', 'visible'])
+
+/**
  * What a copy shows of the values its owner records for it, at `componentScale`: every recorded
  * field it takes, except those `kept` by something else, such as a component property, and
- * those bound to a variable in `boundVariables`, which show what the variable resolves to.
+ * those bound to a variable in `boundVariables`, which show what the variable resolves to,
+ * other than text and visibility.
  */
 export function overrideValueChanges(
   overridden: ReadonlyMap<InstanceOverrideField, unknown>,
@@ -76,7 +83,8 @@ export function overrideValueChanges(
   if (overridden.size === 0) return changes
   for (const [field, value] of overridden) {
     if (value === undefined || !APPLIED_FIELDS.has(field)) continue
-    if (Object.hasOwn(boundVariables, field) || kept(field)) continue
+    if (kept(field)) continue
+    if (Object.hasOwn(boundVariables, field) && !OVERRIDING_BOUND_FIELDS.has(field)) continue
     const key = field as keyof SceneNode
     Reflect.set(changes, key, appliedOverrideValue(key, value, componentScale))
   }
