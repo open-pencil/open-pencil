@@ -6,6 +6,9 @@ const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const board = boardDriver(() => editor.page)
 const connectors = connectorDriver(() => editor.page)
 
+/** A handle covers few pixels of the canvas, so losing one must not pass as noise. */
+const HANDLE_TOLERANCE = { maxDiffPixels: 50 }
+
 test.afterEach(() => board.close())
 
 test('a selected shape on a board shows quick-add handles, and on one what a click adds', async () => {
@@ -18,13 +21,15 @@ test('a selected shape on a board shows quick-add handles, and on one what a cli
   await editor.canvas.waitForRender()
   editor.canvas.assertNoErrors()
   expect(await editor.canvas.screenshotCanvasRegion(600, 320)).toMatchSnapshot(
-    'quick-add-handles.png'
+    'quick-add-handles.png',
+    HANDLE_TOLERANCE
   )
   const handle = connectors.point(180, 80)
   await editor.canvas.hover(handle.x, handle.y)
   await editor.canvas.waitForRender()
   editor.canvas.assertNoErrors()
   expect(await editor.canvas.screenshotCanvasRegion(600, 320)).toMatchSnapshot(
-    'quick-add-preview.png'
+    'quick-add-preview.png',
+    HANDLE_TOLERANCE
   )
 })

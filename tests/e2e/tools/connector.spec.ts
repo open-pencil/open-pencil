@@ -215,3 +215,20 @@ test('dragging a quick-add handle on a board connects the selected shape even wh
     await board.close()
   }
 })
+
+test('scrolling a quick-add handle from under the pointer ends its preview', async () => {
+  await board.open()
+  try {
+    await connectors.showOrigin()
+    await connectors.select(ids.A)
+    const point = connectors.point(220, 100)
+    const hover = () =>
+      editor.page.evaluate(() => window.openPencil?.getStore?.().state.quickAddHover ?? null)
+    await editor.canvas.hover(point.x, point.y)
+    await expect.poll(hover).toMatchObject({ side: 'RIGHT', active: true })
+    await editor.page.mouse.wheel(0, 200)
+    await expect.poll(hover).toBeNull()
+  } finally {
+    await board.close()
+  }
+})

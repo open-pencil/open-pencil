@@ -52,6 +52,8 @@ export function createDocumentChanges(editor: Editor) {
   /** The last content change, and the last one no history change accounted for. */
   let contentRevision = 0
   let outsideRevision = 0
+  /** The last change made inside an edit still open, until its step or its discard settles it. */
+  let openEditRevision = 0
   let graphReplacementRevision = 0
   /** The last change typed into text being edited, which only the text edit's own step settles. */
   let typingRevision = 0
@@ -97,7 +99,10 @@ export function createDocumentChanges(editor: Editor) {
       return
     }
     // Text editing, coalesced edits, and edits that await record their step when they end.
-    if (editor.undo.isRecording) return
+    if (editor.undo.isRecording) {
+      openEditRevision = at
+      return
+    }
     if (editor.state.editingTextId !== null) {
       typingRevision = at
       return
@@ -152,8 +157,7 @@ export function createDocumentChanges(editor: Editor) {
     // A save taken in the middle of an edit, such as a connector being drawn, holds changes no
     // step accounts for: neither the edit's step nor giving it up brings the document back to it.
     const unfinished =
-      editor.undo.isRecording &&
-      contentRevision > Math.max(historyRevision, discardRevision, savedRevision.value)
+      editor.undo.isRecording && openEditRevision > Math.max(historyRevision, discardRevision)
     if (captured) captured.saves++
     else {
       const history = unfinished ? UNKNOWN_HISTORY : editor.undo.peekUndo()?.id

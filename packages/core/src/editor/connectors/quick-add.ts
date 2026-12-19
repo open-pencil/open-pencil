@@ -95,10 +95,11 @@ function placementParent(
   return section ?? graph.getNode(pageId)
 }
 
-/** Empties the label of a copied shape, which takes its type's name back. */
+/** Empties the label of a copied shape, which follows no variable and takes its type's name back. */
 function clearLabel(ctx: EditorContext, shape: SceneNode) {
   const label = generatedFrameText(ctx.graph, shape)
   if (!label) return
+  ctx.graph.unbindVariable(label.id, 'text')
   ctx.graph.updateNode(label.id, { text: '', styleRuns: [], textParagraphs: [] })
   const rename = generatedTextRename(ctx.graph, label.id, '')
   if (rename) ctx.graph.updateNode(rename.frameId, { name: rename.name })

@@ -26,8 +26,6 @@ const ARROW = { radius: 13, outline: 2, half: 5, wing: 4, width: 2 }
 /** How dark the preview of what a click adds tints the board, as in FigJam. */
 const PREVIEW = { fillAlpha: 0.08, lineAlpha: 0.15 }
 
-const ARROW_ANGLE: Record<ConnectorSide, number> = { RIGHT: 0, BOTTOM: 90, LEFT: 180, TOP: 270 }
-
 function drawDot(r: SkiaRenderer, canvas: Canvas, { x, y }: Vector) {
   r.auxFill.setColor(r.ck.WHITE)
   canvas.drawCircle(x, y, DOT.rimRadius, r.auxFill)
@@ -161,9 +159,15 @@ export function drawQuickAddHandles(
   r.auxFill.setMaskFilter(null)
   if (hover?.active) drawPreview(r, canvas, graph, node, hover.side, r.pageId)
   const geometry = r.sceneGeometry(graph, overlays.rotationPreview)
-  const turn = geometry.rotation(node)
+  const { width, height } = geometry.node(node)
+  const centre = geometry.toScreen(node, { x: width / 2, y: height / 2 }, r)
   for (const { side, point } of quickAddHandles(graph, node, r, geometry)) {
-    if (hover?.side === side) drawArrow(r, canvas, point, ARROW_ANGLE[side] + turn, hover.active)
-    else drawDot(r, canvas, point)
+    if (hover?.side !== side) {
+      drawDot(r, canvas, point)
+      continue
+    }
+    // Away from the shape however it is turned, flipped, or skewed.
+    const angle = (Math.atan2(point.y - centre.y, point.x - centre.x) * 180) / Math.PI
+    drawArrow(r, canvas, point, angle, hover.active)
   }
 }

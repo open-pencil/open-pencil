@@ -58,6 +58,8 @@ test('a connector given up after a save caught it leaves the document unsaved', 
     editor.connectorDrag(100, 10)
     await settle()
     changes.markSaved()
+    // A second save of the same unfinished connector, as an autosave after a manual one.
+    changes.markSaved()
     editor.connectorCancel()
     await settle()
     expect(changes.hasUnsavedChanges()).toBe(true)

@@ -104,7 +104,16 @@ function drawSingleSelection(
     const label = overlays.editingTextId ? graph.getNode(overlays.editingTextId) : undefined
     if (label?.parentId !== node.id) drawConnectorSelection(r, canvas, graph, node, preview)
   } else if (isPathText) {
-    drawTextPathSelection(r, canvas, node, rotation, graph, editing, preview)
+    drawTextPathSelection(
+      r,
+      canvas,
+      node,
+      rotation,
+      graph,
+      editing,
+      preview,
+      overlays.rotationHandle
+    )
     if (!editing) drawSelectionLabels(r, canvas, graph, selectedIds, overlays)
   } else if (DECK_TYPES.has(node.type)) {
     // The deck sizes and places its slides, so they have no handles to drag.
@@ -201,11 +210,12 @@ function drawTextPathSelection(
   rotation: number,
   graph: SceneGraph,
   editing: boolean,
-  preview?: RotationPreview | null
+  preview?: RotationPreview | null,
+  showRotation = true
 ): void {
   const pathGeometry = selectionPath(node)
   if (!pathGeometry) {
-    drawNodeSelection(r, canvas, node, rotation, graph, preview)
+    drawNodeSelection(r, canvas, node, rotation, graph, preview, showRotation)
     return
   }
 
@@ -236,12 +246,14 @@ function drawTextPathSelection(
           box.y,
           box.x + box.width,
           box.y + box.height,
-          rotationHandleLayout(node, r.sceneGeometry(graph, preview), r.zoom, {
-            x: box.x,
-            y: box.y,
-            width: box.width,
-            height: box.height
-          })
+          showRotation
+            ? rotationHandleLayout(node, r.sceneGeometry(graph, preview), r.zoom, {
+                x: box.x,
+                y: box.y,
+                width: box.width,
+                height: box.height
+              })
+            : null
         )
       }
 

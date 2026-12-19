@@ -523,6 +523,10 @@ export function useCanvasInput(
     if (drag.value?.type === 'zoom') return
     cancelPointerInteraction()
   })
+  // Scrolling moves the handles from under a pointer that stays where it is.
+  const stopViewportListener = editor.onEditorEvent('viewport:changed', () => {
+    if (editor.state.quickAddHover) hoverHandles(editor, lastPointer.value, altHeld)
+  })
   // Undo or redo mid-drag in vector edit mode: history commits the drag's change so far as a step
   // first, so undo takes the drag back. The drag ends there, kept off the path history restored.
   const stopHistoryListener = editor.onEditorEvent('history:changed', (change) => {
@@ -557,6 +561,7 @@ export function useCanvasInput(
     stopGestureListener()
     stopRotationListener()
     stopToolListener()
+    stopViewportListener()
     stopHistoryListener()
     stopReadOnlyListener()
     stopRestrictionsListener()

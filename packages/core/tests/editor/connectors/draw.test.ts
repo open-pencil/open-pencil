@@ -526,6 +526,22 @@ describe('quick add connected shapes', () => {
     editor.dispose()
   })
 
+  test('a copied label follows no variable its source follows', () => {
+    const editor = createEditor()
+    const { graph } = editor
+    const collection = graph.createCollection('Words')
+    const variable = graph.createVariable('Title', 'STRING', collection.id, 'One')
+    const shape = createShapeWithText(graph, editor.state.currentPageId, {}, { text: 'One' })
+    const label = generatedFrameText(graph, shape)
+    if (!label) throw new Error('Missing label')
+    graph.bindVariable(label.id, 'text', variable.id)
+    const copy = graph.getNode(editor.quickAddConnectedShape(shape.id, 'RIGHT') ?? '')
+    const copied = copy && generatedFrameText(graph, copy)
+    expect(copied?.boundVariables.text).toBeUndefined()
+    expect(graph.getNode(label.id)?.boundVariables.text).toBe(variable.id)
+    editor.dispose()
+  })
+
   test('a host that takes the connector tool away ends a connector begun at a handle', () => {
     const { editor, a } = setup()
     editor.setDocumentKind('board')
