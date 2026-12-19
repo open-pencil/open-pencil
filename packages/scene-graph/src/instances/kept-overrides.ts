@@ -1,10 +1,12 @@
 // Overrides a variant switch keeps for the layers it removes, to give back to the next copies.
-import { omit } from 'es-toolkit/object'
+import { omit, omitBy } from 'es-toolkit/object'
 import { isEqual } from 'es-toolkit/predicate'
 
 import { reapplyComponentPropertyAssignments } from '../components/properties'
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
+import { instanceLayerSource } from './addressing'
+import { propertyDrivenFields } from './assignments'
 import { copyPath } from './build'
 import { overridePathKey } from './layer-ids'
 import { instanceMainComponent } from './main-component'
@@ -216,11 +218,16 @@ function giveOverrides(scope: OverrideScope, copy: SceneNode, kept: KeptOverride
     )
   }
   const { boundVariables, scales } = keptBindings(node, kept)
+  // What a component property decides stays recorded, but the copy shows the property's value.
+  const source = instanceLayerSource(scope.graph, node)
+  const driven = source ? propertyDrivenFields(scope.graph, node, source) : new Set<string>()
   // What the owner records wins over what the layer showed when it was removed, which an edit
   // to the record since may have changed.
   const values: Partial<SceneNode> = {
-    ...structuredClone(kept.values),
-    ...overrideValueChanges(kept.fields, node.componentScale, boundVariables)
+    ...structuredClone(omitBy(kept.values, (_, field) => driven.has(field))),
+    ...overrideValueChanges(kept.fields, node.componentScale, boundVariables, (field) =>
+      driven.has(field)
+    )
   }
   // Recorded strokes hold the line values of when they were recorded; line fields recorded or
   // bound since win, as a new copy draws them.
