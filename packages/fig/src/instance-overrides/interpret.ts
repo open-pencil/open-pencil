@@ -263,7 +263,11 @@ function interpretRoot(
         }
         continue
       }
-      if (layer.slotSearch) layer.slotSearch.found = true
+      if (layer.slotSearch) {
+        // A second slot branch holding it makes the address as ambiguous as two matches in one.
+        if (layer.slotSearch.found) unresolvedStructural(layer, new SegmentError(2, segment))
+        layer.slotSearch.found = true
+      }
       const direct = recordMatches(topChild, segment)
       route(guidToString(topChild.guid), {
         ...layer,

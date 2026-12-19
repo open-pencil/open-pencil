@@ -120,13 +120,14 @@ test('an ambiguous swap address is a wrong path, not a stale one', () => {
   ).toThrow('found 2')
 })
 
+const slotValue = (target: GUID) => ({
+  value: { slotContentIdValue: { guid: target } },
+  dataType: 'SLOT_CONTENT_ID',
+  resolvedDataType: 'SLOT_CONTENT_ID'
+})
+
 /** A Card with a slot its instance fills, and a swap addressing layer 7 inside the slot. */
 function swapThroughSlot(slotLayers: readonly NodeChange[]): NodeChange[] {
-  const slotValue = (target: GUID) => ({
-    value: { slotContentIdValue: { guid: target } },
-    dataType: 'SLOT_CONTENT_ID',
-    resolvedDataType: 'SLOT_CONTENT_ID'
-  })
   return [
     {
       guid: guid(1),
@@ -175,6 +176,53 @@ test('an ambiguous swap address inside slot content is a wrong path too', () => 
   expect(() =>
     interpretInstance(changes, '1:4', { onUnresolvedAssignment: () => undefined })
   ).toThrow('found 2')
+})
+
+test('a swap address the contents of two slots both hold is a wrong path too', () => {
+  const twin = (id: number, content: number) => ({
+    guid: guid(id),
+    type: 'INSTANCE',
+    name: 'twin',
+    symbolData: { symbolID: guid(6) },
+    overrideKey: guid(7),
+    parentIndex: { guid: guid(content), position: '!' }
+  })
+  /** The card with a second slot, which its instance fills with the content frame 1:30. */
+  const withSecondSlot = (layers: readonly NodeChange[]): NodeChange[] => {
+    const changes = swapThroughSlot(layers)
+    const card = changes.find((node) => node.name === 'Card')
+    const instance = changes.find((node) => node.type === 'INSTANCE')
+    const [definition] = (card?.componentPropDefs ?? []) as object[]
+    if (!card || !instance) throw new Error('Missing fixture records')
+    card.componentPropDefs = [definition, { ...definition, id: guid(11), name: 'Footer' }]
+    instance.componentPropAssignments = [
+      ...((instance.componentPropAssignments ?? []) as object[]),
+      { defID: guid(11), varValue: slotValue(guid(30)) }
+    ] as NodeChange['componentPropAssignments']
+    const footer = [
+      { guid: guid(6), type: 'SYMBOL', name: 'original' },
+      {
+        guid: guid(3),
+        type: 'FRAME',
+        name: 'Footer',
+        parentIndex: { guid: guid(1), position: '"' },
+        componentPropRefs: [{ defID: guid(11), componentPropNodeField: 'SLOT_CONTENT_ID' }]
+      },
+      {
+        guid: guid(30),
+        type: 'FRAME',
+        name: 'Filled footer',
+        parentIndex: { guid: guid(4), position: '"' }
+      }
+    ] as NodeChange[]
+    return [...changes, ...footer]
+  }
+  const options = { onUnresolvedAssignment: () => undefined }
+  const single = withSecondSlot([twin(21, 20)] as NodeChange[])
+  const both = withSecondSlot([twin(21, 20), twin(31, 30)] as NodeChange[])
+
+  expect(() => interpretInstance(single, '1:4', options)).not.toThrow()
+  expect(() => interpretInstance(both, '1:4', options)).toThrow('found 2')
 })
 
 test('a swap no slot content holds is reported like any missing target', () => {
