@@ -321,12 +321,12 @@ export function captureDocumentChange(
   let stopElsewhere: () => void = () => undefined
   /**
    * Whether a rename moves ids the edit names: those of layers it added, and any its copies of
-   * layers as they were hold, or one such a copy had that another layer takes.
+   * layers as they were hold, or one of either that another layer takes.
    */
   const followsRename = (renamed: ReadonlyMap<string, string>) => {
     const sources = new Set(renamed.keys())
     return (
-      [...renamed].some(([from, to]) => created.has(from) || captured.has(to)) ||
+      [...renamed].some(([from, to]) => created.has(from) || created.has(to) || captured.has(to)) ||
       [...captured.values()].some((layer) => namesAny(layer, sources))
     )
   }

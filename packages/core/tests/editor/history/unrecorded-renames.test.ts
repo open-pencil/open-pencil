@@ -125,6 +125,29 @@ describe('layers renamed where history cannot follow them', () => {
     expect(editor.graph.getNode(cardId)?.width).toBe(10)
   })
 
+  test('an edit leaves no step when another layer takes the id of one it added and removed', async () => {
+    const { editor } = setup()
+    const pageId = editor.state.currentPageId
+    const font = Promise.withResolvers<undefined>()
+
+    const waiting = editor.recordEditAsync({ label: 'Agent' }, async () => {
+      editor.graph.createNodeWithId('scratch', 'RECTANGLE', pageId, { width: 5 })
+      editor.graph.deleteNode('scratch')
+      await editor.graph.waitOutsideEdit(font.promise)
+    })
+    editor.recordEdit({ label: 'Add' }, () => {
+      const added = editor.graph.createNode('RECTANGLE', pageId, { width: 10 })
+      editor.graph.renameNodes(new Map([[added.id, 'scratch']]))
+    })
+    font.resolve(undefined)
+    await waiting
+
+    // A step of the waiting edit would hold the other layer as its own, and undo would delete it.
+    expect(editor.graph.getNode('scratch')?.width).toBe(10)
+    expect(editor.undo.undo()).toBe('Add')
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
   test('an edit that lost track of its layers and renames more clears the history', async () => {
     const { editor, card } = setup()
     const font = Promise.withResolvers<undefined>()
