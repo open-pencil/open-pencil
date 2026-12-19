@@ -77,6 +77,7 @@ export {
 export { adoptCopies, lineageOverrides, ownOverrides } from './adopt'
 export { copyLayerTrees } from './copy-trees'
 export { renameKeptOverrides } from './kept-overrides'
+export { renameRemovedCopies } from './copies'
 export { clonedLayerIds, clonedLayerOverrides } from './clone-tree'
 export {
   copyLayerId,

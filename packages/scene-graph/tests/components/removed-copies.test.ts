@@ -54,3 +54,40 @@ test('one edit that syncs several components takes one place in what undo can br
 test('a removed copy older than the undo history is forgotten, so the layer comes back fresh', () => {
   expect(restoreAfter(DEFAULT_HISTORY_LIMIT)).toEqual({ text: 'a', overridden: false })
 })
+
+test('a removed copy inside a nested instance an outer switch renamed comes back with it', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
+  graph.createNode('RECTANGLE', badge.id, { name: 'Icon' })
+  const extra = graph.createNode('RECTANGLE', badge.id, { name: 'Extra' })
+  const chips = graph.createNode('COMPONENT_SET', page, { name: 'Chip' })
+  const variant = (name: string) => {
+    const component = graph.createNode('COMPONENT', chips.id, { name })
+    graph.createInstance(badge.id, component.id, { name: 'Badge' })
+    return component
+  }
+  const a = variant('State=A')
+  const b = variant('State=B')
+  const chip = graph.createInstance(a.id, page)
+  if (!chip) throw new Error('no chip')
+  const nested = () => graph.getChildren(chip.id)[0]
+  const extraCopy = () => graph.getChildren(nested().id).find((node) => node.name === 'Extra')
+  const copy = extraCopy()
+  if (!copy) throw new Error('no copy')
+  graph.updateNode(copy.id, { opacity: 0.3 })
+  setLayerOverride(graph, copy, 'opacity', 0.3)
+
+  graph.deleteNode(extra.id)
+  graph.syncInstances(badge.id)
+  expect(extraCopy()).toBeUndefined()
+  const before = nested().id
+  graph.swapInstanceComponent(chip.id, b.id)
+  expect(nested().id).not.toBe(before)
+  graph.createNodeWithId(extra.id, 'RECTANGLE', badge.id, { name: 'Extra' })
+  graph.syncInstances(badge.id)
+
+  const back = extraCopy()
+  expect(back?.opacity).toBe(0.3)
+  expect(back && hasLayerOverride(graph, back, 'opacity')).toBe(true)
+})

@@ -4,6 +4,7 @@ import type { SceneNode } from '../types'
 import { DEFAULT_HISTORY_LIMIT } from '../undo'
 import type { CopyScope } from './build'
 import {
+  instanceLayerId,
   overridePathKey,
   parseInstanceLayerId,
   parseOverridePathKey,
@@ -77,6 +78,62 @@ function keepCopyRemovals(graph: SceneGraph, removals: CopyRemovals): void {
       copies.delete(copyId)
       if (copies.size === 0) store.byOwner.delete(ownerId)
     }
+  }
+}
+
+/**
+ * Moves the copies the syncs removed along with the copies `renames` renames, such as a nested
+ * instance an outer variant switch names after another layer: a removed copy inside it, its
+ * layers, and what the owner overrode on them take the paths the renamed copy now starts. The
+ * renames are read before any is applied, so a history putting the old ids back moves them back.
+ */
+export function renameRemovedCopies(graph: SceneGraph, renames: ReadonlyMap<string, string>): void {
+  const store = removedCopies.get(graph)
+  if (!store) return
+  const moves = [...renames].flatMap(([from, to]) => {
+    const source = parseInstanceLayerId(from)
+    const target = parseInstanceLayerId(to)
+    return source && target && source.owner === target.owner && store.byOwner.has(source.owner)
+      ? [{ owner: source.owner, from: source.path, to: target.path }]
+      : []
+  })
+  if (moves.length === 0) return
+  // The longest renamed path a removed path goes through is the copy holding it most closely.
+  moves.sort((left, right) => right.from.length - left.from.length)
+  for (const owner of new Set(moves.map((move) => move.owner))) {
+    const ownMoves = moves.filter((move) => move.owner === owner)
+    const rebase = (path: readonly string[]): readonly string[] => {
+      const move = ownMoves.find(({ from }) => pathStartsWith(path, from))
+      return move ? [...move.to, ...path.slice(move.from.length)] : path
+    }
+    const rebaseId = (id: string): string => {
+      const address = parseInstanceLayerId(id)
+      return address?.owner === owner ? instanceLayerId(owner, rebase(address.path)) : id
+    }
+    const copies = store.byOwner.get(owner)
+    if (!copies) continue
+    const moved = new Map<string, RemovedCopy>()
+    for (const [copyId, entry] of copies) {
+      const id = rebaseId(copyId)
+      // A removal names the copy it kept, which a later sync keeps from evicting it.
+      for (const key of entry.removals.keys) if (key[0] === owner && key[1] === copyId) key[1] = id
+      moved.set(id, {
+        nodes: entry.nodes.map((node) => ({
+          ...node,
+          id: rebaseId(node.id),
+          parentId: node.parentId === null ? null : rebaseId(node.parentId),
+          childIds: node.childIds.map(rebaseId)
+        })),
+        overrides: new Map(
+          [...entry.overrides].map(([key, fields]) => [
+            overridePathKey(rebase(parseOverridePathKey(key))),
+            fields
+          ])
+        ),
+        removals: entry.removals
+      })
+    }
+    store.byOwner.set(owner, moved)
   }
 }
 
