@@ -24,10 +24,10 @@ export async function up(database: Kysely<unknown>): Promise<void> {
     .addColumn('description', 'text', (column) => column.notNull().defaultTo(''))
     .addColumn('events', 'jsonb', required)
     .addColumn('include_comment_text', 'boolean', (column) => column.notNull().defaultTo(false))
-    // Encrypted, since signing needs the secret itself; a rotation keeps the previous one a day.
+    // Encrypted, since signing needs the secrets themselves: the endpoint's own, and as JSON those
+    // rotations replaced, each of which signs a day longer.
     .addColumn('secret_encrypted', 'text', required)
-    .addColumn('previous_secret_encrypted', 'text')
-    .addColumn('previous_secret_expires_at', 'timestamptz')
+    .addColumn('previous_secrets_encrypted', 'text')
     .addColumn('paused', 'text')
     .addColumn('failing_since', 'timestamptz')
     .addColumn('created_by', 'text', required)

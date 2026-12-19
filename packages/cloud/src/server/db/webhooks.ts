@@ -15,8 +15,7 @@ export interface WebhookEndpointTable {
   events: ColumnType<SubscribableWebhookEvent[], string, string>
   includeCommentText: Generated<boolean>
   secretEncrypted: string
-  previousSecretEncrypted: string | null
-  previousSecretExpiresAt: TimestampColumn | null
+  previousSecretsEncrypted: string | null
   paused: WebhookPauseReason | null
   failingSince: TimestampColumn | null
   createdBy: string

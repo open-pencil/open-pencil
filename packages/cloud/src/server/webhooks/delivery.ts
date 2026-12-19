@@ -1,9 +1,10 @@
-import type { CloudDatabase, WebhookPauseReason } from '#cloud/server/db'
-import type { Kysely, Transaction } from 'kysely'
+import type { CloudDatabase, WebhookEndpointTable, WebhookPauseReason } from '#cloud/server/db'
+import type { Kysely, Selectable, Transaction } from 'kysely'
 
 import { backoffDelay, DAY_MS, HOUR_MS, MINUTE_MS, type Backoff } from '@open-pencil/std/timing'
 
 import { decryptWebhookValue } from './crypto'
+import { signingSecrets } from './secrets'
 import { webhookHeaders } from './signing'
 import { WebhookTransportError, type WebhookTransport } from './transport'
 
@@ -58,8 +59,13 @@ type Claimed = {
   attemptCount: number
   endpointId: string
   workspaceId: string
-  url: string
 }
+
+/** An endpoint as a send is about to reach it. */
+type Admitted = Pick<
+  Selectable<WebhookEndpointTable>,
+  'id' | 'url' | 'secretEncrypted' | 'previousSecretsEncrypted'
+>
 
 type Outcome = {
   status: 'pending' | 'delivered' | 'failed'
@@ -88,8 +94,7 @@ export function createWebhookDeliveryService(
           'webhookDelivery.payloadEncrypted',
           'webhookDelivery.attemptCount',
           'webhookEndpoint.id as endpointId',
-          'webhookEndpoint.workspaceId',
-          'webhookEndpoint.url'
+          'webhookEndpoint.workspaceId'
         ])
         .where('webhookEndpoint.paused', 'is', null)
         .where((expression) =>
@@ -127,16 +132,17 @@ export function createWebhookDeliveryService(
   /**
    * Holds the claim again just before sending, which renews its lease for this attempt, unless
    * another worker took the row over after an earlier send ran long. Null when the claim is lost,
-   * `paused` when the endpoint was paused or turned off since the batch was claimed.
+   * `paused` when the endpoint was paused or turned off since the batch was claimed, and otherwise
+   * the endpoint as it is now, whose address and secrets may have changed since.
    */
   async function admit(
     candidate: Claimed,
     claimId: string,
     at: Date
-  ): Promise<{ secrets: string[] } | 'paused' | null> {
+  ): Promise<Admitted | 'paused' | null> {
     const endpoint = await database
       .selectFrom('webhookEndpoint')
-      .select(['paused', 'secretEncrypted', 'previousSecretEncrypted', 'previousSecretExpiresAt'])
+      .select(['id', 'url', 'paused', 'secretEncrypted', 'previousSecretsEncrypted'])
       .where('id', '=', candidate.endpointId)
       .executeTakeFirst()
     if (!endpoint || endpoint.paused) return 'paused'
@@ -147,21 +153,19 @@ export function createWebhookDeliveryService(
       .where('claimId', '=', claimId)
       .executeTakeFirst()
     if (held.numUpdatedRows === 0n) return null
-    const decrypt = (value: string) =>
-      decryptWebhookValue(options.encryptionSecret, candidate.endpointId, 'secret', value)
-    const secrets = [await decrypt(endpoint.secretEncrypted)]
-    // A rotated-out secret signs beside the new one until the moment it expires.
-    const previousExpires = endpoint.previousSecretExpiresAt
-    if (endpoint.previousSecretEncrypted && previousExpires && previousExpires > at) {
-      secrets.push(await decrypt(endpoint.previousSecretEncrypted))
-    }
-    return { secrets }
+    return endpoint
   }
 
   /** Records how an attempt went, as long as this worker still holds the delivery. */
-  function settle(candidate: Claimed, claimId: string, at: Date, outcome: Outcome) {
+  function settle(
+    candidate: Claimed,
+    claimId: string,
+    at: Date,
+    outcome: Outcome,
+    executor: Kysely<CloudDatabase> = database
+  ) {
     const attemptCount = candidate.attemptCount + 1
-    return database
+    return executor
       .updateTable('webhookDelivery')
       .set({
         ...outcome,
@@ -180,23 +184,35 @@ export function createWebhookDeliveryService(
       .execute()
   }
 
-  /** Pauses `endpointId`, fails what still waits for it, and tells its admins, all at once. */
-  async function pause(candidate: Claimed, reason: WebhookPause['reason'], at: Date) {
+  /**
+   * Pauses an endpoint still at the address that answered, fails what still waits for it, and
+   * tells its admins, all at once, with `before` recording the answer that asked for it. An
+   * endpoint moved to another address since is left alone: the old address spoke for itself.
+   */
+  async function pause(
+    { workspaceId }: Claimed,
+    endpoint: Admitted,
+    reason: WebhookPause['reason'],
+    at: Date,
+    before?: (transaction: Transaction<CloudDatabase>) => Promise<unknown>
+  ) {
+    const { id: endpointId, url } = endpoint
     await database.transaction().execute(async (transaction) => {
+      await before?.(transaction)
       const paused = await transaction
         .updateTable('webhookEndpoint')
         .set({ paused: reason, updatedAt: at })
-        .where('id', '=', candidate.endpointId)
+        .where('id', '=', endpointId)
+        .where('url', '=', url)
         .where('paused', 'is', null)
         .executeTakeFirst()
       if (paused.numUpdatedRows === 0n) return
       await transaction
         .updateTable('webhookDelivery')
         .set({ status: 'failed', lastError: 'endpoint_paused', nextAttemptAt: at, updatedAt: at })
-        .where('endpointId', '=', candidate.endpointId)
+        .where('endpointId', '=', endpointId)
         .where('status', '=', 'pending')
         .execute()
-      const { endpointId, workspaceId, url } = candidate
       await options.onPaused?.({ endpointId, workspaceId, url, reason }, transaction)
     })
   }
@@ -258,9 +274,9 @@ export function createWebhookDeliveryService(
       )
       const headers = webhookHeaders(
         { id: candidate.eventId, timestamp: Math.floor(at.getTime() / 1000), body },
-        admitted.secrets
+        await signingSecrets(options.encryptionSecret, admitted, at)
       )
-      responseStatus = (await options.transport.send({ url: candidate.url, headers, body })).status
+      responseStatus = (await options.transport.send({ url: admitted.url, headers, body })).status
     } catch (cause) {
       error = cause instanceof WebhookTransportError ? cause.code : 'send_failed'
     }
@@ -281,18 +297,19 @@ export function createWebhookDeliveryService(
       return 'delivered'
     }
 
-    // 410 Gone asks for no more deliveries.
+    // 410 Gone asks for no more deliveries. The answer settles with the pause, so a worker
+    // stopped between them leaves a row to send again, never a forgotten request to stop.
     if (responseStatus === 410) {
-      await settle(candidate, claimId, settled, {
-        status: 'failed',
-        responseStatus,
-        lastError: 'gone'
-      })
-      await pause(candidate, 'gone', settled)
+      const gone: Outcome = { status: 'failed', responseStatus, lastError: 'gone' }
+      await pause(candidate, admitted, 'gone', settled, (transaction) =>
+        settle(candidate, claimId, settled, gone, transaction)
+      )
       return 'failed'
     }
 
-    const status = candidate.attemptCount + 1 >= WEBHOOK_MAXIMUM_ATTEMPTS ? 'failed' : 'pending'
+    // An address this runtime can never send to fails at once; anything else may recover.
+    const exhausted = candidate.attemptCount + 1 >= WEBHOOK_MAXIMUM_ATTEMPTS
+    const status = exhausted || error === 'invalid_address' ? 'failed' : 'pending'
     await settle(candidate, claimId, settled, {
       status,
       responseStatus,
@@ -300,7 +317,7 @@ export function createWebhookDeliveryService(
     })
     const since = await failing(candidate.endpointId, settled)
     if (settled.getTime() - since.getTime() >= WEBHOOK_FAILING_PAUSE_MS) {
-      await pause(candidate, 'failing', settled)
+      await pause(candidate, admitted, 'failing', settled)
     }
     return status
   }

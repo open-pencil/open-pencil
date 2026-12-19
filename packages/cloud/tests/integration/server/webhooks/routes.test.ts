@@ -11,7 +11,10 @@ import {
   type CloudActor
 } from '#cloud/server'
 import { decryptWebhookValue } from '#cloud/server/webhooks/crypto'
+import { signingSecrets } from '#cloud/server/webhooks/secrets'
 import * as v from 'valibot'
+
+import { DAY_MS } from '@open-pencil/std/timing'
 
 const config = parseCloudServerConfig({
   deployment: 'self-hosted',
@@ -169,17 +172,20 @@ describe('webhook endpoints', () => {
       const on = await as(people.alice).webhooks.update({ params, body: { enabled: true } })
       expect(on.endpoint.paused).toBeNull()
 
-      const rotated = await as(people.alice).webhooks.rotateSecret({ params })
-      expect(rotated.secret).not.toBe(secret)
+      const second = await as(people.alice).webhooks.rotateSecret({ params })
+      const third = await as(people.alice).webhooks.rotateSecret({ params })
       const row = await runtime.database
         .selectFrom('webhookEndpoint')
-        .select(['secretEncrypted', 'previousSecretEncrypted', 'previousSecretExpiresAt'])
+        .select(['id', 'secretEncrypted', 'previousSecretsEncrypted'])
         .executeTakeFirstOrThrow()
-      const decrypt = (value: string) =>
-        decryptWebhookValue(config.authSecret, endpoint.id, 'secret', value)
-      expect(await decrypt(row.secretEncrypted)).toBe(rotated.secret)
-      expect(await decrypt(row.previousSecretEncrypted ?? '')).toBe(secret)
-      expect(row.previousSecretExpiresAt?.getTime()).toBeGreaterThan(Date.now())
+      // Both replaced secrets sign for a day, so neither rotation cuts a receiver off.
+      expect(await signingSecrets(config.authSecret, row, new Date())).toEqual([
+        third.secret,
+        second.secret,
+        secret
+      ])
+      const tomorrow = new Date(Date.now() + 2 * DAY_MS)
+      expect(await signingSecrets(config.authSecret, row, tomorrow)).toEqual([third.secret])
     } finally {
       await runtime.close()
     }

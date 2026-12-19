@@ -1,3 +1,5 @@
+import { isIP } from 'node:net'
+
 import { WebhookTransportError, type WebhookTransport } from '#cloud/server'
 
 import { DEADLINE_MS, isDeadline, withDeadline } from '@open-pencil/std/timing'
@@ -18,6 +20,13 @@ export function createCloudflareWebhookTransport(options: {
       try {
         // One deadline for the lookup and the request, so a slow resolver holds up no more.
         return await withDeadline(DEADLINE_MS.slowRequest, async (signal) => {
+          // A Worker's `fetch` takes no IP addresses, so retrying one would never help.
+          if (isIP(url.hostname.replace(/^\[|\]$/g, '')) !== 0) {
+            throw new WebhookTransportError(
+              'invalid_address',
+              'Workers cannot send to IP addresses'
+            )
+          }
           if (!options.allowPrivateAddresses && !(await resolvesPublicly(url.hostname))) {
             throw new WebhookTransportError('private_address', `${url.hostname} is not public`)
           }

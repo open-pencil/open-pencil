@@ -74,6 +74,8 @@ async function setUp(
   /** Runs as a request reaches the receiver, before it answers. */
   const onSend: (() => Promise<void>)[] = []
   const paused: WebhookPause[] = []
+  /** Whether telling the admins about a pause fails, which fails the pause with it. */
+  const hook = { failPause: false }
   const deliveries = createWebhookDeliveryService(database, {
     encryptionSecret: SECRET,
     transport: {
@@ -86,6 +88,7 @@ async function setUp(
       }
     },
     onPaused: async (pause) => {
+      if (hook.failPause) throw new Error('No email today')
       paused.push(pause)
     },
     webhooksAllowed: async () => options.webhooksAllowed ?? true
@@ -111,7 +114,7 @@ async function setUp(
       .select(['paused', 'failingSince'])
       .where('id', '=', endpoint.id)
       .executeTakeFirstOrThrow()
-  return {
+  return Object.assign(hook, {
     workspaceId,
     endpoint,
     secret,
@@ -125,7 +128,7 @@ async function setUp(
     created,
     rows: row,
     state
-  }
+  })
 }
 
 function body(request: WebhookRequest | undefined): WebhookEvent {
@@ -442,6 +445,46 @@ describe('webhook delivery', () => {
         { document: hook.document, revision: expect.objectContaining({ id: 'first' }) }
       ])
       expect((await hook.rows()).filter((row) => row.status === 'pending')).toHaveLength(1)
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('an address changed mid-batch takes the rest, and the old one cannot pause it', async () => {
+    const runtime = await createCloudTestDatabase()
+    try {
+      const hook = await setUp(runtime, ['document.created'])
+      await hook.created()
+      await hook.created()
+      const moved = 'https://new.example.com/hook'
+      hook.onSend.push(async () => {
+        await runtime.database.updateTable('webhookEndpoint').set({ url: moved }).execute()
+      })
+      hook.answers.push(410, 200)
+      await hook.deliveries.deliverPending(DELIVERY)
+      expect(hook.sent.map((request) => request.url)).toEqual([hook.endpoint.url, moved])
+      expect(hook.paused).toEqual([])
+      expect((await hook.state()).paused).toBeNull()
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('a pause that fails to commit leaves the 410 delivery to send again', async () => {
+    const runtime = await createCloudTestDatabase()
+    try {
+      const hook = await setUp(runtime, ['document.created'])
+      await hook.created()
+      hook.failPause = true
+      hook.answers.push(410, 410)
+      await expect(hook.deliveries.deliverPending(DELIVERY)).rejects.toThrow('No email today')
+      expect((await hook.rows())[0]?.status).toBe('sending')
+      expect((await hook.state()).paused).toBeNull()
+
+      hook.failPause = false
+      const later = new Date(Date.now() + 2 * DELIVERY.leaseDurationMs)
+      await hook.deliveries.deliverPending({ ...DELIVERY, now: later })
+      expect((await hook.state()).paused).toBe('gone')
     } finally {
       await runtime.close()
     }

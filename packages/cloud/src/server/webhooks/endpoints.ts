@@ -21,6 +21,7 @@ import * as v from 'valibot'
 
 import { decryptWebhookValue, encryptWebhookValue } from './crypto'
 import { WEBHOOK_PREVIOUS_SECRET_MS } from './delivery'
+import { rotatedSecrets } from './secrets'
 import { createWebhookSecret } from './signing'
 import { webhookAddressRefusal } from './transport'
 
@@ -281,30 +282,23 @@ export function createWebhookEndpointService(
     ): Promise<WebhookEndpointSecret> {
       await requireAdmin(userId, workspaceId)
       const secret = createWebhookSecret()
-      const secretEncrypted = await encryptWebhookValue(
-        options.encryptionSecret,
-        endpointId,
-        'secret',
-        secret
-      )
-      // Read and replaced under the row's lock, so two rotations at once each keep the secret
+      // Read and replaced under the row's lock, so two rotations at once each keep the secrets
       // they replaced signing for a day.
       const row = await database.transaction().execute(async (transaction) => {
         const current = await transaction
           .selectFrom('webhookEndpoint')
-          .select(['id', 'secretEncrypted'])
+          .select(['id', 'secretEncrypted', 'previousSecretsEncrypted'])
           .where('id', '=', endpointId)
           .where('workspaceId', '=', workspaceId)
           .forUpdate()
           .executeTakeFirst()
         if (!current) throw new WebhookNotFoundError()
         const at = now()
+        const expiresAt = new Date(at.getTime() + WEBHOOK_PREVIOUS_SECRET_MS)
         return transaction
           .updateTable('webhookEndpoint')
           .set({
-            secretEncrypted,
-            previousSecretEncrypted: current.secretEncrypted,
-            previousSecretExpiresAt: new Date(at.getTime() + WEBHOOK_PREVIOUS_SECRET_MS),
+            ...(await rotatedSecrets(options.encryptionSecret, current, secret, at, expiresAt)),
             updatedAt: at
           })
           .where('id', '=', current.id)
