@@ -13,6 +13,7 @@ import {
   getInstanceOverride,
   setInstanceOverride
 } from '@open-pencil/scene-graph/instances/overrides'
+import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 /** A card component holding a rectangle, and an instance of it drawn at twice its size. */
@@ -166,6 +167,53 @@ describe('override values', () => {
     graph.syncInstances(card.id)
 
     expect(graph.getNode(copyId)?.opacity).toBe(0.5)
+  })
+
+  /** A card whose text takes its size from a style bound to a variable that is 20 in a second mode. */
+  function cardWithStyledText() {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const collection = graph.createCollection('Type scale')
+    const roomy = expectDefined(graph.createMode(collection.id, 'Roomy'), 'roomy mode')
+    const size = graph.createVariable('Body size', 'FLOAT', collection.id, 14)
+    size.valuesByMode[roomy] = 20
+    graph.createNodeWithId('style:body', 'TEXT', page, {
+      sharedStyleType: 'TEXT',
+      internalOnly: true,
+      fontSize: 14,
+      boundVariables: { fontSize: size.id },
+      source: { ...createDefaultSourceMetadata(), id: 'style:body' }
+    })
+    const card = graph.createNode('COMPONENT', page, { name: 'Card' })
+    const label = graph.createNode('TEXT', card.id, {
+      text: 'Label',
+      fontSize: 14,
+      textStyleId: 'style:body'
+    })
+    const instance = expectDefined(graph.createInstance(card.id, page), 'instance')
+    setInstanceOverride(instance.instanceOverrides, [label.id], 'variableModes', {
+      [collection.id]: roomy
+    })
+    return { graph, card, label, instance, copyId: instanceLayerId(instance.id, [label.id]) }
+  }
+
+  test('a copy built again shows its text style’s bindings in the modes its owner records', () => {
+    const { graph, card, copyId } = cardWithStyledText()
+    graph.deleteNode(copyId)
+
+    graph.syncInstances(card.id)
+
+    expect(graph.getNode(copyId)?.fontSize).toBe(20)
+  })
+
+  test('a copy built again keeps a recorded value over its text style’s binding', () => {
+    const { graph, card, label, instance, copyId } = cardWithStyledText()
+    setInstanceOverride(instance.instanceOverrides, [label.id], 'fontSize', 30)
+    graph.deleteNode(copyId)
+
+    graph.syncInstances(card.id)
+
+    expect(graph.getNode(copyId)?.fontSize).toBe(30)
   })
 
   test('a new copy draws its strokes with the line fields its owner records', () => {

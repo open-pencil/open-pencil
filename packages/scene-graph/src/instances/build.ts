@@ -13,6 +13,7 @@ import {
 } from '../variables/bindings'
 import { copyAppliedBoundPaints } from '../variables/paints'
 import { boundSizeChanges } from '../variables/size'
+import { createStyleBindingLookup, effectiveBoundVariables } from '../variables/style-bindings'
 import { hasLayerOverride, isSwappedAt } from './addressing'
 import { heldCopy } from './adopt'
 import { assignedFieldValues, propertyDrivenFields } from './assignments'
@@ -142,7 +143,14 @@ export function createCopy(
     // Other modes change what every binding resolves to, not only the new ones.
     if (recorded.variableModes && !isEqual(recorded.variableModes, scaled.variableModes)) {
       const bound = props.boundVariables ?? scaled.boundVariables
-      rebound = newlyBoundNumbers({}, bound)
+      // A text also follows what its style binds, unless its owner records a value for the field.
+      const { type } = source
+      const textStyleId = props.textStyleId ?? null
+      const followed = effectiveBoundVariables(
+        { type, textStyleId, boundVariables: bound },
+        createStyleBindingLookup(graph)
+      )
+      rebound = newlyBoundNumbers({}, followed).filter((field) => !Object.hasOwn(recorded, field))
       reboundValues = VALUE_BINDING_FIELDS.filter(
         (field) => !driven.has(field) && !overridden.has(field) && Object.hasOwn(bound, field)
       )
