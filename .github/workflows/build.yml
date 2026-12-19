@@ -148,6 +148,15 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  # Tests the CLI's programs, which nothing ships yet, so `publish` does not wait for them.
+  cli-programs:
+    name: CLI programs
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
+    uses: ./.github/workflows/cli-programs.yml
+    with:
+      ref: ${{ needs.plan.outputs.source }}
+
   native:
     needs: [plan, frontend]
     strategy:

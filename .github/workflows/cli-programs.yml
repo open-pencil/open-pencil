@@ -1,10 +1,15 @@
 name: CLI programs
 
 # Compiles the CLI for every platform it ships on and runs each program on its own system. Pull
-# requests run the Linux programs in ci.yml; this runs nightly, and for changes to the build itself.
+# requests run the Linux programs in ci.yml; this runs for changes to the build itself, and in
+# build.yml for the commit of every nightly and release.
 on:
-  schedule:
-    - cron: '47 3 * * *'
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to compile.
+        required: true
+        type: string
   workflow_dispatch:
   pull_request:
     paths:
@@ -17,7 +22,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: cli-programs-${{ github.ref }}
+  # A called workflow reads its caller's name here, so a build and a pull request never share one.
+  group: cli-programs-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,6 +36,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Empty outside build.yml: the commit that started the run.
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: ./.github/actions/setup/workspace
         with:
@@ -60,6 +68,8 @@ jobs:
       # No install: the program must find nothing of the workspace's packages.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Empty outside build.yml: the commit that started the run.
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
