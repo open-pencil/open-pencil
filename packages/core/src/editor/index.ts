@@ -92,6 +92,17 @@ export type { PastedTextLink } from './clipboard/web'
 export { pastedPropertyChanges } from './clipboard/paste/properties'
 export { resolvePasteTarget } from './clipboard/paste/target'
 export { playIslandRoots, slideIslandRoots } from './play/islands'
+export {
+  liveFrames,
+  liveTimelineTime,
+  type FramePlay,
+  type FramePlayState,
+  type LiveFrame,
+  type LiveIsland,
+  type LiveFrames,
+  type LiveInputs
+} from './play/in-place'
+export { previewMoving, previewSeconds } from './views/preview'
 export { resolvePlayState, type InstanceState } from './play/states'
 export {
   canvasRootId,
@@ -106,6 +117,7 @@ export type {
   EditorProfileInputs,
   EditorRestrictions,
   LayerEdits,
+  LiveRun,
   PathEdits
 } from './views'
 export type { ShaderRasterizer } from './shaders/types'

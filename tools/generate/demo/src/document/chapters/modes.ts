@@ -41,7 +41,7 @@ export async function createModesChapter(
     tip: {
       step: 4,
       title: 'Switch the mode',
-      body: 'With nothing selected, open the Theme collection from the panel’s Variables section and change a value in one mode: the player in that mode follows, the other stays.',
+      body: 'With nothing selected, open the Theme collection from the panel’s Variables section and change a value in one mode: the player in that mode follows, the other stays. To swap a stage’s mode, select it and pick one from Apply variable mode in its Appearance section.',
       where: variablesRow(theme, `${graph.variables.size} / ${graph.variableCollections.size}`)
     }
   })

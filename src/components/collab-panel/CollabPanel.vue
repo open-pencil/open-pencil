@@ -20,6 +20,8 @@ const cloud = computed(() => isCloudBinding(store.getStorageBinding()))
     <CollabAvatarStack />
     <VoiceCallControl v-if="collab.state.inRoom" :people="collab.callRows" />
     <div class="flex-1" />
+    <!-- The document's other actions, such as Present and Preview; Share stays rightmost, as in Figma. -->
+    <slot name="actions" />
     <CloudShareButton v-if="cloud" />
     <CollabSharePopover v-else />
   </div>

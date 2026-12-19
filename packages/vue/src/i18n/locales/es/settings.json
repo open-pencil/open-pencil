@@ -123,5 +123,15 @@
   "cacheOther": "Otros",
   "clearCache": "Borrar caché",
   "cacheClearFailed": "No se pudo borrar la caché.",
-  "cacheMeasureFailed": "No se pudo medir la caché."
+  "cacheMeasureFailed": "No se pudo medir la caché.",
+  "frameHeader": "Encabezado del marco",
+  "frameHeaderDescription": "Lo que el lienzo muestra junto a los nombres de marcos y componentes. Los botones «Al pasar el puntero» aparecen mientras un marco está bajo el puntero o seleccionado; los que no caben van a Más.",
+  "frameHeaderMarks": "Detalles",
+  "frameHeaderActions": "Botones",
+  "frameHeaderPlayHint": "Aparece en marcos con controles o movimiento",
+  "customizeFrameHeader": "Personalizar encabezado del marco…",
+  "frameHeaderShowWhen": "Cuándo mostrar {tool}",
+  "frameHeaderAlways": "Siempre",
+  "frameHeaderOnHover": "Al pasar el puntero",
+  "frameHeaderOff": "Desactivado"
 }

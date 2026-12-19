@@ -50,6 +50,13 @@ export interface PreviewMotion {
   started: boolean
 }
 
+/** One run of layers as live components: a new revision starts them afresh. */
+export interface LiveRun {
+  revision: number
+  /** The clock the timelines in it play on. */
+  motion: PreviewMotion
+}
+
 /**
  * What a canvas shows: the design being edited, the design running as a preview whose controls
  * respond to the pointer, or a deck being presented, whose canvas draws what `scene` gives for the
@@ -57,7 +64,7 @@ export interface PreviewMotion {
  */
 export type CanvasView =
   | { id: 'edit' }
-  | { id: 'play'; revision: number; motion: PreviewMotion }
+  | ({ id: 'play' } & LiveRun)
   | { id: 'present'; scene: () => PlayerScene }
 
 /**
@@ -78,7 +85,7 @@ export interface EditorProfile {
    * revision starts them afresh. Its motion is the clock frames' timelines play on. Null while
    * layers draw as designed.
    */
-  live: { revision: number; motion: PreviewMotion } | null
+  live: LiveRun | null
   /** Whether the editor's panels stay beside a canvas shown on its own. */
   panels: boolean
   /** The view leaving this one returns to, as Escape does, or null when there is none. */

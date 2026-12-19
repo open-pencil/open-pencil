@@ -5,6 +5,7 @@ import {
 } from '@open-pencil/core'
 import type { ColorProfile } from '@open-pencil/scene-graph'
 
+import { titleLayoutOf } from '@/app/editor/frame-header/layout'
 import type { EditorPreparation, EditorPreparationHandle } from '@/app/editor/preparation/types'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { resolvedAppTheme } from '@/app/shell/theme'
@@ -15,6 +16,7 @@ export function createInitialAppEditorState(pageId: string): AppEditorState {
     // New pages and sections take their colors from the interface theme, as in Figma.
     theme: resolvedAppTheme.value,
     snappingPreferences: { ...appPreferences.value.editing.snapping },
+    titleLayout: titleLayoutOf(appPreferences.value.frameHeader),
     showUI: true,
     showRulers: true,
     showRemoteCursors: true,

@@ -77,6 +77,8 @@ import * as Fills from '#core/canvas/fills/paint'
 import { IssueMarkerStage } from '#core/canvas/issues/stage'
 import type { PlacedIssueMarker } from '#core/canvas/issues/types'
 import type { PlacedStatusLabel } from '#core/canvas/labels/status'
+import { emptyTitleHits } from '#core/canvas/labels/title/hits'
+import type { TitleIcons } from '#core/canvas/labels/title/types'
 import { LayoutGridOverlay } from '#core/canvas/overlays/layout-grids'
 import type { NodeEditPaints } from '#core/canvas/overlays/node-edit'
 import * as Scene from '#core/canvas/scene'
@@ -284,6 +286,10 @@ export class SkiaRenderer {
   issueMarkers: PlacedIssueMarker[] = []
   /** Status labels drawn in the last label pass; clicks on them open the status menu. */
   statusLabels: PlacedStatusLabel[] = []
+  /** Where the titles drawn in the last label pass put their buttons, rows and names. */
+  titleHits = emptyTitleHits()
+  /** What title buttons draw, from the host; without them the buttons are plain targets. */
+  titleIcons: TitleIcons | null = null
   /** Screen rectangles of UI floating over this canvas, which overlays such as edge pins avoid. */
   overlayObstacles: readonly Rect[] = []
   /** Layers flashing for attention and those the AI is working on or just finished. */
@@ -546,16 +552,14 @@ export class SkiaRenderer {
   }
 
   /**
-   * Draws `source` wherever the image `hash` is painted, until it is set to null, and redraws
-   * `nodeIds`, the layers that paint it. Frames of the same size reuse one texture. Returns
+   * Draws `source` where `nodeIds` paint the image `hash`, until it is set to null, and redraws
+   * them and the layers that showed it before. Frames of the same size reuse one texture. Returns
    * whether a live image is shown, which a browser that cannot upload `source` leaves false.
    */
-  setLiveImage(
-    hash: string,
-    source: LiveImageSource | null,
-    nodeIds: Iterable<string> = []
-  ): boolean {
+  setLiveImage(hash: string, source: LiveImageSource | null, nodeIds: Iterable<string>): boolean {
     const live = this.images.live.get(hash)
+    const playing = new Set(nodeIds)
+    const changed = new Set([...(live?.nodeIds ?? []), ...playing])
     // A texture made on a surface since replaced has no context left to update or free it in.
     const current = live?.surface === this.surface ? live.image : null
     if (
@@ -565,14 +569,33 @@ export class SkiaRenderer {
       current.height() === source.height
     ) {
       this.surface.updateTextureFromSource(current, textureSource(source))
+      if (live) live.nodeIds = playing
     } else {
       current?.delete()
       this.images.live.delete(hash)
       const image = source && this.surface.makeImageFromTextureSource(textureSource(source))
-      if (image) this.images.live.set(hash, { image, surface: this.surface })
+      if (image) this.images.live.set(hash, { image, surface: this.surface, nodeIds: playing })
     }
-    for (const id of nodeIds) this.redrawNode(id)
+    this.redrawLiveNodes(changed)
     return this.images.live.has(hash)
+  }
+
+  /**
+   * Leaves a live image to `nodeIds` alone, as when one of several layers sharing a shader stops,
+   * and redraws the layers that join or leave it without waiting for the next frame.
+   */
+  setLiveImageUsers(hash: string, nodeIds: ReadonlySet<string>): void {
+    const live = this.images.live.get(hash)
+    if (!live) return
+    const before = live.nodeIds
+    live.nodeIds = nodeIds
+    this.redrawLiveNodes([...before, ...nodeIds].filter((id) => before.has(id) !== nodeIds.has(id)))
+  }
+
+  /** Redraws layers whose live image changed, which the whole scene's picture recorded too. */
+  private redrawLiveNodes(nodeIds: Iterable<string>): void {
+    for (const id of nodeIds) this.redrawNode(id)
+    this.invalidateScenePicture()
   }
 
   /**
