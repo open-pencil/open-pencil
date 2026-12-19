@@ -350,6 +350,101 @@ describe('render bounds under a mask', () => {
   })
 })
 
+// Figma desktop, live (2026-12-16): a 176×310 mask holding a 36×36 layer, in a 38×38 frame that
+// does not clip. A group counts the mask whole; a frame, component or instance holding the run
+// counts only what the masked layer draws inside the mask.
+describe('render bounds of a mask run under a frame', () => {
+  const graph = new SceneGraph()
+  const figma = new FigmaAPI(graph)
+  const rectangle = (
+    x: number,
+    y: number,
+    size: number,
+    parent: { appendChild: FigmaAPI['currentPage']['appendChild'] }
+  ) => {
+    const rect = figma.createRectangle()
+    parent.appendChild(rect)
+    rect.x = x
+    rect.y = y
+    rect.resize(size, size)
+    rect.fills = solid(0, 1, 0)
+    return rect
+  }
+  const box = (bounds: ReturnType<typeof exportBounds>) =>
+    bounds && [bounds.minX, bounds.minY, bounds.maxX - bounds.minX, bounds.maxY - bounds.minY]
+  const frameAt = (y: number) => {
+    const frame = figma.createFrame()
+    frame.y = y
+    frame.resize(38, 38)
+    frame.fills = []
+    frame.clipsContent = false
+    return frame
+  }
+  const maskRun = (parent: ReturnType<typeof frameAt>, layerAt = { x: 100, y: 200, size: 36 }) => {
+    const mask = figma.createRectangle()
+    parent.appendChild(mask)
+    mask.x = 0
+    mask.y = 0
+    mask.resize(176, 310)
+    mask.fills = solid(1, 1, 1)
+    mask.isMask = true
+    mask.maskType = 'LUMINANCE'
+    const layer = rectangle(layerAt.x, layerAt.y, layerAt.size, parent)
+    return [mask, layer]
+  }
+  const groupedRun = (frame: ReturnType<typeof frameAt>, layerAt?: Parameters<typeof maskRun>[1]) =>
+    figma.group(maskRun(frame, layerAt), frame)
+  const bounds = (node: { id: string }) => box(exportBounds(graph, [node.id]))
+
+  test('a frame counts the masked layer, not the mask, and the group the mask whole', () => {
+    const frame = frameAt(0)
+    const group = groupedRun(frame)
+    expect(bounds(frame)).toEqual([0, 0, 136, 236])
+    expect(bounds(group)).toEqual([0, 0, 176, 310])
+  })
+
+  test('a mask run directly in a frame counts what it masks', () => {
+    const frame = frameAt(1000)
+    maskRun(frame)
+    expect(bounds(frame)).toEqual([0, 1000, 136, 236])
+  })
+
+  test("a frame keeps the masked layer where the mask's blur feathers it past the mask", () => {
+    const frame = frameAt(2000)
+    const [mask] = groupedRun(frame, { x: 150, y: 280, size: 60 }).children
+    mask.effects = [blur('LAYER_BLUR', 10)]
+    expect(bounds(frame)).toEqual([0, 2000, 186, 320])
+  })
+
+  test('a group counts a run whole only while groups alone hold it', () => {
+    const frame = frameAt(3000)
+    const outer = figma.group([groupedRun(frame)], frame)
+    expect(bounds(outer)).toEqual([0, 3000, 176, 310])
+    expect(bounds(frame)).toEqual([0, 3000, 136, 236])
+    const overFrame = frameAt(4000)
+    maskRun(overFrame)
+    expect(bounds(figma.group([overFrame], figma.currentPage))).toEqual([0, 4000, 136, 236])
+  })
+
+  test('an instance exports its own size when a run in it masks a large layer down', () => {
+    const frame = frameAt(5000)
+    const group = groupedRun(frame, { x: 21, y: 91, size: 36 })
+    group.x = -20
+    group.y = -90
+    const component = figma.createComponentFromNode(frame)
+    const instance = component.createInstance()
+    instance.y = 6000
+    expect(bounds(component)).toEqual([0, 5000, 38, 38])
+    expect(bounds(instance)).toEqual([0, 6000, 38, 38])
+    expect(figma.getNodeById(instance.id)?.absoluteRenderBounds).toEqual({
+      x: 0,
+      y: 6000,
+      width: 38,
+      height: 38
+    })
+  })
+})
+
 // Figma desktop (2026-11-14): a component set clips its variants as a frame does; a section never
 // clips, even one an import marked as clipping.
 describe('render bounds of containers that clip', () => {
