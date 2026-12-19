@@ -2,7 +2,12 @@ import { describe, expect, test } from 'bun:test'
 
 import { noop } from 'es-toolkit'
 
-import { CommittedGraphEventError, SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import {
+  CommittedGraphEventError,
+  SceneGraph,
+  type HyperlinkTarget,
+  type SceneNode
+} from '@open-pencil/scene-graph'
 import { boundEndpoint } from '@open-pencil/scene-graph/connectors'
 import {
   copyLayerTrees,
@@ -426,6 +431,34 @@ describe('renaming nodes', () => {
     expect(connector.connectorStart?.nodeId).toBe('rect')
     expect(connector.connectorEnd?.nodeId).toBe(label.id)
     expect(updates).toContain(connector.id)
+  })
+
+  test('keeps text links on the layers they name, and reports the text', () => {
+    const { graph, page, rect, label } = kit()
+    const rectId = rect.id
+    const link = (hyperlink: HyperlinkTarget) => [{ start: 0, length: 4, style: { hyperlink } }]
+    const text = graph.createNode('TEXT', page, { text: 'Link' })
+    const web = graph.createNode('TEXT', page, {
+      text: 'Link',
+      styleRuns: link({ type: 'URL', value: rectId })
+    })
+    const other = graph.createNode('TEXT', page, {
+      text: 'Link',
+      styleRuns: link({ type: 'NODE', value: label.id })
+    })
+    graph.renameNodes(new Map([[rectId, 'first']]))
+    // Linked only now, after an earlier rename looked for links.
+    graph.updateNode(text.id, { styleRuns: link({ type: 'NODE', value: 'first' }) })
+    const seen = observeWrites(graph)
+    graph.renameNodes(new Map([['first', 'second']]))
+    seen.stop()
+
+    expect(text.styleRuns).toEqual(link({ type: 'NODE', value: 'second' }))
+    expect(seen.before.has(text.id)).toBe(true)
+    expect(seen.touched.has(text.id)).toBe(true)
+    expect(web.styleRuns).toEqual(link({ type: 'URL', value: rectId }))
+    expect(other.styleRuns).toEqual(link({ type: 'NODE', value: label.id }))
+    expect(seen.before.has(other.id)).toBe(false)
   })
 })
 

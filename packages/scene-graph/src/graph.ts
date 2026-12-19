@@ -28,6 +28,7 @@ import { SharedStyleIndex } from './shared-style-index'
 import { markSourceFieldsEdited } from './source-metadata'
 import { reparentedChanges } from './stretch'
 import { strokeLineChanges } from './strokes'
+import { TextLinkIndex } from './text/link-index'
 import { newTextNameChanges, textNameChanges } from './text/name'
 import { textCacheInvalidationChanges } from './text/picture'
 import { remapCopiedReferences } from './transfer/copied'
@@ -83,7 +84,8 @@ interface RenamePlan {
   lists: ReadonlySet<SceneNode>
   /** Children that keep their ids under a renamed parent. */
   movedChildren: readonly SceneNode[]
-  ends: Array<{ connector: SceneNode; changes: Partial<SceneNode> }>
+  /** Connectors whose ends, and texts whose links, name a renamed node, and what they become. */
+  followers: Array<{ node: SceneNode; changes: Partial<SceneNode> }>
 }
 
 export class SceneGraph {
@@ -121,6 +123,7 @@ export class SceneGraph {
   /** Every connector in the graph, so routing need not scan every layer. */
   connectorIds = new Set<string>()
   readonly sharedStyleIndex = new SharedStyleIndex(() => this.nodes)
+  private readonly textLinks = new TextLinkIndex(() => this.nodes)
 
   constructor(private readonly idGenerator: () => string = generateId) {
     const root = createDefaultNode(this.idGenerator, 'FRAME', {
@@ -546,6 +549,7 @@ export class SceneGraph {
   private announceCreated(node: SceneNode): void {
     if (node.type === 'CONNECTOR') this.connectorIds.add(node.id)
     this.sharedStyleIndex.added(node)
+    this.textLinks.changed(node)
     for (const observer of this.changeObservers) observer.created(node)
     this.indexIfInstance(node)
     this.emitter.emit('node:created', node)
@@ -815,6 +819,7 @@ export class SceneGraph {
     for (const key of absent) Reflect.deleteProperty(node, key)
     this.reindexInstance(node, indexedBefore)
     this.sharedStyleIndex.didChange(node, restyled)
+    if (changes.styleRuns) this.textLinks.changed(node)
     this.publishNodeUpdate(id, changes)
   }
 
@@ -955,9 +960,9 @@ export class SceneGraph {
    * Gives nodes new ids, keeping them and their values. Listeners see the old ids deleted and the
    * new ones created, children before parents and parents before children respectively, as a
    * subtree's deletion and creation report them; recorders see each node change before it goes,
-   * and then a node created. Children that keep their ids, and connector ends naming a renamed
-   * node, follow it as updates, and observers hear the renames. The document root keeps its id,
-   * and no two nodes take one id.
+   * and then a node created. Children that keep their ids, and connector ends and text links
+   * naming a renamed node, follow it as updates, and observers hear the renames. The document
+   * root keeps its id, and no two nodes take one id.
    */
   renameNodes(renames: ReadonlyMap<string, string>): void {
     const plan = this.planRenames(renames)
@@ -1019,12 +1024,12 @@ export class SceneGraph {
       renamedNodes,
       lists,
       movedChildren,
-      ends: this.renamedConnectorEnds(sources)
+      followers: [...this.renamedConnectorEnds(sources), ...this.textLinks.renamed(sources)]
     }
   }
 
   /** The connector ends that name a renamed node, and where they point once it is renamed. */
-  private renamedConnectorEnds(sources: ReadonlyMap<string, string>): RenamePlan['ends'] {
+  private renamedConnectorEnds(sources: ReadonlyMap<string, string>): RenamePlan['followers'] {
     return [...this.connectorIds].flatMap((id) => {
       const connector = this.nodes.get(id)
       if (!connector) return []
@@ -1034,18 +1039,18 @@ export class SceneGraph {
         const to = end?.nodeId ? sources.get(end.nodeId) : undefined
         if (end && to) changes[field] = { ...end, nodeId: to }
       }
-      return isEmptyObject(changes) ? [] : [{ connector, changes }]
+      return isEmptyObject(changes) ? [] : [{ node: connector, changes }]
     })
   }
 
   /** Reports what a rename changes, and takes the renamed nodes out under their old ids. */
-  private removeRenamed({ byDepth, movedChildren, ends }: RenamePlan): void {
+  private removeRenamed({ byDepth, movedChildren, followers }: RenamePlan): void {
     for (const { node } of byDepth) {
       this.willChangeNode(node)
       this.willChangeNode(node.parentId ? this.nodes.get(node.parentId) : undefined)
     }
     for (const child of movedChildren) this.willChangeNode(child)
-    for (const { connector } of ends) this.willChangeNode(connector)
+    for (const { node } of followers) this.willChangeNode(node)
     for (const { node, from } of byDepth.toReversed()) {
       if (node.type === 'INSTANCE' && node.componentId) this.unindexInstance(node.componentId, from)
       this.connectorIds.delete(from)
@@ -1056,7 +1061,7 @@ export class SceneGraph {
   }
 
   /** Puts the renamed nodes under their new ids, and what names them along. */
-  private moveRenamed({ byDepth, sources, lists, movedChildren, ends }: RenamePlan): void {
+  private moveRenamed({ byDepth, sources, lists, movedChildren, followers }: RenamePlan): void {
     const rename = (id: string) => sources.get(id) ?? id
     for (const { node, to } of byDepth) {
       node.id = to
@@ -1066,17 +1071,17 @@ export class SceneGraph {
     // Lists are replaced, never edited: an empty one is shared and frozen.
     for (const node of lists) node.childIds = node.childIds.map(rename)
     for (const child of movedChildren) child.parentId = child.parentId && rename(child.parentId)
-    for (const { connector, changes } of ends) Object.assign(connector, changes)
+    for (const { node, changes } of followers) Object.assign(node, changes)
     this.absPosCache.clear()
   }
 
   /** Reports the renamed nodes created under their new ids, and what followed them updated. */
-  private addRenamed({ byDepth, renamedNodes, movedChildren, ends }: RenamePlan): void {
+  private addRenamed({ byDepth, renamedNodes, movedChildren, followers }: RenamePlan): void {
     for (const { node } of byDepth) this.announceCreated(node)
     for (const child of movedChildren)
       this.emitter.emit('node:updated', child.id, { parentId: child.parentId })
-    for (const { connector, changes } of ends)
-      if (!renamedNodes.has(connector)) this.emitter.emit('node:updated', connector.id, changes)
+    for (const { node, changes } of followers)
+      if (!renamedNodes.has(node)) this.emitter.emit('node:updated', node.id, changes)
   }
 
   hitTest(px: number, py: number, scopeId?: string): SceneNode | null {
