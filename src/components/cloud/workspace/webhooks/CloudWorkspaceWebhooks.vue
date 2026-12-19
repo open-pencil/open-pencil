@@ -34,7 +34,8 @@ const {
   addressRefused = null,
   secret = null,
   deliveries = null,
-  deliveriesLoading = false
+  deliveriesLoading = false,
+  included = true
 } = defineProps<{
   endpoints?: WebhookEndpoint[] | null
   view?: WebhookView
@@ -49,6 +50,11 @@ const {
   /** The shown webhook's recent deliveries, newest first. */
   deliveries?: WebhookDelivery[] | null
   deliveriesLoading?: boolean
+  /**
+   * Whether the plan has webhooks. Without them, the webhooks left can only be turned off and
+   * deleted.
+   */
+  included?: boolean
 }>()
 const emit = defineEmits<{
   list: []
@@ -61,6 +67,7 @@ const emit = defineEmits<{
   test: [endpointId: string]
   refresh: [endpointId: string]
   redeliver: [endpointId: string, deliveryId: string]
+  enable: [endpointId: string, enabled: boolean]
 }>()
 
 const ui = cloudWorkspace()
@@ -84,7 +91,7 @@ const shown = computed(() =>
     <AppAlert v-if="failure" tone="error" :heading="failure" />
 
     <CloudWorkspaceWebhooksForm
-      v-if="view.kind === 'form' && (view.endpointId === null || shown)"
+      v-if="included && view.kind === 'form' && (view.endpointId === null || shown)"
       :key="view.endpointId ?? 'new'"
       :endpoint="shown"
       :busy="busy"
@@ -101,6 +108,7 @@ const shown = computed(() =>
       :deliveries="deliveries"
       :deliveries-loading="deliveriesLoading"
       :busy="busy"
+      :included="included"
       @back="emit('list')"
       @edit="emit('edit', shown.id)"
       @test="emit('test', shown.id)"
@@ -108,12 +116,14 @@ const shown = computed(() =>
       @delete="emit('delete', shown.id)"
       @refresh="emit('refresh', shown.id)"
       @redeliver="(deliveryId) => shown && emit('redeliver', shown.id, deliveryId)"
+      @enable="(enabled) => shown && emit('enable', shown.id, enabled)"
     />
 
     <template v-else>
       <p v-if="loading && !endpoints" :class="ui.note()" role="status">{{ t.webhooksLoading }}</p>
       <template v-else-if="all.length">
-        <div :class="ui.inline()">
+        <AppAlert v-if="!included" tone="warning" :heading="t.planEnded" />
+        <div v-else :class="ui.inline()">
           <p :class="[ui.note(), 'flex-1']">
             {{ full ? t.webhookLimit({ count: MAX_WEBHOOK_ENDPOINTS }) : t.webhooksDescription }}
           </p>
@@ -159,7 +169,7 @@ const shown = computed(() =>
         :description="t.noWebhooksDescription"
       >
         <template #icon><icon-lucide-webhook class="size-5" /></template>
-        <template #action>
+        <template v-if="included" #action>
           <AppButton size="sm" variant="outline" :disabled="busy" @click="emit('edit', null)">
             <template #leading><icon-lucide-plus class="size-3.5" /></template>
             {{ t.addWebhook }}

@@ -15,6 +15,7 @@ type Args = {
   deliveries: WebhookDelivery[] | null
   failure: string | null
   addressRefused: string | null
+  included: boolean
   onEdit: (endpointId: string | null) => void
   onCreate: (input: unknown) => void
   onShow: (endpointId: string) => void
@@ -98,6 +99,7 @@ const meta = preview.type<{ args: Args }>().meta({
     deliveries: null,
     failure: null,
     addressRefused: null,
+    included: true,
     onEdit: fn(),
     onCreate: fn(),
     onShow: fn()
@@ -114,6 +116,7 @@ const meta = preview.type<{ args: Args }>().meta({
           :deliveries="args.deliveries"
           :failure="args.failure"
           :address-refused="args.addressRefused"
+          :included="args.included"
           @edit="args.onEdit"
           @create="args.onCreate"
           @show="args.onShow"
@@ -183,9 +186,31 @@ export const SecretShown = meta.story({
 })
 
 export const Paused = meta.story({
-  args: { view: { kind: 'endpoint', endpointId: 'gone' }, deliveries: [] }
+  args: { view: { kind: 'endpoint', endpointId: 'gone' }, deliveries },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByRole('button', { name: 'Send test' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'Resend' })).toBeNull()
+  }
 })
 
 export const Failure = meta.story({
   args: { failure: 'Couldn’t reach the server. Try again in a moment.' }
+})
+
+export const PlanEnded = meta.story({
+  args: { included: false },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole('button', { name: 'Add webhook' })).toBeNull()
+  }
+})
+
+export const PlanEndedEndpoint = meta.story({
+  args: { included: false, view: { kind: 'endpoint', endpointId: 'active' }, deliveries },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByRole('button', { name: 'Send test' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'Resend' })).toBeNull()
+    await expect(canvas.getByRole('switch', { name: 'Send requests' })).toBeVisible()
+  }
 })

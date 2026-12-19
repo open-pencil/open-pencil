@@ -13,21 +13,25 @@ import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import AppCopyField from '@/components/ui/input/AppCopyField.vue'
 import { useHeldContent } from '@/components/ui/overlay/held'
 import AppDataTable from '@/components/ui/table/AppDataTable.vue'
+import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
 import { cloudWorkspace } from '../ui'
 import { webhookState } from './events'
 
 /**
- * One webhook: its address and state, the signing secret just made for it, shown this once, its
- * actions (Edit, Send test, Rotate secret, Delete, the last two asked once more), and what was
- * last sent to it, each delivery with its answer and Resend.
+ * One webhook: its address and state with a switch that turns it off or on, the signing secret
+ * just made for it, shown this once, its actions (Edit, Send test, Rotate secret, Delete, the last
+ * two asked once more), and what was last sent to it, each delivery with its answer and Resend.
+ * Nothing is sent to a paused webhook, so it offers neither Send test nor Resend until it is on;
+ * once the plan has no webhooks, it can only be turned off and deleted.
  */
 const {
   endpoint,
   secret = null,
   deliveries = null,
   deliveriesLoading = false,
-  busy = false
+  busy = false,
+  included = true
 } = defineProps<{
   endpoint: WebhookEndpoint
   /** The signing secret just made, which can't be shown again. */
@@ -36,6 +40,8 @@ const {
   deliveries?: WebhookDelivery[] | null
   deliveriesLoading?: boolean
   busy?: boolean
+  /** Whether the plan has webhooks, which editing and sending need. */
+  included?: boolean
 }>()
 const emit = defineEmits<{
   back: []
@@ -45,6 +51,7 @@ const emit = defineEmits<{
   delete: []
   refresh: []
   redeliver: [deliveryId: string]
+  enable: [enabled: boolean]
 }>()
 
 const ui = cloudWorkspace()
@@ -52,6 +59,9 @@ const t = useMessages('cloud/webhooks')
 const common = useMessages('common')
 const dates = useDateFormat()
 const state = computed(() => webhookState(endpoint, t.value))
+const enabled = computed(() => endpoint.paused === null)
+/** Sending needs the plan and a webhook that is on. */
+const sends = computed(() => included && enabled.value)
 
 const confirming = ref<'rotate' | 'delete' | null>(null)
 const confirmingShown = useHeldContent(confirming)
@@ -129,6 +139,7 @@ const columns = column.columns([
     header: () => t.value.deliveryActions,
     meta: { actions: true, class: 'w-20 text-end' },
     cell: ({ row: { original: delivery } }) =>
+      sends.value &&
       h(
         AppButton,
         {
@@ -172,15 +183,23 @@ const tableLoading = computed(() => {
         · {{ t.webhookEventCount(endpoint.events.length) }}
       </p>
       <div :class="ui.webhookActions()">
-        <AppButton size="sm" variant="outline" :disabled="busy" @click="emit('edit')">
-          {{ t.editWebhook }}
-        </AppButton>
-        <AppButton size="sm" variant="outline" :disabled="busy" @click="emit('test')">
-          {{ t.sendTest }}
-        </AppButton>
-        <AppButton size="sm" variant="outline" :disabled="busy" @click="confirming = 'rotate'">
-          {{ t.rotateSecret }}
-        </AppButton>
+        <template v-if="included">
+          <AppButton size="sm" variant="outline" :disabled="busy" @click="emit('edit')">
+            {{ t.editWebhook }}
+          </AppButton>
+          <AppButton
+            v-if="sends"
+            size="sm"
+            variant="outline"
+            :disabled="busy"
+            @click="emit('test')"
+          >
+            {{ t.sendTest }}
+          </AppButton>
+          <AppButton size="sm" variant="outline" :disabled="busy" @click="confirming = 'rotate'">
+            {{ t.rotateSecret }}
+          </AppButton>
+        </template>
         <AppButton
           size="sm"
           color="error"
@@ -193,9 +212,24 @@ const tableLoading = computed(() => {
       </div>
     </section>
 
-    <AppAlert v-if="state.description" tone="warning" :heading="state.label">
+    <AppAlert v-if="!included" tone="warning" :heading="t.planEnded" />
+    <AppAlert v-else-if="state.description" tone="warning" :heading="state.label">
       {{ state.description }}
     </AppAlert>
+
+    <!-- Without the plan a webhook can be turned off, never back on. -->
+    <div v-if="included || enabled" :class="ui.switchRow()">
+      <span :class="ui.person()">
+        <span :class="ui.personName()">{{ t.webhookEnabled }}</span>
+        <span v-if="included" :class="ui.personDetail()">{{ t.webhookEnabledHint }}</span>
+      </span>
+      <AppSwitch
+        :model-value="enabled"
+        :label="t.webhookEnabled"
+        :disabled="busy"
+        @update:model-value="(on) => emit('enable', on)"
+      />
+    </div>
 
     <AppAlert v-if="secret" tone="success" :heading="t.secretHeading">
       <div :class="ui.secret()">

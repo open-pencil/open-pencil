@@ -8,6 +8,7 @@ import type {
   WebhookEndpoint,
   WorkspaceEntitlements
 } from '@open-pencil/cloud/contract'
+import { createDeferred } from '@open-pencil/std/async'
 
 import {
   closeWorkspaceWebhooks,
@@ -17,13 +18,17 @@ import {
   openWorkspaceWebhooks,
   redeliverWorkspaceWebhook,
   rotateWorkspaceWebhookSecret,
+  setWorkspaceWebhookEnabled,
   showWebhook,
   testWorkspaceWebhook,
   updateWorkspaceWebhook,
   webhookDeliveries,
+  webhookDeliveriesLoading,
   webhookEndpoints,
   webhookSecret,
-  webhooksAvailable,
+  webhooksBusy,
+  webhooksIncluded,
+  webhooksShown,
   webhooksFailure,
   webhooksLoading,
   webhookView,
@@ -152,17 +157,134 @@ describe('workspace webhooks', () => {
     const server = fakeServer()
     server.endpoints.push(endpoint('existing'))
     await openWorkspaceWebhooks(server.client, WORKSPACE)
-    expect(webhooksAvailable.value).toBe(true)
+    expect(webhooksIncluded.value).toBe(true)
+    expect(webhooksShown.value).toBe(true)
     expect(webhooksLoading.value).toBe(false)
     expect(webhookEndpoints.value?.map((entry) => entry.id)).toEqual(['existing'])
   })
 
-  test('lists nothing for a workspace whose plan has no webhooks', async () => {
+  test('hides the tab of a workspace whose plan has no webhooks and that has none', async () => {
     const server = fakeServer({ webhooks: false })
     await openWorkspaceWebhooks(server.client, WORKSPACE)
-    expect(webhooksAvailable.value).toBe(false)
-    expect(webhookEndpoints.value).toBeNull()
-    expect(server.calls).toEqual([])
+    expect(webhooksIncluded.value).toBe(false)
+    expect(webhooksShown.value).toBe(false)
+  })
+
+  test('still lists the webhooks left after the plan lost them, to turn off or delete', async () => {
+    const server = fakeServer({ webhooks: false })
+    server.endpoints.push(endpoint('left'))
+    await openWorkspaceWebhooks(server.client, WORKSPACE)
+    expect(webhooksIncluded.value).toBe(false)
+    expect(webhooksShown.value).toBe(true)
+    expect(webhookEndpoints.value?.map((entry) => entry.id)).toEqual(['left'])
+
+    expect(await setWorkspaceWebhookEnabled('left', false)).toBe(true)
+    expect(webhookEndpoints.value?.[0]?.paused).toBe('disabled')
+    expect(await deleteWorkspaceWebhook('left')).toBe(true)
+    expect(webhookEndpoints.value).toEqual([])
+    // The tab stays while it is open, though nothing is left in it.
+    expect(webhooksShown.value).toBe(true)
+  })
+
+  test('names a send to a paused webhook', async () => {
+    const server = fakeServer()
+    server.endpoints.push(endpoint('paused'))
+    await openWorkspaceWebhooks(
+      {
+        ...server.client,
+        testWebhook: async () => {
+          throw new CloudAPIError('Paused', 409, 'webhook_paused')
+        }
+      },
+      WORKSPACE
+    )
+    expect(await testWorkspaceWebhook('paused')).toBe(false)
+    expect(webhooksFailure.value).toBe('paused')
+  })
+
+  test('keeps the secret of a new webhook when listing them again fails', async () => {
+    const server = fakeServer()
+    await openWorkspaceWebhooks(
+      {
+        ...server.client,
+        listWebhooks: async (workspaceId) => {
+          if (server.endpoints.length) throw new CloudAPIError('Down', 503)
+          return server.client.listWebhooks(workspaceId)
+        }
+      },
+      WORKSPACE
+    )
+    editWebhook(null)
+    expect(await createWorkspaceWebhook(input)).toBe(true)
+    expect(webhookSecret.value).toEqual({ endpointId: 'endpoint-1', secret: 'whsec_secret1' })
+    expect(webhookView.value).toEqual({ kind: 'endpoint', endpointId: 'endpoint-1' })
+    expect(webhookEndpoints.value?.map((entry) => entry.id)).toEqual(['endpoint-1'])
+    expect(webhooksFailure.value).toBe('unavailable')
+  })
+
+  test('leaves another workspace alone when a change in the last one finishes', async () => {
+    const slow = fakeServer()
+    slow.endpoints.push(endpoint('old'))
+    const held = createDeferred<undefined>()
+    await openWorkspaceWebhooks(
+      {
+        ...slow.client,
+        rotateWebhookSecret: async (workspaceId, endpointId) => {
+          await held.promise
+          return slow.client.rotateWebhookSecret(workspaceId, endpointId)
+        }
+      },
+      'workspace-old'
+    )
+    await showWebhook('old')
+    const rotating = rotateWorkspaceWebhookSecret('old')
+
+    const fast = fakeServer()
+    fast.endpoints.push(endpoint('new'))
+    const updating = createDeferred<undefined>()
+    await openWorkspaceWebhooks(
+      {
+        ...fast.client,
+        updateWebhook: async (workspaceId, endpointId, change) => {
+          await updating.promise
+          return fast.client.updateWebhook(workspaceId, endpointId, change)
+        }
+      },
+      'workspace-new'
+    )
+    await showWebhook('new')
+    const busy = updateWorkspaceWebhook('new', { description: 'Started meanwhile' })
+    held.resolve(undefined)
+    expect(await rotating).toBe(true)
+    expect(webhookSecret.value).toBeNull()
+    expect(webhookView.value).toEqual({ kind: 'endpoint', endpointId: 'new' })
+    expect(webhookEndpoints.value?.map((entry) => entry.id)).toEqual(['new'])
+    // The new workspace's own change is still running, so it stays busy.
+    expect(webhooksBusy.value).toBe(true)
+    updating.resolve(undefined)
+    await busy
+    expect(webhooksBusy.value).toBe(false)
+  })
+
+  test('shows the deliveries of the webhook opened last, whichever answers first', async () => {
+    const server = fakeServer()
+    server.endpoints.push(endpoint('a'), endpoint('b'))
+    const first = createDeferred<WebhookDelivery[]>()
+    await openWorkspaceWebhooks(
+      {
+        ...server.client,
+        listWebhookDeliveries: async (workspaceId, endpointId) =>
+          endpointId === 'a' ? first.promise : [delivery('for-b')]
+      },
+      WORKSPACE
+    )
+    const openingA = showWebhook('a')
+    await showWebhook('b')
+    expect(webhookDeliveries.value).toEqual({ endpointId: 'b', deliveries: [delivery('for-b')] })
+    first.resolve([delivery('for-a')])
+    await openingA
+    expect(webhookDeliveries.value?.endpointId).toBe('b')
+    expect(webhookDeliveriesLoading.value).toBe(false)
   })
 
   test('shows a new webhook with its secret, which leaving it forgets', async () => {

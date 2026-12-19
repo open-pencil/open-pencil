@@ -31,6 +31,7 @@ import {
   loadWebhookDeliveries,
   redeliverWorkspaceWebhook,
   rotateWorkspaceWebhookSecret,
+  setWorkspaceWebhookEnabled,
   showWebhook,
   showWebhookList,
   testWorkspaceWebhook,
@@ -39,7 +40,8 @@ import {
   webhookDeliveriesLoading,
   webhookEndpoints,
   webhookSecret,
-  webhooksAvailable,
+  webhooksIncluded,
+  webhooksShown,
   webhooksBusy,
   webhooksFailure,
   webhooksLoading,
@@ -80,6 +82,7 @@ const webhookFailure = computed(() => {
   const words: Record<Exclude<WebhookFailure, 'address-refused'>, string> = {
     'limit-reached': webhookMessages.value.failedLimit({ count: MAX_WEBHOOK_ENDPOINTS }),
     plan: webhookMessages.value.failedPlan,
+    paused: webhookMessages.value.failedPaused,
     forbidden: webhookMessages.value.failedForbidden,
     'not-found': webhookMessages.value.failedNotFound,
     unavailable: webhookMessages.value.failed
@@ -114,7 +117,7 @@ const shownSecret = computed(() => {
     :failure="failure"
     :invitation-link="lastInvitation?.link ?? null"
     :resent="lastResent"
-    :webhooks="webhooksAvailable"
+    :webhooks="webhooksShown"
     @rename="renameWorkspace"
     @invite="inviteToWorkspace"
     @revoke="revokeWorkspaceInvitation"
@@ -135,6 +138,7 @@ const shownSecret = computed(() => {
         :secret="shownSecret"
         :deliveries="shownDeliveries"
         :deliveries-loading="webhookDeliveriesLoading"
+        :included="webhooksIncluded"
         @list="showWebhookList"
         @show="showWebhook"
         @edit="editWebhook"
@@ -145,6 +149,7 @@ const shownSecret = computed(() => {
         @test="testWorkspaceWebhook"
         @refresh="loadWebhookDeliveries"
         @redeliver="redeliverWorkspaceWebhook"
+        @enable="setWorkspaceWebhookEnabled"
       />
     </template>
   </CloudWorkspaceMembersDialog>

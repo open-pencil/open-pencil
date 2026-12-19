@@ -27,6 +27,7 @@ export type WebhookFailure =
   | 'address-refused'
   | 'limit-reached'
   | 'plan'
+  | 'paused'
   | 'forbidden'
   | 'not-found'
   | 'unavailable'
@@ -46,17 +47,25 @@ function failureOf(error: unknown): WebhookFailure {
   if (error.code === 'webhook_address_refused') return 'address-refused'
   if (error.code === 'webhook_limit_reached') return 'limit-reached'
   if (error.code === 'feature_unavailable') return 'plan'
+  if (error.code === 'webhook_paused') return 'paused'
   if (error.status === 403) return 'forbidden'
   if (error.status === 404) return 'not-found'
   return 'unavailable'
 }
 
+/** One opening of the tab for one workspace; a later opening makes a new one. */
 type WebhooksTarget = { client: WebhookClient; workspaceId: string }
 
 const target = shallowRef<WebhooksTarget | null>(null)
-/** Whether the workspace's plan has webhooks, so its admins see the tab. */
-export const webhooksAvailable = ref(false)
+/** Whether the workspace's plan has webhooks, which adding, editing, and sending need. */
+export const webhooksIncluded = ref(false)
 export const webhookEndpoints = shallowRef<WebhookEndpoint[] | null>(null)
+/**
+ * Whether its admins see the tab: while the plan has webhooks, and after it lost them while
+ * endpoints remain, so they can still turn them off and delete them. Read as the tab opens, so
+ * deleting the last one leaves the tab in place.
+ */
+export const webhooksShown = ref(false)
 export const webhooksLoading = ref(false)
 export const webhooksBusy = ref(false)
 export const webhooksFailure = ref<WebhookFailure | null>(null)
@@ -68,68 +77,103 @@ export const webhookDeliveries = shallowRef<{
   deliveries: WebhookDelivery[]
 } | null>(null)
 export const webhookDeliveriesLoading = ref(false)
+/** The latest deliveries request; only it may show its answer. */
+let deliveriesRequest = 0
 
-async function reload(current: WebhooksTarget): Promise<void> {
-  const endpoints = await current.client.listWebhooks(current.workspaceId)
-  if (target.value === current) webhookEndpoints.value = endpoints
+const current = (context: WebhooksTarget) => target.value === context
+
+/** Whether the tab still shows the endpoint a request was made for. */
+function showing(context: WebhooksTarget, endpointId: string): boolean {
+  const view = webhookView.value
+  return current(context) && view.kind !== 'list' && view.endpointId === endpointId
+}
+
+async function reload(context: WebhooksTarget): Promise<void> {
+  const endpoints = await context.client.listWebhooks(context.workspaceId)
+  if (current(context)) webhookEndpoints.value = endpoints
 }
 
 /**
  * Starts the Webhooks tab for a workspace its person administers: reads whether its plan has
- * webhooks and, when it does, lists them. Members opens it beside the members list.
+ * webhooks, and lists those it has, which remain to turn off or delete after a plan loses them.
+ * Members opens it beside the members list.
  */
 export async function openWorkspaceWebhooks(
   client: WebhookClient,
   workspaceId: string
 ): Promise<void> {
-  const current = { client, workspaceId }
-  target.value = current
-  webhooksAvailable.value = false
+  const context = { client, workspaceId }
+  target.value = context
+  webhooksIncluded.value = false
+  webhooksShown.value = false
   webhookEndpoints.value = null
   webhooksFailure.value = null
   webhooksBusy.value = false
   webhookView.value = { kind: 'list' }
   webhookSecret.value = null
   webhookDeliveries.value = null
+  webhookDeliveriesLoading.value = false
   webhooksLoading.value = true
   try {
-    const entitlements = await client.getWorkspaceEntitlements(workspaceId)
-    if (target.value !== current) return
-    webhooksAvailable.value = entitlements.features.webhooks
-    if (webhooksAvailable.value) await reload(current)
+    const [entitlements, endpoints] = await Promise.all([
+      client.getWorkspaceEntitlements(workspaceId),
+      client.listWebhooks(workspaceId)
+    ])
+    if (!current(context)) return
+    webhooksIncluded.value = entitlements.features.webhooks
+    webhookEndpoints.value = endpoints
+    webhooksShown.value = webhooksIncluded.value || endpoints.length > 0
   } catch (error) {
-    if (target.value === current) webhooksFailure.value = failureOf(error)
+    if (current(context)) webhooksFailure.value = failureOf(error)
   } finally {
-    if (target.value === current) webhooksLoading.value = false
+    if (current(context)) webhooksLoading.value = false
   }
 }
 
 /** Forgets the workspace, as for one whose person does not administer it. */
 export function closeWorkspaceWebhooks(): void {
   target.value = null
-  webhooksAvailable.value = false
+  webhooksIncluded.value = false
+  webhooksShown.value = false
   webhookEndpoints.value = null
   webhooksFailure.value = null
+  webhooksBusy.value = false
   webhookSecret.value = null
   webhookDeliveries.value = null
+  webhookDeliveriesLoading.value = false
   webhookView.value = { kind: 'list' }
 }
 
-/** Runs one change to the workspace's webhooks, then lists them again; false when refused. */
-async function change(action: (context: WebhooksTarget) => Promise<void>): Promise<boolean> {
-  const current = target.value
-  if (!current || webhooksBusy.value) return false
+/**
+ * Runs one change to the workspace's webhooks, then lists them again; the workspace it was made
+ * in, or `null` when the change was refused. `done` runs only while the tab still shows that
+ * workspace, and a list that fails to load afterwards is its own failure, never the change's.
+ */
+async function change<Result>(
+  action: (context: WebhooksTarget) => Promise<Result>,
+  done?: (result: Result, context: WebhooksTarget) => void
+): Promise<WebhooksTarget | null> {
+  const context = target.value
+  if (!context || webhooksBusy.value) return null
   webhooksBusy.value = true
   webhooksFailure.value = null
   try {
-    await action(current)
-    await reload(current)
-    return true
-  } catch (error) {
-    if (target.value === current) webhooksFailure.value = failureOf(error)
-    return false
+    let result: Result
+    try {
+      result = await action(context)
+    } catch (error) {
+      if (current(context)) webhooksFailure.value = failureOf(error)
+      return null
+    }
+    if (current(context)) done?.(result, context)
+    try {
+      await reload(context)
+    } catch (error) {
+      if (current(context)) webhooksFailure.value = failureOf(error)
+    }
+    return context
   } finally {
-    webhooksBusy.value = false
+    if (current(context)) webhooksBusy.value = false
   }
 }
 
@@ -155,64 +199,96 @@ export function showWebhook(endpointId: string): Promise<void> {
   return loadWebhookDeliveries(endpointId)
 }
 
+/** Reads again what was last sent to the endpoint shown. */
 export async function loadWebhookDeliveries(endpointId: string): Promise<void> {
-  const current = target.value
-  if (!current) return
+  const context = target.value
+  if (context) await loadDeliveries(context, endpointId)
+}
+
+/** Reads what was last sent to an endpoint, shown only while it is the latest request. */
+async function loadDeliveries(context: WebhooksTarget, endpointId: string): Promise<void> {
+  deliveriesRequest += 1
+  const request = deliveriesRequest
+  const latest = () => request === deliveriesRequest && showing(context, endpointId)
   webhookDeliveriesLoading.value = true
   try {
-    const deliveries = await current.client.listWebhookDeliveries(current.workspaceId, endpointId)
-    if (target.value === current) webhookDeliveries.value = { endpointId, deliveries }
+    const deliveries = await context.client.listWebhookDeliveries(context.workspaceId, endpointId)
+    if (latest()) webhookDeliveries.value = { endpointId, deliveries }
   } catch (error) {
-    if (target.value === current) webhooksFailure.value = failureOf(error)
+    if (latest()) webhooksFailure.value = failureOf(error)
   } finally {
-    webhookDeliveriesLoading.value = false
+    if (request === deliveriesRequest) webhookDeliveriesLoading.value = false
   }
 }
 
-/** Adds an endpoint and shows it with its signing secret, which can't be read again. */
-export function createWorkspaceWebhook(input: CreateWebhookEndpointInput): Promise<boolean> {
-  return change(async ({ client, workspaceId }) => {
-    const created = await client.createWebhook(workspaceId, input)
-    webhookSecret.value = { endpointId: created.endpoint.id, secret: created.secret }
-    webhookDeliveries.value = { endpointId: created.endpoint.id, deliveries: [] }
-    webhookView.value = { kind: 'endpoint', endpointId: created.endpoint.id }
-  })
+/**
+ * Adds an endpoint and shows it with its signing secret at once, before the list loads again.
+ * The secret can't be read again, so it shows even if the tab moved on meanwhile, as long as it
+ * still shows the same workspace.
+ */
+export async function createWorkspaceWebhook(input: CreateWebhookEndpointInput): Promise<boolean> {
+  const made = await change(
+    ({ client, workspaceId }) => client.createWebhook(workspaceId, input),
+    ({ endpoint, secret }) => {
+      webhookEndpoints.value = [...(webhookEndpoints.value ?? []), endpoint]
+      webhookSecret.value = { endpointId: endpoint.id, secret }
+      webhookDeliveries.value = { endpointId: endpoint.id, deliveries: [] }
+      webhookView.value = { kind: 'endpoint', endpointId: endpoint.id }
+    }
+  )
+  return made !== null
 }
 
-export function updateWorkspaceWebhook(
+export async function updateWorkspaceWebhook(
   endpointId: string,
   input: UpdateWebhookEndpointInput
 ): Promise<boolean> {
-  return change(async ({ client, workspaceId }) => {
-    await client.updateWebhook(workspaceId, endpointId, input)
-    webhookView.value = { kind: 'endpoint', endpointId }
-  })
+  const made = await change(
+    ({ client, workspaceId }) => client.updateWebhook(workspaceId, endpointId, input),
+    (_updated, context) => {
+      if (showing(context, endpointId)) webhookView.value = { kind: 'endpoint', endpointId }
+    }
+  )
+  return made !== null
 }
 
-export function deleteWorkspaceWebhook(endpointId: string): Promise<boolean> {
-  return change(async ({ client, workspaceId }) => {
-    await client.deleteWebhook(workspaceId, endpointId)
-    webhookSecret.value = null
-    webhookDeliveries.value = null
-    webhookView.value = { kind: 'list' }
-  })
+/** Turns an endpoint on, which also resumes one the server paused, or off. */
+export function setWorkspaceWebhookEnabled(endpointId: string, enabled: boolean): Promise<boolean> {
+  return updateWorkspaceWebhook(endpointId, { enabled })
+}
+
+export async function deleteWorkspaceWebhook(endpointId: string): Promise<boolean> {
+  const made = await change(
+    ({ client, workspaceId }) => client.deleteWebhook(workspaceId, endpointId),
+    (_deleted, context) => {
+      webhookEndpoints.value =
+        webhookEndpoints.value?.filter((entry) => entry.id !== endpointId) ?? null
+      if (webhookSecret.value?.endpointId === endpointId) webhookSecret.value = null
+      if (webhookDeliveries.value?.endpointId === endpointId) webhookDeliveries.value = null
+      if (showing(context, endpointId)) webhookView.value = { kind: 'list' }
+    }
+  )
+  return made !== null
 }
 
 /** Makes a new signing secret; the old one keeps signing beside it for a day. */
-export function rotateWorkspaceWebhookSecret(endpointId: string): Promise<boolean> {
-  return change(async ({ client, workspaceId }) => {
-    const rotated = await client.rotateWebhookSecret(workspaceId, endpointId)
-    webhookSecret.value = { endpointId, secret: rotated.secret }
-  })
+export async function rotateWorkspaceWebhookSecret(endpointId: string): Promise<boolean> {
+  const made = await change(
+    ({ client, workspaceId }) => client.rotateWebhookSecret(workspaceId, endpointId),
+    ({ secret }, context) => {
+      if (showing(context, endpointId)) webhookSecret.value = { endpointId, secret }
+    }
+  )
+  return made !== null
 }
 
 /** Sends a `webhook.ping` now, which then heads the endpoint's deliveries. */
 export async function testWorkspaceWebhook(endpointId: string): Promise<boolean> {
   const sent = await change(({ client, workspaceId }) =>
-    client.testWebhook(workspaceId, endpointId).then(() => undefined)
+    client.testWebhook(workspaceId, endpointId)
   )
-  if (sent) await loadWebhookDeliveries(endpointId)
-  return sent
+  if (sent && showing(sent, endpointId)) await loadDeliveries(sent, endpointId)
+  return sent !== null
 }
 
 export async function redeliverWorkspaceWebhook(
@@ -220,8 +296,8 @@ export async function redeliverWorkspaceWebhook(
   deliveryId: string
 ): Promise<boolean> {
   const sent = await change(({ client, workspaceId }) =>
-    client.redeliverWebhook(workspaceId, endpointId, deliveryId).then(() => undefined)
+    client.redeliverWebhook(workspaceId, endpointId, deliveryId)
   )
-  if (sent) await loadWebhookDeliveries(endpointId)
-  return sent
+  if (sent && showing(sent, endpointId)) await loadDeliveries(sent, endpointId)
+  return sent !== null
 }

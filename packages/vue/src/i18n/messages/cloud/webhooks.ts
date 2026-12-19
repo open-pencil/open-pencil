@@ -20,6 +20,8 @@ export const cloudWebhookMessageDefaults = {
   webhookGoneDescription:
     'The address answered that it no longer takes requests. Turn it back on to send to it again.',
   allWebhooks: 'All webhooks',
+  planEnded:
+    'This workspace’s plan no longer includes webhooks. You can still turn them off or delete them.',
 
   newWebhook: 'New webhook',
   editWebhook: 'Edit',
@@ -91,6 +93,7 @@ export const cloudWebhookMessageDefaults = {
   resendDelivery: 'Resend',
 
   failedLimit: params('A workspace can have up to {count} webhooks. Delete one to add another.'),
+  failedPaused: 'Turn this webhook on before sending to it.',
   failedPlan: 'This workspace’s plan doesn’t include webhooks.',
   failedForbidden: 'Only admins of this workspace can manage its webhooks.',
   failedNotFound: 'This webhook is gone. Go back to all webhooks.',
