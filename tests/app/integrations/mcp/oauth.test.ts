@@ -4,6 +4,7 @@ import { createDeferred } from '@open-pencil/std/async'
 
 import type { CallbackOutcome, SignInCallback } from '@/app/ai/providers/sign-in/attempt'
 import { mcpConnectionSettingsSnapshot, replaceMCPConnectionSettings } from '@/app/integrations/mcp'
+import { mcpOAuthFetch } from '@/app/integrations/mcp/client'
 import { enqueueMCPConnectionMutation } from '@/app/integrations/mcp/mutations'
 import {
   grantExpired,
@@ -382,4 +383,23 @@ describe('MCP OAuth grants', () => {
     expect(parseMCPOAuthGrant('{"tokens":{}}')).toBeNull()
     expect(parseMCPOAuthGrant('not json')).toBeNull()
   })
+})
+
+test('refuses redirects of requests that carry sign-in credentials, and of no others', async () => {
+  const redirects: (string | undefined)[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    redirects.push(init?.redirect)
+    return new Response(null)
+  }) as typeof fetch
+  try {
+    const send = mcpOAuthFetch(OAUTH_MCP_URL)
+    await send(`${OAUTH_ISSUER}/token`, { method: 'POST' })
+    await send('https://mcp.example.com/token', { method: 'POST' })
+    await send(`${OAUTH_ISSUER}/.well-known/oauth-authorization-server`)
+    await send(OAUTH_MCP_URL, { method: 'POST' })
+  } finally {
+    globalThis.fetch = realFetch
+  }
+  expect(redirects).toEqual(['manual', 'manual', undefined, undefined])
 })

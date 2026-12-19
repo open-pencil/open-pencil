@@ -23,14 +23,21 @@ export const mcpFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<
  * page's files: a server on the internet leads only to public addresses, redirects included, and
  * one on this machine or its network leads anywhere. The server's own origin is the person's
  * choice and is reached as it is, since a company's name for it may resolve privately.
+ *
+ * A registration or token request carries credentials in its body, which a redirect could repeat
+ * in the clear or to another server, so its redirects are refused.
  */
 export function mcpOAuthFetch(serverURL: string): typeof mcpFetch {
-  if (!IS_TAURI) return mcpFetch
-  const { origin } = new URL(serverURL)
+  const server = new URL(serverURL)
   const guarded = createTauriFetch({ pageResource: { page_url: serverURL } })
   return (input, init) => {
     const target = new URL(input instanceof Request ? input.url : input)
-    return target.origin === origin ? mcpFetch(input, init) : guarded(input, init)
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
+    const signsIn = method.toUpperCase() !== 'GET' && target.href !== server.href
+    const request: RequestInit | undefined = signsIn ? { ...init, redirect: 'manual' } : init
+    return !IS_TAURI || target.origin === server.origin
+      ? mcpFetch(input, request)
+      : guarded(input, request)
   }
 }
 
