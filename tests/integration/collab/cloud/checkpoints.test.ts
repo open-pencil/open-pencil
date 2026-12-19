@@ -41,11 +41,10 @@ describe('a room’s checkpoint that conflicts', () => {
     // Someone stores a newer revision, and the room's checkpoint of its edits conflicts with it.
     storage.provider.saveElsewhere(binding.documentId, new Uint8Array(storage.stored()))
     editRoom(inRoom, 'Room')
-    // The room says the edit is unsaved after the task, which the tab then saves, as autosave does.
+    // The room says the edit is unsaved after the task, and the tab takes that as a change of its
+    // own; once it has, one save holds everything.
     await until(() => room.session.saves.unsaved())
-    for (let saves = 0; saves < 3 && inRoom.hasUnsavedChanges(); saves++) {
-      expect(await inRoom.saveFigFile()).toBe(true)
-    }
+    expect(await inRoom.saveFigFile()).toBe(true)
     expect(inRoom.hasUnsavedChanges()).toBe(false)
     await drain()
     expect(await readStorageConflict(binding.documentId)).not.toBeNull()
