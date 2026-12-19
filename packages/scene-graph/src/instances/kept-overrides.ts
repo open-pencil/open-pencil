@@ -22,7 +22,8 @@ import {
   appliedOverrideValue,
   layerOverrideValue,
   overrideValueChanges,
-  recordedBindingChanges
+  recordedBindingChanges,
+  recordedModeChanges
 } from './overrides/values'
 import { applySyncedStrokeLines } from './synced-fields'
 
@@ -210,6 +211,8 @@ function giveOverrides(scope: OverrideScope, copy: SceneNode, kept: KeptOverride
       (field) => driven.has(field)
     )
   )
+  const modes = recordedModeChanges(fields, changes.variableModes ?? node.variableModes)
+  if (modes) changes.variableModes = modes
   // A layer a switch brings back shows the size it was given, which sync and new copies leave to
   // layout, unless a variable it binds gives it one.
   for (const field of SIZE_FIELDS) {

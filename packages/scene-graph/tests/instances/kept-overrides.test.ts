@@ -165,6 +165,20 @@ describe('overrides a variant switch keeps for a layer it removes', () => {
     expect(shown().variableBindingScales.itemSpacing).toBe(2)
   })
 
+  test('come back in the mode their owner records for one collection', () => {
+    const { graph, instance, bar, shown, switchAway } = switchable()
+    const collection = graph.createCollection('Theme')
+    const dark = expectDefined(graph.createMode(collection.id, 'Dark'))
+    // As a `.fig` instance claims one collection's mode.
+    const overrides = cloneInstanceOverrideState(instance.instanceOverrides)
+    setInstanceOverride(overrides, [bar.id], `variableModes/${collection.id}`, dark)
+    graph.updateNode(instance.id, { instanceOverrides: overrides })
+
+    switchAway()
+
+    expect(shown().variableModes).toEqual({ [collection.id]: dark })
+  })
+
   // Sync and new copies leave a size to layout, but a layer a switch brings back shows the size
   // its owner kept for it, as it showed before the switch removed it.
   test('bring back a resized layer at the size its owner records', () => {
