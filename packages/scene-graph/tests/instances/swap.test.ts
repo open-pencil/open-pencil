@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { colorToFill } from '@open-pencil/scene-graph/color'
 import {
   applyComponentPropertyValue,
   recordAssignmentOverride
@@ -128,6 +129,20 @@ describe('layers of a swapped instance', () => {
     graph.swapInstanceComponent(instance.id, onVariant.id)
     graph.swapInstanceComponent(instance.id, offVariant.id)
     expect(child('Badge').opacity).toBe(0.7)
+  })
+
+  test('give a removed layer back its recorded strokes at the weight it records since', () => {
+    const { graph, instance, offVariant, onVariant, child, override } = swappable(
+      rectangles('Badge'),
+      rectangles('Other')
+    )
+    const red = { ...colorToFill({ r: 1, g: 0, b: 0, a: 1 }), weight: 1, align: 'INSIDE' as const }
+    override(child('Badge').id, { strokes: [red] })
+    override(child('Badge').id, { strokeWeight: 5 })
+    graph.swapInstanceComponent(instance.id, onVariant.id)
+    graph.swapInstanceComponent(instance.id, offVariant.id)
+    expect(child('Badge').strokeWeight).toBe(5)
+    expect(child('Badge').strokes[0]?.weight).toBe(5)
   })
 
   test('leave a layer of the instance’s own with its values when a new layer takes its name', () => {
