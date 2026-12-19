@@ -137,6 +137,25 @@ function nestedIcon() {
   return { api, icon, other, card, page, cardCopy, glyph }
 }
 
+describe('reset of an instance an instance in slot content manages', () => {
+  test('keeps the copy, its layer link and the name its component gives it', () => {
+    const { api, icon, slot } = assignedSlot()
+    const row = api.createComponent()
+    row.name = 'Row'
+    const named = icon.createInstance()
+    named.name = 'Named'
+    row.appendChild(named)
+    const placed = row.createInstance()
+    slot.appendChild(placed)
+    const copy = placed.children[0]
+    shapeOf(copy).opacity = 0.25
+    copy.removeOverrides()
+    expect(placed.children.map((node) => node.id)).toEqual([copy.id])
+    expect(copy.name).toBe('Named')
+    expect(shapeOf(copy).opacity).toBe(1)
+  })
+})
+
 describe('reset and a swap', () => {
   for (const outer of ['card', 'page'] as const) {
     test(`resetting an instance inside a swap in a ${outer} resets it and keeps the swap`, () => {
