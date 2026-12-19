@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { onScopeDispose, ref, useTemplateRef, watch } from 'vue'
 
+import type { ComponentHost, ComponentMount } from '@open-pencil/code-components'
+import type { HostWheel } from '@open-pencil/code-components/schema'
 import { codeSlotPlaceholderId } from '@open-pencil/scene-graph/code-components'
+import { createMutex } from '@open-pencil/std/async'
 import { errorMessage } from '@open-pencil/std/errors'
 import type { CodeComponentViewProps } from '@open-pencil/vue/canvas'
 
-import {
-  createComponentHost,
-  type ComponentHost,
-  type ComponentMount
-} from '@/app/code/components/host'
+import { componentHostName, createNamedHost } from '@/app/code/components/host'
+import { useEditorStore } from '@/app/editor/active-store'
 
 /**
  * A code component running live: mounted in a sandboxed frame that fills its layer's box, so it
@@ -18,24 +18,64 @@ import {
  */
 const { component, slots } = defineProps<CodeComponentViewProps>()
 
+const store = useEditorStore()
 const frame = useTemplateRef<HTMLElement>('frame')
 const failure = ref<string | null>(null)
-let host: ComponentHost | undefined
+/** The frame the component runs in, with the name of the host it is. */
+let host: { name: string; frame: ComponentHost } | undefined
 let mount: ComponentMount | undefined
-/** The file mounted, by its name and text: other props reach it as an update. */
+/** The file mounted, by its name and text or its module: other props reach it as an update. */
 let mounted = ''
 
 const boxes = () => slots.map((box) => ({ ...box, id: codeSlotPlaceholderId(box.id) }))
 
+/**
+ * What the frame passes on from the component, which keeps the keys and wheel gestures over it
+ * to itself: the wheel is given to `container` as the page's own event, so the island passes it
+ * to the canvas. A frame whose page loaded again holds nothing, so the component is mounted in
+ * it again.
+ */
+function frameEvents(container: HTMLElement) {
+  return {
+    // Escape the component left alone leaves preview, as it does pressed on the page.
+    onEscape: () => void store.leaveCanvasView(),
+    onWheel: (wheel: HostWheel) =>
+      container.dispatchEvent(
+        new WheelEvent('wheel', { ...wheel, bubbles: true, cancelable: true })
+      ),
+    onReloaded: () => {
+      mount = undefined
+      mounted = ''
+      void turns.run(() => show(container))
+    }
+  }
+}
+
+/** Shows the component as it is now; a change made while one is shown waits its turn. */
+const turns = createMutex()
+let disposed = false
+
 async function show(container: HTMLElement) {
+  if (disposed) return
   try {
-    host ??= createComponentHost({ container })
-    const file = `${component.filename}\0${component.source}`
+    const name = componentHostName(component)
+    if (host?.name !== name) {
+      // Another host's frame takes the place of this one, with whatever it had mounted.
+      host?.frame.dispose()
+      mount = undefined
+      mounted = ''
+      host = { name, frame: createNamedHost(name, { container, ...frameEvents(container) }) }
+    }
+    const file = `${component.filename}\0${component.source}\0${component.module ?? ''}`
     if (mount && mounted === file) {
       await mount.update(component.props, boxes())
     } else {
-      await mount?.unmount()
-      mount = await host.mount(component, component.props, boxes())
+      const previous = mount
+      // Taken down whether or not the next one mounts, so a file that fails leaves none behind.
+      mount = undefined
+      mounted = ''
+      await previous?.unmount()
+      mount = await host.frame.mount(component, component.props, boxes())
       mounted = file
     }
     failure.value = null
@@ -47,11 +87,14 @@ async function show(container: HTMLElement) {
 watch(
   [frame, () => component, () => slots],
   ([container]) => {
-    if (container) void show(container)
+    if (container) void turns.run(() => show(container))
   },
   { immediate: true, flush: 'post' }
 )
-onScopeDispose(() => host?.dispose())
+onScopeDispose(() => {
+  disposed = true
+  host?.frame.dispose()
+})
 </script>
 
 <template>

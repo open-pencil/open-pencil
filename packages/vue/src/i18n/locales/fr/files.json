@@ -22,6 +22,7 @@
   "preparationResolvingFallbacks": "Finalisation de la typographie",
   "preparationLayout": "Calcul de la mise en page",
   "preparationDrawingShaders": "Dessin des shaders",
+  "preparationDrawingComponents": "Dessin des composants",
   "preparationPreparingRender": "Préparation du canevas",
   "importToCanvas": "Importer dans le canevas",
   "openURLHeading": "Ouvrir depuis une URL",

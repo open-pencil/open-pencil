@@ -22,6 +22,7 @@
   "preparationResolvingFallbacks": "正在完善排版",
   "preparationLayout": "正在计算布局",
   "preparationDrawingShaders": "正在绘制着色器",
+  "preparationDrawingComponents": "正在绘制组件",
   "preparationPreparingRender": "正在准备画布",
   "importToCanvas": "导入到画布",
   "openURLHeading": "从 URL 打开",

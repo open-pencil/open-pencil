@@ -53,7 +53,8 @@ let waiting = false
 let typed = 0
 
 async function render(id: string, source: string, version: number) {
-  status.value = 'updating'
+  // Typing for a component no longer shown still renders it, and reports nothing here.
+  if (version === typed) status.value = 'updating'
   try {
     await setCodeInstanceSource(store, id, source)
   } catch (failure) {

@@ -11,12 +11,24 @@ import type { DesignElement, DesignLayout } from '../types'
 /** The window of the sandboxed document, whose `Text` and `Element` its nodes are instances of. */
 type DocumentView = Window & typeof globalThis
 
+/** The attribute the element being measured carries while its boxes are read. */
+const MEASURING_ATTRIBUTE = 'data-openpencil-measuring'
+
 /**
  * Transforms move what is drawn, not the layout, so they are switched off while boxes are read;
- * transitions and animations too, so switching them off does not animate.
+ * transitions and animations too, so switching them off does not animate. Only in the element
+ * being measured: a page that shows the element it copies keeps that element's animations.
  */
 const UNTRANSFORMED_CSS =
-  '*,*::before,*::after{transform:none!important;translate:none!important;rotate:none!important;' +
+  [
+    `[${MEASURING_ATTRIBUTE}]`,
+    `[${MEASURING_ATTRIBUTE}]::before`,
+    `[${MEASURING_ATTRIBUTE}]::after`,
+    `[${MEASURING_ATTRIBUTE}] *`,
+    `[${MEASURING_ATTRIBUTE}] *::before`,
+    `[${MEASURING_ATTRIBUTE}] *::after`
+  ].join(',') +
+  '{transform:none!important;translate:none!important;rotate:none!important;' +
   'scale:none!important;transition:none!important;animation:none!important}'
 
 /** Display values whose box flows in a line, so its text belongs to the lines around it. */
@@ -372,29 +384,97 @@ function measureTexts(
 }
 
 /**
+ * Whether `element` is placed against the viewport, as a fixed box and everything in it are,
+ * rather than in the flow of `origin`, which holds it. Transforms, which would make a fixed box's
+ * ancestor hold it instead, are off while boxes are read.
+ */
+function viewportPlaced(
+  element: Element,
+  origin: Element,
+  view: DocumentView,
+  known: Map<Element, boolean>
+): boolean {
+  if (element === origin) return false
+  const remembered = known.get(element)
+  if (remembered !== undefined) return remembered
+  const parent = element.parentElement
+  const inherited = parent !== null && viewportPlaced(parent, origin, view, known)
+  const placed =
+    inherited ||
+    (view.getComputedStyle(element).position === 'fixed' && !heldWithin(element, origin, view))
+  known.set(element, placed)
+  return placed
+}
+
+/** The `contain` keywords under which an element holds its fixed boxes itself. */
+const CONTAINS_FIXED_BOXES: ReadonlySet<string> = new Set(['layout', 'paint', 'strict', 'content'])
+
+/** The properties whose `will-change` makes an element hold its fixed boxes itself. */
+const WILL_HOLD_FIXED_BOXES: ReadonlySet<string> = new Set([
+  'transform',
+  'perspective',
+  'filter',
+  'backdrop-filter'
+])
+
+/** Whether a computed value names something, rather than being empty or `none`. */
+const isSet = (value: string): boolean => value !== '' && value !== 'none'
+
+/**
+ * Whether an element between `element` and `origin`, `origin` included, holds fixed boxes in
+ * place of the viewport: one with a filter, a perspective, or containment of its layout or paint.
+ */
+function heldWithin(element: Element, origin: Element, view: DocumentView): boolean {
+  for (let holder = element.parentElement; holder; holder = holder.parentElement) {
+    const style = view.getComputedStyle(holder)
+    if (
+      [style.filter, style.perspective, style.backdropFilter].some(isSet) ||
+      style.contain.split(/\s+/).some((keyword) => CONTAINS_FIXED_BOXES.has(keyword)) ||
+      style.willChange.split(',').some((name) => WILL_HOLD_FIXED_BOXES.has(name.trim()))
+    ) {
+      return true
+    }
+    if (holder === origin) return false
+  }
+  return false
+}
+
+/**
  * Records where each element and the text it holds are laid out, relative to `origin`'s top-left. `styleRoot` receives
- * the stylesheet that switches transforms off while the boxes are read.
+ * the stylesheet that switches transforms off while the boxes are read. `viewportOrigin` is the
+ * element `origin` is a copy of, laid out elsewhere in the same page: a box placed against the
+ * viewport is where it is for both, so it is measured from the original's top-left, as it shows
+ * beside the rest of the original.
  */
 export function recordLayout(
   pairs: readonly [DesignElement, Element][],
   origin: Element,
-  styleRoot: Node & ParentNode
+  styleRoot: Node & ParentNode,
+  viewportOrigin: Element = origin
 ): void {
   const document = origin.ownerDocument
   const view = document.defaultView
   if (!view) throw new TypeError('Browser CSS runtime requires a window to read layout')
   const untransformed = document.createElement('style')
   untransformed.textContent = UNTRANSFORMED_CSS
+  origin.setAttribute(MEASURING_ATTRIBUTE, '')
   styleRoot.append(untransformed)
   const measure = lineMeasure(origin, view)
   try {
     const originRect = origin.getBoundingClientRect()
+    const viewportRect = viewportOrigin.getBoundingClientRect()
+    const placed = new Map<Element, boolean>()
     for (const [designElement, domElement] of pairs) {
-      designElement.layout = measureElement(domElement, originRect, view, measure)
-      measureTexts(designElement, domElement, originRect, view, measure)
+      const from =
+        viewportOrigin !== origin && viewportPlaced(domElement, origin, view, placed)
+          ? viewportRect
+          : originRect
+      designElement.layout = measureElement(domElement, from, view, measure)
+      measureTexts(designElement, domElement, from, view, measure)
     }
   } finally {
     measure.remove()
     untransformed.remove()
+    origin.removeAttribute(MEASURING_ATTRIBUTE)
   }
 }

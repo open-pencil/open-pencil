@@ -25,6 +25,7 @@ export const EDITOR_PREPARATION_PHASES = [
   'resolving-fallbacks',
   'layout',
   'drawing-shaders',
+  'drawing-components',
   'preparing-render'
 ] as const
 

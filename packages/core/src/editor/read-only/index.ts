@@ -1,4 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { holdsInspectedLayer } from '@open-pencil/scene-graph/generated'
 import type { UndoEntry, UndoManager } from '@open-pencil/scene-graph/undo'
 
 import type { DecidedMove, MovePolicyActions } from '#core/editor/move-policy'
@@ -239,6 +240,10 @@ export function createReadOnlyActions(
    */
   function asHost<T>(run: () => T): T {
     const result = movePolicy.runAsHost(run)
+    // What the host replaced may be the rendered layer the selection held to be read.
+    if (ctx.state.inspecting) {
+      ctx.state.inspecting = holdsInspectedLayer(ctx.graph, ctx.state.selectedIds)
+    }
     if (isThenable(result)) {
       // The TypeError reports the mistake; the promise's own failure, such as an edit after the
       // await being refused, would only be an unhandled rejection on top of it.

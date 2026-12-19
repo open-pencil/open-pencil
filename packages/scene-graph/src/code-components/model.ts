@@ -1,6 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import { uniq } from 'es-toolkit'
+import { parseFilename } from 'ufo'
 import * as v from 'valibot'
 
 import type { SceneGraph } from '../graph'
@@ -8,6 +9,7 @@ import { readPluginData, withoutPluginData, withPluginData } from '../plugin-dat
 import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
 import type { SceneNode } from '../types'
 import {
+  codeSlotSchema,
   codeSourceSchema,
   type CodeComponent,
   type CodeComponentFramework,
@@ -32,6 +34,19 @@ export function codeComponentFramework(filename: string): CodeComponentFramework
   return Object.hasOwn(FRAMEWORK_BY_EXTENSION, extension)
     ? FRAMEWORK_BY_EXTENSION[extension]
     : undefined
+}
+
+/**
+ * The component a project's `module` is, drawn with `props`: its file is the module's, which
+ * says its framework; nothing for a module that is no component file.
+ */
+export function projectCodeComponent(
+  module: string,
+  props: CodeComponent['props'] = {}
+): CodeComponent | undefined {
+  const filename = parseFilename(module, { strict: false })
+  const framework = filename === undefined ? undefined : codeComponentFramework(filename)
+  return filename && framework ? { framework, filename, source: '', module, props } : undefined
 }
 
 /** What a code instance is called until it is named: its file's name without the extension. */
@@ -165,18 +180,19 @@ export function codeSlotPlaceholderLayer(name: string): string | undefined {
 }
 
 /**
- * A hash of everything a component's render depends on: its file, its source, its props, and the
- * slot and size of each layer that is its slot content.
+ * A hash of everything a component's render depends on that the document holds: its file and
+ * source or the project module it is, its props, and the slot and size of each layer that is its
+ * slot content. A project's module can change without it; its host says when.
  */
 export function codeComponentKey(
   component: CodeComponent,
   slots: readonly CodeSlotBox[] = []
 ): string {
-  const { framework, filename, source, props } = component
+  const { framework, filename, source, props, module } = component
   const content = slots.map(({ id, slot, width, height }) => [id, slot, width, height])
-  return bytesToHex(
-    sha256(utf8ToBytes(JSON.stringify([framework, filename, source, props, content])))
-  )
+  // A component with no module hashes as it did before modules were kept.
+  const file = module === undefined ? [framework, filename, source] : [framework, module]
+  return bytesToHex(sha256(utf8ToBytes(JSON.stringify([...file, props, content]))))
 }
 
 /**
@@ -184,28 +200,35 @@ export function codeComponentKey(
  * content than it has now, or never drawn, as when it was made where no component can render.
  */
 export function isCodeInstanceStale(graph: SceneGraph, node: SceneNode): boolean {
+  const key = codeInstanceKey(graph, node)
+  if (key === undefined) return false
+  return readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeRender)?.key !== key
+}
+
+/** The `codeComponentKey` of the component and slot content a code instance has now. */
+export function codeInstanceKey(graph: SceneGraph, node: SceneNode): string | undefined {
   const component = readCodeComponent(node)
-  if (!component) return false
-  const drawn = readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeRender)
-  return drawn?.key !== codeComponentKey(component, codeSlotBoxes(graph, node.id))
+  return component ? codeComponentKey(component, codeSlotBoxes(graph, node.id)) : undefined
 }
 
 /**
- * The layer's plugin data marked as drawn from the component and slot content it has now, the
- * component having declared `props` when it rendered.
+ * The layer's plugin data marked as drawn from what `key` is the `codeComponentKey` of, by
+ * default the component and slot content it has now, the component having declared `props` when
+ * it rendered. A key of what the layer no longer has leaves it stale, to be drawn again.
  */
 export function withCodeRender(
   graph: SceneGraph,
   node: SceneNode,
   props: readonly CodeComponentProp[] = [],
-  slots: readonly string[] = []
+  slots: readonly string[] = [],
+  key = codeInstanceKey(graph, node)
 ): SceneNode['pluginData'] {
-  const component = readCodeComponent(node)
-  if (!component) return node.pluginData
+  if (key === undefined) return node.pluginData
   return withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeRender, {
-    key: codeComponentKey(component, codeSlotBoxes(graph, node.id)),
+    key,
     props: [...props],
-    slots: [...slots]
+    // A slot a layer could not be marked as content of is left out, not the whole record.
+    slots: slots.filter((slot) => v.is(codeSlotSchema, slot))
   })
 }
 
@@ -321,10 +344,15 @@ export function withCodeComponent(
 export function detachCodeInstance(graph: SceneGraph, id: string): void {
   const node = graph.getNode(id)
   if (node?.type !== 'COMPONENT_RENDER') return
-  graph.willChangeNode(node)
-  node.type = 'FRAME'
-  node.pluginData = withoutPluginData(node.pluginData, [
-    OPEN_PENCIL_PLUGIN_DATA.codeComponent,
-    OPEN_PENCIL_PLUGIN_DATA.codeRender
-  ])
+  // Changed through the graph, so what follows the document's changes, as a save of an opened
+  // file does, hears of it. A layer read from a `.fig` file also keeps the type it was saved as,
+  // which would make it a code instance again when the file is next opened.
+  graph.updateNode(id, {
+    type: 'FRAME',
+    pluginData: withoutPluginData(node.pluginData, [
+      OPEN_PENCIL_PLUGIN_DATA.codeComponent,
+      OPEN_PENCIL_PLUGIN_DATA.codeRender,
+      OPEN_PENCIL_PLUGIN_DATA.nodeType
+    ])
+  })
 }

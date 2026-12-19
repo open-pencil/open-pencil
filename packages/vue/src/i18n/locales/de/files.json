@@ -22,6 +22,7 @@
   "preparationResolvingFallbacks": "Typografie wird abgeschlossen",
   "preparationLayout": "Layout wird berechnet",
   "preparationDrawingShaders": "Shader werden gezeichnet",
+  "preparationDrawingComponents": "Komponenten werden gezeichnet",
   "preparationPreparingRender": "Arbeitsfläche wird vorbereitet",
   "importToCanvas": "Auf die Arbeitsfläche importieren",
   "openURLHeading": "Von URL öffnen",

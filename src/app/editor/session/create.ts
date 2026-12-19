@@ -132,7 +132,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
     })
     preparationLifecycle.delete(failure.id)
   })
-  keepCodeInstancesDrawn(editor, preparationEvents)
+  const codeInstances = keepCodeInstancesDrawn(editor)
   const preparationController = createEditorPreparationController(state, preparationEvents, {
     editor
   })
@@ -161,6 +161,9 @@ function buildEditorStore(initialGraph?: SceneGraph) {
       preparation.signal.throwIfAborted()
       if (prepared) {
         editor.commitPageSwitch(prepared)
+        // The page's code components are drawn before it counts as shown, as its fonts are.
+        await codeInstances.drawBeforePresentation(preparation, state.preparation, pageId)
+        preparation.signal.throwIfAborted()
         preparation.update({ phase: 'preparing-render', detail: page?.name ?? null })
         await options.beforePresentation?.()
         preparation.signal.throwIfAborted()
@@ -198,7 +201,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
   // ─── Public API ───────────────────────────────────────────────
   // Spread all core Editor methods, then override getters and add app-specific.
 
-  const panes = createCanvasPaneRegistry(state)
+  const panes = createCanvasPaneRegistry(state, () => editor.graph)
 
   const store = {
     ...editor,
@@ -236,6 +239,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
     dispose() {
       stopColorSpaceSync()
       recentPages.dispose()
+      codeInstances.dispose()
       layerThumbnails.dispose()
       disposeSelection()
       modules.dispose()

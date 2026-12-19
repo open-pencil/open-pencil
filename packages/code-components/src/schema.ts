@@ -12,11 +12,29 @@ import {
 export const HOST_READY = 'open-pencil-component-host-ready'
 export const HOST_REQUEST = 'open-pencil-component-host-request'
 export const HOST_RESULT = 'open-pencil-component-host-result'
+export const HOST_CHANGED = 'open-pencil-component-host-changed'
+export const HOST_ESCAPE = 'open-pencil-component-host-escape'
+export const HOST_WHEEL = 'open-pencil-component-host-wheel'
+
+/** The longest address of a module a host imports a component from, in characters. */
+const MAX_MODULE_LENGTH = 2048
 
 export const componentFrameworkSchema = v.picklist(['vue', 'react'])
 export type ComponentFramework = v.InferOutput<typeof componentFrameworkSchema>
 
 const propsSchema = v.record(v.string(), v.unknown())
+
+/** A module of a project, as its host's own server names it, such as `/src/Button.vue`. */
+const moduleSchema = v.pipe(v.string(), v.maxLength(MAX_MODULE_LENGTH))
+
+/** A component a project offers: the module it is the default export of. */
+const projectComponentSchema = v.object({
+  module: moduleSchema,
+  framework: componentFrameworkSchema,
+  /** Its file's name, which it is listed by. */
+  filename: v.string()
+})
+export type ProjectComponent = v.InferOutput<typeof projectComponentSchema>
 
 /**
  * A layer that is slot content: the component lays out an element of its size in its place, and
@@ -57,7 +75,18 @@ const snapshotTextSchema = v.object({
   lineStarts: v.optional(v.array(v.number()))
 })
 
-/** An element as the frame read it: what a browser's styles and layout say, and nothing else. */
+/** A picture an element shows, as the frame that rendered it read it. */
+const pictureSchema = v.object({
+  url: v.string(),
+  bytes: v.custom<Uint8Array>((value) => value instanceof Uint8Array),
+  contentType: v.optional(v.string())
+})
+type SnapshotPicture = v.InferOutput<typeof pictureSchema>
+
+/**
+ * An element as the frame read it: what a browser's styles and layout say and the pictures it
+ * shows, and nothing else.
+ */
 interface SnapshotElement {
   type: 'element'
   tagName: string
@@ -66,6 +95,9 @@ interface SnapshotElement {
   inlineStyle?: Record<string, string>
   computedStyle?: Record<string, string>
   layout?: v.InferOutput<typeof layoutSchema>
+  image?: SnapshotPicture
+  backgroundImages?: SnapshotPicture[]
+  maskImage?: SnapshotPicture
 }
 type SnapshotNode = SnapshotElement | v.InferOutput<typeof snapshotTextSchema>
 
@@ -81,7 +113,10 @@ const snapshotElementSchema: v.GenericSchema<SnapshotElement> = v.object({
   children: v.array(v.lazy(() => snapshotNodeSchema)),
   inlineStyle: v.optional(styleSchema),
   computedStyle: v.optional(styleSchema),
-  layout: v.optional(layoutSchema)
+  layout: v.optional(layoutSchema),
+  image: v.optional(pictureSchema),
+  backgroundImages: v.optional(v.array(pictureSchema)),
+  maskImage: v.optional(pictureSchema)
 })
 const snapshotNodeSchema: v.GenericSchema<SnapshotNode> = v.union([
   snapshotElementSchema,
@@ -107,7 +142,13 @@ const actionSchema = v.variant('action', [
     framework: componentFrameworkSchema,
     /** The file's name, which says how it compiles: `.vue`, `.tsx` or `.jsx`. */
     filename: v.string(),
-    source: v.string(),
+    /** The file's text, for a host that compiles what it is sent. */
+    source: v.optional(v.string()),
+    /**
+     * The module whose default export is the component, as the host's own server names it, such
+     * as `/src/components/Button.vue`, for a host that runs a project's modules.
+     */
+    module: v.optional(moduleSchema),
     props: propsSchema,
     slots: slotsSchema,
     reads: readsSchema
@@ -119,9 +160,13 @@ const actionSchema = v.variant('action', [
     slots: slotsSchema,
     reads: readsSchema
   }),
-  v.object({ action: v.literal('unmount'), mount: v.string() })
+  v.object({ action: v.literal('unmount'), mount: v.string() }),
+  /** Asks which components the host offers; one that compiles what it is sent offers none. */
+  v.object({ action: v.literal('list') })
 ])
 export type HostAction = v.InferInput<typeof actionSchema>
+/** A request to mount a component, as a host reads it. */
+export type MountAction = Extract<v.InferOutput<typeof actionSchema>, { action: 'mount' }>
 
 /** A message the editor sends the frame. */
 export const hostRequestSchema = v.object({
@@ -139,21 +184,59 @@ const resultSchema = v.variant('ok', [
     snapshot: v.optional(componentSnapshotSchema),
     props: v.optional(v.array(codeComponentPropSchema)),
     /** The slots the component's source declares; a framework whose source names none gives none. */
-    slots: v.optional(v.array(v.string()))
+    slots: v.optional(v.array(v.string())),
+    /** The components the host offers, in answer to a request for them. */
+    components: v.optional(v.array(projectComponentSchema))
   }),
   v.object({
     type: v.literal(HOST_RESULT),
     id: v.string(),
     ok: v.literal(false),
-    error: v.string()
+    error: v.string(),
+    /** The props a component that failed to mount declares, where its framework declares any. */
+    props: v.optional(v.array(codeComponentPropSchema))
   })
 ])
 export type HostResult = v.InferOutput<typeof resultSchema>
 /** A request the frame carried out. */
 export type HostSuccess = Extract<HostResult, { ok: true }>
 
+/**
+ * A wheel gesture over a component shown live that the component left alone, as `WheelEvent`
+ * takes it, with its place in the frame's viewport. The editor pans and zooms with it.
+ */
+const hostWheelSchema = v.object({
+  deltaX: v.number(),
+  deltaY: v.number(),
+  deltaMode: v.number(),
+  clientX: v.number(),
+  clientY: v.number(),
+  ctrlKey: v.boolean(),
+  metaKey: v.boolean(),
+  shiftKey: v.boolean(),
+  altKey: v.boolean()
+})
+export type HostWheel = v.InferOutput<typeof hostWheelSchema>
+
 /** A message the frame sends the editor. */
 export const hostFrameMessageSchema = v.variant('type', [
   v.object({ type: v.literal(HOST_READY) }),
+  /** What the frame's components render from changed, as a project's files do while it runs. */
+  v.object({ type: v.literal(HOST_CHANGED) }),
+  /** Escape pressed in a component shown live, which the component left alone. */
+  v.object({ type: v.literal(HOST_ESCAPE) }),
+  v.object({ type: v.literal(HOST_WHEEL), ...hostWheelSchema.entries }),
   resultSchema
 ])
+export type HostFrameMessage = v.InferOutput<typeof hostFrameMessageSchema>
+
+/** The settings a project's dev server writes into its host page. */
+export const projectHostConfigSchema = v.object({
+  /** Origins of editors the page answers, besides pages this computer serves to itself. */
+  editors: v.array(v.string()),
+  /** The server's public base path, such as `/` or `/app/`, which its modules are served under. */
+  base: v.optional(v.string(), '/')
+})
+
+/** The modules a project's host page offers as components, as the page's own script lists them. */
+export const projectModulesSchema = v.array(moduleSchema)

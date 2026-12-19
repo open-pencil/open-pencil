@@ -1,10 +1,11 @@
 import { escapeAttribute } from 'entities'
 
+import { HOST_ROOT_ID } from '@open-pencil/code-components'
+
+export { HOST_ROOT_ID }
+
 /** The frame's script: its own file in a build, its text in development (`?script-file`). */
 export type HostFrameScript = { src: string } | { text: string }
-
-/** The element components mount in. */
-export const HOST_ROOT_ID = 'root'
 
 /**
  * The host frame's policy: it runs its own script and the components compiled in it, takes their
