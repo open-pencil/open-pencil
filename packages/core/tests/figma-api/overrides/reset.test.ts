@@ -345,6 +345,28 @@ describe('reset around swaps and slots', () => {
     expect(glyph().children[1].children.map((node) => node.id)).toEqual([supplied.id])
   })
 
+  test('a property value a reset puts back clears the edits of the layer it replaces', () => {
+    const { api, property, card, glyphOf } = swapProperty()
+    const dotted = api.createComponent()
+    dotted.name = 'Dotted'
+    const dot = api.createEllipse()
+    dot.name = 'Shape'
+    dotted.appendChild(dot)
+    const squared = iconComponent(api, 'Squared')
+    const template = card.children[0]
+    if (template.type !== 'INSTANCE') throw new Error('No Button in the card')
+    template.setProperties({ [property]: dotted.id })
+    const copy = card.createInstance()
+    const nested = copy.children[0]
+    if (nested.type !== 'INSTANCE') throw new Error('No nested Button')
+    nested.setProperties({ [property]: squared.id })
+    shapeOf(glyphOf(nested)).opacity = 0.25
+    copy.removeOverrides()
+    expect(shown(glyphOf(nested))).toBe(dotted.id)
+    expect(shapeOf(glyphOf(nested)).type).toBe('ELLIPSE')
+    expect(shapeOf(glyphOf(nested)).opacity).toBe(1)
+  })
+
   test('resetting a card puts back the swap its template’s property makes on a nested instance', () => {
     const { api, other, property, card, glyphOf } = swapProperty()
     const namesake = iconComponent(api, 'Icon2')

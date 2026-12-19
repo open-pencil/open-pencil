@@ -254,12 +254,18 @@ function resetScope(graph: SceneGraph, root: SceneNode): ResetScope {
   return scope
 }
 
+/** A component property value a reset puts back, applied once the reset's edits are cleared. */
+type RestoredValue = () => void
+
 /**
  * Puts back the component property values that instances above set on instances in the scope,
  * as Figma does: such a value is an override of the nested instance. A value the instance set
- * itself as the outermost one is its own and stays.
+ * itself as the outermost one is its own and stays. Returns the values to apply again, so a swap
+ * they make shows its component; they wait until the edits are cleared, since a swap can move an
+ * edit onto a layer of the new component.
  */
 function resetNestedAssignments(graph: SceneGraph, scope: ResetScope, holders: SceneNode[]) {
+  const restored: RestoredValue[] = []
   for (const instance of scope.inside) {
     const assignments = { ...instance.componentPropertyAssignments }
     const changed = new Set<string>()
@@ -276,12 +282,14 @@ function resetNestedAssignments(graph: SceneGraph, scope: ResetScope, holders: S
     }
     if (changed.size === 0) continue
     graph.updateNode(instance.id, { componentPropertyAssignments: assignments })
-    // A value the component layer assigns is applied again, so a swap it makes shows its component.
     for (const definition of componentPropertyDefinitions(graph, instance)) {
       if (changed.has(definition.id) && Object.hasOwn(assignments, definition.id))
-        applyComponentPropertyValue(graph, instance.id, definition, assignments[definition.id])
+        restored.push(() =>
+          applyComponentPropertyValue(graph, instance.id, definition, assignments[definition.id])
+        )
     }
   }
+  return restored
 }
 
 /**
@@ -342,8 +350,9 @@ function clearScopeOverrides(graph: SceneGraph, scope: ResetScope, holders: Scen
 function resetInstanceOverrides(graph: SceneGraph, root: SceneNode): void {
   const scope = resetScope(graph, root)
   const holders = [...scope.above, ...scope.inside]
-  resetNestedAssignments(graph, scope, holders)
+  const restored = resetNestedAssignments(graph, scope, holders)
   const { undone, keptSwaps } = clearScopeOverrides(graph, scope, holders)
+  for (const apply of restored) apply()
   // An undone swap carries the slot content the copy owns to the restored component's slots of
   // the same names, as a swap does.
   const parked: [SceneNode, ParkedSlotContent][] = []
