@@ -44,6 +44,17 @@ sha256sum --check SHA256SUMS
 
 Each release asset, including `SHA256SUMS`, also has its own attestation. For a pinned audit, pass the independently obtained workflow commit to `--signer-digest`; compare the attested manifest's source commit with the immutable tag. Do not treat an unverified manifest as trusted configuration.
 
+## CLI programs
+
+`compile-cli-programs` compiles the built CLI into one program per platform with Bun, under `.cli-programs/<platform>/`; `--platforms darwin-arm64` picks some of them. After `bun run build:packages`:
+
+```sh
+bun tools/release/release-packages/src/cli.ts compile-cli-programs --platforms darwin-arm64
+bun tools/release/release-packages/src/cli-binary/smoke.ts --platforms darwin-arm64
+```
+
+`smoke.ts` runs the program in an empty folder, the Linux ones in containers without a network, and fails when a file was not embedded. On x64 a program needs a CPU with AVX, which Bun requires for WebAssembly SIMD, so the Linux ones do not run under Docker's emulation on Apple silicon. The musl program needs `libstdc++`, which Node's Alpine images carry and bare Alpine does not. Nothing publishes these programs yet.
+
 ## Homebrew distribution
 
 The macOS app is distributed through the [official `openpencil` cask](https://formulae.brew.sh/cask/openpencil): `brew install --cask openpencil`. This installs the desktop app, not the separately published npm CLI.

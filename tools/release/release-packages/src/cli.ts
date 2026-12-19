@@ -1,9 +1,12 @@
 #!/usr/bin/env bun
 
+import { join } from 'node:path'
+
 import { defineCommand, runMain } from 'citty'
 
 import { resolveWorkspaceRoot } from '@open-pencil/package-artifacts-tools'
 
+import { programPath, selectPlatforms } from './cli-binary/catalog'
 import { compileCLI } from './cli-binary/compile'
 import { NOTICED_ARTIFACTS } from './notices/artifacts'
 import { writeReleaseNotices } from './notices/rust'
@@ -45,6 +48,24 @@ await runMain(
         async run({ args }) {
           const root = await resolveWorkspaceRoot(process.cwd(), args.root)
           await compileCLI({ root, outfile: args.outfile, target: args.target })
+        }
+      }),
+      'compile-cli-programs': defineCommand({
+        meta: {
+          name: 'compile-cli-programs',
+          description: 'Compile the built CLI for the platforms it ships on'
+        },
+        args: {
+          root: { type: 'string', description: 'Explicit workspace root' },
+          outdir: { type: 'string', description: 'Output folder', default: '.cli-programs' },
+          platforms: { type: 'string', description: 'Comma-separated names', default: 'all' }
+        },
+        async run({ args }) {
+          const root = await resolveWorkspaceRoot(process.cwd(), args.root)
+          for (const platform of selectPlatforms(args.platforms)) {
+            const outfile = join(args.outdir, programPath(platform))
+            await compileCLI({ root, outfile, target: platform.target })
+          }
         }
       }),
       prepare: command(

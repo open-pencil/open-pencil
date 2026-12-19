@@ -1,0 +1,74 @@
+name: CLI programs
+
+# Compiles the CLI for every platform it ships on and runs each program on its own system. Pull
+# requests run the Linux programs in ci.yml; this runs nightly, and for changes to the build itself.
+on:
+  schedule:
+    - cron: '47 3 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/cli-programs.yml
+      - packages/cli/bin/compiled.js
+      - packages/core/src/runtime-assets/embed.ts
+      - tools/release/release-packages/src/cli-binary/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-programs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    name: Compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      platforms: ${{ steps.platforms.outputs.platforms }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup/workspace
+        with:
+          packages: 'true'
+      - name: Compile every platform's program
+        run: bun tools/release/release-packages/src/cli.ts compile-cli-programs
+      - name: List the platforms to run them on
+        id: platforms
+        run: echo "platforms=$(bun tools/release/release-packages/src/cli-binary/matrix.ts)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-programs
+          path: .cli-programs
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  run:
+    name: Run (${{ matrix.platform.name }})
+    needs: compile
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.compile.outputs.platforms) }}
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 15
+    steps:
+      # No install: the program must find nothing of the workspace's packages.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-programs
+          path: .cli-programs
+      - name: Run the program
+        # Bash on every runner: Windows' default PowerShell does not read $PLATFORM.
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform.name }}
+        run: bun tools/release/release-packages/src/cli-binary/smoke.ts --platforms "$PLATFORM"
