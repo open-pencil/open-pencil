@@ -8,13 +8,15 @@ import Matrix from '@open-pencil/scene-graph/matrix'
 import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
 import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 import { createResizeSnapshot } from '@open-pencil/scene-graph/resize'
+import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import {
   applyResize,
   cancelResizePreview,
   commitResizePreview
 } from '#vue/shared/input/resize/apply'
-import { createResizeDrag } from '#vue/shared/input/resize/start'
+import { createResizeDrag, tryStartResize } from '#vue/shared/input/resize/start'
 import type { DragResize } from '#vue/shared/input/types'
 
 function drag(node: SceneNode): DragResize {
@@ -184,6 +186,61 @@ test('a press on a handle that does not move keeps a layer’s imported geometry
 })
 
 describe('resizing an instance', () => {
+  test('its inherited layers do not have resize handles', () => {
+    const editor = createEditor()
+    try {
+      const { graph } = editor
+      const page = editor.state.currentPageId
+      const card = graph.createNode('COMPONENT', page, { width: 120, height: 100 })
+      graph.createNode('RECTANGLE', card.id, { x: 10, y: 10, width: 40, height: 20 })
+      const instance = graph.createInstance(card.id, page, { x: 200 })
+      if (!instance) throw new Error('Expected an instance')
+      const [copy] = graph.getChildren(instance.id)
+
+      editor.select([instance.id])
+      expect(tryStartResize(320, 100, editor)?.handle).toBe('se')
+      editor.select([copy.id])
+      expect(tryStartResize(250, 30, editor)?.type).toBeUndefined()
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test('a handle resizes the component’s default slot content and makes the slot the instance’s', () => {
+    const editor = createEditor()
+    try {
+      const { graph } = editor
+      const page = editor.state.currentPageId
+      const card = graph.createNode('COMPONENT', page, {
+        width: 120,
+        height: 100,
+        componentPropertyDefinitions: [{ id: 'body', name: 'Body', type: 'SLOT', defaultValue: '' }]
+      })
+      const frame = graph.createNode('FRAME', card.id, {
+        width: 120,
+        height: 100,
+        componentPropertyReferences: [{ propertyId: 'body', field: 'SLOT_CONTENT' }]
+      })
+      graph.createNode('RECTANGLE', frame.id, { x: 10, y: 10, width: 40, height: 20 })
+      const instance = graph.createInstance(card.id, page, { x: 200 })
+      if (!instance) throw new Error('Expected an instance')
+      const [slot] = graph.getChildren(instance.id)
+      const [shown] = graph.getChildren(slot.id)
+
+      editor.select([shown.id])
+      const resize = tryStartResize(250, 30, editor)
+      if (!resize) throw new Error('Expected a resize handle')
+      applyResize(resize, 270, 40, false, editor, true)
+      commitResizePreview(resize, editor)
+
+      expect(graph.getNode(shown.id)?.width).toBe(60)
+      expect(ownsSlotContent(graph, expectDefined(graph.getNode(slot.id)))).toBe(true)
+      expect(graph.getNode(instance.id)?.instanceOverrides.descendants.size).toBe(0)
+    } finally {
+      editor.dispose()
+    }
+  })
+
   test('places its layers by their constraints without making their sizes overrides', () => {
     // Repeats a Figma desktop 126 script: an instance resized to twice its component's size
     // claims only its own size, so a later component edit still sizes its layers.

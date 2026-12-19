@@ -7,6 +7,7 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { ALL_TOOLS } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
+import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 function tool(name: string) {
@@ -69,6 +70,46 @@ test('apply_patch refuses to skew or turn a layer inside an instance, and change
     expect(applied).toMatchObject({ results: [{ status: 'failed' }] })
     expect(graph.getNode(copy.children[0].id)).toMatchObject({ skew: 0, rotation: 0 })
   }
+})
+
+test('apply_patch refuses to resize a layer inside an instance, and changes nothing', async () => {
+  const graph = new SceneGraph()
+  const figma = new FigmaAPI(graph)
+  const component = figma.createComponent()
+  component.appendChild(figma.createRectangle())
+  const copy = component.createInstance()
+  const other = component.clone()
+  other.children[0].resize(30, 40)
+  const { diff } = (await tool('diff_nodes').execute(figma, {
+    from: component.id,
+    to: other.id
+  })) as { diff: string }
+  const patch = diff.replaceAll(component.children[0].id, copy.children[0].id)
+  const applied = await tool('apply_patch').execute(figma, { patch, force: true })
+  expect(applied).toMatchObject({ results: [{ status: 'failed' }] })
+  expect(graph.getNode(copy.children[0].id)).toMatchObject({ width: 100, height: 100 })
+})
+
+test('apply_patch resizes the component’s default slot content and makes the slot the instance’s', async () => {
+  const graph = new SceneGraph()
+  const figma = new FigmaAPI(graph)
+  const component = figma.createComponent()
+  const slot = component.createSlot()
+  slot.appendChild(figma.createRectangle())
+  const instanceSlot = component.createInstance().children.find((child) => child.type === 'SLOT')
+  if (!instanceSlot || !('appendChild' in instanceSlot)) throw new Error('Missing instance slot')
+  const [shown] = instanceSlot.children
+  const other = figma.createRectangle()
+  other.resize(30, 40)
+  const { diff } = (await tool('diff_nodes').execute(figma, {
+    from: slot.children[0].id,
+    to: other.id
+  })) as { diff: string }
+  const patch = diff.replaceAll(slot.children[0].id, shown.id)
+  const applied = await tool('apply_patch').execute(figma, { patch, force: true })
+  expect(applied).toMatchObject({ failed: 0 })
+  expect(graph.getNode(shown.id)).toMatchObject({ width: 30, height: 40 })
+  expect(ownsSlotContent(graph, expectDefined(graph.getNode(instanceSlot.id)))).toBe(true)
 })
 
 test('apply_patch refits the group around a layer it skews', async () => {

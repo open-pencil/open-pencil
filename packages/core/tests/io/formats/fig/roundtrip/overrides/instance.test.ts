@@ -5,6 +5,7 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { hasInstanceOverride, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
@@ -64,6 +65,39 @@ test('instance style overrides come back as overrides after saving and reopening
   reopened.syncInstances(component.id)
   expect([reopenedBar.strokeWeight, reopenedBar.strokeAlign]).toEqual([6, 'OUTSIDE'])
   expect([reopenedLabel.letterSpacing, reopenedLabel.textCase]).toEqual([pixelLength(2), 'UPPER'])
+})
+
+test('a size claimed for a layer inside an instance opens as no override; a nested instance’s does', async () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const icon = graph.createNode('COMPONENT', page, { name: 'Icon', width: 16, height: 16 })
+  const card = graph.createNode('COMPONENT', page, { name: 'Card', width: 120, height: 100 })
+  graph.createNode('RECTANGLE', card.id, { name: 'Bar', width: 40, height: 20 })
+  expectDefined(graph.createInstance(icon.id, card.id), 'icon in the card')
+  const instance = expectDefined(graph.createInstance(card.id, page), 'instance')
+  const [bar, glyph] = graph.getChildren(instance.id)
+  // As an older OpenPencil recorded a typed size on any layer inside an instance.
+  graph.updateNode(bar.id, { width: 70 })
+  setInstanceOverride(instance.instanceOverrides, instance.id, bar.id, 'width')
+  setInstanceOverride(instance.instanceOverrides, instance.id, bar.id, 'height')
+  graph.updateNode(glyph.id, { width: 22 })
+  recordInstanceOverride(graph, glyph.id, ['width', 'height'])
+
+  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const nodes = [...reopened.getAllNodes()]
+  const copy = expectDefined(nodes.find((node) => node.name === 'Card' && node.type === 'INSTANCE'))
+  const [reopenedBar, reopenedGlyph] = reopened.getChildren(copy.id)
+  expect(hasInstanceOverride(reopened, reopenedBar.id, 'width')).toBe(false)
+  expect(hasInstanceOverride(reopened, reopenedGlyph.id, 'width')).toBe(true)
+
+  // The layer follows its component again once the component changes.
+  const component = expectDefined(
+    nodes.find((node) => node.type === 'COMPONENT' && node.name === 'Card')
+  )
+  reopened.updateNode(reopened.getChildren(component.id)[0].id, { width: 50 })
+  reopened.syncInstances(component.id)
+  expect(reopened.getNode(reopenedBar.id)?.width).toBe(50)
+  expect(reopened.getNode(reopenedGlyph.id)?.width).toBe(22)
 })
 
 test('an arc, point count, and star inner radius an instance overrides survive saving', async () => {

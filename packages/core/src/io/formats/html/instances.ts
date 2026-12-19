@@ -77,9 +77,11 @@ function drawsAs(graph: SceneGraph, layer: SceneNode, main: SceneNode, root = tr
 }
 
 /**
- * Records the size the page gave a layer of an instance where it is its own, a fixed size other
- * than its component's, `main`, and how it sizes, so syncing the component keeps them; a size its
- * content decides stays the component's to decide.
+ * Records the size the page gave an instance where it is its own, a fixed size other than its
+ * component's, `main`, and how it or a layer inside it sizes, so syncing the component keeps them.
+ * A size its content decides stays the component's to decide, and so does the size of a layer
+ * inside it, which only an instance has of its own (`isInstanceOverrideField`): that layer is drawn
+ * as the page has it until its component is next synced.
  */
 function keepOwnSize(graph: SceneGraph, copy: SceneNode, main: Pick<SceneNode, SizeField>): void {
   const fields: string[] = []

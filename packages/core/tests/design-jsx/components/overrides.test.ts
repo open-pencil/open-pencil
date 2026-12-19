@@ -63,3 +63,16 @@ test('warns about override keys it skips', async () => {
     ])
   )
 })
+
+test('skips a size for a layer that takes its size from the component', async () => {
+  const graph = new SceneGraph()
+  const [, created] = await renderJSX(
+    graph,
+    `<Component name="Card" w={60} h={24}><Frame name="Dot" w={4} h={4} /></Component>
+     <Instance of="Card" overrides={{ 'Dot:width': 30 }} />`
+  )
+  const [dot] = graph.getChildren(created.id)
+  const stored = graph.getNode(created.id)?.instanceOverrides.descendants.get(dot?.id ?? '')
+  expect(stored?.has('width')).not.toBe(true)
+  expect(created.warnings).toHaveLength(1)
+})

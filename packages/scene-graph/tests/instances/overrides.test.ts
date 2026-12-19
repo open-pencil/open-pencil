@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { SceneGraph } from '@open-pencil/scene-graph'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import {
   bindingOverrideField,
   clearInstanceOverrides,
@@ -77,5 +79,31 @@ describe('binding override fields', () => {
   test('are not overrides of the layer’s fields, nor of all its bindings', () => {
     for (const field of ['fills', 'opacity', 'boundVariables'])
       expect(overriddenBindingField(field)).toBeNull()
+  })
+})
+
+describe('recording an edit as an override', () => {
+  test('records a size for an instance and one nested in it, never for another layer', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const icon = graph.createNode('COMPONENT', page.id, { width: 16, height: 16 })
+    const card = graph.createNode('COMPONENT', page.id, { width: 120, height: 100 })
+    graph.createNode('TEXT', card.id, { text: 'Label' })
+    graph.createInstance(icon.id, card.id)
+    const instance = graph.createInstance(card.id, page.id)
+    if (!instance) throw new Error('Expected an instance')
+    const [label, nested] = graph.getChildren(instance.id)
+
+    for (const layer of [instance, label, nested])
+      recordInstanceOverride(graph, layer.id, ['width', 'height', 'opacity'])
+
+    const owned = (id: string) => {
+      const owner = graph.getNode(id)?.type === 'INSTANCE' ? id : instance.id
+      const state = graph.getNode(owner)?.instanceOverrides
+      return [...((id === owner ? state?.self : state?.descendants.get(id))?.keys() ?? [])]
+    }
+    expect(owned(instance.id).toSorted()).toEqual(['height', 'opacity', 'width'])
+    expect(owned(nested.id).toSorted()).toEqual(['height', 'opacity', 'width'])
+    expect(owned(label.id)).toEqual(['opacity'])
   })
 })
