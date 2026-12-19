@@ -2,12 +2,16 @@ import type { BlendMode as SkBlendMode, Canvas, CanvasKit, Paint } from '@open-p
 import type { BlendMode } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
+import { resetEffectLayerPaint } from '#core/canvas/renderer/paints'
 import { compiledBlender, keptBlender } from '#core/canvas/renderer/shaders'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { defineBlender, type NoUniforms, type SkslProgram } from '#core/canvas/sksl'
 import { ZOOM_MIN } from '#core/constants'
 
+import applyBackdropDeltaSource from './apply-backdrop-delta.sksl?raw'
+import encodeBackdropDeltaSource from './encode-backdrop-delta.sksl?raw'
 import fadeOverBackdropSource from './fade-over-backdrop.sksl?raw'
+import maskBackdropDeltaSource from './mask-backdrop-delta.sksl?raw'
 import plusDarkerSource from './plus-darker.sksl?raw'
 import plusLighterSource from './plus-lighter.sksl?raw'
 
@@ -23,6 +27,15 @@ const FADE_OVER_BACKDROP = defineBlender<{ opacity: number }>(
   'fade over backdrop blender',
   fadeOverBackdropSource
 )
+
+const ENCODE_BACKDROP_DELTA = defineBlender(
+  'encode backdrop delta blender',
+  encodeBackdropDeltaSource
+)
+
+const MASK_BACKDROP_DELTA = defineBlender('mask backdrop delta blender', maskBackdropDeltaSource)
+
+const APPLY_BACKDROP_DELTA = defineBlender('apply backdrop delta blender', applyBackdropDeltaSource)
 
 function isLinearBlendMode(mode?: BlendMode): mode is LinearBlendMode {
   return mode === 'LINEAR_BURN' || mode === 'LINEAR_DODGE'
@@ -146,6 +159,50 @@ function grownBounds(r: SkiaRenderer, bounds: Float32Array, by: number): Float32
   }
   const [left, top, right, bottom] = bounds
   return r.ck.LTRBRect(left - by, top - by, right + by, bottom + by)
+}
+
+export function drawMaskedOverBackdrop(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  bounds: Float32Array | null,
+  backdropReach: number,
+  drawContent: () => void,
+  drawMasks: () => void
+): void {
+  if (bounds && (bounds[2] <= bounds[0] || bounds[3] <= bounds[1])) {
+    return
+  }
+  const saveCount = canvas.getSaveCount()
+  const flags = r.ck.SaveLayerInitWithPrevious | r.ck.SaveLayerF16ColorType
+  const layerBounds = bounds && grownBounds(r, bounds, backdropReach)
+  try {
+    canvas.save()
+    if (layerBounds) {
+      clipToLayerBounds(r, canvas, layerBounds)
+    }
+    resetEffectLayerPaint(r)
+    r.effectLayerPaint.setBlender(compiledBlender(r.ck, r.shaders, APPLY_BACKDROP_DELTA))
+    canvas.saveLayer(r.effectLayerPaint, layerBounds, null, flags)
+
+    resetEffectLayerPaint(r)
+    r.effectLayerPaint.setBlender(compiledBlender(r.ck, r.shaders, ENCODE_BACKDROP_DELTA))
+    canvas.saveLayer(r.effectLayerPaint, layerBounds, null, flags)
+    resetEffectLayerPaint(r)
+    drawContent()
+    canvas.restore()
+
+    resetEffectLayerPaint(r)
+    r.effectLayerPaint.setBlender(compiledBlender(r.ck, r.shaders, MASK_BACKDROP_DELTA))
+    canvas.saveLayer(r.effectLayerPaint, layerBounds)
+    resetEffectLayerPaint(r)
+    drawMasks()
+    canvas.restore()
+
+    canvas.restore()
+  } finally {
+    canvas.restoreToCount(saveCount)
+    resetEffectLayerPaint(r)
+  }
 }
 
 export function restoreBlendedLayer(canvas: Canvas): void {
