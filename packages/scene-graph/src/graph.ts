@@ -968,6 +968,7 @@ export class SceneGraph {
       this.moveRenamed(plan)
       this.addRenamed(plan)
       Instances.renameKeptOverrides(this, plan.sources)
+      Instances.renameRemovedCopies(this, plan.sources)
       for (const observer of this.changeObservers) observer.renamed?.(plan.sources)
     })
   }
