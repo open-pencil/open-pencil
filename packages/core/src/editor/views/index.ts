@@ -7,5 +7,6 @@ export type {
   EditorProfileInputs,
   EditorRestrictions,
   LayerEdits,
+  LiveRun,
   PathEdits
 } from './types'

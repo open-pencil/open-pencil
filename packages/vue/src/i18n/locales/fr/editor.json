@@ -18,5 +18,15 @@
   "pausePreview": "Mettre le mouvement en pause",
   "playPreview": "Lire le mouvement",
   "leavePreview": "Quitter l’aperçu ({shortcut})",
-  "startPreview": "Aperçu ({shortcut})"
+  "startPreview": "Aperçu ({shortcut})",
+  "frameHeader": "Actions pour {frame}",
+  "frameName": "Nom",
+  "frameStatus": "Statut",
+  "frameSize": "Taille",
+  "playFrame": "Lire",
+  "stopFrame": "Arrêter",
+  "restartFrame": "Redémarrer",
+  "exportFrame": "Exporter en PNG",
+  "addFrameToChat": "Ajouter au chat",
+  "moreFrameActions": "Plus d’actions"
 }

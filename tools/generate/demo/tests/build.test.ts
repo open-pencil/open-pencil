@@ -85,6 +85,7 @@ describe('the demo document', () => {
     const controls = behaviours(graph)
     expect(controls.map((control) => control.kind).sort()).toEqual([
       'button',
+      'dropdownMenu',
       'slider',
       'toggle',
       'toggle'

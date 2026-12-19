@@ -2,6 +2,15 @@
 /// <reference types="vite-plugin-pwa/vue" />
 /// <reference types="unplugin-icons/types/vue" />
 
+/**
+ * A Lucide icon's SVG markup, as unplugin-icons gives it for `?raw`. Its pattern is longer than the
+ * `~icons/*` components', so TypeScript picks it for these.
+ */
+declare module '~icons/lucide/*?raw' {
+  const svg: string
+  export default svg
+}
+
 interface ImportMetaEnv {
   /** `on` only in official release builds; without it the app sends no pings or usage stats. */
   readonly VITE_OPENPENCIL_FEEDBACK?: string
