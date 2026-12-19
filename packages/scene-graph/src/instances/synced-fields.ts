@@ -142,8 +142,10 @@ export function updateSyncedProps(
   /** The component's layer, whose letters a text on a path takes while it looks the same. */
   source?: SceneNode
 ): void {
-  resolveBoundNumbersInPlace(graph, target, updates, kept)
-  resolveBoundValuesInPlace(graph, target, updates, kept)
+  // Read before either resolver, which gives the copy its new modes to resolve in.
+  const remoded = changesModes(target, updates)
+  resolveBoundNumbersInPlace(graph, target, updates, kept, remoded)
+  resolveBoundValuesInPlace(graph, target, updates, kept, remoded)
   if (updates.fills || updates.strokes || updates.boundVariables) {
     applySyncedModes(graph, target, updates)
     keepCopyBoundPaints(graph, target, updates)
@@ -213,7 +215,8 @@ function resolveBoundNumbersInPlace(
   graph: SceneGraph,
   target: SceneNode,
   updates: Partial<SceneNode>,
-  kept: (field: string) => boolean
+  kept: (field: string) => boolean,
+  remoded: boolean
 ): void {
   const own = updates.boundVariables ?? target.boundVariables
   // The fields the sync writes, and the ones whose binding it changes, which keep an equal value
@@ -226,8 +229,7 @@ function resolveBoundNumbersInPlace(
     styles
   )
   // Another text style, or other modes, can change what every binding resolves to.
-  const reresolved =
-    textStyleId !== target.textStyleId || changesModes(target, updates) ? Object.keys(bound) : []
+  const reresolved = textStyleId !== target.textStyleId || remoded ? Object.keys(bound) : []
   const synced = uniq([...Object.keys(updates), ...rebound, ...reresolved]).filter(
     (field) => resolvesToNumber(field) && bound[field] && !kept(field)
   )
@@ -251,11 +253,11 @@ function resolveBoundValuesInPlace(
   graph: SceneGraph,
   target: SceneNode,
   updates: Partial<SceneNode>,
-  kept: (field: string) => boolean
+  kept: (field: string) => boolean,
+  remoded: boolean
 ): void {
   const bound = updates.boundVariables ?? target.boundVariables
   const rebound = updates.boundVariables ? changedBindings(target.boundVariables, bound) : []
-  const remoded = changesModes(target, updates)
   const synced = (['text', 'visible'] as const).filter(
     (field) =>
       (remoded || updates[field] !== undefined || rebound.includes(field)) &&
