@@ -159,12 +159,42 @@ fn scale_text(props: &mut NodeChange, factor: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::OptionalVector;
 
     fn pixels(value: f64) -> Option<Number> {
         Some(Number {
             value,
             units: NumberUnits::Pixels,
         })
+    }
+
+    /// An instance's record saves its own lengths in placed units, so every field its scale
+    /// multiplies is one the record gives back afterwards.
+    #[test]
+    fn an_instance_record_restores_every_length_its_scale_multiplies() {
+        let limit = || {
+            Some(OptionalVector {
+                value: Some(Vector { x: 80.0, y: 40.0 }),
+            })
+        };
+        let mut props = NodeChange::default();
+        props.set_min_size(limit());
+        props.set_max_size(limit());
+        props.set_paragraph_spacing(Some(8.0));
+        props.set_paragraph_indent(Some(4.0));
+        props.set_list_spacing(Some(2.0));
+        props.set_text_decoration_thickness(pixels(1.0));
+        props.set_text_underline_offset(pixels(3.0));
+        let own = props.clone();
+        scale(&mut props, 2.0);
+        for value in own.values() {
+            let field = value.field();
+            assert!(!props.same(&own, field), "{field:?} is not scaled");
+            assert!(
+                super::super::SCALED_FIELDS.contains(&field),
+                "{field:?} is not restored"
+            );
+        }
     }
 
     #[test]
