@@ -52,7 +52,12 @@ export function migrateRoomInstanceLayers(graph: SceneGraph): void {
     for (const [node, was] of before) {
       if (graph.getNode(node.id) !== node) continue
       const changes: Partial<SceneNode> = {}
-      if (was.overrides !== undefined && (was.legacy || overridesOf(node) !== was.overrides))
+      // Overrides the migration could not convert yet, such as those of an instance whose
+      // component's page has not loaded, wait for a later conversion: the room keeps them only
+      // until the instance is written.
+      const waiting = node.type === 'INSTANCE' && isLegacyInstanceLayer(graph, node)
+      const rewritten = was.legacy || overridesOf(node) !== was.overrides
+      if (was.overrides !== undefined && !waiting && rewritten)
         changes.instanceOverrides = cloneInstanceOverrideState(node.instanceOverrides)
       if (node.componentId !== was.componentId) changes.componentId = node.componentId
       if (Object.keys(changes).length > 0) graph.updateNode(node.id, changes)

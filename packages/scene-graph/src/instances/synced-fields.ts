@@ -27,7 +27,7 @@ import {
   type TextStyleLookup
 } from '../variables/style-bindings'
 import { remeasureChangedText, type SyncedPlacement } from './content-size'
-import { INSTANCE_SYNC_FIELD_OWNERS, INSTANCE_SYNC_FIELDS } from './fields'
+import { INSTANCE_SYNC_FIELDS, instanceFieldOwner } from './fields'
 import { followPathLettering } from './path-lettering'
 import { PLACEMENT_FIELDS, placedByConstraints } from './placement'
 
@@ -73,7 +73,7 @@ export function copyProp(
 
 const SYNCED_FIELDS = INSTANCE_SYNC_FIELDS.filter((key) => key !== 'boundVariables').map((key) => ({
   key,
-  owner: INSTANCE_SYNC_FIELD_OWNERS[key],
+  owner: instanceFieldOwner(key),
   placement: PLACEMENT_FIELDS.has(key),
   position: key === 'x' || key === 'y'
 }))

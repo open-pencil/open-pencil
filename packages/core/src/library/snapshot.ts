@@ -7,7 +7,8 @@ import {
   findInstanceAncestor,
   instanceLayerId,
   instanceScope,
-  parseInstanceLayerId
+  parseInstanceLayerId,
+  pathStartsWith
 } from '@open-pencil/scene-graph/instances'
 import { contentPluginData } from '@open-pencil/scene-graph/plugin-data'
 import { ownsSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
@@ -81,7 +82,7 @@ function copiedLayerId(source: SceneGraph, owner: SceneNode, node: SceneNode): s
   const address = parseInstanceLayerId(node.id)
   const { owner: outermost, prefix } = instanceScope(owner)
   if (address?.owner !== outermost) return undefined
-  if (!prefix.every((segment, index) => address.path[index] === segment)) return undefined
+  if (!pathStartsWith(address.path, prefix)) return undefined
   const [first, ...rest] = address.path.slice(prefix.length)
   if (!first) return undefined
   return rest.length === 0 ? first : instanceLayerId(first, rest)

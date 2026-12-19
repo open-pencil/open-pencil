@@ -1,9 +1,9 @@
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { copyImages } from '@open-pencil/scene-graph/images'
+import { instanceSwapPropertyIds } from '@open-pencil/scene-graph/instances/overrides'
 import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 import {
   copyVariableTables,
-  instanceSwapPropertyIds,
   layerDependencies,
   type ReferenceResolvers,
   remapCopiedReferences,
@@ -83,7 +83,7 @@ function namedLayers(graph: SceneGraph, roots: Iterable<SceneNode>): Map<string,
       variable: (id) => id
     }
     const visit = (node: SceneNode) => {
-      resolvedReferences(node, node, resolve, swapProperties)
+      resolvedReferences(node, node, resolve, (id) => swapProperties.has(id))
       for (const child of graph.getChildren(node.id)) visit(child)
     }
     visit(root)

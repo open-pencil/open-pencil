@@ -3,7 +3,7 @@ import { cloneNodeProps } from '../copy'
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { instanceLayerId, isInstanceLayerId, parseInstanceLayerId } from './layer-ids'
-import { remapInstanceOverrideState } from './overrides'
+import { instanceSwapLookup, remapInstanceOverrideState } from './overrides'
 
 /**
  * Copy layer trees from one graph into another under `parentId`, and return the new id of every
@@ -38,6 +38,7 @@ export function copyLayerTrees(
   }
   for (const id of roots) allocate(id)
   const remap = (id: string) => ids.get(id) ?? id
+  const swapProperty = instanceSwapLookup(() => source.getAllNodes())
   const idOf = (node: SceneNode): string => {
     const address = parseInstanceLayerId(node.id)
     const owner = address && ids.get(address.owner)
@@ -53,6 +54,7 @@ export function copyLayerTrees(
       componentId: node.componentId && remap(node.componentId),
       instanceOverrides: remapInstanceOverrideState(node.instanceOverrides, {
         node: remap,
+        swapProperty,
         variable: (variableId) => variableId
       }),
       childIds: []

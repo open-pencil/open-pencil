@@ -6,7 +6,8 @@ import {
   instanceLayerId,
   instanceLayerSource,
   instanceScope,
-  parseInstanceLayerId
+  parseInstanceLayerId,
+  pathStartsWith
 } from '@open-pencil/scene-graph/instances'
 import {
   forEachInstanceOverride,
@@ -57,7 +58,7 @@ function pathInInstance(instance: SceneNode, target: SceneNode): readonly string
   const address = parseInstanceLayerId(target.id)
   const scope = instanceScope(instance)
   if (address?.owner !== scope.owner || address.path.length <= scope.prefix.length) return undefined
-  if (!scope.prefix.every((segment, index) => address.path[index] === segment)) return undefined
+  if (!pathStartsWith(address.path, scope.prefix)) return undefined
   return address.path.slice(scope.prefix.length)
 }
 
@@ -113,7 +114,7 @@ export function forEachExportedOverride(
   const owner = graph.getNode(scope.owner)
   if (!owner) return
   forEachInstanceOverride(owner.instanceOverrides, (path, field, value) => {
-    if (!scope.prefix.every((segment, index) => path[index] === segment)) return
+    if (!pathStartsWith(path, scope.prefix)) return
     const target =
       path.length === scope.prefix.length
         ? instance
