@@ -4,7 +4,6 @@ import { createDeferred } from '@open-pencil/std/async'
 
 import type { CallbackOutcome, SignInCallback } from '@/app/ai/providers/sign-in/attempt'
 import { mcpConnectionSettingsSnapshot, replaceMCPConnectionSettings } from '@/app/integrations/mcp'
-import { mcpOAuthFetch } from '@/app/integrations/mcp/client'
 import { enqueueMCPConnectionMutation } from '@/app/integrations/mcp/mutations'
 import {
   grantExpired,
@@ -292,6 +291,32 @@ describe('MCP OAuth access tokens', () => {
     expect(await mcpOAuthAccessToken(connection, { ...options, store })).toBe('access-2')
   })
 
+  test('never repeats a token request where a redirect points in the clear or elsewhere', async () => {
+    for (const location of [
+      `${OAUTH_ISSUER.replace('https', 'http')}/token`,
+      'https://evil.example/'
+    ]) {
+      const server = fakeAuthorizationServer()
+      const posts: string[] = []
+      const refreshing = mcpOAuthAccessToken(connection, {
+        store: memoryGrantStore(expiringGrant()),
+        redirectURL: OAUTH_REDIRECT_URL,
+        fetch: async (input, init) => {
+          const request = new Request(input, init)
+          if (request.method !== 'POST' || request.url === OAUTH_MCP_URL) {
+            return server.fetch(input, init)
+          }
+          // Whoever sends it follows no redirect itself, which leaves them to the SDK.
+          expect(request.redirect).toBe('manual')
+          posts.push(request.url)
+          return new Response(null, { status: 307, headers: { Location: location } })
+        }
+      })
+      await expect(refreshing).rejects.toThrow()
+      expect(posts).toEqual([`${OAUTH_ISSUER}/token`])
+    }
+  })
+
   test('a session’s refresh leaves a newer sign-in, and a removed connection, alone', async () => {
     const server = fakeAuthorizationServer()
     const store = clearableStore(grant({ tokens: { ...grant().tokens, ...REFUSED } }))
@@ -383,28 +408,4 @@ describe('MCP OAuth grants', () => {
     expect(parseMCPOAuthGrant('{"tokens":{}}')).toBeNull()
     expect(parseMCPOAuthGrant('not json')).toBeNull()
   })
-})
-
-test('refuses redirects of requests that carry sign-in credentials, and of no others', async () => {
-  const redirects: (string | undefined)[] = []
-  const realFetch = globalThis.fetch
-  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-    redirects.push(init?.redirect)
-    return new Response(null)
-  }) as typeof fetch
-  try {
-    const send = mcpOAuthFetch(OAUTH_MCP_URL)
-    await send(`${OAUTH_ISSUER}/token`, { method: 'POST' })
-    await send('https://mcp.example.com/token', { method: 'POST' })
-    await send(`${OAUTH_ISSUER}/.well-known/oauth-authorization-server`)
-    await send(OAUTH_MCP_URL, { method: 'POST' })
-    // A server may answer token requests at its own address.
-    await send(OAUTH_MCP_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-    })
-  } finally {
-    globalThis.fetch = realFetch
-  }
-  expect(redirects).toEqual(['manual', 'manual', undefined, undefined, 'manual'])
 })
