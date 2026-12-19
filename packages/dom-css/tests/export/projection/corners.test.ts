@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
+import { scriptedStyle } from '#dom-css/supports'
+
 import {
   sceneNodeToDesignDocument,
-  scriptedStyle,
   splitSupported,
   type DesignElement,
   type DesignNode
@@ -148,12 +149,34 @@ describe('smoothed corners', () => {
     expect(opacity.document.keyframes).toHaveLength(1)
   })
 
-  test('a corner a script moves stays round, since a script writes it under no condition', () => {
-    const { inlineStyle } = exportedLayer({ cornerRadius: 40, cornerSmoothing: 0.6 })
-    const still = { keyframes: [0, 1], times: [0, 1], ease: [] }
-    const corners = (value: string) =>
-      splitSupported(scriptedStyle(inlineStyle, { values: { [value]: still } })).supported
-    expect(corners('borderTopLeftRadius')).toEqual({})
-    expect(corners('opacity')['border-radius']).toBe('47.12px')
+  test('a script takes the fitted corners as motion of its own, and a round layer without it', () => {
+    const at = (time: number, value: number) => ({
+      time,
+      value: { type: 'FLOAT' as const, value },
+      easing: easingPreset('LINEAR')
+    })
+    const played = (field: string, from: number, to: number) => {
+      const layer = exportedLayer({
+        cornerRadius: 40,
+        cornerSmoothing: 0.6,
+        keyframeTracks: { [field]: { operation: 'SET', keyframes: [at(0, from), at(1, to)] } }
+      })
+      if (!layer.motion) throw new Error('No motion')
+      return { motion: layer.motion, style: scriptedStyle(layer.inlineStyle, layer.motion) }
+    }
+    const width = played('width', 400, 80)
+    expect(width.motion.values.borderTopLeftRadius).toBeUndefined()
+    const smoothed = width.motion.smoothed?.values
+    expect(smoothed?.borderTopLeftRadius?.keyframes.slice(0, 2)).toEqual(['47.12px', '40px'])
+    // Both ends are superellipses, so one blends into the other.
+    expect(smoothed?.cornerShape?.keyframes.slice(0, 2)).toEqual([
+      'superellipse(1.29)',
+      'superellipse(1)'
+    ])
+    expect(splitSupported(width.style).supported).toEqual({})
+
+    const opacity = played('opacity', 0, 1)
+    expect(opacity.motion.smoothed).toBeUndefined()
+    expect(splitSupported(opacity.style).supported['border-radius']).toBe('47.12px')
   })
 })

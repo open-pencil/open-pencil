@@ -69,15 +69,14 @@ export function drawnCorner(name: string, drawn: DesignStyleDeclaration): string
 }
 
 /**
- * The style of an element the Motion library or an island's timeline plays. They write each value
- * on the element itself, under no condition, so a corner whose radius they move stays round, and
- * the animation the condition names is theirs to leave out.
+ * The style of an element the Motion library plays in an exported component. It writes values on
+ * the element under no condition, so a corner they move stays round, and the animation the
+ * condition names is Motion's to play.
  */
 export function scriptedStyle(
   style: DesignStyleDeclaration | undefined,
-  motion: Pick<LayerMotion, 'values'>
+  motion: Pick<LayerMotion, 'smoothed'>
 ): DesignStyleDeclaration {
-  const { plain } = splitSupported(style)
-  if (Object.keys(motion.values).some((value) => /radius$/i.test(value))) return plain
+  if (motion.smoothed) return splitSupported(style).plain
   return omit({ ...style }, [whenSupported('animation')])
 }

@@ -1,7 +1,7 @@
 import { splitSupported, whenSupported } from '#dom-css/supports'
 import { collectionVariables, variableCSSNames } from '#dom-css/tokens/names'
 import { easingToCSS } from '#dom-css/tokens/values'
-import type { DesignElement } from '#dom-css/types'
+import type { DesignElement, DesignStyleDeclaration } from '#dom-css/types'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
@@ -155,6 +155,12 @@ export function animateShadowCarrier(
   })
 }
 
+/** A style whose round corners are superellipses too, so a script blends one shape into another. */
+function scriptedShape(style: DesignStyleDeclaration): DesignStyleDeclaration {
+  const shape = Object.hasOwn(style, 'corner-shape') ? style['corner-shape'] : 'round'
+  return { ...style, 'corner-shape': shape.replace(/\bround\b/g, 'superellipse(1)') }
+}
+
 function playTracks(
   motion: MotionProjection,
   node: SceneNode,
@@ -186,14 +192,13 @@ function playTracks(
   const style = { ...element.inlineStyle }
   // A smoothed corner follows the layer's radius and size, so where those move, browsers with
   // `corner-shape` play keyframes of their own, under a name the condition gives.
-  const smoothed =
-    node.cornerSmoothing > 0
-      ? animation(`${name}-smoothed`, (layer) => {
-          const { plain, supported } = splitSupported(projected(layer))
-          return { ...plain, ...supported }
-        })
-      : null
-  if (smoothed?.keyframes.some((rule) => /-radius:|corner-shape:/.test(rule))) {
+  const smoothedStyleOf: StyleOf = (layer) => {
+    const { plain, supported } = splitSupported(projected(layer))
+    return { ...plain, ...supported }
+  }
+  const smoothed = node.cornerSmoothing > 0 ? animation(`${name}-smoothed`, smoothedStyleOf) : null
+  const movesCorners = smoothed?.keyframes.some((rule) => /-radius:|corner-shape:/.test(rule))
+  if (smoothed && movesCorners) {
     style[whenSupported('animation')] = smoothed.animation
     appendAll(motion.keyframes, smoothed.keyframes)
   }
@@ -211,7 +216,12 @@ function playTracks(
   }
   style.animation = animated.animation
   appendAll(motion.keyframes, animated.keyframes)
-  const played = layerMotion({ node, timeline, styleOf, easingOf: resolveEasing, plays })
+  const script = { node, timeline, easingOf: resolveEasing, plays }
+  const played = layerMotion({ ...script, styleOf })
+  const playedSmoothed = movesCorners
+    ? layerMotion({ ...script, styleOf: (layer) => scriptedShape(smoothedStyleOf(layer)) })
+    : null
+  if (played && playedSmoothed) played.smoothed = playedSmoothed
   return { ...element, inlineStyle: style, ...(played && { motion: played }) }
 }
 
