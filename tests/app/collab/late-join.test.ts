@@ -1,0 +1,209 @@
+import { describe, expect, test } from 'bun:test'
+
+import { createDeferred } from '@open-pencil/std/async'
+import { expectDefined } from '@open-pencil/test-support/assert'
+
+import type { EditorStore } from '@/app/editor/session'
+
+import {
+  editsFile,
+  FILE_SCREENS,
+  layerNamed,
+  layout,
+  pageOf,
+  saved,
+  savedScreens,
+  withFileTabs,
+  type BeforeJoin,
+  type OpenTab,
+  type FileTab
+} from '#tests/helpers/collab/file-room'
+
+type Peer = FileTab
+
+/**
+ * Holds back the file's answers to which page builds a layer until `answer`, so a test decides
+ * what happens before the file answers; `asked` lists the layers the room asked about.
+ */
+function heldAnswers() {
+  const asked: string[] = []
+  const answered = createDeferred<undefined>()
+  return {
+    asked,
+    answer: () => answered.resolve(undefined),
+    beforeJoin(store: EditorStore) {
+      const find = store.pageHoldingNode.bind(store)
+      store.pageHoldingNode = async (nodeId) => {
+        asked.push(nodeId)
+        await answered.promise
+        return find(nodeId)
+      }
+    }
+  }
+}
+
+/** The first peer loads the screens and edits them; then the second peer joins. */
+async function joinAfter(
+  open: (options?: OpenTab) => Promise<Peer>,
+  settle: () => Promise<void>,
+  edit: (first: Peer) => void,
+  beforeJoin?: BeforeJoin
+): Promise<{ first: Peer; late: Peer }> {
+  const first = await open()
+  await first.store.loadPageNodes(pageOf(first, 'Screens'))
+  await settle()
+  edit(first)
+  await settle()
+  const late = await open({ beforeJoin })
+  await settle()
+  return { first, late }
+}
+
+const moveBackdropToCover = (first: Peer) =>
+  first.store.graph.reparentNode(layerNamed(first, 'Backdrop').id, pageOf(first, 'Cover'))
+
+const MOVED = { cover: ['Title', 'Backdrop'], screens: ['Card', 'Panel'] }
+
+describe('a peer joining after edits to a page it has not loaded keeps them', () => {
+  test('a layer deleted before it joins stays deleted in its save', async () => {
+    await withFileTabs(await editsFile(), async (open, settle) => {
+      const { late } = await joinAfter(open, settle, (first) =>
+        first.store.graph.deleteNode(layerNamed(first, 'Card').id)
+      )
+      expect(late.loaded).toEqual(['Screens'])
+      expect(await savedScreens(late)).toEqual(['Backdrop', 'Panel'])
+    })
+  })
+
+  test('a layer moved off the page before it joins shows and saves where it was moved', async () => {
+    await withFileTabs(await editsFile(), async (open, settle) => {
+      const { late } = await joinAfter(open, settle, moveBackdropToCover)
+      expect(late.loaded).toEqual(['Screens'])
+      expect(layout(late.store.graph)).toMatchObject(MOVED)
+      expect(layout(await saved(late))).toMatchObject(MOVED)
+    })
+  })
+
+  test('a page loaded before the file answers is not loaded again', async () => {
+    await withFileTabs(await editsFile(), async (open, settle) => {
+      const answers = heldAnswers()
+      const { late } = await joinAfter(open, settle, moveBackdropToCover, answers.beforeJoin)
+      expect(answers.asked).toHaveLength(1)
+      await late.store.loadPageNodes(pageOf(late, 'Screens'))
+      await settle()
+      answers.answer()
+      await settle()
+
+      expect(late.loaded).toEqual(['Screens'])
+      expect(layout(late.store.graph)).toMatchObject(MOVED)
+    })
+  })
+
+  test('a moved layer deleted before the file answers stays deleted in the save', async () => {
+    await withFileTabs(await editsFile(), async (open, settle) => {
+      const answers = heldAnswers()
+      const { first, late } = await joinAfter(open, settle, moveBackdropToCover, answers.beforeJoin)
+      first.store.graph.deleteNode(layerNamed(first, 'Backdrop').id)
+      await settle()
+      expect(late.loaded).toEqual([])
+      answers.answer()
+      await settle()
+
+      expect(late.loaded).toEqual(['Screens'])
+      expect(layout(await saved(late))).toMatchObject({
+        cover: ['Title'],
+        screens: ['Card', 'Panel']
+      })
+    })
+  })
+
+  test('the file is asked once for a layer edited again before it answers', async () => {
+    await withFileTabs(await editsFile(), async (open, settle) => {
+      const answers = heldAnswers()
+      const { first, late } = await joinAfter(open, settle, moveBackdropToCover, answers.beforeJoin)
+      first.store.graph.updateNode(layerNamed(first, 'Backdrop').id, { name: 'Renamed' })
+      await settle()
+      answers.answer()
+      await settle()
+
+      expect(answers.asked).toHaveLength(1)
+      expect(late.loaded).toEqual(['Screens'])
+      expect(layout(late.store.graph).cover).toEqual(['Title', 'Renamed'])
+    })
+  })
+
+  test('a deleted layer restored before the file answers loads its page once', async () => {
+    await withFileTabs(await editsFile(), async (open, settle) => {
+      const answers = heldAnswers()
+      let card = ''
+      const { first, late } = await joinAfter(
+        open,
+        settle,
+        (peer) => {
+          card = layerNamed(peer, 'Card').id
+          peer.store.select([card])
+          peer.store.deleteSelected()
+        },
+        answers.beforeJoin
+      )
+      expect(answers.asked).toEqual([card])
+      first.store.undoAction()
+      await settle()
+      expect(layout(first.store.graph).screens).toEqual(FILE_SCREENS)
+      answers.answer()
+      await settle()
+
+      expect(late.loaded).toEqual(['Screens'])
+      expect(await savedScreens(late)).toEqual(FILE_SCREENS)
+    })
+  })
+
+  test('a peer that leaves before the file answers loads nothing', async () => {
+    await withFileTabs(await editsFile(), async (open, settle) => {
+      const answers = heldAnswers()
+      const { late } = await joinAfter(open, settle, moveBackdropToCover, answers.beforeJoin)
+      late.session.dispose()
+      answers.answer()
+      await settle()
+
+      expect(answers.asked).toHaveLength(1)
+      expect(late.loaded).toEqual([])
+    })
+  })
+})
+
+describe('a tab that loads a page before it knows the room’s document', () => {
+  /**
+   * The first tab shares the file; the second loads the screens while what the room sends it
+   * is held back, then makes `edit`, then hears the room; a third joins afterwards.
+   */
+  async function loadBeforeRoot(edit: (tab: Peer) => void) {
+    let third: Peer | undefined
+    await withFileTabs(await editsFile(), async (open, settle) => {
+      await open()
+      const room = createDeferred<undefined>()
+      const second = await open({ receiveAfter: room.promise })
+      await second.store.loadPageNodes(pageOf(second, 'Screens'))
+      edit(second)
+      await settle()
+      room.resolve(undefined)
+      await settle()
+      third = await open()
+      await settle()
+      expect(layout(second.store.graph).screens).toEqual(layout(await saved(third)).screens)
+    })
+    return expectDefined(third, 'third tab')
+  }
+
+  test('sends the page as loaded, so a later peer loads nothing', async () => {
+    const third = await loadBeforeRoot(() => undefined)
+    expect(third.loaded).toEqual([])
+  })
+
+  test('keeps an edit made with it marked, so a later peer loads that page', async () => {
+    const third = await loadBeforeRoot((tab) =>
+      tab.store.graph.updateNode(layerNamed(tab, 'Card').id, { name: 'Renamed' })
+    )
+    expect(third.loaded).toEqual(['Screens'])
+  })
+})

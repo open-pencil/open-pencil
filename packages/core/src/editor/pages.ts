@@ -16,6 +16,7 @@ import {
   createFigPopulationWorker
 } from '#core/kiwi/fig/population/client'
 import {
+  isReaderLayerPending,
   isReaderPagePending,
   pendingReaderPageOfNode,
   recoverReaderPage
@@ -437,8 +438,17 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     return isReaderPagePending(ctx.graph, pageId)
   }
 
+  /**
+   * Whether the file the document was opened from holds a layer with this ID that has not loaded
+   * yet, which loading its page builds.
+   */
+  function isLayerPending(nodeId: string): boolean {
+    return isReaderLayerPending(ctx.graph, nodeId)
+  }
+
   return {
     isPagePending,
+    isLayerPending,
     loadPageNodes,
     pageHoldingNode,
     preparePageNodes,
