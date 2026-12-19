@@ -196,6 +196,7 @@ describe('document autosave', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
     try {
       const events: string[] = []
+      const reported = createDeferred<undefined>()
       const wrote = createDeferred<number>()
       let fail = true
       const { version, autosave } = setup(
@@ -203,13 +204,17 @@ describe('document autosave', () => {
           if (fail) throw new Error(`write ${saved} failed`)
           wrote.resolve(saved)
         },
-        { onFailed: (error) => events.push(error instanceof Error ? error.message : 'unknown') }
+        {
+          onFailed: (error) => {
+            events.push(error instanceof Error ? error.message : 'unknown')
+            reported.resolve(undefined)
+          }
+        }
       )
       version.value = 1
       await nextTick()
       jest.advanceTimersByTime(3_000)
-      await Promise.resolve()
-      await Promise.resolve()
+      await reported.promise
       expect(events).toEqual(['write 1 failed'])
 
       fail = false
