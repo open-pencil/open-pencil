@@ -20,19 +20,26 @@ afterEach(restoreOnline)
 
 /**
  * A save of the document that fails to send with `error`, as heard by a listener of its events,
- * which another window's rows and uploads it follows are; `statusFails` makes the document's
- * status write fail too, as a closed database does.
+ * which another window's rows and uploads it follows are; `databaseCloses` has the copies'
+ * database close as the send fails, so the document's status can be neither written nor read.
  */
-async function failingSave(error: Error, { statusFails = false } = {}) {
+async function failingSave(error: Error, { databaseCloses = false } = {}) {
   await save('canvas-1', [1])
-  spyOn(installed.provider.adapter, 'putDocument').mockRejectedValueOnce(error)
-  if (statusFails) {
-    const updateMeta = installed.store.updateMeta.bind(installed.store)
-    spyOn(installed.store, 'updateMeta').mockImplementation(async (id, patch, options) => {
-      if ('syncStatus' in patch && patch.syncStatus !== 'synced') throw new Error('database closed')
-      return updateMeta(id, patch, options)
-    })
-  }
+  let closed = false
+  spyOn(installed.provider.adapter, 'putDocument').mockImplementationOnce(async () => {
+    closed = databaseCloses
+    throw error
+  })
+  const updateMeta = installed.store.updateMeta.bind(installed.store)
+  spyOn(installed.store, 'updateMeta').mockImplementation(async (id, patch, options) => {
+    if (closed) throw new Error('database closed')
+    return updateMeta(id, patch, options)
+  })
+  const getMeta = installed.store.getMeta.bind(installed.store)
+  spyOn(installed.store, 'getMeta').mockImplementation(async (id) => {
+    if (closed) throw new Error('database closed')
+    return getMeta(id)
+  })
   setOnline(false)
   await persistStorageCanvasLocally({
     ...location,
@@ -62,8 +69,11 @@ describe('a save that fails to send', () => {
     expect(events).toContain('changed')
   })
 
-  test('says it failed for good even when its status cannot be written', async () => {
-    const events = await failingSave(new Error('access denied'), { statusFails: true })
+  test.each([
+    ['failed for good', new Error('access denied')],
+    ['waits for storage', new StorageUnavailableError('Sign in to sync')]
+  ])('says it %s even when its status can be neither written nor read', async (_what, error) => {
+    const events = await failingSave(error, { databaseCloses: true })
 
     expect(events).toContain('changed')
   })

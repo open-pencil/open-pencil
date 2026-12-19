@@ -71,10 +71,17 @@ function isPermanentError(error: unknown): boolean {
   )
 }
 
-async function runJob(job: OutboxJob): Promise<void> {
-  const store = getLocalCanvasStore()
-  const meta = await store.getMeta(job.canvasId)
+/** The document `job` belongs to, as its copy names it, and where it is stored. */
+async function documentOf(job: OutboxJob) {
+  const meta = await getLocalCanvasStore().getMeta(job.canvasId)
   const location = meta ? storageLocationOf(meta) : { providerId: activeStorageProviderID.value }
+  return { meta, location }
+}
+
+type JobDocument = Awaited<ReturnType<typeof documentOf>>
+
+async function runJob(job: OutboxJob, { meta, location }: JobDocument): Promise<void> {
+  const store = getLocalCanvasStore()
   const adapter = await openStorageAdapter(location)
 
   if (job.type === 'deleteCanvas') {
@@ -220,8 +227,11 @@ async function pumpOnce(): Promise<void> {
   }
   setSyncUI('syncing')
 
+  // Read before the job runs, so a failure is announced where the document is stored without
+  // reading it again, as from a database that has gone away meanwhile.
+  const document = await documentOf(job)
   try {
-    await runJob(job)
+    await runJob(job, document)
     // Done, unless another window changed it meanwhile, as a replace rebases it: that runs next.
     await outbox.removeUnlessChanged(job.id, sameSave(job))
     const remaining = await outbox.list()
@@ -229,12 +239,16 @@ async function pumpOnce(): Promise<void> {
     if (remaining.length === 0) setSyncUI('idle')
     else scheduleWake(50)
   } catch (error) {
-    await recordFailure(job, error)
+    await recordFailure(job, document.location, error)
   }
 }
 
 /** What a failed run of `job` leaves: when it runs again, or that it waits for the person. */
-async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
+async function recordFailure(
+  job: OutboxJob,
+  location: StorageLocation,
+  error: unknown
+): Promise<void> {
   const { errorName, errorCode, retryable } = describeDiagnosticError(error)
   recordStorageFailure({
     operation: storageOperationForJob(job.type),
@@ -255,7 +269,7 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
     await getLocalCanvasStore()
       .updateMeta(job.canvasId, { lastSyncError: null })
       .catch(warnStatusWrite)
-    await announceChanged(job)
+    announceChanged(job, location)
     scheduleWake(50)
     return
   }
@@ -269,7 +283,7 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
         { unlessSyncedSince: job.revision }
       )
       .catch(warnStatusWrite)
-    await announceChanged(job)
+    announceChanged(job, location)
     setSyncUI('error', message)
     // Other work carries on: the next pump finds the queue's next due job and wakes for it.
     scheduleWake(50)
@@ -278,7 +292,7 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
   if (error instanceof StorageUnavailableError) {
     if (!(await recordVerdict(job, { nextAttemptAt: PARKED_ATTEMPT_AT }))) return
     // Parked until sign-in or settings are repaired; windows following the save hear it waits.
-    await announceChanged(job)
+    announceChanged(job, location)
     setSyncUI('error', message)
     return
   }
@@ -298,7 +312,7 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
         { unlessSyncedSince: job.revision }
       )
       .catch(warnStatusWrite)
-    await announceChanged(job)
+    announceChanged(job, location)
     setSyncUI('error', message.slice(0, 120))
     return
   }
@@ -314,7 +328,7 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
     { syncStatus: 'pending', lastSyncError: message },
     { unlessSyncedSince: job.revision }
   )
-  await announceChanged(job)
+  announceChanged(job, location)
   // Wake for the next ready job across the whole queue — not this job's
   // full backoff, which starved other jobs that were ready sooner.
   const all = runnableJobs(await getOutbox().list())
@@ -323,14 +337,8 @@ async function recordFailure(job: OutboxJob, error: unknown): Promise<void> {
 }
 
 /** Tells this window and the others that the document's state changed with `job`'s verdict. */
-async function announceChanged(job: OutboxJob): Promise<void> {
-  const meta = await getLocalCanvasStore().getMeta(job.canvasId)
-  if (!meta) return
-  emitStorageWorkspaceEvent({
-    ...storageLocationOf(meta),
-    documentId: job.canvasId,
-    kind: 'changed'
-  })
+function announceChanged(job: OutboxJob, location: StorageLocation): void {
+  emitStorageWorkspaceEvent({ ...location, documentId: job.canvasId, kind: 'changed' })
 }
 
 function warnStatusWrite(error: unknown) {

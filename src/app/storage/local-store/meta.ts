@@ -86,6 +86,10 @@ export function checkWriteOver(input: LocalCanvasWriteInput, existing: LocalCanv
   if (input.ifRevision !== undefined && (existing?.revision ?? null) !== input.ifRevision) {
     throw new LocalCopyChangedError(input.id)
   }
+  const since = input.unlessSyncedSince
+  if (since != null && existing?.syncedRevision != null && existing.syncedRevision >= since) {
+    throw new LocalCopyChangedError(input.id)
+  }
 }
 
 /** Meta row for a full canvas write (fig bytes present). */
