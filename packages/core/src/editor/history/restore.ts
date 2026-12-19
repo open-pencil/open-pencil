@@ -15,6 +15,7 @@ import { reconcileVariableLayouts } from '#core/layout/variables'
 
 import type { FieldChanges } from './diff'
 import {
+  followKeptOverrides,
   markedLike,
   type ChildList,
   type DocumentChange,
@@ -333,6 +334,8 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
       if (node) restoredHuggedSize(node)
     }
   })
+  // What variant switches kept for layers the edit renamed follows them to this side's ids.
+  followKeptOverrides(graph, change.renames, side)
   graph.clearAbsPosCache()
 }
 

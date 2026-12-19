@@ -5,7 +5,7 @@ import { parseFigBuffer } from '@open-pencil/fig'
 import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 beforeAll(initCodec)
@@ -52,7 +52,7 @@ function placedTwoLevelsDeep(): SceneGraph {
   const placed = expectDefined(graph.createInstance(outer.id, page, { name: 'Placed', x: 400 }))
   const dot = layerIn(graph, placed, 'Dot')
   graph.updateNode(dot.id, { opacity: 0.5 })
-  setInstanceOverride(placed.instanceOverrides, placed.id, dot.id, 'opacity')
+  setLayerOverride(graph, dot, 'opacity')
   graph.updateNode(placed.id, { instanceOverrides: placed.instanceOverrides })
   return graph
 }

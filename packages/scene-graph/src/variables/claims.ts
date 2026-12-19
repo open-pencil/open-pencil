@@ -1,13 +1,12 @@
 // What the instances around a layer claim when its bindings change.
-import { compact, uniq } from 'es-toolkit/array'
-
 import type { SceneGraph } from '../graph'
-import { findInstanceAncestor, forgetInstanceOverride, recordInstanceOverride } from '../instances'
+import { forgetInstanceOverride, recordInstanceOverride } from '../instances'
+import { instanceLayerSource, overrideTarget } from '../instances/addressing'
 import { hasInstanceOverride } from '../instances/enclosing-overrides'
 import { INSTANCE_OVERRIDE_FIELDS } from '../instances/fields'
+import { instanceMainComponent } from '../instances/main-component'
 import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
 import type { SceneNode } from '../types'
-import { variableBindingOwner } from './bindings'
 import type { SideField, SidedField } from './sides'
 
 /**
@@ -32,33 +31,24 @@ export function claimInstanceBindings(
   kept?: KeptValue
 ): void {
   const node = graph.nodes.get(nodeId)
-  if (!node) return
-
-  const owner = variableBindingOwner(graph, node)
-  if (owner.type !== 'INSTANCE') return
-  const nearest = findInstanceAncestor(graph, nodeId)
-  const claiming = uniq(compact([nearest, owner]))
-  const instances = claiming.filter((x) => x.id !== nodeId)
-  for (const instance of instances) graph.willChangeNode(instance)
-  for (const instance of claiming) {
-    const state = instance.instanceOverrides
-    setInstanceOverride(state, instance.id, nodeId, 'boundVariables')
-    for (const field of fields) {
-      setInstanceOverride(
-        state,
-        instance.id,
-        nodeId,
-        bindingOverrideField(field),
-        node.boundVariables[field] ?? null
-      )
-      // An unbound layer keeps the value it showed, which a component change then leaves alone,
-      // as Figma claims the field with the binding (live: unbinding an instance layer's opacity).
-      if (kept === 'keep' && isInstanceOverrideField(field))
-        setInstanceOverride(state, instance.id, nodeId, field)
-    }
+  const target = node && overrideTarget(graph, node)
+  if (!node || !target) return
+  const { owner, path } = target
+  graph.willChangeNode(owner)
+  const state = owner.instanceOverrides
+  setInstanceOverride(state, path, 'boundVariables')
+  for (const field of fields) {
+    setInstanceOverride(
+      state,
+      path,
+      bindingOverrideField(field),
+      node.boundVariables[field] ?? null
+    )
+    // An unbound layer keeps the value it showed, which a component change then leaves alone,
+    // as Figma claims the field with the binding (live: unbinding an instance layer's opacity).
+    if (kept === 'keep' && isInstanceOverrideField(field)) setInstanceOverride(state, path, field)
   }
-  for (const instance of instances)
-    graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
+  graph.updateNode(owner.id, { instanceOverrides: state })
   // A new binding replaces a value the layer kept, on every instance around it that kept one, as
   // a swap moves a kept value to the instance it swapped.
   if (kept === 'forget')
@@ -87,7 +77,11 @@ function claimedSides(
   named?: string
 ): SideField[] {
   const { whole, sides, independent } = field
-  const component = node.componentId ? graph.getNode(node.componentId) : undefined
+  // A copy compares with the layer it copies; an instance itself, which copies no layer, with its
+  // main component.
+  const component =
+    instanceLayerSource(graph, node) ??
+    (node.type === 'INSTANCE' ? instanceMainComponent(graph, node) : undefined)
   const reference = component ?? node
   // The component's values in the copy's coordinates, as a sync gives them.
   const factor = component ? node.componentScale / component.componentScale : 1

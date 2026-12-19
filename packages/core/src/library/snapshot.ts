@@ -1,11 +1,14 @@
 import { omit, sortBy, uniqBy } from 'es-toolkit'
 
 import { SceneGraph, type SceneNode, type VariableCollection } from '@open-pencil/scene-graph'
-import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
 import { standardStyleName } from '@open-pencil/scene-graph/font-style'
 import { copyImages } from '@open-pencil/scene-graph/images'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
-import { copiedComponentLayerId } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  findInstanceAncestor,
+  instanceLayerId,
+  instanceScope,
+  parseInstanceLayerId
+} from '@open-pencil/scene-graph/instances'
 import { contentPluginData } from '@open-pencil/scene-graph/plugin-data'
 import { ownsSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 import {
@@ -25,6 +28,7 @@ import {
   publishableLibraryStyles
 } from './asset-keys'
 import { contentHash } from './hash'
+import { copyLibraryTrees, libraryLayerProps } from './materialize'
 import type { LibraryAssetDescriptor, PortableLibrarySnapshot } from './types'
 
 const VOLATILE_NODE_FIELDS = new Set([
@@ -65,14 +69,22 @@ function collectNodeClosure(graph: SceneGraph, rootIds: string[]): Set<string> {
   return ids
 }
 
-/** The component layer `node` copies into the instance `owner`, if it is a copy. */
+/**
+ * The layer of the component `owner` shows that `node` copies into it, if it is a copy: the rest
+ * of its path below the instance, which names a layer of that component or a copy inside it.
+ */
 function copiedLayerId(source: SceneGraph, owner: SceneNode, node: SceneNode): string | undefined {
-  const scope = node.parentId ? slotScope(source, node.parentId) : undefined
+  const slot = node.parentId ? slotScope(source, node.parentId) : undefined
   // Content an instance's slot holds is the instance's own, not a copy of its component.
-  if (scope?.kind === 'slot' && ownsSlotContent(source, scope.frame, scope.propertyId))
+  if (slot?.kind === 'slot' && ownsSlotContent(source, slot.frame, slot.propertyId))
     return undefined
-  // A swapped nested instance names the component it shows; its owner records the layer it copies.
-  return copiedComponentLayerId(owner.instanceOverrides, owner.id, node)
+  const address = parseInstanceLayerId(node.id)
+  const { owner: outermost, prefix } = instanceScope(owner)
+  if (address?.owner !== outermost) return undefined
+  if (!prefix.every((segment, index) => address.path[index] === segment)) return undefined
+  const [first, ...rest] = address.path.slice(prefix.length)
+  if (!first) return undefined
+  return rest.length === 0 ? first : instanceLayerId(first, rest)
 }
 
 /**
@@ -98,29 +110,6 @@ function layerIdentities(source: SceneGraph, keepCarried: boolean): (node: Scene
     return identity
   }
   return identify
-}
-
-function addSnapshotNode(
-  source: SceneGraph,
-  target: SceneGraph,
-  sourceId: string,
-  targetParentId: string,
-  mappedIds: Map<string, string>,
-  identify: (node: SceneNode) => string
-): void {
-  const node = source.getNode(sourceId)
-  if (!node) return
-  const created = target.createNode(node.type, targetParentId, {
-    // A file's layers name no component as an empty one; only a link makes the layer a copy,
-    // which would drop the source a style is known by.
-    ...cloneNodeProps(node, node.componentId),
-    // A behaviour or other plugin content belongs to the asset; where it came from does not.
-    pluginData: contentPluginData(node.pluginData),
-    libraryLayerId: identify(node)
-  })
-  mappedIds.set(sourceId, created.id)
-  for (const childId of node.childIds)
-    addSnapshotNode(source, target, childId, created.id, mappedIds, identify)
 }
 
 /**
@@ -160,15 +149,26 @@ export function extractLibrarySnapshot(
   const page = snapshot.getPages()[0]
   page.name = 'Library definitions'
   page.internalOnly = true
-  const mappedIds = new Map<string, string>()
   const closureRoots = [...closure]
     .map((id) => source.getNode(id))
     .filter((node): node is SceneNode =>
       Boolean(node && (!node.parentId || !closure.has(node.parentId)))
     )
   const identify = layerIdentities(source, keepLayerIdentities)
-  for (const root of [...closureRoots, ...styles])
-    addSnapshotNode(source, snapshot, root.id, page.id, mappedIds, identify)
+  const mappedIds = new Map<string, string>()
+  copyLibraryTrees(
+    source,
+    snapshot,
+    [...closureRoots, ...styles].map((root) => root.id),
+    page.id,
+    mappedIds,
+    (node) => ({
+      ...libraryLayerProps(node),
+      // A behaviour or other plugin content belongs to the asset; where it came from does not.
+      pluginData: contentPluginData(node.pluginData),
+      libraryLayerId: identify(node)
+    })
+  )
   for (const [sourceId, targetId] of mappedIds)
     if (sourceId === targetId) throw new Error('Snapshot IDs must be remapped')
   remapCopiedReferences(snapshot, mappedIds, { followTextLinks: true })

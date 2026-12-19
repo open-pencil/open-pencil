@@ -244,8 +244,12 @@ export function openCollabRoom({
       suppressGraphSync = value
     },
     applyYjsToGraph: (events) => {
-      adopt(() => sync.applyYjsToGraph(events))
+      let legacy = false
+      adopt(() => {
+        legacy = sync.applyYjsToGraph(events)
+      })
       refreshDocument()
+      return legacy
     }
   })
   meta.observe(refreshDocument)

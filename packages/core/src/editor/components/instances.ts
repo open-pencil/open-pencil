@@ -91,10 +91,13 @@ export function createComponentInstanceActions(ctx: EditorContext) {
   function detachInstance(selectedNode: SceneNode | undefined) {
     if (selectedNode?.type !== 'INSTANCE') return
 
-    recordEdit(ctx, { label: 'Detach instance', selection: 'keep' }, () =>
-      ctx.graph.detachInstance(selectedNode.id)
-    )
-    ctx.setSelectedIds(new Set([selectedNode.id]))
+    // Detaching gives the layers inside ids of their own, and detaching a nested instance
+    // detaches the instances around it first, so the frame can take a new id: undo selects what
+    // was selected, and redo the frame.
+    recordEdit(ctx, { label: 'Detach instance', selection: 'restore' }, () => {
+      const frame = ctx.graph.detachInstance(selectedNode.id)
+      ctx.setSelectedIds(new Set([frame?.id ?? selectedNode.id]))
+    })
     ctx.requestRender()
   }
 

@@ -30,7 +30,7 @@ for (const scale of [0.5, 2]) {
       openpencil.bindVariable(nested.id, 'paddingRight', { id: '293742:7' })
       if (literalClaim) {
         createEditor({ graph }).updateNodeWithUndo(root.id, { paddingLeft: 12 })
-        setInstanceOverride(root.instanceOverrides, root.id, root.id, 'paddingLeft', 12)
+        setInstanceOverride(root.instanceOverrides, [], 'paddingLeft', 12)
       }
       expectDefined(api.getNodeById(root.id)).rescale(scale)
       expect([
