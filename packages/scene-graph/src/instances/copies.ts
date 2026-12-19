@@ -2,6 +2,7 @@
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { DEFAULT_HISTORY_LIMIT } from '../undo'
+import { overrideKeysOf } from './addressing'
 import type { CopyScope } from './build'
 import {
   instanceLayerId,
@@ -231,22 +232,6 @@ export function restoreRemovedCopy(
   return graph.nodes.get(root.id)
 }
 
-/** What the owner overrides on the layers of a copy about to go: at their paths, and below. */
-function overridesOf(owner: SceneNode, nodes: readonly SceneNode[]): Map<string, OverrideFields> {
-  const paths = nodes.flatMap((node) => {
-    const address = parseInstanceLayerId(node.id)
-    return address?.owner === owner.id ? [address.path] : []
-  })
-  const keys = new Set(paths.map(overridePathKey))
-  const overrides = new Map<string, OverrideFields>()
-  for (const [key, fields] of owner.instanceOverrides.layers) {
-    const path = parseOverridePathKey(key)
-    if (keys.has(key) || (paths.length > 0 && pathStartsWith(path, paths[0])))
-      overrides.set(key, new Map(fields))
-  }
-  return overrides
-}
-
 /**
  * Deletes the copies the sync left over: ones whose layer left the component or was deleted.
  * Layers the instance owns, such as slot content, are never reached.
@@ -267,10 +252,13 @@ export function removeLeftoverCopies(
       for (const child of graph.getChildren(current.id)) collect(child)
     }
     collect(node)
-    const overrides = overridesOf(owner, nodes)
+    const { layers } = owner.instanceOverrides
+    const overrides = new Map(
+      [...overrideKeysOf(owner, nodes)].map((key) => [key, new Map(layers.get(key))])
+    )
     if (overrides.size > 0) {
       graph.willChangeNode(owner)
-      for (const key of overrides.keys()) owner.instanceOverrides.layers.delete(key)
+      for (const key of overrides.keys()) layers.delete(key)
       graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
     }
     let copies = store.byOwner.get(owner.id)

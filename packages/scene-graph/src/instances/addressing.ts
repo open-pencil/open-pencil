@@ -2,7 +2,13 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
-import { instanceLayerId, layerSegments, parseInstanceLayerId } from './layer-ids'
+import {
+  instanceLayerId,
+  layerSegments,
+  overridePathKey,
+  parseInstanceLayerId,
+  parseOverridePathKey
+} from './layer-ids'
 import {
   deleteInstanceOverride,
   getInstanceOverride,
@@ -100,6 +106,31 @@ export function overriddenFields(
   return new Set(
     target ? instanceOverridesAt(target.owner.instanceOverrides, target.path).keys() : []
   )
+}
+
+/**
+ * The keys of what `owner` overrides on `nodes`, copies about to go, and below the instances among
+ * them, whose copies may be gone already. Only an instance has layers at longer paths than its
+ * own, so other copies are looked up directly, and the owner's overrides are read at most once.
+ */
+export function overrideKeysOf(owner: SceneNode, nodes: readonly SceneNode[]): Set<string> {
+  const { layers } = owner.instanceOverrides
+  const keys = new Set<string>()
+  const instances = new Set<string>()
+  if (layers.size === 0) return keys
+  for (const node of nodes) {
+    const address = parseInstanceLayerId(node.id)
+    if (address?.owner !== owner.id) continue
+    const key = overridePathKey(address.path)
+    if (layers.has(key)) keys.add(key)
+    if (node.type === 'INSTANCE') instances.add(key)
+  }
+  if (instances.size === 0) return keys
+  for (const key of layers.keys()) {
+    const path = parseOverridePathKey(key)
+    if (path.some((_, index) => instances.has(overridePathKey(path.slice(0, index))))) keys.add(key)
+  }
+  return keys
 }
 
 /**
