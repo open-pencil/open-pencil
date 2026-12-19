@@ -216,7 +216,12 @@ async function takeStoredOver(
   // already keeps the state it left.
   const next = localRevision === null ? (await queuedSaves(outbox, canvasId)).at(0) : undefined
   if (next && !isParkedJob(next)) {
-    await store.updateMeta(canvasId, { syncStatus: 'pending', lastSyncError: null })
+    // Unless it has uploaded since that read: it left the copy synced, and no job is left.
+    await store.updateMeta(
+      canvasId,
+      { syncStatus: 'pending', lastSyncError: null },
+      { unlessSyncedSince: next.revision }
+    )
   }
   emitStorageWorkspaceEvent({ ...location, documentId: canvasId, kind: 'changed' })
   void kickSyncEngine()

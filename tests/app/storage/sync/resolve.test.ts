@@ -423,3 +423,52 @@ describe('taking the stored version while a later save of the copy uploads aroun
     }
   )
 })
+
+describe('taking the stored version with a later save of the copy queued', () => {
+  test.each([1, 2, 3])(
+    'leaves that save synced when it uploads after read %i',
+    async (lastRead) => {
+      const offered = await namedConflict()
+      const [conflicting] = await getOutbox().list()
+      // Another window opened the stored version and saves on it, offline, setting the conflicting
+      // save aside.
+      setOnline(false)
+      await persistStorageCanvasLocally({
+        ...location,
+        canvasId: 'canvas-1',
+        name: 'Design',
+        figBytes: new Uint8Array([9, 1]),
+        coverBytes: null,
+        base: { localRevision: null, remoteRevision: 'r2' }
+      })
+      let removed = false
+      let reads = 0
+      const removeUnlessChanged = getOutbox().removeUnlessChanged.bind(getOutbox())
+      spyOn(getOutbox(), 'removeUnlessChanged').mockImplementation(async (id, matches) => {
+        const outcome = await removeUnlessChanged(id, matches)
+        removed ||= id === conflicting?.id
+        return outcome
+      })
+      // Once Use Cloud removed the conflicting save, the queue it reads last decides the state it
+      // leaves; the later save uploads just after that read.
+      const read = queued.queuedSaves
+      spyOn(queued, 'queuedSaves').mockImplementation(async (outbox, canvasId) => {
+        const saves = await read(outbox, canvasId)
+        if (removed && ++reads === lastRead) {
+          setOnline(true)
+          await drain()
+        }
+        return saves
+      })
+
+      // It may refuse, when it sees the upload before writing the stored version.
+      await takeStoredVersion('canvas-1', offered).catch((error: unknown) => {
+        if (!(error instanceof StorageConflictChangedError)) throw error
+      })
+
+      expect(await getOutbox().list()).toEqual([])
+      expect([...(installed.provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([9, 1])
+      expect(await installed.store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'synced' })
+    }
+  )
+})
