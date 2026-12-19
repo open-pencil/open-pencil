@@ -24,3 +24,22 @@ test('a batch records as an open edit does', () => {
   undo.commitBatch()
   expect(undo.isRecording).toBe(false)
 })
+
+test('a stretch of recording lasts until nothing is open, through steps made meanwhile', () => {
+  const { undo } = createValueHistory()
+  expect(undo.recordingRun).toBeNull()
+
+  const end = undo.openEdit()
+  const run = undo.recordingRun
+  expect(run).not.toBeNull()
+  undo.pushStep({ label: 'Other', changes: [] })
+  undo.undo()
+  undo.runBatch('Nested', () => undo.push({ label: 'Nested', changes: [] }))
+  expect(undo.recordingRun).toBe(run)
+  end()
+  expect(undo.recordingRun).toBeNull()
+
+  undo.beginBatch('Drag')
+  expect(undo.recordingRun).not.toBe(run)
+  undo.commitBatch()
+})

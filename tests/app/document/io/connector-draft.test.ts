@@ -67,3 +67,35 @@ test('a connector given up after a save caught it leaves the document unsaved', 
     expect(changes.hasUnsavedChanges()).toBe(false)
   })
 })
+
+for (const [during, act] of [
+  ['an undo', (editor: ReturnType<typeof createEditor>) => editor.undoAction()],
+  [
+    "an agent's step",
+    (editor: ReturnType<typeof createEditor>) =>
+      editor.undo.pushStep({ label: 'Agent edit', changes: [] })
+  ]
+] as const) {
+  test(`a save after ${during} during a connector still holds the unfinished connector`, async () => {
+    await withSavedRectangle(async (editor, id, changes) => {
+      editor.updateNodeWithUndo(id, { width: 40 }, 'Resize')
+      editor.select([id])
+      editor.connectorBegin(20, 10)
+      editor.connectorDrag(100, 10)
+      await settle()
+      act(editor)
+      await settle()
+      changes.markSaved()
+      editor.connectorCancel()
+      await settle()
+      expect(changes.hasUnsavedChanges()).toBe(true)
+      // The next edit to open starts clean: a save taken before it changes anything is whole.
+      changes.markSaved()
+      const closeEdit = editor.undo.openEdit()
+      changes.markSaved()
+      closeEdit()
+      editor.undo.discardEdit()
+      expect(changes.hasUnsavedChanges()).toBe(false)
+    })
+  })
+}

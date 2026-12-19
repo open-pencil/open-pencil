@@ -216,18 +216,22 @@ test('dragging a quick-add handle on a board connects the selected shape even wh
   }
 })
 
-test('scrolling a quick-add handle from under the pointer ends its preview', async () => {
+test('a quick-add handle follows scrolling under a pointer that stays where it is', async () => {
   await board.open()
   try {
     await connectors.showOrigin()
     await connectors.select(ids.A)
     const point = connectors.point(220, 100)
-    const hover = () =>
-      editor.page.evaluate(() => window.openPencil?.getStore?.().state.quickAddHover ?? null)
+    const surface = editor.page.getByTestId('canvas-element')
     await editor.canvas.hover(point.x, point.y)
-    await expect.poll(hover).toMatchObject({ side: 'RIGHT', active: true })
+    await expect.poll(connectors.quickAddHover).toMatchObject({ side: 'RIGHT', active: true })
+    await expect(surface).toHaveCSS('cursor', 'pointer')
     await editor.page.mouse.wheel(0, 200)
-    await expect.poll(hover).toBeNull()
+    await expect.poll(connectors.quickAddHover).toBeNull()
+    await expect(surface).not.toHaveCSS('cursor', 'pointer')
+    await editor.page.mouse.wheel(0, -200)
+    await expect.poll(connectors.quickAddHover).toMatchObject({ side: 'RIGHT', active: true })
+    await expect(surface).toHaveCSS('cursor', 'pointer')
   } finally {
     await board.close()
   }
