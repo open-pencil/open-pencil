@@ -24,8 +24,9 @@ export const mcpFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<
  * one on this machine or its network leads anywhere. The server's own origin is the person's
  * choice and is reached as it is, since a company's name for it may resolve privately.
  *
- * A registration or token request carries credentials in its body, which a redirect could repeat
- * in the clear or to another server, so its redirects are refused.
+ * A token request, which OAuth sends as a form wherever the server puts its endpoint, carries
+ * credentials in its body. A redirect could repeat them in the clear or to another server, so its
+ * redirects are refused, as a registration's are.
  */
 export function mcpOAuthFetch(serverURL: string): typeof mcpFetch {
   const server = new URL(serverURL)
@@ -33,7 +34,9 @@ export function mcpOAuthFetch(serverURL: string): typeof mcpFetch {
   return (input, init) => {
     const target = new URL(input instanceof Request ? input.url : input)
     const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
-    const signsIn = method.toUpperCase() !== 'GET' && target.href !== server.href
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {}))
+    const form = headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded')
+    const signsIn = method.toUpperCase() !== 'GET' && (form || target.href !== server.href)
     const request: RequestInit | undefined = signsIn ? { ...init, redirect: 'manual' } : init
     return !IS_TAURI || target.origin === server.origin
       ? mcpFetch(input, request)

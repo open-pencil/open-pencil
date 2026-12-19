@@ -398,8 +398,13 @@ test('refuses redirects of requests that carry sign-in credentials, and of no ot
     await send('https://mcp.example.com/token', { method: 'POST' })
     await send(`${OAUTH_ISSUER}/.well-known/oauth-authorization-server`)
     await send(OAUTH_MCP_URL, { method: 'POST' })
+    // A server may answer token requests at its own address.
+    await send(OAUTH_MCP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+    })
   } finally {
     globalThis.fetch = realFetch
   }
-  expect(redirects).toEqual(['manual', 'manual', undefined, undefined])
+  expect(redirects).toEqual(['manual', 'manual', undefined, undefined, 'manual'])
 })
