@@ -3,13 +3,55 @@ import {
   connectorLineEnds,
   connectorRoute,
   connectorSublayers,
-  curveMidpoint
+  curveMidpoint,
+  type ConnectorSide
 } from '@open-pencil/scene-graph/connectors'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
-import { createSceneGeometry } from './scene'
+import { createSceneGeometry, type SceneGeometry } from './scene'
 import type { RotationPreview, ViewportTransform } from './types'
+
+const QUICK_ADD_SHAPE_TYPES: ReadonlySet<SceneNode['type']> = new Set([
+  'RECTANGLE',
+  'ELLIPSE',
+  'POLYGON',
+  'STAR',
+  'SHAPE_WITH_TEXT',
+  'STICKY'
+])
+
+/** A quick-add handle's offset from the shape, drawn size, and pointer hit reach, in screen pixels. */
+export const QUICK_ADD_HANDLE = { distance: 40, radius: 9, hitRadius: 10, crossHalf: 4 }
+
+/** Shapes on the current page whose ancestor chain is visible and unlocked. */
+export function canQuickAddShape(graph: SceneGraph, node: SceneNode, pageId: string): boolean {
+  if (!QUICK_ADD_SHAPE_TYPES.has(node.type)) return false
+  return (
+    graph.closest(node.id, (layer) => layer.id === pageId || layer.locked || !layer.visible)?.id ===
+    pageId
+  )
+}
+
+/** Four handle centres, kept clear of selection labels in screen pixels. */
+export function quickAddHandles(
+  graph: SceneGraph,
+  node: SceneNode,
+  viewport: ViewportTransform,
+  geometry: SceneGeometry = createSceneGeometry(graph)
+) {
+  const distance = QUICK_ADD_HANDLE.distance / viewport.zoom
+  const points: { side: ConnectorSide; local: Vector }[] = [
+    { side: 'TOP', local: { x: node.width / 2, y: -distance } },
+    { side: 'RIGHT', local: { x: node.width + distance, y: node.height / 2 } },
+    { side: 'BOTTOM', local: { x: node.width / 2, y: node.height + distance } },
+    { side: 'LEFT', local: { x: -distance, y: node.height / 2 } }
+  ]
+  return points.map(({ side, local }) => ({
+    side,
+    point: geometry.toScreen(node, local, viewport)
+  }))
+}
 
 /** Where a connector's line starts and ends on screen, where its end handles sit. */
 export function connectorScreenEnds(

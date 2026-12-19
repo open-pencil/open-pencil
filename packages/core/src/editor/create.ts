@@ -300,6 +300,7 @@ export function createEditor(options?: EditorOptions) {
   })
   function endLayerEdits() {
     nodes.flushNudge()
+    connectorDrawing.connectorCancel()
     nodes.cancelNodePreviews()
     if (state.editingTextId) text.commitTextEdit()
   }
@@ -330,10 +331,10 @@ export function createEditor(options?: EditorOptions) {
   onEditorEvent('node:previewUpdated', invalidateEditedText)
 
   function replaceGraph(newGraph: SceneGraph) {
+    // Drafts and undo steps belong to the old document.
+    connectorDrawing.connectorCancel()
     nodes.cancelNodePreviews()
-    // A pen path belongs to the document it was drawn in.
     if (state.penState) shapes.penCancel()
-    // Undo steps describe the document they were made in, so they go with it.
     undo.clear()
     pendingTextLayout.clear()
     _graph = newGraph
@@ -347,7 +348,6 @@ export function createEditor(options?: EditorOptions) {
     state.transforming = false
     state.measurementMode = 'off'
     state.snapGuides = []
-    // Snap targets are points on the document's pages, which are gone.
     state.snapTargets = { points: [] }
     state.guides = { preview: null, hovered: null, selected: null, redline: null }
     state.layoutInsertIndicator = null
@@ -362,6 +362,7 @@ export function createEditor(options?: EditorOptions) {
   }
 
   function dispose() {
+    connectorDrawing.connectorCancel()
     canvas.releaseTextMeasurer()
     nodes.cancelNodePreviews()
     signals.clearInteractiveEdits()
@@ -370,8 +371,7 @@ export function createEditor(options?: EditorOptions) {
     stopUnblockEvents()
     meshFrames.disposeMeshFrames()
     unsubscribeFromGraph()
-    // A presentation's, a build preview's, a playing timeline's, and a preview's frames would go
-    // on drawing.
+    // Stop scheduling frames for presentations, previews, and the timeline.
     presenting.stopPresenting()
     presenting.stopBuildPreview()
     canvasViews.clearMotionPlayhead()

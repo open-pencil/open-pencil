@@ -207,6 +207,7 @@ export function renderFromEditorState(
       scaleTool: state.activeTool === 'SCALE',
       autoLayoutHover: state.autoLayoutHover,
       shapeHandleHover: state.shapeHandleHover,
+      quickAddHandles: profile.quickAddHandles && state.activeTool === 'SELECT',
       connectorTarget: state.connectorTarget
     },
     // Recorded pictures follow what the canvas draws, not every document change.

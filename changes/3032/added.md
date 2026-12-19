@@ -1,0 +1,1 @@
+- Selecting a shape on a board shows four quick-add handles around it: clicking one adds or connects a shape in that direction in one undo step, and dragging starts a connector from that side.

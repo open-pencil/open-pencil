@@ -484,6 +484,27 @@ test('instances following an undone component edit leave the document saved', as
   }
 })
 
+test('cancelling or undoing a connector drawn over several pointer events restores saved state', async () => {
+  await withSavedRectangle(async (editor, id, changes) => {
+    editor.select([id])
+    const drag = async (finish: () => void) => {
+      editor.connectorBegin(20, 10)
+      editor.connectorDrag(100, 10)
+      await settle()
+      finish()
+      await settle()
+    }
+    await drag(() => editor.connectorCancel())
+    expect([editor.undo.isRecording, changes.hasUnsavedChanges()]).toEqual([false, false])
+    await drag(() => editor.connectorRelease(200, 10, true))
+    expect([editor.undo.isRecording, changes.hasUnsavedChanges()]).toEqual([false, true])
+    editor.undoAction()
+    expect(changes.hasUnsavedChanges()).toBe(false)
+    editor.redoAction()
+    expect(changes.hasUnsavedChanges()).toBe(true)
+  })
+})
+
 test('a failed edit or a cancelled drag leaves a saved document saved', async () => {
   const editor = createEditor()
   const changes = createDocumentChanges(editor)

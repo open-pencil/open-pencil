@@ -14,12 +14,40 @@ import {
   viewportMatrix,
   type RotationPreview
 } from '#core/geometry'
+import { canQuickAddShape, QUICK_ADD_HANDLE, quickAddHandles } from '#core/geometry/connectors'
 import { vectorNetworkToPath } from '#core/vector'
 
 import { outlineHoveredNode } from './outline'
 
 /** Radius of a connector's end handles and of a layer's magnet dots, in screen pixels. */
 export const CONNECTOR_HANDLE_RADIUS = 5
+
+/** Draws the four controls that start a connector or add a connected shape. */
+export function drawQuickAddHandles(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  graph: SceneGraph,
+  selectedIds: ReadonlySet<string>
+) {
+  if (selectedIds.size !== 1 || !r.pageId) return
+  const [id] = selectedIds
+  const node = graph.getNode(id)
+  if (!node || !canQuickAddShape(graph, node, r.pageId)) return
+  const fill = r.auxFill
+  const stroke = r.auxStroke
+  fill.setMaskFilter(null)
+  fill.setColor(r.ck.WHITE)
+  stroke.setPathEffect(null)
+  stroke.setStrokeWidth(1)
+  stroke.setColor(r.outlineColor(node, graph))
+  const { radius, crossHalf } = QUICK_ADD_HANDLE
+  for (const { point } of quickAddHandles(graph, node, r, r.sceneGeometry(graph))) {
+    canvas.drawCircle(point.x, point.y, radius, fill)
+    canvas.drawCircle(point.x, point.y, radius, stroke)
+    canvas.drawLine(point.x - crossHalf, point.y, point.x + crossHalf, point.y, stroke)
+    canvas.drawLine(point.x, point.y - crossHalf, point.x, point.y + crossHalf, stroke)
+  }
+}
 const MAGNET_DOT_RADIUS = 4
 
 /** A connector's line traced in screen space with `paint`. */
