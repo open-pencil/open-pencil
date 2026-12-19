@@ -225,6 +225,14 @@ export function createWebhookDeliveryService(
   ): Promise<boolean> {
     const { id: endpointId, url } = endpoint
     return database.transaction().execute(async (transaction) => {
+      // The endpoint before its deliveries, as turning it off locks them, so neither blocks the
+      // other for good.
+      await transaction
+        .selectFrom('webhookEndpoint')
+        .select('id')
+        .where('id', '=', endpointId)
+        .forUpdate()
+        .execute()
       if (before && !(await before(transaction))) return false
       const paused = await transaction
         .updateTable('webhookEndpoint')

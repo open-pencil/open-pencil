@@ -27,7 +27,7 @@ The address must be HTTPS and reachable from the internet. A server your team ru
 | `document.created`, `document.renamed`, `document.trashed`, `document.restored`, `document.deleted` | A document is created, renamed, moved to Trash or back, or deleted forever from Trash. |
 | `document.changed` | A document's content changed, by a save or by restoring a version. Saves in the five minutes after the first one count as one change, so the event names the latest revision. It arrives about five minutes after the first save. |
 | `version.created` | Someone saved a named version. |
-| `status.changed` | A save, or restoring a version, changed the [status](/user-guide/statuses) of one or more layers, such as **Ready for dev**. The editor that saves reports the statuses, except from older versions of OpenPencil, with more than 1,000 layers that have one, or while a page hasn't loaded. A change isn't told when the save before or after it reported none. |
+| `status.changed` | A save, or restoring a version, changed the [status](/user-guide/statuses) of one or more layers, such as **Ready for dev**. The editor that saves reports the statuses, except from older versions of OpenPencil, with more than 1,000 layers that have one, or while a page hasn't loaded. A change isn't told when the save before or after it left them out; a save of a document where no layer has a status still counts as reporting them. |
 | `comment.created`, `comment.resolved`, `comment.reopened` | Someone commented or replied, or resolved or reopened a thread. |
 | `member.added`, `member.removed`, `member.role_changed` | Someone joined or left the workspace, or their role changed. |
 | `invitation.created` | Someone was invited to the workspace. |
