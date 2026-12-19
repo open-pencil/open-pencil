@@ -54,6 +54,16 @@ fn times_pixels(number: Option<&mut Number>, factor: f64) {
     }
 }
 
+/// A decoration length given in pixels, at double precision as the reader scales it
+/// (`scaleTextLengths`); one in percent or Figma's Auto is not a distance.
+fn times_decoration(number: Option<&mut Number>, factor: f64) {
+    if let Some(number) = number
+        && number.units == NumberUnits::Pixels
+    {
+        number.value *= factor;
+    }
+}
+
 /// A record's length field, by its accessor.
 type Length = fn(&mut NodeChange) -> Option<&mut f64>;
 
@@ -114,8 +124,8 @@ fn scale_text(props: &mut NodeChange, factor: f64) {
     }
     times_pixels(props.line_height_mut(), factor);
     times_pixels(props.letter_spacing_mut(), factor);
-    times_pixels(props.text_decoration_thickness_mut(), factor);
-    times_pixels(props.text_underline_offset_mut(), factor);
+    times_decoration(props.text_decoration_thickness_mut(), factor);
+    times_decoration(props.text_underline_offset_mut(), factor);
     let ranges = props
         .text_data_mut()
         .and_then(|text| text.style_override_table.as_mut());
@@ -143,5 +153,36 @@ fn scale_text(props: &mut NodeChange, factor: f64) {
         ] {
             times(length, factor);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pixels(value: f64) -> Option<Number> {
+        Some(Number {
+            value,
+            units: NumberUnits::Pixels,
+        })
+    }
+
+    #[test]
+    fn decoration_lengths_take_the_double_product_as_the_reader_does() {
+        let mut props = NodeChange::default();
+        props.set_text_decoration_thickness(pixels(1.1));
+        props.set_text_underline_offset(pixels(2.3));
+        props.set_line_height(pixels(1.1));
+        scale(&mut props, 1.3);
+        assert_eq!(
+            props.text_decoration_thickness(),
+            pixels(1.1 * 1.3).as_ref()
+        );
+        assert_eq!(props.text_underline_offset(), pixels(2.3 * 1.3).as_ref());
+        // Spacing lengths stay at Figma's single precision.
+        assert_eq!(
+            props.line_height(),
+            pixels(scaled_length(1.1, 1.3)).as_ref()
+        );
     }
 }
