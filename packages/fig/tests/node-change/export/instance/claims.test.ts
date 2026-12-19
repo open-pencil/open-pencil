@@ -227,6 +227,41 @@ describe('exporting an instance’s claims on its layers', () => {
     expect(claim?.strokeWeight).toBe(4)
   })
 
+  test('claims a recorded stroke weight at what its binding shows, past recorded strokes', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const collection = graph.createCollection('Lines')
+    const weight = graph.createVariable('weight', 'FLOAT', collection.id, 1)
+    const component = graph.createNode('COMPONENT', page.id)
+    const black = { type: 'SOLID' as const, color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1 }
+    const stroke = { ...black, visible: true, weight: 1, align: 'INSIDE' as const }
+    graph.createNode('RECTANGLE', component.id, {
+      overrideKey: '2:20',
+      strokes: [stroke],
+      strokeWeight: 1,
+      boundVariables: { strokeWeight: weight.id }
+    })
+    const instance = expectDefined(graph.createInstance(component.id, page.id), 'instance')
+    const [rect] = graph.getChildren(instance.id)
+    const red = { ...stroke, color: { r: 1, g: 0, b: 0, a: 1 } }
+    graph.updateNode(rect.id, { strokes: [red] })
+    recordInstanceOverride(graph, rect.id, ['strokes', 'strokeWeight'])
+    // The variable now resolves to 4 where the copy sits, and the copy draws its strokes so.
+    graph.updateNode(rect.id, { strokes: [{ ...red, weight: 4 }], strokeWeight: 4 })
+
+    const [change] = sceneNodeToKiwi(
+      graph.getNode(instance.id) ?? instance,
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
+
+    const [claim] = symbolDataOf(change)?.symbolOverrides ?? []
+    expect(claim?.strokeWeight).toBe(4)
+  })
+
   test('claims on a scaled instance are written in its own space, from what it records', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]

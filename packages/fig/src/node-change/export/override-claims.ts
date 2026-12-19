@@ -304,8 +304,12 @@ function claimedLayer(graph: SceneGraph, instance: SceneNode, target: SceneNode)
     (field) => driven.has(field) || shownPaints.has(field)
   )
   // Recorded strokes hold the line values of when they were recorded; recorded line fields since
-  // win, as a new copy draws them.
-  applySyncedStrokeLines(target, recorded, (field) => Object.hasOwn(recorded, field))
+  // win, as a new copy draws them, and a bound one shows what its variable resolves to.
+  applySyncedStrokeLines(
+    target,
+    recorded,
+    (field) => Object.hasOwn(recorded, field) || Object.hasOwn(target.boundVariables, field)
+  )
   const differs = Object.entries(recorded).some(
     ([field, value]) => !isEqual(value, target[field as keyof SceneNode])
   )
