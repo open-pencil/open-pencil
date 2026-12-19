@@ -61,3 +61,36 @@ test('converting writes every layer it changes, even where the overrides read th
   expect(written.has(instance.id)).toBe(true)
   expect(isLegacyInstanceLayer(graph, instance)).toBe(false)
 })
+
+test('an instance whose component has not arrived keeps its earlier overrides until it converts', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  // The component's page is still loading: the instance and its copy arrived without it.
+  const instance = graph.createNode('INSTANCE', page, { componentId: 'component' })
+  const copy = graph.createNode('FRAME', instance.id, {
+    name: 'Header',
+    opacity: 0.5,
+    componentId: 'header'
+  })
+  instance.instanceOverrides = {
+    self: new Map(),
+    layers: new Map(),
+    legacyCopies: new Map([[copy.id, new Map([['opacity', 0.5]])]])
+  }
+  const written: string[] = []
+  const stop = graph.onNodeEvents({ updated: (id) => written.push(id) })
+
+  migrateRoomInstanceLayers(graph)
+
+  expect(written).not.toContain(instance.id)
+  expect(instance.instanceOverrides.legacyCopies?.get(copy.id)?.get('opacity')).toBe(0.5)
+
+  const component = graph.createNodeWithId('component', 'COMPONENT', page, { name: 'Card' })
+  graph.createNodeWithId('header', 'FRAME', component.id, { name: 'Header' })
+  migrateRoomInstanceLayers(graph)
+  stop()
+
+  expect(written).toContain(instance.id)
+  expect(instance.instanceOverrides.legacyCopies).toBeUndefined()
+  expect(instance.instanceOverrides.layers.get('header')?.get('opacity')).toBe(0.5)
+})

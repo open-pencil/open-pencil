@@ -283,18 +283,16 @@ function holdsLegacyLayers(graph: SceneGraph): boolean {
 }
 
 /**
- * Bring a graph whose instance copies have ids of their own, as graphs had before copies were
- * named by their paths, to the current model: copies are renamed `I<owner>;<path>` after the
- * component layers they copy, overrides keyed by copy ids move to their outermost instance by
- * path, and copies stop linking to their sources through `componentId`. Layers that match no
- * component layer stay as the instance's own.
+ * Takes the overrides every layer kept by copy id off it: merged by copy across the layers that
+ * held them, and as each layer held them, for those a migration cannot place yet.
  */
-export function migrateInstanceLayers(graph: SceneGraph): void {
-  if (!holdsLegacyLayers(graph)) return
+function takeLegacyOverrides(graph: SceneGraph) {
   const legacy: LegacyFields = new Map()
+  const holders = new Map<SceneNode, LegacyFields>()
   for (const node of graph.getAllNodes()) {
     const copies = takeLegacyCopies(node.instanceOverrides)
     if (!copies) continue
+    holders.set(node, copies)
     // An instance's own overrides keep their key; their flags take the values it shows.
     const { self } = node.instanceOverrides
     for (const [field, value] of self) self.set(field, legacyValue(node, field, value))
@@ -304,6 +302,19 @@ export function migrateInstanceLayers(graph: SceneGraph): void {
       legacy.set(id, merged)
     }
   }
+  return { legacy, holders }
+}
+
+/**
+ * Bring a graph whose instance copies have ids of their own, as graphs had before copies were
+ * named by their paths, to the current model: copies are renamed `I<owner>;<path>` after the
+ * component layers they copy, overrides keyed by copy ids move to their outermost instance by
+ * path, and copies stop linking to their sources through `componentId`. Layers that match no
+ * component layer stay as the instance's own.
+ */
+export function migrateInstanceLayers(graph: SceneGraph): void {
+  if (!holdsLegacyLayers(graph)) return
+  const { legacy, holders } = takeLegacyOverrides(graph)
   const migration: Migration = {
     graph,
     renames: new Map(),
@@ -316,10 +327,12 @@ export function migrateInstanceLayers(graph: SceneGraph): void {
   if (root) migrateOwners(migration, root)
   if (migration.renames.size === 0 && legacy.size === 0) return
 
+  const unresolved = new Set<string>()
   for (const [copyId, fields] of legacy) {
     const address = parseInstanceLayerId(current(migration, copyId))
     const owner = address ? graph.getNode(address.owner) : undefined
     const copy = graph.getNode(copyId)
+    if (copy && !address) unresolved.add(copyId)
     if (!address || !owner || !copy) continue
     for (const [field, value] of fields)
       if (field !== 'sourceComponentId' && field !== 'componentId')
@@ -330,5 +343,18 @@ export function migrateInstanceLayers(graph: SceneGraph): void {
           legacyValue(copy, field, value)
         )
   }
+  keepUnresolved(holders, unresolved)
   graph.renameNodes(migration.renames)
+}
+
+/**
+ * Gives the overrides of copies that stayed unnamed, such as those of an instance whose component
+ * has not arrived yet, back to the layers that held them, so a later migration moves them.
+ */
+function keepUnresolved(holders: Map<SceneNode, LegacyFields>, unresolved: Set<string>): void {
+  if (unresolved.size === 0) return
+  for (const [holder, copies] of holders) {
+    const kept = new Map([...copies].filter(([id]) => unresolved.has(id)))
+    if (kept.size > 0) holder.instanceOverrides.legacyCopies = kept
+  }
 }
