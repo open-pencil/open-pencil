@@ -61,6 +61,18 @@ describe('following an upload', () => {
     expect(await following).toBe('failed')
   })
 
+  test('fails for an uploaded copy while a save set aside for it waits for the person', async () => {
+    await store.updateMeta('doc', { syncStatus: 'synced' })
+    await getOutbox().enqueue({
+      canvasId: 'doc',
+      type: 'putCanvas',
+      revision: 0,
+      nextAttemptAt: PARKED_ATTEMPT_AT,
+      conflict: { remoteRevision: null }
+    })
+    expect(await followUpload('doc')).toBe('failed')
+  })
+
   test('stops following when asked, leaving the upload be', async () => {
     const stop = new AbortController()
     const following = followUpload('doc', { signal: stop.signal })

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'bun:test'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'bun:test'
 
 import { fetchStub } from '@open-pencil/test-support/fetch'
 
@@ -73,15 +73,24 @@ function bearer(init: RequestInit | undefined): string | null {
   return new Headers(init?.headers).get('authorization')
 }
 
+/** The globals a desktop stand-in replaces, as the runtime had them, put back after each test. */
+const saved = new Map<string, PropertyDescriptor | undefined>()
+
+beforeAll(() => {
+  for (const name of ['window', 'navigator', 'location'])
+    saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
+})
+
 afterEach(async () => {
   if ('window' in globalThis) {
     Reflect.deleteProperty(globalThis.window, '__OPENPENCIL_DESKTOP_CAPABILITIES__')
   }
   await clearTauriMocks()
   vi.restoreAllMocks()
-  Reflect.deleteProperty(globalThis, 'window')
-  Reflect.deleteProperty(globalThis, 'navigator')
-  Reflect.deleteProperty(globalThis, 'location')
+  for (const [name, descriptor] of saved) {
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor)
+    else Reflect.deleteProperty(globalThis, name)
+  }
 })
 
 describe('MCP health probe diagnostics', () => {

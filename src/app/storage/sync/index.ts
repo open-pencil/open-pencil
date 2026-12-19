@@ -9,11 +9,15 @@ export {
   adoptStoredVersion,
   dropCanvasUploads,
   keepBothVersions,
+  readConflictedDocuments,
+  readStorageConflict,
   replaceStoredVersion,
+  StorageConflictChangedError,
   takeStoredVersion
 } from './conflicts'
 export { followUpload, type UploadOutcome } from './follow'
 export { createMemoryOutbox, getOutbox, resetOutboxForTests } from './outbox'
+export { documentsWithQueuedSaves, hasUnsentWork } from './queued'
 export {
   persistStorageCanvasLocally,
   seedStorageCanvasFromRemote,
@@ -34,5 +38,8 @@ export {
   supersedePutCanvasJobs,
   type OutboxJob,
   type OutboxJobType,
+  type StorageConflict,
+  type StorageContentWithBase,
+  type StorageSaveBase,
   type SyncUIState
 } from './types'

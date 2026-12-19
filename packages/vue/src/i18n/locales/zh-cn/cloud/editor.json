@@ -142,6 +142,7 @@
   "conflictYourCopyName": "{name}（你的副本）",
   "conflictYouOnThisDevice": "你，在此设备上",
   "conflictResolveFailed": "无法解决冲突。你的更改仍保存在此设备上。",
+  "conflictCopyKept": "你的版本已另存为副本“{name}”。",
   "statusViewOnlyDetail": "你可以浏览并跟随他人，但你的更改不会传给任何人。",
   "statusStorageFull": "存储空间已满",
   "statusStorageFullDetail": "此文件的所有者已用完全部存储空间，因此在腾出空间或升级方案之前只能查看。仍可打开、下载和删除。",

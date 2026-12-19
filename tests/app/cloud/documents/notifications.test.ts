@@ -10,8 +10,7 @@ import { cloudRoomPermissions, cloudRoomsAtStorageLimit } from '@/app/cloud/room
 import { CLOUD_STORAGE_PROVIDER_ID } from '@/app/cloud/sessions/token'
 import type { StorageDocumentBinding } from '@/app/integrations/storage/types'
 import * as notifications from '@/app/shell/notifications'
-import * as localStore from '@/app/storage/local-store'
-import type { LocalCanvasMeta } from '@/app/storage/local-store'
+import * as sync from '@/app/storage/sync'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 import { closeTab, createTab } from '@/app/tabs'
 
@@ -19,7 +18,8 @@ const DOCUMENT = '6f1d2c3b-4a5e-4f60-8b71-92a3b4c5d6e7'
 const LOCATION = { providerId: CLOUD_STORAGE_PROVIDER_ID, profileId: 'server', containerId: 'w' }
 
 let notify: Mock<typeof notifications.notify>
-let status: LocalCanvasMeta['syncStatus'] = 'pending'
+/** Whether the document's first queued save waits on a conflict, as the queue says. */
+let status: 'conflict' | 'synced' = 'synced'
 let stop: () => void = () => undefined
 let openedIds: string[] = []
 
@@ -32,8 +32,8 @@ function openCloudTab() {
   return { ...tab, binding }
 }
 
-/** The sync engine records the document's status and says it changed, as after an upload. */
-async function syncs(next: LocalCanvasMeta['syncStatus']) {
+/** The sync engine parks or uploads the document's save and says it changed, as after an upload. */
+async function syncs(next: typeof status) {
   status = next
   emitStorageWorkspaceEvent({ ...LOCATION, documentId: DOCUMENT, kind: 'changed' })
   await Bun.sleep(0)
@@ -42,12 +42,10 @@ async function syncs(next: LocalCanvasMeta['syncStatus']) {
 const shown = () => notify.mock.calls.map(([notice]) => [notice.event, notice.tabId])
 
 beforeEach(() => {
-  status = 'pending'
+  status = 'synced'
   notify = spyOn(notifications, 'notify').mockImplementation(() => undefined)
-  spyOn(localStore, 'getLocalCanvasStore').mockReturnValue(
-    asDouble<ReturnType<typeof localStore.getLocalCanvasStore>>({
-      getMeta: async () => asDouble<LocalCanvasMeta>({ syncStatus: status })
-    })
+  spyOn(sync, 'readStorageConflict').mockImplementation(async () =>
+    status === 'conflict' ? { revision: 1, conflictRevision: null } : null
   )
   stop = watchCloudDocumentNotices()
 })

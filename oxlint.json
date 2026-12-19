@@ -495,7 +495,8 @@
         "src/app/code/sandbox/frame.ts",
         "src/app/code/sandbox/worker/index.ts",
         "src/app/editor/present/link.ts",
-        "src/app/editor/present/presenter.ts"
+        "src/app/editor/present/presenter.ts",
+        "src/app/storage/workspace/events.ts"
       ],
       "rules": {
         "unicorn/require-post-message-target-origin": "off"

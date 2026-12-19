@@ -1,11 +1,24 @@
 import { compareCodeUnits } from '@open-pencil/std/strings'
 
+import type { UpdateLocalCanvasMetaOptions } from '@/app/storage/local-store/store'
 import type {
   LocalCanvasIndexInput,
   LocalCanvasMeta,
   LocalCanvasState,
   LocalCanvasWriteInput
 } from '@/app/storage/local-store/types'
+
+/** Whether a meta update made with `options` applies to the row as it is. */
+export function metaUpdateApplies(
+  existing: LocalCanvasMeta,
+  options: UpdateLocalCanvasMetaOptions = {}
+): boolean {
+  if (options.expectedRevision != null && existing.revision !== options.expectedRevision) {
+    return false
+  }
+  const since = options.unlessSyncedSince
+  return since == null || existing.syncedRevision == null || existing.syncedRevision < since
+}
 
 /** Newest-first, tombstones hidden unless asked for. */
 export function sortAndFilterMetas(
@@ -17,19 +30,27 @@ export function sortAndFilterMetas(
 }
 
 /**
- * Local edits keep the revision they build on and any unresolved conflict; bytes written straight
- * from the provider replace the base revision and leave nothing to resolve.
+ * Local edits keep the revision they build on, or take the one the save names, and any
+ * unresolved conflict; bytes written straight from the provider replace the base revision, are
+ * that revision, and leave nothing to resolve.
  */
 function writtenRevisions(
   input: LocalCanvasWriteInput,
-  existing: LocalCanvasMeta | null
-): Pick<LocalCanvasMeta, 'remoteRevision' | 'conflictRevision'> {
+  existing: LocalCanvasMeta | null,
+  revision: number
+): Pick<LocalCanvasMeta, 'remoteRevision' | 'syncedRevision' | 'syncedRemoteRevision'> {
   if (input.remoteRevision !== undefined) {
-    return { remoteRevision: input.remoteRevision, conflictRevision: null }
+    return {
+      remoteRevision: input.remoteRevision,
+      syncedRevision: revision,
+      syncedRemoteRevision: input.remoteRevision
+    }
   }
   return {
-    remoteRevision: existing?.remoteRevision ?? null,
-    conflictRevision: existing?.conflictRevision ?? null
+    remoteRevision:
+      input.editedFrom !== undefined ? input.editedFrom : (existing?.remoteRevision ?? null),
+    syncedRevision: existing?.syncedRevision ?? null,
+    syncedRemoteRevision: existing?.syncedRemoteRevision ?? null
   }
 }
 
@@ -49,16 +70,39 @@ function canvasIdentity(input: CanvasIdentity, existing: LocalCanvasMeta | null)
   }
 }
 
+/** A conditional write found the copy moved on from the revision it was for, and left it. */
+export class LocalCopyChangedError extends Error {
+  constructor(id: string) {
+    super(`The local copy of ${id} changed`)
+    this.name = 'LocalCopyChangedError'
+  }
+}
+
+/**
+ * Refuses a conditional write over a copy that moved on from its `ifRevision`, or is gone; with a
+ * null one, over a copy written since there was none.
+ */
+export function checkWriteOver(input: LocalCanvasWriteInput, existing: LocalCanvasMeta | null) {
+  if (input.ifRevision !== undefined && (existing?.revision ?? null) !== input.ifRevision) {
+    throw new LocalCopyChangedError(input.id)
+  }
+  const since = input.unlessSyncedSince
+  if (since != null && existing?.syncedRevision != null && existing.syncedRevision >= since) {
+    throw new LocalCopyChangedError(input.id)
+  }
+}
+
 /** Meta row for a full canvas write (fig bytes present). */
 export function buildWriteMeta(
   input: LocalCanvasWriteInput,
   existing: LocalCanvasMeta | null,
   hasThumb: boolean
 ): LocalCanvasMeta {
+  const revision = input.revision ?? (existing ? existing.revision + 1 : 1)
   return {
     ...canvasIdentity(input, existing),
     updatedAt: input.updatedAt ?? new Date().toISOString(),
-    revision: input.revision ?? (existing ? existing.revision + 1 : 1),
+    revision,
     syncStatus: input.syncStatus ?? 'pending',
     lastSyncedAt: existing?.lastSyncedAt ?? null,
     lastSyncError: input.syncStatus === 'synced' ? null : (existing?.lastSyncError ?? null),
@@ -68,7 +112,7 @@ export function buildWriteMeta(
     hasThumb,
     figSize: input.figBytes instanceof Blob ? input.figBytes.size : input.figBytes.byteLength,
     lastOpenedAt: existing?.lastOpenedAt,
-    ...writtenRevisions(input, existing)
+    ...writtenRevisions(input, existing, revision)
   }
 }
 
@@ -77,6 +121,7 @@ export function buildIndexMeta(
   input: LocalCanvasIndexInput,
   existing: LocalCanvasMeta | null
 ): LocalCanvasMeta {
+  const remoteRevision = input.remoteRevision ?? existing?.remoteRevision ?? null
   return {
     ...canvasIdentity(input, existing),
     updatedAt: input.updatedAt,
@@ -87,8 +132,9 @@ export function buildIndexMeta(
     tombstoned: false,
     hasFig: input.hasFig ?? existing?.hasFig ?? false,
     hasThumb: input.hasThumb ?? existing?.hasThumb ?? false,
-    remoteRevision: input.remoteRevision ?? existing?.remoteRevision ?? null,
-    conflictRevision: existing?.conflictRevision ?? null
+    remoteRevision,
+    syncedRevision: existing?.syncedRevision ?? null,
+    syncedRemoteRevision: existing?.syncedRemoteRevision ?? null
   }
 }
 

@@ -106,6 +106,8 @@ export function createEditorStoreModules(
     hasWritableSource: documentIO.hasWritableSource,
     getSourceIdentity: documentIO.getSourceIdentity,
     getStorageBinding: documentIO.getStorageBinding,
+    getStorageSaveBase: documentIO.getStorageSaveBase,
+    setStorageSaveBase: documentIO.setStorageSaveBase,
     getRecoveryId: documentIO.getRecoveryId,
     adoptRecoverySnapshot: documentIO.adoptRecoverySnapshot,
     persistRecoveryNow: documentIO.persistRecoveryNow,

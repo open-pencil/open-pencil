@@ -3,6 +3,7 @@ import { effectScope, onScopeDispose, watch } from 'vue'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
 import { getOutbox } from '@/app/storage/sync/outbox'
 import { uploadProgressByCanvas } from '@/app/storage/sync/progress'
+import { documentsWithQueuedSaves, hasUnsentWork } from '@/app/storage/sync/queued'
 import { syncUIState } from '@/app/storage/sync/status'
 import { isParkedJob } from '@/app/storage/sync/types'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
@@ -13,11 +14,11 @@ export type UploadOutcome = 'uploaded' | 'failed' | 'stopped'
 /** Whether the document is on its storage, waits for the person, or is still on its way. */
 async function uploadState(documentId: string): Promise<'uploaded' | 'failed' | null> {
   const meta = await getLocalCanvasStore().getMeta(documentId)
-  if (meta?.syncStatus === 'synced') return 'uploaded'
   if (meta?.syncStatus === 'error' || meta?.syncStatus === 'trashed') return 'failed'
   // The engine parks a job it cannot finish until the person acts, rather than dropping it.
-  const jobs = await getOutbox().list()
-  return jobs.some((job) => job.canvasId === documentId && isParkedJob(job)) ? 'failed' : null
+  const jobs = (await getOutbox().list()).filter((job) => job.canvasId === documentId)
+  if (jobs.some(isParkedJob)) return 'failed'
+  return meta && !hasUnsentWork(meta, await documentsWithQueuedSaves()) ? 'uploaded' : null
 }
 
 /**
