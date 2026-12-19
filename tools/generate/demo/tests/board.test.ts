@@ -27,6 +27,6 @@ describe('demo board', () => {
     expect(kinds.filter((type) => type === 'STICKY')).toHaveLength(4)
     expect(kinds.filter((type) => type === 'TEXT')).toHaveLength(2)
     expect(kinds.filter((type) => type === 'SHAPE_WITH_TEXT')).toHaveLength(6)
-    expect(kinds.filter((type) => type === 'CONNECTOR')).toHaveLength(8)
+    expect(kinds.filter((type) => type === 'CONNECTOR')).toHaveLength(9)
   })
 })

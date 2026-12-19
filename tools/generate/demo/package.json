@@ -12,6 +12,8 @@
     "./board/names": "./src/board/names.ts",
     "./deck": "./src/deck/build.ts",
     "./deck/names": "./src/deck/names.ts",
+    "./motion": "./src/motion/build.ts",
+    "./motion/names": "./src/motion/names.ts",
     "./recorded-turn": "./src/landing/recorded-turn.ts"
   },
   "scripts": {

@@ -120,6 +120,11 @@
       "import": "./dist/io/formats/fig/index.js",
       "default": "./dist/io/formats/fig/index.js"
     },
+    "./io/formats/lottie": {
+      "types": "./dist/io/formats/lottie/index.d.ts",
+      "import": "./dist/io/formats/lottie/index.js",
+      "default": "./dist/io/formats/lottie/index.js"
+    },
     "./io/formats/html": {
       "types": "./dist/io/formats/html/index.d.ts",
       "import": "./dist/io/formats/html/index.js",

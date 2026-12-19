@@ -161,12 +161,12 @@ function fakeCloud() {
 }
 
 describe('publishing a gallery example', () => {
-  test('creates the document on its first run and saves the file', async () => {
+  test('creates the document on its first run, describes it, and only then saves the file', async () => {
     const server = fakeCloud()
     const outcome = await server.publish('Welcome tour', file('first'))
     expect(outcome).toMatchObject({ created: true, uploaded: true, described: true, version: null })
     expect(server.documents.map((document) => document.name)).toEqual(['Welcome tour'])
-    expect(server.calls).toEqual(['create', 'upload', 'describe'])
+    expect(server.calls).toEqual(['create', 'describe', 'upload'])
   })
 
   test('saves nothing when the file is unchanged, and a new revision when it changed', async () => {
@@ -176,7 +176,14 @@ describe('publishing a gallery example', () => {
     await Bun.sleep(2100)
     expect(await server.publish('Tour', file('first'))).toMatchObject({ uploaded: false })
     expect(await server.publish('Tour', file('second'))).toMatchObject({ uploaded: true })
-    expect(server.calls).toEqual(['create', 'upload', 'describe', 'upload'])
+    expect(server.calls).toEqual(['create', 'describe', 'upload', 'upload'])
+  })
+
+  test('describes a published example only once its new file is saved', async () => {
+    const server = fakeCloud()
+    await server.publish('Tour', file('first'), undefined, 'A tour.')
+    await server.publish('Tour', file('second'), undefined, 'A tour of the editor.')
+    expect(server.calls).toEqual(['create', 'describe', 'upload', 'upload', 'describe'])
   })
 
   test('saves the file again when only its cover changed', async () => {
