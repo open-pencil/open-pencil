@@ -1,6 +1,7 @@
 import {
   RELAY_DOCUMENT_PARAM,
   type CollaborationPrincipal,
+  type CollaborationReadOnly,
   type CollaborationTicket,
   type CollaborationTicketRequest,
   type DocumentPermission,
@@ -46,7 +47,7 @@ export type CollaborationTicketClaims = {
   principal: CollaborationPrincipal
   permission: DocumentPermission
   /** Why a peer who could edit only views, which the editor explains; never part of the token. */
-  readOnly?: 'storage-limit'
+  readOnly?: CollaborationReadOnly
   roomEpoch: number
   /**
    * The collaboration format the editor's build records the document in, which the relay holds
@@ -146,15 +147,25 @@ export function createCollaborationTicketService({
    * not say, views it instead: its edits would write the document back in its own format and undo
    * what was converted. A format newer than this server's own is one no released build records,
    * so it is not kept and its editor views: Cloud deploys before the builds that raise it.
+   *
+   * An editor that said its format and is behind the room's is told so (`editor-outdated`), so it
+   * can offer to update; one that said none is a build that reads no such reason and is not told.
    */
   async function formatPermission(
     document: { id: string; collaborationFormat: number },
     request: CollaborationTicketRequest | undefined,
     permission: DocumentPermission
-  ): Promise<{ permission: DocumentPermission; treeFormat: number }> {
+  ): Promise<{
+    permission: DocumentPermission
+    treeFormat: number
+    readOnly?: CollaborationReadOnly
+  }> {
     const format = request?.treeFormat ?? 0
     const view = { permission: 'view' as const, treeFormat: format }
-    if (permission !== 'edit' || format < document.collaborationFormat) return view
+    if (permission !== 'edit') return view
+    if (format < document.collaborationFormat) {
+      return request?.treeFormat === undefined ? view : { ...view, readOnly: 'editor-outdated' }
+    }
     if (format > TREE_FORMAT) return view
     if (format > document.collaborationFormat) {
       await database
@@ -169,7 +180,8 @@ export function createCollaborationTicketService({
 
   /**
    * The permission and format a ticket carries. Storage is checked first, so only a ticket that
-   * still edits records its format for the document.
+   * still edits records its format for the document, and the storage limit is the reason it gives
+   * when both would leave it to view.
    */
   async function formattedPermission(
     document: { id: string; collaborationFormat: number },
@@ -178,7 +190,8 @@ export function createCollaborationTicketService({
   ) {
     const stored = await ticketPermission(document.id, permission)
     const formatted = await formatPermission(document, request, stored.permission)
-    return { ...stored, ...formatted }
+    const readOnly = stored.readOnly ?? formatted.readOnly
+    return { ...formatted, ...(readOnly && { readOnly }) }
   }
 
   return {
