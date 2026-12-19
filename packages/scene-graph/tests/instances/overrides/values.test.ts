@@ -111,6 +111,30 @@ describe('override values', () => {
     expect(graph.getNode(copyId)?.text).toBe('From variable')
   })
 
+  test('a copy built again keeps text and visibility its owner records over their binding', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const card = graph.createNode('COMPONENT', page, { name: 'Card' })
+    const label = graph.createNode('TEXT', card.id, { name: 'Label', text: 'Default' })
+    const collection = graph.createCollection('Copy')
+    const title = graph.createVariable('Title', 'STRING', collection.id, 'From variable')
+    const shown = graph.createVariable('Shown', 'BOOLEAN', collection.id, true)
+    graph.bindVariable(label.id, 'text', title.id)
+    graph.bindVariable(label.id, 'visible', shown.id)
+    const instance = expectDefined(graph.createInstance(card.id, page), 'instance')
+    const copyId = instanceLayerId(instance.id, [label.id])
+    // An outer instance's edit of a bound value wins over the variable, as a sync keeps it.
+    setInstanceOverride(instance.instanceOverrides, [label.id], 'text', 'Custom')
+    setInstanceOverride(instance.instanceOverrides, [label.id], 'visible', false)
+    graph.deleteNode(copyId)
+
+    graph.syncInstances(card.id)
+
+    const copy = expectDefined(graph.getNode(copyId), 'copy')
+    expect(copy.text).toBe('Custom')
+    expect(copy.visible).toBe(false)
+  })
+
   /** A card whose rectangle binds its opacity to a variable that is 0.5 in a second mode. */
   function cardWithModes() {
     const { graph, card, rect, instance, copyId } = scaledCard()

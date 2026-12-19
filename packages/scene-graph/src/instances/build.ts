@@ -124,6 +124,7 @@ export function createCopy(
       reboundValues = VALUE_BINDING_FIELDS.filter(
         (field) =>
           !driven.has(field) &&
+          !overridden.has(field) &&
           Object.hasOwn(bindings.boundVariables, field) &&
           bindings.boundVariables[field] !== scaled.boundVariables[field]
       )
@@ -143,7 +144,7 @@ export function createCopy(
       const bound = props.boundVariables ?? scaled.boundVariables
       rebound = newlyBoundNumbers({}, bound)
       reboundValues = VALUE_BINDING_FIELDS.filter(
-        (field) => !driven.has(field) && Object.hasOwn(bound, field)
+        (field) => !driven.has(field) && !overridden.has(field) && Object.hasOwn(bound, field)
       )
     }
     // Strokes win over line fields on creation, so recorded line fields go on the strokes too.
