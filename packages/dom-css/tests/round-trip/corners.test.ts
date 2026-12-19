@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { sceneNodeToDesignDocument, type DesignElement } from '@open-pencil/dom-css/export'
 import { designDocumentToSceneGraph } from '@open-pencil/dom-css/scene-graph'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { smoothedCorners } from '@open-pencil/scene-graph/paths'
 import { firstLayer } from '@open-pencil/test-support/dom-css'
 
 /** A frame's corners after the CSS export and back: what an HTML import of the export reads. */
@@ -89,5 +90,75 @@ describe('smoothed corners through CSS', () => {
     const layer = firstLayer(graph)
     expect(layer?.cornerSmoothing).toBe(0)
     expect(layer?.cornerRadius).toBe(24)
+  })
+
+  test('corners Figma shrinks to fit come back at the radii Figma draws them with', () => {
+    // On a 100px square a 200px corner leaves its neighbours little room, so Figma draws smaller.
+    const props = {
+      width: 100,
+      height: 100,
+      independentCorners: true,
+      topLeftRadius: 200,
+      topRightRadius: 10,
+      bottomRightRadius: 10,
+      bottomLeftRadius: 10,
+      cornerSmoothing: 1
+    }
+    const fitted = smoothedCorners({ ...props, cornerRadius: 0 }, 100, 100)
+    const layer = roundTrip(props)
+    expect(layer.topLeftRadius).toBeCloseTo(fitted.topLeft.radius, 1)
+    expect(layer.topRightRadius).toBeCloseTo(fitted.topRight.radius, 1)
+    expect(layer.bottomRightRadius).toBeCloseTo(fitted.bottomRight.radius, 1)
+    expect(layer.bottomLeftRadius).toBeCloseTo(fitted.bottomLeft.radius, 1)
+  })
+
+  test('each corner comes back by its own shape, whichever corner is round', () => {
+    // The 90px top right corner takes the room the others would smooth into, so they stay round.
+    const layer = roundTrip({
+      width: 100,
+      height: 100,
+      independentCorners: true,
+      topLeftRadius: 10,
+      topRightRadius: 90,
+      bottomRightRadius: 10,
+      bottomLeftRadius: 10,
+      cornerSmoothing: 1
+    })
+    expect(layer.cornerSmoothing).toBeGreaterThan(0)
+    expect(layer.topLeftRadius).toBeCloseTo(10, 1)
+    expect(layer.bottomLeftRadius).toBeCloseTo(10, 1)
+  })
+
+  function imported(style: Record<string, string>) {
+    return firstLayer(
+      designDocumentToSceneGraph({
+        type: 'document',
+        children: [
+          {
+            type: 'element',
+            tagName: 'div',
+            attrs: {},
+            computedStyle: { width: '200px', height: '200px', ...style },
+            children: []
+          }
+        ]
+      })
+    )
+  }
+
+  test('a square corner shape, an infinite superellipse, stays a plain rounded corner', () => {
+    const layer = imported({ 'border-radius': '24px', 'corner-shape': 'square' })
+    expect(layer?.cornerSmoothing).toBe(0)
+    expect(layer?.cornerRadius).toBe(24)
+  })
+
+  test('a longhand beside the shorthand overrides only its own corner', () => {
+    const layer = imported({
+      'border-radius': '47.12px',
+      'corner-shape': 'superellipse(1.29)',
+      'corner-bottom-right-shape': 'superellipse(1.29)'
+    })
+    expect(layer?.cornerSmoothing).toBe(0.6)
+    expect(layer?.cornerRadius).toBeCloseTo(40, 1)
   })
 })

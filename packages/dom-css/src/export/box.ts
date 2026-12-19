@@ -28,11 +28,17 @@ const CORNERS = [
  * A radius as CSS writes it, scaled for a smoothed corner. A radius bound to a variable stays
  * bound, scaled in a `calc()`.
  */
-function radiusCSS(css: FieldCSS, field: string, radius: number, scale: number): string {
+function radiusCSS(css: FieldCSS, field: string, radius: number, corner: FittedCorner): string {
+  // A radius Figma shrank to fit its edges is no longer the variable's value.
+  if (corner.radius !== radius) return px(round(corner.radius * corner.scale, 2))
   const own = css(field, px(radius))
-  if (scale === 1) return own
+  if (corner.scale === 1) return own
+  const { scale } = corner
   return own === px(radius) ? px(round(radius * scale, 2)) : `calc(${own} * ${round(scale, 3)})`
 }
+
+/** A corner as the export writes it: the radius Figma draws it with, its CSS scale, and its K. */
+type FittedCorner = { radius: number; scale: number; k: number }
 
 /** A `superellipse()` K as `corner-shape` writes it: `round` for a corner drawn round. */
 function cornerShapeCSS(k: number): string {
@@ -53,14 +59,16 @@ export function addCornerRadii(
     return
   }
   const smoothed = node.cornerSmoothing > 0 ? smoothedCorners(node, node.width, node.height) : null
-  const shapeOf = (corner: SmoothCornerKey) => {
+  const shapeOf = (corner: SmoothCornerKey, radius: number): FittedCorner => {
     const fitted = smoothed?.[corner]
-    return fitted && fitted.radius > 0 ? cssCorner(1, fitted.smoothing) : { radius: 1, k: 1 }
+    if (!fitted || fitted.radius <= 0) return { radius, scale: 1, k: 1 }
+    const { radius: scale, k } = cssCorner(1, fitted.smoothing)
+    return { radius: fitted.radius, scale, k }
   }
   if (node.independentCorners) {
     const shapes = CORNERS.map(([property, field, corner]) => {
-      const shape = shapeOf(corner)
-      if (node[field] > 0) style[property] = radiusCSS(css, field, node[field], shape.radius)
+      const shape = shapeOf(corner, node[field])
+      if (node[field] > 0) style[property] = radiusCSS(css, field, node[field], shape)
       return cornerShapeCSS(shape.k)
     })
     if (shapes.some((shape) => shape !== 'round'))
@@ -69,8 +77,8 @@ export function addCornerRadii(
   }
 
   if (node.cornerRadius <= 0) return
-  const shape = shapeOf('topLeft')
-  style['border-radius'] = radiusCSS(css, 'cornerRadius', node.cornerRadius, shape.radius)
+  const shape = shapeOf('topLeft', node.cornerRadius)
+  style['border-radius'] = radiusCSS(css, 'cornerRadius', node.cornerRadius, shape)
   if (shape.k > 1) style['corner-shape'] = cornerShapeCSS(shape.k)
 }
 

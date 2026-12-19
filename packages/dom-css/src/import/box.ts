@@ -332,48 +332,45 @@ const CORNER_SHAPE_LONGHANDS = [
 ] as const
 
 /**
- * Each corner's shape as a K, top left, top right, bottom right, bottom left: from the longhands
- * computed styles report, else the shorthand, which spreads one to four values as `border-radius`
- * does.
+ * Each corner's shape as a K, top left, top right, bottom right, bottom left: the shorthand, which
+ * spreads one to four values as `border-radius` does, then any longhand set beside it.
  */
 function cornerShapes(style: DesignStyleDeclaration): (number | null)[] {
-  const longhands = CORNER_SHAPE_LONGHANDS.map((property) => pickStyle(style, property))
-  if (longhands.some((value) => value !== undefined))
-    return longhands.map((value) => (value === undefined ? 1 : cornerShapeK(value)))
   const values = splitCSSValue(pickStyle(style, 'corner-shape') ?? '').map(cornerShapeK)
-  if (values.length === 0) return [1, 1, 1, 1]
-  const [topLeft, topRight = topLeft, bottomRight = topLeft, bottomLeft = topRight] = values
-  return [topLeft, topRight, bottomRight, bottomLeft]
+  const [topLeft = 1, topRight = topLeft, bottomRight = topLeft, bottomLeft = topRight] = values
+  const spread = [topLeft, topRight, bottomRight, bottomLeft]
+  return CORNER_SHAPE_LONGHANDS.map((property, index) => {
+    const longhand = pickStyle(style, property)
+    return longhand === undefined ? spread[index] : cornerShapeK(longhand)
+  })
 }
 
-/** Which corner, top left first, is the first rounded one, or -1 when none is. */
-function firstRoundedCorner(node: SceneNode): number {
-  if (!node.independentCorners) return node.cornerRadius > 0 ? 0 : -1
-  return [
-    node.topLeftRadius,
-    node.topRightRadius,
-    node.bottomRightRadius,
-    node.bottomLeftRadius
-  ].findIndex((radius) => radius > 0)
+/** Whether Figma's smoothing draws a shape: a finite superellipse past round; `square` is none. */
+function smooths(k: number | null): k is number {
+  return k !== null && Number.isFinite(k) && k > 1
 }
+
+const roundToHundredths = (value: number) => Math.round(value * 100) / 100
 
 /**
- * Smoothed corners from a `corner-shape`, as the CSS export writes them: the first rounded corner's
- * superellipse gives the layer its one smoothing (`../corner-shape.ts`), and every radius shrinks
- * back to the corner radius Figma smooths. Shapes Figma cannot draw read as round corners.
+ * Smoothed corners from a `corner-shape`, as the CSS export writes them (`../corner-shape.ts`):
+ * each corner's radius shrinks back by its own superellipse, and the layer takes the largest
+ * smoothing among them, since Figma only lowers it on corners its edges leave no room for. Shapes
+ * Figma cannot draw read as round corners.
  */
 function applyCornerShape(node: SceneNode, style: DesignStyleDeclaration): void {
-  const rounded = firstRoundedCorner(node)
-  const k = rounded < 0 ? null : cornerShapes(style)[rounded]
-  if (k === null || !(k > 1)) return
-  const { smoothing } = figmaCorner(1, k)
-  const unscale = (radius: number) => Math.round(figmaCorner(radius, k).radius * 100) / 100
-  node.cornerSmoothing = Math.round(smoothing * 100) / 100
-  node.cornerRadius = unscale(node.cornerRadius)
-  node.topLeftRadius = unscale(node.topLeftRadius)
-  node.topRightRadius = unscale(node.topRightRadius)
-  node.bottomRightRadius = unscale(node.bottomRightRadius)
-  node.bottomLeftRadius = unscale(node.bottomLeftRadius)
+  const shapes = cornerShapes(style)
+  const smoothing = maxOf(shapes.map((k) => (smooths(k) ? figmaCorner(1, k).smoothing : 0)))
+  if (!(smoothing > 0)) return
+  const unscale = (radius: number, k: number | null | undefined) =>
+    smooths(k ?? null) ? roundToHundredths(figmaCorner(radius, k ?? 1).radius) : radius
+  const [topLeft, topRight, bottomRight, bottomLeft] = shapes
+  node.cornerSmoothing = roundToHundredths(smoothing)
+  node.cornerRadius = unscale(node.cornerRadius, topLeft)
+  node.topLeftRadius = unscale(node.topLeftRadius, topLeft)
+  node.topRightRadius = unscale(node.topRightRadius, topRight)
+  node.bottomRightRadius = unscale(node.bottomRightRadius, bottomRight)
+  node.bottomLeftRadius = unscale(node.bottomLeftRadius, bottomLeft)
 }
 
 export function applyFlexGap(node: SceneNode, style: DesignStyleDeclaration): void {
