@@ -132,7 +132,7 @@ The AI can use other [MCP](https://modelcontextprotocol.io/) servers too, such a
 - **Bearer token**: paste the token the server gave you.
 - **Sign in with OAuth**: click **Sign in** and sign in on the page the server opens. OpenPencil registers itself with the server and keeps the sign-in on this device, renewing it as it runs out. When the server asks you to sign in again, **Test connection** says so; click **Sign in again**.
 
-Coding agents get the same connections, with your current sign-in, when their chat starts.
+Coding agents get the same connections, with your current sign-in, when their chat starts. A connection that needs you to sign in again is left out until you do.
 
 With an API model, the chat asks before each call to another server's tools: check what it would send, then click **Allow** or **Deny**. When the reply waits on several calls, it goes on once you've answered each. Coding agents ask through their own permission prompts. In the browser, a server must allow requests from the page; the desktop app has no such limit.
 

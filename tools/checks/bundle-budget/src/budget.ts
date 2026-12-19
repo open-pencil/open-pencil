@@ -3,7 +3,8 @@ import * as v from 'valibot'
 /**
  * What the editor's views load statically, gzipped: the bulk of startup, not all of it, as the
  * boot code before them and any dynamic import at startup are left out. Raise it only for a
- * deliberate cost.
+ * deliberate cost, and then by a round step, so that features such as MCP sign-in do not contort
+ * their code, or conflict over this line, for a KiB.
  */
 export const STARTUP_BUDGET_KIB = 3500
 export const STARTUP_ENTRY = 'src/views/editor.ts'

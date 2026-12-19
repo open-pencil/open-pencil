@@ -14,7 +14,7 @@ import {
   type MCPOAuthGrantStore
 } from '@/app/integrations/mcp/oauth/grant'
 import { mcpOAuthProvider, MCPSignInRequiredError } from '@/app/integrations/mcp/oauth/provider'
-import { mcpOAuthAccessToken } from '@/app/integrations/mcp/oauth/session'
+import { liveGrantStore, mcpOAuthAccessToken } from '@/app/integrations/mcp/oauth/session'
 import { signInToMCPServer } from '@/app/integrations/mcp/oauth/sign-in'
 import type { MCPConnection, MCPConnectionSettings } from '@/app/integrations/mcp/types'
 
@@ -222,6 +222,30 @@ describe('MCP OAuth access tokens', () => {
     answer.resolve(undefined)
     expect(await token).toBe('access-1')
     await removed
+    expect(store.current).toBeNull()
+  })
+
+  test('a refresh that stalls ends by its deadline and lets Settings change the connection', async () => {
+    const store = clearableStore(expiringGrant())
+    const token = mcpOAuthAccessToken(connection, {
+      store,
+      fetch: () => createDeferred<Response>().promise,
+      redirectURL: OAUTH_REDIRECT_URL,
+      deadlineMs: 1
+    })
+    await expect(token).rejects.toThrow()
+    await removeConnection(store)
+    expect(store.current).toBeNull()
+  })
+
+  test('keeps a refreshed grant only while Settings still has the connection', async () => {
+    const store = clearableStore(expiringGrant())
+    const live = liveGrantStore(connection, store)
+    const refreshed = grant()
+    await live.write(refreshed)
+    expect(store.current).toEqual(refreshed)
+    await removeConnection(store)
+    await live.write(refreshed)
     expect(store.current).toBeNull()
   })
 

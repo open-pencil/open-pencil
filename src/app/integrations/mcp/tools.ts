@@ -14,7 +14,7 @@ import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
 import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagnostics'
 
-import { loadMCPClient, mcpFetch } from './client'
+import { loadMCPClient, mcpFetch, mcpOAuthFetch } from './client'
 import { mcpConnectionHeaders } from './headers'
 import { connectionOAuthProvider } from './oauth/session'
 import type { MCPConnection, MCPConnectionID } from './types'
@@ -263,12 +263,13 @@ export async function openMCPSession(
 ): Promise<MCPToolSession> {
   const { Client, StreamableHTTPClientTransport } = await loadMCPClient()
   const client = new Client(CLIENT_INFO)
+  const send = authProvider ? mcpOAuthFetch(url) : mcpFetch
   const transport = new StreamableHTTPClientTransport(new URL(url), {
     authProvider,
     fetch: async (target, init) => {
       const sent = new Headers(init?.headers)
       for (const [name, value] of Object.entries(await headers())) sent.set(name, value)
-      return mcpFetch(target, { ...init, headers: sent })
+      return send(target, { ...init, headers: sent })
     }
   })
   // The SDK sends `notifications/initialized` without the signal, so an abort alone can leave

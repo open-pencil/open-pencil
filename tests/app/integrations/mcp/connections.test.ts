@@ -243,6 +243,17 @@ describe('MCP connections', () => {
     ])
   })
 
+  test('starts an agent without a connection that needs a new sign-in', async () => {
+    const draft = createMCPConnectionDraft()
+    draft.name = 'Gallery'
+    draft.url = 'https://example.com/mcp'
+    draft.enabled = true
+    draft.authenticationType = 'oauth'
+    saveMCPConnectionDraft(draft)
+    const servers = await buildACPMCPServers({ authorizationToken: null })
+    expect(servers.map((server) => server.name)).toEqual(['open-pencil'])
+  })
+
   test('hands an agent the current access token of a connection signed in with OAuth', async () => {
     const draft = createMCPConnectionDraft()
     draft.name = 'Gallery'

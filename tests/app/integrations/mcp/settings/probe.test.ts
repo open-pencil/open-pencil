@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test'
 
 import { effectScope, nextTick, ref } from 'vue'
 
+import { createDeferred } from '@open-pencil/std/async'
+
 import {
   createMCPConnectionDraft,
   mcpConnectionCredentialRef,
@@ -221,6 +223,51 @@ test('a connection test signs in with the editor’s sign-in at the URL as typed
       refresh_token: 'refresh-2'
     })
     expect(state.result.value).toEqual({ ok: true, tools: 1 })
+  } finally {
+    scope.stop()
+  }
+})
+
+test('a test that was dropped no longer changes the editor’s sign-in', async () => {
+  const scope = effectScope()
+  const draft = ref(createMCPConnectionDraft({ ...connection, authentication: { type: 'none' } }))
+  draft.value.authenticationType = 'oauth'
+  const signedIn: MCPOAuthGrant = {
+    serverURL: connection.transport.url,
+    tokens: { access_token: 'signed-in', token_type: 'Bearer' }
+  }
+  const grant = ref<MCPOAuthGrant | null>(signedIn)
+  const answer = createDeferred<undefined>()
+  try {
+    const state = scope.run(() =>
+      useMCPConnectionTest(
+        {
+          draft,
+          token: ref(''),
+          tokenStatus: ref('missing'),
+          credentialCleared: ref(false),
+          grant,
+          grantURL: ref<string | null>(null),
+          saved: ref(connection)
+        },
+        {
+          savedGrant: () => memoryGrantStore(),
+          savedToken: async () => null,
+          test: async (probe) => {
+            await answer.promise
+            await probe.authProvider?.saveTokens({ access_token: 'late', token_type: 'Bearer' })
+            return { ok: true, tools: 1 }
+          }
+        }
+      )
+    )
+    if (!state) throw new Error('Missing scope')
+    const testing = state.test()
+    state.reset()
+    answer.resolve(undefined)
+    await testing
+    expect(grant.value).toEqual(signedIn)
+    expect(state.result.value).toBeNull()
   } finally {
     scope.stop()
   }

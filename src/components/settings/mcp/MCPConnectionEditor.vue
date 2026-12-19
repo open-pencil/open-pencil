@@ -252,7 +252,7 @@ defineExpose({ focusInvalid: () => focusInvalidField(formElement.value) })
           color="primary"
           variant="solid"
           :loading="busy"
-          :disabled="signingIn"
+          :disabled="signingIn || (testing && draft.authenticationType === 'oauth')"
           >{{ common.save }}</AppButton
         >
       </template>

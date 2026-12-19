@@ -8,7 +8,7 @@ import {
 } from '@/app/ai/providers/sign-in/attempt'
 import { redirectCallback } from '@/app/ai/providers/sign-in/redirect'
 
-import { loadMCPClient, mcpFetch } from '../client'
+import { loadMCPClient, mcpOAuthFetch, type mcpFetch } from '../client'
 import { memoryGrantStore, type MCPOAuthGrant } from './grant'
 import { MCP_OAUTH_REDIRECT, mcpOAuthProvider } from './provider'
 
@@ -23,7 +23,7 @@ export type MCPSignIn = SignIn<MCPOAuthGrant, 'blocked'>
 export interface MCPSignInOptions {
   serverURL: string
   signal: AbortSignal
-  /** Reaches the server and its authorization server; `mcpFetch` unless given. */
+  /** Reaches the server and its authorization server; `mcpOAuthFetch` unless given. */
   fetch?: typeof mcpFetch
   /** Where the redirect comes back; this app's callback page unless given. */
   callback?: SignInFlow<MCPOAuthGrant, 'blocked'>['callback']
@@ -33,7 +33,7 @@ export interface MCPSignInOptions {
 export function signInToMCPServer({
   serverURL,
   signal,
-  fetch = mcpFetch,
+  fetch = mcpOAuthFetch(serverURL),
   callback = (state) => redirectCallback(state, MCP_OAUTH_REDIRECT),
   redirectURL
 }: MCPSignInOptions): MCPSignIn {

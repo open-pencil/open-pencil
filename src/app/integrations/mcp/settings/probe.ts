@@ -5,8 +5,9 @@ import { appCredentialServices } from '@/app/settings/credentials/app'
 import { settingsErrorMessage } from '@/app/settings/credentials/errors'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 
-import { connectionGrantStore, type MCPOAuthGrant, type MCPOAuthGrantStore } from '../oauth/grant'
+import type { MCPOAuthGrant, MCPOAuthGrantStore } from '../oauth/grant'
 import { mcpOAuthProvider } from '../oauth/provider'
+import { liveGrantStore } from '../oauth/session'
 import { testMCPConnection, type MCPConnectionTestResult } from '../probe'
 import {
   mcpConnectionCredentialRef,
@@ -19,7 +20,7 @@ const probeServices = {
   test: testMCPConnection,
   savedToken: (id: MCPConnectionID) =>
     appCredentialServices.resolver.resolve(mcpConnectionCredentialRef(id)),
-  savedGrant: (id: MCPConnectionID): MCPOAuthGrantStore => connectionGrantStore(id)
+  savedGrant: (connection: MCPConnection) => liveGrantStore(connection)
 }
 
 /**
@@ -54,14 +55,15 @@ export function useMCPConnectionTest(
   /** The editor's sign-in as a test last refreshed it, which is no edit and keeps the result. */
   let refreshed: MCPOAuthGrant | null = null
 
-  /** The editor's unsaved sign-in, written back to the editor when a test refreshes it. */
-  const draftGrantStore: MCPOAuthGrantStore = {
+  /** The editor's unsaved sign-in, written back when `test` refreshes it while it still runs. */
+  const draftGrantStore = (test: AbortController): MCPOAuthGrantStore => ({
     read: async () => state.grant.value,
     write: async (next) => {
+      if (controller !== test || test.signal.aborted) return
       refreshed = next
       state.grant.value = next
     }
-  }
+  })
 
   function reset(): void {
     controller?.abort()
@@ -85,7 +87,7 @@ export function useMCPConnectionTest(
   }
 
   /** The OAuth client the test signs in with; null when the connection has no sign-in to use. */
-  function authProvider(url: string) {
+  function authProvider(url: string, test: AbortController) {
     if (state.draft.value.authenticationType !== 'oauth') return undefined
     let serverURL: string
     try {
@@ -94,11 +96,11 @@ export function useMCPConnectionTest(
     } catch {
       return null
     }
-    if (state.grant.value) return mcpOAuthProvider(serverURL, draftGrantStore)
+    if (state.grant.value) return mcpOAuthProvider(serverURL, draftGrantStore(test))
     const saved = state.saved.value
     const grantURL = state.grantURL.value
     if (!saved || grantURL !== serverURL) return null
-    return mcpOAuthProvider(grantURL, services.savedGrant(saved.id))
+    return mcpOAuthProvider(grantURL, services.savedGrant(saved))
   }
 
   async function test(): Promise<void> {
@@ -109,7 +111,7 @@ export function useMCPConnectionTest(
     const entered = state.token.value.trim()
     try {
       const url = state.draft.value.url.trim()
-      const oauth = authProvider(url)
+      const oauth = authProvider(url, current)
       const outcome =
         oauth === null
           ? ({ ok: false, reason: 'sign-in' } as const)

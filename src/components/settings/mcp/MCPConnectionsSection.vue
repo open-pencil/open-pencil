@@ -64,6 +64,9 @@ const dirty = computed(
     signIn.grant.value !== null
 )
 const busy = computed(() => connection.busy.value || form.isSubmitting.value)
+const refreshing = computed(
+  () => connectionTest.testing.value && draft.value.authenticationType === 'oauth'
+)
 useSettingsFormGuard(
   {
     dirty,
@@ -99,7 +102,8 @@ const submit = form.handleSubmit(async () => {
   if ((await connection.save()) === 'saved') cancel()
 })
 async function save() {
-  if (busy.value) return
+  // A test may refresh the sign-in, which Save must not write as it was before.
+  if (busy.value || refreshing.value) return
   await submit()
   await editorElement.value?.focusInvalid()
 }
