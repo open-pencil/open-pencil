@@ -204,6 +204,17 @@ export const Failure = meta.story({
   args: { failure: 'Couldn’t reach the server. Try again in a moment.' }
 })
 
+/** A list that did not load says so, and never that there are no webhooks. */
+export const NotLoaded = meta.story({
+  args: { endpoints: null, failure: 'Couldn’t reach the server. Try again in a moment.' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(/Couldn’t reach the server/)).toBeVisible()
+    await expect(canvas.queryByText('No webhooks yet')).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'Add webhook' })).toBeNull()
+  }
+})
+
 export const PlanEnded = meta.story({
   args: { included: false },
   play: async ({ canvasElement }) => {
