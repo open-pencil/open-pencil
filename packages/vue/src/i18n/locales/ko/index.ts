@@ -1,6 +1,7 @@
 import type { LocaleTranslations } from '#vue/i18n/messages'
 
 import ai from './ai.json'
+import aiAttachments from './ai/attachments.json'
 import aiPlan from './ai/plan.json'
 import aiSuggestions from './ai/suggestions.json'
 import automation from './automation.json'
@@ -25,6 +26,7 @@ import diagnostics from './diagnostics.json'
 import editor from './editor.json'
 import figjam from './figjam.json'
 import files from './files.json'
+import find from './find.json'
 import fonts from './fonts.json'
 import media from './media.json'
 import menu from './menu.json'
@@ -52,6 +54,7 @@ import variablesTypes from './variables/types.json'
 
 export default {
   ai,
+  'ai/attachments': aiAttachments,
   'ai/plan': aiPlan,
   'ai/suggestions': aiSuggestions,
   automation,
@@ -76,6 +79,7 @@ export default {
   editor,
   figjam,
   files,
+  find,
   fonts,
   media,
   menu,

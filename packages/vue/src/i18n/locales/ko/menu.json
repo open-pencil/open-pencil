@@ -67,6 +67,7 @@
   "checkUpdates": "업데이트 확인…",
   "moveToPage": "페이지로 이동",
   "autoArrange": "자동 정렬",
+  "isometric": "아이소메트릭",
   "createInstance": "인스턴스 만들기",
   "hide": "숨기기",
   "show": "표시",
@@ -89,6 +90,10 @@
   "pasteProperties": "속성 붙여넣기",
   "pasteAsLayers": "레이어로 붙여넣기",
   "renameSelection": "선택 항목 이름 바꾸기…",
+  "find": "찾기…",
+  "findNext": "다음 찾기",
+  "findPrevious": "이전 찾기",
+  "findAndReplace": "찾기 및 바꾸기…",
   "copyPasteAs": "형식을 지정해 복사/붙여넣기",
   "copyAsText": "텍스트로 복사",
   "copyAsSVG": "SVG로 복사",
@@ -110,5 +115,6 @@
   "splitRight": "오른쪽으로 분할",
   "splitDown": "아래로 분할",
   "closeView": "보기 닫기",
-  "removeGuide": "가이드 제거"
+  "removeGuide": "가이드 제거",
+  "playSelectedFrame": "선택한 프레임 재생"
 }

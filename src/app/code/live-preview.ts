@@ -6,6 +6,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { errorMessage } from '@open-pencil/std/errors'
 import { compareCodeUnits } from '@open-pencil/std/strings'
+import { messageStores } from '@open-pencil/vue/i18n'
 
 import { convertDesignJSXRoots } from '@/app/code/sandbox/convert'
 import { evaluateDesignJSX } from '@/app/code/sandbox/evaluate'
@@ -41,7 +42,7 @@ function lockedSelectionError(store: EditorStore, ids: string[]): string | null 
       (candidate) => candidate.locked && store.graph.isDescendant(candidate.id, id)
     )
   })
-  return locked ? 'Unlock the selected layers and their contents before editing code.' : null
+  return locked ? messageStores.code.get().unlockToEdit : null
 }
 
 export function createDesignJSXEditSession(
@@ -62,7 +63,7 @@ export function createDesignJSXEditSession(
   if (lockedError) return { ok: false, error: lockedError }
   const parentIds = new Set(selected.map(({ parentId }) => parentId ?? store.state.currentPageId))
   if (parentIds.size > 1) {
-    return { ok: false, error: 'Select layers with the same parent before editing code.' }
+    return { ok: false, error: messageStores.code.get().sameParentToEdit }
   }
   const first = selected.at(0)
   const targetParentId = first?.parentId ?? store.state.currentPageId

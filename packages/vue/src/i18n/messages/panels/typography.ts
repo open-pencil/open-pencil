@@ -54,5 +54,12 @@ export const typographyPanelMessageDefaults = {
   stylisticSet: params<{ number: string }>('Stylistic set {number}'),
   characterVariants: 'Character variants',
   characterVariant: params<{ number: string }>('Character variant {number}'),
-  otherFeatures: 'Other features'
+  otherFeatures: 'Other features',
+  axisWeight: 'Weight',
+  axisWidth: 'Width',
+  axisSlant: 'Slant',
+  axisItalic: 'Italic',
+  axisOpticalSize: 'Optical size',
+  axisFill: 'Fill',
+  axisGrade: 'Grade'
 }

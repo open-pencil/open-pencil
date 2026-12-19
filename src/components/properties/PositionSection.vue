@@ -1,11 +1,16 @@
 <script setup lang="ts">
+import { nextTick, useTemplateRef } from 'vue'
+
+import { MAX_SKEW } from '@open-pencil/scene-graph/layout'
 import { useEditorCommands } from '@open-pencil/vue/editor/commands'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { PositionControlsRoot } from '@open-pencil/vue/primitives/PositionControls'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { IconSkew } from '@/components/icons/skew'
 import NumberField from '@/components/inputs/NumberField.vue'
 import AlignmentActionsMenu from '@/components/properties/AlignmentActionsMenu.vue'
+import IsometricMenu from '@/components/properties/IsometricMenu.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
@@ -15,6 +20,15 @@ const panels = useMessages('panels')
 const store = useEditorStore()
 const { getCommand } = useEditorCommands()
 const canTidy = getCommand('selection.tidyUp').enabled
+
+const skewRow = useTemplateRef('skewRow')
+
+/** Shows the Skew field and puts the caret in it, as a press on the field would. */
+async function showSkewField(show: () => void) {
+  show()
+  await nextTick()
+  skewRow.value?.querySelector<HTMLElement>('[data-property="skew"]')?.focus()
+}
 
 function handleAlign(
   nodeAlign: (axis: 'horizontal' | 'vertical', pos: 'min' | 'center' | 'max') => void,
@@ -37,6 +51,11 @@ function handleAlign(
       xValue,
       yValue,
       rotationValue,
+      skewValue,
+      skews,
+      skewed,
+      skewShown,
+      isometricFace,
       rotates,
       inAutoLayout,
       ignoresAutoLayout,
@@ -161,8 +180,38 @@ function handleAlign(
           <IconButton :label="panels.rotate90" size="xs" @click="actions.rotate(90)">
             <icon-lucide-rotate-cw-square class="size-3.5" />
           </IconButton>
+          <IsometricMenu
+            v-if="skews"
+            :face="isometricFace"
+            :skewed="skewed"
+            :skew-shown="skewShown"
+            @select="actions.setIsometricFace"
+            @show-skew="showSkewField(actions.showSkew)"
+          />
         </div>
       </PanelGrid>
+
+      <div v-if="skews && skewShown" ref="skewRow">
+        <PanelGrid :columns="2" class="mt-1.5">
+          <Tip :label="panels.skew">
+            <NumberField
+              suffix="°"
+              data-property="skew"
+              :aria-label="panels.skew"
+              :model-value="skewValue"
+              :min="-MAX_SKEW"
+              :max="MAX_SKEW"
+              @update:model-value="actions.updateProp('skew', $event)"
+              @commit="(v: number, p: number) => actions.commitProp('skew', v, p)"
+              @cancel="actions.cancelProp('skew')"
+            >
+              <template #icon>
+                <IconSkew class="size-3" />
+              </template>
+            </NumberField>
+          </Tip>
+        </PanelGrid>
+      </div>
     </PanelSection>
   </PositionControlsRoot>
 </template>

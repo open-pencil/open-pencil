@@ -1,0 +1,1 @@
+- Editing text on a path in a main component keeps it on its path in every instance, and undo restores it.

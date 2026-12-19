@@ -34,6 +34,7 @@
   "language": "语言",
   "moveToPage": "移动到页面",
   "autoArrange": "自动排列",
+  "isometric": "等轴测",
   "createInstance": "创建实例",
   "hide": "隐藏",
   "show": "显示",
@@ -81,6 +82,10 @@
   "snapToObjects": "吸附到对象",
   "snapToPixelGrid": "吸附到像素网格",
   "renameSelection": "重命名所选内容…",
+  "find": "查找…",
+  "findNext": "查找下一个",
+  "findPrevious": "查找上一个",
+  "findAndReplace": "查找和替换…",
   "rulers": "标尺",
   "minimap": "小地图",
   "hideMinimap": "隐藏小地图",
@@ -110,5 +115,6 @@
   "community": "Discord 社区",
   "github": "GitHub 上的 OpenPencil",
   "newBoard": "新建白板",
-  "toggleAIChat": "切换 AI 聊天"
+  "toggleAIChat": "切换 AI 聊天",
+  "playSelectedFrame": "播放选中的画框"
 }

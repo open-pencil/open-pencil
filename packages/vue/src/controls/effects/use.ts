@@ -1,4 +1,4 @@
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 
 import {
   effectOptions,
@@ -11,6 +11,8 @@ import {
   isBlur,
   noiseTypeChange,
   isShadow,
+  selectionSpreadBlocker,
+  spreadBlockerLabel,
   type EffectChange,
   type EffectEditSnapshot
 } from '#vue/controls/effects/helpers'
@@ -28,6 +30,7 @@ export function useEffectsControls() {
 
   const expandedIndex = ref<number | null>(null)
   const { nodes } = useNodeProps()
+  const spreadBlocker = computed(() => selectionSpreadBlocker(nodes.value))
   const effectsBeforeScrub = shallowRef<Map<string, EffectEditSnapshot> | null>(null)
   const editActions = createEffectEditActions(editor, effectsBeforeScrub)
   const controlActions = createEffectControlActions(expandedIndex)
@@ -42,6 +45,13 @@ export function useEffectsControls() {
     createDefaultEffect,
     isShadow,
     isBlur,
+    /**
+     * What keeps the selection's shadows from spreading: `type` for a layer that never spreads,
+     * whose field shows 0 as Figma's does, `fill` or `clip` for a frame, which keeps its value.
+     */
+    spreadBlocker,
+    /** Why the Spread field is disabled, in the current language, or null when it is not. */
+    spreadDisabledLabel: computed(() => spreadBlockerLabel(spreadBlocker.value)),
     blurKindChange,
     noiseTypeChange,
     grainSizeChange,

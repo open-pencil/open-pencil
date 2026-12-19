@@ -4,15 +4,17 @@ import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-cs
 import { compact } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
 
+import { html as markup } from '@open-pencil/emit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
+import type { ExportHTMLFile } from '../bundle/files'
 import {
   designFontRequests,
   fontFaceStylesheet,
-  type ExportHTMLFile,
   type WebFontFaceRequest,
   type WebFontFaceResolver
-} from '../bundle'
+} from '../bundle/fonts'
+import { supportedClasses } from '../bundle/styles'
 import { componentModel, type ComponentGenerator, type ComponentModel } from '../components/model'
 import { reactComponent } from '../components/react'
 import type { ComponentReferences } from '../components/references'
@@ -199,6 +201,12 @@ function standalone(document: DesignDocument): DesignDocument {
   return document
 }
 
+/** A variant's markup, with the rules its smoothed corners need beside it. */
+function storyHTML(document: DesignDocument): string {
+  const { nodes, css } = supportedClasses(document.children)
+  return `${css && markup.styleElement(css)}${serializeHTML({ ...document, children: nodes })}`
+}
+
 function storyModule(group: StoryGroup, context: ModuleContext): string {
   return printStoryModule({
     framework: context.framework,
@@ -210,7 +218,7 @@ function storyModule(group: StoryGroup, context: ModuleContext): string {
     props: group.props,
     variants: group.variants.map((variant) => ({
       values: variant.values,
-      html: serializeHTML(
+      html: storyHTML(
         standalone(
           sceneNodeToDesignDocument(context.graph, variant.node.id, {
             includeSourceIds: false,

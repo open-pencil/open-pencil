@@ -165,9 +165,7 @@ describe('conditional elements', () => {
     const node = vue.element('span', [
       vue.renderIf(es.parseExpression('showIcon && size !== "small"'))
     ])
-    expect(vue.printTemplate(node)).toBe(
-      '<span v-if="showIcon &amp;&amp; size !== &quot;small&quot;" />'
-    )
+    expect(vue.printTemplate(node)).toBe(`<span v-if="showIcon &amp;&amp; size !== 'small'" />`)
   })
 })
 

@@ -16,6 +16,7 @@ export {
   type TailwindJSXWithLayers
 } from './tailwind-jsx'
 export { serializeHTML, serializeNode } from './html'
+export { CORNER_SHAPE_SUPPORT, splitSupported } from '../supports'
 export { isShadowCarrier, SHADOW_CARRIER_ATTRIBUTE } from '../shadow-carrier'
 export {
   LAYER_COMPONENT_FRAMEWORKS,
@@ -28,12 +29,7 @@ export {
 export { COMPONENT_STYLINGS, type ComponentStyling } from './components/styling'
 export * from '../tokens'
 export * from '../behaviours'
-export type {
-  ExportHTMLBundle,
-  ExportHTMLBundleOptions,
-  ExportHTMLFile,
-  WebFontFaceAsset,
-  WebFontFaceRequest,
-  WebFontFaceResolver
-} from './bundle'
+export type { ExportHTMLBundle, ExportHTMLBundleOptions } from './bundle'
+export type { ExportHTMLFile } from './bundle/files'
+export type { WebFontFaceAsset, WebFontFaceRequest, WebFontFaceResolver } from './bundle/fonts'
 export type { DesignDocument, DesignElement, DesignNode, LayerMotion, MotionEase } from '../types'

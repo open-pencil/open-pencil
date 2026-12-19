@@ -18,5 +18,15 @@
   "pausePreview": "Metti in pausa il movimento",
   "playPreview": "Riproduci il movimento",
   "leavePreview": "Esci dall’anteprima ({shortcut})",
-  "startPreview": "Anteprima ({shortcut})"
+  "startPreview": "Anteprima ({shortcut})",
+  "frameHeader": "Azioni per {frame}",
+  "frameName": "Nome",
+  "frameStatus": "Stato",
+  "frameSize": "Dimensioni",
+  "playFrame": "Riproduci",
+  "stopFrame": "Ferma",
+  "restartFrame": "Riavvia",
+  "exportFrame": "Esporta come PNG",
+  "addFrameToChat": "Aggiungi alla chat",
+  "moreFrameActions": "Altre azioni"
 }

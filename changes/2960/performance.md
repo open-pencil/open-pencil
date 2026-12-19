@@ -1,0 +1,1 @@
+- Motion Preview skips unrelated layout work and unchanged overlay repaints during playback.

@@ -13,6 +13,8 @@ export {
 export { DEFAULT_SNAPPING_PREFERENCES } from './preferences'
 export type { SnappingPreferences } from './preferences'
 export { createDocumentGraph } from './document-settings'
+export { FIND_LAYER_KINDS, findOnPage, textSearchPattern } from './find'
+export type { FindLayerKind, FindMatch, TextReplaceOptions, TextSearchOptions } from './find'
 export { gridNudge } from './nudge'
 export { figJamColoredLayers, figJamToolbarKind, type FigJamToolbarKind } from './figjam/toolbar'
 export { createDefaultEditorSharedState } from './state/shared'
@@ -90,6 +92,17 @@ export type { PastedTextLink } from './clipboard/web'
 export { pastedPropertyChanges } from './clipboard/paste/properties'
 export { resolvePasteTarget } from './clipboard/paste/target'
 export { playIslandRoots, slideIslandRoots } from './play/islands'
+export {
+  liveFrames,
+  liveTimelineTime,
+  type FramePlay,
+  type FramePlayState,
+  type LiveFrame,
+  type LiveIsland,
+  type LiveFrames,
+  type LiveInputs
+} from './play/in-place'
+export { previewMoving, previewSeconds } from './views/preview'
 export { resolvePlayState, type InstanceState } from './play/states'
 export {
   canvasRootId,
@@ -104,6 +117,7 @@ export type {
   EditorProfileInputs,
   EditorRestrictions,
   LayerEdits,
+  LiveRun,
   PathEdits
 } from './views'
 export type { ShaderRasterizer } from './shaders/types'
@@ -159,6 +173,7 @@ export type {
   EditorEventName,
   EditorEvents,
   RenderVersions,
+  RepaintRequest,
   EditorOptions,
   EditorState,
   EditorSharedState,

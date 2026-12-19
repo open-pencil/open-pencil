@@ -1,0 +1,2 @@
+- Right-to-left text lands on its intended anchor when importing or pasting an SVG, including SVGs with stylesheets.
+- Arabic and Hebrew text in an SVG that sets no direction imports as left-to-right, as browsers draw it, so its punctuation stays in place.

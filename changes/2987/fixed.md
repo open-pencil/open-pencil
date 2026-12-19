@@ -1,0 +1,1 @@
+- Panning and zooming while a page's images load no longer leaves grey rectangles where layers should be.

@@ -54,6 +54,7 @@
   "failureUnavailable": "서버에서 문제가 발생했습니다. 잠시 후 다시 시도하세요.",
   "failureCancelled": "로그인이 취소되었습니다.",
   "failureEnrollmentClosed": "이 서버는 현재 새 계정 가입을 받지 않습니다.",
+  "failureEmailUnverified": "제공업체에서 이 이메일 주소를 인증하지 않았습니다. 해당 서비스에서 인증한 뒤 다시 로그인하세요.",
   "checkEmailTitle": "이메일을 확인하세요",
   "checkEmailDescription": "{email} 주소로 링크를 보냈습니다. 이 기기에서 링크를 열어 계정 생성을 완료하세요.",
   "sendAgain": "다시 보내기",

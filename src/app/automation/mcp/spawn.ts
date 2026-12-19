@@ -7,6 +7,7 @@ import * as v from 'valibot'
 
 import { createDeferred } from '@open-pencil/std/async'
 import { errorMessage, toError } from '@open-pencil/std/errors'
+import { SECOND_MS } from '@open-pencil/std/timing'
 
 import { companionPackageManager, globalInstallCommand } from '@/app/ai/agents/setup/companions'
 import { canRunHostProcesses } from '@/app/tauri/capabilities'
@@ -22,6 +23,7 @@ import {
 } from './discovery'
 import {
   classifySpawnFailure,
+  failureFromError,
   mcpFailure,
   MCP_INSTALL_TARGET,
   MCPStartupError,
@@ -77,6 +79,8 @@ const MCP_APP_ATTACH_TIMEOUT_MS = 30_000
 // a Windows VM, issue #1167). The app waits this long for it, leaving the rest of the attach
 // grace above for the app to connect once it does.
 const MCP_STARTUP_HEALTH_DEADLINE_MS = MCP_APP_ATTACH_TIMEOUT_MS - 10_000
+// A server killed for failing the version check exits at once; this bounds the wait for it.
+const MCP_EXIT_AFTER_KILL_MS = 2 * SECOND_MS
 
 /** Delays used while a spawned server comes up; tests shorten them. */
 export interface MCPStartupTiming {
@@ -97,6 +101,8 @@ let runtimeAutomationAuthToken: string | null = DEV_AUTOMATION_AUTH_TOKEN
 let runtimeClientToken: string | null = null
 let runtimeAutomationStartupError: Error | null = null
 let runtimeAutomationStartupFailure: MCPFailure | null = null
+// How many folders the last launch gave its server, which a server must be able to read as a list.
+let launchedFolderCount = 1
 
 /**
  * The startup failure recorded by the most recent spawn attempt. Settings uses
@@ -127,6 +133,16 @@ export function getAutomationStartupError(): Error | null {
 
 export function getAutomationStartupFailure(): MCPFailure | null {
   return runtimeAutomationStartupFailure
+}
+
+/** Why this app cannot use the server that answered health, judged as its launch would judge it. */
+export function automationCompatibilityFailure(health: AutomationHealth): MCPFailure | null {
+  try {
+    assertCompatibleMCPVersion(health, undefined, launchedFolderCount)
+    return null
+  } catch (error) {
+    return failureFromError(error)
+  }
 }
 
 function missingMCPError(searched: string[] = []): Error {
@@ -331,6 +347,7 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
   }
   const [first] = directories
   const confirmed = await confirmTrust(directories)
+  launchedFolderCount = confirmed.length
   let startupStderr = ''
   // The tokens this launch stored, which its server's end forgets.
   let owned: EditorTokens | null = null
@@ -433,7 +450,9 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
         managed: true
       }
     } catch (err) {
+      // Killing only signals the child; wait for it to exit so its port is free for the next start.
       await child.kill().catch(() => undefined)
+      await Promise.race([childClosed, promiseTimeout(MCP_EXIT_AFTER_KILL_MS)])
       forgetDesktopTokens(tokens)
       throw err
     }

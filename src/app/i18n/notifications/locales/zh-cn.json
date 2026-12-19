@@ -44,5 +44,6 @@
   "autosaveFailed": "无法保存“{name}”：{error}",
   "saveFailedTitle": "无法保存“{name}”",
   "notifySaveFailed": "保存失败",
-  "notifySaveFailedHint": "无法自动保存已打开的文档。"
+  "notifySaveFailedHint": "无法自动保存已打开的文档。",
+  "unexpectedError": "发生意外错误"
 }

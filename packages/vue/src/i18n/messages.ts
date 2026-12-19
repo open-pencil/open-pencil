@@ -3,6 +3,7 @@ import { mapValues } from 'es-toolkit'
 
 import { i18n } from '#vue/i18n/create'
 import { aiMessageDefaults } from '#vue/i18n/messages/ai'
+import { attachmentMessageDefaults } from '#vue/i18n/messages/ai/attachments'
 import { planMessageDefaults } from '#vue/i18n/messages/ai/plan'
 import { suggestionMessageDefaults } from '#vue/i18n/messages/ai/suggestions'
 import { automationMessageDefaults } from '#vue/i18n/messages/automation'
@@ -27,6 +28,7 @@ import { diagnosticsMessageDefaults } from '#vue/i18n/messages/diagnostics'
 import { editorMessageDefaults } from '#vue/i18n/messages/editor'
 import { figJamMessageDefaults } from '#vue/i18n/messages/figjam'
 import { filesMessageDefaults } from '#vue/i18n/messages/files'
+import { findMessageDefaults } from '#vue/i18n/messages/find'
 import { fontsMessageDefaults } from '#vue/i18n/messages/fonts'
 import { mediaMessageDefaults } from '#vue/i18n/messages/media'
 import { menuMessageDefaults } from '#vue/i18n/messages/menu'
@@ -58,6 +60,7 @@ import { variableTypeMessageDefaults } from '#vue/i18n/messages/variables/types'
  */
 export const messageDefaults = {
   ai: aiMessageDefaults,
+  'ai/attachments': attachmentMessageDefaults,
   'ai/plan': planMessageDefaults,
   'ai/suggestions': suggestionMessageDefaults,
   automation: automationMessageDefaults,
@@ -82,6 +85,7 @@ export const messageDefaults = {
   editor: editorMessageDefaults,
   figjam: figJamMessageDefaults,
   files: filesMessageDefaults,
+  find: findMessageDefaults,
   fonts: fontsMessageDefaults,
   media: mediaMessageDefaults,
   menu: menuMessageDefaults,

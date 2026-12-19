@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
+import { createDeferred } from '@open-pencil/std/async'
 import { localeSetting } from '@open-pencil/vue/i18n'
 
 import { cloudLocale, onCloudLocaleChange, tellCloudLocale } from '@/app/cloud/sessions/locale'
@@ -19,6 +20,7 @@ function account(server = 'server') {
 function server(options: { refuse?: boolean; slow?: boolean } = {}) {
   const told: string[] = []
   const held: Array<() => void> = []
+  let arrived = createDeferred<undefined>()
   return {
     told,
     release: () => held.shift()?.(),
@@ -26,13 +28,17 @@ function server(options: { refuse?: boolean; slow?: boolean } = {}) {
     inFlight: () => held.length,
     /** Waits until a request is held. */
     async waiting() {
-      while (held.length === 0) await Promise.resolve()
+      while (held.length === 0) {
+        arrived = createDeferred()
+        await arrived.promise
+      }
     },
     portal: {
       async setLocale(locale: string) {
         if (options.slow) {
           await new Promise<void>((resolve) => {
             held.push(resolve)
+            arrived.resolve(undefined)
           })
         }
         told.push(locale)

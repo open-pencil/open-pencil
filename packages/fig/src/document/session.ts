@@ -3,6 +3,7 @@ import { uniq } from 'es-toolkit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import type { MaterializedComponentOccurrence } from '../instance-overrides/source-children'
+import { parentIdOf } from '../instance-overrides/source-index'
 import { figArchiveRecordInfo, type FigArchiveRecordInfo } from '../record-patch'
 import {
   checkpointComponent,
@@ -38,27 +39,52 @@ export interface FigSessionCheckpoint {
 }
 
 /**
+ * The layers inside a component down to the instances it nests, whose contents are no records,
+ * by the record each was built for.
+ */
+function* componentRecordLayers(component: ComponentCheckpoint): Generator<[string, string]> {
+  const instances: string[][] = []
+  for (const entry of component.nodes) {
+    const sourceId = entry.path.at(-1)
+    if (!sourceId) continue
+    const inInstance = instances.some(
+      (prefix) =>
+        prefix.length < entry.path.length && prefix.every((id, index) => entry.path[index] === id)
+    )
+    if (inInstance) continue
+    yield [sourceId, entry.nodeId]
+    if (entry.mainComponentId !== null) instances.push(entry.path)
+  }
+}
+
+/**
  * The layer each archive record became, by record GUID: layers, pages, instances, and the
- * layers inside components down to the instances they nest, whose contents are no records.
+ * layers inside components down to the instances they nest. A record stays with the layer the
+ * reader gave it, as a layer the user moved out of a component keeps its record when the
+ * component is built again (`figCheckpointNewLayers`).
  */
 export function figCheckpointRecords(checkpoint: FigSessionCheckpoint): Map<string, string> {
   const records = new Map(checkpoint.sources)
   for (const [componentId, component] of checkpoint.components) {
     records.set(componentId, component.rootId)
-    const instances: string[][] = []
-    for (const entry of component.nodes) {
-      const sourceId = entry.path.at(-1)
-      if (!sourceId) continue
-      const inInstance = instances.some(
-        (prefix) =>
-          prefix.length < entry.path.length && prefix.every((id, index) => entry.path[index] === id)
-      )
-      if (inInstance) continue
-      records.set(sourceId, entry.nodeId)
-      if (entry.mainComponentId !== null) instances.push(entry.path)
-    }
+    for (const [sourceId, nodeId] of componentRecordLayers(component))
+      if (!records.has(sourceId)) records.set(sourceId, nodeId)
   }
   return records
+}
+
+/**
+ * Layers a component build made for records other layers keep, such as the place of a layer the
+ * user moved out of a component built again: new layers, which no archive record is.
+ */
+export function figCheckpointNewLayers(checkpoint: FigSessionCheckpoint): string[] {
+  const sources = new Map(checkpoint.sources)
+  return checkpoint.components.flatMap(([, component]) =>
+    [...componentRecordLayers(component)].flatMap(([sourceId, nodeId]) => {
+      const holder = sources.get(sourceId)
+      return holder !== undefined && holder !== nodeId ? [nodeId] : []
+    })
+  )
 }
 
 export interface FigSessionResume {
@@ -117,15 +143,33 @@ export function createFigDocumentSession(
     isBuilt: (id) => state.components.has(id),
     header: (id) => archive.reader.recordHeader(id)
   })
-  const isDeleted = (layerId: string | undefined): boolean =>
-    layerId !== undefined && !state.graph.getNode(layerId)
+  /** The page a record sits on in the file. */
+  const savedPageOf = (sourceId: string): string | undefined => {
+    const seen = new Set<string>()
+    for (let id: string | undefined = sourceId; id !== undefined && !seen.has(id);) {
+      seen.add(id)
+      const header = archive.reader.recordHeader(id)
+      if (header?.type === 'CANVAS') return id
+      id = header && parentIdOf(header)
+    }
+    return undefined
+  }
+  /**
+   * Whether a record's layer was deleted from a page no load has read, where building the record
+   * would put it back. One deleted from a loaded page stays deleted there: a main component
+   * instances still use is built on the internal page instead (`materializeReader`).
+   */
+  const deletedFromUnloadedPage = (sourceId: string, layerId: string | undefined): boolean =>
+    layerId !== undefined &&
+    !state.graph.getNode(layerId) &&
+    !loaded.has(savedPageOf(sourceId) ?? '')
   /**
    * A layer the user deleted stays deleted: nothing that nests one of its components, or that
-   * would sit inside it, is built from the file.
+   * would sit inside it, is built from the file while that would put it back.
    */
   const needsDeletedLayer = ({ contentIds, ancestorIds }: SceneDependencyClosure): boolean =>
-    [...contentIds].some((sourceId) => isDeleted(state.componentIds.get(sourceId))) ||
-    [...ancestorIds].some((sourceId) => isDeleted(state.sources.get(sourceId)))
+    [...contentIds].some((id) => deletedFromUnloadedPage(id, state.componentIds.get(id))) ||
+    [...ancestorIds].some((id) => deletedFromUnloadedPage(id, state.sources.get(id)))
   /**
    * All or none: the components' joint dependencies are checked before any of them is built, and
    * the load is undone when `accept`, run once they are built, throws.

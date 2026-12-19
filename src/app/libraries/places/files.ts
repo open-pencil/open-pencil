@@ -29,7 +29,6 @@ import { libraryFileReference, rebaseLibraryFile, resolveLibraryFile } from './p
 export type FileLocation = Extract<LibraryLocation, { kind: 'file' }>
 
 const MAX_KNOWN_FILES = 50
-const LIBRARY_FILE_TYPES = [{ name: 'Library file', extensions: ['fig'] }]
 
 /**
  * Library files the desktop app has opened or published, newest first, so Browse libraries can
@@ -142,14 +141,18 @@ export type PickedLibraryFile = { path: string } | { handle: FileSystemFileHandl
  * file as any file picked in an Open dialog is given; null when the person cancels.
  */
 export async function pickLibraryFile(near?: string): Promise<PickedLibraryFile | null> {
+  const fileType = messageStores.files.get().libraryFileType
   if (isTauri()) {
-    const picked = await open({ defaultPath: near, filters: LIBRARY_FILE_TYPES })
+    const picked = await open({
+      defaultPath: near,
+      filters: [{ name: fileType, extensions: ['fig'] }]
+    })
     return typeof picked === 'string' ? { path: picked } : null
   }
   if (!window.showOpenFilePicker) return null
   try {
     const handles = await window.showOpenFilePicker({
-      types: [{ description: 'Library file', accept: { 'application/octet-stream': ['.fig'] } }]
+      types: [{ description: fileType, accept: { 'application/octet-stream': ['.fig'] } }]
     })
     const handle = handles.at(0)
     return handle ? { handle } : null

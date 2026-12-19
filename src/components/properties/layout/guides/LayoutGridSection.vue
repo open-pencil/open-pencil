@@ -307,11 +307,8 @@ function gridPattern(grid: LayoutGrid): GridPattern {
               @commit="(_value, previous) => commitNumber(index, 'gutterSize', previous)"
             >
               <template #icon>
-                <icon-lucide-separator-horizontal
-                  v-if="gridPattern(grid) === 'ROWS'"
-                  class="size-3"
-                />
-                <icon-lucide-separator-vertical v-else class="size-3" />
+                <icon-tabler-spacing-vertical v-if="gridPattern(grid) === 'ROWS'" class="size-3" />
+                <icon-tabler-spacing-horizontal v-else class="size-3" />
               </template>
             </NumberField>
           </PanelFieldGroup>

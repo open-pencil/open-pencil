@@ -10,6 +10,7 @@ export const LAYER_OUTLINE_FIELDS = [
   'width',
   'height',
   'rotation',
+  'skew',
   'flipX',
   'flipY',
   'cornerRadius',

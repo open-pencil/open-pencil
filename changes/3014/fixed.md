@@ -1,0 +1,1 @@
+- The Cloud MCP list_versions tool takes a cursor and a limit, so agents can page past the newest 50 versions of a document's history.

@@ -1,0 +1,1 @@
+- `sharedStylePatch` from `@open-pencil/scene-graph/shared-styles` takes the scene graph as its first argument, which it reads the enclosing instances' scales from.

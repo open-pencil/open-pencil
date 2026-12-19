@@ -375,8 +375,7 @@ export function createDocumentUploads(
         .execute()
       await quota.reserveInTransaction(transaction, {
         workspaceId,
-        uploadId,
-        bytes: input.byteSize,
+        uploads: [{ uploadId, bytes: input.byteSize }],
         expiresAt,
         maximumBytes: maximumStorageBytes
       })

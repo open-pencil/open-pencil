@@ -1,9 +1,9 @@
 import type { BehaviourSpec } from '@open-pencil/scene-graph/behaviours'
 
-import { node, type BaseProps, type TreeNode } from '../tree'
+import { node, type BaseProps, type InstanceProps, type TreeNode } from '../tree'
 import { REKA_ELEMENTS, type BindingProp, type RekaNamespaces } from './index'
 
-/** Props of a Reka element: a frame's, plus the behaviour a root binds and a group item's component. */
+/** Props of a Reka element that draws its own layer: a frame's, plus the behaviour a root binds. */
 export interface RekaProps extends BaseProps {
   modelValue?: BindingProp
   open?: BindingProp
@@ -25,12 +25,14 @@ export interface RekaProps extends BaseProps {
   max?: number
   step?: number
   defaultValue?: number
-  /** For a group's item: the component or set it is an instance of. */
-  of?: string
+  of?: never
 }
 
+/** Props of a group's item that names its component or set with `of`: an instance's. */
+export type RekaInstanceProps = InstanceProps & { of: string }
+
 type Child = TreeNode | string
-export type RekaElement = (props?: RekaProps, ...children: Child[]) => TreeNode
+export type RekaElement = (props?: RekaProps | RekaInstanceProps, ...children: Child[]) => TreeNode
 
 /** One Reka namespace as element functions, such as `Switch.Root` and `Switch.Thumb`. */
 function namespace<N extends keyof RekaNamespaces>(name: N) {

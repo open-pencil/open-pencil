@@ -34,6 +34,7 @@
   "themeAuto": "Automatico",
   "moveToPage": "Sposta nella pagina",
   "autoArrange": "Disponi automaticamente",
+  "isometric": "Isometrico",
   "createInstance": "Crea istanza",
   "hide": "Nascondi",
   "show": "Mostra",
@@ -81,6 +82,10 @@
   "snapToObjects": "Aggancia agli oggetti",
   "snapToPixelGrid": "Aggancia alla griglia di pixel",
   "renameSelection": "Rinomina selezione…",
+  "find": "Trova…",
+  "findNext": "Trova successivo",
+  "findPrevious": "Trova precedente",
+  "findAndReplace": "Trova e sostituisci…",
   "rulers": "Righelli",
   "minimap": "Minimappa",
   "hideMinimap": "Nascondi minimappa",
@@ -110,5 +115,6 @@
   "community": "Community su Discord",
   "github": "OpenPencil su GitHub",
   "newBoard": "Nuova lavagna",
-  "toggleAIChat": "Mostra/nascondi chat AI"
+  "toggleAIChat": "Mostra/nascondi chat AI",
+  "playSelectedFrame": "Riproduci la cornice selezionata"
 }

@@ -1,0 +1,1 @@
+- Saving a Cloud document with many new images no longer fails while the server prepares their uploads.

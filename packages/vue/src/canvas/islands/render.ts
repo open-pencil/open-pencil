@@ -3,12 +3,15 @@ import { h, type VNode } from 'vue'
 
 import {
   BUTTON_RESET,
+  CORNER_SHAPE_SUPPORT,
   HEADING_RESET,
   isShadowCarrier,
+  splitSupported,
   type ControlModel,
   type ControlRole,
   type DesignElement,
-  type DesignNode
+  type DesignNode,
+  type LayerMotion
 } from '@open-pencil/dom-css/export'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { layerPath } from '@open-pencil/scene-graph/behaviours'
@@ -73,6 +76,20 @@ function shaderImage(element: DesignElement): string | undefined {
   return node && fill ? (shaderOfPaint(node, fill)?.image ?? undefined) : undefined
 }
 
+/**
+ * A layer's style and motion as this browser draws them, smoothed corners included where it has
+ * `corner-shape`.
+ */
+function drawn(element: DesignElement): {
+  style: Record<string, string>
+  motion: LayerMotion | undefined
+} {
+  const { plain, supported } = splitSupported(element.inlineStyle)
+  const supports = typeof CSS !== 'undefined' && CSS.supports(CORNER_SHAPE_SUPPORT)
+  if (!supports) return { style: plain, motion: element.motion }
+  return { style: { ...plain, ...supported }, motion: element.motion?.smoothed ?? element.motion }
+}
+
 /** Render an element as the design draws it, with a role's changes applied. */
 export function renderElement(
   context: IslandRenderContext,
@@ -82,13 +99,13 @@ export function renderElement(
 ): VNode {
   // Omitted properties are removed, not cleared: a Reka part that renders through this element
   // sets them, and an `undefined` here would override it.
-  const { motion } = element
+  const { style: own, motion } = drawn(element)
   const timeline = motion && context.timeline?.playing ? context.timeline : undefined
   const omitted = new Set([...(override.omit ?? []), ...(timeline ? PLAYED_BY_TIMELINE : [])])
   const style = Object.fromEntries(
     Object.entries({
       ...tagReset(override.tag),
-      ...element.inlineStyle,
+      ...own,
       // A layer keeps its element through a state change, so its new look eases in.
       ...layerTransition(context.transitions, path),
       ...override.style
@@ -150,10 +167,10 @@ function renderShadowCarrier(
   index: number
 ): VNode {
   const key = `${layerPath}\0shadow${index}`
-  const { motion } = carrier
+  const { style: own, motion } = drawn(carrier)
   const timeline = motion && context.timeline?.playing ? context.timeline : undefined
   const style = omit(
-    { ...carrier.inlineStyle, ...layerTransition(context.transitions, layerPath) },
+    { ...own, ...layerTransition(context.transitions, layerPath) },
     timeline ? PLAYED_BY_TIMELINE : []
   )
   const played =

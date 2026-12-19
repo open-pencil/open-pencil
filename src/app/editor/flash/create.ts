@@ -18,7 +18,7 @@ type FlashRenderer = Pick<
 export interface FlashHost {
   readonly renderer: FlashRenderer | null
   readonly canvasRenderers: readonly FlashRenderer[]
-  requestRepaint(options?: { overlaysOnly?: boolean }): void
+  readonly requestRepaint: Editor['requestRepaint']
 }
 
 /**
@@ -34,10 +34,10 @@ export function createFlashActions(editor: FlashHost) {
     if (!editor.canvasRenderers.some((renderer) => renderer.hasActiveFlashes)) {
       flashRafId = 0
       // A flash that ended since the last frame is still on the canvas until it is drawn again.
-      editor.requestRepaint({ overlaysOnly: true })
+      editor.requestRepaint('overlays')
       return
     }
-    editor.requestRepaint({ overlaysOnly: true })
+    editor.requestRepaint('overlays')
     flashRafId = requestAnimationFrame(pumpFlashes)
   }
 
@@ -72,7 +72,7 @@ export function createFlashActions(editor: FlashHost) {
    */
   function aiClearActive(nodeIds: readonly string[]) {
     for (const renderer of editor.canvasRenderers) renderer.aiClearActive(nodeIds)
-    editor.requestRepaint({ overlaysOnly: true })
+    editor.requestRepaint('overlays')
   }
 
   function aiClearAll() {

@@ -24,7 +24,7 @@ import {
   type SceneGeometry,
   type ViewportTransform
 } from '#core/geometry'
-import { worldXToScreen, worldYToScreen } from '#core/geometry/viewport'
+import { worldRectToScreen } from '#core/geometry/viewport'
 
 import type { DesignIssueMarker, DesignIssueSeverity, PlacedIssueMarker } from './types'
 
@@ -95,29 +95,19 @@ function worldBounds(node: SceneNode, geometry: SceneGeometry): Rect {
   return visualBoundsToRect(transformedRectBounds(geometry.worldMatrix(node), local))
 }
 
-/** A world box on the screen; the viewport pans and scales, so boxes stay axis-aligned. */
-function toScreen(rect: Rect, view: ViewportTransform): Rect {
-  return {
-    x: worldXToScreen(view, rect.x),
-    y: worldYToScreen(view, rect.y),
-    width: rect.width * view.zoom,
-    height: rect.height * view.zoom
-  }
-}
-
 /**
  * The world boxes a layer's marker may attach to, or null when the layer should not be marked.
  *
  * Hidden and clipped-out layers stay listed in the panel but get no marker, so a marker never
  * points at empty canvas. Clipping is by axis-aligned boxes, which the viewport keeps, so what
- * shows is settled here once and projected per frame.
+ * shows is settled here once and projected per frame. `clip` is what the clipping layers leave.
  */
-function stageTargets(
+export function stageTargets(
   graph: SceneGraph,
   node: SceneNode,
   pageId: string,
   geometry: SceneGeometry
-): Rect[] | null {
+): { targets: Rect[]; clip: Rect | null } | null {
   const chain: SceneNode[] = []
   let current: SceneNode | undefined = node
   while (current) {
@@ -142,7 +132,7 @@ function stageTargets(
     clip = clipped
   }
   if (!visible[0]) return null
-  return visible.filter((bounds): bounds is Rect => bounds !== null)
+  return { targets: visible.filter((bounds): bounds is Rect => bounds !== null), clip }
 }
 
 /**
@@ -162,8 +152,8 @@ export function stageIssueMarkers(
     if (marker.count <= 0 || suppressedIds?.has(marker.nodeId)) continue
     const node = graph.getNode(marker.nodeId)
     if (!node) continue
-    const targets = stageTargets(graph, node, pageId, geometry)
-    if (targets) staged.push({ marker, targets })
+    const place = stageTargets(graph, node, pageId, geometry)
+    if (place) staged.push({ marker, targets: place.targets })
   }
   return staged
 }
@@ -177,9 +167,9 @@ function markerTarget(targets: readonly Rect[], view: ViewportTransform): Rect {
   const last = targets[targets.length - 1]
   for (const bounds of targets) {
     if (Math.max(bounds.width, bounds.height) * view.zoom >= ISSUE_MARKER_MIN_TARGET)
-      return toScreen(bounds, view)
+      return worldRectToScreen(view, bounds)
   }
-  return toScreen(last, view)
+  return worldRectToScreen(view, last)
 }
 
 interface Candidate {
