@@ -1,11 +1,17 @@
+import type { OAuthClientProvider } from '@modelcontextprotocol/client'
+
 import { IS_TAURI } from '@open-pencil/core/constants'
 import { DEADLINE_MS, isDeadline, withDeadline } from '@open-pencil/std/timing'
 
-import { loadMCPClient, openMCPSession } from './tools'
+import { loadMCPClient } from './client'
+import { MCPSignInRequiredError } from './oauth/provider'
+import type { MCPSavedSignIn } from './oauth/session'
+import { openMCPSession } from './tools'
 
 /** Why a server did not answer a connection test, as Settings words it. */
 export type MCPConnectionTestFailure =
   | 'missing-token'
+  | 'sign-in'
   | 'auth'
   | 'not-found'
   | 'server-error'
@@ -24,6 +30,8 @@ export type MCPConnectionProbe = {
   bearer: boolean
   /** The token entered or saved, read only for a connection with bearer authentication. */
   token: () => Promise<string | null>
+  /** Signs the test in with OAuth: the sign-in made in the editor, or the one saved. */
+  authProvider?: OAuthClientProvider | MCPSavedSignIn
 }
 
 type MCPSessionOpener = typeof openMCPSession
@@ -38,6 +46,7 @@ class MCPTokenReadError extends Error {
 
 async function failureReason(error: unknown): Promise<MCPConnectionTestFailure> {
   if (isDeadline(error)) return 'timeout'
+  if (error instanceof MCPSignInRequiredError) return 'sign-in'
   const { SdkError, SdkHttpError, UnauthorizedError } = await loadMCPClient()
   if (error instanceof UnauthorizedError) return 'auth'
   if (error instanceof SdkHttpError) {
@@ -77,7 +86,8 @@ export async function testMCPConnection(
         const headers = async (): Promise<Record<string, string>> =>
           token ? { Authorization: `Bearer ${token}` } : {}
         const session = await open(probe.url, headers, bounded, {
-          endSessionWithinMs: DEADLINE_MS.probe
+          endSessionWithinMs: DEADLINE_MS.probe,
+          authProvider: probe.authProvider
         })
         try {
           return await session.listTools(bounded)

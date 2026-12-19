@@ -12,9 +12,11 @@ import {
   replaceMCPConnectionSettings,
   saveMCPConnectionDraft,
   setMCPConnectionCredential,
+  setMCPConnectionGrant,
   validateMCPConnectionURL,
   type MCPConnectionSettings
 } from '@/app/integrations/mcp'
+import { mcpOAuthCredentialRef, serializeMCPOAuthGrant } from '@/app/integrations/mcp/oauth/grant'
 import { appCredentialServices } from '@/app/settings/credentials/app'
 
 import { captureACPSessionMCPServers } from '#tests/helpers/mcp/acp-session'
@@ -113,6 +115,31 @@ describe('MCP connections', () => {
     expect(parseMCPConnectionSettings(stored(other)).connections[0]?.authentication).toEqual({
       type: 'none'
     })
+  })
+
+  test("keeps a stored sign-in only when it is the connection's own credential", () => {
+    const stored = (credentialRef: unknown) => ({
+      version: 1,
+      connections: [
+        {
+          id: 'mcp-gallery',
+          name: 'Gallery',
+          enabled: true,
+          transport: { type: 'streamable-http', url: 'https://example.com/mcp' },
+          authentication: { type: 'oauth', credentialRef }
+        }
+      ]
+    })
+    const own = mcpOAuthCredentialRef('mcp-gallery')
+    expect(parseMCPConnectionSettings(stored(own)).connections[0]?.authentication).toEqual({
+      type: 'oauth',
+      credentialRef: own
+    })
+    // A bearer token's credential is no sign-in, even the connection's own.
+    expect(
+      parseMCPConnectionSettings(stored(mcpConnectionCredentialRef('mcp-gallery'))).connections[0]
+        ?.authentication
+    ).toEqual({ type: 'none' })
   })
 
   test('defaults new connections to disabled and reserves unique names', async () => {
@@ -214,6 +241,49 @@ describe('MCP connections', () => {
         headers: []
       }
     ])
+  })
+
+  test('starts an agent without a connection that needs a new sign-in', async () => {
+    const draft = createMCPConnectionDraft()
+    draft.name = 'Gallery'
+    draft.url = 'https://example.com/mcp'
+    draft.enabled = true
+    draft.authenticationType = 'oauth'
+    saveMCPConnectionDraft(draft)
+    const servers = await buildACPMCPServers({ authorizationToken: null })
+    expect(servers.map((server) => server.name)).toEqual(['open-pencil'])
+  })
+
+  test('hands an agent the current access token of a connection signed in with OAuth', async () => {
+    const draft = createMCPConnectionDraft()
+    draft.name = 'Gallery'
+    draft.url = 'https://example.com/mcp'
+    draft.enabled = true
+    draft.authenticationType = 'oauth'
+    const connection = saveMCPConnectionDraft(draft)
+    try {
+      await setMCPConnectionGrant(
+        connection.id,
+        serializeMCPOAuthGrant({
+          serverURL: connection.transport.url,
+          client: { client_id: 'client-1' },
+          tokens: { access_token: 'signed-in', token_type: 'Bearer' },
+          savedAt: Date.now()
+        })
+      )
+      const servers = await buildACPMCPServers({ authorizationToken: null })
+      expect(servers[1]).toEqual({
+        type: 'http',
+        name: 'Gallery',
+        url: 'https://example.com/mcp',
+        headers: [{ name: 'Authorization', value: 'Bearer signed-in' }]
+      })
+    } finally {
+      await removeMCPConnection(connection.id)
+    }
+    expect(await appCredentialServices.manager.status(mcpOAuthCredentialRef(connection.id))).toBe(
+      'missing'
+    )
   })
 
   test('fails clearly when an enabled authenticated connection has no token', async () => {

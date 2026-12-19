@@ -24,11 +24,14 @@ export const CLOUD_SERVICES_API_PATHS = {
   wallet: '/v1/wallet',
   usage: '/v1/usage',
   search: '/v1/search',
+  inspiration: '/v1/inspiration',
   images: '/v1/images',
   vectors: '/v1/vectors'
 } as const
 
 const urlSchema = v.pipe(v.string(), v.url())
+/** A link editors open when clicked or load as an image, so a `javascript:` URL must never pass. */
+const webURLSchema = v.pipe(urlSchema, v.regex(/^https?:\/\//i, 'A link must be an HTTP(S) URL'))
 const creditsSchema = v.pipe(v.number(), v.integer(), v.minValue(0))
 
 export const cloudServicesDiscoverySchema = v.object({
@@ -331,6 +334,8 @@ export const serviceCatalogSchema = v.pipe(
      */
     roleModels: v.optional(roleModelsSchema),
     search: v.optional(searchPricingSchema),
+    /** An inspiration search is priced as a web search is: the same for every request. */
+    inspiration: v.optional(searchPricingSchema),
     images: v.optional(imageCatalogSchema),
     vectors: v.optional(vectorCatalogSchema)
   }),
@@ -375,7 +380,7 @@ export type CreditWallet = v.InferOutput<typeof creditWalletSchema>
 export const usageEntrySchema = v.object({
   id: v.pipe(v.string(), v.minLength(1)),
   createdAt: v.pipe(v.string(), v.isoTimestamp()),
-  kind: v.picklist(['model', 'image', 'vector', 'search']),
+  kind: v.picklist(['model', 'image', 'vector', 'search', 'inspiration']),
   modelID: v.nullable(v.string()),
   userId: v.pipe(v.string(), v.minLength(1)),
   credits: creditsSchema
@@ -403,8 +408,7 @@ export function parseSearchRequest(input: unknown): SearchRequest {
 
 /** One page a search found, with the part of its text that answers the query. */
 export const searchResultSchema = v.object({
-  // Only web pages: editors open it when clicked, so a `javascript:` URL must never pass.
-  url: v.pipe(urlSchema, v.regex(/^https?:\/\//i, 'A search result links to an HTTP(S) page')),
+  url: webURLSchema,
   title: v.string(),
   publishedAt: v.nullable(v.pipe(v.string(), v.isoTimestamp())),
   author: v.nullable(v.string()),
@@ -414,6 +418,53 @@ export type SearchResult = v.InferOutput<typeof searchResultSchema>
 
 export const searchResponseSchema = v.object({ results: v.array(searchResultSchema) })
 export type SearchResponse = v.InferOutput<typeof searchResponseSchema>
+
+/** The most pages one inspiration search returns. */
+export const MAX_INSPIRATION_RESULTS = 6
+
+/**
+ * A search of a curated gallery of real, well-designed pages, for the look a design should take.
+ * The query names the kind of page and the look in the gallery's own words, such as "saas landing
+ * page, dark minimal".
+ */
+export const inspirationRequestSchema = v.object({
+  query: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_SEARCH_QUERY_LENGTH)),
+  numResults: v.optional(
+    v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_INSPIRATION_RESULTS)),
+    4
+  )
+})
+export type InspirationRequestInput = v.InferInput<typeof inspirationRequestSchema>
+export type InspirationRequest = v.InferOutput<typeof inspirationRequestSchema>
+
+export function parseInspirationRequest(input: unknown): InspirationRequest {
+  return v.parse(inspirationRequestSchema, input)
+}
+
+/** What a gallery files a page under. */
+export const INSPIRATION_TAG_KINDS = ['style', 'color', 'typeface', 'genre', 'section'] as const
+export type InspirationTagKind = (typeof INSPIRATION_TAG_KINDS)[number]
+
+/**
+ * One page a gallery lists: the live page, a picture of its first screen, and what the gallery
+ * files it under. `source` is the gallery's own entry for it, and `authors` who made the page;
+ * editors show both wherever they show the page, as galleries ask in their terms.
+ */
+export const inspirationResultSchema = v.object({
+  url: webURLSchema,
+  title: v.string(),
+  /** A picture of the page's first screen, served by the service, which allows reading it cross-origin. */
+  thumbnailURL: webURLSchema,
+  /** The headline of the page's first screen, when the gallery recorded it. */
+  headline: v.nullable(v.string()),
+  tags: v.array(v.object({ kind: v.picklist(INSPIRATION_TAG_KINDS), label: v.string() })),
+  source: v.object({ name: v.pipe(v.string(), v.minLength(1)), url: webURLSchema }),
+  authors: v.array(v.string())
+})
+export type InspirationResult = v.InferOutput<typeof inspirationResultSchema>
+
+export const inspirationResponseSchema = v.object({ results: v.array(inspirationResultSchema) })
+export type InspirationResponse = v.InferOutput<typeof inspirationResponseSchema>
 
 export const usageQuerySchema = v.object({
   cursor: v.optional(v.pipe(v.string(), v.minLength(1)))
