@@ -42,6 +42,7 @@ const TAILWIND_PATHS: Record<string, string> = {
   'preflight.css': tailwindPreflight,
   'theme.css': tailwindTheme,
   'utilities.css': tailwindUtilities,
+  index: tailwindIndex,
   preflight: tailwindPreflight,
   theme: tailwindTheme,
   utilities: tailwindUtilities
