@@ -151,3 +151,17 @@ test('copies renamed in a chain are all forgotten once undo can no longer reach 
 
   expect(nested.map((node) => graph.getChildren(node.id)[0].opacity)).toEqual([1, 1])
 })
+
+test('a removed copy comes back inside a nested instance detaching its owner set free', () => {
+  const { graph, instance, nested, removeExtra, restoreExtra } = rowWithBadges()
+  removeExtra()
+  graph.detachInstance(instance.id)
+
+  restoreExtra()
+
+  for (const badge of nested) {
+    const [copy] = graph.getChildren(badge.id)
+    expect(copy.opacity).toBe(0.3)
+    expect(hasLayerOverride(graph, copy, 'opacity')).toBe(true)
+  }
+})

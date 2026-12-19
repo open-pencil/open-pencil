@@ -5,6 +5,7 @@ import { DEFAULT_HISTORY_LIMIT } from '../undo'
 import type { CopyScope } from './build'
 import {
   instanceLayerId,
+  instanceScope,
   overridePathKey,
   parseInstanceLayerId,
   parseOverridePathKey,
@@ -81,64 +82,88 @@ function keepCopyRemovals(graph: SceneGraph, removals: CopyRemovals): void {
   }
 }
 
+/** The id of the layer at `path` in the instance `owner`, or of the instance itself. */
+function layerIdAt(owner: string, path: readonly string[]): string {
+  return path.length === 0 ? owner : instanceLayerId(owner, path)
+}
+
+/**
+ * The id a removed copy takes once `renames` renamed the layers around it: the nearest renamed
+ * instance its path goes through, or its owner, names it from then on.
+ */
+function renamedCopyId(renames: ReadonlyMap<string, string>, id: string): string {
+  const { owner, prefix: path } = instanceScope({ id })
+  for (let length = path.length; length >= 0; length--) {
+    const to = renames.get(layerIdAt(owner, path.slice(0, length)))
+    if (to === undefined) continue
+    const target = instanceScope({ id: to })
+    return layerIdAt(target.owner, [...target.prefix, ...path.slice(length)])
+  }
+  return id
+}
+
+function renamedEntry(
+  renames: ReadonlyMap<string, string>,
+  owner: string,
+  entry: RemovedCopy
+): RemovedCopy {
+  const rename = (id: string) => renamedCopyId(renames, id)
+  return {
+    nodes: entry.nodes.map((node) => ({
+      ...node,
+      id: rename(node.id),
+      parentId: node.parentId === null ? null : rename(node.parentId),
+      childIds: node.childIds.map(rename)
+    })),
+    overrides: new Map(
+      [...entry.overrides].map(([key, fields]) => {
+        const id = rename(instanceLayerId(owner, parseOverridePathKey(key)))
+        return [overridePathKey(instanceScope({ id }).prefix), fields]
+      })
+    ),
+    removals: entry.removals
+  }
+}
+
 /**
  * Moves the copies the syncs removed along with the copies `renames` renames, such as a nested
  * instance an outer variant switch names after another layer: a removed copy inside it, its
- * layers, and what the owner overrode on them take the paths the renamed copy now starts. The
+ * layers, and what the owner overrode on them take the paths the renamed copy now starts. One
+ * that another instance records from now on, as when a detach sets a nested instance free, is
+ * kept for its old owner too, since undoing the detach makes that one record it again. The
  * renames are read before any is applied, so a history putting the old ids back moves them back.
  */
 export function renameRemovedCopies(graph: SceneGraph, renames: ReadonlyMap<string, string>): void {
   const store = removedCopies.get(graph)
   if (!store) return
-  const moves = [...renames].flatMap(([from, to]) => {
-    const source = parseInstanceLayerId(from)
-    const target = parseInstanceLayerId(to)
-    return source && target && source.owner === target.owner && store.byOwner.has(source.owner)
-      ? [{ owner: source.owner, from: source.path, to: target.path }]
-      : []
-  })
-  if (moves.length === 0) return
-  // The longest renamed path a removed path goes through is the copy holding it most closely.
-  moves.sort((left, right) => right.from.length - left.from.length)
-  for (const owner of new Set(moves.map((move) => move.owner))) {
-    const ownMoves = moves.filter((move) => move.owner === owner)
-    const rebase = (path: readonly string[]): readonly string[] => {
-      const move = ownMoves.find(({ from }) => pathStartsWith(path, from))
-      return move ? [...move.to, ...path.slice(move.from.length)] : path
-    }
-    const rebaseId = (id: string): string => {
-      const address = parseInstanceLayerId(id)
-      return address?.owner === owner ? instanceLayerId(owner, rebase(address.path)) : id
-    }
+  const owners = new Set([...renames.keys()].map((id) => instanceScope({ id }).owner))
+  const kept: Array<[ownerId: string, copyId: string, entry: RemovedCopy]> = []
+  const moved: typeof kept = []
+  const moves = new Map<CopyRemovals, Map<string, CopyRemovals['keys']>>()
+  for (const owner of owners) {
     const copies = store.byOwner.get(owner)
     if (!copies) continue
-    // A removal names the copies it kept, so their keys move along. A copy a later removal kept
-    // again belongs to that one. One pass reads every key as it was, as renames can chain.
-    for (const removals of new Set([...copies.values()].map((entry) => entry.removals)))
-      removals.keys = removals.keys.map(([ownerId, copyId]) =>
-        ownerId === owner && copies.get(copyId)?.removals === removals
-          ? [ownerId, rebaseId(copyId)]
-          : [ownerId, copyId]
-      )
-    const moved = new Map<string, RemovedCopy>()
     for (const [copyId, entry] of copies) {
-      moved.set(rebaseId(copyId), {
-        nodes: entry.nodes.map((node) => ({
-          ...node,
-          id: rebaseId(node.id),
-          parentId: node.parentId === null ? null : rebaseId(node.parentId),
-          childIds: node.childIds.map(rebaseId)
-        })),
-        overrides: new Map(
-          [...entry.overrides].map(([key, fields]) => [
-            overridePathKey(rebase(parseOverridePathKey(key))),
-            fields
-          ])
-        ),
-        removals: entry.removals
-      })
+      const id = renamedCopyId(renames, copyId)
+      const target = instanceScope({ id }).owner
+      if (id === copyId || target !== owner) kept.push([owner, copyId, entry])
+      if (id === copyId) continue
+      moved.push([target, id, renamedEntry(renames, owner, entry)])
+      const keys: CopyRemovals['keys'] = [[target, id]]
+      if (target !== owner) keys.push([owner, copyId])
+      const moving = moves.get(entry.removals) ?? new Map<string, CopyRemovals['keys']>()
+      moves.set(entry.removals, moving.set(copyId, keys))
     }
-    store.byOwner.set(owner, moved)
+  }
+  if (moved.length === 0) return
+  // A removal names the copies it kept, so their keys move along, each read as it was before.
+  for (const [removals, moving] of moves)
+    removals.keys = removals.keys.flatMap((key) => moving.get(key[1]) ?? [key])
+  for (const owner of owners) store.byOwner.delete(owner)
+  // A renamed copy takes the place of what an earlier holder of its new id left there.
+  for (const [ownerId, copyId, entry] of [...kept, ...moved]) {
+    const copies = store.byOwner.get(ownerId) ?? new Map<string, RemovedCopy>()
+    store.byOwner.set(ownerId, copies.set(copyId, entry))
   }
 }
 
