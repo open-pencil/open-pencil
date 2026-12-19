@@ -1,10 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { createCollaborationTicketService, createDocumentSharingService } from '#cloud/server'
+import {
+  createCollaborationTicketService,
+  createDocumentSharingService,
+  type CloudPolicy
+} from '#cloud/server'
 import { decodeJwt } from 'jose'
 
 import { TREE_FORMAT } from '@open-pencil/collab'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 const authSecret = 'collaboration-test-secret-at-least-32-characters'
 
@@ -174,6 +179,38 @@ describe('collaboration tickets', () => {
       })
       expect((await guest()).readOnly).toBeUndefined()
       expect((await guest(TREE_FORMAT)).readOnly).toBeUndefined()
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  test('gives a ticket whose format another one overtakes meanwhile only viewing', async () => {
+    const context = await seed()
+    try {
+      const { database } = context.runtime
+      // The storage limit is checked between reading the document and recording its format.
+      const policy = asDouble<CloudPolicy>({
+        boolean: async () => true,
+        number: async () => {
+          await database
+            .updateTable('document')
+            .set({ collaborationFormat: TREE_FORMAT })
+            .where('id', '=', context.documentId)
+            .execute()
+          return Number.MAX_SAFE_INTEGER
+        }
+      })
+      const tickets = createCollaborationTicketService({
+        database,
+        sharing: context.sharing,
+        authSecret,
+        policy
+      })
+      const owner = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
+      const ticket = await tickets.issueUserTicket(owner, context.documentId, {
+        treeFormat: TREE_FORMAT - 1
+      })
+      expect(ticket).toMatchObject({ permission: 'view', readOnly: 'editor-outdated' })
     } finally {
       await context.runtime.close()
     }

@@ -168,12 +168,22 @@ export function createCollaborationTicketService({
     }
     if (format > TREE_FORMAT) return view
     if (format > document.collaborationFormat) {
-      await database
+      const raised = await database
         .updateTable('document')
         .set({ collaborationFormat: format })
         .where('id', '=', document.id)
         .where('collaborationFormat', '<', format)
-        .execute()
+        .executeTakeFirst()
+      if (raised.numUpdatedRows === 0n) {
+        // Another ticket raised it since it was read, perhaps past this build.
+        const current = await database
+          .selectFrom('document')
+          .select(['id', 'collaborationFormat'])
+          .where('id', '=', document.id)
+          .executeTakeFirst()
+        if (!current) throw new DocumentNotFoundError()
+        return formatPermission(current, request, permission)
+      }
     }
     return { permission, treeFormat: format }
   }
