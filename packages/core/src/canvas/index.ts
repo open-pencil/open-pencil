@@ -64,6 +64,7 @@ export {
   type TitleAction,
   type TitleButton,
   type TitleButtonRef,
+  type TitleIcons,
   type TitleLayout,
   type TitleMark
 } from './labels/title/types'

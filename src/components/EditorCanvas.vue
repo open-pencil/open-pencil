@@ -56,6 +56,7 @@ import { motionStyles } from '@/theme/motion/styles'
 import { floatingSurface } from '@/theme/overlay'
 
 import CanvasMenu from './canvas/CanvasMenu.vue'
+import { frameTitleIcons } from './canvas/frame-header/labels'
 import TitleButtonMenu from './canvas/frame-header/TitleButtonMenu.vue'
 import TitleButtonTip from './canvas/frame-header/TitleButtonTip.vue'
 import { useFrameHeader } from './canvas/frame-header/use'
@@ -147,6 +148,7 @@ const {
   hitTestTitleRow
 } = useCanvas(canvasRef, store, {
   layer: 'overlays',
+  titleIcons: frameTitleIcons,
   // The scene canvas reports a canvas that cannot start.
   onFailed: () => undefined,
   get showRulers() {

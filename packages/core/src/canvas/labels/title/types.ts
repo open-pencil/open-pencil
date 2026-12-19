@@ -12,6 +12,12 @@ export type TitleAction = (typeof TITLE_ACTIONS)[number]
 /** One button a title draws; playing takes up to three in Play's place. */
 export type TitleButton = 'play' | 'motion' | 'reset' | 'stop' | 'export' | 'chat' | 'more'
 
+/**
+ * The SVG each title button draws, from its host, such as an icon set's: its shapes are stroked in
+ * the title's color, so an icon drawn in outlines in a 24 unit box fits.
+ */
+export type TitleIcons = Readonly<Record<TitleButton, string>>
+
 /** What frame and component titles show: their marks, and the buttons at their right end. */
 export interface TitleLayout {
   /** The marks, in order; the name and the status when unset. */

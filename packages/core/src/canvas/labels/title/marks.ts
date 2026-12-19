@@ -188,7 +188,8 @@ function drawButtons(
       centerY: textY + LABEL_FONT_SIZE / 2 + 1,
       color,
       hovered: hovered?.nodeId === node.id ? hovered.button : null,
-      paused: play?.state === 'paused'
+      paused: play?.state === 'paused',
+      icons: r.titleIcons
     },
     (button, rect) => {
       const area = labelHitArea(matrix, rect)

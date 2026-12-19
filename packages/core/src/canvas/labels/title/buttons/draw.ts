@@ -1,36 +1,16 @@
 import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { Color, Rect } from '@open-pencil/scene-graph/primitives'
 
-import type { TitleButton } from '#core/canvas/labels/title/types'
+import type { TitleButton, TitleIcons } from '#core/canvas/labels/title/types'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { extractPaths } from '#core/icons/svg'
 
 import { BUTTONS_GAP, TITLE_BUTTON_SIZE } from './fit'
-import downloadIcon from './icons/download.svg?raw'
-import ellipsisIcon from './icons/ellipsis.svg?raw'
-import pauseIcon from './icons/pause.svg?raw'
-import playIcon from './icons/play.svg?raw'
-import rotateCcwIcon from './icons/rotate-ccw.svg?raw'
-import sparklesIcon from './icons/sparkles.svg?raw'
-import squareIcon from './icons/square.svg?raw'
 
 /** An icon's width and height in a button, in screen pixels. */
 const ICON_SIZE = 12
 
-/**
- * Lucide's icons (lucide.dev, ISC), as the app shows them elsewhere: Sparkles marks AI, and a
- * paused timeline shows Play in place of Pause.
- */
-const ICONS: Readonly<Record<TitleButton, string>> = {
-  play: playIcon,
-  stop: squareIcon,
-  motion: pauseIcon,
-  reset: rotateCcwIcon,
-  export: downloadIcon,
-  chat: sparklesIcon,
-  more: ellipsisIcon
-}
-/** Lucide draws in a 24 unit box with 2 unit round strokes. */
+/** Icons are drawn from a 24 unit box with 2 unit round strokes, as Lucide's are. */
 const ICON_BOX = 24
 const ICON_STROKE = 2
 
@@ -121,13 +101,16 @@ export function drawTitleButtons(
     centerY,
     color,
     hovered,
-    paused
+    paused,
+    icons
   }: {
     x: number
     centerY: number
     color: Float32Array
     hovered: TitleButton | null
     paused: boolean
+    /** What each button draws; a button the host gave none is a plain target. */
+    icons: TitleIcons | null
   },
   place: (button: TitleButton, rect: Rect) => void
 ): void {
@@ -150,7 +133,9 @@ export function drawTitleButtons(
         r.auxFill
       )
     }
-    const path = iconPath(r, button === 'motion' && paused ? ICONS.play : ICONS[button])
+    // A paused timeline shows Play in place of Pause.
+    const svg = icons?.[button === 'motion' && paused ? 'play' : button]
+    const path = svg ? iconPath(r, svg) : null
     if (!path) continue
     canvas.save()
     canvas.translate(left + inset, top + inset)

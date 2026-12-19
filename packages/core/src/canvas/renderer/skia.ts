@@ -78,6 +78,7 @@ import { IssueMarkerStage } from '#core/canvas/issues/stage'
 import type { PlacedIssueMarker } from '#core/canvas/issues/types'
 import type { PlacedStatusLabel } from '#core/canvas/labels/status'
 import { emptyTitleHits } from '#core/canvas/labels/title/hits'
+import type { TitleIcons } from '#core/canvas/labels/title/types'
 import { LayoutGridOverlay } from '#core/canvas/overlays/layout-grids'
 import type { NodeEditPaints } from '#core/canvas/overlays/node-edit'
 import * as Scene from '#core/canvas/scene'
@@ -287,6 +288,8 @@ export class SkiaRenderer {
   statusLabels: PlacedStatusLabel[] = []
   /** Where the titles drawn in the last label pass put their buttons, rows and names. */
   titleHits = emptyTitleHits()
+  /** What title buttons draw, from the host; without them the buttons are plain targets. */
+  titleIcons: TitleIcons | null = null
   /** Screen rectangles of UI floating over this canvas, which overlays such as edge pins avoid. */
   overlayObstacles: readonly Rect[] = []
   /** Layers flashing for attention and those the AI is working on or just finished. */
