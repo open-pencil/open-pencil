@@ -5,6 +5,12 @@ import { isRecord } from '@open-pencil/std/records'
 /** Where a project's dev server serves its component host page, under the server's address. */
 export const PROJECT_HOST_PATH = '/__open-pencil/code-components'
 
+/**
+ * Where a project's dev server says which names its modules export components by, under the
+ * server's address: its host page posts the modules it offers and takes the names of each.
+ */
+export const PROJECT_EXPORTS_PATH = `${PROJECT_HOST_PATH}/exports`
+
 /** The element components mount in, in every host page. */
 export const HOST_ROOT_ID = 'root'
 

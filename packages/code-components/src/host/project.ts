@@ -8,17 +8,21 @@ import * as v from 'valibot'
 
 import { projectCodeComponent } from '@open-pencil/scene-graph/code-components'
 import { isRecord } from '@open-pencil/std/records'
+import { DEADLINE_MS } from '@open-pencil/std/timing'
 
+import { DEFAULT_EXPORT } from '../exports'
 import { serveComponentHost, type FrameworkAdapter } from '../frame'
 import {
   acceptsEditorOrigin,
   HOST_ROOT_ID,
   PROJECT_CHANGED_EVENT,
+  PROJECT_EXPORTS_PATH,
   PROJECT_HOST_CONFIG_ID,
   PROJECT_RELOADING_EVENT,
   reloadsHostPage
 } from '../project'
 import {
+  projectExportsSchema,
   projectHostConfigSchema,
   projectModulesSchema,
   type ComponentFramework,
@@ -53,13 +57,43 @@ function projectModule(module: string, base: string): string | undefined {
   return url.origin === location.origin ? url.href : undefined
 }
 
-/** The modules among `modules` that a framework the page mounts with reads as components. */
-function offered(modules: readonly string[]): ProjectComponent[] {
-  return modules.flatMap((module) => {
+/**
+ * The names each of `modules` may export a component by, as the page's dev server reads them
+ * from the modules as they are now.
+ */
+async function moduleExports(
+  modules: readonly string[],
+  base: string
+): Promise<v.InferOutput<typeof projectExportsSchema>> {
+  const response = await fetch(joinURL(base, PROJECT_EXPORTS_PATH), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(modules),
+    signal: AbortSignal.timeout(DEADLINE_MS.request)
+  })
+  if (!response.ok) throw new Error('The dev server did not say what the project exports.')
+  return v.parse(v.pipe(v.string(), v.parseJson(), projectExportsSchema), await response.text())
+}
+
+/**
+ * The components among `modules` that a framework the page mounts with reads: one for each name
+ * a module may export a component by.
+ */
+async function offered(modules: readonly string[], base: string): Promise<ProjectComponent[]> {
+  const files = modules.flatMap((module) => {
     const component = projectCodeComponent(module)
     if (!component || !adapters[component.framework]) return []
     return [{ module, framework: component.framework, filename: component.filename }]
   })
+  const exported = await moduleExports(
+    files.map((file) => file.module),
+    base
+  )
+  return files.flatMap((file) =>
+    (Object.hasOwn(exported, file.module) ? exported[file.module] : []).map((name) =>
+      name === DEFAULT_EXPORT ? file : { ...file, export: name }
+    )
+  )
 }
 
 /**
@@ -69,7 +103,7 @@ function offered(modules: readonly string[]): ProjectComponent[] {
  * every component of that framework.
  */
 export function startProjectHost(modules: unknown = [], setup: unknown = {}): void {
-  const components = offered(v.parse(projectModulesSchema, modules))
+  const offers = v.parse(projectModulesSchema, modules)
   const { editors, base } = pageConfig()
   const root = document.getElementById(HOST_ROOT_ID) ?? document.body
   const served = serveComponentHost({
@@ -77,12 +111,16 @@ export function startProjectHost(modules: unknown = [], setup: unknown = {}): vo
     adapters,
     accepts: (origin) => acceptsEditorOrigin(origin, editors),
     setup: isRecord(setup) ? setup : {},
-    components: () => components,
+    // Asked of the server each time: a module's exports change as its file does.
+    components: () => offered(offers, base),
     async load(request) {
       const address = request.module === undefined ? undefined : projectModule(request.module, base)
       if (!address) throw new Error('This host mounts modules of its own project only.')
       const loaded: unknown = await import(/* @vite-ignore */ address)
-      return { component: v.parse(moduleSchema, loaded).default }
+      const named = request.export ?? DEFAULT_EXPORT
+      return {
+        component: isRecord(loaded) && Object.hasOwn(loaded, named) ? loaded[named] : undefined
+      }
     }
   })
   addEventListener(PROJECT_CHANGED_EVENT, () => served.changed())
@@ -93,5 +131,3 @@ export function startProjectHost(modules: unknown = [], setup: unknown = {}): vo
     if (reloadsHostPage(payload, decodeURI(location.pathname), base)) served.stop()
   })
 }
-
-const moduleSchema = v.looseObject({ default: v.optional(v.unknown()) })

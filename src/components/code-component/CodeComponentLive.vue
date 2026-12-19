@@ -66,7 +66,9 @@ async function show(container: HTMLElement) {
       mounted = ''
       host = { name, frame: createNamedHost(name, { container, ...frameEvents(container) }) }
     }
-    const file = `${component.filename}\0${component.source}\0${component.module ?? ''}`
+    const file = [component.filename, component.source, component.module, component.export].join(
+      '\0'
+    )
     if (mount && mounted === file) {
       await mount.update(component.props, boxes())
     } else {

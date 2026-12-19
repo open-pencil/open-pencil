@@ -54,7 +54,7 @@ export interface ComponentFrameOptions {
   /** What each framework's components mount with around them, as its adapter takes it. */
   setup?: Partial<Record<ComponentFramework, unknown>>
   /** The components the frame offers to be mounted, for one that runs a project's modules. */
-  components?(): ProjectComponent[]
+  components?(): ProjectComponent[] | Promise<ProjectComponent[]>
 }
 
 interface Mount {
@@ -180,7 +180,13 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     if (!adapter) throw new Error(`This host mounts no ${action.framework} components.`)
     const loaded = await options.load(action, adapter)
     current(signal)
-    if (loaded.component === undefined) throw new Error('The file has no default export to mount.')
+    if (loaded.component === undefined) {
+      throw new Error(
+        action.export === undefined
+          ? 'The file has no default export to mount.'
+          : `The file exports no ${action.export} to mount.`
+      )
+    }
     const style = document.createElement('style')
     style.textContent = loaded.css ?? ''
     document.head.append(style)
@@ -223,7 +229,7 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
       drop(action.mount)
       return {}
     }
-    if (action.action === 'list') return { components: options.components?.() ?? [] }
+    if (action.action === 'list') return { components: (await options.components?.()) ?? [] }
     current(signal)
     if (action.action === 'mount') return mountComponent(action, signal)
     const mount = mounts.get(action.mount)

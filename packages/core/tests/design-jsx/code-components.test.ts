@@ -221,6 +221,24 @@ describe('code components in design JSX', () => {
     expect(sceneNodeToJSX(result.id, graph)).toBe(jsx)
   })
 
+  test('a component a module exports by name is named by export, and written back by it', async () => {
+    const rendered: CodeComponent[] = []
+    uninstall = installCodeComponentRenderer((component) => {
+      rendered.push(component)
+      return labelRenderer(component)
+    })
+    const graph = new SceneGraph()
+    const jsx = '<CodeComponent src="/src/components/ui/card.tsx" export="CardHeader" />'
+    const [result] = await renderJSX(graph, jsx)
+
+    expect(rendered[0]).toMatchObject({
+      module: '/src/components/ui/card.tsx',
+      export: 'CardHeader'
+    })
+    expect(getNodeOrThrow(graph, result.id).name).toBe('CardHeader')
+    expect(sceneNodeToJSX(result.id, graph)).toBe(jsx)
+  })
+
   test('a module that is no component file, or no path of a project, is refused', async () => {
     const graph = new SceneGraph()
     await expect(renderJSX(graph, '<CodeComponent src="/src/styles.css" />')).rejects.toThrow(

@@ -19,6 +19,9 @@ export const HOST_WHEEL = 'open-pencil-component-host-wheel'
 /** The longest address of a module a host imports a component from, in characters. */
 const MAX_MODULE_LENGTH = 2048
 
+/** The longest name a module exports a component by, in characters. */
+const MAX_EXPORT_LENGTH = 255
+
 export const componentFrameworkSchema = v.picklist(['vue', 'react'])
 export type ComponentFramework = v.InferOutput<typeof componentFrameworkSchema>
 
@@ -27,9 +30,13 @@ const propsSchema = v.record(v.string(), v.unknown())
 /** A module of a project, as its host's own server names it, such as `/src/Button.vue`. */
 const moduleSchema = v.pipe(v.string(), v.maxLength(MAX_MODULE_LENGTH))
 
-/** A component a project offers: the module it is the default export of. */
+/** The name a module exports a component by. */
+const exportSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_EXPORT_LENGTH))
+
+/** A component a project offers: a module's default export, or the one it exports by a name. */
 const projectComponentSchema = v.object({
   module: moduleSchema,
+  export: v.optional(exportSchema),
   framework: componentFrameworkSchema,
   /** Its file's name, which it is listed by. */
   filename: v.string()
@@ -145,10 +152,12 @@ const actionSchema = v.variant('action', [
     /** The file's text, for a host that compiles what it is sent. */
     source: v.optional(v.string()),
     /**
-     * The module whose default export is the component, as the host's own server names it, such
-     * as `/src/components/Button.vue`, for a host that runs a project's modules.
+     * The module that exports the component, as the host's own server names it, such as
+     * `/src/components/Button.vue`, for a host that runs a project's modules.
      */
     module: v.optional(moduleSchema),
+    /** The name the module exports the component by; without it, its default export. */
+    export: v.optional(exportSchema),
     props: propsSchema,
     slots: slotsSchema,
     reads: readsSchema
@@ -240,3 +249,6 @@ export const projectHostConfigSchema = v.object({
 
 /** The modules a project's host page offers as components, as the page's own script lists them. */
 export const projectModulesSchema = v.array(moduleSchema)
+
+/** The names each of a project's modules may export a component by, as its dev server reads them. */
+export const projectExportsSchema = v.record(moduleSchema, v.array(exportSchema))

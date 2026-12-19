@@ -16,6 +16,9 @@ export const codeModuleSchema = v.pipe(
   v.maxLength(MAX_CODE_MODULE_LENGTH)
 )
 
+/** The name a module exports a component by, such as `CardHeader`. */
+export const codeExportSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(255))
+
 export const codeComponentSchema = v.object({
   framework: v.picklist(CODE_COMPONENT_FRAMEWORKS),
   /** The file's name, which says how it compiles: `.vue`, `.tsx` or `.jsx`. */
@@ -30,6 +33,8 @@ export const codeComponentSchema = v.object({
    * `/src/components/Button.vue`. The project renders it, with its own styles and dependencies.
    */
   module: v.optional(codeModuleSchema),
+  /** The name the module exports the component by; without it, the module's default export. */
+  export: v.optional(codeExportSchema),
   /** The props this layer renders the component with, as plain data. */
   props: v.record(v.string(), v.unknown())
 })

@@ -37,21 +37,28 @@ export function codeComponentFramework(filename: string): CodeComponentFramework
 }
 
 /**
- * The component a project's `module` is, drawn with `props`: its file is the module's, which
- * says its framework; nothing for a module that is no component file.
+ * The component a project's `module` exports by `named`, or by default without it, drawn with
+ * `props`: its file is the module's, which says its framework; nothing for a module that is no
+ * component file.
  */
 export function projectCodeComponent(
   module: string,
-  props: CodeComponent['props'] = {}
+  props: CodeComponent['props'] = {},
+  named?: string
 ): CodeComponent | undefined {
   const filename = parseFilename(module, { strict: false })
   const framework = filename === undefined ? undefined : codeComponentFramework(filename)
-  return filename && framework ? { framework, filename, source: '', module, props } : undefined
+  if (!filename || !framework) return undefined
+  const component = { framework, filename, source: '', module, props }
+  return named === undefined ? component : { ...component, export: named }
 }
 
-/** What a code instance is called until it is named: its file's name without the extension. */
-export function codeComponentName(component: Pick<CodeComponent, 'filename'>): string {
-  return component.filename.replace(/\.[^.]+$/, '') || component.filename
+/**
+ * What a code instance is called until it is named: the name its module exports it by, else its
+ * file's name without the extension.
+ */
+export function codeComponentName(component: Pick<CodeComponent, 'filename' | 'export'>): string {
+  return component.export ?? (component.filename.replace(/\.[^.]+$/, '') || component.filename)
 }
 
 /** The side of a code instance not drawn yet, which stands in for its component's size. */
@@ -190,8 +197,11 @@ export function codeComponentKey(
 ): string {
   const { framework, filename, source, props, module } = component
   const content = slots.map(({ id, slot, width, height }) => [id, slot, width, height])
-  // A component with no module hashes as it did before modules were kept.
-  const file = module === undefined ? [framework, filename, source] : [framework, module]
+  // A component with no module hashes as it did before modules were kept, and a module's default
+  // export as before its other exports were.
+  const exported = component.export === undefined ? [] : [component.export]
+  const file =
+    module === undefined ? [framework, filename, source] : [framework, module, ...exported]
   return bytesToHex(sha256(utf8ToBytes(JSON.stringify([...file, props, content]))))
 }
 

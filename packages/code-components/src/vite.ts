@@ -1,20 +1,23 @@
 import { readFileSync } from 'node:fs'
-import type { ServerResponse } from 'node:http'
-import { resolve } from 'node:path'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { resolve, sep } from 'node:path'
 
+import { chunk } from 'es-toolkit'
 import { joinURL } from 'ufo'
 import * as v from 'valibot'
-import type { Plugin, ViteDevServer } from 'vite'
+import { parseAst, type Plugin, type ViteDevServer } from 'vite'
 
+import { exportedNames, namesComponent } from './exports'
 import {
   DEFAULT_EDITOR_ORIGINS,
   HOST_ROOT_ID,
   PROJECT_CHANGED_EVENT,
+  PROJECT_EXPORTS_PATH,
   PROJECT_HOST_CONFIG_ID,
   PROJECT_HOST_PATH,
   PROJECT_RELOADING_EVENT
 } from './project'
-import type { ComponentFramework } from './schema'
+import { projectModulesSchema, type ComponentFramework } from './schema'
 
 export interface CodeComponentsOptions {
   /**
@@ -29,9 +32,10 @@ export interface CodeComponentsOptions {
    */
   editors?: string[]
   /**
-   * Globs of the modules the editor lists as the project's components, from the project's root,
-   * each with the component as its default export. Without it, every `.vue` file under `/src`
-   * for Vue and every `.jsx` and `.tsx` file there for React.
+   * Globs of the modules the editor lists the components of, from the project's root; one that
+   * starts with `!` leaves out what it matches. A module's components are its default export
+   * and each export whose name starts with a capital. Without it, every `.vue` file under `/src`
+   * for Vue and every `.jsx` and `.tsx` file there for React, but for tests and stories.
    */
   components?: string[]
   /**
@@ -48,6 +52,9 @@ const COMPONENT_GLOBS: Record<ComponentFramework, string> = {
   vue: '/src/**/*.vue',
   react: '/src/**/*.{jsx,tsx}'
 }
+
+/** The files beside components that mount none: their tests and their stories. */
+const NOT_COMPONENTS = '!/src/**/*.{test,spec,stories}.*'
 
 /** The packages a project depends on to write components for each framework. */
 const FRAMEWORK_PACKAGES: Record<ComponentFramework, readonly string[]> = {
@@ -83,6 +90,9 @@ function listedFrameworks(root: string): ComponentFramework[] {
   )
 }
 
+/** The exports request's path under the host page's. */
+const EXPORTS_ROUTE = PROJECT_EXPORTS_PATH.slice(PROJECT_HOST_PATH.length)
+
 /** The host page's own module, which starts it. */
 const START_MODULE = 'virtual:open-pencil/code-components-host'
 const RESOLVED_START_MODULE = `\0${START_MODULE}`
@@ -116,8 +126,73 @@ function startSource(
   ].join('\n')
 }
 
-/** A path from the project's root as the server's dependency scan takes it: without the slash. */
-const rooted = (path: string) => path.replace(/^\//, '')
+/** A glob from the project's root as the server's dependency scan takes it: without the slash. */
+const rooted = (glob: string) => glob.replace(/^(!?)\//, '$1')
+
+/** How many modules the server reads the exports of at a time. */
+const EXPORTS_AT_A_TIME = 16
+
+/** The longest list of modules the server reads from a request, in bytes. */
+const MAX_EXPORTS_REQUEST_BYTES = 1024 * 1024
+
+/** A request's body as text, or nothing for one longer than the server reads. */
+async function requestText(request: IncomingMessage): Promise<string | undefined> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const part of request) {
+    const bytes = Buffer.from(part as Uint8Array)
+    size += bytes.byteLength
+    if (size > MAX_EXPORTS_REQUEST_BYTES) return undefined
+    chunks.push(bytes)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+/** The names `code` may export components by; none from code that does not parse. */
+function componentNames(code: string): string[] {
+  try {
+    return exportedNames(parseAst(code)).filter(namesComponent)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Reads which names the project's modules may export components by, from each module as the
+ * server transforms it, which is JavaScript whatever it was written in. A module is read again
+ * only once the server has transformed it again.
+ */
+function createExportsReader(server: ViteDevServer) {
+  const read = new Map<string, { etag: string | undefined; names: string[] }>()
+  const root = resolve(server.config.root)
+
+  /** Whether `module` names a file under the project's root, and nothing else of the server's. */
+  const ofProject = (module: string) =>
+    module.startsWith('/') &&
+    !/[?#\0]/.test(module) &&
+    resolve(root, module.slice(1)).startsWith(root + sep)
+
+  async function namesOf(module: string): Promise<string[]> {
+    if (!ofProject(module)) return []
+    // A module that does not compile now offers nothing until it does.
+    const transformed = await server.transformRequest(module).catch(() => null)
+    if (!transformed) return []
+    const known = read.get(module)
+    if (known?.etag !== undefined && known.etag === transformed.etag) return known.names
+    const names = componentNames(transformed.code)
+    read.set(module, { etag: transformed.etag, names })
+    return names
+  }
+
+  return async (modules: readonly string[]): Promise<Record<string, string[]>> => {
+    const exported: Record<string, string[]> = {}
+    for (const some of chunk([...modules], EXPORTS_AT_A_TIME)) {
+      const names = await Promise.all(some.map(namesOf))
+      for (const [index, module] of some.entries()) exported[module] = names[index]
+    }
+    return exported
+  }
+}
 
 /**
  * The host page: its settings, an element to mount in, and the module that starts it, which the
@@ -170,7 +245,10 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
     apply: 'serve',
     config(config) {
       frameworks = options.frameworks ?? listedFrameworks(resolve(config.root ?? process.cwd()))
-      globs = options.components ?? frameworks.map((name) => COMPONENT_GLOBS[name])
+      globs = options.components ?? [
+        ...frameworks.map((name) => COMPONENT_GLOBS[name]),
+        NOT_COMPONENTS
+      ]
       // The components are entries the server looks through for dependencies as it starts, as
       // it does the project's pages: one found only when a component is first mounted has the
       // server bundle again and reload the page under the render.
@@ -190,13 +268,46 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
         : undefined
     },
     configureServer(server) {
+      const exportsOf = createExportsReader(server)
+      /** Answers the host page's own request for what the modules it lists export. */
+      async function answerExports(
+        request: IncomingMessage,
+        response: ServerResponse,
+        next: (error?: unknown) => void
+      ): Promise<void> {
+        // Only the page this server serves asks: another site's page is told nothing of the project.
+        if (request.method !== 'POST' || request.headers['sec-fetch-site'] !== 'same-origin') {
+          response.statusCode = 403
+          response.end()
+          return
+        }
+        const modules = v.safeParse(
+          v.pipe(v.string(), v.parseJson(), projectModulesSchema),
+          (await requestText(request)) ?? ''
+        )
+        if (!modules.success) {
+          response.statusCode = 400
+          response.end()
+          return
+        }
+        let exported: Record<string, string[]>
+        try {
+          exported = await exportsOf(modules.output)
+        } catch (error) {
+          next(error)
+          return
+        }
+        response.setHeader('Content-Type', 'application/json')
+        response.end(JSON.stringify(exported))
+      }
       // Under the server's public base, as the editor asks for it: middleware added here runs
       // before Vite's own strips the base from a request.
       server.middlewares.use(
         joinURL(server.config.base, PROJECT_HOST_PATH),
         (request, response, next) => {
+          if (request.url === EXPORTS_ROUTE) void answerExports(request, response, next)
           // The page itself, not a file under its path.
-          if (request.url !== '/' && request.url !== '') next()
+          else if (request.url !== '/' && request.url !== '') next()
           else void answer(server, response, next)
         }
       )
