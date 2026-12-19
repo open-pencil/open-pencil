@@ -7,6 +7,10 @@ import type {
   SceneNode,
   Stroke
 } from '@open-pencil/scene-graph'
+import {
+  applyComponentPropertyValue,
+  componentPropertyDefinitions
+} from '@open-pencil/scene-graph/components'
 import { findInstanceAncestor, instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { overriddenAssignmentId } from '@open-pencil/scene-graph/instances/overrides'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
@@ -253,7 +257,7 @@ function resetScope(graph: SceneGraph, root: SceneNode): ResetScope {
 function resetNestedAssignments(graph: SceneGraph, scope: ResetScope, holders: SceneNode[]) {
   for (const instance of scope.inside) {
     const assignments = { ...instance.componentPropertyAssignments }
-    let changed = false
+    const changed = new Set<string>()
     for (const holder of holders) {
       for (const field of holder.instanceOverrides.descendants.get(instance.id)?.keys() ?? []) {
         const propertyId = overriddenAssignmentId(field)
@@ -262,10 +266,17 @@ function resetNestedAssignments(graph: SceneGraph, scope: ResetScope, holders: S
         const value = layer?.componentPropertyAssignments[propertyId]
         if (value === undefined) Reflect.deleteProperty(assignments, propertyId)
         else assignments[propertyId] = value
-        changed = true
+        changed.add(propertyId)
       }
     }
-    if (changed) graph.updateNode(instance.id, { componentPropertyAssignments: assignments })
+    if (changed.size === 0) continue
+    graph.updateNode(instance.id, { componentPropertyAssignments: assignments })
+    // A value the component layer assigns is applied again, so a swap it makes shows its component.
+    for (const definition of componentPropertyDefinitions(graph, instance)) {
+      const value = assignments[definition.id]
+      if (changed.has(definition.id) && value !== undefined)
+        applyComponentPropertyValue(graph, instance.id, definition, value)
+    }
   }
 }
 

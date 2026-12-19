@@ -225,7 +225,7 @@ function swapProperty() {
   const nested = copy.children[0]
   if (nested.type !== 'INSTANCE') throw new Error('No nested Button')
   const glyphOf = (node: FigmaNodeProxy) => node.children[0]
-  return { api, icon, other, button, property, copy, nested, glyphOf }
+  return { api, icon, other, button, property, card, copy, nested, glyphOf }
 }
 
 describe('reset and an instance swap property', () => {
@@ -326,5 +326,18 @@ describe('reset around swaps and slots', () => {
     copy.removeOverrides()
     expect(shown(glyph())).toBe(icon.id)
     expect(glyph().children[1].children.map((node) => node.id)).toEqual([supplied.id])
+  })
+
+  test('resetting a card puts back the swap its template’s property makes on a nested instance', () => {
+    const { api, other, property, card, glyphOf } = swapProperty()
+    const namesake = iconComponent(api, 'Icon2')
+    card.children[0].setProperties({ [property]: other.id })
+    const copy = card.createInstance()
+    const nested = copy.children[0]
+    if (nested.type !== 'INSTANCE') throw new Error('No nested Button')
+    nested.setProperties({ [property]: namesake.id })
+    copy.removeOverrides()
+    expect(nested.componentProperties[property]?.value).toBe(other.id)
+    expect(shown(glyphOf(nested))).toBe(other.id)
   })
 })
