@@ -399,7 +399,7 @@ function applyStoredImage(
   const hash = drawnImageHash(fill)
   if (!hash) return false
   const live = r.images.live.get(hash)
-  if (live?.surface === r.surface) {
+  if (live?.surface === r.surface && live.nodeIds.has(node.id)) {
     return setImageShader(r, fill, node, graph, live.image, paint)
   }
   if (r.viewportImageRendering) {

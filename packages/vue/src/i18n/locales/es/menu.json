@@ -115,5 +115,6 @@
   "community": "Comunidad en Discord",
   "github": "OpenPencil en GitHub",
   "newBoard": "Nuevo tablero",
-  "toggleAIChat": "Alternar chat de IA"
+  "toggleAIChat": "Alternar chat de IA",
+  "playSelectedFrame": "Reproducir marco seleccionado"
 }

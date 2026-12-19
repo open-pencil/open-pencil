@@ -18,5 +18,15 @@
   "resetPreview": "إعادة تعيين",
   "pausePreview": "إيقاف الحركة مؤقتًا",
   "playPreview": "تشغيل الحركة",
-  "leavePreview": "مغادرة المعاينة ({shortcut})"
+  "leavePreview": "مغادرة المعاينة ({shortcut})",
+  "frameHeader": "إجراءات {frame}",
+  "frameName": "الاسم",
+  "frameStatus": "الحالة",
+  "frameSize": "الحجم",
+  "playFrame": "تشغيل",
+  "stopFrame": "إيقاف",
+  "restartFrame": "إعادة التشغيل",
+  "exportFrame": "تصدير بصيغة PNG",
+  "addFrameToChat": "إضافة إلى المحادثة",
+  "moreFrameActions": "المزيد من الإجراءات"
 }
