@@ -13,7 +13,12 @@ import {
 } from '@open-pencil/scene-graph/components'
 import { findInstanceAncestor, instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { overriddenAssignmentId } from '@open-pencil/scene-graph/instances/overrides'
-import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
+import {
+  detachOwnedSlotContent,
+  ownsSlotContent,
+  restoreOwnedSlotContent,
+  type ParkedSlotContent
+} from '@open-pencil/scene-graph/slots'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { graphOf } from '#core/figma-api/graph'
@@ -339,9 +344,13 @@ function resetInstanceOverrides(graph: SceneGraph, root: SceneNode): void {
   const holders = [...scope.above, ...scope.inside]
   resetNestedAssignments(graph, scope, holders)
   const { undone, keptSwaps } = clearScopeOverrides(graph, scope, holders)
+  // An undone swap carries the slot content the copy owns to the restored component's slots of
+  // the same names, as a swap does.
+  const parked: [SceneNode, ParkedSlotContent][] = []
   for (const { node, layerId } of undone) {
-    if (typeof layerId === 'string' && graph.getNode(layerId))
-      graph.updateNode(node.id, { componentId: layerId })
+    if (typeof layerId !== 'string' || !graph.getNode(layerId)) continue
+    parked.push([node, detachOwnedSlotContent(graph, node)])
+    graph.updateNode(node.id, { componentId: layerId })
   }
   // Slot content an instance owns copies its own main component, not the default content it
   // may have started from, so it goes back to that component and its name.
@@ -362,6 +371,7 @@ function resetInstanceOverrides(graph: SceneGraph, root: SceneNode): void {
     outermost = holder
   }
   graph.syncInstance(outermost.id)
+  for (const [node, content] of parked) restoreOwnedSlotContent(graph, node, content)
   for (const instance of scope.inside) {
     if (!keptSwaps.has(instance.id)) continue
     if (instance.id !== outermost.id) graph.syncInstance(instance.id)

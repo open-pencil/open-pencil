@@ -328,6 +328,23 @@ describe('reset around swaps and slots', () => {
     expect(glyph().children[1].children.map((node) => node.id)).toEqual([supplied.id])
   })
 
+  test('a swapped icon keeps owning its slot content after a reset, through a later swap', () => {
+    const { api, icon, other, card } = nestedIcon()
+    icon.createSlot()
+    other.createSlot()
+    const third = iconComponent(api, 'Icon3')
+    third.createSlot()
+    const copy = card.createInstance()
+    const glyph = () => copy.children[0]
+    glyph().swapComponent(other)
+    const supplied = api.createRectangle()
+    glyph().children[1].appendChild(supplied)
+    copy.removeOverrides()
+    glyph().swapComponent(third)
+    expect(shown(glyph())).toBe(third.id)
+    expect(glyph().children[1].children.map((node) => node.id)).toEqual([supplied.id])
+  })
+
   test('resetting a card puts back the swap its template’s property makes on a nested instance', () => {
     const { api, other, property, card, glyphOf } = swapProperty()
     const namesake = iconComponent(api, 'Icon2')
