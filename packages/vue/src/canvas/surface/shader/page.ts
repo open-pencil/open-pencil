@@ -19,11 +19,12 @@ export function presetKey(preset: ShaderPreset): string {
   return JSON.stringify(preset)
 }
 
-/** Each image a shader paint on `pageId` shows, with its preset and the layers painting it. */
-export function shadersOnPage(editor: Editor, pageId: string): Map<string, PageShader> {
+/** Each image a shader paint under any of `rootIds` shows, with its preset and the layers painting it. */
+export function shadersUnder(editor: Editor, rootIds: readonly string[]): Map<string, PageShader> {
   const found = new Map<string, PageShader>()
   for (const node of editor.graph.getAllNodes()) {
-    if (readShaderPaints(node).length === 0 || !editor.graph.isDescendant(node.id, pageId)) continue
+    if (readShaderPaints(node).length === 0) continue
+    if (!rootIds.some((id) => editor.graph.isWithin(node.id, id))) continue
     for (const paint of [...node.fills, ...node.strokes]) {
       const shader = shaderOfPaint(node, paint)
       if (!shader || !paint.visible) continue

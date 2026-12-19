@@ -82,6 +82,17 @@ export function frameLabelPlacement(
   return { ...at, rotation, width, height }
 }
 
+/** Where the title above a frame or component starts, the angle it runs at, and how wide it is. */
+export function titleTransform(
+  node: SceneNode,
+  graph: SceneGraph,
+  preview?: RotationPreview | null
+): LabelTransform & { width: number } {
+  return node.type === 'COMPONENT' || node.type === 'COMPONENT_SET'
+    ? { ...labelTransform(node, graph, preview), width: node.width }
+    : frameLabelPlacement(node, graph, preview)
+}
+
 type LabelTransform = ReturnType<typeof labelTransform>
 
 function labelWorldMatrix(transform: LabelTransform, zoom: number) {

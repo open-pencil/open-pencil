@@ -81,9 +81,9 @@ export function useAttachmentDrafts(options: AttachmentDraftOptions) {
     resetImageDialog()
   }
 
-  /** The selected layers as references, to insert into the message where the caret is. */
-  function selectionMentions(): string {
-    return resolveReferencedNodes(options.editor.graph, [...options.selectedIds.value])
+  /** Layers as references, to insert into the message where the caret is. */
+  function layerMentions(nodeIds: readonly string[]): string {
+    return resolveReferencedNodes(options.editor.graph, [...nodeIds])
       .map((node) => `${referenceLink({ kind: 'node', id: node.id, label: node.name })} `)
       .join('')
   }
@@ -133,7 +133,7 @@ export function useAttachmentDrafts(options: AttachmentDraftOptions) {
   return {
     images,
     canMentionSelection,
-    selectionMentions,
+    layerMentions,
     openImageDialog,
     addFiles,
     removeImage,

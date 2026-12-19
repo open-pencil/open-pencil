@@ -82,6 +82,7 @@ export const menuMessageDefaults = {
   back: 'Back',
   toggleUI: 'Toggle UI',
   togglePreview: 'Preview',
+  playSelectedFrame: 'Play Selected Frame',
   toggleAIChat: 'Toggle AI chat',
 
   bold: 'Bold',

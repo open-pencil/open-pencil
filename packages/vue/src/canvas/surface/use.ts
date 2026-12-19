@@ -9,6 +9,7 @@ import {
   useCanvasSurfaceLifecycle
 } from '#vue/canvas/surface/lifecycle'
 import { createCanvasHitTests, createRulerVisibility } from '#vue/canvas/surface/overlays'
+import { useTimelinePlayback } from '#vue/canvas/surface/playback'
 import { useShaderPlayback } from '#vue/canvas/surface/shader/playback'
 import type { UseCanvasOptions } from '#vue/canvas/surface/types'
 
@@ -59,6 +60,11 @@ export function useCanvas(
     // A page can hold several canvases, as the docs site's feature stages do; one scrolled away
     // stops playing its shaders. A browser without IntersectionObserver counts it as shown.
     const onPage = useElementVisibility(canvasRef, { initialValue: true })
+    useTimelinePlayback(
+      editor,
+      () => options?.getRenderState?.() ?? editor.state,
+      surface.markDirty
+    )
     useShaderPlayback({
       editor,
       getRenderer: surface.getRenderer,
@@ -74,7 +80,9 @@ export function useCanvas(
     hitTestComponentLabel,
     hitTestFrameTitle,
     hitTestIssueMarker,
-    hitTestStatusLabel
+    hitTestStatusLabel,
+    hitTestTitleButton,
+    hitTestTitleRow
   } = createCanvasHitTests(editor, surface.getRenderer)
 
   return {
@@ -85,6 +93,8 @@ export function useCanvas(
     hitTestComponentLabel,
     hitTestFrameTitle,
     hitTestIssueMarker,
-    hitTestStatusLabel
+    hitTestStatusLabel,
+    hitTestTitleButton,
+    hitTestTitleRow
   }
 }

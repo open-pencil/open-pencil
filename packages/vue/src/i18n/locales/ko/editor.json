@@ -18,5 +18,15 @@
   "resetPreview": "초기화",
   "pausePreview": "모션 일시 정지",
   "playPreview": "모션 재생",
-  "leavePreview": "미리보기 종료 ({shortcut})"
+  "leavePreview": "미리보기 종료 ({shortcut})",
+  "frameHeader": "{frame} 작업",
+  "frameName": "이름",
+  "frameStatus": "상태",
+  "frameSize": "크기",
+  "playFrame": "재생",
+  "stopFrame": "중지",
+  "restartFrame": "다시 시작",
+  "exportFrame": "PNG로 내보내기",
+  "addFrameToChat": "채팅에 추가",
+  "moreFrameActions": "추가 작업"
 }

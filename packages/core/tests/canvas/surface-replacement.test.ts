@@ -27,7 +27,7 @@ function rendererOn(previous: Surface, image: Image) {
   > = {
     surface: previous,
     images: asDouble<SkiaRenderer['images']>({
-      live: new Map([['shader', { image, surface: previous }]])
+      live: new Map([['shader', { image, surface: previous, nodeIds: new Set(['layer']) }]])
     }),
     tiledScene: asDouble<SkiaRenderer['tiledScene']>({ destroy: mock() }),
     glassMaps: asDouble<SkiaRenderer['glassMaps']>({ clear: mock() }),
@@ -70,7 +70,7 @@ describe('renderer surface replacement', () => {
     expect(image.delete).not.toHaveBeenCalled()
     expect(renderer.glassMaps.clear).not.toHaveBeenCalled()
     expect(renderer.invalidateAllPictures).not.toHaveBeenCalled()
-    expect(renderer.images.live.get('shader')).toEqual({ image, surface: next })
+    expect(renderer.images.live.get('shader')).toMatchObject({ image, surface: next })
     expect(previous.dispose).toHaveBeenCalledTimes(1)
     expect(renderer.surface).toBe(next)
     expect(renderer.invalidateScenePicture).toHaveBeenCalledTimes(1)
