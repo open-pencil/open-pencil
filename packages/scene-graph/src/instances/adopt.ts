@@ -146,3 +146,15 @@ export function adoptLayers(
   graph.updateNode(owner.id, { instanceOverrides: remaining })
   return renames
 }
+
+/**
+ * The layer that has the copy id `id` of `owner`, when the instance still holds it. Content moved
+ * out of a slot keeps its copy id where it went, so once its component's layer needs the id for a
+ * copy again, the moved layer becomes one of its own and stays there.
+ */
+export function heldCopy(graph: SceneGraph, owner: SceneNode, id: string): SceneNode | undefined {
+  const copy = graph.getNode(id)
+  if (!copy || graph.isDescendant(id, owner.id)) return copy
+  adoptLayers(graph, owner, [copy])
+  return undefined
+}

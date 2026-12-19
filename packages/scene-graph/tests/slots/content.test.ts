@@ -389,6 +389,47 @@ describe('content an instance claimed', () => {
     expect(rebuilt.opacity).toBe(0.25)
   })
 
+  test('moved out of the slot stays there with its overrides when the slot is reset', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const { small } = panel(graph, page)
+    const card = graph.createNode('COMPONENT', page.id, { name: 'Card' })
+    graph.createNode('RECTANGLE', card.id, { name: 'Inner' })
+    graph.createInstance(card.id, graph.getChildren(small.id)[0].id)
+    const { slot, scope } = claimed(graph, page, small)
+    const moved = [...graph.getChildren(slot.id)]
+    const nested = expectDefined(moved.find((child) => child.type === 'INSTANCE'))
+    const [inner] = graph.getChildren(nested.id)
+    graph.updateNode(inner.id, { opacity: 0.5 })
+    recordInstanceOverride(graph, inner.id, ['opacity'])
+    for (const child of moved) graph.reparentNode(child.id, page.id)
+
+    resetSlotContent(graph, scope)
+    graph.syncInstances(card.id)
+
+    expect(moved.map((child) => child.parentId)).toEqual([page.id, page.id])
+    expect(inner.opacity).toBe(0.5)
+    expect(hasLayerOverride(graph, inner, 'opacity')).toBe(true)
+    const rebuilt = graph.getChildren(slot.id)
+    expect(rebuilt.map((child) => child.name)).toEqual(moved.map((child) => child.name))
+    expect(rebuilt.some((child) => moved.includes(child))).toBe(false)
+  })
+
+  test('moved out of the slot stays there when a switch back draws its layer again', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const { small, other } = panel(graph, page)
+    const { instance, slot } = claimed(graph, page, small)
+    const [content] = graph.getChildren(slot.id)
+    graph.reparentNode(content.id, page.id)
+
+    graph.swapInstanceComponent(instance.id, other.id)
+    graph.swapInstanceComponent(instance.id, small.id)
+
+    expect(content.parentId).toBe(page.id)
+    expect(slotChildren(graph, instance)).toEqual(['Default'])
+  })
+
   test('is found without hanging on a parent cycle in bad data', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]

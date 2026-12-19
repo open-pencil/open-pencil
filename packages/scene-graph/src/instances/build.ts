@@ -5,6 +5,7 @@ import { isOwnedSlotContent } from '../slots/frames'
 import type { SceneNode } from '../types'
 import { copyAppliedBoundPaints } from '../variables/paints'
 import { isSwappedAt } from './addressing'
+import { heldCopy } from './adopt'
 import { sourceInTargetCoordinates } from './coordinates'
 import { copyLayerId, instanceScope, parseInstanceLayerId, type InstanceScope } from './layer-ids'
 import { instanceMainComponent } from './main-component'
@@ -77,7 +78,7 @@ export function createCopy(
   mode: NodeCloneMode = 'deep'
 ): SceneNode {
   const id = copyLayerId(graph, context.scope, source)
-  const existing = graph.getNode(id)
+  const existing = heldCopy(graph, context.owner, id)
   if (existing) return existing
   const componentScale =
     (source.componentScale * targetParent.componentScale) / sourceParent.componentScale

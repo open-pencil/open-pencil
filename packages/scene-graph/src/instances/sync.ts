@@ -6,7 +6,7 @@ import { isOwnedSlotContent, ownsSlotContent, slotPropertyId } from '../slots/fr
 import type { SceneNode } from '../types'
 import { applyBoundPaintColors, applyBoundPaintColorsIn } from '../variables/paints'
 import { componentLayerAt, overriddenFields } from './addressing'
-import { adoptLayers } from './adopt'
+import { adoptLayers, heldCopy } from './adopt'
 import {
   applyEnclosingAssignments,
   applyOwnEnclosingAssignments,
@@ -172,9 +172,10 @@ function placeCopy(
   compChild: SceneNode
 ): { copy: SceneNode; created: boolean } | undefined {
   const id = copyLayerId(graph, context.scope, compChild)
-  const existing = graph.getNode(id)
+  const inPlace = graph.getNode(id)
+  if (inPlace?.parentId === instParent.id) return { copy: inPlace, created: false }
+  const existing = inPlace && heldCopy(graph, context.owner, id)
   if (existing) {
-    if (existing.parentId === instParent.id) return { copy: existing, created: false }
     if (existing.id === instParent.id || graph.isDescendant(instParent.id, existing.id))
       return undefined
     if (!isOwnedSlotContent(graph, existing)) {

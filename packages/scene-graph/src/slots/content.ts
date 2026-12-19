@@ -1,8 +1,10 @@
 import { isGeneratedFrame } from '../generated'
 import type { SceneGraph } from '../graph'
 import { deleteLayerOverride, instanceLayerSource, overrideTarget } from '../instances/addressing'
+import { heldCopy } from '../instances/adopt'
 import { groupCopyRemovals } from '../instances/copies'
 import {
+  instanceLayerId,
   isInstanceLayerId,
   layerSegments,
   overridePathKey,
@@ -111,12 +113,16 @@ export function resetSlotContent(
   // the layers in it now and the copies of the component's content, deleted ones included.
   const target = overrideTarget(graph, frame)
   const owner = target?.owner
+  const contentPaths = componentContentPaths(graph, source, target?.path ?? [])
+  // Content moved out of the slot takes what the owner overrides on it along, before that goes.
+  if (owner)
+    for (const path of contentPaths) heldCopy(graph, owner, instanceLayerId(owner.id, path))
   const paths = [
     ...graph.flattenTree(frame.id).flatMap(({ node }) => {
       const address = parseInstanceLayerId(node.id)
       return address && address.owner === owner?.id ? [address.path] : []
     }),
-    ...componentContentPaths(graph, source, target?.path ?? [])
+    ...contentPaths
   ]
   const layers = owner?.instanceOverrides.layers
   const dropped = layers
