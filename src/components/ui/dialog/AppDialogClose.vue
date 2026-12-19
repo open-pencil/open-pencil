@@ -8,7 +8,7 @@ const { ariaLabel, class: className } = defineProps<{
   class?: string
 }>()
 
-const cls = useDialogUI({ close: className })
+const cls = useDialogUI(() => ({ close: className }))
 </script>
 
 <template>

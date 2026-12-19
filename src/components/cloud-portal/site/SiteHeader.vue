@@ -8,7 +8,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { usePortal } from '@/app/cloud-portal/context'
 import { useSiteIdentity } from '@/app/cloud-portal/identity'
 import AccountAvatar from '@/components/presence/AccountAvatar.vue'
-import { useAppButtonUI } from '@/components/ui/button/button'
+import { useButtonUI } from '@/components/ui/button/button'
 import { DESKTOP_DOWNLOAD_URL, REPOSITORY_URL } from '@/constants'
 
 import SiteBrand from './SiteBrand.vue'
@@ -27,12 +27,11 @@ const route = useRoute()
 const messages = useMessages('cloud/portal')
 const communityMessages = useMessages('cloud/portal/community')
 const ui = siteHeader()
-const signInButton = useAppButtonUI({ variant: 'ghost', size: 'md', shape: 'pill' })
-const editorButton = useAppButtonUI({
-  color: 'primary',
-  variant: 'solid',
-  size: 'md',
-  shape: 'pill'
+const { styles: signInButton } = useButtonUI({
+  variants: () => ({ variant: 'ghost', size: 'md', shape: 'pill' })
+})
+const { styles: editorButton } = useButtonUI({
+  variants: () => ({ color: 'primary', variant: 'solid', size: 'md', shape: 'pill' })
 })
 const user = computed(() => portal.account.value?.user ?? null)
 const signInPath = computed(() => `/auth/sign-in?redirect=${encodeURIComponent(route.fullPath)}`)

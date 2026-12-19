@@ -12,13 +12,17 @@ for (const theme of ['light', 'dark']) {
   })
 }
 
-test('conditional trailing content preserves input focus while typing', async ({ page }) => {
+test('conditional trailing content preserves input focus and makes room for itself', async ({
+  page
+}) => {
   await page.goto('/iframe.html?id=design-system-inputs-input--conditional-trailing&viewMode=story')
   const input = page.getByRole('textbox', { name: 'Conditional trailing input' })
+  await expect(input).toHaveCSS('padding-inline-end', '10px')
   await input.focus()
   await page.keyboard.type('Continuous typing')
   await expect(input).toHaveValue('Continuous typing')
   await expect(input).toBeFocused()
+  await expect(input).toHaveCSS('padding-inline-end', '40px')
 })
 
 test('adorned search accepts text, clears through its trailing action, and forwards native attributes', async ({

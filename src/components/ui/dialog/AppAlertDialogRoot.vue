@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { AlertDialogContent, AlertDialogOverlay, AlertDialogPortal, AlertDialogRoot } from 'reka-ui'
-import { computed } from 'vue'
 
 import { useOverlayOpen } from '@open-pencil/vue/lifecycle/overlays'
 
@@ -10,7 +9,7 @@ defineOptions({ inheritAttrs: false })
 
 const {
   size = 'sm',
-  height = 'auto',
+  height,
   ui
 } = defineProps<{
   size?: DialogVariants['size']
@@ -25,7 +24,10 @@ const emit = defineEmits<{
 
 const open = defineModel<boolean>('open', { default: false })
 useOverlayOpen(open)
-const cls = computed(() => useDialogUI(ui, { size, height }))
+const cls = useDialogUI(
+  () => ui,
+  () => ({ size, height })
+)
 </script>
 
 <template>

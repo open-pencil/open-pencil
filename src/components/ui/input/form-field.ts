@@ -1,10 +1,10 @@
-import { tv } from 'tailwind-variants'
 import { nextTick } from 'vue'
 
+import { defineComponentUI } from '@/components/ui/theming'
 import type { ComponentUI } from '@/components/ui/types'
 import formFieldTheme from '@/theme/input/form-field'
 
-export const formField = tv(formFieldTheme)
+export const useFormFieldUI = defineComponentUI('formField', formFieldTheme)
 export type FormFieldUI = ComponentUI<typeof formFieldTheme>
 
 /**

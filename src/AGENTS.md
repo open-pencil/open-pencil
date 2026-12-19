@@ -72,7 +72,7 @@ The supported browser baseline lives in `src/app/shell/support/baseline.ts` and 
 
 ## UI
 
-`src/components/ui/**` is generic, store-free design-system code grouped by family: `{binding,button,collapsible,date,dialog,drop,feedback,input,list,menu,overlay,paint,panel,select,table,tabs,toggle}/`. Do not create a folder named after a single component. Feature controls stay in their domain. Theme families mirror these under `src/theme/`; feature themes stay separate. Use explicit imports without old-path forwarding shims.
+`src/components/ui/**` is generic, store-free design-system code grouped by family: `{binding,button,collapsible,date,dialog,drop,feedback,input,list,menu,overlay,paint,panel,select,table,tabs,theming,toggle}/`. Do not create a folder named after a single component. Feature controls stay in their domain. Theme families mirror these under `src/theme/`; feature themes stay separate. Use explicit imports without old-path forwarding shims.
 
 ### Naming
 
@@ -95,6 +95,7 @@ The supported browser baseline lives in `src/app/shell/support/baseline.ts` and 
 - Bind visual state through semantic `data-*` attributes. Steiger rejects template-time `use*UI()`, visual-state utility branches, and raw SVG app icons.
 - `Tip`, not native `title`; Lucide/Iconify components, not raw SVG or Unicode icons; `e.code`, not `e.key`, for modified shortcuts.
 - A theme file default-exports a plain slots object; the component side wraps it with `tv` once and derives its `UI` type with `ComponentUI` (`open-pencil/no-tailwind-variants-in-themes`, `check:arch`).
+- A shared component an `AppTheme` can restyle wraps its theme with `defineComponentUI` instead of `tv` and is listed in `ThemedComponents` (`src/components/ui/theming/components.ts`); feature themes stay out, since slot and variant names there are what themes are written against. Its variant props have no defaults of their own: the theme's `defaultVariants` supply them, and script reads the value in effect from `variants` (`src/components/ui/input/AppInput.vue`, `tests/app/ui/theming.test.ts`).
 - A slot built from shared classes is an array, as Tailwind Variants takes it: `['size-3.5 shrink-0', motionStyles.spinner]`, never an interpolated template string (`@open-pencil/tailwind/no-interpolated-classes`; `src/theme/dialog/index.ts`).
 - A family of parts keeps one theme in `src/theme/<family>/index.ts`, wraps it in `ui.ts` as `<family>` and `use<Family>UI`, and exports its parts from `index.ts`; a single component keeps `src/theme/<family>/<component>.ts` and a wrapper of the same name (`src/components/ui/table/ui.ts`, `src/components/ui/feedback/toast.ts`).
 - Compose a family's parts as components whose slots carry content, not data a part could render itself (`src/components/ui/table/`).

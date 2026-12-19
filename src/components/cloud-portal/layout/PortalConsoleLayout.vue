@@ -10,7 +10,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import AccountAvatar from '@/components/presence/AccountAvatar.vue'
 import { provideSettingsSectionHeading } from '@/components/settings/layout/heading'
-import { useAppButtonUI } from '@/components/ui/button/button'
+import { useButtonUI } from '@/components/ui/button/button'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppSkeleton from '@/components/ui/feedback/AppSkeleton.vue'
 import { skeleton } from '@/components/ui/feedback/skeleton'
@@ -45,7 +45,9 @@ const messages = useMessages('cloud/portal')
 provideSettingsSectionHeading('h2')
 const side = sideList()
 const groups = () => uniq(sections.map((section) => section.group))
-const editorLink = useAppButtonUI({ variant: 'outline', size: 'sm' })
+const { styles: editorLink } = useButtonUI({
+  variants: () => ({ variant: 'outline', size: 'sm' })
+})
 const placeholders = skeleton()
 const nav = useTemplateRef<HTMLElement>('nav')
 const { overflowing, overflowStart, overflowEnd, scrollTowardHidden } = useScrollOverflow(nav)

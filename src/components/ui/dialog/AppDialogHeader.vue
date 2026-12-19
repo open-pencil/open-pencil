@@ -22,7 +22,7 @@ const {
   ui?: DialogUI
 }>()
 
-const cls = useDialogUI(ui)
+const cls = useDialogUI(() => ui)
 const common = useMessages('common')
 /** Close, unless the dialog names its close button otherwise. */
 const closeName = computed(() => closeLabel ?? common.value.close)

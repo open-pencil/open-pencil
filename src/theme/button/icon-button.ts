@@ -27,7 +27,7 @@ export default {
     }
   },
   defaultVariants: {
-    size: 'sm' as const,
+    size: 'xs' as const,
     menu: false as const,
     active: false as const,
     disabled: false as const
