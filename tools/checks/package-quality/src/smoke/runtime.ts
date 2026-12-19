@@ -68,7 +68,9 @@ export async function verifyPublicImports(
     '@open-pencil/code-components/host/start',
     // A framework's adapter, which imports the framework a project installs as an optional peer.
     '@open-pencil/code-components/frame/vue',
-    '@open-pencil/code-components/frame/react'
+    '@open-pencil/code-components/frame/react',
+    // The Vite plugin, which imports the Vite a project installs.
+    '@open-pencil/code-components/vite'
   ])
   const specifiers = manifests
     .flatMap(concreteImportSpecifiers)
