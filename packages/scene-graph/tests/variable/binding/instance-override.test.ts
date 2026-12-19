@@ -155,6 +155,33 @@ describe('unbindVariable on instance child', () => {
     graph.bindVariable(copy.id, 'itemSpacing', 'v1')
     expect(getLayerOverride(graph, copy, 'boundVariables')).toBeUndefined()
   })
+
+  test('binding a paint again lets go of the paint list its unbinding kept', () => {
+    const graph = new SceneGraph()
+    setupColorVars(graph, 'v1')
+    const page = pageId(graph)
+    const component = graph.createNode('COMPONENT', page, { name: 'Button' })
+    const child = graph.createNode('RECTANGLE', component.id, {
+      name: 'Bg',
+      fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
+    })
+    const instance = graph.createInstance(component.id, page)
+    if (!instance) throw new Error('instance failed')
+    const copy = graph.getChildren(instance.id)[0]
+
+    graph.bindVariable(copy.id, 'fills/0/color', 'v1')
+    expect(getLayerOverride(graph, copy, 'fills')).toBeUndefined()
+    graph.unbindVariable(copy.id, 'fills/0/color')
+    expect(getLayerOverride(graph, copy, 'fills')).toBeDefined()
+    graph.bindVariable(copy.id, 'fills/0/color', 'v1')
+
+    expect(getLayerOverride(graph, copy, 'fills')).toBeUndefined()
+    graph.updateNode(child.id, {
+      fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, visible: false, opacity: 1 }]
+    })
+    graph.syncInstances(component.id)
+    expect(graph.getNode(copy.id)?.fills[0].visible).toBe(false)
+  })
 })
 
 // ─── bindVariable on INSTANCE node itself sets override ──────────────────
