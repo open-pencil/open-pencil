@@ -111,6 +111,39 @@ describe('override values', () => {
     expect(graph.getNode(copyId)?.text).toBe('From variable')
   })
 
+  /** A card whose rectangle binds its opacity to a variable that is 0.5 in a second mode. */
+  function cardWithModes() {
+    const { graph, card, rect, instance, copyId } = scaledCard()
+    const collection = graph.createCollection('Theme')
+    const dim = expectDefined(graph.createMode(collection.id, 'Dim'), 'dim mode')
+    const fade = graph.createVariable('Fade', 'FLOAT', collection.id, 1)
+    fade.valuesByMode[dim] = 0.5
+    graph.bindVariable(rect.id, 'opacity', fade.id)
+    graph.syncInstances(card.id)
+    // As a collaborator's record arrives: the record, not the copy, holds the mode.
+    setInstanceOverride(instance.instanceOverrides, [rect.id], 'variableModes', {
+      [collection.id]: dim
+    })
+    return { graph, card, copyId }
+  }
+
+  test('a sync shows a copy’s bindings in the modes its owner records', () => {
+    const { graph, card, copyId } = cardWithModes()
+
+    graph.syncInstances(card.id)
+
+    expect(graph.getNode(copyId)?.opacity).toBe(0.5)
+  })
+
+  test('a copy built again shows its bindings in the modes its owner records', () => {
+    const { graph, card, copyId } = cardWithModes()
+    graph.deleteNode(copyId)
+
+    graph.syncInstances(card.id)
+
+    expect(graph.getNode(copyId)?.opacity).toBe(0.5)
+  })
+
   test('a new copy draws its strokes with the line fields its owner records', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0].id

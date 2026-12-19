@@ -1,5 +1,6 @@
 // Building the copies an instance shows, named by their paths, for creation, sync, and swap.
 import { pick } from 'es-toolkit/object'
+import { isEqual } from 'es-toolkit/predicate'
 
 import { cloneNodeProps, type NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
@@ -137,6 +138,14 @@ export function createCopy(
     if (driven.size > 0) Object.assign(recorded, assignedFieldValues(graph, placed, source))
     remeasureChangedText(recorded, source)
     Object.assign(props, recorded)
+    // Other modes change what every binding resolves to, not only the new ones.
+    if (recorded.variableModes && !isEqual(recorded.variableModes, scaled.variableModes)) {
+      const bound = props.boundVariables ?? scaled.boundVariables
+      rebound = newlyBoundNumbers({}, bound)
+      reboundValues = VALUE_BINDING_FIELDS.filter(
+        (field) => !driven.has(field) && Object.hasOwn(bound, field)
+      )
+    }
     // Strokes win over line fields on creation, so recorded line fields go on the strokes too.
     applySyncedStrokeLines(source, props, (field) => Object.hasOwn(recorded, field))
   }
