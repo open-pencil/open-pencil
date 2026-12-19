@@ -9,6 +9,7 @@ export default defineConfig(
       'arrow-caps': './src/arrow-caps.ts',
       'asset-keys': './src/asset-keys.ts',
       'behaviours/index': './src/behaviours/index.ts',
+      'changed-fields': './src/changed-fields.ts',
       checkpoint: './src/checkpoint.ts',
       'color/index': './src/color/index.ts',
       'comments/index': './src/comments/index.ts',

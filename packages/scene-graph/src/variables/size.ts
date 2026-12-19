@@ -2,6 +2,7 @@ import { omit } from 'es-toolkit/object'
 
 import { SIZE_FIELDS } from '../fields/geometry'
 import type { SceneGraph } from '../graph'
+import { hasInstanceOverride } from '../instances/enclosing-overrides'
 import { enforcedAspectRatio, sizeKeepingAspectRatio } from '../layout/aspect-ratio'
 import { layoutSizing, type LayoutSizingAxis } from '../layout/sizing'
 import { resizedGeometryChanges } from '../resize'
@@ -10,12 +11,30 @@ import type { VariableBindings } from './style-bindings'
 
 export type SizeField = (typeof SIZE_FIELDS)[number]
 
+/** Sizes a binding resolves come in 32-bit floats, as Figma stores them: differences below are noise. */
+export const BOUND_SIZE_TOLERANCE = 1e-3
+
 type SizeChanges = Pick<Partial<SceneNode>, SizeField>
 
 const OTHER_SIZE_FIELD: Record<SizeField, SizeField> = { width: 'height', height: 'width' }
 export const SIZE_AXIS: Record<SizeField, LayoutSizingAxis> = {
   width: 'HORIZONTAL',
   height: 'VERTICAL'
+}
+
+/**
+ * The number a layer's width or height binding sets: none while the side is unbound, its instance
+ * overrides it, or its variable resolves to no finite number.
+ */
+export function boundSizeValue(
+  graph: SceneGraph,
+  node: SceneNode,
+  side: SizeField
+): number | undefined {
+  const variableId = node.boundVariables[side]
+  if (!variableId || hasInstanceOverride(graph, node.id, side)) return undefined
+  const value = graph.resolveNumberVariableForNode(node.id, variableId)
+  return value !== undefined && Number.isFinite(value) ? value : undefined
 }
 
 export function isSizeField(field: string): field is SizeField {
@@ -58,9 +77,17 @@ function lockedRatioFollower(
   return {}
 }
 
+/** A resize's changes without the path text strokes it scales, where a binding sets their weight. */
+export function keepingBoundStrokeWeight(
+  changes: Partial<SceneNode>,
+  bindings: VariableBindings
+): Partial<SceneNode> {
+  return bindings.strokeWeight ? omit(changes, ['strokes']) : changes
+}
+
 /**
  * The paths and outlines a layer takes when a bound width or height in `sized` resizes it, scaled
- * as a resize scales them. Strokes a resize of path text scales keep a bound weight instead.
+ * as a resize scales them.
  */
 function boundSizeGeometry(
   node: SceneNode,
@@ -74,7 +101,7 @@ function boundSizeGeometry(
     sized.width ?? node.width,
     sized.height ?? node.height
   )
-  return bindings.strokeWeight ? omit(geometry, ['strokes']) : geometry
+  return keepingBoundStrokeWeight(geometry, bindings)
 }
 
 export function boundSizeChanges(
