@@ -7,12 +7,11 @@ import { createMutex } from '@open-pencil/std/async'
 import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
 import type { DocumentKeeper } from '@/app/document/io/types'
 import { storageLocationOf } from '@/app/integrations/storage/location'
-import { storageCoverDrawer, storageStatusLister } from '@/app/integrations/storage/providers'
+import { storageCoverDrawer } from '@/app/integrations/storage/providers'
 import type {
   StorageCoverDrawer,
   StorageDocumentBinding,
-  StorageLayerStatus,
-  StorageStatusLister
+  StorageLayerStatus
 } from '@/app/integrations/storage/types'
 import { persistStorageCanvasLocally } from '@/app/storage/sync/persist'
 import { isTauri } from '@/app/tauri/env'
@@ -28,13 +27,9 @@ type DocumentWriterOptions = {
   /** The file name a keeper is handed. */
   getDownloadName: () => string | null
   setSavedVersion: (version: number) => void
-  /** The document's content revision now, which a save's `version` names as it was at export. */
-  currentVersion: () => number
   setLastWriteTime: (time: number) => void
   /** Draws the cover storage shows of the document as it is saved, with the provider's `draw`. */
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
-  /** Lists the layers with a status in the document as it is saved, with the provider's `list`. */
-  listStatuses?: (list: StorageStatusLister) => StorageLayerStatus[] | undefined
   /** A desktop save replaced the file, which a watcher on the old one may no longer see. */
   onFileReplaced?: () => void
   onWriteSuccess?: (version: number) => void | Promise<void>
@@ -114,9 +109,7 @@ export function createDocumentWriter({
   getDownloadName,
   setSavedVersion,
   setLastWriteTime,
-  currentVersion,
   buildCover,
-  listStatuses,
   onFileReplaced,
   onWriteSuccess
 }: DocumentWriterOptions) {
@@ -137,17 +130,14 @@ export function createDocumentWriter({
   async function writeNow(
     stream: ReadableStream<Uint8Array>,
     version: number,
-    { storage, keeper, fileName, filePath, fileHandle }: WriteTarget
+    { storage, keeper, fileName, filePath, fileHandle }: WriteTarget,
+    statuses: StorageLayerStatus[] | undefined
   ): Promise<boolean> {
     try {
       if (storage) {
         // Drawn before the file is read out, from the same state the file holds.
         const draw = storageCoverDrawer(storage.providerId)
         const coverBytes = draw ? (buildCover?.(draw) ?? null) : null
-        // Listed from the live document, which is the file's state only while no edit has come
-        // since the export began; after one, the provider keeps its last list.
-        const list = storageStatusLister(storage.providerId)
-        const statuses = list && currentVersion() === version ? listStatuses?.(list) : undefined
         await persistStorageCanvasLocally({
           ...storageLocationOf(storage),
           canvasId: storage.documentId,
@@ -199,8 +189,13 @@ export function createDocumentWriter({
   /**
    * Writes the `.fig` as `stream` produces it: the archive is never held whole, and a failure
    * partway leaves the previous file in place. A write the document has no target for cancels it.
+   * `statuses` are the layers with a status in that file, for storage that reports them.
    */
-  return function writeFile(stream: ReadableStream<Uint8Array>, version: number): Promise<boolean> {
+  return function writeFile(
+    stream: ReadableStream<Uint8Array>,
+    version: number,
+    statuses?: StorageLayerStatus[]
+  ): Promise<boolean> {
     const target: WriteTarget = {
       storage: getStorageBinding(),
       keeper: getDocumentKeeper(),
@@ -208,6 +203,6 @@ export function createDocumentWriter({
       filePath: getFilePath(),
       fileHandle: getFileHandle()
     }
-    return writes.run(() => writeNow(stream, version, target))
+    return writes.run(() => writeNow(stream, version, target, statuses))
   }
 }
