@@ -114,6 +114,7 @@ export function createDocumentIOActions(
     markDocumentChanged: sourceActions.markDocumentChanged,
     adoptChanges: sourceActions.adoptChanges,
     saveFigFile: sourceActions.saveFigFile,
-    saveFigFileAs: sourceActions.saveFigFileAs
+    saveFigFileAs: sourceActions.saveFigFileAs,
+    whenSavesSettled: sourceActions.whenSavesSettled
   }
 }

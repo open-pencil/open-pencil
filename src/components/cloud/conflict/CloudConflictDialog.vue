@@ -19,11 +19,18 @@ const cloudConflict = tv(cloudConflictTheme)
 /**
  * A Cloud document saved elsewhere while this device held unsent changes. Both versions are kept
  * until the person chooses; the safe choice keeps both, the others say whose work they discard.
+ * `choices` are the ones offered, as a room's tab is not offered to discard the room's own save.
  */
-const { documentName, mine, cloud } = defineProps<{
+const {
+  documentName,
+  mine,
+  cloud,
+  choices = ['keep-both', 'use-cloud', 'use-mine']
+} = defineProps<{
   documentName: string
   mine: ConflictVersion
   cloud: ConflictVersion
+  choices?: readonly ConflictChoice[]
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
@@ -32,28 +39,30 @@ const emit = defineEmits<{ confirm: [choice: ConflictChoice]; later: [] }>()
 
 const ui = cloudConflict()
 const t = useMessages('cloud/editor')
-const options = computed(() => [
-  {
-    value: 'keep-both' as const,
-    label: t.value.conflictKeepBoth,
-    description: t.value.conflictKeepBothDescription({
-      name: documentName,
-      copyName: t.value.conflictYourCopyName({ name: documentName })
-    })
-  },
-  {
-    value: 'use-cloud' as const,
-    label: t.value.conflictUseCloud,
-    description: t.value.conflictUseCloudDescription
-  },
-  {
-    value: 'use-mine' as const,
-    label: t.value.conflictUseMine,
-    description: cloud.by
-      ? t.value.conflictUseMineDescriptionBy({ name: cloud.by })
-      : t.value.conflictUseMineDescription
-  }
-])
+const options = computed(() =>
+  [
+    {
+      value: 'keep-both' as const,
+      label: t.value.conflictKeepBoth,
+      description: t.value.conflictKeepBothDescription({
+        name: documentName,
+        copyName: t.value.conflictYourCopyName({ name: documentName })
+      })
+    },
+    {
+      value: 'use-cloud' as const,
+      label: t.value.conflictUseCloud,
+      description: t.value.conflictUseCloudDescription
+    },
+    {
+      value: 'use-mine' as const,
+      label: t.value.conflictUseMine,
+      description: cloud.by
+        ? t.value.conflictUseMineDescriptionBy({ name: cloud.by })
+        : t.value.conflictUseMineDescription
+    }
+  ].filter((option) => choices.includes(option.value))
+)
 function choose(value: AcceptableValue) {
   const option = options.value.find((candidate) => candidate.value === value)
   if (option) choice.value = option.value

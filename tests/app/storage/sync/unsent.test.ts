@@ -265,18 +265,33 @@ describe('another window’s save behind a conflict', () => {
     expect(await local()).toEqual(firstWork)
   })
 
-  test('are dropped, with what was kept of them, when the document is restored to a version', async () => {
-    await conflictWithSaveBehind()
-    expect(await keptSaves()).toBe(1)
+  test('stays queued when the document is restored to a version', async () => {
+    const { firstWork } = await conflictWithSaveBehind()
+    // A room that saved none of them restores the document.
+    await adoptStoredVersion(binding.documentId, new Set())
+    await drain()
 
-    const restored = await adoptStoredVersion(binding.documentId)
+    expect(await queued()).toBe(2)
+    expect(await local()).toEqual(firstWork)
+    expect(await conflict()).not.toBeNull()
+  })
+
+  test('only the room’s own saves are dropped when the room restores the document', async () => {
+    const window = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    setOnline(false)
+    await editAndSave(window, 'Room')
+    const roomSave = window.getStorageSaveBase()?.localRevision
+    if (roomSave == null) throw new Error('Expected the room’s save')
+
+    const restored = await adoptStoredVersion(binding.documentId, new Set([roomSave]))
+    setOnline(true)
     await drain()
 
     expect([...restored.bytes]).toEqual([9])
     expect(await local()).toEqual([9])
     expect(await queued()).toBe(0)
-    expect(await keptSaves()).toBe(0)
-    expect(await conflict()).toBeNull()
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
   })
 })
 
