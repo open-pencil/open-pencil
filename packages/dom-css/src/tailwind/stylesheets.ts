@@ -11,8 +11,9 @@ export function setTailwindStylesheetLocator(locate: TailwindStylesheetLocator):
   locator = locate
 }
 
-/** Reads one of Tailwind's stylesheets, such as `index.css`. */
-export async function readTailwindStylesheet(file: string): Promise<string> {
+/** Reads one of Tailwind's stylesheets, such as `theme.css`, which CSS also imports as `theme`. */
+export async function readTailwindStylesheet(name: string): Promise<string> {
+  const file = name.endsWith('.css') ? name : `${name}.css`
   const { readFile } = await import(/* @vite-ignore */ 'node:fs/promises')
   return readFile(new URL(locator(file)), 'utf8')
 }

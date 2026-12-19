@@ -44,8 +44,8 @@ function engineFiles(root: string): string[] {
 }
 
 /**
- * Compiles `entrypoints` into one program, the first of them its main module. The others, and the
- * engines' WebAssembly, are embedded under their own names beside it, where
+ * Compiles `entrypoints` into one program, the first of them its main module. The other
+ * files, and the engines' WebAssembly, are embedded under their own names beside it, where
  * `new URL('./<file>', import.meta.url)` looks once modules are bundled.
  */
 export async function compileProgram(
@@ -55,7 +55,7 @@ export async function compileProgram(
   const result = await Bun.build({
     entrypoints: [...entrypoints, ...engineFiles(root)],
     naming: { entry: '[name].[ext]', asset: '[name].[ext]' },
-    loader: { '.wasm': 'file' },
+    loader: { '.wasm': 'file', '.css': 'file', '.ttf': 'file', '.woff2': 'file' },
     target: 'bun',
     format: 'esm',
     bytecode: true,
@@ -71,13 +71,31 @@ export async function compileProgram(
   if (!result.success) throw new AggregateError(result.logs, 'The program did not compile')
 }
 
+/** The files in `folder` matching `pattern`, as absolute paths in a stable order. */
+function filesIn(folder: string, pattern: string): string[] {
+  return [...new Bun.Glob(pattern).scanSync({ cwd: folder, absolute: true })].sort()
+}
+
+/** The files Core reads at run time, which `@open-pencil/core/runtime-assets/embed` finds by name. */
+function runtimeFiles(root: string): string[] {
+  const core = join(root, 'packages/core')
+  const tailwind = dirname(Bun.resolveSync('tailwindcss/index.css', join(root, 'packages/dom-css')))
+  return [
+    Bun.resolveSync('@open-pencil/canvaskit/dist/canvaskit.wasm', core),
+    Bun.resolveSync('@open-pencil/html-engine/wasm/html-engine.wasm', core),
+    ...filesIn(join(core, 'assets'), '*.{ttf,woff2}'),
+    ...filesIn(tailwind, '*.css')
+  ]
+}
+
 /** Compiles the CLI, from the packages' built `dist`, with ELK's layout worker. */
 export async function compileCLI(options: CompileOptions): Promise<void> {
   const { root } = options
   await compileProgram(
     [
       join(root, 'packages/cli/bin/compiled.js'),
-      join(root, 'packages/core/dist/layout/arrange/worker.js')
+      join(root, 'packages/core/dist/layout/arrange/worker.js'),
+      ...runtimeFiles(root)
     ],
     options
   )

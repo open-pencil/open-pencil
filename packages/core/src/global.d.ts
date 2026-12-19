@@ -21,27 +21,6 @@ declare module '*?url' {
   export default url
 }
 
-/** Files Bun embeds in a compiled program, as their paths (`runtime-assets/embed.ts`). */
-declare module '*.ttf' {
-  const path: string
-  export default path
-}
-
-declare module '*.woff2' {
-  const path: string
-  export default path
-}
-
-declare module '*.css' {
-  const path: string
-  export default path
-}
-
-declare module '*.wasm' {
-  const path: string
-  export default path
-}
-
 /** opencc-js types its converters only; a dictionary module is `key value…` entries joined by `|`. */
 declare module 'opencc-js/dict/TSCharacters' {
   const entries: string

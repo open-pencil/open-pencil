@@ -304,7 +304,6 @@
     "shaders": "5.0.0",
     "sucrase": "^3.35.1",
     "svgpath": "^2.6.0",
-    "tailwindcss": "^4.3.5",
     "twirlwind": "^0.4.2",
     "ufo": "^1.6.4",
     "unifont": "1.0.3",
