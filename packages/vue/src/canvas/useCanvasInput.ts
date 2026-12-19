@@ -525,7 +525,7 @@ export function useCanvasInput(
   })
   const stopViewportListener = editor.onEditorEvent('viewport:changed', () => {
     if (!isEnabled() || !pointerInside.value || drag.value) return
-    if (followCanvas(editor, lastPointer.value, altHeld)) refreshMeasurement()
+    if (followCanvas(editor, lastPointer.value, altHeld, cursorOverride.value)) refreshMeasurement()
   })
   // Undo or redo mid-drag in vector edit mode: history commits the drag's change so far as a step
   // first, so undo takes the drag back. The drag ends there, kept off the path history restored.

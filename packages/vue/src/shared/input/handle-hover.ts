@@ -19,22 +19,22 @@ export function hoverHandles(
 
 /**
  * Keeps a pointer that stays where it is while the canvas moves under it on the canvas point now
- * below it, and the quick-add handles true to it. Returns whether it came onto a handle or left
- * one, so the cursor has to be worked out again.
+ * below it, and the quick-add handles true to it. Returns whether the cursor has to be worked out
+ * again: what `cursor` was shown for may have moved away, or a handle come under the pointer.
  */
 export function followCanvas(
   editor: Editor,
   pointer: { cx: number; cy: number; sx: number; sy: number } | null,
-  altKey: boolean
+  altKey: boolean,
+  cursor: string | null
 ): boolean {
   if (!pointer) return false
   const { x, y } = editor.screenToCanvas(pointer.sx, pointer.sy)
   pointer.cx = x
   pointer.cy = y
   const profile = resolveEditorProfile(editor.state)
-  const hover = editor.state.quickAddHover
   // As a pointer move does: a canvas that only pans brings no handles out.
-  if (profile.pointer === 'pan' || (!profile.quickAddHandles && !hover)) return false
-  hoverHandles(editor, pointer, altKey)
-  return Boolean(hover?.active) !== Boolean(editor.state.quickAddHover?.active)
+  if (profile.pointer === 'pan') return false
+  if (profile.quickAddHandles || editor.state.quickAddHover) hoverHandles(editor, pointer, altKey)
+  return cursor !== null || editor.state.quickAddHover?.active === true
 }
