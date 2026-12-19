@@ -7,6 +7,8 @@ import {
 } from '#cloud/contract'
 import * as v from 'valibot'
 
+import { DEADLINE_MS } from '@open-pencil/std/timing'
+
 import {
   CLOUD_DEFAULT_MAX_COLLABORATION_MESSAGE_BYTES,
   CLOUD_DEFAULT_MAX_CONNECTIONS_PER_ROOM
@@ -197,7 +199,11 @@ const rawCloudServerConfigSchema = v.object({
     50
   ),
   webhookIntervalMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1000)), 15_000),
-  webhookLeaseDurationMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1000)), 2 * 60_000),
+  /** How long one send may hold a delivery; well past its deadline, or another worker repeats it. */
+  webhookLeaseDurationMs: v.optional(
+    v.pipe(v.number(), v.integer(), v.minValue(2 * DEADLINE_MS.slowRequest)),
+    2 * 60_000
+  ),
   /** The token that proves the server's domain to OpenAI when its app is submitted to ChatGPT. */
   openAIAppsChallenge: v.optional(v.pipe(v.string(), v.regex(/^\S+$/))),
   /**

@@ -66,7 +66,9 @@ describe('pausing a webhook', () => {
         .set({ failingSince: new Date(now.getTime() - WEBHOOK_FAILING_PAUSE_MS) })
         .execute()
       hook.answers.push(502)
-      await hook.deliveries.deliverPending({ ...DELIVERY, now })
+      const result = await hook.deliveries.deliverPending({ ...DELIVERY, now })
+      // The pause fails the delivery, which would have been tried again.
+      expect(result).toMatchObject({ retrying: 0, failed: 1 })
       expect((await hook.state()).paused).toBe('failing')
       expect(hook.paused.map((pause) => pause.reason)).toEqual(['failing'])
     } finally {

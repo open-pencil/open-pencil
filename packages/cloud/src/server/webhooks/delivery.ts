@@ -234,8 +234,8 @@ export function createWebhookDeliveryService(
    * run of failures, and a failure starts or continues one. A `410 Gone`, or a run that has lasted
    * too long, pauses the endpoint, fails what still waits for it, and tells its admins, so a
    * worker stopped or a notice refused midway leaves the delivery to send again. An endpoint moved
-   * to another address since is left alone: the old address spoke for itself. Whether this worker
-   * still held the delivery.
+   * to another address since is left alone: the old address spoke for itself. Answers the
+   * delivery's status afterwards, or null when this worker no longer held it.
    */
   async function conclude(
     candidate: Claimed,
@@ -243,7 +243,7 @@ export function createWebhookDeliveryService(
     { id: endpointId, url }: Admitted,
     at: Date,
     outcome: Outcome
-  ): Promise<boolean> {
+  ): Promise<Outcome['status'] | null> {
     return database.transaction().execute(async (transaction) => {
       // The endpoint before its deliveries, as turning it off locks them, so neither blocks the
       // other for good.
@@ -253,8 +253,8 @@ export function createWebhookDeliveryService(
         .where('id', '=', endpointId)
         .forUpdate()
         .executeTakeFirst()
-      if (!(await settle(candidate, claimId, at, outcome, transaction))) return false
-      if (!endpoint || endpoint.paused || endpoint.url !== url) return true
+      if (!(await settle(candidate, claimId, at, outcome, transaction))) return null
+      if (!endpoint || endpoint.paused || endpoint.url !== url) return outcome.status
 
       const change = (changes: Updateable<WebhookEndpointTable>) =>
         transaction
@@ -265,20 +265,21 @@ export function createWebhookDeliveryService(
       const { failingSince } = endpoint
       if (outcome.status === 'delivered') {
         if (failingSince) await change({ failingSince: null })
-        return true
+        return outcome.status
       }
       const gone = outcome.responseStatus === 410
       const lasted = failingSince ? at.getTime() - failingSince.getTime() : 0
       if (!gone && lasted < WEBHOOK_FAILING_PAUSE_MS) {
         if (!failingSince) await change({ failingSince: at })
-        return true
+        return outcome.status
       }
       const reason = gone ? 'gone' : 'failing'
       await change({ paused: reason, updatedAt: at })
       await failWaiting(transaction, endpointId, at)
       const { workspaceId } = candidate
       await options.onPaused?.({ endpointId, workspaceId, url, reason }, transaction)
-      return true
+      // The pause fails a delivery that would have been tried again.
+      return 'failed'
     })
   }
 
@@ -295,22 +296,22 @@ export function createWebhookDeliveryService(
   ): Promise<Outcome['status'] | null> {
     const at = clock()
     if (!(await allowed(candidate.workspaceId))) {
-      await settle(candidate, claimId, at, {
+      const held = await settle(candidate, claimId, at, {
         status: 'failed',
         responseStatus: null,
         lastError: 'feature_unavailable'
       })
-      return 'failed'
+      return held ? 'failed' : null
     }
     const admitted = await admit(candidate, claimId, at)
     if (admitted === null) return null
     if (admitted === 'paused') {
-      await settle(candidate, claimId, at, {
+      const held = await settle(candidate, claimId, at, {
         status: 'failed',
         responseStatus: null,
         lastError: 'endpoint_paused'
       })
-      return 'failed'
+      return held ? 'failed' : null
     }
     let responseStatus: number | null = null
     let error: string | null = null
@@ -330,7 +331,7 @@ export function createWebhookDeliveryService(
       error = cause instanceof WebhookTransportError ? cause.code : 'send_failed'
     }
     const outcome = outcomeOf(candidate, responseStatus, error)
-    return (await conclude(candidate, claimId, admitted, clock(), outcome)) ? outcome.status : null
+    return conclude(candidate, claimId, admitted, clock(), outcome)
   }
 
   return {

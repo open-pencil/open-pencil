@@ -205,6 +205,16 @@ describe('Cloud TOML deployment configuration', () => {
     })
   })
 
+  test('takes only a webhook lease that outlasts a send', () => {
+    const leased = (ms: number) =>
+      parseCloudDeploymentTOML(
+        `${minimalSource}\n[workers.webhooks]\nlease_ms = ${ms}`,
+        environment
+      )
+    expect(leased(60_000).webhookLeaseDurationMs).toBe(60_000)
+    expect(() => leased(30_000)).toThrow()
+  })
+
   test('lists the server for editors from a minimum version, and only when configured', () => {
     const unlisted = cloudDiscoveryFromConfig(parseCloudDeploymentTOML(minimalSource, environment))
     expect(unlisted.listing).toBeUndefined()
