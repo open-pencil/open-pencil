@@ -1,3 +1,7 @@
+import { isEqual } from 'es-toolkit/predicate'
+
+import { appendAll } from '@open-pencil/std/arrays'
+
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { instanceLayerLineage } from './addressing'
@@ -28,7 +32,8 @@ export function findCopy(
 
 /**
  * The copy an override path names in `instance`: component layer IDs, each inside the copy of the
- * nested instance the one before it names, as the copy's own id spells them.
+ * nested instance the one before it names, as the copy's own id spells them. A layer named as the
+ * copy an instance of the component holds names that instance too, which counts once.
  */
 export function resolveCopyPath(
   graph: SceneGraph,
@@ -37,6 +42,12 @@ export function resolveCopyPath(
 ): SceneNode | undefined {
   if (sourceIds.length === 0) return instance
   const { owner, prefix } = instanceScope(instance)
-  const path = sourceIds.flatMap((id) => layerSegments(graph, { id }))
+  const path: string[] = []
+  for (const id of sourceIds) {
+    const segments = layerSegments(graph, { id })
+    let shared = Math.min(segments.length - 1, path.length)
+    while (shared > 0 && !isEqual(segments.slice(0, shared), path.slice(-shared))) shared--
+    appendAll(path, segments.slice(shared))
+  }
   return graph.getNode(instanceLayerId(owner, [...prefix, ...path]))
 }
