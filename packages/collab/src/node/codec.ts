@@ -116,7 +116,7 @@ export function syncEncodedNodeToYMap(
   // The tree's fields live beside the layer's own, so fields the layer lacks are left alone.
   const glyphs = ynode.doc ? glyphOutlines(ynode.doc) : undefined
   writeRecord(ynode, omit(encodeNodeForYjs(node, glyphs), omitted), { drop: false })
-  writeOverrides(ynode, node)
+  if (!omitted.includes('instanceOverrides')) writeOverrides(ynode, node)
   if (!omitted.includes('pluginData')) writeSpecSource(ynode, node)
 }
 

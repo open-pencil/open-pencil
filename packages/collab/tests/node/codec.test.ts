@@ -171,6 +171,17 @@ describe('instance overrides in a room', () => {
     expect([...(instanceOverrides.layers.get('1:2')?.keys() ?? [])]).toEqual(['visible'])
   })
 
+  test('stay as the room holds them when the caller leaves them out', () => {
+    const room = new Y.Doc()
+    share(room, [instanceWith({ '1:2': { opacity: 0.5 } })])
+    const ynode = peerLayer(room, 'inst:1')
+    syncEncodedNodeToYMap(instanceWith({ '1:3': { visible: false } }), ynode, ['instanceOverrides'])
+
+    const { instanceOverrides } = decodeNodeFromYjs(ynode)
+    if (!instanceOverrides) throw new Error('Expected overrides')
+    expect([...instanceOverrides.layers.keys()]).toEqual(['1:2'])
+  })
+
   test('keep a layer whose id holds the character entries join its path and field with', () => {
     const layer = 'pen\u001fbadge%1F'
     const peer = share(new Y.Doc(), [instanceWith({ [layer]: { opacity: 0.5 } })])
