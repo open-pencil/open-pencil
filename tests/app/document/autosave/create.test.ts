@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from 'bun:test'
+import { afterEach, describe, expect, jest, test } from 'bun:test'
 
 import { nextTick, reactive, ref } from 'vue'
 
@@ -34,6 +34,11 @@ function setup(
     }
   }
 }
+
+afterEach(() => {
+  jest.useRealTimers()
+  jest.restoreAllMocks()
+})
 
 describe('document autosave', () => {
   test('skips saved versions and documents without writable sources', async () => {
@@ -120,187 +125,165 @@ describe('document autosave', () => {
 
   test('saves shortly after editing stops, or within a minute while it goes on', async () => {
     jest.useFakeTimers()
-    try {
-      const versions: number[] = []
-      const { version, autosave } = setup(async (saved) => {
-        versions.push(saved)
-      })
-      version.value = 1
-      await nextTick()
-      jest.advanceTimersByTime(3_000)
-      await Promise.resolve()
-      expect(versions).toEqual([1])
+    const versions: number[] = []
+    const { version, autosave } = setup(async (saved) => {
+      versions.push(saved)
+    })
+    version.value = 1
+    await nextTick()
+    jest.advanceTimersByTime(3_000)
+    await Promise.resolve()
+    expect(versions).toEqual([1])
 
-      // An edit every two seconds never leaves a three-second pause.
-      for (let next = 2; next <= 31; next++) {
-        version.value = next
-        await nextTick()
-        jest.advanceTimersByTime(2_000)
-        await Promise.resolve()
-      }
-      // A minute after the first unsaved edit, the 31st, made two seconds earlier, is saved.
-      expect(versions).toEqual([1, 31])
-      autosave.disposeAutosave()
-    } finally {
-      jest.useRealTimers()
+    // An edit every two seconds never leaves a three-second pause.
+    for (let next = 2; next <= 31; next++) {
+      version.value = next
+      await nextTick()
+      jest.advanceTimersByTime(2_000)
+      await Promise.resolve()
     }
+    // A minute after the first unsaved edit, the 31st, made two seconds earlier, is saved.
+    expect(versions).toEqual([1, 31])
+    autosave.disposeAutosave()
   })
 
   test('saves a checkpoint a minute after the last edit while the room keeps the edits', async () => {
     jest.useFakeTimers()
-    try {
-      const versions: number[] = []
-      const { state, version, autosave } = setup(async (saved) => {
-        versions.push(saved)
-      })
-      state.roomKeepsEdits = true
-      version.value = 1
-      await nextTick()
-      jest.advanceTimersByTime(59_000)
-      await Promise.resolve()
-      expect(versions).toEqual([])
-      jest.advanceTimersByTime(1_000)
-      await Promise.resolve()
-      expect(versions).toEqual([1])
-      autosave.disposeAutosave()
-    } finally {
-      jest.useRealTimers()
-    }
+    const versions: number[] = []
+    const { state, version, autosave } = setup(async (saved) => {
+      versions.push(saved)
+    })
+    state.roomKeepsEdits = true
+    version.value = 1
+    await nextTick()
+    jest.advanceTimersByTime(59_000)
+    await Promise.resolve()
+    expect(versions).toEqual([])
+    jest.advanceTimersByTime(1_000)
+    await Promise.resolve()
+    expect(versions).toEqual([1])
+    autosave.disposeAutosave()
   })
 
   test('saves at once when the room stops keeping the edits', async () => {
     jest.useFakeTimers()
-    try {
-      const versions: number[] = []
-      const { state, version, autosave } = setup(async (saved) => {
-        versions.push(saved)
-      })
-      state.roomKeepsEdits = true
-      version.value = 1
-      await nextTick()
-      jest.advanceTimersByTime(5_000)
-      await Promise.resolve()
-      expect(versions).toEqual([])
-      state.roomKeepsEdits = false
-      await nextTick()
-      await Promise.resolve()
-      expect(versions).toEqual([1])
-      autosave.disposeAutosave()
-    } finally {
-      jest.useRealTimers()
-    }
+    const versions: number[] = []
+    const { state, version, autosave } = setup(async (saved) => {
+      versions.push(saved)
+    })
+    state.roomKeepsEdits = true
+    version.value = 1
+    await nextTick()
+    jest.advanceTimersByTime(5_000)
+    await Promise.resolve()
+    expect(versions).toEqual([])
+    state.roomKeepsEdits = false
+    await nextTick()
+    await Promise.resolve()
+    expect(versions).toEqual([1])
+    autosave.disposeAutosave()
   })
 
   test('reports an edit’s failed save once, and not the next edit’s save', async () => {
     jest.useFakeTimers()
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
-    try {
-      const events: string[] = []
-      const wrote = createDeferred<number>()
-      let fail = true
-      const { version, autosave } = setup(
-        async (saved) => {
-          if (fail) throw new Error(`write ${saved} failed`)
-          wrote.resolve(saved)
-        },
-        { onFailed: (error) => events.push(error instanceof Error ? error.message : 'unknown') }
-      )
-      version.value = 1
-      await nextTick()
-      jest.advanceTimersByTime(3_000)
-      await Promise.resolve()
-      await Promise.resolve()
-      expect(events).toEqual(['write 1 failed'])
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const events: string[] = []
+    const reported = createDeferred<undefined>()
+    const wrote = createDeferred<number>()
+    let fail = true
+    const { version, autosave } = setup(
+      async (saved) => {
+        if (fail) throw new Error(`write ${saved} failed`)
+        wrote.resolve(saved)
+      },
+      {
+        onFailed: (error) => {
+          events.push(error instanceof Error ? error.message : 'unknown')
+          reported.resolve(undefined)
+        }
+      }
+    )
+    version.value = 1
+    await nextTick()
+    jest.advanceTimersByTime(3_000)
+    await reported.promise
+    expect(events).toEqual(['write 1 failed'])
 
-      fail = false
-      version.value = 2
-      await nextTick()
-      jest.advanceTimersByTime(3_000)
-      expect(await wrote.promise).toBe(2)
-      expect(events).toEqual(['write 1 failed'])
-      autosave.disposeAutosave()
-    } finally {
-      warn.mockRestore()
-      jest.useRealTimers()
-    }
+    fail = false
+    version.value = 2
+    await nextTick()
+    jest.advanceTimersByTime(3_000)
+    expect(await wrote.promise).toBe(2)
+    expect(events).toEqual(['write 1 failed'])
+    autosave.disposeAutosave()
   })
 
   test('reports a failed write once when a later edit joined it', async () => {
     jest.useFakeTimers()
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
-    try {
-      const failed: unknown[] = []
-      const reported = createDeferred<undefined>()
-      const held = createDeferred<undefined>()
-      const wrote = createDeferred<number>()
-      const { version, autosave } = setup(
-        async (saved) => {
-          if (saved === 1) {
-            await held.promise
-            throw new Error('write 1 failed')
-          }
-          wrote.resolve(saved)
-        },
-        {
-          onFailed: (error) => {
-            failed.push(error)
-            reported.resolve(undefined)
-          }
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const failed: unknown[] = []
+    const reported = createDeferred<undefined>()
+    const held = createDeferred<undefined>()
+    const wrote = createDeferred<number>()
+    const { version, autosave } = setup(
+      async (saved) => {
+        if (saved === 1) {
+          await held.promise
+          throw new Error('write 1 failed')
         }
-      )
-      version.value = 1
-      await nextTick()
-      jest.advanceTimersByTime(3_000)
-      // Revision 2 is due while revision 1 is still writing.
-      version.value = 2
-      await nextTick()
-      jest.advanceTimersByTime(3_000)
-      held.resolve(undefined)
-      // Every caller that joined the write hears its rejection before this resumes.
-      await reported.promise
-      expect(await wrote.promise).toBe(2)
-      expect(failed).toHaveLength(1)
-      autosave.disposeAutosave()
-    } finally {
-      warn.mockRestore()
-      jest.useRealTimers()
-    }
+        wrote.resolve(saved)
+      },
+      {
+        onFailed: (error) => {
+          failed.push(error)
+          reported.resolve(undefined)
+        }
+      }
+    )
+    version.value = 1
+    await nextTick()
+    jest.advanceTimersByTime(3_000)
+    // Revision 2 is due while revision 1 is still writing.
+    version.value = 2
+    await nextTick()
+    jest.advanceTimersByTime(3_000)
+    held.resolve(undefined)
+    // Every caller that joined the write hears its rejection before this resumes.
+    await reported.promise
+    expect(await wrote.promise).toBe(2)
+    expect(failed).toHaveLength(1)
+    autosave.disposeAutosave()
   })
 
   test('reports nothing for a save its caller awaits, or after it is disposed', async () => {
     jest.useFakeTimers()
     const warned = createDeferred<undefined>()
     let warnings = 0
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {
       warnings += 1
       warned.resolve(undefined)
     })
-    try {
-      const failed: unknown[] = []
-      const held = createDeferred<undefined>()
-      const { version, autosave } = setup(
-        async (saved) => {
-          if (saved === 2) await held.promise
-          throw new Error('write failed')
-        },
-        { onFailed: (error) => failed.push(error) }
-      )
-      version.value = 1
-      await expect(autosave.requestSave(1)).rejects.toThrow('write failed')
+    const failed: unknown[] = []
+    const held = createDeferred<undefined>()
+    const { version, autosave } = setup(
+      async (saved) => {
+        if (saved === 2) await held.promise
+        throw new Error('write failed')
+      },
+      { onFailed: (error) => failed.push(error) }
+    )
+    version.value = 1
+    await expect(autosave.requestSave(1)).rejects.toThrow('write failed')
 
-      // An edit's save that fails once the document closed.
-      version.value = 2
-      await nextTick()
-      jest.advanceTimersByTime(3_000)
-      autosave.disposeAutosave()
-      held.resolve(undefined)
-      // The write's failure is logged even after disposal, so this waits for it to be reported.
-      await warned.promise
-      expect(failed).toEqual([])
-      expect(warnings).toBe(1)
-    } finally {
-      warn.mockRestore()
-      jest.useRealTimers()
-    }
+    // An edit's save that fails once the document closed.
+    version.value = 2
+    await nextTick()
+    jest.advanceTimersByTime(3_000)
+    autosave.disposeAutosave()
+    held.resolve(undefined)
+    // The write's failure is logged even after disposal, so this waits for it to be reported.
+    await warned.promise
+    expect(failed).toEqual([])
+    expect(warnings).toBe(1)
   })
 })

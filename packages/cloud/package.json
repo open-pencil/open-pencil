@@ -192,7 +192,7 @@
     "@open-pencil/mcp": "workspace:*",
     "@open-pencil/mcp-catalog-tools": "workspace:*",
     "@open-pencil/test-support": "workspace:*",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/nodemailer": "^8.0.1",
     "@types/pg": "^8.21.0",
     "@types/semver": "^7.8.0",
