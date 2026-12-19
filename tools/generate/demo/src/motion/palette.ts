@@ -22,3 +22,6 @@ export const LUMEN = {
 
 /** The phone screens' size. */
 export const PHONE = { width: 390, height: 844, radius: 44 } as const
+
+/** The size of the wide boards, the landing hero and the isometric stack: a 16:9 browser view. */
+export const WIDE = { width: 1280, height: 720 } as const

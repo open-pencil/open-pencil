@@ -35,19 +35,9 @@ const SCENES: { tree: () => TreeNode; x: number; y: number }[] = [
 ]
 const HANDOFF = { x: 1440, y: 924 }
 
-/** The layer called `name` under `rootId`, depth first, or null. */
-function findUnder(graph: SceneGraph, rootId: string, name: string): SceneNode | null {
-  for (const node of graph.getChildren(rootId)) {
-    if (node.name === name) return node
-    const below = findUnder(graph, node.id, name)
-    if (below) return below
-  }
-  return null
-}
-
 /** The layer called `name` anywhere under `rootId`. */
 function find(graph: SceneGraph, rootId: string, name: string): SceneNode {
-  const found = findUnder(graph, rootId, name)
+  const found = graph.flattenTree(rootId).find(({ node }) => node.name === name)?.node
   if (!found) throw new Error(`The motion example has no "${name}"`)
   return found
 }

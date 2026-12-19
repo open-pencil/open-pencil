@@ -11,7 +11,7 @@ import {
 } from '@open-pencil/design-jsx'
 
 import { MOTION_SCENES } from '../names'
-import { LUMEN } from '../palette'
+import { LUMEN, WIDE } from '../palette'
 
 const LOOP = 7
 
@@ -50,8 +50,8 @@ export function landing(): TreeNode {
   return (
     <Frame
       name={MOTION_SCENES.landing}
-      w={1280}
-      h={720}
+      w={WIDE.width}
+      h={WIDE.height}
       rounded={32}
       overflow="hidden"
       fills={[

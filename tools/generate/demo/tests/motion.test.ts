@@ -17,7 +17,7 @@ beforeAll(async () => {
 
 /** Every layer under `id`, depth first. */
 function layersUnder(id: string): SceneNode[] {
-  return graph.getChildren(id).flatMap((child) => [child, ...layersUnder(child.id)])
+  return graph.flattenTree(id).map(({ node }) => node)
 }
 
 /**
