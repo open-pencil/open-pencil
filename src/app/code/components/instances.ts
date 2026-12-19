@@ -252,6 +252,9 @@ function recordRedraw(
   editor.requestRender()
 }
 
+/** The newest change of each run of typing, by instance and the run's key. */
+const typedTurns = new Map<string, number>()
+
 /**
  * Renders a code instance again as the component `change` makes of the one it has once its turn
  * comes, and replaces its sublayers, as one undo step.
@@ -260,9 +263,16 @@ async function changeCodeInstance(
   editor: Editor,
   id: string,
   label: string,
-  change: (component: CodeComponent) => CodeComponent
+  change: (component: CodeComponent) => CodeComponent,
+  coalesceKey?: string
 ): Promise<void> {
+  const run = coalesceKey ? `${id}:${coalesceKey}` : undefined
+  const turn = run ? (typedTurns.get(run) ?? 0) + 1 : 0
+  if (run) typedTurns.set(run, turn)
   await componentChanges.run(async () => {
+    // Typed past while it waited: the later change renders what the field holds now.
+    if (run && typedTurns.get(run) !== turn) return
+    if (run) typedTurns.delete(run)
     const before = editor.graph.getNode(id)
     const current = before && readCodeComponent(before)
     if (!current) throw new Error('The layer is not a code instance')
@@ -270,7 +280,7 @@ async function changeCodeInstance(
     const render = await renderedLayers(component, codeSlotBoxes(editor.graph, id))
     recordRedraw(
       editor,
-      { label, selection: 'keep', ownStep: true },
+      { label, selection: 'keep', ownStep: true, coalesceKey },
       (instanceId) => instanceId === id,
       () => {
         const instance = editor.graph.getNode(id)
@@ -288,12 +298,16 @@ async function changeCodeInstance(
 function changeCodeInstanceProps(
   editor: Editor,
   id: string,
-  change: (props: CodeComponent['props']) => CodeComponent['props']
+  change: (props: CodeComponent['props']) => CodeComponent['props'],
+  coalesceKey?: string
 ): Promise<void> {
-  return changeCodeInstance(editor, id, 'Change component props', (component) => ({
-    ...component,
-    props: change(component.props)
-  }))
+  return changeCodeInstance(
+    editor,
+    id,
+    'Change component props',
+    (component) => ({ ...component, props: change(component.props) }),
+    coalesceKey
+  )
 }
 
 /**
@@ -319,16 +333,21 @@ export function setCodeInstanceProps(
 
 /**
  * Sets one prop of a code instance and renders it again; `undefined` takes the prop off, which
- * leaves the component its default.
+ * leaves the component its default. Calls that share a `coalesceKey`, as a field's while someone
+ * types, make one undo step together, and only the newest of those waiting renders.
  */
 export function setCodeInstanceProp(
   editor: Editor,
   id: string,
   name: string,
-  value: unknown
+  value: unknown,
+  coalesceKey?: string
 ): Promise<void> {
-  return changeCodeInstanceProps(editor, id, (props) =>
-    value === undefined ? omit(props, [name]) : { ...props, [name]: value }
+  return changeCodeInstanceProps(
+    editor,
+    id,
+    (props) => (value === undefined ? omit(props, [name]) : { ...props, [name]: value }),
+    coalesceKey
   )
 }
 
@@ -385,6 +404,11 @@ export interface DrawStaleOptions {
    * the document says.
    */
   project?: boolean
+  /**
+   * The document is being opened: drawing it is part of showing it, not an edit to undo, which
+   * would leave its components empty.
+   */
+  opening?: boolean
 }
 
 /** The code instances whose component is a project's module. */
@@ -450,21 +474,26 @@ async function drawStalePass(
   }
   // Another document opened while these rendered.
   if (drawn.size === 0 || editor.graph !== graph) return { changed: false, failures }
+  const draw = () => {
+    const pages = new Set<string>()
+    for (const [id, layers] of drawn) {
+      if (!graph.getNode(id)) continue
+      setCodeInstanceLayers(graph, id, layers)
+      const page = graph.pageOf(id)
+      if (page) pages.add(page)
+    }
+    for (const pageId of pages) computeAllLayouts(graph, pageId)
+  }
+  if (options.opening) {
+    editor.asHost(draw)
+    return { changed: true, failures }
+  }
   const step = options.joinStep ? { joinStep: options.joinStep } : { ownStep: true }
   recordRedraw(
     editor,
     { label: 'Draw components', selection: 'keep', ...step },
     (instanceId) => drawn.has(instanceId),
-    () => {
-      const pages = new Set<string>()
-      for (const [id, layers] of drawn) {
-        if (!graph.getNode(id)) continue
-        setCodeInstanceLayers(graph, id, layers)
-        const page = graph.pageOf(id)
-        if (page) pages.add(page)
-      }
-      for (const pageId of pages) computeAllLayouts(graph, pageId)
-    }
+    draw
   )
   return { changed: true, failures }
 }
