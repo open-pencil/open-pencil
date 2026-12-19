@@ -140,14 +140,11 @@ function followsSwap(
   source: SceneNode | undefined,
   field: string
 ): boolean {
-  if (layer.type !== 'INSTANCE') return false
-  // Only a swap names the copy after its component; a name that only happens to match is the
-  // user's, which rendering the component layer would not give back.
+  // Without a swap, a value that only happens to match the component's is the user's, which a new
+  // instance would not keep once the component changes.
+  if (layer.type !== 'INSTANCE' || !isSwappedCopy(graph, layer)) return false
   if (field === 'name')
-    return (
-      isSwappedCopy(graph, layer) &&
-      layer.name === (layer.componentId && graph.getNode(layer.componentId)?.name)
-    )
+    return layer.name === (layer.componentId && graph.getNode(layer.componentId)?.name)
   return !!source && isEqual(Reflect.get(layer, field), Reflect.get(source, field))
 }
 

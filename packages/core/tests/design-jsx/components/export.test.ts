@@ -236,6 +236,25 @@ describe('component export', () => {
     expect(jsx.startsWith('<Instance') && !jsx.includes('Slot:name')).toBe(false)
   })
 
+  test('writes a nested instance’s override equal to its component’s value, which no swap gives', async () => {
+    const graph = new SceneGraph()
+    await renderJSX(
+      graph,
+      `<Frame name="Kit">
+        <Component name="Icon" w={4} h={4} />
+        <Component name="Chip" w={20} h={8}><Instance name="Slot" of="Icon" /></Component>
+      </Frame>`
+    )
+    const [created] = await renderJSX(graph, '<Instance of="Chip" />')
+    const instance = getNodeOrThrow(graph, created.id)
+    const slot = graph.getChildren(instance.id)[0]
+    expect(sceneNodeToJSX(instance.id, graph).startsWith('<Instance')).toBe(true)
+    setLayerOverride(graph, slot, 'opacity')
+
+    // `overrides` cannot write one on a nested instance, so an instance of Chip alone would lose it.
+    expect(sceneNodeToJSX(instance.id, graph).startsWith('<Frame')).toBe(true)
+  })
+
   test('names a component another graph can find, whatever is selected', async () => {
     const { graph, library: libraryId } = await library()
     const [instance] = await renderJSX(graph, '<Instance of="Button" Label="Go" />')
