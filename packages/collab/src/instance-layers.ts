@@ -18,26 +18,44 @@ export function hasLegacyInstanceLayers(graph: SceneGraph, nodeIds: Iterable<str
 const overridesOf = (node: SceneNode) =>
   JSON.stringify(serializeInstanceOverrideState(node.instanceOverrides))
 
+/** What the migration may change on a layer in place, which no graph event reports. */
+interface Written {
+  overrides: string | undefined
+  /** Overrides kept in the earlier shape, which the room holds until they are written again. */
+  legacy: boolean
+  componentId: string | null
+}
+
 /**
  * Brings the graph's layers to the current model as an edit of this peer's, which reaches the
- * room: copies are renamed after their paths, which sends them as new layers, and instances whose
- * overrides move to their paths are written again. Every peer that converts the same layers names
- * them alike. It is no part of an edit in progress here, such as an agent's, which would undo it.
+ * room: copies are renamed after their paths, which sends them as new layers, and layers the
+ * migration changes in place, such as instances whose overrides move to their paths or ones that
+ * lose a link to a component layer, are written again. Every peer that converts the same layers
+ * names them alike. It is no part of an edit in progress here, such as an agent's, which would
+ * undo it.
  */
 export function migrateRoomInstanceLayers(graph: SceneGraph): void {
   graph.runOutsideEdits(() => {
-    const before = new Map(
-      [...graph.getAllNodes()].flatMap((node) =>
-        node.type === 'INSTANCE' ? [[node, overridesOf(node)] as const] : []
-      )
-    )
+    const before = new Map<SceneNode, Written>()
+    for (const node of graph.getAllNodes()) {
+      const instance = node.type === 'INSTANCE'
+      const state = node.instanceOverrides
+      const legacy = state.legacyCopies !== undefined || Reflect.has(state, 'descendants')
+      if (instance || legacy || node.componentId)
+        before.set(node, {
+          overrides: instance || legacy ? overridesOf(node) : undefined,
+          legacy,
+          componentId: node.componentId
+        })
+    }
     migrateInstanceLayers(graph)
-    // The migration rewrites override states in place, which no graph event reports.
-    for (const [node, overrides] of before) {
-      if (graph.getNode(node.id) !== node || overridesOf(node) === overrides) continue
-      graph.updateNode(node.id, {
-        instanceOverrides: cloneInstanceOverrideState(node.instanceOverrides)
-      })
+    for (const [node, was] of before) {
+      if (graph.getNode(node.id) !== node) continue
+      const changes: Partial<SceneNode> = {}
+      if (was.overrides !== undefined && (was.legacy || overridesOf(node) !== was.overrides))
+        changes.instanceOverrides = cloneInstanceOverrideState(node.instanceOverrides)
+      if (node.componentId !== was.componentId) changes.componentId = node.componentId
+      if (Object.keys(changes).length > 0) graph.updateNode(node.id, changes)
     }
   })
 }
