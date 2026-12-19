@@ -21,6 +21,7 @@ import {
   recordInstanceOverride
 } from '@open-pencil/scene-graph/instances'
 import { getInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { remapCopiedReferences } from '@open-pencil/scene-graph/transfer'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { observeWrites } from '../helpers/observe'
@@ -173,6 +174,24 @@ describe('copying layer trees into another graph', () => {
     expect(target.getChildren(into).map((node) => node.id)).toEqual([
       expectDefined(ids.get(frame.id))
     ])
+  })
+
+  test('gives copies no id the source has, so renaming their references again changes nothing', () => {
+    const source = new SceneGraph()
+    const from = source.getPages()[0].id
+    const first = source.createNodeWithId('a', 'COMPONENT', from, { name: 'First' })
+    const second = source.createNodeWithId('b', 'COMPONENT', from, { name: 'Second' })
+    const instance = expectDefined(source.createInstance(first.id, from))
+    const generated = ['root', 'page', 'b', 'c', 'd', 'e']
+    const target = new SceneGraph(() => generated.shift() ?? 'none')
+    const into = target.getPages()[0].id
+
+    const roots = [first.id, second.id, instance.id]
+    const ids = copyLayerTrees(source, target, roots, into)
+    remapCopiedReferences(target, ids)
+
+    const copy = expectDefined(target.getNode(expectDefined(ids.get(instance.id))))
+    expect(copy.componentId).toBe(expectDefined(ids.get(first.id)))
   })
 })
 

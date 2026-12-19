@@ -31,7 +31,11 @@ export function copyLayerTrees(
     const node = source.getNode(id)
     if (!node || ids.has(id) || fresh.has(id)) return
     if (!isInstanceLayerId(id)) {
-      ids.set(id, target.nextNodeId(issued))
+      // Never an id the source has: callers rename the copies' references again with this map,
+      // which would take such an id for the source layer it names.
+      let copyId = target.nextNodeId(issued)
+      while (source.isEntityIdTaken(copyId)) copyId = target.nextNodeId(issued)
+      ids.set(id, copyId)
       fresh.add(id)
     }
     for (const childId of node.childIds) allocate(childId)
