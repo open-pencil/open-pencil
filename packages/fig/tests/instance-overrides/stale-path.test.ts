@@ -164,7 +164,16 @@ function swapThroughSlot(slotLayers: readonly NodeChange[]): NodeChange[] {
   ] as NodeChange[]
 }
 
-test('an ambiguous swap address inside slot content is a wrong path too', () => {
+/** What a read that reports bad addresses, as opening a file does, says about the instance. */
+function reported(changes: NodeChange[]): string[] {
+  const reasons: string[] = []
+  interpretInstance(changes, '1:4', {
+    onUnresolvedAssignment: ({ reason }) => reasons.push(reason)
+  })
+  return reasons
+}
+
+test('an ambiguous swap address inside slot content is reported, and the file still opens', () => {
   const twin = (id: number, position: string) => ({
     guid: guid(id),
     type: 'FRAME',
@@ -173,12 +182,11 @@ test('an ambiguous swap address inside slot content is a wrong path too', () => 
     parentIndex: { guid: guid(20), position }
   })
   const changes = swapThroughSlot([twin(21, '!'), twin(22, '"')] as NodeChange[])
-  expect(() =>
-    interpretInstance(changes, '1:4', { onUnresolvedAssignment: () => undefined })
-  ).toThrow('found 2')
+  expect(reported(changes)).toEqual(['ambiguous-target'])
+  expect(() => interpretInstance(changes, '1:4')).toThrow('found 2')
 })
 
-test('a swap address the contents of two slots both hold is a wrong path too', () => {
+test('a swap address the contents of two slots both hold is reported too', () => {
   const twin = (id: number, content: number) => ({
     guid: guid(id),
     type: 'INSTANCE',
@@ -217,12 +225,12 @@ test('a swap address the contents of two slots both hold is a wrong path too', (
     ] as NodeChange[]
     return [...changes, ...footer]
   }
-  const options = { onUnresolvedAssignment: () => undefined }
   const single = withSecondSlot([twin(21, 20)] as NodeChange[])
   const both = withSecondSlot([twin(21, 20), twin(31, 30)] as NodeChange[])
 
-  expect(() => interpretInstance(single, '1:4', options)).not.toThrow()
-  expect(() => interpretInstance(both, '1:4', options)).toThrow('found 2')
+  expect(reported(single)).toEqual([])
+  expect(reported(both)).toEqual(['ambiguous-target'])
+  expect(() => interpretInstance(both, '1:4')).toThrow('found 2')
 })
 
 test('a swap no slot content holds is reported like any missing target', () => {
