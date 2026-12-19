@@ -18,7 +18,7 @@
   "bearerTokenRequired": "Wprowadź token Bearer przed włączeniem tego połączenia.",
   "signInAccount": "Konto",
   "signInHint": "Zaloguj się na stronie samego serwera. OpenPencil rejestruje się tam i przechowuje logowanie na tym urządzeniu.",
-  "signInDone": "Zalogowano. Logowanie jest zapisane razem z połączeniem.",
+  "signInDone": "Zalogowano.",
   "signInWaiting": "Dokończ logowanie na otwartej stronie.",
   "signIn": "Zaloguj się",
   "signInAgain": "Zaloguj się ponownie",

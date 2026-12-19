@@ -18,7 +18,7 @@
   "bearerTokenRequired": "Saisissez un jeton Bearer avant d’activer cette connexion.",
   "signInAccount": "Compte",
   "signInHint": "Connectez-vous sur la page du serveur. OpenPencil s’y enregistre et conserve la connexion sur cet appareil.",
-  "signInDone": "Connecté. La session est enregistrée avec la connexion.",
+  "signInDone": "Connecté.",
   "signInWaiting": "Terminez la connexion sur la page qui s’est ouverte.",
   "signIn": "Se connecter",
   "signInAgain": "Se reconnecter",

@@ -18,7 +18,7 @@
   "bearerTokenRequired": "Gib ein Bearer-Token ein, bevor du diese Verbindung aktivierst.",
   "signInAccount": "Konto",
   "signInHint": "Melde dich auf der eigenen Seite des Servers an. OpenPencil registriert sich dort und speichert die Anmeldung auf diesem Gerät.",
-  "signInDone": "Angemeldet. Die Anmeldung wird mit der Verbindung gespeichert.",
+  "signInDone": "Angemeldet.",
   "signInWaiting": "Schließe die Anmeldung auf der geöffneten Seite ab.",
   "signIn": "Anmelden",
   "signInAgain": "Erneut anmelden",

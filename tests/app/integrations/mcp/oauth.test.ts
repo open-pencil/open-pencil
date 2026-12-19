@@ -1,19 +1,22 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { createDeferred } from '@open-pencil/std/async'
 
 import type { CallbackOutcome, SignInCallback } from '@/app/ai/providers/sign-in/attempt'
+import { mcpConnectionSettingsSnapshot, replaceMCPConnectionSettings } from '@/app/integrations/mcp'
+import { enqueueMCPConnectionMutation } from '@/app/integrations/mcp/mutations'
 import {
   grantExpired,
   memoryGrantStore,
   parseMCPOAuthGrant,
   serializeMCPOAuthGrant,
-  type MCPOAuthGrant
+  type MCPOAuthGrant,
+  type MCPOAuthGrantStore
 } from '@/app/integrations/mcp/oauth/grant'
 import { mcpOAuthProvider, MCPSignInRequiredError } from '@/app/integrations/mcp/oauth/provider'
 import { mcpOAuthAccessToken } from '@/app/integrations/mcp/oauth/session'
 import { signInToMCPServer } from '@/app/integrations/mcp/oauth/sign-in'
-import type { MCPConnection } from '@/app/integrations/mcp/types'
+import type { MCPConnection, MCPConnectionSettings } from '@/app/integrations/mcp/types'
 
 import {
   fakeAuthorizationServer,
@@ -116,7 +119,50 @@ describe('MCP OAuth sign-in', () => {
   })
 })
 
+/** A grant whose access token is about to expire, so the next agent to ask refreshes it. */
+function expiringGrant(): MCPOAuthGrant {
+  return grant({
+    tokens: {
+      access_token: 'stale',
+      token_type: 'Bearer',
+      expires_in: 30,
+      refresh_token: 'refresh-0',
+      issuer: OAUTH_ISSUER
+    }
+  })
+}
+
+/** A connection's credential, which its removal clears. */
+function clearableStore(initial: MCPOAuthGrant): MCPOAuthGrantStore & {
+  current: MCPOAuthGrant | null
+} {
+  const store = {
+    current: initial as MCPOAuthGrant | null,
+    read: async () => store.current,
+    write: async (next: MCPOAuthGrant) => {
+      store.current = next
+    }
+  }
+  return store
+}
+
+/** Removes the connection as Settings does: its credential, then the connection, in its turn. */
+function removeConnection(store: { current: MCPOAuthGrant | null }, before?: Promise<unknown>) {
+  return enqueueMCPConnectionMutation(connection.id, async () => {
+    await before
+    store.current = null
+    replaceMCPConnectionSettings({ version: 1, connections: [] })
+  })
+}
+
 describe('MCP OAuth access tokens', () => {
+  let original: MCPConnectionSettings
+  beforeEach(() => {
+    original = mcpConnectionSettingsSnapshot()
+    replaceMCPConnectionSettings({ version: 1, connections: [connection] })
+  })
+  afterEach(() => replaceMCPConnectionSettings(original))
+
   test('hands an agent the saved token while it is current', async () => {
     const server = fakeAuthorizationServer()
     const store = memoryGrantStore(grant())
@@ -126,17 +172,7 @@ describe('MCP OAuth access tokens', () => {
 
   test('refreshes a token about to expire, and keeps the new one', async () => {
     const server = fakeAuthorizationServer()
-    const store = memoryGrantStore(
-      grant({
-        tokens: {
-          access_token: 'stale',
-          token_type: 'Bearer',
-          expires_in: 30,
-          refresh_token: 'refresh-0',
-          issuer: OAUTH_ISSUER
-        }
-      })
-    )
+    const store = memoryGrantStore(expiringGrant())
     const token = await mcpOAuthAccessToken(connection, {
       store,
       fetch: server.fetch,
@@ -146,6 +182,47 @@ describe('MCP OAuth access tokens', () => {
     expect(server.tokenRequests[0]?.get('grant_type')).toBe('refresh_token')
     expect(server.tokenRequests[0]?.get('refresh_token')).toBe('refresh-0')
     expect(store.current?.tokens?.access_token).toBe('access-1')
+  })
+
+  test('a refresh waiting behind the connection’s removal brings no sign-in back', async () => {
+    const server = fakeAuthorizationServer()
+    const store = clearableStore(expiringGrant())
+    const removing = createDeferred<undefined>()
+    const removed = removeConnection(store, removing.promise)
+    const token = mcpOAuthAccessToken(connection, {
+      store,
+      fetch: server.fetch,
+      redirectURL: OAUTH_REDIRECT_URL
+    })
+    removing.resolve(undefined)
+    await removed
+    await expect(token).rejects.toBeInstanceOf(MCPSignInRequiredError)
+    expect(server.tokenRequests).toEqual([])
+    expect(store.current).toBeNull()
+  })
+
+  test('a removal waits for a refresh under way, then clears what it saved', async () => {
+    const server = fakeAuthorizationServer()
+    const store = clearableStore(expiringGrant())
+    const asked = createDeferred<undefined>()
+    const answer = createDeferred<undefined>()
+    const token = mcpOAuthAccessToken(connection, {
+      store,
+      fetch: async (input, init) => {
+        if (new Request(input, init).url === `${OAUTH_ISSUER}/token`) {
+          asked.resolve(undefined)
+          await answer.promise
+        }
+        return server.fetch(input, init)
+      },
+      redirectURL: OAUTH_REDIRECT_URL
+    })
+    await asked.promise
+    const removed = removeConnection(store)
+    answer.resolve(undefined)
+    expect(await token).toBe('access-1')
+    await removed
+    expect(store.current).toBeNull()
   })
 
   test('asks for a new sign-in without a grant, or with one given for another URL', async () => {

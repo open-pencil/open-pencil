@@ -15,6 +15,8 @@ import type { MCPOAuthGrant } from '../oauth/grant'
 import type { MCPConnectionID } from '../types'
 import {
   connectionServices,
+  credentialChange,
+  grantCountsFor,
   recordedAuthentication,
   writeConnectionCredentials,
   type MCPCredentialChange
@@ -39,6 +41,8 @@ export function useMCPConnectionSettings(
   const tokenStatus = ref<CredentialStatus>('missing')
   /** Whether the connection being edited had a sign-in saved when the editor opened it. */
   const grantStatus = ref<CredentialStatus>('missing')
+  /** The URL the saved sign-in was given for while it holds tokens; it counts nowhere else. */
+  const grantURL = ref<string | null>(null)
   /** Whether the connection being edited had a token when the editor opened it, or saved one since. */
   let hadToken = false
   /** Whether the connection being edited had a sign-in when the editor opened it, or saved one since. */
@@ -74,6 +78,7 @@ export function useMCPConnectionSettings(
     hadToken = false
     hadGrant = false
     grantStatus.value = 'missing'
+    grantURL.value = null
     credentialCleared.value = false
     tokenDraft.value = ''
     tokenStatus.value = 'missing'
@@ -95,17 +100,20 @@ export function useMCPConnectionSettings(
     tokenDraft.value = ''
     tokenStatus.value = 'missing'
     grantStatus.value = 'missing'
+    grantURL.value = null
     error.value = ''
 
     try {
-      const [status, grant] = await Promise.all([
+      const [status, grant, signedInAt] = await Promise.all([
         services.status(connection.id),
-        services.grantStatus(connection.id)
+        services.grantStatus(connection.id),
+        hadGrant ? services.grantURL(connection.id) : null
       ])
       if (!current(request)) return false
 
       tokenStatus.value = status
       grantStatus.value = grant
+      grantURL.value = signedInAt
       return true
     } catch (cause) {
       if (!current(request)) return false
@@ -117,13 +125,16 @@ export function useMCPConnectionSettings(
     }
   }
 
+  /** Whether the connection's saved sign-in counts for `url`. */
+  const signedInAt = (url: string) => grantCountsFor(grantURL.value, url)
+
   /** Refuses to enable a connection with neither the credential entered nor one saved. */
-  function checkCredentialEntered(change: MCPCredentialChange): void {
+  function checkCredentialEntered(change: MCPCredentialChange, url: string): void {
     if (!change.enabled) return
     if (change.type === 'bearer' && !change.token.trim() && tokenStatus.value !== 'configured') {
       throw new Error(automation.value.bearerTokenRequired)
     }
-    if (change.type === 'oauth' && !change.grant && grantStatus.value !== 'configured') {
+    if (change.type === 'oauth' && !change.grant?.tokens && !signedInAt(url)) {
       throw new Error(automation.value.signInRequired)
     }
   }
@@ -138,25 +149,20 @@ export function useMCPConnectionSettings(
     const target = { ...draft.value, id }
     const token = tokenDraft.value
     const grant = signIn.grant.value
-    const clearToken = credentialCleared.value
-    const type = target.authenticationType
-    // Only a connection that used a token or a sign-in can hold one: a new one without either
-    // never reaches the credential store, which may be paused or locked.
-    const mayHoldToken = clearToken || hadToken || tokenStatus.value === 'configured'
-    const mayHoldGrant = hadGrant || grantStatus.value === 'configured'
-    const change: MCPCredentialChange = {
-      type,
-      enabled: target.enabled,
+    const change = credentialChange(target, {
       token,
       grant,
-      removeToken: mayHoldToken && (type !== 'bearer' || (clearToken && !token.trim())),
-      removeGrant: mayHoldGrant && type !== 'oauth'
-    }
+      clearToken: credentialCleared.value,
+      // Only a connection that used a token or a sign-in can hold one: a new one without either
+      // never reaches the credential store, which may be paused or locked.
+      mayHoldToken: hadToken || tokenStatus.value === 'configured',
+      mayHoldGrant: hadGrant || grantStatus.value === 'configured'
+    })
     error.value = ''
 
     try {
-      checkCredentialEntered(change)
-      await enqueueMCPConnectionMutation(id, async () => {
+      checkCredentialEntered(change, target.url)
+      const held = await enqueueMCPConnectionMutation(id, async () => {
         const connection = services.save({
           ...target,
           enabled: false,
@@ -172,14 +178,16 @@ export function useMCPConnectionSettings(
         hadToken = held.token ?? hadToken
         hadGrant = held.grant ?? hadGrant
         services.save({ ...target, id: connection.id })
+        return held
       })
       if (!current(request)) return 'partial'
 
       if (tokenDraft.value === token) tokenDraft.value = ''
-      if (grant && signIn.grant.value === grant) {
-        signIn.grant.value = null
-        grantStatus.value = 'configured'
+      if (held.grant !== undefined) {
+        grantURL.value = held.grant && grant?.tokens ? grant.serverURL : null
+        grantStatus.value = held.grant ? 'configured' : 'missing'
       }
+      if (grant && signIn.grant.value === grant) signIn.grant.value = null
       saveResult.value = 'saved'
       return 'saved'
     } catch (cause) {
@@ -236,6 +244,8 @@ export function useMCPConnectionSettings(
     cancel: startAdd,
     tokenStatus,
     grantStatus,
+    grantURL,
+    signedInAt,
     credentialCleared,
     error,
     saveResult,

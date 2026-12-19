@@ -71,7 +71,7 @@
   "bearerTokenRequired": "Digite um bearer token antes de ativar esta conexão.",
   "signInAccount": "Conta",
   "signInHint": "Entre na própria página do servidor. O OpenPencil se registra lá e mantém o login neste dispositivo.",
-  "signInDone": "Login feito. O login fica salvo com a conexão.",
+  "signInDone": "Login feito.",
   "signInWaiting": "Termine de entrar na página que foi aberta.",
   "signIn": "Entrar",
   "signInAgain": "Entrar novamente",

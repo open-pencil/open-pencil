@@ -1,25 +1,33 @@
-import {
-  connectionGrantStore,
-  grantFor,
-  serializeMCPOAuthGrant,
-  type MCPOAuthGrant
-} from '../oauth/grant'
+import { connectionGrantStore, serializeMCPOAuthGrant, type MCPOAuthGrant } from '../oauth/grant'
 import {
   mcpConnectionCredentialStatus,
   mcpConnectionGrantStatus,
   removeMCPConnection,
+  sameMCPConnectionURL,
   saveMCPConnectionDraft,
   setMCPConnectionCredential,
   setMCPConnectionGrant
 } from '../store'
 import type { MCPConnection, MCPConnectionDraft, MCPConnectionID } from '../types'
 
+/**
+ * The URL the connection's saved sign-in was given for, when it still holds tokens; a record the
+ * server's refusal left with its registration alone signs nobody in.
+ */
+async function savedGrantURL(id: MCPConnectionID): Promise<string | null> {
+  const grant = await connectionGrantStore(id).read()
+  return grant?.tokens ? grant.serverURL : null
+}
+
+/** Whether a saved sign-in given for `grantURL` counts for `url` as typed in the editor. */
+export function grantCountsFor(grantURL: string | null, url: string): boolean {
+  return grantURL !== null && sameMCPConnectionURL(url, grantURL)
+}
+
 export const connectionServices = {
   status: mcpConnectionCredentialStatus,
   grantStatus: mcpConnectionGrantStatus,
-  /** Whether the saved sign-in was given for `url`; another URL's needs a new sign-in. */
-  grantMatches: async (id: MCPConnectionID, url: string) =>
-    (await grantFor(connectionGrantStore(id), url)) !== null,
+  grantURL: savedGrantURL,
   save: saveMCPConnectionDraft,
   setCredential: setMCPConnectionCredential,
   setGrant: setMCPConnectionGrant,
@@ -39,6 +47,37 @@ export interface MCPCredentialChange {
   removeToken: boolean
   /** Whether a sign-in the connection may still hold goes. */
   removeGrant: boolean
+  /**
+   * Whether the connection may hold a sign-in, which an OAuth save without a new one drops when it
+   * was given for another URL, since it counts for no other.
+   */
+  mayHoldGrant: boolean
+}
+
+/** What saving `target` writes, from the editor's entered credentials and what it may hold. */
+export function credentialChange(
+  target: Pick<MCPConnectionDraft, 'authenticationType' | 'enabled'>,
+  entered: {
+    token: string
+    grant: MCPOAuthGrant | null
+    /** Whether the editor cleared the saved token. */
+    clearToken: boolean
+    mayHoldToken: boolean
+    mayHoldGrant: boolean
+  }
+): MCPCredentialChange {
+  const type = target.authenticationType
+  const { token, clearToken, mayHoldGrant } = entered
+  const mayHoldToken = clearToken || entered.mayHoldToken
+  return {
+    type,
+    enabled: target.enabled,
+    token,
+    grant: entered.grant,
+    removeToken: mayHoldToken && (type !== 'bearer' || (clearToken && !token.trim())),
+    removeGrant: mayHoldGrant && type !== 'oauth',
+    mayHoldGrant
+  }
 }
 
 /**
@@ -85,11 +124,15 @@ export async function writeConnectionCredentials(
     if (change.grant) {
       await services.setGrant(connection.id, serializeMCPOAuthGrant(change.grant))
       held.grant = true
-    } else if (
-      change.enabled &&
-      !(await services.grantMatches(connection.id, connection.transport.url))
-    ) {
-      throw new Error(messages.signInRequired)
+    } else if (change.enabled || change.mayHoldGrant) {
+      const url = await services.grantURL(connection.id)
+      if (url !== connection.transport.url) {
+        if (change.mayHoldGrant) {
+          await services.setGrant(connection.id, null)
+          held.grant = false
+        }
+        if (change.enabled) throw new Error(messages.signInRequired)
+      }
     }
   }
   return held

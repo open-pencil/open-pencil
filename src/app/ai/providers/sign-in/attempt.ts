@@ -97,10 +97,25 @@ export function startSignIn<T, F extends string = never>(flow: SignInFlow<T, F>)
       signal.addEventListener('abort', close, { once: true })
       const pkce = { ...secrets, challenge: await pkceChallenge(secrets.verifier) }
       if (signal.aborted) return { ok: false, reason: 'cancelled' }
-      const url = await abortable(Promise.resolve(flow.authorizationURL(pkce)), signal)
+      // Read once and raced with the page's discovery too, so the redirect's lifetime also ends
+      // an attempt still finding the page.
+      const waiting = callback.wait()
+      const found = await abortable(
+        Promise.race([
+          Promise.resolve(flow.authorizationURL(pkce)).then((url) => ({ url })),
+          waiting.then((early) => ({ early }))
+        ]),
+        signal
+      )
+      if ('early' in found) {
+        // A code cannot come back for a page that never opened.
+        const { kind } = found.early
+        return { ok: false, reason: kind === 'code' ? 'failed' : OUTCOME_FAILURES[kind] }
+      }
+      const { url } = found
       reopen = () => void callback.open(url)
       await callback.open(url)
-      const outcome = await abortable(callback.wait(), signal)
+      const outcome = await abortable(waiting, signal)
       if (outcome.kind !== 'code') return { ok: false, reason: OUTCOME_FAILURES[outcome.kind] }
       const value = await abortable(flow.exchange(outcome.code, pkce.verifier, outcome.iss), signal)
       return { ok: true, value }

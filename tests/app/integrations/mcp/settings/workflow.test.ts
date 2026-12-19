@@ -20,7 +20,7 @@ const connection: MCPConnection = {
 /** Grant services for connections that never sign in with OAuth. */
 const noGrant = {
   grantStatus: async () => 'missing' as const,
-  grantMatches: async () => false,
+  grantURL: async () => null,
   setGrant: async () => undefined
 }
 

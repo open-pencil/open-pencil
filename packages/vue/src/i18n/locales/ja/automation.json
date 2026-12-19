@@ -18,7 +18,7 @@
   "bearerTokenRequired": "この接続を有効にする前にBearerトークンを入力してください。",
   "signInAccount": "アカウント",
   "signInHint": "サーバー自身のページでサインインしてください。OpenPencil はそこで自身を登録し、サインイン情報をこのデバイスに保存します。",
-  "signInDone": "サインインしました。サインイン情報は接続と一緒に保存されます。",
+  "signInDone": "サインインしました。",
   "signInWaiting": "開いたページでサインインを完了してください。",
   "signIn": "サインイン",
   "signInAgain": "もう一度サインイン",

@@ -1,19 +1,18 @@
 import { tryOnScopeDispose } from '@vueuse/core'
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, ref, toRaw, watch, type Ref } from 'vue'
 
 import { appCredentialServices } from '@/app/settings/credentials/app'
 import { settingsErrorMessage } from '@/app/settings/credentials/errors'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 
-import {
-  connectionGrantStore,
-  memoryGrantStore,
-  type MCPOAuthGrant,
-  type MCPOAuthGrantStore
-} from '../oauth/grant'
+import { connectionGrantStore, type MCPOAuthGrant, type MCPOAuthGrantStore } from '../oauth/grant'
 import { mcpOAuthProvider } from '../oauth/provider'
 import { testMCPConnection, type MCPConnectionTestResult } from '../probe'
-import { mcpConnectionCredentialRef, sameMCPConnectionURL } from '../store'
+import {
+  mcpConnectionCredentialRef,
+  sameMCPConnectionURL,
+  validateMCPConnectionURL
+} from '../store'
 import type { MCPConnection, MCPConnectionDraft, MCPConnectionID } from '../types'
 
 const probeServices = {
@@ -28,8 +27,10 @@ const probeServices = {
  * saved token is used only for an enabled connection still at its saved URL, unless the editor
  * cleared it. Save writes a connection disabled until its URL and token are both stored, so a
  * half-finished save, whose URL may not be the one its token belongs to, never lends its token. An
- * OAuth connection tests with the sign-in made in the editor, else the saved one for the same URL,
- * which counts for no other. A result is dropped once the URL or authentication changes.
+ * OAuth connection tests with the sign-in made in the editor, else the saved one given for the
+ * same URL, which counts for no other; a token the test refreshes goes back where it came from, so
+ * a save never writes a refresh token the server already spent. A result is dropped once the URL
+ * or authentication changes.
  */
 export function useMCPConnectionTest(
   state: {
@@ -39,7 +40,8 @@ export function useMCPConnectionTest(
     credentialCleared: Ref<boolean>
     /** The sign-in made in the editor and not saved yet. */
     grant: Ref<MCPOAuthGrant | null>
-    grantStatus: Ref<CredentialStatus>
+    /** The URL the saved sign-in was given for, while it holds tokens. */
+    grantURL: Ref<string | null>
     /** The connection as saved, if it is. */
     saved: Ref<MCPConnection | undefined>
   },
@@ -49,6 +51,17 @@ export function useMCPConnectionTest(
   const testing = ref(false)
   const error = ref('')
   let controller: AbortController | null = null
+  /** The editor's sign-in as a test last refreshed it, which is no edit and keeps the result. */
+  let refreshed: MCPOAuthGrant | null = null
+
+  /** The editor's unsaved sign-in, written back to the editor when a test refreshes it. */
+  const draftGrantStore: MCPOAuthGrantStore = {
+    read: async () => state.grant.value,
+    write: async (next) => {
+      refreshed = next
+      state.grant.value = next
+    }
+  }
 
   function reset(): void {
     controller?.abort()
@@ -74,17 +87,18 @@ export function useMCPConnectionTest(
   /** The OAuth client the test signs in with; null when the connection has no sign-in to use. */
   function authProvider(url: string) {
     if (state.draft.value.authenticationType !== 'oauth') return undefined
-    const draftGrant = state.grant.value
-    if (draftGrant) return mcpOAuthProvider(url, memoryGrantStore(draftGrant))
-    const saved = state.saved.value
-    if (
-      !saved ||
-      state.grantStatus.value !== 'configured' ||
-      !sameMCPConnectionURL(url, saved.transport.url)
-    ) {
+    let serverURL: string
+    try {
+      // As Sign in and Save write it, so the grant bound to that URL matches.
+      serverURL = validateMCPConnectionURL(url).toString()
+    } catch {
       return null
     }
-    return mcpOAuthProvider(saved.transport.url, services.savedGrant(saved.id))
+    if (state.grant.value) return mcpOAuthProvider(serverURL, draftGrantStore)
+    const saved = state.saved.value
+    const grantURL = state.grantURL.value
+    if (!saved || grantURL !== serverURL) return null
+    return mcpOAuthProvider(grantURL, services.savedGrant(saved.id))
   }
 
   async function test(): Promise<void> {
@@ -123,15 +137,22 @@ export function useMCPConnectionTest(
   }
 
   watch(
-    () => [
-      state.draft.value.id,
-      state.draft.value.url,
-      state.draft.value.authenticationType,
-      state.token.value,
-      state.credentialCleared.value,
-      state.grant.value
-    ],
-    reset
+    () =>
+      [
+        state.draft.value.id,
+        state.draft.value.url,
+        state.draft.value.authenticationType,
+        state.token.value,
+        state.credentialCleared.value,
+        state.grant.value
+      ] as const,
+    (next, previous) => {
+      const onlyRefreshed =
+        next[5] !== null &&
+        toRaw(next[5]) === refreshed &&
+        next.slice(0, 5).every((value, index) => value === previous[index])
+      if (!onlyRefreshed) reset()
+    }
   )
   tryOnScopeDispose(reset)
 

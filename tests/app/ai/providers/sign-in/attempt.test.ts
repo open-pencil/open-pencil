@@ -127,6 +127,23 @@ describe('provider sign-in', () => {
     expect(callback.closed).toBe(1)
   })
 
+  test('expires an attempt still finding its sign-in page, and closes the callback', async () => {
+    const finding = createDeferred<undefined>()
+    const flow = fakeFlow({
+      authorizationURL: () => {
+        finding.resolve(undefined)
+        return createDeferred<string>().promise
+      }
+    })
+    const sign = startSignIn(flow)
+    await finding.promise
+    const [callback] = flow.callbacks
+    callback.redirect({ kind: 'expired' })
+    expect(await sign.result).toEqual({ ok: false, reason: 'expired' })
+    expect(callback.opened).toEqual([])
+    expect(callback.closed).toBe(1)
+  })
+
   test('reports a provider failure from readying the callback', async () => {
     const sign = startSignIn(fakeFlow({ callback: async () => ({ failure: 'busy' }) }))
     expect(await sign.result).toEqual({ ok: false, reason: 'busy' })

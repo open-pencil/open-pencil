@@ -18,7 +18,7 @@
   "bearerTokenRequired": "启用此连接前请输入 Bearer 令牌。",
   "signInAccount": "账户",
   "signInHint": "在服务器自己的页面上登录。OpenPencil 会在那里注册自身，并将登录信息保存在此设备上。",
-  "signInDone": "已登录。登录信息已随连接一起保存。",
+  "signInDone": "已登录。",
   "signInWaiting": "请在打开的页面上完成登录。",
   "signIn": "登录",
   "signInAgain": "重新登录",

@@ -72,7 +72,7 @@
   "bearerTokenRequired": "이 연결을 활성화하기 전에 Bearer 토큰을 입력하세요.",
   "signInAccount": "계정",
   "signInHint": "서버 자체 페이지에서 로그인하세요. OpenPencil이 그곳에 등록되고 로그인 정보를 이 기기에 보관합니다.",
-  "signInDone": "로그인했습니다. 로그인 정보는 연결과 함께 저장됩니다.",
+  "signInDone": "로그인했습니다.",
   "signInWaiting": "열린 페이지에서 로그인을 완료하세요.",
   "signIn": "로그인",
   "signInAgain": "다시 로그인",

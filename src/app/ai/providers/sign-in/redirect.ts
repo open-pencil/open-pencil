@@ -46,6 +46,17 @@ function pendingRedirect(lifetimeMs: number) {
 }
 
 /**
+ * Opens a new sign-in popup cut off from this tab, so the authorization page, which any MCP server
+ * may name, cannot navigate the editor through `window.opener`. A new window holds a blank page of
+ * this origin until it navigates, so the assignment always lands.
+ */
+function openPopup(url: string, name: string): Window | null {
+  const opened = window.open(url, name, POPUP_FEATURES)
+  if (opened) opened.opener = null
+  return opened
+}
+
+/**
  * A popup that returns to this origin, whose callback page relays the redirect query. The popup
  * opens before anything is awaited, or the browser blocks it.
  */
@@ -54,10 +65,9 @@ function popupCallback(
   { provider, lifetimeMs }: RedirectTarget
 ): Promise<SignInCallback | { failure: 'blocked' }> {
   const name = `open-pencil-${provider}`
-  const opened = window.open('', name, POPUP_FEATURES)
+  const opened = openPopup('', name)
   if (!opened) return Promise.resolve({ failure: 'blocked' })
   let popup = opened
-  let navigated = false
   const { received, stop } = pendingRedirect(lifetimeMs)
   const channel = new BroadcastChannel(`open-pencil:${provider}-oauth`)
   channel.addEventListener('message', (event: MessageEvent<unknown>) => {
@@ -65,9 +75,14 @@ function popupCallback(
   })
   return Promise.resolve({
     open: (url) => {
-      if (navigated) popup = window.open(url, name, POPUP_FEATURES) ?? popup
-      else popup.location.href = url
-      navigated = true
+      // A closed popup opens again, cut off like the first; an open one, by now perhaps on the
+      // authorization server's origin, is sent back to the page.
+      if (popup.closed) {
+        popup = openPopup(url, name) ?? popup
+      } else {
+        popup.location.href = url
+        popup.focus()
+      }
     },
     wait: () => received.promise,
     close: () => {

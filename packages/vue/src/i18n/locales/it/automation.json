@@ -18,7 +18,7 @@
   "bearerTokenRequired": "Inserisci un token Bearer prima di abilitare questa connessione.",
   "signInAccount": "Account",
   "signInHint": "Accedi dalla pagina del server. OpenPencil si registra lì e conserva l’accesso su questo dispositivo.",
-  "signInDone": "Accesso effettuato. L’accesso è salvato con la connessione.",
+  "signInDone": "Accesso effettuato.",
   "signInWaiting": "Completa l’accesso nella pagina che si è aperta.",
   "signIn": "Accedi",
   "signInAgain": "Accedi di nuovo",

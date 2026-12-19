@@ -22,7 +22,7 @@ const connection: MCPConnection = {
 /** The OAuth state of a connection that never signed in. */
 const signedOut = {
   grant: ref<MCPOAuthGrant | null>(null),
-  grantStatus: ref<CredentialStatus>('missing')
+  grantURL: ref<string | null>(null)
 }
 
 test('a connection test sends the entered token, else the saved one unless it was cleared or the URL changed', async () => {
@@ -141,7 +141,7 @@ test('an OAuth connection tests with the sign-in made in the editor, and asks fo
           tokenStatus: ref('missing'),
           credentialCleared: ref(false),
           grant,
-          grantStatus: ref<CredentialStatus>('missing'),
+          grantURL: ref<string | null>(null),
           saved: ref(connection)
         },
         {
@@ -167,6 +167,60 @@ test('an OAuth connection tests with the sign-in made in the editor, and asks fo
     await state.test()
     expect(state.result.value).toEqual({ ok: true, tools: 1 })
     expect(providers).toEqual([true])
+  } finally {
+    scope.stop()
+  }
+})
+
+test('a connection test signs in with the editor’s sign-in at the URL as typed, and keeps what it refreshes', async () => {
+  const scope = effectScope()
+  const draft = ref(createMCPConnectionDraft({ ...connection, authentication: { type: 'none' } }))
+  draft.value.authenticationType = 'oauth'
+  draft.value.url = 'https://EXAMPLE.com/mcp'
+  const grant = ref<MCPOAuthGrant | null>({
+    serverURL: connection.transport.url,
+    tokens: { access_token: 'signed-in', token_type: 'Bearer', refresh_token: 'refresh-1' }
+  })
+  const sent: (string | undefined)[] = []
+  try {
+    const state = scope.run(() =>
+      useMCPConnectionTest(
+        {
+          draft,
+          token: ref(''),
+          tokenStatus: ref('missing'),
+          credentialCleared: ref(false),
+          grant,
+          grantURL: ref<string | null>(null),
+          saved: ref(connection)
+        },
+        {
+          savedGrant: () => memoryGrantStore(),
+          savedToken: async () => null,
+          test: async (probe) => {
+            const provider = probe.authProvider
+            if (!provider) throw new Error('No sign-in')
+            sent.push((await provider.tokens())?.access_token)
+            // The SDK refreshes the token during the test, spending the old refresh token.
+            await provider.saveTokens({
+              access_token: 'refreshed',
+              token_type: 'Bearer',
+              refresh_token: 'refresh-2'
+            })
+            return { ok: true, tools: 1 }
+          }
+        }
+      )
+    )
+    if (!state) throw new Error('Missing scope')
+    await state.test()
+    await nextTick()
+    expect(sent).toEqual(['signed-in'])
+    expect(grant.value?.tokens).toMatchObject({
+      access_token: 'refreshed',
+      refresh_token: 'refresh-2'
+    })
+    expect(state.result.value).toEqual({ ok: true, tools: 1 })
   } finally {
     scope.stop()
   }

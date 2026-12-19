@@ -4,7 +4,7 @@ import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { mcpConnectionSettings, sameMCPConnectionURL } from '@/app/integrations/mcp'
+import { mcpConnectionSettings } from '@/app/integrations/mcp'
 import { useMCPConnectionForm } from '@/app/integrations/mcp/settings/form'
 import { useMCPConnectionTest } from '@/app/integrations/mcp/settings/probe'
 import { useMCPConnectionSignIn } from '@/app/integrations/mcp/settings/sign-in'
@@ -34,23 +34,19 @@ const form = useMCPConnectionForm(settings, automation)
 const { draft, errors: fieldErrors } = form
 const signIn = useMCPConnectionSignIn(draft)
 const connection = useMCPConnectionSettings(draft, tokenDraft, automation, undefined, signIn)
-const { tokenStatus, grantStatus, error, saveResult, clearCredential } = connection
+const { tokenStatus, error, saveResult, clearCredential } = connection
 const connectionTest = useMCPConnectionTest({
   draft,
   token: tokenDraft,
   tokenStatus,
   credentialCleared: connection.credentialCleared,
   grant: signIn.grant,
-  grantStatus,
+  grantURL: connection.grantURL,
   saved: connection.savedConnection
 })
 /** Whether the editor's connection has the sign-in its URL needs, made now or saved for that URL. */
 const signedIn = computed(
-  () =>
-    signIn.grant.value !== null ||
-    (grantStatus.value === 'configured' &&
-      connection.savedConnection.value !== undefined &&
-      sameMCPConnectionURL(draft.value.url, connection.savedConnection.value.transport.url))
+  () => signIn.grant.value?.tokens !== undefined || connection.signedInAt(draft.value.url)
 )
 watch(
   () =>

@@ -95,7 +95,7 @@ export const automationMessageDefaults = {
   signInAccount: 'Account',
   signInHint:
     'Sign in on the server’s own page. OpenPencil registers itself there and keeps the sign-in on this device.',
-  signInDone: 'Signed in. The sign-in is saved with the connection.',
+  signInDone: 'Signed in.',
   signInWaiting: 'Finish signing in on the page that opened.',
   signIn: 'Sign in',
   signInAgain: 'Sign in again',
