@@ -112,7 +112,7 @@ export const Interaction = meta.story({
       'Make a dashboard'
     )
     await userEvent.click(canvas.getByRole('button', { name: 'Send message' }))
-    await expect(canvas.getByText(/local preview response/)).toBeVisible()
+    await expect(await canvas.findByText(/local preview response/)).toBeVisible()
     const title = canvas.getByRole('textbox', { name: 'Title' })
     await expect(title).toHaveValue('Make a dashboard')
     await userEvent.clear(title)
