@@ -215,7 +215,7 @@ function remapOverrideValue(
     const modes = mode ? mapValues(value, (id) => mode(id)) : { ...value }
     return collection ? mapKeys(modes, (_, id) => collection(id) ?? id) : modes
   }
-  if (field === 'styleRuns' && Array.isArray(value) && (style || link))
+  if (field === 'styleRuns' && Array.isArray(value))
     return remapStyleRunReferences(value as StyleRun[], {
       variable: references.variable,
       style: style ?? ((id) => id),
