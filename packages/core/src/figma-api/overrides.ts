@@ -31,7 +31,7 @@ import {
   type OverridePath
 } from '@open-pencil/scene-graph/instances/overrides'
 import { ownsSlotContent, slotPropertyId } from '@open-pencil/scene-graph/slots'
-import { STROKE_LINE_KEYS } from '@open-pencil/scene-graph/strokes'
+import { isStrokeSideWeightField, STROKE_LINE_KEYS } from '@open-pencil/scene-graph/strokes'
 import { effectBindingTarget, paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
 import { graphOf } from '#core/figma-api/graph'
@@ -216,19 +216,12 @@ function figmaFields(
 const paints = (strokes: readonly Stroke[]) =>
   strokes.map((stroke) => omit(stroke, STROKE_LINE_KEYS))
 
-const SIDE_WEIGHTS: ReadonlySet<string> = new Set([
-  'borderTopWeight',
-  'borderRightWeight',
-  'borderBottomWeight',
-  'borderLeftWeight'
-])
-
 /**
  * The value Figma reads for `field`: a side's weight is the stroke's weight until the sides are
  * set apart, and a property value is the one the layer holds.
  */
 function figmaValue(node: SceneNode, field: string): unknown {
-  if (SIDE_WEIGHTS.has(field) && !node.independentStrokeWeights) return node.strokeWeight
+  if (isStrokeSideWeightField(field) && !node.independentStrokeWeights) return node.strokeWeight
   const claim = overrideClaim(field)
   if (claim?.kind === 'assignment') return node.componentPropertyAssignments[claim.property]
   return Reflect.get(node, field)
