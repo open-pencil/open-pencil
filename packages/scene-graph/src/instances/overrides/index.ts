@@ -3,6 +3,8 @@ import { remapStyleRunReferences } from '#scene-graph/text/references'
 import type { StyleRun } from '#scene-graph/types'
 import { mapKeys, mapValues, omitBy } from 'es-toolkit/object'
 
+import { isRecord } from '@open-pencil/std/records'
+
 import { overridePathKey, parseOverridePathKey } from '../layer-ids'
 
 export type InstanceOverrideField = string
@@ -179,12 +181,7 @@ export interface InstanceOverrideReferenceMapper {
 }
 
 function isStringRecord(value: unknown): value is Record<string, string> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.values(value).every((entry) => typeof entry === 'string')
-  )
+  return isRecord(value) && Object.values(value).every((entry) => typeof entry === 'string')
 }
 
 /**
