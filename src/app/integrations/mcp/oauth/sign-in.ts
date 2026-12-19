@@ -1,5 +1,7 @@
 import type { OAuthClientProvider } from '@modelcontextprotocol/client'
 
+import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
+
 import {
   startSignIn,
   type SignIn,
@@ -8,7 +10,7 @@ import {
 } from '@/app/ai/providers/sign-in/attempt'
 import { redirectCallback } from '@/app/ai/providers/sign-in/redirect'
 
-import { loadMCPClient, mcpOAuthFetch, type mcpFetch } from '../client'
+import { loadMCPClient, mcpOAuthFetch, mcpSignInChallenge, type mcpFetch } from '../client'
 import { memoryGrantStore, type MCPOAuthGrant } from './grant'
 import { MCP_OAUTH_REDIRECT, mcpOAuthProvider } from './provider'
 
@@ -39,6 +41,7 @@ export function signInToMCPServer({
 }: MCPSignInOptions): MCPSignIn {
   const store = memoryGrantStore()
   let provider: OAuthClientProvider | null = null
+  let challenge: Awaited<ReturnType<typeof mcpSignInChallenge>> = {}
 
   return startSignIn({
     signal,
@@ -55,14 +58,25 @@ export function signInToMCPServer({
         }
       })
       const { auth } = await loadMCPClient()
-      await auth(provider, { serverUrl: serverURL, fetchFn: fetch })
+      challenge = await withDeadline(
+        DEADLINE_MS.request,
+        (bounded) => mcpSignInChallenge(serverURL, { fetch, signal: bounded }),
+        signal
+      )
+      await auth(provider, { serverUrl: serverURL, ...challenge, fetchFn: fetch })
       if (!asked.page) throw new Error('The MCP server asked for no sign-in')
       return asked.page.href
     },
     async exchange(code, _verifier, iss) {
       if (!provider) throw new Error('The sign-in page was never opened')
       const { auth } = await loadMCPClient()
-      await auth(provider, { serverUrl: serverURL, authorizationCode: code, iss, fetchFn: fetch })
+      await auth(provider, {
+        serverUrl: serverURL,
+        ...challenge,
+        authorizationCode: code,
+        iss,
+        fetchFn: fetch
+      })
       const grant = store.current
       if (!grant?.tokens) throw new Error('The MCP server gave no token')
       return grant

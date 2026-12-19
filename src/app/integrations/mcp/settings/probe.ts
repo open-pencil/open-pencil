@@ -7,7 +7,7 @@ import type { CredentialStatus } from '@/app/settings/credentials/types'
 
 import type { MCPOAuthGrant, MCPOAuthGrantStore } from '../oauth/grant'
 import { mcpOAuthProvider } from '../oauth/provider'
-import { connectionAuthProvider } from '../oauth/session'
+import { connectionSignIn } from '../oauth/session'
 import { testMCPConnection, type MCPConnectionTestResult } from '../probe'
 import {
   mcpConnectionCredentialRef,
@@ -20,7 +20,7 @@ const probeServices = {
   test: testMCPConnection,
   savedToken: (id: MCPConnectionID) =>
     appCredentialServices.resolver.resolve(mcpConnectionCredentialRef(id)),
-  savedSignIn: (connection: MCPConnection) => connectionAuthProvider(connection)
+  savedSignIn: (connection: MCPConnection) => connectionSignIn(connection)
 }
 
 /**

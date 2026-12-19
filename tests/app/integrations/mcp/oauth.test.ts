@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { createDeferred } from '@open-pencil/std/async'
 
@@ -14,7 +14,7 @@ import {
   type MCPOAuthGrantStore
 } from '@/app/integrations/mcp/oauth/grant'
 import { mcpOAuthProvider, MCPSignInRequiredError } from '@/app/integrations/mcp/oauth/provider'
-import { connectionAuthProvider, mcpOAuthAccessToken } from '@/app/integrations/mcp/oauth/session'
+import { connectionSignIn, mcpOAuthAccessToken } from '@/app/integrations/mcp/oauth/session'
 import { signInToMCPServer } from '@/app/integrations/mcp/oauth/sign-in'
 import type { MCPConnection, MCPConnectionSettings } from '@/app/integrations/mcp/types'
 
@@ -22,7 +22,8 @@ import {
   fakeAuthorizationServer,
   OAUTH_ISSUER,
   OAUTH_MCP_URL,
-  OAUTH_REDIRECT_URL
+  OAUTH_REDIRECT_URL,
+  oauthRefusal
 } from '#tests/helpers/mcp/oauth'
 
 const connection: MCPConnection = {
@@ -102,6 +103,23 @@ describe('MCP OAuth sign-in', () => {
     expect(exchange?.get('code_verifier')).toBeTruthy()
   })
 
+  test('signs in where the server’s refusal says, with the scope it asks for', async () => {
+    const server = fakeAuthorizationServer({ metadataURL: MOVED_METADATA_URL })
+    const hand = handRedirect()
+    const sign = signInToMCPServer({
+      serverURL: OAUTH_MCP_URL,
+      signal: new AbortController().signal,
+      fetch: server.fetch,
+      callback: hand.callback,
+      redirectURL: OAUTH_REDIRECT_URL
+    })
+    const page = await hand.opened
+    expect(`${page.origin}${page.pathname}`).toBe(`${OAUTH_ISSUER}/authorize`)
+    expect(page.searchParams.get('scope')).toBe('designs:read')
+    hand.redirect({ kind: 'code', code: 'code-1' })
+    expect((await sign.result).ok).toBe(true)
+  })
+
   test('a redirect that carries another attempt’s state signs nobody in', async () => {
     const server = fakeAuthorizationServer()
     const hand = handRedirect()
@@ -156,12 +174,13 @@ function removeConnection(store: { current: MCPOAuthGrant | null }, before?: Pro
 }
 
 const REFUSED = { access_token: 'refused', token_type: 'Bearer' }
-/** A server's 401, as the SDK's transport passes it on. */
-const CHALLENGE = {
-  response: new Response(null, { status: 401 }),
-  serverUrl: new URL(OAUTH_MCP_URL),
-  fetchFn: () => Promise.reject(new Error('The connection has a fetch of its own'))
-}
+/** The answer to a request that carried `token`. */
+const refusalOf = (token: string, metadataURL?: string) => ({
+  answer: oauthRefusal(metadataURL),
+  token
+})
+/** A metadata address no client would guess. */
+const MOVED_METADATA_URL = 'https://mcp.example.com/about/sign-in'
 
 describe('MCP OAuth access tokens', () => {
   let original: MCPConnectionSettings
@@ -250,19 +269,32 @@ describe('MCP OAuth access tokens', () => {
     const server = fakeAuthorizationServer()
     const store = memoryGrantStore(grant({ tokens: { ...grant().tokens, ...REFUSED } }))
     const options = { store, fetch: server.fetch, redirectURL: OAUTH_REDIRECT_URL }
-    const first = connectionAuthProvider(connection, options)
-    const second = connectionAuthProvider(connection, options)
+    const first = connectionSignIn(connection, options)
+    const second = connectionSignIn(connection, options)
     expect(await first?.token()).toBe('refused')
     expect(await second?.token()).toBe('refused')
-    await Promise.all([first?.onUnauthorized?.(CHALLENGE), second?.onUnauthorized?.(CHALLENGE)])
+    await Promise.all([first?.refresh(refusalOf('refused')), second?.refresh(refusalOf('refused'))])
     expect(await first?.token()).toBe('access-1')
     expect(server.tokenRequests).toHaveLength(1)
+  })
+
+  test('refreshes through the metadata address the server’s refusal names', async () => {
+    const server = fakeAuthorizationServer({ metadataURL: MOVED_METADATA_URL })
+    const options = { fetch: server.fetch, redirectURL: OAUTH_REDIRECT_URL }
+    const refused = memoryGrantStore(grant({ tokens: { ...grant().tokens, ...REFUSED } }))
+    await connectionSignIn(connection, { ...options, store: refused })?.refresh(
+      refusalOf('refused', MOVED_METADATA_URL)
+    )
+    expect(refused.current?.tokens?.access_token).toBe('access-1')
+    // A token refreshed ahead of time was refused by nobody, so the server is asked.
+    const store = memoryGrantStore(expiringGrant())
+    expect(await mcpOAuthAccessToken(connection, { ...options, store })).toBe('access-2')
   })
 
   test('a session’s refresh leaves a newer sign-in, and a removed connection, alone', async () => {
     const server = fakeAuthorizationServer()
     const store = clearableStore(grant({ tokens: { ...grant().tokens, ...REFUSED } }))
-    const session = connectionAuthProvider(connection, {
+    const session = connectionSignIn(connection, {
       store,
       fetch: server.fetch,
       redirectURL: OAUTH_REDIRECT_URL
@@ -270,11 +302,11 @@ describe('MCP OAuth access tokens', () => {
     await session?.token()
     const newer = grant({ tokens: { access_token: 'newer', token_type: 'Bearer' } })
     const saving = enqueueMCPConnectionMutation(connection.id, () => store.write(newer))
-    await session?.onUnauthorized?.(CHALLENGE)
+    await session?.refresh(refusalOf('refused'))
     await saving
     expect(store.current).toEqual(newer)
     await removeConnection(store)
-    await expect(session?.onUnauthorized?.(CHALLENGE)).rejects.toBeInstanceOf(
+    await expect(session?.refresh(refusalOf('newer'))).rejects.toBeInstanceOf(
       MCPSignInRequiredError
     )
     expect(store.current).toBeNull()
@@ -287,7 +319,6 @@ describe('MCP OAuth access tokens', () => {
     const began = createDeferred<undefined>()
     const stored = createDeferred<undefined>()
     const deadline = new AbortController()
-    const timeout = spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
     const token = mcpOAuthAccessToken(connection, {
       store: {
         read: store.read,
@@ -298,20 +329,17 @@ describe('MCP OAuth access tokens', () => {
         }
       },
       fetch: server.fetch,
-      redirectURL: OAUTH_REDIRECT_URL
+      redirectURL: OAUTH_REDIRECT_URL,
+      signal: deadline.signal
     })
-    try {
-      const refused = expect(token).rejects.toThrow('Too late')
-      await began.promise
-      const removed = removeConnection(store)
-      deadline.abort(new Error('Too late'))
-      stored.resolve(undefined)
-      await refused
-      await removed
-      expect(store.current).toBeNull()
-    } finally {
-      timeout.mockRestore()
-    }
+    const failure = token.catch((error: unknown) => error)
+    await began.promise
+    const removed = removeConnection(store)
+    deadline.abort(new Error('Too late'))
+    stored.resolve(undefined)
+    expect(await failure).toEqual(new Error('Too late'))
+    await removed
+    expect(store.current).toBeNull()
   })
 
   test('asks for a new sign-in without a grant, or with one given for another URL', async () => {

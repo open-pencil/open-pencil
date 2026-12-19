@@ -1,10 +1,11 @@
-import type { AuthProvider, OAuthClientProvider } from '@modelcontextprotocol/client'
+import type { OAuthClientProvider } from '@modelcontextprotocol/client'
 
 import { IS_TAURI } from '@open-pencil/core/constants'
 import { DEADLINE_MS, isDeadline, withDeadline } from '@open-pencil/std/timing'
 
 import { loadMCPClient } from './client'
 import { MCPSignInRequiredError } from './oauth/provider'
+import type { MCPSavedSignIn } from './oauth/session'
 import { openMCPSession } from './tools'
 
 /** Why a server did not answer a connection test, as Settings words it. */
@@ -30,7 +31,7 @@ export type MCPConnectionProbe = {
   /** The token entered or saved, read only for a connection with bearer authentication. */
   token: () => Promise<string | null>
   /** Signs the test in with OAuth: the sign-in made in the editor, or the one saved. */
-  authProvider?: AuthProvider | OAuthClientProvider
+  authProvider?: OAuthClientProvider | MCPSavedSignIn
 }
 
 type MCPSessionOpener = typeof openMCPSession

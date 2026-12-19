@@ -27,7 +27,7 @@ async function bearerHeaders(connection: MCPConnection): Promise<Record<string, 
 
 /**
  * The headers OpenPencil's own requests to an outside MCP connection carry: its bearer token, when
- * it has one. An OAuth connection's session signs its requests in itself (`connectionAuthProvider`).
+ * it has one. An OAuth connection's session signs its requests in itself (`connectionSignIn`).
  */
 export function mcpConnectionHeaders(connection: MCPConnection): Promise<Record<string, string>> {
   return recorded(() => bearerHeaders(connection))

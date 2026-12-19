@@ -1,3 +1,6 @@
+import type { AuthOptions } from '@modelcontextprotocol/client'
+import { pick } from 'es-toolkit'
+
 import { IS_TAURI } from '@open-pencil/core/constants'
 
 import { createTauriFetch, tauriFetch } from '@/app/tauri/http'
@@ -29,4 +32,41 @@ export function mcpOAuthFetch(serverURL: string): typeof mcpFetch {
     const target = new URL(input instanceof Request ? input.url : input)
     return target.origin === origin ? mcpFetch(input, init) : guarded(input, init)
   }
+}
+
+/** A request no server answers without a sign-in it requires, and which starts no session. */
+const PING = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })
+
+/**
+ * Where the server says its sign-in is described, and the scope it asks for, as its 401 answer
+ * names them: `refusal` when a request already got one, else the answer to an unsigned ping. Empty
+ * for a server that names neither, whose sign-in the SDK looks for at the well-known addresses.
+ */
+export async function mcpSignInChallenge(
+  serverURL: string,
+  { fetch, signal, refusal }: { fetch: typeof mcpFetch; signal: AbortSignal; refusal?: Response }
+): Promise<Pick<AuthOptions, 'resourceMetadataUrl' | 'scope'>> {
+  const { extractWWWAuthenticateParams } = await loadMCPClient()
+  let answer = refusal
+  if (!answer) {
+    try {
+      answer = await fetch(serverURL, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json, text/event-stream',
+          'Content-Type': 'application/json'
+        },
+        body: PING,
+        signal
+      })
+      void answer.body?.cancel().catch(() => undefined)
+    } catch (error) {
+      signal.throwIfAborted()
+      // Its metadata may still answer where the server does not, such as without CORS.
+      if (error instanceof TypeError) return {}
+      throw error
+    }
+  }
+  if (answer.status !== 401) return {}
+  return pick(extractWWWAuthenticateParams(answer), ['resourceMetadataUrl', 'scope'])
 }

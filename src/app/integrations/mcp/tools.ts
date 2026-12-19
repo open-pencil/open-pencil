@@ -1,6 +1,5 @@
 import type {
   CallToolResult,
-  AuthProvider,
   OAuthClientProvider,
   Tool as MCPTool
 } from '@modelcontextprotocol/client'
@@ -17,7 +16,7 @@ import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagn
 
 import { loadMCPClient, mcpFetch, mcpOAuthFetch } from './client'
 import { mcpConnectionHeaders } from './headers'
-import { connectionAuthProvider } from './oauth/session'
+import { connectionSignIn, type MCPSavedSignIn } from './oauth/session'
 import type { MCPConnection, MCPConnectionID } from './types'
 
 /** Providers take tool names of at most 64 letters, digits, `_` and `-`. */
@@ -249,7 +248,7 @@ export type MCPSessionOptions = {
    */
   endSessionWithinMs?: number
   /** Signs the session's requests in with OAuth, refreshing its token when the server refuses it. */
-  authProvider?: AuthProvider | OAuthClientProvider
+  authProvider?: OAuthClientProvider | MCPSavedSignIn
 }
 
 /**
@@ -265,12 +264,25 @@ export async function openMCPSession(
   const { Client, StreamableHTTPClientTransport } = await loadMCPClient()
   const client = new Client(CLIENT_INFO)
   const send = authProvider ? mcpOAuthFetch(url) : mcpFetch
+  // Requests overlap, and a refresh or a new sign-in may come between them, so each refusal is
+  // told with the token its own request carried.
+  const sentWith = new WeakMap<Response, string>()
   const transport = new StreamableHTTPClientTransport(new URL(url), {
-    authProvider,
+    authProvider:
+      authProvider && 'refresh' in authProvider
+        ? {
+            token: () => authProvider.token(),
+            onUnauthorized: ({ response }) =>
+              authProvider.refresh({ answer: response, token: sentWith.get(response) })
+          }
+        : authProvider,
     fetch: async (target, init) => {
       const sent = new Headers(init?.headers)
       for (const [name, value] of Object.entries(await headers())) sent.set(name, value)
-      return send(target, { ...init, headers: sent })
+      const response = await send(target, { ...init, headers: sent })
+      const token = sent.get('Authorization')?.replace(/^Bearer /, '')
+      if (token) sentWith.set(response, token)
+      return response
     }
   })
   // The SDK sends `notifications/initialized` without the signal, so an abort alone can leave
@@ -308,7 +320,7 @@ export async function openMCPSession(
  */
 export const connectMCPTools: MCPToolConnector = (connection, signal) =>
   openMCPSession(connection.transport.url, () => mcpConnectionHeaders(connection), signal, {
-    authProvider: connectionAuthProvider(connection)
+    authProvider: connectionSignIn(connection)
   })
 
 type OpenSession = { connection: MCPConnection; session: Promise<MCPToolSession> }
