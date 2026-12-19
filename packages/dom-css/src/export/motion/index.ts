@@ -1,3 +1,4 @@
+import { splitSupported } from '#dom-css/supports'
 import { collectionVariables, variableCSSNames } from '#dom-css/tokens/names'
 import { easingToCSS } from '#dom-css/tokens/values'
 import type { DesignElement } from '#dom-css/types'
@@ -158,7 +159,7 @@ function playTracks(
   motion: MotionProjection,
   node: SceneNode,
   element: DesignElement,
-  styleOf: StyleOf,
+  projected: StyleOf,
   {
     timeline,
     name,
@@ -166,6 +167,8 @@ function playTracks(
   }: { timeline: MotionTimeline; name: string; plays: (target: MotionTarget) => boolean }
 ): DesignElement {
   const resolveEasing = (keyframe: Keyframe) => keyframeEasing(motion.graph, node.id, keyframe)
+  // Keyframes hold no condition, so they play what every browser draws.
+  const styleOf: StyleOf = (layer) => splitSupported(projected(layer)).plain
   const animated = layerAnimationCSS({
     node,
     timeline,
@@ -178,7 +181,9 @@ function playTracks(
   if (!animated) {
     return element
   }
-  const style = { ...element.inlineStyle }
+  // A corner whose radius moves stays round, in step with its keyframes in every browser.
+  const moves = animated.keyframes.some((rule) => /-radius:/.test(rule))
+  const style = { ...(moves ? splitSupported(element.inlineStyle).plain : element.inlineStyle) }
   const turns = animated.keyframes.some((rule) => /\b(rotate|scale):/.test(rule))
   if (
     turns &&

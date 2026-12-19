@@ -7,7 +7,7 @@ import { serializeHTML, tailwindClasses } from '../html'
 import { assetFiles, type ExportHTMLFile } from './files'
 import { designFontRequests, fontFaceStylesheet, type WebFontFaceResolver } from './fonts'
 import { stageBounds, stagedNodes } from './stage'
-import { compileTailwindClasses, styleClasses, tokenCSS } from './styles'
+import { compileTailwindClasses, styleClasses, supportedClasses, tokenCSS } from './styles'
 
 export interface ExportHTMLBundleOptions {
   html?: 'fragment' | 'standalone'
@@ -121,13 +121,13 @@ export async function exportHTMLBundle(
 
   if (resolved.html === 'standalone') return exportStandaloneHTML(document, resolved)
 
-  // A fragment has no stylesheet of its own, so its layers' keyframes come with it.
-  const keyframes = styleTag(document.keyframes?.join('') ?? '')
-  const nodes =
+  // A fragment has no stylesheet of its own, so its layers' keyframes and smoothed corners come
+  // with it; Tailwind writes the corners as utilities.
+  const { nodes, css } =
     resolved.style === 'tailwind'
-      ? tailwindClasses(document.children, document.tokens?.themeVariables() ?? []).nodes
-      : document.children
+      ? { ...tailwindClasses(document.children, document.tokens?.themeVariables() ?? []), css: '' }
+      : supportedClasses(document.children)
   const html = serializeHTML({ ...document, children: nodes })
-  const content = `${keyframes}${html}${scriptTags(document)}`
+  const content = `${styleTag(`${document.keyframes?.join('') ?? ''}${css}`)}${html}${scriptTags(document)}`
   return { entrypoint: 'index.html', files: [{ path: 'index.html', content }] }
 }

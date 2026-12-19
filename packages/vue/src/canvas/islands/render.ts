@@ -3,8 +3,10 @@ import { h, type VNode } from 'vue'
 
 import {
   BUTTON_RESET,
+  CORNER_SHAPE_SUPPORT,
   HEADING_RESET,
   isShadowCarrier,
+  splitSupported,
   type ControlModel,
   type ControlRole,
   type DesignElement,
@@ -73,6 +75,13 @@ function shaderImage(element: DesignElement): string | undefined {
   return node && fill ? (shaderOfPaint(node, fill)?.image ?? undefined) : undefined
 }
 
+/** A layer's style as this browser draws it, smoothed corners included where it has `corner-shape`. */
+function drawnStyle(element: DesignElement): Record<string, string> {
+  const { plain, supported } = splitSupported(element.inlineStyle)
+  const supports = typeof CSS !== 'undefined' && CSS.supports(CORNER_SHAPE_SUPPORT)
+  return supports ? { ...plain, ...supported } : plain
+}
+
 /** Render an element as the design draws it, with a role's changes applied. */
 export function renderElement(
   context: IslandRenderContext,
@@ -88,7 +97,7 @@ export function renderElement(
   const style = Object.fromEntries(
     Object.entries({
       ...tagReset(override.tag),
-      ...element.inlineStyle,
+      ...drawnStyle(element),
       // A layer keeps its element through a state change, so its new look eases in.
       ...layerTransition(context.transitions, path),
       ...override.style
@@ -153,7 +162,7 @@ function renderShadowCarrier(
   const { motion } = carrier
   const timeline = motion && context.timeline?.playing ? context.timeline : undefined
   const style = omit(
-    { ...carrier.inlineStyle, ...layerTransition(context.transitions, layerPath) },
+    { ...drawnStyle(carrier), ...layerTransition(context.transitions, layerPath) },
     timeline ? PLAYED_BY_TIMELINE : []
   )
   const played =
