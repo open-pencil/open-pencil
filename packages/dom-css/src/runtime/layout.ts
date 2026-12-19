@@ -410,7 +410,12 @@ function viewportPlaced(
 const CONTAINS_FIXED_BOXES: ReadonlySet<string> = new Set(['layout', 'paint', 'strict', 'content'])
 
 /** The properties whose `will-change` makes an element hold its fixed boxes itself. */
-const WILL_HOLD_FIXED_BOXES: ReadonlySet<string> = new Set(['transform', 'perspective', 'filter'])
+const WILL_HOLD_FIXED_BOXES: ReadonlySet<string> = new Set([
+  'transform',
+  'perspective',
+  'filter',
+  'backdrop-filter'
+])
 
 /** Whether a computed value names something, rather than being empty or `none`. */
 const isSet = (value: string): boolean => value !== '' && value !== 'none'
