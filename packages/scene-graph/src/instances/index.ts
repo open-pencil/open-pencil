@@ -18,7 +18,13 @@ import {
 import { changesMoreThanStrokeLines } from '../strokes'
 import type { SceneNode } from '../types'
 import { applyBoundPaintColorsIn, keepCopyBoundPaints } from '../variables/paints'
-import { instanceLayerSource, isSwappedCopy, overrideTarget, overriddenFields } from './addressing'
+import {
+  instanceLayerLineage,
+  instanceLayerSource,
+  isSwappedCopy,
+  overrideTarget,
+  overriddenFields
+} from './addressing'
 import { adoptCopies, lineageOverrides } from './adopt'
 import { copyScopeOf, createCopies, syncsFromComponent } from './build'
 import { keepOwnContentSize } from './content-size'
@@ -354,11 +360,19 @@ export function syncInstancesTogether(graph: SceneGraph, componentIds: Iterable<
   })
 }
 
-/** Syncs one instance from its component, as `syncInstances` does for every instance. */
+/**
+ * Syncs one instance from its component, as `syncInstances` does for every instance. A copy of a
+ * nested instance takes its component's changes through the layers it copies, so the instances
+ * of the same component among those sync with it first.
+ */
 export function syncInstance(graph: SceneGraph, instanceId: string): void {
   const instance = graph.nodes.get(instanceId)
-  if (instance?.type !== 'INSTANCE' || !instance.componentId) return
-  syncInstancesOf(graph, instance.componentId, [instance])
+  const componentId = instance?.type === 'INSTANCE' ? instance.componentId : null
+  if (!instance || !componentId) return
+  const sources = instanceLayerLineage(graph, instance).filter(
+    (source) => source.type === 'INSTANCE' && source.componentId === componentId
+  )
+  syncInstancesOf(graph, componentId, [instance, ...sources])
 }
 
 /** Brings an instance that takes its contents from `component` up to date with it. */
