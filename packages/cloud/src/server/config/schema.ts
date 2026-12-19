@@ -199,7 +199,10 @@ const rawCloudServerConfigSchema = v.object({
     50
   ),
   webhookIntervalMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1000)), 15_000),
-  /** How long one send may hold a delivery; well past its deadline, or another worker repeats it. */
+  /**
+   * How long one send may hold a delivery before another worker repeats it: at least its deadline,
+   * and as long again for the queries around it.
+   */
   webhookLeaseDurationMs: v.optional(
     v.pipe(v.number(), v.integer(), v.minValue(2 * DEADLINE_MS.slowRequest)),
     2 * 60_000

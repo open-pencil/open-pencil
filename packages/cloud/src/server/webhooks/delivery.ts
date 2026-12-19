@@ -294,15 +294,16 @@ export function createWebhookDeliveryService(
     clock: () => Date,
     allowed: (workspaceId: string) => Promise<boolean>
   ): Promise<Outcome['status'] | null> {
-    const at = clock()
     if (!(await allowed(candidate.workspaceId))) {
-      const held = await settle(candidate, claimId, at, {
+      const held = await settle(candidate, claimId, clock(), {
         status: 'failed',
         responseStatus: null,
         lastError: 'feature_unavailable'
       })
       return held ? 'failed' : null
     }
+    // Read once the plan is known, so the lease it renews starts with the send.
+    const at = clock()
     const admitted = await admit(candidate, claimId, at)
     if (admitted === null) return null
     if (admitted === 'paused') {
