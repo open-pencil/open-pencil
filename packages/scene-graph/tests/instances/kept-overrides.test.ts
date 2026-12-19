@@ -165,6 +165,22 @@ describe('overrides a variant switch keeps for a layer it removes', () => {
     expect(shown().variableBindingScales.itemSpacing).toBe(2)
   })
 
+  test('come back with a conversion their binding holds apart from the copy’s scale', () => {
+    const { graph, instance, shown, switchAway } = switchable()
+    const collection = graph.createCollection('Size')
+    const gap = graph.createVariable('Gap', 'FLOAT', collection.id, 40)
+    graph.bindVariable(shown().id, 'itemSpacing', gap.id)
+    // As a `.fig` binding that multiplies its variable by a quarter reads at the copy's scale.
+    graph.updateNode(shown().id, { variableBindingScales: { itemSpacing: 0.5 } })
+    recordInstanceOverride(graph, shown().id, ['boundVariables/itemSpacing'])
+
+    switchAway()
+
+    expect(shown().boundVariables.itemSpacing).toBe(gap.id)
+    expect(shown().variableBindingScales.itemSpacing).toBe(0.5)
+    expect(instance.componentScale).toBe(2)
+  })
+
   test('come back in the mode their owner records for one collection', () => {
     const { graph, instance, bar, shown, switchAway } = switchable()
     const collection = graph.createCollection('Theme')

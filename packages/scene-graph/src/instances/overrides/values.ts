@@ -100,7 +100,7 @@ export function recordedModeChanges(
   return changes
 }
 
-type Bindings = Pick<SceneNode, 'boundVariables' | 'variableBindingScales'>
+export type Bindings = Pick<SceneNode, 'boundVariables' | 'variableBindingScales'>
 
 /**
  * The bindings a copy shows with those its owner records over `base`, the bindings it would show

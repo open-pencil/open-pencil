@@ -1,12 +1,13 @@
 // Overrides a variant switch keeps for the layers it removes, to give back to the next copies.
 import { uniq } from 'es-toolkit/array'
-import { omitBy } from 'es-toolkit/object'
+import { omitBy, pickBy } from 'es-toolkit/object'
 import { isEmptyObject, isEqual, isPlainObject } from 'es-toolkit/predicate'
 
 import { reapplyComponentPropertyAssignments } from '../components/properties'
 import { SIZE_FIELDS } from '../fields/geometry'
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
+import { scaleVariableBindingUnits } from '../variables/units'
 import { instanceLayerSource } from './addressing'
 import { propertyDrivenFields } from './assignments'
 import { copyPath } from './build'
@@ -23,7 +24,8 @@ import {
   layerOverrideValue,
   overrideValueChanges,
   recordedBindingChanges,
-  recordedModeChanges
+  recordedModeChanges,
+  type Bindings
 } from './overrides/values'
 import { applySyncedStrokeLines } from './synced-fields'
 
@@ -42,6 +44,11 @@ export interface OverrideScope {
  */
 interface KeptOverrides {
   fields: Map<string, unknown>
+  /**
+   * What the layer bound, with its unit conversions at its component's scale. An override records
+   * only a binding's variable, while a `.fig` binding can multiply it by a factor of its own.
+   */
+  bindings: Bindings
   /** The component a nested instance was switched to. */
   swappedTo?: string
 }
@@ -129,7 +136,21 @@ function keptFields(
   }
   const swappedTo = fields.has(SWAP_FIELD) ? swappedComponent(graph, node, fields) : undefined
   if (kept.size === 0 && !swappedTo) return undefined
-  return { fields: kept, swappedTo }
+  const { variableBindingScales } = scaleVariableBindingUnits(node, 1 / node.componentScale)
+  return {
+    fields: kept,
+    bindings: {
+      boundVariables: node.boundVariables,
+      // A binding without a conversion of its own has none to give back.
+      variableBindingScales: pickBy(
+        variableBindingScales ?? {},
+        (_, field) =>
+          Object.hasOwn(node.boundVariables, field) &&
+          node.variableBindingScales[field] !== undefined
+      )
+    },
+    swappedTo
+  }
 }
 
 /** The component a swap the owner records shows, which a new copy is switched to again. */
@@ -199,8 +220,14 @@ function giveOverrides(scope: OverrideScope, copy: SceneNode, kept: KeptOverride
   scope.owner.instanceOverrides.layers.set(overridePathKey(path), fields)
   const source = instanceLayerSource(scope.graph, node)
   const driven = source ? propertyDrivenFields(scope.graph, node, source) : new Set<string>()
-  const changes: Partial<SceneNode> = {
-    ...recordedBindingChanges(bindingClaims(fields, node), node, node.componentScale)
+  const claims = bindingClaims(fields, node)
+  const bindings = recordedBindingChanges(claims, node, node.componentScale)
+  const changes: Partial<SceneNode> = { ...bindings }
+  if (bindings) {
+    changes.variableBindingScales = {
+      ...bindings.variableBindingScales,
+      ...keptConversions(node, kept.bindings, claims)
+    }
   }
   Object.assign(
     changes,
@@ -231,6 +258,27 @@ function giveOverrides(scope: OverrideScope, copy: SceneNode, kept: KeptOverride
   const changed = omitBy(changes, (value, key) => isEqual(value, node[key]))
   if (!isEmptyObject(changed)) scope.graph.updateNode(node.id, changed)
   if (assignments) reapplyComponentPropertyAssignments(scope.graph, node.id)
+}
+
+/**
+ * The unit conversions, at `node`'s scale, of the kept bindings whose variable is the one
+ * `claims` records; a record that arrived without its layer names another, which they are not for.
+ */
+function keptConversions(
+  node: SceneNode,
+  kept: Bindings,
+  claims: ReadonlyMap<string, unknown>
+): SceneNode['variableBindingScales'] {
+  const { variableBindingScales } = scaleVariableBindingUnits(
+    { ...node, ...kept },
+    node.componentScale
+  )
+  return pickBy(
+    variableBindingScales ?? {},
+    (_, field) =>
+      kept.variableBindingScales[field] !== undefined &&
+      claims.get(bindingOverrideField(field)) === kept.boundVariables[field]
+  )
 }
 
 /**
