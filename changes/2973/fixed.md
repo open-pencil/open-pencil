@@ -1,0 +1,1 @@
+- Links and other inline formatting no longer lock text to its old font after you save and reopen a `.fig` file.
