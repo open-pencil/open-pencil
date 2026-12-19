@@ -256,6 +256,7 @@
     "harfbuzzjs": "1.6.4",
     "hast-util-to-html": "^9.0.7",
     "idb": "^8.0.4",
+    "is-network-error": "^1.3.2",
     "js-base64": "^3.9.8",
     "knap": "0.6.0",
     "lib0": "^0.2.120",
