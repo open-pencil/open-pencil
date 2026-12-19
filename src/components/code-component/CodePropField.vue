@@ -16,8 +16,11 @@ import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
  * that does not parse is not committed, and JSON cleared takes the prop off, which leaves the
  * component its default.
  */
-const { control } = defineProps<{ control: CodePropControl }>()
-const emit = defineEmits<{ update: [value: unknown, coalesceKey?: string] }>()
+const { control, apply } = defineProps<{
+  control: CodePropControl
+  /** Sets the prop and draws the component with it; it settles once that is done or has failed. */
+  apply: (value: unknown, coalesceKey?: string) => Promise<void>
+}>()
 
 const jsonSchema = v.pipe(v.string(), v.parseJson())
 
@@ -51,7 +54,7 @@ watch(
 watch(draft, (next) => {
   if (control.kind !== 'text' || next === (typed.at(-1) ?? text(control.value))) return
   typed.push(next)
-  emit('update', next, typingKey)
+  void apply(next, typingKey)
 })
 
 /** Leaving the field, or Enter, ends the step its typing made. */
@@ -73,8 +76,12 @@ function commit() {
   const parsed = v.safeParse(jsonSchema, draft.value)
   invalid.value = !cleared && !parsed.success
   if (!cleared && !parsed.success) return
-  submitted = draft.value
-  emit('update', cleared ? undefined : parsed.output)
+  const sent = draft.value
+  submitted = sent
+  // One that failed left the prop as it was, so the same JSON may be committed again.
+  void apply(cleared ? undefined : parsed.output).finally(() => {
+    if (submitted === sent) submitted = undefined
+  })
 }
 </script>
 
@@ -84,7 +91,7 @@ function commit() {
       :label="control.name"
       :model-value="control.value === true"
       :data-property="`code-prop-${control.name}`"
-      @update:model-value="emit('update', $event)"
+      @update:model-value="void apply($event)"
     />
   </div>
   <NumberField
@@ -92,7 +99,7 @@ function commit() {
     :model-value="typeof control.value === 'number' ? control.value : 0"
     :aria-label="control.name"
     :data-property="`code-prop-${control.name}`"
-    @commit="emit('update', $event)"
+    @commit="void apply($event)"
   />
   <AppInput
     v-else

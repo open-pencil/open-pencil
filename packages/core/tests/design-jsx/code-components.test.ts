@@ -104,6 +104,15 @@ describe('code components in design JSX', () => {
     expect(readCodeComponent(getNodeOrThrow(graph, result.id))?.source).toBe(source)
   })
 
+  test('leave a comment between backticks in text out, as any other comment', async () => {
+    const graph = new SceneGraph()
+    const [result] = await renderJSX(
+      graph,
+      '<Frame><Text>`</Text><!-- a note --><Text>`</Text></Frame>'
+    )
+    expect(graph.getChildren(result.id).map((child) => child.text)).toEqual(['`', '`'])
+  })
+
   test('refuse slot content whose slot name a layer cannot keep', () => {
     uninstall = installCodeComponentRenderer(slotRenderer)
     const jsx = WITH_SLOTS.replace('slot="footer"', 'slot=""')
