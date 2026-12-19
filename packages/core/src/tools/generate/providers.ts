@@ -70,11 +70,16 @@ export function generationFailure(error: unknown, what: string): { error: string
   return { error: `The ${what} could not be generated.` }
 }
 
-/** What the model is told when nothing generates `what`. */
+/**
+ * What the model is told when nothing generates `what`. An agent with a generator of its own is
+ * not offered the tool then (`unavailableGenerationTools`), but one that listed it first is told
+ * to use its own.
+ */
 export function generationUnavailable(what: string): { error: string } {
   return {
     error:
       `Generating ${what} is not set up for the Design model's provider. ` +
-      `Offer stock photos, icons, or drawing it with shapes instead.`
+      `If a tool of your own generates ${what}, use it and fill the layer with the file; ` +
+      `otherwise offer stock photos, icons, or drawing it with shapes instead.`
   }
 }

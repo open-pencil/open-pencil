@@ -2,6 +2,7 @@ import type { LocaleTranslations } from '#vue/i18n/messages'
 
 import ai from './ai.json'
 import aiPlan from './ai/plan.json'
+import aiSteps from './ai/steps.json'
 import aiSuggestions from './ai/suggestions.json'
 import automation from './automation.json'
 import cloudEditor from './cloud/editor.json'
@@ -54,6 +55,7 @@ import variablesTypes from './variables/types.json'
 export default {
   ai,
   'ai/plan': aiPlan,
+  'ai/steps': aiSteps,
   'ai/suggestions': aiSuggestions,
   automation,
   'cloud/editor': cloudEditor,

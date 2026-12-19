@@ -1,0 +1,16 @@
+{
+  "recovered": "실패했지만 응답은 계속되었습니다",
+  "checks": "작업을 살펴봤습니다",
+  "checking": "작업을 살펴보는 중",
+  "command": "명령 실행",
+  "readFile": "파일 읽기",
+  "readFiles": "파일 여러 개 읽기",
+  "edit": "파일 편집",
+  "delete": "파일 삭제",
+  "move": "파일 이동",
+  "search": "파일 검색",
+  "fetch": "페이지 가져오기",
+  "think": "생각하기",
+  "mode": "모드 전환",
+  "image": "이미지 생성"
+}

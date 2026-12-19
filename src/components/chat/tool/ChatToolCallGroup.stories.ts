@@ -199,6 +199,69 @@ export const LongRun = meta.story({
   args: { parts: [described, rendered, failed, exported, { ...streaming, toolCallId: 'last' }] }
 })
 export const WebSearch = meta.story({ args: { parts: [searched] } })
+
+/** An agent's own call as its ACP reply records it: titled by what it does, with its files. */
+function agentCall(fields: Record<string, unknown> & { title: string }): ToolCallPart {
+  return part({ type: `tool-${fields.title}`, state: 'output-available', output: {}, ...fields })
+}
+
+const readSkill = agentCall({
+  toolCallId: 'agent-read',
+  title: "Read file '/Users/example/.codex/skills/design/SKILL.md'",
+  toolMetadata: {
+    agentStep: { action: 'read', paths: ['/Users/example/.codex/skills/design/SKILL.md'] }
+  },
+  input: { command: 'cat SKILL.md' }
+})
+
+const generatedImage = agentCall({
+  toolCallId: 'agent-image',
+  title: 'Image generation',
+  toolMetadata: { agentStep: { action: 'image' } },
+  input: { id: 'exec-1' },
+  output: {
+    revisedPrompt: 'A neon city at night in the rain',
+    base64: PHOTO_PNG,
+    mimeType: 'image/png'
+  }
+})
+
+const failedCopy = part({
+  type: 'tool-cp /Users/example/.codex/generated_images/cover.png ./cover.png',
+  toolCallId: 'agent-copy',
+  title: 'cp /Users/example/.codex/generated_images/cover.png ./cover.png',
+  toolMetadata: { agentStep: { action: 'command' } },
+  state: 'output-error',
+  input: { command: 'cp /Users/example/.codex/generated_images/cover.png ./cover.png' },
+  errorText: 'Operation not permitted'
+})
+
+const imageFilled = part({
+  type: 'tool-set_image_fill',
+  toolCallId: 'fill',
+  state: 'output-available',
+  input: { id: '12:4', image_path: 'cover.png' },
+  output: { id: '12:4' }
+})
+
+/**
+ * A coding agent's run: reading and checking fold into one quiet row each, its own steps are
+ * titled by what they do, and a failure it went on past shows as a detail, not an error.
+ */
+export const AgentRun = meta.story({
+  args: {
+    parts: [readSkill, generatedImage, failedCopy, imageFilled, described, exported]
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Earlier steps: 4' }))
+    await waitFor(() => expect(canvas.getByText('Generate an image')).toBeVisible())
+    await expect(canvas.getByText('Run a command')).toBeVisible()
+    await expect(canvas.queryByText(/exec-1|\/Users\/example/)).toBeNull()
+    await expect(canvasElement.querySelector('[data-tool-state="recovered"]')).toBeTruthy()
+    await expect(canvasElement.querySelector('[data-tool-state="error"]')).toBeNull()
+  }
+})
 export const StockPhotos = meta.story({
   args: { parts: [photosSearched, photosPlaced] },
   // The editor records what the call changed as it runs; the story records it up front.
@@ -207,9 +270,9 @@ export const StockPhotos = meta.story({
 
 function running(index: number): ToolCallPart {
   return part({
-    type: 'tool-get_node',
+    type: 'tool-render',
     toolCallId: `running-${index}`,
-    input: { id: `1:${index}` }
+    input: { jsx: `<Frame name="Card ${index}" w={320} />` }
   })
 }
 
@@ -237,7 +300,7 @@ export const RunningCalls = meta.story({
     }
     const turning = spinner()
     await expect(turning).toBeTruthy()
-    for (const shown of ['1:4', '1:5']) {
+    for (const shown of ['Card 4', 'Card 5']) {
       await userEvent.click(canvas.getByRole('button', { name: 'Start a call' }))
       await waitFor(() => expect(canvas.getByText(shown, { exact: false })).toBeVisible())
       // The row shows the new call with the spinner it had, so the turn does not start over.
