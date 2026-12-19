@@ -5,9 +5,11 @@ export default {
      * permission window), past which the detail shrinks and scrolls so the answers stay in view.
      */
     root: 'flex max-h-(--permission-max-height) flex-col overflow-hidden bg-panel text-surface select-none',
-    header: 'flex shrink-0 items-start gap-3 px-5 pt-5 pb-4',
+    /** Shrinks and scrolls past its first lines when a long reason would push the answers out of view. */
+    header: 'flex min-h-16 shrink items-start gap-3 overflow-auto px-5 pt-5 pb-4',
     icon: 'size-10 shrink-0',
-    heading: 'flex min-w-0 flex-1 flex-col gap-1 self-center',
+    /** Centred by margins, which keep its first line reachable once the header scrolls. */
+    heading: 'my-auto flex min-w-0 flex-1 flex-col gap-1',
     title: 'text-sm/5 font-semibold text-balance wrap-anywhere text-surface',
     subtitle: 'text-xs/4 wrap-anywhere text-muted select-text',
     /** The plan, command, files, page, or input, as wide as the window and scrolling on its own. */
@@ -16,10 +18,13 @@ export default {
     code: 'font-mono text-2xs/4 wrap-anywhere whitespace-pre-wrap text-surface',
     plan: 'text-xs',
     footer: 'flex shrink-0 items-center gap-2 border-t border-border px-5 py-3',
-    waiting: 'text-2xs text-muted',
-    actions: 'ms-auto flex min-w-0 items-center justify-end gap-2',
+    waiting: 'shrink-0 text-2xs text-muted',
+    actions: 'flex min-w-0 flex-1 items-center justify-end gap-2',
+    /** A refusing answer, cut short with its whole name on hover so the answers stay on one row. */
+    reject: 'min-w-0',
+    rejectLabel: 'truncate',
     /** The main answer, joined to the menu of the agent's other allowing answers when it has any. */
-    split: 'flex min-w-0',
+    split: 'flex max-w-3/5 min-w-0 shrink-0',
     main: 'min-w-0 data-[split]:rounded-e-none',
     mainLabel: 'truncate',
     more: 'rounded-s-none border-s border-current/20 px-1.5',

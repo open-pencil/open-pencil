@@ -7,7 +7,7 @@ export default {
     text: 'text-xs/4 whitespace-pre-wrap wrap-anywhere text-surface',
     literal: 'font-mono text-2xs/4 text-code-number',
     list: 'flex flex-wrap gap-1',
-    item: 'rounded bg-hover px-1.5 py-px text-2xs/4 wrap-anywhere text-surface',
+    item: 'rounded bg-hover px-1.5 py-px text-2xs/4 whitespace-pre-wrap wrap-anywhere text-surface',
     json: 'font-mono text-2xs/4 wrap-anywhere',
     /** Its first row back at its indent; `PermissionFields.vue` pads the rest two characters on. */
     line: 'min-h-4 -indent-[2ch] whitespace-pre-wrap',

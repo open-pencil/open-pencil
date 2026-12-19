@@ -142,15 +142,18 @@ const menu = useMenuUI()
             v-test-id="acpPermissionOptionTestId(option.kind)"
             color="neutral"
             variant="ghost"
+            :title="option.name"
+            :class="ui.reject()"
             @click="emit('answer', option.optionId)"
           >
-            {{ option.name }}
+            <span :class="ui.rejectLabel()">{{ option.name }}</span>
           </AppButton>
           <div v-if="mainOption" :class="ui.split()">
             <AppButton
               v-test-id="acpPermissionOptionTestId(mainOption.kind)"
               color="primary"
               variant="solid"
+              :title="mainOption.name"
               :data-split="otherAllowOptions.length > 0 ? '' : undefined"
               :class="ui.main()"
               @click="emit('answer', mainOption.optionId)"

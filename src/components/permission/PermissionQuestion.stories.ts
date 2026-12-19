@@ -188,6 +188,39 @@ const longPlan: Question = {
   }
 }
 
+/** Everything long at once: the reason, the refusing answers, and several allowing ones. */
+const crowded: Question = {
+  id: 11,
+  kind: 'tool',
+  agent: 'Claude Code',
+  params: {
+    toolCall: {
+      title: 'mcp__Product_Hunt__search_products',
+      kind: 'other',
+      content: [
+        {
+          type: 'content',
+          content: {
+            type: 'text',
+            text: Array.from(
+              { length: 14 },
+              () => 'Search Product Hunt for recently launched design tools to compare with ours.'
+            ).join(' ')
+          }
+        }
+      ],
+      rawInput: { query: 'design tools', lines: ['  first\nsecond'] }
+    },
+    options: [
+      { optionId: 'allow', name: 'Yes, search this once', kind: 'allow_once' },
+      { optionId: 'always', name: 'Yes, and always allow Product Hunt', kind: 'allow_always' },
+      { optionId: 'session', name: 'Yes, for this session', kind: 'allow_once' },
+      { optionId: 'reject', name: 'No, and tell Claude what to do instead', kind: 'reject_once' },
+      { optionId: 'never', name: 'No, and never allow Product Hunt', kind: 'reject_always' }
+    ]
+  }
+}
+
 /** A switch to a mode that never asks, by the name the agent gives it. */
 const mode: Question = { id: 3, kind: 'mode', agent: 'Codex', mode: 'Full access' }
 
@@ -261,6 +294,22 @@ export const LongPlan = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('button', { name: 'No, keep planning' })).toBeVisible()
+  }
+})
+
+/** At the window's least width, every answer stays reachable and a long reason scrolls. */
+export const Crowded = meta.story({
+  args: { question: crowded },
+  render: (args) => ({
+    components: { PermissionQuestion },
+    setup: () => ({ args }),
+    template:
+      '<div class="w-95 overflow-hidden rounded-lg border border-border [--permission-max-height:400px]"><PermissionQuestion v-bind="args" /></div>'
+  }),
+  play: async ({ canvas }) => {
+    for (const name of ['No, and tell Claude what to do instead', 'Yes, search this once'])
+      await expect(canvas.getByRole('button', { name })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'More answers' })).toBeVisible()
   }
 })
 

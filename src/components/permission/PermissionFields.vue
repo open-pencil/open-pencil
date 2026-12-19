@@ -18,9 +18,13 @@ const JSON_HANG = 2
     <div v-for="field in fields" :key="field.name" :class="ui.field()">
       <dt :class="ui.name()">{{ field.name }}</dt>
       <dd v-if="field.value.kind === 'list'" :class="ui.list()">
-        <span v-for="(item, index) in field.value.items" :key="index" dir="ltr" :class="ui.item()">
-          {{ item }}
-        </span>
+        <span
+          v-for="(item, index) in field.value.items"
+          :key="index"
+          dir="ltr"
+          :class="ui.item()"
+          >{{ item }}</span
+        >
       </dd>
       <dd v-else-if="field.value.kind === 'json'" dir="ltr" :class="ui.json()">
         <!-- A wrapped line hangs past its own indent, so the next key still starts the line. -->
