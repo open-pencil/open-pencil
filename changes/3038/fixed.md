@@ -1,0 +1,1 @@
+- Masked layers with blend modes or backdrop effects now blend with the backdrop behind the mask rather than against an empty layer.
