@@ -144,7 +144,7 @@
         "@storybook/addon-themes": "^11.0.3",
         "@storybook/vue3-vite": "^11.0.3",
         "@tauri-apps/cli": "2.12.1",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "@types/culori": "^4.0.1",
         "@types/node": "^25.9.12",
         "@types/qrcode": "1.5.5",
@@ -241,7 +241,7 @@
         "@open-pencil/fig": "workspace:*",
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@open-pencil/test-support": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
       },
     },
     "packages/cloud": {
@@ -315,7 +315,7 @@
         "@open-pencil/mcp": "workspace:*",
         "@open-pencil/mcp-catalog-tools": "workspace:*",
         "@open-pencil/test-support": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "@types/nodemailer": "^8.0.1",
         "@types/pg": "^8.21.0",
         "@types/semver": "^7.8.0",
@@ -350,7 +350,7 @@
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@open-pencil/test-support": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -367,7 +367,7 @@
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@open-pencil/scene-graph": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
         "vue": "^3.5.47",
@@ -447,7 +447,7 @@
         "@lottiefiles/dotlottie-web": "^0.83.2",
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@open-pencil/test-support": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "@types/culori": "^4.0.1",
         "@types/diff": "^8.0.0",
         "@types/rbush": "^4.0.0",
@@ -483,7 +483,7 @@
       },
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
         "unplugin-raw": "^0.8.0",
@@ -563,7 +563,7 @@
         "@storybook/html-vite": "^11.0.3",
         "@storybook/react-vite": "^11.0.3",
         "@storybook/vue3-vite": "^11.0.3",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "@types/css-tree": "^3.2.0",
         "@types/cssesc": "^3.0.2",
         "@types/react": "^19.3.0",
@@ -594,7 +594,7 @@
       },
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -610,7 +610,7 @@
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@open-pencil/test-support": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -627,7 +627,7 @@
       },
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "@types/jsesc": "^3.0.3",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
@@ -655,7 +655,7 @@
       "devDependencies": {
         "@cloudflare/workers-types": "^5.20261011.1",
         "@open-pencil/test-support": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
         "vue-tsc": "3.4.1",
         "wrangler": "4.149.0",
@@ -675,7 +675,7 @@
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@open-pencil/test-support": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -699,7 +699,7 @@
       },
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
     },
@@ -714,7 +714,7 @@
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@open-pencil/test-support": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -731,7 +731,7 @@
       },
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -779,7 +779,7 @@
       },
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -809,7 +809,7 @@
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@open-pencil/test-support": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -826,7 +826,7 @@
       },
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -854,7 +854,7 @@
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@open-pencil/test-support": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "@types/culori": "^4.0.1",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
@@ -873,7 +873,7 @@
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@open-pencil/test-support": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -886,7 +886,7 @@
       "version": "0.19.0-beta.1",
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -902,7 +902,7 @@
       "name": "@open-pencil/test-support",
       "version": "0.17.0-beta.1",
       "devDependencies": {
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
       "peerDependencies": {
@@ -937,7 +937,7 @@
       "version": "0.19.0-beta.1",
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "tsdown": "^0.23.8",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -984,7 +984,7 @@
     "tools": {
       "name": "@open-pencil/tools",
       "devDependencies": {
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "@types/mdast": "^4.0.4",
         "@types/node": "^25.9.12",
       },
@@ -1168,7 +1168,7 @@
         "valibot": "^1.5.0",
       },
       "devDependencies": {
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "@types/node": "^25.9.12",
         "@types/proper-lockfile": "4.1.4",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
@@ -1188,7 +1188,7 @@
         "shaders": "5.0.0",
       },
       "devDependencies": {
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "@types/node": "^25.9.12",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -1225,7 +1225,7 @@
         "yaml": "^2.9.1",
       },
       "devDependencies": {
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "@types/node": "^25.9.12",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -1260,7 +1260,7 @@
         "yaml": "^2.9.1",
       },
       "devDependencies": {
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "@types/css-tree": "^3.2.0",
         "@types/node": "^25.9.12",
         "@types/react": "^19.3.0",
@@ -1277,7 +1277,7 @@
         "sharp": "0.35.6",
       },
       "devDependencies": {
-        "@types/bun": "^1.4.5",
+        "@types/bun": "^1.5.0",
         "@types/node": "^25.9.12",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
@@ -2990,7 +2990,7 @@
 
     "@tybys/wasm-util": ["@tybys/wasm-util@0.10.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-F3fo1MYrRJYL3zER0OUOmkutjr1Vp23m7OsSgp7nq4SP6OqX6C/56XFIPAl5bt3zaBRjmW7SGz3u/6LwFpYcOg=="],
 
-    "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
+    "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 
     "@types/css-tree": ["@types/css-tree@3.2.0", "", {}, "sha512-J5KXmk6BFIepOT7280FdFyNs4c5fh0Uee0otjKEvzchrRs38Ii9qminqc4ds0L19X8Zd/rT+brR9jkBthygjWw=="],
 
@@ -3476,7 +3476,7 @@
 
     "buffer-image-size": ["buffer-image-size@0.6.4", "", { "dependencies": { "@types/node": "*" } }, "sha512-nEh+kZOPY1w+gcCMobZ6ETUp9WfibndnosbpwB1iJk/8Gt5ZF2bhS6+B6bPYz424KtwsR6Rflc3tCz1/ghX2dQ=="],
 
-    "bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
+    "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 
     "cac": ["cac@7.1.1", "", {}, "sha512-8zc+h51HxpodKsA7L4PpBNd+9qlrfuUcyUDE5a793BJfN4NZgwk7v9NmrY3ptZ+Sk0+ToigxSzkb47AsEgyizw=="],
 

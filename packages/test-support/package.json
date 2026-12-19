@@ -39,7 +39,7 @@
     "./vue/sfc": "./src/vue/sfc.ts"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   },
   "imports": {
