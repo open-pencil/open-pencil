@@ -1,3 +1,5 @@
+import { isEqual } from 'es-toolkit'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   applyBoundPaintColor,
@@ -18,14 +20,31 @@ export function applyDocumentPaintBindings(
 ): void {
   for (const node of materialized) {
     recordWrittenBoundPaints(graph, node, { fills: node.fills, strokes: node.strokes })
-    if (!isInInstance(graph, node)) continue
+    const instance = graph.closest(node.id, (layer) => layer.type === 'INSTANCE')
     for (const field of Object.keys(node.boundVariables)) {
-      if (paintBindingTarget(field)) applyBoundPaintColor(graph, node, field)
+      const target = paintBindingTarget(field)
+      if (!target) continue
+      if (instance || takesStyleColorInContext(graph, node, field, target)) {
+        applyBoundPaintColor(graph, node, field)
+      }
     }
   }
 }
 
-/** Whether the layer is an instance or inside one, which draws it in that instance's context. */
-function isInInstance(graph: SceneGraph, node: SceneNode): boolean {
-  return graph.closest(node.id, (layer) => layer.type === 'INSTANCE') !== undefined
+/** Style expansion copied the style's cache, not the layer's. Only refresh a matching
+ * binding when the two contexts actually resolve to different colors. */
+function takesStyleColorInContext(
+  graph: SceneGraph,
+  node: SceneNode,
+  field: string,
+  target: NonNullable<ReturnType<typeof paintBindingTarget>>
+): boolean {
+  const id = target.list === 'fills' ? node.fillStyleId : node.strokeStyleId
+  if (!id) return false
+  const style = graph.getSharedStyleNode(id, 'FILL')
+  const variable = node.boundVariables[field]
+  if (!style || style.boundVariables[`fills/${target.index}/color`] !== variable) return false
+  const original = graph.resolveColorVariableForNode(style.id, variable)
+  const placed = graph.resolveColorVariableForNode(node.id, variable)
+  return !!original && !!placed && !isEqual(original, placed)
 }

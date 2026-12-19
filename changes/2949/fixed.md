@@ -1,0 +1,1 @@
+- Styled fills and strokes use the layer's variable mode, and clearing a local mode preserves external collection settings in `.fig` files.
