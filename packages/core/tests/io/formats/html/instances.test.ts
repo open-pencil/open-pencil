@@ -155,7 +155,7 @@ describe('instances a page marks', () => {
     expect(types).toEqual(['FRAME', 'INSTANCE'])
   })
 
-  test('keep the size the page fixes a layer inside them at when their component changes', async () => {
+  test("take their component's size for a layer the page fixes at another, once their component changes", async () => {
     const bar = (marks: string, width: number) =>
       `<div ${marks} style="display:flex;padding:2px;background:#eee"><div style="width:${width}px;height:4px;background:#111"></div></div>`
     const { graph } = await readHTMLDocument(
@@ -164,9 +164,12 @@ describe('instances a page marks', () => {
     )
     const [instance] = graph.getChildren(used(graph, 'row').id)
     expect(instance.type).toBe('INSTANCE')
+    // Drawn as the page has it until the component is next synced: only an instance has a size of
+    // its own.
+    expect(graph.getChildren(instance.id)[0].width).toBe(80)
     graph.syncInstances(instance.componentId ?? '')
     const [fill] = graph.getChildren(instance.id)
-    expect(fill.width).toBe(80)
+    expect(fill.width).toBe(40)
   })
 
   test('name a component the page marks inside an instance another replaces', async () => {
@@ -178,7 +181,7 @@ describe('instances a page marks', () => {
     ).rejects.toThrow('The page marks an instance of Toggle, which it marks no component')
   })
 
-  test('keep the size the page fixes a layer inside them at where their component hugs it', async () => {
+  test("keep a layer the page fixes fixed where their component hugs it, at their component's size", async () => {
     const bar = (marks: string, inner: string) =>
       `<div ${marks} style="display:flex;padding:2px;background:#eee"><div style="display:flex;${inner}background:#111"><span style="display:block;width:8px;height:4px"></span></div></div>`
     const { graph } = await readHTMLDocument(
@@ -189,7 +192,7 @@ describe('instances a page marks', () => {
     expect(instance.type).toBe('INSTANCE')
     graph.syncInstances(instance.componentId ?? '')
     const [fill] = graph.getChildren(instance.id)
-    expect(fill.width).toBe(80)
+    expect(fill.width).toBe(8)
     expect(fill.primaryAxisSizing).toBe('FIXED')
   })
 

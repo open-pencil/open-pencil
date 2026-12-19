@@ -12,6 +12,7 @@ import { placeInResizedBounds, selectionPlacement } from '@open-pencil/scene-gra
 import { layerResizes } from '@open-pencil/scene-graph/generated'
 import { computeBounds } from '@open-pencil/scene-graph/geometry'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
+import { takesOwnSize } from '@open-pencil/scene-graph/slots'
 
 import {
   applyResizedRect,
@@ -52,6 +53,14 @@ export function selectionTakes(editor: Editor, takes: (node: SceneNode) => boole
   })
 }
 
+/**
+ * Whether a handle resizes this layer: a sticky note only scales, from its own corners, a connector
+ * follows its ends, and a layer an instance takes from its component has no size of its own.
+ */
+function resizesByHandle(editor: Editor, node: SceneNode): boolean {
+  return layerResizes(node) && takesOwnSize(editor.graph, node)
+}
+
 /** The multi-selection box's resize handle under a canvas point. */
 export function selectionResizeHandleAt(
   cx: number,
@@ -59,7 +68,7 @@ export function selectionResizeHandleAt(
   editor: Editor
 ): HandlePosition | null {
   const box = selectionBox(editor)
-  if (!box || !selectionTakes(editor, layerResizes)) return null
+  if (!box || !selectionTakes(editor, (node) => resizesByHandle(editor, node))) return null
   const zone = transformZoneAt({ x: cx, y: cy }, box, editor.renderer?.zoom ?? 1)
   return zone?.kind === 'resize' ? zone.handle : null
 }
@@ -76,8 +85,7 @@ export function tryStartSelectionResize(
   const members = compact(
     [...editor.state.selectedIds].map((id) => {
       const node = editor.graph.getNode(id)
-      // A sticky note only scales, from its own corners, and a connector follows its ends.
-      if (!node || node.locked || !layerResizes(node)) return undefined
+      if (!node || node.locked || !resizesByHandle(editor, node)) return undefined
       const drag = createResizeDrag(node, handle, cx, cy, editor)
       return { drag, placement: drag.origPlacement ?? selectionPlacement(node, editor.graph) }
     })

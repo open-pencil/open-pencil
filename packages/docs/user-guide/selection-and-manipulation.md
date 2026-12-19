@@ -55,6 +55,8 @@ Drag a selected layer. Arrow keys move it by one pixel, and by ten with <Keys ma
 
 </GuideLegend>
 
+A layer inside an instance takes its size from its [component](./components#change-one-instance), so it has no resize handles; in a selection with other layers, the handles resize the others.
+
 To type an exact size or angle, use **W**, **H**, and the angle field in the Design panel. <Keys mac="⇧ H" other="Shift H" /> and <Keys mac="⇧ V" other="Shift V" /> flip the selection across or upside down.
 
 The cube button beside the flip buttons lays the selection on the **Top**, **Left**, or **Right face** of an isometric cube, and **Lay flat** puts it back upright; **Object › Isometric** and the canvas menu do the same. To slant a layer by any angle, choose **Skew…** in the cube menu and type the angle. The **Skew** field shows by itself for a layer that is already skewed. Figma has no skew field, but shows the skewed layers of a saved `.fig` file the same way.

@@ -5,6 +5,7 @@ import { setTextMeasurer } from '@open-pencil/core/layout'
 import type { TextPathData } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
+import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 
 let editor: Editor
 
@@ -462,5 +463,59 @@ describe('scaleSelected', () => {
     expect(current(instance.id)).toMatchObject({ width: 300, componentScale: 1.5 })
     expect(text.fontSize).toBe(30)
     expect(current(component.id).width).toBe(200)
+  })
+
+  test('scales content an instance’s slot owns, and leaves a layer its component gives it', () => {
+    editor = createEditor()
+    const page = editor.state.currentPageId
+    const component = editor.graph.createNode('COMPONENT', page, {
+      width: 200,
+      height: 100,
+      componentPropertyDefinitions: [{ id: 'body', name: 'Body', type: 'SLOT', defaultValue: '' }]
+    })
+    editor.graph.createNode('RECTANGLE', component.id, { width: 40, height: 20 })
+    editor.graph.createNode('FRAME', component.id, {
+      width: 100,
+      height: 100,
+      componentPropertyReferences: [{ propertyId: 'body', field: 'SLOT_CONTENT' }]
+    })
+    const instance = editor.graph.createInstance(component.id, page, { x: 300 })
+    if (!instance) throw new Error('no instance')
+    const [inherited, slot] = editor.graph.getChildren(instance.id)
+    const own = editor.createShape('RECTANGLE', 0, 0, 40, 20, slot.id)
+
+    for (const id of [inherited.id, own]) {
+      editor.select([id])
+      editor.scaleSelected(2, { x: 0, y: 0 })
+    }
+
+    expect(current(inherited.id)).toMatchObject({ width: 40, height: 20 })
+    expect(current(own)).toMatchObject({ width: 80, height: 40 })
+  })
+
+  test('scales the component’s default slot content and makes the slot the instance’s', () => {
+    editor = createEditor()
+    const page = editor.state.currentPageId
+    const component = editor.graph.createNode('COMPONENT', page, {
+      width: 200,
+      height: 100,
+      componentPropertyDefinitions: [{ id: 'body', name: 'Body', type: 'SLOT', defaultValue: '' }]
+    })
+    const frame = editor.graph.createNode('FRAME', component.id, {
+      width: 100,
+      height: 100,
+      componentPropertyReferences: [{ propertyId: 'body', field: 'SLOT_CONTENT' }]
+    })
+    editor.graph.createNode('RECTANGLE', frame.id, { width: 40, height: 20 })
+    const instance = editor.graph.createInstance(component.id, page, { x: 300 })
+    if (!instance) throw new Error('no instance')
+    const [slot] = editor.graph.getChildren(instance.id)
+    const [shown] = editor.graph.getChildren(slot.id)
+
+    editor.select([shown.id])
+    editor.scaleSelected(2, { x: 0, y: 0 })
+
+    expect(current(shown.id)).toMatchObject({ width: 80, height: 40 })
+    expect(ownsSlotContent(editor.graph, current(slot.id))).toBe(true)
   })
 })

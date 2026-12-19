@@ -1,7 +1,10 @@
 import { isEmptyObject, isUndefined, mapValues, omitBy, partition, pick } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { INSTANCE_OVERRIDE_FIELDS } from '@open-pencil/scene-graph/instances'
+import {
+  INSTANCE_OVERRIDE_FIELDS,
+  isInstanceOverrideField
+} from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { autoLayoutSizingField } from '@open-pencil/scene-graph/layout'
 import { appendAll } from '@open-pencil/std/arrays'
@@ -374,6 +377,9 @@ function applyInstanceOverrides(
       return skip(key, `names ${prop}, which an instance cannot override`)
     const child = named(layers, key, childName)
     if (!child) return skip(key, `names no layer "${childName}" in the instance`)
+    // A layer's size is its component's; only a nested instance has one of its own.
+    if (!isInstanceOverrideField(child, prop))
+      return skip(key, `names ${prop}, which an instance cannot override on "${childName}"`)
     const current: unknown = child[prop as keyof SceneNode]
     if (!sameKind(current, value))
       return skip(

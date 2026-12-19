@@ -80,6 +80,7 @@ export function createComponentBridge(
     setInstanceExposed: components.setInstanceExposed,
     resetSlot: components.resetSlot,
     clearSlot: components.clearSlot,
-    addInstanceToSlot: components.addInstanceToSlot
+    addInstanceToSlot: components.addInstanceToSlot,
+    prepareSizeEdit: components.prepareSizeEdit
   }
 }

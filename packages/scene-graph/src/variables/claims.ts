@@ -4,7 +4,7 @@ import { compact, uniq } from 'es-toolkit/array'
 import type { SceneGraph } from '../graph'
 import { findInstanceAncestor, forgetInstanceOverride, recordInstanceOverride } from '../instances'
 import { hasInstanceOverride } from '../instances/enclosing-overrides'
-import { INSTANCE_OVERRIDE_FIELDS } from '../instances/fields'
+import { isInstanceOverrideField } from '../instances/fields'
 import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
 import type { SceneNode } from '../types'
 import { variableBindingOwner } from './bindings'
@@ -15,10 +15,6 @@ import type { SideField, SidedField } from './sides'
  * the layer shows, `forget` drops a kept value so the new binding sets it.
  */
 type KeptValue = 'keep' | 'forget'
-
-function isInstanceOverrideField(field: string): boolean {
-  return (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field)
-}
 
 /**
  * Marks the bindings of a layer inside an instance as the instance's own. Each field named is
@@ -53,7 +49,7 @@ export function claimInstanceBindings(
       )
       // An unbound layer keeps the value it showed, which a component change then leaves alone,
       // as Figma claims the field with the binding (live: unbinding an instance layer's opacity).
-      if (kept === 'keep' && isInstanceOverrideField(field))
+      if (kept === 'keep' && isInstanceOverrideField(node, field))
         setInstanceOverride(state, instance.id, nodeId, field)
     }
   }
@@ -62,7 +58,7 @@ export function claimInstanceBindings(
   // A new binding replaces a value the layer kept, on every instance around it that kept one, as
   // a swap moves a kept value to the instance it swapped.
   if (kept === 'forget')
-    for (const field of fields.filter(isInstanceOverrideField))
+    for (const field of fields.filter((field) => isInstanceOverrideField(node, field)))
       forgetInstanceOverride(graph, nodeId, field)
 }
 

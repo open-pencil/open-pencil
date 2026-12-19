@@ -51,7 +51,7 @@ To find the component an instance comes from, right-click the instance and choos
 
 Select an instance and change it like any other layer: edit its text, swap a color, or hide a layer inside it. These changes stay when the component changes, and everything else keeps following the component.
 
-Some things always come from the component: where each layer sits inside the instance, its rotation, and its constraints.
+Some things always come from the component: where each layer sits inside the instance, its rotation, its constraints, and its size. A layer inside an instance shows no resize handles, and its **W** and **H** can't be typed. To change its size, resize it in the component, or resize the instance and let its layout or constraints size the layer. A slot's content is the instance's own and resizes like any layer. Resizing the content a slot shows from the component makes it the instance's, and it stops following the component.
 
 To cut an instance loose from its component, press <Keys mac="⌥ ⌘ B" other="Ctrl Alt B" />. It becomes a plain frame that looks the same.
 

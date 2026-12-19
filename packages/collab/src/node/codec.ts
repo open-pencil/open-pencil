@@ -1,5 +1,5 @@
 import { writeRecord, type YFields } from '#collab/records'
-import { ORDER_KEY_FIELD, PAGE_FIELD, PARENTS_FIELD } from '#collab/shared-tree/fields'
+import { ORDER_KEY_FIELD, PAGE_FIELD, PARENTS_FIELD, type YNodes } from '#collab/shared-tree/fields'
 import { cloneDeep, isEqual, isPlainObject, omit } from 'es-toolkit'
 import * as v from 'valibot'
 import * as Y from 'yjs'
@@ -9,9 +9,11 @@ import type {
   Fill,
   GeometryPath,
   NodeType,
+  SceneGraph,
   SceneNode,
   SourceMetadata
 } from '@open-pencil/scene-graph'
+import { withoutSublayerSizes } from '@open-pencil/scene-graph/instances'
 import {
   deserializeInstanceOverrideState,
   serializeInstanceOverrideState
@@ -168,6 +170,24 @@ export function decodeNodeFromYjs(ynode: YjsNodeLike): Partial<SceneNode> {
   }
   props.textPicture = null
   return props
+}
+
+/**
+ * A decoded layer without the sizes older builds recorded for layers inside an instance that are
+ * not instances, which only an instance has (`withoutSublayerSizes`). A layer is looked up in the
+ * graph, or in the room for one that has not reached it yet.
+ */
+export function withoutStaleSizes(
+  props: Partial<SceneNode>,
+  graph: SceneGraph,
+  ynodes: YNodes | null
+): Partial<SceneNode> {
+  if (!props.instanceOverrides) return props
+  const instanceOverrides = withoutSublayerSizes(props.instanceOverrides, (id) => {
+    const type = graph.getNode(id)?.type ?? ynodes?.get(id)?.get('type')
+    return typeof type === 'string' ? type === 'INSTANCE' : undefined
+  })
+  return { ...props, instanceOverrides }
 }
 
 export function normalizeSourceMetadata(source: unknown): SourceMetadata {

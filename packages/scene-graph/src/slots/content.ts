@@ -43,6 +43,31 @@ export function slotScope(graph: SceneGraph, parentId: string): SlotScope {
   return { kind: 'free' }
 }
 
+/**
+ * Whether a layer's size may be set directly: by a handle, the W and H fields, the Scale tool, a
+ * script's `resize()` or `rescale()`, or a tool. A layer an instance takes from its component, a
+ * nested instance included, has no size of its own, as in Figma, and neither has a layer of a
+ * generated frame. Slot content is the instance's own, the component's default content too, and
+ * so is a nested instance placed in a slot; `prepareSizeEdit` claims a default slot first.
+ */
+export function takesOwnSize(graph: SceneGraph, node: SceneNode): boolean {
+  return !node.parentId || slotScope(graph, node.parentId).kind !== 'locked'
+}
+
+/**
+ * Readies an edit of a layer's size; false where the layer has none of its own (`takesOwnSize`).
+ * Resizing the component's default content of a slot makes the slot the instance's, as Figma does
+ * on the first resize, so the content stops following the component. The editor records the same
+ * claim as an undo step through `prepareSizeEdit` on the editor.
+ */
+export function prepareSizeEdit(graph: SceneGraph, node: SceneNode): boolean {
+  if (!node.parentId) return true
+  const scope = slotScope(graph, node.parentId)
+  if (scope.kind === 'locked') return false
+  if (scope.kind === 'slot') claimSlotContent(graph, scope)
+  return true
+}
+
 /** Every layer below `node`; `enterInstances` also walks the layers of nested instances. */
 function descendants(graph: SceneGraph, node: SceneNode, enterInstances: boolean): SceneNode[] {
   const result: SceneNode[] = []

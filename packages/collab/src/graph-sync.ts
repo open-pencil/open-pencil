@@ -17,7 +17,12 @@ import {
   type FileLoad,
   type FileLoadOutcome
 } from './file-pages'
-import { decodeNodeFromYjs, DOCUMENT_NODE_FIELDS, syncEncodedNodeToYMap } from './node/codec'
+import {
+  decodeNodeFromYjs,
+  DOCUMENT_NODE_FIELDS,
+  syncEncodedNodeToYMap,
+  withoutStaleSizes
+} from './node/codec'
 import { FILE_LOAD_ORIGIN } from './saves'
 import {
   claimRoot,
@@ -421,7 +426,7 @@ export function createYjsGraphSync({
     roomRoot: string | undefined,
     wait = true
   ): boolean {
-    const decoded = decodeNodeFromYjs(ynode)
+    const decoded = withoutStaleSizes(decodeNodeFromYjs(ynode), graph, getYnodes())
     // The document node's plugin data arrives entry by entry (`document/sync.ts`).
     const props: ReturnType<typeof decodeNodeFromYjs> =
       nodeId === roomRoot || nodeId === graph.rootId ? omit(decoded, DOCUMENT_NODE_FIELDS) : decoded

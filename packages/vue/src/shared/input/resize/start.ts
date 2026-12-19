@@ -5,11 +5,15 @@ import { selectionPlacement } from '@open-pencil/scene-graph/coordinate'
 import { layerResizes } from '@open-pencil/scene-graph/generated'
 import { enforcedAspectRatio } from '@open-pencil/scene-graph/layout'
 import { collectResizeDescendants, createResizeSnapshot } from '@open-pencil/scene-graph/resize'
+import { takesOwnSize } from '@open-pencil/scene-graph/slots'
 
 import { getHitHandleByMatrix } from '#vue/shared/input/geometry'
 import type { DragResize } from '#vue/shared/input/types'
 
-/** A resize of `node` from `handle`, holding the drag-start state every step scales from. */
+/**
+ * A resize of `node` from `handle`, holding the drag-start state every step scales from. The
+ * component's default content of a slot becomes the instance's first (`prepareSizeEdit`).
+ */
 export function createResizeDrag(
   node: SceneNode,
   handle: HandlePosition,
@@ -17,6 +21,7 @@ export function createResizeDrag(
   cy: number,
   editor: Editor
 ): DragResize {
+  editor.prepareSizeEdit([node.id])
   const snap = createResizeSnapshot(node)
   return {
     type: 'resize',
@@ -44,8 +49,8 @@ export function tryStartResize(cx: number, cy: number, editor: Editor): DragResi
   for (const id of editor.state.selectedIds) {
     const node = editor.graph.getNode(id)
     // A sticky note only scales, from its corners; see `tryStartStickyScale`. A connector is
-    // shaped by its ends.
-    if (!node || node.locked || !layerResizes(node)) continue
+    // shaped by its ends. A layer an instance takes from its component has no size of its own.
+    if (!node || node.locked || !layerResizes(node) || !takesOwnSize(editor.graph, node)) continue
     const handleResult = getHitHandleByMatrix(
       cx,
       cy,
