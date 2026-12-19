@@ -3,7 +3,7 @@ import { isEqual } from 'es-toolkit/predicate'
 import { resizedChildRect } from '../constraints'
 import { TEXT_METRIC_FIELDS, TEXT_SHAPING_FIELDS } from '../fields/text'
 import type { SceneGraph } from '../graph'
-import { layoutSizing } from '../layout/sizing'
+import { layoutSizingInParent, type LayoutSizingAxis } from '../layout/sizing'
 import type { Rect } from '../primitives'
 import type { SceneNode } from '../types'
 
@@ -20,22 +20,21 @@ function contentSizedAxes(
   updates: Partial<SceneNode>
 ): { width: boolean; height: boolean } {
   const copy: SceneNode = { ...current, ...updates }
-  // Text measures its own characters and their style, set on the copy or by a property of an
-  // instance around it; a copy styled as its component takes the component's measure.
-  if (copy.type === 'TEXT') {
-    if (TEXT_SHAPING_FIELDS.every((field) => isEqual(copy[field], source[field])))
-      return { width: false, height: false }
-    const mode = copy.textAutoResize
-    return {
-      width: mode === 'WIDTH_AND_HEIGHT',
-      height: mode === 'WIDTH_AND_HEIGHT' || mode === 'HEIGHT'
-    }
-  }
-  // Auto layout hugs the copy's own layers, which may show or size differently, and a layer
-  // that fills its parent takes the size layout gives it there.
-  const laidOut = (axis: 'HORIZONTAL' | 'VERTICAL') => {
-    const sizing = layoutSizing(graph, copy, axis)
-    return sizing === 'FILL' || (sizing === 'HUG' && copy.layoutMode !== 'NONE')
+  const parent = copy.parentId ? graph.getNode(copy.parentId) : undefined
+  const ownText =
+    copy.type === 'TEXT' &&
+    TEXT_SHAPING_FIELDS.some((field) => !isEqual(copy[field], source[field]))
+  const laidOut = (axis: LayoutSizingAxis) => {
+    const sizing = layoutSizingInParent(parent, copy, axis)
+    // A fill axis belongs to the placed parent, even when the characters match.
+    if (sizing === 'FILL') return true
+    if (copy.type !== 'TEXT') return sizing === 'HUG'
+    // Text can resize to its content even outside auto layout, where sizing reports FIXED.
+    return (
+      ownText &&
+      (copy.textAutoResize === 'WIDTH_AND_HEIGHT' ||
+        (axis === 'VERTICAL' && copy.textAutoResize === 'HEIGHT'))
+    )
   }
   return { width: laidOut('HORIZONTAL'), height: laidOut('VERTICAL') }
 }

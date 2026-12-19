@@ -115,6 +115,8 @@ export const OVERRIDE_FIELDS = {
   stackCounterAlignItems: { scene: ['counterAxisAlign'], kind: 'node' },
   stackPositioning: { scene: ['layoutPositioning'], kind: 'node' },
   bordersTakeSpace: { scene: ['strokesIncludedInLayout'], kind: 'scalar' },
+  // An empty OptionalVector unlocks this copy; omitting the claim would inherit the lock.
+  targetAspectRatio: { scene: ['targetAspectRatio'], kind: 'node', absent: {} },
   fontName: { scene: ['fontFamily', 'fontWeight', 'italic', 'fontStyle'], kind: 'node' },
   fontVariations: { scene: ['fontVariations'], kind: 'node', absent: [] },
   detachOpticalSizeFromFontSize: {
