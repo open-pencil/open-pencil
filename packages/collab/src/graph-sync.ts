@@ -2,20 +2,20 @@ import { isEmptyObject, isEqual, omit, pickBy } from 'es-toolkit'
 import * as Y from 'yjs'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
-import { appendAll } from '@open-pencil/std/arrays'
 
 import type { CollabEditor } from './editor'
 import {
   createFileLoad,
   createHeldBackLayers,
   isFileLoadEmpty,
+  loadedInstancesToSync,
   markRoomPages,
   settleFileLoad,
   type FileLoad,
-  type FileLoadOutcome
+  type FileLoadOutcome,
+  type SettledLoad
 } from './file-pages'
 import { hasLegacyInstanceLayers, migrateRoomInstanceLayers } from './instance-layers'
 import { decodeNodeFromYjs, DOCUMENT_NODE_FIELDS, syncEncodedNodeToYMap } from './node/codec'
@@ -456,38 +456,25 @@ export function createYjsGraphSync({
   }
 
   /**
-   * The new instances of a load whose components the room changed: those whose component, or a
-   * component nested in it, took one of `touched`. The rest match the file, as the load built them.
-   */
-  function instancesToSync(graph: SceneGraph, outcome: FileLoadOutcome, touched: Set<string>) {
-    const components = new Set<string>()
-    const pending = [...touched]
-    for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
-      const component = graph.closest(id, (node) => node.type === 'COMPONENT')
-      if (!component || components.has(component.id)) continue
-      components.add(component.id)
-      appendAll(pending, graph.instanceIndex.get(component.id) ?? [])
-    }
-    return outcome.newInstances.filter((id) => {
-      const node = graph.getNode(id)
-      const main = node ? instanceMainComponent(graph, node) : undefined
-      return main !== undefined && components.has(main.id)
-    })
-  }
-
-  /**
    * Settles a load from this peer's file with the room: the loaded layers the room holds take
    * its copy, those it holds otherwise give way, and the room's layers that waited for the load
    * join the graph. Returns what of the load to send to the room.
    */
-  function settleLoad(load: FileLoad): FileLoadOutcome | null {
+  function settleLoad(load: FileLoad): SettledLoad | null {
     const graph = getEditor().graph
     const ydoc = getYdoc()
     const ynodes = getYnodes()
     if (!ydoc || !ynodes) return null
     // Before this peer follows the room's root, a load is an edit like any other.
     if (sharedTreeOf(ydoc).rootId === null) {
-      return { fromRoom: [], dropped: [], newInstances: [], send: load.edit, sentPages: [] }
+      return {
+        fromRoom: [],
+        dropped: [],
+        newInstances: [],
+        send: load.edit,
+        sentPages: [],
+        legacy: false
+      }
     }
     const outcome = settleFileLoad(graph, ydoc, ynodes, load)
     /** Layers whose room copy differs from the file's, whose components instances must follow. */
@@ -518,16 +505,22 @@ export function createYjsGraphSync({
     }
     applySharedTree(shared, graph, ynodes, ydoc.getMap('meta'), changed, [])
     onApplied?.()
-    return { ...outcome, newInstances: instancesToSync(graph, outcome, touched) }
+    return {
+      ...outcome,
+      newInstances: loadedInstancesToSync(graph, outcome.newInstances, touched),
+      legacy: hasLegacyInstanceLayers(graph, changed)
+    }
   }
 
   /**
-   * Syncs a load's new instances whose components the room changed, so they show the room's
-   * components rather than the file's. What sync adds or removes is an edit of this peer's like
-   * any other, and reaches the room as one.
+   * Converts the room's layers a load brought in that are in the shape earlier rooms shared, as
+   * a collaborator's change does, and syncs the load's new instances whose components the room
+   * changed, so they show the room's components rather than the file's. What either changes is
+   * an edit of this peer's like any other, and reaches the room as one.
    */
-  function syncLoadedInstances(outcome: FileLoadOutcome) {
+  function syncLoadedInstances(outcome: SettledLoad) {
     const graph = getEditor().graph
+    if (outcome.legacy) migrateRoomInstanceLayers(graph)
     for (const id of outcome.newInstances) if (graph.getNode(id)) graph.syncInstance(id)
   }
 
