@@ -149,8 +149,16 @@ export function createDocumentChanges(editor: Editor) {
    */
   function capture() {
     const captured = capturedHistory.get(revision.value)
+    // A save taken in the middle of an edit, such as a connector being drawn, holds changes no
+    // step accounts for: neither the edit's step nor giving it up brings the document back to it.
+    const unfinished =
+      editor.undo.isRecording &&
+      contentRevision > Math.max(historyRevision, discardRevision, savedRevision.value)
     if (captured) captured.saves++
-    else capturedHistory.set(revision.value, { history: editor.undo.peekUndo()?.id, saves: 1 })
+    else {
+      const history = unfinished ? UNKNOWN_HISTORY : editor.undo.peekUndo()?.id
+      capturedHistory.set(revision.value, { history, saves: 1 })
+    }
     return revision.value
   }
 
