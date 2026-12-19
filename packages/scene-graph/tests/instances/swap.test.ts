@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { colorToFill } from '@open-pencil/scene-graph/color'
 import {
   applyComponentPropertyValue,
   recordAssignmentOverride
@@ -11,7 +12,8 @@ import {
   instanceLayerId,
   instanceLayerSource,
   instanceMainComponent,
-  recordInstanceOverride
+  recordInstanceOverride,
+  setLayerOverride
 } from '@open-pencil/scene-graph/instances'
 
 import { must, rectangles, swappable, type Layers } from '../helpers/swappable'
@@ -102,6 +104,58 @@ describe('layers of a swapped instance', () => {
     expect(child('Item', 1).opacity).toBe(0.4)
     expect(graph.getNode(thirdId)).toBeUndefined()
     expect([...instance.instanceOverrides.layers.keys()]).toEqual([onVariant.childIds[1]])
+  })
+
+  test('give a removed namesake its overrides back by its order, when the instance switches back', () => {
+    const { graph, instance, offVariant, onVariant, child, override } = swappable(
+      rectangles('Bar', 'Bar'),
+      rectangles('Other')
+    )
+    override(child('Bar', 1).id, { opacity: 0.5 })
+    graph.swapInstanceComponent(instance.id, onVariant.id)
+    graph.swapInstanceComponent(instance.id, offVariant.id)
+    expect(child('Bar', 0).opacity).toBe(1)
+    expect(child('Bar', 1).opacity).toBe(0.5)
+  })
+
+  test('give a removed layer back the value its instance records, not the one it showed', () => {
+    const { graph, instance, offVariant, onVariant, child, override } = swappable(
+      rectangles('Badge'),
+      rectangles('Other')
+    )
+    override(child('Badge').id, { opacity: 0.3 })
+    // A record written without touching the layer, as a script's override does.
+    setLayerOverride(graph, child('Badge'), 'opacity', 0.7)
+    graph.swapInstanceComponent(instance.id, onVariant.id)
+    graph.swapInstanceComponent(instance.id, offVariant.id)
+    expect(child('Badge').opacity).toBe(0.7)
+  })
+
+  test('give a removed layer back its recorded strokes at the weight it records since', () => {
+    const { graph, instance, offVariant, onVariant, child, override } = swappable(
+      rectangles('Badge'),
+      rectangles('Other')
+    )
+    const red = { ...colorToFill({ r: 1, g: 0, b: 0, a: 1 }), weight: 1, align: 'INSIDE' as const }
+    override(child('Badge').id, { strokes: [red] })
+    override(child('Badge').id, { strokeWeight: 5 })
+    graph.swapInstanceComponent(instance.id, onVariant.id)
+    graph.swapInstanceComponent(instance.id, offVariant.id)
+    expect(child('Badge').strokeWeight).toBe(5)
+    expect(child('Badge').strokes[0]?.weight).toBe(5)
+  })
+
+  test('leave a layer of the instance’s own with its values when a new layer takes its name', () => {
+    const { graph, instance, onVariant, child, override } = swappable(
+      rectangles('Bg'),
+      rectangles('Bg', 'Label')
+    )
+    const own = graph.createNode('RECTANGLE', instance.id, { name: 'Label', opacity: 0.8 })
+    // The instance records its own opacity, and something for a layer inside it.
+    setLayerOverride(graph, instance, 'opacity', 0.5)
+    override(child('Bg').id, { cornerRadius: 3 })
+    graph.swapInstanceComponent(instance.id, onVariant.id)
+    expect(graph.getNode(own.id)?.opacity).toBe(0.8)
   })
 
   test('drop a layer of the same name but another type', () => {

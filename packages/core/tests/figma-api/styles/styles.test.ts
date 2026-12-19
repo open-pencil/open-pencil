@@ -338,6 +338,55 @@ describe('styles inside instances', () => {
     expect(copy.textStyleId).toBe('')
     expect(copy.fontSize).toBe(30)
   })
+
+  test('an instance that overrides a paint style keeps the style’s new paints through a component edit and a save', async () => {
+    const figma = createAPI()
+    const graph = graphOf(figma)
+    const style = figma.createPaintStyle()
+    style.paints = solid(GREEN)
+    const component = figma.createComponent()
+    const card = figma.createRectangle()
+    card.name = 'Card'
+    card.fills = solid(RED)
+    component.appendChild(card)
+    const instance = component.createInstance()
+    const copy = instance.findOne((node) => node.name === 'Card')
+    if (!copy || copy.type !== 'RECTANGLE') throw new Error('Expected the instance’s rectangle')
+    await copy.setFillStyleIdAsync(style.id)
+
+    style.paints = solid(BLUE)
+    expect(copy.fills).toMatchObject(solid(BLUE))
+    card.opacity = 0.5
+    graph.syncInstances(component.id)
+    expect([copy.opacity, copy.fills]).toMatchObject([0.5, solid(BLUE)])
+
+    const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+    const saved = [...reopened.getAllNodes()].find(
+      (node) => node.name === 'Card' && node.id.startsWith('I')
+    )
+    expect(saved?.fills).toMatchObject([{ type: 'SOLID', color: { ...BLUE, a: 1 } }])
+  })
+
+  test('an instance that overrides a text style keeps the style’s new size through a component edit', async () => {
+    const figma = createAPI()
+    const graph = graphOf(figma)
+    await figma.loadFontAsync({ family: 'Inter', style: 'Regular' })
+    const style = figma.createTextStyle()
+    style.fontSize = 20
+    const component = figma.createComponent()
+    const label = figma.createText()
+    label.characters = 'Label'
+    component.appendChild(label)
+    const instance = component.createInstance()
+    const copy = instance.findOne((node) => node.type === 'TEXT')
+    if (!copy || copy.type !== 'TEXT') throw new Error('Expected the instance’s text')
+    await copy.setTextStyleIdAsync(style.id)
+
+    style.fontSize = 30
+    label.opacity = 0.5
+    graph.syncInstances(component.id)
+    expect([copy.opacity, copy.fontSize]).toEqual([0.5, 30])
+  })
 })
 
 describe('removing a style', () => {

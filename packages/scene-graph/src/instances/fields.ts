@@ -3,8 +3,8 @@ import { difference } from 'es-toolkit/array'
 import { CORNER_FIELDS, PAINT_FIELDS, STROKE_FIELDS } from '../fields/appearance'
 import { SIZE_FIELDS, TRANSFORM_FIELDS } from '../fields/geometry'
 import { AUTO_LAYOUT_FIELDS, SIZE_CONSTRAINT_FIELDS } from '../fields/layout'
+import { STYLE_LINK_FIELDS } from '../fields/styles'
 import { TEXT_STYLE_FIELDS } from '../fields/text'
-import { STYLE_LINK_FIELDS } from '../shared-styles'
 import type { SceneNode } from '../types'
 
 export const INSTANCE_SYNC_TEXT_PROPS = [

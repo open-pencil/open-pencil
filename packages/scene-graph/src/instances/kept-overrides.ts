@@ -14,6 +14,8 @@ import {
   overriddenAssignmentId,
   overriddenBindingField
 } from './overrides'
+import { overrideValueChanges } from './overrides/values'
+import { applySyncedStrokeLines } from './synced-fields'
 
 /** Where a switch runs: the switched instance and the outermost instance that records overrides. */
 export interface OverrideScope {
@@ -213,8 +215,20 @@ function giveOverrides(scope: OverrideScope, copy: SceneNode, kept: KeptOverride
       new Map([...own, ...kept.fields])
     )
   }
-  const values: Partial<SceneNode> = structuredClone(kept.values)
   const { boundVariables, scales } = keptBindings(node, kept)
+  // What the owner records wins over what the layer showed when it was removed, which an edit
+  // to the record since may have changed.
+  const values: Partial<SceneNode> = {
+    ...structuredClone(kept.values),
+    ...overrideValueChanges(kept.fields, node.componentScale, boundVariables)
+  }
+  // Recorded strokes hold the line values of when they were recorded; line fields recorded or
+  // bound since win, as a new copy draws them.
+  applySyncedStrokeLines(
+    node,
+    values,
+    (field) => Object.hasOwn(values, field) || Object.hasOwn(boundVariables, field)
+  )
   if (!isEqual(boundVariables, node.boundVariables)) values.boundVariables = boundVariables
   if (!isEqual(scales, node.variableBindingScales)) values.variableBindingScales = scales
   const assigns = Object.keys(kept.assignments).length > 0

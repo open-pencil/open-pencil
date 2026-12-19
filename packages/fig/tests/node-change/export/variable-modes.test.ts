@@ -55,7 +55,7 @@ function claimWith(variableModes: Record<string, string>, recorded = false) {
   graph.updateNode(nested.id, { variableModes })
   if (recorded) {
     const field = variableModeOverrideField(SIZES)
-    setInstanceOverride(outer.instanceOverrides, overrideTargetPath(nested), field)
+    setInstanceOverride(outer.instanceOverrides, overrideTargetPath(nested), field, COMPACT)
   }
   const layer: SceneNode | undefined = graph.getNode(nested.id)
   if (!layer) {
@@ -84,7 +84,7 @@ test('an instance record follows its component unless it sets its own modes', ()
   const { graph, outer } = cardWithNestedLeaf()
   const followed: KiwiNodeChange = {}
   applyVariableModes({ graph }, outer, followed)
-  setInstanceOverride(outer.instanceOverrides, [], 'variableModes')
+  setInstanceOverride(outer.instanceOverrides, [], 'variableModes', { ...outer.variableModes })
   const own: KiwiNodeChange = {}
   applyVariableModes({ graph }, outer, own)
 
