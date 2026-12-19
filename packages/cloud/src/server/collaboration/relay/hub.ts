@@ -21,7 +21,7 @@ import {
   type RelayRoomFrame,
   type RelaySocket
 } from './connection'
-import { admitsFormat, holdToRecordedFormat, mayWrite, resumeFormat } from './format'
+import { admitsFormat, holdToRecordedFormat, keepsFormat, mayWrite, resumeFormat } from './format'
 import { beginRoomLoad, RoomLoadRefusedError } from './loads'
 import { openRoomLog } from './log'
 import type { CollaborationRelayOptions } from './options'
@@ -466,9 +466,10 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
     maximumUpdateBytes: maximumRoomBytes,
     authTimeoutMs,
     admit,
-    refreshed(peer) {
+    async refreshed(peer) {
       const room = rooms.get(peer.authorization.roomId)
-      if (!room || admitsFormat(room, peer.socket, peer.authorization)) remember(peer)
+      if (!room || (await keepsFormat(room, peer, options.currentRoomFormat, report)))
+        remember(peer)
     },
     deliver,
     depart,

@@ -153,6 +153,50 @@ describe('collaboration relay admission', () => {
     await hub.close()
   })
 
+  test('a refreshed ticket is held to a format the document records meanwhile', async () => {
+    let recorded = 7
+    const { relay: hub } = startTestRelay({ currentRoomFormat: async () => recorded })
+    const principal = user('older')
+    const older = await join(hub, { principal, treeFormat: 7 })
+    const token = await relayTicket({ documentId, permission: 'edit', principal, treeFormat: 7 })
+    older.send({ type: 'auth', token })
+    // A newer build gets an edit ticket and has not joined; the older one is still unexpired.
+    recorded = 8
+    older.send({ type: 'auth', token })
+    await until(() => older.closed !== null)
+    expect(older.closed?.code).toBe(RELAY_CLOSE.outdated)
+    await hub.close()
+  })
+
+  test('a refreshed ticket keeps its editor when the recorded format cannot be read', async () => {
+    let readable = true
+    let failed = 0
+    const { relay: hub } = startTestRelay({
+      currentRoomFormat: async () => {
+        if (readable) return 7
+        failed++
+        throw new Error('Database unavailable')
+      }
+    })
+    const principal = user('editor')
+    const editor = await join(hub, { principal, treeFormat: 7 })
+    const reader = await join(hub, { permission: 'view' })
+    readable = false
+    editor.send({
+      type: 'auth',
+      token: await relayTicket({ documentId, permission: 'edit', principal, treeFormat: 7 })
+    })
+    editor.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.yjsUpdate,
+      target: null,
+      payload: textUpdate('kept')
+    })
+    await until(() => reader.messages(COLLAB_ACTIONS.yjsUpdate).length > 0)
+    expect([failed, editor.closed]).toEqual([1, null])
+    await hub.close()
+  })
+
   test('refuses sockets without a valid ticket for the room', async () => {
     const { relay: hub } = startTestRelay({ authTimeoutMs: 5 })
     const silent = connectTestClient((socket) => hub.connect(socket))

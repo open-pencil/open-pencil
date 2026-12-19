@@ -1,7 +1,8 @@
 import { RELAY_CLOSE } from '#cloud/contract'
 
-import type { RelayAuthorization } from './authorize'
-import type { RelaySocket } from './connection'
+import { ticketIds, type RelayAuthorization } from './authorize'
+import type { RelayPeer, RelaySocket } from './connection'
+import type { RelayErrorIds } from './options'
 import type { Room } from './room'
 
 /**
@@ -59,6 +60,23 @@ export function admitsFormat(
   if (!belowFormat(room, authorization)) return true
   socket.close(RELAY_CLOSE.outdated, 'A newer build edits this room')
   return false
+}
+
+/**
+ * Whether a peer of the room may stay with the ticket it refreshed. A newer build may have an edit
+ * ticket and not have joined yet, so the document's recorded format holds the peer as it holds one
+ * that joins; when it cannot be read, the room's own format still does.
+ */
+export async function keepsFormat(
+  room: Room,
+  peer: Pick<RelayPeer, 'socket' | 'authorization'>,
+  recorded: ((documentId: string) => Promise<number>) | undefined,
+  report: (message: string, error: unknown, ids: RelayErrorIds) => void
+): Promise<boolean> {
+  await holdToRecordedFormat(room, recorded).catch((error: unknown) =>
+    report('Reading the format a document records failed', error, ticketIds(peer.authorization))
+  )
+  return admitsFormat(room, peer.socket, peer.authorization)
 }
 
 /** An older editor never stays beside a newer one, so the editors a relay resumes share one. */
