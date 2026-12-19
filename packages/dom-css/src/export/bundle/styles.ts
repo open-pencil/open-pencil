@@ -3,8 +3,6 @@ import { tokenStylesheet, type TokenStylesheetFormat } from '#dom-css/tokens/sty
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
-import { omit, pick } from 'es-toolkit/object'
-import { isEmptyObject } from 'es-toolkit/predicate'
 
 import { mapElements, mergeClassNames, styleDeclarations } from '../html'
 
@@ -33,44 +31,40 @@ function supportedRule(selector: string, style: DesignStyleDeclaration | undefin
 }
 
 /**
- * A class named by a hash of the declarations its rules hold, so equal corners share it, and
- * fragments set into one page do not restyle each other.
- */
-function cornerClass(...declared: DesignStyleDeclaration[]): string {
-  const hash = sha256(utf8ToBytes(JSON.stringify(declared)))
-  return `op-corner-${bytesToHex(hash).slice(0, 10)}`
-}
-
-/**
- * `nodes` left styled inline but for what a smoothed corner draws differently where browsers have
- * `corner-shape`: a `style` attribute holds no condition and wins over a rule that does, so those
- * properties go to a class, whose rules a `<style>` beside the layers holds.
+ * `nodes` left styled inline, with what a smoothed corner draws differently where browsers have
+ * `corner-shape`. A `style` attribute holds no condition, so such a property reads a custom
+ * property there and falls back to its own value; the rules that set those, for a `<style>` beside
+ * the layers, hold the condition. A page's own rules, or one that drops the `<style>`, leave the
+ * layer its radius. `corner-shape` itself needs no condition, as other browsers ignore it.
  */
 export function supportedClasses(nodes: readonly DesignNode[]): {
   nodes: DesignNode[]
   css: string
 } {
-  const rules = new Map<string, string>()
+  const rules = new Set<string>()
   const styled = mapElements(nodes, (node, children) => {
     const { plain, supported } = splitSupported(node.inlineStyle)
-    if (isEmptyObject(supported)) return { ...node, children }
-    const properties = Object.keys(supported)
-    const everywhere = pick(plain, properties)
-    const name = cornerClass(everywhere, supported)
-    const selector = `.${name}`
-    const rule = styleDeclarations(everywhere)
-    rules.set(
-      name,
-      `${rule ? `${selector}{${rule}}` : ''}${supportedRule(selector, node.inlineStyle)}`
-    )
+    const inlineStyle: DesignStyleDeclaration = { ...plain }
+    const conditional: DesignStyleDeclaration = {}
+    for (const [property, value] of Object.entries(supported)) {
+      if (Object.hasOwn(plain, property)) {
+        conditional[`--op-${property}`] = value
+        inlineStyle[property] = `var(--op-${property}, ${plain[property]})`
+      } else inlineStyle[property] = value
+    }
+    const declarations = styleDeclarations(conditional)
+    if (!declarations) return { ...node, inlineStyle, children }
+    // Named by its declarations, so equal corners share a rule, also across fragments in one page.
+    const name = `op-corner-${bytesToHex(sha256(utf8ToBytes(declarations))).slice(0, 10)}`
+    rules.add(`@supports ${CORNER_SHAPE_SUPPORT}{.${name}{${declarations}}}`)
     return {
       ...node,
       attrs: { ...node.attrs, class: mergeClassNames(node.attrs.class, name) ?? name },
-      inlineStyle: omit(plain, properties),
+      inlineStyle,
       children
     }
   })
-  return { nodes: styled, css: [...rules.values()].join('') }
+  return { nodes: styled, css: [...rules].join('') }
 }
 
 /**

@@ -41,11 +41,11 @@ describe('smoothed corners behind @supports', () => {
   test('a fragment keeps the layer’s radius inline and brings the rule, once for equal corners', async () => {
     const html = await page({}, SMOOTHED, SMOOTHED, { cornerRadius: 8 })
     const name = /class="(op-corner-[0-9a-f]{10})"/.exec(html)?.[1]
-    const rules = `.${name}{border-radius: 40px}@supports (corner-shape: round){.${name}{border-radius: 47.12px; corner-shape: superellipse(1.29)}}`
+    const rules = `@supports (corner-shape: round){.${name}{--op-border-radius: 47.12px}}`
     expect(html.startsWith(`<style>${rules}</style>`)).toBe(true)
     expect(html.split(`class="${name}"`)).toHaveLength(3)
-    // A style attribute would win over the rule.
-    expect(html.slice(html.indexOf('</style>'))).not.toContain('border-radius: 40px')
+    expect(html.split('border-radius: var(--op-border-radius, 40px)')).toHaveLength(3)
+    expect(html.split('corner-shape: superellipse(1.29)')).toHaveLength(3)
     expect(html).toContain('border-radius: 8px')
   })
 
