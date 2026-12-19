@@ -1,4 +1,5 @@
 import { CORNER_SHAPE_SUPPORT, splitSupported } from '#dom-css/supports'
+import { readTailwindStylesheet } from '#dom-css/tailwind/stylesheets'
 import { tokenStylesheet, type TokenStylesheetFormat } from '#dom-css/tokens/stylesheet'
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -97,12 +98,8 @@ export function styleClasses(nodes: readonly DesignNode[]): {
  */
 let tailwindSources: Promise<[theme: string, utilities: string]> | undefined
 
-async function readTailwindSources(): Promise<[theme: string, utilities: string]> {
-  const { readFile } = await import(/* @vite-ignore */ 'node:fs/promises')
-  return Promise.all([
-    readFile(new URL(import.meta.resolve('tailwindcss/theme.css')), 'utf8'),
-    readFile(new URL(import.meta.resolve('tailwindcss/utilities.css')), 'utf8')
-  ])
+function readTailwindSources(): Promise<[theme: string, utilities: string]> {
+  return Promise.all([readTailwindStylesheet('theme.css'), readTailwindStylesheet('utilities.css')])
 }
 
 /** The CSS Tailwind writes for `classNames`, with the page's token theme. */

@@ -1,3 +1,4 @@
+import { readTailwindStylesheet } from '#dom-css/tailwind/stylesheets'
 import { compile } from 'tailwindcss'
 
 export interface CompileTailwindCSSOptions {
@@ -46,20 +47,9 @@ function normalizeClasses(classes: string | Iterable<string>): string[] {
     .filter((className) => className.length > 0)
 }
 
-/** Tailwind's stylesheets by the name CSS imports them by, each named in full for bundlers. */
-const TAILWIND_STYLESHEETS: Partial<Record<string, () => string>> = {
-  tailwindcss: () => import.meta.resolve('tailwindcss/index.css'),
-  'tailwindcss/index.css': () => import.meta.resolve('tailwindcss/index.css'),
-  'tailwindcss/preflight': () => import.meta.resolve('tailwindcss/preflight.css'),
-  'tailwindcss/preflight.css': () => import.meta.resolve('tailwindcss/preflight.css'),
-  'tailwindcss/theme': () => import.meta.resolve('tailwindcss/theme.css'),
-  'tailwindcss/theme.css': () => import.meta.resolve('tailwindcss/theme.css'),
-  'tailwindcss/utilities': () => import.meta.resolve('tailwindcss/utilities.css'),
-  'tailwindcss/utilities.css': () => import.meta.resolve('tailwindcss/utilities.css')
-}
-
 async function loadTailwindStylesheet(id: string): Promise<string> {
-  const url = new URL(TAILWIND_STYLESHEETS[id]?.() ?? import.meta.resolve(id))
+  if (id === 'tailwindcss') return readTailwindStylesheet('index.css')
+  if (id.startsWith('tailwindcss/')) return readTailwindStylesheet(id.slice('tailwindcss/'.length))
   const { readFile } = await import(/* @vite-ignore */ 'node:fs/promises')
-  return readFile(url, 'utf8')
+  return readFile(new URL(import.meta.resolve(id)), 'utf8')
 }

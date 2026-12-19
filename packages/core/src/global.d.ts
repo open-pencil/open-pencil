@@ -32,6 +32,11 @@ declare module '*.woff2' {
   export default path
 }
 
+declare module '*.css' {
+  const path: string
+  export default path
+}
+
 declare module '*.wasm' {
   const path: string
   export default path

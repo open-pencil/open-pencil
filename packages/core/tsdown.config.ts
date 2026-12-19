@@ -12,6 +12,6 @@ export default defineConfig(
     // Core's modules may run code when imported, so their imports keep their order.
     treeshake: true,
     // The runtime assets modules' file imports stay as written, for the host's Vite or Bun.
-    neverBundle: [/\?url$/, /\.(?:ttf|woff2|wasm)$/]
+    neverBundle: [/\?url$/, /\.(?:ttf|woff2|wasm|css)$/]
   })
 )
