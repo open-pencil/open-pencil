@@ -71,6 +71,7 @@ export function createSaveActions({
     getDownloadName,
     setSavedVersion,
     setLastWriteTime,
+    currentVersion,
     buildCover,
     listStatuses,
     onFileReplaced: startWatchingFile,

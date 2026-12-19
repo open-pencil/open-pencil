@@ -28,6 +28,8 @@ type DocumentWriterOptions = {
   /** The file name a keeper is handed. */
   getDownloadName: () => string | null
   setSavedVersion: (version: number) => void
+  /** The document's content revision now, which a save's `version` names as it was at export. */
+  currentVersion: () => number
   setLastWriteTime: (time: number) => void
   /** Draws the cover storage shows of the document as it is saved, with the provider's `draw`. */
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
@@ -112,6 +114,7 @@ export function createDocumentWriter({
   getDownloadName,
   setSavedVersion,
   setLastWriteTime,
+  currentVersion,
   buildCover,
   listStatuses,
   onFileReplaced,
@@ -141,8 +144,10 @@ export function createDocumentWriter({
         // Drawn before the file is read out, from the same state the file holds.
         const draw = storageCoverDrawer(storage.providerId)
         const coverBytes = draw ? (buildCover?.(draw) ?? null) : null
+        // Listed from the live document, which is the file's state only while no edit has come
+        // since the export began; after one, the provider keeps its last list.
         const list = storageStatusLister(storage.providerId)
-        const statuses = list ? listStatuses?.(list) : undefined
+        const statuses = list && currentVersion() === version ? listStatuses?.(list) : undefined
         await persistStorageCanvasLocally({
           ...storageLocationOf(storage),
           canvasId: storage.documentId,

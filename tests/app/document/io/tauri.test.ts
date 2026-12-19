@@ -62,6 +62,7 @@ function writer(options: Partial<Parameters<typeof createDocumentWriter>[0]> = {
     getDownloadName: () => null,
     setSavedVersion: () => undefined,
     setLastWriteTime: () => undefined,
+    currentVersion: () => 0,
     ...options
   })
 }
