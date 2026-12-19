@@ -41,6 +41,19 @@ describe('scaling a vector', () => {
   })
 })
 
+test("scales a stroke's paint as it scales a fill, with its weight and dash", () => {
+  const graph = new SceneGraph()
+  const box = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
+    strokes: [{ ...pattern, weight: 3, align: 'INSIDE', dashPattern: [5, 2] }]
+  })
+  expect(scaleNodeChanges(box, 2, false).strokes?.[0]).toMatchObject({
+    scale: 2,
+    patternSpacing: { x: 8, y: 12 },
+    weight: 6,
+    dashPattern: [10, 4]
+  })
+})
+
 describe('scaling text on a path', () => {
   const curve: TextPathData = {
     network: {

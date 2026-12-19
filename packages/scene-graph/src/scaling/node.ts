@@ -22,14 +22,6 @@ function scaledOptional(value: number | null, scale: number): number | null {
   return value == null ? null : value * scale
 }
 
-function scaledStrokes(strokes: readonly Stroke[], scale: number): Stroke[] {
-  return strokes.map((stroke) => ({
-    ...structuredClone(stroke),
-    weight: stroke.weight * scale,
-    dashPattern: stroke.dashPattern?.map((value) => value * scale)
-  }))
-}
-
 function scaledEffects(effects: readonly Effect[], scale: number): Effect[] {
   return effects.map((effect) => ({
     ...structuredClone(effect),
@@ -47,8 +39,8 @@ function scaledEffects(effects: readonly Effect[], scale: number): Effect[] {
   }))
 }
 
-function scaledFills(fills: readonly Fill[], scale: number): Fill[] {
-  return fills.map((fill) => ({
+function scaledPaints<Paint extends Fill>(paints: readonly Paint[], scale: number): Paint[] {
+  return paints.map((fill) => ({
     ...structuredClone(fill),
     scale: fill.scale == null ? undefined : fill.scale * scale,
     spacing: fill.spacing == null ? undefined : fill.spacing * scale,
@@ -58,6 +50,15 @@ function scaledFills(fills: readonly Fill[], scale: number): Fill[] {
     noiseSize: fill.noiseSize
       ? { x: fill.noiseSize.x * scale, y: fill.noiseSize.y * scale }
       : undefined
+  }))
+}
+
+/** A stroke is a paint plus its geometry, so its paint scales as a fill does. */
+function scaledStrokes(strokes: readonly Stroke[], scale: number): Stroke[] {
+  return scaledPaints(strokes, scale).map((stroke) => ({
+    ...stroke,
+    weight: stroke.weight * scale,
+    dashPattern: stroke.dashPattern?.map((value) => value * scale)
   }))
 }
 
@@ -178,7 +179,7 @@ function scaledVectorNetwork(
   }
   // A region's own paints scale as the layer's do.
   for (const region of network.regions) {
-    if (region.fills) region.fills = scaledFills(region.fills, scale)
+    if (region.fills) region.fills = scaledPaints(region.fills, scale)
   }
   return network
 }
@@ -263,7 +264,7 @@ const FIELD_SCALERS: FieldScalers = {
   borderBottomWeight: times,
   borderLeftWeight: times,
   effects: scaledEffects,
-  fills: scaledFills,
+  fills: scaledPaints,
   layoutGrids: scaledLayoutGrids,
   vectorNetwork: scaledVectorNetwork,
   // A path that changes shape keeps fitting the path it scales with.
