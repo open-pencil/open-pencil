@@ -36,7 +36,14 @@ export interface StructuralLayer {
    * Set while the layer looks for its next segment in slot content: it goes to every slot frame
    * that might hold it, and only the one whose content does takes it.
    */
-  readonly throughSlot?: boolean
+  readonly slotSearch?: SlotSearch
+}
+
+/** The slot frames one layer was sent to, shared by them: once none holds it, it is unresolved. */
+export interface SlotSearch {
+  /** Slot frames that have not looked for the layer yet. */
+  open: number
+  found: boolean
 }
 
 export interface PropertyLayer {

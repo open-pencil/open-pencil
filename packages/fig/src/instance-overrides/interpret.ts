@@ -246,18 +246,29 @@ function interpretRoot(
       const { count, topChild } = findStaticSegment(index, id, segment)
       if (!topChild?.guid) {
         // A layer of slot content is found once the slot frame holding it knows its content.
-        // Only a slot branch finding nothing was speculative; two matches are a wrong path.
+        // One slot branch finding nothing was speculative, unless every branch does; two
+        // matches are a wrong path.
         const slots = count === 0 ? slotFramesBelow(id) : []
-        for (const childId of slots) route(childId, { ...layer, throughSlot: true })
-        if (slots.length === 0 && (count !== 0 || !layer.throughSlot))
+        const search = layer.slotSearch
+        if (slots.length > 0) {
+          const shared = search ?? { open: 0, found: false }
+          shared.open += search ? slots.length - 1 : slots.length
+          for (const childId of slots) route(childId, { ...layer, slotSearch: shared })
+        } else if (count !== 0 || !search) {
           unresolvedStructural(layer, new SegmentError(count, segment))
+        } else {
+          search.open -= 1
+          if (search.open === 0 && !search.found)
+            unresolvedStructural(layer, new SegmentError(count, segment))
+        }
         continue
       }
+      if (layer.slotSearch) layer.slotSearch.found = true
       const direct = recordMatches(topChild, segment)
       route(guidToString(topChild.guid), {
         ...layer,
         path: direct ? layer.path.slice(1) : layer.path,
-        throughSlot: false
+        slotSearch: undefined
       })
     }
     return routed
