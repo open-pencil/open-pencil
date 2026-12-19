@@ -1,5 +1,5 @@
 import { createEventHook, createGlobalState } from '@vueuse/core'
-import { computed, ref, watch, type WritableComputedRef } from 'vue'
+import { computed, ref, shallowRef, watch, type WritableComputedRef } from 'vue'
 
 import {
   commentAnchor,
@@ -44,13 +44,17 @@ function preference<K extends keyof CommentPreferences>(
  * Changes are document changes but never undo steps, as in Figma.
  *
  * Escape closes things in order: the composer and the card's popover close themselves, and the
- * app's Escape shortcut asks `closeCard` before the editor's Escape leaves the Comment tool.
+ * app dismisses an expanded cluster before the editor's Escape leaves the Comment tool.
  */
 export const useComments = createGlobalState(() => {
   const identity = useCollabIdentity()
   const storeRef = useActiveEditorStoreRef()
 
   const open = createOpenComments()
+  const expandedCluster = shallowRef<ReadonlySet<string> | null>(null)
+  watch(storeRef, () => {
+    expandedCluster.value = null
+  })
   const { activeThreadId, draft, draftText, draftPicked, replyDraftOf, setReplyDraft } = open
   /** Deleting asks first; the confirmation dialog listens for which thread. */
   const deleteRequested = createEventHook<string>()
@@ -124,6 +128,13 @@ export const useComments = createGlobalState(() => {
     draft.value = null
     activeThreadId.value = null
     return open
+  }
+
+  function dismiss(): boolean {
+    if (closeCard()) return true
+    if (!expandedCluster.value) return false
+    expandedCluster.value = null
+    return true
   }
 
   function addThread(text: string) {
@@ -203,6 +214,8 @@ export const useComments = createGlobalState(() => {
   return {
     threads,
     activeThreadId,
+    expandedCluster,
+    dismiss,
     draft,
     draftText,
     draftPicked,
