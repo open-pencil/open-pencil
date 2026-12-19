@@ -1,5 +1,5 @@
 import type { Canvas, Path } from '@open-pencil/canvaskit'
-import type { SceneNode, Stroke, StrokeCap, VectorNetwork } from '@open-pencil/scene-graph'
+import type { SceneNode, Stroke, StrokeCap } from '@open-pencil/scene-graph'
 import {
   collectArrowEndpoints,
   hasTrimmedShaft,
@@ -7,6 +7,7 @@ import {
   trimArrowShafts
 } from '@open-pencil/scene-graph/arrow-caps'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import {
@@ -25,12 +26,7 @@ import { sideDashSpans } from './sides'
  */
 export function lineStrokePath(node: SceneNode, weight: number, cap: StrokeCap) {
   const { start, end } = lineStrokeEnds(node.width, node.height, weight, cap)
-  const still = { x: 0, y: 0 }
-  const network: VectorNetwork = {
-    vertices: [start, end],
-    segments: [{ start: 0, end: 1, tangentStart: still, tangentEnd: still }],
-    regions: []
-  }
+  const network = straightNetwork(start, end)
   const [from, to] = (
     hasTrimmedShaft(network, cap) ? trimArrowShafts(network, cap, weight) : network
   ).vertices

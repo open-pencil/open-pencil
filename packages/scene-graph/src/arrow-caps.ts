@@ -1,7 +1,7 @@
 import { cubicPoint } from './cubic'
 import { sideLeavingDirection } from './paths/loop'
 import type { Vector } from './primitives'
-import type { Stroke, StrokeCap, VectorNetwork, VectorSegment } from './types'
+import type { Stroke, StrokeCap, VectorNetwork, VectorSegment, VectorVertex } from './types'
 
 export type ArrowCapKind =
   | 'ARROW_LINES'
@@ -80,27 +80,31 @@ export function arrowCapOverflow(
   return overflow
 }
 
-/** An open path end that carries a head: its segment and which end of it, and its cap. */
-interface OpenArrowEnd {
-  segment: number
-  side: 'start' | 'end'
-  cap: ArrowCapKind
+/** The cap a vertex draws with: its own, or the stroke's. */
+export function vertexCap(vertex: VectorVertex, fallbackCap: StrokeCap): StrokeCap {
+  return (vertex.strokeCap as StrokeCap | undefined) ?? fallbackCap
 }
 
-/** The open ends of `network` that carry a head: vertices used by exactly one segment. */
-function openArrowEnds(network: VectorNetwork, fallbackCap: StrokeCap): OpenArrowEnd[] {
+/** An open path end: its segment and which end of it, and its cap. */
+export interface OpenPathEnd {
+  segment: number
+  side: 'start' | 'end'
+  cap: StrokeCap
+}
+
+/** The open ends of `network`: vertices used by exactly one segment. */
+export function openPathEnds(network: VectorNetwork, fallbackCap: StrokeCap): OpenPathEnd[] {
   const degrees = Array.from({ length: network.vertices.length }, () => 0)
   for (const segment of network.segments) {
     degrees[segment.start]++
     degrees[segment.end]++
   }
-  const ends: OpenArrowEnd[] = []
+  const ends: OpenPathEnd[] = []
   network.segments.forEach((segment, index) => {
     for (const side of ['start', 'end'] as const) {
       const vertex = network.vertices[segment[side]]
       if (degrees[segment[side]] !== 1) continue
-      const cap = (vertex.strokeCap as StrokeCap | undefined) ?? fallbackCap
-      if (isArrowCap(cap)) ends.push({ segment: index, side, cap })
+      ends.push({ segment: index, side, cap: vertexCap(vertex, fallbackCap) })
     }
   })
   return ends
@@ -148,13 +152,63 @@ export function collectArrowEndpoints(
   fallbackCap: StrokeCap
 ): ArrowEndpoint[] {
   const endpoints: ArrowEndpoint[] = []
-  for (const { segment: index, side, cap } of openArrowEnds(network, fallbackCap)) {
+  for (const { segment: index, side, cap } of openPathEnds(network, fallbackCap)) {
+    if (!isArrowCap(cap)) continue
     const angle = arrowEndpointAngle(network, index, side)
     if (angle === null) continue
     const { x, y } = network.vertices[network.segments[index][side]]
     endpoints.push({ x, y, angle, cap })
   }
   return endpoints
+}
+
+/** A round or square cap on one end of a path, drawn past the end its line stops flat at. */
+export interface PlainEndCap {
+  x: number
+  y: number
+  /** Direction the cap reaches in, in radians, away from the path. */
+  angle: number
+  cap: 'ROUND' | 'SQUARE'
+}
+
+function isPlainCap(cap: StrokeCap): cap is PlainEndCap['cap'] {
+  return cap === 'ROUND' || cap === 'SQUARE'
+}
+
+/**
+ * The round and square caps to draw at `network`'s open ends one by one, over a line stroked
+ * flat, or null when every end without a head takes the stroke's own cap and one stroke draws
+ * them all.
+ */
+export function ownEndCaps(network: VectorNetwork, fallbackCap: StrokeCap): PlainEndCap[] | null {
+  const ends = openPathEnds(network, fallbackCap).filter(({ cap }) => !isArrowCap(cap))
+  const shared = isArrowCap(fallbackCap) ? 'NONE' : fallbackCap
+  if (ends.every(({ cap }) => cap === shared)) return null
+  const caps: PlainEndCap[] = []
+  for (const { segment, side, cap } of ends) {
+    if (!isPlainCap(cap)) continue
+    const angle = arrowEndpointAngle(network, segment, side)
+    if (angle === null) continue
+    const { x, y } = network.vertices[network.segments[segment][side]]
+    caps.push({ x, y, angle, cap })
+  }
+  return caps
+}
+
+/** Corners of a square cap, half a weight past the end, in drawing order. */
+export function squareCapPoints(
+  x: number,
+  y: number,
+  angle: number,
+  weight: number
+): [Vector, Vector, Vector, Vector] {
+  const { dir, perp } = headAxes(angle)
+  const half = weight / 2
+  const at = (out: number, side: number) => ({
+    x: x + out * dir.x + side * perp.x,
+    y: y + out * dir.y + side * perp.y
+  })
+  return [at(0, -half), at(half, -half), at(half, half), at(0, half)]
 }
 
 /**
@@ -250,9 +304,7 @@ function trimsShaft(cap: StrokeCap | undefined): boolean {
 
 /** Whether any open end of `network` carries a head the line stops short of. */
 export function hasTrimmedShaft(network: VectorNetwork, fallbackCap: StrokeCap): boolean {
-  return network.vertices.some((vertex) =>
-    trimsShaft((vertex.strokeCap as StrokeCap | undefined) ?? fallbackCap)
-  )
+  return network.vertices.some((vertex) => trimsShaft(vertexCap(vertex, fallbackCap)))
 }
 
 /**
@@ -266,7 +318,7 @@ export function trimArrowShafts(
 ): VectorNetwork {
   const trimmed = structuredClone(network)
   // By segment and side, not position: an open path's two ends may meet at one point.
-  for (const { segment, side, cap } of openArrowEnds(network, fallbackCap)) {
+  for (const { segment, side, cap } of openPathEnds(network, fallbackCap)) {
     if (!trimsShaft(cap)) continue
     trimSegmentEnd(trimmed, trimmed.segments[segment], side === 'end', SHAFT_TRIM * weight)
   }

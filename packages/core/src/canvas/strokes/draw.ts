@@ -5,9 +5,10 @@ import {
   circleCapRadius,
   diamondCapPoints,
   equilateralArrowPoints,
+  squareCapPoints,
   triangleCapPoints
 } from '@open-pencil/scene-graph/arrow-caps'
-import type { ArrowEndpoint, ArrowWing } from '@open-pencil/scene-graph/arrow-caps'
+import type { ArrowEndpoint, ArrowWing, PlainEndCap } from '@open-pencil/scene-graph/arrow-caps'
 import { nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import { drawsStroke, strokeAlignShare } from '@open-pencil/scene-graph/geometry'
 import { drawnImageHash } from '@open-pencil/scene-graph/images'
@@ -184,6 +185,21 @@ export function arrowHeadPath(
     return builder.detachAndDelete()
   }
   return polygonPath(r, POLYGON_HEADS[cap](x, y, angle, weight))
+}
+
+/** The area a round or square cap adds past the end of a line stroked flat. */
+export function endCapPath(
+  r: SkiaRenderer,
+  { x, y, angle, cap }: PlainEndCap,
+  weight: number
+): Path {
+  if (cap === 'SQUARE') return polygonPath(r, squareCapPoints(x, y, angle, weight))
+  const radius = weight / 2
+  const box = r.ck.LTRBRect(x - radius, y - radius, x + radius, y + radius)
+  const builder = new r.ck.PathBuilder()
+  builder.arcToOval(box, (angle * 180) / Math.PI - 90, 180, true)
+  builder.close()
+  return builder.detachAndDelete()
 }
 
 /**

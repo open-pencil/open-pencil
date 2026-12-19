@@ -1,0 +1,1 @@
+- Paths from Figma with a round or square cap on one end draw and export to SVG with it.
