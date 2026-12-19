@@ -41,6 +41,8 @@ interface Migration {
   readonly owners: Set<string>
   /** The copies migrated so far, under the ids they had, which name no instance of their own. */
   readonly copies: Set<string>
+  /** Layers found to be an instance's own, which hold what was recorded for them as copies. */
+  readonly settled: Set<string>
   /** The layers whose subtrees were searched for instances already. */
   readonly walked: Set<string>
 }
@@ -163,8 +165,22 @@ function settleUnpaired(
   for (const target of targets) {
     if (paired.has(target) || target.type === 'INSTANCE' || isInstanceLayerId(target.id)) continue
     if (copiesExistingLayer(migration, target)) migration.graph.deleteNode(target.id)
-    else target.componentId = null
+    else {
+      target.componentId = null
+      settleOwn(migration, target)
+    }
   }
+}
+
+/**
+ * Marks a layer found to be the instance's own, and the layers in it, as settled: what was
+ * recorded for them as copies is their own value now, so nothing waits to be moved. An instance
+ * among them keeps its record, which its own component may still settle.
+ */
+function settleOwn(migration: Migration, layer: SceneNode): void {
+  if (layer.type === 'INSTANCE') return
+  migration.settled.add(layer.id)
+  for (const child of migration.graph.getChildren(layer.id)) settleOwn(migration, child)
 }
 
 function migrateCopies(
@@ -321,6 +337,7 @@ export function migrateInstanceLayers(graph: SceneGraph): void {
     legacy,
     owners: new Set(),
     copies: new Set(),
+    settled: new Set(),
     walked: new Set()
   }
   const root = graph.getNode(graph.rootId)
@@ -332,7 +349,7 @@ export function migrateInstanceLayers(graph: SceneGraph): void {
     const address = parseInstanceLayerId(current(migration, copyId))
     const owner = address ? graph.getNode(address.owner) : undefined
     const copy = graph.getNode(copyId)
-    if (copy && !address) unresolved.add(copyId)
+    if (copy && !address && !migration.settled.has(copyId)) unresolved.add(copyId)
     if (!address || !owner || !copy) continue
     for (const [field, value] of fields)
       if (field !== 'sourceComponentId' && field !== 'componentId')
