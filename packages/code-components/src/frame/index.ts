@@ -147,6 +147,9 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     if (stopped) throw new Error('The component host stopped.')
   }
 
+  /** Counts the reads of a render, so only the newest gives the styles back. */
+  let reads = 0
+
   /**
    * What `mount` rendered. It is read with the other mounts' compiled styles switched off, so
    * one component's rules never style another's read.
@@ -160,14 +163,14 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     current(signal)
     const declared = { props: mount.component.props, slots: mount.slots }
     if (reads === false) return declared
-    const others = Array.from(mounts.values(), (each) => each.style).filter(
-      (style) => style !== mount.style && !style.disabled
-    )
-    for (const style of others) style.disabled = true
+    // The newest read owns which styles apply. One still running past its deadline, when the
+    // next request has entered, finds this read's styles set and leaves them as they are.
+    const read = ++reads
+    for (const each of mounts.values()) each.style.disabled = each !== mount
     try {
       return { ...declared, snapshot: await snapshot(mount.element) }
     } finally {
-      for (const style of others) style.disabled = false
+      if (read === reads) for (const each of mounts.values()) each.style.disabled = false
     }
   }
 
