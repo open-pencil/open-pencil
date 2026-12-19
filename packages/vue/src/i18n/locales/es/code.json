@@ -28,5 +28,9 @@
   "sameParentToEdit": "Selecciona capas con el mismo elemento padre antes de editar el código.",
   "unknownProperty": "Propiedad de OpenPencil desconocida: «{name}».",
   "unknownElement": "Elemento de OpenPencil desconocido: <{name}>.",
-  "invalidSyntax": "Sintaxis JSX no válida."
+  "invalidSyntax": "Sintaxis JSX no válida.",
+  "componentResetProps": "Restablecer propiedades",
+  "componentAddSlotFrame": "Añadir un marco al slot",
+  "renderedBy": "Renderizado por {component}",
+  "renderedHint": "Solo lectura. Para cambiarlo, modifica el código fuente o las propiedades del componente."
 }

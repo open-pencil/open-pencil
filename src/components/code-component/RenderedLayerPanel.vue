@@ -19,7 +19,7 @@ import PanelSection from '@/components/ui/panel/PanelSection.vue'
 const { node } = defineProps<{ node: SceneNode }>()
 
 const store = useEditorStore()
-const panels = useMessages('panels')
+const code = useMessages('code')
 
 /** The component that rendered the layer, with the line of its file the layer's element is on. */
 const origin = computed(() => {
@@ -42,11 +42,11 @@ const origin = computed(() => {
     </PanelHeader>
     <PanelSection
       v-if="origin"
-      :label="panels.codeRenderedBy({ component: origin })"
+      :label="code.renderedBy({ component: origin })"
       :ui="{ title: 'text-component' }"
       data-test-id="rendered-layer-origin"
     >
-      <p class="text-2xs leading-snug text-muted">{{ panels.codeRenderedHint }}</p>
+      <p class="text-2xs leading-snug text-muted">{{ code.renderedHint }}</p>
     </PanelSection>
   </div>
 </template>

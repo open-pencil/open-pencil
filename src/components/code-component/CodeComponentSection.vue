@@ -33,6 +33,7 @@ const { nodeId } = defineProps<{ nodeId: string }>()
 
 const store = useEditorStore()
 const panels = useMessages('panels')
+const code = useMessages('code')
 const componentSectionUI = { title: 'text-component' }
 
 /** The layer is changed in place, so each reading follows the scene's version, not the layer. */
@@ -76,7 +77,7 @@ async function rendering(change: Promise<void>) {
   >
     <template v-if="resettable" #actions>
       <IconButton
-        :label="panels.codeComponentResetProps"
+        :label="code.componentResetProps"
         data-test-id="code-props-reset"
         @click="void rendering(resetCodeInstanceProps(store, nodeId))"
       >
