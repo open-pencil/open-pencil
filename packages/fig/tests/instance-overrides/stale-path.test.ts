@@ -120,20 +120,14 @@ test('an ambiguous swap address is a wrong path, not a stale one', () => {
   ).toThrow('found 2')
 })
 
-test('an ambiguous swap address inside slot content is a wrong path too', () => {
+/** A Card with a slot its instance fills, and a swap addressing layer 7 inside the slot. */
+function swapThroughSlot(slotLayers: readonly NodeChange[]): NodeChange[] {
   const slotValue = (target: GUID) => ({
     value: { slotContentIdValue: { guid: target } },
     dataType: 'SLOT_CONTENT_ID',
     resolvedDataType: 'SLOT_CONTENT_ID'
   })
-  const twin = (id: number, position: string) => ({
-    guid: guid(id),
-    type: 'FRAME',
-    name: 'twin',
-    overrideKey: guid(7),
-    parentIndex: { guid: guid(20), position }
-  })
-  const changes = [
+  return [
     {
       guid: guid(1),
       type: 'SYMBOL',
@@ -165,10 +159,32 @@ test('an ambiguous swap address inside slot content is a wrong path too', () => 
       name: 'Filled',
       parentIndex: { guid: guid(4), position: '!' }
     },
-    twin(21, '!'),
-    twin(22, '"')
+    ...slotLayers
   ] as NodeChange[]
+}
+
+test('an ambiguous swap address inside slot content is a wrong path too', () => {
+  const twin = (id: number, position: string) => ({
+    guid: guid(id),
+    type: 'FRAME',
+    name: 'twin',
+    overrideKey: guid(7),
+    parentIndex: { guid: guid(20), position }
+  })
+  const changes = swapThroughSlot([twin(21, '!'), twin(22, '"')] as NodeChange[])
   expect(() =>
     interpretInstance(changes, '1:4', { onUnresolvedAssignment: () => undefined })
   ).toThrow('found 2')
+})
+
+test('a swap no slot content holds is reported like any missing target', () => {
+  const diagnostics: InstancePathDiagnostic[] = []
+  interpretInstance(swapThroughSlot([]), '1:4', {
+    onUnresolvedAssignment: (diagnostic) => diagnostics.push(diagnostic)
+  })
+
+  expect(diagnostics.map(({ reason, path }) => ({ reason, path }))).toEqual([
+    { reason: 'missing-target', path: [guid(7)] }
+  ])
+  expect(() => interpretInstance(swapThroughSlot([]), '1:4')).toThrow('found 0')
 })
