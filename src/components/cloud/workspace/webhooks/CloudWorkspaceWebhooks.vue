@@ -161,8 +161,9 @@ const shown = computed(() =>
           </li>
         </ul>
       </template>
+      <!-- A list that did not load is not an empty one: the failure above says why. -->
       <AppPlaceholder
-        v-else
+        v-else-if="endpoints"
         size="compact"
         :fill="false"
         :label="t.noWebhooks"

@@ -88,6 +88,12 @@ function showing(context: WebhooksTarget, endpointId: string): boolean {
   return current(context) && view.kind !== 'list' && view.endpointId === endpointId
 }
 
+/** Shows `endpoint` as the server answered it, before the list loads again. */
+function keep(endpoint: WebhookEndpoint): void {
+  webhookEndpoints.value =
+    webhookEndpoints.value?.map((entry) => (entry.id === endpoint.id ? endpoint : entry)) ?? null
+}
+
 async function reload(context: WebhooksTarget): Promise<void> {
   const endpoints = await context.client.listWebhooks(context.workspaceId)
   if (current(context)) webhookEndpoints.value = endpoints
@@ -114,20 +120,22 @@ export async function openWorkspaceWebhooks(
   webhookDeliveries.value = null
   webhookDeliveriesLoading.value = false
   webhooksLoading.value = true
-  try {
-    const [entitlements, endpoints] = await Promise.all([
-      client.getWorkspaceEntitlements(workspaceId),
-      client.listWebhooks(workspaceId)
-    ])
-    if (!current(context)) return
-    webhooksIncluded.value = entitlements.features.webhooks
-    webhookEndpoints.value = endpoints
-    webhooksShown.value = webhooksIncluded.value || endpoints.length > 0
-  } catch (error) {
-    if (current(context)) webhooksFailure.value = failureOf(error)
-  } finally {
-    if (current(context)) webhooksLoading.value = false
+  // Each answer counts on its own: a plan with webhooks shows the tab, and why its list is
+  // missing, even when the list does not load.
+  const [entitlements, endpoints] = await Promise.allSettled([
+    client.getWorkspaceEntitlements(workspaceId),
+    client.listWebhooks(workspaceId)
+  ])
+  if (!current(context)) return
+  if (entitlements.status === 'fulfilled') {
+    webhooksIncluded.value = entitlements.value.features.webhooks
+  } else {
+    webhooksFailure.value = failureOf(entitlements.reason)
   }
+  if (endpoints.status === 'fulfilled') webhookEndpoints.value = endpoints.value
+  else webhooksFailure.value = failureOf(endpoints.reason)
+  webhooksShown.value = webhooksIncluded.value || Boolean(webhookEndpoints.value?.length)
+  webhooksLoading.value = false
 }
 
 /** Forgets the workspace, as for one whose person does not administer it. */
@@ -245,7 +253,8 @@ export async function updateWorkspaceWebhook(
 ): Promise<boolean> {
   const made = await change(
     ({ client, workspaceId }) => client.updateWebhook(workspaceId, endpointId, input),
-    (_updated, context) => {
+    (updated, context) => {
+      keep(updated)
       if (showing(context, endpointId)) webhookView.value = { kind: 'endpoint', endpointId }
     }
   )
@@ -275,7 +284,8 @@ export async function deleteWorkspaceWebhook(endpointId: string): Promise<boolea
 export async function rotateWorkspaceWebhookSecret(endpointId: string): Promise<boolean> {
   const made = await change(
     ({ client, workspaceId }) => client.rotateWebhookSecret(workspaceId, endpointId),
-    ({ secret }, context) => {
+    ({ endpoint, secret }, context) => {
+      keep(endpoint)
       if (showing(context, endpointId)) webhookSecret.value = { endpointId, secret }
     }
   )

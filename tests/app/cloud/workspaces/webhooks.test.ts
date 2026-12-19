@@ -186,6 +186,44 @@ describe('workspace webhooks', () => {
     expect(webhooksShown.value).toBe(true)
   })
 
+  test('shows the tab of a plan with webhooks, and why, when its list does not load', async () => {
+    const server = fakeServer()
+    await openWorkspaceWebhooks(
+      {
+        ...server.client,
+        listWebhooks: async () => {
+          throw new CloudAPIError('Unavailable', 503)
+        }
+      },
+      WORKSPACE
+    )
+    expect(webhooksShown.value).toBe(true)
+    expect(webhooksIncluded.value).toBe(true)
+    expect(webhooksFailure.value).toBe('unavailable')
+    expect(webhooksLoading.value).toBe(false)
+  })
+
+  test('shows an endpoint as turned off when listing them again fails', async () => {
+    const server = fakeServer()
+    server.endpoints.push(endpoint('a'))
+    let lists = 0
+    await openWorkspaceWebhooks(
+      {
+        ...server.client,
+        listWebhooks: async (workspaceId) => {
+          lists += 1
+          if (lists > 1) throw new CloudAPIError('Unavailable', 503)
+          return server.client.listWebhooks(workspaceId)
+        },
+        updateWebhook: async () => ({ ...endpoint('a'), paused: 'disabled' })
+      },
+      WORKSPACE
+    )
+    expect(await setWorkspaceWebhookEnabled('a', false)).toBe(true)
+    expect(webhookEndpoints.value?.map((entry) => entry.paused)).toEqual(['disabled'])
+    expect(webhooksFailure.value).toBe('unavailable')
+  })
+
   test('names a send to a paused webhook', async () => {
     const server = fakeServer()
     server.endpoints.push(endpoint('paused'))
