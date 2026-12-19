@@ -132,7 +132,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
     })
     preparationLifecycle.delete(failure.id)
   })
-  keepCodeInstancesDrawn(editor, preparationEvents)
+  const codeInstances = keepCodeInstancesDrawn(editor)
   const preparationController = createEditorPreparationController(state, preparationEvents, {
     editor
   })
@@ -161,6 +161,9 @@ function buildEditorStore(initialGraph?: SceneGraph) {
       preparation.signal.throwIfAborted()
       if (prepared) {
         editor.commitPageSwitch(prepared)
+        // The page's code components are drawn before it counts as shown, as its fonts are.
+        await codeInstances.drawBeforePresentation(preparation, state.preparation, page?.name)
+        preparation.signal.throwIfAborted()
         preparation.update({ phase: 'preparing-render', detail: page?.name ?? null })
         await options.beforePresentation?.()
         preparation.signal.throwIfAborted()

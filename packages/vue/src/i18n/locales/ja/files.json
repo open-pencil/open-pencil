@@ -22,6 +22,7 @@
   "preparationResolvingFallbacks": "タイポグラフィを仕上げ中",
   "preparationLayout": "レイアウトを計算中",
   "preparationDrawingShaders": "シェーダーを描画中",
+  "preparationDrawingComponents": "コンポーネントを描画中",
   "preparationPreparingRender": "キャンバスを準備中",
   "importToCanvas": "キャンバスにインポート",
   "openURLHeading": "URL から開く",
