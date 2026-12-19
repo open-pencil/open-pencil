@@ -4,6 +4,7 @@ import {
   recordSceneMutations,
   type SceneMutationImpact
 } from '@open-pencil/scene-graph/mutation-impact'
+import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 
 import { createLayoutRunner } from '#core/layout/mutations'
 
@@ -60,9 +61,21 @@ export function flushPendingLayout(graph: SceneGraph): void {
   }
 }
 
-/** Whether a frame resizing would move or stretch the layer: a constraint other than left or top. */
-function followsFrameSize(node: SceneNode): boolean {
-  return node.horizontalConstraint !== 'MIN' || node.verticalConstraint !== 'MIN'
+/**
+ * Whether a frame resizing would move or stretch the layer: a constraint other than left or top,
+ * or a size that is a share of its parent or viewport, which layout gives it again.
+ */
+function followsFrameSize(graph: SceneGraph, node: SceneNode): boolean {
+  if (node.horizontalConstraint !== 'MIN' || node.verticalConstraint !== 'MIN') {
+    return true
+  }
+  if (node.relativeWidth !== null || node.relativeHeight !== null) {
+    return true
+  }
+  return (
+    FITTED_CONTAINER_TYPES.has(node.type) &&
+    graph.getChildren(node.id).some((child) => followsFrameSize(graph, child))
+  )
 }
 
 /** The layer and the layers above it, up to but not including its page. */
@@ -101,6 +114,7 @@ export function flushPendingLayoutBefore(
   const pending = pendingByGraph.get(graph)
   if (!pending || pending.flushing || pending.impact.changedNodeIds.size === 0) return
   const depends =
-    followsFrameSize(node) || (placesChildren && graph.getChildren(node.id).some(followsFrameSize))
+    followsFrameSize(graph, node) ||
+    (placesChildren && graph.getChildren(node.id).some((child) => followsFrameSize(graph, child)))
   if (depends && editsReach(graph, pending.impact, node)) flushPendingLayout(graph)
 }

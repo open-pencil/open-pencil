@@ -197,3 +197,17 @@ export function configureAutoLayoutChildSizing(
   if (fixedDerivedMainAxis) item.style.height = child.derivedLayout?.height ?? child.height
   else setMainAxisSizing(item, 'height', heightSizing, child.height, child.layoutGrow)
 }
+
+export function axesSizedByOwnLayout(frame: SceneNode): { width: boolean; height: boolean } {
+  if (frame.layoutMode === 'NONE') {
+    return { width: false, height: false }
+  }
+  if (frame.layoutMode === 'GRID') {
+    return { width: false, height: frame.gridTemplateRows.length === 0 }
+  }
+  const row = frame.layoutMode === 'HORIZONTAL'
+  return {
+    width: (row ? frame.primaryAxisSizing : frame.counterAxisSizing) === 'HUG',
+    height: (row ? frame.counterAxisSizing : frame.primaryAxisSizing) === 'HUG'
+  }
+}

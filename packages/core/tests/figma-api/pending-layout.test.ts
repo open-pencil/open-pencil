@@ -235,6 +235,63 @@ describe('geometry writes after edits', () => {
     expect([frame.width, frame.height, badge.x, badge.width]).toEqual([184, 96, 153, 48])
   })
 
+  for (const depth of [1, 2]) {
+    test(`a group ${depth} deep moved after its Fill frame widens keeps the place it was given`, () => {
+      const api = createAPI()
+      const row = api.createFrame()
+      row.layoutMode = 'HORIZONTAL'
+      row.resize(200, 100)
+      const frame = api.createFrame()
+      row.appendChild(frame)
+      frame.layoutGrow = 1
+      frame.layoutAlign = 'STRETCH'
+      const pinned = api.createRectangle()
+      pinned.resize(20, 20)
+      frame.appendChild(pinned)
+      pinned.x = 160
+      pinned.constraints = { horizontal: 'MAX', vertical: 'MIN' }
+      let group = api.group([pinned], frame)
+      for (let level = 1; level < depth; level++) {
+        group = api.group([group], frame)
+      }
+      void row.width
+      row.resize(300, 100)
+      group.x = 10
+      expect([group.x, pinned.absoluteBoundingBox.x - frame.absoluteBoundingBox.x]).toEqual([
+        10, 10
+      ])
+    })
+  }
+
+  for (const { basis, grouped } of [
+    { basis: 'VIEWPORT', grouped: true },
+    { basis: 'PARENT', grouped: false }
+  ] as const) {
+    test(`a turned layer sized as a share of its ${basis.toLowerCase()} keeps the place set after it grows${grouped ? ' in a group' : ''}`, () => {
+      const api = createAPI()
+      const column = api.createFrame()
+      column.layoutMode = 'VERTICAL'
+      column.layoutSizingHorizontal = 'HUG'
+      column.layoutSizingVertical = 'HUG'
+      const spacer = api.createRectangle()
+      spacer.resize(200, 20)
+      column.appendChild(spacer)
+      const frame = api.createFrame()
+      column.appendChild(frame)
+      frame.layoutAlign = 'STRETCH'
+      const share = api.createRectangle()
+      share.resize(40, 20)
+      frame.appendChild(share)
+      share.rotation = 45
+      const moved = grouped ? api.group([share], frame) : share
+      graphOf(api).updateNode(share.id, { relativeWidth: { basis, percent: 20 } })
+      void column.width
+      spacer.resize(300, 20)
+      moved.x = 10
+      expect([share.width, moved.x]).toEqual([60, 10])
+    })
+  }
+
   test('a layer pinned left and top waits for the next read, so a build lays out once', () => {
     const api = createAPI()
     const row = hugRow(api)
