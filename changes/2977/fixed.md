@@ -1,0 +1,1 @@
+- A Figma code layer opens as the picture of its last render instead of an empty rectangle.

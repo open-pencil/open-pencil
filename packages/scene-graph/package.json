@@ -465,6 +465,12 @@
       "import": "./dist/lottie/index.js",
       "default": "./dist/lottie/index.js"
     },
+    "./code-components": {
+      "types": "./dist/code-components/index.d.ts",
+      "bun": "./src/code-components/index.ts",
+      "import": "./dist/code-components/index.js",
+      "default": "./dist/code-components/index.js"
+    },
     "./web-page": {
       "types": "./dist/web-page/index.d.ts",
       "bun": "./src/web-page/index.ts",

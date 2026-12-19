@@ -86,6 +86,10 @@ function createRenderer(icons: IconProvider): DesignJSXRenderer {
       const { renderSpecMarkdown } = await import('#core/specs')
       await renderSpecMarkdown(graph, specId, markdown, render)
     },
+    async codeComponent(graph, instanceId) {
+      const { renderCodeInstance } = await import('#core/code-components')
+      return renderCodeInstance(graph, instanceId)
+    },
     async specInstances(markdown) {
       const { specInstanceElements } = await import('#core/specs')
       return specInstanceElements(markdown)

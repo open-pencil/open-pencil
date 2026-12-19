@@ -809,7 +809,7 @@ export function sceneNodeToKiwiWithContext(
     node.pluginData = withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.nodeType, node.type)
     applyStateGroup(context, node, nc)
   }
-  if (node.type === 'SPEC')
+  if (node.type === 'SPEC' || node.type === 'COMPONENT_RENDER')
     node.pluginData = withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.nodeType, node.type)
   if (nc.type === 'CANVAS') nc.pageType = 'DESIGN'
   if (node.type === 'BOOLEAN_OPERATION')

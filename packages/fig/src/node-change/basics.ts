@@ -9,6 +9,7 @@ const FIGMA_TYPES: Readonly<Partial<Record<SceneNode['type'], string>>> = {
   COMPONENT: 'SYMBOL',
   COMPONENT_SET: 'FRAME',
   SPEC: 'FRAME',
+  COMPONENT_RENDER: 'FRAME',
   CANVAS: 'RECTANGLE'
 }
 

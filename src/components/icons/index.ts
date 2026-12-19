@@ -1,4 +1,5 @@
 import type { Component } from 'vue'
+import IconCodeComponent from '~icons/lucide/braces'
 import IconCircle from '~icons/lucide/circle'
 import IconColumns from '~icons/lucide/columns-3'
 import IconComponentSet from '~icons/lucide/component'
@@ -77,6 +78,7 @@ export const NODE_ICONS: Partial<Record<string, typeof IconSquare>> = {
   RECTANGLE: IconSquare,
   STICKY: IconStickyNote,
   SPEC: IconSpec,
+  COMPONENT_RENDER: IconCodeComponent,
   CONNECTOR: IconSpline
 }
 
