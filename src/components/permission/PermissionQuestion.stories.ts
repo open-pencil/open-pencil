@@ -286,6 +286,10 @@ export const MCPTool = meta.story({
         name: 'Let Claude Code use Search Products from Product Hunt?'
       })
     ).toBeVisible()
+    await userEvent.tab()
+    await expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'mcp__Product_Hunt__search_products'
+    )
   }
 })
 
@@ -295,6 +299,8 @@ export const LongPlan = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('button', { name: 'No, keep planning' })).toBeVisible()
+    await userEvent.tab()
+    await expect(await screen.findByRole('tooltip')).toHaveTextContent('Approve Plan')
   }
 })
 

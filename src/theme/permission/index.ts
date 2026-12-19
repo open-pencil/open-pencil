@@ -10,7 +10,8 @@ export default {
     icon: 'size-10 shrink-0',
     /** Centred by margins, which keep its first line reachable once the header scrolls. */
     heading: 'my-auto flex min-w-0 flex-1 flex-col gap-1',
-    title: 'text-sm/5 font-semibold text-balance wrap-anywhere text-surface',
+    title:
+      'rounded-sm text-sm/5 font-semibold text-balance wrap-anywhere text-surface outline-none focus-visible:ring-2 focus-visible:ring-accent',
     subtitle: 'text-xs/4 wrap-anywhere text-muted select-text',
     /** The plan, command, files, page, or input, as wide as the window and scrolling on its own. */
     detail:

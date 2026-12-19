@@ -67,10 +67,13 @@ const toolHeading = computed(() => {
   }
 })
 
-/** The tool's exact title, where the heading names it by a readable one. */
+/** The tool's exact title, where the heading names it by a readable one or by its plan alone. */
 const exactTitle = computed(() => {
-  const tool = summary.value?.subject.kind === 'tool' ? summary.value.tool : null
-  return tool && tool.title !== tool.name ? tool.title : undefined
+  const { subject, tool } = summary.value ?? {}
+  if (!tool) return undefined
+  const isHidden =
+    subject?.kind === 'plan' || (subject?.kind === 'tool' && tool.title !== tool.name)
+  return isHidden ? tool.title : undefined
 })
 
 const options = computed(() => (question.kind === 'tool' ? question.params.options : []))
@@ -93,7 +96,14 @@ const menu = useMenuUI()
       <div :class="ui.heading()">
         <template v-if="question.kind === 'tool' && summary">
           <Tip :label="exactTitle" side="bottom">
-            <h1 :class="ui.title()">{{ toolHeading }}</h1>
+            <!-- Focusable, so the keyboard reaches the exact title as the pointer does. -->
+            <h1
+              :tabindex="exactTitle ? 0 : undefined"
+              :aria-description="exactTitle"
+              :class="ui.title()"
+            >
+              {{ toolHeading }}
+            </h1>
           </Tip>
           <p v-if="summary.reason" :class="ui.subtitle()">{{ summary.reason }}</p>
         </template>
