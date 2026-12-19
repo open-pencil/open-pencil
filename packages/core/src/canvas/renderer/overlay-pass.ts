@@ -69,7 +69,7 @@ export function drawLabelPass(
   drawSectionTitles(r, canvas, graph, overlays)
   profiler.endPhase('render:sectionTitles')
   profiler.beginPhase('render:componentLabels')
-  drawComponentLabels(r, canvas, graph, overlays)
+  drawComponentLabels(r, canvas, graph, selectedIds, overlays)
   profiler.endPhase('render:componentLabels')
 }
 

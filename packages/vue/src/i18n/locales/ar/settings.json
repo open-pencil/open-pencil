@@ -123,5 +123,15 @@
   "cacheOther": "أخرى",
   "clearCache": "مسح ذاكرة التخزين المؤقت",
   "cacheClearFailed": "تعذّر مسح ذاكرة التخزين المؤقت.",
-  "cacheMeasureFailed": "تعذّر قياس ذاكرة التخزين المؤقت."
+  "cacheMeasureFailed": "تعذّر قياس ذاكرة التخزين المؤقت.",
+  "frameHeader": "ترويسة الإطار",
+  "frameHeaderDescription": "ما تعرضه اللوحة بجانب أسماء الإطارات والمكوّنات. تظهر أزرار «عند التمرير» حين يكون الإطار تحت المؤشر أو محددًا، والأزرار التي لا تتسع تنتقل إلى «المزيد».",
+  "frameHeaderMarks": "التفاصيل",
+  "frameHeaderActions": "الأزرار",
+  "frameHeaderPlayHint": "يظهر على الإطارات التي تحتوي على عناصر تحكم أو حركة",
+  "customizeFrameHeader": "تخصيص ترويسة الإطار…",
+  "frameHeaderShowWhen": "متى يظهر {tool}",
+  "frameHeaderAlways": "دائمًا",
+  "frameHeaderOnHover": "عند التمرير",
+  "frameHeaderOff": "إيقاف"
 }

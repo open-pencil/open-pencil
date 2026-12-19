@@ -72,7 +72,7 @@ function setMode(mode: string) {
     @commit="commit"
     @cancel="emit('cancel')"
   >
-    <template #icon><icon-lucide-baseline class="size-3" /></template>
+    <template #icon><icon-tabler-line-height class="size-3" /></template>
     <template v-if="automatic" #display
       ><span class="min-w-0 flex-1 truncate text-surface">{{ panels.auto }}</span></template
     >

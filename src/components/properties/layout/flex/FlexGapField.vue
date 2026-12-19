@@ -68,8 +68,8 @@ function setMode(value: string) {
         @cancel="ctx.cancelPreview"
       >
         <template #icon>
-          <icon-lucide-align-horizontal-space-between v-if="horizontal" class="size-3.5" />
-          <icon-lucide-align-vertical-space-between v-else class="size-3.5" />
+          <icon-tabler-spacing-horizontal v-if="horizontal" class="size-3.5" />
+          <icon-tabler-spacing-vertical v-else class="size-3.5" />
         </template>
         <template v-if="allowAuto" #menu>
           <SelectFieldTrigger

@@ -89,6 +89,8 @@ export const panelMessageDefaults = {
   variableModeHeading: 'Mode',
   radius: 'Radius',
   cornerSmoothing: 'Corner smoothing',
+  /** Corner smoothing's field label, short to fit beside the radius. */
+  smoothing: 'Smoothing',
   /** A polygon's sides or a star's points. */
   pointCount: 'Count',
   /** A star's inner radius as a share of its outer one. */
@@ -390,6 +392,10 @@ export const panelMessageDefaults = {
   addPage: 'Add page',
   toggleVisibility: 'Toggle visibility',
   independentCornerRadii: 'Independent corner radii',
+  topLeftRadius: 'Top left radius',
+  topRightRadius: 'Top right radius',
+  bottomRightRadius: 'Bottom right radius',
+  bottomLeftRadius: 'Bottom left radius',
   lockAspectRatio: 'Lock aspect ratio',
   detachVariable: 'Detach variable',
   applyVariable: 'Apply variable',

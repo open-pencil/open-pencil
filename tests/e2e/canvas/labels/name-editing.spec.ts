@@ -174,3 +174,45 @@ test('double-clicking a frame or component name renames it inline and keeps it s
   }
   editor.canvas.assertNoErrors()
 })
+
+test('a frame name shown after its size is renamed in its place as the view moves', async () => {
+  const frame = await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    store.state.titleLayout = { marks: ['size', 'name'] }
+    const { id } = store.graph.createNode('FRAME', store.state.currentPageId, {
+      name: 'Sized',
+      x: 420,
+      y: 160,
+      width: 240,
+      height: 150
+    })
+    store.clearSelection()
+    store.requestRender()
+    return id
+  })
+  await editor.canvas.waitForRender()
+  const nameX = await editor.page.evaluate(
+    (id) => window.openPencil?.getStore?.().renderer?.titleHits.names.get(id)?.x ?? 0,
+    frame
+  )
+  expect(nameX).toBeGreaterThan(0)
+
+  await editor.page
+    .getByTestId('canvas-element')
+    .dblclick({ position: { x: 420 + nameX + 8, y: 147 } })
+  const input = editor.page.getByRole('textbox', { name: 'Layer name' })
+  await expect(input).toHaveValue('Sized')
+  const left = async () => Math.round((await input.boundingBox())?.x ?? 0)
+  const before = await left()
+  await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    store.state.panX += 40
+    store.requestRender()
+  })
+  await editor.canvas.waitForRender()
+  await expect.poll(left).toBe(before + 40)
+  await input.press('Escape')
+  editor.canvas.assertNoErrors()
+})

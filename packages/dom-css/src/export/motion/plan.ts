@@ -66,6 +66,7 @@ const PROPERTY_REST: Readonly<Partial<Record<string, string>>> = {
   'border-top-right-radius': '0px',
   'border-bottom-left-radius': '0px',
   'border-bottom-right-radius': '0px',
+  'corner-shape': 'round',
   gap: '0px',
   'row-gap': '0px',
   'column-gap': '0px',

@@ -86,6 +86,11 @@ export interface LayerMotion {
   values: Record<string, { keyframes: (string | number)[]; times: number[]; ease: MotionEase[] }>
   /** The layer's own turn, in degrees, which Motion's transform must keep. */
   rotate: number
+  /**
+   * The same motion with the fitted radius and shape of a smoothed corner the layer's motion
+   * moves, for a player that knows its browser has `corner-shape`.
+   */
+  smoothed?: LayerMotion
 }
 
 export interface DesignElement {

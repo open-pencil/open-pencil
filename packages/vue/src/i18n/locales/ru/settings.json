@@ -123,5 +123,15 @@
   "cacheOther": "Прочее",
   "clearCache": "Очистить кэш",
   "cacheClearFailed": "Не удалось очистить кэш.",
-  "cacheMeasureFailed": "Не удалось измерить кэш."
+  "cacheMeasureFailed": "Не удалось измерить кэш.",
+  "frameHeader": "Заголовок фрейма",
+  "frameHeaderDescription": "Что холст показывает рядом с именами фреймов и компонентов. Кнопки «При наведении» видны, пока фрейм под указателем или выбран; кнопки, которым не хватает места, уходят в «Ещё».",
+  "frameHeaderMarks": "Сведения",
+  "frameHeaderActions": "Кнопки",
+  "frameHeaderPlayHint": "Видно на фреймах с элементами управления или анимацией",
+  "customizeFrameHeader": "Настроить заголовок фрейма…",
+  "frameHeaderShowWhen": "Когда показывать: {tool}",
+  "frameHeaderAlways": "Всегда",
+  "frameHeaderOnHover": "При наведении",
+  "frameHeaderOff": "Выключено"
 }

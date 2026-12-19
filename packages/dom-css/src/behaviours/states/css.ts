@@ -1,3 +1,4 @@
+import { CORNER_SHAPE_SUPPORT, splitSupported } from '#dom-css/supports'
 import type {
   DesignDocument,
   DesignElement,
@@ -103,14 +104,26 @@ export async function stateStylesToCSS(styles: StateStyles): Promise<StateStyles
     }
   }
   const sheet = await writableStyleSheet()
+  const after = new Map<number, string>()
   for (const rule of sortBy(rules, [(item) => item.order])) {
+    const { plain, supported } = splitSupported(rule.style)
     const index = sheet.insertRule(`${rule.selector} {}`)
-    for (const [property, value] of Object.entries(rule.style))
-      sheet.setProperty(index, property, value)
+    for (const [property, value] of Object.entries(plain)) sheet.setProperty(index, property, value)
+    // Written by hand: a browser without `corner-shape`, as the desktop app's may be, drops it
+    // from its object model. The rule above has proven the selector.
+    const declarations = Object.entries(supported).map(([name, value]) => `${name}: ${value};`)
+    if (declarations.length > 0)
+      after.set(
+        index,
+        `@supports ${CORNER_SHAPE_SUPPORT} { ${rule.selector} { ${declarations.join(' ')} } }`
+      )
   }
   return {
     document: { type: 'document', children: [designNode(styles.root, classes)] },
-    css: sheet.text()
+    css: sheet
+      .rules()
+      .flatMap((rule, index) => compact([rule, after.get(index)]))
+      .join('\n')
   }
 }
 
@@ -119,7 +132,8 @@ interface WritableStyleSheet {
   /** Parses `rule` at the end, throwing on an invalid selector, and returns its index. */
   insertRule(rule: string): number
   setProperty(index: number, property: string, value: string): void
-  text(): string
+  /** Each rule as CSS writes it, in order. */
+  rules(): string[]
 }
 
 /**
@@ -136,7 +150,7 @@ async function writableStyleSheet(): Promise<WritableStyleSheet> {
         const rule = sheet.cssRules[index]
         if (rule instanceof CSSStyleRule) rule.style.setProperty(property, value)
       },
-      text: () => Array.from(sheet.cssRules, (rule) => rule.cssText).join('\n')
+      rules: () => Array.from(sheet.cssRules, (rule) => rule.cssText)
     }
   }
   const { CSSStyleSheet } = await import('@acemir/cssom')
@@ -145,6 +159,6 @@ async function writableStyleSheet(): Promise<WritableStyleSheet> {
     insertRule: (rule) => sheet.insertRule(rule, sheet.cssRules.length),
     setProperty: (index, property, value) =>
       sheet.cssRules[index]?.style.setProperty(property, value),
-    text: () => sheet.toString()
+    rules: () => Array.from(sheet.cssRules, (rule) => rule.cssText)
   }
 }

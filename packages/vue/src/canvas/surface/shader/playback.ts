@@ -2,12 +2,7 @@ import { usePreferredReducedMotion, useRafFn, watchThrottled } from '@vueuse/cor
 import type { createRendererFromJSON } from 'shaders/core'
 import { onScopeDispose, watch } from 'vue'
 
-import {
-  resolveEditorProfile,
-  type Editor,
-  type EditorProfileInputs,
-  type EditorState
-} from '@open-pencil/core'
+import { liveFrames, type Editor, type LiveInputs, type EditorState } from '@open-pencil/core'
 import type { SkiaRenderer } from '@open-pencil/core/canvas'
 import { worldRectToScreen } from '@open-pencil/core/geometry'
 import type { Rect, Size } from '@open-pencil/scene-graph/primitives'
@@ -21,7 +16,7 @@ import {
   type ShaderClock
 } from '#vue/canvas/surface/shader/clock'
 import { provideShaderFrames } from '#vue/canvas/surface/shader/frames'
-import { presetKey, shadersOnPage } from '#vue/canvas/surface/shader/page'
+import { presetKey, shadersUnder } from '#vue/canvas/surface/shader/page'
 import { canDrawShaders } from '#vue/canvas/surface/shader/rasterizer'
 
 /** The longest side a playing shader is drawn at, however large it is on screen. */
@@ -80,7 +75,7 @@ export function useShaderPlayback(options: {
   editor: Editor
   getRenderer: () => SkiaRenderer | null
   /** The view this canvas draws: its pan, zoom, page, and whether it previews. */
-  getView: () => Pick<EditorState, 'panX' | 'panY' | 'zoom' | 'currentPageId'> & EditorProfileInputs
+  getView: () => Pick<EditorState, 'panX' | 'panY' | 'zoom'> & LiveInputs
   getViewport: () => Size
   /** Whether the canvas is on the page's screen; a canvas scrolled off the page plays nothing. */
   onPage: () => boolean
@@ -260,12 +255,17 @@ export function useShaderPlayback(options: {
     player.visible = visible
   }
 
+  /** What plays on the view: its whole page in preview, or the frames played in place. */
+  function playingRoots(): readonly string[] {
+    const view = getView()
+    return liveFrames(editor.graph, view).inPlace ?? [view.currentPageId]
+  }
+
   /** Starts, resizes, and stops players to match the shaders the view shows now. */
   function sync() {
-    const view = getView()
-    const playing =
-      resolveEditorProfile(view).live !== null && canDrawShaders() && motion.value !== 'reduce'
-    const wanted = playing ? shadersOnPage(editor, view.currentPageId) : new Map()
+    const roots = playingRoots()
+    const playing = roots.length > 0 && canDrawShaders() && motion.value !== 'reduce'
+    const wanted = playing ? shadersUnder(editor, roots) : new Map()
     const shown = onPage()
     for (const [hash, player] of players) {
       const shader = wanted.get(hash)
@@ -284,6 +284,7 @@ export function useShaderPlayback(options: {
       const player = players.get(hash)
       if (!player) continue
       player.nodeIds = shader.nodeIds
+      getRenderer()?.setLiveImageUsers(hash, shader.nodeIds)
       show(player, visible)
     }
     // A frame with no shader on screen draws nothing, so the loop waits for one to come back.
@@ -364,7 +365,7 @@ export function useShaderPlayback(options: {
 
   watch(
     () => [
-      resolveEditorProfile(getView()).live !== null,
+      playingRoots().join('\n'),
       getView().currentPageId,
       editor.state.sceneVersion,
       motion.value,

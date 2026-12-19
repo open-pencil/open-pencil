@@ -107,12 +107,14 @@ function applyElementStyle(
   applyPositioning(node, style)
   applyPadding(node, style)
 
+  const placedLater = pictures.length
   const fills = [
     ...fillsFromStyle(style, 'background-color'),
     ...backgroundImageFills(graph, node, element, style, pictures)
   ]
   if (fills.length > 0) node.fills = fills
-  applyImageFill(graph, node, element, style)
+  // The picture an element shows paints over its backgrounds, those placed later too.
+  applyImageFill(graph, node, element, style, pictures, placedLater)
   recordRasterMask(graph, node, element, style, pictures)
 
   applyBorder(node, element, style)

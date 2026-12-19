@@ -106,6 +106,14 @@ export function createSharedEditorMenuActions(
       store.state.showUI = !store.state.showUI
     },
     'toggle-preview': () => store.togglePlay(),
+    // Play from a title's ▶, for the keyboard and the command palette: the selected frame, or
+    // stopping it while it plays.
+    'toggle-frame-play': () => {
+      const [frameId] = store.state.selectedIds
+      if (!frameId) return
+      if (store.framePlay(frameId).state !== null) store.stopFrame(frameId)
+      else store.playFrame(frameId)
+    },
     'toggle-ai': () => toggleChatPanel(store, isMobile.value),
     'insert-icon': () => {
       store.state.iconPickerOpen = true

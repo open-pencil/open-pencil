@@ -25,7 +25,7 @@ const emit = defineEmits<{ close: [] }>()
 const store = useEditorStore()
 const messages = useMessages('statuses')
 const { workflow, stateId, setState, remove } = useSelectedStatuses()
-const styles = menu({ tone: 'default' })
+const styles = menu({ tone: 'default', justify: 'start' })
 
 const reference = computed(() => {
   const current = label
