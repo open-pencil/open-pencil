@@ -20,6 +20,7 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
+import Tip from '@/components/ui/overlay/Tip.vue'
 import permissionStyles from '@/theme/permission'
 
 const { question, waiting = 0 } = defineProps<{
@@ -136,30 +137,36 @@ const menu = useMenuUI()
       </p>
       <div :class="ui.actions()">
         <template v-if="question.kind === 'tool'">
-          <AppButton
+          <!-- The tooltip wraps the button, so keyboard focus on it shows a cut-off answer. -->
+          <Tip
             v-for="option in rejectOptions"
             :key="option.optionId"
-            v-test-id="acpPermissionOptionTestId(option.kind)"
-            color="neutral"
-            variant="ghost"
-            :title="option.name"
-            :class="ui.reject()"
-            @click="emit('answer', option.optionId)"
+            truncated
+            :label="option.name"
           >
-            <span :class="ui.rejectLabel()">{{ option.name }}</span>
-          </AppButton>
-          <div v-if="mainOption" :class="ui.split()">
             <AppButton
-              v-test-id="acpPermissionOptionTestId(mainOption.kind)"
-              color="primary"
-              variant="solid"
-              :title="mainOption.name"
-              :data-split="otherAllowOptions.length > 0 ? '' : undefined"
-              :class="ui.main()"
-              @click="emit('answer', mainOption.optionId)"
+              v-test-id="acpPermissionOptionTestId(option.kind)"
+              color="neutral"
+              variant="ghost"
+              :class="ui.reject()"
+              @click="emit('answer', option.optionId)"
             >
-              <span :class="ui.mainLabel()">{{ mainOption.name }}</span>
+              <span :class="ui.rejectLabel()">{{ option.name }}</span>
             </AppButton>
+          </Tip>
+          <div v-if="mainOption" :class="ui.split()">
+            <Tip truncated :label="mainOption.name">
+              <AppButton
+                v-test-id="acpPermissionOptionTestId(mainOption.kind)"
+                color="primary"
+                variant="solid"
+                :data-split="otherAllowOptions.length > 0 ? '' : undefined"
+                :class="ui.main()"
+                @click="emit('answer', mainOption.optionId)"
+              >
+                <span :class="ui.mainLabel()">{{ mainOption.name }}</span>
+              </AppButton>
+            </Tip>
             <AppDropdownMenuRoot v-if="otherAllowOptions.length > 0">
               <DropdownMenuTrigger as-child>
                 <AppButton

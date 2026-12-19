@@ -3,7 +3,7 @@ export default {
   slots: {
     root: 'flex flex-col gap-2.5',
     field: 'flex min-w-0 flex-col gap-0.5',
-    name: 'truncate text-2xs/4 font-medium text-muted',
+    name: 'text-2xs/4 font-medium wrap-anywhere text-muted',
     text: 'text-xs/4 whitespace-pre-wrap wrap-anywhere text-surface',
     literal: 'font-mono text-2xs/4 text-code-number',
     list: 'flex flex-wrap gap-1',

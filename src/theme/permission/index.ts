@@ -20,7 +20,7 @@ export default {
     footer: 'flex shrink-0 items-center gap-2 border-t border-border px-5 py-3',
     waiting: 'shrink-0 text-2xs text-muted',
     actions: 'flex min-w-0 flex-1 items-center justify-end gap-2',
-    /** A refusing answer, cut short with its whole name on hover so the answers stay on one row. */
+    /** A refusing answer, cut short with its whole name in a tooltip so the answers stay on one row. */
     reject: 'min-w-0',
     rejectLabel: 'truncate',
     /** The main answer, joined to the menu of the agent's other allowing answers when it has any. */
