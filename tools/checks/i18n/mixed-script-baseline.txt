@@ -859,3 +859,9 @@ ja:automation.allowUnattended
 zh-cn:automation.allowUnattended
 ja:automation.fileFoldersHint
 zh-cn:automation.fileFoldersHint
+ja:cloud/editor.statusEditorOutdatedDetail
+zh-cn:cloud/editor.statusEditorOutdatedDetail
+ja:cloud/editor.statusEditorOutdatedStoreDetail
+zh-cn:cloud/editor.statusEditorOutdatedStoreDetail
+ja:cloud/editor.notifyEditorOutdatedHint
+zh-cn:cloud/editor.notifyEditorOutdatedHint

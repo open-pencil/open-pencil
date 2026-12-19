@@ -3,8 +3,10 @@ import { PopoverContent, PopoverPortal, PopoverTrigger } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed, ref } from 'vue'
 
+import type { CollaborationReadOnly } from '@open-pencil/cloud/contract'
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import type { EditorUpdateRoute } from '@/app/cloud/sessions/update'
 import type { CloudSyncState } from '@/components/home/cloud/types'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
@@ -24,7 +26,8 @@ const {
   host,
   savedAgo = null,
   viewOnly = false,
-  atStorageLimit = false,
+  readOnly = null,
+  updateRoute = null,
   canManagePlan = false,
   notLive = false,
   canRejoin = false
@@ -34,8 +37,13 @@ const {
   host: string
   savedAgo?: string | null
   viewOnly?: boolean
-  /** View only because the document's owner holds their whole storage allowance. */
-  atStorageLimit?: boolean
+  /**
+   * Why a view-only tab views a document it could otherwise edit: its owner holds their whole
+   * storage allowance, or a newer version of OpenPencil opened it to edit.
+   */
+  readOnly?: CollaborationReadOnly | null
+  /** How this editor updates, for a document a newer version opened; null when only its store can. */
+  updateRoute?: EditorUpdateRoute
   /** The server has a billing portal, where a plan with more storage can be chosen. */
   canManagePlan?: boolean
   /** The server ended this tab's live session; a conflict or failed save still shows first. */
@@ -51,15 +59,19 @@ const emit = defineEmits<{
   retry: []
   rejoin: []
   managePlan: []
+  update: []
 }>()
 
 const ui = cloudStatus()
 const popoverOpen = ref(false)
 /** Every action leads somewhere else, so the popover closes first. */
-function act(action: 'share' | 'openWorkspace' | 'resolve' | 'retry' | 'rejoin' | 'managePlan') {
+function act(
+  action: 'share' | 'openWorkspace' | 'resolve' | 'retry' | 'rejoin' | 'managePlan' | 'update'
+) {
   popoverOpen.value = false
   if (action === 'share') emit('share')
   else if (action === 'managePlan') emit('managePlan')
+  else if (action === 'update') emit('update')
   else if (action === 'openWorkspace') emit('openWorkspace')
   else if (action === 'resolve') emit('resolve')
   else if (action === 'rejoin') emit('rejoin')
@@ -74,11 +86,20 @@ const syncAttribute = computed(() => {
 })
 const popover = usePopoverUI({ content: 'w-72 p-3' })
 const t = useMessages('cloud/editor')
+const updates = useMessages('updates')
+/** Why the tab views, once nothing more pressing shows. */
+const reason = computed(() => (viewOnly && !showsNotLive.value ? readOnly : null))
 const summary = computed(() => {
   const m = t.value
   if (showsNotLive.value) return { label: m.statusNotLive, detail: m.statusNotLiveDetail }
-  if (viewOnly && atStorageLimit) {
+  if (reason.value === 'storage-limit') {
     return { label: m.statusStorageFull, detail: m.statusStorageFullDetail }
+  }
+  if (reason.value === 'editor-outdated') {
+    return {
+      label: m.statusEditorOutdated,
+      detail: updateRoute ? m.statusEditorOutdatedDetail : m.statusEditorOutdatedStoreDetail
+    }
   }
   if (viewOnly) return { label: m.viewOnly, detail: m.statusViewOnlyDetail }
   const summaries: Record<CloudSyncState, { label: string; detail: string }> = {
@@ -106,7 +127,11 @@ const summary = computed(() => {
         :aria-label="summary.label"
       >
         <icon-lucide-unplug v-if="showsNotLive" class="size-3.5" />
-        <icon-lucide-hard-drive v-else-if="viewOnly && atStorageLimit" class="size-3.5" />
+        <icon-lucide-hard-drive v-else-if="reason === 'storage-limit'" class="size-3.5" />
+        <icon-lucide-circle-fading-arrow-up
+          v-else-if="reason === 'editor-outdated'"
+          class="size-3.5"
+        />
         <icon-lucide-eye v-else-if="viewOnly" class="size-3.5" />
         <icon-lucide-cloud-check v-else-if="state === 'synced'" class="size-3.5" />
         <icon-lucide-loader-circle
@@ -118,9 +143,9 @@ const summary = computed(() => {
         <icon-lucide-git-compare-arrows v-else-if="state === 'conflict'" class="size-3.5" />
         <icon-lucide-trash-2 v-else-if="state === 'trashed'" class="size-3.5" />
         <icon-lucide-circle-alert v-else class="size-3.5" />
-        <span v-if="showsNotLive" :class="ui.triggerLabel()">{{ t.statusNotLive }}</span>
-        <span v-else-if="viewOnly || state === 'conflict'" :class="ui.triggerLabel()">
-          {{ viewOnly ? (atStorageLimit ? t.statusStorageFull : t.viewOnly) : t.statusResolve }}
+        <span v-if="showsNotLive || viewOnly" :class="ui.triggerLabel()">{{ summary.label }}</span>
+        <span v-else-if="state === 'conflict'" :class="ui.triggerLabel()">
+          {{ t.statusResolve }}
         </span>
       </PopoverTrigger>
     </Tip>
@@ -129,7 +154,11 @@ const summary = computed(() => {
         <div :class="ui.header()">
           <span :class="ui.headerIcon()" :data-state-sync="syncAttribute">
             <icon-lucide-unplug v-if="showsNotLive" class="size-4" />
-            <icon-lucide-hard-drive v-else-if="viewOnly && atStorageLimit" class="size-4" />
+            <icon-lucide-hard-drive v-else-if="reason === 'storage-limit'" class="size-4" />
+            <icon-lucide-circle-fading-arrow-up
+              v-else-if="reason === 'editor-outdated'"
+              class="size-4"
+            />
             <icon-lucide-eye v-else-if="viewOnly" class="size-4" />
             <icon-lucide-git-compare-arrows v-else-if="state === 'conflict'" class="size-4" />
             <icon-lucide-circle-alert v-else-if="state === 'error'" class="size-4" />
@@ -163,13 +192,22 @@ const summary = computed(() => {
             {{ t.statusChooseVersion }}
           </AppButton>
           <AppButton
-            v-else-if="viewOnly && atStorageLimit && canManagePlan"
+            v-else-if="reason === 'storage-limit' && canManagePlan"
             size="sm"
             color="primary"
             variant="solid"
             @click="act('managePlan')"
           >
             {{ t.statusManagePlan }}
+          </AppButton>
+          <AppButton
+            v-else-if="reason === 'editor-outdated' && updateRoute"
+            size="sm"
+            color="primary"
+            variant="solid"
+            @click="act('update')"
+          >
+            {{ updateRoute === 'updater' ? t.updateOpenPencil : updates.reload }}
           </AppButton>
           <AppButton
             v-else-if="showsNotLive && canRejoin"

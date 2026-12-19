@@ -33,6 +33,11 @@ export type CollaborationRelayOptions = {
    * room is turned away so nobody rejoins the document as it was.
    */
   currentRoomEpoch?: (documentId: string) => Promise<number | null>
+  /**
+   * The newest collaboration format an editor's ticket for the document named. A room is held to
+   * it once its document loads, so an older build's ticket issued before no longer edits.
+   */
+  currentRoomFormat?: (documentId: string) => Promise<number>
   /** How long after a change the room's document is saved. */
   persistDelayMs?: number
   /**
