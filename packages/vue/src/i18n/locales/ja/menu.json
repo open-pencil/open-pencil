@@ -115,5 +115,6 @@
   "community": "Discord コミュニティ",
   "github": "GitHub の OpenPencil",
   "newBoard": "新規ボード",
-  "toggleAIChat": "AIチャットの切り替え"
+  "toggleAIChat": "AIチャットの切り替え",
+  "playSelectedFrame": "選択したフレームを再生"
 }

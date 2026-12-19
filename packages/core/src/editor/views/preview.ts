@@ -1,8 +1,10 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { readLottie } from '@open-pencil/scene-graph/lottie'
-import { motionLayerIds, motionTimeline } from '@open-pencil/scene-graph/motion'
+import { motionLayerIds, motionTimeline, timelineFrame } from '@open-pencil/scene-graph/motion'
+import { readShaderPaints } from '@open-pencil/scene-graph/shaders'
 
-import { playIslandRoots } from '#core/editor/play/islands'
+import type { LiveFrame } from '#core/editor/play/in-place'
+import { playIslandRoots, runsAsIsland } from '#core/editor/play/islands'
 import type { EditorState } from '#core/editor/types'
 import type { TimelineMoment } from '#core/geometry/motion'
 import { timelinePosition } from '#core/present/player'
@@ -28,8 +30,10 @@ export interface PreviewPage {
   islands: ReadonlySet<string>
 }
 
+type PreviewPageInputs = Pick<EditorState, 'currentPageId' | 'sceneVersion'>
+
 // By editor too: editors sharing a graph count their scene versions apart.
-const pages = new WeakMap<SceneGraph, WeakMap<EditorState, PreviewPage>>()
+const pages = new WeakMap<SceneGraph, WeakMap<PreviewPageInputs, PreviewPage>>()
 
 /**
  * The frames on the editor's page whose timelines move something, and the page's play islands,
@@ -37,7 +41,7 @@ const pages = new WeakMap<SceneGraph, WeakMap<EditorState, PreviewPage>>()
  * frame plays when a layer under it animates, or when it holds a Lottie frame, whose file plays
  * though its layers may have no tracks, as when only a mask the import left out moves.
  */
-export function previewPage(graph: SceneGraph, state: EditorState): PreviewPage {
+export function previewPage(graph: SceneGraph, state: PreviewPageInputs): PreviewPage {
   const { currentPageId: pageId, sceneVersion } = state
   let byEditor = pages.get(graph)
   if (!byEditor) {
@@ -47,20 +51,44 @@ export function previewPage(graph: SceneGraph, state: EditorState): PreviewPage 
   const known = byEditor.get(state)
   if (known?.pageId === pageId && known.sceneVersion === sceneVersion) return known
   const frames: PreviewFrame[] = []
-  for (const frame of graph.getChildren(pageId)) {
-    const layerIds = motionLayerIds(graph, frame.id)
-    if (layerIds.length > 0 || holdsLottie(graph, frame))
-      frames.push({ frameId: frame.id, layerIds })
+  for (const node of graph.getChildren(pageId)) {
+    const frame = previewFrame(graph, node)
+    if (frame) frames.push(frame)
   }
   const page = { pageId, sceneVersion, frames, islands: new Set(playIslandRoots(graph, pageId)) }
   byEditor.set(state, page)
   return page
 }
 
-/** Whether a layer is a Lottie frame or holds one. */
-function holdsLottie(graph: SceneGraph, node: SceneNode): boolean {
-  if (node.pluginData.length > 0 && readLottie(node)) return true
-  return graph.getChildren(node.id).some((child) => holdsLottie(graph, child))
+/** What plays on a timeline in a frame, or null when nothing in it moves. */
+export function previewFrame(graph: SceneGraph, frame: SceneNode): PreviewFrame | null {
+  const layerIds = motionLayerIds(graph, frame.id)
+  return layerIds.length > 0 || holds(graph, frame, isLottie)
+    ? { frameId: frame.id, layerIds }
+    : null
+}
+
+const isLottie = (node: SceneNode) => node.pluginData.length > 0 && readLottie(node) !== null
+const paintsShader = (node: SceneNode) => readShaderPaints(node).length > 0
+
+/** Whether a layer, or one inside it, is what `matches` looks for. */
+function holds(graph: SceneGraph, node: SceneNode, matches: (node: SceneNode) => boolean): boolean {
+  return matches(node) || graph.flattenTree(node.id).some((inside) => matches(inside.node))
+}
+
+/** Whether playing a frame would show anything: a control, a timeline, or an animated shader. */
+export function canPlay(graph: SceneGraph, frame: SceneNode): boolean {
+  return (
+    runsAsIsland(graph, frame) ||
+    previewFrame(graph, frame) !== null ||
+    holds(graph, frame, paintsShader)
+  )
+}
+
+/** The timeline a frame plays on: its own, or that of the section around it. */
+function frameTimeline(graph: SceneGraph, frameId: string) {
+  const frame = graph.getNode(frameId)
+  return frame ? motionTimeline(timelineFrame(graph, frame) ?? frame) : null
 }
 
 /**
@@ -74,43 +102,38 @@ export function previewTimelineTime(
   motion: PreviewMotion,
   now: number
 ): number {
-  const frame = graph.getNode(frameId)
-  if (!frame) return 0
-  const timeline = motionTimeline(frame)
+  const timeline = frameTimeline(graph, frameId)
+  if (!timeline) return 0
   if (!timeline.autoplay && !motion.started) return 0
   const elapsed = (motion.pausedAt ?? now) - motion.startedAt
   return timelinePosition({ ...timeline, autoplay: true }, elapsed)
 }
 
 /**
- * Whether any of `frames` still moves on preview's clock at `now`: one that loops, or one that
- * plays and has not reached its end. A frame held at its end, or waiting to be started, is drawn
- * as it stands without drawing it again.
+ * Whether any of `frames` still moves at `now`: one that loops, or one that plays and has not
+ * reached its end. A frame held at its end, paused, or waiting to be started, is drawn as it
+ * stands without drawing it again.
  */
 export function previewMoving(
   graph: SceneGraph,
-  frames: readonly PreviewFrame[],
-  motion: PreviewMotion,
+  frames: readonly LiveFrame[],
   now: number
 ): boolean {
-  const elapsed = (motion.pausedAt ?? now) - motion.startedAt
-  return frames.some(({ frameId }) => {
-    const frame = graph.getNode(frameId)
-    if (!frame) return false
-    const timeline = motionTimeline(frame)
-    if (!timeline.autoplay && !motion.started) return false
-    return timeline.loop || elapsed < timeline.duration
+  return frames.some(({ frameId, motion }) => {
+    if (motion.pausedAt !== null) return false
+    const timeline = frameTimeline(graph, frameId)
+    if (!timeline || (!timeline.autoplay && !motion.started)) return false
+    return timeline.loop || now - motion.startedAt < timeline.duration
   })
 }
 
-/** Where each of `frames` is on its own timeline at `now`, in preview. */
+/** Where each of `frames` is on its own timeline at `now`. */
 export function previewMoments(
   graph: SceneGraph,
-  frames: readonly PreviewFrame[],
-  motion: PreviewMotion,
+  frames: readonly LiveFrame[],
   now: number
 ): TimelineMoment[] {
-  return frames.map(({ frameId, layerIds }) => ({
+  return frames.map(({ frameId, layerIds, motion }) => ({
     frameId,
     layerIds,
     time: previewTimelineTime(graph, frameId, motion, now)

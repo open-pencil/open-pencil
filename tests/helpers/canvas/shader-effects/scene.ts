@@ -95,3 +95,37 @@ export function createShaderEffectGroupScene(graph: SceneGraph, pageId: string) 
     canvas: { x: PAIR.x + width / 2, y: PAIR.y - 20 }
   }
 }
+
+/** Two layers showing one stored image, as copies of a layer with a shader do. */
+export async function createSharedImageScene(graph: SceneGraph, pageId: string) {
+  const hash = 'shared-shader-image'
+  graph.images.set(hash, await twoBandFrame())
+  const layer = (name: string, x: number) =>
+    graph.createNode('RECTANGLE', pageId, {
+      name,
+      x,
+      y: 40,
+      width: 100,
+      height: 100,
+      fills: [
+        {
+          type: 'IMAGE',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          imageHash: hash,
+          imageScaleMode: 'FILL',
+          opacity: 1,
+          visible: true
+        }
+      ]
+    }).id
+  return {
+    hash,
+    first: layer('First', 40),
+    second: layer('Second', 180),
+    // In the stored image's top band, at each layer's middle.
+    probes: [
+      { x: 90, y: 65 },
+      { x: 230, y: 65 }
+    ]
+  }
+}

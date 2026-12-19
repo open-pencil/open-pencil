@@ -7,7 +7,6 @@ import { MIXED } from '@open-pencil/vue/controls/node-props'
 import { useSelectionLayout } from '@open-pencil/vue/controls/selection-layout'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import Tip from '@/components/ui/overlay/Tip.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 
 defineSlots<{ default?(): VNode[] }>()
@@ -34,6 +33,7 @@ const mode = computed(() => {
     <label class="mb-1 block text-2xs text-muted">{{ panels.flow }}</label>
     <div class="flex items-center gap-1.5">
       <SegmentedControl
+        tooltips
         :model-value="mode"
         :options="layoutModes"
         :label="panels.flow"
@@ -41,14 +41,12 @@ const mode = computed(() => {
         @change="layout.setLayoutMode($event as LayoutMode)"
       >
         <template #option="{ option }">
-          <Tip :label="option.label">
-            <span class="flex items-center justify-center">
-              <icon-lucide-move v-if="option.value === 'NONE'" class="size-3.5" />
-              <icon-lucide-rows-2 v-else-if="option.value === 'VERTICAL'" class="size-3.5" />
-              <icon-lucide-columns-2 v-else-if="option.value === 'HORIZONTAL'" class="size-3.5" />
-              <icon-lucide-layout-grid v-else class="size-3.5" />
-            </span>
-          </Tip>
+          <span class="flex items-center justify-center">
+            <icon-lucide-move v-if="option.value === 'NONE'" class="size-3.5" />
+            <icon-lucide-rows-2 v-else-if="option.value === 'VERTICAL'" class="size-3.5" />
+            <icon-lucide-columns-2 v-else-if="option.value === 'HORIZONTAL'" class="size-3.5" />
+            <icon-lucide-layout-grid v-else class="size-3.5" />
+          </span>
         </template>
       </SegmentedControl>
       <slot />

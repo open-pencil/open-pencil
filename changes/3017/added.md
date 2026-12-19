@@ -1,0 +1,1 @@
+- Test an MCP connection in Settings before saving it: the editor reports how many tools the server offers, or why it could not connect.

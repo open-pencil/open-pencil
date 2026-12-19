@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, test } from 'bun:test'
 
+import { ScriptError } from '@open-pencil/core/tools'
+
 import { diagnostics } from '@/app/diagnostics'
 import { recordToolCompleted } from '@/app/diagnostics/events/ai'
 
@@ -38,4 +40,27 @@ test('a tool that succeeded is info', async () => {
   const [event] = await diagnostics.list()
   expect(event.level).toBe('info')
   expect(event.attributes.errorName).toBeUndefined()
+})
+
+test('a script that broke is a warning without the message, though it threw a TypeError', async () => {
+  const cause = new TypeError("Cannot read properties of null (reading 'alice@example.com')")
+  recordToolCompleted({ ...run, tool: 'eval', failed: true }, {}, new ScriptError(cause))
+
+  const [event] = await diagnostics.list()
+  expect(event.level).toBe('warning')
+  expect(event.attributes.errorName).toBe('ScriptError')
+  expect(event.attributes.message).toBeUndefined()
+  expect(event.attributes.stack).toBeUndefined()
+})
+
+test('a request that failed is a warning without the message', async () => {
+  for (const message of ['fetch failed', 'Failed to fetch']) {
+    await diagnostics.clear()
+    recordToolCompleted({ ...run, failed: true }, {}, new TypeError(message))
+
+    const [event] = await diagnostics.list()
+    expect(event.level).toBe('warning')
+    expect(event.attributes.errorName).toBe('TypeError')
+    expect(event.attributes.message).toBeUndefined()
+  }
 })

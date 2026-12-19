@@ -350,18 +350,27 @@ function effectPreview(effect: Effect): Fill {
                     <template #icon><icon-lucide-droplet class="size-3" /></template>
                   </VariableNumberField>
                 </PanelFieldGroup>
+                <!-- Disabled where the selection would ignore it, with Figma's reason; a layer
+                     type that never spreads shows 0, as Figma's field does. -->
                 <PanelFieldGroup :label="panels.spread">
-                  <VariableNumberField
-                    :aria-label="panels.spread"
-                    :model-value="effect.spread"
-                    :node-id="selectedNodeIds[0] ?? ''"
-                    :node-ids="selectedNodeIds"
-                    :binding-path="`effects/${index}/spread`"
-                    @update:model-value="effectsCtx.scrubEffect(index, { spread: $event })"
-                    @commit="effectsCtx.commitEffect(index, { spread: $event })"
+                  <Tip
+                    :label="effectsCtx.spreadDisabledLabel.value ?? ''"
+                    :disabled="effectsCtx.spreadBlocker.value === null"
                   >
-                    <template #icon><icon-lucide-expand class="size-3" /></template>
-                  </VariableNumberField>
+                    <VariableNumberField
+                      :aria-label="effectsCtx.spreadDisabledLabel.value ?? panels.spread"
+                      :model-value="effectsCtx.spreadBlocker.value === 'type' ? 0 : effect.spread"
+                      :disabled="effectsCtx.spreadBlocker.value !== null"
+                      :bindable="effectsCtx.spreadBlocker.value === null"
+                      :node-id="selectedNodeIds[0] ?? ''"
+                      :node-ids="selectedNodeIds"
+                      :binding-path="`effects/${index}/spread`"
+                      @update:model-value="effectsCtx.scrubEffect(index, { spread: $event })"
+                      @commit="effectsCtx.commitEffect(index, { spread: $event })"
+                    >
+                      <template #icon><icon-lucide-expand class="size-3" /></template>
+                    </VariableNumberField>
+                  </Tip>
                 </PanelFieldGroup>
               </PanelGrid>
 

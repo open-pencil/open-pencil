@@ -1,5 +1,5 @@
 import { isEqual } from 'es-toolkit'
-import { watch } from 'vue'
+import { toRaw, watch } from 'vue'
 
 import type { LibraryLocation, SceneNode } from '@open-pencil/scene-graph'
 import { errorMessage } from '@open-pencil/std/errors'
@@ -23,6 +23,7 @@ import { openFileFromPath } from '@/app/shell/menu/files'
 import { toast } from '@/app/shell/ui'
 import { openFileInNewTab } from '@/app/tabs/open/file'
 import { openStorageDocumentInNewTab } from '@/app/tabs/open/storage'
+import { getTabsSnapshot } from '@/app/tabs/state'
 import { isTauri } from '@/app/tauri/env'
 
 /**
@@ -161,17 +162,19 @@ export async function openLibraryMainComponent(
 
 /**
  * Has every document's Go to main component open a library's own file: each document is watched
- * once it is first shown, whether opened from a file or created empty. Returns what stops it.
+ * once it is first shown, whether opened from a file or created empty, and let go once its tab
+ * closes, so a closed document is not kept alive by its listener. Returns what stops it.
  */
 export function watchLibraryMainComponents(): () => void {
-  const watched = new WeakSet<EditorStore>()
-  const unsubscribers: Array<() => void> = []
-  const stopWatching = watch(
-    useActiveEditorStoreRef(),
-    (editor) => {
-      if (!editor || watched.has(editor)) return
-      watched.add(editor)
-      unsubscribers.push(
+  const listening = new Map<EditorStore, () => void>()
+  const shown = useActiveEditorStoreRef()
+  const stopShown = watch(
+    () => shown.value,
+    (shown) => {
+      const editor = shown && toRaw(shown)
+      if (!editor || listening.has(editor)) return
+      listening.set(
+        editor,
         editor.onEditorEvent('component:library-main-requested', (componentId) => {
           // A library file gone since it was given, for one, is said, not a click doing nothing.
           openLibraryMainComponent(editor, componentId).catch((cause: unknown) => {
@@ -182,9 +185,23 @@ export function watchLibraryMainComponents(): () => void {
     },
     { immediate: true }
   )
+  // A document stays heard while its tab is open or it is shown, as a version preview is apart
+  // from any tab; once neither, its listener goes, so it does not keep the document alive.
+  const stopClosed = watch(
+    () => [...getTabsSnapshot().map((tab) => toRaw(tab.store)), shown.value && toRaw(shown.value)],
+    (open) => {
+      for (const [editor, unsubscribe] of listening) {
+        if (open.includes(editor)) continue
+        unsubscribe()
+        listening.delete(editor)
+      }
+    }
+  )
   // Stopped, it hears no document's requests, and a watch started again hears each anew.
   return () => {
-    stopWatching()
-    for (const unsubscribe of unsubscribers.splice(0)) unsubscribe()
+    stopShown()
+    stopClosed()
+    for (const unsubscribe of listening.values()) unsubscribe()
+    listening.clear()
   }
 }

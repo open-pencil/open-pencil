@@ -90,6 +90,17 @@ export const automationMessageDefaults = {
   bearerToken: 'Bearer token',
   bearerTokenPlaceholder: 'Enter bearer token',
   bearerTokenRequired: 'Enter a bearer token before enabling this connection.',
+  connectionTestSuccess: params('Connected. Tools available: {count}'),
+  connectionTestMissingToken: 'Enter a bearer token to test this connection.',
+  connectionTestAuthFailed:
+    'The server refused the request. Check the bearer token, or turn on bearer authentication if the server needs one.',
+  connectionTestNotFound: 'Nothing answers at this URL. Check its path.',
+  connectionTestServerError: 'The server ran into an error. Try again later.',
+  connectionTestNotMCP: 'This URL did not answer as an MCP server over Streamable HTTP.',
+  connectionTestBrowserNetwork:
+    'Could not reach this server from the browser. It may not allow cross-origin requests; the desktop app can connect without them.',
+  connectionTestNetwork: 'Could not reach this server. Check the URL and your network connection.',
+  connectionTestTimeout: 'The server did not answer in time. Try again.',
   deleteConnection: 'Delete connection',
   deleteConnectionDescription: 'Delete this MCP connection and remove its saved bearer token?',
   noConnections: 'No external MCP connections configured.',

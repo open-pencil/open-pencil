@@ -115,5 +115,6 @@
   "closeView": "Fechar visualização",
   "removeGuide": "Remover guia",
   "newBoard": "Novo quadro",
-  "toggleAIChat": "Alternar chat de IA"
+  "toggleAIChat": "Alternar chat de IA",
+  "playSelectedFrame": "Reproduzir frame selecionado"
 }
