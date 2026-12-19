@@ -16,6 +16,9 @@ export const codeComponentSchema = v.object({
   props: v.record(v.string(), v.unknown())
 })
 
+/** The name of the slot a layer is content of: `default`, or one the component names. */
+export const codeSlotSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(64))
+
 /** A prop as a component declares it where it runs; a framework that declares none gives none. */
 export const codeComponentPropSchema = v.object({
   name: v.string(),
@@ -32,7 +35,9 @@ export const codeComponentPropSchema = v.object({
  */
 export const codeRenderSchema = v.object({
   key: v.pipe(v.string(), v.hexadecimal(), v.length(64)),
-  props: v.array(codeComponentPropSchema)
+  props: v.array(codeComponentPropSchema),
+  /** The slots the component's source declared, in its order. */
+  slots: v.optional(v.array(codeSlotSchema), [])
 })
 
 /** The component a code instance draws, and the props it draws it with. */

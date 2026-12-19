@@ -1,13 +1,21 @@
 /** Compiles one component file to a CommonJS module and its CSS, inside the host frame. */
+import { uniq } from 'es-toolkit'
 import { transform } from 'sucrase'
 import { compileScript, compileStyle, compileTemplate, parse } from 'vue/compiler-sfc'
 
+import { isRecord } from '@open-pencil/std/records'
+
 import type { ComponentFramework } from '@/app/code/components/host/schema'
+
+/** The slot content goes to when it names none. */
+const DEFAULT_SLOT = 'default'
 
 export interface CompiledComponent {
   /** A CommonJS module whose default export is the component. */
   code: string
   css: string
+  /** The slots the component declares, where its source says: a Vue template's `<slot>`s. */
+  slots: string[]
 }
 
 const COMPONENT = '__component'
@@ -20,6 +28,41 @@ function commonJS(code: string, filename: string, jsx: boolean): string {
     production: true,
     filePath: filename
   }).code
+}
+
+/** A node of a Vue template as its parser reads it: an element has a tag, props, and children. */
+interface TemplateNode {
+  type: number
+  tag?: string
+  props?: Array<{ type: number; name: string; value?: { content: string } }>
+  children?: unknown[]
+}
+
+const ELEMENT = 1
+const ATTRIBUTE = 6
+
+function isTemplateNode(value: unknown): value is TemplateNode {
+  return isRecord(value) && typeof value.type === 'number'
+}
+
+/**
+ * The slots a Vue template declares, in the order it writes them: each `<slot>` by its `name`,
+ * or `default`. One named by an expression is not known until it runs, and is left out.
+ */
+function templateSlots(root: unknown): string[] {
+  const names: string[] = []
+  const visit = (node: unknown) => {
+    if (!isTemplateNode(node)) return
+    if (node.type === ELEMENT && node.tag === 'slot') {
+      const props = node.props ?? []
+      const named = props.find((prop) => prop.name === 'name' || prop.name === 'bind')
+      if (!named) names.push(DEFAULT_SLOT)
+      else if (named.type === ATTRIBUTE && named.value) names.push(named.value.content)
+    }
+    for (const child of node.children ?? []) visit(child)
+  }
+  visit(root)
+  return uniq(names)
 }
 
 function compileVue(source: string, filename: string, scope: string): CompiledComponent {
@@ -61,7 +104,11 @@ function compileVue(source: string, filename: string, scope: string): CompiledCo
     if (styleError) throw styleError
     return compiled.code
   })
-  return { code: commonJS(code, filename, false), css: css.join('\n') }
+  return {
+    code: commonJS(code, filename, false),
+    css: css.join('\n'),
+    slots: templateSlots(descriptor.template?.ast)
+  }
 }
 
 /**
@@ -75,7 +122,7 @@ export function compileComponent(
   scope: string
 ): CompiledComponent {
   if (framework === 'vue') return compileVue(source, filename, scope)
-  return { code: commonJS(source, filename, true), css: '' }
+  return { code: commonJS(source, filename, true), css: '', slots: [] }
 }
 
 /**
