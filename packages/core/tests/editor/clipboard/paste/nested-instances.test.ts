@@ -85,3 +85,25 @@ test('an instance pasted before the component it shows names the pasted componen
 
   expect(pastedShown.componentId).toBe(instanceLayerId(pastedHolder.id, [part.id]))
 })
+
+test('a nested instance copied without its instance writes instances of the components inside it', async () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = graph.getPages()[0].id
+  const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
+  const part = graph.createNode('COMPONENT', badge.id, { name: 'Part' })
+  const shown = expectDefined(graph.createInstance(part.id, badge.id, { name: 'Shown' }))
+  const card = graph.createNode('COMPONENT', page, { name: 'Card', x: 200 })
+  const nested = expectDefined(graph.createInstance(badge.id, card.id, { name: 'Badge' }))
+  const instance = expectDefined(graph.createInstance(card.id, page, { y: 200 }))
+  // The copy of `Shown` swapped to the copy of `Part` beside it, which the clipboard renames.
+  graph.swapInstanceComponent(
+    instanceLayerId(instance.id, [nested.id, shown.id]),
+    instanceLayerId(instance.id, [nested.id, part.id])
+  )
+
+  editor.select([instanceLayerId(instance.id, [nested.id])])
+  const { html } = await editor.prepareCopy()
+
+  expect(html).toContain('data-metadata')
+})

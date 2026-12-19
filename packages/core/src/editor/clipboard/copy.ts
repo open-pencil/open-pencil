@@ -1,5 +1,6 @@
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { clonedLayerIds, parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
+import { remapCopiedReferences } from '@open-pencil/scene-graph/transfer'
 
 import { buildFigmaClipboardHTML } from '#core/clipboard'
 import type { EditorContext } from '#core/editor/types'
@@ -74,6 +75,7 @@ function writtenLayers(graph: SceneGraph, roots: readonly SceneNode[]): SceneNod
   }
   const ids = new Map(detached.flatMap((node) => [...clonedLayerIds(graph, node)]))
   graph.renameNodes(ids)
+  remapCopiedReferences(graph, ids)
   return roots.flatMap((root) => graph.getNode(ids.get(root.id) ?? root.id) ?? [])
 }
 
