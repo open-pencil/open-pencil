@@ -70,7 +70,7 @@ Requests follow [Standard Webhooks](https://www.standardwebhooks.com), so its li
 
 Check the signature against the body exactly as it arrived, before parsing it.
 
-**Rotate secret** makes a new one. For a day, requests also carry a signature from each one it replaced, separated by spaces, so you can switch the receiving service over without missing any.
+**Rotate secret** makes a new one. For a day, requests also carry a signature from each one it replaced, separated by spaces, so you can switch the receiving service over without missing any. Changing a webhook's address keeps its secret, so add a new webhook instead when someone else runs the new address.
 
 ## Delivery and Retries
 

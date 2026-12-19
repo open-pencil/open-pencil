@@ -1,5 +1,5 @@
 import type { CloudDatabase, WebhookEndpointTable, WebhookPauseReason } from '#cloud/server/db'
-import type { Kysely, Selectable, Transaction } from 'kysely'
+import type { Kysely, Selectable, Transaction, Updateable } from 'kysely'
 
 import { backoffDelay, DAY_MS, HOUR_MS, MINUTE_MS, type Backoff } from '@open-pencil/std/timing'
 
@@ -96,6 +96,25 @@ export async function failWaiting(
     .where('endpointId', '=', endpointId)
     .where('status', 'in', ['pending', 'sending'])
     .execute()
+}
+
+/** What an attempt's answer, or the error that came instead of one, makes of its delivery. */
+function outcomeOf(
+  { attemptCount }: Claimed,
+  responseStatus: number | null,
+  error: string | null
+): Outcome {
+  if (responseStatus !== null && responseStatus >= 200 && responseStatus < 300) {
+    return { status: 'delivered', responseStatus, lastError: null }
+  }
+  if (responseStatus === 410) return { status: 'failed', responseStatus, lastError: 'gone' }
+  // An address this runtime can never send to fails at once; anything else may recover.
+  const exhausted = attemptCount + 1 >= WEBHOOK_MAXIMUM_ATTEMPTS
+  return {
+    status: exhausted || error === 'invalid_address' ? 'failed' : 'pending',
+    responseStatus,
+    lastError: error ?? `http_${responseStatus}`
+  }
 }
 
 export function createWebhookDeliveryService(
@@ -211,59 +230,56 @@ export function createWebhookDeliveryService(
   }
 
   /**
-   * Pauses an endpoint still at the address that answered, fails what still waits for it, and
-   * tells its admins, all at once, with `before` recording the answer that asked for it, which
-   * answers false to leave the endpoint alone, as this then does. An
-   * endpoint moved to another address since is left alone: the old address spoke for itself.
+   * Records an attempt's answer, and what it says of the endpoint, all at once: a success ends a
+   * run of failures, and a failure starts or continues one. A `410 Gone`, or a run that has lasted
+   * too long, pauses the endpoint, fails what still waits for it, and tells its admins, so a
+   * worker stopped or a notice refused midway leaves the delivery to send again. An endpoint moved
+   * to another address since is left alone: the old address spoke for itself. Whether this worker
+   * still held the delivery.
    */
-  async function pause(
-    { workspaceId }: Claimed,
-    endpoint: Admitted,
-    reason: WebhookPause['reason'],
+  async function conclude(
+    candidate: Claimed,
+    claimId: string,
+    { id: endpointId, url }: Admitted,
     at: Date,
-    before?: (transaction: Transaction<CloudDatabase>) => Promise<boolean>
+    outcome: Outcome
   ): Promise<boolean> {
-    const { id: endpointId, url } = endpoint
     return database.transaction().execute(async (transaction) => {
       // The endpoint before its deliveries, as turning it off locks them, so neither blocks the
       // other for good.
-      await transaction
+      const endpoint = await transaction
         .selectFrom('webhookEndpoint')
-        .select('id')
+        .select(['url', 'paused', 'failingSince'])
         .where('id', '=', endpointId)
         .forUpdate()
-        .execute()
-      if (before && !(await before(transaction))) return false
-      const paused = await transaction
-        .updateTable('webhookEndpoint')
-        .set({ paused: reason, updatedAt: at })
-        .where('id', '=', endpointId)
-        .where('url', '=', url)
-        .where('paused', 'is', null)
         .executeTakeFirst()
-      if (paused.numUpdatedRows === 0n) return true
+      if (!(await settle(candidate, claimId, at, outcome, transaction))) return false
+      if (!endpoint || endpoint.paused || endpoint.url !== url) return true
+
+      const change = (changes: Updateable<WebhookEndpointTable>) =>
+        transaction
+          .updateTable('webhookEndpoint')
+          .set(changes)
+          .where('id', '=', endpointId)
+          .execute()
+      const { failingSince } = endpoint
+      if (outcome.status === 'delivered') {
+        if (failingSince) await change({ failingSince: null })
+        return true
+      }
+      const gone = outcome.responseStatus === 410
+      const lasted = failingSince ? at.getTime() - failingSince.getTime() : 0
+      if (!gone && lasted < WEBHOOK_FAILING_PAUSE_MS) {
+        if (!failingSince) await change({ failingSince: at })
+        return true
+      }
+      const reason = gone ? 'gone' : 'failing'
+      await change({ paused: reason, updatedAt: at })
       await failWaiting(transaction, endpointId, at)
+      const { workspaceId } = candidate
       await options.onPaused?.({ endpointId, workspaceId, url, reason }, transaction)
       return true
     })
-  }
-
-  /**
-   * Notes a failure on the endpoint, as it stands now: the start of a run of failures, which a
-   * success since the batch was claimed has reset. Answers when the run started, or null for an
-   * endpoint moved since, whose new address has not failed.
-   */
-  async function failing({ id, url }: Admitted, at: Date): Promise<Date | null> {
-    const row = await database
-      .updateTable('webhookEndpoint')
-      .set((expression) => ({
-        failingSince: expression.fn.coalesce('failingSince', expression.val(at))
-      }))
-      .where('id', '=', id)
-      .where('url', '=', url)
-      .returning('failingSince')
-      .executeTakeFirst()
-    return row?.failingSince ?? null
   }
 
   /**
@@ -313,49 +329,8 @@ export function createWebhookDeliveryService(
     } catch (cause) {
       error = cause instanceof WebhookTransportError ? cause.code : 'send_failed'
     }
-    const settled = clock()
-
-    if (responseStatus !== null && responseStatus >= 200 && responseStatus < 300) {
-      const held = await settle(candidate, claimId, settled, {
-        status: 'delivered',
-        responseStatus,
-        lastError: null
-      })
-      if (!held) return null
-      await database
-        .updateTable('webhookEndpoint')
-        .set({ failingSince: null })
-        .where('id', '=', admitted.id)
-        .where('url', '=', admitted.url)
-        .where('failingSince', 'is not', null)
-        .execute()
-      return 'delivered'
-    }
-
-    // 410 Gone asks for no more deliveries. The answer settles with the pause, so a worker
-    // stopped between them leaves a row to send again, never a forgotten request to stop.
-    if (responseStatus === 410) {
-      const gone: Outcome = { status: 'failed', responseStatus, lastError: 'gone' }
-      const held = await pause(candidate, admitted, 'gone', settled, (transaction) =>
-        settle(candidate, claimId, settled, gone, transaction)
-      )
-      return held ? 'failed' : null
-    }
-
-    // An address this runtime can never send to fails at once; anything else may recover.
-    const exhausted = candidate.attemptCount + 1 >= WEBHOOK_MAXIMUM_ATTEMPTS
-    const status = exhausted || error === 'invalid_address' ? 'failed' : 'pending'
-    const held = await settle(candidate, claimId, settled, {
-      status,
-      responseStatus,
-      lastError: error ?? `http_${responseStatus}`
-    })
-    if (!held) return null
-    const since = await failing(admitted, settled)
-    if (since && settled.getTime() - since.getTime() >= WEBHOOK_FAILING_PAUSE_MS) {
-      await pause(candidate, admitted, 'failing', settled)
-    }
-    return status
+    const outcome = outcomeOf(candidate, responseStatus, error)
+    return (await conclude(candidate, claimId, admitted, clock(), outcome)) ? outcome.status : null
   }
 
   return {

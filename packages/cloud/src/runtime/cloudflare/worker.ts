@@ -156,8 +156,8 @@ function cloudServices(
 }
 
 /**
- * Cleanup, webhooks due now, such as a document's changes after their window or a retry, and email
- * that failed to send after its request or that a full batch left behind.
+ * Cleanup, email that failed to send after its request or that a full batch left behind, and
+ * webhooks due now, such as a document's changes after their window or a retry.
  */
 async function runScheduled(
   prepared: PreparedCloudflareCloud,
@@ -181,12 +181,16 @@ async function runScheduled(
         cleanupPassOptions(config)
       )
     }
-    await services.deliverWebhooks().catch((error: unknown) =>
-      reportCloudError(services.reporter, 'Sending webhooks failed', error, {
-        source: 'webhooks'
-      })
-    )
-    if (services.transport) await services.deliver()
+    try {
+      // Before the webhooks, whose receivers may be slow; a notice they queue goes out at the end.
+      if (services.transport) await services.deliver()
+    } finally {
+      await services.deliverWebhooks().catch((error: unknown) =>
+        reportCloudError(services.reporter, 'Sending webhooks failed', error, {
+          source: 'webhooks'
+        })
+      )
+    }
   } finally {
     services.finish()
   }
