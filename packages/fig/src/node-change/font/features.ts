@@ -61,7 +61,10 @@ const ENUM_FEATURES = [
       UNICASE: 'UNIC',
       TITLING: 'TITL'
     }
-  ]
+  ],
+  // Figma's position is the font's superscript or subscript feature, which the schema's
+  // `OpenTypeFeature` cannot hold, so no toggled tag reads the same.
+  ['fontVariantPosition', { SUB: 'SUBS', SUPER: 'SUPS' }]
 ] as const
 
 const BOOLEAN_FEATURE_EXPORT = Object.fromEntries(
@@ -82,7 +85,9 @@ const ENUM_FEATURE_EXPORT: Partial<
   C2SC: { field: 'fontVariantCaps', value: 'ALL_SMALL' },
   C2PC: { field: 'fontVariantCaps', value: 'ALL_PETITE' },
   UNIC: { field: 'fontVariantCaps', value: 'UNICASE' },
-  TITL: { field: 'fontVariantCaps', value: 'TITLING' }
+  TITL: { field: 'fontVariantCaps', value: 'TITLING' },
+  SUBS: { field: 'fontVariantPosition', value: 'SUB' },
+  SUPS: { field: 'fontVariantPosition', value: 'SUPER' }
 }
 
 function addFeature(features: FontFeature[], tag: string, enabled: boolean): void {
