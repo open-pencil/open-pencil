@@ -105,7 +105,8 @@ export async function dropCanvasUploads(canvasId: string): Promise<void> {
 async function seedUnlessWaiting(
   meta: LocalCanvasMeta,
   content: { bytes: Uint8Array; revision: string | null },
-  ifRevision = meta.revision
+  ifRevision = meta.revision,
+  unlessSyncedSince?: number
 ): Promise<number | null> {
   if ((await queuedSaves(getOutbox(), meta.id)).length > 0) return null
   return seedStorageCanvasFromRemote({
@@ -115,7 +116,8 @@ async function seedUnlessWaiting(
     updatedAt: new Date().toISOString(),
     figBytes: content.bytes,
     remoteRevision: content.revision,
-    ifRevision
+    ifRevision,
+    unlessSyncedSince
   })
 }
 
@@ -190,12 +192,15 @@ async function takeStoredOver(
     throw new StorageConflictChangedError(canvasId)
   }
   await store.dropKeptSaves(canvasId, conflicting.revision)
-  // Checked again once nothing is queued: a later save of the copy, queued when it was checked,
-  // may have uploaded since, and its upload is recorded before it leaves the queue.
-  if ((await queuedSaves(outbox, canvasId)).length === 0) {
-    await revisionToTakeOver(store, outbox, conflicting, content)
+  // Written only over the copy as checked, and only while it has not uploaded since: a later save
+  // of the copy, queued when it was checked, may upload before the write, and the server then
+  // holds it rather than what was downloaded. Its upload is recorded with the write's own check.
+  const localRevision = await seedUnlessWaiting(meta, content, checked, checked)
+  if (localRevision === null && (await store.getMeta(canvasId))?.revision === checked) {
+    if ((await queuedSaves(outbox, canvasId)).length === 0) {
+      throw new StorageConflictChangedError(canvasId)
+    }
   }
-  const localRevision = await seedUnlessWaiting(meta, content, checked)
   // A save made over the discarded one while the copy still held it, as while the stored
   // version was written, set it aside again; once the copy holds neither, nothing keeps it.
   await store.dropKeptSaves(canvasId, conflicting.revision)

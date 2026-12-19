@@ -81,6 +81,11 @@ export type LocalCanvasWriteInput = LocalCanvasLocation & {
    * while there is no copy yet; left out, the write goes over whatever copy there is.
    */
   ifRevision?: number | null
+  /**
+   * Writes only while the copy has not uploaded this revision or a later one, checked with the
+   * write, as `UpdateLocalCanvasMetaOptions['unlessSyncedSince']` is for a status.
+   */
+  unlessSyncedSince?: number
 }
 
 /** The state a copy must still be in for a conditional removal to go ahead. */

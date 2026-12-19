@@ -12,6 +12,7 @@ import {
   type StorageConflict
 } from '@/app/storage/sync'
 import { enqueuePutCanvas, type PutCanvasInput } from '@/app/storage/sync/engine'
+import * as queued from '@/app/storage/sync/queued'
 
 import {
   drainStorageSync as drain,
@@ -357,4 +358,68 @@ describe('taking the stored version while a later save of the copy uploads', () 
       syncedRemoteRevision: installed.provider.documents.get('canvas-1')?.revision
     })
   })
+})
+
+describe('taking the stored version while a later save of the copy uploads around its last check', () => {
+  test.each([
+    ['before', true],
+    ['after', false]
+  ])(
+    'leaves the copy as that upload left it when it lands %s the queue is read',
+    async (_when, landedBefore) => {
+      const offered = await namedConflict()
+      const [conflicting] = await getOutbox().list()
+      let armed = false
+      let removed = false
+      // While Use Cloud downloads, another window replaces with the conflicting save.
+      const getDocument = installed.provider.adapter.getDocument.bind(installed.provider.adapter)
+      spyOn(installed.provider.adapter, 'getDocument').mockImplementationOnce(async (...args) => {
+        const downloaded = await getDocument(...args)
+        await replaceStoredVersion('canvas-1', offered)
+        await drain()
+        // A save made on what that stored uploads too, and another is queued after it.
+        await save('canvas-1', [1, 2, 2])
+        setOnline(false)
+        await persistStorageCanvasLocally({
+          ...location,
+          canvasId: 'canvas-1',
+          name: 'Design',
+          figBytes: new Uint8Array([1, 2, 3]),
+          coverBytes: null
+        })
+        armed = true
+        return downloaded
+      })
+      const removeUnlessChanged = getOutbox().removeUnlessChanged.bind(getOutbox())
+      spyOn(getOutbox(), 'removeUnlessChanged').mockImplementation(async (id, matches) => {
+        const outcome = await removeUnlessChanged(id, matches)
+        // Only Use Cloud's own removal: the engine removes its jobs the same way.
+        removed ||= armed && id === conflicting?.id
+        return outcome
+      })
+      // The first time Use Cloud reads the queue after removing the conflicting save, that later
+      // save uploads: either before the read sees it, or just after.
+      const read = queued.queuedSaves
+      spyOn(queued, 'queuedSaves').mockImplementation(async (outbox, canvasId) => {
+        if (!removed) return read(outbox, canvasId)
+        removed = false
+        armed = false
+        const before = await read(outbox, canvasId)
+        setOnline(true)
+        await drain()
+        return landedBefore ? read(outbox, canvasId) : before
+      })
+
+      await takeStoredVersion('canvas-1', offered).catch((error: unknown) => {
+        if (!(error instanceof StorageConflictChangedError)) throw error
+      })
+
+      expect([...(installed.provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1, 2, 3])
+      expect([...((await installed.store.readFig('canvas-1')) ?? [])]).toEqual([1, 2, 3])
+      expect(await installed.store.getMeta('canvas-1')).toMatchObject({
+        syncStatus: 'synced',
+        syncedRemoteRevision: installed.provider.documents.get('canvas-1')?.revision
+      })
+    }
+  )
 })

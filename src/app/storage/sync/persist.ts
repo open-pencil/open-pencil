@@ -198,6 +198,8 @@ export type SeedStorageCanvasOptions = StorageLocation & {
   remoteRevision?: string | null
   /** Writes only over this revision of the copy, or with null while there is none; a copy saved over since stays. */
   ifRevision?: number | null
+  /** Writes only while the copy has not uploaded this revision or a later one. */
+  unlessSyncedSince?: number
 }
 
 /**
@@ -220,7 +222,8 @@ export async function seedStorageCanvasFromRemote(
       // Home shows the preview from the local copy, so a downloaded document brings its own.
       thumbBytes: options.thumbnailBytes ?? (await figThumbnail(options.figBytes)),
       syncStatus: options.markSynced === false ? 'pending' : 'synced',
-      ifRevision: options.ifRevision
+      ifRevision: options.ifRevision,
+      unlessSyncedSince: options.unlessSyncedSince
     })
     .catch((error: unknown) => {
       if (error instanceof LocalCopyChangedError) return null
