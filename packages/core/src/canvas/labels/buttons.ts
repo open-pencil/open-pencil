@@ -3,8 +3,16 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import type { Color, Rect } from '@open-pencil/scene-graph/primitives'
 
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
+import { extractPaths } from '#core/icons/svg'
 
 import { labelAreaAt, type LabelHitArea } from './hit-area'
+import downloadIcon from './icons/download.svg?raw'
+import ellipsisIcon from './icons/ellipsis.svg?raw'
+import pauseIcon from './icons/pause.svg?raw'
+import playIcon from './icons/play.svg?raw'
+import rotateCcwIcon from './icons/rotate-ccw.svg?raw'
+import sparklesIcon from './icons/sparkles.svg?raw'
+import squareIcon from './icons/square.svg?raw'
 
 /** What a host can put at the right end of a frame's or component's title, in its default order. */
 export const TITLE_ACTIONS = ['play', 'export', 'chat', 'more'] as const
@@ -136,41 +144,48 @@ export const hitTestTitleRows = labelAreaAt<PlacedTitleRow>
 export const hitTestTitleButtons = labelAreaAt<PlacedTitleButton>
 
 /**
- * Lucide's icons in its 24 unit box, as SVG path data, drawn with its 2 unit round strokes: Play,
- * Square, Pause, Rotate CCW, Download, Sparkles as AI is shown everywhere, and Ellipsis.
+ * Lucide's icons (lucide.dev, ISC), as the app shows them elsewhere: Sparkles marks AI, and a
+ * paused timeline shows Play in place of Pause.
  */
 const ICONS: Readonly<Record<TitleButton, string>> = {
-  play: 'M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z',
-  stop: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z',
-  motion:
-    'M15 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z' +
-    'M6 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',
-  reset: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5',
-  export: 'M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5l5-5',
-  chat:
-    'M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 ' +
-    '1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 ' +
-    '0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4M22 ' +
-    '4h-4M2 20a2 2 0 1 0 4 0a2 2 0 1 0-4 0z',
-  more:
-    'M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0zM18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0z' +
-    'M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0z'
+  play: playIcon,
+  stop: squareIcon,
+  motion: pauseIcon,
+  reset: rotateCcwIcon,
+  export: downloadIcon,
+  chat: sparklesIcon,
+  more: ellipsisIcon
 }
+/** Lucide draws in a 24 unit box with 2 unit round strokes. */
+const ICON_BOX = 24
+const ICON_STROKE = 2
 
-/** A paused timeline shows Play motion in place of Pause. */
-const PLAY_MOTION = ICONS.play
-
-/** Each icon's path, made once per renderer. */
+/** Each icon's path, made once per renderer from its SVG. */
 const paths = new WeakMap<SkiaRenderer, Map<string, Path | null>>()
 
-function iconPath(r: SkiaRenderer, data: string): Path | null {
+function iconPath(r: SkiaRenderer, svg: string): Path | null {
   let made = paths.get(r)
   if (!made) {
     made = new Map()
     paths.set(r, made)
   }
-  if (!made.has(data)) made.set(data, r.ck.Path.MakeFromSVGString(data))
-  return made.get(data) ?? null
+  if (!made.has(svg)) made.set(svg, joinedPath(r, svg))
+  return made.get(svg) ?? null
+}
+
+/**
+ * An SVG's shapes as one path, so the strokes that meet are drawn once at the title's alpha. Each
+ * is read alone and written back in absolute terms, as a relative move in one starts from its own
+ * origin.
+ */
+function joinedPath(r: SkiaRenderer, svg: string): Path | null {
+  const data = extractPaths(svg).map(({ d }) => {
+    const shape = r.ck.Path.MakeFromSVGString(d)
+    const absolute = shape?.toSVGString() ?? ''
+    shape?.delete()
+    return absolute
+  })
+  return r.ck.Path.MakeFromSVGString(data.join(''))
 }
 
 /** How far the fade before buttons drawn over a name runs, in screen pixels. */
@@ -243,7 +258,7 @@ export function drawTitleButtons(
   place: (button: TitleButton, rect: Rect) => void
 ): void {
   const top = centerY - TITLE_BUTTON_SIZE / 2
-  const scale = ICON_SIZE / 24
+  const scale = ICON_SIZE / ICON_BOX
   const inset = (TITLE_BUTTON_SIZE - ICON_SIZE) / 2
   for (const [index, button] of buttons.entries()) {
     const left = x + BUTTONS_GAP + index * TITLE_BUTTON_SIZE
@@ -257,13 +272,13 @@ export function drawTitleButtons(
         r.auxFill
       )
     }
-    const path = iconPath(r, button === 'motion' && paused ? PLAY_MOTION : ICONS[button])
+    const path = iconPath(r, button === 'motion' && paused ? ICONS.play : ICONS[button])
     if (!path) continue
     canvas.save()
     canvas.translate(left + inset, top + inset)
     canvas.scale(scale, scale)
     r.auxStroke.setColor(button === hovered ? strong : color)
-    r.auxStroke.setStrokeWidth(2)
+    r.auxStroke.setStrokeWidth(ICON_STROKE)
     r.auxStroke.setPathEffect(null)
     r.auxStroke.setStrokeCap(r.ck.StrokeCap.Round)
     r.auxStroke.setStrokeJoin(r.ck.StrokeJoin.Round)
