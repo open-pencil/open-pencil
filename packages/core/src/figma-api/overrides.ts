@@ -273,9 +273,8 @@ function resetNestedAssignments(graph: SceneGraph, scope: ResetScope, holders: S
     graph.updateNode(instance.id, { componentPropertyAssignments: assignments })
     // A value the component layer assigns is applied again, so a swap it makes shows its component.
     for (const definition of componentPropertyDefinitions(graph, instance)) {
-      const value = assignments[definition.id]
-      if (changed.has(definition.id) && value !== undefined)
-        applyComponentPropertyValue(graph, instance.id, definition, value)
+      if (changed.has(definition.id) && Object.hasOwn(assignments, definition.id))
+        applyComponentPropertyValue(graph, instance.id, definition, assignments[definition.id])
     }
   }
 }

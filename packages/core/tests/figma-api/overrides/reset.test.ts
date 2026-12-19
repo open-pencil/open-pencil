@@ -331,7 +331,9 @@ describe('reset around swaps and slots', () => {
   test('resetting a card puts back the swap its template’s property makes on a nested instance', () => {
     const { api, other, property, card, glyphOf } = swapProperty()
     const namesake = iconComponent(api, 'Icon2')
-    card.children[0].setProperties({ [property]: other.id })
+    const template = card.children[0]
+    if (template.type !== 'INSTANCE') throw new Error('No Button in the card')
+    template.setProperties({ [property]: other.id })
     const copy = card.createInstance()
     const nested = copy.children[0]
     if (nested.type !== 'INSTANCE') throw new Error('No nested Button')
