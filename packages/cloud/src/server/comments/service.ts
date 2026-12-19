@@ -17,6 +17,7 @@ import { resolveDocumentCommentAccess } from '#cloud/server/documents/access'
 import { DocumentForbiddenError, DocumentNotFoundError } from '#cloud/server/documents/errors'
 import { logCloud, loggedError } from '#cloud/server/logging'
 import type { DocumentSharingService } from '#cloud/server/sharing'
+import { noWebhooks, type WebhookRecorder } from '#cloud/server/webhooks/record'
 import { chunk, groupBy, isEmptyObject } from 'es-toolkit'
 import type { Kysely, Transaction } from 'kysely'
 
@@ -43,6 +44,7 @@ import {
   type ThreadRow,
   type Source
 } from './rows'
+import { recordCommentEvent } from './webhooks'
 
 /** A document holds as many threads, or a thread as many comments, as it may. */
 export class CommentLimitError extends Error {
@@ -105,8 +107,12 @@ export function createCommentService(
     onCommentsChanged?: (documentId: string, threadId: string) => void
     /** Emails the people a comment concerns; without it nobody hears by email. */
     notifier?: CommentNotifier
+    /** Tells the workspace's webhooks about comments written, resolved, and reopened. */
+    webhooks?: WebhookRecorder
   } = {}
 ) {
+  const webhooks = options.webhooks ?? noWebhooks
+
   /**
    * Records whom a comment names and emails them, and, for a reply, the thread's other writers
    * who asked to hear about everything.
@@ -116,7 +122,8 @@ export function createCommentService(
     actor: CommentActor,
     comment: { commentId: string; threadId: string; body: string },
     mentions: readonly string[],
-    { reply = false } = {}
+    /** `edit` for a comment changed rather than written, which webhooks do not hear as new. */
+    { reply = false, edit = false } = {}
   ) {
     const authorId = requireCommenter(actor)
     const mentioned = await recordMentions(transaction, {
@@ -125,6 +132,15 @@ export function createCommentService(
       authorId,
       mentions
     })
+    if (!edit) {
+      await recordCommentEvent(transaction, webhooks, {
+        type: 'comment.created',
+        actorId: authorId,
+        documentId: actor.documentId,
+        threadId: comment.threadId,
+        commentId: comment.commentId
+      })
+    }
     if (!options.notifier) return
     const participants = reply
       ? await threadParticipants(transaction, actor.documentId, comment.threadId, authorId)
@@ -442,6 +458,14 @@ export function createCommentService(
           .set(changes)
           .where('id', '=', threadId)
           .execute()
+        if ('resolvedAt' in changes) {
+          await recordCommentEvent(transaction, webhooks, {
+            type: changes.resolvedAt ? 'comment.resolved' : 'comment.reopened',
+            actorId: userId,
+            documentId: actor.documentId,
+            threadId
+          })
+        }
         return touched(transaction, actor, threadId)
       })
       announce(actor.documentId, threadId)
@@ -534,7 +558,8 @@ export function createCommentService(
           transaction,
           actor,
           { commentId, threadId, body: input.body },
-          input.mentions ?? []
+          input.mentions ?? [],
+          { edit: true }
         )
         return touched(transaction, actor, threadId)
       })

@@ -203,7 +203,7 @@ export function createDocumentSourceActions({
     }
   }
 
-  const { saveFigFile, saveFigFileAs, writeFile } = createSaveActions({
+  const { saveFigFile, saveFigFileAs, writeDocument } = createSaveActions({
     state,
     version: changes.revision,
     buildFigStream,
@@ -225,6 +225,7 @@ export function createDocumentSourceActions({
       const renderer = getRenderer()
       return renderer ? draw(editor.graph, renderer, state.currentPageId) : null
     },
+    listStatuses: (list) => list(editor.graph),
     startWatchingFile: () => {
       void startWatchingFile()
     },
@@ -273,7 +274,7 @@ export function createDocumentSourceActions({
     hasWritableSource,
     saveCurrentDocument: async (version) => {
       await refuseFileChangedOnDisk()
-      await saveAndTrack(async () => writeFile(await buildFigStream(), version))
+      await saveAndTrack(() => writeDocument(version))
     },
     onFailed: (error) => void autosaveFailed.trigger(error)
   })

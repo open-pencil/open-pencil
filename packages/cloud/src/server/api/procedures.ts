@@ -11,6 +11,7 @@ import {
   createPublicSharingProcedures,
   createSharingProcedures
 } from '#cloud/server/sharing/procedures'
+import { createWebhookProcedures } from '#cloud/server/webhooks/procedures'
 import {
   createSessionProcedures,
   createWorkspaceProcedures
@@ -32,6 +33,7 @@ export function createCloudAPIProcedures(services: CloudAPIServices) {
       members: services.workspaceMembers,
       entitlements: services.entitlements
     }),
+    webhooks: createWebhookProcedures(services.webhookEndpoints),
     session: createSessionProcedures(services)
   }
 }

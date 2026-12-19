@@ -236,6 +236,7 @@ export const cloudSidebar = (): DefaultTheme.SidebarItem[] => [
       { text: 'Connected Apps', link: '/cloud/apps' },
       { text: 'Documents', link: '/cloud/documents' },
       { text: 'Sharing and Teams', link: '/cloud/sharing' },
+      { text: 'Webhooks', link: '/cloud/webhooks' },
       { text: 'AI on Cloud', link: '/cloud/ai' },
       { text: 'Support', link: '/cloud/support' }
     ]

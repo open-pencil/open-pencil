@@ -30,5 +30,6 @@ export const staticEntitlementsTOMLSchema = v.strictObject({
       enabled: v.optional(v.boolean()),
       monthly_credit_allowance: v.optional(nonNegativeIntegerSchema)
     })
-  )
+  ),
+  webhooks: v.optional(v.strictObject({ enabled: v.optional(v.boolean()) }))
 })

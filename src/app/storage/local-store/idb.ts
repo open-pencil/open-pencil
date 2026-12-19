@@ -1,5 +1,6 @@
 import type { DBSchema } from 'idb'
 
+import type { StorageLayerStatus } from '@/app/integrations/storage/types'
 import {
   APP_DATABASE_NAMES,
   binaryStorage,
@@ -49,8 +50,10 @@ interface LocalCanvasDatabase extends DBSchema {
 }
 
 /**
- * Covers a save drew, in a database of their own so the canvas database keeps the version the
- * stable release opens. Each names the local revision it was drawn for.
+ * What a save kept for its revision besides the file: the cover it drew and the layers with a
+ * status it listed. They are in a database of their own so the canvas database keeps the version
+ * the stable release opens, and each names the local revision it was kept for. A row may lack
+ * either; the releases that kept only covers read one without bytes as no cover.
  */
 const localCanvasCoverDatabase = defineAppDatabase<LocalCanvasCoverDatabase>({
   name: APP_DATABASE_NAMES.localCanvasCovers,
@@ -62,10 +65,13 @@ const localCanvasCoverDatabase = defineAppDatabase<LocalCanvasCoverDatabase>({
   }
 })
 
+/** What one save kept for its revision; the releases that kept only covers always set `bytes`. */
+type RevisionExtrasRow = { revision: number; bytes?: StoredBinary; statuses?: StorageLayerStatus[] }
+
 interface LocalCanvasCoverDatabase extends DBSchema {
   cover: {
     key: string
-    value: { revision: number; bytes: StoredBinary }
+    value: RevisionExtrasRow
   }
 }
 
@@ -99,9 +105,10 @@ export function createIdbLocalCanvasStore(): LocalCanvasStore {
       return readBinary('thumb', id)
     },
 
-    async readCover(id: string, revision: number) {
-      const cover = await (await covers.open()).get('cover', id)
-      return cover?.revision === revision ? readStoredBinary(cover.bytes) : null
+    async readRevisionExtras(id: string, revision: number) {
+      const kept = await (await covers.open()).get('cover', id)
+      if (kept?.revision !== revision) return { cover: null }
+      return { cover: await readStoredBinary(kept.bytes), statuses: kept.statuses }
     },
 
     async writeCanvas(input: LocalCanvasWriteInput) {
@@ -129,17 +136,17 @@ export function createIdbLocalCanvasStore(): LocalCanvasStore {
       const meta = buildWriteMeta(input, existing, hasThumb)
       await metaStore.put(meta)
       await transaction.done
-      // The cover of this revision, or none: an earlier one no longer matches the file. A save
-      // that lost the race to a newer one leaves the newer cover in place.
+      // The cover and statuses of this revision, or none: an earlier revision's no longer match
+      // the file. A save that lost the race to a newer one leaves the newer revision's in place.
       const coverTransaction = (await covers.open()).transaction('cover', 'readwrite')
       const coverStore = coverTransaction.objectStore('cover')
       const stored = await coverStore.get(input.id)
       if (!stored || stored.revision <= meta.revision) {
-        if (input.coverBytes?.byteLength) {
-          await coverStore.put(
-            { revision: meta.revision, bytes: storeBinary(input.coverBytes) },
-            input.id
-          )
+        if (input.coverBytes?.byteLength || input.statuses) {
+          const kept: RevisionExtrasRow = { revision: meta.revision }
+          if (input.coverBytes?.byteLength) kept.bytes = storeBinary(input.coverBytes)
+          if (input.statuses) kept.statuses = input.statuses
+          await coverStore.put(kept, input.id)
         } else {
           await coverStore.delete(input.id)
         }

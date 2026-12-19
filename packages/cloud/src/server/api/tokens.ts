@@ -6,6 +6,7 @@ import {
   sessionContract,
   sharingContract,
   versionsContract,
+  webhooksContract,
   workspacesContract
 } from '#cloud/contract'
 import {
@@ -110,6 +111,18 @@ export const workspaceTokenRoutes = {
   entitlements: read.workspace
 } satisfies TokenRoutesOf<typeof workspacesContract>
 
+/** Webhooks are people management: personal access tokens reach them, apps never do. */
+export const webhookTokenRoutes = {
+  list: read.personal,
+  create: write.personal,
+  update: write.personal,
+  remove: write.personal,
+  rotateSecret: write.personal,
+  test: write.personal,
+  deliveries: read.personal,
+  redeliver: write.personal
+} satisfies TokenRoutesOf<typeof webhooksContract>
+
 export const sessionTokenRoutes = {
   session: read.grant
 } satisfies TokenRoutesOf<typeof sessionContract>
@@ -140,5 +153,6 @@ export const declaredContractTokenRoute = contractTokenRoutes([
   ...declared(commentsContract, commentTokenRoutes, '/api'),
   ...declared(sharingContract, sharingTokenRoutes, '/api'),
   ...declared(workspacesContract, workspaceTokenRoutes, '/api'),
+  ...declared(webhooksContract, webhookTokenRoutes, '/api'),
   ...declared(sessionContract, sessionTokenRoutes, '/api')
 ])

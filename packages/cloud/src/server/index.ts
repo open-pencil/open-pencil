@@ -339,3 +339,10 @@ export {
   type DocumentReportService,
   type DocumentReportServiceOptions
 } from './reports'
+export { startPeriodicWorker } from './worker/periodic'
+export {
+  createWebhookDeliveries,
+  WebhookTransportError,
+  type WebhookDeliveryService,
+  type WebhookTransport
+} from './webhooks'

@@ -1,12 +1,14 @@
 export {
-  createWorkspaceMemberService,
-  handOverOwnership,
   WorkspaceAlreadyMemberError,
   WorkspaceForbiddenError,
   WorkspaceInvitationInvalidError,
   WorkspaceLastAdminError,
   WorkspaceNotEmptyError,
-  WorkspaceNotFoundError,
+  WorkspaceNotFoundError
+} from './errors'
+export {
+  createWorkspaceMemberService,
+  handOverOwnership,
   type WorkspaceMemberService
 } from './members'
 export { createSessionProcedures, createWorkspaceProcedures } from './procedures'

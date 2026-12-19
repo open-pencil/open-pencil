@@ -3,6 +3,7 @@ import { createMemoryLocalCanvasStore } from '@/app/storage/local-store/memory'
 import type {
   LocalCanvasIndexInput,
   LocalCanvasMeta,
+  LocalCanvasRevisionExtras,
   LocalCanvasState,
   LocalCanvasWriteInput
 } from '@/app/storage/local-store/types'
@@ -22,8 +23,8 @@ export type LocalCanvasStore = {
   getMeta(id: string): Promise<LocalCanvasMeta | null>
   readFig(id: string): Promise<Uint8Array | null>
   readThumb(id: string): Promise<Uint8Array | null>
-  /** The cover the write of local `revision` drew, which syncing sends with that file; null for none. */
-  readCover(id: string, revision: number): Promise<Uint8Array | null>
+  /** What the write of local `revision` kept besides the file, which syncing sends with it. */
+  readRevisionExtras(id: string, revision: number): Promise<LocalCanvasRevisionExtras>
   writeCanvas(input: LocalCanvasWriteInput): Promise<LocalCanvasMeta>
   /** Index-only row for remote canvases not yet downloaded (no fig body). */
   upsertIndexMeta(meta: LocalCanvasIndexInput): Promise<LocalCanvasMeta>

@@ -31,6 +31,7 @@ import PasswordChanged from './templates/PasswordChanged.vue'
 import PasswordReset from './templates/PasswordReset.vue'
 import StorageLimitReached from './templates/StorageLimitReached.vue'
 import TwoStepChanged from './templates/TwoStepChanged.vue'
+import WebhookPaused from './templates/WebhookPaused.vue'
 import WorkspaceInvitation from './templates/WorkspaceInvitation.vue'
 
 /** One kind of email: the component that draws it from its payload, and its subject line. */
@@ -135,6 +136,10 @@ const EMAILS: {
         ? t.commentMentionSubject(words)
         : t.commentReplySubject(words)
     }
+  },
+  'webhook-paused': {
+    component: WebhookPaused,
+    subject: (payload, t) => t.webhookPausedSubject({ workspace: payload.workspaceName })
   }
 }
 

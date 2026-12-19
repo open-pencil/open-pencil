@@ -8,6 +8,7 @@ import {
   type StorageAdapter,
   type StorageLocation
 } from '@/app/integrations/storage'
+import type { StorageLayerStatus } from '@/app/integrations/storage/types'
 import { createMemoryLocalCanvasStore, type LocalCanvasStore } from '@/app/storage/local-store'
 import { resetLocalCanvasStoreForTests } from '@/app/storage/local-store/store'
 import {
@@ -36,6 +37,8 @@ function revisionedProvider() {
   const writes: { id: string; base: string | null }[] = []
   /** The cover each write carried, by write. */
   const covers: (number[] | null)[] = []
+  /** The layers with a status each write carried, by write. */
+  const statuses: (StorageLayerStatus[] | undefined)[] = []
   // The Cloud adapter can report a conflict without being able to name the newer revision.
   let conflictsNameRevision = true
   /** Ids of documents in the provider's Trash, which take no saves. */
@@ -63,6 +66,7 @@ function revisionedProvider() {
       writes.push({ id, base })
       if (trashed.has(id)) throw new StorageDocumentInTrashError('In Trash')
       covers.push(options?.cover ? [...options.cover] : null)
+      statuses.push(options?.statuses)
       if (current && current.revision !== base) {
         throw new StorageRevisionConflictError(conflictsNameRevision ? current.revision : null)
       }
@@ -82,6 +86,7 @@ function revisionedProvider() {
     documents,
     writes,
     covers,
+    statuses,
     trashed,
     hideConflictRevisions() {
       conflictsNameRevision = false
@@ -170,6 +175,21 @@ describe('storage revisions', () => {
     await save('canvas-1', [1, 2])
 
     expect(provider.covers).toEqual([[9, 9], null])
+  })
+
+  test('sends the statuses a save listed with its file, and none once a save lists none', async () => {
+    const statuses = [{ id: '1:2', name: 'Card', status: { id: 'ready-for-dev', name: 'Ready' } }]
+    await persistStorageCanvasLocally({
+      ...location,
+      canvasId: 'canvas-1',
+      name: 'Design',
+      figBytes: new Uint8Array([1]),
+      statuses
+    })
+    await drain()
+    await save('canvas-1', [1, 2])
+
+    expect(provider.statuses).toEqual([statuses, undefined])
   })
 
   test('keeps both versions and waits for a choice when someone else saved first', async () => {
