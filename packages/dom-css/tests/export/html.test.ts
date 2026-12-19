@@ -25,16 +25,13 @@ describe('HTML serialization', () => {
     expect(html).toContain('<image></image>')
   })
 
-  test('indents layers, and nothing inside an element where whitespace shows', () => {
-    const text: DesignElement = {
-      ...element('span', [element('span', [element('span')]), element('span')]),
-      whitespaceSensitive: true
-    }
+  test('indents nothing inside an element `indent` refuses', () => {
+    const text = element('span', [element('span', [element('span')]), element('span')])
     const document: DesignDocument = {
       type: 'document',
       children: [element('div', [text, element('div', [element('span')])])]
     }
-    expect(serializeHTML(document, { indent: true })).toBe(
+    expect(serializeHTML(document, { indent: (node) => node !== text })).toBe(
       [
         '<div>',
         '  <span><span><span></span></span><span></span></span>',

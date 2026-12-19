@@ -124,11 +124,6 @@ export interface DesignElement {
   shader?: { preset: ShaderPreset; frame?: string }
   /** The Lottie file a `<canvas>` plays in place of its layer's layers, as a URL a player loads. */
   lottie?: string
-  /**
-   * A text layer's element, in which whitespace shows however its content is split into runs,
-   * blocks, or animated pieces, so a serializer adds none inside it.
-   */
-  whitespaceSensitive?: boolean
 }
 
 /** A file a page loads, such as a stylesheet, a font, or a picture, as its host fetched it. */

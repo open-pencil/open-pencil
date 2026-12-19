@@ -61,8 +61,6 @@ export interface StateElement {
   lottie?: string
   /** Its motion on its frame's timeline, which a component plays with the Motion library. */
   motion?: LayerMotion
-  /** Whether whitespace shows inside the layer, a text, as the projection marks it. */
-  whitespaceSensitive?: boolean
   children: StateNode[]
 }
 

@@ -214,20 +214,6 @@ export function layersByKey(
   return into
 }
 
-type DrawnWith = Pick<DesignElement, 'shader' | 'lottie' | 'whitespaceSensitive'>
-
-/**
- * What the projection draws a layer with beside its style, which the merged layer and then its
- * markup keep: its shader, the Lottie file it plays, and whether whitespace shows inside it.
- */
-export function drawnWith(element: DrawnWith): DrawnWith {
-  return {
-    shader: element.shader,
-    ...(element.lottie !== undefined && { lottie: element.lottie }),
-    ...(element.whitespaceSensitive && { whitespaceSensitive: true })
-  }
-}
-
 /** A merged layer starting from a variant's layer, with that layer's style as its base. */
 export function stateElement(layer: VariantLayer): StateElement {
   const { motion } = layer.element
@@ -242,7 +228,8 @@ export function stateElement(layer: VariantLayer): StateElement {
     // animation: a component plays motion with Motion, and writes no `@keyframes` for one to name.
     base: omit({ ...layer.element.inlineStyle }, motion ? MOTION_PLAYED : ['animation']),
     rules: [],
-    ...drawnWith(layer.element),
+    shader: layer.element.shader,
+    ...(layer.element.lottie !== undefined && { lottie: layer.element.lottie }),
     ...(motion && { motion }),
     children: layer.children.map((child) => (child.type === 'text' ? child : stateElement(child)))
   }

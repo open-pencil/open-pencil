@@ -15,8 +15,9 @@ import {
 import { layerComponents, layerMarkup } from '#dom-css/export'
 import { compileTailwindCSS } from '#dom-css/import/tailwind'
 
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode, type StyleRun } from '@open-pencil/scene-graph'
 import { withIcon } from '@open-pencil/scene-graph/icons'
+import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { fileText } from '@open-pencil/test-support/dom-css'
 
 function card(graph: SceneGraph, name: string) {
@@ -184,27 +185,67 @@ describe('layers as HTML and CSS', () => {
     expect(css).toContain('.pricing-card .pricing-card__title {')
   })
 
-  test.each(['css', 'tailwind'] as const)(
-    'styled with %s, a text stays on one line, since whitespace inside it would show',
-    async (styling) => {
+  describe.each(['css', 'tailwind'] as const)('styled with %s', (styling) => {
+    const styleRuns: StyleRun[] = [
+      { start: 0, length: 4, style: { fontWeight: 700 } },
+      { start: 4, length: 4, style: { italic: true } }
+    ]
+    const cases: [string, Partial<SceneNode>][] = [
+      ['runs', { styleRuns }],
+      ['runs limited to one line, which is `nowrap`', { styleRuns, maxLines: 1 }],
+      [
+        'paragraphs and nested lists',
+        {
+          text: 'Intro\nOne\nNested',
+          textParagraphs: [
+            { listType: 'NONE', indentation: 0 },
+            { listType: 'ORDERED', indentation: 1 },
+            { listType: 'ORDERED', indentation: 2 }
+          ]
+        }
+      ],
+      [
+        'the pieces of a text stagger',
+        {
+          motionPresets: [
+            {
+              kind: 'text_stagger',
+              offset: 0,
+              settings: {
+                textDelayGrouping: 'CHARACTER',
+                opacityEnabled: true,
+                duration: 1,
+                easing: easingPreset('LINEAR')
+              }
+            }
+          ]
+        }
+      ]
+    ]
+
+    test.each(cases)('a text with %s stays on one line', async (_, props) => {
       const graph = new SceneGraph()
       const frame = card(graph, 'Pricing card')
-      graph.updateNode(frame.childIds[0], {
-        text: 'Pro plan',
-        styleRuns: [
-          { start: 0, length: 4, style: { fontWeight: 700 } },
-          { start: 4, length: 4, style: { italic: true } }
-        ]
-      })
+      graph.updateNode(frame.childIds[0], { text: 'Pro plan', ...props })
 
       const { html } = await layerMarkup(graph, [frame.id], { styling })
 
-      // The frame's layers are indented still; the runs of its text are not.
-      expect(html).toMatch(
-        /^<div class="[^"]*">\n {2}<span class="[^"]*"><span class="[^"]*">Pro <\/span><span class="[^"]*">plan<\/span><\/span>\n<\/div>$/
-      )
-    }
-  )
+      // The frame's layers are indented still; what its text holds is not.
+      expect(html).toMatch(/^<div [^>]*>\n {2}<(span|div) [^>]*><[^\n]+><\/\1>\n<\/div>$/)
+    })
+
+    test('a text only another variant draws stays on one line', async () => {
+      const graph = new SceneGraph()
+      const set = graph.createNode('COMPONENT_SET', graph.getPages()[0].id, { name: 'Badge' })
+      graph.createNode('COMPONENT', set.id, { name: 'State=Empty' })
+      const full = graph.createNode('COMPONENT', set.id, { name: 'State=Full' })
+      graph.createNode('TEXT', full.id, { name: 'Label', text: 'Pro plan', styleRuns })
+
+      const { html } = await layerMarkup(graph, [set.id], { styling })
+
+      expect(html).toMatch(/^<div [^>]*>\n {2}<span [^>]*><[^\n]+><\/span>\n<\/div>$/)
+    })
+  })
 
   test('styled with Tailwind, the markup carries utilities and there is no stylesheet', async () => {
     const graph = new SceneGraph()
