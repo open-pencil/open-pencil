@@ -217,4 +217,22 @@ describe('webhook delivery', () => {
       await runtime.close()
     }
   })
+
+  test('a plan that drops webhooks mid-batch stops the rest of it', async () => {
+    const runtime = await createCloudTestDatabase()
+    try {
+      const plan = { webhooksAllowed: true }
+      const hook = await setUpWebhook(runtime, ['document.created'], plan)
+      await hook.created()
+      await hook.created()
+      hook.onSend.push(async () => {
+        plan.webhooksAllowed = false
+      })
+      const result = await hook.deliveries.deliverPending(DELIVERY)
+      expect(result).toMatchObject({ delivered: 1, failed: 1 })
+      expect(hook.sent).toHaveLength(1)
+    } finally {
+      await runtime.close()
+    }
+  })
 })

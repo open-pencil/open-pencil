@@ -7,7 +7,7 @@ import {
 } from '#cloud/contract'
 import * as v from 'valibot'
 
-import { DEADLINE_MS } from '@open-pencil/std/timing'
+import { DEADLINE_MS, MAX_TIMER_MS } from '@open-pencil/std/timing'
 
 import {
   CLOUD_DEFAULT_MAX_COLLABORATION_MESSAGE_BYTES,
@@ -33,6 +33,12 @@ const websocketURLSchema = v.pipe(
 )
 
 const optionalTextSchema = v.optional(v.pipe(v.string(), v.trim(), v.minLength(1)))
+
+/**
+ * How often a worker looks for work; a longer wait overflows the runtime's timer, which then
+ * fires at once.
+ */
+const intervalMsSchema = v.pipe(v.number(), v.integer(), v.minValue(1000), v.maxValue(MAX_TIMER_MS))
 
 /**
  * A prefix deleted files move under: one lowercase path segment and a slash, which no object key
@@ -151,7 +157,7 @@ const rawCloudServerConfigSchema = v.object({
   emailReplyTo: v.optional(v.pipe(v.string(), v.email())),
   emailTransport: v.optional(v.picklist(['none', 'smtp', 'cloudflare']), 'none'),
   emailBatchSize: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1000)), 50),
-  emailIntervalMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1000)), 30_000),
+  emailIntervalMs: v.optional(intervalMsSchema, 30_000),
   emailLeaseDurationMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1000)), 5 * 60_000),
   emailMaximumAttempts: v.optional(
     v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(20)),
@@ -162,7 +168,7 @@ const rawCloudServerConfigSchema = v.object({
     v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1000)),
     100
   ),
-  cleanupIntervalMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1000)), 60_000),
+  cleanupIntervalMs: v.optional(intervalMsSchema, 60_000),
   cleanupLeaseDurationMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1000)), 5 * 60_000),
   documentRetentionMs: v.optional(
     v.pipe(v.number(), v.integer(), v.minValue(0)),
@@ -198,7 +204,7 @@ const rawCloudServerConfigSchema = v.object({
     v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1000)),
     50
   ),
-  webhookIntervalMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1000)), 15_000),
+  webhookIntervalMs: v.optional(intervalMsSchema, 15_000),
   /**
    * How long one send may hold a delivery before another worker repeats it: at least its deadline,
    * and as long again for the queries around it.

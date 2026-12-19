@@ -46,8 +46,8 @@ export interface WebhookDeliveryServiceOptions {
    */
   onPaused?: (pause: WebhookPause, transaction: Transaction<CloudDatabase>) => Promise<void>
   /**
-   * Whether the workspace's plan includes webhooks, asked once a batch for each workspace it
-   * sends to; a workspace whose plan dropped them sends nothing more, whenever it was queued.
+   * Whether the workspace's plan includes webhooks, asked before each send; a workspace whose
+   * plan dropped them sends nothing more, whenever it was queued.
    */
   webhooksAllowed?: (workspaceId: string) => Promise<boolean>
 }
@@ -182,7 +182,7 @@ export function createWebhookDeliveryService(
   async function admit(
     candidate: Claimed,
     claimId: string,
-    at: Date
+    clock: () => Date
   ): Promise<Admitted | 'paused' | null> {
     const endpoint = await database
       .selectFrom('webhookEndpoint')
@@ -192,7 +192,8 @@ export function createWebhookDeliveryService(
     if (!endpoint || endpoint.paused) return 'paused'
     const held = await database
       .updateTable('webhookDelivery')
-      .set({ claimedAt: at })
+      // Read here, so the lease starts with the send however long the queries before it took.
+      .set({ claimedAt: clock() })
       .where('id', '=', candidate.id)
       .where('claimId', '=', claimId)
       .executeTakeFirst()
@@ -291,10 +292,10 @@ export function createWebhookDeliveryService(
   async function deliver(
     candidate: Claimed,
     claimId: string,
-    clock: () => Date,
-    allowed: (workspaceId: string) => Promise<boolean>
+    clock: () => Date
   ): Promise<Outcome['status'] | null> {
-    if (!(await allowed(candidate.workspaceId))) {
+    const { webhooksAllowed } = options
+    if (webhooksAllowed && !(await webhooksAllowed(candidate.workspaceId))) {
       const held = await settle(candidate, claimId, clock(), {
         status: 'failed',
         responseStatus: null,
@@ -302,10 +303,9 @@ export function createWebhookDeliveryService(
       })
       return held ? 'failed' : null
     }
-    // Read once the plan is known, so the lease it renews starts with the send.
-    const at = clock()
-    const admitted = await admit(candidate, claimId, at)
+    const admitted = await admit(candidate, claimId, clock)
     if (admitted === null) return null
+    const at = clock()
     if (admitted === 'paused') {
       const held = await settle(candidate, claimId, at, {
         status: 'failed',
@@ -354,20 +354,9 @@ export function createWebhookDeliveryService(
         failed: 0
       }
       const errors: unknown[] = []
-      const plans = new Map<string, Promise<boolean>>()
-      const allowed = (workspaceId: string) => {
-        const { webhooksAllowed } = options
-        if (!webhooksAllowed) return Promise.resolve(true)
-        let plan = plans.get(workspaceId)
-        if (!plan) {
-          plan = webhooksAllowed(workspaceId)
-          plans.set(workspaceId, plan)
-        }
-        return plan
-      }
       for (const candidate of claimed) {
         try {
-          const status = await deliver(candidate, claimId, clock, allowed)
+          const status = await deliver(candidate, claimId, clock)
           if (status === 'delivered') result.delivered++
           else if (status === 'pending') result.retrying++
           else if (status === 'failed') result.failed++
