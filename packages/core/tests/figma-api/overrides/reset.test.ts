@@ -134,10 +134,28 @@ function nestedIcon() {
   const page = pageComponent.createInstance()
   const cardCopy = page.children[0]
   const glyph = () => cardCopy.children[0]
-  return { api, icon, other, page, cardCopy, glyph }
+  return { api, icon, other, card, page, cardCopy, glyph }
 }
 
 describe('reset and a swap', () => {
+  for (const outer of ['card', 'page'] as const) {
+    test(`resetting an instance inside a swap in a ${outer} resets it and keeps the swap`, () => {
+      const { api, other, card, page } = nestedIcon()
+      const dot = iconComponent(api, 'Dot')
+      other.appendChild(dot.createInstance())
+      // The swap is held by the page around the card, or by a card placed on its own.
+      const top = outer === 'page' ? page.children[0] : card.createInstance()
+      const swapped = () => top.children[0]
+      swapped().swapComponent(other)
+      const inner = swapped().children[1]
+      shapeOf(inner).opacity = 0.25
+      inner.removeOverrides()
+      expect(shown(swapped())).toBe(other.id)
+      expect(swapped().children[1].id).toBe(inner.id)
+      expect(shapeOf(inner).opacity).toBe(1)
+    })
+  }
+
   for (const level of ['icon', 'card', 'page'] as const) {
     test(`resetting the ${level} puts an ordinary swap back, with edits before and after it`, () => {
       const { icon, other, page, cardCopy, glyph } = nestedIcon()

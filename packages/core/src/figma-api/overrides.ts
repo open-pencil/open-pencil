@@ -339,10 +339,16 @@ function resetInstanceOverrides(graph: SceneGraph, root: SceneNode): void {
   if (scope.inSlot && main && root.componentId !== main.id)
     graph.updateNode(root.id, { componentId: main.id, name: main.name })
   // The outermost instance passes its component's content down to the ones inside it, up to a
-  // swap a property keeps, which takes its content from the component it shows.
+  // swap that stays, a property's or one around the root, which takes its content from the
+  // component it shows.
+  const swapStays = (node: SceneNode) =>
+    keptSwaps.has(node.id) ||
+    scope.above.some((holder) =>
+      holder.instanceOverrides.descendants.get(node.id)?.has('componentId')
+    )
   let outermost = root
   for (const holder of scope.above) {
-    if (keptSwaps.has(outermost.id)) break
+    if (swapStays(outermost)) break
     outermost = holder
   }
   graph.syncInstance(outermost.id)
