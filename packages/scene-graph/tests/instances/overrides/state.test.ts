@@ -94,11 +94,13 @@ describe('instance override state', () => {
     ])
   })
 
-  test('remaps the component layers paths name, swapped components, and variables', () => {
+  test('remaps the component layers paths name, swapped components, and variables, in text runs too', () => {
     const state = createInstanceOverrideState()
     setInstanceOverride(state, ['1:2', '1:5'], 'componentId', '1:9')
     setInstanceOverride(state, ['1:2'], 'boundVariables/opacity', 'var')
     setInstanceOverride(state, ['1:2'], 'name', '1:2')
+    const run = { start: 0, length: 4, style: { boundVariables: { fontSize: 'var' } } }
+    setInstanceOverride(state, ['1:2'], 'styleRuns', [run])
     const remapped = remapInstanceOverrideState(state, {
       node: (id) => `new-${id}`,
       variable: (id) => `new-${id}`
@@ -106,6 +108,9 @@ describe('instance override state', () => {
     expect(getInstanceOverride(remapped, ['new-1:2', 'new-1:5'], 'componentId')).toBe('new-1:9')
     expect(getInstanceOverride(remapped, ['new-1:2'], 'boundVariables/opacity')).toBe('new-var')
     expect(getInstanceOverride(remapped, ['new-1:2'], 'name')).toBe('1:2')
+    expect(getInstanceOverride(remapped, ['new-1:2'], 'styleRuns')).toEqual([
+      { ...run, style: { boundVariables: { fontSize: 'new-var' } } }
+    ])
   })
 })
 
