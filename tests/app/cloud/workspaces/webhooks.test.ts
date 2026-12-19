@@ -273,7 +273,7 @@ describe('workspace webhooks', () => {
     await openWorkspaceWebhooks(
       {
         ...server.client,
-        listWebhookDeliveries: async (workspaceId, endpointId) =>
+        listWebhookDeliveries: async (_workspaceId, endpointId) =>
           endpointId === 'a' ? first.promise : [delivery('for-b')]
       },
       WORKSPACE

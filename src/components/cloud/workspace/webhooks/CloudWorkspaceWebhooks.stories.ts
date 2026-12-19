@@ -185,12 +185,18 @@ export const SecretShown = meta.story({
   }
 })
 
+/** Checks an endpoint view offers nothing that would send to it. */
+async function offersNoSend(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  await expect(canvas.queryByRole('button', { name: 'Send test' })).toBeNull()
+  await expect(canvas.queryByRole('button', { name: 'Resend' })).toBeNull()
+  return canvas
+}
+
 export const Paused = meta.story({
   args: { view: { kind: 'endpoint', endpointId: 'gone' }, deliveries },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.queryByRole('button', { name: 'Send test' })).toBeNull()
-    await expect(canvas.queryByRole('button', { name: 'Resend' })).toBeNull()
+    await offersNoSend(canvasElement)
   }
 })
 
@@ -208,9 +214,7 @@ export const PlanEnded = meta.story({
 export const PlanEndedEndpoint = meta.story({
   args: { included: false, view: { kind: 'endpoint', endpointId: 'active' }, deliveries },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.queryByRole('button', { name: 'Send test' })).toBeNull()
-    await expect(canvas.queryByRole('button', { name: 'Resend' })).toBeNull()
+    const canvas = await offersNoSend(canvasElement)
     await expect(canvas.getByRole('switch', { name: 'Send requests' })).toBeVisible()
   }
 })
