@@ -26,7 +26,7 @@
         "script-src": "'self' 'unsafe-eval' 'wasm-unsafe-eval'",
         "worker-src": "'self' blob:",
         "child-src": "'self' blob:",
-        "frame-src": "'self' blob: data: http://localhost:* http://127.0.0.1:* https://localhost:* https://127.0.0.1:*",
+        "frame-src": "'self' blob: data: http://localhost:* http://127.0.0.1:* https://localhost:* https://127.0.0.1:* http://*.localhost:* https://*.localhost:*",
         "connect-src": "'self' ipc: http://ipc.localhost * ws: wss: data: blob:",
         "img-src": "'self' * data: blob:",
         "media-src": "'self' * data: blob:",

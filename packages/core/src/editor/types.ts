@@ -238,7 +238,7 @@ export interface EditorViewState {
    * Whether the selection holds a layer a generated frame drew and lets be read, such as one a
    * code component rendered: layers do not change while it does (`resolveEditorProfile`).
    */
-  inspecting?: boolean
+  inspecting: boolean
   marquee: Rect | null
   snapGuides: SnapGuide[]
   /**

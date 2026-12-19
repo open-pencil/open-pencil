@@ -13,6 +13,8 @@ export const HOST_READY = 'open-pencil-component-host-ready'
 export const HOST_REQUEST = 'open-pencil-component-host-request'
 export const HOST_RESULT = 'open-pencil-component-host-result'
 export const HOST_CHANGED = 'open-pencil-component-host-changed'
+export const HOST_ESCAPE = 'open-pencil-component-host-escape'
+export const HOST_WHEEL = 'open-pencil-component-host-wheel'
 
 /** The longest address of a module a host imports a component from, in characters. */
 const MAX_MODULE_LENGTH = 2048
@@ -199,18 +201,41 @@ export type HostResult = v.InferOutput<typeof resultSchema>
 /** A request the frame carried out. */
 export type HostSuccess = Extract<HostResult, { ok: true }>
 
+/**
+ * A wheel gesture over a component shown live that the component left alone, as `WheelEvent`
+ * takes it, with its place in the frame's viewport. The editor pans and zooms with it.
+ */
+const hostWheelSchema = v.object({
+  deltaX: v.number(),
+  deltaY: v.number(),
+  deltaMode: v.number(),
+  clientX: v.number(),
+  clientY: v.number(),
+  ctrlKey: v.boolean(),
+  metaKey: v.boolean(),
+  shiftKey: v.boolean(),
+  altKey: v.boolean()
+})
+export type HostWheel = v.InferOutput<typeof hostWheelSchema>
+
 /** A message the frame sends the editor. */
 export const hostFrameMessageSchema = v.variant('type', [
   v.object({ type: v.literal(HOST_READY) }),
   /** What the frame's components render from changed, as a project's files do while it runs. */
   v.object({ type: v.literal(HOST_CHANGED) }),
+  /** Escape pressed in a component shown live, which the component left alone. */
+  v.object({ type: v.literal(HOST_ESCAPE) }),
+  v.object({ type: v.literal(HOST_WHEEL), ...hostWheelSchema.entries }),
   resultSchema
 ])
+export type HostFrameMessage = v.InferOutput<typeof hostFrameMessageSchema>
 
 /** The settings a project's dev server writes into its host page. */
 export const projectHostConfigSchema = v.object({
   /** Origins of editors the page answers, besides pages this computer serves to itself. */
-  editors: v.array(v.string())
+  editors: v.array(v.string()),
+  /** The server's public base path, such as `/` or `/app/`, which its modules are served under. */
+  base: v.optional(v.string(), '/')
 })
 
 /** The modules a project's host page offers as components, as the page's own script lists them. */

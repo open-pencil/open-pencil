@@ -30,6 +30,8 @@ const draft = ref(text(control.value))
 const invalid = ref(false)
 /** What was typed and is not drawn yet, oldest first. */
 let typed: string[] = []
+/** The JSON committed and not drawn yet, which Enter and then leaving the field commit once. */
+let submitted: string | undefined
 /** The undo step this visit's typing joins. */
 let typingKey = `code-prop:${randomHex(8)}`
 // By its text: an array or object is read anew with every change to the scene.
@@ -37,8 +39,10 @@ watch(
   () => text(control.value),
   (next) => {
     // A render of what was typed comes back after more was typed, which stays in the field.
-    const drawn = typed.indexOf(next)
+    // The newest of what was typed renders, so what was typed before it never will.
+    const drawn = typed.lastIndexOf(next)
     typed = drawn === -1 ? [] : typed.slice(drawn + 1)
+    submitted = undefined
     if (drawn !== -1) return
     draft.value = next
     invalid.value = false
@@ -60,15 +64,17 @@ function commit() {
     endTyping()
     return
   }
-  if (draft.value === text(control.value)) return
-  if (draft.value.trim() === '') {
+  if (draft.value === text(control.value)) {
     invalid.value = false
-    emit('update', undefined)
     return
   }
+  if (draft.value === submitted) return
+  const cleared = draft.value.trim() === ''
   const parsed = v.safeParse(jsonSchema, draft.value)
-  invalid.value = !parsed.success
-  if (parsed.success) emit('update', parsed.output)
+  invalid.value = !cleared && !parsed.success
+  if (!cleared && !parsed.success) return
+  submitted = draft.value
+  emit('update', cleared ? undefined : parsed.output)
 }
 </script>
 

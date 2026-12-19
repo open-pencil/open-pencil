@@ -2,8 +2,10 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   HOST_CHANGED,
+  HOST_ESCAPE,
   HOST_READY,
   HOST_RESULT,
+  HOST_WHEEL,
   hostFrameMessageSchema
 } from '#code-components/schema'
 import * as v from 'valibot'
@@ -72,10 +74,29 @@ describe('what a component host frame reports', () => {
   })
 })
 
-test('a frame says it is ready and that its components changed, and nothing else unasked', () => {
+test('a frame says it is ready, that its components changed, and what a live one left alone', () => {
   expect(v.safeParse(hostFrameMessageSchema, { type: HOST_READY }).success).toBe(true)
   expect(v.safeParse(hostFrameMessageSchema, { type: HOST_CHANGED }).success).toBe(true)
+  expect(v.safeParse(hostFrameMessageSchema, { type: HOST_ESCAPE }).success).toBe(true)
   expect(v.safeParse(hostFrameMessageSchema, { type: 'open-pencil-other' }).success).toBe(false)
+})
+
+test('a wheel gesture a live frame passes on keeps what pans and zooms, and nothing else', () => {
+  const wheel = {
+    deltaX: 0,
+    deltaY: -12,
+    deltaMode: 0,
+    clientX: 40,
+    clientY: 30,
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false
+  }
+  const parsed = v.parse(hostFrameMessageSchema, { type: HOST_WHEEL, ...wheel, target: 'x' })
+
+  expect(parsed).toEqual({ type: HOST_WHEEL, ...wheel })
+  expect(v.safeParse(hostFrameMessageSchema, { type: HOST_WHEEL, deltaY: 1 }).success).toBe(false)
 })
 
 describe('the components a project offers', () => {

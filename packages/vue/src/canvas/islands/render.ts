@@ -235,9 +235,9 @@ export function renderNode(
   const path = node.sourceSceneNodeId
     ? layerPath(context.graph, context.rootId, node.sourceSceneNodeId)
     : parentPath
-  const live = renderCodeComponent(context, node, path)
-  if (live) return live
   const role = context.roles.get(path)
-  const base = (override?: ElementOverride) => renderElement(context, node, path, override)
+  // A code component runs live in place of its layers, inside whatever its role wraps it in.
+  const base = (override?: ElementOverride) =>
+    renderCodeComponent(context, node, path) ?? renderElement(context, node, path, override)
   return role ? wrapRole(context, role, node, base) : base()
 }

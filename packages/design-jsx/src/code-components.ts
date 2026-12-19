@@ -1,10 +1,11 @@
-import type * as v from 'valibot'
+import * as v from 'valibot'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   codeComponentFramework,
   codeComponentName,
   codeInstanceFields,
+  codeSlotSchema,
   DEFAULT_CODE_SLOT,
   projectCodeComponent,
   readCodeComponent,
@@ -49,9 +50,12 @@ export async function drawCodeComponent<Artwork>(
 ): Promise<boolean> {
   layers.forEach((layer, index) => {
     const slot = content[index].props[CODE_SLOT_PROP]
-    graph.updateNode(layer.id, {
-      pluginData: withCodeSlot(layer, typeof slot === 'string' ? slot : DEFAULT_CODE_SLOT)
-    })
+    // A name a layer cannot keep would leave the layer unmarked, and the render would replace it.
+    const name = v.safeParse(codeSlotSchema, slot ?? DEFAULT_CODE_SLOT)
+    if (!name.success) {
+      throw new Error('`slot` names a slot of a <CodeComponent>, in 1 to 64 characters')
+    }
+    graph.updateNode(layer.id, { pluginData: withCodeSlot(layer, name.output) })
   })
   if (layers.length > 0) {
     const ids = layers.map((layer) => layer.id)

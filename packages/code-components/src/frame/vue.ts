@@ -1,10 +1,12 @@
 import { groupBy, mapValues } from 'es-toolkit'
 /** Mounts a component with Vue, and reads the props it declares at run time. */
 import * as Vue from 'vue'
+import * as VueJSXRuntime from 'vue/jsx-runtime'
 
 import { createDeferred } from '@open-pencil/std/async'
 import { toError } from '@open-pencil/std/errors'
 import { isRecord } from '@open-pencil/std/records'
+import { untilAborted } from '@open-pencil/std/timing'
 
 import type { ComponentProp, SlotBox } from '../schema'
 import {
@@ -86,7 +88,8 @@ async function mount(
   element: Element,
   props: ComponentProps,
   slots: readonly SlotBox[],
-  setup?: unknown
+  setup?: unknown,
+  signal?: AbortSignal
 ): Promise<MountedComponent> {
   const current = Vue.shallowRef({ props, slots })
   let failure: unknown
@@ -113,24 +116,39 @@ async function mount(
     failure = error
     resolved.resolve(undefined)
   }
-  const rendered = async () => {
+  /** Settles once the component rendered, or rejects once `until` aborts before it has. */
+  const rendered = async (until: AbortSignal | undefined) => {
     await Vue.nextTick()
-    if (failure === undefined) await resolved.promise
+    if (failure === undefined) {
+      await (until ? untilAborted(resolved.promise, until) : resolved.promise)
+    }
     await Vue.nextTick()
     if (failure !== undefined) throw toError(failure)
   }
   if (typeof setup === 'function') await (setup as VueSetup)(app)
+  signal?.throwIfAborted()
   app.mount(element)
-  await rendered()
+  try {
+    await rendered(signal)
+  } catch (error) {
+    // What the component set up as it mounted is released as its unmount hooks release it.
+    app.unmount()
+    throw error
+  }
   return {
     props: vueProps(component),
-    async update(nextProps, nextSlots) {
+    async update(nextProps, nextSlots, until) {
       current.value = { props: nextProps, slots: nextSlots }
-      await rendered()
+      await rendered(until)
     },
     unmount: () => app.unmount()
   }
 }
 
 /** Vue as a host frame mounts components with it. */
-export const vueAdapter: FrameworkAdapter = { mount, declares: vueProps, modules: { vue: Vue } }
+export const vueAdapter: FrameworkAdapter = {
+  mount,
+  declares: vueProps,
+  // A file whose script writes JSX calls Vue's runtime for it.
+  modules: { vue: Vue, 'vue/jsx-runtime': VueJSXRuntime }
+}

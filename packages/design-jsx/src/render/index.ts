@@ -39,8 +39,15 @@ const HELPER_BINDINGS = DESIGN_JSX_HELPERS.map(
   ({ name }) => `const ${name} = __helpers.${name}`
 ).join('\n')
 
+/** A template literal, kept whole, or an HTML comment outside one. */
+const TEMPLATE_OR_HTML_COMMENT = /(`(?:\\[\s\S]|[^`\\])*`)|<!--[\s\S]*?-->/g
+
+/**
+ * `jsxString` without its HTML comments, which JSX has none of. A template literal keeps what it
+ * holds: a component file written as one is that file's text, whose own comments are its own.
+ */
 function stripHTMLComments(jsxString: string): string {
-  return jsxString.replace(/<!--[\s\S]*?-->/g, '')
+  return jsxString.replace(TEMPLATE_OR_HTML_COMMENT, (_, literal?: string) => literal ?? '')
 }
 
 function unsupportedPropWarnings(
