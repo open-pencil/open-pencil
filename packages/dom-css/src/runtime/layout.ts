@@ -1,4 +1,4 @@
-import { sum } from 'es-toolkit'
+import { compact, sum } from 'es-toolkit'
 
 import { dimension, parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { computeBounds } from '@open-pencil/scene-graph/geometry'
@@ -36,7 +36,10 @@ function isInlineFlow(display: string): boolean {
   return display === 'inline' || display === 'contents'
 }
 
-function toRect(rect: DOMRectReadOnly, origin: DOMRectReadOnly): Rect {
+/** The point boxes are measured from. */
+type LayoutOrigin = Pick<DOMRectReadOnly, 'left' | 'top'>
+
+function toRect(rect: DOMRectReadOnly, origin: LayoutOrigin): Rect {
   return {
     x: rect.left - origin.left,
     y: rect.top - origin.top,
@@ -221,7 +224,7 @@ interface LineRun extends Run {
  */
 function lineRects(
   element: Element,
-  origin: DOMRectReadOnly,
+  origin: LayoutOrigin,
   view: DocumentView,
   measure: LineMeasure
 ): Rect[] {
@@ -276,7 +279,7 @@ function lineRects(
 
 function measureElement(
   element: Element,
-  origin: DOMRectReadOnly,
+  origin: LayoutOrigin,
   view: DocumentView,
   measure: LineMeasure
 ): DesignLayout {
@@ -314,7 +317,7 @@ interface TextLines {
  */
 function textLines(
   text: Text,
-  origin: DOMRectReadOnly,
+  origin: LayoutOrigin,
   view: DocumentView,
   measure: LineMeasure
 ): TextLines {
@@ -366,7 +369,7 @@ function textLines(
 function measureTexts(
   designElement: DesignElement,
   domElement: Element,
-  origin: DOMRectReadOnly,
+  origin: LayoutOrigin,
   view: DocumentView,
   measure: LineMeasure
 ): void {
@@ -384,26 +387,67 @@ function measureTexts(
 }
 
 /**
- * Whether `element` is placed against the viewport, as a fixed box and everything in it are,
- * rather than in the flow of `origin`, which holds it. Transforms, which would make a fixed box's
- * ancestor hold it instead, are off while boxes are read.
+ * The fixed box that places `element` against the viewport, itself or one it is in, rather than
+ * in the flow of `origin`, which holds it; nothing for an element in that flow. Transforms, which
+ * would make a fixed box's ancestor hold it instead, are off while boxes are read.
  */
-function viewportPlaced(
+function viewportHolder(
   element: Element,
   origin: Element,
   view: DocumentView,
-  known: Map<Element, boolean>
-): boolean {
-  if (element === origin) return false
-  const remembered = known.get(element)
-  if (remembered !== undefined) return remembered
+  known: Map<Element, Element | undefined>
+): Element | undefined {
+  if (element === origin) return undefined
+  if (known.has(element)) return known.get(element)
+  const fixed =
+    view.getComputedStyle(element).position === 'fixed' && !heldWithin(element, origin, view)
   const parent = element.parentElement
-  const inherited = parent !== null && viewportPlaced(parent, origin, view, known)
-  const placed =
-    inherited ||
-    (view.getComputedStyle(element).position === 'fixed' && !heldWithin(element, origin, view))
-  known.set(element, placed)
-  return placed
+  const inherited = parent ? viewportHolder(parent, origin, view, known) : undefined
+  const holder = fixed ? element : inherited
+  known.set(element, holder)
+  return holder
+}
+
+/** How far the measured element moves to show which fixed boxes move with it. */
+const FLOW_PROBE_PX = 8
+
+/** The axes along which a fixed box keeps its place in the flow, having no inset there. */
+interface FlowAxes {
+  across: boolean
+  down: boolean
+}
+
+/**
+ * Along which axes each of `holders` follows `origin` rather than the viewport. A fixed box with
+ * no inset on an axis stays where the flow would put it, and its computed insets do not say so:
+ * they resolve to lengths either way. So `origin` moves, and what moved with it is in its flow.
+ */
+function flowAxes(
+  holders: ReadonlySet<Element>,
+  origin: Element,
+  view: DocumentView
+): Map<Element, FlowAxes> {
+  const axes = new Map<Element, FlowAxes>()
+  if (holders.size === 0 || !(origin instanceof view.HTMLElement)) return axes
+  const before = new Map(Array.from(holders, (each) => [each, each.getBoundingClientRect()]))
+  const computed = view.getComputedStyle(origin)
+  const from = {
+    left: Number.parseFloat(computed.left) || 0,
+    top: Number.parseFloat(computed.top) || 0
+  }
+  const inline = { position: origin.style.position, left: origin.style.left, top: origin.style.top }
+  if (computed.position === 'static') origin.style.position = 'relative'
+  origin.style.left = `${from.left + FLOW_PROBE_PX}px`
+  origin.style.top = `${from.top + FLOW_PROBE_PX}px`
+  try {
+    for (const [holder, rect] of before) {
+      const moved = holder.getBoundingClientRect()
+      axes.set(holder, { across: moved.left !== rect.left, down: moved.top !== rect.top })
+    }
+  } finally {
+    Object.assign(origin.style, inline)
+  }
+  return axes
 }
 
 /** The `contain` keywords under which an element holds its fixed boxes itself. */
@@ -461,14 +505,25 @@ export function recordLayout(
   styleRoot.append(untransformed)
   const measure = lineMeasure(origin, view)
   try {
+    const known = new Map<Element, Element | undefined>()
+    const holders = new Map<Element, Element | undefined>()
+    if (viewportOrigin !== origin) {
+      for (const [, domElement] of pairs) {
+        holders.set(domElement, viewportHolder(domElement, origin, view, known))
+      }
+    }
+    const axes = flowAxes(new Set(compact(Array.from(holders.values()))), origin, view)
     const originRect = origin.getBoundingClientRect()
     const viewportRect = viewportOrigin.getBoundingClientRect()
-    const placed = new Map<Element, boolean>()
     for (const [designElement, domElement] of pairs) {
-      const from =
-        viewportOrigin !== origin && viewportPlaced(domElement, origin, view, placed)
-          ? viewportRect
-          : originRect
+      const holder = holders.get(domElement)
+      const flows = holder ? axes.get(holder) : undefined
+      const from = holder
+        ? {
+            left: flows?.across ? originRect.left : viewportRect.left,
+            top: flows?.down ? originRect.top : viewportRect.top
+          }
+        : originRect
       designElement.layout = measureElement(domElement, from, view, measure)
       measureTexts(designElement, domElement, from, view, measure)
     }
