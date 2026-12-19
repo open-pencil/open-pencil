@@ -60,8 +60,10 @@ export function claimInstanceBindings(
   // A new binding replaces a value the layer kept, on every instance around it that kept one, as
   // a swap moves a kept value to the instance it swapped.
   if (kept === 'forget')
-    for (const field of fields.filter(isOverridableField))
-      forgetInstanceOverride(graph, nodeId, field)
+    for (const field of fields) {
+      const valueField = boundValueField(field)
+      if (valueField) forgetInstanceOverride(graph, nodeId, valueField)
+    }
 }
 
 /** How far apart a side and its component's can be from scaling alone, relative to their size. */
