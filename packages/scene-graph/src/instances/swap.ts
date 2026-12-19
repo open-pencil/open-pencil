@@ -7,7 +7,7 @@ import type { SceneGraph } from '../graph'
 import { ownsSlotContent, slotPropertyId } from '../slots/frames'
 import type { SceneNode } from '../types'
 import { applyBoundPaintColorsIn, refreshBoundPaintsIn } from '../variables/paints'
-import { instanceLayerSource, isSwappedAt } from './addressing'
+import { instanceLayerSource, isSwappedAt, overrideKeysOf } from './addressing'
 import { applyEnclosingAssignments } from './assignments'
 import {
   contentsOf,
@@ -159,17 +159,13 @@ function changeOwner(swap: Swap): void {
 }
 
 /** Drops what the owner overrides on a copy and the layers inside it. */
-function forgetOverrides(swap: Swap, node: SceneNode): void {
-  const { layers } = swap.context.owner.instanceOverrides
-  const path = copyPath(node)
-  if (path.length > 0 && layers.size > 0) {
-    for (const key of layers.keys()) {
-      if (!pathStartsWith(parseOverridePathKey(key), path)) continue
-      changeOwner(swap)
-      layers.delete(key)
-    }
+function forgetOverrides(swap: Swap, copy: SceneNode): void {
+  const { owner } = swap.context
+  const inside = swap.graph.flattenTree(copy.id).map(({ node }) => node)
+  for (const key of overrideKeysOf(owner, [copy, ...inside])) {
+    changeOwner(swap)
+    owner.instanceOverrides.layers.delete(key)
   }
-  for (const child of swap.graph.getChildren(node.id)) forgetOverrides(swap, child)
 }
 
 function removeCopy(swap: Swap, copy: SceneNode): void {
