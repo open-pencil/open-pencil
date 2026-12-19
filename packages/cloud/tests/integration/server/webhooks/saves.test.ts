@@ -51,7 +51,7 @@ async function savedDocument() {
     params: { workspaceId: workspace.id },
     body: {
       url: 'https://hooks.example.com/openpencil',
-      events: ['document.renamed', 'document.changed', 'status.changed']
+      events: ['document.created', 'document.renamed', 'document.changed', 'status.changed']
     }
   })
   const { document } = await api.documents.create({
@@ -197,6 +197,26 @@ describe('webhook events from saves', () => {
       ])
       await saveDocument(saver, documentId, restored, 'three', undefined, { statuses })
       expect(await events('status.changed')).toHaveLength(3)
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('a document made from a version is told as created', async () => {
+    const { runtime, saver, documentId, events } = await savedDocument()
+    try {
+      await saveDocument(saver, documentId, null, 'one')
+      const { version } = await saver.api.versions.save({
+        params: { documentId },
+        body: { name: 'Approved' }
+      })
+      const { document } = await saver.api.versions.duplicate({
+        params: { documentId, versionId: version.id },
+        body: { name: 'Checkout, approved' }
+      })
+      expect((await events('document.created')).map((event) => event.data)).toContainEqual({
+        document: expect.objectContaining({ id: document.id, name: 'Checkout, approved' })
+      })
     } finally {
       await runtime.close()
     }

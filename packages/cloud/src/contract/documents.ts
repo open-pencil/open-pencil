@@ -379,7 +379,7 @@ export const commitUploadSchema = v.object({
   /**
    * The layers with a status in the uploaded file, which the server compares with the previous
    * save's to tell webhooks which statuses changed; omitted by older clients, and by an editor
-   * with more than `MAX_SAVED_LAYER_STATUSES`, which leaves the last list as it was.
+   * with more than `MAX_SAVED_LAYER_STATUSES`, which says nothing about this save's statuses.
    */
   statuses: v.optional(savedLayerStatusesSchema)
 })

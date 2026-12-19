@@ -113,8 +113,9 @@ export function createWebhookRecorder(options: WebhookRecorderOptions): WebhookR
           .where('workspaceId', '=', input.workspaceId)
           .where('paused', 'is', null)
           // Holds the endpoints until the change commits, so one deleted meanwhile waits rather
-          // than failing the change its deliveries are recorded with.
-          .forKeyShare()
+          // than failing the change its deliveries are recorded with, and one paused or turned
+          // off meanwhile finds these deliveries and fails them.
+          .forShare()
           .execute()
       ).filter((endpoint) => endpoint.events.includes(input.type))
       if (endpoints.length === 0) return

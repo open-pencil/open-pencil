@@ -530,19 +530,49 @@ describe('webhook delivery', () => {
     }
   })
 
-  test('a delivery a stopped worker left half sent fails once its endpoint is paused', async () => {
+  test('turning an endpoint off takes back what a worker holds', async () => {
     const runtime = await createCloudTestDatabase()
     try {
       const hook = await setUp(runtime, ['document.created'])
       await hook.created()
-      await runtime.database
-        .updateTable('webhookDelivery')
-        .set({ status: 'sending', claimId: crypto.randomUUID(), claimedAt: new Date(0) })
-        .execute()
-      await runtime.database.updateTable('webhookEndpoint').set({ paused: 'failing' }).execute()
-      expect(await hook.deliveries.deliverPending(DELIVERY)).toMatchObject({ failed: 1 })
-      expect(hook.sent).toEqual([])
-      expect((await hook.rows())[0]?.status).toBe('failed')
+      await hook.created()
+      const turn = (enabled: boolean) =>
+        hook.endpoints.update(alice.id, hook.workspaceId, hook.endpoint.id, { enabled })
+      // While the first request is out, the endpoint goes off and on again; its failure comes
+      // after, and the second delivery has not been sent yet.
+      hook.onSend.push(async () => {
+        await turn(false)
+        await turn(true)
+      })
+      hook.answers.push(500)
+      await hook.deliveries.deliverPending(DELIVERY)
+      expect(hook.sent).toHaveLength(1)
+      expect((await hook.rows()).map((row) => [row.status, row.lastError, row.claimId])).toEqual([
+        ['failed', 'endpoint_paused', null],
+        ['failed', 'endpoint_paused', null]
+      ])
+      expect(await hook.state()).toEqual({ paused: null, failingSince: null })
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('a 410 whose delivery another worker took over pauses nothing', async () => {
+    const runtime = await createCloudTestDatabase()
+    try {
+      const hook = await setUp(runtime, ['document.created'])
+      await hook.created()
+      hook.onSend.push(async () => {
+        await runtime.database
+          .updateTable('webhookDelivery')
+          .set({ claimId: crypto.randomUUID() })
+          .execute()
+      })
+      hook.answers.push(410)
+      await hook.deliveries.deliverPending(DELIVERY)
+      expect(hook.paused).toEqual([])
+      expect((await hook.state()).paused).toBeNull()
+      expect((await hook.rows())[0]?.status).toBe('sending')
     } finally {
       await runtime.close()
     }

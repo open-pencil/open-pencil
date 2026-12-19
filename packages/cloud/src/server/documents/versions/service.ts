@@ -77,7 +77,7 @@ export function createDocumentVersionService(
     onRestored?: (documentId: string) => void
     /** Called once the history changes: a version named, renamed, or turned back into an autosave. */
     onVersionsChanged?: (documentId: string) => void
-    /** Tells the workspace's webhooks about versions someone saved or restored. */
+    /** Tells the workspace's webhooks about versions someone saved, restored, or duplicated. */
     webhooks?: WebhookRecorder
   } = {}
 ) {
@@ -495,12 +495,19 @@ export function createDocumentVersionService(
           .forUpdate()
           .executeTakeFirst()
         if (!source || source.deletedAt || source.cleanupClaimId) throw new DocumentNotFoundError()
-        await insertDocument(transaction, {
+        const copy = {
           id: copyId,
           workspaceId: document.workspaceId,
           name: input.name,
           kind: document.kind,
           createdBy: userId
+        }
+        await insertDocument(transaction, copy)
+        await webhooks.record(transaction, {
+          workspaceId: copy.workspaceId,
+          type: 'document.created',
+          actor: { userId },
+          data: { document: webhooks.document(copy) }
         })
         await reuseRevision(transaction, {
           fromRevisionId: version.revisionId,

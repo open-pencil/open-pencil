@@ -73,7 +73,11 @@ type Outcome = {
   lastError: string | null
 }
 
-/** Fails what still waits for an endpoint that stopped taking requests. */
+/**
+ * Fails what still waits for an endpoint that stops taking requests, in the transaction that
+ * stops it. It takes claimed deliveries from their workers too, so none is sent or put back to
+ * wait afterwards; a request already on its way is not recalled, and its answer goes unrecorded.
+ */
 export async function failWaiting(
   executor: Kysely<CloudDatabase>,
   endpointId: string,
@@ -81,9 +85,16 @@ export async function failWaiting(
 ): Promise<void> {
   await executor
     .updateTable('webhookDelivery')
-    .set({ status: 'failed', lastError: 'endpoint_paused', nextAttemptAt: at, updatedAt: at })
+    .set({
+      status: 'failed',
+      lastError: 'endpoint_paused',
+      claimId: null,
+      claimedAt: null,
+      nextAttemptAt: at,
+      updatedAt: at
+    })
     .where('endpointId', '=', endpointId)
-    .where('status', '=', 'pending')
+    .where('status', 'in', ['pending', 'sending'])
     .execute()
 }
 
@@ -110,12 +121,10 @@ export function createWebhookDeliveryService(
           'webhookEndpoint.id as endpointId',
           'webhookEndpoint.workspaceId'
         ])
-        // One a stopped worker left half sent is taken back even for a paused endpoint, for which
-        // it fails, so it is forgotten in time like any other.
+        .where('webhookEndpoint.paused', 'is', null)
         .where((expression) =>
           expression.or([
             expression.and([
-              expression('webhookEndpoint.paused', 'is', null),
               expression('webhookDelivery.status', '=', 'pending'),
               expression('webhookDelivery.nextAttemptAt', '<=', now)
             ]),
@@ -203,7 +212,8 @@ export function createWebhookDeliveryService(
 
   /**
    * Pauses an endpoint still at the address that answered, fails what still waits for it, and
-   * tells its admins, all at once, with `before` recording the answer that asked for it. An
+   * tells its admins, all at once, with `before` recording the answer that asked for it, which
+   * answers false to leave the endpoint alone, as this then does. An
    * endpoint moved to another address since is left alone: the old address spoke for itself.
    */
   async function pause(
@@ -211,11 +221,11 @@ export function createWebhookDeliveryService(
     endpoint: Admitted,
     reason: WebhookPause['reason'],
     at: Date,
-    before?: (transaction: Transaction<CloudDatabase>) => Promise<unknown>
-  ) {
+    before?: (transaction: Transaction<CloudDatabase>) => Promise<boolean>
+  ): Promise<boolean> {
     const { id: endpointId, url } = endpoint
-    await database.transaction().execute(async (transaction) => {
-      await before?.(transaction)
+    return database.transaction().execute(async (transaction) => {
+      if (before && !(await before(transaction))) return false
       const paused = await transaction
         .updateTable('webhookEndpoint')
         .set({ paused: reason, updatedAt: at })
@@ -223,9 +233,10 @@ export function createWebhookDeliveryService(
         .where('url', '=', url)
         .where('paused', 'is', null)
         .executeTakeFirst()
-      if (paused.numUpdatedRows === 0n) return
+      if (paused.numUpdatedRows === 0n) return true
       await failWaiting(transaction, endpointId, at)
       await options.onPaused?.({ endpointId, workspaceId, url, reason }, transaction)
+      return true
     })
   }
 
@@ -317,10 +328,10 @@ export function createWebhookDeliveryService(
     // stopped between them leaves a row to send again, never a forgotten request to stop.
     if (responseStatus === 410) {
       const gone: Outcome = { status: 'failed', responseStatus, lastError: 'gone' }
-      await pause(candidate, admitted, 'gone', settled, (transaction) =>
+      const held = await pause(candidate, admitted, 'gone', settled, (transaction) =>
         settle(candidate, claimId, settled, gone, transaction)
       )
-      return 'failed'
+      return held ? 'failed' : null
     }
 
     // An address this runtime can never send to fails at once; anything else may recover.

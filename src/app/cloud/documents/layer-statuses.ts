@@ -19,9 +19,10 @@ function cutName(name: string, max: number): string {
 
 /**
  * The layers with a status a save to Cloud reports, which the server compares with the previous
- * save's to tell webhooks which statuses changed. Undefined, which leaves the server's last list
- * as it was, when a page has not loaded yet, when more layers than Cloud takes have one, or when
- * an id is longer than Cloud keeps: a partial list would read as statuses cleared.
+ * save's to tell webhooks which statuses changed. Undefined, which says nothing
+ * about this save's statuses, when a page has not loaded yet, when more layers than Cloud takes
+ * have one, or when an id is longer than Cloud keeps: a partial list would read as statuses
+ * cleared.
  */
 export function savedCloudStatuses(graph: SceneGraph): SavedLayerStatus[] | undefined {
   if (graph.getPages().some((page) => isFigPagePending(graph, page.id))) return undefined

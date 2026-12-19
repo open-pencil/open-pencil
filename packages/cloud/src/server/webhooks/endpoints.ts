@@ -153,32 +153,46 @@ export function createWebhookEndpointService(
     return row
   }
 
-  /** Queues `body` for `endpointId` now, as a delivery of `eventId`. */
+  /**
+   * Queues `body` for `endpointId` now, as a delivery of `event`, unless the endpoint is paused.
+   * It holds the endpoint meanwhile, so one turned off at the same time finds the delivery.
+   */
   async function queue(
     endpointId: string,
     event: { id: string; type: WebhookDeliveryTable['type'] },
     body: string
   ): Promise<WebhookDelivery> {
     const at = now()
-    const row = await database
-      .insertInto('webhookDelivery')
-      .values({
-        id: crypto.randomUUID(),
-        endpointId,
-        eventId: event.id,
-        type: event.type,
-        payloadEncrypted: await encryptWebhookValue(
-          options.encryptionSecret,
+    const payloadEncrypted = await encryptWebhookValue(
+      options.encryptionSecret,
+      endpointId,
+      'payload',
+      body
+    )
+    const row = await database.transaction().execute(async (transaction) => {
+      const endpoint = await transaction
+        .selectFrom('webhookEndpoint')
+        .select('paused')
+        .where('id', '=', endpointId)
+        .forShare()
+        .executeTakeFirst()
+      if (!endpoint) throw new WebhookNotFoundError()
+      if (endpoint.paused) throw new WebhookPausedError()
+      return transaction
+        .insertInto('webhookDelivery')
+        .values({
+          id: crypto.randomUUID(),
           endpointId,
-          'payload',
-          body
-        ),
-        nextAttemptAt: at,
-        createdAt: at,
-        updatedAt: at
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow()
+          eventId: event.id,
+          type: event.type,
+          payloadEncrypted,
+          nextAttemptAt: at,
+          createdAt: at,
+          updatedAt: at
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow()
+    })
     options.onQueued?.()
     return deliveryView(row)
   }
@@ -253,7 +267,7 @@ export function createWebhookEndpointService(
       input: UpdateWebhookEndpointInput
     ): Promise<WebhookEndpoint> {
       await requireAdmin(userId, workspaceId)
-      const current = await endpointRow(workspaceId, endpointId)
+      await endpointRow(workspaceId, endpointId)
       // Turning one off needs no plan, so a workspace that lost webhooks can still quiet them;
       // anything else in the same request does.
       const onlyTurningOff =
@@ -262,9 +276,17 @@ export function createWebhookEndpointService(
       if (input.url !== undefined) checkAddress(input.url)
       const at = now()
       const changes = endpointChanges(input)
-      // A new address starts with none of the old one's failures.
-      if (input.url !== undefined && input.url !== current.url) changes.failingSince = null
       const row = await database.transaction().execute(async (transaction) => {
+        const current = await transaction
+          .selectFrom('webhookEndpoint')
+          .select(['id', 'url'])
+          .where('id', '=', endpointId)
+          .where('workspaceId', '=', workspaceId)
+          .forUpdate()
+          .executeTakeFirst()
+        if (!current) throw new WebhookNotFoundError()
+        // A new address starts with none of the old one's failures.
+        if (input.url !== undefined && input.url !== current.url) changes.failingSince = null
         const updated = await transaction
           .updateTable('webhookEndpoint')
           .set({ ...changes, updatedAt: at })
@@ -326,7 +348,6 @@ export function createWebhookEndpointService(
       await requireAdmin(userId, workspaceId)
       await requirePlan(workspaceId)
       const endpoint = await endpointRow(workspaceId, endpointId)
-      if (endpoint.paused) throw new WebhookPausedError()
       const workspace = await database
         .selectFrom('workspace')
         .select(['id', 'name'])
@@ -375,7 +396,6 @@ export function createWebhookEndpointService(
       await requireAdmin(userId, workspaceId)
       await requirePlan(workspaceId)
       const endpoint = await endpointRow(workspaceId, endpointId)
-      if (endpoint.paused) throw new WebhookPausedError()
       const delivery = await database
         .selectFrom('webhookDelivery')
         .select(['eventId', 'type', 'payloadEncrypted'])
