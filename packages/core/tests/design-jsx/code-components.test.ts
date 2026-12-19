@@ -94,6 +94,22 @@ describe('code components in design JSX', () => {
     expect(staleCodeInstances(graph).map((node) => node.id)).toEqual([instance.id])
   })
 
+  test('keep a source written as a template literal as its file has it, comments included', async () => {
+    const source = '<template><!-- the card --><div>{{ label }}</div></template>'
+    const graph = new SceneGraph()
+    const [result] = await renderJSX(
+      graph,
+      `<!-- a note --><CodeComponent file="Card.vue" source={\`${source}\`} />`
+    )
+    expect(readCodeComponent(getNodeOrThrow(graph, result.id))?.source).toBe(source)
+  })
+
+  test('refuse slot content whose slot name a layer cannot keep', () => {
+    uninstall = installCodeComponentRenderer(slotRenderer)
+    const jsx = WITH_SLOTS.replace('slot="footer"', 'slot=""')
+    expect(renderJSX(new SceneGraph(), jsx)).rejects.toThrow('`slot` names a slot')
+  })
+
   test('are drawn by the installed renderer, and go stale when their props change', async () => {
     uninstall = installCodeComponentRenderer(labelRenderer)
     const graph = new SceneGraph()

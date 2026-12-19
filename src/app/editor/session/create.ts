@@ -239,6 +239,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
     dispose() {
       stopColorSpaceSync()
       recentPages.dispose()
+      codeInstances.dispose()
       layerThumbnails.dispose()
       disposeSelection()
       modules.dispose()

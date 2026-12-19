@@ -20,16 +20,24 @@ export interface CompiledComponent {
 
 const COMPONENT = '__component'
 
-/** TypeScript, and JSX where the file has it, to a CommonJS module the frame can evaluate. */
-function commonJS(code: string, filename: string, jsx: boolean): string {
+/**
+ * TypeScript, and JSX for the framework whose runtime it calls where the file has it, to a
+ * CommonJS module the frame can evaluate.
+ */
+function commonJS(code: string, filename: string, jsx?: ComponentFramework): string {
   return transform(code, {
     transforms: jsx ? ['typescript', 'jsx', 'imports'] : ['typescript', 'imports'],
     jsxRuntime: 'automatic',
-    // The development runtime is told where each element is written (`mount.ts`).
-    production: false,
+    jsxImportSource: jsx,
+    // React's development runtime is told where each element is written
+    // (`@open-pencil/code-components/frame/react`); Vue's takes nothing more than its own.
+    production: jsx !== 'react',
     filePath: filename
   }).code
 }
+
+/** The script languages of a Vue file that write JSX. */
+const JSX_SCRIPT_LANGUAGES: ReadonlySet<string> = new Set(['jsx', 'tsx'])
 
 /** A node of a Vue template as its parser reads it: an element has a tag, props, and children. */
 interface TemplateNode {
@@ -42,16 +50,18 @@ interface TemplateNode {
   loc?: { start: { line: number; column: number } }
 }
 
-/** A static attribute or a directive of a template element. */
+/** A static attribute or a directive of a template element, with the argument a directive takes. */
 interface TemplateProp {
   type: number
   name: string
   value?: { content: string }
+  arg?: { content?: string }
 }
 
 const ELEMENT = 1
 const TEXT = 2
 const ATTRIBUTE = 6
+const DIRECTIVE = 7
 const NATIVE_ELEMENT = 0
 
 /**
@@ -88,7 +98,12 @@ function templateSlots(root: unknown): string[] {
     if (!isTemplateNode(node)) return
     if (node.type === ELEMENT && node.tag === 'slot') {
       const props = (node.props ?? []) as TemplateProp[]
-      const named = props.find((prop) => prop.name === 'name' || prop.name === 'bind')
+      // Only `name` or `:name` names the slot; any other prop or binding is what it passes.
+      const named = props.find(
+        (prop) =>
+          (prop.type === ATTRIBUTE && prop.name === 'name') ||
+          (prop.type === DIRECTIVE && prop.name === 'bind' && prop.arg?.content === 'name')
+      )
       if (!named) names.push(DEFAULT_SLOT)
       else if (named.type === ATTRIBUTE && named.value) names.push(named.value.content)
     }
@@ -102,6 +117,9 @@ function compileVue(source: string, filename: string, scope: string): CompiledCo
   const { descriptor, errors } = parse(source, { filename })
   const parseError = errors.at(0)
   if (parseError) throw parseError
+  // Read before compiling, which transforms the template's tree in place: a `v-if` element
+  // becomes a branch node that holds its children elsewhere.
+  const slots = templateSlots(descriptor.template?.ast)
   const id = `data-v-${scope}`
   const scoped = descriptor.styles.some((style) => style.scoped)
 
@@ -144,10 +162,11 @@ function compileVue(source: string, filename: string, scope: string): CompiledCo
     if (styleError) throw styleError
     return compiled.code
   })
+  const language = descriptor.scriptSetup?.lang ?? descriptor.script?.lang ?? ''
   return {
-    code: commonJS(code, filename, false),
+    code: commonJS(code, filename, JSX_SCRIPT_LANGUAGES.has(language) ? 'vue' : undefined),
     css: css.join('\n'),
-    slots: templateSlots(descriptor.template?.ast)
+    slots
   }
 }
 
@@ -162,7 +181,7 @@ export function compileComponent(
   scope: string
 ): CompiledComponent {
   if (framework === 'vue') return compileVue(source, filename, scope)
-  return { code: commonJS(source, filename, true), css: '', slots: [] }
+  return { code: commonJS(source, filename, 'react'), css: '', slots: [] }
 }
 
 /**

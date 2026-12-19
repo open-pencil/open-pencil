@@ -90,7 +90,12 @@ function mountNow(
     ReactDOM.flushSync(() => root.render(around ? around(rendered) : rendered))
     if (failure !== undefined) throw toError(failure)
   }
-  render(props, slots)
+  try {
+    render(props, slots)
+  } catch (error) {
+    root.unmount()
+    throw error
+  }
   return {
     props: [],
     update: (nextProps, nextSlots) => Promise.resolve(render(nextProps, nextSlots)),

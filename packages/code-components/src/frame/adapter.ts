@@ -5,7 +5,8 @@ export type ComponentProps = Record<string, unknown>
 export interface MountedComponent {
   /** The props the component declares, where its framework knows them at run time. */
   props: ComponentProp[]
-  update(props: ComponentProps, slots: readonly SlotBox[]): Promise<void>
+  /** Renders the component again; `signal` gives up waiting for it, as `mount` does. */
+  update(props: ComponentProps, slots: readonly SlotBox[], signal?: AbortSignal): Promise<void>
   unmount(): void
 }
 
@@ -14,14 +15,16 @@ export interface FrameworkAdapter {
   /**
    * Mounts `component` with its slot content and waits until it has rendered. `setup` is what
    * the frame's project gives every component of this framework around it, such as the plugins
-   * an app installs or the providers it renders under, as the framework takes it.
+   * an app installs or the providers it renders under, as the framework takes it. Once `signal`
+   * aborts it stops waiting, takes the component down, and rejects with its reason.
    */
   mount(
     component: unknown,
     element: Element,
     props: ComponentProps,
     slots: readonly SlotBox[],
-    setup?: unknown
+    setup?: unknown,
+    signal?: AbortSignal
   ): Promise<MountedComponent>
   /** The props `component` declares, known before it mounts, where its framework declares any. */
   declares?(component: unknown): ComponentProp[]

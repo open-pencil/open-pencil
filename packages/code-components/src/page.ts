@@ -1,18 +1,22 @@
+import { omit } from 'es-toolkit'
 import * as v from 'valibot'
 
 import { createDeferred, type Deferred } from '@open-pencil/std/async'
-import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
+import { DEADLINE_MS, isDeadline, untilAborted, withDeadline } from '@open-pencil/std/timing'
 
 import {
   HOST_CHANGED,
+  HOST_ESCAPE,
   HOST_READY,
   HOST_REQUEST,
+  HOST_WHEEL,
   hostFrameMessageSchema,
   type ComponentFramework,
   type ComponentProp,
   type ComponentSnapshot,
   type HostAction,
   type HostSuccess,
+  type HostWheel,
   type ProjectComponent,
   type SlotBox
 } from './schema'
@@ -85,6 +89,21 @@ export interface ComponentHostOptions {
    * its dev server runs: what was rendered before may render otherwise now.
    */
   onChanged?: () => void
+  /**
+   * Called when the frame's page loaded again, as a project's does when its dev server bundles
+   * a dependency anew: what was mounted in the page before is gone, and its mounts answer no
+   * more, so a component shown there is mounted again. Requests not answered yet are asked of
+   * the new page.
+   */
+  onReloaded?: () => void
+  /** Called when Escape is pressed in a component shown live and the component left it alone. */
+  onEscape?: () => void
+  /**
+   * Called with a wheel gesture over a component shown live that the component left alone, its
+   * place in the editor's window, so the editor pans or zooms as over its canvas. The frame's
+   * own page neither scrolls nor zooms with it.
+   */
+  onWheel?: (wheel: HostWheel) => void
   /** How wide the frame is while it is out of sight, in CSS pixels. */
   width?: number
   /**
@@ -115,6 +134,20 @@ export function createComponentHost(options: ComponentHostOptions): ComponentHos
 
   const ready = createDeferred<undefined>()
   let loaded = false
+  /** Counts the frame's pages: a mount belongs to the page it was made in. */
+  let page = 0
+  /** `wheel`, placed in the frame's viewport, placed in the editor's window. */
+  const inEditor = (wheel: HostWheel): HostWheel => {
+    const box = iframe.getBoundingClientRect()
+    // The frame may be drawn scaled, as a canvas zoomed out draws it.
+    const scaleX = iframe.offsetWidth > 0 ? box.width / iframe.offsetWidth : 1
+    const scaleY = iframe.offsetHeight > 0 ? box.height / iframe.offsetHeight : 1
+    return {
+      ...wheel,
+      clientX: box.left + wheel.clientX * scaleX,
+      clientY: box.top + wheel.clientY * scaleY
+    }
+  }
   /** Requests not answered yet, each with what was asked, to ask again of a page that reloaded. */
   const pending = new Map<string, { answer: Deferred<HostSuccess>; request: HostAction }>()
   // A sandboxed document has no address to post to; a project's page is named by its own.
@@ -132,9 +165,22 @@ export function createComponentHost(options: ComponentHostOptions): ComponentHos
       options.onChanged?.()
       return
     }
+    if (message.type === HOST_ESCAPE) {
+      options.onEscape?.()
+      return
+    }
+    if (message.type === HOST_WHEEL) {
+      options.onWheel?.(inEditor(omit(message, ['type'])))
+      return
+    }
     if (message.type === HOST_READY) {
-      // A page that loaded again runs other code than the one before it.
-      if (loaded) options.onChanged?.()
+      if (loaded) {
+        // A page that loaded again holds none of what the last one mounted, and runs other
+        // code than it did.
+        page++
+        options.onReloaded?.()
+        options.onChanged?.()
+      }
       loaded = true
       ready.resolve(undefined)
       // Ready a second time is a page that loaded again, as a dev server's does once it has
@@ -151,15 +197,17 @@ export function createComponentHost(options: ComponentHostOptions): ComponentHos
   window.addEventListener('message', onMessage)
   ;(options.container ?? document.body).append(iframe)
 
+  // A request that expires is forgotten at once: never sent, nor asked again of a page that
+  // reloads, so nothing it would mount outlives the caller that gave up on it.
   const send = (request: HostAction): Promise<HostSuccess> =>
-    withDeadline(DEADLINE_MS.request, async () => {
-      await ready.promise
+    withDeadline(DEADLINE_MS.request, async (signal) => {
+      await untilAborted(ready.promise, signal)
       const id = `r${++requests}`
       const answer = createDeferred<HostSuccess>()
       pending.set(id, { answer, request })
       post(id, request)
       try {
-        return await answer.promise
+        return await untilAborted(answer.promise, signal)
       } finally {
         pending.delete(id)
       }
@@ -176,17 +224,27 @@ export function createComponentHost(options: ComponentHostOptions): ComponentHos
   return {
     async mount(source, props = {}, slots = []) {
       const mount = `m${++mounts}`
-      const first = rendered(
-        await send({ action: 'mount', mount, ...source, props, slots: [...slots], reads })
-      )
+      let result: HostSuccess
+      try {
+        result = await send({ action: 'mount', mount, ...source, props, slots: [...slots], reads })
+      } catch (error) {
+        // A frame that answers late still mounts; taking it down follows the mount in turn.
+        if (isDeadline(error)) void send({ action: 'unmount', mount }).catch(() => undefined)
+        throw error
+      }
+      // The page that answered, which may be one that replaced the page first asked.
+      const made = page
+      const first = rendered(result)
       return {
         rendered: first,
-        update: async (next, nextSlots = []) =>
-          rendered(
+        update: async (next, nextSlots = []) => {
+          if (page !== made) throw new Error('The component host page loaded again.')
+          return rendered(
             await send({ action: 'update', mount, props: next, slots: [...nextSlots], reads })
-          ),
+          )
+        },
         unmount: async () => {
-          await send({ action: 'unmount', mount })
+          if (page === made) await send({ action: 'unmount', mount })
         }
       }
     },

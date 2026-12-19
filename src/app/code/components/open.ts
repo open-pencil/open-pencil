@@ -1,13 +1,11 @@
 import { useDebounceFn } from '@vueuse/core'
+import { watch } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
 import { staleCodeInstances } from '@open-pencil/core/code-components'
-import {
-  codeComponentKey,
-  codeSlotBoxes,
-  readCodeComponent
-} from '@open-pencil/scene-graph/code-components'
+import { codeInstanceKey } from '@open-pencil/scene-graph/code-components'
 
+import { codeComponentsDevServer } from '@/app/code/components/dev-server'
 import {
   drawStaleCodeInstances,
   onProjectChanged,
@@ -28,10 +26,12 @@ export interface CodeInstanceDrawing {
    * again.
    */
   drawBeforePresentation(
-    preparation: Pick<EditorPreparationHandle, 'update'>,
+    preparation: Pick<EditorPreparationHandle, 'update' | 'signal'>,
     current: EditorPreparation | null,
     name: string | undefined
   ): Promise<void>
+  /** Stops following the project and the document; a redraw waiting to start is dropped. */
+  dispose(): void
 }
 
 /**
@@ -39,42 +39,51 @@ export interface CodeInstanceDrawing {
  * as the CLI makes it, is drawn before its page is shown. One whose slot content an edit
  * changed is drawn again within that edit's undo step. A component that fails to render says why
  * once, and is tried again when what it renders from changes. A project's components are drawn
- * again when its files change.
+ * again when its files change, or when the settings name another dev server.
  */
 export function keepCodeInstancesDrawn(editor: Editor): CodeInstanceDrawing {
   /** What each instance whose component failed had then, so the same render is not retried. */
   const failed = new Map<string, string>()
   const state = (id: string): string | undefined => {
     const node = editor.graph.getNode(id)
-    const component = node && readCodeComponent(node)
-    return component ? codeComponentKey(component, codeSlotBoxes(editor.graph, id)) : undefined
+    return node && codeInstanceKey(editor.graph, node)
   }
-  const draw = async (how: Pick<DrawStaleOptions, 'joinStep' | 'project' | 'opening'> = {}) => {
+  let disposed = false
+  const draw = async (how: Omit<DrawStaleOptions, 'skip'> = {}) => {
+    if (disposed) return
     const failures = await drawStaleCodeInstances(editor, {
       ...how,
       skip: (instance) => failed.has(instance.id) && failed.get(instance.id) === state(instance.id)
     })
     for (const failure of failures) {
-      const key = state(failure.id)
-      if (key) failed.set(failure.id, key)
+      failed.set(failure.id, failure.key)
       toast.error(failure.message)
     }
   }
-  editor.onEditorEvent('history:changed', (change, step) => {
-    if (change === 'record' && step) void draw({ joinStep: step })
+  // Redo brings back slot content an edit resized, whose redraw undo may have dropped.
+  const stopHistory = editor.onEditorEvent('history:changed', (change, step) => {
+    if ((change === 'record' || change === 'redo') && step) void draw({ joinStep: step })
   })
   // A project's files change in bursts, as a save touches several: one redraw follows them.
   const drawProject = useDebounceFn(() => {
     failed.clear()
     return draw({ project: true })
   }, PROJECT_REDRAW_DELAY_MS)
-  onProjectChanged(() => void drawProject())
+  const stopProject = onProjectChanged(() => void drawProject())
+  // Another server may render the same modules otherwise, which nothing in the document says.
+  const stopServer = watch(codeComponentsDevServer, () => void drawProject())
   return {
     async drawBeforePresentation(preparation, current, name) {
       if (current && opensDocument(current.kind)) failed.clear()
       if (staleCodeInstances(editor.graph).length === 0) return
       preparation.update({ phase: 'drawing-components', detail: name ?? null })
-      await draw({ opening: true })
+      await draw({ opening: true, signal: preparation.signal })
+    },
+    dispose() {
+      disposed = true
+      stopHistory()
+      stopProject()
+      stopServer()
     }
   }
 }

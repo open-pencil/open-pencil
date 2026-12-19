@@ -346,4 +346,28 @@ describe('where an element is written', () => {
 
     expect(layers.map(readCodeSource)).toEqual([{ line: 12, column: 5 }, null, null])
   })
+
+  it('stays on the text layer of the element that holds the text', () => {
+    const text: DesignNode = { type: 'text', text: 'Save' }
+    const block: DesignElement = {
+      ...element('div', { display: 'block' }, { box: rect(0, 0, 100, 20) }, [text]),
+      attrs: { 'data-op-source': '3:7' }
+    }
+    const row: DesignElement = {
+      ...element('div', { display: 'flex', 'padding-top': '8px' }, { box: rect(0, 20, 100, 36) }, [
+        text
+      ]),
+      attrs: { 'data-op-source': '4:7' }
+    }
+    const { graph } = designDocumentToLayers({ type: 'document', children: [block, row] })
+    const layers = graph.getChildren(graph.getPages()[0].id)
+    const texts = layers.flatMap((layer) =>
+      graph.getChildren(layer.id).filter((child) => child.type === 'TEXT')
+    )
+
+    expect(texts.map(readCodeSource)).toEqual([
+      { line: 3, column: 7 },
+      { line: 4, column: 7 }
+    ])
+  })
 })

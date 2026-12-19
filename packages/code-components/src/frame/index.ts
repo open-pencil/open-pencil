@@ -5,14 +5,19 @@
  */
 import * as v from 'valibot'
 
+import { createMutex } from '@open-pencil/std/async'
 import { errorMessage } from '@open-pencil/std/errors'
+import { DEADLINE_MS, isDeadline, SECOND_MS, withDeadline } from '@open-pencil/std/timing'
 
 import {
   HOST_CHANGED,
+  HOST_ESCAPE,
   HOST_READY,
   HOST_RESULT,
+  HOST_WHEEL,
   hostRequestSchema,
   type ComponentFramework,
+  type HostFrameMessage,
   type HostResult,
   type HostSuccess,
   type MountAction,
@@ -70,6 +75,18 @@ export interface ServedComponentHost {
   stop(): void
 }
 
+/**
+ * How long the frame works on one request: as long as the editor waits for its answer
+ * (`createComponentHost`), after which nobody reads it.
+ */
+const REQUEST_MS = DEADLINE_MS.request
+
+/**
+ * How long a render's pictures and fonts are waited for before it is read as it stands: one that
+ * never loads leaves the read time to answer within the request.
+ */
+const SETTLE_MS = 3 * SECOND_MS
+
 /** Settles once `image` has loaded or failed to. */
 function loaded(image: HTMLImageElement): Promise<void> {
   if (image.complete) return Promise.resolve()
@@ -84,9 +101,17 @@ function loaded(image: HTMLImageElement): Promise<void> {
  * A picture is waited for until it has loaded, not until it is decoded: a browser decodes for a
  * frame it is about to paint, and paints none for a frame out of sight.
  */
-async function settled(element: Element): Promise<void> {
-  await document.fonts.ready
-  await Promise.all(Array.from(element.querySelectorAll('img'), loaded))
+async function settled(element: Element, signal: AbortSignal): Promise<void> {
+  const settling = Promise.all([
+    document.fonts.ready,
+    ...Array.from(element.querySelectorAll('img'), loaded)
+  ])
+  try {
+    await withDeadline(SETTLE_MS, () => settling, signal)
+  } catch (error) {
+    signal.throwIfAborted()
+    if (!isDeadline(error)) throw error
+  }
 }
 
 /**
@@ -98,6 +123,11 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
   /** Where the editor that last asked is, which is told of changes; none has asked at first. */
   let editor: string | undefined
   let stopped = false
+  /**
+   * Requests take turns, each to its answer: mounts share the page and its stylesheets, so one
+   * mounting while another is read could restyle it.
+   */
+  const turns = createMutex()
 
   function drop(id: string): void {
     const mount = mounts.get(id)
@@ -108,39 +138,69 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     mount.style.remove()
   }
 
-  async function answer(mount: Mount, reads: boolean | undefined): Promise<Answer> {
-    await settled(mount.element)
-    return {
-      snapshot: reads === false ? undefined : await snapshot(mount.element),
-      props: mount.component.props,
-      slots: mount.slots
+  /** Throws once the request `signal` belongs to expired, or the frame stopped. */
+  function current(signal: AbortSignal): void {
+    signal.throwIfAborted()
+    if (stopped) throw new Error('The component host stopped.')
+  }
+
+  /**
+   * What `mount` rendered. It is read with the other mounts' compiled styles switched off, so
+   * one component's rules never style another's read.
+   */
+  async function answer(
+    mount: Mount,
+    reads: boolean | undefined,
+    signal: AbortSignal
+  ): Promise<Answer> {
+    await settled(mount.element, signal)
+    current(signal)
+    const declared = { props: mount.component.props, slots: mount.slots }
+    if (reads === false) return declared
+    const others = Array.from(mounts.values(), (each) => each.style).filter(
+      (style) => style !== mount.style && !style.disabled
+    )
+    for (const style of others) style.disabled = true
+    try {
+      return { ...declared, snapshot: await snapshot(mount.element) }
+    } finally {
+      for (const style of others) style.disabled = false
     }
   }
 
-  async function mountComponent(action: MountAction): Promise<Answer> {
+  async function mountComponent(action: MountAction, signal: AbortSignal): Promise<Answer> {
     drop(action.mount)
     const adapter = options.adapters[action.framework]
     if (!adapter) throw new Error(`This host mounts no ${action.framework} components.`)
     const loaded = await options.load(action, adapter)
+    current(signal)
     if (loaded.component === undefined) throw new Error('The file has no default export to mount.')
     const style = document.createElement('style')
     style.textContent = loaded.css ?? ''
     document.head.append(style)
     const element = document.createElement('div')
     options.root.append(element)
+    let component: MountedComponent | undefined
     try {
-      const component = await adapter.mount(
+      component = await adapter.mount(
         loaded.component,
         element,
         action.props,
         action.slots,
-        options.setup?.[action.framework]
+        options.setup?.[action.framework],
+        signal
       )
+      current(signal)
       const mount = { element, style, component, slots: loaded.slots ?? [] }
       mounts.set(action.mount, mount)
-      return await answer(mount, action.reads)
+      const answered = await answer(mount, action.reads, signal)
+      current(signal)
+      return answered
     } catch (error) {
-      if (!mounts.has(action.mount)) {
+      // The editor gets no mount to take down from a failed one, so nothing of it stays.
+      if (mounts.get(action.mount)?.element === element) drop(action.mount)
+      else {
+        component?.unmount()
         element.remove()
         style.remove()
       }
@@ -149,17 +209,21 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     }
   }
 
-  async function run(action: v.InferOutput<typeof hostRequestSchema>['request']): Promise<Answer> {
+  async function run(
+    action: v.InferOutput<typeof hostRequestSchema>['request'],
+    signal: AbortSignal
+  ): Promise<Answer> {
     if (action.action === 'unmount') {
       drop(action.mount)
       return {}
     }
     if (action.action === 'list') return { components: options.components?.() ?? [] }
-    if (action.action === 'mount') return mountComponent(action)
+    current(signal)
+    if (action.action === 'mount') return mountComponent(action, signal)
     const mount = mounts.get(action.mount)
     if (!mount) throw new Error('The component is not mounted.')
-    await mount.component.update(action.props, action.slots)
-    return answer(mount, action.reads)
+    await mount.component.update(action.props, action.slots, signal)
+    return answer(mount, action.reads, signal)
   }
 
   const onMessage = (event: MessageEvent<unknown>) => {
@@ -174,28 +238,61 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     const report = (result: HostResult) => {
       if (!stopped) parent.postMessage(result, target)
     }
-    void run(request).then(
-      (result) => report({ type: HOST_RESULT, id, ok: true, ...result }),
-      (error: unknown) =>
-        report({
-          type: HOST_RESULT,
-          id,
-          ok: false,
-          error: errorMessage(error),
-          props: error instanceof ComponentMountError ? error.props : undefined
-        })
-    )
+    void turns
+      .run(() => withDeadline(REQUEST_MS, (signal) => run(request, signal)))
+      .then(
+        (result) => report({ type: HOST_RESULT, id, ok: true, ...result }),
+        (error: unknown) =>
+          report({
+            type: HOST_RESULT,
+            id,
+            ok: false,
+            error: errorMessage(error),
+            props: error instanceof ComponentMountError ? error.props : undefined
+          })
+      )
+  }
+  /** Tells the editor that last asked, which is the one that shows the frame's components. */
+  const tell = (message: HostFrameMessage) => {
+    if (editor !== undefined && !stopped) parent.postMessage(message, editor)
+  }
+  // Keys and the wheel go to the focused frame and the one under the pointer, never to the
+  // editor around it: what a component shown live leaves alone goes on to the editor, which
+  // leaves editing on Escape and pans or zooms on the wheel.
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && !event.defaultPrevented) tell({ type: HOST_ESCAPE })
+  }
+  const onWheel = (event: WheelEvent) => {
+    if (event.defaultPrevented || editor === undefined) return
+    // The page would scroll or zoom under the editor's pan and zoom.
+    event.preventDefault()
+    tell({
+      type: HOST_WHEEL,
+      deltaX: event.deltaX,
+      deltaY: event.deltaY,
+      deltaMode: event.deltaMode,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      shiftKey: event.shiftKey,
+      altKey: event.altKey
+    })
   }
   addEventListener('message', onMessage)
+  addEventListener('keydown', onKeyDown)
+  addEventListener('wheel', onWheel, { passive: false })
   // Says nothing but that the frame listens, so it goes to whatever page holds the frame.
   parent.postMessage({ type: HOST_READY }, '*')
   return {
     changed() {
-      if (editor !== undefined) parent.postMessage({ type: HOST_CHANGED }, editor)
+      tell({ type: HOST_CHANGED })
     },
     stop() {
       stopped = true
       removeEventListener('message', onMessage)
+      removeEventListener('keydown', onKeyDown)
+      removeEventListener('wheel', onWheel)
       for (const id of Array.from(mounts.keys())) drop(id)
     }
   }

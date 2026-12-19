@@ -202,8 +202,13 @@ const stylingOptions = computed(() => [
 const shownStyling = computed(() =>
   !readOnly.value && codeStyling.value === 'tailwind-variants' ? 'tailwind' : codeStyling.value
 )
-/** A read-only document's code is read, never previewed or applied back. */
-const codeReadOnly = computed(() => readOnly.value || !resolveEditorProfile(store.state).edits)
+/**
+ * A read-only document's code is read, never previewed or applied back; so is that of a layer a
+ * component rendered, which the next render replaces.
+ */
+const codeReadOnly = computed(
+  () => readOnly.value || !resolveEditorProfile(store.state).edits || store.state.inspecting
+)
 const editorLabel = computed(() => {
   if (source.value === 'html-css') return code.value.editorHTMLCSSLabel
   if (source.value === 'vue') return code.value.sourceVue

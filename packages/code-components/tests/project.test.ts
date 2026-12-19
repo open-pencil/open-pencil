@@ -3,7 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import {
   acceptsEditorOrigin,
   DEFAULT_EDITOR_ORIGINS,
-  projectHostURL
+  PROJECT_HOST_PATH,
+  projectHostURL,
+  reloadsHostPage
 } from '#code-components/project'
 
 describe('the editors a project host answers', () => {
@@ -49,4 +51,26 @@ test('a project host page is under its dev server address', () => {
   expect(projectHostURL('http://localhost:5173/')).toBe(
     'http://localhost:5173/__open-pencil/code-components'
   )
+})
+
+describe('which full reloads replace a project host page', () => {
+  const page = PROJECT_HOST_PATH
+  const based = `/app${PROJECT_HOST_PATH}`
+
+  test('one that names no HTML page, as for a dependency bundled anew, replaces every page', () => {
+    expect(reloadsHostPage({ type: 'full-reload' }, page, '/')).toBe(true)
+    expect(reloadsHostPage({ type: 'full-reload', path: '*' }, based, '/app/')).toBe(true)
+    expect(reloadsHostPage(undefined, page, '/')).toBe(true)
+  })
+
+  test('a change to another HTML page leaves the host page as it is', () => {
+    expect(reloadsHostPage({ type: 'full-reload', path: '/about.html' }, page, '/')).toBe(false)
+    expect(reloadsHostPage({ type: 'full-reload', path: '/about.html' }, based, '/app/')).toBe(
+      false
+    )
+  })
+
+  test('a change to the index page replaces every page, as Vite reloads them all', () => {
+    expect(reloadsHostPage({ type: 'full-reload', path: '/index.html' }, page, '/')).toBe(true)
+  })
 })
