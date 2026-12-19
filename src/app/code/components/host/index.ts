@@ -4,7 +4,7 @@ import {
   type ComponentHost,
   type ComponentHostOptions
 } from '@open-pencil/code-components'
-import type { CodeComponent } from '@open-pencil/scene-graph/code-components'
+import { codeComponentKey, type CodeComponent } from '@open-pencil/scene-graph/code-components'
 
 import { codeComponentsDevServer } from '@/app/code/components/dev-server'
 import { hostDocument } from '@/app/code/components/host/document'
@@ -24,16 +24,34 @@ export function createBuiltInHost(options: HostOptions = {}): ComponentHost {
   })
 }
 
+/** What names the editor's own host for one component file, before the file's key. */
+const FILE_HOST_PREFIX = 'file:'
+
 /**
  * Which host renders `component`, as a name to tell hosts apart by: the project at the dev
- * server the settings name, for a component that is a project's module, or the editor's own.
+ * server the settings name, for a component that is a project's module, or the editor's own for
+ * the component's file. Each file has a host to itself, on the canvas and shown live alike, so
+ * what one file's code does in its frame never meets another file's source or props.
  */
-export function componentHostName(component: Pick<CodeComponent, 'module'>): string {
-  return component.module === undefined ? '' : codeComponentsDevServer.value
+export function componentHostName(
+  component: Pick<CodeComponent, 'module' | 'framework' | 'filename' | 'source'>
+): string {
+  if (component.module !== undefined) return codeComponentsDevServer.value
+  return `${FILE_HOST_PREFIX}${codeComponentKey({ ...component, props: {} })}`
+}
+
+/** The name of the host of the project at the dev server the settings name. */
+export function projectHostName(): string {
+  return codeComponentsDevServer.value
+}
+
+/** Whether `name` is the editor's own host for one component file, not a project's. */
+export function isFileHost(name: string): boolean {
+  return name.startsWith(FILE_HOST_PREFIX)
 }
 
 /** Starts the host `componentHostName` names: a project's by its dev server, or the editor's own. */
 export function createNamedHost(name: string, options: HostOptions = {}): ComponentHost {
-  if (name === '') return createBuiltInHost(options)
+  if (isFileHost(name)) return createBuiltInHost(options)
   return createComponentHost({ ...options, frame: { url: projectHostURL(name) } })
 }
