@@ -31,9 +31,15 @@ function setJoin(value: string) {
       >
         <template #option="{ option }">
           <Tip :label="option.label">
-            <icon-lucide-minus v-if="option.value === 'NONE'" class="size-3" />
-            <icon-lucide-circle v-else-if="option.value === 'ROUND'" class="size-2.5" />
-            <icon-lucide-square v-else-if="option.value === 'SQUARE'" class="size-2.5" />
+            <icon-lucide-stroke-line-cap-butt v-if="option.value === 'NONE'" class="size-3.5" />
+            <icon-lucide-stroke-line-cap-round
+              v-else-if="option.value === 'ROUND'"
+              class="size-3.5"
+            />
+            <icon-lucide-stroke-line-cap-square
+              v-else-if="option.value === 'SQUARE'"
+              class="size-3.5"
+            />
             <icon-lucide-arrow-right
               v-else-if="option.value === 'ARROW_LINES'"
               data-direction="physical"
@@ -54,9 +60,12 @@ function setJoin(value: string) {
       >
         <template #option="{ option }">
           <Tip :label="option.label">
-            <icon-lucide-corner-up-right v-if="option.value === 'MITER'" class="size-3" />
-            <icon-lucide-triangle v-else-if="option.value === 'BEVEL'" class="size-2.5" />
-            <icon-lucide-circle v-else class="size-2.5" />
+            <icon-lucide-stroke-line-join-miter v-if="option.value === 'MITER'" class="size-3.5" />
+            <icon-lucide-stroke-line-join-bevel
+              v-else-if="option.value === 'BEVEL'"
+              class="size-3.5"
+            />
+            <icon-lucide-stroke-line-join-round v-else class="size-3.5" />
           </Tip>
         </template>
       </SegmentedControl>
