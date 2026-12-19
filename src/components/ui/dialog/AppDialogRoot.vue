@@ -6,7 +6,6 @@ import {
   DialogRoot,
   type PointerDownOutsideEvent
 } from 'reka-ui'
-import { computed } from 'vue'
 
 import { useOverlayOpen } from '@open-pencil/vue/lifecycle/overlays'
 
@@ -14,11 +13,7 @@ import { useDialogUI, type DialogUI, type DialogVariants } from '@/components/ui
 
 defineOptions({ inheritAttrs: false })
 
-const {
-  size = 'md',
-  height = 'auto',
-  ui
-} = defineProps<{
+const { size, height, ui } = defineProps<{
   size?: DialogVariants['size']
   height?: DialogVariants['height']
   ui?: DialogUI
@@ -33,7 +28,10 @@ const emit = defineEmits<{
 
 const open = defineModel<boolean>('open', { default: false })
 useOverlayOpen(open)
-const cls = computed(() => useDialogUI(ui, { size, height }))
+const cls = useDialogUI(
+  () => ui,
+  () => ({ size, height })
+)
 
 // A press on a window drag region, such as the title-bar row while the tab bar is the title bar,
 // moves the window rather than leaving the dialog. Remove once Reka exports

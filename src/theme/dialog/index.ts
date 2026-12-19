@@ -36,5 +36,6 @@ export default {
       full: { content: 'h-[min(90vh,56rem)]' },
       screen: { content: 'h-[96vh] max-h-[96vh]' }
     }
-  }
+  },
+  defaultVariants: { size: 'md', height: 'auto' }
 } as const

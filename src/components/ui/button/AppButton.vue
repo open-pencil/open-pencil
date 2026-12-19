@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { compact } from 'es-toolkit/array'
 import { computed, normalizeClass, type HTMLAttributes } from 'vue'
 
 import {
-  useAppButtonUI,
+  useButtonUI,
   type AppButtonColor,
   type AppButtonShape,
   type AppButtonSize,
@@ -12,10 +11,10 @@ import {
 import { motionStyles } from '@/theme/motion/styles'
 
 const {
-  color = 'neutral',
-  variant = 'ghost',
-  size = 'sm',
-  shape = 'rounded',
+  color,
+  variant,
+  size,
+  shape,
   disabled = false,
   loading = false,
   type = 'button',
@@ -34,15 +33,10 @@ const {
 }>()
 
 defineOptions({ inheritAttrs: false })
-const styles = computed(() =>
-  useAppButtonUI({
-    color,
-    variant,
-    size,
-    shape,
-    ui: { ...ui, base: compact([ui?.base, normalizeClass(className)]).join(' ') }
-  })
-)
+const { styles } = useButtonUI({
+  variants: () => ({ color, variant, size, shape }),
+  ui: () => ({ ...ui, base: [ui?.base, normalizeClass(className)] })
+})
 const isDisabled = computed(() => disabled || loading)
 </script>
 
