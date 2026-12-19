@@ -336,7 +336,7 @@ function resetInstanceOverrides(graph: SceneGraph, root: SceneNode): void {
   // Slot content an instance owns copies its own main component, not the default content it
   // may have started from, so it goes back to that component and its name.
   const main = instanceMainComponent(graph, root)
-  if (scope.inSlot && main && root.componentId !== main.id)
+  if (scope.inSlot && main && (root.componentId !== main.id || root.name !== main.name))
     graph.updateNode(root.id, { componentId: main.id, name: main.name })
   // The outermost instance passes its component's content down to the ones inside it, up to a
   // swap that stays, a property's or one around the root, which takes its content from the

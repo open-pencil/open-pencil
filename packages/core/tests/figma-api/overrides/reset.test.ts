@@ -303,3 +303,12 @@ describe('reset and a property swap in slot content', () => {
     expect(shapeOf(swapped).opacity).toBe(0.25)
   })
 })
+
+describe('reset and a renamed instance in slot content', () => {
+  test('an icon renamed in assigned slot content takes its component’s name on reset', () => {
+    const { first } = assignedSlot()
+    first.name = 'Renamed'
+    first.removeOverrides()
+    expect(first.name).toBe('Icon')
+  })
+})

@@ -3,3 +3,4 @@
 - Resetting a swapped nested instance, or an instance around it, puts back the original component, unless a component property made the swap.
 - Resetting an instance keeps the values of its own component properties and puts back those set on the instances inside it.
 - Resetting an instance inside a swapped one resets it and keeps the swap around it.
+- Resetting a renamed instance in a slot's content gives it its component's name back.
