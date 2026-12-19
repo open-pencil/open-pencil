@@ -102,6 +102,7 @@ const plan: Question = {
   params: {
     toolCall: {
       title: 'Approve Plan',
+      kind: 'switch_mode',
       rawInput: {
         plan: '# Pricing card\n\n## Plan\n1. Read the page to find free space.\n2. Render a 320×420 card with a **title**, a price, and a button.\n3. Select it and zoom to it.'
       }

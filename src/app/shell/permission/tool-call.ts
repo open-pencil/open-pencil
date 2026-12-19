@@ -18,7 +18,8 @@ export type ToolCallSubject =
 
 /**
  * A field's value as the person reads it: text as itself, a number, `true`, `false`, or `null` as
- * a literal, a list of such values item by item, and anything holding objects as indented JSON.
+ * a literal, a list of text item by item, and any other list or object as indented JSON, which
+ * keeps `true` apart from `"true"`.
  */
 export type ToolCallValue =
   | { kind: 'text'; text: string }
@@ -35,6 +36,8 @@ export interface ToolCallField {
 /** The tool a call runs, as the person reads its name, and the MCP server that offers it. */
 export interface ToolCallTool {
   name: string
+  /** The title exactly as the agent gave it, which two tools of one readable name do not share. */
+  title: string
   server: string | null
 }
 
@@ -80,20 +83,23 @@ function reasonOf(call: ToolCall): string | null {
   return stringAt(call.rawInput, 'description')
 }
 
-function isPlain(value: unknown): value is string | number | boolean | null {
-  return value === null || ['string', 'number', 'boolean'].includes(typeof value)
+function isLiteral(value: unknown): value is number | boolean | null {
+  return value === null || typeof value === 'number' || typeof value === 'boolean'
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string'
 }
 
 /** A value as the person reads it (`ToolCallValue`). */
 function valueOf(value: unknown): ToolCallValue {
-  if (typeof value === 'string') return { kind: 'text', text: value }
-  if (isPlain(value)) return { kind: 'literal', text: String(value) }
-  if (Array.isArray(value) && value.length > 0 && value.every(isPlain)) {
-    return { kind: 'list', items: value.map(String) }
+  if (isText(value)) return { kind: 'text', text: value }
+  if (isLiteral(value)) return { kind: 'literal', text: String(value) }
+  if (Array.isArray(value) && value.length > 0 && value.every(isText)) {
+    return { kind: 'list', items: value }
   }
   // Parsed input holds no `undefined`, which JSON would drop, but an agent's own object might.
   if (value === undefined) return { kind: 'literal', text: 'undefined' }
-  // An empty list or object, or one holding others.
   return { kind: 'json', json: JSON.stringify(value, null, 2) }
 }
 
@@ -115,9 +121,9 @@ function toolOf(call: ToolCall): ToolCallTool | null {
   const title = call.title?.trim()
   if (!title) return null
   const parts = mcpToolNameParts(title)
-  if (!parts) return { name: toolNameWords(title), server: null }
+  if (!parts) return { name: toolNameWords(title), title, server: null }
   // Agents spell a server's name with `_` for spaces and other characters a tool name refuses.
-  return { name: toolNameWords(parts.tool), server: parts.server.replace(/_/g, ' ') }
+  return { name: toolNameWords(parts.tool), title, server: parts.server.replace(/_/g, ' ') }
 }
 
 /** The input's fields; the description is shown as the reason instead. */
@@ -131,7 +137,8 @@ function subjectOf(call: ToolCall): ToolCallSubject {
   // A command shows ahead of a plan the call also carries, so what runs is never hidden.
   const command = kind === 'execute' ? stringAt(input, 'command') : undefined
   if (command) return { kind: 'command', command }
-  const plan = stringAt(input, 'plan')
+  // Only a switch out of planning asks about a plan: any other tool may take a `plan` of its own.
+  const plan = kind === 'switch_mode' ? stringAt(input, 'plan') : null
   if (plan) return { kind: 'plan', plan }
   if (kind === 'execute' && call.title) return { kind: 'command', command: call.title }
   if (kind === 'fetch') {

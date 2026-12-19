@@ -67,6 +67,12 @@ const toolHeading = computed(() => {
   }
 })
 
+/** The tool's exact title, where the heading names it by a readable one. */
+const exactTitle = computed(() => {
+  const tool = summary.value?.subject.kind === 'tool' ? summary.value.tool : null
+  return tool && tool.title !== tool.name ? tool.title : undefined
+})
+
 const options = computed(() => (question.kind === 'tool' ? question.params.options : []))
 // The refusal comes first and the agent's first allowing answer last, as dialogs order Cancel and
 // the main action. Its other allowing answers, such as a rule it offers to keep or Claude Code's
@@ -86,7 +92,9 @@ const menu = useMenuUI()
       <BrandMark variant="app-icon" decorative :class="ui.icon()" />
       <div :class="ui.heading()">
         <template v-if="question.kind === 'tool' && summary">
-          <h1 :class="ui.title()">{{ toolHeading }}</h1>
+          <Tip :label="exactTitle" side="bottom">
+            <h1 :class="ui.title()">{{ toolHeading }}</h1>
+          </Tip>
           <p v-if="summary.reason" :class="ui.subtitle()">{{ summary.reason }}</p>
         </template>
         <template v-else-if="question.kind === 'file'">
