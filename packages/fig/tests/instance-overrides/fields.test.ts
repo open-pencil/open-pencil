@@ -417,6 +417,12 @@ const CASES: Record<string, ClaimCase> = {
     },
     scene: ['fontFeatures']
   },
+  'a superscript position': {
+    claim: { fontVariantPosition: 'SUPER' },
+    target: LABEL,
+    shows: { fontFeatures: [{ tag: 'SUPS', enabled: true }] },
+    scene: ['fontFeatures']
+  },
   'font features cleared over a styled component': {
     claim: {
       fontVariantCommonLigatures: true,
