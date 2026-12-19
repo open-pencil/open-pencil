@@ -281,18 +281,13 @@ export const MCPTool = meta.story({
   args: { question: mcp },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(
-      canvas.getByRole('heading', {
-        name: 'Let Claude Code use Search Products from Product Hunt?'
-      })
-    ).toBeVisible()
+    const heading = canvas.getByRole('heading', {
+      name: 'Let Claude Code use Search Products from Product Hunt?'
+    })
+    await expect(heading).toBeVisible()
     await userEvent.tab()
-    await expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'mcp__Product_Hunt__search_products'
-    )
-    await expect(canvas.getByRole('heading', { level: 1 })).toHaveAccessibleDescription(
-      'mcp__Product_Hunt__search_products'
-    )
+    await expect(heading).toHaveFocus()
+    await expect(heading).toHaveAccessibleDescription('mcp__Product_Hunt__search_products')
   }
 })
 
@@ -302,8 +297,10 @@ export const LongPlan = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('button', { name: 'No, keep planning' })).toBeVisible()
+    const heading = canvas.getByRole('heading', { name: 'Let Claude Code start on this plan?' })
     await userEvent.tab()
-    await expect(await screen.findByRole('tooltip')).toHaveTextContent('Approve Plan')
+    await expect(heading).toHaveFocus()
+    await expect(heading).toHaveAccessibleDescription('Approve Plan')
   }
 })
 
