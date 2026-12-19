@@ -225,8 +225,10 @@ function resolveBoundNumbersInPlace(
     { type: target.type, textStyleId, boundVariables: own },
     styles
   )
-  const restyled = textStyleId !== target.textStyleId ? Object.keys(bound) : []
-  const synced = uniq([...Object.keys(updates), ...rebound, ...restyled]).filter(
+  // Another text style, or other modes, can change what every binding resolves to.
+  const reresolved =
+    textStyleId !== target.textStyleId || changesModes(target, updates) ? Object.keys(bound) : []
+  const synced = uniq([...Object.keys(updates), ...rebound, ...reresolved]).filter(
     (field) => resolvesToNumber(field) && bound[field] && !kept(field)
   )
   resolveSyncedRunsInPlace(graph, target, updates, styles)
@@ -253,14 +255,24 @@ function resolveBoundValuesInPlace(
 ): void {
   const bound = updates.boundVariables ?? target.boundVariables
   const rebound = updates.boundVariables ? changedBindings(target.boundVariables, bound) : []
+  const remoded = changesModes(target, updates)
   const synced = (['text', 'visible'] as const).filter(
     (field) =>
-      (updates[field] !== undefined || rebound.includes(field)) && bound[field] && !kept(field)
+      (remoded || updates[field] !== undefined || rebound.includes(field)) &&
+      bound[field] &&
+      !kept(field)
   )
   if (synced.length === 0) return
   applySyncedModes(graph, target, updates)
   const resolved = resolvedValueBindings(graph, { ...target, ...updates })
   Object.assign(updates, pick(resolved, synced))
+}
+
+/** Whether the sync sets the copy other modes, which every binding it keeps resolves in. */
+function changesModes(target: SceneNode, updates: Partial<SceneNode>): boolean {
+  return (
+    updates.variableModes !== undefined && !isEqual(updates.variableModes, target.variableModes)
+  )
 }
 
 function changedBindings(before: Record<string, string>, after: Record<string, string>): string[] {
