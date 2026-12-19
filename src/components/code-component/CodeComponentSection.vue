@@ -87,9 +87,9 @@ async function rendering(change: Promise<void>) {
       <ComponentPropertyRow v-for="control in controls" :key="control.name" :name="control.name">
         <CodePropField
           :control="control"
-          @update="
+          :apply="
             (value, coalesceKey) =>
-              void rendering(setCodeInstanceProp(store, nodeId, control.name, value, coalesceKey))
+              rendering(setCodeInstanceProp(store, nodeId, control.name, value, coalesceKey))
           "
         />
       </ComponentPropertyRow>

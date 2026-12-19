@@ -98,15 +98,20 @@ function mountNow(
   }
   return {
     props: [],
-    update: (nextProps, nextSlots) => Promise.resolve(render(nextProps, nextSlots)),
+    update: async (nextProps, nextSlots, signal) => {
+      signal?.throwIfAborted()
+      render(nextProps, nextSlots)
+    },
     unmount: () => root.unmount()
   }
 }
 
 /** React as a host frame mounts components with it. */
 export const reactAdapter: FrameworkAdapter = {
-  mount: async (component, element, props, slots, setup) =>
-    mountNow(component, element, props, slots, setup),
+  mount: async (component, element, props, slots, setup, signal) => {
+    signal?.throwIfAborted()
+    return mountNow(component, element, props, slots, setup)
+  },
   modules: {
     react: React,
     'react-dom': ReactDOM,

@@ -184,7 +184,8 @@ function renderShadowCarrier(
 function renderCodeComponent(
   context: IslandRenderContext,
   element: DesignElement,
-  path: string
+  path: string,
+  override?: ElementOverride
 ): VNode | null {
   const node = element.sourceSceneNode
   const view = context.codeComponentView
@@ -197,6 +198,8 @@ function renderCodeComponent(
       readCodeSlot(child.sourceSceneNode) !== null
   )
   return renderElement(context, element, path, {
+    // What its role gives the element, as an option's marker and handlers, stays on it.
+    ...override,
     children: () => [
       h(view, {
         key: `${path}\0live\0${context.revision ?? 0}`,
@@ -221,6 +224,7 @@ export function renderNode(
   const role = context.roles.get(path)
   // A code component runs live in place of its layers, inside whatever its role wraps it in.
   const base = (override?: ElementOverride) =>
-    renderCodeComponent(context, node, path) ?? renderElement(context, node, path, override)
+    renderCodeComponent(context, node, path, override) ??
+    renderElement(context, node, path, override)
   return role ? wrapRole(context, role, node, base) : base()
 }

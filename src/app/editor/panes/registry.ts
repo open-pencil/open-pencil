@@ -6,6 +6,8 @@ import {
   copyEditorViewState,
   pickEditorViewState
 } from '@open-pencil/core'
+import type { SceneGraph } from '@open-pencil/scene-graph'
+import { holdsInspectedLayer } from '@open-pencil/scene-graph/generated'
 
 import {
   closePaneNode,
@@ -20,7 +22,7 @@ import type { CanvasSplitNode, SplitDirection } from './split-tree'
 import { cloneCanvasPaneState, createCanvasPaneState } from './state'
 import type { CanvasPaneState } from './state'
 
-export function createCanvasPaneRegistry(state: EditorState) {
+export function createCanvasPaneRegistry(state: EditorState, graph: () => SceneGraph) {
   let nextPaneIndex = 1
   let nextSplitIndex = 1
   const initialPane = createCanvasPaneState(`pane-${nextPaneIndex++}`, state)
@@ -39,6 +41,8 @@ export function createCanvasPaneRegistry(state: EditorState) {
 
   function syncStateFromPane(pane: CanvasPaneState): void {
     Object.assign(state, copyEditorViewState(pane))
+    // The layers the pane had selected may have been replaced while another pane was active.
+    state.inspecting = holdsInspectedLayer(graph(), state.selectedIds)
   }
 
   function getPaneRenderState(paneId: string): EditorState {

@@ -239,7 +239,20 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
       if (!stopped) parent.postMessage(result, target)
     }
     void turns
-      .run(() => withDeadline(REQUEST_MS, (signal) => run(request, signal)))
+      .run(async () => {
+        let work: Promise<unknown> = Promise.resolve()
+        try {
+          return await withDeadline(REQUEST_MS, (signal) => {
+            const answered = run(request, signal)
+            work = answered
+            return answered
+          })
+        } finally {
+          // A request past its deadline still holds the page, as a read with other mounts'
+          // styles off does: the next one waits until it has let go.
+          await work.catch(() => undefined)
+        }
+      })
       .then(
         (result) => report({ type: HOST_RESULT, id, ok: true, ...result }),
         (error: unknown) =>

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
-import { serveComponentHost, type ServedComponentHost } from '#code-components/frame/index'
 import type { FrameworkAdapter, MountedComponent } from '#code-components/frame/adapter'
+import { serveComponentHost, type ServedComponentHost } from '#code-components/frame/index'
 import { HOST_ESCAPE, HOST_REQUEST, type HostAction } from '#code-components/schema'
 import { Window } from 'happy-dom'
 
