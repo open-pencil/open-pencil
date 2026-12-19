@@ -16,5 +16,6 @@
   "bucket": "Bucket",
   "region": "Region",
   "accessKeyID": "Zugriffsschlüssel-ID",
-  "secretAccessKey": "Geheimer Zugriffsschlüssel"
+  "secretAccessKey": "Geheimer Zugriffsschlüssel",
+  "providerS3Description": "AWS S3, Backblaze B2, Cloudflare R2, MinIO und kompatible Speicher"
 }

@@ -44,5 +44,6 @@
   "autosaveFailed": "No se pudo guardar «{name}»: {error}",
   "saveFailedTitle": "No se pudo guardar «{name}»",
   "notifySaveFailed": "Guardados fallidos",
-  "notifySaveFailedHint": "No se pudo guardar automáticamente un documento abierto."
+  "notifySaveFailedHint": "No se pudo guardar automáticamente un documento abierto.",
+  "unexpectedError": "Se ha producido un error inesperado"
 }

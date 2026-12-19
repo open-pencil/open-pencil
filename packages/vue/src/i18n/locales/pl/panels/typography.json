@@ -51,5 +51,12 @@
   "stylisticSet": "Zestaw stylistyczny {number}",
   "characterVariants": "Warianty znaków",
   "characterVariant": "Wariant znaku {number}",
-  "otherFeatures": "Inne funkcje"
+  "otherFeatures": "Inne funkcje",
+  "axisWeight": "Grubość",
+  "axisWidth": "Szerokość",
+  "axisSlant": "Pochylenie",
+  "axisItalic": "Kursywa",
+  "axisOpticalSize": "Rozmiar optyczny",
+  "axisFill": "Wypełnienie",
+  "axisGrade": "Stopień"
 }

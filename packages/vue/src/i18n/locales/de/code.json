@@ -23,5 +23,10 @@
   "noSelectionComponents": "{framework}-Komponenten werden für die ausgewählten Ebenen erzeugt.",
   "writeJSX": "JSX schreiben",
   "canvasChangedExpression": "Auf der Arbeitsfläche jetzt {value}; der Ausdruck bleibt, wie er geschrieben ist.",
-  "canvasChangedOrder": "Auf der Arbeitsfläche sind diese Ebenen jetzt anders angeordnet; der Code bleibt, wie er geschrieben ist."
+  "canvasChangedOrder": "Auf der Arbeitsfläche sind diese Ebenen jetzt anders angeordnet; der Code bleibt, wie er geschrieben ist.",
+  "unlockToEdit": "Entsperre die ausgewählten Ebenen und ihre Inhalte, bevor du den Code bearbeitest.",
+  "sameParentToEdit": "Wähle Ebenen mit demselben übergeordneten Element aus, bevor du den Code bearbeitest.",
+  "unknownProperty": "Unbekannte OpenPencil-Eigenschaft „{name}“.",
+  "unknownElement": "Unbekanntes OpenPencil-Element <{name}>.",
+  "invalidSyntax": "Ungültige JSX-Syntax."
 }
