@@ -148,7 +148,7 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
   }
 
   /** Counts the reads of a render, so only the newest gives the styles back. */
-  let reads = 0
+  let readCount = 0
 
   /**
    * What `mount` rendered. It is read with the other mounts' compiled styles switched off, so
@@ -165,12 +165,12 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     if (reads === false) return declared
     // The newest read owns which styles apply. One still running past its deadline, when the
     // next request has entered, finds this read's styles set and leaves them as they are.
-    const read = ++reads
+    const read = ++readCount
     for (const each of mounts.values()) each.style.disabled = each !== mount
     try {
       return { ...declared, snapshot: await snapshot(mount.element) }
     } finally {
-      if (read === reads) for (const each of mounts.values()) each.style.disabled = false
+      if (read === readCount) for (const each of mounts.values()) each.style.disabled = false
     }
   }
 
