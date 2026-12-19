@@ -1,6 +1,11 @@
 import { isGeneratedFrame } from '../generated'
 import type { SceneGraph } from '../graph'
-import { deleteLayerOverride, instanceLayerSource, overrideTarget } from '../instances/addressing'
+import {
+  deleteLayerOverride,
+  instanceLayerSource,
+  isSwappedCopy,
+  overrideTarget
+} from '../instances/addressing'
 import { heldCopy } from '../instances/adopt'
 import { groupCopyRemovals } from '../instances/copies'
 import {
@@ -137,12 +142,15 @@ export function resetSlotContent(
     graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
   }
   for (const childId of Array.from(frame.childIds)) graph.deleteNode(childId)
-  // A copy goes back to what its component's layer assigns, which may be content of its own.
+  // A copy goes back to what its component's layer assigns, which may be content of its own; a
+  // swapped one shows another component, whose slot that content never filled.
   const holder =
     isInstanceLayerId(instance.id) &&
     deleteLayerOverride(graph, instance, assignmentOverrideField(propertyId))
   if (holder) graph.updateNode(holder.id, { instanceOverrides: holder.instanceOverrides })
-  const inherited = instanceLayerSource(graph, instance)?.componentPropertyAssignments
+  const inherited = isSwappedCopy(graph, instance)
+    ? undefined
+    : instanceLayerSource(graph, instance)?.componentPropertyAssignments
   const assignments = { ...instance.componentPropertyAssignments }
   if (inherited && Object.hasOwn(inherited, propertyId))
     assignments[propertyId] = inherited[propertyId]

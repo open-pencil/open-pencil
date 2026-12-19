@@ -90,6 +90,34 @@ describe('slot content a component gives a nested instance', () => {
   })
 })
 
+describe('a slot a component filled in a nested instance swapped since', () => {
+  test('shows the default of the component swapped in once reset, and follows it', () => {
+    const { graph, card, nestedCopy } = cardWithFilledPanel()
+    const page = graph.getPages()[0]
+    const wide = graph.createNode('COMPONENT', page.id, {
+      name: 'Wide panel',
+      componentPropertyDefinitions: [{ id: SLOT, name: 'Content', type: 'SLOT', defaultValue: '' }]
+    })
+    const wideSlot = graph.createNode('FRAME', wide.id, {
+      name: 'Content',
+      componentPropertyReferences: [{ propertyId: SLOT, field: 'SLOT_CONTENT' }]
+    })
+    const wideDefault = graph.createNode('TEXT', wideSlot.id, { name: 'Wide default' })
+    graph.swapInstanceComponent(nestedCopy.id, wide.id)
+    const [slot] = graph.getChildren(nestedCopy.id)
+    const scope = slotScope(graph, slot.id)
+    if (scope.kind !== 'slot') throw new Error('Expected a slot')
+
+    resetSlotContent(graph, scope)
+
+    expect(ownsSlotContent(graph, slot, SLOT)).toBe(false)
+    expect(names(graph, slot)).toEqual(['Wide default'])
+    graph.updateNode(wideDefault.id, { name: 'Edited' })
+    for (const component of [card, wide]) graph.syncInstances(component.id)
+    expect(names(graph, slot)).toEqual(['Edited'])
+  })
+})
+
 describe('a slot of an instance a component placed in a nested instance’s slot', () => {
   /** Card fills its Panel's slot with a Badge instance, whose own slot shows its default. */
   function cardWithBadgeInPanel() {
