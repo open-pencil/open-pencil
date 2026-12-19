@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test'
 
 import { renderJSX } from '@open-pencil/core/design-jsx'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { overriddenFields } from '@open-pencil/scene-graph/instances'
+import { getLayerOverride, overriddenFields } from '@open-pencil/scene-graph/instances'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 test('finds an override layer among the instance children, by its name before renames', async () => {
   const graph = new SceneGraph()
@@ -63,4 +64,23 @@ test('warns about override keys it skips', async () => {
       'overrides key "plain" is not layer:field; it is ignored.'
     ])
   )
+})
+
+test('records the value a layer ends with when two overrides set the same thing', async () => {
+  const graph = new SceneGraph()
+  const [card, created] = await renderJSX(
+    graph,
+    `<Component name="Card" w={60} h={24}><Frame name="Dot" w={4} h={4} stroke="#000" strokeWidth={1} /></Component>
+     <Instance of="Card" overrides={{
+       'Dot:strokeWeight': 4,
+       'Dot:strokes': [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true, weight: 2, align: 'INSIDE' }]
+     }} />`
+  )
+  const dot = expectDefined(graph.getChildren(created.id)[0], 'dot')
+  expect(getLayerOverride(graph, dot, 'strokeWeight')).toBe(2)
+
+  graph.syncInstances(card.id)
+
+  expect(dot.strokeWeight).toBe(2)
+  expect(dot.strokes.map((stroke) => stroke.weight)).toEqual([2])
 })

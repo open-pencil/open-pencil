@@ -400,8 +400,9 @@ function applyInstanceOverrides(
   // swap above has already recorded its own on.
   const owner = overrideTarget(graph, instance)?.owner ?? instance
   const overrides = cloneInstanceOverrideState(owner.instanceOverrides)
-  for (const { child, prop, value } of targets) {
-    graph.updateNode(child.id, { [prop]: value })
+  for (const { child, prop, value } of targets) graph.updateNode(child.id, { [prop]: value })
+  // Recorded once every key is applied: one can change what another set, as strokes set the weight.
+  for (const { child, prop } of targets) {
     const target = overrideTarget(graph, child)
     if (target?.owner.id === owner.id)
       setInstanceOverride(overrides, target.path, prop, layerOverrideValue(child, prop))
