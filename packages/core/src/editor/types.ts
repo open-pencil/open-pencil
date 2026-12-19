@@ -18,8 +18,7 @@ import type { HistoryChange } from '@open-pencil/scene-graph/undo'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
-import type { TitleAction, TitleButton } from '#core/canvas/labels/buttons'
-import type { TitleMark } from '#core/canvas/labels/marks'
+import type { TitleButtonRef, TitleLayout } from '#core/canvas/labels/title/types'
 import type { RenderLayer } from '#core/canvas/renderer/pipeline'
 import type { RulerTheme, SkiaRenderer } from '#core/canvas/renderer/skia'
 import type { MeasurementMode, PresenceCursor, SelectionTheme } from '#core/canvas/renderer/types'
@@ -170,17 +169,10 @@ export interface EditorSharedState {
   /** Draw the selection's width × height under it, as Figma does; shown unless false. */
   showSizeLabels?: boolean
   /**
-   * What the titles above frames and components show, in order, such as a size beside the name;
-   * the name and the status when unset.
+   * What the titles above frames and components show: their marks, such as a size beside the name,
+   * and the buttons at their right end, such as Play on the frames that can play.
    */
-  titleMarks?: readonly TitleMark[]
-  /**
-   * The buttons at the right end of every frame's and component's title, in order, such as Play
-   * on the frames that can play; none when unset.
-   */
-  titleActions?: readonly TitleAction[]
-  /** Those of them shown only while their layer is hovered or selected. */
-  titleHoverActions?: readonly TitleAction[]
+  titleLayout?: TitleLayout
   /** The gradient being edited, whose handles the canvas draws and drags. */
   gradientEdit?: GradientEdit | null
   /** The progressive blur being edited, whose start and end the canvas draws and drags. */
@@ -332,7 +324,7 @@ export interface EditorViewState {
    */
   playingFrames: ReadonlyMap<string, LiveRun>
   /** The title button under the pointer, which the canvas draws on a tint. */
-  hoveredTitleButton: { nodeId: string; button: TitleButton } | null
+  hoveredTitleButton: TitleButtonRef | null
   /** The layer whose title row the pointer is on, whose buttons shown on hover stay shown. */
   hoveredTitleRow: string | null
 }

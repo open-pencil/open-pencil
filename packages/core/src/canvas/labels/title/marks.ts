@@ -1,35 +1,24 @@
-import type { Canvas } from '@open-pencil/canvaskit'
+import type { Canvas, Paragraph } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { shownStatusState } from '@open-pencil/scene-graph/statuses'
 
-import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
-import { LABEL_FONT_SIZE } from '#core/constants'
-import { panelNumber } from '#core/geometry'
-
-import {
-  drawTitleButtons,
-  drawTitleButtonsBackdrop,
-  TITLE_BUTTONS_FADE,
-  titleButtonsOf,
-  titleButtonsWidth
-} from './buttons'
-import { labelHitArea } from './hit-area'
+import { labelHitArea } from '#core/canvas/labels/hit-area'
 import {
   drawStatusDot,
   placeStatusLabel,
   STATUS_DOT_SIZE,
   statusDotCenter,
   statusDotHitRect
-} from './status'
+} from '#core/canvas/labels/status'
+import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
+import { LABEL_FONT_SIZE } from '#core/constants'
+import { panelNumber } from '#core/geometry'
 
-/** What the title above a frame or component shows, in its default order. */
-export const TITLE_MARKS = ['name', 'status', 'size'] as const
-export type TitleMark = (typeof TITLE_MARKS)[number]
-
-/** The marks a title shows until a host chooses others: the name and the status, as in Figma. */
-export const DEFAULT_TITLE_MARKS: readonly TitleMark[] = ['name', 'status']
+import { drawTitleButtons, drawTitleButtonsBackdrop, TITLE_BUTTONS_FADE } from './buttons/draw'
+import { titleButtonsOf, titleButtonsWidth, type TitleButtonPick } from './buttons/fit'
+import { DEFAULT_TITLE_MARKS, type TitleMark } from './types'
 
 /** The narrowest a name gets to make room for the size, which then goes unshown. */
 const MIN_NAME_WIDTH = 40
@@ -63,22 +52,18 @@ export function planTitleMarks(
   return fits ? { marks, nameWidth } : { marks: [], nameWidth: 0 }
 }
 
-/** Where a title drew its layer's name, from its left end, in screen pixels. */
-export interface PlacedTitleName {
-  x: number
-  maxWidth: number
-}
-
-/** Where one title's marks are drawn. */
+/** Where one title's marks are drawn, and what they show. */
 export interface TitlePlacement {
+  graph: SceneGraph
   node: SceneNode
+  overlays: RenderOverlays | undefined
   /** The title's width in screen pixels, and where its pixel space is on screen. */
   width: number
   matrix: Mat3
   /** The top of the text. */
   textY: number
   color: Float32Array
-  /** Whether the layer is hovered or selected, which shows the buttons kept for hover. */
+  /** Whether the title shows the buttons kept for hover. */
   focused: boolean
   /** What the title is drawn over, read only when buttons are laid over the end of its name. */
   background: () => Color
@@ -92,55 +77,39 @@ export interface TitlePlacement {
 export function drawTitleMarks(
   r: SkiaRenderer,
   canvas: Canvas,
-  graph: SceneGraph,
   placement: TitlePlacement,
-  overlays: RenderOverlays | undefined,
   drawName: (maxWidth: number) => number | null
 ): void {
-  const { node, width, matrix, textY, color, focused } = placement
+  const { graph, node, overlays, width, matrix, textY, focused } = placement
   // A slide's name is its handle in the deck, so a deck keeps its titles as they are.
   const order =
-    node.type === 'SLIDE' ? DEFAULT_TITLE_MARKS : (overlays?.titleMarks ?? DEFAULT_TITLE_MARKS)
+    node.type === 'SLIDE'
+      ? DEFAULT_TITLE_MARKS
+      : (overlays?.titleLayout?.marks ?? DEFAULT_TITLE_MARKS)
   const picked = titleButtonsOf(node, width, overlays, focused)
-  const room = titleButtonsWidth(picked.reserved)
   const buttonsFrom = width - titleButtonsWidth(picked.buttons.length)
   const status = order.includes('status') ? shownStatusState(graph, node) : null
-  const provider = r.fontProvider
-  if (!provider) return
-  const sizeText = `${panelNumber(node.width)} × ${panelNumber(node.height)}`
-  const sizeLabel = (draw: (measured: { width: number }) => void, x?: number) =>
-    r.labelParagraphCache.use(
-      r.ck,
-      provider,
-      sizeText,
-      LABEL_FONT_SIZE,
-      width,
-      color,
-      r.fontGeneration,
-      ({ paragraph, metrics }) => {
-        if (x !== undefined) canvas.drawParagraph(paragraph, x, textY)
-        draw(metrics)
-      },
-      400
-    )
-  let sizeWidth = 0
-  if (order.includes('size')) sizeLabel((metrics) => (sizeWidth = metrics.width))
-  const plan = planTitleMarks(order, width - room, { status: !!status, size: sizeWidth })
-  r.titleNames.set(node.id, null)
+  const size = order.includes('size') ? sizeLabel(r, placement) : null
+  if (r.fontProvider === null) return
+  const plan = planTitleMarks(order, width - titleButtonsWidth(picked.reserved), {
+    status: !!status,
+    size: size?.width ?? 0
+  })
+  r.titleHits.names.set(node.id, null)
   let x = 0
   for (const [index, mark] of plan.marks.entries()) {
     if (index > 0) x += MARK_GAP[mark]
     if (mark === 'name') {
-      r.titleNames.set(node.id, { x, maxWidth: plan.nameWidth })
+      r.titleHits.names.set(node.id, { x, maxWidth: plan.nameWidth })
       canvas.save()
       canvas.translate(x, 0)
       const drawn = drawName(plan.nameWidth)
       canvas.restore()
       if (drawn === null) return
       x += drawn
-    } else if (mark === 'size') {
-      sizeLabel(() => undefined, x)
-      x += sizeWidth
+    } else if (mark === 'size' && size) {
+      size.draw(canvas, x)
+      x += size.width
     } else if (status) {
       const center = statusDotCenter(x, textY, LABEL_FONT_SIZE)
       drawStatusDot(r, canvas, status, center)
@@ -152,7 +121,35 @@ export function drawTitleMarks(
       x += STATUS_DOT_SIZE
     }
   }
-  drawButtons(r, canvas, placement, overlays, picked, x)
+  drawButtons(r, canvas, placement, picked, x)
+}
+
+/** The layer's width × height as a title shows it: how wide it is, and a way to draw it. */
+function sizeLabel(
+  r: SkiaRenderer,
+  { node, width, textY, color }: TitlePlacement
+): { width: number; draw: (canvas: Canvas, x: number) => void } | null {
+  const provider = r.fontProvider
+  if (!provider) return null
+  const text = `${panelNumber(node.width)} × ${panelNumber(node.height)}`
+  const use = (read: (paragraph: Paragraph, measured: { width: number }) => void) =>
+    r.labelParagraphCache.use(
+      r.ck,
+      provider,
+      text,
+      LABEL_FONT_SIZE,
+      width,
+      color,
+      r.fontGeneration,
+      ({ paragraph, metrics }) => read(paragraph, metrics),
+      400
+    )
+  let measured = 0
+  use((_, metrics) => (measured = metrics.width))
+  return {
+    width: measured,
+    draw: (canvas, x) => use((paragraph) => canvas.drawParagraph(paragraph, x, textY))
+  }
 }
 
 /**
@@ -163,22 +160,20 @@ export function drawTitleMarks(
 function drawButtons(
   r: SkiaRenderer,
   canvas: Canvas,
-  { node, width, matrix, textY, color, background }: TitlePlacement,
-  overlays: RenderOverlays | undefined,
-  { buttons, reserved, play }: ReturnType<typeof titleButtonsOf>,
+  { node, overlays, width, matrix, textY, color, background }: TitlePlacement,
+  { buttons, reserved, hovering, play }: TitleButtonPick,
   /** Where the marks end, which buttons shown on hover may reach over. */
   marksEnd: number
 ): void {
   const top = textY - 3
   const bottom = textY + LABEL_FONT_SIZE + 3
-  if (overlays?.titleHoverActions?.length) {
-    // The strip the buttons take once shown keeps them shown, so they stay put on the way to
-    // them; the rest of the title, over whatever lies beneath it, does not.
-    const shown = titleButtonsOf(node, width, overlays, true).buttons
-    const zone = titleButtonsWidth(shown.length)
+  if (overlays?.titleLayout?.hoverActions?.length) {
+    // The strip the buttons take once shown keeps them shown; the rest of the title, over
+    // whatever lies beneath it, does not.
+    const zone = titleButtonsWidth(hovering)
     const row = { x: width - zone, y: top, width: zone, height: bottom - top }
     const area = labelHitArea(matrix, row)
-    if (area) r.titleRows.push({ nodeId: node.id, ...area })
+    if (area) r.titleHits.rows.push({ nodeId: node.id, ...area })
   }
   const from = width - titleButtonsWidth(buttons.length)
   if (buttons.length > reserved && marksEnd > from - TITLE_BUTTONS_FADE)
@@ -197,7 +192,7 @@ function drawButtons(
     },
     (button, rect) => {
       const area = labelHitArea(matrix, rect)
-      if (area) r.titleButtons.push({ nodeId: node.id, button, ...area })
+      if (area) r.titleHits.buttons.push({ nodeId: node.id, button, ...area })
     }
   )
 }

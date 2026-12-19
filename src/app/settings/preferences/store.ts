@@ -213,7 +213,7 @@ export interface AppPreferences {
   toolbar: ToolbarLayout
   /** Where the desktop toolbar floats over the canvas. */
   toolbarDock: ToolbarDock
-  /** What the header above each frame shows, and the buttons on the selected one's. */
+  /** What the title above each frame and component shows: its marks and its buttons. */
   frameHeader: FrameHeaderLayout
   onboarding: {
     aiSetup: AISetupState

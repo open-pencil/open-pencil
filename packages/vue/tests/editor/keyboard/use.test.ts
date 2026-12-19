@@ -569,7 +569,7 @@ describe('useEditorKeyboard', () => {
     // From a text field too, which keeps every other key.
     field.focus()
     press('Escape', { key: 'Escape' })
-    expect(editor.framePlayState(frame.id)).toBeNull()
+    expect(editor.framePlay(frame.id).state).toBeNull()
     expect([...editor.state.selectedIds]).toEqual([frame.id])
     island.remove()
   })

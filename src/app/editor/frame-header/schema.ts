@@ -9,9 +9,9 @@ export const frameHeaderSchema = v.fallback(
   v.pipe(
     v.object({
       marks: storedEntriesSchema,
+      hiddenMarks: storedEntriesSchema,
       actions: storedEntriesSchema,
-      hidden: storedEntriesSchema,
-      onHover: v.optional(v.array(v.unknown()))
+      visibility: v.fallback(v.record(v.string(), v.unknown()), () => ({}))
     }),
     v.transform((stored) => normalizeFrameHeader(stored))
   ),

@@ -1,3 +1,5 @@
+import type { Editor } from '@open-pencil/core'
+
 function isEditableTarget(target: EventTarget | null | undefined): boolean {
   return (
     target instanceof HTMLInputElement ||
@@ -36,4 +38,10 @@ export function isInputElement(element: EventTarget | null | undefined): boolean
 export function focusedIsland(): string | null {
   const host = document.activeElement?.closest<HTMLElement>('[data-island]')
   return host?.dataset.island ?? null
+}
+
+/** The frame played in place whose control has focus, or null. */
+export function focusedPlayingFrame(editor: Pick<Editor, 'state'>): string | null {
+  const island = focusedIsland()
+  return island !== null && editor.state.playingFrames.has(island) ? island : null
 }

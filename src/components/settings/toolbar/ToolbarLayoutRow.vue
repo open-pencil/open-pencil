@@ -29,31 +29,31 @@ const {
   label,
   description,
   icon,
-  shortcut,
+  shortcut = '',
   hidden,
-  pinned,
+  pinned = false,
   canMoveUp,
   canMoveDown,
   groupWith,
-  inFlyout,
-  dropTarget,
+  inFlyout = false,
+  dropTarget = false,
   focus
 } = defineProps<{
   label: string
   /** When the entry shows, for one that does not always. */
   description?: string
   icon: Component
-  shortcut: string
+  shortcut?: string
   hidden: boolean
   /** Always shown, so its switch stays on. */
-  pinned: boolean
+  pinned?: boolean
   canMoveUp: boolean
   canMoveDown: boolean
   /** The tool above that this row can share a flyout with. */
   groupWith?: string
-  inFlyout: boolean
+  inFlyout?: boolean
   /** Another row is about to be dropped onto this one. */
-  dropTarget: boolean
+  dropTarget?: boolean
   /** The control to focus, as after an edit put the row in another box. */
   focus: ToolbarRowControl | null
 }>()

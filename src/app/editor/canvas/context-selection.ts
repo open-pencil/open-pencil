@@ -26,7 +26,7 @@ export function createCanvasContextSelection(
     const sy = event.clientY - rect.top
     // A title's button opens a menu of its own.
     const renderer = getOverlayRenderer()
-    if (renderer && hitTestTitleButtons(renderer.titleButtons, sx, sy)) return
+    if (renderer && hitTestTitleButtons(renderer.titleHits.buttons, sx, sy)) return
     const guide = hitTestGuides(
       store.graph,
       store.state.currentPageId,

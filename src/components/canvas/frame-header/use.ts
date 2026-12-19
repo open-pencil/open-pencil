@@ -1,9 +1,9 @@
-import { computed, onScopeDispose, shallowRef, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, shallowRef, type Ref } from 'vue'
 import IconPause from '~icons/lucide/pause'
 import IconPlay from '~icons/lucide/play'
 
 import {
-  fitTitleButtons,
+  allTitleButtons,
   type PlacedTitleButton,
   type SkiaRenderer,
   type TitleButton
@@ -17,7 +17,6 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import { mentionSelectionInChat } from '@/app/ai/chat/mention-request'
 import type { EditorStore } from '@/app/editor/active-store'
-import { shownActions, shownMarks } from '@/app/editor/frame-header/layout'
 import { openSettingsDialog } from '@/app/settings/dialog'
 import { appPreferences } from '@/app/settings/preferences/store'
 
@@ -45,48 +44,36 @@ export function useFrameHeader(
   const editor = useMessages('editor')
   const labels = useFrameHeaderLabels()
   const { isMobile } = useViewportKind()
-  const layout = computed(() => appPreferences.value.frameHeader)
-
-  // Titles show what Settings › Frame header chose, on every canvas of the document.
-  watch(
-    () => [shownMarks(layout.value), shownActions(layout.value), layout.value.onHover] as const,
-    ([marks, actions, onHover]) => {
-      store.state.titleMarks = marks
-      store.state.titleActions = actions
-      store.state.titleHoverActions = onHover
-      store.requestRepaint()
-    },
-    { immediate: true }
-  )
 
   /** The open menu: More's, or Customize alone after a right-click. */
   const menu = shallowRef<{ at: PlacedTitleButton; full: boolean } | null>(null)
   // It opens beside the button where it was, which a pan or zoom moves away from it.
   onScopeDispose(store.onEditorEvent('viewport:changed', () => (menu.value = null)))
 
-  function playOf(nodeId: string) {
-    return { playable: store.canPlayFrame(nodeId), state: store.framePlayState(nodeId) }
-  }
-
   function labelOf(nodeId: string, button: TitleButton): string {
     if (button !== 'motion') return labels.value[button]
-    return store.framePlayState(nodeId) === 'playing'
+    return store.framePlay(nodeId).state === 'playing'
       ? editor.value.pausePreview
       : editor.value.playPreview
   }
 
   function iconOf(nodeId: string, button: TitleButton) {
     if (button !== 'motion') return frameHeaderIcons[button]
-    return store.framePlayState(nodeId) === 'playing' ? IconPause : IconPlay
+    return store.framePlay(nodeId).state === 'playing' ? IconPause : IconPlay
+  }
+
+  /** What each button does on its layer, which a click on it has selected; More opens its menu. */
+  const runs: Record<Exclude<TitleButton, 'more'>, (nodeId: string) => void> = {
+    play: (nodeId) => store.playFrame(nodeId),
+    motion: (nodeId) => store.toggleFrameMotion(nodeId),
+    reset: (nodeId) => store.resetFrame(nodeId),
+    stop: (nodeId) => store.stopFrame(nodeId),
+    export: () => void store.exportSelection(1, 'png'),
+    chat: () => mentionSelectionInChat(store, isMobile.value)
   }
 
   function run(nodeId: string, button: TitleButton) {
-    if (button === 'play') store.playFrame(nodeId)
-    else if (button === 'motion') store.toggleFrameMotion(nodeId)
-    else if (button === 'reset') store.resetFrame(nodeId)
-    else if (button === 'stop') store.stopFrame(nodeId)
-    else if (button === 'export') void store.exportSelection(1, 'png')
-    else if (button === 'chat') mentionSelectionInChat(store, isMobile.value)
+    if (button !== 'more') runs[button](nodeId)
   }
 
   const { hovered, cursor } = useCanvasTitleButtons(canvasRef, store, {
@@ -109,13 +96,13 @@ export function useFrameHeader(
     if (!open?.full) return []
     const { nodeId } = open.at
     const shownHere = new Set(
-      (getRenderer()?.titleButtons ?? [])
+      (getRenderer()?.titleHits.buttons ?? [])
         .filter((placed) => placed.nodeId === nodeId)
         .map((placed) => placed.button)
     )
-    const all = layout.value.actions
-    return fitTitleButtons(all, all, playOf(nodeId), Infinity)
-      .shown.filter((button) => button !== 'more' && !shownHere.has(button))
+    const { actions } = appPreferences.value.frameHeader
+    return allTitleButtons(actions, store.framePlay(nodeId))
+      .filter((button) => button !== 'more' && !shownHere.has(button))
       .map((button) => ({ button, label: labelOf(nodeId, button), icon: iconOf(nodeId, button) }))
   })
 

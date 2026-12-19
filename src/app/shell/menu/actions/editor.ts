@@ -111,7 +111,7 @@ export function createSharedEditorMenuActions(
     'toggle-frame-play': () => {
       const [frameId] = store.state.selectedIds
       if (!frameId) return
-      if (store.framePlayState(frameId) !== null) store.stopFrame(frameId)
+      if (store.framePlay(frameId).state !== null) store.stopFrame(frameId)
       else store.playFrame(frameId)
     },
     'toggle-ai': () => toggleChatPanel(store, isMobile.value),

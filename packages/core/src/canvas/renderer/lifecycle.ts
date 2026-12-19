@@ -1,4 +1,4 @@
-import { releaseTitleIcons } from '#core/canvas/labels/buttons'
+import { releaseTitleIcons } from '#core/canvas/labels/title/buttons/draw'
 import { releaseLottieFrames } from '#core/canvas/lottie/frames'
 import { releaseMeshCache } from '#core/canvas/mesh/fill'
 import { disposeNodeEditPaints } from '#core/canvas/overlays/node-edit'

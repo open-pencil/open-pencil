@@ -2,7 +2,11 @@ import { useEventListener } from '@vueuse/core'
 import { computed, onScopeDispose, shallowRef, type Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
-import type { PlacedTitleButton, PlacedTitleRow } from '@open-pencil/core/canvas'
+import {
+  showsTitleHoverButtons,
+  type PlacedTitleButton,
+  type PlacedTitleRow
+} from '@open-pencil/core/canvas'
 
 export interface CanvasTitleButtonOptions {
   /** Title button under a point in canvas-element CSS pixels; `useCanvas()` returns one. */
@@ -44,12 +48,16 @@ export function useCanvasTitleButtons(
     return point ? (options.hitTestRow?.(point.x, point.y) ?? null) : null
   }
 
-  /** Whether a layer's title shows its hover buttons now: it is selected, hovered, or held. */
-  function showsHoverButtons(nodeId: string) {
-    const { hoveredNodeId, hoveredTitleRow, selectedIds } = editor.state
-    if (hoveredTitleRow === nodeId || hoveredNodeId === nodeId || selectedIds.has(nodeId))
-      return true
-    return !!hoveredNodeId && editor.graph.isDescendant(hoveredNodeId, nodeId)
+  /** Whether the Hand or Zoom tool is active, as a held Space or Z makes it, which moves the view. */
+  function navigating() {
+    const tool = editor.state.activeTool
+    return tool === 'HAND' || tool === 'ZOOM'
+  }
+
+  function setHoveredRow(row: string | null) {
+    if (editor.state.hoveredTitleRow === row) return
+    editor.state.hoveredTitleRow = row
+    editor.requestRepaint()
   }
 
   function hover(button: PlacedTitleButton | null) {
@@ -68,22 +76,17 @@ export function useCanvasTitleButtons(
     // them, without taking the move, which the canvas still hovers by. A layer beneath it shows
     // none: the strip reveals nothing by itself.
     const under = (idle && rowAt(event)?.nodeId) || null
-    const row = under && showsHoverButtons(under) ? under : null
-    if (editor.state.hoveredTitleRow !== row) {
-      editor.state.hoveredTitleRow = row
-      editor.requestRepaint()
-    }
+    const row = under && showsTitleHoverButtons(editor.graph, editor.state, under) ? under : null
+    setHoveredRow(row)
     if (!hovered.value) return
     editor.setHoveredNode(hovered.value.nodeId)
     // The Hand and Zoom tools keep their own cursor, which the canvas sets as the pointer moves.
-    const tool = editor.state.activeTool
-    if (tool !== 'HAND' && tool !== 'ZOOM') event.stopImmediatePropagation()
+    if (!navigating()) event.stopImmediatePropagation()
   }
 
   function onMouseDown(event: MouseEvent) {
     // A held Space or Z drags the view, wherever it starts.
-    const tool = editor.state.activeTool
-    if (event.button !== 0 || tool === 'HAND' || tool === 'ZOOM') return
+    if (event.button !== 0 || navigating()) return
     const button = buttonAt(event)
     if (!button) return
     event.preventDefault()
@@ -108,9 +111,7 @@ export function useCanvasTitleButtons(
   useEventListener(canvasRef, 'contextmenu', onContextMenu, { capture: true })
   useEventListener(canvasRef, 'mouseleave', () => {
     hover(null)
-    if (editor.state.hoveredTitleRow === null) return
-    editor.state.hoveredTitleRow = null
-    editor.requestRepaint()
+    setHoveredRow(null)
   })
   const stopViewport = editor.onEditorEvent('viewport:changed', () => hover(null))
   onScopeDispose(stopViewport)
@@ -118,10 +119,6 @@ export function useCanvasTitleButtons(
   return {
     hovered,
     // The Hand and Zoom tools show their own cursor over the buttons too.
-    cursor: computed(() =>
-      hovered.value && editor.state.activeTool !== 'HAND' && editor.state.activeTool !== 'ZOOM'
-        ? 'pointer'
-        : null
-    )
+    cursor: computed(() => (hovered.value && !navigating() ? 'pointer' : null))
   }
 }

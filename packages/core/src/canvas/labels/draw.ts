@@ -8,9 +8,10 @@ import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { SECTION_TITLE_RADIUS } from '#core/constants'
 
 import { labelLayout, labelViewport, type LabelLayout } from './layout'
-import { drawTitleMarks, type TitlePlacement } from './marks'
 import { drawSectionStatus, placeStatusLabel, SECTION_STATUS_ROOM } from './status'
 import { frameTitleBackground, frameTitleColor, sectionLabelColors } from './style'
+import { showsTitleHoverButtons } from './title/focus'
+import { drawTitleMarks, type TitlePlacement } from './title/marks'
 import { frameLabelPlacement, labelScreenMatrix, labelTransform } from './transform'
 
 export function drawSectionTitles(
@@ -125,7 +126,7 @@ export function drawComponentLabels(
     canvas.concat(matrix)
     const context = { graph, selectedIds, overlays }
     const placement = titlePlacementOf(r, node, { width, matrix, title, color: compColor }, context)
-    drawTitleMarks(r, canvas, graph, placement, overlays, (maxWidth) => {
+    drawTitleMarks(r, canvas, placement, (maxWidth) => {
       const layout = labelLayout('component', maxWidth, inside)
       if (!layout?.icon) return 0
       drawComponentIcon(r, canvas, node, layout.icon)
@@ -170,29 +171,22 @@ function titlePlacementOf(
     overlays: RenderOverlays | undefined
   }
 ): TitlePlacement {
+  const pointer = {
+    hoveredNodeId: overlays?.hoveredNodeId ?? null,
+    hoveredTitleRow: overlays?.hoveredTitleRow ?? null,
+    selectedIds
+  }
   return {
+    graph,
     node,
+    overlays,
     width,
     matrix,
     textY: title.text.y,
     color,
-    focused: selectedIds.has(node.id) || focusedByPointer(graph, node.id, overlays),
+    focused: showsTitleHoverButtons(graph, pointer, node.id),
     background: () => frameTitleBackground(r, graph, node, title, overlays?.rotationPreview)
   }
-}
-
-/**
- * Whether the pointer is on a layer, on anything inside it, or on the strip its hover buttons take
- * once shown, any of which shows them.
- */
-function focusedByPointer(
-  graph: SceneGraph,
-  nodeId: string,
-  overlays: RenderOverlays | undefined
-): boolean {
-  const hovered = overlays?.hoveredNodeId
-  if (overlays?.hoveredTitleRow === nodeId || hovered === nodeId) return true
-  return !!hovered && graph.isDescendant(hovered, nodeId)
 }
 
 /** The diamond before a component's name, or the four of a set's. */
@@ -258,7 +252,7 @@ export function drawFrameTitles(
     canvas.concat(matrix)
     const context = { graph, selectedIds, overlays }
     const placement = titlePlacementOf(r, node, { width, matrix, title, color }, context)
-    drawTitleMarks(r, canvas, graph, placement, overlays, (maxWidth) => {
+    drawTitleMarks(r, canvas, placement, (maxWidth) => {
       const layout = labelLayout('frame', maxWidth)
       return layout ? drawFrameName(r, canvas, provider, node.name, layout, color) : 0
     })

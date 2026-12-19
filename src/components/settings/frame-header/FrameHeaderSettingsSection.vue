@@ -5,25 +5,26 @@ import { computed } from 'vue'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { DEFAULT_FRAME_HEADER } from '@/app/editor/frame-header/layout'
-import { appPreferences, updateFrameHeader } from '@/app/settings/preferences/store'
+import { applyFrameHeader } from '@/app/settings/preferences/apply'
+import { appPreferences } from '@/app/settings/preferences/store'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 
 import FrameHeaderList from './FrameHeaderList.vue'
 
-/** What the canvas shows above frames: marks on every one, and buttons on the selected one. */
+/** What the canvas shows in the titles above frames and components: marks and buttons. */
 const settings = useMessages('settings')
 const layout = computed({
   get: () => appPreferences.value.frameHeader,
-  set: updateFrameHeader
+  set: applyFrameHeader
 })
 function reset() {
   layout.value = structuredClone(DEFAULT_FRAME_HEADER)
 }
 
 const modified = computed(() => {
-  const { hidden, ...order } = layout.value
-  const { hidden: defaultHidden, ...defaultOrder } = DEFAULT_FRAME_HEADER
-  return !isEqual(order, defaultOrder) || !isEqual(new Set(hidden), new Set(defaultHidden))
+  const { hiddenMarks, ...rest } = layout.value
+  const { hiddenMarks: defaultHidden, ...defaults } = DEFAULT_FRAME_HEADER
+  return !isEqual(rest, defaults) || !isEqual(new Set(hiddenMarks), new Set(defaultHidden))
 })
 </script>
 

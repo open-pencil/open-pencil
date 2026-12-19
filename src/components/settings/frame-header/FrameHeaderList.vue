@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, type ComponentPublicInstance } from 'vue'
 
-import { TITLE_ACTIONS, type TitleAction } from '@open-pencil/core/canvas'
+import type { TitleAction } from '@open-pencil/core/canvas'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { useFlatReorderDrag } from '@open-pencil/vue/shared/drag'
 
 import {
   ACTION_VISIBILITIES,
-  actionVisibility,
-  LAST_FRAME_ACTION,
-  setActionVisibility,
-  type ActionVisibility,
+  isAction,
+  isEntryShown,
   placeFrameHeaderEntry,
-  setFrameHeaderEntryHidden,
+  setActionVisibility,
+  setEntryShown,
+  type ActionVisibility,
   type FrameHeaderEntry,
   type FrameHeaderLayout
 } from '@/app/editor/frame-header/layout'
@@ -33,15 +33,15 @@ const layout = defineModel<FrameHeaderLayout>({ required: true })
 const labels = useFrameHeaderLabels()
 const settings = useMessages('settings')
 const entries = computed<readonly FrameHeaderEntry[]>(() => layout.value[list])
-const movable = computed(() => entries.value.filter((entry) => entry !== LAST_FRAME_ACTION))
+const movable = computed(() => entries.value.filter((entry) => entry !== 'more'))
 const entryOf = (id: string | null) => entries.value.find((entry) => entry === id)
 
 const drag = useFlatReorderDrag({
   items: () => entries.value.map((id) => ({ id })),
   operations: (source, target) => {
     // Each list keeps its own entries: marks are drawn at one end and actions at the other.
-    const takes = entryOf(source) !== undefined && source !== LAST_FRAME_ACTION
-    return { 'reorder-before': takes, 'reorder-after': takes && target !== LAST_FRAME_ACTION }
+    const takes = entryOf(source) !== undefined && source !== 'more'
+    return { 'reorder-before': takes, 'reorder-after': takes && target !== 'more' }
   },
   onMove: (source, index) => {
     const entry = entryOf(source)
@@ -71,9 +71,6 @@ const visibilityOptions = computed(() =>
     }[value]
   }))
 )
-
-const isAction = (entry: FrameHeaderEntry): entry is TitleAction =>
-  TITLE_ACTIONS.some((action) => action === entry)
 
 function setVisibility(action: TitleAction, value: ActionVisibility) {
   layout.value = setActionVisibility(layout.value, action, value)
@@ -107,21 +104,17 @@ function move(entry: FrameHeaderEntry, step: -1 | 1, control: ToolbarRowControl)
             :label="labels[entry]"
             :description="entry === 'play' ? settings.frameHeaderPlayHint : undefined"
             :icon="frameHeaderIcons[entry]"
-            shortcut=""
-            :hidden="layout.hidden.includes(entry)"
-            :pinned="false"
-            :can-move-up="entry !== LAST_FRAME_ACTION && index > 0"
-            :can-move-down="entry !== LAST_FRAME_ACTION && index < movable.length - 1"
-            :in-flyout="false"
-            :drop-target="false"
+            :hidden="!isEntryShown(layout, entry)"
+            :can-move-up="entry !== 'more' && index > 0"
+            :can-move-down="entry !== 'more' && index < movable.length - 1"
             :focus="focusRequest?.entry === entry ? focusRequest.control : null"
             @move="(step, control) => move(entry, step, control)"
             @focused="focusRequest = null"
-            @update:shown="(shown) => (layout = setFrameHeaderEntryHidden(layout, entry, !shown))"
+            @update:shown="(shown) => (layout = setEntryShown(layout, entry, shown))"
           >
             <template v-if="isAction(entry)" #control>
               <AppSelect
-                :model-value="actionVisibility(layout, entry)"
+                :model-value="layout.visibility[entry]"
                 :options="visibilityOptions"
                 :label="settings.frameHeaderShowWhen({ tool: labels[entry] })"
                 size="xs"

@@ -19,7 +19,7 @@ export function frameHeaderDriver(page: () => Page, canvas: () => CanvasHelper) 
         const store = window.openPencil?.getStore?.()
         const box = document.querySelector(selector)?.getBoundingClientRect()
         if (!store || !box) throw new Error('The editor is not ready')
-        return (store.renderer?.titleButtons ?? [])
+        return (store.renderer?.titleHits.buttons ?? [])
           .filter((placed) => placed.nodeId === id)
           .map(({ button, rect }) => ({
             button,
@@ -70,7 +70,7 @@ export function frameHeaderDriver(page: () => Page, canvas: () => CanvasHelper) 
           const store = window.openPencil?.getStore?.()
           if (!store) throw new Error('OpenPencil store not initialized')
           if (ids.length > 0) store.setStatus(ids, 'ready-for-dev')
-          Object.assign(store.state, { titleMarks, titleActions, titleHoverActions: [] })
+          store.state.titleLayout = { marks: titleMarks, actions: titleActions, hoverActions: [] }
           store.requestRender()
         },
         { titleMarks, titleActions, ids }

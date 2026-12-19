@@ -1,6 +1,6 @@
+import { transformedRectBounds, visualBoundsToRect } from '@open-pencil/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
-import type { Rect } from '@open-pencil/scene-graph/primitives'
-import { maxOf, minOf } from '@open-pencil/std/arrays'
+import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
 /**
  * Where something drawn on a label is, such as a status dot or a title button: on the canvas
@@ -14,29 +14,17 @@ export interface LabelHitArea {
   inverse: Mat3
 }
 
-/** Where a rectangle drawn under `matrix` is on the canvas element, as the box around it. */
-export function screenRect(matrix: Mat3, local: Rect): Rect {
-  const corners = [
-    Matrix.mapPoint(matrix, { x: local.x, y: local.y }),
-    Matrix.mapPoint(matrix, { x: local.x + local.width, y: local.y }),
-    Matrix.mapPoint(matrix, { x: local.x, y: local.y + local.height }),
-    Matrix.mapPoint(matrix, { x: local.x + local.width, y: local.y + local.height })
-  ]
-  const xs = corners.map((corner) => corner.x)
-  const ys = corners.map((corner) => corner.y)
-  const x = minOf(xs)
-  const y = minOf(ys)
-  return { x, y, width: maxOf(xs) - x, height: maxOf(ys) - y }
-}
-
 /** Where `local`, drawn in a label's space under `matrix`, is for hit testing; null if flat. */
 export function labelHitArea(matrix: Mat3, local: Rect): LabelHitArea | null {
   const inverse = Matrix.invert(matrix)
-  return inverse && { rect: screenRect(matrix, local), local, inverse }
+  return (
+    inverse && { rect: visualBoundsToRect(transformedRectBounds(matrix, local)), local, inverse }
+  )
 }
 
-function contains({ x, y, width, height }: Rect, px: number, py: number): boolean {
-  return px >= x && px <= x + width && py >= y && py <= y + height
+/** Whether `point` is in `rect`, its edges included. */
+export function rectContains({ x, y, width, height }: Rect, point: Vector): boolean {
+  return point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height
 }
 
 /**
@@ -51,9 +39,8 @@ export function labelAreaAt<T extends LabelHitArea>(
 ): T | null {
   return (
     placed.findLast(({ rect, local, inverse }) => {
-      if (!contains(rect, x, y)) return false
-      const point = Matrix.mapPoint(inverse, { x, y })
-      return contains(local, point.x, point.y)
+      if (!rectContains(rect, { x, y })) return false
+      return rectContains(local, Matrix.mapPoint(inverse, { x, y }))
     }) ?? null
   )
 }

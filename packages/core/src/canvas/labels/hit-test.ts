@@ -1,10 +1,11 @@
 import type { Font } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import type { RotationPreview } from '#core/geometry'
 
 import { LabelCache } from './cache'
+import { rectContains } from './hit-area'
 import {
   labelLayout,
   labelViewport,
@@ -12,8 +13,8 @@ import {
   type LabelLayout,
   type LabelTextMetrics
 } from './layout'
-import type { PlacedTitleName } from './marks'
 import { measureGlyphWidth } from './paragraphs'
+import type { PlacedTitleName } from './title/hits'
 import { frameLabelPlacement, labelLocalPoint, labelTransform } from './transform'
 
 export interface LabelHitOptions {
@@ -60,17 +61,13 @@ function hitLabel(
     ? options.measure(node, widest)
     : { width: measureGlyphWidth(font, node.name), height: widest.fontSize }
   const layout = metrics && labelLayout(kind, width, inside, metrics)
-  return layout && contains(layout.bounds, point) ? node : null
+  return layout && rectContains(layout.bounds, point) ? node : null
 }
 
 /** Whether a point can be on a label at all, checked before its text is measured. */
 function withinRow(point: Vector, { kind, bounds }: LabelLayout, width: number): boolean {
   if (point.x < 0 || point.x > width || point.y < bounds.y) return false
   return kind !== 'section' || point.y <= bounds.y + bounds.height
-}
-
-function contains({ x, y, width, height }: Rect, point: Vector): boolean {
-  return point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height
 }
 
 function catalog(graph: SceneGraph, pageId: string, existing?: LabelCache): LabelCache {

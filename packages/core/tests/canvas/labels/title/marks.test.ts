@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { planTitleMarks } from '#core/canvas/labels/marks'
+import { planTitleMarks } from '#core/canvas/labels/title/marks'
 
 describe('title marks', () => {
   const all = ['name', 'status', 'size'] as const

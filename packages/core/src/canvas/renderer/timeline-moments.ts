@@ -2,13 +2,9 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { drawnAsFile } from '#core/canvas/lottie/frames'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import type { LiveFrame } from '#core/editor/play/in-place'
 import type { EditorState } from '#core/editor/types'
-import {
-  isWithin,
-  previewMoments,
-  previewSeconds,
-  type LiveFrame
-} from '#core/editor/views/preview'
+import { previewMoments, previewSeconds } from '#core/editor/views/preview'
 import { motionAtMoments, motionAtPlayhead, type MotionView } from '#core/geometry/motion'
 
 /**
@@ -26,7 +22,7 @@ export function playingTimelines(
   const playhead = state.motionPlayhead
   // What is on the Motion timeline shows its playhead's moment, whatever else plays.
   const played = playhead
-    ? frames.filter(({ frameId }) => !isWithin(graph, frameId, playhead.frameId))
+    ? frames.filter(({ frameId }) => !graph.isWithin(frameId, playhead.frameId))
     : frames
   const at = previewMoments(graph, played, previewSeconds())
   if (!playhead && at.length === 0) return {}

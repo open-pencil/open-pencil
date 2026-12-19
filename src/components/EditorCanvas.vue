@@ -9,7 +9,7 @@ import IconLucidePanelRight from '~icons/lucide/panel-right'
 import IconLucidePanelTop from '~icons/lucide/panel-top'
 
 import { resolveEditorProfile } from '@open-pencil/core'
-import { titlePlacement, type PlacedStatusLabel } from '@open-pencil/core/canvas'
+import { titleTransform, type PlacedStatusLabel } from '@open-pencil/core/canvas'
 import {
   AUTO_LAYOUT_PADDING_EDITOR_OFFSET_X,
   AUTO_LAYOUT_PADDING_EDITOR_OFFSET_Y,
@@ -253,7 +253,7 @@ const canvasLabelEditAnchor = computed(() => {
   if (!node) return null
   // A frame's or component's title runs along its top edge as drawn, which may be turned.
   const title =
-    canvasLabelEdit.value?.kind === 'section-title' ? null : titlePlacement(node, store.graph)
+    canvasLabelEdit.value?.kind === 'section-title' ? null : titleTransform(node, store.graph)
   const origin = title ?? store.graph.getAbsolutePosition(node.id)
   // The view the reference projects through, so screen-sized offsets match the drawn frame.
   const view = overlayView.value
@@ -275,7 +275,7 @@ const canvasLabelEditAnchor = computed(() => {
   // A component's name starts after its diamond, and any after the marks shown before it, such as
   // a size; all keep their screen size at any zoom.
   const icon = kind === 'component-label' ? COMPONENT_LABEL_ICON_SIZE + COMPONENT_LABEL_ICON_GAP : 0
-  const along = ((getOverlayRenderer()?.titleNames.get(node.id)?.x ?? 0) + icon) / zoom
+  const along = ((getOverlayRenderer()?.titleHits.names.get(node.id)?.x ?? 0) + icon) / zoom
   const angle = (title.rotation * Math.PI) / 180
   return { x: abs.x + along * Math.cos(angle), y: abs.y + along * Math.sin(angle) }
 })

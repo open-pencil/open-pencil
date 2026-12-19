@@ -76,9 +76,8 @@ import * as Effects from '#core/canvas/effects'
 import * as Fills from '#core/canvas/fills/paint'
 import { IssueMarkerStage } from '#core/canvas/issues/stage'
 import type { PlacedIssueMarker } from '#core/canvas/issues/types'
-import type { PlacedTitleButton, PlacedTitleRow } from '#core/canvas/labels/buttons'
-import type { PlacedTitleName } from '#core/canvas/labels/marks'
 import type { PlacedStatusLabel } from '#core/canvas/labels/status'
+import { emptyTitleHits } from '#core/canvas/labels/title/hits'
 import { LayoutGridOverlay } from '#core/canvas/overlays/layout-grids'
 import type { NodeEditPaints } from '#core/canvas/overlays/node-edit'
 import * as Scene from '#core/canvas/scene'
@@ -286,15 +285,8 @@ export class SkiaRenderer {
   issueMarkers: PlacedIssueMarker[] = []
   /** Status labels drawn in the last label pass; clicks on them open the status menu. */
   statusLabels: PlacedStatusLabel[] = []
-  /** The title buttons drawn in the last frame, for hit testing. */
-  titleButtons: PlacedTitleButton[] = []
-  /** The title rows that keep buttons shown on hover, drawn in the last frame. */
-  titleRows: PlacedTitleRow[] = []
-  /**
-   * Where each title last drew its layer's name, from its left end in screen pixels, for hit
-   * testing and renaming; null for a title that shows none.
-   */
-  titleNames = new Map<string, PlacedTitleName | null>()
+  /** Where the titles drawn in the last label pass put their buttons, rows and names. */
+  titleHits = emptyTitleHits()
   /** Screen rectangles of UI floating over this canvas, which overlays such as edge pins avoid. */
   overlayObstacles: readonly Rect[] = []
   /** Layers flashing for attention and those the AI is working on or just finished. */

@@ -77,13 +77,13 @@ export function createCanvasHitTests(editor: Editor, getRenderer: () => SkiaRend
   /** Title button under a point in canvas-element CSS pixels, from the last drawn frame. */
   function hitTestTitleButton(screenX: number, screenY: number) {
     const renderer = getRenderer()
-    return renderer ? hitTestTitleButtons(renderer.titleButtons, screenX, screenY) : null
+    return renderer ? hitTestTitleButtons(renderer.titleHits.buttons, screenX, screenY) : null
   }
 
   /** Title row whose buttons show on hover, under a point in canvas-element CSS pixels. */
   function hitTestTitleRow(screenX: number, screenY: number) {
     const renderer = getRenderer()
-    return renderer ? hitTestTitleRows(renderer.titleRows, screenX, screenY) : null
+    return renderer ? hitTestTitleRows(renderer.titleHits.rows, screenX, screenY) : null
   }
 
   return {

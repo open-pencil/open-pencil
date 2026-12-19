@@ -24,7 +24,7 @@ export function shadersUnder(editor: Editor, rootIds: readonly string[]): Map<st
   const found = new Map<string, PageShader>()
   for (const node of editor.graph.getAllNodes()) {
     if (readShaderPaints(node).length === 0) continue
-    if (!rootIds.some((id) => id === node.id || editor.graph.isDescendant(node.id, id))) continue
+    if (!rootIds.some((id) => editor.graph.isWithin(node.id, id))) continue
     for (const paint of [...node.fills, ...node.strokes]) {
       const shader = shaderOfPaint(node, paint)
       if (!shader || !paint.visible) continue

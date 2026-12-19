@@ -45,13 +45,6 @@ export function hasFrameTitle(node: SceneNode, parentType: string | undefined): 
   )
 }
 
-/** Whether a layer is named above itself on the canvas: a frame, or a component on the page or in a section. */
-export function hasNameTitle(node: SceneNode, parentType: string | undefined): boolean {
-  if (node.type === 'COMPONENT' || node.type === 'COMPONENT_SET')
-    return FRAME_TITLE_PARENT_TYPES.has(parentType ?? '')
-  return node.type !== 'SLIDE' && hasFrameTitle(node, parentType)
-}
-
 /** A label boxed as a section title is: where its box and text go, and how wide the text may get. */
 export interface PillLayout {
   bounds: Rect

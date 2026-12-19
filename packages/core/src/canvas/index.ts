@@ -48,19 +48,24 @@ export type {
 } from './issues/types'
 export { groupMarks, marksOverlap, type MarkGroup, type ScreenMark } from './marks/group'
 export { hitTestStatusLabels, type PlacedStatusLabel } from './labels/status'
-export { DEFAULT_TITLE_MARKS, TITLE_MARKS, type TitleMark } from './labels/marks'
+export { allTitleButtons } from './labels/title/buttons/fit'
+export { showsTitleHoverButtons } from './labels/title/focus'
 export {
-  fitTitleButtons,
   hitTestTitleButtons,
   hitTestTitleRows,
-  TITLE_ACTIONS,
-  titleActionButtons,
   type PlacedTitleButton,
   type PlacedTitleRow,
+  type TitleHits
+} from './labels/title/hits'
+export {
+  DEFAULT_TITLE_MARKS,
+  TITLE_ACTIONS,
+  TITLE_MARKS,
   type TitleAction,
   type TitleButton,
-  type TitlePlay
-} from './labels/buttons'
-export { hasNameTitle } from './labels/layout'
-export { labelScreenMatrix, titlePlacement } from './labels/transform'
+  type TitleButtonRef,
+  type TitleLayout,
+  type TitleMark
+} from './labels/title/types'
+export { titleTransform } from './labels/transform'
 export { LabelCache, type CachedComponent, type CachedSection } from './labels/cache'

@@ -83,7 +83,7 @@ export function frameLabelPlacement(
 }
 
 /** Where the title above a frame or component starts, the angle it runs at, and how wide it is. */
-export function titlePlacement(
+export function titleTransform(
   node: SceneNode,
   graph: SceneGraph,
   preview?: RotationPreview | null

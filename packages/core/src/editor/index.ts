@@ -95,13 +95,14 @@ export { playIslandRoots, slideIslandRoots } from './play/islands'
 export {
   liveFrames,
   liveTimelineTime,
-  previewMoving,
-  previewSeconds,
+  type FramePlay,
+  type FramePlayState,
   type LiveFrame,
   type LiveIsland,
   type LiveFrames,
   type LiveInputs
-} from './views/preview'
+} from './play/in-place'
+export { previewMoving, previewSeconds } from './views/preview'
 export { resolvePlayState, type InstanceState } from './play/states'
 export {
   canvasRootId,

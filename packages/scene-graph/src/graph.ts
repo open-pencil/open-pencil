@@ -408,6 +408,11 @@ export class SceneGraph {
     return this.closest(childId, (node) => node.id === ancestorId) !== undefined
   }
 
+  /** Whether a node is `ancestorId` itself or inside it. */
+  isWithin(id: string, ancestorId: string): boolean {
+    return id === ancestorId || this.isDescendant(id, ancestorId)
+  }
+
   /**
    * The node itself or its nearest ancestor that matches. The walk visits at most as many nodes
    * as the graph holds, so a parent cycle in bad data cannot hang it.

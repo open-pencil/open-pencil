@@ -5,7 +5,7 @@ import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { isCanvasTextInput } from '#vue/canvas/text-edit'
 import type { OpenOverlays } from '#vue/lifecycle/overlays'
 
-import { focusedIsland, isButtonActivation, isEditing } from './focus'
+import { focusedIsland, focusedPlayingFrame, isButtonActivation, isEditing } from './focus'
 import { overlayHoldsKeys } from './overlays'
 import type { EditorShortcut } from './shortcuts'
 
@@ -54,12 +54,11 @@ export function createShortcutGuard({
     if (shortcut.global) return true
     // Escape stops a frame played in place from a text field in it too, unless the field or an
     // overlay has a use for it.
-    const island = focusedIsland()
-    if (shortcut.id === 'escape' && island !== null && editor.state.playingFrames.has(island))
+    if (shortcut.id === 'escape' && focusedPlayingFrame(editor) !== null)
       return !event.isComposing && !overlayHoldsKeys(event, overlays) && !ignore?.(event)
     if (heldBack(event, !!shortcut.history)) return false
     if (shortcut.view) return true
     // A control that has focus in a frame played in place keeps its keys, as in preview.
-    return resolveEditorProfile(editor.state).shortcuts !== 'view' && island === null
+    return resolveEditorProfile(editor.state).shortcuts !== 'view' && focusedIsland() === null
   }
 }

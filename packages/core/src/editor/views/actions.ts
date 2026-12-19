@@ -1,19 +1,16 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { nextFrame } from '#core/editor/next-frame'
+import {
+  framePlay as framePlayOn,
+  liveFrames,
+  liveTimelineTime,
+  type FramePlay
+} from '#core/editor/play/in-place'
 import type { EditorContext } from '#core/editor/types'
 
 import { createMotionActions } from './motion'
-import {
-  canPlay,
-  framePlay,
-  isWithin,
-  liveFrames,
-  liveTimelineTime,
-  previewMoving,
-  previewPage,
-  previewSeconds
-} from './preview'
+import { canPlay, previewMoving, previewPage, previewSeconds } from './preview'
 import { EDIT_VIEW, resolveEditorProfile } from './profile'
 import type { CanvasView, LiveRun, PreviewMotion } from './types'
 
@@ -76,6 +73,13 @@ export function createCanvasViewActions(
     playFrames()
   }
 
+  /** Stops every frame played in place; true when one was playing. */
+  function stopAllFrames(): boolean {
+    if (ctx.state.playingFrames.size === 0) return false
+    setPlayingFrames(new Map())
+    return true
+  }
+
   /** Whether playing a frame in place would show anything: a control, motion, or a shader. */
   function canPlayFrame(frameId: string): boolean {
     const frame = ctx.graph.getNode(frameId)
@@ -98,7 +102,7 @@ export function createCanvasViewActions(
   /** Takes a frame back from the Motion timeline, whose playhead would hold it at its moment. */
   function releaseFromTimeline(frameId: string): void {
     const playhead = ctx.state.motionPlayhead
-    if (playhead && isWithin(ctx.graph, frameId, playhead.frameId)) motion.clearMotionPlayhead()
+    if (playhead && ctx.graph.isWithin(frameId, playhead.frameId)) motion.clearMotionPlayhead()
   }
 
   /** Stops a frame played in place; the canvas draws it as designed again. */
@@ -126,12 +130,9 @@ export function createCanvasViewActions(
     setPlayingFrames(new Map(ctx.state.playingFrames).set(frameId, { ...run, motion }))
   }
 
-  /**
-   * How a frame plays in place, or null when it does not: whether its timeline runs or is paused,
-   * or `still` when nothing in it moves on one.
-   */
-  function framePlayState(frameId: string): 'playing' | 'paused' | 'still' | null {
-    return framePlay(ctx.graph, ctx.state, frameId).state
+  /** Whether a frame can play in place, and how it plays now. */
+  function framePlay(frameId: string): FramePlay {
+    return framePlayOn(ctx.graph, ctx.state, frameId)
   }
 
   /**
@@ -149,7 +150,7 @@ export function createCanvasViewActions(
 
   /** Go back to editing; the canvas draws every layer again, those played in place too. */
   function stopPlay(): void {
-    if (ctx.state.playingFrames.size > 0) setPlayingFrames(new Map())
+    stopAllFrames()
     if (ctx.state.canvasView.id === 'play') setCanvasView(EDIT_VIEW)
     cancelFrame?.()
     cancelFrame = null
@@ -204,13 +205,12 @@ export function createCanvasViewActions(
 
   // Another document's layers start from their designed state, not from the old islands'.
   ctx.onEditorEvent('graph:replaced', () => {
-    if (ctx.state.playingFrames.size > 0) setPlayingFrames(new Map())
+    stopAllFrames()
     resetPlay()
   })
   // Another page may have motion to play where the last had none; frames played in place stop.
   ctx.onEditorEvent('page:changed', () => {
-    if (ctx.state.playingFrames.size > 0) setPlayingFrames(new Map())
-    else playFrames()
+    if (!stopAllFrames()) playFrames()
   })
   // A timeline changed while preview stood still, such as one lengthened past where it ended,
   // may move again; a change to the document is what can do that.
@@ -232,12 +232,11 @@ export function createCanvasViewActions(
     togglePlayMotion,
     playMotionState,
     playTimelineTime,
-    canPlayFrame,
     playFrame,
     stopFrame,
     resetFrame,
     toggleFrameMotion,
-    framePlayState,
+    framePlay,
     // The Motion timeline's playhead, whose moment the edit view draws.
     ...motion
   }

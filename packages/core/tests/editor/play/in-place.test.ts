@@ -61,21 +61,21 @@ test('frames play in place on clocks of their own while the canvas stays in edit
 
   editor.toggleFrameMotion(first)
   now += 0.5
-  expect(editor.framePlayState(first)).toBe('paused')
+  expect(editor.framePlay(first).state).toBe('paused')
   expect(editor.playTimelineTime(first)).toBeCloseTo(0.75)
   expect(editor.playTimelineTime(second)).toBeCloseTo(0.75)
 
   editor.resetFrame(first)
-  expect(editor.framePlayState(first)).toBe('playing')
+  expect(editor.framePlay(first).state).toBe('playing')
   expect(editor.playTimelineTime(first)).toBe(0)
   editor.stopFrame(first)
-  expect(editor.framePlayState(first)).toBeNull()
+  expect(editor.framePlay(first).state).toBeNull()
   expect(playing()).toEqual([second])
 })
 
 test('a frame with nothing to play does not play', () => {
   const still = editor.graph.createNode('FRAME', editor.state.currentPageId).id
-  expect(editor.canPlayFrame(still)).toBe(false)
+  expect(editor.framePlay(still).playable).toBe(false)
   editor.playFrame(still)
   expect(playing()).toEqual([])
 })

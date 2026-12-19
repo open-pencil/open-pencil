@@ -5,42 +5,38 @@ import {
   TITLE_ACTIONS,
   TITLE_MARKS,
   type TitleAction,
+  type TitleLayout,
   type TitleMark
 } from '@open-pencil/core/canvas'
 
 export type FrameHeaderEntry = TitleMark | TitleAction
-
-/** The menu that holds whatever the header does not show, so it stays at the end. */
-export const LAST_FRAME_ACTION: TitleAction = 'more'
-
-/**
- * What the header above a frame shows: marks and buttons, on every frame and component the canvas
- * names, as long as its title is wide enough. Hidden entries keep their place so showing them
- * restores it; buttons `onHover` show only while their frame is hovered or selected.
- */
-export interface FrameHeaderLayout {
-  marks: TitleMark[]
-  actions: TitleAction[]
-  hidden: FrameHeaderEntry[]
-  onHover: TitleAction[]
-}
 
 /** When a button shows: on every title, on the title of a frame hovered or selected, or never. */
 export const ACTION_VISIBILITIES = ['always', 'hover', 'off'] as const
 export type ActionVisibility = (typeof ACTION_VISIBILITIES)[number]
 
 /**
- * Play shows on every frame that can play; Add to chat and More show on hover, More holding the
- * actions the title does not show and the way to customize them; Export is off until chosen.
+ * What the header above a frame shows: marks and buttons, on every frame and component the canvas
+ * names, as long as its title is wide enough. A hidden mark or a button that is off keeps its
+ * place, so showing it again restores it; More, which holds what the title does not show, stays
+ * last.
  */
-const HIDDEN_ACTIONS: readonly TitleAction[] = ['export']
-const HOVER_ACTIONS: readonly TitleAction[] = ['chat', 'more']
+export interface FrameHeaderLayout {
+  marks: TitleMark[]
+  hiddenMarks: TitleMark[]
+  actions: TitleAction[]
+  visibility: Record<TitleAction, ActionVisibility>
+}
 
+/**
+ * The name and the status show; Play shows on every frame that can play; Add to chat and More show
+ * on hover; Export is off until chosen.
+ */
 export const DEFAULT_FRAME_HEADER: Readonly<FrameHeaderLayout> = {
   marks: [...TITLE_MARKS],
+  hiddenMarks: TITLE_MARKS.filter((mark) => !DEFAULT_TITLE_MARKS.includes(mark)),
   actions: [...TITLE_ACTIONS],
-  hidden: [...TITLE_MARKS.filter((mark) => !DEFAULT_TITLE_MARKS.includes(mark)), ...HIDDEN_ACTIONS],
-  onHover: [...HOVER_ACTIONS]
+  visibility: { play: 'always', export: 'off', chat: 'hover', more: 'hover' }
 }
 
 /** The stored entries still known, each once, with those added since at their default places. */
@@ -54,36 +50,33 @@ function completeOrder<T extends FrameHeaderEntry>(stored: readonly unknown[], a
   return order
 }
 
+const isVisibility = (value: unknown): value is ActionVisibility =>
+  ACTION_VISIBILITIES.some((visibility) => visibility === value)
+
 /**
  * Reads a stored header: unknown entries and repeats are dropped, and an entry it does not
- * mention, such as one added in a later release, is placed and hidden as in the default.
+ * mention, such as one added in a later release, is placed and shown as in the default.
  */
 export function normalizeFrameHeader(stored: {
   marks: readonly unknown[]
+  hiddenMarks: readonly unknown[]
   actions: readonly unknown[]
-  hidden: readonly unknown[]
-  onHover?: readonly unknown[]
+  visibility: Readonly<Record<string, unknown>>
 }): FrameHeaderLayout {
   const marks = completeOrder(stored.marks, TITLE_MARKS)
+  const knownMarks = new Set(stored.marks)
+  const hiddenMarks = marks.filter((mark) =>
+    knownMarks.has(mark)
+      ? stored.hiddenMarks.includes(mark)
+      : DEFAULT_FRAME_HEADER.hiddenMarks.includes(mark)
+  )
   const actions = withMoreLast(completeOrder(stored.actions, TITLE_ACTIONS))
-  const known = new Set([...stored.marks, ...stored.actions])
-  const hidden = [...marks, ...actions].filter((entry) =>
-    known.has(entry) ? stored.hidden.includes(entry) : DEFAULT_FRAME_HEADER.hidden.includes(entry)
-  )
-  const onHover = actions.filter(
-    (action) =>
-      !hidden.includes(action) &&
-      (known.has(action) && stored.onHover
-        ? stored.onHover.includes(action)
-        : HOVER_ACTIONS.includes(action))
-  )
-  return { marks, actions, hidden, onHover }
-}
-
-/** When an action's button shows. */
-export function actionVisibility(layout: FrameHeaderLayout, action: TitleAction): ActionVisibility {
-  if (layout.hidden.includes(action)) return 'off'
-  return layout.onHover.includes(action) ? 'hover' : 'always'
+  const visibility = { ...DEFAULT_FRAME_HEADER.visibility }
+  for (const action of TITLE_ACTIONS) {
+    const value = stored.visibility[action]
+    if (isVisibility(value)) visibility[action] = value
+  }
+  return { marks, hiddenMarks, actions, visibility }
 }
 
 export function setActionVisibility(
@@ -91,39 +84,45 @@ export function setActionVisibility(
   action: TitleAction,
   visibility: ActionVisibility
 ): FrameHeaderLayout {
-  const hidden = layout.hidden.filter((entry) => entry !== action)
-  const onHover = new Set(layout.onHover.filter((entry) => entry !== action))
-  return {
-    ...layout,
-    hidden: visibility === 'off' ? [...hidden, action] : hidden,
-    // In the buttons' order, so the same choices always read the same.
-    onHover: layout.actions.filter((entry) =>
-      entry === action ? visibility === 'hover' : onHover.has(entry)
-    )
-  }
+  return { ...layout, visibility: { ...layout.visibility, [action]: visibility } }
+}
+
+export function isAction(entry: FrameHeaderEntry): entry is TitleAction {
+  return TITLE_ACTIONS.some((action) => action === entry)
+}
+
+/** Whether an entry shows: a mark not hidden, or a button not off. */
+export function isEntryShown(layout: FrameHeaderLayout, entry: FrameHeaderEntry): boolean {
+  return isAction(entry) ? layout.visibility[entry] !== 'off' : !layout.hiddenMarks.includes(entry)
+}
+
+/** Shows or hides an entry; a button shown again shows always. */
+export function setEntryShown(
+  layout: FrameHeaderLayout,
+  entry: FrameHeaderEntry,
+  shown: boolean
+): FrameHeaderLayout {
+  if (isAction(entry)) return setActionVisibility(layout, entry, shown ? 'always' : 'off')
+  const others = layout.hiddenMarks.filter((mark) => mark !== entry)
+  return { ...layout, hiddenMarks: shown ? others : [...others, entry] }
 }
 
 function withMoreLast(actions: readonly TitleAction[]): TitleAction[] {
-  return [...actions.filter((action) => action !== LAST_FRAME_ACTION), LAST_FRAME_ACTION]
+  return [...actions.filter((action) => action !== 'more'), 'more']
 }
 
-/** The actions shown on titles, in order. */
-export function shownActions({ actions, hidden }: FrameHeaderLayout): TitleAction[] {
-  return actions.filter((action) => !hidden.includes(action))
-}
-
-/** The marks shown, in order. */
-export function shownMarks({ marks, hidden }: FrameHeaderLayout): TitleMark[] {
-  return marks.filter((mark) => !hidden.includes(mark))
-}
-
-export function setFrameHeaderEntryHidden(
-  layout: FrameHeaderLayout,
-  entry: FrameHeaderEntry,
-  hidden: boolean
-): FrameHeaderLayout {
-  const others = layout.hidden.filter((other) => other !== entry)
-  return { ...layout, hidden: hidden ? [...others, entry] : others }
+/** What titles show by this layout: the marks and buttons shown, in order. */
+export function titleLayoutOf({
+  marks,
+  hiddenMarks,
+  actions,
+  visibility
+}: FrameHeaderLayout): TitleLayout {
+  return {
+    marks: marks.filter((mark) => !hiddenMarks.includes(mark)),
+    actions: actions.filter((action) => visibility[action] !== 'off'),
+    hoverActions: actions.filter((action) => visibility[action] === 'hover')
+  }
 }
 
 /** Puts an entry at `index` of its list without it; an action never goes past More. */

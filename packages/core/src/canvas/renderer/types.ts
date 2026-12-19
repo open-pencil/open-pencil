@@ -5,11 +5,11 @@ import type { SnapGuide } from '@open-pencil/scene-graph/snap'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
-import type { TitleAction, TitleButton, TitlePlay } from '#core/canvas/labels/buttons'
-import type { TitleMark } from '#core/canvas/labels/marks'
+import type { TitleButtonRef, TitleLayout } from '#core/canvas/labels/title/types'
 import type { NodeEditOverlayState } from '#core/canvas/overlays/node-edit'
 import type { TextMatchOverlay } from '#core/canvas/text-matches/types'
 import type { ConnectorTarget } from '#core/editor/connectors/attach'
+import type { FramePlay } from '#core/editor/play/in-place'
 import type {
   BlurRampEdit,
   GradientEdit,
@@ -85,16 +85,12 @@ export interface RenderOverlays {
   showGuides?: boolean
   /** Draw the selection's size under it; drawn unless false. */
   showSizeLabels?: boolean
-  /** What the titles of frames and components show, in order; the name and status when unset. */
-  titleMarks?: readonly TitleMark[]
-  /** The buttons at the right end of every frame's and component's title, in order. */
-  titleActions?: readonly TitleAction[]
-  /** Those of them shown only while their layer is hovered or selected. */
-  titleHoverActions?: readonly TitleAction[]
+  /** What the titles of frames and components show. */
+  titleLayout?: TitleLayout
   /** Whether a layer can play, and how it plays now, for its title's Play. */
-  titlePlay?: (node: SceneNode) => TitlePlay
+  titlePlay?: (node: SceneNode) => FramePlay
   /** The title button under the pointer, drawn on a tint. */
-  hoveredTitleButton?: { nodeId: string; button: TitleButton } | null
+  hoveredTitleButton?: TitleButtonRef | null
   /** The layer whose title row the pointer is on, which shows its buttons kept for hover. */
   hoveredTitleRow?: string | null
   /** The gradient whose handles to draw in place of the selection. */
