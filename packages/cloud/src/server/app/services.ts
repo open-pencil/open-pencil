@@ -22,19 +22,21 @@ import type { ForwardedRequestId } from '#cloud/server/logging'
 import type { ObjectStore } from '#cloud/server/objects'
 import { createUserPictures } from '#cloud/server/pictures'
 import {
-  CLOUD_FEATURE_KEYS,
   createConfiguredCloudPolicy,
   createDefaultCloudPolicy,
   createEntitlementService,
   EntitlementOpenFeatureProvider,
-  workspacePolicyContext,
   type CloudPolicy,
   type EntitlementSource
 } from '#cloud/server/policy'
 import { createDocumentReportService } from '#cloud/server/reports'
 import { createServicesTokenService, type ServicesSigningKey } from '#cloud/server/services'
 import { createDocumentSharingService } from '#cloud/server/sharing'
-import { createWebhookEndpointService, createWebhookRecorder } from '#cloud/server/webhooks'
+import {
+  createWebhookEndpointService,
+  createWebhookRecorder,
+  webhooksAllowedBy
+} from '#cloud/server/webhooks'
 import { createWorkspaceMemberService, createWorkspaceService } from '#cloud/server/workspaces'
 import type { Kysely } from 'kysely'
 
@@ -129,6 +131,11 @@ export function createAppServices(services: CloudServices) {
         if (services.runInBackground) services.runInBackground(task)
       }
     : undefined
+  const policy =
+    services.policy ??
+    (services.entitlementSource
+      ? createDefaultCloudPolicy(new EntitlementOpenFeatureProvider(services.entitlementSource))
+      : createConfiguredCloudPolicy(config, database))
   const webhooks = createWebhookRecorder({
     encryptionSecret: config.authSecret,
     publicURL: config.publicURL,
@@ -143,11 +150,6 @@ export function createAppServices(services: CloudServices) {
   const enrollment =
     services.enrollment ??
     createEnrollmentService(database, enrollmentEmailOptions(config, services.transactionalEmail))
-  const policy =
-    services.policy ??
-    (services.entitlementSource
-      ? createDefaultCloudPolicy(new EntitlementOpenFeatureProvider(services.entitlementSource))
-      : createConfiguredCloudPolicy(config, database))
   const documents = createDocumentService(database, objects, {
     policy,
     webhooks,
@@ -228,15 +230,7 @@ export function createAppServices(services: CloudServices) {
   const webhookEndpoints = createWebhookEndpointService(database, {
     encryptionSecret: config.authSecret,
     allowPrivateAddresses: config.webhookAllowPrivateAddresses,
-    webhooksAllowed: async (workspaceId) => {
-      const context = await workspacePolicyContext(
-        database,
-        { workspaceId },
-        { deploymentMode: config.deployment }
-      )
-      // A workspace that is gone has no plan to take webhooks from.
-      return context ? policy.boolean(CLOUD_FEATURE_KEYS.webhooks, true, context) : false
-    },
+    webhooksAllowed: webhooksAllowedBy(database, policy, config.deployment),
     onQueued: services.onWebhookQueued
   })
   const documentTools = createDocumentToolService({

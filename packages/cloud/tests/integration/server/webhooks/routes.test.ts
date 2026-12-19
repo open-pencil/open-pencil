@@ -277,4 +277,77 @@ describe('webhook events', () => {
       await runtime.close()
     }
   })
+
+  test('comments are told when written, resolved, and reopened, and not when edited', async () => {
+    const { runtime, as, events } = await testApp()
+    try {
+      const { workspace } = await as(people.alice).workspaces.create({ body: { name: 'Studio' } })
+      const { endpoint } = await as(people.alice).webhooks.create({
+        params: { workspaceId: workspace.id },
+        body: { url: HOOK, events: ['comment.created', 'comment.resolved', 'comment.reopened'] }
+      })
+      const { document } = await as(people.alice).documents.create({
+        params: { workspaceId: workspace.id },
+        body: { name: 'Checkout' }
+      })
+      const pin = {
+        pageId: '0:1',
+        pageName: 'Page 1',
+        nodeId: null,
+        nodeName: null,
+        offsetX: null,
+        offsetY: null,
+        x: 10,
+        y: 20
+      }
+      const { thread } = await as(people.alice).comments.createThread({
+        params: { documentId: document.id },
+        body: { ...pin, body: 'Ship it' }
+      })
+      const params = { documentId: document.id, threadId: thread.id }
+      const commentId = thread.comments[0]?.id ?? ''
+      await as(people.alice).comments.updateComment({
+        params: { ...params, commentId },
+        body: { body: 'Ship it today' }
+      })
+      await as(people.alice).comments.updateThread({ params, body: { resolved: true } })
+      await as(people.alice).comments.updateThread({ params, body: { resolved: false } })
+      const heard = await events(endpoint.id)
+      expect(heard.map((event) => event.type)).toEqual([
+        'comment.created',
+        'comment.resolved',
+        'comment.reopened'
+      ])
+      expect(heard[0]?.data).toMatchObject({
+        comment: { id: commentId, threadId: thread.id, excerpt: 'Ship it' }
+      })
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('a paused endpoint takes no test or resend until it is turned on', async () => {
+    const { runtime, as } = await testApp()
+    try {
+      const { workspace } = await as(people.alice).workspaces.create({ body: { name: 'Studio' } })
+      const { endpoint } = await as(people.alice).webhooks.create({
+        params: { workspaceId: workspace.id },
+        body: { url: HOOK, events: ['comment.created'] }
+      })
+      const params = { workspaceId: workspace.id, endpointId: endpoint.id }
+      const { delivery } = await as(people.alice).webhooks.test({ params })
+      await as(people.alice).webhooks.update({ params, body: { enabled: false } })
+      expect(await outcome(as(people.alice).webhooks.test({ params }))).toEqual({
+        status: 409,
+        code: 'webhook_paused'
+      })
+      expect(
+        await outcome(
+          as(people.alice).webhooks.redeliver({ params: { ...params, deliveryId: delivery.id } })
+        )
+      ).toEqual({ status: 409, code: 'webhook_paused' })
+    } finally {
+      await runtime.close()
+    }
+  })
 })

@@ -7,7 +7,7 @@ import { isIP } from 'node:net'
 import { WebhookTransportError, type WebhookTransport } from '#cloud/server'
 import { classifyHost, isPublicRoutableHost } from '@better-auth/core/utils/host'
 
-import { DEADLINE_MS } from '@open-pencil/std/timing'
+import { DEADLINE_MS, isDeadline, withDeadline } from '@open-pencil/std/timing'
 
 /**
  * The addresses a delivery may connect to: the literal itself, or every address the name resolves
@@ -31,6 +31,43 @@ async function addressesOf(hostname: string, allowPrivate: boolean): Promise<Loo
   return found
 }
 
+/** POSTs `body` to `url`, connecting only to `addresses`, and answers with the status alone. */
+function post(
+  url: URL,
+  hostname: string,
+  addresses: LookupAddress[],
+  request: { headers: Record<string, string>; body: string; signal: AbortSignal }
+): Promise<{ status: number }> {
+  const [first] = addresses
+  const send = url.protocol === 'https:' ? httpsRequest : httpRequest
+  return new Promise((resolve, reject) => {
+    const outgoing = send(
+      url,
+      {
+        method: 'POST',
+        agent: false,
+        headers: {
+          ...request.headers,
+          host: url.host,
+          'content-length': new TextEncoder().encode(request.body).byteLength
+        },
+        servername: isIP(hostname) === 0 ? hostname : undefined,
+        signal: request.signal,
+        lookup: (_hostname, lookupOptions, callback) => {
+          if (lookupOptions.all) callback(null, addresses)
+          else callback(null, first?.address ?? hostname, first?.family ?? 4)
+        }
+      },
+      (response) => {
+        response.resume()
+        resolve({ status: response.statusCode ?? 0 })
+      }
+    )
+    outgoing.on('error', reject)
+    outgoing.end(request.body)
+  })
+}
+
 /**
  * How the Node runtime sends webhooks. It resolves the host once, refuses it unless every address
  * is public, and connects only to the addresses it checked, so an answer that changes in between
@@ -44,42 +81,17 @@ export function createNodeWebhookTransport(options: {
     async send({ url: address, headers, body }) {
       const url = new URL(address)
       const hostname = url.hostname.replace(/^\[|\]$/g, '')
-      const addresses = await addressesOf(hostname, options.allowPrivateAddresses)
-      const [first] = addresses
-      const send = url.protocol === 'https:' ? httpsRequest : httpRequest
-      const signal = AbortSignal.timeout(DEADLINE_MS.slowRequest)
-      return new Promise((resolve, reject) => {
-        const outgoing = send(
-          url,
-          {
-            method: 'POST',
-            agent: false,
-            headers: {
-              ...headers,
-              host: url.host,
-              'content-length': new TextEncoder().encode(body).byteLength
-            },
-            servername: isIP(hostname) === 0 ? hostname : undefined,
-            signal,
-            lookup: (_hostname, lookupOptions, callback) => {
-              if (lookupOptions.all) callback(null, addresses)
-              else callback(null, first?.address ?? hostname, first?.family ?? 4)
-            }
-          },
-          (response) => {
-            response.resume()
-            resolve({ status: response.statusCode ?? 0 })
-          }
-        )
-        outgoing.on('error', (cause) => {
-          reject(
-            signal.aborted
-              ? new WebhookTransportError('timeout', 'No answer in time', { cause })
-              : new WebhookTransportError('network', 'The request failed', { cause })
-          )
+      try {
+        // One deadline for the lookup and the request, so a slow resolver holds up no more.
+        return await withDeadline(DEADLINE_MS.slowRequest, async (signal) => {
+          const addresses = await addressesOf(hostname, options.allowPrivateAddresses)
+          return post(url, hostname, addresses, { headers, body, signal })
         })
-        outgoing.end(body)
-      })
+      } catch (error) {
+        if (error instanceof WebhookTransportError) throw error
+        if (isDeadline(error)) throw new WebhookTransportError('timeout', 'No answer in time')
+        throw new WebhookTransportError('network', 'The request failed', { cause: error })
+      }
     }
   }
 }

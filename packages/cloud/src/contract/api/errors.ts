@@ -21,6 +21,7 @@ export const CLOUD_API_ERROR_STATUS = {
   slug_conflict: 409,
   library_taken: 409,
   webhook_limit_reached: 409,
+  webhook_paused: 409,
   webhook_address_refused: 422,
   feature_unavailable: 403,
   invalid_upload: 422,
@@ -93,6 +94,7 @@ export const WEBHOOK_ERRORS = {
   feature_unavailable: {},
   webhook_limit_reached: {},
   webhook_address_refused: {},
+  webhook_paused: {},
   rate_limited: {}
 } satisfies ErrorMap
 

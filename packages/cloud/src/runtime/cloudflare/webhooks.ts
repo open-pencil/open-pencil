@@ -15,11 +15,12 @@ export function createCloudflareWebhookTransport(options: {
   return {
     async send(request) {
       const url = new URL(request.url)
-      if (!options.allowPrivateAddresses && !(await resolvesPublicly(url.hostname))) {
-        throw new WebhookTransportError('private_address', `${url.hostname} is not public`)
-      }
       try {
+        // One deadline for the lookup and the request, so a slow resolver holds up no more.
         return await withDeadline(DEADLINE_MS.slowRequest, async (signal) => {
+          if (!options.allowPrivateAddresses && !(await resolvesPublicly(url.hostname))) {
+            throw new WebhookTransportError('private_address', `${url.hostname} is not public`)
+          }
           const response = await fetch(url, {
             method: 'POST',
             headers: request.headers,
@@ -31,6 +32,7 @@ export function createCloudflareWebhookTransport(options: {
           return { status: response.status }
         })
       } catch (error) {
+        if (error instanceof WebhookTransportError) throw error
         if (isDeadline(error)) throw new WebhookTransportError('timeout', 'No answer in time')
         throw new WebhookTransportError('network', 'The request failed', { cause: error })
       }

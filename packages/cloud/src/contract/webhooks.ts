@@ -79,7 +79,8 @@ const webhookCommentSchema = v.object({
   id: idSchema,
   /** The comment that starts the thread: this one's own ID when it starts one. */
   threadId: idSchema,
-  author: v.object({ id: idSchema, name: v.string() }),
+  /** Who wrote it; `id` is null for a comment brought in from a file, by its name alone. */
+  author: v.object({ id: v.nullable(idSchema), name: v.string() }),
   /** The start of what it says, as plain text on one line, as comment emails show it. */
   excerpt: v.string(),
   /** Its whole Markdown text, for endpoints that asked for it; absent otherwise. */

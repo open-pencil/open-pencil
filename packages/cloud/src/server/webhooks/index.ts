@@ -14,11 +14,13 @@ export {
   WebhookAddressError,
   WebhookLimitError,
   WebhookNotFoundError,
+  WebhookPausedError,
   WebhooksUnavailableError,
   type WebhookEndpointService,
   type WebhookEndpointServiceOptions
 } from './endpoints'
 export { notifyWebhookPaused } from './notify'
+export { webhooksAllowedBy } from './plan'
 export { createWebhookProcedures } from './procedures'
 export {
   createWebhookRecorder,

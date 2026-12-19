@@ -53,7 +53,7 @@ export async function recordCommentEvent(
         id: comment.id,
         threadId: event.threadId,
         author: {
-          id: comment.authorId ?? '',
+          id: comment.authorId,
           name: author?.name ?? comment.importedAuthorName ?? ''
         },
         excerpt: await commentExcerpt(comment.body),

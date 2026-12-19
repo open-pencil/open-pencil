@@ -1,5 +1,5 @@
 import type { CloudDatabase, WebhookPauseReason } from '#cloud/server/db'
-import type { Kysely } from 'kysely'
+import type { Kysely, Transaction } from 'kysely'
 
 import { backoffDelay, DAY_MS, HOUR_MS, MINUTE_MS, type Backoff } from '@open-pencil/std/timing'
 
@@ -39,40 +39,44 @@ export interface WebhookDeliveryResult {
 export interface WebhookDeliveryServiceOptions {
   encryptionSecret: string
   transport: WebhookTransport
-  /** Told when the server pauses an endpoint, so its workspace's admins hear about it. */
-  onPaused?: (pause: WebhookPause) => Promise<void>
+  /**
+   * Told in the transaction that pauses an endpoint, so its workspace's admins hear about it
+   * exactly when the pause commits: queue the notice there, and send it outside.
+   */
+  onPaused?: (pause: WebhookPause, transaction: Transaction<CloudDatabase>) => Promise<void>
+  /**
+   * Whether the workspace's plan includes webhooks, asked once a batch for each workspace it
+   * sends to; a workspace whose plan dropped them sends nothing more, whenever it was queued.
+   */
+  webhooksAllowed?: (workspaceId: string) => Promise<boolean>
 }
 
-/** Pauses `endpointId` and fails what still waits for it, since nothing will send it. */
-async function pauseEndpoint(
-  database: Kysely<CloudDatabase>,
-  endpointId: string,
-  reason: WebhookPause['reason'],
-  now: Date
-): Promise<boolean> {
-  return database.transaction().execute(async (transaction) => {
-    const paused = await transaction
-      .updateTable('webhookEndpoint')
-      .set({ paused: reason, updatedAt: now })
-      .where('id', '=', endpointId)
-      .where('paused', 'is', null)
-      .executeTakeFirst()
-    if (paused.numUpdatedRows === 0n) return false
-    await transaction
-      .updateTable('webhookDelivery')
-      .set({ status: 'failed', lastError: 'endpoint_paused', nextAttemptAt: now, updatedAt: now })
-      .where('endpointId', '=', endpointId)
-      .where('status', '=', 'pending')
-      .execute()
-    return true
-  })
+type Claimed = {
+  id: string
+  eventId: string
+  payloadEncrypted: string
+  attemptCount: number
+  endpointId: string
+  workspaceId: string
+  url: string
+}
+
+type Outcome = {
+  status: 'pending' | 'delivered' | 'failed'
+  responseStatus: number | null
+  lastError: string | null
 }
 
 export function createWebhookDeliveryService(
   database: Kysely<CloudDatabase>,
   options: WebhookDeliveryServiceOptions
 ) {
-  async function claim(deliveryOptions: WebhookDeliveryOptions, now: Date, claimId: string) {
+  /** Claims what is due, in one transaction, so several workers never take the same row. */
+  async function claim(
+    deliveryOptions: WebhookDeliveryOptions,
+    now: Date,
+    claimId: string
+  ): Promise<Claimed[]> {
     const staleBefore = new Date(now.getTime() - deliveryOptions.leaseDurationMs)
     return database.transaction().execute(async (transaction) => {
       const candidates = await transaction
@@ -85,11 +89,7 @@ export function createWebhookDeliveryService(
           'webhookDelivery.attemptCount',
           'webhookEndpoint.id as endpointId',
           'webhookEndpoint.workspaceId',
-          'webhookEndpoint.url',
-          'webhookEndpoint.secretEncrypted',
-          'webhookEndpoint.previousSecretEncrypted',
-          'webhookEndpoint.previousSecretExpiresAt',
-          'webhookEndpoint.failingSince'
+          'webhookEndpoint.url'
         ])
         .where('webhookEndpoint.paused', 'is', null)
         .where((expression) =>
@@ -112,7 +112,8 @@ export function createWebhookDeliveryService(
       if (candidates.length === 0) return []
       await transaction
         .updateTable('webhookDelivery')
-        .set({ status: 'sending', claimId, claimedAt: now, updatedAt: now })
+        // A delivery being sent takes no more changes: the next save waits as a new delivery.
+        .set({ status: 'sending', claimId, claimedAt: now, coalesceKey: null, updatedAt: now })
         .where(
           'id',
           'in',
@@ -123,47 +124,197 @@ export function createWebhookDeliveryService(
     })
   }
 
-  async function secrets(
-    candidate: Awaited<ReturnType<typeof claim>>[number],
-    now: Date
-  ): Promise<string[]> {
-    const current = await decryptWebhookValue(
-      options.encryptionSecret,
-      candidate.endpointId,
-      'secret',
-      candidate.secretEncrypted
-    )
-    const previousExpires = candidate.previousSecretExpiresAt
-    if (!candidate.previousSecretEncrypted || !previousExpires || previousExpires <= now) {
-      return [current]
+  /**
+   * Holds the claim again just before sending, which renews its lease for this attempt, unless
+   * another worker took the row over after an earlier send ran long. Null when the claim is lost,
+   * `paused` when the endpoint was paused or turned off since the batch was claimed.
+   */
+  async function admit(
+    candidate: Claimed,
+    claimId: string,
+    at: Date
+  ): Promise<{ secrets: string[] } | 'paused' | null> {
+    const endpoint = await database
+      .selectFrom('webhookEndpoint')
+      .select(['paused', 'secretEncrypted', 'previousSecretEncrypted', 'previousSecretExpiresAt'])
+      .where('id', '=', candidate.endpointId)
+      .executeTakeFirst()
+    if (!endpoint || endpoint.paused) return 'paused'
+    const held = await database
+      .updateTable('webhookDelivery')
+      .set({ claimedAt: at })
+      .where('id', '=', candidate.id)
+      .where('claimId', '=', claimId)
+      .executeTakeFirst()
+    if (held.numUpdatedRows === 0n) return null
+    const decrypt = (value: string) =>
+      decryptWebhookValue(options.encryptionSecret, candidate.endpointId, 'secret', value)
+    const secrets = [await decrypt(endpoint.secretEncrypted)]
+    // A rotated-out secret signs beside the new one until the moment it expires.
+    const previousExpires = endpoint.previousSecretExpiresAt
+    if (endpoint.previousSecretEncrypted && previousExpires && previousExpires > at) {
+      secrets.push(await decrypt(endpoint.previousSecretEncrypted))
     }
-    const previous = await decryptWebhookValue(
-      options.encryptionSecret,
-      candidate.endpointId,
-      'secret',
-      candidate.previousSecretEncrypted
-    )
-    return [current, previous]
+    return { secrets }
   }
 
-  async function pause(
-    candidate: { endpointId: string; workspaceId: string; url: string },
-    reason: WebhookPause['reason'],
-    now: Date
-  ): Promise<void> {
-    if (await pauseEndpoint(database, candidate.endpointId, reason, now)) {
+  /** Records how an attempt went, as long as this worker still holds the delivery. */
+  function settle(candidate: Claimed, claimId: string, at: Date, outcome: Outcome) {
+    const attemptCount = candidate.attemptCount + 1
+    return database
+      .updateTable('webhookDelivery')
+      .set({
+        ...outcome,
+        attemptCount,
+        nextAttemptAt:
+          outcome.status === 'pending'
+            ? new Date(at.getTime() + backoffDelay(attemptCount - 1, WEBHOOK_RETRY))
+            : at,
+        deliveredAt: outcome.status === 'delivered' ? at : null,
+        claimId: null,
+        claimedAt: null,
+        updatedAt: at
+      })
+      .where('id', '=', candidate.id)
+      .where('claimId', '=', claimId)
+      .execute()
+  }
+
+  /** Pauses `endpointId`, fails what still waits for it, and tells its admins, all at once. */
+  async function pause(candidate: Claimed, reason: WebhookPause['reason'], at: Date) {
+    await database.transaction().execute(async (transaction) => {
+      const paused = await transaction
+        .updateTable('webhookEndpoint')
+        .set({ paused: reason, updatedAt: at })
+        .where('id', '=', candidate.endpointId)
+        .where('paused', 'is', null)
+        .executeTakeFirst()
+      if (paused.numUpdatedRows === 0n) return
+      await transaction
+        .updateTable('webhookDelivery')
+        .set({ status: 'failed', lastError: 'endpoint_paused', nextAttemptAt: at, updatedAt: at })
+        .where('endpointId', '=', candidate.endpointId)
+        .where('status', '=', 'pending')
+        .execute()
       const { endpointId, workspaceId, url } = candidate
-      await options.onPaused?.({ endpointId, workspaceId, url, reason })
+      await options.onPaused?.({ endpointId, workspaceId, url, reason }, transaction)
+    })
+  }
+
+  /**
+   * Notes a failure on the endpoint, as it stands now: the start of a run of failures, which a
+   * success since the batch was claimed has reset. Answers when the run started.
+   */
+  async function failing(endpointId: string, at: Date): Promise<Date> {
+    const row = await database
+      .updateTable('webhookEndpoint')
+      .set((expression) => ({
+        failingSince: expression.fn.coalesce('failingSince', expression.val(at))
+      }))
+      .where('id', '=', endpointId)
+      .returning('failingSince')
+      .executeTakeFirst()
+    return row?.failingSince ?? at
+  }
+
+  /**
+   * Sends one claimed delivery and records how it went: its status after the attempt, or null
+   * when another worker took it over. `clock` times the attempt; each is signed and timed as it
+   * is sent, not as its batch was claimed.
+   */
+  async function deliver(
+    candidate: Claimed,
+    claimId: string,
+    clock: () => Date,
+    allowed: (workspaceId: string) => Promise<boolean>
+  ): Promise<Outcome['status'] | null> {
+    const at = clock()
+    if (!(await allowed(candidate.workspaceId))) {
+      await settle(candidate, claimId, at, {
+        status: 'failed',
+        responseStatus: null,
+        lastError: 'feature_unavailable'
+      })
+      return 'failed'
     }
+    const admitted = await admit(candidate, claimId, at)
+    if (admitted === null) return null
+    if (admitted === 'paused') {
+      await settle(candidate, claimId, at, {
+        status: 'failed',
+        responseStatus: null,
+        lastError: 'endpoint_paused'
+      })
+      return 'failed'
+    }
+    let responseStatus: number | null = null
+    let error: string | null = null
+    try {
+      const body = await decryptWebhookValue(
+        options.encryptionSecret,
+        candidate.endpointId,
+        'payload',
+        candidate.payloadEncrypted
+      )
+      const headers = webhookHeaders(
+        { id: candidate.eventId, timestamp: Math.floor(at.getTime() / 1000), body },
+        admitted.secrets
+      )
+      responseStatus = (await options.transport.send({ url: candidate.url, headers, body })).status
+    } catch (cause) {
+      error = cause instanceof WebhookTransportError ? cause.code : 'send_failed'
+    }
+    const settled = clock()
+
+    if (responseStatus !== null && responseStatus >= 200 && responseStatus < 300) {
+      await settle(candidate, claimId, settled, {
+        status: 'delivered',
+        responseStatus,
+        lastError: null
+      })
+      await database
+        .updateTable('webhookEndpoint')
+        .set({ failingSince: null })
+        .where('id', '=', candidate.endpointId)
+        .where('failingSince', 'is not', null)
+        .execute()
+      return 'delivered'
+    }
+
+    // 410 Gone asks for no more deliveries.
+    if (responseStatus === 410) {
+      await settle(candidate, claimId, settled, {
+        status: 'failed',
+        responseStatus,
+        lastError: 'gone'
+      })
+      await pause(candidate, 'gone', settled)
+      return 'failed'
+    }
+
+    const status = candidate.attemptCount + 1 >= WEBHOOK_MAXIMUM_ATTEMPTS ? 'failed' : 'pending'
+    await settle(candidate, claimId, settled, {
+      status,
+      responseStatus,
+      lastError: error ?? `http_${responseStatus}`
+    })
+    const since = await failing(candidate.endpointId, settled)
+    if (settled.getTime() - since.getTime() >= WEBHOOK_FAILING_PAUSE_MS) {
+      await pause(candidate, 'failing', settled)
+    }
+    return status
   }
 
   return {
     /**
-     * Sends a batch of what is due, each signed with its endpoint's secrets: claimed in one
-     * transaction, as email is, so several workers never send the same delivery at once.
+     * Sends a batch of what is due, each signed with its endpoint's secrets. One delivery that
+     * fails to record does not hold up the rest of the batch; the first such failure is thrown
+     * once the batch is done, and its row is reclaimed after its lease.
      */
     async deliverPending(deliveryOptions: WebhookDeliveryOptions): Promise<WebhookDeliveryResult> {
       const now = deliveryOptions.now ?? new Date()
+      // A fixed `now`, as tests give, times every attempt; otherwise each takes the time it runs.
+      const clock = () => deliveryOptions.now ?? new Date()
       const claimId = crypto.randomUUID()
       const claimed = await claim(deliveryOptions, now, claimId)
       const result: WebhookDeliveryResult = {
@@ -172,104 +323,29 @@ export function createWebhookDeliveryService(
         retrying: 0,
         failed: 0
       }
-      const paused = new Set<string>()
-
+      const errors: unknown[] = []
+      const plans = new Map<string, Promise<boolean>>()
+      const allowed = (workspaceId: string) => {
+        const { webhooksAllowed } = options
+        if (!webhooksAllowed) return Promise.resolve(true)
+        let plan = plans.get(workspaceId)
+        if (!plan) {
+          plan = webhooksAllowed(workspaceId)
+          plans.set(workspaceId, plan)
+        }
+        return plan
+      }
       for (const candidate of claimed) {
-        const attemptCount = candidate.attemptCount + 1
-        const settle = (values: {
-          status: 'pending' | 'delivered' | 'failed'
-          responseStatus: number | null
-          lastError: string | null
-        }) =>
-          database
-            .updateTable('webhookDelivery')
-            .set({
-              ...values,
-              attemptCount,
-              nextAttemptAt:
-                values.status === 'pending'
-                  ? new Date(now.getTime() + backoffDelay(attemptCount - 1, WEBHOOK_RETRY))
-                  : now,
-              deliveredAt: values.status === 'delivered' ? now : null,
-              claimId: null,
-              claimedAt: null,
-              updatedAt: now
-            })
-            .where('id', '=', candidate.id)
-            .where('claimId', '=', claimId)
-            .execute()
-
-        // An endpoint this batch paused takes nothing more from it.
-        if (paused.has(candidate.endpointId)) {
-          await settle({ status: 'failed', responseStatus: null, lastError: 'endpoint_paused' })
-          result.failed++
-          continue
-        }
-
-        let responseStatus: number | null = null
-        let error: string | null = null
         try {
-          const body = await decryptWebhookValue(
-            options.encryptionSecret,
-            candidate.endpointId,
-            'payload',
-            candidate.payloadEncrypted
-          )
-          const headers = webhookHeaders(
-            { id: candidate.eventId, timestamp: Math.floor(now.getTime() / 1000), body },
-            await secrets(candidate, now)
-          )
-          responseStatus = (await options.transport.send({ url: candidate.url, headers, body }))
-            .status
-        } catch (cause) {
-          error = cause instanceof WebhookTransportError ? cause.code : 'send_failed'
-        }
-
-        if (responseStatus !== null && responseStatus >= 200 && responseStatus < 300) {
-          await settle({ status: 'delivered', responseStatus, lastError: null })
-          if (candidate.failingSince) {
-            await database
-              .updateTable('webhookEndpoint')
-              .set({ failingSince: null })
-              .where('id', '=', candidate.endpointId)
-              .execute()
-          }
-          result.delivered++
-          continue
-        }
-
-        // 410 Gone asks for no more deliveries.
-        if (responseStatus === 410) {
-          await settle({ status: 'failed', responseStatus, lastError: 'gone' })
-          await pause(candidate, 'gone', now)
-          paused.add(candidate.endpointId)
-          result.failed++
-          continue
-        }
-
-        const terminal = attemptCount >= WEBHOOK_MAXIMUM_ATTEMPTS
-        await settle({
-          status: terminal ? 'failed' : 'pending',
-          responseStatus,
-          lastError: error ?? `http_${responseStatus}`
-        })
-        if (terminal) result.failed++
-        else result.retrying++
-
-        const failingSince = candidate.failingSince ?? now
-        if (!candidate.failingSince) {
-          await database
-            .updateTable('webhookEndpoint')
-            .set({ failingSince: now })
-            .where('id', '=', candidate.endpointId)
-            .where('failingSince', 'is', null)
-            .execute()
-        }
-        if (now.getTime() - failingSince.getTime() >= WEBHOOK_FAILING_PAUSE_MS) {
-          await pause(candidate, 'failing', now)
-          paused.add(candidate.endpointId)
+          const status = await deliver(candidate, claimId, clock, allowed)
+          if (status === 'delivered') result.delivered++
+          else if (status === 'pending') result.retrying++
+          else if (status === 'failed') result.failed++
+        } catch (error) {
+          errors.push(error)
         }
       }
+      if (errors.length > 0) throw errors[0]
       return result
     }
   }

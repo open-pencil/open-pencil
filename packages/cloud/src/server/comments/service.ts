@@ -122,7 +122,8 @@ export function createCommentService(
     actor: CommentActor,
     comment: { commentId: string; threadId: string; body: string },
     mentions: readonly string[],
-    { reply = false } = {}
+    /** `edit` for a comment changed rather than written, which webhooks do not hear as new. */
+    { reply = false, edit = false } = {}
   ) {
     const authorId = requireCommenter(actor)
     const mentioned = await recordMentions(transaction, {
@@ -131,13 +132,15 @@ export function createCommentService(
       authorId,
       mentions
     })
-    await recordCommentEvent(transaction, webhooks, {
-      type: 'comment.created',
-      actorId: authorId,
-      documentId: actor.documentId,
-      threadId: comment.threadId,
-      commentId: comment.commentId
-    })
+    if (!edit) {
+      await recordCommentEvent(transaction, webhooks, {
+        type: 'comment.created',
+        actorId: authorId,
+        documentId: actor.documentId,
+        threadId: comment.threadId,
+        commentId: comment.commentId
+      })
+    }
     if (!options.notifier) return
     const participants = reply
       ? await threadParticipants(transaction, actor.documentId, comment.threadId, authorId)
@@ -555,7 +558,8 @@ export function createCommentService(
           transaction,
           actor,
           { commentId, threadId, body: input.body },
-          input.mentions ?? []
+          input.mentions ?? [],
+          { edit: true }
         )
         return touched(transaction, actor, threadId)
       })

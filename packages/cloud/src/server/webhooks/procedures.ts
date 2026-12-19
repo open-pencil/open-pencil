@@ -9,6 +9,7 @@ import {
   WebhookAddressError,
   WebhookLimitError,
   WebhookNotFoundError,
+  WebhookPausedError,
   WebhooksUnavailableError,
   type WebhookEndpointService
 } from './endpoints'
@@ -22,6 +23,7 @@ function webhookErrorCode(error: unknown): CloudAPIErrorCode | null {
   if (error instanceof WebhooksUnavailableError) return 'feature_unavailable'
   if (error instanceof WebhookLimitError) return 'webhook_limit_reached'
   if (error instanceof WebhookAddressError) return 'webhook_address_refused'
+  if (error instanceof WebhookPausedError) return 'webhook_paused'
   return null
 }
 

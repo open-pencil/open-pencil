@@ -155,6 +155,16 @@ export function createWebhookRecorder(options: WebhookRecorderOptions): WebhookR
           await executor.insertInto('webhookDelivery').values(row).execute()
           continue
         }
+        // A window that ran out keeps its event, which goes out as it is; this change opens the
+        // next window rather than replacing what is due.
+        await executor
+          .updateTable('webhookDelivery')
+          .set({ coalesceKey: null })
+          .where('endpointId', '=', endpoint.id)
+          .where('coalesceKey', '=', coalesce)
+          .where('status', '=', 'pending')
+          .where('nextAttemptAt', '<=', at)
+          .execute()
         // The first change of a burst waits out the window; later ones only replace what it
         // says, so the receiver hears once, about the latest revision.
         await executor

@@ -42,6 +42,11 @@ export class WebhookAddressError extends Error {
   }
 }
 
+/** The endpoint is paused, so nothing is sent to it until it is turned on. */
+export class WebhookPausedError extends Error {
+  override readonly name = 'WebhookPausedError'
+}
+
 /** The workspace's plan has no webhooks. */
 export class WebhooksUnavailableError extends Error {
   override readonly name = 'WebhooksUnavailableError'
@@ -243,8 +248,11 @@ export function createWebhookEndpointService(
     ): Promise<WebhookEndpoint> {
       await requireAdmin(userId, workspaceId)
       const current = await endpointRow(workspaceId, endpointId)
-      // Turning one off needs no plan, so a workspace that lost webhooks can still quiet them.
-      if (input.enabled !== false) await requirePlan(workspaceId)
+      // Turning one off needs no plan, so a workspace that lost webhooks can still quiet them;
+      // anything else in the same request does.
+      const onlyTurningOff =
+        input.enabled === false && Object.keys(endpointChanges(input)).length === 1
+      if (!onlyTurningOff) await requirePlan(workspaceId)
       if (input.url !== undefined) checkAddress(input.url)
       const row = await database
         .updateTable('webhookEndpoint')
@@ -272,25 +280,37 @@ export function createWebhookEndpointService(
       endpointId: string
     ): Promise<WebhookEndpointSecret> {
       await requireAdmin(userId, workspaceId)
-      const current = await endpointRow(workspaceId, endpointId)
       const secret = createWebhookSecret()
-      const at = now()
-      const row = await database
-        .updateTable('webhookEndpoint')
-        .set({
-          secretEncrypted: await encryptWebhookValue(
-            options.encryptionSecret,
-            current.id,
-            'secret',
-            secret
-          ),
-          previousSecretEncrypted: current.secretEncrypted,
-          previousSecretExpiresAt: new Date(at.getTime() + WEBHOOK_PREVIOUS_SECRET_MS),
-          updatedAt: at
-        })
-        .where('id', '=', current.id)
-        .returningAll()
-        .executeTakeFirstOrThrow()
+      const secretEncrypted = await encryptWebhookValue(
+        options.encryptionSecret,
+        endpointId,
+        'secret',
+        secret
+      )
+      // Read and replaced under the row's lock, so two rotations at once each keep the secret
+      // they replaced signing for a day.
+      const row = await database.transaction().execute(async (transaction) => {
+        const current = await transaction
+          .selectFrom('webhookEndpoint')
+          .select(['id', 'secretEncrypted'])
+          .where('id', '=', endpointId)
+          .where('workspaceId', '=', workspaceId)
+          .forUpdate()
+          .executeTakeFirst()
+        if (!current) throw new WebhookNotFoundError()
+        const at = now()
+        return transaction
+          .updateTable('webhookEndpoint')
+          .set({
+            secretEncrypted,
+            previousSecretEncrypted: current.secretEncrypted,
+            previousSecretExpiresAt: new Date(at.getTime() + WEBHOOK_PREVIOUS_SECRET_MS),
+            updatedAt: at
+          })
+          .where('id', '=', current.id)
+          .returningAll()
+          .executeTakeFirstOrThrow()
+      })
       return { endpoint: endpointView(row), secret }
     },
 
@@ -299,6 +319,7 @@ export function createWebhookEndpointService(
       await requireAdmin(userId, workspaceId)
       await requirePlan(workspaceId)
       const endpoint = await endpointRow(workspaceId, endpointId)
+      if (endpoint.paused) throw new WebhookPausedError()
       const workspace = await database
         .selectFrom('workspace')
         .select(['id', 'name'])
@@ -347,6 +368,7 @@ export function createWebhookEndpointService(
       await requireAdmin(userId, workspaceId)
       await requirePlan(workspaceId)
       const endpoint = await endpointRow(workspaceId, endpointId)
+      if (endpoint.paused) throw new WebhookPausedError()
       const delivery = await database
         .selectFrom('webhookDelivery')
         .select(['eventId', 'type', 'payloadEncrypted'])

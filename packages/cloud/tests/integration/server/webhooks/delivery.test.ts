@@ -33,7 +33,7 @@ type Answer = number | WebhookTransportError
 async function setUp(
   runtime: CloudTestDatabase,
   events: SubscribableWebhookEvent[],
-  options: { includeCommentText?: boolean } = {}
+  options: { includeCommentText?: boolean; webhooksAllowed?: boolean } = {}
 ) {
   const { database } = runtime
   const workspaceId = crypto.randomUUID()
@@ -71,12 +71,15 @@ async function setUp(
   })
   const sent: WebhookRequest[] = []
   const answers: Answer[] = []
+  /** Runs as a request reaches the receiver, before it answers. */
+  const onSend: (() => Promise<void>)[] = []
   const paused: WebhookPause[] = []
   const deliveries = createWebhookDeliveryService(database, {
     encryptionSecret: SECRET,
     transport: {
       async send(request) {
         sent.push(request)
+        await onSend.shift()?.()
         const answer = answers.shift() ?? 200
         if (answer instanceof WebhookTransportError) throw answer
         return { status: answer }
@@ -84,7 +87,8 @@ async function setUp(
     },
     onPaused: async (pause) => {
       paused.push(pause)
-    }
+    },
+    webhooksAllowed: async () => options.webhooksAllowed ?? true
   })
   const document = recorder.document({ id: crypto.randomUUID(), name: 'Checkout', kind: 'design' })
   const created = () =>
@@ -115,6 +119,7 @@ async function setUp(
     deliveries,
     sent,
     answers,
+    onSend,
     paused,
     document,
     created,
@@ -352,6 +357,91 @@ describe('webhook delivery', () => {
       await hook.deliveries.deliverPending({ ...DELIVERY, batchSize: 1 })
       expect(await pruneWebhookDeliveries(runtime.database, new Date(Date.now() + DAY_MS))).toBe(1)
       expect((await hook.rows()).map((row) => row.status)).toEqual(['pending'])
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('a delivery claimed before its endpoint was turned off is not sent', async () => {
+    const runtime = await createCloudTestDatabase()
+    try {
+      const hook = await setUp(runtime, ['document.created'])
+      await hook.created()
+      await hook.created()
+      // The first send turns the endpoint off while the batch still holds the second row.
+      hook.onSend.push(async () => {
+        await runtime.database.updateTable('webhookEndpoint').set({ paused: 'disabled' }).execute()
+      })
+      const result = await hook.deliveries.deliverPending(DELIVERY)
+      expect(result).toMatchObject({ claimed: 2, delivered: 1, failed: 1 })
+      expect(hook.sent).toHaveLength(1)
+      expect((await hook.rows()).map((row) => row.lastError).toSorted()).toEqual([
+        'endpoint_paused',
+        null
+      ])
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('a workspace whose plan dropped webhooks sends nothing more', async () => {
+    const runtime = await createCloudTestDatabase()
+    try {
+      const hook = await setUp(runtime, ['document.created'], { webhooksAllowed: false })
+      await hook.created()
+      expect(await hook.deliveries.deliverPending(DELIVERY)).toMatchObject({ failed: 1 })
+      expect(hook.sent).toEqual([])
+      expect((await hook.rows())[0]?.lastError).toBe('feature_unavailable')
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('a success between failures starts the failing run over', async () => {
+    const runtime = await createCloudTestDatabase()
+    try {
+      const hook = await setUp(runtime, ['document.created'])
+      await hook.created()
+      await hook.created()
+      const now = new Date()
+      // Claimed together, failing long enough to pause; the first one succeeds.
+      await runtime.database
+        .updateTable('webhookEndpoint')
+        .set({ failingSince: new Date(now.getTime() - WEBHOOK_FAILING_PAUSE_MS) })
+        .execute()
+      hook.answers.push(200, 500)
+      await hook.deliveries.deliverPending({ ...DELIVERY, now })
+      expect(await hook.state()).toEqual({ paused: null, failingSince: now })
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('a change after its window ran out opens a new window instead of replacing what is due', async () => {
+    const runtime = await createCloudTestDatabase()
+    try {
+      const hook = await setUp(runtime, ['document.changed'])
+      let at = new Date()
+      const recorder = createWebhookRecorder({
+        encryptionSecret: SECRET,
+        publicURL: 'https://cloud.example.com',
+        now: () => at
+      })
+      const changed = (revision: string) =>
+        recorder.record(runtime.database, {
+          workspaceId: hook.workspaceId,
+          type: 'document.changed',
+          actor: { userId: alice.id },
+          data: { document: hook.document, revision: { id: revision, savedAt: at.toISOString() } }
+        })
+      await changed('first')
+      at = new Date(at.getTime() + DOCUMENT_CHANGED_WINDOW_MS + 1)
+      await changed('second')
+      await hook.deliveries.deliverPending({ ...DELIVERY, now: at })
+      expect(hook.sent.map((request) => body(request).data)).toEqual([
+        { document: hook.document, revision: expect.objectContaining({ id: 'first' }) }
+      ])
+      expect((await hook.rows()).filter((row) => row.status === 'pending')).toHaveLength(1)
     } finally {
       await runtime.close()
     }

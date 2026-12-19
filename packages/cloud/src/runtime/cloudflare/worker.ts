@@ -62,6 +62,12 @@ function keptAlive(
 }
 
 /**
+ * How many webhooks a request sends once it is done: each may take a slow receiver's whole
+ * deadline, and `waitUntil` gives the Worker only so long after the response.
+ */
+const AFTER_REQUEST_WEBHOOKS = 5
+
+/**
  * What one request or cron run needs. Workers can't share connections between requests, so each
  * gets its own database client, closed once its background work settles.
  */
@@ -115,13 +121,11 @@ function cloudServices(
     transport: createCloudflareWebhookTransport({
       allowPrivateAddresses: config.webhookAllowPrivateAddresses
     }),
+    policy: createConfiguredCloudPolicy(config, database),
     email: transport ? email : undefined
   })
-  const deliverWebhooks = () =>
-    webhooks.deliverPending({
-      batchSize: config.webhookBatchSize,
-      leaseDurationMs: config.webhookLeaseDurationMs
-    })
+  const deliverWebhooks = (batchSize = config.webhookBatchSize) =>
+    webhooks.deliverPending({ batchSize, leaseDurationMs: config.webhookLeaseDurationMs })
   return {
     config,
     database,
@@ -139,10 +143,12 @@ function cloudServices(
     finish() {
       context.waitUntil(
         Promise.allSettled(background)
-          .then(() => (webhooksQueued ? deliverWebhooks() : undefined))
-          .catch((error: unknown) => reportError('Sending webhooks failed', error, 'webhooks'))
+          // Email first, as sign-in links wait on it; then a few of the webhooks the request
+          // queued, which `waitUntil` has time for, leaving the rest to the cron.
           .then(() => (enqueued && transport ? deliver() : undefined))
           .catch((error: unknown) => reportError('Sending email failed', error, 'email'))
+          .then(() => (webhooksQueued ? deliverWebhooks(AFTER_REQUEST_WEBHOOKS) : undefined))
+          .catch((error: unknown) => reportError('Sending webhooks failed', error, 'webhooks'))
           .then(() => database.destroy())
       )
     }

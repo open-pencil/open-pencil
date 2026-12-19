@@ -154,6 +154,7 @@ async function startConfiguredServer(
     transport: createNodeWebhookTransport({
       allowPrivateAddresses: config.webhookAllowPrivateAddresses
     }),
+    policy,
     email: emailTransport ? email : undefined
   })
   const webhookWorker = startPeriodicWorker({
@@ -167,19 +168,24 @@ async function startConfiguredServer(
       void reportCloudError(reportError, 'Webhook worker failed', error, { source: 'webhooks' })
   })
   // A delivery queued by a request goes out right after it, not at the worker's next pass; the
-  // claim keeps a pass that runs meanwhile from sending it twice.
-  let sendingSoon = false
+  // claim keeps a pass that runs meanwhile from sending it twice. Shutdown waits for these passes,
+  // so none loses its result to a closed database.
+  let sendSoon: ReturnType<typeof setTimeout> | undefined
+  const sending = new Set<Promise<unknown>>()
   const sendWebhooksSoon = () => {
-    if (sendingSoon) return
-    sendingSoon = true
-    setTimeout(() => {
-      sendingSoon = false
-      webhookWorker.runOnce().catch(
-        (error: unknown) =>
-          void reportCloudError(reportError, 'Webhook delivery failed', error, {
-            source: 'webhooks'
-          })
-      )
+    if (sendSoon) return
+    sendSoon = setTimeout(() => {
+      sendSoon = undefined
+      const pass = webhookWorker
+        .runOnce()
+        .catch(
+          (error: unknown) =>
+            void reportCloudError(reportError, 'Webhook delivery failed', error, {
+              source: 'webhooks'
+            })
+        )
+        .finally(() => sending.delete(pass))
+      sending.add(pass)
     }, 0)
   }
   const app = createCloudApp({
@@ -243,7 +249,9 @@ async function startConfiguredServer(
       await cleanup?.stop()
       await cleanupDatabase?.destroy()
       await emailWorker?.stop()
+      clearTimeout(sendSoon)
       await webhookWorker.stop()
+      await Promise.allSettled(sending)
       await database.destroy()
     }
   }
