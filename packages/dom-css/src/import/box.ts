@@ -281,11 +281,11 @@ function applyRadii(node: SceneNode, style: DesignStyleDeclaration, box: Size | 
   const bottomLeft = radius('border-bottom-left-radius')
 
   const corners = [topLeft, topRight, bottomRight, bottomLeft]
-  // A runtime that reports only the longhands, as computed styles do, gives four equal corners
-  // for one radius.
-  const uniform =
-    cornerRadius ??
-    (corners.every((corner) => corner !== null && corner === topLeft) ? topLeft : null)
+  // Computed styles report the longhands alone, four equal corners for one radius. They are what
+  // the page draws, so a shorthand beside all four is the `style` attribute's, which lost.
+  const reported = corners.every((corner) => corner !== null)
+  const same = corners.every((corner) => corner === topLeft)
+  const uniform = reported ? (same ? topLeft : null) : cornerRadius
   if (uniform !== null) node.cornerRadius = uniform
   if (corners.every((corner) => corner === null)) return
 
