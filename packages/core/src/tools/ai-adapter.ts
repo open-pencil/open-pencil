@@ -372,7 +372,7 @@ export function buildDebugLog(entries: ToolLogEntry[]): ToolDebugLog {
       callCounts.set(key, { args: entry.args, count: 1, mutates: entry.mutates })
     }
 
-    if (entry.mutates && !entry.error && entry.unchangedProps?.length) {
+    if (entry.mutates && entry.error === undefined && entry.unchangedProps?.length) {
       noopMutations.push(entry)
     }
   }

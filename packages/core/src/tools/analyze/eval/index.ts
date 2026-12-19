@@ -18,12 +18,14 @@ export class ScriptError extends Error {
   }
 }
 
+const NO_MESSAGE = 'The script threw a value that has no message'
+
 /** Reading what a script threw runs its code too, such as a `toString` that throws. */
 function scriptErrorMessage(cause: unknown): string {
   try {
-    return String(errorMessage(cause))
+    return String(errorMessage(cause)) || NO_MESSAGE
   } catch {
-    return 'The script threw a value that has no message'
+    return NO_MESSAGE
   }
 }
 

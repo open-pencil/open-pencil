@@ -71,3 +71,9 @@ test('a script that throws a value with no message still fails as a script error
     run('throw Object.assign(new Error(), { message: Object.create(null) })')
   ).rejects.toBeInstanceOf(ScriptError)
 })
+
+test('a script error with an empty message still says the script failed', async () => {
+  await expect(run('throw new TypeError()')).rejects.toThrow(
+    'The script threw a value that has no message'
+  )
+})
