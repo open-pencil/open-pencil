@@ -1,43 +1,62 @@
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import {
   canQuickAddShape,
-  QUICK_ADD_HANDLE,
+  createSceneGeometry,
+  hitTestQuickAddHandles,
   quickAddHandles,
-  worldToScreen
+  worldToScreen,
+  type QuickAddHover
 } from '@open-pencil/core/geometry'
 
+import { editsPaintHandles } from '#vue/shared/input/paint-handles'
 import type { DragState } from '#vue/shared/input/types'
+import { startTyping } from '#vue/shared/input/typing'
 
 import { createConnectorDrag } from './draw'
 
-function quickAddHandleAt(editor: Editor, sx: number, sy: number) {
+/** The quick-add handle of the only selected shape that a screen point is near. */
+export function resolveQuickAddHover(editor: Editor, sx: number, sy: number): QuickAddHover | null {
   const { state, graph } = editor
-  if (!resolveEditorProfile(state).quickAddHandles || state.selectedIds.size !== 1) return null
-  const [id] = state.selectedIds
-  const node = graph.getNode(id)
+  if (state.activeTool !== 'SELECT' || state.selectedIds.size !== 1 || state.nodeEditState)
+    return null
+  if (!resolveEditorProfile(state).quickAddHandles || editsPaintHandles(editor)) return null
+  const [nodeId] = state.selectedIds
+  const node = graph.getNode(nodeId)
   if (!node || !canQuickAddShape(graph, node, state.currentPageId)) return null
-  const hit = quickAddHandles(graph, node, state).find(
-    ({ point }) => Math.hypot(point.x - sx, point.y - sy) <= QUICK_ADD_HANDLE.hitRadius
-  )
-  return hit ? { id, side: hit.side } : null
+  // Where an open Motion timeline draws the shape, as its handles are drawn.
+  const geometry = createSceneGeometry(graph, state.rotationPreview, editor.motionView())
+  const hit = hitTestQuickAddHandles(quickAddHandles(graph, node, state, geometry), {
+    x: sx,
+    y: sy
+  })
+  return hit && { nodeId, ...hit }
 }
 
 /** The pointer cursor over a selected shape's quick-add handle. */
 export function quickAddCursor(editor: Editor, cx: number, cy: number): string | null {
   const screen = worldToScreen(editor.state, { x: cx, y: cy })
-  return quickAddHandleAt(editor, screen.x, screen.y) ? 'pointer' : null
+  return resolveQuickAddHover(editor, screen.x, screen.y)?.active ? 'pointer' : null
 }
 
-/** Starts a connector from a quick-add handle; a click creates its other shape. */
+/**
+ * Starts a connector from a quick-add handle; a click adds its other shape instead, whose label
+ * takes typing at once, as in FigJam.
+ */
 export function tryStartQuickAdd(
   editor: Editor,
   sx: number,
   sy: number,
   setDrag: (drag: DragState) => void
 ): boolean {
-  const hit = quickAddHandleAt(editor, sx, sy)
-  if (!hit || !editor.connectorBeginFromShape(hit.id, hit.side)) return false
+  const hit = resolveQuickAddHover(editor, sx, sy)
+  if (!hit?.active || !editor.connectorBeginFromShape(hit.nodeId, hit.side)) return false
   const { x, y } = editor.screenToCanvas(sx, sy)
-  setDrag(createConnectorDrag(x, y, sx, sy, editor, {}))
+  const drag = createConnectorDrag(x, y, sx, sy, editor, {})
+  const commit = () => {
+    const addedId = editor.connectorRelease(drag.x, drag.y, drag.moved, drag.modifiers)
+    const added = addedId ? editor.graph.getNode(addedId) : undefined
+    if (added) startTyping(editor, added)
+  }
+  setDrag(Object.assign(drag, { commit }))
   return true
 }

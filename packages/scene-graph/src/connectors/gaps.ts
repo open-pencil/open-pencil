@@ -1,4 +1,4 @@
-import type { StrokeCap } from '../types'
+import type { SceneNode, StrokeCap } from '../types'
 import type { ConnectorRouteEnd } from './sides'
 
 type GapTable = readonly (readonly [number, number])[]
@@ -43,6 +43,15 @@ const CAP_GAPS: Record<StrokeCap, { start: GapTable; end: GapTable }> = {
   TRIANGLE_FILLED: { start: TRIANGLE_GAP, end: TRIANGLE_GAP },
   DIAMOND_FILLED: { start: ON_EDGE, end: ON_EDGE },
   CIRCLE_FILLED: { start: ON_EDGE, end: ON_EDGE }
+}
+
+/**
+ * How far a layer's outline reaches past its box: FigJam keeps connectors clear of a shape's
+ * stroke, centred on its edge, hidden or not; a shape with no stroke, or another layer's stroke,
+ * does not count.
+ */
+export function connectorOutline(node: SceneNode): number {
+  return node.type === 'SHAPE_WITH_TEXT' && node.strokes.length > 0 ? node.strokeWeight / 2 : 0
 }
 
 function interpolate(table: GapTable, x: number): number {

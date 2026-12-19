@@ -263,14 +263,21 @@ export function buildResizeCursor(angleDeg: number): string {
 
 /**
  * Whether a canvas point takes the rotation of a multi-selection's box: its top handle, drawn
- * `ROTATION_HANDLE_DISTANCE` screen pixels beyond the top edge, or the zone just outside a corner.
+ * `ROTATION_HANDLE_DISTANCE` screen pixels beyond the top edge where `topHandle` has it, or the
+ * zone just outside a corner.
  */
-export function hitTestBoxRotation(cx: number, cy: number, box: Rect, zoom: number): boolean {
+export function hitTestBoxRotation(
+  cx: number,
+  cy: number,
+  box: Rect,
+  zoom: number,
+  topHandle = true
+): boolean {
   if (!hasTransformHandles(box.width * zoom, box.height * zoom)) return false
   const dx = cx - (box.x + box.width / 2)
   const dy = cy - (box.y - ROTATION_HANDLE_DISTANCE / zoom)
   const radius = HANDLE_HIT_RADIUS / zoom
-  if (dx * dx + dy * dy <= radius * radius) return true
+  if (topHandle && dx * dx + dy * dy <= radius * radius) return true
   return transformZoneAt({ x: cx, y: cy }, box, zoom)?.kind === 'rotate'
 }
 

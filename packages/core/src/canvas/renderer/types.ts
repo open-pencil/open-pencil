@@ -18,7 +18,7 @@ import type {
   ShaderEdit,
   ShapeHandleHover
 } from '#core/editor/types'
-import type { RotationPreview } from '#core/geometry'
+import type { QuickAddHover, RotationPreview } from '#core/geometry'
 import type { TextEditor } from '#core/text/editor'
 
 /** Selection chrome on the canvas and the text drawn on it, such as size pills and ruler badges. */
@@ -127,6 +127,9 @@ export interface RenderOverlays {
   shapeHandleHover?: ShapeHandleHover | null
   /** The selection tool can start a connector from a shape. */
   quickAddHandles?: boolean
+  quickAddHover?: QuickAddHover | null
+  /** False leaves out the handle above a selection that turns it, as the Scale tool and boards do. */
+  rotationHandle?: boolean
   /** The layer a connector end would attach to, outlined with its magnets. */
   connectorTarget?: ConnectorTarget | null
   penState?: {
@@ -151,6 +154,4 @@ export interface RenderOverlays {
   designIssues?: DesignIssueOverlay | null
   textMatches?: TextMatchOverlay | null
   codeFocusNodeId?: string | null
-  /** The Scale tool hides the rotation handle, since it only scales. */
-  scaleTool?: boolean
 }

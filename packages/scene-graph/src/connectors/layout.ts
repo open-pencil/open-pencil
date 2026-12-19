@@ -7,6 +7,7 @@ import Matrix from '../matrix'
 import type { Rect, Vector } from '../primitives'
 import type { ConnectorControlPoint, ConnectorEndpoint, SceneNode, StrokeCap } from '../types'
 import { elbowControlPoints } from './controls'
+import { connectorOutline } from './gaps'
 import { CONNECTOR_LABEL_PADDING, placeConnectorLabel, type ConnectorLabelLayout } from './label'
 import { connectorNetwork, piecesBounds, type ConnectorPiece } from './pieces'
 import { routeConnectorBySides, type ConnectorRouteControls } from './route'
@@ -52,9 +53,7 @@ function routeEnd(
     point: { x: 0, y: 0 },
     magnet: endpoint.magnet,
     cap,
-    // FigJam keeps connectors clear of a shape's stroke, centred on its edge, hidden or not; a
-    // shape with no stroke, or another layer's stroke, does not count.
-    outline: node.type === 'SHAPE_WITH_TEXT' && node.strokes.length > 0 ? node.strokeWeight / 2 : 0
+    outline: connectorOutline(node)
   }
 }
 

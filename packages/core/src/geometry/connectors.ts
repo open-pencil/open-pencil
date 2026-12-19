@@ -1,3 +1,5 @@
+import { minBy } from 'es-toolkit'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   connectorLineEnds,
@@ -21,8 +23,18 @@ const QUICK_ADD_SHAPE_TYPES: ReadonlySet<SceneNode['type']> = new Set([
   'STICKY'
 ])
 
-/** A quick-add handle's offset from the shape, drawn size, and pointer hit reach, in screen pixels. */
-export const QUICK_ADD_HANDLE = { distance: 40, radius: 9, hitRadius: 10, crossHalf: 4 }
+/**
+ * FigJam's quick-add handles in screen pixels: how far their centres sit from the shape, how near
+ * the pointer turns a dot into an arrow, and the radius of the arrow's button, which takes a press.
+ */
+export const QUICK_ADD_HANDLE = { distance: 20, nearRadius: 36, radius: 14 }
+
+/** The quick-add handle the pointer is near, and whether it is on it, where a press lands. */
+export interface QuickAddHover {
+  nodeId: string
+  side: ConnectorSide
+  active: boolean
+}
 
 /** Shapes on the current page whose ancestor chain is visible and unlocked. */
 export function canQuickAddShape(graph: SceneGraph, node: SceneNode, pageId: string): boolean {
@@ -33,24 +45,41 @@ export function canQuickAddShape(graph: SceneGraph, node: SceneNode, pageId: str
   )
 }
 
-/** Four handle centres, kept clear of selection labels in screen pixels. */
+/** The four handle centres on screen, where `geometry` draws the shape. */
 export function quickAddHandles(
   graph: SceneGraph,
   node: SceneNode,
   viewport: ViewportTransform,
   geometry: SceneGeometry = createSceneGeometry(graph)
 ) {
+  const { width, height } = geometry.node(node)
   const distance = QUICK_ADD_HANDLE.distance / viewport.zoom
   const points: { side: ConnectorSide; local: Vector }[] = [
-    { side: 'TOP', local: { x: node.width / 2, y: -distance } },
-    { side: 'RIGHT', local: { x: node.width + distance, y: node.height / 2 } },
-    { side: 'BOTTOM', local: { x: node.width / 2, y: node.height + distance } },
-    { side: 'LEFT', local: { x: -distance, y: node.height / 2 } }
+    { side: 'TOP', local: { x: width / 2, y: -distance } },
+    { side: 'RIGHT', local: { x: width + distance, y: height / 2 } },
+    { side: 'BOTTOM', local: { x: width / 2, y: height + distance } },
+    { side: 'LEFT', local: { x: -distance, y: height / 2 } }
   ]
   return points.map(({ side, local }) => ({
     side,
     point: geometry.toScreen(node, local, viewport)
   }))
+}
+
+/** The quick-add handle nearest a screen point, within the reach that turns its dot into an arrow. */
+export function hitTestQuickAddHandles(
+  handles: ReturnType<typeof quickAddHandles>,
+  pointer: Vector
+): { side: ConnectorSide; active: boolean } | null {
+  const nearest = minBy(
+    handles.map(({ side, point }) => ({
+      side,
+      distance: Math.hypot(point.x - pointer.x, point.y - pointer.y)
+    })),
+    ({ distance }) => distance
+  )
+  if (!nearest || nearest.distance > QUICK_ADD_HANDLE.nearRadius) return null
+  return { side: nearest.side, active: nearest.distance <= QUICK_ADD_HANDLE.radius }
 }
 
 /** Where a connector's line starts and ends on screen, where its end handles sit. */

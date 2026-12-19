@@ -1,12 +1,4 @@
-import {
-  canvasRootId,
-  editedBlurRamp,
-  hasShaderHandles,
-  editedGradient,
-  editedMesh,
-  resolveEditorProfile,
-  type Editor
-} from '@open-pencil/core'
+import { canvasRootId, resolveEditorProfile, type Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { tryStartBlurRampDrag } from '#vue/shared/input/blur-ramp'
@@ -17,6 +9,7 @@ import { tryStartGradientDrag } from '#vue/shared/input/gradient'
 import { tryStartLineEndDrag } from '#vue/shared/input/line/end'
 import { tryStartMeshDrag } from '#vue/shared/input/mesh'
 import { drawnGrip, restingPoint } from '#vue/shared/input/motion'
+import { editsPaintHandles } from '#vue/shared/input/paint-handles'
 import { tryStartSelectionResize } from '#vue/shared/input/resize/selection'
 import { tryStartResize } from '#vue/shared/input/resize/start'
 import { tryStartScale } from '#vue/shared/input/scale'
@@ -79,12 +72,7 @@ function tryStartHandleDrag(
   if (tryStartBlurRampDrag(editor, sx, sy, setDrag)) return true
   if (tryStartMeshDrag(editor, sx, sy, setDrag)) return true
   if (tryStartShaderDrag(editor, sx, sy, setDrag)) return true
-  // An open gradient's, mesh's, blur's, or shader's handles replace the layer's selection handles,
-  // which then do not respond.
-  if (editedGradient(editor.graph, editor.state.gradientEdit)) return false
-  if (editedMesh(editor.graph, editor.state.meshEdit)) return false
-  if (editedBlurRamp(editor.graph, editor.state.blurRampEdit)) return false
-  if (hasShaderHandles(editor.graph, editor.state.shaderEdit)) return false
+  if (editsPaintHandles(editor)) return false
   if (tryStartQuickAdd(editor, sx, sy, setDrag)) return true
   if (tryStartShapeHandleDrag(editor, sx, sy, altKey, setDrag)) return true
   if (tryStartConnectorEndDrag(editor, sx, sy, setDrag)) return true

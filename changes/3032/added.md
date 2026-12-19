@@ -1,1 +1,1 @@
-- Selecting a shape on a board shows four quick-add handles around it: clicking one adds or connects a shape in that direction in one undo step, and dragging starts a connector from that side.
+- Selecting a shape or sticky note on a board shows four handles around it, as in FigJam: clicking one adds a connected copy on that side and starts typing in it, or connects the shape already there, and dragging one draws a connector from that side.

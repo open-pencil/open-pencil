@@ -344,7 +344,7 @@ describe('quick add connected shapes', () => {
     })
     const geometry = createSceneGeometry(editor.graph)
     const center = geometry.toWorld(node, { x: 40, y: 30 })
-    const delta = geometry.direction(node, { x: 160, y: 0 })
+    const delta = geometry.direction(node, { x: 224, y: 0 })
     const id = editor.quickAddConnectedShape(node.id, 'RIGHT')
     if (!id) throw new Error('quick add did not create a shape')
     const copy = editor.graph.getNode(id)
@@ -374,7 +374,7 @@ describe('quick add connected shapes', () => {
     const copy = editor.graph.getNode(id)
     if (!copy) throw new Error('quick add did not preserve the copy')
     expect(copy.x).toBeCloseTo(100)
-    expect(copy.y).toBeCloseTo(380)
+    expect(copy.y).toBeCloseTo(444)
     expect(copy.rotation).toBe(90)
     const [connector] = connectors(editor)
     expect(connector.connectorStart).toMatchObject({ nodeId: node.id, magnet: 'BOTTOM' })
@@ -383,9 +383,9 @@ describe('quick add connected shapes', () => {
     editor.dispose()
   })
   test.each([
-    ['TOP', 0, -280, 'BOTTOM'],
-    ['BOTTOM', 0, 280, 'TOP'],
-    ['LEFT', -280, 0, 'RIGHT']
+    ['TOP', 0, -344, 'BOTTOM'],
+    ['BOTTOM', 0, 344, 'TOP'],
+    ['LEFT', -344, 0, 'RIGHT']
   ] as const)('adds a connected shape on the %s side', (side, x, y, opposite) => {
     const editor = createEditor()
     const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
@@ -439,7 +439,7 @@ describe('quick add connected shapes', () => {
     const copyId = editor.quickAddConnectedShape(a.id, 'RIGHT')
     if (!copyId) throw new Error('quick add did not create a shape')
     const copy = editor.graph.getNode(copyId)
-    expect(copy).toMatchObject({ type: 'RECTANGLE', x: 280, y: 0, width: 200, height: 200 })
+    expect(copy).toMatchObject({ type: 'RECTANGLE', x: 344, y: 0, width: 200, height: 200 })
     const [connector] = connectors(editor)
     expect(connector.connectorStart).toMatchObject({ nodeId: a.id, magnet: 'RIGHT' })
     expect(connector.connectorEnd).toMatchObject({ nodeId: copyId, magnet: 'LEFT' })
@@ -480,6 +480,64 @@ describe('quick add connected shapes', () => {
     const parts = stickyCopy && stickySublayers(editor.graph, stickyCopy)
     expect(parts?.body.text).toBe('')
     expect(parts?.author.text).toBe('Ada')
+    editor.dispose()
+  })
+
+  test('clicking a side twice selects the joined shape instead of stacking a second connector', () => {
+    const { editor, a } = setup()
+    const copyId = editor.quickAddConnectedShape(a.id, 'RIGHT')
+    const step = editor.undo.peekUndo()
+    editor.select([a.id])
+    expect(editor.quickAddConnectedShape(a.id, 'RIGHT')).toBe(copyId)
+    expect([...editor.state.selectedIds]).toEqual([copyId ?? ''])
+    expect(connectors(editor)).toHaveLength(1)
+    expect(editor.undo.peekUndo()).toBe(step)
+    editor.dispose()
+  })
+
+  test('a copy stays in the section around its shape, and goes on the page outside it', () => {
+    const editor = createEditor()
+    const page = editor.state.currentPageId
+    const section = editor.graph.createNode('SECTION', page, {
+      x: 100,
+      y: 100,
+      width: 600,
+      height: 400
+    })
+    const shape = createShapeWithText(editor.graph, section.id, { x: 20, y: 20 })
+    const inside = editor.graph.getNode(editor.quickAddConnectedShape(shape.id, 'RIGHT') ?? '')
+    expect(inside).toMatchObject({ parentId: section.id, x: 340, y: 20 })
+    const outside = editor.graph.getNode(editor.quickAddConnectedShape(shape.id, 'BOTTOM') ?? '')
+    expect(outside).toMatchObject({ parentId: page, x: 120, y: 440 })
+    editor.dispose()
+  })
+
+  test('a copied label keeps no list of the text it was cleared of', () => {
+    const editor = createEditor()
+    const shape = createShapeWithText(editor.graph, editor.state.currentPageId, {}, { text: 'One' })
+    const label = generatedFrameText(editor.graph, shape)
+    if (!label) throw new Error('Missing label')
+    editor.graph.updateNode(label.id, {
+      textParagraphs: [{ listType: 'UNORDERED', indentation: 1 }]
+    })
+    const copy = editor.graph.getNode(editor.quickAddConnectedShape(shape.id, 'RIGHT') ?? '')
+    const copied = copy && generatedFrameText(editor.graph, copy)
+    expect([copied?.text, copied?.textParagraphs]).toEqual(['', []])
+    editor.dispose()
+  })
+
+  test('a host that takes the connector tool away ends a connector begun at a handle', () => {
+    const { editor, a } = setup()
+    editor.setDocumentKind('board')
+    editor.select([a.id])
+    editor.connectorBeginFromShape(a.id, 'RIGHT')
+    editor.setHostRestrictions({ tools: new Set(['SELECT', 'HAND', 'CONNECTOR']) })
+    editor.connectorDrag(350, 100)
+    expect(connectors(editor)).toHaveLength(1)
+    editor.setHostRestrictions({ tools: new Set(['SELECT', 'HAND']) })
+    expect(editor.connectorRelease(350, 100, true)).toBeNull()
+    expect(connectors(editor)).toHaveLength(0)
+    expect(editor.undo.isRecording).toBe(false)
     editor.dispose()
   })
 })

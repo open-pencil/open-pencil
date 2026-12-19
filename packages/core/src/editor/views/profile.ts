@@ -57,6 +57,8 @@ type DocumentBehaviour = Pick<
   | 'minimap'
   | 'panelsOpen'
   | 'quickAddHandles'
+  | 'sizeLabels'
+  | 'rotationHandle'
 >
 
 /** What the canvas's view decides: how the pointer, keys, chrome, and panels behave. */
@@ -78,7 +80,9 @@ const DESIGN_BEHAVIOUR: DocumentBehaviour = {
   filmstrip: false,
   minimap: true,
   panelsOpen: true,
-  quickAddHandles: false
+  quickAddHandles: false,
+  sizeLabels: true,
+  rotationHandle: true
 }
 
 const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
@@ -101,7 +105,9 @@ const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
     filmstrip: false,
     minimap: true,
     panelsOpen: false,
-    quickAddHandles: true
+    quickAddHandles: true,
+    sizeLabels: false,
+    rotationHandle: false
   }
 }
 

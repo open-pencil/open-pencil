@@ -36,7 +36,9 @@ describe('canvas view profiles', () => {
       filmstrip: false,
       minimap: true,
       panelsOpen: true,
-      quickAddHandles: false
+      quickAddHandles: false,
+      sizeLabels: true,
+      rotationHandle: true
     })
   })
 
@@ -69,7 +71,9 @@ describe('canvas view profiles', () => {
       filmstrip: false,
       minimap: true,
       panelsOpen: true,
-      quickAddHandles: false
+      quickAddHandles: false,
+      sizeLabels: true,
+      rotationHandle: true
     })
   })
 
@@ -165,6 +169,8 @@ describe('document kinds', () => {
       false,
       true
     ])
+    // FigJam shows no size under a selection, and turns layers from their corners only.
+    expect([profile.sizeLabels, profile.rotationHandle]).toEqual([false, false])
     // FigJam colours a section's title from its outline.
     expect(profile.sectionTitles).toBe('outline')
   })

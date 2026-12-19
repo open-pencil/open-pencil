@@ -20,11 +20,12 @@ import {
 } from '#core/canvas/overlays'
 import { drawAIOverlays } from '#core/canvas/overlays/ai'
 import { drawComponentSetBorders } from '#core/canvas/overlays/component-sets'
-import { drawConnectorTarget, drawQuickAddHandles } from '#core/canvas/overlays/connectors'
+import { drawConnectorTarget } from '#core/canvas/overlays/connectors'
 import { drawDropTarget, drawEditingText } from '#core/canvas/overlays/feedback'
 import { drawBlurRampHandles } from '#core/canvas/overlays/handles/blur-ramp'
 import { drawGradientHandles } from '#core/canvas/overlays/handles/gradient'
 import { drawMeshHandles } from '#core/canvas/overlays/handles/mesh'
+import { drawQuickAddHandles } from '#core/canvas/overlays/handles/quick-add'
 import { drawShaderHandles } from '#core/canvas/overlays/handles/shader'
 import { drawShapeHandles } from '#core/canvas/overlays/handles/shape'
 import { drawLayoutOutlines } from '#core/canvas/overlays/layout-outlines'
@@ -114,10 +115,9 @@ function drawSelectionOrEditHandles(
     !overlays.playing &&
     !overlays.transforming &&
     r.editHandles &&
-    !overlays.editingTextId &&
     !overlays.nodeEditState
   )
-    drawQuickAddHandles(r, canvas, graph, selectedIds)
+    drawQuickAddHandles(r, canvas, graph, selectedIds, overlays)
   if (!overlays.transforming && r.editHandles)
     drawShapeHandles(
       r,

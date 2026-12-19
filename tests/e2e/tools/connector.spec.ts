@@ -176,7 +176,7 @@ test('quick-add creates a connected shape on a board and undo removes both', asy
     await connectors.showOrigin()
     await connectors.select(ids.A)
     await editor.canvas.waitForRender()
-    const point = connectors.point(240, 100)
+    const point = connectors.point(220, 100)
     const box = await editor.canvas.canvas.boundingBox()
     if (!box) throw new Error('Missing canvas')
     await editor.page.mouse.click(box.x + point.x, box.y + point.y)
@@ -187,7 +187,7 @@ test('quick-add creates a connected shape on a board and undo removes both', asy
     if (!copyId) throw new Error('Missing connected shape')
     expect(await getNodeById(editor.page, copyId)).toMatchObject({
       type: 'RECTANGLE',
-      x: 280,
+      x: 344,
       y: 0
     })
     await editor.page.keyboard.press('ControlOrMeta+z')
@@ -207,7 +207,7 @@ test('dragging a quick-add handle on a board connects the selected shape even wh
     await connectors.addBoxes([{ name: 'Cover', x: 185, y: 50, width: 30, height: 100 }])
     await connectors.select(ids.A)
     await editor.canvas.waitForRender()
-    await drag([240, 100], [600, 200])
+    await drag([220, 100], [600, 200])
     const connector = await lastConnector()
     expect(connector.start).toMatchObject({ nodeId: ids.A, magnet: 'RIGHT' })
     expect(connector.end?.nodeId).toBe(ids.B)

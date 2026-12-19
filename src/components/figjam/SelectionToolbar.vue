@@ -37,7 +37,7 @@ const emit = defineEmits<{ renameSection: [] }>()
 
 /** Measured in FigJam: the bar's room above a selection, and above layers with quick-add handles. */
 const TOOLBAR_GAP = 16
-const TOOLBAR_GAP_OVER_HANDLES = 56
+const TOOLBAR_GAP_OVER_HANDLES = 40
 
 const store = useEditorStore()
 const styles = tv(theme)()

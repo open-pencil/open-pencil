@@ -44,6 +44,7 @@ export function cloneCanvasPaneState(id: string, source: CanvasPaneState): Canva
     layoutInsertIndicator: null,
     autoLayoutHover: null,
     shapeHandleHover: null,
+    quickAddHover: null,
     penState: null,
     penCursorX: null,
     penCursorY: null,

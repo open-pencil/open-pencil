@@ -1,52 +1,24 @@
-import type { ConnectorEndpoint, SceneNode } from '@open-pencil/scene-graph'
+import type { ConnectorEndpoint } from '@open-pencil/scene-graph'
 import {
   boundEndpoint,
   createConnector,
   layoutConnector,
   type ConnectorSide
 } from '@open-pencil/scene-graph/connectors'
-import { localTransformFromWorld } from '@open-pencil/scene-graph/coordinate'
-import { generatedFrameText } from '@open-pencil/scene-graph/generated'
-import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import {
   connectorAttachment,
-  quickAddTarget,
   type AttachModifiers,
   type ConnectorTarget
 } from '#core/editor/connectors/attach'
-import { recordEdit } from '#core/editor/history/edit'
+import { quickAddConnectedShape, quickAddDirection } from '#core/editor/connectors/quick-add'
 import type { NodePreview } from '#core/editor/nodes/preview'
-import { generatedTextRename } from '#core/editor/text/name'
 import type { EditorContext } from '#core/editor/types'
 import { pushCreatedSubtreesUndo } from '#core/editor/undo'
+import { resolveEditorProfile } from '#core/editor/views/profile'
 import { canQuickAddShape } from '#core/geometry/connectors'
-import { createSceneGeometry, type SceneGeometry } from '#core/geometry/scene'
-
-const QUICK_ADD_GAP = 80
-
-function facingSides({ x, y }: Vector): [ConnectorSide, ConnectorSide] {
-  if (Math.abs(x) > Math.abs(y)) return x > 0 ? ['RIGHT', 'LEFT'] : ['LEFT', 'RIGHT']
-  return y > 0 ? ['BOTTOM', 'TOP'] : ['TOP', 'BOTTOM']
-}
-
-/** A handle follows the layer's axes, but the router's magnets follow the page axes. */
-function quickAddDirection(geometry: SceneGeometry, node: SceneNode, side: ConnectorSide) {
-  const horizontal = node.width + QUICK_ADD_GAP
-  const vertical = node.height + QUICK_ADD_GAP
-  const delta = geometry.direction(
-    node,
-    {
-      TOP: { x: 0, y: -vertical },
-      RIGHT: { x: horizontal, y: 0 },
-      BOTTOM: { x: 0, y: vertical },
-      LEFT: { x: -horizontal, y: 0 }
-    }[side]
-  )
-  const [start, end] = facingSides(delta)
-  return { delta, start, end }
-}
+import { createSceneGeometry } from '#core/geometry/scene'
 
 /** A connector being drawn: where it started, and the layer made once the pointer moved. */
 interface ConnectorDraft {
@@ -68,50 +40,6 @@ interface ConnectorDraft {
  */
 export function createConnectorDrawActions(ctx: EditorContext) {
   let draft: ConnectorDraft | null = null
-
-  /** Copies a shape onto the page beside itself and joins the two in one undo step. */
-  function quickAddConnectedShape(nodeId: string, side: ConnectorSide) {
-    const node = ctx.graph.getNode(nodeId)
-    if (!node || !canQuickAddShape(ctx.graph, node, ctx.state.currentPageId)) return null
-    const geometry = createSceneGeometry(ctx.graph)
-    const { delta, start, end } = quickAddDirection(geometry, node, side)
-    const center = geometry.toWorld(node, { x: node.width / 2, y: node.height / 2 })
-    const page = ctx.graph.getNode(ctx.state.currentPageId)
-    if (!page) return null
-    const placedWorld = Matrix.multiply(
-      Matrix.translated(delta.x, delta.y),
-      geometry.worldMatrix(node)
-    )
-    const placement = localTransformFromWorld(node, placedWorld, geometry.worldMatrix(page))
-    if (!placement) return null
-    const existing = quickAddTarget(ctx.graph, page.id, node.id, {
-      x: center.x + delta.x,
-      y: center.y + delta.y
-    })
-    return recordEdit(ctx, { label: 'Add connected shape', selection: 'restore' }, () => {
-      const destination = existing ?? ctx.graph.cloneTree(node.id, page.id, placement)
-      if (!destination) return null
-      if (!existing) {
-        const label = generatedFrameText(ctx.graph, destination)
-        if (label) {
-          ctx.graph.updateNode(label.id, { text: '', styleRuns: [] })
-          const rename = generatedTextRename(ctx.graph, label.id, '')
-          if (rename) ctx.graph.updateNode(rename.frameId, { name: rename.name })
-          ctx.runLayoutForNode(destination.id)
-        }
-      }
-      const connector = createConnector(ctx.graph, page.id, {
-        start: boundEndpoint(node.id, start),
-        end: boundEndpoint(destination.id, end),
-        startCap: 'NONE',
-        endCap: 'ARROW_LINES'
-      })
-      ctx.runLayoutForNode(connector.id)
-      ctx.setSelectedIds(new Set([destination.id]))
-      ctx.requestRender()
-      return destination.id
-    })
-  }
 
   function setTarget(target: ConnectorTarget | null) {
     ctx.state.connectorTarget = target
@@ -196,8 +124,13 @@ export function createConnectorDrawActions(ctx: EditorContext) {
    * Ends the connector at `point`. A release where the press was, with nothing drawn yet, leaves
    * the start waiting for a second click.
    */
-  function connectorRelease(x: number, y: number, moved: boolean, modifiers: AttachModifiers = {}) {
-    if (!draft) return
+  function connectorRelease(
+    x: number,
+    y: number,
+    moved: boolean,
+    modifiers: AttachModifiers = {}
+  ): string | null {
+    if (!draft) return null
     if (!draft.connectorId && !moved && !draft.clicked) {
       const {
         start: { nodeId },
@@ -205,11 +138,10 @@ export function createConnectorDrawActions(ctx: EditorContext) {
       } = draft
       if (quickAddSide && nodeId) {
         draft = null
-        quickAddConnectedShape(nodeId, quickAddSide)
-        return
+        return quickAddConnectedShape(ctx, nodeId, quickAddSide)
       }
       draft.clicked = true
-      return
+      return null
     }
     connectorDrag(x, y, modifiers)
     const { connectorId, previousSelection, closeEdit } = draft
@@ -218,7 +150,7 @@ export function createConnectorDrawActions(ctx: EditorContext) {
     if (!connectorId || !ctx.graph.getNode(connectorId)) {
       closeEdit?.()
       ctx.undo.discardEdit()
-      return
+      return null
     }
     try {
       pushCreatedSubtreesUndo(ctx, 'Create connector', [connectorId], previousSelection)
@@ -227,6 +159,7 @@ export function createConnectorDrawActions(ctx: EditorContext) {
     }
     ctx.setSelectedIds(new Set())
     ctx.requestRender()
+    return null
   }
 
   function connectorCancel() {
@@ -250,6 +183,10 @@ export function createConnectorDrawActions(ctx: EditorContext) {
   // Another tool leaves a connector a click started unfinished.
   ctx.onEditorEvent('tool:changed', connectorCancel)
   ctx.onEditorEvent('page:changed', connectorCancel)
+  // A host that takes the connector tool away takes a handle's connector with it.
+  ctx.onEditorEvent('document:restrictions-changed', () => {
+    if (draft?.quickAddSide && !resolveEditorProfile(ctx.state).quickAddHandles) connectorCancel()
+  })
 
   return {
     connectorHover,
@@ -258,7 +195,8 @@ export function createConnectorDrawActions(ctx: EditorContext) {
     connectorDrag,
     connectorRelease,
     connectorCancel,
-    quickAddConnectedShape
+    quickAddConnectedShape: (nodeId: string, side: ConnectorSide) =>
+      quickAddConnectedShape(ctx, nodeId, side)
   }
 }
 

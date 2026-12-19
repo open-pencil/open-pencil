@@ -6,6 +6,7 @@ import type { SnapGuide } from '@open-pencil/scene-graph/snap'
 import type { GuidePreview } from '#core/canvas/guides/types'
 import type { ConnectorTarget } from '#core/editor/connectors/attach'
 import type { ShapeHandleHover, EditorContext } from '#core/editor/types'
+import type { QuickAddHover } from '#core/geometry'
 
 export function createSelectionOverlayActions(ctx: EditorContext) {
   function setMarquee(rect: Rect | null) {
@@ -134,6 +135,12 @@ export function createSelectionOverlayActions(ctx: EditorContext) {
     ctx.requestRepaint()
   }
 
+  function setQuickAddHover(hover: QuickAddHover | null) {
+    if (isEqual(ctx.state.quickAddHover, hover)) return
+    ctx.state.quickAddHover = hover
+    ctx.requestRepaint()
+  }
+
   return {
     setConnectorTarget,
     setMarquee,
@@ -153,6 +160,7 @@ export function createSelectionOverlayActions(ctx: EditorContext) {
     setLayoutInsertIndicator,
     setAutoLayoutHover,
     setShapeHandleHover,
+    setQuickAddHover,
     setScaleAnchor
   }
 }

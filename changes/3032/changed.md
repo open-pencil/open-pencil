@@ -1,0 +1,1 @@
+- Boards show no size label or rotation handle around a selection, as in FigJam; drag from just outside a corner to rotate.
