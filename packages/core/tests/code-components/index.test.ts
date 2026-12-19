@@ -14,6 +14,7 @@ import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import {
   codeComponentKey,
   codePropControls,
+  codeComponentName,
   projectCodeComponent,
   codeSourceLayers,
   withCodeSource,
@@ -386,4 +387,16 @@ test("a project's module is a component by its file, drawn again when the module
   )
   // A file that stands alone hashes as before modules were kept.
   expect(codeComponentKey(COMPONENT)).toBe(codeComponentKey({ ...COMPONENT, module: undefined }))
+})
+
+test('a component a module exports by name is called by it, and is another than its default', () => {
+  const card = projectCodeComponent('/src/components/ui/card.tsx')
+  const header = projectCodeComponent('/src/components/ui/card.tsx', {}, 'CardHeader')
+  if (!card || !header) throw new Error('The module is a component file.')
+
+  expect(header.export).toBe('CardHeader')
+  expect(card).not.toHaveProperty('export')
+  expect(codeComponentName(header)).toBe('CardHeader')
+  expect(codeComponentName(card)).toBe('card')
+  expect(codeComponentKey(header)).not.toBe(codeComponentKey(card))
 })

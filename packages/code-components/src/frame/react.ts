@@ -7,6 +7,7 @@ import * as ReactJSXRuntime from 'react/jsx-runtime'
 
 import { CODE_SOURCE_ATTRIBUTE, codeSourceText } from '@open-pencil/scene-graph/code-components'
 import { toError } from '@open-pencil/std/errors'
+import { isRecord } from '@open-pencil/std/records'
 
 import type { SlotBox } from '../schema'
 import {
@@ -110,6 +111,11 @@ function mountNow(
 export const reactAdapter: FrameworkAdapter = {
   mount: async (component, element, props, slots, setup, signal) => {
     signal?.throwIfAborted()
+    // A string would render as an element of that name; React's own components are functions,
+    // and objects it marks, such as a memo's.
+    if (typeof component !== 'function' && !(isRecord(component) && '$$typeof' in component)) {
+      throw new Error('The export is not a React component.')
+    }
     return mountNow(component, element, props, slots, setup)
   },
   modules: {

@@ -72,7 +72,7 @@ export async function drawCodeComponent<Artwork>(
 function elementComponent(props: v.InferOutput<typeof codeComponentPropsSchema>): CodeComponent {
   const { file, source, src } = props
   if (src !== undefined) {
-    const component = projectCodeComponent(src, props.props)
+    const component = projectCodeComponent(src, props.props, props.export)
     if (!component)
       throw new Error('<CodeComponent> needs `src` to name a .vue, .tsx, or .jsx module')
     return component
@@ -101,6 +101,10 @@ export function renderCodeComponentNode(
   })
 }
 
+/** The `export` a module's component is named by, for one that is not its default export. */
+const exportProp = (component: CodeComponent): Array<[string, unknown]> =>
+  component.export === undefined ? [] : [['export', component.export]]
+
 /**
  * A code instance's own props as `<CodeComponent>` writes them, after its name and position: its
  * project module, or its file and source, and the props it renders with when it has any.
@@ -114,7 +118,7 @@ export function codeComponentProps(node: SceneNode): Array<[string, unknown]> {
           ['file', component.filename],
           ['source', component.source]
         ]
-      : [['src', component.module]]
+      : [['src', component.module], ...exportProp(component)]
   if (Object.keys(component.props).length > 0) props.push(['props', component.props])
   return props
 }

@@ -33,6 +33,8 @@ export interface ComponentSource {
   source?: string
   /** The module as the host's server names it, for a host that runs a project's modules. */
   module?: string
+  /** The name the module exports the component by; without it, its default export. */
+  export?: string
 }
 
 export interface RenderedComponent {

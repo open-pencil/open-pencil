@@ -144,16 +144,17 @@ export async function placeCodeComponent(
 }
 
 /**
- * Places a project's component, named by its module, on the current page as a code instance
- * centred on `center`, drawn as it renders without props; the instance's id.
+ * Places a project's component, named by its module and the name the module exports it by, on
+ * the current page as a code instance centred on `center`, drawn as it renders without props;
+ * the instance's id.
  */
 export async function placeProjectComponent(
   editor: Editor,
-  module: string,
+  offered: Pick<ProjectComponent, 'module' | 'export'>,
   center: Vector
 ): Promise<string> {
-  const component = projectCodeComponent(module)
-  if (!component) throw new Error(`${module} is not a Vue or React component file`)
+  const component = projectCodeComponent(offered.module, {}, offered.export)
+  if (!component) throw new Error(`${offered.module} is not a Vue or React component file`)
   try {
     return await placeComponent(editor, component, center, true)
   } catch (error) {
