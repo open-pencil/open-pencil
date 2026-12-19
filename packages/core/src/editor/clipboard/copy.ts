@@ -75,7 +75,9 @@ function writtenLayers(graph: SceneGraph, roots: readonly SceneNode[]): SceneNod
   }
   const ids = new Map(detached.flatMap((node) => [...clonedLayerIds(graph, node)]))
   graph.renameNodes(ids)
-  remapCopiedReferences(graph, ids)
+  // Layers that keep their ids, such as another selected instance, can name renamed ones too.
+  const unchanged = [...graph.nodes.keys()].map((id) => [id, id] as const)
+  remapCopiedReferences(graph, new Map([...unchanged, ...ids]))
   return roots.flatMap((root) => graph.getNode(ids.get(root.id) ?? root.id) ?? [])
 }
 

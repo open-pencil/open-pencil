@@ -107,3 +107,26 @@ test('a nested instance copied without its instance writes instances of the comp
 
   expect(html).toContain('data-metadata')
 })
+
+test('an instance copied beside a nested instance names the component copied inside it', async () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = graph.getPages()[0].id
+  const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
+  const part = graph.createNode('COMPONENT', badge.id, { name: 'Part' })
+  const card = graph.createNode('COMPONENT', page, { name: 'Card', x: 200 })
+  const nested = expectDefined(graph.createInstance(badge.id, card.id, { name: 'Badge' }))
+  const instance = expectDefined(graph.createInstance(card.id, page, { y: 200 }))
+  // The clipboard renames the copy of `Part`, but not the instance on the page that shows it.
+  const partCopyId = instanceLayerId(instance.id, [nested.id, part.id])
+  const shown = expectDefined(graph.createInstance(partCopyId, page, { y: 400 }))
+
+  editor.select([instanceLayerId(instance.id, [nested.id]), shown.id])
+  const { html, snapshot } = await editor.prepareCopy()
+
+  expect(html).toContain('data-metadata')
+  expect(expectDefined(snapshot).nodes.map((node) => node.componentId)).toEqual([
+    badge.id,
+    partCopyId
+  ])
+})
