@@ -102,7 +102,7 @@ export function createConnectorDrawActions(ctx: EditorContext) {
     const graph = ctx.graph
     if (!current.connectorId) {
       // Pointer moves span tasks. Keep the draft's changes in history until release or cancellation.
-      current.closeEdit = ctx.undo.openEdit()
+      current.closeEdit = ctx.undo.openDraft()
       const connector = createConnector(graph, ctx.state.currentPageId, {
         start: current.start,
         end: endpoint,

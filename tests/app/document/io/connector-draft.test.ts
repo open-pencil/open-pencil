@@ -89,13 +89,36 @@ for (const [during, act] of [
       editor.connectorCancel()
       await settle()
       expect(changes.hasUnsavedChanges()).toBe(true)
-      // The next edit to open starts clean: a save taken before it changes anything is whole.
-      changes.markSaved()
-      const closeEdit = editor.undo.openEdit()
-      changes.markSaved()
-      closeEdit()
-      editor.undo.discardEdit()
-      expect(changes.hasUnsavedChanges()).toBe(false)
     })
   })
 }
+
+test('undo and redo back to the saved step leave a connector being drawn unsaved', async () => {
+  await withSavedRectangle(async (editor, id, changes) => {
+    editor.updateNodeWithUndo(id, { width: 40 }, 'Resize')
+    changes.markSaved()
+    editor.select([id])
+    editor.connectorBegin(20, 10)
+    editor.connectorDrag(100, 10)
+    await settle()
+    editor.undoAction()
+    editor.redoAction()
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(true)
+    editor.connectorCancel()
+    await settle()
+    expect(changes.hasUnsavedChanges()).toBe(false)
+  })
+})
+
+test('a save holds an edit finished while another, which changes nothing, is open', async () => {
+  await withSavedRectangle(async (editor, id, changes) => {
+    const closeEdit = editor.undo.openEdit()
+    editor.updateNodeWithUndo(id, { width: 40 }, 'Resize')
+    await settle()
+    changes.markSaved()
+    closeEdit()
+    editor.undo.discardEdit()
+    expect(changes.hasUnsavedChanges()).toBe(false)
+  })
+})

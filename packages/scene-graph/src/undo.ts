@@ -69,7 +69,7 @@ export class UndoManager<C = unknown> {
   private batches: UndoEntry<C>[] = []
   private replaying = 0
   private openEdits = 0
-  private runs = 0
+  private drafts = 0
   private readonly settlers = new Set<() => void>()
   private readonly limit: number
   private readonly applyChange: (change: C, side: UndoSide) => void
@@ -146,7 +146,6 @@ export class UndoManager<C = unknown> {
   }
 
   beginBatch(label: string, coalesceKey?: string): void {
-    this.startRun()
     this.batches.push({ label, changes: [], coalesceKey })
   }
 
@@ -294,7 +293,6 @@ export class UndoManager<C = unknown> {
    * or a layout before it finishes. Returns the function that ends it; ending it twice is a no-op.
    */
   openEdit(): () => void {
-    this.startRun()
     this.openEdits++
     let open = true
     return () => {
@@ -305,24 +303,33 @@ export class UndoManager<C = unknown> {
   }
 
   /**
+   * Opens an edit that shows in the document while it is being made, over several tasks, such as
+   * a connector drawn by the pointer: until it ends, with a step or given up, the document holds
+   * changes no step accounts for, whatever other steps are recorded, undone, or redone meanwhile.
+   */
+  openDraft(): () => void {
+    const end = this.openEdit()
+    this.drafts++
+    let open = true
+    return () => {
+      if (!open) return
+      open = false
+      this.drafts--
+      end()
+    }
+  }
+
+  /** Whether an edit opened with `openDraft` is still being made. */
+  get isDrafting(): boolean {
+    return this.drafts > 0
+  }
+
+  /**
    * Whether a batch or an edit opened with `openEdit` will record a step for the changes made now,
    * so they are not edits outside the history.
    */
   get isRecording(): boolean {
     return this.isBatching || this.openEdits > 0
-  }
-
-  /**
-   * Which stretch of recording is going on, from the first batch or edit to open until none is;
-   * null between them. Steps recorded, undone, or redone meanwhile do not end it, so a change
-   * made in it may still wait for its step.
-   */
-  get recordingRun(): number | null {
-    return this.isRecording ? this.runs : null
-  }
-
-  private startRun(): void {
-    if (!this.isRecording) this.runs++
   }
 
   /** Committed history, or changes in an open batch that a settling hook commits first. */
