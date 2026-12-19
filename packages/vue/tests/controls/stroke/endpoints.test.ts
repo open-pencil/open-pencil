@@ -6,7 +6,7 @@ import type { SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { collectArrowEndpoints } from '@open-pencil/scene-graph/arrow-caps'
 
 import { createStrokeEndpoints } from '#vue/controls/stroke/endpoints'
-import { DEFAULT_STROKE } from '#vue/controls/stroke/helpers'
+import { createStrokeGeometryActions, DEFAULT_STROKE } from '#vue/controls/stroke/helpers'
 import { createSelectedNodeState } from '#vue/editor/selection-state/nodes'
 
 function segment(start: number, end: number) {
@@ -27,15 +27,20 @@ function setup(...paths: Partial<SceneNode>[]) {
     editor.dispose()
   })
   const nodes = paths.map((path) =>
-    editor.graph.createNode('VECTOR', editor.state.currentPageId, {
+    editor.graph.createNode(path.type ?? 'VECTOR', editor.state.currentPageId, {
       width: 100,
       strokes: [{ ...DEFAULT_STROKE }],
       ...path
     })
   )
   editor.select(nodes.map((node) => node.id))
-  const controls = createStrokeEndpoints(editor, selection.nodes)
-  return { editor, nodes, controls }
+  const { setCap } = createStrokeGeometryActions(editor, selection.nodes)
+  const controls = createStrokeEndpoints(editor, selection.nodes, setCap)
+  return { editor, nodes, controls, select: editor.select }
+}
+
+function capAt({ state }: ReturnType<typeof setup>['controls'], side: 'start' | 'end') {
+  return state.value?.kind === 'pair' ? state.value[side] : undefined
 }
 
 function straight(): VectorNetwork {
@@ -87,7 +92,12 @@ test('swaps each path independently in one step and skips identical pairs', () =
     { vectorNetwork: b },
     { vectorNetwork: straight() }
   )
-  expect(controls.state.value).toEqual({ start: undefined, end: undefined, canSwap: true })
+  expect(controls.state.value).toEqual({
+    kind: 'pair',
+    start: undefined,
+    end: undefined,
+    canSwap: true
+  })
   controls.swap()
   expect(nodes[0].vectorNetwork?.vertices[1].strokeCap).toBe('ARROW_LINES')
   expect(nodes[1].vectorNetwork?.vertices[0].strokeCap).toBe('ARROW_EQUILATERAL')
@@ -98,7 +108,7 @@ test('swaps each path independently in one step and skips identical pairs', () =
   expect(editor.undo.canUndo).toBe(false)
 })
 
-test('keeps the original shaft cap when adding and clearing a head', () => {
+test('restores the original caps when a head is put back to the cap it replaced', () => {
   const {
     nodes: [node],
     controls,
@@ -107,7 +117,8 @@ test('keeps the original shaft cap when adding and clearing a head', () => {
   controls.swap()
   expect(editor.undo.canUndo).toBe(false)
   controls.set('start', 'ARROW_EQUILATERAL')
-  controls.set('start', 'NONE')
+  expect(node.vectorNetwork?.vertices[1].strokeCap ?? node.strokeCap).toBe('ROUND')
+  controls.set('start', 'ROUND')
   expect(node.strokeCap).toBe('ROUND')
   expect(node.vectorNetwork).toEqual(straight())
 })
@@ -149,11 +160,21 @@ test('removes only terminal zero-length segments when placing a head there and r
     controls,
     editor
   } = setup({ vectorNetwork, strokeCap: 'ARROW_LINES' })
-  expect(controls.state.value).toEqual({ start: 'NONE', end: 'ARROW_LINES', canSwap: true })
+  expect(controls.state.value).toEqual({
+    kind: 'pair',
+    start: 'NONE',
+    end: 'ARROW_LINES',
+    canSwap: true
+  })
   expect(node.vectorNetwork).toEqual(vectorNetwork)
   controls.swap()
   expect(node.vectorNetwork?.segments).toHaveLength(1)
-  expect(controls.state.value).toEqual({ start: 'ARROW_LINES', end: 'NONE', canSwap: true })
+  expect(controls.state.value).toEqual({
+    kind: 'pair',
+    start: 'ARROW_LINES',
+    end: 'NONE',
+    canSwap: true
+  })
   const bytes = await exportFigFile(editor.graph)
   const reopened = await parseFigFile(bytes.buffer as ArrayBuffer)
   const saved = reopened.getNode(node.id)
@@ -167,30 +188,105 @@ test('removes only terminal zero-length segments when placing a head there and r
   expect(node.strokeCap).toBe('ARROW_LINES')
 })
 
-test('does not offer a pair for closed, branched, or disjoint paths', () => {
+test('offers one cap for every end of branched or disjoint paths', () => {
   for (const segments of [
-    [segment(0, 1), segment(1, 2), segment(2, 0)],
     [segment(0, 1), segment(0, 2), segment(0, 3)],
     [segment(0, 1), segment(2, 3)]
   ]) {
-    const vectorNetwork = {
+    const vectorNetwork: VectorNetwork = {
       vertices: [0, 1, 2, 3].map((x) => ({ x, y: 0 })),
       segments,
       regions: []
     }
-    expect(setup({ vectorNetwork }).controls.state.value).toBeNull()
+    vectorNetwork.vertices[1].strokeCap = 'ARROW_LINES'
+    const {
+      controls,
+      editor,
+      nodes: [node]
+    } = setup({ vectorNetwork })
+    expect(controls.state.value).toEqual({ kind: 'all', cap: undefined })
+    controls.setAll('ROUND')
+    expect(controls.state.value).toEqual({ kind: 'all', cap: 'ROUND' })
+    expect(node.strokeCap).toBe('ROUND')
+    editor.undo.undo()
+    expect(node.vectorNetwork).toEqual(vectorNetwork)
   }
+})
+
+test('offers nothing for a closed path or one without a stroke', () => {
+  const closed = {
+    vertices: [0, 1, 2].map((x) => ({ x, y: x % 2 })),
+    segments: [segment(0, 1), segment(1, 2), segment(2, 0)],
+    regions: []
+  }
+  expect(setup({ vectorNetwork: closed }).controls.state.value).toBeNull()
+  expect(setup({ vectorNetwork: straight(), strokes: [] }).controls.state.value).toBeNull()
+})
+
+test('swaps round and square caps as well as heads', () => {
+  for (const [start, end] of [
+    ['ROUND', 'ARROW_LINES'],
+    ['ROUND', 'SQUARE'],
+    ['NONE', 'ROUND']
+  ] as const) {
+    const vectorNetwork = straight()
+    vectorNetwork.vertices[0].strokeCap = start
+    vectorNetwork.vertices[1].strokeCap = end
+    const { controls } = setup({ vectorNetwork })
+    controls.swap()
+    expect(controls.state.value).toEqual({ kind: 'pair', start: end, end: start, canSwap: true })
+    controls.swap()
+    expect(controls.state.value).toEqual({ kind: 'pair', start, end, canSwap: true })
+  }
+})
+
+test('turns a line whose end is set into a vector along it, and back on undo', () => {
+  const {
+    controls,
+    editor,
+    nodes: [line]
+  } = setup({ type: 'LINE', height: 0 })
+  expect(controls.state.value).toEqual({
+    kind: 'pair',
+    start: 'NONE',
+    end: 'NONE',
+    canSwap: false
+  })
+  controls.set('end', 'ARROW_LINES')
+  expect(line).toMatchObject({ type: 'VECTOR', width: 100, height: 0 })
+  expect(line.vectorNetwork?.vertices).toEqual([
+    { x: 0, y: 0 },
+    { x: 100, y: 0, strokeCap: 'ARROW_LINES' }
+  ])
+  expect(controls.state.value).toMatchObject({ kind: 'pair', start: 'NONE', end: 'ARROW_LINES' })
+  editor.undo.undo()
+  expect(line).toMatchObject({ type: 'LINE', vectorNetwork: null })
+})
+
+test('gives a line in an instance one cap for both ends, so it stays a line', () => {
+  const { editor, select, controls } = setup()
+  const component = editor.graph.createNode('COMPONENT', editor.state.currentPageId, {})
+  editor.graph.createNode('LINE', component.id, {
+    width: 100,
+    height: 0,
+    strokes: [{ ...DEFAULT_STROKE }]
+  })
+  const instance = editor.graph.createInstance(component.id, editor.state.currentPageId)
+  const [line] = editor.graph.getChildren(instance?.id ?? '')
+  select([line.id])
+  expect(controls.state.value).toEqual({ kind: 'all', cap: 'NONE' })
+  controls.setAll('ARROW_LINES')
+  expect(line).toMatchObject({ type: 'LINE', strokeCap: 'ARROW_LINES' })
 })
 
 test('does not offer or edit an end at a self-loop junction', () => {
   const vectorNetwork = straight()
   vectorNetwork.segments.push(segment(1, 1))
   const { controls, editor, nodes } = setup({ vectorNetwork })
-  const state = controls.state.value
   controls.set('end', 'ARROW_LINES')
   expect(nodes[0].vectorNetwork).toEqual(vectorNetwork)
   expect(editor.undo.canUndo).toBe(false)
-  expect(state).toBeNull()
+  expect(controls.state.value).toEqual({ kind: 'all', cap: 'NONE' })
 })
 
 for (const side of ['start', 'end'] as const) {
@@ -216,16 +312,21 @@ for (const side of ['start', 'end'] as const) {
       nodes: [node]
     } = setup({ vectorNetwork })
     controls.set(side, 'ARROW_LINES')
-    expect(controls.state.value?.[side]).toBe('ARROW_LINES')
+    expect(capAt(controls, side)).toBe('ARROW_LINES')
     const network = node.vectorNetwork
     if (!network) throw new Error('Missing curve')
     expect(collectArrowEndpoints(network, node.strokeCap)).toMatchObject([{ x: atStart ? 0 : 100 }])
     expect(network.segments).toHaveLength(1)
     expect(network.segments[0]).toEqual({ ...segment(0, 1), tangentStart: left, tangentEnd: right })
     controls.set(side, 'NONE')
-    expect(controls.state.value).toEqual({ start: 'NONE', end: 'NONE', canSwap: false })
+    expect(controls.state.value).toEqual({
+      kind: 'pair',
+      start: 'NONE',
+      end: 'NONE',
+      canSwap: false
+    })
     editor.undo.undo()
-    expect(controls.state.value?.[side]).toBe('ARROW_LINES')
+    expect(capAt(controls, side)).toBe('ARROW_LINES')
     editor.undo.undo()
     expect(node.vectorNetwork).toEqual(vectorNetwork)
   })
@@ -242,7 +343,7 @@ for (const cap of ['ROUND', 'SQUARE'] as const) {
     } = setup({ vectorNetwork, strokeCap: 'ARROW_LINES' })
     controls.set('end', 'ARROW_EQUILATERAL')
     expect(node.vectorNetwork?.vertices[0].strokeCap).toBe(cap)
-    expect(controls.state.value?.end).toBe('ARROW_EQUILATERAL')
+    expect(capAt(controls, 'end')).toBe('ARROW_EQUILATERAL')
     const bytes = await exportFigFile(editor.graph)
     const reopened = await parseFigFile(bytes.buffer as ArrayBuffer)
     expect(reopened.getNode(node.id)?.vectorNetwork?.vertices[0].strokeCap).toBe(cap)

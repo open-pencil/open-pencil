@@ -2,27 +2,47 @@ import { computed, type ComputedRef } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
 import { deleteVectorParts } from '@open-pencil/core/vector'
-import type { SceneNode, StrokeCap, VectorNetwork } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode, StrokeCap, VectorNetwork } from '@open-pencil/scene-graph'
 import {
   arrowEndpointAngle,
   isArrowCap,
-  type ArrowCapKind
+  openPathEnds,
+  vertexCap
 } from '@open-pencil/scene-graph/arrow-caps'
 import { cloneVectorNetwork } from '@open-pencil/scene-graph/copy'
+import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
 import { strokeRuns } from '@open-pencil/scene-graph/paths'
+import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 import { appendAll } from '@open-pencil/std/arrays'
 
 type Side = 'start' | 'end'
-type Head = ArrowCapKind | 'NONE'
 const CHANGE_ENDPOINTS = 'Change stroke endpoints'
 
-/** Follow the stroke through reversed segments. Branches and separate contours have no single pair. */
-function pathEnds(node: SceneNode) {
-  const network = node.vectorNetwork
-  if (node.type !== 'VECTOR' || !network || network.regions.length || !node.strokes.length)
-    return null
+/**
+ * What the selected strokes' ends offer, as Figma's Stroke panel does: a cap for the start and
+ * the end of one open path, or one cap for all the ends of branched and separate paths. A cap the
+ * layers do not share is undefined.
+ */
+export type StrokeEndpoints =
+  | { kind: 'pair'; start?: StrokeCap; end?: StrokeCap; canSwap: boolean }
+  | { kind: 'all'; cap?: StrokeCap }
+
+/** The path a layer's stroke runs along, or null without one whose ends can be capped. */
+function strokedPath(node: SceneNode): VectorNetwork | null {
+  if (node.strokes.length === 0) return null
   // A vertex override applies to every stroke. Preserve distinct per-paint caps.
   if (node.strokes.some((stroke) => (stroke.cap ?? node.strokeCap) !== node.strokeCap)) return null
+  if (node.type === 'VECTOR') return node.vectorNetwork
+  if (node.type !== 'LINE') return null
+  return straightNetwork({ x: 0, y: 0 }, { x: node.width, y: node.height })
+}
+
+/** Follow the stroke through reversed segments. Branches and separate contours have no single pair. */
+function pathEnds(graph: SceneGraph, node: SceneNode) {
+  const network = strokedPath(node)
+  if (!network || network.regions.length) return null
+  // A line becomes a vector when its ends differ, which a layer in an instance cannot.
+  if (node.type === 'LINE' && findInstanceAncestor(graph, node.id)) return null
   const runs = strokeRuns(network.segments)
   if (runs.length !== 1 || runs[0].closed) return null
   const [run] = runs
@@ -49,9 +69,9 @@ function pathEnds(node: SceneNode) {
       hidden.push(order[i])
       i += step
     }
-    const cap = network.vertices[index].strokeCap ?? node.strokeCap
-    const head: Head = hidden.length === 0 && isArrowCap(cap) ? cap : 'NONE'
-    return { index, anchor: order[i], hidden, head }
+    const own = vertexCap(network.vertices[index], node.strokeCap)
+    const cap: StrokeCap = hidden.length > 0 && isArrowCap(own) ? 'NONE' : own
+    return { index, anchor: order[i], hidden, cap }
   }
   const start = endpoint('start')
   if (start.hidden.length === run.segments.length) return null
@@ -59,6 +79,21 @@ function pathEnds(node: SceneNode) {
 }
 
 type PathEnds = NonNullable<ReturnType<typeof pathEnds>>
+
+/** The caps of a layer's open ends that point somewhere, or null when it has none. */
+function openCaps(node: SceneNode): StrokeCap[] | null {
+  const network = strokedPath(node)
+  if (!network) return null
+  const caps = openPathEnds(network, node.strokeCap)
+    .filter(({ segment, side }) => arrowEndpointAngle(network, segment, side) !== null)
+    .map(({ cap }) => cap)
+  return caps.length > 0 ? caps : null
+}
+
+/** The value every item holds, or undefined when they differ. */
+function sharedValue<T>(values: readonly T[]): T | undefined {
+  return values.every((value) => value === values[0]) ? values[0] : undefined
+}
 
 /** The first stored segment sets the run's direction. Its replacement may point the other way. */
 function pruneEnds(network: VectorNetwork, remove: number[], start: number): VectorNetwork {
@@ -76,44 +111,64 @@ function pruneEnds(network: VectorNetwork, remove: number[], start: number): Vec
   return pruned
 }
 
-function setHeads(editor: Editor, path: PathEnds, start: Head, end: Head) {
-  if (start === path.start.head && end === path.end.head) return
+/** The layer's own cap once its ends take `start` and `end`: the one they share, or a plain one. */
+function layerCap(node: SceneNode, start: StrokeCap, end: StrokeCap): StrokeCap {
+  if (start === end) return start
+  return isArrowCap(node.strokeCap) ? 'NONE' : node.strokeCap
+}
+
+/**
+ * Gives a path's ends their caps. A line becomes a vector, as Figma saves one whose ends were
+ * set: its stroke then runs along the line rather than to one side of it.
+ */
+function setCaps(editor: Editor, path: PathEnds, start: StrokeCap, end: StrokeCap) {
+  if (start === path.start.cap && end === path.end.cap) return
   const { node } = path
   const network = cloneVectorNetwork(path.network)
-  const fallback = isArrowCap(node.strokeCap) ? 'NONE' : node.strokeCap
-  const strokeCap = start === end && isArrowCap(start) && fallback === 'NONE' ? start : fallback
+  const strokeCap = layerCap(node, start, end)
   const remove: number[] = []
   for (const side of ['start', 'end'] as const) {
     const point = path[side]
-    const head = side === 'start' ? start : end
-    // An unchanged end only needs rewriting if it inherited a cap that is changing.
-    const inherited = network.vertices[point.index].strokeCap === undefined
-    if (point.head === head && (!inherited || strokeCap === node.strokeCap)) continue
+    const cap = side === 'start' ? start : end
     // Only placing a head on a collapsed end needs to remove its duplicate anchors.
-    if (head !== 'NONE') appendAll(remove, point.hidden)
-    const vertex = network.vertices[head === 'NONE' ? point.index : point.anchor]
-    const cap = head === 'NONE' ? fallback : head
+    if (isArrowCap(cap)) appendAll(remove, point.hidden)
+    const vertex = network.vertices[isArrowCap(cap) ? point.anchor : point.index]
     if (cap === strokeCap) delete vertex.strokeCap
     else vertex.strokeCap = cap
   }
-  const startIndex = start === 'NONE' ? path.start.index : path.start.anchor
+  const startIndex = isArrowCap(start) ? path.start.anchor : path.start.index
   const vectorNetwork = remove.length ? pruneEnds(network, remove, startIndex) : network
   const changes: Partial<SceneNode> = { vectorNetwork }
+  if (node.type === 'LINE') changes.type = 'VECTOR'
   if (strokeCap !== node.strokeCap) changes.strokeCap = strokeCap
   if (node.strokeGeometry.length) changes.strokeGeometry = []
   editor.updateNodeWithUndo(node.id, changes, CHANGE_ENDPOINTS)
 }
 
-export function createStrokeEndpoints(editor: Editor, nodes: ComputedRef<SceneNode[]>) {
+/** The selected strokes' ends, and setting them; `setEveryCap` gives each whole layer one cap. */
+export function createStrokeEndpoints(
+  editor: Editor,
+  nodes: ComputedRef<SceneNode[]>,
+  setEveryCap: (cap: StrokeCap) => void
+) {
   const paths = computed(() => {
-    const selected = nodes.value.map(pathEnds)
+    const selected = nodes.value.map((node) => pathEnds(editor.graph, node))
     return selected.every((path) => path !== null) ? selected : []
   })
 
-  function shared(side: Side) {
-    const first = paths.value[0]?.[side].head
-    return paths.value.every((path) => path[side].head === first) ? first : undefined
-  }
+  const state = computed<StrokeEndpoints | null>(() => {
+    if (paths.value.length > 0) {
+      return {
+        kind: 'pair',
+        start: sharedValue(paths.value.map((path) => path.start.cap)),
+        end: sharedValue(paths.value.map((path) => path.end.cap)),
+        canSwap: paths.value.some((path) => path.start.cap !== path.end.cap)
+      }
+    }
+    const caps = nodes.value.map(openCaps)
+    if (caps.length === 0 || !caps.every((ends) => ends !== null)) return null
+    return { kind: 'all', cap: sharedValue(caps.flat()) }
+  })
 
   function edit(action: (path: PathEnds) => void) {
     const selected = paths.value
@@ -123,26 +178,21 @@ export function createStrokeEndpoints(editor: Editor, nodes: ComputedRef<SceneNo
   }
 
   return {
-    state: computed(() =>
-      paths.value.length
-        ? {
-            start: shared('start'),
-            end: shared('end'),
-            canSwap: paths.value.some((path) => path.start.head !== path.end.head)
-          }
-        : null
-    ),
-    set(side: Side, value: StrokeCap) {
-      if (value !== 'NONE' && !isArrowCap(value)) return
+    state,
+    set(side: Side, cap: StrokeCap) {
       edit((path) =>
-        setHeads(
+        setCaps(
           editor,
           path,
-          side === 'start' ? value : path.start.head,
-          side === 'end' ? value : path.end.head
+          side === 'start' ? cap : path.start.cap,
+          side === 'end' ? cap : path.end.cap
         )
       )
     },
-    swap: () => edit((path) => setHeads(editor, path, path.end.head, path.start.head))
+    /** Gives every open end of the selected layers one cap. */
+    setAll(cap: StrokeCap) {
+      if (state.value?.kind === 'all') setEveryCap(cap)
+    },
+    swap: () => edit((path) => setCaps(editor, path, path.end.cap, path.start.cap))
   }
 }

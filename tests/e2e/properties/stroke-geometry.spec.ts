@@ -140,4 +140,8 @@ test('sets and swaps arrowheads on an open pen path in the stroke panel', async 
   await page.getByRole('option', { name: 'None', exact: true }).click()
   await expect.poll(heads).toEqual([undefined, undefined])
   await expect(swap).toBeDisabled()
+  await stroke.getByRole('combobox', { name: 'Start point' }).click()
+  await page.getByRole('option', { name: 'Round cap' }).click()
+  await swap.click()
+  await expect.poll(heads).toEqual([undefined, 'ROUND'])
 })

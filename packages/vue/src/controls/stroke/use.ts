@@ -35,31 +35,31 @@ import { createStrokeEndpoints } from './endpoints'
 export function useStrokeControls() {
   const store = useEditor()
   const { nodes, merged } = useNodeProps()
-  const panels = useMessages('panels')
+  const strokeText = useMessages('panels/stroke')
   const sideMenuOpen = ref(false)
   const alignOptions = [
-    { value: 'INSIDE' as const, label: panels.value.strokeAlignInside },
-    { value: 'CENTER' as const, label: panels.value.strokeAlignCenter },
-    { value: 'OUTSIDE' as const, label: panels.value.strokeAlignOutside }
+    { value: 'INSIDE' as const, label: strokeText.value.strokeAlignInside },
+    { value: 'CENTER' as const, label: strokeText.value.strokeAlignCenter },
+    { value: 'OUTSIDE' as const, label: strokeText.value.strokeAlignOutside }
   ]
   const capOptions = [
-    { value: 'NONE' as const, label: panels.value.strokeCapButt },
-    { value: 'ROUND' as const, label: panels.value.strokeCapRound },
-    { value: 'SQUARE' as const, label: panels.value.strokeCapSquare },
-    { value: 'ARROW_LINES' as const, label: panels.value.strokeCapArrowLines },
-    { value: 'ARROW_EQUILATERAL' as const, label: panels.value.strokeCapArrowEquilateral }
+    { value: 'NONE' as const, label: strokeText.value.strokeCapButt },
+    { value: 'ROUND' as const, label: strokeText.value.strokeCapRound },
+    { value: 'SQUARE' as const, label: strokeText.value.strokeCapSquare },
+    { value: 'ARROW_LINES' as const, label: strokeText.value.strokeCapArrowLines },
+    { value: 'ARROW_EQUILATERAL' as const, label: strokeText.value.strokeCapArrowEquilateral }
   ]
   const joinOptions = [
-    { value: 'MITER' as const, label: panels.value.strokeJoinMiter },
-    { value: 'BEVEL' as const, label: panels.value.strokeJoinBevel },
-    { value: 'ROUND' as const, label: panels.value.strokeJoinRound }
+    { value: 'MITER' as const, label: strokeText.value.strokeJoinMiter },
+    { value: 'BEVEL' as const, label: strokeText.value.strokeJoinBevel },
+    { value: 'ROUND' as const, label: strokeText.value.strokeJoinRound }
   ]
   const geometryState = createStrokeGeometryState({ nodes, merged })
   const geometryActions = createStrokeGeometryActions(store, nodes)
   const { selectSide, updateBorderWeight } = createStrokeSideActions(store, sideMenuOpen)
 
   return {
-    endpoints: createStrokeEndpoints(store, nodes),
+    endpoints: createStrokeEndpoints(store, nodes, geometryActions.setCap),
     alignOptions,
     capOptions,
     joinOptions,

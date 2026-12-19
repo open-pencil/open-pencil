@@ -1,75 +1,68 @@
 <script setup lang="ts">
-import type { useStrokeControls } from '@open-pencil/vue/controls/stroke'
+import type { StrokeCap } from '@open-pencil/scene-graph'
+import type { StrokeEndpoints } from '@open-pencil/vue/controls/stroke'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { useConnectorOptions } from '@/components/figjam/connector/options'
-import { connectorCapIcon } from '@/components/icons/connectors'
-import AppButton from '@/components/ui/button/AppButton.vue'
+import StrokeCapSelect from '@/components/stroke-cap/StrokeCapSelect.vue'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import LeftToRight from '@/components/ui/direction/LeftToRight.vue'
-import Tip from '@/components/ui/overlay/Tip.vue'
-import AppSelect from '@/components/ui/select/AppSelect.vue'
+import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 
-const { endpoints } = defineProps<{
-  endpoints: ReturnType<typeof useStrokeControls>['endpoints']
+/** The caps at a stroke's ends, as Figma's Stroke panel shows them. */
+const { endpoints } = defineProps<{ endpoints: StrokeEndpoints }>()
+const emit = defineEmits<{
+  set: [side: 'start' | 'end', cap: StrokeCap]
+  setAll: [cap: StrokeCap]
+  swap: []
 }>()
-const { state } = endpoints
 const panels = useMessages('panels')
-const { capOptions } = useConnectorOptions()
-const sides = ['start', 'end'] as const
+const strokeText = useMessages('panels/stroke')
 </script>
 
 <template>
-  <LeftToRight v-if="state">
-    <div class="mt-1 flex items-center gap-1.5">
-      <AppSelect
-        v-for="side in sides"
-        :key="side"
-        :model-value="state[side] ?? ''"
-        :options="capOptions"
-        :label="side === 'start' ? panels.connectorStart : panels.connectorEnd"
-        :placeholder="panels.mixed"
-        :data-property="`stroke-${side}-cap`"
-        :ui="{
-          trigger: side === 'start' ? 'w-22 flex-none' : 'flex-1',
-          value: state[side] ? 'sr-only' : ''
-        }"
-        placement="below"
-        @update:model-value="$event && endpoints.set(side, $event)"
+  <LeftToRight v-if="endpoints.kind === 'pair'">
+    <div class="mt-1.5 flex items-end gap-1.5">
+      <PanelFieldGroup :label="panels.connectorStart" class="w-22 flex-none">
+        <StrokeCapSelect
+          plain
+          icon-only
+          side="start"
+          :cap="endpoints.start"
+          :label="panels.connectorStart"
+          data-property="stroke-start-cap"
+          @select="emit('set', 'start', $event)"
+        />
+      </PanelFieldGroup>
+      <PanelFieldGroup :label="panels.connectorEnd" class="min-w-0 flex-1">
+        <StrokeCapSelect
+          plain
+          icon-only
+          side="end"
+          :cap="endpoints.end"
+          :label="panels.connectorEnd"
+          data-property="stroke-end-cap"
+          @select="emit('set', 'end', $event)"
+        />
+      </PanelFieldGroup>
+      <IconButton
+        :label="strokeText.swapStrokeEndpoints"
+        :disabled="!endpoints.canSwap"
+        class="h-6 w-7.5 shrink-0"
+        data-property="stroke-swap-endpoints"
+        @click="emit('swap')"
       >
-        <template #leading>
-          <span v-if="state[side]" class="flex min-w-0 flex-1 items-center">
-            <component
-              :is="connectorCapIcon(state[side], side)"
-              class="size-5"
-              :class="{ 'order-last': side === 'end' }"
-            />
-            <span
-              class="h-0.5 flex-1 scale-y-[0.625] bg-current"
-              :class="side === 'start' ? '-ms-1' : '-me-1'"
-            />
-          </span>
-        </template>
-        <template #option="{ option }">
-          <span class="flex items-center gap-2">
-            <component
-              v-if="option.value"
-              :is="connectorCapIcon(option.value, side)"
-              class="size-5"
-            />
-            {{ option.label }}
-          </span>
-        </template>
-      </AppSelect>
-      <Tip :label="panels.swapStrokeEndpoints" :disabled="!state.canSwap">
-        <AppButton
-          :aria-label="panels.swapStrokeEndpoints"
-          :disabled="!state.canSwap"
-          data-property="stroke-swap-endpoints"
-          @click="endpoints.swap"
-        >
-          <icon-lucide-arrow-left-right data-direction="physical" class="size-3.5" />
-        </AppButton>
-      </Tip>
+        <icon-lucide-arrow-left-right data-direction="physical" class="size-3.5" />
+      </IconButton>
     </div>
   </LeftToRight>
+  <PanelFieldGroup v-else :label="strokeText.strokeEndpoints" class="me-9 mt-1.5">
+    <StrokeCapSelect
+      plain
+      side="end"
+      :cap="endpoints.cap"
+      :label="strokeText.strokeEndpoints"
+      data-property="stroke-endpoints"
+      @select="emit('setAll', $event)"
+    />
+  </PanelFieldGroup>
 </template>

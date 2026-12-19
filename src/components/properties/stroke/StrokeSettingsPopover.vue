@@ -16,7 +16,7 @@ import StrokeGeometryControls from './StrokeGeometryControls.vue'
 const startSide = useInlineSide('start')
 const { stroke } = defineProps<{ stroke?: Stroke }>()
 const emit = defineEmits<{ patch: [changes: Partial<Stroke>] }>()
-const panels = useMessages('panels')
+const strokeText = useMessages('panels/stroke')
 const common = useMessages('common')
 const { open: popupOpen, portalActive } = useRetainedPopup()
 const styles = usePopoverUI({
@@ -29,7 +29,7 @@ const styles = usePopoverUI({
 <template>
   <AppPopoverRoot v-model:open="popupOpen">
     <PopoverTrigger as-child>
-      <AppButton :aria-label="panels.strokeSettings" data-property="stroke-settings">
+      <AppButton :aria-label="strokeText.strokeSettings" data-property="stroke-settings">
         <icon-lucide-sliders-horizontal class="size-3.5" />
       </AppButton>
     </PopoverTrigger>
@@ -38,11 +38,11 @@ const styles = usePopoverUI({
         :side="startSide"
         align="start"
         :side-offset="8"
-        :aria-label="panels.strokeSettings"
+        :aria-label="strokeText.strokeSettings"
         :class="styles.content"
       >
         <div :class="styles.header">
-          <h3 class="text-xs font-semibold text-surface">{{ panels.strokeSettings }}</h3>
+          <h3 class="text-xs font-semibold text-surface">{{ strokeText.strokeSettings }}</h3>
           <PopoverClose as-child
             ><AppButton :aria-label="common.close"><icon-lucide-x class="size-3.5" /></AppButton
           ></PopoverClose>
