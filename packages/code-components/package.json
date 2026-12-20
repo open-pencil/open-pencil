@@ -107,7 +107,7 @@
   "devDependencies": {
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "@open-pencil/test-support": "workspace:*",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.2.0",
     "react": "^19.3.0",
