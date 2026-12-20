@@ -315,14 +315,17 @@ test('Escape during a text field drag keeps the text style', async () => {
     ['fontSize', 'fontSize'],
     ['paragraph-spacing', 'paragraphSpacing']
   ] as const) {
-    await pressAndDrag(propertyField(page, property))
+    const field = propertyField(page, property)
+    await pressAndDrag(field)
     const dragged = await read()
     expect(dragged[key]).not.toBe(before[key])
+    await expect(field).toHaveAttribute('aria-valuenow', String(dragged[key]))
     expect(dragged.textStyleId).toBeNull()
     await page.keyboard.press('Escape')
     await page.mouse.up()
     await canvas.waitForRender()
     expect(await read()).toEqual(before)
+    await expect(field).toHaveAttribute('aria-valuenow', String(before[key]))
   }
   canvas.assertNoErrors()
 })

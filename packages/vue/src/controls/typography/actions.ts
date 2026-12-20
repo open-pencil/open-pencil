@@ -1,4 +1,5 @@
-import { computed } from 'vue'
+import { tryOnScopeDispose } from '@vueuse/core'
+import { computed, shallowRef } from 'vue'
 import type { ComputedRef } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
@@ -107,10 +108,21 @@ export function createTypographyState(editor: Editor) {
     return sharedValue(nodes.value.map((n) => n[key]))
   }
 
+  // A previewed spacing changes the layer without a new scene version, so its field follows here.
+  const previewedParagraphs = shallowRef(0)
+  tryOnScopeDispose(
+    editor.onEditorEvent('node:previewUpdated', (_id, changes) => {
+      if (changes.textParagraphs) previewedParagraphs.value++
+    })
+  )
+
   /** A spacing every paragraph changes apply to shares, or MIXED when they differ. */
   function paragraphSpacing(field: TextParagraphSpacingField): MixedValue<number> {
     void editor.state.textSelectionVersion
-    const values = nodes.value.map((n) => paragraphSpacingOf(editor, n, field))
+    void previewedParagraphs.value
+    const values = nodes.value.map((n) =>
+      paragraphSpacingOf(editor, editor.graph.getNode(n.id) ?? n, field)
+    )
     const shared = sharedValue(values)
     return shared === null ? MIXED : shared
   }
