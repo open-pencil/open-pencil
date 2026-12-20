@@ -201,3 +201,25 @@ test('NumberField keeps the unit after the number and the caret after a press pa
   await input.press('Escape')
   editor.canvas.assertNoErrors()
 })
+
+test('Escape cancels a number field drag without clearing the layer selection', async () => {
+  const { page, canvas } = editor
+  const field = xField()
+  const before = expectDefined(await getSelectedNode(page), 'selected layer')
+  const box = expectDefined(await field.boundingBox(), 'X field bounds')
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 18, y, { steps: 6 })
+  await expect(field).toHaveAttribute('data-scrubbing', '')
+  await expect(field).not.toHaveAttribute('aria-valuenow', String(before.x))
+  await page.keyboard.press('Escape')
+  await expect(field).not.toHaveAttribute('data-scrubbing')
+  await page.mouse.up()
+  await canvas.waitForRender()
+  const after = await getSelectedNode(page)
+  expect(after?.id).toBe(before.id)
+  expect(after?.x).toBe(before.x)
+  canvas.assertNoErrors()
+})
