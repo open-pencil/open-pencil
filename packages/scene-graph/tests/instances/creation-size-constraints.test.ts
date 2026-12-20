@@ -74,8 +74,8 @@ test('a copy placed by its constraints carries no overrides', () => {
   const instance = createAt(graph, component, { width: 300, height: 150 })
 
   expect([...instance.instanceOverrides.self.keys()]).toEqual([])
-  expect(instance.instanceOverrides.descendants.size).toBe(0)
-  expect(onlyChild(graph, instance).instanceOverrides.descendants.size).toBe(0)
+  expect(instance.instanceOverrides.layers.size).toBe(0)
+  expect(onlyChild(graph, instance).instanceOverrides.layers.size).toBe(0)
 })
 
 test('a layer whose constraints do not scale keeps its size and place', () => {

@@ -1,0 +1,59 @@
+import { expect, test } from 'bun:test'
+
+import { createEditor } from '@open-pencil/core'
+import {
+  hasLayerOverride,
+  instanceLayerId,
+  recordInstanceOverride
+} from '@open-pencil/scene-graph/instances'
+import { expectDefined } from '@open-pencil/test-support/assert'
+
+test('a nested instance copied without its instance keeps what that instance overrode in it', async () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = graph.getPages()[0].id
+  const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
+  const dot = graph.createNode('ELLIPSE', badge.id, { name: 'Dot', opacity: 1 })
+  const card = graph.createNode('COMPONENT', page, { name: 'Card', x: 200 })
+  const nested = expectDefined(graph.createInstance(badge.id, card.id, { name: 'Badge' }))
+  const instance = expectDefined(graph.createInstance(card.id, page, { y: 200 }))
+  const copyId = instanceLayerId(instance.id, [nested.id])
+  const dotCopy = expectDefined(graph.getNode(instanceLayerId(instance.id, [nested.id, dot.id])))
+  graph.updateNode(dotCopy.id, { opacity: 0.4 })
+  recordInstanceOverride(graph, dotCopy.id, ['opacity'])
+
+  editor.select([copyId])
+  const { snapshot } = await editor.prepareCopy()
+  editor.select([page])
+  await editor.pasteSnapshot(expectDefined(snapshot, 'snapshot'))
+  const pasted = expectDefined(graph.getNode(expectDefined([...editor.state.selectedIds][0])))
+  graph.updateNode(dot.id, { opacity: 0.8 })
+  graph.syncInstances(badge.id)
+
+  const pastedDot = expectDefined(graph.getChildren(pasted.id)[0])
+  expect(pastedDot.id).toBe(instanceLayerId(pasted.id, [dot.id]))
+  expect(pastedDot.opacity).toBe(0.4)
+  expect(hasLayerOverride(graph, pastedDot, 'opacity')).toBe(true)
+})
+
+test('an instance pasted before the component it shows names the pasted component', async () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = graph.getPages()[0].id
+  const outer = graph.createNode('COMPONENT', page, { name: 'Outer' })
+  const part = graph.createNode('COMPONENT', outer.id, { name: 'Part' })
+  graph.createNode('RECTANGLE', part.id, { name: 'Fill' })
+  const holder = expectDefined(graph.createInstance(outer.id, page, { x: 200 }))
+  const copiedPart = expectDefined(graph.getNode(instanceLayerId(holder.id, [part.id])))
+  const shown = expectDefined(graph.createInstance(copiedPart.id, page, { y: 200 }))
+
+  editor.select([shown.id, holder.id])
+  const { snapshot } = await editor.prepareCopy()
+  editor.select([page])
+  await editor.pasteSnapshot(expectDefined(snapshot, 'snapshot'))
+  const pasted = [...editor.state.selectedIds].map((id) => expectDefined(graph.getNode(id)))
+  const pastedShown = expectDefined(pasted.find((node) => node.componentId !== outer.id))
+  const pastedHolder = expectDefined(pasted.find((node) => node.componentId === outer.id))
+
+  expect(pastedShown.componentId).toBe(instanceLayerId(pastedHolder.id, [part.id]))
+})

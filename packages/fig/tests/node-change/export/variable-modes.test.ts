@@ -4,6 +4,7 @@ import type { KiwiNodeChange } from '#fig/node-change/export/context'
 import { applyVariableModes, claimedVariableModes } from '#fig/node-change/export/variable-modes'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import {
   setInstanceOverride,
   variableModeOverrideField
@@ -46,18 +47,21 @@ function cardWithNestedLeaf() {
   return { graph, outer, nested }
 }
 
+/** The path a copy's id names in its outermost instance. */
+const overrideTargetPath = (copy: SceneNode) => parseInstanceLayerId(copy.id)?.path ?? []
+
 function claimWith(variableModes: Record<string, string>, recorded = false) {
   const { graph, outer, nested } = cardWithNestedLeaf()
   graph.updateNode(nested.id, { variableModes })
   if (recorded) {
     const field = variableModeOverrideField(SIZES)
-    setInstanceOverride(outer.instanceOverrides, outer.id, nested.id, field)
+    setInstanceOverride(outer.instanceOverrides, overrideTargetPath(nested), field)
   }
   const layer: SceneNode | undefined = graph.getNode(nested.id)
   if (!layer) {
     throw new Error('Missing nested layer')
   }
-  return claimedVariableModes({ graph }, outer, outer, layer).entries
+  return claimedVariableModes({ graph }, layer).entries
 }
 
 test('a mode the nested layer of the outer component sets is not claimed again', () => {
@@ -80,7 +84,7 @@ test('an instance record follows its component unless it sets its own modes', ()
   const { graph, outer } = cardWithNestedLeaf()
   const followed: KiwiNodeChange = {}
   applyVariableModes({ graph }, outer, followed)
-  setInstanceOverride(outer.instanceOverrides, outer.id, outer.id, 'variableModes')
+  setInstanceOverride(outer.instanceOverrides, [], 'variableModes')
   const own: KiwiNodeChange = {}
   applyVariableModes({ graph }, outer, own)
 

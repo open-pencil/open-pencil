@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { PenNode } from '@open-pencil/pen'
-import { hasInstanceOverride, syncInstance } from '@open-pencil/scene-graph/instances'
+import {
+  hasInstanceOverride,
+  instanceLayerSource,
+  syncInstance
+} from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { parseDocument } from '../helpers/document'
@@ -39,7 +43,10 @@ describe('parsePenFile — instances', () => {
     const instance = getNodeOrThrow(graph, 'plain')
     expect(instance.type).toBe('INSTANCE')
     expect(instance.componentId).toBe('button')
-    expect(graph.getChildren('plain').map((node) => node.componentId)).toEqual(['dot', 'label'])
+    expect(graph.getChildren('plain').map((node) => instanceLayerSource(graph, node)?.id)).toEqual([
+      'dot',
+      'label'
+    ])
   })
 
   test('replaces the component fields the ref sets, keeping the rest', () => {
@@ -150,7 +157,9 @@ describe('parsePenFile — instances', () => {
       }
     ])
     const nestedButton = expectDefined(
-      graph.getChildren('nested').find((node) => node.componentId === 'cardButton'),
+      graph
+        .getChildren('nested')
+        .find((node) => instanceLayerSource(graph, node)?.id === 'cardButton'),
       'nested button copy'
     )
     expect(nestedButton.fills[0]?.color).toMatchObject({ r: 0x11 / 255, g: 0x99 / 255 })

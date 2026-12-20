@@ -143,7 +143,7 @@ describe('pasting components and variants', () => {
     expect(pasted.width).toBe(140)
     expect(graph.getChildren(pasted.id)[0]?.text).toBe('Submit')
     expect(pasted.instanceOverrides.self.size).toBe(0)
-    expect(pasted.instanceOverrides.descendants.size).toBe(0)
+    expect(pasted.instanceOverrides.layers.size).toBe(0)
   })
 
   test('pasting a copied variant into a component set keeps a full component copy', async () => {

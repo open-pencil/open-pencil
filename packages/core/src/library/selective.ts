@@ -13,7 +13,7 @@ import {
 
 import { publishableLibraryAssets } from './asset-keys'
 import { diffLibraryManifests } from './diff'
-import { copyLibraryTree, libraryDefinitionSource, libraryDependencyRoots } from './materialize'
+import { copyLibraryTrees, libraryDefinitionSource, libraryDependencyRoots } from './materialize'
 import { createLibraryRevision } from './revision'
 import type {
   ComponentLibraryRevision,
@@ -149,17 +149,28 @@ function copyAssets(
   const named = namedLayers(source.graph, roots.values())
   const usedOutside = (rootId: string) =>
     new Set([...named].flatMap(([id, ids]) => (id === rootId ? [] : [...ids])))
+  const copied: Array<{ root: SceneNode; key: string | undefined }> = []
   for (const root of roots.values()) {
     const key = libraryDefinitionSource(source, root.id)?.identity.assetKey
     const heldId = key && !assetIds.has(root.id) ? heldComponents.get(key) : undefined
     const heldRoot = heldId ? target.getNode(heldId) : undefined
     const paired =
       heldRoot && pairHeldDefinition(source.graph, root, target, heldRoot, usedOutside(root.id))
-    if (paired) {
-      for (const [id, heldLayer] of paired) aliases.set(id, heldLayer)
-      continue
-    }
-    copyLibraryTree(source.graph, target, root.id, pageId, mappedIds)
+    if (paired) for (const [id, heldLayer] of paired) aliases.set(id, heldLayer)
+    else copied.push({ root, key })
+  }
+  // The trees are copied together, so the copies inside their instances are named after the new
+  // component layers, or the held ones a tree is drawn from.
+  const ids = new Map(aliases)
+  copyLibraryTrees(
+    source.graph,
+    target,
+    copied.map(({ root }) => root.id),
+    pageId,
+    ids
+  )
+  for (const [id, copy] of ids) if (!aliases.has(id)) mappedIds.set(id, copy)
+  for (const { root, key } of copied) {
     const copy = mappedIds.get(root.id)
     if (key && copy && (root.type === 'COMPONENT' || root.type === 'COMPONENT_SET'))
       definitions.set(key, copy)
@@ -171,9 +182,15 @@ function copyAssets(
   // A style the target already holds, as a republished one is, keeps that version: layers name
   // styles by ID, so a second copy would leave which one they use to chance.
   const held = sharedStyleLayers(target)
-  for (const style of dependencies.styles)
-    if (!style.source.id || !held.has(style.source.id))
-      copyLibraryTree(source.graph, target, style.id, pageId, mappedIds)
+  copyLibraryTrees(
+    source.graph,
+    target,
+    dependencies.styles.flatMap((style) =>
+      !style.source.id || !held.has(style.source.id) ? [style.id] : []
+    ),
+    pageId,
+    mappedIds
+  )
   remapCopiedReferences(target, mappedIds, { followTextLinks: true, aliases })
   copyImages(source.graph.images, target.images, dependencies.images)
   const collections = collectionIds(assets)

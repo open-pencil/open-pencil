@@ -1,7 +1,8 @@
 import { randomHex } from '@open-pencil/std/random'
 
 import type { SceneGraph } from '../graph'
-import { findInstanceAncestor, instanceMainComponent } from '../instances/main-component'
+import { overrideTarget } from '../instances/addressing'
+import { instanceMainComponent } from '../instances/main-component'
 import { assignmentOverrideField, setInstanceOverride } from '../instances/overrides'
 import { walkInstanceSources } from '../instances/source-walk'
 import type {
@@ -78,77 +79,59 @@ export function findComponentPropertyTargets(
   propertyId: string
 ): ComponentPropertyTarget[] {
   const targets: ComponentPropertyTarget[] = []
-  walkInstanceSources(
-    graph,
-    instance,
-    (source, target) => {
-      const reference = source.componentPropertyReferences.find(
-        (candidate) => candidate.propertyId === propertyId
-      )
-      if (reference) targets.push({ node: target, field: reference.field, source })
-      return true
-    },
-    true
-  )
+  walkInstanceSources(graph, instance, (source, target) => {
+    const reference = source.componentPropertyReferences.find(
+      (candidate) => candidate.propertyId === propertyId
+    )
+    if (reference) targets.push({ node: target, field: reference.field, source })
+    return true
+  })
   return targets
 }
 
-function applyTextProperty(
-  graph: SceneGraph,
-  owner: SceneNode,
-  targets: ComponentPropertyTarget[],
-  value: string
-): void {
+/**
+ * Records a value a property gives a layer inside an instance as an override of the instance
+ * that holds the layer's overrides.
+ */
+function overrideLayerField(graph: SceneGraph, node: SceneNode, field: string, value: unknown) {
+  const target = overrideTarget(graph, node)
+  if (!target || target.path.length === 0) return
+  const { owner, path } = target
+  graph.willChangeNode(owner)
+  setInstanceOverride(owner.instanceOverrides, path, field, value)
+  graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
+}
+
+function applyTextProperty(graph: SceneGraph, targets: ComponentPropertyTarget[], value: string) {
   for (const item of targets) {
     if (item.field !== 'TEXT' || item.node.type !== 'TEXT') continue
     graph.updateNode(item.node.id, { text: value })
-    if (findInstanceAncestor(graph, item.node.id)) {
-      setInstanceOverride(owner.instanceOverrides, owner.id, item.node.id, 'text', value)
-    }
+    overrideLayerField(graph, item.node, 'text', value)
   }
 }
 
 function applyBooleanProperty(
   graph: SceneGraph,
-  owner: SceneNode,
   targets: ComponentPropertyTarget[],
   value: string
 ): void {
   for (const item of targets) {
     if (item.field !== 'VISIBLE') continue
-    const instance = findInstanceAncestor(graph, item.node.id)
     graph.updateNode(item.node.id, { visible: value === 'true' })
-    if (instance) {
-      setInstanceOverride(
-        owner.instanceOverrides,
-        owner.id,
-        item.node.id,
-        'visible',
-        value === 'true'
-      )
-    }
+    overrideLayerField(graph, item.node, 'visible', value === 'true')
   }
 }
 
 function applyInstanceSwapProperty(
   graph: SceneGraph,
-  owner: SceneNode,
   targets: ComponentPropertyTarget[],
   target: SceneNode
 ): void {
   for (const item of targets) {
     if (item.field !== 'INSTANCE_SWAP' || item.node.type !== 'INSTANCE') continue
+    // The swap records the component the copy shows on the instance that owns it.
     graph.swapInstanceComponent(item.node.id, target.id)
-    setInstanceOverride(owner.instanceOverrides, owner.id, item.node.id, 'name', target.name)
-    setInstanceOverride(owner.instanceOverrides, owner.id, item.node.id, 'componentId', target.id)
-    setInstanceOverride(
-      owner.instanceOverrides,
-      owner.id,
-      item.node.id,
-      'sourceComponentId',
-      item.source.id
-    )
-    graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
+    overrideLayerField(graph, item.node, 'name', target.name)
   }
 }
 
@@ -166,11 +149,11 @@ export function applyComponentPropertyValue(
     definition.type === 'INSTANCE_SWAP' ? resolveComponentPropertyValue(graph, value) : null
   if (definition.type === 'INSTANCE_SWAP' && !target) return null
   if (definition.type === 'TEXT') {
-    applyTextProperty(graph, instance, targets, value)
+    applyTextProperty(graph, targets, value)
   } else if (definition.type === 'BOOLEAN') {
-    applyBooleanProperty(graph, instance, targets, value)
+    applyBooleanProperty(graph, targets, value)
   } else if (target) {
-    applyInstanceSwapProperty(graph, instance, targets, target)
+    applyInstanceSwapProperty(graph, targets, target)
   }
   graph.updateNode(instance.id, {
     componentPropertyAssignments: {
@@ -203,24 +186,23 @@ export function reapplyComponentPropertyAssignments(
   return applied
 }
 
+/**
+ * Records a nested instance's assignment of `propertyId` as an override of the instance that
+ * holds its overrides. An outermost instance's assignments are its own values.
+ */
 export function recordAssignmentOverride(
   graph: SceneGraph,
   instanceId: string,
   propertyId: string
 ): void {
   const instance = graph.getNode(instanceId)
-  const owner = instance?.parentId ? findInstanceAncestor(graph, instance.parentId) : undefined
-  if (!instance || !owner) {
-    return
-  }
-  setInstanceOverride(
-    owner.instanceOverrides,
-    owner.id,
-    instance.id,
+  if (!instance) return
+  overrideLayerField(
+    graph,
+    instance,
     assignmentOverrideField(propertyId),
     instance.componentPropertyAssignments[propertyId]
   )
-  graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
 }
 
 function componentSubtree(graph: SceneGraph, componentId: string): SceneNode[] {

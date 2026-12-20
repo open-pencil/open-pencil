@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { renderJSX } from '@open-pencil/core/design-jsx'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { overriddenFields } from '@open-pencil/scene-graph/instances'
 
 test('finds an override layer among the instance children, by its name before renames', async () => {
   const graph = new SceneGraph()
@@ -34,7 +35,7 @@ test('writes only fields an instance can override, and rejects a layer name seve
   expect(box?.parentId).toBe(created.id)
   expect(box?.type).toBe('FRAME')
   expect(box?.x).toBe(0)
-  const stored = graph.getNode(created.id)?.instanceOverrides.descendants.get(box?.id ?? '')
+  const stored = box ? overriddenFields(graph, box) : undefined
   for (const field of ['childIds', 'parentId', 'type', 'x'])
     expect(stored?.has(field)).not.toBe(true)
   await expect(
@@ -51,7 +52,7 @@ test('warns about override keys it skips', async () => {
   )
   const dot = graph.getChildren(created.id)[0]
   expect(dot?.visible).toBe(true)
-  const stored = graph.getNode(created.id)?.instanceOverrides.descendants.get(dot?.id ?? '')
+  const stored = dot ? overriddenFields(graph, dot) : undefined
   for (const field of ['visible', 'fills', 'x']) expect(stored?.has(field)).not.toBe(true)
   expect(created.warnings).toEqual(
     expect.arrayContaining([

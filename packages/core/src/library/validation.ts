@@ -1,7 +1,9 @@
 import type { SceneNode, VariableCollection } from '@open-pencil/scene-graph'
+import { migrateInstanceLayers } from '@open-pencil/scene-graph/instances'
 
 import { libraryRevisionId } from './revision'
-import { encodeStoredLibraryRevision } from './serialization'
+import { deserializePublishedRevision, encodeStoredLibraryRevision } from './serialization'
+import type { SerializedComponentLibraryRevision } from './serialization'
 import { describeSnapshotAssets } from './snapshot'
 import type { ComponentLibraryRevision } from './types'
 
@@ -75,4 +77,17 @@ export async function validateLibraryRevision(revision: ComponentLibraryRevision
   }
   if ((await libraryRevisionId(manifest)) !== manifest.revisionId)
     integrityError('Component library revision hash mismatch')
+}
+
+/**
+ * A stored revision that passes validation, in the current model. It is checked as it was
+ * published, since moving an earlier format to the current model changes what its assets hash.
+ */
+export async function readLibraryRevision(
+  stored: SerializedComponentLibraryRevision
+): Promise<ComponentLibraryRevision> {
+  const revision = deserializePublishedRevision(stored)
+  await validateLibraryRevision(revision)
+  migrateInstanceLayers(revision.graph)
+  return revision
 }

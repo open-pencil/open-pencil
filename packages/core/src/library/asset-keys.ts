@@ -5,6 +5,7 @@ import {
   type VariableCollection
 } from '@open-pencil/scene-graph'
 import { collectionAssetKey, styleAssetKey } from '@open-pencil/scene-graph/asset-keys'
+import { isInstanceLayerId } from '@open-pencil/scene-graph/instances'
 
 import { assertLibraryAssetKey, isValidLibraryAssetKey } from './identity'
 import type { LibraryAssetDescriptor, LibraryAssetType, LibraryComponentAssetType } from './types'
@@ -32,10 +33,14 @@ function normalizeAssetKey(name: string): string {
   return normalized || 'component'
 }
 
+/**
+ * The document's own components and component sets. An instance of a component that holds another
+ * has a copy of that one, which is the instance's layer: the component it copies is published.
+ */
 export function publishableLibraryRoots(graph: SceneGraph): Array<LibraryRootNode> {
   return [...graph.getAllNodes()].filter((node): node is LibraryRootNode => {
     if (node.type !== 'COMPONENT' && node.type !== 'COMPONENT_SET') return false
-    if (node.librarySource?.readOnly) return false
+    if (node.librarySource?.readOnly || isInstanceLayerId(node.id)) return false
     const parent = node.parentId ? graph.getNode(node.parentId) : undefined
     return parent?.type !== 'COMPONENT_SET'
   })
