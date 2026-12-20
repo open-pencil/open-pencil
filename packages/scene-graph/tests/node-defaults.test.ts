@@ -22,7 +22,7 @@ describe('createDefaultNode', () => {
     first.source.editedFields = ['width']
     first.source.fig.rawNodeFields = { test: true }
     first.instanceOverrides.self.set('width', 200)
-    first.instanceOverrides.descendants.set('child', new Map([['height', 300]]))
+    first.instanceOverrides.layers.set('child', new Map([['height', 300]]))
     first.boundVariables = { width: 'variable' }
     first.pluginRelaunchData = [
       { pluginId: 'plugin', command: 'command', message: 'message', isDeleted: false }
@@ -34,7 +34,7 @@ describe('createDefaultNode', () => {
       expect(node.source.editedFields).toEqual([])
       expect(node.source.fig.rawNodeFields).toEqual({})
       expect(node.instanceOverrides.self.size).toBe(0)
-      expect(node.instanceOverrides.descendants.size).toBe(0)
+      expect(node.instanceOverrides.layers.size).toBe(0)
       expect(node.boundVariables).toEqual({})
       expect(node.pluginRelaunchData).toEqual([])
     }

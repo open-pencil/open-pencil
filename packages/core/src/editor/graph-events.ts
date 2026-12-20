@@ -4,6 +4,8 @@ import { TRANSFORM_FIELDS } from '@open-pencil/scene-graph/fields'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { markFlowChanged } from '#core/layout/derived'
 
+import { clearHistoryOnUnrecordedRenames, type RenamedHistory } from './history/unrecorded-renames'
+
 type EmittedGraphEventName = keyof SceneGraphEvents
 
 /** The renderer surface graph events invalidate; tests provide a double of just this. */
@@ -23,6 +25,8 @@ type GraphEventOptions = {
     event: K,
     ...args: Parameters<SceneGraphEvents[K]>
   ) => void
+  /** The editor's history, cleared when layers take ids no step of it records. */
+  history?: RenamedHistory
 }
 
 // A vector's open corners are rounded by its corner radius, so its paths follow that too.
@@ -193,7 +197,11 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
 
   function subscribeToGraph() {
     unbindGraphEvents?.()
-    unbindGraphEvents = options.getGraph().onNodeEvents({
+    const graph = options.getGraph()
+    const stopRenames = options.history
+      ? clearHistoryOnUnrecordedRenames(graph, options.history)
+      : undefined
+    const stopEvents = graph.onNodeEvents({
       updated: onNodeUpdated,
       previewUpdated: onNodePreviewUpdated,
       created: (node) => {
@@ -234,6 +242,10 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
         }
       }
     })
+    unbindGraphEvents = () => {
+      stopEvents()
+      stopRenames?.()
+    }
   }
 
   function unsubscribeFromGraph() {

@@ -171,6 +171,36 @@ describe('character ranges in .fig style overrides', () => {
     expect(override).toMatchObject({ styleID: 1, fillPaints: [] })
   })
 
+  test('keep a range whose decoration is Auto under a layer that sets its own', () => {
+    const auto = { value: 10, units: 'RAW' } as const
+    const runs = importStyleRuns(
+      textChange(
+        [{ styleID: 1, textDecorationThickness: auto, textUnderlineOffset: auto }],
+        [0, 0, 1, 1]
+      )
+    )
+    expect(runs[0]?.style).toEqual({ textDecorationThickness: null, textUnderlineOffset: null })
+
+    const graph = new SceneGraph()
+    const node = graph.createNode('TEXT', graph.getPages()[0].id, {
+      text: 'Hello world',
+      textDecoration: 'UNDERLINE',
+      textDecorationThickness: 3,
+      textUnderlineOffset: 2,
+      styleRuns: runs
+    })
+    const [change] = sceneNodeToKiwi(
+      node,
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
+    const [override] = change.textData?.styleOverrideTable ?? []
+    expect(override).toMatchObject({ textDecorationThickness: auto, textUnderlineOffset: auto })
+  })
+
   test("read and write the colour variable a range's own fill is bound to", () => {
     // As Figma stores it: the range's paint carries the variable, as a layer's paint does.
     const colorVar = {

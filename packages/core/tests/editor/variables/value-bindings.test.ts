@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 function boundText() {
@@ -68,7 +68,7 @@ test('text and visibility an instance overrides keep their own values', () => {
   const editor = createEditor({ graph })
 
   // Typing in the layer records its text as the instance's own, as the text editor does.
-  setInstanceOverride(placed.instanceOverrides, placed.id, layer.id, 'text', 'Keep')
+  setLayerOverride(graph, layer, 'text', 'Keep')
   graph.updateNode(layer.id, { text: 'Keep' })
   editor.toggleNodeVisibility(layer.id)
 

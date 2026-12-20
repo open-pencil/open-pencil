@@ -3,8 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import { omit } from 'es-toolkit'
 
 import { SceneGraph, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
-import { instanceOverrideFields, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  instanceOverrideFields,
+  recordInstanceOverride,
+  setLayerOverride
+} from '@open-pencil/scene-graph/instances'
 import { changesMoreThanStrokeLines, strokeLineChanges } from '@open-pencil/scene-graph/strokes'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 
@@ -249,7 +252,7 @@ describe('copies keep their own stroke lines through swaps and modes', () => {
     graph.bindVariable(shape.id, 'strokeWeight', weight.id)
     const instance = graph.createInstance(main.id, page.id)
     if (!instance) throw new Error('instance not created')
-    setInstanceOverride(instance.instanceOverrides, instance.id, instance.id, 'variableModes')
+    setLayerOverride(graph, instance, 'variableModes')
     graph.updateNode(instance.id, { variableModes: { [collection.id]: large } })
     reconcileVariableBindings(graph)
     const copy = graph.getNode(instance.childIds[0])

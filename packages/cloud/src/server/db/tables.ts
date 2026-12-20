@@ -104,10 +104,12 @@ export interface DocumentTable {
   license: Generated<string | null>
   /** The works it credits; see migration 025. Written as JSON text, not a Postgres array. */
   credits: ColumnType<DocumentCredit[] | null, string | null | undefined, string | null>
-  /** A design or a board; see migration 027. */
+  /** A design, a board, or slides; see migrations 004 and 021. */
   kind: Generated<'design' | 'board' | 'slides'>
   currentRevisionId: string | null
   collaborationEpoch: Generated<number>
+  /** The newest format an editor recorded the document's room in (`026_collaboration_format`). */
+  collaborationFormat: Generated<number>
   version: Generated<number>
   createdBy: string
   createdAt: TimestampColumn
@@ -224,7 +226,7 @@ export interface DocumentRevisionTable {
   storageObjectId: string
   /** The workspace image drawn as the revision's cover, or null for none; see migration 022. */
   coverChecksum: Generated<string | null>
-  /** Its layers with a status, or null when its save reported none; see migration 026. */
+  /** Its layers with a status, or null when its save reported none; see migration 027. */
   statuses: ColumnType<SavedLayerStatus[] | null, string | null | undefined, string | null>
   createdBy: string
   createdAt: TimestampColumn

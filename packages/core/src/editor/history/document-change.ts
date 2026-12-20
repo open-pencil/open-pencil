@@ -12,6 +12,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import type { TouchedCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
+import { renameKeptOverrides, renameRemovedCopies } from '@open-pencil/scene-graph/instances'
 import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import {
   createSceneMutationImpact,
@@ -106,6 +107,29 @@ export interface DocumentChange {
    * edit changed it; null otherwise.
    */
   collectionOrder: Record<Side, string[]> | null
+  /**
+   * Layers the edit gave new ids, one list of old and new ids per `renameNodes` call, in order.
+   * Undo and redo move what is kept for them along (`followRenames`).
+   */
+  renames: RenameBatch[]
+}
+
+/** One `SceneGraph.renameNodes` call: each renamed layer's old and new id. */
+export type RenameBatch = Array<[from: string, to: string]>
+
+/** Moves what switches kept for renamed layers, and the copies removed in them, to `side`'s ids. */
+export function followRenames(
+  graph: SceneGraph,
+  renames: readonly RenameBatch[],
+  side: Side
+): void {
+  const batches = side === 'after' ? renames : renames.toReversed()
+  for (const batch of batches) {
+    const pairs = side === 'after' ? batch : batch.map(([from, to]) => [to, from] as const)
+    const renamed = new Map(pairs)
+    renameKeptOverrides(graph, renamed)
+    renameRemovedCopies(graph, renamed)
+  }
 }
 
 function documentSettings(graph: SceneGraph): DocumentSettings {
@@ -150,6 +174,18 @@ function withCommentsOf(root: SceneNode, live: SceneNode): SceneNode {
     pluginData: withLiveComments(root.pluginData, live.pluginData),
     source: { ...root.source, editedFields: markedLike(root.source.editedFields, live) }
   }
+}
+
+/** Whether `layer` names any of `ids`: as its own, its parent's, a child's, or a connector end's. */
+function namesAny(layer: SceneNode, ids: ReadonlySet<string>): boolean {
+  const named = (id: string | null | undefined) => id != null && ids.has(id)
+  return (
+    named(layer.id) ||
+    named(layer.parentId) ||
+    layer.childIds.some(named) ||
+    named(layer.connectorStart?.nodeId) ||
+    named(layer.connectorEnd?.nodeId)
+  )
 }
 
 /**
@@ -247,9 +283,14 @@ function touchedIds(impact: ReturnType<typeof createSceneMutationImpact>): Set<s
  *
  * While the edit waits outside itself (`SceneGraph.waitOutsideEdit`), changes are someone else's:
  * they stay out of the edit, and a layer or record they changed that the edit had not starts
- * from its new state.
+ * from its new state. When layers the edit copied or added are renamed meanwhile, or others take
+ * their ids, the edit's ids no longer name them, which `lostTrack` is told.
  */
-export function captureDocumentChange(graph: SceneGraph, pageId: string): () => DocumentChange {
+export function captureDocumentChange(
+  graph: SceneGraph,
+  pageId: string,
+  lostTrack?: () => void
+): () => DocumentChange {
   const captured = new Map<string, SceneNode>()
   const created = new Set<string>()
   const variables: RecordCopies<Variable> = new Map()
@@ -259,6 +300,7 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
   const layersAtPause = new Map<string, SceneNode>()
   const variablesAtPause: RecordCopies<Variable> = new Map()
   const collectionsAtPause: RecordCopies<VariableCollection> = new Map()
+  const renames: RenameBatch[] = []
   const unbindEvents = recordSceneMutations(graph, impact, () => !elsewhere)
   // Document settings and collection order before the edit, rebased like layers and records
   // when someone else changes them while the edit waits outside itself.
@@ -277,6 +319,17 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
     reordered: (id) => place(id)
   })
   let stopElsewhere: () => void = () => undefined
+  /**
+   * Whether a rename moves ids the edit names: those of layers it added, and any its copies of
+   * layers as they were hold, or one of either that another layer takes.
+   */
+  const followsRename = (renamed: ReadonlyMap<string, string>) => {
+    const sources = new Set(renamed.keys())
+    return (
+      [...renamed].some(([from, to]) => created.has(from) || created.has(to) || captured.has(to)) ||
+      [...captured.values()].some((layer) => namesAny(layer, sources))
+    )
+  }
 
   /** Copies `node` and each ancestor below its page not copied yet, nearest first. */
   function copyLineage(node: SceneNode) {
@@ -294,6 +347,11 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
     before: (node) => {
       if (!elsewhere) copyLineage(node)
       else if (!layersAtPause.has(node.id)) layersAtPause.set(node.id, captureNode(node))
+    },
+    renamed: (renamed) => {
+      if (!elsewhere) renames.push([...renamed])
+      // Someone else's rename of layers the edit never named leaves its ids where they were.
+      else if (followsRename(renamed)) lostTrack?.()
     },
     beforeRecord: (kind, id) => {
       if (kind === 'variable') {
@@ -369,6 +427,7 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
     if (!isEqual(collectionsBefore, collectionsAfter)) {
       change.collectionOrder = { before: collectionsBefore, after: collectionsAfter }
     }
+    change.renames = renames
     return change
   }
 }
@@ -426,7 +485,8 @@ export function emptyDocumentChange(pageId: string): DocumentChange {
     variables: [],
     collections: [],
     settings: null,
-    collectionOrder: null
+    collectionOrder: null,
+    renames: []
   }
 }
 
@@ -486,7 +546,8 @@ export function isEmptyDocumentChange(change: DocumentChange): boolean {
     change.variables.length === 0 &&
     change.collections.length === 0 &&
     change.settings === null &&
-    change.collectionOrder === null
+    change.collectionOrder === null &&
+    change.renames.length === 0
   )
 }
 

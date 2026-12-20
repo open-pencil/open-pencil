@@ -41,6 +41,19 @@ describe('scaling a vector', () => {
   })
 })
 
+test("scales a stroke's paint as it scales a fill, with its weight and dash", () => {
+  const graph = new SceneGraph()
+  const box = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
+    strokes: [{ ...pattern, weight: 3, align: 'INSIDE', dashPattern: [5, 2] }]
+  })
+  expect(scaleNodeChanges(box, 2, false).strokes?.[0]).toMatchObject({
+    scale: 2,
+    patternSpacing: { x: 8, y: 12 },
+    weight: 6,
+    dashPattern: [10, 4]
+  })
+})
+
 describe('scaling text on a path', () => {
   const curve: TextPathData = {
     network: {
@@ -189,6 +202,31 @@ describe('scaling a text at float32', () => {
     expect(changes.styleRuns?.[0].style).toMatchObject(
       pick(changes, ['fontSize', 'lineHeight', 'letterSpacing'])
     )
+  })
+
+  test('leaves a range to follow the decoration lengths it does not set', () => {
+    const graph = new SceneGraph()
+    const text = graph.createNode('TEXT', graph.getPages()[0].id, {
+      text: 'abc',
+      textDecorationThickness: 2,
+      textUnderlineOffset: 3,
+      styleRuns: [
+        { start: 0, length: 1, style: { fontWeight: 700 } },
+        // Null is Auto, set over the text's own length.
+        {
+          start: 1,
+          length: 1,
+          style: { textDecorationThickness: null, textUnderlineOffset: null }
+        },
+        { start: 2, length: 1, style: { textDecorationThickness: 1, textUnderlineOffset: 4 } }
+      ]
+    })
+    const styles = scaleNodeChanges(text, 2, false).styleRuns?.map((run) => run.style)
+    expect(styles).toStrictEqual([
+      { fontWeight: 700 },
+      { textDecorationThickness: null, textUnderlineOffset: null },
+      { textDecorationThickness: 2, textUnderlineOffset: 8 }
+    ])
   })
 })
 

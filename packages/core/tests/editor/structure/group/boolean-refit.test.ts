@@ -189,7 +189,7 @@ describe('an instance at another size than its component', () => {
       editor.graph.createInstance(component.id, editor.state.currentPageId, { width: 260 })
     )
     // Its own width, as resizing it records, so the sync keeps it.
-    setInstanceOverride(instance.instanceOverrides, instance.id, instance.id, 'width')
+    setInstanceOverride(instance.instanceOverrides, [], 'width', instance.width)
 
     editor.graph.updateNode(component.id, { opacity: 0.5 })
     editor.graph.syncInstances(component.id)
