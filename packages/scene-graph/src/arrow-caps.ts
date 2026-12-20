@@ -1,5 +1,6 @@
 import { cubicPoint } from './cubic'
 import { sideLeavingDirection } from './paths/loop'
+import { segmentsByVertex } from './paths/network'
 import type { Vector } from './primitives'
 import type { Stroke, StrokeCap, VectorNetwork, VectorSegment, VectorVertex } from './types'
 
@@ -178,15 +179,18 @@ function isPlainCap(cap: StrokeCap): cap is PlainEndCap['cap'] {
 type PathEnd = Pick<OpenPathEnd, 'segment' | 'side'>
 
 /** The end the path goes on from past `end`'s segment, or null where it stops or branches. */
-function onwardEnd(network: VectorNetwork, { segment, side }: PathEnd): PathEnd | null {
-  const far = network.segments[segment][side === 'start' ? 'end' : 'start']
-  const onward: PathEnd[] = []
-  for (const [index, other] of network.segments.entries()) {
-    if (index === segment) continue
-    if (other.start === far) onward.push({ segment: index, side: 'start' })
-    if (other.end === far) onward.push({ segment: index, side: 'end' })
-  }
-  return onward.length === 1 ? onward[0] : null
+function onwardEnd(
+  { segments }: VectorNetwork,
+  byVertex: ReadonlyMap<number, readonly number[]>,
+  { segment, side }: PathEnd
+): PathEnd | null {
+  const far = segments[segment][side === 'start' ? 'end' : 'start']
+  const onward = (byVertex.get(far) ?? []).filter((index) => index !== segment)
+  if (onward.length !== 1) return null
+  const [next] = onward
+  const { start, end } = segments[next]
+  if (start === end) return null
+  return { segment: next, side: start === far ? 'start' : 'end' }
 }
 
 /**
@@ -194,11 +198,14 @@ function onwardEnd(network: VectorNetwork, { segment, side }: PathEnd): PathEnd 
  * stroke's own caps do. Null when the path branches first or is all one point.
  */
 function outwardAngle(network: VectorNetwork, end: PathEnd): number | null {
-  let at: PathEnd | null = end
+  const own = arrowEndpointAngle(network, end.segment, end.side)
+  if (own !== null) return own
+  const byVertex = segmentsByVertex(network.segments)
+  let at = onwardEnd(network, byVertex, end)
   while (at) {
     const angle = arrowEndpointAngle(network, at.segment, at.side)
     if (angle !== null) return angle
-    at = onwardEnd(network, at)
+    at = onwardEnd(network, byVertex, at)
   }
   return null
 }
