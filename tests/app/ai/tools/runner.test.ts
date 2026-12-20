@@ -36,7 +36,7 @@ test('read-only documents allow listing but refuse all page and folder edits', a
   const folder = store.createPageFolder('Work')
   const before = store.getPageTree()
   const figma = makeFigmaFromStore(store, page)
-  const call = (name: string, args: Record<string, unknown>) =>
+  const call = (name: string, args: Record<string, unknown>, signal?: AbortSignal) =>
     runEditorTool({
       store,
       figma,
@@ -45,11 +45,19 @@ test('read-only documents allow listing but refuse all page and folder edits', a
         name
       ),
       args,
+      signal,
       source: 'MCP'
     })
   const release = await lock.acquireDocumentEdit(store)
-  const queued = call('create_page', { name: 'Queued' })
+  // The document turns read-only only once the call waits in line, past its own first check.
+  const controller = new AbortController()
+  const inLine = createDeferred<void>()
+  lock.watchDocumentTurns(controller.signal, (turn) => {
+    if (turn === 'queued') inLine.resolve()
+  })
+  const queued = call('create_page', { name: 'Queued' }, controller.signal)
   try {
+    await inLine.promise
     store.setReadOnly(true)
   } finally {
     release()
