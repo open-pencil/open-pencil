@@ -202,8 +202,8 @@ test('NumberField keeps the unit after the number and the caret after a press pa
   editor.canvas.assertNoErrors()
 })
 
-/** Presses the field and drags it 18 px to the right, still holding the button. */
-async function pressAndDrag(field: ReturnType<typeof xField>) {
+/** Presses the field and drags it sideways, still holding the button. */
+async function pressAndDrag(field: ReturnType<typeof xField>, dx = 18) {
   const { page } = editor
   await field.scrollIntoViewIfNeeded()
   const box = expectDefined(await field.boundingBox(), 'field bounds')
@@ -211,7 +211,7 @@ async function pressAndDrag(field: ReturnType<typeof xField>) {
   const y = box.y + box.height / 2
   await page.mouse.move(x, y)
   await page.mouse.down()
-  await page.mouse.move(x + 18, y, { steps: 6 })
+  await page.mouse.move(x + dx, y, { steps: 6 })
   await expect(field).toHaveAttribute('data-scrubbing', '')
 }
 
@@ -311,14 +311,53 @@ test('Escape during a text field drag keeps the text style', async () => {
       }
     }, id)
   const before = await read()
-  for (const property of ['fontSize', 'paragraph-spacing']) {
-    const field = propertyField(page, property)
-    await pressAndDrag(field)
-    expect((await read()).textStyleId).toBeNull()
+  for (const [property, key] of [
+    ['fontSize', 'fontSize'],
+    ['paragraph-spacing', 'paragraphSpacing']
+  ] as const) {
+    await pressAndDrag(propertyField(page, property))
+    const dragged = await read()
+    expect(dragged[key]).not.toBe(before[key])
+    expect(dragged.textStyleId).toBeNull()
     await page.keyboard.press('Escape')
     await page.mouse.up()
     await canvas.waitForRender()
     expect(await read()).toEqual(before)
   }
+  canvas.assertNoErrors()
+})
+
+test('spacing dragged until the layers overlap keeps its field and is one undo step', async () => {
+  const { page, canvas } = editor
+  const ids = await page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const nodes = [100, 185, 270].map((x) =>
+      store.graph.createNode('RECTANGLE', store.state.currentPageId, {
+        x,
+        y: 300,
+        width: 80,
+        height: 80
+      })
+    )
+    store.undo.clear()
+    store.select(nodes.map((node) => node.id))
+    return nodes.map((node) => node.id)
+  })
+  const xs = () =>
+    page.evaluate(
+      (nodeIds) => nodeIds.map((id) => window.openPencil?.getStore?.().graph.getNode(id)?.x),
+      ids
+    )
+  const field = propertyField(page, 'selection-spacing')
+  await expect(field).toHaveAttribute('aria-valuenow', '5')
+  await pressAndDrag(field, -18)
+  await expect(field).toHaveAttribute('aria-valuenow', '-13')
+  expect(await xs()).toEqual([100, 167, 234])
+  await page.mouse.up()
+  await canvas.waitForRender()
+  expect(await xs()).toEqual([100, 167, 234])
+  await canvas.undo()
+  expect(await xs()).toEqual([100, 185, 270])
   canvas.assertNoErrors()
 })

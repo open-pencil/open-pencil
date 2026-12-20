@@ -26,6 +26,7 @@ import {
   paragraphSpacingChanges,
   paragraphSpacingOf
 } from '#vue/canvas/text-edit/paragraphs'
+import { useNodePreview } from '#vue/controls/node-preview/use'
 import { MIXED, type MixedValue } from '#vue/controls/node-props/use'
 import { styleFontVariations } from '#vue/controls/typography/axes'
 import { useFamilyFaces } from '#vue/controls/typography/faces'
@@ -350,43 +351,17 @@ export function createTypographyActions({
     })
   }
 
-  type SpacingPreview = Pick<SceneNode, TextParagraphSpacingField | 'textParagraphs'> &
-    Partial<Pick<SceneNode, 'textStyleId'>>
-  let spacingPreviewField: TextParagraphSpacingField | undefined
-  const beforeSpacing = new Map<string, SpacingPreview>()
+  const spacingPreview = useNodePreview(editor)
 
   function previewParagraphSpacing(field: TextParagraphSpacingField, value: number) {
-    if (spacingPreviewField !== field) {
-      restoreSpacingPreview()
-      spacingPreviewField = field
-    }
-    for (const target of nodes.value) {
-      if (!beforeSpacing.has(target.id)) {
-        const { listSpacing, paragraphSpacing, paragraphIndent, textParagraphs } = target
-        beforeSpacing.set(target.id, {
-          listSpacing,
-          paragraphSpacing,
-          paragraphIndent,
-          textParagraphs,
-          // While text is edited, only its paragraphs change, and the layer keeps its style.
-          ...(editor.state.editingTextId === target.id ? {} : { textStyleId: target.textStyleId })
-        })
-      }
-      editor.updateNode(target.id, paragraphSpacingChanges(editor, target, field, value))
-    }
-    editor.requestRender()
-  }
-
-  function restoreSpacingPreview() {
-    for (const [id, before] of beforeSpacing) editor.updateNode(id, before)
-    beforeSpacing.clear()
-    spacingPreviewField = undefined
-  }
-
-  /** Puts back the spacing a cancelled field previewed. */
-  function cancelParagraphSpacing() {
-    restoreSpacingPreview()
-    editor.requestRender()
+    spacingPreview.update(
+      nodes.value.map((target) => target.id),
+      (id) => {
+        const target = editor.graph.getNode(id)
+        return target ? paragraphSpacingChanges(editor, target, field, value) : {}
+      },
+      `Change ${field}`
+    )
   }
 
   /**
@@ -394,7 +369,7 @@ export function createTypographyActions({
    * while text is edited the change is a step of its own after what was typed.
    */
   function setParagraphSpacing(field: TextParagraphSpacingField, value: number) {
-    restoreSpacingPreview()
+    spacingPreview.cancel()
     const targets = nodes.value
     if (targets.length === 0) return
     const label = `Change ${field}`
@@ -535,7 +510,7 @@ export function createTypographyActions({
     setListType,
     previewParagraphSpacing,
     setParagraphSpacing,
-    cancelParagraphSpacing,
+    cancelParagraphSpacing: spacingPreview.cancel,
     setHangingList,
     toggleBold,
     toggleItalic,

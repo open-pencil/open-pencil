@@ -141,13 +141,15 @@ describe('selection spacing', () => {
   test('works out a spacing without moving a layer, read-only documents included', () => {
     const { editor, ids, a, b, c } = row()
     editor.setReadOnly(true)
-    expect(editor.selectionSpacingPositions(ids, 10)).toEqual(
+    const spacer = editor.selectionSpacer(ids)
+    expect(spacer?.(10)).toEqual(
       new Map([
         [b.id, { x: 110, y: 180 }],
         [c.id, { x: 240, y: 180 }]
       ])
     )
     expect(positions(editor, [a.id, b.id, c.id], 'x')).toEqual([0, 140, 320])
+    editor.dispose()
   })
 
   test('spaces the row from its first layer', () => {

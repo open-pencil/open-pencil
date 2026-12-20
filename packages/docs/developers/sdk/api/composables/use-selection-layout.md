@@ -27,9 +27,11 @@ layout.setTextResize('AUTO_HEIGHT')
 layout.setLayoutMode('VERTICAL')
 layout.toggleClipsContent()
 layout.setSpacing(16)
+layout.flushSpacing()
 ```
 
-`setSpacing` keeps the first layer of the row in place and spaces the rest after it.
+`setSpacing` keeps the first layer of the row in place and spaces the rest after it. It previews the
+spacing until `flushSpacing` records it as one undo step or `cancelSpacing` puts the layers back.
 
 ## Related APIs
 
