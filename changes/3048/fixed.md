@@ -1,0 +1,1 @@
+- Escape cancels a drag on a number field and restores its starting value.
