@@ -350,7 +350,8 @@ export function createTypographyActions({
     })
   }
 
-  type SpacingPreview = Pick<SceneNode, TextParagraphSpacingField | 'textParagraphs'>
+  type SpacingPreview = Pick<SceneNode, TextParagraphSpacingField | 'textParagraphs'> &
+    Partial<Pick<SceneNode, 'textStyleId'>>
   let spacingPreviewField: TextParagraphSpacingField | undefined
   const beforeSpacing = new Map<string, SpacingPreview>()
 
@@ -366,7 +367,9 @@ export function createTypographyActions({
           listSpacing,
           paragraphSpacing,
           paragraphIndent,
-          textParagraphs
+          textParagraphs,
+          // While text is edited, only its paragraphs change, and the layer keeps its style.
+          ...(editor.state.editingTextId === target.id ? {} : { textStyleId: target.textStyleId })
         })
       }
       editor.updateNode(target.id, paragraphSpacingChanges(editor, target, field, value))

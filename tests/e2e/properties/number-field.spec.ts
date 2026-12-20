@@ -276,6 +276,8 @@ test('Escape during a drag puts back each layer of a mixed selection', async () 
     await expect(field).toHaveAttribute('data-mixed')
     await pressAndDrag(field)
     expect((await read()).layers).not.toEqual(before.layers)
+    // The field follows the drag, so it shows the one value the layers now share.
+    await expect(field).toHaveAttribute('aria-valuenow')
     await page.keyboard.press('Escape')
     await page.mouse.up()
     await canvas.waitForRender()
@@ -284,7 +286,7 @@ test('Escape during a drag puts back each layer of a mixed selection', async () 
   canvas.assertNoErrors()
 })
 
-test('Escape during a font size drag keeps the text style', async () => {
+test('Escape during a text field drag keeps the text style', async () => {
   const { page, canvas } = editor
   const id = await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
@@ -302,14 +304,21 @@ test('Escape during a font size drag keeps the text style', async () => {
   const read = () =>
     page.evaluate((nodeId) => {
       const node = window.openPencil?.getStore?.().graph.getNode(nodeId)
-      return { fontSize: node?.fontSize, textStyleId: node?.textStyleId }
+      return {
+        fontSize: node?.fontSize,
+        paragraphSpacing: node?.paragraphSpacing,
+        textStyleId: node?.textStyleId
+      }
     }, id)
   const before = await read()
-  await pressAndDrag(propertyField(page, 'fontSize'))
-  expect((await read()).fontSize).not.toBe(before.fontSize)
-  await page.keyboard.press('Escape')
-  await page.mouse.up()
-  await canvas.waitForRender()
-  expect(await read()).toEqual(before)
+  for (const property of ['fontSize', 'paragraph-spacing']) {
+    const field = propertyField(page, property)
+    await pressAndDrag(field)
+    expect((await read()).textStyleId).toBeNull()
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await canvas.waitForRender()
+    expect(await read()).toEqual(before)
+  }
   canvas.assertNoErrors()
 })

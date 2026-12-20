@@ -1,1 +1,2 @@
 - Vue SDK: `useStrokeControls().updateBorderWeight` previews the weight; end the edit with `commitBorderWeight` or `cancelBorderWeight`.
+- Vue SDK: `useStrokeControls().commitMiterLimit` takes no value and commits what `updateMiterLimit` previewed.

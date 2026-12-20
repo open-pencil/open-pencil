@@ -60,9 +60,15 @@ export function useSelectionLayout() {
   const layoutMode = computed(() =>
     allContainers.value ? shared(containers.value.map((node) => node.layoutMode)) : undefined
   )
-  const rowSpacing = useSceneComputed(() =>
-    editor.selectionSpacing(nodes.value.map((node) => node.id))
-  )
+  const rowSpacing = useSceneComputed(() => {
+    const ids = nodes.value.map((node) => {
+      // A preview moves the layers without a new scene version; their copies here follow it.
+      void node.x
+      void node.y
+      return node.id
+    })
+    return editor.selectionSpacing(ids)
+  })
   /** The axis of a row or column, or undefined when the layers are not one. */
   const spacingAxis = computed(() => rowSpacing.value?.axis)
   /** The gap between neighbours, MIXED when they differ. */

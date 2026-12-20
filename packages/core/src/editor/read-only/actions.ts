@@ -63,6 +63,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'resolveNumberVariable',
   'screenToCanvas',
   'selectionSpacing',
+  'selectionSpacingPositions',
   'snapshotPage',
   'statusWorkflow',
   'validateComponentSet',
