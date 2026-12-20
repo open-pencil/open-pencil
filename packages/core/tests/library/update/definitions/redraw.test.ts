@@ -9,7 +9,7 @@ import {
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { applyComponentPropertyValue } from '@open-pencil/scene-graph/components'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { instanceLayerSource, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 
 /** A library whose button holds an icon and a label, and whose card holds a relabeled button. */
 function library() {
@@ -95,12 +95,13 @@ describe('library definition updates', () => {
     updateLibraryDefinitions(graph, await revisionOf(source))
 
     const remove = layer(graph, cardId, 'Remove')
-    const named = [...remove.instanceOverrides.descendants.values()].flatMap((fields) => {
-      const id = fields.get('sourceComponentId')
-      return typeof id === 'string' ? [id] : []
-    })
+    // Each copy in it is named after a layer of the button it shows.
+    const named = graph
+      .flattenTree(remove.id)
+      .flatMap(({ node }) => instanceLayerSource(graph, node) ?? [])
     expect(named.length).toBeGreaterThan(0)
-    for (const id of named) expect(graph.isDescendant(id, remove.componentId ?? '')).toBe(true)
+    for (const source of named)
+      expect(graph.isDescendant(source.id, remove.componentId ?? '')).toBe(true)
     expect(layer(graph, remove.id, 'Label').text).toBe('Remove')
   })
 
@@ -198,6 +199,41 @@ describe('library definition updates', () => {
     expect(doc.graph.getNode(definition.componentId ?? '')?.librarySource?.identity.assetKey).toBe(
       'dot'
     )
+  })
+
+  test('keeps what a nested instance the revision adds overrides, inside a component the document has', async () => {
+    const source = library()
+    const doc = await document(source.graph)
+    const badge = source.graph.createInstance(source.icon.id, source.button.id, { name: 'Badge' })
+    if (!badge) throw new Error('Expected the badge')
+    const glyph = layer(source.graph, badge.id, 'Glyph')
+    source.graph.updateNode(glyph.id, { width: 24 })
+    recordInstanceOverride(source.graph, glyph.id, ['width'])
+    updateLibraryDefinitions(doc.graph, await revisionOf(source.graph))
+
+    const added = layer(doc.graph, doc.componentId, 'Badge')
+    const copied = layer(doc.graph, added.id, 'Glyph')
+    expect(copied.width).toBe(24)
+    expect(instanceLayerSource(doc.graph, copied)?.parentId).toBe(added.componentId)
+    const placed = layer(doc.graph, layer(doc.graph, doc.direct.id, 'Badge').id, 'Glyph')
+    expect(placed.width).toBe(24)
+  })
+
+  test('points a text link at a layer inside a nested instance the revision adds', async () => {
+    const source = library()
+    const doc = await document(source.graph)
+    const badge = source.graph.createInstance(source.icon.id, source.button.id, { name: 'Badge' })
+    if (!badge) throw new Error('Expected the badge')
+    const glyph = layer(source.graph, badge.id, 'Glyph')
+    source.graph.updateNode(layer(source.graph, source.button.id, 'Label').id, {
+      styleRuns: [{ start: 0, length: 6, style: { hyperlink: { type: 'NODE', value: glyph.id } } }]
+    })
+    updateLibraryDefinitions(doc.graph, await revisionOf(source.graph))
+
+    const link = layer(doc.graph, doc.componentId, 'Label').styleRuns[0]?.style.hyperlink
+    const linked = link?.type === 'NODE' ? link.value : ''
+    const copied = layer(doc.graph, layer(doc.graph, doc.componentId, 'Badge').id, 'Glyph')
+    expect(linked).toBe(copied.id)
   })
 
   test("points instance-swap properties at the document's copies of their components", async () => {

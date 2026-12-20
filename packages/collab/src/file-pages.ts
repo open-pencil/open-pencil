@@ -1,6 +1,8 @@
 import type * as Y from 'yjs'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { readPage, type YNodes } from './shared-tree/fields'
 import { createLocalEdit, isLocalEditEmpty, pageOf, type LocalEdit } from './shared-tree/sync'
@@ -117,6 +119,11 @@ export interface FileLoadOutcome {
   sentPages: string[]
 }
 
+/** A settled load, and whether the room's layers it brought in are in an earlier rooms' shape. */
+export interface SettledLoad extends FileLoadOutcome {
+  legacy: boolean
+}
+
 /**
  * Splits a load between the room and this peer. A loaded layer the room holds takes the room's
  * copy, unless the room has it on another page, where a peer moved it: there it waits for that
@@ -172,4 +179,28 @@ export function settleFileLoad(
   for (const id of load.edit.previousParents) send.previousParents.add(id)
   const sentPages = [...load.pages].filter((page) => !held.has(page))
   return { fromRoom: [...fromRoom], dropped: [...dropped], newInstances, send, sentPages }
+}
+
+/**
+ * The new instances of a load whose components the room changed: those whose component, or a
+ * component nested in it, took one of `touched`. The rest match the file, as the load built them.
+ */
+export function loadedInstancesToSync(
+  graph: SceneGraph,
+  newInstances: readonly string[],
+  touched: ReadonlySet<string>
+): string[] {
+  const components = new Set<string>()
+  const pending = [...touched]
+  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+    const component = graph.closest(id, (node) => node.type === 'COMPONENT')
+    if (!component || components.has(component.id)) continue
+    components.add(component.id)
+    appendAll(pending, graph.instanceIndex.get(component.id) ?? [])
+  }
+  return newInstances.filter((id) => {
+    const node = graph.getNode(id)
+    const main = node ? instanceMainComponent(graph, node) : undefined
+    return main !== undefined && components.has(main.id)
+  })
 }

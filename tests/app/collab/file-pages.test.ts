@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import type * as Y from 'yjs'
+import * as Y from 'yjs'
 
 import { exportFigFile, readFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { isLegacyInstanceLayer } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { createMemoryRooms } from '@open-pencil/test-support/collab/memory-transport'
 
@@ -58,22 +59,28 @@ function pageNamed(store: EditorStore, name: string): string {
   ).id
 }
 
+/** A tab of the file in the room. */
+interface Tab {
+  store: EditorStore
+  nodes: () => number
+  session: RoomSession
+  room: () => Y.Doc
+}
+
 /**
  * Opens the file in tabs that share one room, as tabs of a Cloud document do: the first seeds the
- * room with what it has loaded, the first page, and later tabs follow it.
+ * room with what it has loaded, the first page, and later tabs follow it. A tab opened with
+ * `saved` reopens the room from that saved state.
  */
 async function withTabs(
-  run: (
-    open: () => Promise<{ store: EditorStore; nodes: () => number; session: RoomSession }>,
-    settle: () => Promise<void>
-  ) => Promise<void>
+  run: (open: (saved?: Uint8Array) => Promise<Tab>, settle: () => Promise<void>) => Promise<void>
 ) {
   const bytes = await threePageFile()
   const rooms = createMemoryRooms()
   const sessions: RoomSession[] = []
   const stores: EditorStore[] = []
   try {
-    await run(async () => {
+    await run(async (saved) => {
       const graph = await readFigFile(new File([bytes.slice()], 'Kit.fig'), {
         populate: 'first-page'
       })
@@ -87,6 +94,7 @@ async function withTabs(
         leavable: false,
         openSavedCopy: (_roomId, ydoc) => {
           room = ydoc
+          if (saved) Y.applyUpdate(ydoc, saved)
           return { whenSynced: Promise.resolve(), destroy: () => undefined }
         },
         joinRoom: rooms.join
@@ -98,7 +106,8 @@ async function withTabs(
         session.shareDocument()
         await rooms.settle()
       }
-      return { store, session, nodes: () => expectDefined(room, 'room').getMap('nodes').size }
+      const ydoc = () => expectDefined(room, 'room')
+      return { store, session, nodes: () => ydoc().getMap('nodes').size, room: ydoc }
     }, rooms.settle)
   } finally {
     for (const session of sessions) session.dispose()
@@ -206,6 +215,31 @@ describe('pages a tab loads from its file in a room', () => {
       const third = await open()
       await loadPages(third.store, settle, 'Screens', 'Components')
       expect(named(third.store.graph, 'Body')).toEqual([])
+    })
+  })
+
+  test('convert the earlier layers of a room that a page load brings in', async () => {
+    await withTabs(async (open, settle) => {
+      const first = await open()
+      await loadPages(first.store, settle, 'Components', 'Screens')
+      const primaryId = expectDefined(named(first.store.graph, 'Primary')[0], 'instance').id
+      const next = await open()
+      first.session.dispose()
+      await settle()
+      // A peer of an earlier build, which kept copies' overrides apart, writes the instance.
+      const ynode = next.room().getMap<Y.Map<unknown>>('nodes').get(primaryId)
+      expectDefined(ynode, 'room instance').set('instanceOverrides', {
+        self: [],
+        layers: [],
+        descendants: []
+      })
+      await settle()
+
+      expect(next.store.isPagePending(pageNamed(next.store, 'Screens'))).toBe(true)
+      await loadPages(next.store, settle, 'Components', 'Screens')
+      const primary = expectDefined(next.store.graph.getNode(primaryId), 'instance')
+      expect(isLegacyInstanceLayer(next.store.graph, primary)).toBe(false)
+      expect(ynode?.get('instanceOverrides')).not.toHaveProperty('descendants')
     })
   })
 })
