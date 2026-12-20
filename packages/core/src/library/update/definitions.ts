@@ -8,8 +8,9 @@ import {
   instanceLayerId,
   parseInstanceLayerId
 } from '@open-pencil/scene-graph/instances'
+import { instanceSwapPropertyIds } from '@open-pencil/scene-graph/instances/overrides'
 import { remapStyleRunReferences } from '@open-pencil/scene-graph/text'
-import { instanceSwapPropertyIds, resolvedReferences } from '@open-pencil/scene-graph/transfer'
+import { resolvedReferences } from '@open-pencil/scene-graph/transfer'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { componentSyncOrder } from '#core/editor/components/sync'
@@ -383,7 +384,7 @@ export function updateLibraryDefinitions(
           // Variables are the revision's until the resources below are brought in.
           variable: (id) => id
         },
-        swapProperties
+        (id) => swapProperties.has(id)
       ),
       locked: true,
       librarySource: libraryDefinitionSource(revision, source.id) ?? target.librarySource

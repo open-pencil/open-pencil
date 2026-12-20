@@ -1,4 +1,4 @@
-import { pick } from 'es-toolkit/object'
+import { mapValues, omitBy, pick } from 'es-toolkit/object'
 
 import { cloneVectorNetwork, copyDerivedGlyphs, scaleGeometryPaths } from '../copy'
 import { scaledShapeTracks } from '../motion/shape'
@@ -78,6 +78,12 @@ const RUN_LENGTH_FIELDS = [
   'letterSpacing'
 ] as const satisfies readonly (keyof StyleRun['style'])[]
 
+/** Decoration lengths a range sets for itself: null is Auto, and undefined follows the text. */
+const RUN_DECORATION_FIELDS = [
+  'textDecorationThickness',
+  'textUnderlineOffset'
+] as const satisfies readonly (keyof StyleRun['style'])[]
+
 const TEXT_STYLE_LENGTHS: ReadonlySet<string> = new Set(TEXT_STYLE_LENGTH_FIELDS)
 
 export function isTextStyleLength(field: string): boolean {
@@ -122,8 +128,10 @@ function scaledStyleRuns(styleRuns: readonly StyleRun[], scale: number): StyleRu
     style: {
       ...structuredClone(run.style),
       ...scaledTextStyleLengths(pick(run.style, RUN_LENGTH_FIELDS), scale),
-      textDecorationThickness: scaledOptional(run.style.textDecorationThickness ?? null, scale),
-      textUnderlineOffset: scaledOptional(run.style.textUnderlineOffset ?? null, scale)
+      ...mapValues(
+        omitBy(pick(run.style, RUN_DECORATION_FIELDS), (length) => length === undefined),
+        (length) => scaledOptional(length ?? null, scale)
+      )
     }
   }))
 }

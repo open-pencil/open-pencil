@@ -14,7 +14,10 @@ import {
   parseInstanceLayerId,
   usedMainComponents
 } from '@open-pencil/scene-graph/instances'
-import { remapInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  instanceSwapLookup,
+  remapInstanceOverrideState
+} from '@open-pencil/scene-graph/instances/overrides'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 import { keepPastedBoundPaints, type AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
@@ -64,6 +67,11 @@ function copiesAsInstance(graph: SceneGraph, componentId: string, parentId: stri
     graph.getNode(componentId)?.type === 'COMPONENT' &&
     graph.getNode(parentId)?.type !== 'COMPONENT_SET'
   )
+}
+
+/** A clipboard tree's layers, the root first. */
+function clipboardLayers(tree: ClipboardNodeTree): ClipboardNodeTree[] {
+  return [tree, ...(tree.children ?? []).flatMap(clipboardLayers)]
 }
 
 /**
@@ -257,10 +265,16 @@ export function createClipboardActions(ctx: EditorContext) {
       for (const child of source.children ?? []) allocate(child)
     }
     const remap = (id: string) => copiedIds.get(id) ?? id
+    // A pasted instance swap value names a pasted component or one the document holds.
+    const swapProperty = instanceSwapLookup(() => [
+      ...[...dependencies, ...nodes].flatMap(clipboardLayers),
+      ...ctx.graph.getAllNodes()
+    ])
     const references = (source: ClipboardNodeTree) => ({
       componentId: source.componentId && remap(source.componentId),
       instanceOverrides: remapInstanceOverrideState(source.instanceOverrides, {
         node: remap,
+        swapProperty,
         variable: (variableId) => variableId
       })
     })

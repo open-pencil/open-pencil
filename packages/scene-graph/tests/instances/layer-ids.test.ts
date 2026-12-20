@@ -13,6 +13,7 @@ import {
   copyLayerTrees,
   hasLayerOverride,
   instanceLayerId,
+  ownLayerId,
   instanceLayerSource,
   isLegacyInstanceLayer,
   migrateInstanceLayers,
@@ -92,6 +93,16 @@ describe('ids of the layers inside instances', () => {
     expect(overriddenFields(graph, copy)).toEqual(new Set(['opacity']))
     const nestedCopy = expectDefined(graph.getNode(instanceLayerId(instance.id, [nested.id])))
     expect(nestedCopy.instanceOverrides.layers.size).toBe(0)
+  })
+})
+
+describe('ids from outside the graph', () => {
+  test('never read as a copy or split a path, and stay apart', () => {
+    expect(ownLayerId('16:25')).toBe('16:25')
+    expect(parseInstanceLayerId(ownLayerId('Ia;b'))).toBeNull()
+    expect(ownLayerId('a;b')).not.toBe(ownLayerId('a%3Bb'))
+    const id = instanceLayerId('owner', [ownLayerId('a;b'), 'c'])
+    expect(parseInstanceLayerId(id)?.path).toEqual([ownLayerId('a;b'), 'c'])
   })
 })
 
@@ -310,6 +321,7 @@ describe('cloning and detaching', () => {
       name: 'Footer',
       componentId: removed.id
     })
+    graph.deleteNode(removed.id)
 
     migrateInstanceLayers(graph)
 
