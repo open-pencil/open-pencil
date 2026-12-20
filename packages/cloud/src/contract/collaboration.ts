@@ -29,6 +29,19 @@ export const cloudPresenceSchema = v.object({
 })
 export type CloudPresence = v.InferOutput<typeof cloudPresenceSchema>
 
+/**
+ * What an editor says of itself when it asks for a ticket: `treeFormat`, how it records a room's
+ * document (`TREE_FORMAT` in `@open-pencil/collab`). Builds from before editors said so send none.
+ */
+export const collaborationTicketRequestSchema = v.object({
+  treeFormat: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1)))
+})
+export type CollaborationTicketRequest = v.InferOutput<typeof collaborationTicketRequestSchema>
+
+/** Why a ticket views a document its peer could otherwise edit (`CollaborationTicket.readOnly`). */
+export const collaborationReadOnlySchema = v.picklist(['storage-limit', 'editor-outdated'])
+export type CollaborationReadOnly = v.InferOutput<typeof collaborationReadOnlySchema>
+
 export const collaborationTicketSchema = v.object({
   token: v.string(),
   provider: v.optional(v.picklist(['trystero', 'relay'])),
@@ -40,9 +53,12 @@ export const collaborationTicketSchema = v.object({
   permission: documentPermissionSchema,
   /**
    * Why a peer whose access would let them edit may only view: `storage-limit` when the document's
-   * owner holds their whole storage allowance, until they free space or their plan grows.
+   * owner holds their whole storage allowance, until they free space or their plan grows;
+   * `editor-outdated` when a newer build opened the document to edit, until this one updates.
+   * Only an editor that sent its `treeFormat` is told `editor-outdated`: builds from before it read
+   * no other reason than `storage-limit`, and would turn the whole ticket away.
    */
-  readOnly: v.optional(v.picklist(['storage-limit'])),
+  readOnly: v.optional(collaborationReadOnlySchema),
   roomEpoch: v.pipe(v.number(), v.integer(), v.minValue(0)),
   expiresAt: v.string(),
   serverEnforcedWrites: v.boolean(),

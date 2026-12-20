@@ -879,3 +879,9 @@ zh-cn:files.figmaFileType
 zh-cn:files.figJamFileType
 zh-cn:files.figmaSlidesFileType
 zh-cn:storage.providerS3Description
+ja:cloud/editor.statusEditorOutdatedDetail
+zh-cn:cloud/editor.statusEditorOutdatedDetail
+ja:cloud/editor.statusEditorOutdatedStoreDetail
+zh-cn:cloud/editor.statusEditorOutdatedStoreDetail
+ja:cloud/editor.notifyEditorOutdatedHint
+zh-cn:cloud/editor.notifyEditorOutdatedHint
