@@ -51,8 +51,10 @@ const enclosingBinding = useOptionalBindableValue<number>()
 const binding = inheritBinding ? enclosingBinding : undefined
 const editing = ref(false)
 const scrubbing = ref(false)
+/** The Escape that cancelled a drag is still down, and its key repeats are not the canvas's. */
+const escapeHeld = ref(false)
 // The canvas captures Escape on the window before a drag can install its listener.
-useOverlayOpen(scrubbing)
+useOverlayOpen(() => scrubbing.value || escapeHeld.value)
 const draftValue = ref('')
 const inputRef = ref<HTMLInputElement | null>(null)
 const invalidReason = ref<NumberExpressionError | null>(null)
@@ -93,6 +95,7 @@ let stopUp: (() => void) | undefined
 let stopCancel: (() => void) | undefined
 let stopLost: (() => void) | undefined
 let stopEscape: (() => void) | undefined
+let stopEscapeHold: (() => void) | undefined
 let scrubTarget: Element | undefined
 let scrubPointerId: number | undefined
 
@@ -236,6 +239,40 @@ function stopScrubListeners() {
   if (typeof document !== 'undefined') document.body.style.cursor = ''
 }
 
+function releaseEscape() {
+  stopEscapeHold?.()
+  stopEscapeHold = undefined
+  escapeHeld.value = false
+}
+
+/** Keeps the key repeats of the Escape that cancelled a drag from closing or deselecting anything. */
+function holdEscape() {
+  releaseEscape()
+  escapeHeld.value = true
+  const stops = [
+    useEventListener(
+      'keydown',
+      (key: KeyboardEvent) => {
+        if (key.code !== 'Escape' || !key.repeat) return
+        key.preventDefault()
+        key.stopPropagation()
+      },
+      { capture: true }
+    ),
+    useEventListener(
+      'keyup',
+      (key: KeyboardEvent) => {
+        if (key.code === 'Escape') releaseEscape()
+      },
+      { capture: true }
+    ),
+    useEventListener('blur', releaseEscape)
+  ]
+  stopEscapeHold = () => {
+    for (const stop of stops) stop()
+  }
+}
+
 function startScrub(event: PointerEvent) {
   // One pointer scrubs at a time; another's press leaves it alone.
   if (scrubPointerId != null || !canMutate()) return
@@ -300,6 +337,7 @@ function startScrub(event: PointerEvent) {
       if (!hasMoved || !matchesKeyboardEvent(key, 'Escape')) return
       key.preventDefault()
       key.stopPropagation()
+      holdEscape()
       finish(true)
     },
     { capture: true }
@@ -451,6 +489,7 @@ watch(
 
 function cancelDetachedInteraction() {
   stopScrubListeners()
+  releaseEscape()
   if (editing.value || scrubbing.value) {
     restoreInteractionValue()
     editing.value = false
