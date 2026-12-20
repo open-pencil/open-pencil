@@ -36,6 +36,7 @@ import { usePropertyBinding } from './properties/component-properties/usePropert
 import VariantAuthoringSection from './properties/component-properties/variant/VariantAuthoringSection.vue'
 import ComponentsSection from './properties/ComponentsSection.vue'
 import ConstraintsSection from './properties/constraints/ConstraintsSection.vue'
+import DesignPanelGuideSection from './properties/DesignPanelGuideSection.vue'
 import DocumentSection from './properties/DocumentSection.vue'
 import EffectsSection from './properties/EffectsSection.vue'
 import ExportSection from './properties/ExportSection.vue'
@@ -297,6 +298,7 @@ const communityLibrary = computed(() => {
     data-test-id="design-panel-empty"
     class="flex-1 overflow-x-hidden overflow-y-auto pb-4"
   >
+    <DesignPanelGuideSection />
     <PageSection />
     <SlideSizeSection v-if="filmstrip" />
     <VariablesSection @open-dialog="openVariablesDialog(store)" />

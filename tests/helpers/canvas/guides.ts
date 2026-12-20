@@ -6,6 +6,63 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 export class CanvasGuideDriver {
   constructor(private readonly page: Page) {}
 
+  frame() {
+    return this.page.evaluate(() => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('Editor unavailable')
+      return store.createShape('FRAME', 120, 80, 300, 480)
+    })
+  }
+
+  activePage() {
+    return this.page.evaluate(() => window.openPencil?.getStore?.().state.currentPageId)
+  }
+
+  readOnlyAndBlur() {
+    return this.page.evaluate(() => {
+      const store = window.openPencil?.getStore?.()
+      const field = document.activeElement
+      if (!store || !(field instanceof HTMLInputElement)) throw new Error('Expected edit')
+      store.setReadOnly(true)
+      field.blur()
+    })
+  }
+
+  positions(ownerId: string) {
+    return this.page.evaluate(
+      (id) =>
+        window.openPencil
+          ?.getStore?.()
+          .graph.getNode(id)
+          ?.guides.map((g) => g.position),
+      ownerId
+    )
+  }
+
+  /** A document change between the start and end of typing. */
+  moveWhileTyping(position: number) {
+    return this.page.evaluate((position) => {
+      const store = window.openPencil?.getStore?.()
+      const target = store?.state.guides.selected
+      if (!store || !target) throw new Error('No selected guide')
+      store.moveGuide(target.ownerId, target.guideId, position)
+    }, position)
+  }
+
+  /** The field loses focus in the same turn that another guide becomes selected. */
+  switchWhileTyping() {
+    return this.page.evaluate(() => {
+      const store = window.openPencil?.getStore?.()
+      const ownerId = store?.state.currentPageId
+      const guides = ownerId && store.graph.getNode(ownerId)?.guides
+      if (!store || !ownerId || !guides || guides.length !== 2) throw new Error('Need two guides')
+      const field = document.activeElement
+      if (!(field instanceof HTMLInputElement)) throw new Error('Expected number input')
+      store.setSelectedGuide({ ownerId, guideId: guides[0].id })
+      field.blur()
+    })
+  }
+
   async addFromRuler(axis: 'x' | 'y', x: number, y: number) {
     if (x <= RULER_SIZE || y <= RULER_SIZE) {
       throw new Error('Canvas guide destination must be outside the rulers')

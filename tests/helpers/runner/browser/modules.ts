@@ -43,6 +43,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/color-space/scene.ts',
   '/tests/helpers/canvas/component-sets/scene.ts',
   '/tests/helpers/canvas/constraint-indicators/scene.ts',
+  '/tests/helpers/canvas/copied-guides/scene.ts',
   '/tests/helpers/canvas/corners/scene.ts',
   '/tests/helpers/canvas/dither/scene.ts',
   '/tests/helpers/canvas/effects/scene.ts',

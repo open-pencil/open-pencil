@@ -78,8 +78,8 @@ const KEY_COMMANDS: readonly EditorCommandId[] = [
 ]
 
 /**
- * Tab steps through sibling layers only while nothing on the page holds focus, so it still
- * moves focus through the panels' controls.
+ * Tab steps through selected layers on the canvas. With no layers selected, it moves focus
+ * into the controls, including the selected guide's position.
  */
 function isCanvasFocus(event: KeyboardEvent) {
   return event.target === document.body || event.target instanceof HTMLCanvasElement
@@ -137,9 +137,9 @@ export function editorShortcuts(
     id,
     keys: editorCommandShortcuts(id),
     run: (event) => {
-      if (isCanvasFocus(event)) runCommand(id)
-    },
-    preventDefault: isCanvasFocus
+      if (!isCanvasFocus(event) || editor.state.selectedIds.size === 0) return false
+      runCommand(id)
+    }
   })
   const bare = (event: KeyboardEvent) =>
     !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
