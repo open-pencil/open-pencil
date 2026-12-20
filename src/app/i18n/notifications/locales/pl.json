@@ -44,5 +44,6 @@
   "autosaveFailed": "Nie udało się zapisać „{name}”: {error}",
   "saveFailedTitle": "Nie udało się zapisać „{name}”",
   "notifySaveFailed": "Nieudane zapisy",
-  "notifySaveFailedHint": "Nie udało się automatycznie zapisać otwartego dokumentu."
+  "notifySaveFailedHint": "Nie udało się automatycznie zapisać otwartego dokumentu.",
+  "unexpectedError": "Wystąpił nieoczekiwany błąd"
 }

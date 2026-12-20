@@ -23,5 +23,10 @@
   "noSelectionComponents": "为所选图层生成 {framework} 组件。",
   "writeJSX": "编写 JSX",
   "canvasChangedExpression": "画布上现在是 {value}；表达式保持原样。",
-  "canvasChangedOrder": "画布上这些图层的顺序已改变；代码保持原样。"
+  "canvasChangedOrder": "画布上这些图层的顺序已改变；代码保持原样。",
+  "unlockToEdit": "编辑代码前，请先解锁所选图层及其内容。",
+  "sameParentToEdit": "编辑代码前，请选择具有相同父级的图层。",
+  "unknownProperty": "未知的 OpenPencil 属性“{name}”。",
+  "unknownElement": "未知的 OpenPencil 元素 <{name}>。",
+  "invalidSyntax": "JSX 语法无效。"
 }

@@ -16,6 +16,13 @@ import { useSelectUI } from '@/components/ui/select/select'
 
 const panels = useMessages('panels')
 const pickerMessages = useMessages('panels/pickers')
+const files = useMessages('files')
+/** Where a family comes from; an online provider keeps its own name. */
+const sourceNames = computed<Partial<Record<string, string>>>(() => ({
+  local: pickerMessages.value.fontSourceLocal,
+  bundled: pickerMessages.value.fontSourceBundled,
+  fallback: pickerMessages.value.fontSourceFallback
+}))
 /** The placeholder shows while no family is set, such as Mixed for texts in different fonts. */
 const { label: labelProp, placeholder } = defineProps<{ label?: string; placeholder?: string }>()
 const label = computed(() => labelProp ?? panels.value.fontFamily)
@@ -66,6 +73,11 @@ function loadPreviewFont(family: string, source: string) {
     :search-placeholder="pickerMessages.searchFonts"
     :empty-search-text="pickerMessages.noFontsFound"
     :empty-fonts-text="pickerMessages.noLocalFontsAvailable"
+    :access-prompt-text="pickerMessages.fontAccessPrompt"
+    :access-denied-text="pickerMessages.fontAccessDenied"
+    :access-unsupported-text="pickerMessages.fontAccessUnsupported"
+    :allow-access-label="pickerMessages.allowLocalFonts"
+    :loading-label="files.preparing"
     :empty-fonts-hint="pickerMessages.localFontsAccessHint"
     @select="emit('select', $event)"
   >
@@ -97,7 +109,7 @@ function loadPreviewFont(family: string, source: string) {
         <span
           class="font-sans ms-auto shrink-0 rounded bg-input px-1.5 py-0.5 text-4xs uppercase text-muted"
         >
-          {{ source }}
+          {{ sourceNames[source] ?? source }}
         </span>
       </div>
     </template>

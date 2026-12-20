@@ -77,5 +77,11 @@
   "deleteDocumentDescription": "O documento é excluído para todas as pessoas que podem abri-lo. Esta ação não pode ser desfeita.",
   "deleteDocumentFailed": "Não foi possível excluir “{name}”. Tente novamente.",
   "saveAsPrompt": "Salvar como:",
-  "browserFileAPINotSupported": "Seu navegador não é compatível com a API de arquivos locais. Os arquivos serão baixados em vez de salvos no próprio local."
+  "browserFileAPINotSupported": "Seu navegador não é compatível com a API de arquivos locais. Os arquivos serão baixados em vez de salvos no próprio local.",
+  "preparingDocument": "Preparando documento",
+  "designFileType": "Arquivo de design",
+  "libraryFileType": "Arquivo de biblioteca",
+  "figmaFileType": "Arquivo do Figma",
+  "figJamFileType": "Quadro do FigJam",
+  "figmaSlidesFileType": "Apresentação do Figma Slides"
 }

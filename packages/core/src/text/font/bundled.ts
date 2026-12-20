@@ -63,13 +63,17 @@ function bundledFace(
 }
 
 /**
- * Maps a bundled font's file name (`InterVariable.ttf`) to the URL a browser fetches it from.
- * Mirrors CanvasKit's `locateFile`; the default expects the host to serve
- * `@open-pencil/core/assets` at the site root.
+ * Maps a bundled font's file name (`InterVariable.ttf`) to the URL it loads from. Mirrors
+ * CanvasKit's `locateFile`: a browser fetches the URL, by default at the site root, where the host
+ * is expected to serve `@open-pencil/core/assets`; elsewhere it is a `file:` URL, by default beside
+ * this package, which a compiled program points at its embedded copy.
  */
 export type BundledFontLocator = (file: string) => string
 
-const defaultBundledFontLocator: BundledFontLocator = (file) => `/${file}`
+const defaultBundledFontLocator: BundledFontLocator = (file) =>
+  IS_BROWSER
+    ? `/${file}`
+    : new URL(`assets/${file}`, import.meta.resolve('@open-pencil/core/package.json')).href
 
 /** The bundled fonts: which file draws each face, and reading the files where the host put them. */
 export class BundledFonts {
@@ -111,9 +115,9 @@ export class BundledFonts {
   }
 
   private async read(url: string): Promise<ArrayBuffer | null> {
+    const file = url.replace(/^\//, '')
+    const located = this.locate(file)
     if (IS_BROWSER) {
-      const file = url.replace(/^\//, '')
-      const located = this.locate(file)
       // A font is a real download, so it gets a transfer's time before it counts as failed.
       const response = await fetch(located, { signal: AbortSignal.timeout(DEADLINE_MS.transfer) })
       // A missing file answers with an error or fallback page, which must not be read as a font.
@@ -126,8 +130,7 @@ export class BundledFonts {
       return response.arrayBuffer()
     }
     const { readFile } = await import(/* @vite-ignore */ 'node:fs/promises')
-    const packageJSONURL = import.meta.resolve('@open-pencil/core/package.json')
-    const buf = await readFile(new URL(`assets${url}`, packageJSONURL))
+    const buf = await readFile(new URL(located))
     return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
   }
 }

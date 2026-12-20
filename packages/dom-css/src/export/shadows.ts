@@ -4,6 +4,7 @@ import type { ColorProfile, SceneNode } from '@open-pencil/scene-graph'
 import { layerTracks, motionTarget } from '@open-pencil/scene-graph/motion'
 
 import { SHADOW_CARRIER_ATTRIBUTE } from '../shadow-carrier'
+import { whenSupported } from '../supports'
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
 import {
   blursInCSS,
@@ -111,13 +112,15 @@ function shadowCarrier(inlineStyle: DesignStyleDeclaration): DesignElement {
 interface CarrierOptions {
   profile: ColorProfile
   preview: boolean
+  /** Whether the layer draws smoothed corners, whose shape the carrier takes with their radius. */
+  smoothed?: boolean
 }
 
 // `box-shadow` cannot carry a blend mode, so a blended drop shadow takes an element of its own.
 function shadowCarrierStyles(
   node: SceneNode,
   css: EffectFieldCSS,
-  { profile, preview }: CarrierOptions
+  { profile, preview, smoothed }: CarrierOptions
 ): DesignStyleDeclaration[] {
   const bordered = projectedStroke(node) !== undefined && !strokeIsShadows(node, preview)
   const border = bordered ? borderWidths(node) : NO_BORDER
@@ -133,6 +136,7 @@ function shadowCarrierStyles(
     bottom: outset('bottom'),
     left: outset('left'),
     'border-radius': 'inherit',
+    ...(smoothed && { [whenSupported('corner-shape')]: 'inherit' }),
     'box-shadow': shadow.boxShadow,
     ...(shadow.blend && { 'mix-blend-mode': shadow.blend }),
     'pointer-events': 'none'
@@ -147,13 +151,14 @@ export function carryBlendedShadows(
   options: CarrierOptions
 ): DesignElement[] {
   becomeContainingBlock(hostStyle)
-  return shadowCarrierStyles(node, css, options).map((style, index) =>
+  const carrier = { ...options, smoothed: Object.hasOwn(hostStyle, whenSupported('corner-shape')) }
+  return shadowCarrierStyles(node, css, carrier).map((style, index) =>
     animateShadowCarrier(
       motion,
       node,
       shadowCarrier(style),
       index,
-      (layer) => shadowCarrierStyles(layer, literalFieldCSS, options)[index] ?? {}
+      (layer) => shadowCarrierStyles(layer, literalFieldCSS, carrier)[index] ?? {}
     )
   )
 }

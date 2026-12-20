@@ -1,0 +1,1 @@
+- The `indent` option of `serializeHTML` and `serializeNode` from `@open-pencil/dom-css/export` takes a function that says which elements to indent inside: write `indent: () => true` for `indent: true`.

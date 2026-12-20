@@ -239,8 +239,7 @@ describe('generated React components', () => {
     expect(render(component, { defaultChecked: true })).toContain('data-state="checked"')
     expect(render(component, { checked: true })).toContain('aria-checked="true"')
     expect(render(component, { disabled: true })).toContain('data-disabled=""')
-    // Bun loads CSS modules as empty objects, so the generated classes are checked in the browser.
-    expect(render(component, { className: 'custom' })).toContain('class="custom"')
+    expect(render(component, { className: 'custom' })).toMatch(/class="switch_\S+ custom"/)
   })
 
   test('a collapsible opens its content', async () => {
@@ -491,7 +490,7 @@ describe('generated React components', () => {
   test('a row around an accordion trigger that is no header part stays a row', async () => {
     const { component } = await generate(accordionComponent({ header: 'row' }))
     // The trigger has a heading of its own inside the row, which the design does not name.
-    expect(render(component)).toMatch(/<div><h3[^>]*><button/)
+    expect(render(component)).toMatch(/<div class="disclosure__header_[^"]*"><h3[^>]*><button/)
   })
 
   test('a single choice group takes the single choice props Radix types', async () => {

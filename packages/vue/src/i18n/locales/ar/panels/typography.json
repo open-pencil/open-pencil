@@ -51,5 +51,12 @@
   "stylisticSet": "مجموعة أسلوبية {number}",
   "characterVariants": "أشكال بديلة للأحرف",
   "characterVariant": "شكل بديل للحرف {number}",
-  "otherFeatures": "ميزات أخرى"
+  "otherFeatures": "ميزات أخرى",
+  "axisWeight": "السماكة",
+  "axisWidth": "العرض",
+  "axisSlant": "الإمالة",
+  "axisItalic": "مائل",
+  "axisOpticalSize": "الحجم البصري",
+  "axisFill": "التعبئة",
+  "axisGrade": "الدرجة"
 }

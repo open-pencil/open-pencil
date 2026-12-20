@@ -54,6 +54,27 @@ describe('border sides', () => {
     expect(hasBorder({ 'border-style': 'solid', 'border-width': '0px' })).toBe(false)
   })
 
+  test('the corners a page draws win over a radius in its style attribute that a rule overrode', () => {
+    const corners = (radii: number[]) => ({
+      'border-radius': '40px',
+      'border-top-left-radius': `${radii[0]}px`,
+      'border-top-right-radius': `${radii[1]}px`,
+      'border-bottom-right-radius': `${radii[2]}px`,
+      'border-bottom-left-radius': `${radii[3]}px`
+    })
+    const equal = createDefaultNode(() => 'layer', 'FRAME')
+    applyCornerRadii(equal, corners([12, 12, 12, 12]), undefined)
+    expect([equal.cornerRadius, equal.independentCorners]).toEqual([12, false])
+
+    const unequal = createDefaultNode(() => 'layer', 'FRAME')
+    applyCornerRadii(unequal, corners([12, 0, 12, 0]), undefined)
+    expect([unequal.topLeftRadius, unequal.topRightRadius, unequal.independentCorners]).toEqual([
+      12,
+      0,
+      true
+    ])
+  })
+
   test('a percentage corner radius is of the box, so 50% rounds a square into a circle', () => {
     const dot = createDefaultNode(() => 'layer', 'FRAME')
     applyCornerRadii(
