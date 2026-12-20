@@ -7,6 +7,7 @@ export type ACPAgentID =
   | 'antigravity'
   | 'cursor'
   | 'grok-build'
+  | 'opencode'
 
 export interface ACPAgentDef {
   id: ACPAgentID
@@ -100,6 +101,14 @@ export const ACP_AGENTS: ACPAgentDef[] = [
     command: 'grok',
     args: ['agent', 'stdio'],
     setupURL: 'https://docs.x.ai/build/overview'
+  },
+  {
+    id: 'opencode',
+    name: 'OpenCode',
+    command: 'opencode',
+    args: ['acp'],
+    setupURL: 'https://opencode.ai/docs/cli/acp',
+    resumesSessions: true
   }
 ]
 

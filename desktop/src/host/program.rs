@@ -20,6 +20,7 @@ pub enum Agent {
     Antigravity,
     Cursor,
     GrokBuild,
+    OpenCode,
 }
 
 impl Agent {
@@ -31,6 +32,7 @@ impl Agent {
             Self::Antigravity => "Antigravity",
             Self::Cursor => "Cursor",
             Self::GrokBuild => "Grok Build",
+            Self::OpenCode => "OpenCode",
         }
     }
 
@@ -42,6 +44,7 @@ impl Agent {
             Self::Antigravity => ("agy", &["acp", "--process-per-session"]),
             Self::Cursor => ("cursor-agent", &["acp"]),
             Self::GrokBuild => ("grok", &["agent", "stdio"]),
+            Self::OpenCode => ("opencode", &["acp"]),
         }
     }
 
@@ -408,6 +411,14 @@ mod tests {
         assert_eq!(launch.cwd.as_deref(), Some(workspace));
         assert!(launch.env.is_empty());
         assert_eq!(launch.protocol, Protocol::Acp(Agent::Antigravity, false));
+        let launch = request(serde_json::json!({ "kind": "agent", "agent": "open-code" }))
+            .launch(&context(workspace))
+            .unwrap();
+        assert_eq!(launch.program, "opencode");
+        assert_eq!(launch.args, ["acp"]);
+        assert_eq!(launch.cwd.as_deref(), Some(workspace));
+        assert!(launch.env.is_empty());
+        assert_eq!(launch.protocol, Protocol::Acp(Agent::OpenCode, false));
     }
 
     #[test]

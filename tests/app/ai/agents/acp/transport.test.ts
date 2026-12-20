@@ -125,6 +125,36 @@ function antigravityCall(id: string, name: string, args: Record<string, unknown>
   }
 }
 
+/** OpenCode runs every tool through `execute`, whose code calls `tools["<server>"].<tool>`. */
+function opencodeStart(id: string): SessionUpdate {
+  return {
+    sessionUpdate: 'tool_call',
+    toolCallId: id,
+    name: 'execute',
+    title: 'execute',
+    kind: 'other',
+    status: 'pending',
+    rawInput: {}
+  }
+}
+
+function opencodeUpdate(id: string, fields: Omit<ToolCallUpdate, 'toolCallId'>): SessionUpdate {
+  return { sessionUpdate: 'tool_call_update', toolCallId: id, ...fields }
+}
+
+function opencodeDone(id: string, tool: string, text: string, failed = false): SessionUpdate {
+  return opencodeUpdate(id, {
+    status: failed ? 'failed' : 'completed',
+    content: [{ type: 'content', content: { type: 'text', text } }],
+    rawOutput: {
+      metadata: {
+        toolCalls: [{ tool, status: failed ? 'failed' : 'completed', input: { id: '1:2' } }],
+        truncated: false
+      }
+    }
+  })
+}
+
 function mcpText(value: unknown, isError?: boolean) {
   return {
     content: [{ type: 'text', text: JSON.stringify(value) }],
@@ -338,6 +368,54 @@ describe('an ACP turn in the chat', () => {
     expect(shown(expectDefined(call, 'tool part'))).toMatchObject({
       type: 'tool-create_shape',
       input: { type: 'FRAME', width: 200, height: 100 }
+    })
+  })
+
+  test('OpenCode’s execute calls to OpenPencil’s tools show as the tool they ran', async () => {
+    const code = 'return await tools["open-pencil"].get_node({ id: "1:2" });'
+    const [done, failed] = await transcript([
+      opencodeStart('oc-1'),
+      opencodeUpdate('oc-1', { title: 'execute', status: 'in_progress', rawInput: { code } }),
+      opencodeDone('oc-1', 'open-pencil.get_node', JSON.stringify({ id: '1:2', name: 'Card' })),
+      opencodeStart('oc-2'),
+      opencodeUpdate('oc-2', {
+        title: 'execute',
+        status: 'in_progress',
+        rawInput: { code: 'return await tools["open-pencil"].describe({ id: "9:9" });' }
+      }),
+      opencodeDone(
+        'oc-2',
+        'open-pencil.describe',
+        JSON.stringify({ error: 'Node 9:9 not found' }),
+        true
+      )
+    ])
+    expect(shown(expectDefined(done, 'tool part'))).toMatchObject({
+      type: 'tool-get_node',
+      input: { code },
+      state: 'done',
+      output: { id: '1:2', name: 'Card' }
+    })
+    expect(shown(expectDefined(failed, 'tool part'))).toMatchObject({
+      type: 'tool-describe',
+      state: 'error',
+      errorText: 'Node 9:9 not found'
+    })
+  })
+
+  test('OpenCode’s execute calls to another server keep the MCP name', async () => {
+    const [call] = await transcript([
+      opencodeStart('oc-1'),
+      opencodeUpdate('oc-1', {
+        title: 'execute',
+        status: 'in_progress',
+        rawInput: { code: 'return await tools["github"].create_issue({ title: "Bug" });' }
+      }),
+      opencodeDone('oc-1', 'github.create_issue', 'created')
+    ])
+    expect(shown(expectDefined(call, 'tool part'))).toMatchObject({
+      type: 'tool-mcp__github__create_issue',
+      state: 'done'
     })
   })
 

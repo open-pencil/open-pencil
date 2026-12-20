@@ -765,7 +765,32 @@ fn is_own_tool_call(call: &Value) -> bool {
         return str_at(input, "tool_name").starts_with(&format!("{OWN_SERVER}__"));
     }
     // Antigravity CLI titles a call `Run mcp_<server>_<tool>`.
-    title.starts_with(&format!("Run mcp_{OWN_SERVER}_"))
+    if title.starts_with(&format!("Run mcp_{OWN_SERVER}_")) {
+        return true;
+    }
+    // OpenCode runs tools through its `execute` tool: the code calls
+    // `tools["<server>"].<tool>(...)`, a finished call names each executed tool in its output
+    // metadata as `<server>.<tool>`, and a direct call carries the tool's name.
+    let code = str_at(input, "code");
+    if code.contains(&format!("tools[\"{OWN_SERVER}\"]"))
+        || code.contains(&format!("tools['{OWN_SERVER}']"))
+    {
+        return true;
+    }
+    let executed = call
+        .get("rawOutput")
+        .and_then(|output| output.get("metadata"))
+        .and_then(|metadata| metadata.get("toolCalls"))
+        .and_then(Value::as_array);
+    if executed.is_some_and(|calls| {
+        calls
+            .iter()
+            .any(|entry| str_at(entry, "tool").starts_with(&format!("{OWN_SERVER}.")))
+    }) {
+        return true;
+    }
+    let name = str_at(call, "name");
+    name.starts_with(&format!("{OWN_SERVER}_")) || name.starts_with(&format!("{OWN_SERVER}."))
 }
 
 #[cfg(test)]
@@ -1268,6 +1293,11 @@ mod tests {
             json!({ "rawInput": { "providerIdentifier": "open-pencil", "toolName": "render" } }),
             json!({ "_meta": { "x.ai/tool": { "name": "use_tool" } }, "rawInput": { "tool_name": "open-pencil__render" } }),
             json!({ "title": "Run mcp_open-pencil_render" }),
+            json!({ "title": "execute", "rawInput": { "code": "return await tools[\"open-pencil\"].render({});" } }),
+            json!({ "title": "execute", "rawInput": { "code": "return await tools['open-pencil'].render({});" } }),
+            json!({ "rawOutput": { "metadata": { "toolCalls": [{ "tool": "open-pencil.render" }] } } }),
+            json!({ "name": "open-pencil_render" }),
+            json!({ "name": "open-pencil.render" }),
         ];
         for call in own {
             assert!(is_own_tool_call(&call), "{call}");
@@ -1277,6 +1307,9 @@ mod tests {
             json!({ "title": "Run mcp_open-pencil_x", "_meta": { "claudeCode": { "toolName": "Bash" } } }),
             json!({ "_meta": { "x.ai/tool": { "name": "use_tool" } }, "rawInput": { "tool_name": "other__render" } }),
             json!({ "title": "Bash" }),
+            json!({ "title": "execute", "rawInput": { "code": "return await tools[\"other\"].render({});" } }),
+            json!({ "rawOutput": { "metadata": { "toolCalls": [{ "tool": "other.render" }] } } }),
+            json!({ "name": "execute", "title": "execute" }),
         ];
         for call in other {
             assert!(!is_own_tool_call(&call), "{call}");

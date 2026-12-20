@@ -146,14 +146,15 @@ describe('local agent discovery', () => {
     expect(discovery.error.value).toBeNull()
   })
   test('distinguishes native CLIs, adapters, and absent agents without starting them', () => {
-    const agents = detectedAgents(lookup('claude', 'codex-acp'))
+    const agents = detectedAgents(lookup('claude', 'codex-acp', 'opencode'))
     expect(agents.map((agent) => [agent.definition.id, agent.status])).toEqual([
       ['claude-code', 'needs-adapter'],
       ['codex', 'available'],
       ['gemini-cli', 'not-installed'],
       ['antigravity', 'not-installed'],
       ['cursor', 'not-installed'],
-      ['grok-build', 'not-installed']
+      ['grok-build', 'not-installed'],
+      ['opencode', 'available']
     ])
   })
 
@@ -165,7 +166,8 @@ describe('local agent discovery', () => {
       ['gemini-cli', 'not-installed'],
       ['antigravity', 'not-installed'],
       ['cursor', 'not-installed'],
-      ['grok-build', 'not-installed']
+      ['grok-build', 'not-installed'],
+      ['opencode', 'not-installed']
     ])
   })
 

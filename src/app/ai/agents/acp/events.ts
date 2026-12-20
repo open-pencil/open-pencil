@@ -66,6 +66,16 @@ const grokMCPOutputSchema = v.object({
   output: v.union([v.object({ OkayOutput: v.string() }), v.object({ Error: v.string() })]),
   is_error: v.optional(v.boolean())
 })
+/** OpenCode's `execute` output metadata: each tool it ran as `<server>.<tool>`, with its input. */
+const opencodeExecutedCallSchema = v.object({
+  tool: v.string(),
+  status: v.optional(v.string()),
+  input: v.optional(v.unknown())
+})
+const opencodeOutputSchema = v.object({
+  metadata: v.object({ toolCalls: v.array(opencodeExecutedCallSchema) })
+})
+const opencodeCodeInputSchema = v.object({ code: v.string() })
 const inputObjectSchema = v.record(v.string(), v.unknown())
 const mcpResultSchema = v.object({
   content: v.array(v.unknown()),
@@ -142,13 +152,53 @@ function antigravityIdentity(update: ToolCallReport): ToolIdentity | null {
   return { name, kind: 'own', input }
 }
 
+/**
+ * OpenCode runs tools through its `execute` tool: the code calls
+ * `tools["<server>"].<tool>(...)`, and a finished update names each executed tool in its output
+ * metadata as `<server>.<tool>`. An `execute` that ran several tools is shown by its first named one.
+ */
+function opencodeIdentity(update: ToolCallReport): ToolIdentity | null {
+  const executed = v.safeParse(opencodeOutputSchema, update.rawOutput)
+  if (executed.success) {
+    for (const call of executed.output.metadata.toolCalls) {
+      const dot = call.tool.indexOf('.')
+      if (dot <= 0) continue
+      const server = call.tool.slice(0, dot)
+      const tool = call.tool.slice(dot + 1)
+      return server === OPEN_PENCIL_MCP_SERVER
+        ? { name: tool, kind: 'own', input: call.input }
+        : { name: `mcp__${server}__${tool}`, kind: 'mcp', input: call.input }
+    }
+  }
+  const input = v.safeParse(opencodeCodeInputSchema, update.rawInput)
+  if (input.success) {
+    const call = /tools\[["']([^"']+)["']\]\.([A-Za-z0-9_-]+)\s*\(/.exec(input.output.code)
+    const server = call?.[1] ?? ''
+    const tool = call?.[2] ?? ''
+    if (call && server && tool) {
+      return server === OPEN_PENCIL_MCP_SERVER
+        ? { name: tool, kind: 'own' }
+        : { name: `mcp__${server}__${tool}`, kind: 'mcp' }
+    }
+  }
+  const named = update.name ?? ''
+  if (named.startsWith(`${OPEN_PENCIL_MCP_SERVER}_`)) {
+    return { name: named.slice(OPEN_PENCIL_MCP_SERVER.length + 1), kind: 'own' }
+  }
+  const dot = named.indexOf('.')
+  return dot > 0 && named.slice(0, dot) === OPEN_PENCIL_MCP_SERVER
+    ? { name: named.slice(dot + 1), kind: 'own' }
+    : null
+}
+
 function identify(update: ToolCallReport): ToolIdentity {
   return (
     codexIdentity(update) ??
     claudeIdentity(update) ??
     cursorIdentity(update) ??
     grokIdentity(update) ??
-    antigravityIdentity(update) ?? { name: update.title || 'unknown', kind: 'agent' }
+    antigravityIdentity(update) ??
+    opencodeIdentity(update) ?? { name: update.title || 'unknown', kind: 'agent' }
   )
 }
 
@@ -228,6 +278,11 @@ const FAILED = 'Tool call failed'
  * error it reports.
  */
 function mcpOutcome(update: ToolCallReport): ToolResult {
+  const opencode = v.safeParse(opencodeOutputSchema, update.rawOutput)
+  if (opencode.success) {
+    const text = textFromContent(update.content ?? undefined)
+    return { ok: true, output: { content: text === undefined ? [] : [{ type: 'text', text }] } }
+  }
   const grok = v.safeParse(grokMCPOutputSchema, update.rawOutput)
   if (grok.success) {
     const { output } = grok.output

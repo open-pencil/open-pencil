@@ -104,6 +104,10 @@ curl -fsSL https://x.ai/cli/install.sh | bash
 
 Sous Windows, utilisez la commande PowerShell de cette page. Lancez `grok login` une fois pour vous connecter.
 
+## OpenCode
+
+OpenCode n'a besoin d'aucun connecteur : son propre mode `opencode acp` parle ACP. Installez-le depuis [sa documentation](https://opencode.ai/docs/cli/acp) et lancez `opencode auth login` une fois pour vous connecter à un fournisseur de modèles. La configuration guidée ne peut ni vous connecter ni afficher le compte, connectez-vous donc depuis un terminal avant la première conversation.
+
 ## Pi
 
 Pi passe par le programme compagnon d’OpenPencil, qui nécessite Node.js 22.15 ou une version ultérieure, ou Bun. La configuration guidée l’installe en un clic ; vous pouvez aussi l’installer vous-même :
