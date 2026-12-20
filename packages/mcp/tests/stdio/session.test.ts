@@ -79,7 +79,7 @@ describe('stdio MCP session', () => {
   test('reports a token that stays refused', async () => {
     const { session } = scripted([opened('one'), { status: 401 }])
     await session.forward(INITIALIZE, {})
-    expect(session.forward(LIST, {})).rejects.toThrow('HTTP 401')
+    await expect(session.forward(LIST, {})).rejects.toThrow('HTTP 401')
   })
 
   test('opens a session again after an attempt the server refused', async () => {
@@ -93,8 +93,7 @@ describe('stdio MCP session', () => {
       { status: 200, data: RESULT }
     ])
     await session.forward(INITIALIZE, {})
-    expect(session.forward(LIST, {})).rejects.toThrow('HTTP 503')
-    await Promise.resolve()
+    await expect(session.forward(LIST, {})).rejects.toThrow('HTTP 503')
     expect(await session.forward(LIST, {})).toEqual(RESULT)
     expect(calls.at(-1)?.session).toBe('two')
     expect(calls.at(-2)?.body).toMatchObject({ method: 'notifications/initialized' })

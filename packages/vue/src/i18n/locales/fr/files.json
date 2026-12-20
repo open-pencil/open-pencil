@@ -77,5 +77,11 @@
   "deleteDocumentDescription": "Le document est supprimé pour toutes les personnes qui peuvent l’ouvrir. Cette action est irréversible.",
   "deleteDocumentFailed": "Impossible de supprimer « {name} ». Réessayez.",
   "saveAsPrompt": "Enregistrer sous :",
-  "browserFileAPINotSupported": "Votre navigateur ne prend pas en charge l’API de fichiers locaux. Les fichiers seront téléchargés au lieu d’être enregistrés sur place."
+  "browserFileAPINotSupported": "Votre navigateur ne prend pas en charge l’API de fichiers locaux. Les fichiers seront téléchargés au lieu d’être enregistrés sur place.",
+  "preparingDocument": "Préparation du document",
+  "designFileType": "Fichier de design",
+  "libraryFileType": "Fichier de bibliothèque",
+  "figmaFileType": "Fichier Figma",
+  "figJamFileType": "Tableau FigJam",
+  "figmaSlidesFileType": "Présentation Figma Slides"
 }

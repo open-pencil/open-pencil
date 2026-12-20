@@ -39,6 +39,17 @@ describe('getCSSAsync', () => {
     })
   })
 
+  test('gives a smoothed corner the layer’s own radius, which every browser draws', async () => {
+    const figma = createAPI()
+    const rect = figma.createRectangle()
+    rect.resize(200, 120)
+    rect.cornerRadius = 40
+    rect.cornerSmoothing = 0.6
+    const css = await rect.getCSSAsync()
+    expect(css['border-radius']).toBe('40px')
+    expect(Object.keys(css).filter((name) => /support|shape/.test(name))).toEqual([])
+  })
+
   test('keeps a blended drop shadow on the layer’s own box-shadow, without its blend', async () => {
     const figma = createAPI()
     const rect = figma.createRectangle()

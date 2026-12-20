@@ -31,7 +31,7 @@
     "shaders": "5.0.0"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/node": "^25.9.12",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }

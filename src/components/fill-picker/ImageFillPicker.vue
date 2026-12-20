@@ -21,13 +21,6 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
 import ImageAdjustments from './ImageAdjustments.vue'
 import { useImageFill } from './useImageFill'
 
-const IMAGE_SCALE_MODES: { value: ImageScaleMode; label: string }[] = [
-  { value: 'FILL', label: 'Fill' },
-  { value: 'FIT', label: 'Fit' },
-  { value: 'CROP', label: 'Crop' },
-  { value: 'TILE', label: 'Tile' }
-]
-
 const { fill, layerSize = null } = defineProps<{
   fill: Fill
   /** The layer the fill is on, which a new crop starts by covering, as Fill does. */
@@ -45,6 +38,12 @@ const emit = defineEmits<{
 const store = useEditorStore()
 const panels = useMessages('panels')
 const pickerMessages = useMessages('panels/pickers')
+const scaleModes = computed<{ value: ImageScaleMode; label: string }[]>(() => [
+  { value: 'FILL', label: pickerMessages.value.imageFill },
+  { value: 'FIT', label: pickerMessages.value.imageFit },
+  { value: 'CROP', label: pickerMessages.value.imageCrop },
+  { value: 'TILE', label: pickerMessages.value.imageTile }
+])
 
 const { url: imagePreviewURL, size: imageSize } = useImageFill(() => fill.imageHash, {
   measure: true
@@ -130,7 +129,7 @@ function rotate() {
       <AppSelect
         :ui="{ trigger: 'w-28' }"
         :model-value="scaleMode"
-        :options="IMAGE_SCALE_MODES"
+        :options="scaleModes"
         @update:model-value="(m) => (scaleMode = m as ImageScaleMode)"
       />
       <div v-if="scaleMode === 'TILE'" class="w-16 flex-none">
@@ -183,7 +182,7 @@ function rotate() {
           @click="pickImage()"
         >
           <template #leading><icon-lucide-upload class="size-3" /></template>
-          {{ fill.imageHash ? 'Replace' : 'Choose image' }}
+          {{ fill.imageHash ? pickerMessages.replaceImage : pickerMessages.chooseImage }}
         </AppButton>
         <PhotoPicker :heading="pickerMessages.stockPhoto" @select="fillWithPhoto">
           <template #trigger>

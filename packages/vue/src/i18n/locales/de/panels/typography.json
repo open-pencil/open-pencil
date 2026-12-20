@@ -51,5 +51,12 @@
   "stylisticSet": "Stilsatz {number}",
   "characterVariants": "Zeichenvarianten",
   "characterVariant": "Zeichenvariante {number}",
-  "otherFeatures": "Andere Funktionen"
+  "otherFeatures": "Andere Funktionen",
+  "axisWeight": "Stärke",
+  "axisWidth": "Breite",
+  "axisSlant": "Neigung",
+  "axisItalic": "Kursiv",
+  "axisOpticalSize": "Optische Größe",
+  "axisFill": "Füllung",
+  "axisGrade": "Grad"
 }

@@ -51,7 +51,7 @@ useSettingsFormGuard(
     dirty,
     busy,
     cancel,
-    crumb: { parent: () => settings.value.storage, title: () => provider.value.label }
+    crumb: { parent: () => settings.value.storage, title: () => storage.value.providerS3 }
   },
   editing
 )
@@ -216,9 +216,9 @@ async function testConnection() {
       <div class="flex flex-col gap-6">
         <SettingsSection>
           <template #title>{{ settings.storage }}</template>
-          <template #description>{{ provider.description }}</template>
+          <template #description>{{ storage.providerS3Description }}</template>
           <AppActionRow @click="edit">
-            {{ provider.label }}
+            {{ storage.providerS3 }}
             <template #description>{{
               configured ? settings.configured : settings.notConfigured
             }}</template>

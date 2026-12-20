@@ -23,5 +23,10 @@
   "noSelection": "Selecione uma camada para ver o código dela",
   "noSelectionDesignJSX": "Ou escreva Design JSX para adicionar novas camadas à página.",
   "noSelectionComponents": "Os componentes {framework} são gerados para as camadas selecionadas.",
-  "writeJSX": "Escrever JSX"
+  "writeJSX": "Escrever JSX",
+  "unlockToEdit": "Desbloqueie as camadas selecionadas e o conteúdo delas antes de editar o código.",
+  "sameParentToEdit": "Selecione camadas com o mesmo elemento pai antes de editar o código.",
+  "unknownProperty": "Propriedade do OpenPencil desconhecida: “{name}”.",
+  "unknownElement": "Elemento do OpenPencil desconhecido: <{name}>.",
+  "invalidSyntax": "Sintaxe JSX inválida."
 }

@@ -17,5 +17,6 @@ export const storageMessageDefaults = {
   bucket: 'Bucket',
   region: 'Region',
   accessKeyID: 'Access key ID',
-  secretAccessKey: 'Secret access key'
+  secretAccessKey: 'Secret access key',
+  providerS3Description: 'AWS S3, Backblaze B2, Cloudflare R2, MinIO, and compatible storage'
 } as const

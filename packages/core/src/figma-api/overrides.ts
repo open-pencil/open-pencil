@@ -7,8 +7,13 @@ import type {
   SceneNode,
   Stroke
 } from '@open-pencil/scene-graph'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
-import type { InstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  applyComponentPropertyValue,
+  componentPropertyDefinitions
+} from '@open-pencil/scene-graph/components'
+import { findInstanceAncestor, instanceMainComponent } from '@open-pencil/scene-graph/instances'
+import { overriddenAssignmentId } from '@open-pencil/scene-graph/instances/overrides'
+import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { graphOf } from '#core/figma-api/graph'
@@ -196,7 +201,7 @@ function editedFields(graph: SceneGraph, node: SceneNode, root: SceneNode): stri
 /**
  * Figma's `overrides`: each layer of the instance, itself first and then in layer order, with
  * the fields edited on it, including those inside nested instances. Figma lists no layer's own
- * size but the instance's.
+ * size but the instance's, and nothing in a slot an instance owns, whose content is its own.
  */
 export function instanceOverrides(graph: SceneGraph, root: SceneNode): FigmaInstanceOverride[] {
   const result: FigmaInstanceOverride[] = []
@@ -205,48 +210,190 @@ export function instanceOverrides(graph: SceneGraph, root: SceneNode): FigmaInst
     if (node.id !== root.id) skipped.add('width').add('height')
     const overriddenFields = figmaFields(editedFields(graph, node, root), skipped)
     if (overriddenFields.length > 0) result.push({ id: node.id, overriddenFields })
+    if (ownsSlotContent(graph, node)) return
     for (const child of graph.getChildren(node.id)) visit(child)
   }
   visit(root)
   return result
 }
 
-/** Clears an override state but what component properties set, which Figma keeps on reset. */
-function withoutEdits(graph: SceneGraph, state: InstanceOverrideState): InstanceOverrideState {
-  const keep = (nodeId: string, fields: Map<string, unknown>) => {
-    const node = graph.getNode(nodeId)
-    const driven = node ? propertyFields(node) : new Set<string>()
-    return new Map([...fields].filter(([field]) => driven.has(field)))
+/**
+ * What a reset of `root` reaches. Slot content is the instance's own, so the reset neither
+ * walks out of it nor into it (Figma, 2026-12-18): `layers` are the root and every layer below
+ * it but those in a slot an instance owns, `above` the instances around the root up to such a
+ * slot, nearest first, and `inside` the instances among `layers`, outermost first.
+ */
+interface ResetScope {
+  layers: Set<string>
+  above: SceneNode[]
+  inside: SceneNode[]
+  /** Whether the root sits in a slot an instance owns. */
+  inSlot: boolean
+}
+
+function resetScope(graph: SceneGraph, root: SceneNode): ResetScope {
+  const scope: ResetScope = { layers: new Set(), above: [], inside: [], inSlot: false }
+  if (root.parentId)
+    graph.closest(root.parentId, (node) => {
+      if (node.type === 'INSTANCE') scope.above.push(node)
+      else scope.inSlot = ownsSlotContent(graph, node)
+      return scope.inSlot
+    })
+  const visit = (node: SceneNode) => {
+    scope.layers.add(node.id)
+    if (node.type === 'INSTANCE') scope.inside.push(node)
+    if (ownsSlotContent(graph, node)) return
+    for (const child of graph.getChildren(node.id)) visit(child)
   }
-  const descendants = new Map(
-    [...state.descendants]
-      .map(([nodeId, fields]) => [nodeId, keep(nodeId, fields)] as const)
-      .filter(([, fields]) => fields.size > 0)
-  )
-  return { self: new Map(), descendants }
+  visit(root)
+  return scope
+}
+
+/** A component property value a reset puts back, applied once the reset's edits are cleared. */
+type RestoredValue = () => void
+
+/**
+ * Puts back the component property values that instances above set on instances in the scope,
+ * as Figma does: such a value is an override of the nested instance. A value the instance set
+ * itself as the outermost one is its own and stays. Returns the values to apply again, so a swap
+ * they make shows its component; they wait until the edits are cleared, since a swap can move an
+ * edit onto a layer of the new component.
+ */
+function resetNestedAssignments(graph: SceneGraph, scope: ResetScope, holders: SceneNode[]) {
+  const restored: RestoredValue[] = []
+  for (const instance of scope.inside) {
+    const assignments = { ...instance.componentPropertyAssignments }
+    const changed = new Set<string>()
+    for (const holder of holders) {
+      for (const field of holder.instanceOverrides.descendants.get(instance.id)?.keys() ?? []) {
+        const propertyId = overriddenAssignmentId(field)
+        if (propertyId === undefined) continue
+        const layer = componentLayer(graph, instance, holder)
+        const value = layer?.componentPropertyAssignments[propertyId]
+        if (value === undefined) Reflect.deleteProperty(assignments, propertyId)
+        else assignments[propertyId] = value
+        changed.add(propertyId)
+      }
+    }
+    if (changed.size === 0) continue
+    graph.updateNode(instance.id, { componentPropertyAssignments: assignments })
+    for (const definition of componentPropertyDefinitions(graph, instance)) {
+      if (changed.has(definition.id) && Object.hasOwn(assignments, definition.id))
+        restored.push(() =>
+          applyComponentPropertyValue(graph, instance.id, definition, assignments[definition.id])
+        )
+    }
+  }
+  return restored
+}
+
+/**
+ * The fields of a layer's override that a reset keeps: the layer a copy was made from, which
+ * names it rather than edits it, and the values a property its holder still assigns gives it.
+ */
+function keptFields(graph: SceneGraph, holder: SceneNode, nodeId: string) {
+  const node = graph.getNode(nodeId)
+  const kept = new Set(['sourceComponentId'])
+  for (const { field, propertyId } of node?.componentPropertyReferences ?? []) {
+    if (Object.hasOwn(holder.componentPropertyAssignments, propertyId))
+      for (const name of PROPERTY_FIELDS[field]) kept.add(name)
+  }
+  return kept
+}
+
+/** A swap the reset undoes: the copy and the component layer it goes back to. */
+interface UndoneSwap {
+  node: SceneNode
+  layerId: unknown
+}
+
+/**
+ * Clears what each holder recorded for the scope's layers, but what `keptFields` keeps. Returns
+ * the swaps it drops, whose copies show another component until they are linked back, and the
+ * copies whose swap a property keeps.
+ */
+function clearScopeOverrides(graph: SceneGraph, scope: ResetScope, holders: SceneNode[]) {
+  const undone: UndoneSwap[] = []
+  const keptSwaps = new Set<string>()
+  for (const holder of holders) {
+    const own = scope.layers.has(holder.id)
+    const descendants = new Map<string, Map<string, unknown>>()
+    for (const [nodeId, fields] of holder.instanceOverrides.descendants) {
+      if (!scope.layers.has(nodeId)) {
+        descendants.set(nodeId, fields)
+        continue
+      }
+      const kept = keptFields(graph, holder, nodeId)
+      const retained = new Map([...fields].filter(([field]) => kept.has(field)))
+      const node = graph.getNode(nodeId)
+      if (retained.has('componentId')) keptSwaps.add(nodeId)
+      else if (node && fields.has('componentId'))
+        undone.push({ node, layerId: fields.get('sourceComponentId') })
+      if (retained.size > 0) descendants.set(nodeId, retained)
+    }
+    const self = own ? new Map<string, unknown>() : holder.instanceOverrides.self
+    graph.updateNode(holder.id, { instanceOverrides: { self, descendants } })
+  }
+  return { undone, keptSwaps }
 }
 
 /**
  * Figma's `resetOverrides`: the instance and every instance inside it go back to their
- * components, keeping the values their component properties set.
+ * components, keeping the values their component properties set. A swap goes back too, at
+ * whatever level it is reset, unless a property the instance holding it assigns made it.
  */
 function resetInstanceOverrides(graph: SceneGraph, root: SceneNode): void {
-  const visit = (node: SceneNode) => {
-    if (node.type === 'INSTANCE')
-      graph.updateNode(node.id, { instanceOverrides: withoutEdits(graph, node.instanceOverrides) })
-    for (const child of graph.getChildren(node.id)) visit(child)
+  let scope = resetScope(graph, root)
+  const holders = [...scope.above, ...scope.inside]
+  const restored = resetNestedAssignments(graph, scope, holders)
+  let { undone, keptSwaps } = clearScopeOverrides(graph, scope, holders)
+  for (const apply of restored) apply()
+  // An undone swap goes back through the swap operation, which carries the slot content the copy
+  // owns to the restored component's slots of the same names. The swap records itself as an
+  // override, which a second pass over the layers it built clears again.
+  const swappedBack = undone.filter(({ node, layerId }) => {
+    const layer = typeof layerId === 'string' ? graph.getNode(layerId) : undefined
+    const component = layer && instanceMainComponent(graph, layer)
+    if (component) graph.swapInstanceComponent(node.id, component.id)
+    return !!component
+  })
+  if (swappedBack.length > 0) {
+    scope = resetScope(graph, root)
+    ;({ undone, keptSwaps } = clearScopeOverrides(graph, scope, [...scope.above, ...scope.inside]))
   }
-  visit(root)
-  // The outermost instance passes its component's content down to the ones inside it.
+  // The copy links to the component layer it copies again, as it did before the swap.
+  for (const { node, layerId } of undone) {
+    if (typeof layerId === 'string' && graph.getNode(layerId))
+      graph.updateNode(node.id, { componentId: layerId })
+  }
+  // An instance placed in slot content an instance owns copies its own main component, not the
+  // default content it may have started from, so it goes back to that component and its name. A
+  // copy another instance in the slot manages keeps the layer it copies.
+  const main = instanceMainComponent(graph, root)
+  const placed = scope.inSlot && scope.above.length === 0
+  if (placed && main && (root.componentId !== main.id || root.name !== main.name))
+    graph.updateNode(root.id, { componentId: main.id, name: main.name })
+  // The outermost instance passes its component's content down to the ones inside it, up to a
+  // swap that stays, a property's or one around the root, which takes its content from the
+  // component it shows.
+  const swapStays = (node: SceneNode) =>
+    keptSwaps.has(node.id) ||
+    scope.above.some((holder) =>
+      holder.instanceOverrides.descendants.get(node.id)?.has('componentId')
+    )
   let outermost = root
-  for (
-    let parent = root.parentId ? findInstanceAncestor(graph, root.parentId) : undefined;
-    parent;
-  ) {
-    outermost = parent
-    parent = parent.parentId ? findInstanceAncestor(graph, parent.parentId) : undefined
+  for (const holder of scope.above) {
+    if (swapStays(outermost)) break
+    outermost = holder
   }
   graph.syncInstance(outermost.id)
+  for (const instance of scope.inside) {
+    if (!keptSwaps.has(instance.id)) continue
+    if (instance.id !== outermost.id) graph.syncInstance(instance.id)
+    // The property's swap names the copy after the component it shows.
+    const shown = instanceMainComponent(graph, instance)
+    if (shown && instance.name !== shown.name) graph.updateNode(instance.id, { name: shown.name })
+  }
 }
 
 /**

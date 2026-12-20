@@ -1,21 +1,30 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToDesignDocument, type DesignElement } from '@open-pencil/dom-css/export'
+import {
+  sceneNodeToDesignDocument,
+  splitSupported,
+  type DesignElement
+} from '@open-pencil/dom-css/export'
 import { designDocumentToSceneGraph } from '@open-pencil/dom-css/scene-graph'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { smoothedCorners } from '@open-pencil/scene-graph/paths'
 import { firstLayer } from '@open-pencil/test-support/dom-css'
 
-/** A frame's corners after the CSS export and back: what an HTML import of the export reads. */
-function roundTrip(props: Partial<SceneNode>): SceneNode {
+/**
+ * A frame's corners after the CSS export and back: what an HTML import of the export reads in a
+ * browser with `corner-shape`, or in one without it.
+ */
+function roundTrip(props: Partial<SceneNode>, supports = true): SceneNode {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   const card = graph.createNode('FRAME', page.id, { width: 400, height: 300, ...props })
   const exported = sceneNodeToDesignDocument(graph, card.id).children[0] as DesignElement
+  const { plain, supported } = splitSupported(exported.inlineStyle)
+  const computedStyle = supports ? { ...plain, ...supported } : plain
   const imported = firstLayer(
     designDocumentToSceneGraph({
       type: 'document',
-      children: [{ ...exported, computedStyle: exported.inlineStyle, inlineStyle: undefined }]
+      children: [{ ...exported, computedStyle, inlineStyle: undefined }]
     })
   )
   if (!imported) throw new Error('Nothing imported')
@@ -27,6 +36,12 @@ describe('smoothed corners through CSS', () => {
     const layer = roundTrip({ cornerRadius: 40, cornerSmoothing: 0.6 })
     expect(layer.cornerRadius).toBeCloseTo(40, 1)
     expect(layer.cornerSmoothing).toBeCloseTo(0.6, 2)
+  })
+
+  test('a browser without corner-shape reads the layer’s own radius, round', () => {
+    const layer = roundTrip({ cornerRadius: 40, cornerSmoothing: 1 }, false)
+    expect(layer.cornerRadius).toBe(40)
+    expect(layer.cornerSmoothing).toBe(0)
   })
 
   test('independent corners come back each with its radius and the one smoothing', () => {

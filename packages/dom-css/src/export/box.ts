@@ -5,6 +5,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { smoothedCorners, type SmoothCornerKey } from '@open-pencil/scene-graph/paths'
 
 import { cssCorner } from '../corner-shape'
+import { whenSupported } from '../supports'
 import type { DesignStyleDeclaration } from '../types'
 import { alignToCSS } from './flex'
 import { addGridPlacement } from './grid'
@@ -46,8 +47,9 @@ function cornerShapeCSS(k: number): string {
 }
 
 /**
- * A layer's corners. A smoothed corner takes the `border-radius` and `corner-shape` that draw it
- * closest to Figma's (`../corner-shape.ts`); a browser without `corner-shape` draws it round.
+ * A layer's corners. Every browser takes the layer's radius; one with `corner-shape` also takes
+ * the larger `border-radius` and the shape that draw a smoothed corner closest to Figma's
+ * (`../corner-shape.ts`, `../supports.ts`).
  */
 export function addCornerRadii(
   style: DesignStyleDeclaration,
@@ -66,20 +68,25 @@ export function addCornerRadii(
     return { radius: fitted.radius, scale, k }
   }
   if (node.independentCorners) {
-    const shapes = CORNERS.map(([property, field, corner]) => {
-      const shape = shapeOf(corner, node[field])
-      if (node[field] > 0) style[property] = radiusCSS(css, field, node[field], shape)
-      return cornerShapeCSS(shape.k)
+    const corners = CORNERS.map(([property, field, corner]) => {
+      const radius = node[field]
+      if (radius > 0) style[property] = css(field, px(radius))
+      return { property, field, radius, shape: shapeOf(corner, radius) }
     })
-    if (shapes.some((shape) => shape !== 'round'))
-      style['corner-shape'] = uniq(shapes).length === 1 ? shapes[0] : shapes.join(' ')
+    const shapes = corners.map(({ shape }) => cornerShapeCSS(shape.k))
+    if (shapes.every((shape) => shape === 'round')) return
+    for (const { property, field, radius, shape } of corners)
+      if (radius > 0) style[whenSupported(property)] = radiusCSS(css, field, radius, shape)
+    style[whenSupported('corner-shape')] = uniq(shapes).length === 1 ? shapes[0] : shapes.join(' ')
     return
   }
 
   if (node.cornerRadius <= 0) return
   const shape = shapeOf('topLeft', node.cornerRadius)
-  style['border-radius'] = radiusCSS(css, 'cornerRadius', node.cornerRadius, shape)
-  if (shape.k > 1) style['corner-shape'] = cornerShapeCSS(shape.k)
+  style['border-radius'] = css('cornerRadius', px(node.cornerRadius))
+  if (shape.k <= 1) return
+  style[whenSupported('border-radius')] = radiusCSS(css, 'cornerRadius', node.cornerRadius, shape)
+  style[whenSupported('corner-shape')] = cornerShapeCSS(shape.k)
 }
 
 /** Whether something other than its children may set the height of a column. */

@@ -23,5 +23,10 @@
   "noSelectionComponents": "I componenti {framework} vengono generati per i livelli selezionati.",
   "writeJSX": "Scrivi JSX",
   "canvasChangedExpression": "Sulla tela ora è {value}; l’espressione resta com’è scritta.",
-  "canvasChangedOrder": "Sulla tela questi livelli ora sono in un altro ordine; il codice resta com’è scritto."
+  "canvasChangedOrder": "Sulla tela questi livelli ora sono in un altro ordine; il codice resta com’è scritto.",
+  "unlockToEdit": "Sblocca i livelli selezionati e il loro contenuto prima di modificare il codice.",
+  "sameParentToEdit": "Seleziona livelli con lo stesso elemento padre prima di modificare il codice.",
+  "unknownProperty": "Proprietà OpenPencil sconosciuta: “{name}”.",
+  "unknownElement": "Elemento OpenPencil sconosciuto: <{name}>.",
+  "invalidSyntax": "Sintassi JSX non valida."
 }
