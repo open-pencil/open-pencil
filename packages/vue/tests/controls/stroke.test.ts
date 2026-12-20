@@ -12,6 +12,7 @@ import {
   DEFAULT_STROKE,
   createStrokeGeometryActions,
   createStrokeGeometryState,
+  createStrokeSideActions,
   isStrokeCapValue
 } from '#vue/controls/stroke/helpers'
 function strokedRect(overrides: Partial<SceneNode> = {}) {
@@ -90,11 +91,47 @@ describe('stroke geometry controls', () => {
     actions.updateMiterLimit(12)
     expect(graph.getNode(first.id)?.strokeMiterLimit).toBe(12)
     expect(graph.getNode(second.id)?.strokeMiterLimit).toBe(12)
-    actions.commitMiterLimit(12)
+    actions.cancelMiterLimit()
+    expect(graph.getNode(first.id)?.strokeMiterLimit).toBe(4)
+    expect(graph.getNode(second.id)?.strokeMiterLimit).toBe(8)
+
+    actions.updateMiterLimit(12)
+    actions.commitMiterLimit()
 
     editor.undo.undo()
     expect(graph.getNode(first.id)?.strokeMiterLimit).toBe(4)
     expect(graph.getNode(second.id)?.strokeMiterLimit).toBe(8)
+  })
+})
+
+describe('stroke side weights', () => {
+  test('a scrub is one undo step, and a cancelled one puts each layer back', () => {
+    const editor = createEditor()
+    try {
+      const page = editor.state.currentPageId
+      const nodes = [2, 6].map((borderTopWeight) =>
+        editor.graph.createNode('RECTANGLE', page, {
+          independentStrokeWeights: true,
+          borderTopWeight
+        })
+      )
+      const weights = () => nodes.map(({ id }) => editor.graph.getNode(id)?.borderTopWeight)
+      const actions = createStrokeSideActions(editor, ref(false))
+      actions.updateBorderWeight('top', 9, nodes)
+      actions.cancelBorderWeight()
+      expect(weights()).toEqual([2, 6])
+      expect(editor.undo.canUndo).toBe(false)
+
+      actions.updateBorderWeight('top', 9, nodes)
+      actions.updateBorderWeight('top', 10, nodes)
+      actions.commitBorderWeight()
+      expect(weights()).toEqual([10, 10])
+      editor.undo.undo()
+      expect(weights()).toEqual([2, 6])
+      expect(editor.undo.canUndo).toBe(false)
+    } finally {
+      editor.dispose()
+    }
   })
 })
 

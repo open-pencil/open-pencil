@@ -380,6 +380,12 @@ export function createTypographyActions({
     spacingPreviewField = undefined
   }
 
+  /** Puts back the spacing a cancelled field previewed. */
+  function cancelParagraphSpacing() {
+    restoreSpacingPreview()
+    editor.requestRender()
+  }
+
   /**
    * Sets a spacing for the paragraphs being edited, or for whole text layers, in one undo step;
    * while text is edited the change is a step of its own after what was typed.
@@ -526,6 +532,7 @@ export function createTypographyActions({
     setListType,
     previewParagraphSpacing,
     setParagraphSpacing,
+    cancelParagraphSpacing,
     setHangingList,
     toggleBold,
     toggleItalic,

@@ -54,7 +54,8 @@ export function useStrokeControls() {
   ]
   const geometryState = createStrokeGeometryState({ nodes, merged })
   const geometryActions = createStrokeGeometryActions(store, nodes)
-  const { selectSide, updateBorderWeight } = createStrokeSideActions(store, sideMenuOpen)
+  const { selectSide, updateBorderWeight, commitBorderWeight, cancelBorderWeight } =
+    createStrokeSideActions(store, sideMenuOpen)
 
   return {
     alignOptions,
@@ -83,8 +84,10 @@ export function useStrokeControls() {
     borderWeight: (side: (typeof BORDER_SIDES)[number]) => borderWeight(nodes.value, side),
     /** Strokes the chosen sides of every selected node. */
     selectSide: (side: StrokeSides) => selectSide(side, nodes.value),
-    /** Changes one side's weight on every selected node. */
+    /** Previews one side's weight on every selected node until it commits or cancels. */
     updateBorderWeight: (side: (typeof BORDER_SIDES)[number], value: number) =>
-      updateBorderWeight(side, value, nodes.value)
+      updateBorderWeight(side, value, nodes.value),
+    commitBorderWeight,
+    cancelBorderWeight
   }
 }

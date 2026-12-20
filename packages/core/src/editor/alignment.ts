@@ -187,17 +187,20 @@ export function createAlignmentActions(ctx: EditorContext) {
     return null
   }
 
-  /** Spaces the row or column evenly by `gap`, keeping its first layer in place, as Figma does. */
-  function setSelectionSpacing(nodeIds: readonly string[], gap: number) {
+  /**
+   * Where each layer of the row or column goes when it is spaced evenly by `gap`, keeping its first
+   * layer in place, as Figma does.
+   */
+  function selectionSpacingPositions(
+    nodeIds: readonly string[],
+    gap: number
+  ): ReadonlyMap<string, Vector> {
+    const positions = new Map<string, Vector>()
     const spacing = selectionSpacing(nodeIds)
     const nodes = positionableNodes(nodeIds)
-    if (!spacing || !nodes) return
+    if (!spacing || !nodes) return positions
     const spans = rowAlong(ctx, nodes, spacing.axis)
-    if (!spans) return
-    const originals = collectNodePositions(
-      ctx,
-      nodes.map((node) => node.id)
-    )
+    if (!spans) return positions
     let cursor = spans[0].max + gap
     for (const span of spans.slice(1)) {
       const distance = cursor - span.min
@@ -206,13 +209,20 @@ export function createAlignmentActions(ctx: EditorContext) {
         span.node,
         spacing.axis === 'horizontal' ? { x: distance, y: 0 } : { x: 0, y: distance }
       )
-      if (delta)
-        ctx.graph.updateNode(span.node.id, {
-          x: span.node.x + delta.x,
-          y: span.node.y + delta.y
-        })
+      if (delta) {
+        positions.set(span.node.id, { x: span.node.x + delta.x, y: span.node.y + delta.y })
+      }
       cursor += span.max - span.min + gap
     }
+    return positions
+  }
+
+  /** Spaces the row or column evenly by `gap` in one undo step. */
+  function setSelectionSpacing(nodeIds: readonly string[], gap: number) {
+    const positions = selectionSpacingPositions(nodeIds, gap)
+    if (positions.size === 0) return
+    const originals = collectNodePositions(ctx, [...positions.keys()])
+    for (const [id, position] of positions) ctx.graph.updateNode(id, position)
     commitPositionChange(ctx, 'Change spacing', originals)
     ctx.requestRender()
   }
@@ -337,6 +347,7 @@ export function createAlignmentActions(ctx: EditorContext) {
     canDistributeNodes,
     distributeNodes,
     selectionSpacing,
+    selectionSpacingPositions,
     setSelectionSpacing,
     flipNodes,
     packNodes,

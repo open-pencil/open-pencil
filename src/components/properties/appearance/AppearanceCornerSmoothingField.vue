@@ -13,6 +13,7 @@ const { percent, disabled = false } = defineProps<{
 const emit = defineEmits<{
   update: [percent: number]
   commit: [percent: number, previous: number]
+  cancel: []
 }>()
 
 const panels = useMessages('panels')
@@ -30,6 +31,7 @@ const panels = useMessages('panels')
       data-property="corner-smoothing"
       @update:model-value="emit('update', $event)"
       @commit="(value: number, previous: number) => emit('commit', value, previous)"
+      @cancel="emit('cancel')"
     >
       <template #icon>
         <icon-lucide-squircle class="size-3" />

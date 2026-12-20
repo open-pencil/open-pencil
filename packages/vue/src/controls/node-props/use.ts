@@ -31,7 +31,7 @@ export function useNodeProps() {
   const { targetNodes, updateArrayItem, removeArrayItem, toggleArrayVisibility } =
     createNodePropArrayActions({ store, nodes, activeNode, isMulti })
 
-  const { updateProp, commitProp } = createNodePropScrubActions(store)
+  const { updateProp, commitProp, cancelProp } = createNodePropScrubActions(store)
 
   return {
     store,
@@ -49,6 +49,7 @@ export function useNodeProps() {
     toggleArrayVisibility,
     isArrayMixed,
     updateProp,
-    commitProp
+    commitProp,
+    cancelProp
   }
 }

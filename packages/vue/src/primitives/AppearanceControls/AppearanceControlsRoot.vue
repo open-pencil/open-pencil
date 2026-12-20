@@ -7,13 +7,16 @@ defineSlots<AppearanceControlsRootSlots>()
 const actions = {
   updateProp: ctx.updateProp,
   commitProp: ctx.commitProp,
+  cancelProp: ctx.cancelProp,
   setBlendMode: ctx.setBlendMode,
   toggleVisibility: ctx.toggleVisibility,
   toggleIndependentCorners: ctx.toggleIndependentCorners,
   updateUniformRadius: ctx.updateUniformRadius,
   commitUniformRadius: ctx.commitUniformRadius,
+  cancelUniformRadius: ctx.cancelUniformRadius,
   updateCornerProp: ctx.updateCornerProp,
-  commitCornerProp: ctx.commitCornerProp
+  commitCornerProp: ctx.commitCornerProp,
+  cancelCornerProp: ctx.cancelCornerProp
 }
 </script>
 

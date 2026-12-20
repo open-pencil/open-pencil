@@ -27,6 +27,7 @@ const { effect } = defineProps<{ effect: Effect }>()
 const emit = defineEmits<{
   scrub: [changes: EffectChange]
   commit: [changes: EffectChange]
+  cancel: []
   patch: [changes: EffectChange]
 }>()
 
@@ -63,6 +64,7 @@ function fraction(percent: number): number {
       data-property="noise-size"
       @update:model-value="emit('scrub', grainSizeChange($event))"
       @commit="emit('commit', grainSizeChange($event))"
+      @cancel="emit('cancel')"
     />
     <!-- As in Figma, the grain stays square: the vertical size follows the horizontal one. -->
     <NumberField
@@ -84,6 +86,7 @@ function fraction(percent: number): number {
       data-property="noise-density"
       @update:model-value="emit('scrub', noiseChange({ density: fraction($event) }))"
       @commit="emit('commit', noiseChange({ density: fraction($event) }))"
+      @cancel="emit('cancel')"
     >
       <template #icon><icon-lucide-grip class="size-3" /></template>
     </NumberField>
@@ -99,6 +102,7 @@ function fraction(percent: number): number {
       data-property="noise-opacity"
       @update:model-value="emit('scrub', noiseChange({ opacity: fraction($event) }))"
       @commit="emit('commit', noiseChange({ opacity: fraction($event) }))"
+      @cancel="emit('cancel')"
     />
   </PanelFieldGroup>
   <PanelFieldGroup

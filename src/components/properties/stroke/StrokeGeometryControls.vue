@@ -75,6 +75,7 @@ function setJoin(value: string) {
         :aria-label="panels.strokeMiterLimit"
         @update:model-value="controls.updateMiterLimit"
         @commit="controls.commitMiterLimit"
+        @cancel="controls.cancelMiterLimit"
       >
         <template #icon><icon-lucide-triangle-right class="size-3" /></template>
       </NumberField>

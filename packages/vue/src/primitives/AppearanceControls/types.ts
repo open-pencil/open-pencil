@@ -8,13 +8,16 @@ import type { MixedValue } from '#vue/controls/node-props/use'
 export interface AppearanceControlsActions {
   updateProp(key: string, value: number): void
   commitProp(key: string, value: number, previous: number): void
+  cancelProp(key: string): void
   setBlendMode(value: BlendMode): void
   toggleVisibility(): void
   toggleIndependentCorners(): void
   updateUniformRadius(value: number): void
   commitUniformRadius(): void
+  cancelUniformRadius(): void
   updateCornerProp(key: CornerGeometryKey, value: number): void
   commitCornerProp(key: CornerGeometryKey, value: number, previous: number): void
+  cancelCornerProp(key: CornerGeometryKey): void
 }
 
 export interface AppearanceControlsRootSlotProps {

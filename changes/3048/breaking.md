@@ -1,0 +1,1 @@
+- Vue SDK: `useStrokeControls().updateBorderWeight` previews the weight; end the edit with `commitBorderWeight` or `cancelBorderWeight`.

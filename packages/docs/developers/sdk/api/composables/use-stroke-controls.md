@@ -15,7 +15,7 @@ It provides:
 - helpers for per-side border weights
 - mixed-selection cap, join, and miter-limit state
 - undo-batched cap and join updates
-- preview and commit actions for miter-limit fields
+- preview, commit, and cancel actions for miter-limit and side-weight fields
 
 ## Usage
 
@@ -52,8 +52,14 @@ strokes.setCap('ROUND')
 strokes.setJoin('BEVEL')
 
 strokes.updateMiterLimit(8)
-strokes.commitMiterLimit(8)
+strokes.commitMiterLimit()
+
+strokes.updateBorderWeight('top', 2)
+strokes.cancelBorderWeight()
 ```
+
+An update previews the value without an undo step. Committing ends the edit as one undo step, and
+cancelling puts back each selected node's own value.
 
 `advancedActive` is true only when every selected node has at least one stroke. `cap`, `join`, and
 `miterLimit` return the shared value or `MIXED` for a mixed selection.

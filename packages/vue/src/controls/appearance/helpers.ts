@@ -1,4 +1,4 @@
-import { compact } from 'es-toolkit'
+import { compact, pick } from 'es-toolkit'
 import { computed } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 
@@ -7,6 +7,7 @@ import type { BlendMode, SceneNode } from '@open-pencil/scene-graph'
 import { independentCornerChanges } from '@open-pencil/scene-graph/variables'
 
 import type { CornerGeometryKey, CornerRadiusKey } from '#vue/controls/appearance/types'
+import { useNodePreview } from '#vue/controls/node-preview/use'
 import { MIXED, type MixedValue } from '#vue/controls/node-props/use'
 
 const CORNER_RADIUS_TYPES = new Set([
@@ -218,7 +219,7 @@ export function createAppearanceActions({
   isMulti,
   expandedCornerNodeId
 }: AppearanceActionOptions) {
-  const previousCornerValues = new Map<CornerGeometryKey, Map<string, number>>()
+  const preview = useNodePreview(editor)
 
   function setBlendMode(value: BlendMode) {
     const selected = node.value
@@ -310,86 +311,80 @@ export function createAppearanceActions({
   }
 
   function updateCornerProp(key: CornerGeometryKey, value: number) {
-    let snapshots = previousCornerValues.get(key)
-    if (!snapshots) {
-      snapshots = new Map()
-      previousCornerValues.set(key, snapshots)
-    }
     const normalized = key === 'cornerSmoothing' ? Math.max(0, Math.min(value, 1)) : value
-    for (const target of cornerTargets()) {
-      if (!snapshots.has(target.id)) snapshots.set(target.id, target[key])
-      editor.updateNode(target.id, { [key]: normalized })
-    }
+    preview.update(
+      cornerTargets().map((target) => target.id),
+      { [key]: normalized },
+      `Change ${key}`
+    )
   }
 
-  function commitCornerProp(key: CornerGeometryKey, _value: number, previous: number) {
-    const targets = cornerTargets()
-    const snapshots = previousCornerValues.get(key)
-    const commit = () => {
-      for (const target of targets) {
-        editor.commitNodeUpdate(
-          target.id,
-          { [key]: snapshots?.get(target.id) ?? previous },
-          `Change ${key}`
-        )
-      }
-    }
-    if (targets.length > 1) editor.undo.runBatch(`Change ${key}`, commit)
-    else commit()
-    previousCornerValues.delete(key)
+  function commitCornerProp(_key: CornerGeometryKey, _value: number, _previous: number) {
+    preview.commit()
+  }
+
+  function cancelCornerProp(_key: CornerGeometryKey) {
+    preview.cancel()
   }
 
   type UniformCorners = Pick<SceneNode, CornerRadiusKey | 'cornerRadius' | 'independentCorners'>
   const previousUniformCorners = new Map<string, UniformCorners>()
 
-  function updateUniformRadius(value: number) {
-    for (const target of cornerTargets()) {
-      if (!previousUniformCorners.has(target.id)) {
-        previousUniformCorners.set(target.id, {
-          cornerRadius: target.cornerRadius,
-          independentCorners: target.independentCorners,
-          topLeftRadius: target.topLeftRadius,
-          topRightRadius: target.topRightRadius,
-          bottomRightRadius: target.bottomRightRadius,
-          bottomLeftRadius: target.bottomLeftRadius
-        })
-      }
-      const previous = previousUniformCorners.get(target.id)
-      if (
-        previous &&
-        value === (previous.independentCorners ? previous.topLeftRadius : previous.cornerRadius)
-      ) {
-        editor.updateNode(target.id, previous)
-        previousUniformCorners.delete(target.id)
-        continue
-      }
-      editor.updateNode(target.id, {
-        cornerRadius: value,
-        independentCorners: false,
-        topLeftRadius: value,
-        topRightRadius: value,
-        bottomRightRadius: value,
-        bottomLeftRadius: value
-      })
+  /** One radius for every corner; back at the radius it began with, a layer keeps its own corners. */
+  function uniformRadiusChanges(id: string, value: number): Partial<SceneNode> {
+    const target = editor.graph.getNode(id)
+    if (!target) return {}
+    const previous =
+      previousUniformCorners.get(id) ??
+      pick(target, [
+        'cornerRadius',
+        'independentCorners',
+        'topLeftRadius',
+        'topRightRadius',
+        'bottomRightRadius',
+        'bottomLeftRadius'
+      ])
+    previousUniformCorners.set(id, previous)
+    if (value === (previous.independentCorners ? previous.topLeftRadius : previous.cornerRadius)) {
+      return previous
+    }
+    return {
+      cornerRadius: value,
+      independentCorners: false,
+      topLeftRadius: value,
+      topRightRadius: value,
+      bottomRightRadius: value,
+      bottomLeftRadius: value
     }
   }
 
+  function updateUniformRadius(value: number) {
+    preview.update(
+      cornerTargets().map((target) => target.id),
+      (id) => uniformRadiusChanges(id, value),
+      'Change corner radius'
+    )
+  }
+
   function commitUniformRadius() {
-    editor.undo.runBatch('Change corner radius', () => {
-      for (const [id, previous] of previousUniformCorners) {
-        editor.commitNodeUpdate(id, previous, 'Change corner radius')
-      }
-    })
+    preview.commit()
+    previousUniformCorners.clear()
+  }
+
+  function cancelUniformRadius() {
+    preview.cancel()
     previousUniformCorners.clear()
   }
 
   return {
     updateUniformRadius,
     commitUniformRadius,
+    cancelUniformRadius,
     setBlendMode,
     toggleVisibility,
     toggleIndependentCorners,
     updateCornerProp,
-    commitCornerProp
+    commitCornerProp,
+    cancelCornerProp
   }
 }

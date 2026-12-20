@@ -209,6 +209,10 @@ describe('appearance control state', () => {
       merged: <K extends keyof SceneNode>(): MixedValue<SceneNode[K]> => MIXED
     })
 
+    actions.updateCornerProp('cornerSmoothing', 0.5)
+    actions.cancelCornerProp('cornerSmoothing')
+    expect(nodes.value.map((node) => node.cornerSmoothing)).toEqual([0.2, 0.8])
+
     actions.updateCornerProp('cornerSmoothing', 1.4)
     expect(graph.getNode(first.id)?.cornerSmoothing).toBe(1)
     expect(graph.getNode(second.id)?.cornerSmoothing).toBe(1)
@@ -217,5 +221,50 @@ describe('appearance control state', () => {
     editor.undo.undo()
     expect(graph.getNode(first.id)?.cornerSmoothing).toBe(0.2)
     expect(graph.getNode(second.id)?.cornerSmoothing).toBe(0.8)
+  })
+
+  test('a cancelled radius puts back every corner of each layer', () => {
+    const editor = createEditor()
+    try {
+      const page = editor.state.currentPageId
+      const split = editor.graph.createNode('RECTANGLE', page, {
+        independentCorners: true,
+        topLeftRadius: 8,
+        topRightRadius: 2
+      })
+      const even = editor.graph.createNode('RECTANGLE', page, { cornerRadius: 12 })
+      const corners = () =>
+        [split, even].map(({ id }) => {
+          const node = editor.graph.getNode(id)
+          return [
+            node?.independentCorners,
+            node?.cornerRadius,
+            node?.topLeftRadius,
+            node?.topRightRadius
+          ]
+        })
+      const before = corners()
+      const actions = createAppearanceActions({
+        editor,
+        node: computed(() => null),
+        nodes: computed(() => [split, even]),
+        isMulti: computed(() => true),
+        merged: <K extends keyof SceneNode>(): MixedValue<SceneNode[K]> => MIXED
+      })
+      actions.updateUniformRadius(20)
+      // A mixed field ends a cancelled drag on the 0 it began from.
+      actions.updateUniformRadius(0)
+      actions.cancelUniformRadius()
+      expect(corners()).toEqual(before)
+      expect(editor.undo.canUndo).toBe(false)
+
+      actions.updateUniformRadius(20)
+      actions.commitUniformRadius()
+      expect(editor.graph.getNode(split.id)?.topRightRadius).toBe(20)
+      editor.undo.undo()
+      expect(corners()).toEqual(before)
+    } finally {
+      editor.dispose()
+    }
   })
 })

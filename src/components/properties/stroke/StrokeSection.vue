@@ -296,6 +296,8 @@ function onToggleSides(nodes: readonly SceneNode[]) {
           :min="0"
           :data-property="`stroke-${side}-weight`"
           @update:model-value="strokeCtx.updateBorderWeight(side, $event)"
+          @commit="strokeCtx.commitBorderWeight"
+          @cancel="strokeCtx.cancelBorderWeight"
         />
       </div>
     </PanelSection>

@@ -3,8 +3,8 @@ import { computed } from 'vue'
 import { panelNumber } from '@open-pencil/core/geometry'
 import type { LayoutMode, NodeType, SceneNode } from '@open-pencil/scene-graph'
 
+import { useNodePreview } from '#vue/controls/node-preview/use'
 import { MIXED, useNodeProps, type MixedValue } from '#vue/controls/node-props/use'
-import { useUndoBatch } from '#vue/controls/undo-batch/use'
 import { useEditor } from '#vue/editor/context'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
@@ -44,7 +44,7 @@ function shared<T>(values: readonly T[]): MixedValue<T> | undefined {
 export function useSelectionLayout() {
   const editor = useEditor()
   const { nodes } = useNodeProps()
-  const batch = useUndoBatch(editor.undo, editor.beginInteractiveEdit)
+  const spacingPreview = useNodePreview(editor)
 
   const texts = computed(() => nodes.value.filter((node) => node.type === 'TEXT'))
   const containers = computed(() =>
@@ -73,11 +73,9 @@ export function useSelectionLayout() {
 
   /** Spaces the row evenly from its first layer; a scrub is one undo step. */
   function setSpacing(gap: number) {
-    batch.ensure('selection-spacing', 'Change spacing')
-    editor.setSelectionSpacing(
-      nodes.value.map((node) => node.id),
-      gap
-    )
+    const ids = nodes.value.map((node) => node.id)
+    const positions = editor.selectionSpacingPositions(ids, gap)
+    spacingPreview.update(ids, (id) => positions.get(id) ?? {}, 'Change spacing')
   }
 
   /** Undefined when nothing selected can clip. */
@@ -116,7 +114,8 @@ export function useSelectionLayout() {
     spacingAxis,
     spacing,
     setSpacing,
-    flushSpacing: batch.flush,
+    flushSpacing: spacingPreview.commit,
+    cancelSpacing: spacingPreview.cancel,
     setTextResize,
     setLayoutMode,
     toggleClipsContent

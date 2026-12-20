@@ -12,7 +12,8 @@ import { useEditor } from '#vue/editor/context'
  */
 export function useAppearance() {
   const editor = useEditor()
-  const { nodes, node, active, isMulti, merged, updateProp, commitProp } = useNodeProps()
+  const { nodes, node, active, isMulti, merged, updateProp, commitProp, cancelProp } =
+    useNodeProps()
 
   const expandedCornerNodeId = ref<string | null>(null)
   const options = { node, nodes, isMulti, merged, expandedCornerNodeId }
@@ -28,6 +29,7 @@ export function useAppearance() {
     ...appearanceState,
     updateProp,
     commitProp,
+    cancelProp,
     ...appearanceActions
   }
 }
