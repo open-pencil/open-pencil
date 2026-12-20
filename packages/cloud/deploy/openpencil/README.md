@@ -122,6 +122,11 @@ older tag after a release that migrated: its migrate step stops because the data
 migration that tag does not know. The schema stays as the newer release left it, which the older
 code can use because migrations only expand.
 
+Rolling back past a release that raised the collaboration format (`TREE_FORMAT` in
+`@open-pencil/collab`) leaves the rooms that format edited view-only: they keep the format they
+recorded, which the older Worker does not know. Editing returns once a release that knows it is
+deployed again, so fix such a release forward.
+
 A release whose migration is itself wrong is fixed forward with a new migration and release.
 
 ## Finding what failed
