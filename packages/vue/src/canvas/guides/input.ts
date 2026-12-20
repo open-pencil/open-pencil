@@ -228,6 +228,8 @@ export function createGuideInput({
     if (event.code !== 'Delete' && event.code !== 'Backspace') return false
     const selected = editor.state.guides.selected
     if (!selected || editor.state.showGuides === false || editor.state.editingTextId) return false
+    if (editor.graph.pageOf(selected.ownerId) !== editor.state.currentPageId) return false
+    if (resolveEditorProfile(editor.state).layerEdits !== 'all') return false
     if (!editor.removeGuide(selected.ownerId, selected.guideId)) return false
     editor.setSelectedGuide(null)
     event.preventDefault()

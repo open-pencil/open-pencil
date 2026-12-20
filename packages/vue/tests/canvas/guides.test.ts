@@ -53,7 +53,90 @@ function setup() {
   return { editor, input, getDrag: () => drag, cursors }
 }
 
+function unclaimedKey(code: 'Delete' | 'Backspace') {
+  return asDouble<KeyboardEvent>({
+    code,
+    preventDefault() {
+      throw new Error(`A guide unexpectedly consumed ${code}`)
+    }
+  })
+}
+
 describe('guide canvas input', () => {
+  test('a stale guide from another page cannot take Delete', async () => {
+    const { editor, input } = setup()
+    const ownerId = editor.state.currentPageId
+    const guideId = expectDefined(editor.addGuide(ownerId, 'x', 12))
+    await editor.switchPage(editor.graph.addPage('Elsewhere').id)
+    editor.setSelectedGuide({ ownerId, guideId })
+    expect(input.deleteSelected(unclaimedKey('Delete'))).toBe(false)
+    expect(editor.graph.getNode(ownerId)?.guides).toEqual([
+      { id: guideId, axis: 'x', position: 12 }
+    ])
+  })
+
+  test('Delete on a visible read-only guide is a no-op', () => {
+    const { editor, input } = setup()
+    const ownerId = editor.state.currentPageId
+    const guideId = expectDefined(editor.addGuide(ownerId, 'y', 68))
+    editor.setSelectedGuide({ ownerId, guideId })
+    editor.setReadOnly(true)
+    expect(input.deleteSelected(unclaimedKey('Delete'))).toBe(false)
+    expect(editor.graph.getNode(ownerId)?.guides).toEqual([
+      { id: guideId, axis: 'y', position: 68 }
+    ])
+  })
+
+  test('Delete after a page switch leaves the original guide alone', async () => {
+    const { editor, input } = setup()
+    const ownerId = editor.state.currentPageId
+    const guideId = expectDefined(editor.addGuide(ownerId, 'y', 394))
+    editor.setSelectedGuide({ ownerId, guideId })
+    const next = editor.graph.addPage('Notes')
+    await editor.switchPage(next.id)
+    expect(editor.state.currentPageId).toBe(next.id)
+    const deleted = input.deleteSelected(unclaimedKey('Delete'))
+    expect(editor.graph.getNode(ownerId)?.guides).toEqual([
+      { id: guideId, axis: 'y', position: 394 }
+    ])
+    expect(deleted).toBe(false)
+    expect(editor.state.guides.selected).toBeNull()
+  })
+
+  test('selecting a layer retires a guide before Backspace can remove it', () => {
+    const { editor, input } = setup()
+    const ownerId = editor.state.currentPageId
+    const frame = editor.graph.createNode('FRAME', ownerId)
+    const guideId = expectDefined(editor.addGuide(frame.id, 'x', 23))
+    editor.setSelectedGuide({ ownerId: frame.id, guideId })
+    editor.select([frame.id])
+    const deleted = input.deleteSelected(unclaimedKey('Backspace'))
+    expect(frame.guides).toEqual([{ id: guideId, axis: 'x', position: 23 }])
+    expect(deleted).toBe(false)
+    expect(editor.state.guides.selected).toBeNull()
+  })
+
+  test('Delete still removes the selected guide on this page and undo restores it', () => {
+    const { editor, input } = setup()
+    const ownerId = editor.state.currentPageId
+    const guideId = expectDefined(editor.addGuide(ownerId, 'y', 48))
+    editor.setSelectedGuide({ ownerId, guideId })
+    let prevented = false
+    const event = asDouble<KeyboardEvent>({
+      code: 'Delete',
+      preventDefault: () => {
+        prevented = true
+      }
+    })
+    expect(input.deleteSelected(event)).toBe(true)
+    expect(prevented).toBe(true)
+    expect(editor.graph.getNode(ownerId)?.guides).toEqual([])
+    editor.undoAction()
+    expect(editor.graph.getNode(ownerId)?.guides).toEqual([
+      { id: guideId, axis: 'y', position: 48 }
+    ])
+  })
+
   test('does not create a guide from a ruler click without movement', () => {
     const { editor, input, getDrag } = setup()
     expect(input.tryStartFromRuler(100, 5, 100, 5)).toBe(true)
