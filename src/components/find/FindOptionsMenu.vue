@@ -4,7 +4,8 @@ import {
   DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuSeparator,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
+  type AcceptableValue
 } from 'reka-ui'
 import { computed, type Component } from 'vue'
 import IconComponent from '~icons/lucide/component'
@@ -59,7 +60,12 @@ const menuCls = useMenuUI({ content: 'min-w-44' })
 const { options, kindCounts, totalCount, replacing, canReplace, inReplace } = useEditorStore().find
 
 const kinds = computed(() => [
-  { value: 'all', icon: IconLayers, label: messages.value.kindAll, count: totalCount.value },
+  {
+    value: 'all' as const,
+    icon: IconLayers,
+    label: messages.value.kindAll,
+    count: totalCount.value
+  },
   ...FIND_LAYER_KINDS.map((value) => ({
     value,
     icon: KIND_ICONS[value],
@@ -70,6 +76,11 @@ const kinds = computed(() => [
 const narrowed = computed(
   () => options.matchCase || options.wholeWord || (options.kind !== 'all' && !inReplace.value)
 )
+
+function chooseKind(value: AcceptableValue) {
+  const chosen = kinds.value.find((kind) => kind.value === value)
+  if (chosen) options.kind = chosen.value
+}
 
 /** Turning Replace on goes on to its field, rather than back to the button that opened the menu. */
 let replaceTurnedOn = false
@@ -110,7 +121,7 @@ function onClosed(event: Event) {
             <DropdownMenuSeparator :class="menuCls.separator" />
           </template>
           <template v-if="!inReplace">
-            <DropdownMenuRadioGroup v-model="options.kind">
+            <DropdownMenuRadioGroup :model-value="options.kind" @update:model-value="chooseKind">
               <AppDropdownMenuRadioItem v-for="kind in kinds" :key="kind.value" :value="kind.value">
                 <component :is="kind.icon" class="size-3.5 text-muted" aria-hidden="true" />
                 <span class="flex-1">{{ kind.label }}</span>

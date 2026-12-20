@@ -115,5 +115,6 @@
   "community": "Сообщество в Discord",
   "github": "OpenPencil на GitHub",
   "newBoard": "Новая доска",
-  "toggleAIChat": "Переключить чат AI"
+  "toggleAIChat": "Переключить чат AI",
+  "playSelectedFrame": "Воспроизвести выбранный фрейм"
 }

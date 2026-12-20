@@ -108,8 +108,8 @@ describe('component properties', () => {
       (() => {
         let found = false
         forEachInstanceOverride(
-          updatedInstance?.instanceOverrides ?? { self: new Map(), descendants: new Map() },
-          (_nodeId, field) => {
+          updatedInstance?.instanceOverrides ?? { self: new Map(), layers: new Map() },
+          (_path, field) => {
             if (field === 'componentId') found = true
           }
         )

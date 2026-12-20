@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import type { TextCase, TextListType } from '@open-pencil/scene-graph'
 import { MIXED, type MixedValue } from '@open-pencil/vue/controls/node-props'
-import type { FontFeatureSections } from '@open-pencil/vue/controls/typography'
+import { fontAxisName, type FontFeatureSections } from '@open-pencil/vue/controls/typography'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { TypographyControlsRoot } from '@open-pencil/vue/primitives/TypographyControls'
 
@@ -193,9 +193,14 @@ function decorated(value: MixedValue<string>): boolean {
         class="mb-3"
         data-property="variable-axes"
       >
-        <PanelFieldGroup v-for="axis in ctx.axes.value" :key="axis.tag" :label="axis.name">
+        <PanelFieldGroup
+          v-for="axis in ctx.axes.value"
+          :key="axis.tag"
+          :label="fontAxisName(typography, axis.tag, axis.name)"
+        >
           <FontAxisField
             :axis="axis"
+            :label="fontAxisName(typography, axis.tag, axis.name)"
             :optical-size-auto="ctx.opticalSizeAuto.value"
             @preview="ctx.actions.previewAxis(axis.tag, $event)"
             @commit="ctx.actions.setAxis(axis.tag, $event)"

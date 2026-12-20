@@ -621,7 +621,7 @@ function handleStop() {
           @continue="
             submission.submit({
               modelText: 'Continue where you left off',
-              displayText: 'Continue where you left off',
+              displayText: ai.continueReply,
               images: [],
               nodes: []
             })

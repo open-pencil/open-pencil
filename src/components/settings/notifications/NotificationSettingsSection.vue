@@ -30,6 +30,7 @@ const reply = notificationPreference('commentReply')
 const saveFailed = notificationPreference('saveFailed')
 const cloudConflict = notificationPreference('cloudConflict')
 const cloudStorageFull = notificationPreference('cloudStorageFull')
+const cloudEditorOutdated = notificationPreference('cloudEditorOutdated')
 const defaults = DEFAULT_APP_PREFERENCES.notifications
 </script>
 
@@ -114,6 +115,14 @@ const defaults = DEFAULT_APP_PREFERENCES.notifications
           @reset="cloudStorageFull = defaults.cloudStorageFull"
         >
           <AppSwitch v-model="cloudStorageFull" :label="cloud.notifyStorageFull" />
+        </SettingsRow>
+        <SettingsRow
+          :label="cloud.notifyEditorOutdated"
+          :description="cloud.notifyEditorOutdatedHint"
+          :modified="cloudEditorOutdated !== defaults.cloudEditorOutdated"
+          @reset="cloudEditorOutdated = defaults.cloudEditorOutdated"
+        >
+          <AppSwitch v-model="cloudEditorOutdated" :label="cloud.notifyEditorOutdated" />
         </SettingsRow>
       </template>
     </SettingsGroup>

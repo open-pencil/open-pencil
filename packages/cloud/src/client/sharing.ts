@@ -16,6 +16,8 @@ import type {
   UpdateDocumentShareInput
 } from '#cloud/contract'
 
+import { TREE_FORMAT } from '@open-pencil/collab'
+
 import type { CloudContractClient } from './contract'
 
 /** Sharing a document: its links, grants, and invitations, and opening what someone shared. */
@@ -101,7 +103,12 @@ export function createSharingRequests(
       shareId: string,
       input: ResolveDocumentShareInput
     ): Promise<CollaborationTicket> {
-      return (await publicContract.collaborationTicket({ params: { shareId }, body: input })).ticket
+      return (
+        await publicContract.collaborationTicket({
+          params: { shareId },
+          body: { ...input, treeFormat: TREE_FORMAT }
+        })
+      ).ticket
     }
   }
 }

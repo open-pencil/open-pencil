@@ -14,6 +14,30 @@ const OT_FEATURE_TAGS: ReadonlySet<string> = new Set(
   ).map((field) => field.name)
 )
 
+/**
+ * The record fields a layer's font features are kept in, with the value each holds for none.
+ * Figma writes them all in an instance claim of the features (desktop 126, saved files).
+ */
+export const FONT_FEATURE_DEFAULTS = {
+  fontVariantCommonLigatures: true,
+  fontVariantContextualLigatures: true,
+  fontVariantDiscretionaryLigatures: false,
+  fontVariantHistoricalLigatures: false,
+  fontVariantOrdinal: false,
+  fontVariantSlashedZero: false,
+  fontVariantNumericFigure: 'NORMAL',
+  fontVariantNumericSpacing: 'NORMAL',
+  fontVariantNumericFraction: 'NORMAL',
+  fontVariantCaps: 'NORMAL',
+  fontVariantPosition: 'NORMAL',
+  toggledOnOTFeatures: [],
+  toggledOffOTFeatures: []
+} as const satisfies Partial<Record<keyof NodeChange, unknown>>
+
+export type FontFeatureField = keyof typeof FONT_FEATURE_DEFAULTS
+
+export const FONT_FEATURE_FIELDS = Object.keys(FONT_FEATURE_DEFAULTS) as FontFeatureField[]
+
 const BOOLEAN_FEATURES = [
   ['fontVariantCommonLigatures', 'LIGA'],
   ['fontVariantContextualLigatures', 'CALT'],
@@ -37,7 +61,10 @@ const ENUM_FEATURES = [
       UNICASE: 'UNIC',
       TITLING: 'TITL'
     }
-  ]
+  ],
+  // Figma's position is the font's superscript or subscript feature, which the schema's
+  // `OpenTypeFeature` cannot hold, so no toggled tag reads the same.
+  ['fontVariantPosition', { SUB: 'SUBS', SUPER: 'SUPS' }]
 ] as const
 
 const BOOLEAN_FEATURE_EXPORT = Object.fromEntries(
@@ -58,7 +85,9 @@ const ENUM_FEATURE_EXPORT: Partial<
   C2SC: { field: 'fontVariantCaps', value: 'ALL_SMALL' },
   C2PC: { field: 'fontVariantCaps', value: 'ALL_PETITE' },
   UNIC: { field: 'fontVariantCaps', value: 'UNICASE' },
-  TITL: { field: 'fontVariantCaps', value: 'TITLING' }
+  TITL: { field: 'fontVariantCaps', value: 'TITLING' },
+  SUBS: { field: 'fontVariantPosition', value: 'SUB' },
+  SUPS: { field: 'fontVariantPosition', value: 'SUPER' }
 }
 
 function addFeature(features: FontFeature[], tag: string, enabled: boolean): void {

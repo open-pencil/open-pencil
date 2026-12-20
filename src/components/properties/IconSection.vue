@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { tv } from 'tailwind-variants'
-import { ref, watch } from 'vue'
+import { capitalize, computed, ref, watch } from 'vue'
 
 import type { IconOption } from '@open-pencil/core/icons'
 import { colorToHex, parseColor } from '@open-pencil/scene-graph/color'
 import { iconLayerName, type IconOptions } from '@open-pencil/scene-graph/icons'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { useIcon } from '@open-pencil/vue/controls/icon'
+import { fontAxisName } from '@open-pencil/vue/controls/typography'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import ColorInput from '@/components/ColorPicker/ColorInput.vue'
@@ -26,6 +27,8 @@ import theme from '@/theme/select/app'
 
 const panels = useMessages('panels')
 const common = useMessages('common')
+const pickers = useMessages('panels/pickers')
+const typography = useMessages('panels/typography')
 const {
   frameId,
   name,
@@ -85,9 +88,35 @@ function optionValue(option: IconOption) {
   return options.value[option.key] ?? option.default
 }
 
-/** A value of a choice as a menu shows it: `semibold` as Semibold. */
-function valueLabel(value: string) {
-  return value.charAt(0).toUpperCase() + value.slice(1)
+/** SF Symbols' options by key; a Material Symbol's are the axes of its font. */
+const sfOptionNames = computed<Partial<Record<string, string>>>(() => ({
+  weight: typography.value.axisWeight,
+  scale: pickers.value.iconScale,
+  rendering: pickers.value.iconRendering,
+  variable: pickers.value.iconVariableValue,
+  secondary: pickers.value.iconSecondaryColor,
+  tertiary: pickers.value.iconTertiaryColor
+}))
+function optionName(option: IconOption) {
+  return sfOptionNames.value[option.key] ?? fontAxisName(typography.value, option.key, option.name)
+}
+
+const valueNames = computed<Partial<Record<string, Partial<Record<string, string>>>>>(() => ({
+  scale: {
+    small: pickers.value.iconScaleSmall,
+    medium: pickers.value.iconScaleMedium,
+    large: pickers.value.iconScaleLarge
+  },
+  rendering: {
+    monochrome: pickers.value.iconRenderingMonochrome,
+    hierarchical: pickers.value.iconRenderingHierarchical,
+    palette: pickers.value.iconRenderingPalette,
+    multicolor: pickers.value.iconRenderingMulticolor
+  }
+}))
+/** A choice as a menu shows it; a weight keeps its style name, as in the font weight menu. */
+function valueLabel(key: string, value: string) {
+  return valueNames.value[key]?.[value] ?? capitalize(value)
 }
 
 // An option color is drawn again when the open picker closes, rather than for every color a drag
@@ -167,11 +196,11 @@ function setOptionColorPicking(key: string, open: boolean) {
       class="mt-1.5"
       data-property="icon-options"
     >
-      <PanelFieldGroup v-for="option in controls" :key="option.key" :label="option.name">
+      <PanelFieldGroup v-for="option in controls" :key="option.key" :label="optionName(option)">
         <NumberField
           v-if="'min' in option"
           :model-value="Number(optionValue(option))"
-          :aria-label="option.name"
+          :aria-label="optionName(option)"
           :min="option.min"
           :max="option.max"
           :step="option.step"
@@ -180,9 +209,9 @@ function setOptionColorPicking(key: string, open: boolean) {
         />
         <AppSelect
           v-else-if="'values' in option"
-          :label="option.name"
+          :label="optionName(option)"
           :model-value="String(optionValue(option))"
-          :options="option.values.map((value) => ({ value, label: valueLabel(value) }))"
+          :options="option.values.map((value) => ({ value, label: valueLabel(option.key, value) }))"
           :data-property="`icon-option-${option.key}`"
           @update:model-value="request({ key: option.key, value: $event })"
         />

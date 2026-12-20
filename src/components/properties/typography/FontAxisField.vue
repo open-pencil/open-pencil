@@ -16,8 +16,9 @@ import SelectFieldTrigger from '@/components/ui/select/SelectFieldTrigger.vue'
  * One axis of a variable font. Optical size reads Auto while it follows the font size, as line
  * height reads Auto, and its menu switches between that and a size set by hand.
  */
-const { axis, opticalSizeAuto } = defineProps<{
+const { axis, label, opticalSizeAuto } = defineProps<{
   axis: TypographyAxis
+  label: string
   opticalSizeAuto: MixedValue<boolean>
 }>()
 const emit = defineEmits<{
@@ -39,7 +40,7 @@ const tagIcon = computed(() =>
 <template>
   <NumberField
     :model-value="axis.value"
-    :aria-label="axis.name"
+    :aria-label="label"
     :min="axis.min"
     :max="axis.max"
     :icon="tagIcon"

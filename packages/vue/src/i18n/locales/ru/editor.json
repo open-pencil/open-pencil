@@ -18,5 +18,15 @@
   "pausePreview": "Приостановить движение",
   "playPreview": "Воспроизвести движение",
   "leavePreview": "Выйти из просмотра ({shortcut})",
-  "startPreview": "Просмотр ({shortcut})"
+  "startPreview": "Просмотр ({shortcut})",
+  "frameHeader": "Действия: {frame}",
+  "frameName": "Имя",
+  "frameStatus": "Статус",
+  "frameSize": "Размер",
+  "playFrame": "Воспроизвести",
+  "stopFrame": "Остановить",
+  "restartFrame": "Начать заново",
+  "exportFrame": "Экспортировать в PNG",
+  "addFrameToChat": "Добавить в чат",
+  "moreFrameActions": "Другие действия"
 }

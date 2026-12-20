@@ -272,7 +272,11 @@ test("an edit made while a call's fonts load stays out of the call's undo step",
   const pageId = store.state.currentPageId
   const card = store.graph.createNode('RECTANGLE', pageId, { width: 100, height: 70 })
   const fontsLoaded = createDeferred<boolean>()
-  const loadFonts = spyOn(fonts, 'ensureGraphFonts').mockReturnValue(fontsLoaded.promise)
+  const loading = createDeferred<undefined>()
+  spyOn(fonts, 'ensureGraphFonts').mockImplementation(() => {
+    loading.resolve(undefined)
+    return fontsLoaded.promise
+  })
 
   const call = runEditorTool({
     store,
@@ -281,7 +285,7 @@ test("an edit made while a call's fonts load stays out of the call's undo step",
     args: { type: 'TEXT', x: 200, y: 0, width: 40, height: 20 },
     source: 'MCP'
   })
-  while (loadFonts.mock.calls.length === 0) await Promise.resolve()
+  await loading.promise
   store.updateNodeWithUndo(card.id, { x: 25 }, 'Move')
   fontsLoaded.resolve(true)
   await call
@@ -328,7 +332,11 @@ test("an edit made while a call downloads stays out of the call's undo step", as
     ]
   }
   const downloaded = createDeferred<Map<string, IconData>>()
-  const download = spyOn(figma.icons, 'icons').mockReturnValue(downloaded.promise)
+  const downloading = createDeferred<undefined>()
+  spyOn(figma.icons, 'icons').mockImplementation(() => {
+    downloading.resolve(undefined)
+    return downloaded.promise
+  })
 
   const call = runEditorTool({
     store,
@@ -337,7 +345,7 @@ test("an edit made while a call downloads stays out of the call's undo step", as
     args: { name: 'test:square' },
     source: 'MCP'
   })
-  while (download.mock.calls.length === 0) await Promise.resolve()
+  await downloading.promise
   store.updateNodeWithUndo(card.id, { x: 25 }, 'Move')
   downloaded.resolve(new Map([['test:square', square]]))
   await call
@@ -360,6 +368,7 @@ test('the layer a slow edit works on pulses until the call ends, even when it fa
   const figma = makeFigmaFromStore(store, pageId)
   const marked = spyOn(store, 'aiMarkActive')
   const cleared = spyOn(store, 'aiClearActive')
+  const generating = createDeferred<undefined>()
   const generated = createDeferred<undefined>()
   const call = runEditorTool({
     store,
@@ -367,6 +376,7 @@ test('the layer a slow edit works on pulses until the call ends, even when it fa
     def: {
       ...generateImage,
       execute: async () => {
+        generating.resolve(undefined)
         await generated.promise
         throw new Error('The image backend returned no image')
       }
@@ -374,7 +384,7 @@ test('the layer a slow edit works on pulses until the call ends, even when it fa
     args: { id: hero.id, prompt: 'a lighthouse' },
     source: 'MCP'
   })
-  while (marked.mock.calls.length === 0) await Promise.resolve()
+  await generating.promise
   expect(marked.mock.calls).toEqual([[[hero.id]]])
   expect(cleared).not.toHaveBeenCalled()
 

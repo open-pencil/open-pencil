@@ -1,4 +1,5 @@
 import type { ProjectionServices, SceneGraphToDesignOptions } from '#dom-css/export/projection'
+import { drawnCorner } from '#dom-css/supports'
 import type { DesignStyleDeclaration } from '#dom-css/types'
 import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
@@ -26,7 +27,8 @@ export function difference(
   const changed: DesignStyleDeclaration = {}
   for (const [property, value] of Object.entries(drawn))
     if (base[property] !== value) changed[property] = value
-  for (const property of Object.keys(base)) if (!(property in drawn)) changed[property] = 'unset'
+  for (const property of Object.keys(base))
+    if (!(property in drawn)) changed[property] = drawnCorner(property, drawn) ?? 'unset'
   return changed
 }
 
@@ -57,7 +59,7 @@ function drawnValue(
   const drawn = layer.element.inlineStyle ?? {}
   if (Object.hasOwn(drawn, property)) return drawn[property] ?? 'unset'
   if (property === 'display' && hiddenAtRest) return 'revert'
-  return 'unset'
+  return drawnCorner(property, drawn) ?? 'unset'
 }
 
 /**

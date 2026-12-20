@@ -123,5 +123,15 @@
   "cacheOther": "Sonstiges",
   "clearCache": "Cache leeren",
   "cacheClearFailed": "Der Cache konnte nicht geleert werden.",
-  "cacheMeasureFailed": "Der Cache konnte nicht gemessen werden."
+  "cacheMeasureFailed": "Der Cache konnte nicht gemessen werden.",
+  "frameHeader": "Rahmenkopf",
+  "frameHeaderDescription": "Was die Zeichenfläche neben den Namen von Rahmen und Komponenten zeigt. Schaltflächen „Beim Darüberfahren“ erscheinen, solange ein Rahmen unter dem Zeiger liegt oder ausgewählt ist; Schaltflächen ohne Platz landen unter „Mehr“.",
+  "frameHeaderMarks": "Details",
+  "frameHeaderActions": "Schaltflächen",
+  "frameHeaderPlayHint": "Erscheint auf Rahmen mit Steuerelementen oder Bewegung",
+  "customizeFrameHeader": "Rahmenkopf anpassen…",
+  "frameHeaderShowWhen": "Wann {tool} erscheint",
+  "frameHeaderAlways": "Immer",
+  "frameHeaderOnHover": "Beim Darüberfahren",
+  "frameHeaderOff": "Aus"
 }

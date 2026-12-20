@@ -49,6 +49,14 @@ test('shows smoothing for corner-capable nodes and keeps it with independent rad
   await drawFrame(100, 100)
   const smoothing = page.locator('[data-property="corner-smoothing"]')
   await expect(smoothing).toBeVisible()
+  // Beside the radius, in its row, as Opacity sits beside Blend mode.
+  const section = propertySection(page, 'Appearance')
+  const radiusBox = await section
+    .getByRole('spinbutton', { name: 'Radius', exact: true })
+    .boundingBox()
+  const smoothingBox = await smoothing.boundingBox()
+  expect(smoothingBox?.y).toBe(radiusBox?.y)
+  expect(smoothingBox?.x).toBeGreaterThan((radiusBox?.x ?? 0) + (radiusBox?.width ?? 0))
 
   const independent = propertySection(page, 'Appearance').getByRole('button', {
     name: 'Independent corner radii'

@@ -6,6 +6,7 @@ import { computeImageHash, imageHeader } from '@open-pencil/scene-graph/images'
 import type { DesignElement, DesignResource, DesignStyleDeclaration } from '../types'
 import { borderWidths, contentInsets, type ContentInsets } from './box'
 import { pickStyle } from './css-values'
+import { isCSSGradient } from './gradients'
 import { imagePicture, maskRaster, pictureSource, showsPicture, SVG_TYPE } from './pictures'
 
 const DOM_CSS_PLUGIN_ID = 'open-pencil-dom-css'
@@ -18,14 +19,18 @@ function imageScaleModeFromObjectFit(value: string | undefined): ImageScaleMode 
 }
 
 /**
- * Fills an `<img>`, or a `<video>` with a poster, with the picture it shows, or keeps its address
- * when nothing could draw it.
+ * Fills an `<img>`, or a `<video>` with a poster, with the picture it shows, over the fills its
+ * backgrounds are, which show where the picture is clear, or keeps its address when nothing
+ * could draw it. Backgrounds among `pictures` from `placedLater` on are the element's, to place
+ * under the picture where they can be fills: see `BackgroundPicture.underPicture`.
  */
 export function applyImageFill(
   graph: SceneGraph,
   node: SceneNode,
   element: DesignElement,
-  style: DesignStyleDeclaration
+  style: DesignStyleDeclaration,
+  pictures: BackgroundPicture[] = [],
+  placedLater = pictures.length
 ): void {
   if (!showsPicture(element)) return
   const source = pictureSource(element)
@@ -44,7 +49,9 @@ export function applyImageFill(
   const { bytes } = picture
   const imageHash = computeImageHash(bytes)
   graph.images.set(imageHash, bytes)
+  for (const picture of pictures.slice(placedLater)) picture.underPicture = true
   node.fills = [
+    ...node.fills,
     {
       type: 'IMAGE',
       imageHash,
@@ -64,8 +71,9 @@ function tiles(size: string | undefined, repeat: string | undefined): boolean {
 }
 
 /**
- * What a background layer shows: a raster image, by its hash and its own size in pixels, or SVG,
- * which is drawn as artwork, sized by its markup.
+ * What a background layer shows: a raster image, by its hash and its own size in pixels, SVG,
+ * which is drawn as artwork, sized by its markup, or a CSS gradient, which has no size of its own
+ * and is read for the box it is placed in.
  */
 export type BackgroundImage =
   | {
@@ -81,6 +89,7 @@ export type BackgroundImage =
     }
   | { kind: 'mask'; imageHash: string; width: number; height: number }
   | { kind: 'svg'; markup: string }
+  | { kind: 'gradient'; css: string; overArtwork?: boolean }
 
 /** The axes a picture repeats along, from `background-repeat` or `mask-repeat`. */
 export interface Repeat {
@@ -118,6 +127,13 @@ export interface BackgroundPicture {
   origin: ContentInsets
   /** How far inside the layer's edges the box `background-clip` paints the picture in is. */
   clip: ContentInsets
+  /**
+   * Whether its layer shows a picture of its own, as an `<img>` does, which paints over every
+   * background: it is then a fill under that picture where it covers the layer, and left out
+   * where it would be a layer of its own, as a partial or repeated one and SVG artwork are, since
+   * a layer paints over its parent's fills, the picture among them.
+   */
+  underPicture?: boolean
 }
 
 const NO_INSETS: ContentInsets = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -130,10 +146,12 @@ function boxInsets(box: string | undefined, style: DesignStyleDeclaration): Cont
 }
 
 /**
- * The image fills an element's `background-image` layers paint, bottom to top as fills stack,
- * where CSS lists the top layer first: each a picture the runtime that styled the page loaded. A
- * picture repeated at its own size tiles the layer now; any other is added to `pictures`, to be
- * placed once the layer has its size, repeated there as its `background-repeat` says. Gradients and pictures the runtime did not load add none.
+ * The image fills an element's `background-image` layers paint now, bottom to top as fills
+ * stack, where CSS lists the top layer first. A picture the runtime that styled the page loaded,
+ * repeated at its own size with nothing placed below it, tiles the layer now. Any other picture
+ * and every gradient is added to `pictures`, to be placed in that order once the layer has its
+ * size, repeated there as its `background-repeat` says. A gradient clipped to the text and a
+ * picture the runtime did not load add none.
  */
 export function backgroundImageFills(
   graph: SceneGraph,
@@ -142,40 +160,33 @@ export function backgroundImageFills(
   style: DesignStyleDeclaration,
   pictures: BackgroundPicture[]
 ): Fill[] {
-  const loaded = element.backgroundImages
-  if (!loaded || loaded.length === 0) return []
+  const loaded = element.backgroundImages ?? []
   const layers = splitCSSLayers(pickStyle(style, 'background-image') ?? '')
   const layerStyle = backgroundLayerStyles(style)
   const fills: Fill[] = []
+  /** Whether a layer below is placed later, which a fill made now would paint under. */
+  let placedBelow = false
   let artworkBelow = false
   // Bottom layer first, as fills stack and as the placed pictures are added.
   for (const [index, layer] of [...layers.entries()].toReversed()) {
+    const { size, position, repeat, origin, clip } = layerStyle(index)
     const [url] = parseCSSURLs(layer)
     const resource = url ? loaded.find((picture) => picture.url === url) : undefined
-    const image = resource && backgroundImage(graph, resource)
+    const image = layerImage(graph, layer, resource, clip)
     if (!image) continue
-    const { size, position, repeat, origin, clip } = layerStyle(index)
     const placed = {
       nodeId: node.id,
       image,
-      size: size ?? 'auto',
-      position: position ?? '0% 0%',
-      repeat: repeatAxes(repeat),
-      origin: boxInsets(origin ?? 'padding-box', style),
-      clip: boxInsets(clip ?? 'border-box', style)
+      size: size || 'auto',
+      position: position || '0% 0%',
+      repeat: repeatAxes(repeat || undefined),
+      origin: boxInsets(origin || 'padding-box', style),
+      clip: boxInsets(clip || 'border-box', style)
     }
-    if (image.kind === 'svg' || artworkBelow) {
-      pictures.push(
-        image.kind === 'raster' ? { ...placed, image: { ...image, overArtwork: true } } : placed
-      )
-      artworkBelow = true
-      continue
-    }
-    const { imageHash } = image
-    if (tiles(size, repeat)) {
+    if (image.kind === 'raster' && !placedBelow && tiles(size, repeat)) {
       fills.push({
         type: 'IMAGE',
-        imageHash,
+        imageHash: image.imageHash,
         imageScaleMode: 'TILE',
         color: TRANSPARENT,
         opacity: 1,
@@ -183,9 +194,27 @@ export function backgroundImageFills(
       })
       continue
     }
-    pictures.push(placed)
+    // Over SVG artwork, which is a layer, a fill would paint under it, so it is a layer too.
+    const over = artworkBelow && image.kind !== 'svg' && image.kind !== 'mask'
+    pictures.push(over ? { ...placed, image: { ...image, overArtwork: true } } : placed)
+    placedBelow = true
+    artworkBelow ||= image.kind === 'svg'
   }
   return fills
+}
+
+/**
+ * What one `background-image` layer shows: the picture loaded for its `url()`, or a gradient
+ * this reads that is not clipped to the text, which is the text's paint and not the box's.
+ */
+function layerImage(
+  graph: SceneGraph,
+  layer: string,
+  resource: DesignResource | undefined,
+  clip: string | undefined
+): BackgroundImage | null {
+  if (resource) return backgroundImage(graph, resource)
+  return clip !== 'text' && isCSSGradient(layer) ? { kind: 'gradient', css: layer } : null
 }
 
 /**

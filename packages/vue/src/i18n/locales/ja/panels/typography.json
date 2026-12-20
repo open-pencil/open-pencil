@@ -51,5 +51,12 @@
   "stylisticSet": "スタイルセット {number}",
   "characterVariants": "字形バリアント",
   "characterVariant": "字形バリアント {number}",
-  "otherFeatures": "その他の機能"
+  "otherFeatures": "その他の機能",
+  "axisWeight": "太さ",
+  "axisWidth": "字幅",
+  "axisSlant": "傾斜",
+  "axisItalic": "イタリック",
+  "axisOpticalSize": "オプティカルサイズ",
+  "axisFill": "塗り",
+  "axisGrade": "グレード"
 }

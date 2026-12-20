@@ -30,9 +30,10 @@ export const KAPPA = (4 / 3) * (Math.SQRT2 - 1)
 
 const FULL_TURN = 2 * Math.PI
 
-/** Layers whose shadows Figma never spreads: a text, boolean, star, polygon or vector. */
+/** Layers whose shadows Figma never spreads: a text, line, boolean, star, polygon or vector. */
 const UNSPREAD_TYPES: ReadonlySet<SceneNode['type']> = new Set<SceneNode['type']>([
   'TEXT',
+  'LINE',
   'BOOLEAN_OPERATION',
   'STAR',
   'POLYGON',
@@ -41,8 +42,8 @@ const UNSPREAD_TYPES: ReadonlySet<SceneNode['type']> = new Set<SceneNode['type']
 
 /**
  * Whether a layer's shadows take their spread. Figma spreads those of boxes and ellipses, arcs
- * among them, and frames, and counts it in their render bounds; a text, boolean, star, polygon or
- * vector never spreads (Figma desktop, live).
+ * among them, and frames, and counts it in their render bounds; a text, line, boolean, star,
+ * polygon or vector never spreads (Figma desktop, live).
  */
 export function shadowSpreads(node: Pick<SceneNode, 'type'>): boolean {
   return !UNSPREAD_TYPES.has(node.type)

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { createEditor, graphFromDocumentChange, isEmptyDocumentChange } from '@open-pencil/core'
 import type { CommentThread } from '@open-pencil/scene-graph'
 import { readComments, writeComments } from '@open-pencil/scene-graph/comments'
+import { hasLayerOverride, setLayerOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { captureDocumentChange } from '#core/editor/history/document-change'
@@ -244,6 +245,48 @@ describe('document changes', () => {
     })
     roundTrip(editor, () => editor.graph.removeVariable(brand.id))
     roundTrip(editor, () => editor.graph.removeCollection(collection.id))
+  })
+
+  test('undoing and redoing a switch moves the removed copies of a nested instance with it', () => {
+    const { editor, pageId } = setup()
+    const { graph } = editor
+    const badge = graph.createNode('COMPONENT', pageId, { name: 'Badge' })
+    const extraId = graph.createNode('RECTANGLE', badge.id, { name: 'Extra' }).id
+    const chips = graph.createNode('COMPONENT_SET', pageId, { name: 'Chip' })
+    const [off, on] = ['State=Off', 'State=On'].map((name) => {
+      const variant = graph.createNode('COMPONENT', chips.id, { name })
+      graph.createInstance(badge.id, variant.id, { name: 'Badge' })
+      return variant
+    })
+    const chip = expectDefined(graph.createInstance(off.id, pageId), 'chip')
+    const extraCopy = () => graph.getChildren(graph.getChildren(chip.id)[0].id)[0]
+    const opacity = 0.3
+    graph.updateNode(extraCopy().id, { opacity })
+    setLayerOverride(graph, extraCopy(), 'opacity', opacity)
+    // A collaborator removes the layer and later puts it back, so no step here holds its copy.
+    const removeExtra = () =>
+      graph.runOutsideEdits(() => {
+        graph.deleteNode(extraId)
+        graph.syncInstances(badge.id)
+      })
+    const putExtraBack = () =>
+      graph.runOutsideEdits(() => {
+        graph.createNodeWithId(extraId, 'RECTANGLE', badge.id, { name: 'Extra' })
+        graph.syncInstances(badge.id)
+      })
+
+    removeExtra()
+    editor.recordEdit({ label: 'Switch' }, () => graph.swapInstanceComponent(chip.id, on.id))
+    editor.undoAction()
+    putExtraBack()
+    expect(extraCopy().opacity).toBe(opacity)
+    expect(hasLayerOverride(graph, extraCopy(), 'opacity')).toBe(true)
+
+    removeExtra()
+    editor.redoAction()
+    putExtraBack()
+    expect(extraCopy().opacity).toBe(opacity)
+    expect(hasLayerOverride(graph, extraCopy(), 'opacity')).toBe(true)
   })
 
   test('a layer created and then edited is undone as created', () => {

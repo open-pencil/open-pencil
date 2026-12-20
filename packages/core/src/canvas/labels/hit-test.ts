@@ -1,5 +1,8 @@
 import type { Font } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { transformedRectBounds, visualBoundsToRect } from '@open-pencil/scene-graph/geometry'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
 import type { RotationPreview } from '#core/geometry'
 
@@ -12,6 +15,7 @@ import {
   type LabelTextMetrics
 } from './layout'
 import { measureGlyphWidth } from './paragraphs'
+import type { PlacedTitleName } from './title/hits'
 import { frameLabelPlacement, labelLocalPoint, labelTransform } from './transform'
 
 export interface LabelHitOptions {
@@ -23,6 +27,11 @@ export interface LabelHitOptions {
    * through it, and a right-click selects the locked layer.
    */
   locked?: boolean
+  /**
+   * Where a frame's or component's title drew its name, null when it shows none, and undefined
+   * for one not drawn yet, whose name starts the title.
+   */
+  nameOf?: (nodeId: string) => PlacedTitleName | null | undefined
 }
 
 function hitLabel(
@@ -40,23 +49,26 @@ function hitLabel(
     kind === 'frame'
       ? frameLabelPlacement(node, graph, options.preview)
       : { ...labelTransform(node, graph, options.preview), width: node.width }
-  let layout = labelLayout(kind, placement.width * zoom, inside)
-  if (!layout) return null
-  const point = labelLocalPoint(placement, zoom, {
-    x: canvasX,
-    y: canvasY
-  })
-  if (!point || point.x < 0 || point.x > placement.width * zoom || point.y < layout.bounds.y)
-    return null
-  if (kind === 'section' && point.y > layout.bounds.y + layout.bounds.height) return null
+  const name = kind === 'section' ? undefined : options.nameOf?.(node.id)
+  if (name === null) return null
+  const width = name?.maxWidth ?? placement.width * zoom
+  const widest = labelLayout(kind, width, inside)
+  if (!widest) return null
+  const point = labelLocalPoint(placement, zoom, { x: canvasX, y: canvasY })
+  if (!point) return null
+  point.x -= name?.x ?? 0
+  if (!withinRow(point, widest, width)) return null
   const metrics = options.measure
-    ? options.measure(node, layout)
-    : { width: measureGlyphWidth(font, node.name), height: layout.fontSize }
-  if (!metrics) return null
-  layout = labelLayout(kind, placement.width * zoom, inside, metrics)
-  if (!layout) return null
-  const { x, y, width, height } = layout.bounds
-  return point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height ? node : null
+    ? options.measure(node, widest)
+    : { width: measureGlyphWidth(font, node.name), height: widest.fontSize }
+  const layout = metrics && labelLayout(kind, width, inside, metrics)
+  return layout && rectContains(layout.bounds, point) ? node : null
+}
+
+/** Whether a point can be on a label at all, checked before its text is measured. */
+function withinRow(point: Vector, { kind, bounds }: LabelLayout, width: number): boolean {
+  if (point.x < 0 || point.x > width || point.y < bounds.y) return false
+  return kind !== 'section' || point.y <= bounds.y + bounds.height
 }
 
 function catalog(graph: SceneGraph, pageId: string, existing?: LabelCache): LabelCache {
@@ -130,3 +142,46 @@ export const hitTestComponentLabel = catalogHitTest('component')
  * section shows its name, and clicking it selects the frame even when its body is a background.
  */
 export const hitTestFrameTitle = catalogHitTest('frame')
+
+/**
+ * Where something drawn on a label is, such as a status dot or a title button: on the canvas
+ * element, and in the label's own, maybe turned, pixel space.
+ */
+export interface LabelHitArea {
+  /** The box around it on the canvas element, for a quick test. */
+  rect: Rect
+  /** It in its label's own pixel space, and the map from canvas-element pixels into it. */
+  local: Rect
+  inverse: Mat3
+}
+
+/** Where `local`, drawn in a label's space under `matrix`, is for hit testing; null if flat. */
+export function labelHitArea(matrix: Mat3, local: Rect): LabelHitArea | null {
+  const inverse = Matrix.invert(matrix)
+  return (
+    inverse && { rect: visualBoundsToRect(transformedRectBounds(matrix, local)), local, inverse }
+  )
+}
+
+/** Whether `point` is in `rect`, its edges included. */
+export function rectContains({ x, y, width, height }: Rect, point: Vector): boolean {
+  return point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height
+}
+
+/**
+ * The topmost of `placed` under a point, in canvas-element pixels; the last drawn is on top. A
+ * turned label's parts are turned too, so the point is read in their own space, not by the boxes
+ * around them, which overlap their neighbours'.
+ */
+export function labelAreaAt<T extends LabelHitArea>(
+  placed: readonly T[],
+  x: number,
+  y: number
+): T | null {
+  return (
+    placed.findLast(({ rect, local, inverse }) => {
+      if (!rectContains(rect, { x, y })) return false
+      return rectContains(local, Matrix.mapPoint(inverse, { x, y }))
+    }) ?? null
+  )
+}

@@ -456,6 +456,11 @@
         "feature": "document"
       },
       {
+        "id": "toggle-frame-play",
+        "label": "Play Selected Frame",
+        "feature": "document"
+      },
+      {
         "type": "separator"
       },
       {
