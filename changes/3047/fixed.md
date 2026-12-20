@@ -1,0 +1,1 @@
+- Switching pages or selecting a layer clears the ruler guide selection so Delete cannot remove the previous guide.
