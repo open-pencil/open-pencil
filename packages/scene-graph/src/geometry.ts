@@ -1,4 +1,4 @@
-import { arrowCapOverflow, hasTrimmedShaft } from './arrow-caps'
+import { arrowCapOverflow, hasTrimmedShaft, squareCapOverflow } from './arrow-caps'
 import { drawnBlurRadius, widestBlurRadius } from './blur'
 import Matrix, { type Mat3 } from './matrix'
 import { isVisibleNonZeroPaint } from './paints/shows'
@@ -442,7 +442,8 @@ export function strokeOverflow(
   }
   // A line's heads sit on its stroke's middle, half a weight off the line.
   const heads = arrowCapOverflow(strokes, fallbackCap, network)
-  return Math.max(overflow, heads > 0 && line ? heads + overflow / 2 : heads)
+  const squares = squareCapOverflow(strokes, fallbackCap, network)
+  return Math.max(overflow, squares, heads > 0 && line ? heads + overflow / 2 : heads)
 }
 
 /**

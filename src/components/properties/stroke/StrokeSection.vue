@@ -252,7 +252,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
           :ui="{ trigger: 'w-22 flex-none' }"
           :model-value="alignValue"
           :placeholder="panels.mixed"
-          :options="strokeCtx.alignOptions"
+          :options="strokeCtx.alignOptions.value"
           data-property="stroke-align"
           @update:model-value="strokeCtx.updateAlign($event as Stroke['align'])"
         />

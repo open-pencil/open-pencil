@@ -75,6 +75,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/shader-effects/scene.ts',
   '/tests/helpers/canvas/skew/scene.ts',
   '/tests/helpers/canvas/stacking/scene.ts',
+  '/tests/helpers/canvas/strokes/end-caps.ts',
   '/tests/helpers/canvas/strokes/one-sided.ts',
   '/tests/helpers/canvas/strokes/scene.ts',
   '/tests/helpers/canvas/text-auto-width/scene.ts',

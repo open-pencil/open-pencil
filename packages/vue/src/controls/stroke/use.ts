@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import type { Stroke } from '@open-pencil/scene-graph'
 import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
@@ -37,23 +37,23 @@ export function useStrokeControls() {
   const { nodes, merged } = useNodeProps()
   const strokeText = useMessages('panels/stroke')
   const sideMenuOpen = ref(false)
-  const alignOptions = [
+  const alignOptions = computed(() => [
     { value: 'INSIDE' as const, label: strokeText.value.strokeAlignInside },
     { value: 'CENTER' as const, label: strokeText.value.strokeAlignCenter },
     { value: 'OUTSIDE' as const, label: strokeText.value.strokeAlignOutside }
-  ]
-  const capOptions = [
+  ])
+  const capOptions = computed(() => [
     { value: 'NONE' as const, label: strokeText.value.strokeCapButt },
     { value: 'ROUND' as const, label: strokeText.value.strokeCapRound },
     { value: 'SQUARE' as const, label: strokeText.value.strokeCapSquare },
     { value: 'ARROW_LINES' as const, label: strokeText.value.strokeCapArrowLines },
     { value: 'ARROW_EQUILATERAL' as const, label: strokeText.value.strokeCapArrowEquilateral }
-  ]
-  const joinOptions = [
+  ])
+  const joinOptions = computed(() => [
     { value: 'MITER' as const, label: strokeText.value.strokeJoinMiter },
     { value: 'BEVEL' as const, label: strokeText.value.strokeJoinBevel },
     { value: 'ROUND' as const, label: strokeText.value.strokeJoinRound }
-  ]
+  ])
   const geometryState = createStrokeGeometryState({ nodes, merged })
   const geometryActions = createStrokeGeometryActions(store, nodes)
   const { selectSide, updateBorderWeight } = createStrokeSideActions(store, sideMenuOpen)

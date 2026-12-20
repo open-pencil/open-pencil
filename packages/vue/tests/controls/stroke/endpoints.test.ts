@@ -3,7 +3,9 @@ import { afterEach, expect, test } from 'bun:test'
 import { createEditor } from '@open-pencil/core'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import type { SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
-import { collectArrowEndpoints } from '@open-pencil/scene-graph/arrow-caps'
+import { collectArrowEndpoints, ownEndCaps } from '@open-pencil/scene-graph/arrow-caps'
+import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 
 import { createStrokeEndpoints } from '#vue/controls/stroke/endpoints'
 import { createStrokeGeometryActions, DEFAULT_STROKE } from '#vue/controls/stroke/helpers'
@@ -43,16 +45,7 @@ function capAt({ state }: ReturnType<typeof setup>['controls'], side: 'start' | 
   return state.value?.kind === 'pair' ? state.value[side] : undefined
 }
 
-function straight(): VectorNetwork {
-  return {
-    vertices: [
-      { x: 0, y: 0 },
-      { x: 100, y: 0 }
-    ],
-    segments: [segment(0, 1)],
-    regions: []
-  }
-}
+const straight = () => straightNetwork({ x: 0, y: 0 }, { x: 100, y: 0 })
 
 test('edits the actual open ends across reversed curves, preserving handles and interior styles', () => {
   const vectorNetwork = {
@@ -261,6 +254,42 @@ test('turns a line whose end is set into a vector along it, and back on undo', (
   expect(controls.state.value).toMatchObject({ kind: 'pair', start: 'NONE', end: 'ARROW_LINES' })
   editor.undo.undo()
   expect(line).toMatchObject({ type: 'LINE', vectorNetwork: null })
+})
+
+test('keeps a turned, skewed, or mirrored line in place as it becomes a vector', () => {
+  for (const turn of [
+    { rotation: 90 },
+    { rotation: 30, flipX: true },
+    { rotation: 45, skew: 20 }
+  ]) {
+    const line = { type: 'LINE', x: 200, y: 120, height: 0, ...turn } as const
+    const { editor, nodes, controls } = setup(line)
+    const before = getWorldMatrix(nodes[0], editor.graph)
+    controls.set('end', 'ROUND')
+    expect(nodes[0].type).toBe('VECTOR')
+    const after = getWorldMatrix(nodes[0], editor.graph)
+    for (const [index, value] of before.entries()) expect(after[index]).toBeCloseTo(value, 6)
+    editor.undo.undo()
+    expect(nodes[0]).toMatchObject({ type: 'LINE', x: 200, y: 120 })
+  }
+})
+
+test('draws the round or square cap chosen for an end whose first segment is a point', () => {
+  const vectorNetwork: VectorNetwork = {
+    vertices: [
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+      { x: 100, y: 0 }
+    ],
+    segments: [segment(0, 1), segment(1, 2)],
+    regions: []
+  }
+  const { nodes, controls } = setup({ vectorNetwork })
+  controls.set('start', 'ROUND')
+  expect(capAt(controls, 'start')).toBe('ROUND')
+  const [node] = nodes
+  const caps = node.vectorNetwork && ownEndCaps(node.vectorNetwork, node.strokeCap, false)
+  expect(caps).toEqual([{ x: 0, y: 0, angle: Math.atan2(-0, -100), cap: 'ROUND' }])
 })
 
 test('gives a line in an instance one cap for both ends, so it stays a line', () => {

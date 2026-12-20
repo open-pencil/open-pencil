@@ -39,7 +39,8 @@ import { drawDashedRectStroke, strokeDashesByOutline } from './sides'
 type CappedStroke = Stroke & { endCaps?: readonly PlainEndCap[] }
 
 function withEndCaps(node: SceneNode, network: VectorNetwork | null, stroke: Stroke): CappedStroke {
-  const endCaps = network && ownEndCaps(network, stroke.cap ?? node.strokeCap)
+  const dashed = normalizeDashPattern(stroke.dashPattern).length > 0
+  const endCaps = network && ownEndCaps(network, stroke.cap ?? node.strokeCap, dashed)
   return endCaps ? { ...stroke, cap: 'NONE', endCaps } : stroke
 }
 

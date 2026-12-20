@@ -24,7 +24,7 @@ function setJoin(value: string) {
       <SegmentedControl
         tooltips
         :model-value="cap === MIXED ? 'MIXED' : cap"
-        :options="controls.capOptions"
+        :options="controls.capOptions.value"
         :label="strokeText.strokeCap"
         data-property="stroke-cap"
         @update:model-value="setCap"
@@ -52,7 +52,7 @@ function setJoin(value: string) {
       <SegmentedControl
         tooltips
         :model-value="join === MIXED ? 'MIXED' : join"
-        :options="controls.joinOptions"
+        :options="controls.joinOptions.value"
         :label="strokeText.strokeJoin"
         data-property="stroke-join"
         @update:model-value="setJoin"

@@ -1,6 +1,7 @@
 import { afterAll, expect, test } from 'bun:test'
 
-import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
+import { unpremultipliedPixels } from '#core-tests/helpers/figma-rows'
+
 import { SceneGraph, type StrokeCap } from '@open-pencil/scene-graph'
 import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -8,6 +9,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
 import { renderNodesToImage } from '#core/io/formats/raster/render'
+import { renderNodesToSVG } from '#core/io/formats/svg'
 
 const ck = await getCanvasKit()
 const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
@@ -69,16 +71,7 @@ function darkness(ends: Ends) {
   )
   const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
   const width = image.width()
-  const pixels = expectDefined(
-    image.readPixels(0, 0, {
-      alphaType: ck.AlphaType.Unpremul,
-      colorType: ck.ColorType.RGBA_8888,
-      colorSpace: ck.ColorSpace.SRGB,
-      width,
-      height: image.height()
-    }),
-    'pixels'
-  )
+  const pixels = unpremultipliedPixels(ck, image)
   image.delete()
   return (x: number, y: number) => 255 - pixels[((y + ROOM) * width + x + ROOM) * 4]
 }
@@ -105,6 +98,46 @@ test('a translucent stroke is as dark at its caps as along its line', () => {
 test('a dashed path caps its own ends, not the ends of its dashes', () => {
   const at = darkness({ start: 'ROUND', end: 'NONE', dashPattern: [20, 20] })
   expect([at(-8, 0), at(19, 0), at(21, 0), at(38, 0)]).toEqual([255, 255, 0, 0])
+  for (const cap of ['NONE', 'ROUND'] as const) {
+    const both = darkness({ start: 'ROUND', end: 'ROUND', cap, dashPattern: [20, 20] })
+    expect([both(-8, 0), both(19, 0), both(21, 0), both(38, 0)]).toEqual([255, 255, 0, 0])
+    expect(both(107, 0)).toBe(255)
+  }
+})
+
+test('an exported diagonal path keeps the corners of its square caps', () => {
+  const graph = new SceneGraph()
+  const page = expectDefined(graph.getPages()[0], 'page')
+  const vectorNetwork = straightNetwork({ x: 0, y: 0 }, { x: 100, y: 100 })
+  vectorNetwork.vertices[1].strokeCap = 'SQUARE'
+  const path = graph.createNode('VECTOR', page.id, {
+    width: 100,
+    height: 100,
+    vectorNetwork,
+    strokes: [
+      {
+        type: 'SOLID',
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        weight: WEIGHT,
+        opacity: 1,
+        visible: true,
+        align: 'CENTER'
+      }
+    ]
+  })
+  const png = expectDefined(
+    renderNodesToImage(ck, renderer, graph, page.id, [path.id], { scale: 1, format: 'PNG' }),
+    'png'
+  )
+  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
+  const [width, height] = [image.width(), image.height()]
+  const pixels = unpremultipliedPixels(ck, image)
+  image.delete()
+  const rightEdge = Array.from(
+    { length: height },
+    (_, y) => pixels[(y * width + width - 1) * 4 + 3]
+  )
+  expect(rightEdge.filter((alpha) => alpha > 127)).toEqual([])
 })
 
 test('SVG export stops the line flat and adds each end its cap', () => {

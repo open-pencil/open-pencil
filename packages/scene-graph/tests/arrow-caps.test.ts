@@ -16,6 +16,7 @@ import {
 import type { ArrowEndpoint } from '@open-pencil/scene-graph/arrow-caps'
 import { strokeOverflow } from '@open-pencil/scene-graph/geometry'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 
 // From Figma 126 stroke geometry: a 300 px line with a 6 px stroke runs its stroke along y = -3,
 // over the whole line without a cap or with an equilateral arrow, and from 3 to 297 under the
@@ -372,6 +373,15 @@ describe('strokeOverflow with arrow caps', () => {
       regions: []
     }
     expect(strokeOverflow([stroke({ weight: 4 })], 'NONE', network)).toBeCloseTo(REACH, 5)
+  })
+
+  test('square caps reach past the box by their corners on a diagonal end', () => {
+    const square = (y: number) => straightNetwork({ x: 0, y: 0 }, { x: 100, y })
+    expect(strokeOverflow([stroke({ weight: 4 })], 'SQUARE', square(0))).toBeCloseTo(2, 5)
+    expect(strokeOverflow([stroke({ weight: 4 })], 'SQUARE', square(100))).toBeCloseTo(
+      2 * Math.SQRT2,
+      5
+    )
   })
 
   test('non-arrow strokes keep the align-based overflow', () => {

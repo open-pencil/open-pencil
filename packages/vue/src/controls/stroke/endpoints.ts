@@ -9,6 +9,7 @@ import {
   openPathEnds,
   vertexCap
 } from '@open-pencil/scene-graph/arrow-caps'
+import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import { cloneVectorNetwork } from '@open-pencil/scene-graph/copy'
 import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
 import { strokeRuns } from '@open-pencil/scene-graph/paths'
@@ -117,6 +118,17 @@ function layerCap(node: SceneNode, start: StrokeCap, end: StrokeCap): StrokeCap 
   return isArrowCap(node.strokeCap) ? 'NONE' : node.strokeCap
 }
 
+/** What makes a line a vector in the same place: a line turns about its start, a vector its centre. */
+function asVector(line: SceneNode): Partial<SceneNode> {
+  const before = getNodeLocalMatrix(line)
+  const after = getNodeLocalMatrix({ ...line, type: 'VECTOR' })
+  return {
+    type: 'VECTOR',
+    x: line.x + before[2] - after[2],
+    y: line.y + before[5] - after[5]
+  }
+}
+
 /**
  * Gives a path's ends their caps. A line becomes a vector, as Figma saves one whose ends were
  * set: its stroke then runs along the line rather than to one side of it.
@@ -139,7 +151,7 @@ function setCaps(editor: Editor, path: PathEnds, start: StrokeCap, end: StrokeCa
   const startIndex = isArrowCap(start) ? path.start.anchor : path.start.index
   const vectorNetwork = remove.length ? pruneEnds(network, remove, startIndex) : network
   const changes: Partial<SceneNode> = { vectorNetwork }
-  if (node.type === 'LINE') changes.type = 'VECTOR'
+  if (node.type === 'LINE') Object.assign(changes, asVector(node))
   if (strokeCap !== node.strokeCap) changes.strokeCap = strokeCap
   if (node.strokeGeometry.length) changes.strokeGeometry = []
   editor.updateNodeWithUndo(node.id, changes, CHANGE_ENDPOINTS)

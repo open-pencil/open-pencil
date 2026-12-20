@@ -18,6 +18,8 @@ import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import { addOpenSegmentsToPath, svgPathSink } from '@open-pencil/scene-graph/paths'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
+import { normalizeDashPattern } from '#core/canvas/strokes/draw'
+
 import type { SVGExportContext } from './defs'
 import { svg, type SVGNode } from './node'
 import { round } from './paths'
@@ -153,8 +155,10 @@ function layerEndCaps(node: CappedLayer, ctx: StrokeContext) {
   const network = node.vectorNetwork
   if (!network || ctx.centredStrokes) return null
   const stroke = node.strokes.find((item) => isDrawnPaint(item) && drawsStroke(node, item))
-  const caps = stroke && ownEndCaps(network, stroke.cap ?? node.strokeCap)
-  return caps ? { caps, weight: stroke.weight } : null
+  if (!stroke) return null
+  const dashed = normalizeDashPattern(stroke.dashPattern).length > 0
+  const caps = ownEndCaps(network, stroke.cap ?? node.strokeCap, dashed)
+  return caps && { caps, weight: stroke.weight }
 }
 
 /** `attrs` with the line stopping flat where `endCapElements` draws each end's own cap. */

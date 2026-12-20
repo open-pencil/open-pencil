@@ -1,4 +1,6 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { pageScene } from '#tests/helpers/canvas/page-scene'
+import type * as EndCapScenes from '#tests/helpers/canvas/strokes/end-caps'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -184,49 +186,10 @@ test('vector path corners take the stroke join', async () => {
 })
 
 test('paths with a cap of their own at each end', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const still = { x: 0, y: 0 }
-    const ends = [
-      ['ROUND', 'SQUARE'],
-      ['NONE', 'ROUND'],
-      ['SQUARE', 'ARROW_EQUILATERAL']
-    ] as const
-    for (const [column, [start, end]] of ends.entries()) {
-      for (const [row, dashPattern] of [[], [18, 12]].entries()) {
-        store.graph.createNode('VECTOR', store.state.currentPageId, {
-          name: `${start} to ${end}`,
-          x: 92 + column * 190,
-          y: 72 + row * 120,
-          width: 120,
-          height: 41,
-          vectorNetwork: {
-            vertices: [
-              { x: 0, y: 0, strokeCap: start },
-              { x: 120, y: 40, strokeCap: end }
-            ],
-            segments: [{ start: 0, end: 1, tangentStart: still, tangentEnd: still }],
-            regions: []
-          },
-          strokes: [
-            {
-              type: 'SOLID',
-              color: { r: 0.23, g: 0.51, b: 0.96, a: 1 },
-              weight: 20,
-              visible: true,
-              opacity: 0.5,
-              align: 'CENTER',
-              dashPattern
-            }
-          ]
-        })
-      }
-    }
-    store.clearSelection()
-    store.requestRender()
-  })
-  await editor.canvas.waitForRender()
+  await pageScene<typeof EndCapScenes>(
+    () => editor.page,
+    '/tests/helpers/canvas/strokes/end-caps.ts'
+  ).build('createPathEndCapsScene')
   editor.canvas.assertNoErrors()
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('path-end-caps.png')
 })

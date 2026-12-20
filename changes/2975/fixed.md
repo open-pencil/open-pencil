@@ -1,1 +1,3 @@
 - Paths from Figma with a round or square cap on one end draw and export to SVG with it.
+- Open dashed paths with round or square caps keep their dashes flat and cap only the path's own ends, as in Figma.
+- Exported images no longer cut the corners off square caps on diagonal paths.
