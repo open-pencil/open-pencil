@@ -4,7 +4,7 @@ import { createAPI } from '#core-tests/helpers/figma-api'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 
 // Expected values were recorded by running the same calls in Figma desktop 126.
 
@@ -227,7 +227,7 @@ test('a stroke side set apart from a weight an instance bound keeps the others b
   expect(sideWeights(copy).slice(1)).toEqual([9, 9, 9])
 })
 
-test('a binding replaces a visibility kept by an instance between the layer and the outermost', () => {
+test('a binding replaces a visibility its instance kept for a layer inside a nested instance', () => {
   const graph = new SceneGraph()
   const api = new FigmaAPI(graph)
   const collection = api.variables.createVariableCollection('Tokens')
@@ -243,11 +243,11 @@ test('a binding replaces a visibility kept by an instance between the layer and 
   const between = instance.children[0]
   const leaf = between?.type === 'INSTANCE' ? between.children[0]?.children[0] : undefined
   if (!between || !leaf) throw new Error('Missing copies')
-  // A kept value on the instance in between, as a swap leaves it there.
-  const state = graph.getNode(between.id)?.instanceOverrides
-  if (!state) throw new Error('Missing instance')
-  setInstanceOverride(state, between.id, leaf.id, 'visible')
-  graph.updateNode(between.id, { instanceOverrides: state })
+  // A kept value for the leaf, as a swap leaves it.
+  const leafNode = graph.getNode(leaf.id)
+  const owner = leafNode && setLayerOverride(graph, leafNode, 'visible')
+  if (!owner) throw new Error('Missing instance')
+  graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
   leaf.setBoundVariable('visible', hidden)
   expect(leaf.visible).toBe(false)
 })

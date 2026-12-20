@@ -6,7 +6,6 @@ import { materializeDocument } from '#fig/document/materialize'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 function boundFrame(savedWidth: number, boundWidth: number) {
@@ -366,28 +365,6 @@ test('a bound width that resizes a layer still places a nested instance whose si
   const [placedNested] = graph.getChildren(placedBox.id)
   expect(placedBox.width).toBe(64)
   expect(placedNested).toMatchObject({ x: 54, width: 10 })
-})
-
-test('a bound child keeps the size its instance overrides when a bound parent resizes it', () => {
-  const { graph, page, variables } = sizeVariables(64, 20)
-  const [frameWidth, barWidth] = variables
-  const instance = graph.createNode('INSTANCE', page, { width: 100, height: 10 })
-  const frame = graph.createNode('FRAME', instance.id, {
-    width: 40,
-    height: 10,
-    boundVariables: { width: frameWidth.id }
-  })
-  const bar = graph.createNode('RECTANGLE', frame.id, {
-    x: 10,
-    width: 44,
-    height: 10,
-    horizontalConstraint: 'STRETCH',
-    boundVariables: { width: barWidth.id }
-  })
-  setInstanceOverride(instance.instanceOverrides, instance.id, bar.id, 'width', 44)
-  applyDocumentLayoutBindings(graph, NOTHING_SAVED, [instance, frame, bar])
-  expect(frame.width).toBe(64)
-  expect(bar.width).toBe(44)
 })
 
 function labelUnderBoundBox(

@@ -1,0 +1,1 @@
+- Once this version opens a Cloud document with edit access, earlier builds open it only for viewing, and earlier builds editing it then are switched to viewing (#2830).

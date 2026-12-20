@@ -36,7 +36,12 @@ export const RELAY_CLOSE = {
   messageTooLarge: 4413,
   protocol: 4400,
   /** The document was restored to a version, so its room started over under a new ID. */
-  restored: 4410
+  restored: 4410,
+  /**
+   * An editor whose build records the document in an older format than one that edited the room
+   * since; it connects again with a ticket that says what it may do now.
+   */
+  outdated: 4426
 } as const
 
 /**

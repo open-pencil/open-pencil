@@ -1,5 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { copyImages } from '@open-pencil/scene-graph/images'
+import { ownOverrides, parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { layerDependencies } from '@open-pencil/scene-graph/transfer'
 import {
   captureAppliedBoundPaints,
@@ -33,17 +34,39 @@ export function captureClipboardSnapshot(
   const selectedIds = new Set(selectedNodes.map((node) => node.id))
   const roots = selectedNodes.filter((node) => !node.parentId || !selectedIds.has(node.parentId))
   const capturedNodes: SceneNode[] = []
-  function capture(node: SceneNode): ClipboardNodeTree {
+  /**
+   * `owners` are the instances whose copies the captured tree holds with them. A copy of a nested
+   * instance taken without its owner pastes as an instance of its own, so it carries what its
+   * owner overrides inside it, as cloning it out does.
+   */
+  function capture(node: SceneNode, owners: ReadonlySet<string>): ClipboardNodeTree {
     capturedNodes.push(node)
-    return { ...structuredClone(node), children: graph.getChildren(node.id).map(capture) }
+    const address = parseInstanceLayerId(node.id)
+    const owner =
+      node.type === 'INSTANCE' && address && !owners.has(address.owner)
+        ? graph.getNode(address.owner)
+        : undefined
+    const inside = new Set(owners).add(node.id)
+    if (owner && address) inside.add(owner.id)
+    const tree: ClipboardNodeTree = {
+      ...structuredClone(node),
+      children: graph.getChildren(node.id).map((child) => capture(child, inside))
+    }
+    if (owner && address)
+      tree.instanceOverrides = ownOverrides(
+        graph,
+        { node, prefix: address.path },
+        owner.instanceOverrides
+      )
+    return tree
   }
-  const nodes = roots.map(capture)
+  const nodes = roots.map((root) => capture(root, new Set()))
   const componentDependencies = new Map<string, ClipboardNodeTree>()
   function captureComponent(id: string) {
     if (componentDependencies.has(id) || selectedIds.has(id)) return
     const component = graph.getNode(id)
     if (!component || (component.type !== 'COMPONENT' && component.type !== 'COMPONENT_SET')) return
-    const tree = capture(component)
+    const tree = capture(component, new Set())
     componentDependencies.set(id, tree)
     visitReferences(tree)
   }

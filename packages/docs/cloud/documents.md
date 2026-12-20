@@ -46,6 +46,7 @@ The tab's dot shows edits that haven't reached the server yet, as it does for an
 | **Changed in two places** | Someone saved a newer version while you had changes the server didn't have.                                                  |
 | **Couldn't save**         | The server refused the upload. Your changes are safe on this device; **Try again**, or sign in again if your sign-in expired. |
 | **View only**             | You can look, select, copy, and follow others. Only Move and Hand are in the toolbar.                                         |
+| **Update to edit**        | A newer version of OpenPencil opened the document to edit. **Update OpenPencil**, here or from where you installed it, to edit it again; until then you can view it. |
 
 ### Choose a Version After Changes in Two Places
 
@@ -56,6 +57,14 @@ This happens when you edited a document offline, or before you joined a session,
 - **Replace it with your version** uploads yours over the newer one for everyone.
 
 **Decide later** keeps both versions until you come back to it.
+
+## Work Across Versions of OpenPencil
+
+Documents and files made in earlier versions open in this one. They are converted as they load, and nothing in them is lost. Libraries published from earlier versions do too, except for those from the first library format, which need publishing again.
+
+Some versions change how a shared document is recorded. Once such a version opens a Cloud document to edit, versions from before the change can only view it until they update. From this version on, they say so beside the document's name and offer the update, or tell you to update OpenPencil from where you installed it. Other versions keep editing together. The web app is always the newest version.
+
+Rooms without Cloud keep versions from before and after such a change apart: if someone can't see the others, update OpenPencil on both sides. Libraries published from this version need this version or a later one.
 
 ## Go Back to an Earlier Version
 

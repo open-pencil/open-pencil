@@ -1,8 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 
 import type { MaterializedInstance } from './materialize-instance'
-import { occurrences } from './occurrence/path'
 import type { InstanceOccurrence } from './occurrence/types'
 
 export interface MaterializedComponentOccurrence {
@@ -90,89 +88,80 @@ export function mapMaterializedComponentNodes(
   return nodes
 }
 
+/** Whether every layer under `target` has its counterpart under `source`, built already. */
+function sameMaterializedChildren(
+  target: InstanceOccurrence,
+  source: InstanceOccurrence,
+  nodes: ReadonlyMap<InstanceOccurrence, SceneNode>
+): boolean {
+  const bySource = new Map(source.children.map((child) => [child.sourceId, child]))
+  return target.children.every((child) => {
+    const counterpart = bySource.get(child.sourceId)
+    if (!counterpart || !nodes.has(counterpart)) return false
+    return child.mainComponentId !== null || sameMaterializedChildren(child, counterpart, nodes)
+  })
+}
+
 /**
- * Each instance owner addresses descendants in its own component expansion. A nested
- * instance therefore has both its own correspondence and the outer owner's; a swap ends
- * the outer owner's descendant scope.
+ * The component layer an occurrence copies, and the instance whose copies it is among: the one
+ * expanded against the component that holds the layer.
  */
-export function linkInstanceSourceChildren(
-  root: InstanceOccurrence,
-  materialized: MaterializedInstance,
-  components: ReadonlyMap<string, MaterializedComponentOccurrence>
-): void {
-  const links: Array<{ owner: SceneNode; target: SceneNode; source: SceneNode }> = []
-  const match = (
-    target: InstanceOccurrence,
-    source: InstanceOccurrence,
-    owner: SceneNode,
-    sourceNodes: ReadonlyMap<InstanceOccurrence, SceneNode>
-  ): void => {
-    for (const [child, counterpart] of pairSourceChildren(target, source)) {
-      const targetNode = materialized.nodes.get(child)
-      const sourceNode = sourceNodes.get(counterpart)
-      if (!targetNode || !sourceNode) {
-        throw new Error(`Missing materialized correspondence for ${child.sourceId}`)
-      }
-      links.push({ owner, target: targetNode, source: sourceNode })
-      // Slot content is the instance's own; its instances are owners in their own right.
-      if (child.slotContentId) continue
-      if (child.mainComponentId === counterpart.mainComponentId) {
-        match(child, counterpart, owner, sourceNodes)
-      }
-    }
-  }
-  for (const current of occurrences(root)) {
-    if (current.mainComponentId === null) continue
-    const component = components.get(current.mainComponentId)
-    const owner = materialized.nodes.get(current)
-    if (!component || !owner) throw new Error(`Missing component ${current.mainComponentId}`)
-    match(current, component.occurrence, owner, component.materialized.nodes)
-  }
-  for (const { owner, target, source } of links) {
-    setInstanceOverride(
-      owner.instanceOverrides,
-      owner.id,
-      target.id,
-      'sourceComponentId',
-      source.id
-    )
-    if (target.type === 'INSTANCE' && target.componentId !== source.componentId) {
-      setInstanceOverride(
-        owner.instanceOverrides,
-        owner.id,
-        target.id,
-        'componentId',
-        target.componentId
-      )
-    }
-  }
+export interface SourceChild {
+  id: string
+  scope: InstanceOccurrence
 }
 
 /** Match children within one component occurrence, never across instance boundaries. */
 export function mapInstanceSourceChildren(
   instance: InstanceOccurrence,
   components: ReadonlyMap<string, MaterializedComponentOccurrence>
-): ReadonlyMap<InstanceOccurrence, string> {
-  const result = new Map<InstanceOccurrence, string>()
+): ReadonlyMap<InstanceOccurrence, SourceChild> {
+  const result = new Map<InstanceOccurrence, SourceChild>()
   const matchChildren = (
     target: InstanceOccurrence,
     source: InstanceOccurrence,
-    nodes: ReadonlyMap<InstanceOccurrence, SceneNode>
+    nodes: ReadonlyMap<InstanceOccurrence, SceneNode>,
+    scope: InstanceOccurrence
   ): void => {
     for (const [child, counterpart] of pairSourceChildren(target, source)) {
       const node = nodes.get(counterpart)
       if (!node) throw new Error(`Unmaterialized source child ${counterpart.sourceId}`)
-      result.set(child, node.id)
-      if (child.mainComponentId !== null) expand(child)
-      else if (child.slotContentId) for (const content of child.children) visit(content)
-      else matchChildren(child, counterpart, nodes)
+      result.set(child, { id: node.id, scope })
+      if (child.mainComponentId !== null) {
+        expand(child)
+        matchSlotContentOf(child, counterpart, nodes, scope)
+      } else if (child.slotContentId) for (const content of child.children) visit(content)
+      else matchChildren(child, counterpart, nodes, scope)
+    }
+  }
+  /**
+   * Content a nested instance's slot shows because the component holding it assigned that
+   * content: the instance shows copies of the component's layers, as Figma addresses them. Content
+   * the instance assigned itself names another content frame, and is the instance's own.
+   */
+  const matchSlotContentOf = (
+    target: InstanceOccurrence,
+    source: InstanceOccurrence,
+    nodes: ReadonlyMap<InstanceOccurrence, SceneNode>,
+    scope: InstanceOccurrence
+  ): void => {
+    const bySource = new Map(source.children.map((child) => [child.sourceId, child]))
+    for (const child of target.children) {
+      const counterpart = bySource.get(child.sourceId)
+      if (!counterpart) continue
+      if (child.slotContentId === undefined) matchSlotContentOf(child, counterpart, nodes, scope)
+      else if (
+        child.slotContentId === counterpart.slotContentId &&
+        sameMaterializedChildren(child, counterpart, nodes)
+      )
+        matchChildren(child, counterpart, nodes, scope)
     }
   }
   const expand = (target: InstanceOccurrence): void => {
     if (target.mainComponentId === null) throw new Error('Expected instance occurrence')
     const component = components.get(target.mainComponentId)
     if (!component) throw new Error(`Missing component occurrence ${target.mainComponentId}`)
-    matchChildren(target, component.occurrence, component.materialized.nodes)
+    matchChildren(target, component.occurrence, component.materialized.nodes, target)
   }
   const visit = (target: InstanceOccurrence): void => {
     if (target.mainComponentId !== null) expand(target)
