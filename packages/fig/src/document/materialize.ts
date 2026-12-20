@@ -6,6 +6,7 @@ import {
   type SceneNode,
   type VectorNetwork
 } from '@open-pencil/scene-graph'
+import { isInstanceLayerId, takeOverrideValuesFromLayers } from '@open-pencil/scene-graph/instances'
 import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
@@ -585,5 +586,10 @@ function assembleReader(
     applyDocumentValueBindings(graph, materialized)
     restoreBakedShaderEffects(graph, materialized)
   })
+  // Overrides are recorded while the copies are built; the values they hold are what the layers
+  // show once the passes above resolve their styles and bindings.
+  for (const node of materialized)
+    if (node.type === 'INSTANCE' && !isInstanceLayerId(node.id))
+      takeOverrideValuesFromLayers(graph, node)
   return state
 }

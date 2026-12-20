@@ -85,6 +85,8 @@ export interface SyncedFieldsInput {
   factor: number
   /** Fields the copy keeps: overridden, bound, or driven by a property. */
   skip: (key: string) => boolean
+  /** The values its owner records for the copy, which it shows over the layer's. */
+  recorded?: Partial<SceneNode>
 }
 
 /** The fields a copy takes from its component's layer, placed in the copy's parent. */
@@ -93,7 +95,7 @@ export function copySyncedFields(
   updates: Partial<SceneNode>,
   copy: SceneNode,
   source: SceneNode,
-  { compParent, instParent, factor, skip }: SyncedFieldsInput
+  { compParent, instParent, factor, skip, recorded = {} }: SyncedFieldsInput
 ): SyncedPlacement {
   // In an auto layout flow the layout places the copy, as it placed the component's layer.
   const placedByLayout = instParent.layoutMode !== 'NONE' && source.layoutPositioning !== 'ABSOLUTE'
@@ -101,9 +103,12 @@ export function copySyncedFields(
     ? source
     : placedByConstraints(graph, source, compParent, instParent, factor)
   for (const { key, owner, placement, position } of SYNCED_FIELDS) {
-    if ((placedByLayout && position) || skip(key) || (owner && skip(owner))) {
+    if (placedByLayout && position) continue
+    if (Object.hasOwn(recorded, key)) {
+      if (!isEqual(copy[key], recorded[key])) Reflect.set(updates, key, recorded[key])
       continue
     }
+    if (skip(key) || (owner && skip(owner))) continue
     const from = placement ? placed : source
     // Most fields already match: comparing first spares cloning them for nothing.
     if (copy[key] === from[key] || isEqual(copy[key], from[key])) {
@@ -112,10 +117,20 @@ export function copySyncedFields(
     copyProp(updates, from, key)
   }
   // New paints bring their style link, unless the copy keeps a style of its own.
-  if (updates.fills)
-    updates.fillStyleId = skip('fillStyleId') ? copy.fillStyleId : source.fillStyleId
+  if (updates.fills) updates.fillStyleId = followedStyle(recorded, skip, copy, source)
   remeasureChangedText(updates, copy)
   return { placed, x: !placedByLayout && !skip('x'), y: !placedByLayout && !skip('y') }
+}
+
+/** The fill style new paints bring: the one recorded, the copy's own, or the layer's. */
+function followedStyle(
+  recorded: Partial<SceneNode>,
+  skip: (key: string) => boolean,
+  copy: SceneNode,
+  source: SceneNode
+): SceneNode['fillStyleId'] | undefined {
+  if (Object.hasOwn(recorded, 'fillStyleId')) return recorded.fillStyleId
+  return skip('fillStyleId') ? copy.fillStyleId : source.fillStyleId
 }
 
 export function updateSyncedProps(
@@ -127,8 +142,10 @@ export function updateSyncedProps(
   /** The component's layer, whose letters a text on a path takes while it looks the same. */
   source?: SceneNode
 ): void {
-  resolveBoundNumbersInPlace(graph, target, updates, kept)
-  resolveBoundValuesInPlace(graph, target, updates, kept)
+  // Read before either resolver, which gives the copy its new modes to resolve in.
+  const remoded = changesModes(target, updates)
+  resolveBoundNumbersInPlace(graph, target, updates, kept, remoded)
+  resolveBoundValuesInPlace(graph, target, updates, kept, remoded)
   if (updates.fills || updates.strokes || updates.boundVariables) {
     applySyncedModes(graph, target, updates)
     keepCopyBoundPaints(graph, target, updates)
@@ -173,7 +190,8 @@ export function applySyncedStrokeLines(
   for (const key of STROKE_LINE_KEYS) {
     const field = STROKE_LINE_FIELDS[key]
     const own = kept(field)
-    const value = own ? target[field] : updates[field]
+    // A field the copy keeps shows the value its owner records for it, when the sync writes one.
+    const value = own ? (updates[field] ?? target[field]) : updates[field]
     if (value === undefined) continue
     // A field the copy overrides holds for every stroke; the component's own values keep its
     // strokes' differences unless a binding resolved the first one apart.
@@ -197,7 +215,8 @@ function resolveBoundNumbersInPlace(
   graph: SceneGraph,
   target: SceneNode,
   updates: Partial<SceneNode>,
-  kept: (field: string) => boolean
+  kept: (field: string) => boolean,
+  remoded: boolean
 ): void {
   const own = updates.boundVariables ?? target.boundVariables
   // The fields the sync writes, and the ones whose binding it changes, which keep an equal value
@@ -209,8 +228,9 @@ function resolveBoundNumbersInPlace(
     { type: target.type, textStyleId, boundVariables: own },
     styles
   )
-  const restyled = textStyleId !== target.textStyleId ? Object.keys(bound) : []
-  const synced = uniq([...Object.keys(updates), ...rebound, ...restyled]).filter(
+  // Another text style, or other modes, can change what every binding resolves to.
+  const reresolved = textStyleId !== target.textStyleId || remoded ? Object.keys(bound) : []
+  const synced = uniq([...Object.keys(updates), ...rebound, ...reresolved]).filter(
     (field) => resolvesToNumber(field) && bound[field] && !kept(field)
   )
   resolveSyncedRunsInPlace(graph, target, updates, styles)
@@ -233,18 +253,28 @@ function resolveBoundValuesInPlace(
   graph: SceneGraph,
   target: SceneNode,
   updates: Partial<SceneNode>,
-  kept: (field: string) => boolean
+  kept: (field: string) => boolean,
+  remoded: boolean
 ): void {
   const bound = updates.boundVariables ?? target.boundVariables
   const rebound = updates.boundVariables ? changedBindings(target.boundVariables, bound) : []
   const synced = (['text', 'visible'] as const).filter(
     (field) =>
-      (updates[field] !== undefined || rebound.includes(field)) && bound[field] && !kept(field)
+      (remoded || updates[field] !== undefined || rebound.includes(field)) &&
+      bound[field] &&
+      !kept(field)
   )
   if (synced.length === 0) return
   applySyncedModes(graph, target, updates)
   const resolved = resolvedValueBindings(graph, { ...target, ...updates })
   Object.assign(updates, pick(resolved, synced))
+}
+
+/** Whether the sync sets the copy other modes, which every binding it keeps resolves in. */
+function changesModes(target: SceneNode, updates: Partial<SceneNode>): boolean {
+  return (
+    updates.variableModes !== undefined && !isEqual(updates.variableModes, target.variableModes)
+  )
 }
 
 function changedBindings(before: Record<string, string>, after: Record<string, string>): string[] {

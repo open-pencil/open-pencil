@@ -1,7 +1,11 @@
 import { isEmptyObject, isUndefined, mapValues, omitBy, partition, pick } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { INSTANCE_OVERRIDE_FIELDS, overrideTarget } from '@open-pencil/scene-graph/instances'
+import {
+  INSTANCE_OVERRIDE_FIELDS,
+  layerOverrideValue,
+  overrideTarget
+} from '@open-pencil/scene-graph/instances'
 import {
   cloneInstanceOverrideState,
   setInstanceOverride
@@ -258,8 +262,13 @@ export async function renderInstanceNode(
   if (!instance)
     throw new Error(`<Instance> of ${component.name} would put the component inside itself`)
   try {
-    for (const [field, value] of Object.entries(overrides)) {
-      setInstanceOverride(instance.instanceOverrides, [], field, value)
+    for (const field of Object.keys(overrides)) {
+      setInstanceOverride(
+        instance.instanceOverrides,
+        [],
+        field,
+        layerOverrideValue(instance, field)
+      )
     }
     graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
     applyBindings(graph, instance.id, bindings)
@@ -391,10 +400,12 @@ function applyInstanceOverrides(
   // swap above has already recorded its own on.
   const owner = overrideTarget(graph, instance)?.owner ?? instance
   const overrides = cloneInstanceOverrideState(owner.instanceOverrides)
-  for (const { child, prop, value } of targets) {
-    graph.updateNode(child.id, { [prop]: value })
+  for (const { child, prop, value } of targets) graph.updateNode(child.id, { [prop]: value })
+  // Recorded once every key is applied: one can change what another set, as strokes set the weight.
+  for (const { child, prop } of targets) {
     const target = overrideTarget(graph, child)
-    if (target?.owner.id === owner.id) setInstanceOverride(overrides, target.path, prop, value)
+    if (target?.owner.id === owner.id)
+      setInstanceOverride(overrides, target.path, prop, layerOverrideValue(child, prop))
   }
   if (targets.length > 0) graph.updateNode(owner.id, { instanceOverrides: overrides })
 }

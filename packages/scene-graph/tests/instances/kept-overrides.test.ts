@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import {
+  getLayerOverride,
   recordInstanceOverride,
   renameKeptOverrides,
   setLayerOverride
@@ -109,5 +110,28 @@ describe('overrides a switch kept', () => {
     renameKeptOverrides(graph, new Map([[other.id, instance.id]]))
     graph.swapInstanceComponent(instance.id, offVariant.id)
     expect(child('Bg').opacity).toBe(1)
+  })
+
+  test('stay recorded but hidden while a property assignment at the same level wins', () => {
+    const { graph, instance, offVariant, onVariant, child, override } = swappable(
+      (g, id) => {
+        g.createNode('TEXT', id, {
+          name: 'Label',
+          text: 'Default',
+          componentPropertyReferences: [{ propertyId: 'label', field: 'TEXT' }]
+        })
+      },
+      () => undefined
+    )
+    override(child('Label').id, { text: 'Edited' })
+    graph.updateNode(instance.id, { componentPropertyAssignments: { label: 'Assigned' } })
+    graph.syncInstances(offVariant.id)
+    expect(child('Label').text).toBe('Assigned')
+
+    graph.swapInstanceComponent(instance.id, onVariant.id)
+    graph.swapInstanceComponent(instance.id, offVariant.id)
+
+    expect(child('Label').text).toBe('Assigned')
+    expect(getLayerOverride(graph, child('Label'), 'text')).toBe('Edited')
   })
 })
