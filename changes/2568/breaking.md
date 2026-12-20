@@ -1,2 +1,0 @@
-- `setInstanceOverride` from `@open-pencil/scene-graph/instances/overrides` takes the value an override holds as its fourth argument, and an instance's `instanceOverrides` records each overridden field's value instead of `true`.
-- `STYLE_LINK_FIELDS` moves from `@open-pencil/scene-graph/shared-styles` to `@open-pencil/scene-graph/fields`.

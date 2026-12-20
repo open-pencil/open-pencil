@@ -1,3 +1,0 @@
-- Auto layout frames from older Figma files, and from files saved by earlier OpenPencil versions, shrink past their padding and share Fill room equally, as Figma lays them out. Padded Fill layers in those files can change size the next time they are laid out (#2804).
-- Auto layout frames with a locked aspect ratio that fill less room than their padding take the ratio from the size their padding holds them at, as in Figma.
-- Auto layout frames set to Hug or Fill shrink to a maximum size smaller than their padding, as in Figma.
