@@ -1,1 +1,0 @@
-- Share sits at the right end of the properties panel's header, after Present and Preview, as in Figma.

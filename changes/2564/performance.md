@@ -1,1 +1,0 @@
-- Open files with many instances use less memory: each override is recorded once instead of on every enclosing instance, about a fifth of a large design kit's memory (#2564).

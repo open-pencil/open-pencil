@@ -1,1 +1,0 @@
-- Components on a .fig file's internal canvas export as they draw instead of as an empty image.

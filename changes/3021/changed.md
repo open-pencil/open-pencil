@@ -1,1 +1,0 @@
-- The welcome tour, the launch deck, and the planning board show newer features: a menu that opens in preview, a cover title that plays in, and an elbow connector that routes around a sticky.
