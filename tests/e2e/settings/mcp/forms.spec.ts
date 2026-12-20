@@ -47,6 +47,7 @@ for (const viewport of [
     await page.getByLabel('Bearer token', { exact: true }).fill('test-only-discarded-token')
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
     await page.getByRole('button', { name: 'Add connection', exact: true }).click()
+    await expect(authenticationSelect(page)).toHaveText('None')
     await chooseBearerAuthentication(page)
     await expect(page.getByLabel('Bearer token', { exact: true })).toHaveValue('')
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()

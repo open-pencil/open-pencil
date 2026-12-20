@@ -50,10 +50,16 @@ const OUTCOME_FAILURES = {
   expired: 'expired'
 } as const satisfies Record<Exclude<CallbackOutcome['kind'], 'code'>, SignInFailure>
 
-/** Reads a standard redirect query, rejecting one that belongs to another attempt. */
-export function callbackOutcome(query: string, expectedState: string): CallbackOutcome {
+/**
+ * Reads a standard redirect query. Null for one that names another attempt, such as a sign-in under
+ * way in another tab, which every listener hears and which ends none but its own; a redirect that
+ * names no attempt ends this one.
+ */
+export function callbackOutcome(query: string, expectedState: string): CallbackOutcome | null {
   const params = new URLSearchParams(query)
-  if (params.get('state') !== expectedState) return { kind: 'mismatch' }
+  const state = params.get('state')
+  if (!state) return { kind: 'mismatch' }
+  if (state !== expectedState) return null
   const code = params.get('code')
   if (!code) return { kind: 'denied' }
   const iss = params.get('iss')

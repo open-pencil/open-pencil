@@ -76,7 +76,8 @@ describe('provider sign-in', () => {
 
   test('accepts only the redirect for the current attempt', () => {
     expect(callbackOutcome('?code=abc&state=s1', 's1')).toEqual({ kind: 'code', code: 'abc' })
-    expect(callbackOutcome('?code=abc&state=other', 's1')).toEqual({ kind: 'mismatch' })
+    expect(callbackOutcome('?code=abc&state=other', 's1')).toBeNull()
+    expect(callbackOutcome('?code=abc', 's1')).toEqual({ kind: 'mismatch' })
     expect(callbackOutcome('?error=access_denied&state=s1', 's1')).toEqual({ kind: 'denied' })
   })
 

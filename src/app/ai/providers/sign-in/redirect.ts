@@ -38,11 +38,15 @@ export function redirectURL({ provider }: RedirectTarget): string {
     : new URL(`/oauth/${provider}.html`, window.location.origin).href
 }
 
-/** A redirect that resolves once, or as expired when its lifetime passes. */
-function pendingRedirect(lifetimeMs: number) {
+/** The redirect of the attempt `state` names, or its expiry when its lifetime passes. */
+function pendingRedirect(state: string, lifetimeMs: number) {
   const received = createDeferred<CallbackOutcome>()
   const timer = setTimeout(() => received.resolve({ kind: 'expired' }), lifetimeMs)
-  return { received, stop: () => clearTimeout(timer) }
+  const receive = (query: string) => {
+    const outcome = callbackOutcome(query, state)
+    if (outcome) received.resolve(outcome)
+  }
+  return { received, receive, stop: () => clearTimeout(timer) }
 }
 
 /**
@@ -68,10 +72,10 @@ function popupCallback(
   const opened = openPopup('', name)
   if (!opened) return Promise.resolve({ failure: 'blocked' })
   let popup = opened
-  const { received, stop } = pendingRedirect(lifetimeMs)
+  const { received, receive, stop } = pendingRedirect(state, lifetimeMs)
   const channel = new BroadcastChannel(`open-pencil:${provider}-oauth`)
   channel.addEventListener('message', (event: MessageEvent<unknown>) => {
-    if (typeof event.data === 'string') received.resolve(callbackOutcome(event.data, state))
+    if (typeof event.data === 'string') receive(event.data)
   })
   return Promise.resolve({
     open: (url) => {
@@ -101,11 +105,11 @@ async function deepLinkCallback(
   state: string,
   { provider, lifetimeMs }: RedirectTarget
 ): Promise<SignInCallback> {
-  const { received, stop } = pendingRedirect(lifetimeMs)
+  const { received, receive, stop } = pendingRedirect(state, lifetimeMs)
   const unlisten = await listen<unknown>(OAUTH_CALLBACK_EVENT, (event) => {
     const callback = v.safeParse(oauthCallbackSchema, event.payload)
     if (callback.success && callback.output.provider === provider) {
-      received.resolve(callbackOutcome(callback.output.query, state))
+      receive(callback.output.query)
     }
   })
   return {
