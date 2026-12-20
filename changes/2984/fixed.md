@@ -1,4 +1,0 @@
-- Exporting components with Tailwind Variants works in the app again instead of failing to load CSS property data.
-- A stroke whose dash lengths are all zero or include a negative one is drawn solid instead of breaking the canvas.
-- Design JSX reads colors written as strings in paint objects and their gradient stops, so the document can still be saved as a `.fig` file.
-- Text whose color has transparency, written as a string in design JSX, is no longer drawn too faint in styled ranges.

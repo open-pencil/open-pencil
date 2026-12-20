@@ -1,1 +1,0 @@
-- Layers inside instances are named after the component layers they copy, and overrides are kept once on the outermost instance; a variant switch gives those layers new ids. Libraries published earlier are converted when they load, and earlier builds refuse libraries this version publishes instead of misreading them (#2564).
