@@ -17,7 +17,7 @@ export function containerTransform(node: SceneNode, scene: SceneGraph): Mat3 {
   return Matrix.multiply(getParentToContainerMatrix(node, scene), getNodeLocalMatrix(node))
 }
 
-/** Places a node so its transform into its container's space is `matrix`; scale and skew drop. */
+/** Places a node so its transform into its container's space is `matrix`; scale drops, as in Figma. */
 export function setContainerTransform(scene: SceneGraph, node: SceneNode, matrix: Mat3): void {
   const toParent = Matrix.invert(getParentToContainerMatrix(node, scene)) ?? Matrix.identity()
   const local = localTransformFromWorld(node, Matrix.multiply(toParent, matrix), Matrix.identity())

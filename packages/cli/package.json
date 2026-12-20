@@ -63,6 +63,6 @@
     "@open-pencil/fig": "workspace:*",
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "@open-pencil/test-support": "workspace:*",
-    "@types/bun": "^1.4.5"
+    "@types/bun": "^1.5.0"
   }
 }

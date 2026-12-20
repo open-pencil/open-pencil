@@ -123,5 +123,15 @@
   "cacheOther": "Inne",
   "clearCache": "Wyczyść pamięć podręczną",
   "cacheClearFailed": "Nie udało się wyczyścić pamięci podręcznej.",
-  "cacheMeasureFailed": "Nie udało się zmierzyć pamięci podręcznej."
+  "cacheMeasureFailed": "Nie udało się zmierzyć pamięci podręcznej.",
+  "frameHeader": "Nagłówek ramki",
+  "frameHeaderDescription": "Co obszar roboczy pokazuje obok nazw ramek i komponentów. Przyciski „Po najechaniu” pojawiają się, gdy wskaźnik jest nad ramką lub jest ona zaznaczona; te, które się nie mieszczą, trafiają do Więcej.",
+  "frameHeaderMarks": "Szczegóły",
+  "frameHeaderActions": "Przyciski",
+  "frameHeaderPlayHint": "Widoczne na ramkach z kontrolkami lub ruchem",
+  "customizeFrameHeader": "Dostosuj nagłówek ramki…",
+  "frameHeaderShowWhen": "Kiedy pokazywać: {tool}",
+  "frameHeaderAlways": "Zawsze",
+  "frameHeaderOnHover": "Po najechaniu",
+  "frameHeaderOff": "Wyłączone"
 }

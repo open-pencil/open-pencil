@@ -13,10 +13,6 @@ import type {
   SourceMetadata
 } from '@open-pencil/scene-graph'
 import {
-  deserializeInstanceOverrideState,
-  serializeInstanceOverrideState
-} from '@open-pencil/scene-graph/instances/overrides'
-import {
   createDefaultNode,
   createDefaultSourceMetadata
 } from '@open-pencil/scene-graph/node-defaults'
@@ -29,6 +25,7 @@ import {
 } from '@open-pencil/scene-graph/primitives'
 
 import { glyphOutlines, readGlyphs, writeGlyphs } from './glyphs'
+import { OVERRIDES_FIELD, readOverrides, writeOverrides } from './overrides'
 import { SPEC_SOURCE_FIELD, withoutSpecSource, withSpecSource, writeSpecSource } from './text'
 
 const DERIVED_NODE_FIELDS = new Set<keyof SceneNode>(['textPicture'])
@@ -57,10 +54,11 @@ function encodeFields(node: SceneNode): Record<string, unknown> {
   const encoded: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(node)) {
     if (DERIVED_NODE_FIELDS.has(key as keyof SceneNode) || TREE_FIELDS.has(key)) continue
+    // The overrides are shared entry by entry (`overrides.ts`).
+    if (key === OVERRIDES_FIELD) continue
     // eslint-disable-next-line unicorn/prefer-structured-clone -- copies a byte array view's own bytes, not its whole buffer.
     encoded[key] = cloneDeep(value)
   }
-  encoded.instanceOverrides = serializeInstanceOverrideState(node.instanceOverrides)
   // A spec block's Markdown is shared as text of its own (`node/text.ts`).
   encoded.pluginData = withoutSpecSource(node)
   return encoded
@@ -82,9 +80,8 @@ function defaultFields(type: NodeType): Readonly<Record<string, unknown>> {
  * A layer's fields as a shared document holds them: only those that differ from a new layer of
  * its type, the rest `undefined`, so writing it removes them and peers read the defaults back.
  * A layer holds some 170 fields and an imported one sets a handful, and a room stores each entry
- * with its own key and bookkeeping. Yjs stores plain JSON, so the instance overrides, kept in
- * maps, are written as their serialized entries; written as maps they arrived as empty objects,
- * and the other peers lost every override. Text's glyph outlines go to the room's shared outlines
+ * with its own key and bookkeeping. The instance overrides are left out: `syncEncodedNodeToYMap`
+ * writes them as a map of their own (`overrides.ts`). Text's glyph outlines go to the room's shared outlines
  * when `glyphs` is given (`node/glyphs.ts`).
  */
 export function encodeNodeForYjs(
@@ -119,6 +116,7 @@ export function syncEncodedNodeToYMap(
   // The tree's fields live beside the layer's own, so fields the layer lacks are left alone.
   const glyphs = ynode.doc ? glyphOutlines(ynode.doc) : undefined
   writeRecord(ynode, omit(encodeNodeForYjs(node, glyphs), omitted), { drop: false })
+  if (!omitted.includes('instanceOverrides')) writeOverrides(ynode, node)
   if (!omitted.includes('pluginData')) writeSpecSource(ynode, node)
 }
 
@@ -132,15 +130,22 @@ export function syncEncodedNodeToYMap(
 export function decodeNodeFromYjs(ynode: YjsNodeLike): Partial<SceneNode> {
   const props: Record<string, unknown> = {}
   let specSource: string | null = null
+  let overrides: unknown
   for (const [key, value] of ynode.entries()) {
     if (key === SPEC_SOURCE_FIELD) {
       specSource = value instanceof Y.Text ? value.toJSON() : null
       continue
     }
     if (DERIVED_NODE_FIELDS.has(key as keyof SceneNode) || TREE_FIELDS.has(key)) continue
+    if (key === OVERRIDES_FIELD) {
+      overrides = value
+      continue
+    }
     // eslint-disable-next-line unicorn/prefer-structured-clone -- copies a byte array view's own bytes, not its whole buffer.
     props[key] = cloneDeep(value)
   }
+  // A layer without overrides holds none in the room.
+  props.instanceOverrides = readOverrides(overrides)
   const type = props.type
   if (typeof type === 'string') {
     for (const [key, value] of Object.entries(defaultFields(type as NodeType))) {
@@ -156,10 +161,6 @@ export function decodeNodeFromYjs(ynode: YjsNodeLike): Partial<SceneNode> {
   }
 
   props.source = normalizeSourceMetadata(props.source)
-  // Rooms written before overrides were serialized hold an empty object, which reads as none.
-  if ('instanceOverrides' in props) {
-    props.instanceOverrides = deserializeInstanceOverrideState(props.instanceOverrides)
-  }
   if ('fillGeometry' in props) props.fillGeometry = normalizeGeometryPaths(props.fillGeometry)
   if ('strokeGeometry' in props) props.strokeGeometry = normalizeGeometryPaths(props.strokeGeometry)
   if ('vectorNetwork' in props) props.vectorNetwork = normalizeRegionFills(props.vectorNetwork)

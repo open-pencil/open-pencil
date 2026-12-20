@@ -4,6 +4,7 @@ import { createLinter, type LintMessage } from '@open-pencil/core/lint'
 import { SceneGraph, type ColorProfile, type SceneNode } from '@open-pencil/scene-graph'
 
 const WHITE = { r: 1, g: 1, b: 1, a: 1 }
+const BLACK = { r: 0, g: 0, b: 0, a: 1 }
 const BLUE = { r: 0.23, g: 0.51, b: 0.96, a: 1 }
 const LIGHT_GRAY = { r: 0.8, g: 0.8, b: 0.8, a: 1 }
 const DARK_GREEN = { r: 25 / 255, g: 62 / 255, b: 51 / 255, a: 1 }
@@ -269,6 +270,30 @@ describe('color-contrast', () => {
     expect(lint(graph, 'color-contrast').map((message) => message.nodeId)).toEqual([label.id])
   })
 
+  test('finds text over the lean of a mirrored skewed layer', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const card = graph.createNode('FRAME', page, { width: 300, height: 300, fills: solid(WHITE) })
+    graph.createNode('RECTANGLE', card.id, {
+      x: 100,
+      width: 100,
+      height: 100,
+      skew: 30,
+      flipX: true,
+      fills: solid(BLACK)
+    })
+    // Inside the mirrored lean, and outside the one the other way.
+    const label = graph.createNode('TEXT', card.id, {
+      text: 'Hi',
+      x: 90,
+      y: 75,
+      width: 5,
+      height: 5,
+      fills: solid(BLACK)
+    })
+    expect(lint(graph, 'color-contrast').map((message) => message.nodeId)).toEqual([label.id])
+  })
+
   test('uses the ancestor fill when sibling fills do not affect the text background', () => {
     const graph = new SceneGraph()
     const pageId = graph.getPages()[0].id
@@ -306,8 +331,6 @@ describe('color-contrast', () => {
 })
 
 describe('color-contrast over layers under the text', () => {
-  const BLACK = { r: 0, g: 0, b: 0, a: 1 }
-
   /** A white card holding a dark background and, in a frame of its own, a label. */
   function card(background: Partial<SceneNode>, label: SceneNode['fills']) {
     const graph = new SceneGraph()

@@ -1,0 +1,1 @@
+- The chat attachment messages of `@open-pencil/vue/i18n`, such as `attachImages` and `dropImagesLimit`, moved from the `ai` namespace to `ai/attachments`: read them with `useMessages('ai/attachments')` or `messageStores['ai/attachments']`.

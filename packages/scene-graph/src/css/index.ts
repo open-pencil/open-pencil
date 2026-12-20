@@ -21,6 +21,7 @@ export {
   type CSSFontFamily
 } from './text'
 export {
+  parseCSSPosition,
   parseCSSTransform,
   parseCSSTransformOrigin,
   parseCSSTransforms,
@@ -28,6 +29,7 @@ export {
   type CSSTransformStyle
 } from './transform'
 export {
+  cssLayerNodes,
   dimension,
   parseCSSColor,
   parseCSSNumber,

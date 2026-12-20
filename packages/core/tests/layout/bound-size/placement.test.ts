@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { boxOf, sizedFrame } from '#core-tests/helpers/bound-size'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 
 import { computeAllLayouts, setTextMeasurer } from '#core/layout'
 import { reconcileVariableLayouts } from '#core/layout/variables'
@@ -494,7 +494,7 @@ describe('the layers of a layer a variable resizes', () => {
       graph.updateNode(instance.id, { x: 50, y: 10, horizontalConstraint: 'STRETCH' })
       const bar = graph.getChildren(instance.id)[0]
       graph.updateNode(bar.id, { width: 60 })
-      setInstanceOverride(instance.instanceOverrides, instance.id, bar.id, 'width')
+      recordInstanceOverride(graph, bar.id, ['width'])
 
       setMode('small')
       const narrowed = boxOf(bar)

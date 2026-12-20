@@ -106,7 +106,7 @@ function createHonoApp(options: {
   fileRoot: MCPRoots | null
   browserRPC: ReturnType<typeof createBrowserRPCBridge>
   mcpSessions: ReturnType<typeof createMCPSessionManager>
-  sendToBrowser: (msg: RPCJSONObject) => Promise<unknown>
+  sendToBrowser: (msg: RPCJSONObject, signal?: AbortSignal) => Promise<unknown>
   toolDescriptors: ToolDescriptor[]
 }): Hono {
   const { access, authRequired, corsOrigin, fileRoot, browserRPC, mcpSessions } = options
@@ -156,7 +156,8 @@ function createHonoApp(options: {
       return c.json({ error: 'Invalid request body' }, 400)
     }
     try {
-      const result = await sendToBrowser(body as RPCJSONObject)
+      // A client that disconnects, such as a stopped CLI, must not have its edit run later.
+      const result = await sendToBrowser(body as RPCJSONObject, c.req.raw.signal)
       return c.json(result)
     } catch (e) {
       const msg = errorMessage(e)

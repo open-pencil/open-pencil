@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { fakeGoogleFonts, type GoogleFontFile } from '#core-tests/helpers/google-fonts'
@@ -324,5 +324,28 @@ describe('web fonts', () => {
     const font = await resolver.fetchFont([family], 'Regular', 'Hello')
     expect(font?.buffers).toHaveLength(1)
     expect(downloads).toEqual(['latin.woff2'])
+  })
+
+  test('downloads a face the store lacks without reporting the store’s miss as an error', async () => {
+    const families = [
+      { family: 'Web Font Test Kept', axes: [] },
+      { family: 'Web Font Test New', axes: [] }
+    ]
+    const store = memoryStore()
+    const first = await googleResolver(families, [], SPLIT_FILES)
+    first.resolver.setStore(store)
+    await first.resolver.fetchFont(['Web Font Test Kept'], 'Regular', 'Hello')
+    await Promise.resolve()
+
+    const { resolver } = await googleResolver(families, [], SPLIT_FILES)
+    resolver.setStore(store)
+    const errors = spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      const font = await resolver.fetchFont(['Web Font Test New'], 'Regular', 'Hello')
+      expect(font?.buffers).toHaveLength(1)
+      expect(errors).not.toHaveBeenCalled()
+    } finally {
+      errors.mockRestore()
+    }
   })
 })

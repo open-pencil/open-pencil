@@ -71,6 +71,9 @@ export const panelMessageDefaults = {
   xAxis: 'X Axis',
   yAxis: 'Y Axis',
   rotation: 'Rotation',
+  skew: 'Skew',
+  isometric: 'Isometric',
+  skewAngle: 'Skew…',
   width: 'Width',
   height: 'Height',
   scale: 'Scale',
@@ -78,16 +81,27 @@ export const panelMessageDefaults = {
   scaleAnchor: 'Scale anchor',
   opacity: 'Opacity',
   blendMode: 'Blend mode',
+  applyVariableMode: 'Apply variable mode',
+  variableModesInFile: 'Created in this file',
+  variableModesFromLibraries: 'From libraries',
   variableModeAuto: params('Auto ({mode})'),
   variableModeAutoMixed: 'Auto',
   variableModeHeading: 'Mode',
   radius: 'Radius',
   cornerSmoothing: 'Corner smoothing',
+  /** Corner smoothing's field label, short to fit beside the radius. */
+  smoothing: 'Smoothing',
   /** A polygon's sides or a star's points. */
   pointCount: 'Count',
   /** A star's inner radius as a share of its outer one. */
   starRatio: 'Ratio',
   spread: 'Spread',
+  spreadUnsupportedType:
+    'Spread is only supported for rectangles, ellipses, frames, and components',
+  spreadNeedsFill: 'Spread is only supported for frames or components with visible fill paints',
+  spreadNeedsClip: params(
+    'Spread is only supported for frames or components when “{clipContent}” is on'
+  ),
   blur: 'Blur',
   blurType: 'Blur type',
   uniformBlur: 'Uniform',
@@ -378,6 +392,10 @@ export const panelMessageDefaults = {
   addPage: 'Add page',
   toggleVisibility: 'Toggle visibility',
   independentCornerRadii: 'Independent corner radii',
+  topLeftRadius: 'Top left radius',
+  topRightRadius: 'Top right radius',
+  bottomRightRadius: 'Bottom right radius',
+  bottomLeftRadius: 'Bottom left radius',
   lockAspectRatio: 'Lock aspect ratio',
   detachVariable: 'Detach variable',
   applyVariable: 'Apply variable',

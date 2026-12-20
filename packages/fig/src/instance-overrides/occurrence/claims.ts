@@ -110,12 +110,12 @@ function applyPropertyClaim(
   target: InstanceOccurrence,
   layer: PropertyLayer
 ): void {
-  // An outer owner's assignment supersedes this owner's explicit value for the same field.
+  // An assignment by this owner or an outer one supersedes the explicit value for the same field.
   const bound = assignedFields.get(target)
   const retained = Object.fromEntries(
     Object.entries(layer.props).filter(([field]) => {
       const rank = bound?.get(field)
-      return rank === undefined || rank >= ownerRank
+      return rank === undefined || rank > ownerRank
     })
   )
   yieldToInheritedTextStyle(target, retained, index.textStyle)

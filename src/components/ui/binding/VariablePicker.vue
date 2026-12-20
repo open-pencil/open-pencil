@@ -25,8 +25,8 @@ const {
   detachLabel,
   closeLabel,
   createLabel,
-  createNamePlaceholder = 'Variable name',
-  createSubmitLabel = 'Create',
+  createNamePlaceholder,
+  createSubmitLabel,
   createDefaultName = '',
   disabled = false,
   derived = false,
@@ -42,6 +42,7 @@ const emit = defineEmits<{
 }>()
 
 const common = useMessages('common')
+const panels = useMessages('panels')
 const creating = ref(false)
 const createName = ref('')
 const createInput = ref<HTMLInputElement | null>(null)
@@ -154,12 +155,12 @@ defineOptions({ inheritAttrs: false })
           <input
             ref="createInput"
             v-model="createName"
-            :placeholder="createNamePlaceholder"
+            :placeholder="createNamePlaceholder ?? panels.variableName"
             :class="styles.createInput"
             data-slot="createInput"
           />
           <AppButton size="xs" variant="soft" :disabled="!canCreate" type="submit">
-            {{ createSubmitLabel }}
+            {{ createSubmitLabel ?? panels.create }}
           </AppButton>
         </form>
         <AppButton

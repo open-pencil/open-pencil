@@ -37,6 +37,7 @@ import { drawSlotOutlines } from '#core/canvas/overlays/slots'
 import type { PageKey } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { drawRulers } from '#core/canvas/rulers'
+import { drawTextMatches } from '#core/canvas/text-matches'
 import { RULER_SIZE } from '#core/constants'
 import { editedBlurRamp } from '#core/editor/handles/blur-ramp'
 import { editedGradient } from '#core/editor/handles/gradient'
@@ -68,7 +69,7 @@ export function drawLabelPass(
   drawSectionTitles(r, canvas, graph, overlays)
   profiler.endPhase('render:sectionTitles')
   profiler.beginPhase('render:componentLabels')
-  drawComponentLabels(r, canvas, graph, overlays)
+  drawComponentLabels(r, canvas, graph, selectedIds, overlays)
   profiler.endPhase('render:componentLabels')
 }
 
@@ -174,6 +175,7 @@ export function drawOverlayPass(
   if (!measuring)
     drawSlotOutlines(r, canvas, graph, selectedIds, hoveredNodeId, overlays.rotationPreview)
   if (!measuring) drawLayoutOutlines(r, canvas, graph, selectedIds, hoveredNodeId, overlays)
+  drawTextMatches(r, canvas, graph, overlays, page)
   drawHoverHighlight(r, canvas, graph, hoveredNodeId, overlays.rotationPreview)
   drawIssueHighlight(r, canvas, graph, overlays.designIssues?.highlight, overlays.rotationPreview)
   drawDropTarget(r, canvas, graph, overlays.dropTargetId, overlays.rotationPreview)

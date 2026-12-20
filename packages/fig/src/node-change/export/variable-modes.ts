@@ -1,8 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import {
-  getInstanceOverride,
-  variableModeOverrideCollection
-} from '@open-pencil/scene-graph/instances/overrides'
+import { instanceLayerSource, overriddenFields } from '@open-pencil/scene-graph/instances'
+import { variableModeOverrideCollection } from '@open-pencil/scene-graph/instances/overrides'
 
 import type { FigVariableModeMap } from '../variable/maps'
 import { parseGuidOrNull, type KiwiNodeChange, type SceneNodeToKiwiContext } from './context'
@@ -26,13 +24,8 @@ function modeEntry(
   return modeGuid ? [{ variableSetID: { guid: collectionGuid }, variableModeID: modeGuid }] : []
 }
 
-function ownFields(owner: SceneNode, layer: SceneNode): ReadonlyMap<string, unknown> {
-  const state = owner.instanceOverrides
-  return (layer.id === owner.id ? state.self : state.descendants.get(layer.id)) ?? new Map()
-}
-
-function setsOwnModes(node: SceneNode): boolean {
-  return node.type !== 'INSTANCE' || ownFields(node, node).has('variableModes')
+function setsOwnModes(graph: SceneGraph, node: SceneNode): boolean {
+  return node.type !== 'INSTANCE' || overriddenFields(graph, node).has('variableModes')
 }
 
 export function applyVariableModes(
@@ -40,7 +33,7 @@ export function applyVariableModes(
   node: SceneNode,
   record: KiwiNodeChange
 ): void {
-  if (!setsOwnModes(node)) {
+  if (!setsOwnModes(context.graph, node)) {
     return
   }
   const entries = Object.entries(node.variableModes).flatMap(([collectionId, modeId]) =>
@@ -51,42 +44,20 @@ export function applyVariableModes(
   }
 }
 
-function sourceIn(scope: SceneNode, layer: SceneNode): string | undefined {
-  const state = scope.instanceOverrides
-  const source = getInstanceOverride(state, scope.id, layer.id, 'sourceComponentId')
-  return typeof source === 'string' ? source : undefined
-}
-
-function nearestSource(graph: SceneGraph, layer: SceneNode): string | undefined {
-  let scope = layer.parentId ? graph.getNode(layer.parentId) : undefined
-  while (scope) {
-    const source = scope.type === 'INSTANCE' ? sourceIn(scope, layer) : undefined
-    if (source !== undefined) {
-      return source
-    }
-    scope = scope.parentId ? graph.getNode(scope.parentId) : undefined
-  }
-  return undefined
-}
-
-function sourceLayer(
-  graph: SceneGraph,
-  claimedIn: SceneNode,
-  layer: SceneNode
-): SceneNode | undefined {
-  const source = sourceIn(claimedIn, layer) ?? nearestSource(graph, layer) ?? layer.componentId
-  return source ? graph.getNode(source) : undefined
+/** The layer a copy shows before its overrides, or the component an instance shows. */
+function sourceLayer(graph: SceneGraph, layer: SceneNode): SceneNode | undefined {
+  const source = instanceLayerSource(graph, layer)
+  if (source) return source
+  return layer.componentId ? graph.getNode(layer.componentId) : undefined
 }
 
 export function claimedVariableModes(
   context: ModeContext,
-  claimedIn: SceneNode,
-  owner: SceneNode,
   layer: SceneNode
 ): { entries: VariableModeEntry[] } {
   const modes = layer.variableModes
-  const sourceModes = sourceLayer(context.graph, claimedIn, layer)?.variableModes ?? {}
-  const recorded = [...ownFields(owner, layer).keys()].flatMap(
+  const sourceModes = sourceLayer(context.graph, layer)?.variableModes ?? {}
+  const recorded = [...overriddenFields(context.graph, layer)].flatMap(
     (field) => variableModeOverrideCollection(field) ?? []
   )
   const changed = [...Object.keys(modes), ...Object.keys(sourceModes)].filter(

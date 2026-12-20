@@ -204,6 +204,9 @@ export function bindVariableSync({ editor, ydoc, yvariables, ycollections }: Var
   const stopHistory = editor.onEditorEvent('history:changed', send)
   // An edit rolled back may have sent its values with an earlier change; send what it restored.
   const stopDiscard = editor.onEditorEvent('edit:discarded', send)
+  // An edit that kept its changes with no step to send them by, as one whose layers were renamed
+  // while it waited, sends them as it ends.
+  const stopUnrecorded = editor.onEditorEvent('edit:unrecorded', send)
 
   return {
     share,
@@ -212,6 +215,7 @@ export function bindVariableSync({ editor, ydoc, yvariables, ycollections }: Var
       send()
       stopHistory()
       stopDiscard()
+      stopUnrecorded()
       yvariables.unobserveDeep(onVariables)
       ycollections.unobserveDeep(onCollections)
     }

@@ -64,6 +64,86 @@ function encodedDocument(): Uint8Array {
 }
 
 describe('compiled schema tables', () => {
+  test('preserves unknown enum codes only in tables that opt in', () => {
+    const defaults = compileSchemaTables(schema)
+    const tables = compileSchemaTables(schema, undefined, { preserveUnknownEnums: true })
+    const item = new Uint8Array([2, 7, 0])
+    expect(defaults.decode(defaults.definition('Item'), new ByteBuffer(item)).kind).toBeUndefined()
+    expect(() =>
+      defaults.encode(defaults.definition('Item'), { kind: 7 }, new ByteBuffer())
+    ).toThrow('Invalid value')
+
+    const root = tables.definition('Document')
+    const wire = new Uint8Array([1, 1, 2, 7, 0, 2, 3, 1, 0, 255, 255, 255, 255, 15, 0])
+    const decoded = tables.decode(root, new ByteBuffer(wire))
+    expect<unknown>(decoded).toEqual({ items: [{ kind: 7 }], kinds: ['CARD', 0, 0xffffffff] })
+    const encoded = new ByteBuffer()
+    tables.encode(root, decoded, encoded)
+    expect(encoded.toUint8Array()).toEqual(wire)
+  })
+
+  test('writes any uint32 enum code when opted in and reads known codes by name', () => {
+    const tables = compileSchemaTables(schema, undefined, { preserveUnknownEnums: true })
+    const item = tables.definition('Item')
+    const buffer = new ByteBuffer()
+    tables.encode(item, { kind: 1 }, buffer)
+    expect(tables.decode(item, buffer).kind).toBe('CARD')
+    for (const kind of [-0, -1, 1.5, Number.NaN, Infinity, 0x100000000]) {
+      expect(() => tables.encode(tables.definition('Item'), { kind }, new ByteBuffer())).toThrow(
+        'Invalid value'
+      )
+    }
+  })
+
+  test('rejects an impossible array count before reading or skipping its elements', () => {
+    const tables = compileSchemaTables(schema)
+    for (const field of tables.definition('Document').fields) {
+      for (const operation of ['read', 'skip'] as const) {
+        const buffer = new ByteBuffer(new Uint8Array([2, 0]))
+        expect(() => tables[operation](field, buffer)).toThrow('invalid message')
+        expect(buffer.offset).toBe(1)
+      }
+    }
+  })
+
+  test('refuses arrays whose elements take no bytes, on read, skip and write', () => {
+    const tables = compileSchemaTables(
+      parseSchema(`
+        struct Empty {}
+        struct Nested { Empty inner; }
+        message Lists { Empty[] direct = 1; Nested[] nested = 2; }
+      `)
+    )
+    for (const field of tables.definition('Lists').fields) {
+      const empty = new ByteBuffer()
+      tables.write(field, [], empty)
+      expect(tables.read(field, empty)).toEqual([])
+      for (const operation of ['read', 'skip'] as const) {
+        const input = new ByteBuffer(new Uint8Array([1, 0]))
+        expect(() => tables[operation](field, input)).toThrow('invalid message')
+      }
+      expect(() => tables.write(field, [{ inner: {} }], new ByteBuffer())).toThrow(
+        'invalid message'
+      )
+    }
+  })
+
+  test('allows larger arrays of structs that consume bytes, including an array length', () => {
+    const tables = compileSchemaTables(
+      parseSchema('struct Empty {} struct Row { Empty[] data; } message Rows { Row[] rows = 1; }')
+    )
+    const field = tables.definition('Rows').fields[0]
+    const wire = new ByteBuffer()
+    tables.write(
+      field,
+      Array.from({ length: 65_537 }, () => ({ data: [] })),
+      wire
+    )
+    expect(tables.read(field, new ByteBuffer(wire.toUint8Array()))).toHaveLength(65_537)
+    tables.skip(field, wire)
+    expect(wire.offset).toBe(wire.length)
+  })
+
   test('resolves every field to a type code and its definition', () => {
     const tables = compileSchemaTables(schema)
     const item = tables.definition('Item')

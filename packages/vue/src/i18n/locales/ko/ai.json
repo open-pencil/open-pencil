@@ -79,18 +79,10 @@
   "describeCreateOrChange": "만들거나 변경할 내용을 설명하세요.",
   "stopGenerating": "생성 중지",
   "sendMessage": "메시지 전송",
-  "attachImages": "이미지 첨부",
-  "removeImageAttachment": "{name} 이미지 제거",
-  "dropImagesToAttach": "이미지를 놓아 첨부",
   "queueMessage": "에이전트에게 지시… 완료 후 전송하려면 {shortcut}",
   "queuedSteer": "현재 단계 후 전송",
   "queuedFollowUp": "에이전트 완료 후 전송",
   "removeQueuedMessage": "대기 중인 메시지 제거",
-  "dropImagesAfterReply": "응답 완료 후 이미지 첨부",
-  "dropImagesLimit": "메시지당 최대 {count}장의 이미지",
-  "viewAttachment": "첨부 파일 {name} 보기",
-  "attachmentPreview": "첨부 파일 미리보기",
-  "closeAttachmentPreview": "첨부 파일 미리보기 닫기",
   "mentionSelection": "선택한 레이어 멘션",
   "thinking": "생각 중…",
   "reasoning": "추론",
@@ -518,5 +510,7 @@
   "replyTokens": "입력 {input} · 출력 {output}",
   "replyCachedTokens": "캐시 {cached}",
   "skillErrorNoDescription": "SKILL.md 프런트매터에 설명이 없습니다.",
-  "skillErrorNoName": "SKILL.md 프런트매터에 이름이 없습니다."
+  "skillErrorNoName": "SKILL.md 프런트매터에 이름이 없습니다.",
+  "continueReply": "중단한 부분부터 계속해 주세요",
+  "noModelChosen": "모델 없음"
 }

@@ -33,7 +33,6 @@ Le immagini nei livelli incollati vengono scaricate da Figma, quindi il file Fig
 
 - **Librerie.** Le librerie del team di Figma non si collegano a OpenPencil. Per condividere componenti tra file qui, [pubblica una libreria OpenPencil](/user-guide/component-libraries).
 - **Stili.** Puoi applicare e scollegare gli stili, ma non ancora crearli o modificarli. Usa le [variabili](./variables) per nuovi colori e dimensioni.
-- **Le modalità delle variabili** si impostano su una cornice o una pagina in **Aspetto**, dove ogni raccolta ha sempre una riga.
 - **Font.** L’app desktop usa i font del tuo computer. Nel browser possono usarli anche Chrome ed Edge, dopo che lo hai consentito. Vedi [Scegliere un font](./text-editing#scegliere-un-font).
 - **La prototipazione** non c’è ancora. I componenti possono [funzionare come controlli](./components#far-funzionare-un-componente-come-un-controllo) in anteprima, come un interruttore che scatta.
 - **La cronologia delle versioni** è disponibile per i file su [OpenPencil Cloud](/cloud/).

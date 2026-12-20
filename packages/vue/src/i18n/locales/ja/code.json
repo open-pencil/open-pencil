@@ -23,5 +23,10 @@
   "noSelectionComponents": "選択したレイヤーから {framework} コンポーネントを生成します。",
   "writeJSX": "JSX を書く",
   "canvasChangedExpression": "キャンバスでは {value} になりました。式は書かれたまま残しています。",
-  "canvasChangedOrder": "キャンバスではこれらのレイヤーの順序が変わりました。コードは書かれたまま残しています。"
+  "canvasChangedOrder": "キャンバスではこれらのレイヤーの順序が変わりました。コードは書かれたまま残しています。",
+  "unlockToEdit": "コードを編集する前に、選択したレイヤーとその中身のロックを解除してください。",
+  "sameParentToEdit": "コードを編集する前に、同じ親を持つレイヤーを選択してください。",
+  "unknownProperty": "不明な OpenPencil プロパティ「{name}」です。",
+  "unknownElement": "不明な OpenPencil 要素 <{name}> です。",
+  "invalidSyntax": "JSX の構文が正しくありません。"
 }

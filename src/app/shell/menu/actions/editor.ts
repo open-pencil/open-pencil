@@ -8,6 +8,7 @@ import {
   copySelectionProperties,
   pasteClipboardProperties
 } from '@/app/editor/clipboard/properties'
+import { openFindFromMenu } from '@/app/editor/find/open'
 import { requestTextLink } from '@/app/editor/text-link'
 import { openVariablesDialog } from '@/app/editor/tokens/dialog'
 import { openLibraryBrowser } from '@/app/libraries/browser/request'
@@ -71,6 +72,10 @@ export function createSharedEditorMenuActions(
   return {
     'copy-properties': onCanvasSelection(() => void copySelectionProperties(store)),
     'paste-properties': onCanvasSelection(() => void pasteClipboardProperties(store)),
+    find: () => openFindFromMenu(store),
+    'find-next': () => void store.find.step(1),
+    'find-previous': () => void store.find.step(-1),
+    'find-and-replace': () => void store.find.open({ replace: true }),
     'zoom-in': () => store.applyZoom(-100, window.innerWidth / 2, window.innerHeight / 2),
     'zoom-out': () => store.applyZoom(100, window.innerWidth / 2, window.innerHeight / 2),
     'view-split-right': () => store.splitPane(store.activePaneId.value, 'horizontal'),
@@ -101,6 +106,14 @@ export function createSharedEditorMenuActions(
       store.state.showUI = !store.state.showUI
     },
     'toggle-preview': () => store.togglePlay(),
+    // Play from a title's ▶, for the keyboard and the command palette: the selected frame, or
+    // stopping it while it plays.
+    'toggle-frame-play': () => {
+      const [frameId] = store.state.selectedIds
+      if (!frameId) return
+      if (store.framePlay(frameId).state !== null) store.stopFrame(frameId)
+      else store.playFrame(frameId)
+    },
     'toggle-ai': () => toggleChatPanel(store, isMobile.value),
     'insert-icon': () => {
       store.state.iconPickerOpen = true

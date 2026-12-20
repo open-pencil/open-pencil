@@ -56,6 +56,28 @@ export function createAnimatedFrame(graph: SceneGraph, pageId: string): Animated
   return { frame: frame.id, card: card.id, dot: dot.id }
 }
 
+/** A frame with `count` dots named by their place, each keyed to fade in: two rows a dot. */
+export function createCrowdedFrame(graph: SceneGraph, pageId: string, count: number): string {
+  const frame = graph.createNode('FRAME', pageId, {
+    name: 'Crowd',
+    x: 600,
+    width: 480,
+    height: 320,
+    fills: [solid(1, 1, 1)]
+  })
+  for (let index = 0; index < count; index++)
+    graph.createNode('ELLIPSE', frame.id, {
+      name: `Dot ${index}`,
+      x: (index % 20) * 24,
+      y: Math.floor(index / 20) * 24,
+      width: 20,
+      height: 20,
+      fills: [solid(1, 0.4, 0.2)],
+      keyframeTracks: { opacity: { operation: 'SET', keyframes: [at(0, 0), at(1, 1)] } }
+    })
+  return frame.id
+}
+
 /** A second frame beside the animated one, 480 to the right, with a card that slides in. */
 export function createSecondFrame(graph: SceneGraph, pageId: string): string {
   const frame = graph.createNode('FRAME', pageId, {

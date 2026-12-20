@@ -159,9 +159,12 @@ function drawnBy(
 }
 
 /** The layer of each element `serializeHTML` writes for the document, in the order they open. */
-function markupLayers(graph: SceneGraph, styles: StateStyles, document: DesignDocument) {
-  const states = new Map<DesignElement, StateElement>()
-  for (const root of document.children) drawnBy(styles.root, root, states)
+function markupLayers(
+  graph: SceneGraph,
+  styles: StateStyles,
+  document: DesignDocument,
+  states: ReadonlyMap<DesignElement, StateElement>
+) {
   return serializedElements(document).map((element) => {
     const state = element && states.get(element)
     return (state && restLayerOf(graph, styles, state)) ?? null
@@ -201,10 +204,15 @@ export async function layerMarkup(
         : await stateStylesToCSS(named)
     const { document } = sheet
     // Images and animations become files before the markup is written, as one set for the page.
-    const children = document.children.map(assets.extract)
-    html.push(serializeHTML({ ...document, children }, { indent: true }))
+    const page = { ...document, children: document.children.map(assets.extract) }
+    const states = new Map<DesignElement, StateElement>()
+    for (const root of page.children) drawnBy(styles.root, root, states)
+    // Layers are placed by flex, grid, or absolute position, so whitespace between them changes
+    // nothing. Inside a text, the only layer that sets `white-space`, it would show.
+    const indent = (element: DesignElement) => !states.get(element)?.base['white-space']
+    html.push(serializeHTML(page, { indent }))
     plays ||= containsLottie(document.children)
-    appendAll(layers, markupLayers(graph, named, document))
+    appendAll(layers, markupLayers(graph, named, page, states))
     if (sheet.css) css.push(sheet.css)
   }
   return {

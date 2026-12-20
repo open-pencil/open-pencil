@@ -79,13 +79,14 @@ function createResilientRecoveryStore(primary: RecoveryStore): RecoveryStore {
    * Claims the durable copy, so other windows stop listing it. A failed claim fails the restore
    * rather than falling back, but once IndexedDB has failed the durable claim is only attempted.
    */
-  function claimInAll(id: string, sessionId: string): Promise<void> {
+  function claimInAll(id: string, sessionId: string, from: string): Promise<boolean> {
     return serialized(async () => {
-      if (current === primary) return primary.claim(id, sessionId)
-      await current.claim(id, sessionId)
-      await primary.claim(id, sessionId).catch((error: unknown) => {
+      if (current === primary) return primary.claim(id, sessionId, from)
+      const claimed = await current.claim(id, sessionId, from)
+      await primary.claim(id, sessionId, from).catch((error: unknown) => {
         console.warn('[Recovery] Failed to claim the IndexedDB snapshot:', error)
       })
+      return claimed
     })
   }
 

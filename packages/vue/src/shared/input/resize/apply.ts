@@ -18,7 +18,7 @@ import {
   copyGeometryPaths,
   copyStrokes
 } from '@open-pencil/scene-graph/copy'
-import { findInstanceAncestor, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { overrideTarget, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import {
   cloneInstanceOverrideState,
   type InstanceOverrideState
@@ -131,23 +131,23 @@ function resizedPlacement(
   return placeInResizedFrame(placement, origRect, rect)
 }
 
-/** The angle and flips a layer had when the drag started. */
+/** The angle, skew, and flips a layer had when the drag started. */
 function startingTurn(d: DragResize): Turn | undefined {
   const node = d.origPlacement?.node
   return node && turnOf(node)
 }
 
-type Turn = Pick<SceneNode, 'rotation' | 'flipX' | 'flipY'>
+type Turn = Pick<SceneNode, 'rotation' | 'skew' | 'flipX' | 'flipY'>
 
 function turnOf(node: Turn): Turn {
-  return { rotation: node.rotation, flipX: node.flipX, flipY: node.flipY }
+  return { rotation: node.rotation, skew: node.skew, flipX: node.flipX, flipY: node.flipY }
 }
 
 function changedNothing(d: DragResize, node: SceneNode | undefined): boolean {
   return (!d.appliedRect || sameRect(d.appliedRect, d.origRect)) && !turnDuring(d, node)
 }
 
-/** The angle and flips the drag changed on the layer, from and to, or null when it kept them. */
+/** The angle, skew, and flips the drag changed on the layer, from and to, or null when it kept them. */
 function turnDuring(
   d: DragResize,
   node: SceneNode | undefined
@@ -279,7 +279,7 @@ export function applyResize(
   const node = editor.graph.getNode(d.nodeId)
   if (!node) return
   d.origPlacement ??= selectionPlacement(node, editor.graph)
-  const { rotation, flipX, flipY, ...newRect } = resizedPlacement(
+  const { rotation, skew, flipX, flipY, ...newRect } = resizedPlacement(
     d,
     d.origPlacement,
     cx,
@@ -288,7 +288,7 @@ export function applyResize(
     editor,
     ctrlKey
   )
-  const changes = { ...scaledChanges(d, node, newRect), rotation, flipX, flipY }
+  const changes = { ...scaledChanges(d, node, newRect), rotation, skew, flipX, flipY }
   applyResizedRect(d, node, newRect, changes, editor)
   editor.requestRepaint()
 }
@@ -519,7 +519,9 @@ function keepingOnlyOwnOverrides(
 ) {
   const owners = new Map<string, InstanceOverrideState>()
   for (const id of [nodeId, ...placedIds]) {
-    const owner = findInstanceAncestor(editor.graph, id)
+    // Overrides are recorded on the outermost instance a layer sits in.
+    const node = editor.graph.getNode(id)
+    const owner = node && overrideTarget(editor.graph, node)?.owner
     if (owner && !owners.has(owner.id))
       owners.set(owner.id, cloneInstanceOverrideState(owner.instanceOverrides))
   }

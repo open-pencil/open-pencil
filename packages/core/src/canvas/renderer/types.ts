@@ -1,11 +1,15 @@
+import type { SceneNode } from '@open-pencil/scene-graph'
 import type { AnimatedLayer } from '@open-pencil/scene-graph/motion'
 import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { SnapGuide } from '@open-pencil/scene-graph/snap'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
+import type { TitleButtonRef, TitleLayout } from '#core/canvas/labels/title/types'
 import type { NodeEditOverlayState } from '#core/canvas/overlays/node-edit'
+import type { TextMatchOverlay } from '#core/canvas/text-matches/types'
 import type { ConnectorTarget } from '#core/editor/connectors/attach'
+import type { FramePlay } from '#core/editor/play/in-place'
 import type {
   BlurRampEdit,
   GradientEdit,
@@ -81,6 +85,14 @@ export interface RenderOverlays {
   showGuides?: boolean
   /** Draw the selection's size under it; drawn unless false. */
   showSizeLabels?: boolean
+  /** What the titles of frames and components show. */
+  titleLayout?: TitleLayout
+  /** Whether a layer can play, and how it plays now, for its title's Play. */
+  titlePlay?: (node: SceneNode) => FramePlay
+  /** The title button under the pointer, drawn on a tint. */
+  hoveredTitleButton?: TitleButtonRef | null
+  /** The layer whose title row the pointer is on, which shows its buttons kept for hover. */
+  hoveredTitleRow?: string | null
   /** The gradient whose handles to draw in place of the selection. */
   gradientEdit?: GradientEdit | null
   /** The progressive blur whose start and end handles to draw in place of the selection. */
@@ -135,6 +147,7 @@ export interface RenderOverlays {
   nodeEditState?: NodeEditOverlayState | null
   presenceCursors?: PresenceCursor[]
   designIssues?: DesignIssueOverlay | null
+  textMatches?: TextMatchOverlay | null
   codeFocusNodeId?: string | null
   /** The Scale tool hides the rotation handle, since it only scales. */
   scaleTool?: boolean

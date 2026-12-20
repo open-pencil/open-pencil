@@ -36,7 +36,9 @@ test('nested instances retain their outer source-child correspondence during syn
       ['1:1', outer.id],
       ['1:2', inner.id]
     ]),
-    { sourceChildren: new Map([[occurrence.children[0], sourceChild.id]]) }
+    {
+      sourceChildren: new Map([[occurrence.children[0], { id: sourceChild.id, scope: occurrence }]])
+    }
   )
   const child = graph.getChildren(result.root.id)[0]
   expect(child.componentId).toBe(inner.id)
@@ -77,7 +79,9 @@ test('swapped nested instances do not regain children from the original componen
       ['1:1', outer.id],
       ['1:2', replacement.id]
     ]),
-    { sourceChildren: new Map([[occurrence.children[0], sourceChild.id]]) }
+    {
+      sourceChildren: new Map([[occurrence.children[0], { id: sourceChild.id, scope: occurrence }]])
+    }
   )
   const child = graph.getChildren(result.root.id)[0]
   graph.syncInstances(outer.id)
@@ -105,7 +109,7 @@ test('existing component synchronization updates unedited occurrences and preser
   const create = () => {
     const occurrence = interpretInstance(source, '1:3')
     return materializeInstance(graph, page.id, occurrence, new Map([['1:1', component.id]]), {
-      sourceChildren: new Map([[occurrence.children[0], label.id]])
+      sourceChildren: new Map([[occurrence.children[0], { id: label.id, scope: occurrence }]])
     })
   }
   const first = create()

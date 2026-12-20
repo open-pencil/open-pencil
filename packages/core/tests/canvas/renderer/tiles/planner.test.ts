@@ -126,6 +126,28 @@ describe('tile planner', () => {
     cache.clear()
   })
 
+  test('while navigating, a picture from before a change stands in, unless it leaves a hole', () => {
+    const cache = new TileImageCache()
+    const key = { pageId: 'page', level: 1, x: 0, y: 0 }
+    const priorities = () =>
+      planTiles(
+        cache,
+        baseOptions({
+          viewport: { minX: 0, minY: 0, maxX: 512, maxY: 512 },
+          globalFallbackAvailable: false,
+          visibleFallback: standInLookup(cache, 'page', 1, null)
+        })
+      ).jobs.map((job) => job.priority)
+
+    // One of the four finer tiles covers only a quarter of the missing one.
+    cache.install(renderedTile({ ...key, level: 2 }), 1)
+    expect(priorities()).toEqual(['mandatory'])
+    cache.install(renderedTile({ ...key, level: 0.5 }), 1)
+    cache.invalidateBounds('page', { minX: 0, minY: 0, maxX: 512, maxY: 512 }, 2)
+    expect(priorities()).toEqual(['visible'])
+    cache.clear()
+  })
+
   test('plans the coarse backdrop only once the visible level and its overscan are complete', () => {
     const cache = new TileImageCache()
     cache.install(rendered(0), 2)

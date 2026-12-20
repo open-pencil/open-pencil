@@ -1,0 +1,1 @@
+- A relative size's share reads to two decimals in the Design panel, such as 68.28% or 44.44vw.

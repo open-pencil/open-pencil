@@ -34,6 +34,7 @@
   "language": "Langue",
   "moveToPage": "Déplacer vers la page",
   "autoArrange": "Organiser automatiquement",
+  "isometric": "Isométrique",
   "createInstance": "Créer une instance",
   "hide": "Masquer",
   "show": "Afficher",
@@ -81,6 +82,10 @@
   "snapToObjects": "Aligner sur les objets",
   "snapToPixelGrid": "Aligner sur la grille de pixels",
   "renameSelection": "Renommer la sélection…",
+  "find": "Rechercher…",
+  "findNext": "Rechercher le suivant",
+  "findPrevious": "Rechercher le précédent",
+  "findAndReplace": "Rechercher et remplacer…",
   "rulers": "Règles",
   "minimap": "Minicarte",
   "hideMinimap": "Masquer la minicarte",
@@ -110,5 +115,6 @@
   "community": "Communauté sur Discord",
   "github": "OpenPencil sur GitHub",
   "newBoard": "Nouveau tableau blanc",
-  "toggleAIChat": "Basculer le chat IA"
+  "toggleAIChat": "Basculer le chat IA",
+  "playSelectedFrame": "Lire le cadre sélectionné"
 }

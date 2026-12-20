@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { instanceLayerId, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
@@ -79,4 +79,35 @@ test('a component paint rebound to another variable gives its copies that variab
   graph.bindVariable(shape.id, 'fills/0/color', accent.id)
   graph.syncInstances(component.id)
   expect(read(copyOf(instance))).toEqual({ r: 0, g: 1, b: 0, a: 1 })
+})
+
+test('an edited copy the component wraps in a new frame keeps its edit', () => {
+  const { graph, page, component, shape, read, edit } = setup()
+  const instance = must(graph.createInstance(component.id, page), 'instance')
+  const copy = must(graph.getNode(must(instance.childIds[0], 'copy')), 'copy')
+  edit(copy, 0.3)
+  recordInstanceOverride(graph, copy.id, ['fills'])
+  const wrapper = graph.createNode('FRAME', component.id, { name: 'Wrapper' })
+  graph.reparentNode(shape.id, wrapper.id)
+
+  graph.syncInstances(component.id)
+
+  expect(graph.getNode(copy.id)).toBe(copy)
+  expect(copy.parentId).toBe(instanceLayerId(instance.id, [wrapper.id]))
+  expect(read(copy)).toEqual({ ...RED, a: 0.3 })
+})
+
+test("a copy's own opacity binding leaves its fill bindings following the component", () => {
+  const { graph, page, component, shape, copyOf } = setup()
+  const collection = must([...graph.variableCollections.values()][0], 'collection')
+  const fade = graph.createVariable('Fade', 'FLOAT', collection.id, 0.5)
+  const accent = graph.createVariable('Accent', 'COLOR', collection.id, BLUE)
+  const instance = must(graph.createInstance(component.id, page), 'instance')
+  graph.bindVariable(copyOf(instance).id, 'opacity', fade.id)
+  graph.bindVariable(shape.id, 'fills/0/color', accent.id)
+  graph.syncInstances(component.id)
+  expect(copyOf(instance).boundVariables).toEqual({
+    opacity: fade.id,
+    'fills/0/color': accent.id
+  })
 })

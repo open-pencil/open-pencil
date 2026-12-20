@@ -8,13 +8,16 @@ import type { CollaborationRelayOptions } from './options'
 
 /**
  * The relay's lookups of a document: its participant limit under `policy`, none while it is taken
- * down, and its epoch.
+ * down, its epoch, and its collaboration format.
  */
 export function relayDocumentLookups(
   database: Kysely<CloudDatabase>,
   policy: CloudPolicy,
   deploymentMode: 'official' | 'self-hosted'
-): Pick<CollaborationRelayOptions, 'maximumParticipants' | 'currentRoomEpoch'> {
+): Pick<
+  CollaborationRelayOptions,
+  'maximumParticipants' | 'currentRoomEpoch' | 'currentRoomFormat'
+> {
   return {
     async maximumParticipants(documentId) {
       // A taken-down document's room takes nobody, even with a ticket issued before.
@@ -37,6 +40,14 @@ export function relayDocumentLookups(
         .where('id', '=', documentId)
         .executeTakeFirst()
       return document?.collaborationEpoch ?? null
+    },
+    async currentRoomFormat(documentId) {
+      const document = await database
+        .selectFrom('document')
+        .select('collaborationFormat')
+        .where('id', '=', documentId)
+        .executeTakeFirst()
+      return document?.collaborationFormat ?? 0
     }
   }
 }

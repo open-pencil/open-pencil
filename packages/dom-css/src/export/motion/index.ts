@@ -1,6 +1,7 @@
+import { splitSupported, whenSupported } from '#dom-css/supports'
 import { collectionVariables, variableCSSNames } from '#dom-css/tokens/names'
 import { easingToCSS } from '#dom-css/tokens/values'
-import type { DesignElement } from '#dom-css/types'
+import type { DesignElement, DesignStyleDeclaration } from '#dom-css/types'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
@@ -14,6 +15,7 @@ import {
 import { liveVariable } from '@open-pencil/scene-graph/variables'
 import { appendAll } from '@open-pencil/std/arrays'
 
+import { skewCSS } from '../box'
 import { buildPlay, buildSteps } from './build'
 import { layerAnimationCSS } from './css'
 import type { StyleOf } from './plan'
@@ -153,11 +155,17 @@ export function animateShadowCarrier(
   })
 }
 
+/** A style whose round corners are superellipses too, so a script blends one shape into another. */
+function scriptedShape(style: DesignStyleDeclaration): DesignStyleDeclaration {
+  const shape = Object.hasOwn(style, 'corner-shape') ? style['corner-shape'] : 'round'
+  return { ...style, 'corner-shape': shape.replace(/\bround\b/g, 'superellipse(1)') }
+}
+
 function playTracks(
   motion: MotionProjection,
   node: SceneNode,
   element: DesignElement,
-  styleOf: StyleOf,
+  projected: StyleOf,
   {
     timeline,
     name,
@@ -165,27 +173,55 @@ function playTracks(
   }: { timeline: MotionTimeline; name: string; plays: (target: MotionTarget) => boolean }
 ): DesignElement {
   const resolveEasing = (keyframe: Keyframe) => keyframeEasing(motion.graph, node.id, keyframe)
-  const animated = layerAnimationCSS({
-    node,
-    timeline,
-    name,
-    styleOf,
-    easingOf: (keyframe) => motion.easingCSS(keyframe, node.id),
-    resolveEasing,
-    plays
-  })
+  // Keyframes hold no condition, so these play what every browser draws.
+  const styleOf: StyleOf = (layer) => splitSupported(projected(layer)).plain
+  const animation = (variant: string, drawn: StyleOf) =>
+    layerAnimationCSS({
+      node,
+      timeline,
+      name: variant,
+      styleOf: drawn,
+      easingOf: (keyframe) => motion.easingCSS(keyframe, node.id),
+      resolveEasing,
+      plays
+    })
+  const animated = animation(name, styleOf)
   if (!animated) {
     return element
   }
   const style = { ...element.inlineStyle }
+  // A smoothed corner follows the layer's radius and size, so where those move, browsers with
+  // `corner-shape` play keyframes of their own, under a name the condition gives.
+  const smoothedStyleOf: StyleOf = (layer) => {
+    const { plain, supported } = splitSupported(projected(layer))
+    return { ...plain, ...supported }
+  }
+  const smoothed = node.cornerSmoothing > 0 ? animation(`${name}-smoothed`, smoothedStyleOf) : null
+  const movesCorners = smoothed?.keyframes.some((rule) => /-radius:|corner-shape:/.test(rule))
+  if (smoothed && movesCorners) {
+    style[whenSupported('animation')] = smoothed.animation
+    appendAll(motion.keyframes, smoothed.keyframes)
+  }
   const turns = animated.keyframes.some((rule) => /\b(rotate|scale):/.test(rule))
-  if (turns && node.rotation !== 0 && style.transform === `rotate(${node.rotation}deg)`) {
-    delete style.transform
+  if (
+    turns &&
+    node.rotation !== 0 &&
+    'transform' in style &&
+    style.transform.startsWith(`rotate(${node.rotation}deg)`)
+  ) {
+    const skew = skewCSS(node)
+    if (skew) style.transform = skew
+    else delete style.transform
     style.rotate = `${node.rotation}deg`
   }
   style.animation = animated.animation
   appendAll(motion.keyframes, animated.keyframes)
-  const played = layerMotion({ node, timeline, styleOf, easingOf: resolveEasing, plays })
+  const script = { node, timeline, easingOf: resolveEasing, plays }
+  const played = layerMotion({ ...script, styleOf })
+  const playedSmoothed = movesCorners
+    ? layerMotion({ ...script, styleOf: (layer) => scriptedShape(smoothedStyleOf(layer)) })
+    : null
+  if (played && playedSmoothed) played.smoothed = playedSmoothed
   return { ...element, inlineStyle: style, ...(played && { motion: played }) }
 }
 

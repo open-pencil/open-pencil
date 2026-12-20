@@ -44,6 +44,11 @@
       "import": "./dist/canvas/statuses/index.js",
       "default": "./dist/canvas/statuses/index.js"
     },
+    "./canvas/title-buttons": {
+      "types": "./dist/canvas/title-buttons/index.d.ts",
+      "import": "./dist/canvas/title-buttons/index.js",
+      "default": "./dist/canvas/title-buttons/index.js"
+    },
     "./canvas/surface": {
       "types": "./dist/canvas/surface/index.d.ts",
       "import": "./dist/canvas/surface/index.js",

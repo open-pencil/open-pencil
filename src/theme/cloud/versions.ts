@@ -20,7 +20,6 @@ export default {
     actions:
       'invisible absolute top-1.5 inset-e-3 group-focus-within/item:visible group-hover/item:visible group-data-[selected]/item:visible group-data-[menu-open]/item:visible',
     more: 'flex justify-center px-3 py-2',
-    status: 'px-4 py-3 text-xs text-muted',
-    menuIndicator: 'absolute inset-s-2'
+    status: 'px-4 py-3 text-xs text-muted'
   }
 } as const

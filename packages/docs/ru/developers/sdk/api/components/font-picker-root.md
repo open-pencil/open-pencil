@@ -20,6 +20,11 @@ description: Компонент выбора шрифта с поиском на
     { name: 'emptyClass', type: 'string | undefined', description: 'Необязательный класс пустого состояния.' },
     { name: 'emptySearchText', type: 'string | undefined', description: 'Текст, когда поиск не дал результатов.' },
     { name: 'emptyFontsText', type: 'string | undefined', description: 'Текст, когда шрифты недоступны.' },
+    { name: 'accessPromptText', type: 'string | undefined', description: 'Текст до того, как разрешён доступ к установленным шрифтам.' },
+    { name: 'accessDeniedText', type: 'string | undefined', description: 'Текст, когда в доступе к установленным шрифтам отказано.' },
+    { name: 'accessUnsupportedText', type: 'string | undefined', description: 'Текст, когда браузер не умеет перечислять установленные шрифты.' },
+    { name: 'allowAccessLabel', type: 'string | undefined', description: 'Надпись кнопки, которая запрашивает доступ.' },
+    { name: 'loadingLabel', type: 'string | undefined', description: 'Надпись этой кнопки, пока шрифты загружаются.' },
     { name: 'emptyFontsHint', type: 'string | undefined', description: 'Дополнительная подсказка при отсутствии шрифтов.' }
   ]"
 />

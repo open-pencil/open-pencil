@@ -1,3 +1,5 @@
+export { ISOMETRIC_FACES, isometricFace, takesSkew } from './isometric'
+export type { IsometricFace } from './isometric'
 export {
   figmaRotation,
   panelNumber,
@@ -87,3 +89,5 @@ export {
   worldXToScreen,
   worldYToScreen
 } from './viewport'
+export { shadowSpread, shadowSpreadBlocker } from './shadows'
+export type { ShadowSpreadBlocker } from './shadows'

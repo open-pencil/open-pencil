@@ -4,7 +4,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { TOUR_KEYS } from '../callout'
 import { previewPill } from '../chrome'
 import type { PlayerParts } from '../player/card'
-import { optionToggle, playToggle, progressSlider, skipButton } from '../player/controls'
+import { moreMenu, optionToggle, playToggle, progressSlider, skipButton } from '../player/controls'
 import { layoutChapter, type ChapterContext } from './chapter'
 import { CHAPTERS } from './names'
 
@@ -26,7 +26,7 @@ export async function createControlsChapter(context: ChapterContext): Promise<Pl
     heading: {
       title: 'They work.',
       subtitle:
-        'Each main component has a behaviour from the panel: a slider, two toggles, a button. In preview they run as real Reka UI controls, drawn by their own variants.'
+        'Each main component has a behaviour from the panel: a slider, two toggles, a button, a menu. In preview they run as real Reka UI controls, drawn by their own variants, and the menu opens over the page.'
     },
     subject: Frame({
       flex: 'col',
@@ -37,12 +37,18 @@ export async function createControlsChapter(context: ChapterContext): Promise<Pl
       rounded: theme.vars.radius,
       bg: theme.vars.surface,
       stroke: theme.vars.line,
-      children: [progressSlider(theme), playToggle(theme), optionToggle(theme), skipButton(theme)]
+      children: [
+        progressSlider(theme),
+        playToggle(theme),
+        optionToggle(theme),
+        skipButton(theme),
+        moreMenu(theme)
+      ]
     }),
     tip: {
       step: 3,
       title: 'Press play',
-      body: 'Open preview and press the play button: it swaps to pause. Drag the slider. Nothing you do in preview changes the document; Reset puts it all back.',
+      body: 'Open preview and press the play button: it swaps to pause. Drag the slider, open the menu. Nothing you do in preview changes the document; Reset puts it all back.',
       keys: TOUR_KEYS.preview,
       where: previewPill(theme)
     }

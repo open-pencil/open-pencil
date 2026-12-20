@@ -18,9 +18,11 @@ import type { HistoryChange } from '@open-pencil/scene-graph/undo'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
+import type { TitleButtonRef, TitleLayout } from '#core/canvas/labels/title/types'
 import type { RenderLayer } from '#core/canvas/renderer/pipeline'
 import type { RulerTheme, SkiaRenderer } from '#core/canvas/renderer/skia'
 import type { MeasurementMode, PresenceCursor, SelectionTheme } from '#core/canvas/renderer/types'
+import type { TextMatchOverlay } from '#core/canvas/text-matches/types'
 import type { InterfaceTheme } from '#core/constants'
 import type { ConnectorTarget } from '#core/editor/connectors/attach'
 import type { createUndoReplay, EditorUndoManager, EditorUndoStep } from '#core/editor/history/step'
@@ -30,7 +32,7 @@ import type { ShaderRasterizer } from '#core/editor/shaders/types'
 import type { PenPressEvent, PenReleaseEvent } from '#core/editor/shapes/pen/gesture'
 import type { NodeEditState } from '#core/editor/vector/types'
 import type { ViewportInsets } from '#core/editor/viewport/actions'
-import type { CanvasView, EditorRestrictions } from '#core/editor/views/types'
+import type { CanvasView, EditorRestrictions, LiveRun } from '#core/editor/views/types'
 import type { HeldMotion, RotationPreview, ShapeHandleKind } from '#core/geometry'
 import type { IconProvider } from '#core/icons/provider'
 import type { MutationWithLayout } from '#core/layout/mutations'
@@ -166,6 +168,11 @@ export interface EditorSharedState {
   showGuides?: boolean
   /** Draw the selection's width × height under it, as Figma does; shown unless false. */
   showSizeLabels?: boolean
+  /**
+   * What the titles above frames and components show: their marks, such as a size beside the name,
+   * and the buttons at their right end, such as Play on the frames that can play.
+   */
+  titleLayout?: TitleLayout
   /** The gradient being edited, whose handles the canvas draws and drags. */
   gradientEdit?: GradientEdit | null
   /** The progressive blur being edited, whose start and end the canvas draws and drags. */
@@ -177,6 +184,8 @@ export interface EditorSharedState {
   documentName: string
   /** Design check markers and highlight, shared by every canvas pane. */
   designIssues: DesignIssueOverlay | null
+  /** Where Find found its query, marked in every canvas pane; null while nothing is searched. */
+  textMatches: TextMatchOverlay | null
   /** The layer of the code element around the cursor in a code editor, shown in every pane. */
   codeFocusNodeId: string | null
   /** The deck being presented, or null when none is. */
@@ -309,6 +318,15 @@ export interface EditorViewState {
   focusedSlideId: string | null
   /** What this canvas shows: the design being edited, or running as a preview. */
   canvasView: CanvasView
+  /**
+   * The frames playing in place while the rest of the canvas is edited, each on its own run, by
+   * ID. Read through `liveFrames`, which leaves out the ones that cannot play now.
+   */
+  playingFrames: ReadonlyMap<string, LiveRun>
+  /** The title button under the pointer, which the canvas draws on a tint. */
+  hoveredTitleButton: TitleButtonRef | null
+  /** The layer whose title row the pointer is on, whose buttons shown on hover stay shown. */
+  hoveredTitleRow: string | null
 }
 
 export type NavigationPhase = 'idle' | 'pan' | 'zoom' | 'momentum' | 'settling'
@@ -389,6 +407,11 @@ export interface EditorEvents extends SceneGraphEvents {
    * meanwhile is undone. The history is unchanged.
    */
   'edit:discarded': () => void
+  /**
+   * An edit ended without a step but kept what it changed, as one whose layers were renamed while
+   * it waited does, so the document holds changes outside the history.
+   */
+  'edit:unrecorded': () => void
   /** A press of the pen, before it acts; `cancelGesture` refuses it. */
   'pen:pressed': (event: PenPressEvent) => void
   /** The release ending a press of the pen, before it commits; `cancelGesture` takes it back. */
