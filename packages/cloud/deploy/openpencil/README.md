@@ -123,8 +123,9 @@ migration that tag does not know. The schema stays as the newer release left it,
 code can use because migrations only expand.
 
 Rolling back past a release that raised the collaboration format (`TREE_FORMAT` in
-`@open-pencil/collab`) leaves the rooms that format edited view-only: they keep the format they
-recorded, which the older Worker does not know. Editing returns once a release that knows it is
+`@open-pencil/collab`) takes editing away twice: the older Worker gives builds with the newer
+format view tickets in every room, and the rooms that format edited keep the format they recorded,
+so older builds only view them too. Editing returns once a release that knows the format is
 deployed again, so fix such a release forward.
 
 A release whose migration is itself wrong is fixed forward with a new migration and release.
