@@ -435,20 +435,32 @@ function flowAxes(
     left: Number.parseFloat(computed.left) || 0,
     top: Number.parseFloat(computed.top) || 0
   }
-  const inline = { position: origin.style.position, left: origin.style.left, top: origin.style.top }
-  if (computed.position === 'static') origin.style.position = 'relative'
-  origin.style.left = `${from.left + FLOW_PROBE_PX}px`
-  origin.style.top = `${from.top + FLOW_PROBE_PX}px`
+  const { style } = origin
+  const inline = PROBED_PROPERTIES.map((property) => ({
+    property,
+    value: style.getPropertyValue(property),
+    priority: style.getPropertyPriority(property)
+  }))
+  // Important, so a rule of the page's that is important too does not hold the element still.
+  if (computed.position === 'static') style.setProperty('position', 'relative', 'important')
+  style.setProperty('left', `${from.left + FLOW_PROBE_PX}px`, 'important')
+  style.setProperty('top', `${from.top + FLOW_PROBE_PX}px`, 'important')
   try {
     for (const [holder, rect] of before) {
       const moved = holder.getBoundingClientRect()
       axes.set(holder, { across: moved.left !== rect.left, down: moved.top !== rect.top })
     }
   } finally {
-    Object.assign(origin.style, inline)
+    for (const { property, value, priority } of inline) {
+      if (value === '') style.removeProperty(property)
+      else style.setProperty(property, value, priority)
+    }
   }
   return axes
 }
+
+/** The inline properties `flowAxes` sets to move an element, and puts back as they were. */
+const PROBED_PROPERTIES = ['position', 'left', 'top'] as const
 
 /** The `contain` keywords under which an element holds its fixed boxes itself. */
 const CONTAINS_FIXED_BOXES: ReadonlySet<string> = new Set(['layout', 'paint', 'strict', 'content'])

@@ -8,7 +8,7 @@ import { focusStyles } from '@open-pencil/theme'
 import { useLocale } from '@open-pencil/vue/i18n'
 
 import { codeComponentsDevServer } from '@/app/code/components/dev-server'
-import { placeProjectComponent } from '@/app/code/components/instances'
+import { placeProjectComponent } from '@/app/code/components/place'
 import { useProjectComponents } from '@/app/code/components/project'
 import { useEditorStore } from '@/app/editor/active-store'
 import { toast } from '@/app/shell/ui'
