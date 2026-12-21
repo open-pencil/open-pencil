@@ -9,8 +9,8 @@ import { useAutomationHandlerGlobals } from '#tests/helpers/automation/handlers'
 
 useAutomationHandlerGlobals()
 
-afterEach(() => {
-  for (const tab of getTabsSnapshot()) closeTab(tab.id)
+afterEach(async () => {
+  for (const tab of getTabsSnapshot()) await closeTab(tab.id, 'discard')
 })
 
 test('the open documents with a file are listed in tab order', () => {
