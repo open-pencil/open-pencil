@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs'
 import { corePackagePath } from '#core-tests/helpers/paths'
 import { noop } from 'es-toolkit'
 
+import { expectDefined } from '@open-pencil/test-support/assert'
 import { readFixtureArrayBuffer } from '@open-pencil/test-support/paths'
 
+import { memoryFontReader, readSfntFaces, readTableSubset } from '#core/text/font/installed/sfnt'
 import { OwnFaceNames, readLocalFace } from '#core/text/font/local'
 import { fontFaceName } from '#core/text/font/variation'
 
@@ -54,6 +56,19 @@ describe('readLocalFace', () => {
     const named = localFace('Inter Text', 'Regular', Uint8Array.from(staticFont).buffer)
     expect(await familyOf(readLocalFace([variable, named], 'Inter', 'SemiBold'))).toBe('Inter')
     expect(await readLocalFace([variable], 'Inter', 'Italic')).toBeNull()
+  })
+
+  test('a replacement with the same names cannot borrow the previous file’s weight axis', async () => {
+    const names = new OwnFaceNames()
+    const variable = localFace('Inter Variable', 'Regular', INTER_VARIABLE)
+    expect(await familyOf(readLocalFace([variable], 'Inter', 'Bold', names))).toBe('Inter Variable')
+
+    const reader = memoryFontReader(new Uint8Array(INTER_VARIABLE))
+    const [face] = await readSfntFaces(reader)
+    const tags = face.tables.map((table) => table.tag).filter((tag) => tag !== 'fvar')
+    const replacement = expectDefined(await readTableSubset(reader, face, tags), 'static face')
+    const current = localFace(variable.family, variable.style, replacement)
+    expect(await readLocalFace([current], 'Inter', 'Regular', names)).toBeNull()
   })
 
   test('finds a face Windows lists under a family and style of its own by its font’s names', async () => {

@@ -253,6 +253,9 @@ export function variableFamilyRank(
   return rank === null ? null : ON_WEIGHT_AXIS + OTHER_WIDTH + 1 + rank
 }
 
+/** A platform's short list for a family, or the complete set of installed faces. */
+export type InstalledFaceScope = 'family' | 'catalog'
+
 /**
  * The installed face for a family and style, the closest by `installedFaceRank`, in the order
  * the faces are given. Faces whose font names the family come first, then those whose font gives
@@ -264,7 +267,8 @@ export function variableFamilyRank(
 export function chooseInstalledFace<Face extends InstalledFaceTraits>(
   faces: readonly Face[],
   family: string,
-  style: string
+  style: string,
+  scope: InstalledFaceScope = 'catalog'
 ): Face | undefined {
   for (const name of familyNames(family)) {
     const { own, aliased, listed } = familyFaces(faces, name)
@@ -274,6 +278,8 @@ export function chooseInstalledFace<Face extends InstalledFaceTraits>(
       closestFace(listed, style, listedNames)
     if (found) return found
   }
+  // A file listed under a different family can still name the requested family exactly.
+  if (scope === 'family') return undefined
   return closestFace(
     faces.filter((face) => variableFamily(face, family)),
     style,
@@ -284,13 +290,16 @@ export function chooseInstalledFace<Face extends InstalledFaceTraits>(
 /** Whether `family` is installed only in faces whose outlines the renderer cannot draw. */
 export function hasOnlyUndrawableFaces(
   faces: readonly InstalledFace<unknown>[],
-  family: string
+  family: string,
+  scope: InstalledFaceScope = 'catalog'
 ): boolean {
   const listed = familyNames(family).flatMap((name) => {
     const { own, aliased, listed } = familyFaces(faces, name)
     return [...own, ...aliased, ...listed]
   })
-  listed.push(...faces.filter((face) => variableFamily(face, family)))
+  if (scope === 'catalog') {
+    for (const face of faces) if (variableFamily(face, family)) listed.push(face)
+  }
   return listed.length > 0 && listed.every((face) => !face.drawable)
 }
 
