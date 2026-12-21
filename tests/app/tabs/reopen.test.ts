@@ -53,13 +53,20 @@ test('the desktop hears the open files at once and again only when they change',
   expect(told).toEqual([['/work/a.fig'], ['/work/a.fig', '/work/b.fig'], []])
 })
 
-test('a desktop that cannot be told leaves the editor working', async () => {
+test('a desktop that cannot be told leaves the editor working and is told again', async () => {
+  const files = ref(['/work/a.fig'])
+  const told: string[][] = []
   const stop = followOpenDocumentFiles(
-    () => ['/work/a.fig'],
-    async () => {
-      throw new Error('no desktop')
+    () => [...files.value],
+    async (paths) => {
+      told.push(paths)
+      if (told.length === 1) throw new Error('no desktop')
     }
   )
   await nextTick()
+  files.value = ['/work/a.fig', '/work/b.fig']
+  await nextTick()
   stop()
+
+  expect(told).toEqual([['/work/a.fig'], ['/work/a.fig', '/work/b.fig']])
 })

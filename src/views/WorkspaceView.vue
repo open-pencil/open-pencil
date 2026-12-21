@@ -235,15 +235,12 @@ async function selectNodeByName(name: string): Promise<boolean> {
 
 async function openPendingAssociatedFiles(): Promise<void> {
   const files = await invoke<PendingOpenFile[]>('take_pending_open')
-  try {
-    await openPendingFiles(files, {
-      openPaths: openDocumentFiles,
-      selectByName: selectNodeByName,
-      notify: toast.info
-    })
-  } finally {
-    finishPendingOpens(files.map((file) => file.path))
-  }
+  await openPendingFiles(
+    files,
+    { openPaths: openDocumentFiles, selectByName: selectNodeByName, notify: toast.info },
+    undefined,
+    (file) => finishPendingOpens([file.path])
+  )
 }
 
 // A deep link can block this drain on a modal file picker, so a second event must
