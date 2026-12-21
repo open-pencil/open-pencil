@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 import { resolveEditorProfile } from '@open-pencil/core'
+import type { SceneNode } from '@open-pencil/scene-graph'
 import { guideOwnersOnPage, type CanvasGuide } from '@open-pencil/scene-graph/guides'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
@@ -23,6 +24,17 @@ function canEditGuides() {
   )
 }
 
+// Imported instances and component sets can carry guides, but moveGuide rejects them.
+function canMoveGuides({ type }: SceneNode) {
+  return type === 'CANVAS' || type === 'FRAME' || type === 'COMPONENT'
+}
+
+function editableOwner(id: string) {
+  const node = store.graph.getNode(id)
+  if (node && canMoveGuides(node) && store.graph.pageOf(id) === store.state.currentPageId)
+    return node
+}
+
 // A copied frame keeps its guides' ids. Use the owner as well, even for coincident guides.
 function guideKey(ownerId: string, guide: CanvasGuide) {
   return JSON.stringify([ownerId, guide.id, guide.axis])
@@ -30,7 +42,7 @@ function guideKey(ownerId: string, guide: CanvasGuide) {
 
 const choices = useSceneComputed(() => {
   if (!canEditGuides()) return []
-  const owners = guideOwnersOnPage(store.graph, store.state.currentPageId)
+  const owners = guideOwnersOnPage(store.graph, store.state.currentPageId).filter(canMoveGuides)
   return owners.flatMap((owner, i) =>
     owner.guides.map((guide, j) => ({
       value: guideKey(owner.id, guide),
@@ -46,18 +58,16 @@ function choose(value: string) {
   const chosen = choices.value.find((item) => item.value === value)
   if (!chosen) return
   const { ownerId, guideId } = chosen
-  const owner = store.graph.getNode(ownerId)
-  if (!owner || store.graph.pageOf(ownerId) !== store.state.currentPageId) return
-  if (!owner.guides.some((item) => guideKey(ownerId, item) === value)) return
-  draft.value = undefined
+  const owner = editableOwner(ownerId)
+  if (!owner?.guides.some((item) => guideKey(ownerId, item) === value)) return
   store.setSelectedGuide({ ownerId, guideId })
 }
 
 const current = useSceneComputed(() => {
   const { selected } = store.state.guides
   if (!selected || !canEditGuides()) return
-  const owner = store.graph.getNode(selected.ownerId)
-  if (!owner || store.graph.pageOf(owner.id) !== store.state.currentPageId) return
+  const owner = editableOwner(selected.ownerId)
+  if (!owner) return
   const guide = owner.guides.find((item) => item.id === selected.guideId)
   if (!guide) return
 
@@ -66,8 +76,10 @@ const current = useSceneComputed(() => {
   const edge = x ? t.constraintLeft : t.constraintTop
   const origin = owner.type === 'CANVAS' ? `${owner.name} (0, 0)` : `${edge} · ${owner.name}`
   const label = `${t.layoutGrids} · ${origin}`
+  const key = guideKey(owner.id, guide)
   return {
-    key: guideKey(owner.id, guide),
+    key,
+    fieldKey: `${key}:${guide.position}`,
     position: guide.position,
     axis: x ? 'X' : 'Y',
     label,
@@ -78,16 +90,23 @@ const current = useSceneComputed(() => {
       commit(position: number, previous: number) {
         draft.value = undefined
         if (store.state.guides.selected !== selected || !canEditGuides()) return
-        if (store.graph.pageOf(selected.ownerId) !== store.state.currentPageId) return
-        const live = store.graph
-          .getNode(selected.ownerId)
-          ?.guides.find((item) => item.id === selected.guideId)
+        const live = editableOwner(selected.ownerId)?.guides.find(
+          (item) => item.id === selected.guideId
+        )
         if (live?.axis === guide.axis && live.position === previous)
           store.moveGuide(selected.ownerId, selected.guideId, position)
       }
     }
   }
 })
+
+// Reset our numeric preview and the keyed field's text expression together.
+watch(
+  () => current.value?.fieldKey,
+  () => {
+    draft.value = undefined
+  }
+)
 </script>
 
 <template>
@@ -97,6 +116,7 @@ const current = useSceneComputed(() => {
       :label="panels.layoutGrids"
       :placeholder="panels.none"
       :options="choices"
+      @keydown.delete.stop
       @update:model-value="choose"
     >
       <template #option="{ option }">
@@ -105,7 +125,7 @@ const current = useSceneComputed(() => {
     </AppSelect>
     <NumberField
       v-if="current"
-      :key="current.key"
+      :key="current.fieldKey"
       :icon="current.axis"
       :aria-label="current.fieldLabel"
       suffix="px"

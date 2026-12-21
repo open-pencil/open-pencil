@@ -3,15 +3,19 @@ import type { Page } from '@playwright/test'
 import { RULER_SIZE } from '@open-pencil/core/constants'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import type * as GuideScenes from './copied-guides/scene'
+import { pageScene } from './page-scene'
+
 export class CanvasGuideDriver {
+  readonly scenes = pageScene<typeof GuideScenes>(
+    () => this.page,
+    '/tests/helpers/canvas/copied-guides/scene.ts'
+  )
+
   constructor(private readonly page: Page) {}
 
   frame() {
-    return this.page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('Editor unavailable')
-      return store.createShape('FRAME', 120, 80, 300, 480)
-    })
+    return this.scenes.build('frame')
   }
 
   activePage() {

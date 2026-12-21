@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { makeTwinGuides } from '#tests/helpers/canvas/guide-picker'
 import { CanvasGuideDriver } from '#tests/helpers/canvas/guides'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 
@@ -11,11 +10,39 @@ async function setup(page: Page) {
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
-  const twins = await makeTwinGuides(page)
+  const driver = new CanvasGuideDriver(page)
+  const twins = await driver.scenes.build('twins')
   const picker = page.getByRole('combobox', { name: /Layout guide/i })
   await expect(picker).toBeVisible()
-  return { ...twins, picker, canvas, driver: new CanvasGuideDriver(page) }
+  return { ...twins, picker, canvas, driver }
 }
+
+test('only guides that the editor can move are offered', async ({ page }) => {
+  const { picker, driver, canvas } = await setup(page)
+  await driver.scenes.build('mixedOwners')
+  await picker.press('Space')
+  await expect(page.getByRole('option', { name: /COMPONENT$/ })).toHaveCount(1)
+  await expect(page.getByRole('option', { name: /INSTANCE|COMPONENT_SET/ })).toHaveCount(0)
+  canvas.assertNoErrors()
+})
+
+test('Delete and Backspace on the closed picker leave the selected guide intact', async ({
+  page
+}) => {
+  const { picker, first, driver, canvas } = await setup(page)
+  await picker.press('Space')
+  await page.keyboard.press('Home')
+  await expect(page.getByRole('option', { name: /Card/ }).first()).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(picker).toBeFocused()
+  expect((await driver.state()).selected?.ownerId).toBe(first)
+  for (const key of ['Delete', 'Backspace']) {
+    await page.keyboard.press(key)
+    await expect(picker).toBeFocused()
+    expect(await driver.positions(first)).toEqual([80])
+  }
+  canvas.assertNoErrors()
+})
 
 test('keyboard chooses just the copied guide and edits it in one undo step', async ({ page }) => {
   const { picker, first, second, other, driver, canvas } = await setup(page)

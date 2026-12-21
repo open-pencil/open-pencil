@@ -49,25 +49,30 @@ test('frame and page guides have separate edits in platform undo history', async
   canvas.assertNoErrors()
 })
 
-test('an intervening edit wins without a phantom history entry', async ({ page }) => {
-  await mockFontsource(page, [])
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  const driver = new CanvasGuideDriver(page)
-  await driver.addFromRuler('x', 240, 150)
-  const before = await driver.state()
-  const x = page.getByRole('spinbutton', { name: /X Axis/ })
-  await x.focus()
-  await expect(x).toBeFocused()
-  await page.keyboard.type('*2')
-  await driver.moveWhileTyping(61)
-  await page.keyboard.press('Enter')
-  expect((await driver.state()).guides?.[0]?.position).toBe(61)
-  await page.keyboard.press('ControlOrMeta+z')
-  await expect.poll(async () => (await driver.state()).guides).toEqual(before.guides)
-  canvas.assertNoErrors()
-})
+for (const draft of ['73', '*2']) {
+  test(`an intervening edit replaces ${draft} without a phantom history entry`, async ({
+    page
+  }) => {
+    await mockFontsource(page, [])
+    await page.goto('/?test')
+    const canvas = new CanvasHelper(page)
+    await canvas.waitForInit()
+    const driver = new CanvasGuideDriver(page)
+    await driver.addFromRuler('x', 240, 150)
+    const before = await driver.state()
+    const x = page.getByRole('spinbutton', { name: /X Axis/ })
+    await x.focus()
+    await expect(x).toBeFocused()
+    await page.keyboard.type(draft)
+    await driver.moveWhileTyping(61)
+    await expect(x).toHaveText(/^X\s*61\s*px$/)
+    await page.keyboard.press('Enter')
+    expect((await driver.state()).guides?.[0]?.position).toBe(61)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(async () => (await driver.state()).guides).toEqual(before.guides)
+    canvas.assertNoErrors()
+  })
+}
 
 test('a draft cannot follow selection onto another guide at the same coordinate', async ({
   page
@@ -88,6 +93,7 @@ test('a draft cannot follow selection onto another guide at the same coordinate'
   await expect(field).toBeFocused()
   await page.keyboard.type('73')
   await driver.switchWhileTyping()
+  await expect(page.getByRole('spinbutton', { name: /Y Axis/ })).toHaveText(/^Y\s*180\s*px$/)
   expect((await driver.state()).guides).toEqual(before.guides)
   canvas.assertNoErrors()
 })
