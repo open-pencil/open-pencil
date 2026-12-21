@@ -20,6 +20,8 @@ pub enum Agent {
     Antigravity,
     Cursor,
     GrokBuild,
+    // The editor names this agent `opencode`, not the kebab-case `open-code`.
+    #[serde(alias = "opencode")]
     OpenCode,
 }
 
@@ -411,7 +413,7 @@ mod tests {
         assert_eq!(launch.cwd.as_deref(), Some(workspace));
         assert!(launch.env.is_empty());
         assert_eq!(launch.protocol, Protocol::Acp(Agent::Antigravity, false));
-        let launch = request(serde_json::json!({ "kind": "agent", "agent": "open-code" }))
+        let launch = request(serde_json::json!({ "kind": "agent", "agent": "opencode" }))
             .launch(&context(workspace))
             .unwrap();
         assert_eq!(launch.program, "opencode");
