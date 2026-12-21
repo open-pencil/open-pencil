@@ -1,0 +1,1 @@
+- Installing a beta from npm installs that beta's own OpenPencil packages, instead of the newest nightly's (#3053).
