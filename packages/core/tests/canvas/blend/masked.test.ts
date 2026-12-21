@@ -4,41 +4,37 @@ import { effect } from '#core-tests/canvas/blur/helpers'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import {
-  SceneGraph,
-  type BlendMode,
-  type Fill,
-  type SceneNode,
-  type VectorNetwork
-} from '@open-pencil/scene-graph'
+import { SceneGraph, type BlendMode, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { drawMaskedOverBackdrop } from '#core/canvas/blend/modes'
 import { recordPicture } from '#core/canvas/renderer/picture'
 import { renderPagesToPDF } from '#core/io/formats/pdf'
 
-const SIZE = 40
-const STRIPE = 4
-const BOX = { width: SIZE, height: SIZE }
+import {
+  BOX,
+  SIZE,
+  createBlendCanvas,
+  expectChannelsNear,
+  expectNear,
+  grey,
+  greyBackdrop,
+  nothing,
+  premultiplied,
+  solid,
+  squareNetwork,
+  stripes,
+  type Scene
+} from './helpers'
 
 const ck = await getCanvasKit()
 const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
 afterAll(() => renderer.destroy())
 
-type Scene = (graph: SceneGraph, pageId: string) => void
-
-const nothing: Scene = () => undefined
-
-const solid = (
-  r: number,
-  g: number,
-  b: number,
-  opacity = 1,
-  blendMode: BlendMode = 'NORMAL'
-): Fill => ({ type: 'SOLID', color: { r, g, b, a: 1 }, opacity, visible: true, blendMode })
-
-const grey = (value: number, opacity = 1, blendMode: BlendMode = 'NORMAL'): Fill =>
-  solid(value, value, value, opacity, blendMode)
+const { readPixels, renderPixel, renderCenter, renderMiddleRowRed } = createBlendCanvas(
+  ck,
+  renderer
+)
 
 const verticalGradient = (
   r: number,
@@ -58,80 +54,8 @@ const verticalGradient = (
   gradientTransform: { m00: 0, m01: -1, m02: 1, m10: 1, m11: 0, m12: 0 }
 })
 
-const greyBackdrop =
-  (opacity = 1, value = 0.5): Scene =>
-  (graph, pageId) => {
-    graph.createNode('RECTANGLE', pageId, { ...BOX, fills: [grey(value, opacity)] })
-  }
-
-const stripes =
-  (a: Fill, b: Fill): Scene =>
-  (graph, pageId) => {
-    graph.createNode('RECTANGLE', pageId, { ...BOX, fills: [a] })
-    for (let x = 0; x < SIZE; x += STRIPE * 2) {
-      graph.createNode('RECTANGLE', pageId, { x, width: STRIPE, height: SIZE, fills: [b] })
-    }
-  }
-
 const redBlueStripes = stripes(solid(0, 0, 1), solid(1, 0, 0))
 const bwStripes = stripes(grey(0), grey(1))
-
-function renderScene(build: Scene, under: Scene): void {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  under(graph, page.id)
-  build(graph, page.id)
-  renderer.pageId = page.id
-  const canvas = renderer.surface.getCanvas()
-  canvas.clear(ck.TRANSPARENT)
-  renderer.renderSceneToCanvas(canvas, graph, page.id)
-}
-
-function readPixels(x: number, y: number, width: number): number[] {
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = expectDefined(
-      image.readPixels(x, y, {
-        width,
-        height: 1,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return Array.from(pixels)
-  } finally {
-    image.delete()
-  }
-}
-
-const renderPixel = (x: number, y: number, build: Scene, under = greyBackdrop()): number[] => {
-  renderScene(build, under)
-  return readPixels(x, y, 1)
-}
-
-const renderCenter = (build: Scene, under = greyBackdrop()): number[] =>
-  renderPixel(SIZE / 2, SIZE / 2, build, under)
-
-const renderMiddleRowRed = (build: Scene, under: Scene): number[] => {
-  renderScene(build, under)
-  return readPixels(0, SIZE / 2, SIZE).filter((_, index) => index % 4 === 0)
-}
-
-const expectNear = (actual: number, expected: number): void => {
-  expect(Math.abs(actual - expected)).toBeLessThan(2)
-}
-
-const expectChannelsNear = (actual: number[], expected: number[]): void => {
-  expected.forEach((channel, index) => expectNear(actual[index], channel))
-}
-
-const premultiplied = (pixel: number[]): number[] => [
-  ...pixel.slice(0, 3).map((channel) => (channel * pixel[3]) / 255),
-  pixel[3]
-]
 
 const addMask = (graph: SceneGraph, parentId: string, props: Partial<SceneNode> = {}): SceneNode =>
   graph.createNode('RECTANGLE', parentId, {
@@ -159,21 +83,6 @@ const maskedRun = (
         blendMode: layer.blendMode ?? 'NORMAL'
       })
     }
-  }
-}
-
-function squareNetwork(regionFills: Fill[]): VectorNetwork {
-  const corners = [
-    { x: 0, y: 0 },
-    { x: SIZE, y: 0 },
-    { x: SIZE, y: SIZE },
-    { x: 0, y: SIZE }
-  ]
-  const straight = { tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
-  return {
-    vertices: corners,
-    segments: corners.map((_, index) => ({ start: index, end: (index + 1) % 4, ...straight })),
-    regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2, 3]], fills: regionFills }]
   }
 }
 
@@ -397,6 +306,27 @@ describe('masked backdrop blending on translucent and bounded regions', () => {
     const backdrop = renderMiddleRowRed(nothing, bwStripes)
     const opaque = renderMiddleRowRed(maskedBlur(1), bwStripes)
     const half = renderMiddleRowRed(maskedBlur(0.5), bwStripes)
+    expect(opaque).not.toEqual(backdrop)
+    half.forEach((red, x) => expectNear(red, (opaque[x] + backdrop[x]) / 2))
+  })
+
+  test('blurs the backdrop for a translucent NORMAL layer with BACKGROUND_BLUR under a mask', () => {
+    const maskedNormalBlur =
+      (layerOpacity: number): Scene =>
+      (graph, pageId) => {
+        const group = graph.createNode('GROUP', pageId, BOX)
+        addMask(graph, group.id, { opacity: 1 })
+        graph.createNode('RECTANGLE', group.id, {
+          ...BOX,
+          blendMode: 'NORMAL',
+          opacity: layerOpacity,
+          fills: [grey(1, 0.01)],
+          effects: [effect('BACKGROUND_BLUR', 4)]
+        })
+      }
+    const backdrop = renderMiddleRowRed(nothing, bwStripes)
+    const opaque = renderMiddleRowRed(maskedNormalBlur(1), bwStripes)
+    const half = renderMiddleRowRed(maskedNormalBlur(0.5), bwStripes)
     expect(opaque).not.toEqual(backdrop)
     half.forEach((red, x) => expectNear(red, (opaque[x] + backdrop[x]) / 2))
   })

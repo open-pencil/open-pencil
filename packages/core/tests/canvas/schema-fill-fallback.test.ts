@@ -28,6 +28,7 @@ function createRenderer() {
   }
 
   return asRenderer({
+    backdropFreeLayers: [],
     fontGeneration: 0,
     viewportImageRendering: false,
     renderingSceneBacking: false,

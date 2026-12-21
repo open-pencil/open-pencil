@@ -80,18 +80,14 @@ function childDrawsWithBackdrop(
   if (!effective.visible || (overlays && heldBackByMotion(effective, overlays))) {
     return false
   }
-  if (needsIsolatedBlendLayer(effective.blendMode)) {
+  if (needsIsolatedBlendLayer(effective.blendMode) || ownEffectsSeeBackdrop(effective)) {
     return true
   }
   const opacity = overlays ? effectiveOpacity(effective, overlays) : effective.opacity
   if (opensIsolatedLayer(effective, opacity)) {
     return false
   }
-  return (
-    paintsBlend(effective) ||
-    ownEffectsSeeBackdrop(effective) ||
-    childrenDrawWithBackdrop(graph, effective, overlays)
-  )
+  return paintsBlend(effective) || childrenDrawWithBackdrop(graph, effective, overlays)
 }
 
 function childrenDrawWithBackdrop(
@@ -157,14 +153,17 @@ function fadesOverBackdrop(
   opacity: number,
   overlays?: RenderOverlays
 ): boolean {
-  return (
-    opacity < 1 &&
-    node.blendMode === 'PASS_THROUGH' &&
-    !insideBackdropFreeLayer(r) &&
-    (paintsBlend(node) ||
+  if (opacity >= 1 || insideBackdropFreeLayer(r)) {
+    return false
+  }
+  if (node.blendMode === 'PASS_THROUGH') {
+    return (
+      paintsBlend(node) ||
       ownEffectsSeeBackdrop(node) ||
-      childrenDrawWithBackdrop(graph, node, overlays))
-  )
+      childrenDrawWithBackdrop(graph, node, overlays)
+    )
+  }
+  return node.blendMode === 'NORMAL' && ownEffectsSeeBackdrop(node)
 }
 
 function saveNodeLayer(
