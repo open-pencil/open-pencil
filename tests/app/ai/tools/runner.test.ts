@@ -51,9 +51,9 @@ test('read-only documents allow listing but refuse all page and folder edits', a
   const release = await lock.acquireDocumentEdit(store)
   // The document turns read-only only once the call waits in line, past its own first check.
   const controller = new AbortController()
-  const inLine = createDeferred<void>()
+  const inLine = createDeferred<undefined>()
   lock.watchDocumentTurns(controller.signal, (turn) => {
-    if (turn === 'queued') inLine.resolve()
+    if (turn === 'queued') inLine.resolve(undefined)
   })
   const queued = call('create_page', { name: 'Queued' }, controller.signal)
   try {
