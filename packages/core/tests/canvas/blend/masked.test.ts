@@ -288,7 +288,7 @@ describe('masked backdrop blending on translucent and bounded regions', () => {
     const inset = 8
     const area = { x: inset, y: inset, width: SIZE - inset * 2, height: SIZE - inset * 2 }
     const maskedBlur =
-      (opacity: number): Scene =>
+      (opacity: number, blurred = true): Scene =>
       (graph, pageId) => {
         const group = graph.createNode('GROUP', pageId, BOX)
         graph.createNode('RECTANGLE', group.id, {
@@ -300,19 +300,20 @@ describe('masked backdrop blending on translucent and bounded regions', () => {
         graph.createNode('RECTANGLE', group.id, {
           ...area,
           fills: [grey(1, 0.01)],
-          effects: [effect('BACKGROUND_BLUR', 6)]
+          effects: blurred ? [effect('BACKGROUND_BLUR', 6)] : []
         })
       }
     const backdrop = renderMiddleRowRed(nothing, bwStripes)
     const opaque = renderMiddleRowRed(maskedBlur(1), bwStripes)
     const half = renderMiddleRowRed(maskedBlur(0.5), bwStripes)
-    expect(opaque).not.toEqual(backdrop)
+    expect(opaque).not.toEqual(renderMiddleRowRed(maskedBlur(1, false), bwStripes))
+    expect(half).not.toEqual(renderMiddleRowRed(maskedBlur(0.5, false), bwStripes))
     half.forEach((red, x) => expectNear(red, (opaque[x] + backdrop[x]) / 2))
   })
 
   test('blurs the backdrop for a translucent NORMAL layer with BACKGROUND_BLUR under a mask', () => {
     const maskedNormalBlur =
-      (layerOpacity: number): Scene =>
+      (layerOpacity: number, blurred = true): Scene =>
       (graph, pageId) => {
         const group = graph.createNode('GROUP', pageId, BOX)
         addMask(graph, group.id, { opacity: 1 })
@@ -321,14 +322,41 @@ describe('masked backdrop blending on translucent and bounded regions', () => {
           blendMode: 'NORMAL',
           opacity: layerOpacity,
           fills: [grey(1, 0.01)],
-          effects: [effect('BACKGROUND_BLUR', 4)]
+          effects: blurred ? [effect('BACKGROUND_BLUR', 4)] : []
         })
       }
     const backdrop = renderMiddleRowRed(nothing, bwStripes)
     const opaque = renderMiddleRowRed(maskedNormalBlur(1), bwStripes)
     const half = renderMiddleRowRed(maskedNormalBlur(0.5), bwStripes)
-    expect(opaque).not.toEqual(backdrop)
+    expect(opaque).not.toEqual(renderMiddleRowRed(maskedNormalBlur(1, false), bwStripes))
+    expect(half).not.toEqual(renderMiddleRowRed(maskedNormalBlur(0.5, false), bwStripes))
     half.forEach((red, x) => expectNear(red, (opaque[x] + backdrop[x]) / 2))
+  })
+
+  test('keeps a translucent NORMAL group with BACKGROUND_BLUR from blending a MULTIPLY child with the backdrop under a mask', () => {
+    const maskedNormalGroup =
+      (blurred: boolean): Scene =>
+      (graph, pageId) => {
+        const maskGroup = graph.createNode('GROUP', pageId, BOX)
+        addMask(graph, maskGroup.id, { opacity: 1 })
+        const frame = graph.createNode('FRAME', maskGroup.id, {
+          ...BOX,
+          blendMode: 'NORMAL',
+          opacity: 0.5,
+          fills: [grey(1, 0.01)],
+          effects: blurred ? [effect('BACKGROUND_BLUR', 4)] : []
+        })
+        graph.createNode('RECTANGLE', frame.id, {
+          ...BOX,
+          fills: [grey(0.4)],
+          blendMode: 'MULTIPLY'
+        })
+      }
+    // Isolated NORMAL group blends MULTIPLY against its own 1% white fill, not the 50% grey backdrop.
+    expectChannelsNear(
+      renderCenter(maskedNormalGroup(true)),
+      renderCenter(maskedNormalGroup(false))
+    )
   })
 
   test('matches direct draw when recorded into an SkPicture and replayed', () => {

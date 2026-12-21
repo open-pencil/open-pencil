@@ -268,7 +268,7 @@ describe('background blur and pass-through opacity', () => {
   })
 
   test('fades the background blur of a translucent NORMAL shape over the backdrop', () => {
-    const blurredNormal = (opacity: number): Scene => {
+    const blurredNormal = (opacity: number, blurred = true): Scene => {
       return (graph, pageId) => {
         graph.createNode('RECTANGLE', pageId, {
           width: SIZE,
@@ -276,15 +276,65 @@ describe('background blur and pass-through opacity', () => {
           blendMode: 'NORMAL',
           fills: [grey(1, 0.01)],
           opacity,
-          effects: [effect('BACKGROUND_BLUR', 4)]
+          effects: blurred ? [effect('BACKGROUND_BLUR', 4)] : []
         })
       }
     }
     const backdrop = renderMiddleRowRed(nothing, stripes)
     const opaque = renderMiddleRowRed(blurredNormal(1), stripes)
     const half = renderMiddleRowRed(blurredNormal(0.5), stripes)
-    expect(opaque).not.toEqual(backdrop)
+    expect(opaque).not.toEqual(renderMiddleRowRed(blurredNormal(1, false), stripes))
+    expect(half).not.toEqual(renderMiddleRowRed(blurredNormal(0.5, false), stripes))
     half.forEach((red, x) => expectNear(red, (opaque[x] + backdrop[x]) / 2))
+  })
+
+  test('keeps a translucent NORMAL layer isolated when its blur does not draw or a child blends', () => {
+    const skippedBlur: Scene = (graph, pageId) => {
+      graph.createNode('RECTANGLE', pageId, {
+        width: SIZE,
+        height: SIZE,
+        blendMode: 'NORMAL',
+        opacity: 0.5,
+        fills: [],
+        strokes: [{ ...grey(0.4, 1, 'MULTIPLY'), weight: SIZE * 2, align: 'CENTER' }],
+        strokeWeight: SIZE * 2,
+        strokeAlign: 'CENTER',
+        effects: [effect('BACKGROUND_BLUR', 4)]
+      })
+    }
+    const skippedControl: Scene = (graph, pageId) => {
+      graph.createNode('RECTANGLE', pageId, {
+        width: SIZE,
+        height: SIZE,
+        blendMode: 'NORMAL',
+        opacity: 0.5,
+        fills: [],
+        strokes: [{ ...grey(0.4, 1, 'MULTIPLY'), weight: SIZE * 2, align: 'CENTER' }],
+        strokeWeight: SIZE * 2,
+        strokeAlign: 'CENTER'
+      })
+    }
+    expectChannelsNear(renderCenter(skippedBlur), renderCenter(skippedControl))
+
+    const normalGroup = (blurred: boolean): Scene => {
+      return (graph, pageId) => {
+        const frame = graph.createNode('FRAME', pageId, {
+          width: SIZE,
+          height: SIZE,
+          blendMode: 'NORMAL',
+          opacity: 0.5,
+          fills: [grey(1, 0.01)],
+          effects: blurred ? [effect('BACKGROUND_BLUR', 4)] : []
+        })
+        graph.createNode('RECTANGLE', frame.id, {
+          width: SIZE,
+          height: SIZE,
+          fills: [grey(0.4)],
+          blendMode: 'MULTIPLY'
+        })
+      }
+    }
+    expectChannelsNear(renderCenter(normalGroup(true)), renderCenter(normalGroup(false)))
   })
 
   test('blurs under a translucent frame whether or not a child blends', () => {

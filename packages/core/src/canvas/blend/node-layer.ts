@@ -6,6 +6,7 @@ import { isRecordingPatternTile } from '#core/canvas/patterns/tiles'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import type { RenderOverlays } from '#core/canvas/renderer/types'
 import { backdropReach } from '#core/canvas/renderer/visual-bounds'
+import { showsBackgroundBlur } from '#core/geometry/shadows'
 
 import { needsIsolatedBlendLayer, saveBlendedLayer, saveLayerOverBackdrop } from './modes'
 
@@ -62,13 +63,34 @@ function opensIsolatedLayer(node: SceneNode, opacity = node.opacity): boolean {
   return opacity < 1 && node.blendMode !== 'PASS_THROUGH'
 }
 
-function ownEffectsSeeBackdrop(node: SceneNode): boolean {
+function ownEffectsSeeBackdrop(graph: SceneGraph, node: SceneNode): boolean {
   for (const effect of node.effects) {
-    if (effect.visible && (effect.type === 'BACKGROUND_BLUR' || effect.type === 'GLASS')) {
+    if (!effect.visible) {
+      continue
+    }
+    if (effect.type === 'GLASS') {
+      return true
+    }
+    if (effect.type === 'BACKGROUND_BLUR' && showsBackgroundBlur(graph, node)) {
       return true
     }
   }
   return false
+}
+
+function normalEffectsFadeOverBackdrop(
+  graph: SceneGraph,
+  node: SceneNode,
+  overlays?: RenderOverlays
+): boolean {
+  // Keep NORMAL isolation when the node's own paints or children blend; only fade over the backdrop
+  // when its sole backdrop dependency is an active BACKGROUND_BLUR or GLASS effect.
+  return (
+    node.blendMode === 'NORMAL' &&
+    ownEffectsSeeBackdrop(graph, node) &&
+    !paintsBlend(node) &&
+    !childrenDrawWithBackdrop(graph, node, overlays)
+  )
 }
 
 function childDrawsWithBackdrop(
@@ -80,14 +102,18 @@ function childDrawsWithBackdrop(
   if (!effective.visible || (overlays && heldBackByMotion(effective, overlays))) {
     return false
   }
-  if (needsIsolatedBlendLayer(effective.blendMode) || ownEffectsSeeBackdrop(effective)) {
+  if (needsIsolatedBlendLayer(effective.blendMode)) {
     return true
   }
   const opacity = overlays ? effectiveOpacity(effective, overlays) : effective.opacity
   if (opensIsolatedLayer(effective, opacity)) {
-    return false
+    return normalEffectsFadeOverBackdrop(graph, effective, overlays)
   }
-  return paintsBlend(effective) || childrenDrawWithBackdrop(graph, effective, overlays)
+  return (
+    paintsBlend(effective) ||
+    ownEffectsSeeBackdrop(graph, effective) ||
+    childrenDrawWithBackdrop(graph, effective, overlays)
+  )
 }
 
 function childrenDrawWithBackdrop(
@@ -159,11 +185,11 @@ function fadesOverBackdrop(
   if (node.blendMode === 'PASS_THROUGH') {
     return (
       paintsBlend(node) ||
-      ownEffectsSeeBackdrop(node) ||
+      ownEffectsSeeBackdrop(graph, node) ||
       childrenDrawWithBackdrop(graph, node, overlays)
     )
   }
-  return node.blendMode === 'NORMAL' && ownEffectsSeeBackdrop(node)
+  return normalEffectsFadeOverBackdrop(graph, node, overlays)
 }
 
 function saveNodeLayer(
