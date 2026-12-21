@@ -3,6 +3,7 @@
  * their framework and answers with what they rendered. How a component is found is the frame's
  * own: one compiles the source it is sent, another imports a module of the project it runs in.
  */
+import { matchesKeyboardEvent, type HotkeyChord } from '@tanstack/hotkeys'
 import * as v from 'valibot'
 
 import { createMutex } from '@open-pencil/std/async'
@@ -89,6 +90,9 @@ const SETTLE_MS = 3 * SECOND_MS
 
 /** How long a request past its deadline is given to let go of the page before the next enters. */
 const WIND_DOWN_MS = SECOND_MS
+
+/** The key that leaves a component shown live, when the component does nothing with it. */
+const LEAVE_SHORTCUT: HotkeyChord = 'Escape'
 
 /** Settles once `image` has loaded or failed to. */
 function loaded(image: HTMLImageElement): Promise<void> {
@@ -286,7 +290,9 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
   // editor around it: what a component shown live leaves alone goes on to the editor, which
   // leaves editing on Escape and pans or zooms on the wheel.
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape' && !event.defaultPrevented) tell({ type: HOST_ESCAPE })
+    if (!event.defaultPrevented && matchesKeyboardEvent(event, LEAVE_SHORTCUT)) {
+      tell({ type: HOST_ESCAPE })
+    }
   }
   const onWheel = (event: WheelEvent) => {
     if (event.defaultPrevented || editor === undefined) return

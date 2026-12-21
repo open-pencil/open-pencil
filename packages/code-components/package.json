@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/code-components",
-  "version": "0.19.0-beta.1",
+  "version": "0.19.0-beta.2",
   "description": "Puts a project's Vue and React components on OpenPencil's canvas: a Vite plugin whose dev server serves a host page the editor frames, the messages the two exchange, and both sides of them.",
   "license": "MIT",
   "repository": {
@@ -100,6 +100,7 @@
     "@open-pencil/dom-css": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
     "@open-pencil/std": "workspace:*",
+    "@tanstack/hotkeys": "^0.24.0",
     "es-toolkit": "^1.53.2",
     "ufo": "^1.6.4",
     "valibot": "^1.5.0"

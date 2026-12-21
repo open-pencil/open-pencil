@@ -15,23 +15,58 @@ const MAX_FILE_HOSTS = 8
  * The host named `name` (`componentHostName`), started if it is not: the compilers the editor's
  * own carries, for one component file, or a frame of a project's dev server, which calls
  * `onChanged` when the project's files change. A project's host at an address the settings no
- * longer name is taken down, and so are the files' hosts used longest ago, past `MAX_FILE_HOSTS`.
+ * longer name is taken down, and so are the files' hosts used longest ago, past `MAX_FILE_HOSTS`,
+ * each once nothing is at work with it.
  */
 export function startedHost(name: string, onChanged: () => void): ComponentHost {
   const host = hosts.get(name) ?? createNamedHost(name, { onChanged })
   // Set again, so it is the one used last.
   hosts.delete(name)
   hosts.set(name, host)
+  retire(name)
+  return host
+}
+
+/** How many callers are at work with each host, which stays started until the last is done. */
+const users = new Map<ComponentHost, number>()
+
+/**
+ * Takes down the hosts no longer wanted, other than the one named `keep` and those still in use:
+ * a project's at an address the settings no longer name, and the files' used longest ago.
+ */
+function retire(keep?: string): void {
   const project = projectHostName()
   let files = [...hosts.keys()].filter(isFileHost).length
   for (const [other, started] of hosts) {
     const stale = isFileHost(other) ? files > MAX_FILE_HOSTS : other !== project
-    if (other === name || !stale) continue
+    if (other === keep || !stale || users.has(started)) continue
     if (isFileHost(other)) files -= 1
     started.dispose()
     hosts.delete(other)
   }
-  return host
+}
+
+/**
+ * Runs `work` with the host named `name`, started if it is not, which stays started until `work`
+ * settles however many other hosts start meanwhile.
+ */
+export async function withStartedHost<T>(
+  name: string,
+  onChanged: () => void,
+  work: (host: ComponentHost) => Promise<T>
+): Promise<T> {
+  const host = startedHost(name, onChanged)
+  users.set(host, (users.get(host) ?? 0) + 1)
+  try {
+    return await work(host)
+  } finally {
+    const left = (users.get(host) ?? 1) - 1
+    if (left > 0) users.set(host, left)
+    else {
+      users.delete(host)
+      retire()
+    }
+  }
 }
 
 /** Takes `host` down, and out of the pool where it is still the one named `name`. */

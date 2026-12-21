@@ -10,12 +10,37 @@ function nameOf(node: unknown): string | undefined {
   return typeof node.value === 'string' ? node.value : undefined
 }
 
+/** The nodes of `list` that are there: an array pattern leaves a hole as `null`. */
+const nodes = (list: unknown): unknown[] => (Array.isArray(list) ? list : [])
+
+/**
+ * The names a binding target gives variables: an identifier's own, or each one a pattern that
+ * takes an object or array apart binds, however deep.
+ */
+function boundNames(target: unknown): string[] {
+  if (!isRecord(target)) return []
+  switch (target.type) {
+    case 'ObjectPattern':
+      return nodes(target.properties).flatMap(boundNames)
+    case 'ArrayPattern':
+      return nodes(target.elements).flatMap(boundNames)
+    case 'Property':
+      return boundNames(target.value)
+    case 'RestElement':
+      return boundNames(target.argument)
+    case 'AssignmentPattern':
+      return boundNames(target.left)
+    default:
+      return listed(nameOf(target))
+  }
+}
+
 /** The names a declaration after `export` declares: a function's or class's, or each variable's. */
 function declaredNames(declaration: unknown): string[] {
   if (!isRecord(declaration)) return []
-  if (!Array.isArray(declaration.declarations)) return [nameOf(declaration.id)].flatMap(listed)
+  if (!Array.isArray(declaration.declarations)) return listed(nameOf(declaration.id))
   return declaration.declarations.flatMap((each: unknown) =>
-    isRecord(each) ? listed(nameOf(each.id)) : []
+    isRecord(each) ? boundNames(each.id) : []
   )
 }
 

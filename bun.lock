@@ -376,11 +376,12 @@
     },
     "packages/code-components": {
       "name": "@open-pencil/code-components",
-      "version": "0.19.0-beta.1",
+      "version": "0.19.0-beta.2",
       "dependencies": {
         "@open-pencil/dom-css": "workspace:*",
         "@open-pencil/scene-graph": "workspace:*",
         "@open-pencil/std": "workspace:*",
+        "@tanstack/hotkeys": "^0.24.0",
         "es-toolkit": "^1.53.2",
         "ufo": "^1.6.4",
         "valibot": "^1.5.0",

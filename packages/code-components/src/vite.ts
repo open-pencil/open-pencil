@@ -281,24 +281,23 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
           response.end()
           return
         }
-        const modules = v.safeParse(
-          v.pipe(v.string(), v.parseJson(), projectModulesSchema),
-          (await requestText(request)) ?? ''
-        )
-        if (!modules.success) {
-          response.statusCode = 400
-          response.end()
-          return
-        }
-        let exported: Record<string, string[]>
+        // A request that ends before its body is read rejects, as a page closed meanwhile does.
         try {
-          exported = await exportsOf(modules.output)
+          const modules = v.safeParse(
+            v.pipe(v.string(), v.parseJson(), projectModulesSchema),
+            (await requestText(request)) ?? ''
+          )
+          if (!modules.success) {
+            response.statusCode = 400
+            response.end()
+            return
+          }
+          const exported = await exportsOf(modules.output)
+          response.setHeader('Content-Type', 'application/json')
+          response.end(JSON.stringify(exported))
         } catch (error) {
           next(error)
-          return
         }
-        response.setHeader('Content-Type', 'application/json')
-        response.end(JSON.stringify(exported))
       }
       // Under the server's public base, as the editor asks for it: middleware added here runs
       // before Vite's own strips the base from a request.
