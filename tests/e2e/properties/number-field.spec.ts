@@ -299,6 +299,7 @@ test('Escape during a text field drag keeps the text style', async () => {
       textStyleId: 'linked-style'
     })
     store.select([text.id])
+    store.undo.clear()
     return text.id
   })
   const read = () =>
@@ -307,7 +308,8 @@ test('Escape during a text field drag keeps the text style', async () => {
       return {
         fontSize: node?.fontSize,
         paragraphSpacing: node?.paragraphSpacing,
-        textStyleId: node?.textStyleId
+        textStyleId: node?.textStyleId,
+        canUndo: window.openPencil?.getStore?.().undo.canUndo
       }
     }, id)
   const before = await read()
