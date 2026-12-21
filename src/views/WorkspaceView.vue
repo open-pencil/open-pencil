@@ -45,13 +45,12 @@ import {
   createTab,
   getActiveStore,
   getTabForStore,
-  getTabsSnapshot,
   openFileInNewTab,
   tabCount,
   type Tab
 } from '@/app/tabs'
 import { syncTabAddress } from '@/app/tabs/address'
-import { followOpenDocumentFiles } from '@/app/tabs/reopen'
+import { finishPendingOpens, followOpenDocumentFiles, openDocumentFiles } from '@/app/tabs/reopen'
 import { isTauri } from '@/app/tauri/env'
 import { offerUsageStatsPrompt, startSharing, usageStatsPrompt } from '@/app/telemetry'
 import ColorSpaceBanner from '@/components/canvas/ColorSpaceBanner.vue'
@@ -214,12 +213,6 @@ function reportOpenFailure(error: unknown): void {
   )
 }
 
-function openDocumentPaths(): string[] {
-  return getTabsSnapshot()
-    .map((tab) => tab.store.getSourceIdentity().path)
-    .filter((path): path is string => path !== null)
-}
-
 /**
  * Drops the link params through the router, not through `history` directly: the router
  * keeps its own copy of the current URL in `history.state` and re-applies it on the next
@@ -242,11 +235,15 @@ async function selectNodeByName(name: string): Promise<boolean> {
 
 async function openPendingAssociatedFiles(): Promise<void> {
   const files = await invoke<PendingOpenFile[]>('take_pending_open')
-  await openPendingFiles(files, {
-    openPaths: openDocumentPaths,
-    selectByName: selectNodeByName,
-    notify: toast.info
-  })
+  try {
+    await openPendingFiles(files, {
+      openPaths: openDocumentFiles,
+      selectByName: selectNodeByName,
+      notify: toast.info
+    })
+  } finally {
+    finishPendingOpens(files.map((file) => file.path))
+  }
 }
 
 // A deep link can block this drain on a modal file picker, so a second event must

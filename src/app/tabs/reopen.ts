@@ -5,16 +5,28 @@ import { watch, type WatchHandle } from 'vue'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import { getTabsSnapshot } from '@/app/tabs/state'
+import { IS_TAURI } from '@/constants'
 
-/** The files of the open documents, in tab order. */
+/** The files the open documents were read from or saved to, in tab order. */
 export function openDocumentFiles(): string[] {
   return getTabsSnapshot()
-    .map((tab) => tab.store.getDocumentFilePath())
+    .map((tab) => tab.store.getSourceIdentity().path)
     .filter((path): path is string => path !== null)
 }
 
 function rememberOnDesktop(paths: string[]): Promise<unknown> {
   return invoke('remember_open_documents', { paths })
+}
+
+/**
+ * Tells the desktop app these files are done opening, so it stops keeping them for a page that
+ * ends before it gets to them.
+ */
+export function finishPendingOpens(paths: string[]): void {
+  if (!IS_TAURI || paths.length === 0) return
+  invoke('finish_pending_opens', { paths }).catch((error: unknown) => {
+    console.warn('[Tabs] Could not tell the desktop app the files opened', errorMessage(error))
+  })
 }
 
 /**

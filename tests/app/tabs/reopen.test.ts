@@ -23,6 +23,13 @@ test('the open documents with a file are listed in tab order', () => {
   expect(openDocumentFiles()).toEqual(['/work/a.fig', '/work/c.fig'])
 })
 
+test('a document imported from another format is listed by the file it came from', () => {
+  const imported = createTab()
+  imported.store.setDocumentSource('a.sketch', 'sketch', undefined, '/work/a.sketch', null)
+
+  expect(openDocumentFiles()).toEqual(['/work/a.sketch'])
+})
+
 test('the desktop hears the open files at once and again only when they change', async () => {
   const files = ref(['/work/a.fig'])
   const told: string[][] = []

@@ -124,18 +124,27 @@ async function registerBrowser(
   expect(bridge.isConnected()).toBe(true)
 }
 
+interface Tracked {
+  httpServer: Server
+  wss: WebSocketServer
+  clientWs?: WebSocket
+  serverWs?: WebSocket
+}
+
 describe('BrowserRpcBridge reconnection', () => {
-  const servers: { httpServer: Server; wss: WebSocketServer }[] = []
+  const servers: Tracked[] = []
 
   afterEach(() => {
     for (const s of servers) {
+      s.clientWs?.terminate()
+      s.serverWs?.terminate()
       s.wss.close()
       s.httpServer.close()
     }
     servers.length = 0
   })
 
-  function track(srv: { httpServer: Server; wss: WebSocketServer }) {
+  function track(srv: Tracked) {
     servers.push(srv)
   }
 

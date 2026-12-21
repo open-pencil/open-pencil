@@ -216,6 +216,7 @@ pub fn run() {
             set_native_menu_checked,
             launch::take_pending_open,
             launch::reopen::remember_open_documents,
+            launch::reopen::finish_pending_opens,
             launch::take_pending_rooms,
             system::env::sharing_disabled_by_env,
             system::crash::take_last_panic,
