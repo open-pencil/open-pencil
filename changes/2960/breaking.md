@@ -1,1 +1,0 @@
-- `editor.requestRepaint` takes the layer to draw again, `'full'`, `'scene'`, or `'overlays'`: write `requestRepaint('overlays')` for `requestRepaint({ overlaysOnly: true })`.

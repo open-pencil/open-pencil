@@ -1,1 +1,0 @@
-- Typing a negative number such as `-20` into a number field sets that value, as in Figma, instead of subtracting it from the current one, and works on a mixed selection. `+10` likewise sets 10; to add to the current value, type `+10` after it.

@@ -1,1 +1,0 @@
-- Overrides inside instances keep their values when the component changes or a nested instance is swapped, and hiding a layer inside an instance is kept as an override (#2568).

@@ -1,1 +1,0 @@
-- A shadow's Spread field is disabled, with the reason, on layers that ignore spread, such as text, vectors, and frames that don't clip, as in Figma.

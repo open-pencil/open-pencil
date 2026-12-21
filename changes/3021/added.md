@@ -1,2 +1,0 @@
-- The gallery has a Lumen motion example: phone screens, a landing hero, and an isometric stack of skewed screens on looping timelines, micro-interactions, shapes that morph, and Lottie animations brought in, recoloured, and exported.
-- `@open-pencil/core/io/formats/lottie` exports `importLottie` and `readLottieSource`, to bring a Lottie file into a scene graph as editable layers.

@@ -1,1 +1,0 @@
-- HTML import draws CSS gradients: `linear-gradient`, `radial-gradient`, and `conic-gradient` backgrounds become linear, radial, and angular gradient fills, placed as the browser lays them out in the element.

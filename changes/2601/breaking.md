@@ -1,3 +1,0 @@
-- `INSTANCE_SYNC_TEXT_PROPS` is no longer exported from `@open-pencil/scene-graph/instances`: `INSTANCE_FIELDS` names every field a copy takes from its layer, and `isOverridableField` says which an instance may override.
-- Earlier builds can no longer join peer-to-peer collaboration rooms with this version, and rooms saved earlier are converted when they load (#2601).
-- `instanceSwapPropertyIds` moves from `@open-pencil/scene-graph/transfer` to `@open-pencil/scene-graph/instances/overrides`, beside `swapPropertyIds` and `instanceSwapLookup`.

@@ -1,1 +1,0 @@
-- Closing a tab frees its document's memory again; since 0.19.0-beta.1 each closed document stayed in memory until the app was reloaded.
