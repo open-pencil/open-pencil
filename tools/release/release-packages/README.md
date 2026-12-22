@@ -53,7 +53,7 @@ bun tools/release/release-packages/src/cli.ts compile-cli-programs --platforms d
 bun tools/release/release-packages/src/cli-binary/smoke.ts --platforms darwin-arm64
 ```
 
-`smoke.ts` runs the program in an empty folder, the Linux ones in containers without a network, and fails when a file was not embedded. On x64 a program needs a CPU with AVX, which Bun requires for WebAssembly SIMD, so the Linux ones do not run under Docker's emulation on Apple silicon. The musl program needs `libstdc++`, which Node's Alpine images carry and bare Alpine does not. `build.yml` runs them all for every nightly and release through `cli-programs.yml`, but nothing publishes them yet, so a failing one does not stop the publish job.
+`smoke.ts` runs a few commands over the files in `cli-binary/smoke-files`, in a folder holding nothing else and, for the Linux programs, in containers without a network. It fails when a command does, or when `openpencil fonts` finds the page's bundled font missing. On x64 a program needs a CPU with AVX, which Bun requires for WebAssembly SIMD, so the Linux ones do not run under Docker's emulation on Apple silicon. The musl program needs `libstdc++`, which Node's Alpine images carry and bare Alpine does not. `build.yml` runs them all for every nightly and release through `cli-programs.yml`, but nothing publishes them yet, so a failing one does not stop the publish job.
 
 ## Homebrew distribution
 

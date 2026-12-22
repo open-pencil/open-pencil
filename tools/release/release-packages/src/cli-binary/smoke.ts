@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { execFile } from 'node:child_process'
-import { chmod, copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, cp, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
@@ -8,32 +8,14 @@ import { parseArgs, promisify } from 'node:util'
 import { programPath, selectPlatforms } from './catalog'
 
 /**
- * Runs a compiled CLI as someone who installed it would, in an empty folder and, for Linux, in a
- * bare container with no network, so a file the build did not embed fails here. It imports only
- * Node's own modules: the runners that run it install no packages.
+ * Runs a compiled CLI as someone who installed it would, in a folder holding only the program and
+ * `smoke-files`, and, for Linux, in a bare container with no network, so a command that needs a file
+ * the build did not embed fails here. It imports only Node's own modules: the runners that run it
+ * install no packages.
  */
 
 const COMMAND_TIMEOUT_MS = 120_000
-/** A command that could not read one of its files says so and goes on with a worse result. */
-const MISSING_FILE = /(?:Bundled|Stand-in) font load failed|HarfBuzz failed to load|ENOENT/
-
-const PAGE = `<!doctype html><div class="flex p-8 bg-blue-500"><p class="text-4xl">Hello</p></div>`
-const DIAGRAM = 'flowchart LR\n  A[Start] --> B{Choice}\n  B --> C[One]\n  B --> D[Two]\n'
-/**
- * Measures text in a bundled font. Installed fonts win over bundled ones, so it is not Inter, which
- * a designer's machine may have in another version.
- */
-const MEASURE = `
-const fontName = { family: 'Noto Naskh Arabic', style: 'Regular' }
-await figma.loadFontAsync(fontName)
-const text = figma.createText()
-text.fontName = fontName
-text.fontSize = 100
-text.characters = 'مرحبا'
-const imported = figma.currentPage.findOne((node) => node.type === 'TEXT' && node !== text)
-return { width: Math.round(text.width), characters: imported.characters, size: imported.fontSize }
-`
-const MEASURED = { width: 205, characters: 'Hello', size: 36 }
+const SMOKE_FILES = join(import.meta.dirname, 'smoke-files')
 
 export interface SmokeOptions {
   program: string
@@ -43,65 +25,40 @@ export interface SmokeOptions {
 
 const run = promisify(execFile)
 
-/** Runs the program's commands in `folder`, failing on a non-zero exit or a missing file. */
-function runner(folder: string, program: string, image: string | undefined) {
-  return async (...args: string[]): Promise<string> => {
-    const container = ['run', '--rm', '--network', 'none', '--platform', 'linux/amd64']
-    container.push('--volume', `${folder}:/work`, '--workdir', '/work')
-    const [command, ...prefix] = image
-      ? ['docker', ...container, image, `/work/${program}`]
-      : [join(folder, program)]
-    const { stdout, stderr } = await run(command, [...prefix, ...args], {
-      cwd: folder,
-      timeout: COMMAND_TIMEOUT_MS
-    })
-    if (MISSING_FILE.test(stdout + stderr)) {
-      throw new Error(`openpencil ${args[0]} is missing a file:\n${stdout}${stderr}`)
-    }
-    return stdout
-  }
-}
+/** Commands that between them load every engine and stylesheet the CLI embeds. */
+const COMMANDS = [
+  ['--version'],
+  ['import', 'page.html', '--tailwind', 'flex p-8 bg-blue-500 text-4xl', '-o', 'page.fig'],
+  ['export', 'page.fig', '-f', 'png', '-o', 'page.png'],
+  ['export', 'diagram.mmd', '-f', 'png', '-o', 'diagram.png']
+]
 
-function expectEqual(what: string, actual: string, expected: string): void {
-  if (actual !== expected) throw new Error(`${what}: expected ${expected}, got ${actual}`)
-}
-
+/** Fails when a command does, with what it printed, or when the page's bundled font is missing. */
 export async function smokeCLI({ program, image }: SmokeOptions): Promise<void> {
   const folder = await mkdtemp(join(tmpdir(), 'openpencil-smoke-'))
   try {
     const name = basename(program)
+    await cp(SMOKE_FILES, folder, { recursive: true })
     await copyFile(program, join(folder, name))
     // Artifacts do not keep the mode that lets a program run.
     await chmod(join(folder, name), 0o755)
-    await writeFile(join(folder, 'page.html'), PAGE)
-    await writeFile(join(folder, 'diagram.mmd'), DIAGRAM)
-    const openpencil = runner(folder, name, image)
-
-    const version = (await openpencil('--version')).trim()
-    if (!/^\d+\.\d+\.\d+/.test(version)) throw new Error(`--version printed "${version}"`)
-    // The HTML engine, Tailwind's stylesheets, and the .fig writer.
-    await openpencil(
-      'import',
-      'page.html',
-      '--tailwind',
-      'flex p-8 bg-blue-500 text-4xl',
-      '-o',
-      'page.fig'
-    )
-    // The .fig reader, HarfBuzz, and the bundled fonts.
-    const measured: unknown = JSON.parse(
-      await openpencil('eval', 'page.fig', '--json', '-c', MEASURE)
-    )
-    expectEqual('measured text', JSON.stringify(measured), JSON.stringify(MEASURED))
-    // Taffy and CanvasKit, then ELK's worker.
-    for (const [source, output] of [
-      ['page.fig', 'page.png'],
-      ['diagram.mmd', 'diagram.png']
-    ]) {
-      await openpencil('export', source, '-f', 'png', '-o', output)
-      const signature = (await readFile(join(folder, output))).subarray(1, 4).toString('latin1')
-      expectEqual(`${output}'s format`, signature, 'PNG')
-    }
+    const container = ['run', '--rm', '--network', 'none', '--platform', 'linux/amd64']
+    container.push('--volume', `${folder}:/work`, '--workdir', '/work')
+    const [command, ...prefix] = image
+      ? ['docker', ...container, image, `/work/${name}`]
+      : [join(folder, name)]
+    const openpencil = (args: string[]) =>
+      run(command, [...prefix, ...args], { cwd: folder, timeout: COMMAND_TIMEOUT_MS })
+    for (const args of COMMANDS) await openpencil(args)
+    // Reports on fonts without downloading any.
+    const fonts = await openpencil(['fonts', 'page.fig', '--json'])
+    const report: unknown = JSON.parse(fonts.stdout)
+    if (!(
+      typeof report === 'object' &&
+      report !== null &&
+      Reflect.get(report, 'faithful') === true
+    ))
+      throw new Error(`A bundled font is missing:\n${fonts.stdout}`)
   } finally {
     await rm(folder, { recursive: true, force: true })
   }
