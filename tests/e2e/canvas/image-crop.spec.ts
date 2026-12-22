@@ -9,6 +9,7 @@ const crop = imageCropDriver(
   () => editor.canvas
 )
 
+test.describe.configure({ timeout: 30_000 })
 test.afterEach(() => editor.canvas.assertNoErrors())
 
 function pointDelta(a: Vector, b: Vector): Vector {
@@ -22,6 +23,15 @@ function expectPoint(actual: Vector, expected: Vector) {
 
 function axis(corners: readonly Vector[], horizontal: boolean) {
   return horizontal ? pointDelta(corners[0], corners[1]) : pointDelta(corners[0], corners[3])
+}
+
+function axisLength(corners: readonly Vector[], horizontal: boolean) {
+  const direction = axis(corners, horizontal)
+  return Math.hypot(direction.x, direction.y)
+}
+
+function sourceBasisRatio(corners: readonly Vector[]) {
+  return axisLength(corners, true) / axisLength(corners, false)
 }
 
 function angle(corners: readonly Vector[], horizontal: boolean) {
@@ -40,13 +50,21 @@ test('double-click enters crop mode and a move is one undo step', async () => {
       index: 1
     })
   const original = await crop.paints(scene.nodeId)
+  const originalState = await crop.transferState()
   const beforeCorners = await crop.corners()
   if (!beforeCorners) throw new Error('Missing crop corners')
   await editor.canvas.clearHistory()
 
   const start = await crop.viewportCenter()
   const end = { x: start.x + 36, y: start.y + 18 }
-  await editor.canvas.drag(start.x, start.y, end.x, end.y)
+  const box = await editor.canvas.canvas.boundingBox()
+  if (!box) throw new Error('Missing canvas bounds')
+  await editor.page.mouse.move(box.x + start.x, box.y + start.y)
+  await editor.page.mouse.down()
+  await editor.page.mouse.move(box.x + end.x, box.y + end.y, { steps: 5 })
+  await expect.poll(() => crop.paints(scene.nodeId)).not.toEqual(original)
+  expect(await crop.transferState()).not.toEqual(originalState)
+  await editor.page.mouse.up()
   const afterCorners = await crop.corners()
   if (!afterCorners) throw new Error('Missing moved crop corners')
   expect(afterCorners).not.toEqual(beforeCorners)
@@ -55,6 +73,7 @@ test('double-click enters crop mode and a move is one undo step', async () => {
   await editor.page.keyboard.press('ControlOrMeta+z')
   await editor.canvas.waitForRender()
   await expect.poll(() => crop.paints(scene.nodeId)).toEqual(original)
+  expect(await crop.transferState()).toEqual(originalState)
   await expect.poll(() => crop.history()).toEqual({ canUndo: false, canRedo: true })
 })
 
@@ -94,6 +113,19 @@ test('the paint picker targets exactly the chosen image stroke', async () => {
     })
 })
 
+test('a concrete picker ratio reaches a real crop corner drag', async () => {
+  const scene = await crop.show('picker', { zoom: 1, panX: 0, panY: 0 })
+  await crop.select(scene.nodeId)
+  await crop.enterPickerPaint('fills', 1)
+  await crop.selectCropAspectRatio('1:1', 1)
+
+  const start = await crop.handle('south-east')
+  await editor.canvas.drag(start.x, start.y, start.x + 70, start.y + 38)
+  const corners = await crop.corners()
+  if (!corners) throw new Error('Missing ratio-constrained crop corners')
+  expect(sourceBasisRatio(corners)).toBeCloseTo(1, 6)
+})
+
 test('the canvas dispatcher forwards crop modifiers at 200% on reflected geometry', async () => {
   const scene = await crop.show('workflow')
   await crop.enterByDoubleClick(scene)
@@ -109,6 +141,9 @@ test('the canvas dispatcher forwards crop modifiers at 200% on reflected geometr
   const afterAlt = await crop.corners()
   if (!afterAlt) throw new Error('Missing Alt crop corners')
   expectPoint(cropSourceCenter(afterAlt), beforeCenter)
+  expect(afterAlt).not.toEqual(beforeAlt)
+  expect(axisLength(afterAlt, true)).not.toBeCloseTo(axisLength(beforeAlt, true), 6)
+  expect(axisLength(afterAlt, false)).not.toBeCloseTo(axisLength(beforeAlt, false), 6)
   await editor.page.keyboard.press('ControlOrMeta+z')
   await editor.canvas.waitForRender()
 
@@ -150,6 +185,7 @@ test('Escape cancels only a crop drag, Enter applies, and outside press is consu
   const scene = await crop.show('workflow')
   await crop.enterByDoubleClick(scene)
   const original = await crop.paints(scene.nodeId)
+  const originalState = await crop.transferState()
   await editor.canvas.clearHistory()
 
   const start = await crop.viewportCenter()
@@ -159,9 +195,11 @@ test('Escape cancels only a crop drag, Enter applies, and outside press is consu
   await editor.page.mouse.down()
   await editor.page.mouse.move(box.x + start.x + 32, box.y + start.y + 12, { steps: 5 })
   await expect.poll(() => crop.paints(scene.nodeId)).not.toEqual(original)
+  expect(await crop.transferState()).not.toEqual(originalState)
   await editor.page.keyboard.press('Escape')
   await editor.page.mouse.up()
   await expect.poll(() => crop.paints(scene.nodeId)).toEqual(original)
+  expect(await crop.transferState()).toEqual(originalState)
   await expect.poll(() => crop.edit()).toMatchObject({ nodeId: scene.nodeId })
   await expect.poll(() => crop.history()).toEqual({ canUndo: false, canRedo: false })
 
@@ -215,6 +253,7 @@ test('selection, page, paint deletion, node deletion, and read-only clear crop m
   await editor.canvas.waitForRender()
   await crop.enterByDoubleClick(scene)
   const readOnlyBefore = await crop.paints(scene.nodeId)
+  const readOnlyState = await crop.transferState()
   const readOnlyStart = await crop.viewportCenter()
   const readOnlyBox = await editor.canvas.canvas.boundingBox()
   if (!readOnlyBox) throw new Error('Missing canvas bounds')
@@ -230,6 +269,7 @@ test('selection, page, paint deletion, node deletion, and read-only clear crop m
   await editor.page.mouse.up()
   await expect.poll(() => crop.edit()).toBeNull()
   await expect.poll(() => crop.paints(scene.nodeId)).toEqual(readOnlyBefore)
+  expect(await crop.transferState()).toEqual(readOnlyState)
   await crop.setReadOnly(false)
 })
 
@@ -237,15 +277,13 @@ test('a no-op crop session preserves image bytes, graph data, and history', asyn
   const scene = await crop.show('workflow')
   await crop.select(scene.nodeId)
   await editor.canvas.clearHistory()
-  const graphBefore = await crop.graphState()
-  const bytesBefore = await crop.imageBytes(scene.imageHash)
-  expect(bytesBefore).not.toBeNull()
+  const stateBefore = await crop.transferState()
+  expect(stateBefore.images.some(([hash]) => hash === scene.imageHash)).toBe(true)
 
   await crop.enterByDoubleClick(scene)
   await editor.page.keyboard.press('Enter')
   await expect.poll(() => crop.edit()).toBeNull()
 
-  expect(await crop.graphState()).toBe(graphBefore)
-  expect(await crop.imageBytes(scene.imageHash)).toEqual(bytesBefore)
+  expect(await crop.transferState()).toEqual(stateBefore)
   await expect.poll(() => crop.history()).toEqual({ canUndo: false, canRedo: false })
 })

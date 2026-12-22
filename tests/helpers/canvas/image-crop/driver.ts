@@ -95,6 +95,12 @@ export function imageCropDriver(page: () => Page, canvas: () => CanvasHelper) {
       await page().getByRole('option', { name: 'Crop', exact: true }).click()
     },
 
+    async selectCropAspectRatio(label: string, value: number): Promise<void> {
+      await page().getByTestId('fill-picker-crop-aspect-ratio').click()
+      await page().getByRole('option', { name: label, exact: true }).click()
+      await expect.poll(() => this.edit()).toMatchObject({ aspectRatio: value })
+    },
+
     localPoint,
     layout,
 
@@ -159,36 +165,13 @@ export function imageCropDriver(page: () => Page, canvas: () => CanvasHelper) {
       await canvas().waitForRender()
     },
 
-    graphState(): Promise<string> {
-      return page().evaluate(() => {
+    async transferState(): Promise<ImageCropScenes.ImageCropTransferState> {
+      const module = await sceneModule()
+      return module.evaluate((source) => {
         const store = window.openPencil?.getStore?.()
         if (!store) throw new Error('OpenPencil store not initialized')
-        return JSON.stringify(
-          [...store.graph.getAllNodes()].map((node) => ({
-            id: node.id,
-            parentId: node.parentId,
-            type: node.type,
-            name: node.name,
-            x: node.x,
-            y: node.y,
-            width: node.width,
-            height: node.height,
-            rotation: node.rotation,
-            flipX: node.flipX,
-            flipY: node.flipY,
-            fills: node.fills,
-            strokes: node.strokes,
-            childIds: node.childIds
-          }))
-        )
+        return source.imageCropTransferState(store.graph)
       })
-    },
-
-    imageBytes(imageHash: string): Promise<number[] | null> {
-      return page().evaluate((hash) => {
-        const bytes = window.openPencil?.getStore?.().graph.images.get(hash)
-        return bytes ? [...bytes] : null
-      }, imageHash)
     },
 
     history(): Promise<{ canUndo: boolean; canRedo: boolean }> {

@@ -4,8 +4,9 @@ import {
   imageCropCorners,
   type ViewportTransform
 } from '@open-pencil/core/geometry'
-import type { Fill, SceneGraph, Stroke } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill, type Stroke } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { prepareGraphTransfer } from '@open-pencil/scene-graph/transfer'
 
 export type ImageCropScenePreset =
   | 'workflow'
@@ -20,6 +21,11 @@ export interface ImageCropScene {
   outsideId: string
   secondPageId: string | null
   imageHash: string
+}
+
+export interface ImageCropTransferState {
+  graph: string
+  images: [hash: string, bytes: number[]][]
 }
 
 type CropState = ViewportTransform & { imageCropEdit?: ImageCropEdit | null }
@@ -142,10 +148,19 @@ export function createImageCropScene(
   let secondPageId: string | null = null
   if (preset === 'workflow' || preset === 'picker') {
     const crop = preset === 'workflow'
-    node = graph.createNode('RECTANGLE', pageId, {
+    const ancestor = graph.createNode('FRAME', pageId, {
+      name: 'Rotated crop ancestor',
+      x: 115,
+      y: 75,
+      width: 260,
+      height: 210,
+      rotation: -18,
+      flipY: true
+    })
+    node = graph.createNode('RECTANGLE', ancestor.id, {
       name: 'Crop target',
-      x: 150,
-      y: 120,
+      x: 35,
+      y: 45,
       width: 180,
       height: 120,
       rotation: 24,
@@ -219,4 +234,47 @@ export function imageCropSceneLayout(graph: SceneGraph, state: CropState) {
 export function imageCropSceneCorners(graph: SceneGraph, edit: ImageCropEdit) {
   const crop = editedImageCrop(graph, edit)
   return crop ? imageCropCorners(crop.transform, crop.node.width, crop.node.height) : null
+}
+
+function normalizeTransfer(value: unknown, nodeIds: ReadonlyMap<string, string>): unknown {
+  if (typeof value === 'string') return nodeIds.get(value) ?? value
+  if (value instanceof Uint8Array) return [...value]
+  if (Array.isArray(value)) return value.map((entry) => normalizeTransfer(entry, nodeIds))
+  if (value instanceof Map)
+    return [...value].map(([key, entry]) => [
+      normalizeTransfer(key, nodeIds),
+      normalizeTransfer(entry, nodeIds)
+    ])
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, normalizeTransfer(entry, nodeIds)])
+    )
+  return value
+}
+
+/** Stable serialization of everything a graph transfer carries, including every image byte. */
+export function imageCropTransferState(graph: SceneGraph): ImageCropTransferState {
+  const target = new SceneGraph()
+  const plan = prepareGraphTransfer({
+    source: graph,
+    rootIds: [],
+    dependencyPageIds: graph.getPages(true).map((page) => page.id),
+    target,
+    parentId: target.rootId
+  })
+  const originalIds = new Map(
+    [...plan.nodeIds].map(([source, transferred]) => [transferred, source])
+  )
+  originalIds.set(target.rootId, graph.rootId)
+  const { images, nodeIds: _nodeIds, ...transfer } = plan
+  const imageBytes = [...images].map(([hash, bytes]) => [hash, [...bytes]] as [string, number[]])
+  imageBytes.sort(([a], [b]) => {
+    if (a < b) return -1
+    if (a > b) return 1
+    return 0
+  })
+  return {
+    graph: JSON.stringify(normalizeTransfer(transfer, originalIds)),
+    images: imageBytes
+  }
 }

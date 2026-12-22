@@ -1,6 +1,8 @@
 /* eslint-disable max-lines -- paint conversion scenarios share the Kiwi and NodeChange policy fixtures */
 import { describe, expect, test } from 'bun:test'
 
+import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
+import { parseFigBuffer } from '#fig/index'
 import { computeExportTransform } from '#fig/node-change/basics'
 import {
   applyStyleRefsToFields,
@@ -19,6 +21,7 @@ import {
   setVariableColorResolver
 } from '#fig/node-change/index'
 import { fillToKiwiPaint } from '#fig/node-change/paint'
+import { hexToBytes } from '@noble/hashes/utils.js'
 
 import {
   getCompiledSchema,
@@ -227,7 +230,7 @@ describe('@open-pencil/fig NodeChange policy', () => {
     ).toBeUndefined()
   })
 
-  test('preserves every affine field and image hash through crop paint conversion', async () => {
+  test('preserves every affine field and image hash through a .fig node-change cycle', async () => {
     await initCodec()
     const hash = '0123456789abcdef0123456789abcdef01234567'
     const transform = {
@@ -238,30 +241,31 @@ describe('@open-pencil/fig NodeChange policy', () => {
       m11: 0.64,
       m12: 0.08
     }
-    const raw: Paint = {
+    const paint: Paint = {
       type: 'IMAGE',
-      image: { hash },
+      image: { hash: hexToBytes(hash) },
       imageScaleMode: 'STRETCH',
       transform
     }
+    const change: NodeChange = {
+      type: 'RECTANGLE',
+      fillPaints: [paint],
+      strokePaints: [paint]
+    }
 
-    const fill = convertFills([raw])[0]
-    const paint = fillToKiwiPaint(fill)
-    const reimported = convertFills([paint])[0]
-    const stroke = convertStrokes([paint], 9, 'OUTSIDE')[0]
+    expect(getCompiledSchema().encodeNodeChange(change).length).toBeGreaterThan(0)
+    const decoded = parseFigBuffer(await figArchiveOf([change])).nodeChanges[0]
+    if (!decoded) throw new Error('Missing decoded crop node change')
+    const fill = convertFills(decoded.fillPaints ?? [])[0]
+    const stroke = convertStrokes(decoded.strokePaints ?? [], 9, 'OUTSIDE')[0]
 
     expect(fill.imageHash).toBe(hash)
     expect(fill.imageScaleMode).toBe('CROP')
-    expect(fill.imageTransform).toEqual(transform)
-    expect(paint.transform).toEqual(transform)
-    expect(reimported.imageHash).toBe(hash)
-    expect(reimported.imageTransform).toEqual(transform)
     expect(stroke.imageHash).toBe(hash)
-    expect(stroke.imageTransform).toEqual(transform)
-    expect(paint.image).toBeDefined()
-    expect(getCompiledSchema().encodePaint(paint)).toEqual(
-      getCompiledSchema().encodePaint({ ...paint, imageScaleMode: 'STRETCH', transform })
-    )
+    for (const field of ['m00', 'm01', 'm02', 'm10', 'm11', 'm12'] as const) {
+      expect(fill.imageTransform?.[field]).toBeCloseTo(transform[field], 6)
+      expect(stroke.imageTransform?.[field]).toBeCloseTo(transform[field], 6)
+    }
   })
 
   test('reads a Figma tile by its scale and rotation, not the transform Figma keeps from a crop', () => {

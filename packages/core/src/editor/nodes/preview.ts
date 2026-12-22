@@ -61,10 +61,7 @@ export function createNodePreviewActions(
       node.source.editedFields = uniq([...node.source.editedFields, ...Object.keys(changes)])
     }
 
-    function restoreOriginals() {
-      for (const [id, previous] of originals) {
-        graph.updateNodePreview(id, structuredClone(previous))
-      }
+    function restoreEditedFields() {
       for (const [id, fields] of editedBefore) {
         const node = graph.getNode(id)
         if (node) {
@@ -72,6 +69,13 @@ export function createNodePreviewActions(
         }
       }
       editedBefore.clear()
+    }
+
+    function restoreOriginals() {
+      for (const [id, previous] of originals) {
+        graph.updateNodePreview(id, structuredClone(previous))
+      }
+      restoreEditedFields()
     }
 
     function close() {
@@ -126,12 +130,14 @@ export function createNodePreviewActions(
         }
         close()
         if (edits.length === 0) {
+          restoreEditedFields()
           if (originals.size) ctx.requestRender()
           return
         }
         // Back to what the layers held, so the commit reports each to graph observers before it
         // changes them, as the other previews do; otherwise a saved .fig sees no change.
         for (const edit of edits) graph.updateNodePreview(edit.id, structuredClone(edit.before))
+        restoreEditedFields()
         // Published as one recorded edit, the complete preview delta, including layout children
         // and implicit edits.
         recordEdit(ctx, { label, selection: 'keep' }, () => {
