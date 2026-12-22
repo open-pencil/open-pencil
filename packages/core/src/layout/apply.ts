@@ -25,7 +25,7 @@ import {
 } from '@open-pencil/scene-graph/resize'
 import type { Box, LayoutNode } from '@open-pencil/taffy'
 
-import { ownAxisSizingField } from './axis-sizing'
+import { axesSizedByOwnLayout, ownAxisSizingField } from './axis-sizing'
 import { keepsSavedLayout, usesDetachedDerivedLayout } from './derived'
 import { flowOriginOf, laidOutFlowBox } from './flow-edges'
 import { forgetGroupPlacement, type GeometryWriter, groupPlacementStart } from './group-start'
@@ -313,17 +313,15 @@ function writePlanAndListResizedLayouts(
  * to. An axis it does not hug keeps the size it has.
  */
 function hugStart(frame: SceneNode): { width: number; height: number } | null {
-  const row = frame.layoutMode === 'HORIZONTAL'
-  const hugsWidth = (row ? frame.primaryAxisSizing : frame.counterAxisSizing) === 'HUG'
-  const hugsHeight = (row ? frame.counterAxisSizing : frame.primaryAxisSizing) === 'HUG'
-  if (!hugsWidth && !hugsHeight) {
+  const hugs = axesSizedByOwnLayout(frame)
+  if (!hugs.width && !hugs.height) {
     huggedSizes.delete(frame)
     return null
   }
   const hugged = huggedSizes.get(frame)
   return {
-    width: hugsWidth && hugged ? hugged.width : frame.width,
-    height: hugsHeight && hugged ? hugged.height : frame.height
+    width: hugs.width && hugged ? hugged.width : frame.width,
+    height: hugs.height && hugged ? hugged.height : frame.height
   }
 }
 
