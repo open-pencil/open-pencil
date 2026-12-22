@@ -35,9 +35,25 @@ export type OutboxJob = {
    * previous release queued leave it out and upload with the copy's name.
    */
   name?: string
+  /**
+   * For a putCanvas save a tab made while in its document's room, whether or not it saved for the
+   * room, the room and the edits it counted then; a save without one, as made outside a room or
+   * queued by the previous release, is no room's.
+   */
+  room?: RoomSaveMark
   createdAt: number
   attempts: number
   nextAttemptAt: number
+}
+
+/**
+ * The room a save was made in and how many edits each of the room's clients had made when it
+ * was saved: the save holds no edit beyond those, so once the room counts as many, the room holds
+ * everything the save does.
+ */
+export type RoomSaveMark = {
+  id: string
+  edits: Record<string, number>
 }
 
 /**

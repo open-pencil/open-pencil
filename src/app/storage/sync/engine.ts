@@ -434,7 +434,13 @@ export async function kickSyncEngine(): Promise<void> {
 /** A save to upload: the local revision it wrote and what it was made from. */
 export type PutCanvasInput = Pick<
   OutboxJob,
-  'canvasId' | 'revision' | 'parentRevision' | 'baseRevision' | 'ancestorRevisions' | 'name'
+  | 'canvasId'
+  | 'revision'
+  | 'parentRevision'
+  | 'baseRevision'
+  | 'ancestorRevisions'
+  | 'name'
+  | 'room'
 >
 
 /** Queues a save; returns it as queued, building on what a save it replaced did. */

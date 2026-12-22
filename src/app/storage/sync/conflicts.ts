@@ -15,6 +15,7 @@ import { queuedSaves, readQueuedSave } from '@/app/storage/sync/queued'
 import {
   isParkedJob,
   type OutboxJob,
+  type RoomSaveMark,
   type StorageConflict,
   type StorageContentWithBase,
   type StorageSaveBase
@@ -74,6 +75,18 @@ export async function readConflictedDocuments(): Promise<ReadonlySet<string>> {
 /** The conflict a choice for the document is offered for, or null when it has none. */
 export async function readStorageConflict(canvasId: string): Promise<StorageConflict | null> {
   return (await currentConflict(canvasId))?.conflict ?? null
+}
+
+/**
+ * The document's conflict when the save it is of was made in a room, with that room and the
+ * room's edits the save holds; null when it has none, or its save is no room's.
+ */
+export async function readRoomSaveConflict(
+  canvasId: string
+): Promise<{ conflict: StorageConflict; room: RoomSaveMark } | null> {
+  const current = await currentConflict(canvasId)
+  const room = current?.conflicting.room
+  return current && room ? { conflict: current.conflict, room } : null
 }
 
 /** The document's conflict, when it is still `expected`, the one the choice was offered for. */

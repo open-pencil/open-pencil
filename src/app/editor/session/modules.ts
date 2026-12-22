@@ -109,6 +109,8 @@ export function createEditorStoreModules(
     getStorageBinding: documentIO.getStorageBinding,
     getStorageSaveBase: documentIO.getStorageSaveBase,
     setStorageSaveBase: documentIO.setStorageSaveBase,
+    /** Has the tab's storage saves name the room they are made in, as the tab's room says. */
+    setStorageSaveRoom: documentIO.setStorageSaveRoom,
     getRecoveryId: documentIO.getRecoveryId,
     adoptRecoverySnapshot: documentIO.adoptRecoverySnapshot,
     persistRecoveryNow: documentIO.persistRecoveryNow,

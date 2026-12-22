@@ -21,6 +21,7 @@ import {
 } from '@/app/document/io/names'
 import { createSaveActions } from '@/app/document/io/save/actions'
 import { FileChangedOnDiskError, readFileModified } from '@/app/document/io/source/modified'
+import { trackDocumentSaves } from '@/app/document/io/source/saves'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
 import type { DocumentKeeper, DocumentSourceAccess } from '@/app/document/io/types'
 import { createDocumentRecovery, type RecoverySource } from '@/app/document/recovery'
@@ -71,6 +72,7 @@ export function createDocumentSourceActions({
   setStorageBinding,
   getStorageSaveBase,
   setStorageSaveBase,
+  getStorageSaveRoom,
   getDocumentKeeper,
   setDocumentKeeper,
   hasWritableSource,
@@ -118,33 +120,7 @@ export function createDocumentSourceActions({
     if (read === modifiedReads) setSourceModified(time)
   }
 
-  /** Saves started and not yet finished, written or failed. */
-  const savesOnTheirWay = new Set<Promise<boolean>>()
-
-  /** Runs a save, marking the revision it started from saved if it succeeds, releasing it if not. */
-  function saveAndTrack(save: () => Promise<boolean>): Promise<boolean> {
-    const saving = trackedSave(save)
-    savesOnTheirWay.add(saving)
-    void saving.catch(() => undefined).finally(() => savesOnTheirWay.delete(saving))
-    return saving
-  }
-
-  async function trackedSave(save: () => Promise<boolean>) {
-    const revision = changes.capture()
-    let saved = false
-    try {
-      saved = await save()
-    } finally {
-      if (saved) changes.markSaved(revision)
-      else changes.release(revision)
-    }
-    return saved
-  }
-
-  /** Waits until every save started so far, and any started meanwhile, has finished. */
-  async function whenSavesSettled(): Promise<void> {
-    while (savesOnTheirWay.size > 0) await Promise.allSettled(savesOnTheirWay)
-  }
+  const { saveAndTrack, whenSavesSettled } = trackDocumentSaves(changes)
 
   function figExportOptions() {
     const renderer = getRenderer()
@@ -235,6 +211,7 @@ export function createDocumentSourceActions({
     setStorageBinding,
     getStorageSaveBase,
     setStorageSaveBase,
+    getStorageSaveRoom,
     getDocumentKeeper,
     setDocumentKeeper,
     hasWritableSource,

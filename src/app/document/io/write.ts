@@ -10,7 +10,7 @@ import { storageLocationOf } from '@/app/integrations/storage/location'
 import { storageCoverDrawer } from '@/app/integrations/storage/providers'
 import type { StorageCoverDrawer, StorageDocumentBinding } from '@/app/integrations/storage/types'
 import { persistStorageCanvasLocally } from '@/app/storage/sync/persist'
-import type { StorageSaveBase } from '@/app/storage/sync/types'
+import type { RoomSaveMark, StorageSaveBase } from '@/app/storage/sync/types'
 import { isTauri } from '@/app/tauri/env'
 
 type WriteDocumentState = { documentName: string }
@@ -22,6 +22,8 @@ type DocumentWriterOptions = {
   getStorageBinding: () => StorageDocumentBinding | null
   getStorageSaveBase: () => StorageSaveBase | null
   setStorageSaveBase: (base: StorageSaveBase | null) => void
+  /** The room a storage save is made in now, with the room's edits; null when it is no room's. */
+  getStorageSaveRoom?: () => RoomSaveMark | null
   getDocumentKeeper: () => DocumentKeeper | null
   /** The file name a keeper is handed. */
   getDownloadName: () => string | null
@@ -108,6 +110,7 @@ export function createDocumentWriter({
   getStorageBinding,
   getStorageSaveBase,
   setStorageSaveBase,
+  getStorageSaveRoom,
   getDocumentKeeper,
   getDownloadName,
   setSavedVersion,
@@ -140,6 +143,10 @@ export function createDocumentWriter({
     return opened === undefined ? base : opened
   }
 
+  /** The room a save to `storage` is made in: none once the tab is bound elsewhere. */
+  const roomOf = (storage: StorageDocumentBinding) =>
+    storage === getStorageBinding() ? (getStorageSaveRoom?.() ?? null) : null
+
   /** The last storage save: where it went, the content it built on, and the base it left. */
   let previous: {
     storage: StorageDocumentBinding
@@ -165,13 +172,17 @@ export function createDocumentWriter({
           previous?.storage === storage && previous.lineage === lineage
             ? previous.result
             : askedWith
+        const figBytes = await new Response(stream).blob()
+        // Read once the file is, so the edits it names are never fewer than the file holds.
+        const room = roomOf(storage)
         const { base } = await persistStorageCanvasLocally({
           ...storageLocationOf(storage),
           canvasId: storage.documentId,
           name: state.documentName || 'Untitled',
-          figBytes: await new Response(stream).blob(),
+          figBytes,
           coverBytes,
-          base: madeFrom
+          base: madeFrom,
+          room
         })
         lineages.set(base, lineage)
         previous = { storage, lineage, result: base }

@@ -3,8 +3,10 @@ import * as v from 'valibot'
 import { onScopeDispose, watch } from 'vue'
 
 import { cloudPresenceSchema } from '@open-pencil/cloud/contract'
+import { RELAY_SERVER_PEER } from '@open-pencil/collab'
 import { minOf } from '@open-pencil/std/arrays'
 
+import { roomForStore } from '@/app/collab/rooms'
 import type { RoomSession } from '@/app/collab/session'
 import type { EditorStore } from '@/app/editor/session'
 import { createStorageAdapter } from '@/app/integrations/storage'
@@ -12,9 +14,12 @@ import { getLocalCanvasStore } from '@/app/storage/local-store'
 import {
   dropCanvasSaves,
   kickSyncEngine,
+  readRoomSaveConflict,
   readStorageConflict,
   replaceStoredVersion,
   StorageConflictChangedError,
+  takeStoredVersion,
+  type RoomSaveMark,
   type StorageConflict
 } from '@/app/storage/sync'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
@@ -36,6 +41,11 @@ export function isRoomOwnConflict(documentId: string, conflict: StorageConflict)
     ([store, saves]) =>
       store.getStorageBinding()?.documentId === documentId && saves().has(conflict.revision)
   )
+}
+
+/** Whether a room that counts `counts` edits holds every edit a save marked `edits` holds. */
+function holdsEdits(counts: ReadonlyMap<string, number>, edits: RoomSaveMark['edits']): boolean {
+  return Object.entries(edits).every(([client, count]) => (counts.get(client) ?? 0) >= count)
 }
 
 /**
@@ -137,6 +147,16 @@ export function followSaver(
   })()
   /** Whether this tab saves for the room now: elected, and past the saves on their way as it joined. */
   const savesForRoom = () => joined && saving === true
+  // Each save the tab makes in the room, whoever saves for it, names the room and the edits it
+  // holds, read once its file is: the tab shows the room's document, so a save the room outlives
+  // can then be told from one with edits of its own. A save on its way as the tab joined names none.
+  store.setStorageSaveRoom(() =>
+    // Only while the tab is in the room: one that left it edits on without the room counting.
+    joined && roomForStore(store) === session
+      ? { id: session.roomId, edits: Object.fromEntries(session.saves.counts()) }
+      : null
+  )
+  onScopeDispose(() => store.setStorageSaveRoom(null))
   watch(
     () => store.getStorageSaveBase(),
     (base) => {
@@ -231,7 +251,37 @@ export function followSaver(
     await kickSyncEngine()
   }
 
+  /**
+   * Takes the stored version over a conflicting save made in this room by a tab whose room has
+   * since stopped, whether or not that tab saved for the room, as one closed with its save still queued, once the room counts every edit the
+   * save holds: the room has them all, and its saver stores them on the newer revision. A save a
+   * tab open in the room made is that tab's to settle; one whose edits the room lacks, or made in
+   * another room, as before a restore, waits for the person.
+   */
+  async function settleRoomHeldSave(id: string) {
+    const found = await readRoomSaveConflict(id)
+    if (!open() || !found || found.room.id !== session.roomId) return
+    if (isRoomOwnConflict(id, found.conflict)) return
+    if (!holdsEdits(session.saves.counts(), found.room.edits)) return
+    if (!(await roomIsCurrent()) || !open()) return
+    try {
+      await takeStoredVersion(id, found.conflict)
+    } catch (error) {
+      // Resolved, or another save conflicts now, which the next event says.
+      if (error instanceof StorageConflictChangedError) return
+      throw error
+    }
+    await kickSyncEngine()
+  }
+
   watch(session.peers, () => void decide(), { immediate: true })
+  // Once the relay has given the tab the room as it stands, the room's counts are its own.
+  onScopeDispose(
+    session.onSynced((peerId) => {
+      const id = documentId()
+      if (peerId === RELAY_SERVER_PEER && id) void settleRoomHeldSave(id)
+    })
+  )
   // Edits in a tab that does not save are kept by the room and uploaded by the saver, so the
   // tab neither calls them unsaved nor asks about them on closing.
   watch(
@@ -258,6 +308,7 @@ export function followSaver(
       const id = documentId()
       if (!id || event.documentId !== id) return
       void settleConflict(id)
+      void settleRoomHeldSave(id)
       void markUploaded(id)
     })
   )

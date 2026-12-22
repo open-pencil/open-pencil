@@ -15,7 +15,7 @@ import { IS_TAURI } from '@/constants'
 
 type SaveActionsOptions = Omit<
   DocumentSourceAccess,
-  'getSavedVersion' | 'getSourceModified' | 'setSourceModified'
+  'getSavedVersion' | 'getSourceModified' | 'setSourceModified' | 'setStorageSaveRoom'
 > & {
   state: NamedDocumentState
   /** The document's content revision, recorded as the saved version. */
@@ -45,6 +45,7 @@ export function createSaveActions({
   setStorageBinding,
   getStorageSaveBase,
   setStorageSaveBase,
+  getStorageSaveRoom,
   getDocumentKeeper,
   setDocumentKeeper,
   hasWritableSource,
@@ -64,6 +65,7 @@ export function createSaveActions({
     getStorageBinding,
     getStorageSaveBase,
     setStorageSaveBase,
+    getStorageSaveRoom,
     getDocumentKeeper,
     getDownloadName,
     setSavedVersion,

@@ -205,7 +205,11 @@ describe('a room restored while its demoted saver drops the room’s saves', () 
 describe('a room whose restore cannot be downloaded', () => {
   test('saves on as before, and its edits wait on the restored version rather than replace it', async () => {
     const inRoom = await openWindow()
-    await joinAsSaver(inRoom)
+    const relay = await startRelay()
+    const room = openRoom(relay, inRoom, { documentId: binding.documentId, name: 'Grace' })
+    // The tab's live room, which leaving stops, as one joined for its document is.
+    stopWithTab(inRoom, room)
+    await until(() => room.session.roomHasDocument() && inRoom.state.autosaveEnabled)
     // The document is restored to a version elsewhere, and this device cannot download it.
     storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
     spyOn(storage.provider.adapter, 'getDocument').mockRejectedValueOnce(new Error('offline'))

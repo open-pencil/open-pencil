@@ -44,6 +44,7 @@ function createSaveHarness(
     setStorageBinding: vi.fn(),
     getStorageSaveBase: () => null,
     setStorageSaveBase: vi.fn(),
+    getStorageSaveRoom: () => null,
     getDocumentKeeper: () => null,
     setDocumentKeeper: vi.fn(),
     hasWritableSource: () => true,
