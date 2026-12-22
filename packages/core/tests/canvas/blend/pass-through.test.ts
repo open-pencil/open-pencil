@@ -314,7 +314,11 @@ describe('background blur and pass-through opacity', () => {
         strokeAlign: 'CENTER'
       })
     }
-    expectChannelsNear(renderCenter(skippedBlur), renderCenter(skippedControl))
+    // Isolated NORMAL layers composite 0.4 at 50% opacity over 50% grey -> 0.45 (~115), whereas
+    // leaking MULTIPLY to the 50% grey backdrop would produce MULTIPLY_AT_HALF (90).
+    const skipped = renderCenter(skippedBlur)
+    expectNear(skipped[0], 115)
+    expectChannelsNear(skipped, renderCenter(skippedControl))
 
     const normalGroup = (blurred: boolean): Scene => {
       return (graph, pageId) => {
@@ -334,7 +338,9 @@ describe('background blur and pass-through opacity', () => {
         })
       }
     }
-    expectChannelsNear(renderCenter(normalGroup(true)), renderCenter(normalGroup(false)))
+    const blurred = renderCenter(normalGroup(true))
+    expectNear(blurred[0], 115)
+    expectChannelsNear(blurred, renderCenter(normalGroup(false)))
   })
 
   test('blurs under a translucent frame whether or not a child blends', () => {

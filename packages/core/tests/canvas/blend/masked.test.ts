@@ -352,11 +352,12 @@ describe('masked backdrop blending on translucent and bounded regions', () => {
           blendMode: 'MULTIPLY'
         })
       }
-    // Isolated NORMAL group blends MULTIPLY against its own 1% white fill, not the 50% grey backdrop.
-    expectChannelsNear(
-      renderCenter(maskedNormalGroup(true)),
-      renderCenter(maskedNormalGroup(false))
-    )
+    // Isolated NORMAL group blends MULTIPLY (0.4) against its own layer instead of the 50% grey
+    // backdrop (which would give ~90); at 50% opacity over 50% grey that yields 0.45 (~115).
+    const blurred = renderCenter(maskedNormalGroup(true))
+    const unblurred = renderCenter(maskedNormalGroup(false))
+    expectNear(blurred[0], 115)
+    expectChannelsNear(blurred, unblurred)
   })
 
   test('matches direct draw when recorded into an SkPicture and replayed', () => {
