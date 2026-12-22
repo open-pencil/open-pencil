@@ -524,7 +524,9 @@ impl<'a> Expansion<'a> {
             }
             if layer.swap != NO_GUID {
                 if effective == NO_GUID {
-                    self.unresolved.swaps_on_non_instances += 1;
+                    let missing_component_for_itself = r.ty == ids.instance && layer.swap == r.guid;
+                    self.unresolved.swaps_on_non_instances +=
+                        u32::from(!missing_component_for_itself);
                 } else {
                     replaced |= effective != layer.swap;
                     effective = layer.swap;
