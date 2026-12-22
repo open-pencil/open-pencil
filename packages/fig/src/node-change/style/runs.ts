@@ -105,11 +105,17 @@ function applyTextDecorationOverride(style: CharacterStyleOverride, override: No
 function convertStyleOverride(override: NodeChange, text: NodeChange): CharacterStyleOverride {
   const style: CharacterStyleOverride = {}
   if (override.fontName) {
-    style.fontFamily = override.fontName.family
-    const face = savedFace(text, override.fontName)
-    style.fontWeight = face.fontWeight
-    style.italic = face.italic
-    style.fontStyle = override.fontName.style || null
+    const { family, style: name } = override.fontName
+    const saved = readNodeChangePluginData(override, OPEN_PENCIL_PLUGIN_DATA.textRunFace)
+    if (saved?.family === family && saved.style === name) {
+      Object.assign(style, saved.own)
+    } else {
+      style.fontFamily = family
+      const face = savedFace(text, override.fontName)
+      style.fontWeight = face.fontWeight
+      style.italic = face.italic
+      style.fontStyle = name || null
+    }
   }
   if (override.fontSize !== undefined) style.fontSize = override.fontSize
   const fontVariations = convertFontVariations(override)

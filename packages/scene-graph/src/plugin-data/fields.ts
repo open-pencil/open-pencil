@@ -65,6 +65,21 @@ const boundVariablesSchema = v.pipe(
   )
 )
 
+/** Only restore the range's own fields while the saved face still matches. */
+const textRunFaceSchema = v.object({
+  family: v.string(),
+  style: v.string(),
+  own: v.pipe(
+    v.object({
+      fontFamily: v.optional(v.string()),
+      fontWeight: v.optional(v.number()),
+      italic: v.optional(v.boolean()),
+      fontStyle: v.optional(v.nullable(v.string()))
+    }),
+    v.check((face) => Object.keys(face).length > 0)
+  )
+})
+
 /** Bindings by the style ID of the range that has them; a malformed entry is dropped. */
 const textRunBindingsSchema = v.pipe(
   v.record(v.string(), v.unknown()),
@@ -205,6 +220,7 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
    * spec's token shows, by the style ID its record gives each range.
    */
   textRunBindings: jsonPluginDataField('textRunBindings', 'format', textRunBindingsSchema),
+  textRunFace: jsonPluginDataField('textRunFace', 'format', textRunFaceSchema),
   exportSettings: jsonPluginDataField('exportSettings', 'format', exportSettingsSchema),
   /** The node-local rect a TEXT_PATH layout maps onto, which Kiwi has no field for. */
   textPathBox: jsonPluginDataField('textPathBox', 'format', textPathBoxSchema),
