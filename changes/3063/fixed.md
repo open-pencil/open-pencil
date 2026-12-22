@@ -1,0 +1,3 @@
+- The zoom in the right panel's tab row is no longer cut off when the panel is narrow, as it can be in a small window after an upgrade.
+- Save As suggests the document's name instead of "Untitled".
+- On Windows, a file opened from Explorer in an earlier version is no longer listed a second time in Recent files when it is opened again.
