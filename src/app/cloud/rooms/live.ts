@@ -167,7 +167,9 @@ export function openCloudDocumentRoom(
     // Unsure whether the document moved on, the saver waits rather than overwrite a restore.
     const saving = followSaver(store, session, canSave, async () => {
       const current = options.roomIsCurrent ? await options.roomIsCurrent().catch(() => null) : true
-      if (current === false) options.onRestored?.()
+      // Only while the room is the tab's: one it left, as by moving to another document, restarts
+      // nothing, since the tab's room now may be another document's.
+      if (current === false && scope.active) options.onRestored?.()
       return current === true
     })
     const shared = shareRoomUploads(session.upload, {

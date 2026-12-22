@@ -220,3 +220,50 @@ describe('a room whose restore cannot be downloaded', () => {
     expect(await readStorageConflict(binding.documentId)).not.toBeNull()
   })
 })
+
+describe('a room found restored once its tab moved to another document', () => {
+  test('leaves the other document’s room and saves as they are', async () => {
+    const inRoom = await openWindow()
+    // The saver finds the room current as it is elected, then checks again as it catches up.
+    const checked = createDeferred<undefined>()
+    const answer = createDeferred<boolean>()
+    let checks = 0
+    let restoring: Promise<void> | undefined
+    const room = openRoom(await startRelay(), inRoom, {
+      documentId: binding.documentId,
+      name: 'Grace',
+      roomIsCurrent: () => {
+        if (++checks === 1) return Promise.resolve(true)
+        checked.resolve(undefined)
+        return answer.promise
+      },
+      onRestored: () => {
+        restoring = restartCloudRoom(inRoom)
+      }
+    })
+    stopWithTab(inRoom, room)
+    await checked.promise
+
+    // The tab moves to another document and joins its room, where it saves.
+    const other = { ...binding, documentId: crypto.randomUUID() }
+    storage.provider.saveElsewhere(other.documentId, new Uint8Array(storage.stored()))
+    inRoom.setStorageDocumentSource(other, 'Other', { localRevision: null, remoteRevision: null })
+    const otherRoom = openRoom(await startRelay(), inRoom, {
+      documentId: other.documentId,
+      name: 'Grace'
+    })
+    stopWithTab(inRoom, otherRoom)
+    await until(() => otherRoom.session.roomHasDocument() && inRoom.state.autosaveEnabled)
+    setOnline(false)
+    await editAndSave(inRoom, 'Other')
+    const otherSave = [...((await storage.store.readFig(other.documentId)) ?? [])]
+    // The first document's room then turns out to be restored.
+    answer.resolve(false)
+    await restoring?.catch(() => undefined)
+    setOnline(true)
+    await settle()
+
+    expect(roomForStore(inRoom)).toBe(otherRoom.session)
+    expect([...(storage.provider.documents.get(other.documentId)?.bytes ?? [])]).toEqual(otherSave)
+  })
+})
