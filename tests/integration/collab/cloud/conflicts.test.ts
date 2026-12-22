@@ -472,6 +472,67 @@ describe('a room restored to a version while its saver saves', () => {
   })
 })
 
+describe('a room restored while its demoted saver drops the room’s saves', () => {
+  /**
+   * The tab saves for its live room and saves offline, then another editor saves for the room,
+   * and the tab drops its save; dropping what was kept of it runs `drop` instead.
+   */
+  async function demotedWhileDropping(drop: (dropKept: () => Promise<void>) => Promise<void>) {
+    const inRoom = await openWindow()
+    const relay = await startRelay()
+    const room = openRoom(relay, inRoom, { documentId: binding.documentId, name: 'Grace' })
+    // The tab's live room, which leaving stops, as one joined for its document is.
+    stopWithTab(inRoom, room)
+    await until(() => room.session.roomHasDocument() && inRoom.state.autosaveEnabled)
+    setOnline(false)
+    await editAndSave(inRoom, 'Room')
+    const roomSave = inRoom.getStorageSaveBase()?.localRevision
+    const dropKeptSaves = storage.store.dropKeptSaves.bind(storage.store)
+    const dropping = createDeferred<undefined>()
+    spyOn(storage.store, 'dropKeptSaves').mockImplementation(async (id, revision) => {
+      if (revision !== roomSave) return dropKeptSaves(id, revision)
+      dropping.resolve(undefined)
+      // Only the demoted saver's drop: a restore's drop of the same save goes ahead.
+      ;(storage.store.dropKeptSaves as ReturnType<typeof spyOn>).mockRestore()
+      await drop(() => dropKeptSaves(id, revision))
+    })
+    joinFirstEditor(relay)
+    await dropping.promise
+    return inRoom
+  }
+
+  test('drops the save the demoted saver is still dropping', async () => {
+    const released = createDeferred<undefined>()
+    const inRoom = await demotedWhileDropping(async (dropKept) => {
+      await released.promise
+      await dropKept()
+    })
+
+    await restartCloudRoom(inRoom)
+    released.resolve(undefined)
+    await settle()
+
+    expect(await queued()).toBe(0)
+    expect(await local()).toEqual(storage.stored())
+  })
+
+  test('drops the save the demoted saver failed to drop', async () => {
+    const reported = createDeferred<undefined>()
+    spyOn(console, 'warn').mockImplementation(() => reported.resolve(undefined))
+    const inRoom = await demotedWhileDropping(async () => {
+      throw new Error('database closed')
+    })
+    // The document is restored once the failure is told.
+    await reported.promise
+
+    await restartCloudRoom(inRoom)
+    await settle()
+
+    expect(await queued()).toBe(0)
+    expect(await local()).toEqual(storage.stored())
+  })
+})
+
 describe('keeping both over a room’s own save from another window', () => {
   test('leaves the room’s edits unsaved, since the document took the stored version', async () => {
     const inRoom = await openWindow()

@@ -177,10 +177,15 @@ export function followSaver(
       if (!endsTenure) return
       settling.add(revisions)
       await store.whenSavesSettled()
-      settling.delete(revisions)
       // A room stopped meanwhile leaves them: a restore drops them itself, and a tab moved to
-      // another document keeps them for the one it left.
-      if (id && open()) await dropCanvasSaves(id, revisions)
+      // another document keeps them for the one it left. They stay the room's until dropped, so a
+      // restore while they are, or after a drop that failed, drops them too.
+      try {
+        if (id && open()) await dropCanvasSaves(id, revisions)
+        settling.delete(revisions)
+      } catch (error) {
+        console.warn('[Cloud room] dropping the room’s saves failed:', error)
+      }
       return
     }
     if (!(await roomIsCurrent()) || !current()) return
