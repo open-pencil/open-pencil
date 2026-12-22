@@ -197,11 +197,12 @@ export function followSaver(
     if (!clean() || !session.saves.unsaved()) return
     const counts = session.saves.counts()
     const meta = await getLocalCanvasStore().getMeta(id)
-    // The server holds the room's edits only once it holds a save this tab made for the room: a
-    // copy that took the stored version reads synced too. An edit that arrived meanwhile is in a
-    // later save, and so is not saved yet.
-    const uploaded =
-      meta?.syncStatus === 'synced' && meta.syncedRevision != null && made.has(meta.syncedRevision)
+    // The server holds the room's edits only once it holds the last save this tab made for the
+    // room, whatever the copy holds now, as another window's save that took it after: a copy that
+    // took the stored version records an upload too, of no save of the room's, and an earlier save
+    // uploaded holds none of the edits a later one added.
+    const saved = store.getStorageSaveBase()?.localRevision
+    const uploaded = saved != null && meta?.syncedRevision === saved && made.has(saved)
     if (!uploaded || !clean() || !isEqual(counts, session.saves.counts())) return
     session.saves.markSaved(counts)
   }
