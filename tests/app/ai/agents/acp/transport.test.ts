@@ -1,37 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { SessionUpdate, ToolCallUpdate } from '@agentclientprotocol/sdk/unstable'
-import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai'
 
 import type { ACPAgentDef } from '@open-pencil/core/constants'
-import { appendAll } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { createUpdateMapper } from '@/app/ai/agents/acp/events'
 import { formatConnectionError } from '@/app/ai/agents/acp/session'
 import { agentTurnUsage } from '@/app/ai/agents/acp/usage'
-import { classifyToolState } from '@/components/chat/tool/state'
 
-/** The message the chat builds from one turn's updates, as the transport streams them. */
-async function transcript(updates: SessionUpdate[]): Promise<UIMessage['parts']> {
-  const mapper = createUpdateMapper('turn')
-  const chunks: UIMessageChunk[] = [{ type: 'start' }, { type: 'start-step' }]
-  for (const update of updates) appendAll(chunks, mapper.map(update))
-  appendAll(chunks, [
-    ...mapper.end(),
-    { type: 'finish-step' },
-    { type: 'finish', finishReason: 'stop' }
-  ])
-  const stream = new ReadableStream<UIMessageChunk>({
-    start(controller) {
-      for (const chunk of chunks) controller.enqueue(chunk)
-      controller.close()
-    }
-  })
-  let message: UIMessage | undefined
-  for await (const next of readUIMessageStream({ stream })) message = next
-  return (message?.parts ?? []).filter((part) => part.type !== 'step-start')
-}
+import { shown, transcript } from '#tests/helpers/ai/acp-transcript'
 
 function text(value: string, messageId?: string): SessionUpdate {
   return { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: value }, messageId }
@@ -39,18 +16,6 @@ function text(value: string, messageId?: string): SessionUpdate {
 
 function thought(value: string): SessionUpdate {
   return { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: value } }
-}
-
-function shown(part: UIMessage['parts'][number]) {
-  if (!('toolCallId' in part)) return null
-  const output = 'output' in part ? part.output : undefined
-  return {
-    type: part.type,
-    input: part.input,
-    state: classifyToolState({ toolName: part.type.slice(5), state: part.state, output }),
-    output,
-    errorText: 'errorText' in part ? part.errorText : undefined
-  }
 }
 
 /** Codex reports an MCP call titled by server and tool, with them and the arguments as input. */
@@ -123,36 +88,6 @@ function antigravityCall(id: string, name: string, args: Record<string, unknown>
     status: 'in_progress',
     rawInput: { ...args, toolSummary: 'Inspect the node' }
   }
-}
-
-/** OpenCode runs every tool through `execute`, whose code calls `tools["<server>"].<tool>`. */
-function opencodeStart(id: string): SessionUpdate {
-  return {
-    sessionUpdate: 'tool_call',
-    toolCallId: id,
-    name: 'execute',
-    title: 'execute',
-    kind: 'other',
-    status: 'pending',
-    rawInput: {}
-  }
-}
-
-function opencodeUpdate(id: string, fields: Omit<ToolCallUpdate, 'toolCallId'>): SessionUpdate {
-  return { sessionUpdate: 'tool_call_update', toolCallId: id, ...fields }
-}
-
-function opencodeDone(id: string, tool: string, text: string, failed = false): SessionUpdate {
-  return opencodeUpdate(id, {
-    status: failed ? 'failed' : 'completed',
-    content: [{ type: 'content', content: { type: 'text', text } }],
-    rawOutput: {
-      metadata: {
-        toolCalls: [{ tool, status: failed ? 'failed' : 'completed', input: { id: '1:2' } }],
-        truncated: false
-      }
-    }
-  })
 }
 
 function mcpText(value: unknown, isError?: boolean) {
@@ -368,54 +303,6 @@ describe('an ACP turn in the chat', () => {
     expect(shown(expectDefined(call, 'tool part'))).toMatchObject({
       type: 'tool-create_shape',
       input: { type: 'FRAME', width: 200, height: 100 }
-    })
-  })
-
-  test('OpenCode’s execute calls to OpenPencil’s tools show as the tool they ran', async () => {
-    const code = 'return await tools["open-pencil"].get_node({ id: "1:2" });'
-    const [done, failed] = await transcript([
-      opencodeStart('oc-1'),
-      opencodeUpdate('oc-1', { title: 'execute', status: 'in_progress', rawInput: { code } }),
-      opencodeDone('oc-1', 'open-pencil.get_node', JSON.stringify({ id: '1:2', name: 'Card' })),
-      opencodeStart('oc-2'),
-      opencodeUpdate('oc-2', {
-        title: 'execute',
-        status: 'in_progress',
-        rawInput: { code: 'return await tools["open-pencil"].describe({ id: "9:9" });' }
-      }),
-      opencodeDone(
-        'oc-2',
-        'open-pencil.describe',
-        JSON.stringify({ error: 'Node 9:9 not found' }),
-        true
-      )
-    ])
-    expect(shown(expectDefined(done, 'tool part'))).toMatchObject({
-      type: 'tool-get_node',
-      input: { code },
-      state: 'done',
-      output: { id: '1:2', name: 'Card' }
-    })
-    expect(shown(expectDefined(failed, 'tool part'))).toMatchObject({
-      type: 'tool-describe',
-      state: 'error',
-      errorText: 'Node 9:9 not found'
-    })
-  })
-
-  test('OpenCode’s execute calls to another server keep the MCP name', async () => {
-    const [call] = await transcript([
-      opencodeStart('oc-1'),
-      opencodeUpdate('oc-1', {
-        title: 'execute',
-        status: 'in_progress',
-        rawInput: { code: 'return await tools["github"].create_issue({ title: "Bug" });' }
-      }),
-      opencodeDone('oc-1', 'github.create_issue', 'created')
-    ])
-    expect(shown(expectDefined(call, 'tool part'))).toMatchObject({
-      type: 'tool-mcp__github__create_issue',
-      state: 'done'
     })
   })
 
