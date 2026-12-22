@@ -16,12 +16,12 @@ export function disposeFlattenEditors() {
   for (const cleanup of cleanups.splice(0)) cleanup()
 }
 
-export async function createEditorWithRenderer() {
+export async function createEditorWithRenderer(options?: Parameters<typeof createEditor>[0]) {
   const ck = await getCanvasKit()
   const surface = ck.MakeSurface(200, 200)
   if (!surface) throw new Error('Could not create CanvasKit surface')
   const renderer = new SkiaRenderer(ck, surface)
-  const editor = createEditor()
+  const editor = createEditor(options)
   editor.setCanvasKit(ck, renderer)
   cleanups.push(() => {
     editor.dispose()

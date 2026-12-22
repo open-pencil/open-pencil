@@ -1,5 +1,11 @@
 import { afterEach, expect, test } from 'bun:test'
 
+import {
+  createEditorWithRenderer,
+  disposeFlattenEditors,
+  loadInterRegular
+} from '#core-tests/helpers/flatten'
+
 import { createEditor } from '@open-pencil/core'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
@@ -19,6 +25,7 @@ let opened: SceneGraph | undefined
 afterEach(() => {
   if (opened) releaseReaderRecovery(opened)
   opened = undefined
+  disposeFlattenEditors()
 })
 
 /** A Button component on the first page and an instance of it on a second. */
@@ -208,3 +215,27 @@ test('a file saves after a main component is deleted before its instances’ pag
   const { graph } = await openLazilyAndDeleteTheComponent()
   expect(reopen(await exportFigFile(graph)).labels).toEqual(['Go'])
 })
+
+test.each(['new', 'opened'] as const)(
+  'a used main component flattened in a document (%s) saves, and its instances reopen',
+  async (source) => {
+    await initCodec()
+    await loadInterRegular()
+    let { graph } = buttonDocument()
+    if (source !== 'new') {
+      const bytes = await exportFigFile(graph)
+      graph = await parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'all' })
+      opened = graph
+    }
+    const button = [...graph.getAllNodes()].find((node) => node.name === 'Button')
+    if (!button) {
+      throw new Error('Missing component')
+    }
+    const { editor } = await createEditorWithRenderer({ graph })
+    editor.select([button.id])
+    expect(editor.flattenSelected()).toBeString()
+    const { labels, buttonParent } = reopen(await exportFigFile(graph))
+    expect(labels).toEqual(['Go'])
+    expect(buttonParent?.internalOnly).toBe(true)
+  }
+)

@@ -99,6 +99,15 @@ export function keepUsedMainComponents(
   return new Set(kept.flatMap((node) => subtreeIds(graph, node.id)))
 }
 
+export function deleteKeepingUsedMainComponents(graph: SceneGraph, ids: readonly string[]): void {
+  const kept = keepUsedMainComponents(graph, ids)
+  for (const id of ids) {
+    if (!kept.has(id)) {
+      graph.deleteNode(id)
+    }
+  }
+}
+
 function subtreeIds(graph: SceneGraph, id: string): string[] {
   return [id, ...(graph.getNode(id)?.childIds ?? []).flatMap((child) => subtreeIds(graph, child))]
 }

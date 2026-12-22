@@ -10,7 +10,7 @@ import {
 import {
   instanceLayerId,
   isInstanceLayerId,
-  keepUsedMainComponents,
+  deleteKeepingUsedMainComponents,
   parseInstanceLayerId,
   usedMainComponents
 } from '@open-pencil/scene-graph/instances'
@@ -455,8 +455,7 @@ export function createClipboardActions(ctx: EditorContext) {
     )
     const selectionAfter = recordEdit(ctx, { label: 'Delete', selection: 'restore' }, () => {
       // A main component that instances elsewhere still use moves to the internal page instead.
-      const kept = keepUsedMainComponents(ctx.graph, [...deletedIds])
-      for (const { id } of entries) if (!kept.has(id)) ctx.graph.deleteNode(id)
+      deleteKeepingUsedMainComponents(ctx.graph, [...deletedIds])
       ctx.runLayoutForParents(parentIds)
       const after = nextSelection ?? new Set(survivors.filter((id) => ctx.graph.getNode(id)))
       ctx.setSelectedIds(new Set(after))

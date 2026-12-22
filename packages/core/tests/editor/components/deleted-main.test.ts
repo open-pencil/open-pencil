@@ -1,10 +1,14 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+
+import { createEditorWithRenderer, disposeFlattenEditors } from '#core-tests/helpers/flatten'
 
 import { createEditor } from '@open-pencil/core'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { boundEndpoint } from '@open-pencil/scene-graph/connectors'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+
+afterEach(disposeFlattenEditors)
 
 /** A Button component with a label on the first page, and an instance of it on a second. */
 function buttonAndInstance() {
@@ -121,4 +125,173 @@ test('the plugin API keeps the connectors of a main component it keeps', () => {
   const { graph, button, toStays } = connected()
   new FigmaAPI(graph).getNodeById(button.id)?.remove()
   expect(graph.getNode(toStays)).toBeDefined()
+})
+
+/** Two used components, one inside a shelf, and a used variant of a set, their instances apart. */
+async function componentsToFlatten() {
+  const { editor, renderer } = await createEditorWithRenderer()
+  const { graph } = editor
+  const page = editor.state.currentPageId
+  const screens = graph.addPage('Screens').id
+  const component = (parentId: string, name: string) => {
+    const main = graph.createNode('COMPONENT', parentId, { name, width: 40, height: 20 })
+    graph.createNode('RECTANGLE', main.id, { name: 'Dot', width: 10, height: 10 })
+    return main.id
+  }
+  const pebble = component(page, 'Pebble')
+  const shelf = graph.createNode('FRAME', page, { name: 'Shelf', width: 80, height: 40 }).id
+  const cork = component(shelf, 'Cork')
+  const plain = graph.createNode('RECTANGLE', page, { name: 'Plain', x: 50, width: 10 }).id
+  const latch = graph.createNode('COMPONENT_SET', page, { name: 'Latch' }).id
+  component(latch, 'State=Open')
+  const shut = component(latch, 'State=Shut')
+  const place = (mainId: string, parentId: string) => {
+    const instance = graph.createInstance(mainId, parentId)
+    if (!instance) {
+      throw new Error('Missing instance')
+    }
+    return instance.id
+  }
+  const uses = {
+    pebble: [place(pebble, page), place(pebble, screens)],
+    cork: [place(cork, screens)],
+    shut: [place(shut, page), place(shut, screens)]
+  }
+  return { editor, graph, renderer, page, ids: { pebble, shelf, cork, plain, latch, shut }, uses }
+}
+
+type FlattenScene = Awaited<ReturnType<typeof componentsToFlatten>>
+
+function flattenSelection({ editor }: FlattenScene, ids: string[]) {
+  editor.select(ids)
+  expect(editor.flattenSelected()).toBeString()
+}
+
+const REMOVALS: {
+  name: string
+  main: keyof FlattenScene['uses']
+  from: (scene: FlattenScene) => string
+  remove: (scene: FlattenScene) => unknown
+}[] = [
+  {
+    name: 'flattening a component',
+    main: 'pebble',
+    from: ({ page }) => page,
+    remove: (scene) => flattenSelection(scene, [scene.ids.pebble])
+  },
+  {
+    name: 'flattening a frame that holds a component',
+    main: 'cork',
+    from: ({ ids }) => ids.shelf,
+    remove: (scene) => flattenSelection(scene, [scene.ids.shelf])
+  },
+  {
+    name: 'flattening a component with other layers',
+    main: 'pebble',
+    from: ({ page }) => page,
+    remove: (scene) => flattenSelection(scene, [scene.ids.plain, scene.ids.pebble])
+  },
+  {
+    name: 'removing a variant',
+    main: 'shut',
+    from: ({ ids }) => ids.latch,
+    remove: ({ editor, ids }) => expect(editor.removeVariant(ids.shut)).toBe(true)
+  }
+]
+
+test.each(REMOVALS)('$name keeps the main component its instances use', async (removal) => {
+  const scene = await componentsToFlatten()
+  const { editor, graph } = scene
+  const mainId = scene.ids[removal.main]
+  const expectKept = () => {
+    expect(getNodeOrThrow(graph, mainId).parentId).toBe(internalPage(graph) ?? 'no internal page')
+    expect(getNodeOrThrow(graph, mainId).deletedFrom.at(-1)).toBe(removal.from(scene))
+    for (const id of scene.uses[removal.main]) {
+      expect(getNodeOrThrow(graph, id).componentId).toBe(mainId)
+      expect(graph.getChildren(id).map((node) => node.name)).toEqual(['Dot'])
+    }
+  }
+  removal.remove(scene)
+  expectKept()
+  for (let round = 0; round < 2; round++) {
+    editor.undo.undo()
+    expect(getNodeOrThrow(graph, mainId).parentId).toBe(removal.from(scene))
+    expect(getNodeOrThrow(graph, mainId).deletedFrom).toEqual([])
+    editor.undo.redo()
+    expectKept()
+  }
+})
+
+test('flattening a component deletes it when the selection holds its only instance', async () => {
+  const { editor } = await createEditorWithRenderer()
+  const { graph } = editor
+  const page = editor.state.currentPageId
+  const main = graph.createNode('COMPONENT', page, { name: 'Lonely', width: 20, height: 20 })
+  graph.createNode('RECTANGLE', main.id, { width: 10, height: 10 })
+  const instance = graph.createInstance(main.id, page, { x: 40 })
+  if (!instance) {
+    throw new Error('Missing instance')
+  }
+  editor.select([main.id, instance.id])
+  editor.flattenSelected()
+  expect(graph.getNode(main.id)).toBeUndefined()
+  expect(internalPage(graph)).toBeUndefined()
+})
+
+test('outlining a boolean keeps the used main component inside it', async () => {
+  const { editor, graph, page, ids, uses } = await componentsToFlatten()
+  editor.select([ids.plain, ids.pebble])
+  editor.booleanOperationSelected('UNION')
+  const boolean = getNodeOrThrow(graph, ids.pebble).parentId ?? 'no parent'
+  expect(getNodeOrThrow(graph, boolean).type).toBe('BOOLEAN_OPERATION')
+  graph.updateNode(boolean, {
+    fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+  })
+  editor.outlineStrokeSelected()
+  expect(graph.getNode(boolean)).toBeUndefined()
+  expect(getNodeOrThrow(graph, ids.pebble).deletedFrom).toEqual([page, boolean])
+  expect(graph.getChildren(uses.pebble[0]).map((node) => node.name)).toEqual(['Dot'])
+})
+
+test('the plugin API keeps a used main component when it is flattened', async () => {
+  const { graph, renderer, page, ids, uses } = await componentsToFlatten()
+  const figma = new FigmaAPI(graph)
+  figma.setRenderer(renderer)
+  const pebble = figma.getNodeById(ids.pebble)
+  const shelf = figma.getNodeById(ids.shelf)
+  if (!pebble || !shelf) {
+    throw new Error('Missing layers')
+  }
+  const vector = figma.flatten([pebble, shelf])
+  expect(getNodeOrThrow(graph, vector.id).parentId).toBe(page)
+  expect(graph.getNode(ids.shelf)).toBeUndefined()
+  expect(getNodeOrThrow(graph, ids.pebble).deletedFrom).toEqual([page])
+  expect(getNodeOrThrow(graph, ids.cork).deletedFrom).toEqual([page, ids.shelf])
+  expect(graph.getChildren(uses.cork[0]).map((node) => node.name)).toEqual(['Dot'])
+})
+
+test('outlining deletes a component when another outlined boolean holds its only instance', async () => {
+  const { editor } = await createEditorWithRenderer()
+  const { graph } = editor
+  const page = editor.state.currentPageId
+  const main = graph.createNode('COMPONENT', page, { name: 'Lonely', width: 20, height: 20 })
+  graph.createNode('RECTANGLE', main.id, { width: 10, height: 10 })
+  const instance = graph.createInstance(main.id, page, { x: 100 })
+  if (!instance) {
+    throw new Error('Missing instance')
+  }
+  const booleans = [main.id, instance.id].map((id) => {
+    const other = graph.createNode('RECTANGLE', page, { width: 10, height: 10 })
+    editor.select([id, other.id])
+    editor.booleanOperationSelected('UNION')
+    const boolean = getNodeOrThrow(graph, id).parentId ?? 'no parent'
+    graph.updateNode(boolean, {
+      fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+    })
+    return boolean
+  })
+  editor.select(booleans)
+  editor.outlineStrokeSelected()
+  expect(booleans.map((id) => graph.getNode(id))).toEqual([undefined, undefined])
+  expect(graph.getNode(main.id)).toBeUndefined()
 })
