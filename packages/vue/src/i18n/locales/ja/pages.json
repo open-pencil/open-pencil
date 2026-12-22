@@ -2,6 +2,8 @@
   "newPage": "新しいページ",
   "rename": "名前を変更",
   "delete": "削除",
+  "deleteConfirmation": "「{name}」を削除しますか？",
+  "deleteDescription": "このページの内容もすべて削除されます。この操作は元に戻せます。",
   "pageName": "ページ {number}",
   "pages": "ページ",
   "goToPage": "ページへ移動…",

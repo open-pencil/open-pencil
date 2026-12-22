@@ -38,6 +38,11 @@ function pageRows() {
   return editor.page.getByTestId('pages-row')
 }
 
+async function deleteFromMenu(index: number) {
+  await pageRows().nth(index).click({ button: 'right' })
+  await editor.page.getByTestId('pages-context-delete').click()
+}
+
 function addPageButton() {
   return editor.page.getByTestId('pages-add')
 }
@@ -107,6 +112,35 @@ test('add a third page', async () => {
   const pages = await getPages()
   expect(pages).toHaveLength(3)
   expect(await pageItems().count()).toBe(3)
+})
+
+test('deleting a page with layers asks first and can be undone', async () => {
+  const pages = await getPages()
+  const dialog = editor.page.getByRole('alertdialog')
+
+  await deleteFromMenu(1)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  expect(await getPages()).toEqual(pages)
+
+  await deleteFromMenu(1)
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  await expect(pageRows()).toHaveCount(pages.length - 1)
+  await expect(dialog).toBeHidden()
+
+  await editor.page.keyboard.press('ControlOrMeta+z')
+  await expect(pageRows()).toHaveCount(pages.length)
+  expect(await getPages()).toEqual(pages)
+})
+
+test('deleting an empty page does not ask', async () => {
+  const pages = await getPages()
+  await deleteFromMenu(2)
+  await expect(pageRows()).toHaveCount(pages.length - 1)
+  await expect(editor.page.getByRole('alertdialog')).toBeHidden()
+
+  await editor.page.keyboard.press('ControlOrMeta+z')
+  await expect(pageRows()).toHaveCount(pages.length)
 })
 
 test('delete current page switches to adjacent', async () => {

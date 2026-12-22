@@ -19,6 +19,7 @@ import {
 import { computeAllLayouts } from '#core/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
 
+import { recordEdit } from './history/edit'
 import { createPageLayouts } from './pages/layouts'
 import { createPageViewportStore } from './pages/viewports'
 import type { EditorContext } from './types'
@@ -363,9 +364,11 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     const pages = ctx.graph.getPages()
     if (pages.length <= 1) return
     const idx = pages.findIndex((p) => p.id === pageId)
-    // A main component that instances on other pages use moves to the internal page.
-    keepUsedMainComponents(ctx.graph, [pageId])
-    ctx.graph.deleteNode(pageId)
+    recordEdit(ctx, { label: 'Delete page', selection: 'keep' }, () => {
+      // A main component that instances on other pages use moves to the internal page.
+      keepUsedMainComponents(ctx.graph, [pageId])
+      ctx.graph.deleteNode(pageId)
+    })
     pageViewportStore.deletePageViewport(pageId)
     if (ctx.state.currentPageId === pageId) {
       const newIdx = Math.min(idx, pages.length - 2)

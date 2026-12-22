@@ -2,6 +2,8 @@
   "newPage": "新建页面",
   "rename": "重命名",
   "delete": "删除",
+  "deleteConfirmation": "删除“{name}”？",
+  "deleteDescription": "此页面上的所有内容也会被删除。你可以撤销此操作。",
   "pageName": "页面 {number}",
   "pages": "页面",
   "goToPage": "转到页面…",
