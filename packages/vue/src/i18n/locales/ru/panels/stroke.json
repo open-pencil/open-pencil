@@ -17,6 +17,8 @@
   "strokeCapDiamondFilled": "Ромбовидная стрелка",
   "strokeCapCircleFilled": "Круглая стрелка",
   "strokeEndpoints": "Конечные точки",
+  "strokeEndpointRound": "Круглый",
+  "strokeEndpointSquare": "Квадратный",
   "swapStrokeEndpoints": "Поменять начало и конец местами",
   "strokeJoin": "Соединение обводки",
   "strokeJoinMiter": "Острое соединение",

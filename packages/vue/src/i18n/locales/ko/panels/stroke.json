@@ -17,6 +17,8 @@
   "strokeCapDiamondFilled": "마름모 화살표",
   "strokeCapCircleFilled": "원형 화살표",
   "strokeEndpoints": "끝점",
+  "strokeEndpointRound": "둥근",
+  "strokeEndpointSquare": "사각",
   "swapStrokeEndpoints": "시작점과 끝점 바꾸기",
   "strokeJoin": "획 연결",
   "strokeJoinMiter": "마이터 연결",

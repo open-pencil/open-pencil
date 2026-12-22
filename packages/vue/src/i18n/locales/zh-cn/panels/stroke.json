@@ -17,6 +17,8 @@
   "strokeCapDiamondFilled": "菱形箭头",
   "strokeCapCircleFilled": "圆形箭头",
   "strokeEndpoints": "端点",
+  "strokeEndpointRound": "圆形",
+  "strokeEndpointSquare": "方形",
   "swapStrokeEndpoints": "交换起点和终点",
   "strokeJoin": "描边连接",
   "strokeJoinMiter": "尖角连接",

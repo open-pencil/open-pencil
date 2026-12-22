@@ -17,6 +17,8 @@
   "strokeCapDiamondFilled": "ひし形矢印",
   "strokeCapCircleFilled": "円矢印",
   "strokeEndpoints": "端点",
+  "strokeEndpointRound": "丸型",
+  "strokeEndpointSquare": "角型",
   "swapStrokeEndpoints": "始点と終点を入れ替え",
   "strokeJoin": "線の結合",
   "strokeJoinMiter": "マイター結合",

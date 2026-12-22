@@ -17,6 +17,8 @@
   "strokeCapDiamondFilled": "Freccia a rombo",
   "strokeCapCircleFilled": "Freccia a cerchio",
   "strokeEndpoints": "Estremità",
+  "strokeEndpointRound": "Arrotondato",
+  "strokeEndpointSquare": "Quadrato",
   "swapStrokeEndpoints": "Scambia inizio e fine",
   "strokeJoin": "Giunzione del tratto",
   "strokeJoinMiter": "Giunzione a mitra",

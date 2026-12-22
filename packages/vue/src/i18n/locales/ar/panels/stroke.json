@@ -17,6 +17,8 @@
   "strokeCapDiamondFilled": "سهم معيّن",
   "strokeCapCircleFilled": "سهم دائري",
   "strokeEndpoints": "نقاط النهاية",
+  "strokeEndpointRound": "مستدير",
+  "strokeEndpointSquare": "مربع",
   "swapStrokeEndpoints": "تبديل البداية والنهاية",
   "strokeJoin": "وصلة الحد",
   "strokeJoinMiter": "وصلة حادة",

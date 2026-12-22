@@ -17,6 +17,8 @@
   "strokeCapDiamondFilled": "Flèche losange",
   "strokeCapCircleFilled": "Flèche cercle",
   "strokeEndpoints": "Extrémités",
+  "strokeEndpointRound": "Arrondi",
+  "strokeEndpointSquare": "Carré",
   "swapStrokeEndpoints": "Inverser le début et la fin",
   "strokeJoin": "Jonction du trait",
   "strokeJoinMiter": "Jonction en onglet",

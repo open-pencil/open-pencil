@@ -62,10 +62,10 @@ export const Swaps = meta.story({
   render: story({ kind: 'pair', start: 'ROUND', end: 'ARROW_LINES', canSwap: true }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Swap start and end' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Swap start and end points' }))
     await expect(canvas.getByRole('combobox', { name: 'Start point' })).toHaveTextContent(
       'Line arrow'
     )
-    await expect(canvas.getByRole('combobox', { name: 'End point' })).toHaveTextContent('Round cap')
+    await expect(canvas.getByRole('combobox', { name: 'End point' })).toHaveTextContent('Round')
   }
 })

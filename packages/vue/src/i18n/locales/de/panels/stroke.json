@@ -17,6 +17,8 @@
   "strokeCapDiamondFilled": "Rautenpfeil",
   "strokeCapCircleFilled": "Kreispfeil",
   "strokeEndpoints": "Endpunkte",
+  "strokeEndpointRound": "Rund",
+  "strokeEndpointSquare": "Quadratisch",
   "swapStrokeEndpoints": "Start- und Endpunkt tauschen",
   "strokeJoin": "Linienverbindung",
   "strokeJoinMiter": "Gehrungsverbindung",

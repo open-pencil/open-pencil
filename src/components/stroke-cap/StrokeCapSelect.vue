@@ -37,7 +37,10 @@ const options = useStrokeCapOptions()
 const styles = tv(theme)()
 const groups = computed<AppSelectGroup<StrokeCap | ''>[]>(() =>
   plain
-    ? [{ options: [options.none.value, ...options.plain.value] }, { options: options.heads.value }]
+    ? [
+        { options: [options.none.value, ...options.plain.value] },
+        { options: options.strokeHeads.value }
+      ]
     : [{ options: [options.none.value, ...options.heads.value] }]
 )
 const iconOf = (value: StrokeCap) => (plain ? strokeCapIcon : connectorCapIcon)(value, side)

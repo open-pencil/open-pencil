@@ -17,6 +17,8 @@
   "strokeCapDiamondFilled": "Seta de losango",
   "strokeCapCircleFilled": "Seta de círculo",
   "strokeEndpoints": "Pontos finais",
+  "strokeEndpointRound": "Arredondado",
+  "strokeEndpointSquare": "Quadrado",
   "swapStrokeEndpoints": "Trocar início e fim",
   "strokeJoin": "Junção do traço",
   "strokeJoinMiter": "Junção em esquadria",

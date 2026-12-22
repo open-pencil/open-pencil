@@ -17,6 +17,8 @@
   "strokeCapDiamondFilled": "Strzałka rombowa",
   "strokeCapCircleFilled": "Strzałka okrągła",
   "strokeEndpoints": "Punkty końcowe",
+  "strokeEndpointRound": "Okrągły",
+  "strokeEndpointSquare": "Kwadratowy",
   "swapStrokeEndpoints": "Zamień początek i koniec",
   "strokeJoin": "Łączenie obrysu",
   "strokeJoinMiter": "Łączenie ostre",

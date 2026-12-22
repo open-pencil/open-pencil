@@ -17,6 +17,8 @@
   "strokeCapDiamondFilled": "Flecha de rombo",
   "strokeCapCircleFilled": "Flecha circular",
   "strokeEndpoints": "Puntos finales",
+  "strokeEndpointRound": "Redondo",
+  "strokeEndpointSquare": "Cuadrado",
   "swapStrokeEndpoints": "Intercambiar inicio y fin",
   "strokeJoin": "Unión del trazo",
   "strokeJoinMiter": "Unión en inglete",
