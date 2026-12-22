@@ -82,22 +82,13 @@ export function keepCodeInstancesDrawn(editor: Editor): CodeInstanceDrawing {
   }, PROJECT_REDRAW_DELAY_MS)
   const stopProject = onProjectChanged(() => void drawProject())
   // Another server may render the same modules otherwise, which nothing in the document says.
-  /** Whether the project has been asked, and so tells of its changes. */
-  let following = false
-  const follow = async () => {
-    if (following || ended()) return
-    following = await followProject(editor.graph)
-  }
-  const stopServer = watch(codeComponentsDevServer, () => {
-    following = false
-    void drawProject()
-  })
+  const stopServer = watch(codeComponentsDevServer, () => void drawProject())
   return {
     async drawBeforePresentation(preparation, current, pageId) {
       if (current && opensDocument(current.kind)) failed.clear()
       const graph = editor.graph
       // Not awaited: a page shows as drawn whether or not its project's server is there.
-      void follow()
+      if (!ended()) void followProject(graph)
       if (!staleCodeInstances(graph).some((node) => graph.pageOf(node.id) === pageId)) return
       preparation.update({
         phase: 'drawing-components',

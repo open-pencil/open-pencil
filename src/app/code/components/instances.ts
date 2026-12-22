@@ -95,16 +95,19 @@ export async function projectComponents(): Promise<ProjectComponent[]> {
 /**
  * Starts following the project at the settings' dev server when `graph` has components of one,
  * so a change to its files draws them again: a project's host tells of changes only once asked
- * something, which a document whose layers are all drawn never does. Whether the project answered.
+ * something, which a document whose layers are all drawn never does. A host already started
+ * is left as it is; one taken down since, as after its server stopped answering, starts again.
  */
-export async function followProject(graph: SceneGraph): Promise<boolean> {
-  if (projectCodeInstances(graph).length === 0) return false
+export async function followProject(graph: SceneGraph): Promise<void> {
+  if (projectCodeInstances(graph).length === 0) return
+  const { projectHostName } = await import('@/app/code/components/host')
+  const { isHostStarted } = await import('@/app/code/components/host/pool')
+  if (isHostStarted(projectHostName())) return
   try {
     await projectComponents()
-    return true
-  } catch {
+  } catch (error) {
     // No dev server there now: its components stay as drawn, and say so when drawn again.
-    return false
+    console.warn('[code-components] The project is not followed:', errorMessage(error))
   }
 }
 
