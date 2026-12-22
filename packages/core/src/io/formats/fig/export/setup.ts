@@ -13,6 +13,7 @@ import {
   type FigNodeChangeExportRuntime,
   makeCanvasNodeChange,
   makeDocumentNodeChange,
+  missingComponentIds,
   savedPropertyCopyIds
 } from '@open-pencil/fig/node-change'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -103,7 +104,12 @@ function assignOwnLayerGuids(
  * beyond them is claimed instead and the counter steps over it (`claimNewGuid`).
  */
 export function firstUnclaimedLocalId(graph: SceneGraph, reservedIds: Iterable<string>): number {
-  const ids = [...reservedIds, ...savedPropertyCopyIds(graph), ...graph.variables.keys()]
+  const ids = [
+    ...reservedIds,
+    ...savedPropertyCopyIds(graph),
+    ...missingComponentIds(graph),
+    ...graph.variables.keys()
+  ]
   for (const node of graph.nodes.values()) ids.push(node.source.id || node.id)
   for (const [collectionId, collection] of graph.variableCollections)
     appendAll(ids, [collectionId, ...collection.modes.map((mode) => mode.modeId)])

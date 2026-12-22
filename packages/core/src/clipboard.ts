@@ -3,6 +3,7 @@ import {
   encodeFigmaClipboard,
   type FigmaClipboardAssetType
 } from '@open-pencil/fig/clipboard'
+import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import {
   FigBlobTable,
   figmaLineHeight,
@@ -16,12 +17,14 @@ import {
 } from '@open-pencil/fig/node-change'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import { initCodec, type NodeChange as KiwiNodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   collectionAssetKey,
   derivedAssetVersion,
   variableAssetKey
 } from '@open-pencil/scene-graph/asset-keys'
+import { MISSING_COMPONENT_FIELDS } from '@open-pencil/scene-graph/instances'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 import { appendAll } from '@open-pencil/std/arrays'
@@ -142,6 +145,25 @@ function keyRenumberedCopies(
     const original =
       change.guid && renumbered.get(`${change.guid.sessionID}:${change.guid.localID}`)
     if (original && !change.overrideKey) change.overrideKey = original
+  }
+}
+
+/** A paste refuses an instance of a component the copy does not bring, so one names none there. */
+function forgetUncopiedComponents(nodeChanges: KiwiNodeChange[]): void {
+  const copied = new Set(nodeChanges.flatMap(({ guid }) => (guid ? [guidToString(guid)] : [])))
+  const isUncopied = (component: GUID | undefined) =>
+    component !== undefined && !copied.has(guidToString(component))
+  for (const change of nodeChanges) {
+    if (isUncopied(change.symbolData?.symbolID)) {
+      for (const field of MISSING_COMPONENT_FIELDS) {
+        Reflect.deleteProperty(change, field)
+      }
+    }
+    for (const override of symbolOverridesOf(change)) {
+      if (isUncopied(override.overriddenSymbolID)) {
+        delete override.overriddenSymbolID
+      }
+    }
   }
 }
 
@@ -330,6 +352,7 @@ async function writeFigmaClipboardHTML(
     if (!source) continue
     change.lineHeight = figmaLineHeight(source.lineHeight)
   }
+  forgetUncopiedComponents(nodeChanges)
   embedClipboardImages(nodeChanges, blobs, graph.images)
   return encodeFigmaClipboard(nodeChanges, blobs.blobs, randomInt(), assetType)
 }

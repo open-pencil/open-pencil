@@ -1160,6 +1160,10 @@ export class SceneGraph {
     ids: ReadonlyMap<string, string>
   ): SceneNode {
     const props = cloneNodeProps(src, null)
+    const cloneId = ids.get(src.id)
+    if (cloneId && !Instances.isInstanceLayerId(cloneId)) {
+      props.source = Instances.adoptedMissingComponent(this, src) ?? props.source
+    }
     // Null out Figma source identifiers so the clone is treated as local.
     if (props.source) props.source = { ...props.source, id: null, orderKey: null }
     // A copy is a new design nobody has reviewed: Figma's duplicate and clone() drop the status.
