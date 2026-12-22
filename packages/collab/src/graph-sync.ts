@@ -255,19 +255,28 @@ export function createYjsGraphSync({
     // Moves go first, so a layer moved out of a deleted parent survives the deletion.
     applySharedTree(sharedTreeOf(ydoc), editor.graph, ynodes, ydoc.getMap('meta'), changed, gone)
     for (const nodeId of gone) editor.graph.deleteNode(nodeId)
-    for (const nodeId of changed) holdIfUnplaced(editor.graph, nodeId, ynodes)
+    for (const nodeId of changed) holdIfUnplaced(editor.graph, nodeId, ynodes, ydoc)
     // A page load a peer's edit asked for earlier may have failed; the room's change retries it.
     waiting.retry()
     onApplied?.()
     return hasLegacyInstanceLayers(editor.graph, changed)
   }
 
-  /** A new layer under a file layer that waits for its page waits with it, children and all. */
-  function holdIfUnplaced(graph: SceneGraph, nodeId: string, ynodes: YNodes) {
+  /**
+   * A layer the room puts under a layer that waits for its page waits with it, children and all,
+   * for that page, as a layer a peer added to it or moved into it does; so does a new layer the
+   * room leaves outside the graph on a page this peer has not loaded.
+   */
+  function holdIfUnplaced(graph: SceneGraph, nodeId: string, ynodes: YNodes, ydoc: Y.Doc) {
     const ynode = ynodes.get(nodeId)
-    const placed = nodeId === graph.rootId || graph.getNode(nodeId)?.parentId !== null
-    if (placed || !ynode || !isPagePending(readPage(ynode))) return
-    waiting.holdSubtree(graph, ynodes, nodeId)
+    const node = graph.getNode(nodeId)
+    if (!ynode || !node || nodeId === graph.rootId) return
+    const parentId = sharedTreeOf(ydoc).tree.parentOf(nodeId)
+    if (parentId && waiting.has(parentId)) {
+      waiting.holdSubtree(graph, ynodes, nodeId, waiting.pageOf(parentId))
+    } else if (node.parentId === null && isPagePending(readPage(ynode))) {
+      waiting.holdSubtree(graph, ynodes, nodeId)
+    }
   }
 
   /**

@@ -102,9 +102,10 @@ export interface HeldBackLayers {
   hold(id: string, pageId: string | undefined): void
   /**
    * Holds a layer and the room's layers under it, which leave the graph with it, each for its
-   * room page: a new layer under a file layer that waits for its page waits with it.
+   * room page, or the layer itself for `pageId`: a layer under a file layer that waits for its
+   * page waits with it.
    */
-  holdSubtree(graph: SceneGraph, ynodes: YNodes, id: string): void
+  holdSubtree(graph: SceneGraph, ynodes: YNodes, id: string, pageId?: string): void
   /** Lets a layer go, asking for its page when a peer's edit, such as a deletion, did. */
   release(id: string, edited?: boolean): void
   /** Whether a layer is held. */
@@ -260,7 +261,7 @@ export function createHeldBackLayers({
 
   return {
     hold,
-    holdSubtree(graph, ynodes, id) {
+    holdSubtree(graph, ynodes, id, pageId) {
       const subtree = new Map<string, string | undefined>()
       const pending = [id]
       for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
@@ -268,8 +269,9 @@ export function createHeldBackLayers({
         if (layer) subtree.set(current, readPage(layer))
         appendAll(pending, graph.getNode(current)?.childIds ?? [])
       }
+      if (pageId !== undefined) subtree.set(id, pageId)
       graph.deleteNode(id)
-      for (const [layerId, pageId] of subtree) hold(layerId, pageId)
+      for (const [layerId, waitsFor] of subtree) hold(layerId, waitsFor)
     },
     release(id, edited = false) {
       const pageId = held.get(id)

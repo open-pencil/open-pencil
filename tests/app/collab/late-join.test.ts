@@ -207,3 +207,48 @@ describe('a tab that loads a page before it knows the room’s document', () => 
     expect(third.loaded).toEqual(['Screens'])
   })
 })
+
+describe('a frame on a page a peer has not loaded, filled before the peer joins', () => {
+  /** Moves the panel to the cover, then `fill`s it; a peer joins and ends as the first does. */
+  async function expectPanelJoined(fill: (first: Peer, panel: string) => void) {
+    await withFileTabs(await editsFile(), async (open, settle) => {
+      const { first, late } = await joinAfter(open, settle, (peer) => {
+        const panel = layerNamed(peer, 'Panel').id
+        peer.store.graph.reparentNode(panel, pageOf(peer, 'Cover'))
+        fill(peer, panel)
+      })
+      const children = (peer: Peer) =>
+        peer.store.graph.getChildren(layerNamed(peer, 'Panel').id).map((layer) => layer.name)
+      expect(late.loaded).toEqual(['Screens'])
+      expect(layout(late.store.graph).cover).toEqual(layout(first.store.graph).cover)
+      expect(children(late)).toEqual(children(first))
+      expect(layout(await saved(late))).toEqual(layout(await saved(first)))
+    })
+  }
+
+  test('keeps a layer added to it after it moved to a loaded page', async () => {
+    await expectPanelJoined((first, panel) =>
+      first.store.graph.createNode('RECTANGLE', panel, { name: 'Note' })
+    )
+  })
+
+  test('keeps a layer moved into it after it moved to a loaded page', async () => {
+    await expectPanelJoined((first, panel) =>
+      first.store.graph.reparentNode(layerNamed(first, 'Title').id, panel)
+    )
+  })
+
+  test('keeps a layer moved into it from a loaded page', async () => {
+    await withFileTabs(await editsFile(), async (open, settle) => {
+      const { first, late } = await joinAfter(open, settle, (peer) =>
+        peer.store.graph.reparentNode(layerNamed(peer, 'Title').id, layerNamed(peer, 'Panel').id)
+      )
+      const children = (peer: Peer) =>
+        peer.store.graph.getChildren(layerNamed(peer, 'Panel').id).map((layer) => layer.name)
+      expect(late.loaded).toEqual(['Screens'])
+      expect(layout(late.store.graph).cover).toEqual(layout(first.store.graph).cover)
+      expect(children(late)).toEqual(children(first))
+      expect(layout(await saved(late))).toEqual(layout(await saved(first)))
+    })
+  })
+})
