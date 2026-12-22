@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock }
 
 import { nextTick } from 'vue'
 
+import { createDeferred } from '@open-pencil/std/async'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
 import { conflictChoiceRequested } from '@/app/cloud/documents/conflict'
@@ -70,6 +71,26 @@ describe('Cloud document notifications', () => {
     await syncs('synced')
     await syncs('conflict')
     expect(shown()).toHaveLength(2)
+  })
+
+  test('go by the latest check of a document when an earlier one answers last', async () => {
+    const { id } = openCloudTab()
+    // A check that read a conflict answers only after a later one found it resolved.
+    const answer = createDeferred<undefined>()
+    const read = spyOn(sync, 'readStorageConflict')
+    read.mockImplementationOnce(async () => {
+      await answer.promise
+      return { revision: 1, conflictRevision: null }
+    })
+    await syncs('conflict')
+    await syncs('synced')
+    answer.resolve(undefined)
+    // The check goes on with that answer before this does.
+    await read.mock.results[0]?.value
+    expect(shown()).toEqual([])
+
+    await syncs('conflict')
+    expect(shown()).toEqual([['cloudConflict', id]])
   })
 
   test('open the version choice on a click, unless the tab moved to a copy meanwhile', async () => {

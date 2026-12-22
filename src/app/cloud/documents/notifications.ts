@@ -105,10 +105,14 @@ export function watchCloudDocumentNotices(): () => void {
   })
 
   const conflicted = new Set<string>()
+  // The latest check of each document: an earlier one that answers last has nothing to say.
+  const checks = new Map<string, number>()
   let stopped = false
   async function checkConflict(documentId: string) {
+    const check = (checks.get(documentId) ?? 0) + 1
+    checks.set(documentId, check)
     const conflict = await readStorageConflict(documentId)
-    if (stopped) return
+    if (stopped || checks.get(documentId) !== check) return
     if (!conflict) {
       conflicted.delete(documentId)
       return
