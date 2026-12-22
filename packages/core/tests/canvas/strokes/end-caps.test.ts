@@ -3,6 +3,7 @@ import { afterAll, expect, test } from 'bun:test'
 import { unpremultipliedPixels } from '#core-tests/helpers/figma-rows'
 
 import { SceneGraph, type StrokeCap } from '@open-pencil/scene-graph'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -20,31 +21,41 @@ const WEIGHT = 20
 const ROOM = 20
 
 interface Ends {
-  start: StrokeCap
-  end: StrokeCap
+  /** Left out, the end takes the layer's cap. */
+  start?: StrokeCap
+  end?: StrokeCap
   /** The layer's own cap, which each end overrides. */
   cap?: StrokeCap
   opacity?: number
   dashPattern?: number[]
+  /** Where the line ends; it starts at the origin. */
+  to?: Vector
 }
 
 /** A frame holding a 100 px line of weight 20 whose ends take their own caps. */
-function scene({ start, end, cap = 'NONE', opacity = 1, dashPattern }: Ends) {
+function scene({
+  start,
+  end,
+  cap = 'NONE',
+  opacity = 1,
+  dashPattern,
+  to = { x: 100, y: 0 }
+}: Ends) {
   const graph = new SceneGraph()
   const page = expectDefined(graph.getPages()[0], 'page')
   const frame = graph.createNode('FRAME', page.id, {
-    width: 100 + 2 * ROOM,
-    height: 2 * ROOM,
+    width: to.x + 2 * ROOM,
+    height: to.y + 2 * ROOM,
     fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
   })
-  const vectorNetwork = straightNetwork({ x: 0, y: 0 }, { x: 100, y: 0 })
-  vectorNetwork.vertices[0].strokeCap = start
-  vectorNetwork.vertices[1].strokeCap = end
+  const vectorNetwork = straightNetwork({ x: 0, y: 0 }, to)
+  if (start) vectorNetwork.vertices[0].strokeCap = start
+  if (end) vectorNetwork.vertices[1].strokeCap = end
   graph.createNode('VECTOR', frame.id, {
     x: ROOM,
     y: ROOM,
-    width: 100,
-    height: 0,
+    width: to.x,
+    height: to.y,
     vectorNetwork,
     strokeCap: cap,
     strokes: [
@@ -73,7 +84,10 @@ function darkness(ends: Ends) {
   const width = image.width()
   const pixels = unpremultipliedPixels(ck, image)
   image.delete()
-  return (x: number, y: number) => 255 - pixels[((y + ROOM) * width + x + ROOM) * 4]
+  // Heads reach past the frame, which the image then holds with room around it.
+  const corner = pixels.findIndex((value, index) => index % 4 === 3 && value === 255) >> 2
+  const [left, top] = [corner % width, Math.floor(corner / width)]
+  return (x: number, y: number) => 255 - pixels[((y + top + ROOM) * width + x + left + ROOM) * 4]
 }
 
 // Figma's outlines for these lines reach from -10 to 110: a half circle at a round end, half a
@@ -103,6 +117,33 @@ test('a dashed path caps its own ends, not the ends of its dashes', () => {
     expect([both(-8, 0), both(19, 0), both(21, 0), both(38, 0)]).toEqual([255, 255, 0, 0])
     expect(both(107, 0)).toBe(255)
   }
+})
+
+test("a dashed path without caps of its own puts the layer's cap on every dash", () => {
+  const at = darkness({ cap: 'ROUND', dashPattern: [20, 40] })
+  expect([at(-8, 0), at(10, 0), at(28, 0), at(40, 0), at(52, 0)]).toEqual([255, 255, 255, 0, 255])
+})
+
+// On a diagonal, the cap's edge runs through the pixels at the line's start.
+test('a translucent dashed path shows no seam between its own cap and its first dash', () => {
+  const to = { x: 100, y: 100 }
+  const at = darkness({ start: 'SQUARE', opacity: 0.5, dashPattern: [40, 20], to })
+  const dash = at(10, 10)
+  expect(dash).toBeGreaterThan(120)
+  // The pixels the cap's edge, x + y = 0, runs through the middle of.
+  for (const [x, y] of [
+    [-1, 0],
+    [0, -1],
+    [-3, 2],
+    [2, -3]
+  ])
+    expect(at(x, y)).toBe(dash)
+})
+
+test('a translucent head is as dark where the line runs into it as beside the line', () => {
+  const at = darkness({ end: 'CIRCLE_FILLED', opacity: 0.5 })
+  expect(at(70, 0)).toBeGreaterThan(120)
+  expect(at(70, 0)).toBe(at(70, 15))
 })
 
 test('an exported diagonal path keeps the corners of its square caps', () => {

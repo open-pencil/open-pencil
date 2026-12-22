@@ -212,16 +212,18 @@ function outwardAngle(network: VectorNetwork, end: PathEnd): number | null {
 
 /**
  * The round and square caps to draw at `network`'s open ends one by one, over a line stroked
- * flat, or null when one stroke draws them all: every end without a head takes the stroke's own
- * cap, and there are no dashes, whose ends stay flat in Figma.
+ * flat, or null when one stroke draws them all: no end has a cap of its own, or every end without
+ * a head takes the stroke's and there are no dashes. Under caps of their own, dashes stay flat, as
+ * in Figma.
  */
 export function ownEndCaps(
   network: VectorNetwork,
   fallbackCap: StrokeCap,
   dashed: boolean
 ): PlainEndCap[] | null {
-  // Without caps of their own, every end takes the stroke's, which the stroke draws itself.
-  if (!dashed && !network.vertices.some((vertex) => vertex.strokeCap !== undefined)) return null
+  // Without caps of their own, every end takes the stroke's, which the stroke draws itself: on a
+  // dashed path that rounds or squares every dash, as Figma does.
+  if (!network.vertices.some((vertex) => vertex.strokeCap !== undefined)) return null
   const open = openPathEnds(network, fallbackCap)
   if (open.length === 0) return null
   const ends = open.filter(({ cap }) => !isArrowCap(cap))

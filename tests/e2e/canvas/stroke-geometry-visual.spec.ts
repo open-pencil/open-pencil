@@ -191,5 +191,12 @@ test('paths with a cap of their own at each end', async () => {
     '/tests/helpers/canvas/strokes/end-caps.ts'
   ).build('createPathEndCapsScene')
   editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('path-end-caps.png')
+  // Cropped to the paths, and strict on colour, so a seam or a darker overlap fails it.
+  expect(await editor.canvas.screenshotCanvasRegion(620, 270)).toMatchSnapshot(
+    'path-end-caps.png',
+    {
+      maxDiffPixels: 24,
+      threshold: 0.1
+    }
+  )
 })

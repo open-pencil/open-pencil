@@ -1,9 +1,15 @@
 import type { Canvas, Path } from '@open-pencil/canvaskit'
-import type { SceneGraph, SceneNode, Stroke, VectorNetwork } from '@open-pencil/scene-graph'
+import type {
+  SceneGraph,
+  SceneNode,
+  Stroke,
+  StrokeCap,
+  VectorNetwork
+} from '@open-pencil/scene-graph'
 import {
   collectArrowEndpoints,
-  trimArrowShafts,
-  type PlainEndCap
+  hasTrimmedShaft,
+  trimArrowShafts
 } from '@open-pencil/scene-graph/arrow-caps'
 import { strokeSideWeights, vectorStrokeMode } from '@open-pencil/scene-graph/geometry'
 import { trimsStrokes, type PathTrim } from '@open-pencil/scene-graph/motion'
@@ -16,7 +22,6 @@ import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import {
   configureStrokePaint,
   drawArrowHeads,
-  endCapPath,
   forVisibleStrokes,
   getStrokeCapEntity,
   getStrokeJoinEntity,
@@ -30,27 +35,21 @@ import { savedGlyphsAtDrawnBaselines } from '#core/canvas/text/derived'
 import { vectorNetworkToCenterlinePath, vectorNetworkToPath } from '#core/vector'
 import { isOpenVectorNetwork } from '#core/vector/connectivity'
 
+import { joinEnds, lineOutlines, type CappedStroke } from './ends'
 import { drawLineStroke } from './line'
 import { drawOutlinedDashes } from './outlined-dashes'
 import { regionStrokeOutline } from './regions'
 import { drawDashedRectStroke, strokeDashesByOutline } from './sides'
-
-/** A stroke whose ends may each take a cap of their own, over a line that then stops flat. */
-type CappedStroke = Stroke & { endCaps?: readonly PlainEndCap[] }
 
 function withEndCaps(node: SceneNode, network: VectorNetwork | null, stroke: Stroke): CappedStroke {
   const endCaps = network && strokeEndCaps(network, stroke, node.strokeCap)
   return endCaps ? { ...stroke, cap: 'NONE', endCaps } : stroke
 }
 
-/** `outlines` joined with the stroke's end caps, so a translucent stroke shows no seam there. */
-function joinEndCaps(r: SkiaRenderer, outlines: Path[], stroke: CappedStroke): Path[] {
-  if (!stroke.endCaps?.length) return outlines
-  const pieces = [...outlines, ...stroke.endCaps.map((cap) => endCapPath(r, cap, stroke.weight))]
-  const joined = unitedPath(r, pieces)
-  if (!joined) return pieces
-  for (const piece of pieces) piece.delete()
-  return [joined]
+/** `stroke` with the heads `cap` and its own ends put on `network`, drawn as part of its outline. */
+function withHeads(network: VectorNetwork, stroke: CappedStroke, cap: StrokeCap): CappedStroke {
+  const heads = collectArrowEndpoints(network, cap)
+  return heads.length > 0 ? { ...stroke, heads } : stroke
 }
 
 function drawVectorStrokeGeometry(
@@ -90,11 +89,12 @@ export function vectorStrokePaths(r: SkiaRenderer, node: SceneNode): Path[] | nu
 function strokeOutlineKey(
   node: SceneNode,
   stroke: CappedStroke,
-  source: 'runs' | 'regions' | 'closed' | 'open' | 'trimmed' | 'united' | 'united-sided'
+  source: 'runs' | 'regions' | 'closed' | 'open' | 'trimmed' | 'dashed' | 'united' | 'united-sided'
 ): string {
   const cap = stroke.cap ?? node.strokeCap
   const join = stroke.join ?? node.strokeJoin
-  return [node.id, source, stroke.weight, cap, join, node.strokeMiterLimit].join('|')
+  const dashes = normalizeDashPattern(stroke.dashPattern).join(',')
+  return [node.id, source, stroke.weight, cap, join, node.strokeMiterLimit, dashes].join('|')
 }
 
 function drawVectorPathStrokes(
@@ -107,7 +107,8 @@ function drawVectorPathStrokes(
   outlineCacheKey?: string
 ): void {
   const dash = normalizeDashPattern(stroke.dashPattern)
-  if (dash.length > 0) {
+  const joinsEnds = (stroke.endCaps?.length ?? 0) + (stroke.heads?.length ?? 0) > 0
+  if (dash.length > 0 && !joinsEnds) {
     r.strokePaint.setColorComponents(sc.r, sc.g, sc.b, sc.a)
     r.strokePaint.setAlphaf(stroke.opacity)
     r.strokePaint.setStrokeWidth(stroke.weight)
@@ -117,14 +118,6 @@ function drawVectorPathStrokes(
     withStrokeDash(r, dash, 0, () => {
       for (const vp of vectorPaths) canvas.drawPath(vp, r.strokePaint)
     })
-    if (!stroke.endCaps) return
-    r.fillPaint.setColorComponents(sc.r, sc.g, sc.b, sc.a)
-    r.fillPaint.setAlphaf(stroke.opacity)
-    for (const cap of stroke.endCaps) {
-      const path = endCapPath(r, cap, stroke.weight)
-      canvas.drawPath(path, r.fillPaint)
-      path.delete()
-    }
     return
   }
   const strokeOpts = {
@@ -141,12 +134,7 @@ function drawVectorPathStrokes(
     for (const outline of cached) canvas.drawPath(outline, r.fillPaint)
     return
   }
-  const lines: Path[] = []
-  for (const vp of vectorPaths) {
-    const outline = vp.makeStroked(strokeOpts)
-    if (outline) lines.push(outline)
-  }
-  const outlines = joinEndCaps(r, lines, stroke)
+  const outlines = joinEnds(r, lineOutlines(r, vectorPaths, dash, strokeOpts), stroke)
   for (const outline of outlines) canvas.drawPath(outline, r.fillPaint)
   // Drawing copies the outline, so one without a cache key is done with here.
   if (outlineCacheKey) r.nodePaths.store(r.nodePaths.strokeOutline, outlineCacheKey, outlines)
@@ -200,14 +188,8 @@ function drawNodeStroke(
   stroke: CappedStroke,
   sc: Color,
   sg: Path[] | null,
-  vectorPaths: Path[] | null,
-  strokeRunPaths: Path[] | null
+  vectorPaths: Path[] | null
 ): void {
-  if (strokeRunPaths) {
-    const outlineKey = strokeOutlineKey(node, stroke, 'runs')
-    drawVectorPathStrokes(r, canvas, strokeRunPaths, stroke, sc, node.strokeMiterLimit, outlineKey)
-    return
-  }
   if (!sg) {
     if (vectorPaths) drawAlignedVectorPathStrokes(r, canvas, node, vectorPaths, stroke, sc)
     else drawRegularStroke(r, canvas, node, stroke, sc)
@@ -321,14 +303,19 @@ export function paintNodeStrokes(
     const mode = network ? vectorStrokeMode(node, network, stroke, node.strokeCap) : 'outline'
     const capped = withEndCaps(node, network, stroke)
     if (network && mode === 'dashed') {
-      const key = `${node.id}|centerline|${node.cornerRadius}`
+      const cap = stroke.cap ?? node.strokeCap
+      // Dashes stop short of a triangle or equilateral head, as a solid line does.
+      const trims = hasTrimmedShaft(network, cap)
+      const key = `${node.id}|centerline|${node.cornerRadius}|${trims ? `${cap}|${stroke.weight}` : ''}`
       let centerline = r.nodePaths.strokeOutline.get(key)
       if (!centerline) {
-        centerline = [vectorNetworkToCenterlinePath(r.ck, network, node.cornerRadius)]
+        const shaft = trims ? trimArrowShafts(network, cap, stroke.weight) : network
+        centerline = [vectorNetworkToCenterlinePath(r.ck, shaft, node.cornerRadius)]
         r.nodePaths.store(r.nodePaths.strokeOutline, key, centerline)
       }
-      drawVectorPathStrokes(r, canvas, centerline, capped, color, node.strokeMiterLimit)
-      drawNodeArrowHeads(r, canvas, node, stroke, color)
+      const joined = withHeads(network, capped, stroke.cap ?? node.strokeCap)
+      const outlineKey = strokeOutlineKey(node, joined, 'dashed')
+      drawVectorPathStrokes(r, canvas, centerline, joined, color, node.strokeMiterLimit, outlineKey)
       return
     }
     if (network && mode === 'trimmed') {
@@ -349,16 +336,29 @@ export function paintNodeStrokes(
         r,
         canvas,
         paths,
-        capped,
+        withHeads(network, capped, stroke.cap ?? node.strokeCap),
         color,
         node.strokeMiterLimit,
         strokeOutlineKey(node, capped, 'trimmed')
       )
-      drawNodeArrowHeads(r, canvas, node, stroke, color)
       return
     }
     const strokeRunPaths = mode === 'runs' ? vectorStroke : null
-    drawNodeStroke(r, canvas, node, capped, color, sg, vectorPaths, strokeRunPaths)
+    if (network && strokeRunPaths) {
+      const joined = withHeads(network, capped, stroke.cap ?? node.strokeCap)
+      const outlineKey = strokeOutlineKey(node, joined, 'runs')
+      drawVectorPathStrokes(
+        r,
+        canvas,
+        strokeRunPaths,
+        joined,
+        color,
+        node.strokeMiterLimit,
+        outlineKey
+      )
+      return
+    }
+    drawNodeStroke(r, canvas, node, capped, color, sg, vectorPaths)
     drawNodeArrowHeads(r, canvas, node, stroke, color)
   })
 }
