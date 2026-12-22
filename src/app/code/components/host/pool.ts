@@ -27,9 +27,18 @@ export function startedHost(name: string, onChanged: () => void): ComponentHost 
   return host
 }
 
-/** Whether the host named `name` is started, and so tells of what changes in it. */
-export function isHostStarted(name: string): boolean {
-  return hosts.has(name)
+/** The hosts that have answered something: a frame of a server that is not there never does. */
+const answered = new WeakSet<ComponentHost>()
+
+/** Records that `host` answered what it was asked, and so tells of what changes in it. */
+export function hostAnswered(host: ComponentHost): void {
+  answered.add(host)
+}
+
+/** Whether the host named `name` is started and has answered, and so tells of what changes in it. */
+export function isHostFollowed(name: string): boolean {
+  const host = hosts.get(name)
+  return host !== undefined && answered.has(host)
 }
 
 /** How many callers are at work with each host, which stays started until the last is done. */
@@ -63,7 +72,9 @@ export async function withStartedHost<T>(
   const host = startedHost(name, onChanged)
   users.set(host, (users.get(host) ?? 0) + 1)
   try {
-    return await work(host)
+    const done = await work(host)
+    answered.add(host)
+    return done
   } finally {
     const left = (users.get(host) ?? 1) - 1
     if (left > 0) users.set(host, left)
