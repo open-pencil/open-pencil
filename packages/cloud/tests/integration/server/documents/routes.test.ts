@@ -342,7 +342,10 @@ describe('Cloud document routes', () => {
         .where('documentId', '=', documentId)
         .where('parentRevisionId', 'is', null)
         .executeTakeFirstOrThrow()
-      expect(await successor).not.toBe(revision.id)
+      // The other save did land, as a revision of its own.
+      const landed = await successor
+      expect(landed).toEqual(expect.any(String))
+      expect(landed).not.toBe(revision.id)
       expect(committed.currentRevisionId).toBe(revision.id)
     } finally {
       await context.runtime.close()
