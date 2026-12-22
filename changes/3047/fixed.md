@@ -1,0 +1,1 @@
+- Switching pages or selecting a layer clears the ruler guide selection, and a page switch drops a guide drag in progress, so neither Delete nor a release changes a guide on the page left behind.

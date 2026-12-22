@@ -52,6 +52,15 @@ export function createSelectionOverlayActions(ctx: EditorContext) {
     ctx.requestRepaint()
   }
 
+  function clearSelectedGuide() {
+    if (ctx.state.guides.selected) setSelectedGuide(null)
+  }
+
+  ctx.onEditorEvent('page:changed', clearSelectedGuide)
+  ctx.onEditorEvent('selection:changed', (ids) => {
+    if (ids.length) clearSelectedGuide()
+  })
+
   function setRotationPreview(preview: typeof ctx.state.rotationPreview) {
     if (preview === null && ctx.state.rotationPreview === null) return
     ctx.state.rotationPreview = preview
