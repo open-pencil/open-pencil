@@ -7,7 +7,7 @@ import { MARKDOWN_ANIMATING } from '@/components/markdown/context'
 
 import ChatReferenceChip from './ChatReferenceChip.vue'
 
-/** The `chat-reference` inline component that `referenceComponents` writes into a reply. */
+/** The `chat-reference` element `referencePlugin` makes of a reference link in a reply. */
 const { kind, target, label } = defineProps<{ kind: string; target: string; label: string }>()
 
 // A kind the chat does not know stays plain text.
