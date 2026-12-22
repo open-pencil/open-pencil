@@ -35,19 +35,20 @@ describe('a room restarted after its document was restored', () => {
     const decode = fig.readFigDocument
     spyOn(fig, 'readFigDocument').mockImplementationOnce(async (...args) => {
       const decoded = await decode(...args)
-      tab.setStorageDocumentSource({ ...binding, documentId: crypto.randomUUID() }, 'Other')
+      tab.setStorageDocumentSource({ ...binding, documentId: movedId }, 'Other')
       tab.graph.createNode('FRAME', tab.state.currentPageId, { name: 'Other' })
       decodes.push(decoded)
       return decoded
     })
     const decodes: SceneGraph[] = []
+    const movedId = crypto.randomUUID()
     const release = spyOn(tab, 'releaseGraphResources')
 
     await restartCloudRoom(tab)
 
     expect(frameNames(tab)).toEqual(['Other'])
-    expect(tab.getStorageBinding()?.documentId).not.toBe(binding.documentId)
+    expect(tab.getStorageBinding()?.documentId).toBe(movedId)
     // The document decoded for nothing gives up its reader worker and archive.
-    expect(release.mock.calls).toEqual([[decodes[0]]])
+    expect(release.mock.calls.map(([graph]) => graph === decodes[0])).toEqual([true])
   })
 })
