@@ -221,6 +221,52 @@ describe('a room whose restore cannot be downloaded', () => {
   })
 })
 
+describe('a room restored again after its restore failed', () => {
+  /** The saver's save waits to upload, and the document is restored to a version elsewhere. */
+  async function restoredOverRoomSave() {
+    const inRoom = await openWindow()
+    const room = openRoom(await startRelay(), inRoom, {
+      documentId: binding.documentId,
+      name: 'Grace'
+    })
+    // The tab's live room, which leaving stops, as one joined for its document is.
+    stopWithTab(inRoom, room)
+    await until(() => room.session.roomHasDocument() && inRoom.state.autosaveEnabled)
+    setOnline(false)
+    await editAndSave(inRoom, 'Room')
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array(storage.stored()))
+    return { inRoom, roomSave: inRoom.getStorageSaveBase()?.localRevision }
+  }
+
+  test('drops the room’s save once the restored version downloads', async () => {
+    const { inRoom } = await restoredOverRoomSave()
+    spyOn(storage.provider.adapter, 'getDocument').mockRejectedValueOnce(new Error('offline'))
+    await expect(restartCloudRoom(inRoom)).rejects.toThrow('offline')
+
+    await restartCloudRoom(inRoom)
+
+    expect(await queued()).toBe(0)
+    expect(await local()).toEqual(storage.stored())
+  })
+
+  test('drops the room’s save that dropping failed to', async () => {
+    const { inRoom, roomSave } = await restoredOverRoomSave()
+    const dropKeptSaves = storage.store.dropKeptSaves.bind(storage.store)
+    let failed = false
+    spyOn(storage.store, 'dropKeptSaves').mockImplementation(async (id, revision) => {
+      if (revision !== roomSave || failed) return dropKeptSaves(id, revision)
+      failed = true
+      throw new Error('database closed')
+    })
+    await expect(restartCloudRoom(inRoom)).rejects.toThrow('database closed')
+
+    await restartCloudRoom(inRoom)
+
+    expect(await queued()).toBe(0)
+    expect(await local()).toEqual(storage.stored())
+  })
+})
+
 describe('a room found restored once its tab moved to another document', () => {
   test('leaves the other document’s room and saves as they are', async () => {
     const inRoom = await openWindow()

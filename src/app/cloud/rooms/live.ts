@@ -358,6 +358,11 @@ export function uploadCloudDocument(store: EditorStore): Promise<boolean> {
 }
 
 const restarting = new WeakSet<EditorStore>()
+/**
+ * The room's saves a restore that failed left queued, by tab: the room that recorded them is gone,
+ * so a later restore of the same document drops them with whatever room the tab has then.
+ */
+const undroppedRoomSaves = new WeakMap<EditorStore, { documentId: string; saves: Set<number> }>()
 
 /** Takes the tab out of its room, leaving the document it shows as it is. */
 export function leaveCloudRoom(store: EditorStore): void {
@@ -426,10 +431,14 @@ export async function restartCloudRoom(store: EditorStore): Promise<void> {
     await store.whenSavesSettled()
     // A tab moved to another document meanwhile left the room, and its room now is that document's.
     if (store.getStorageBinding() !== binding) return
-    const made = roomSavesOf(store)
+    const left = undroppedRoomSaves.get(store)
+    const earlier = left?.documentId === binding.documentId ? left.saves : []
+    const made = new Set([...roomSavesOf(store), ...earlier])
+    undroppedRoomSaves.set(store, { documentId: binding.documentId, saves: made })
     leaveCloudRoom(store)
     // The tab shows what it downloaded: another tab of the document may still write the local copy.
     const restored = await adoptStoredVersion(binding.documentId, made)
+    undroppedRoomSaves.delete(store)
     // A tab moved to another document meanwhile keeps what it shows.
     await reloadStorageDocumentInTab(store, restored, binding)
     // The restore is in the history now; the old room closed before it could say so.
