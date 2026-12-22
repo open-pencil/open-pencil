@@ -5,9 +5,17 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { applyImageFill } from '#core/canvas/fills/paint'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { HANDLE_HALF_SIZE } from '#core/constants'
-import { editedImageCrop, editedImageCropLayout } from '#core/editor/handles/image-crop'
+import {
+  editedImageCrop,
+  editedImageCropLayoutWithGeometry
+} from '#core/editor/handles/image-crop'
 import type { ImageCropEdit } from '#core/editor/types'
-import { imageCropCorners, type ImageCropLayout, type RotationPreview } from '#core/geometry'
+import {
+  imageCropCorners,
+  type ImageCropLayout,
+  type RotationPreview,
+  type SceneGeometry
+} from '#core/geometry'
 
 import { polyline, strokeWithShadow } from './gradient'
 
@@ -48,10 +56,9 @@ function drawSourceOutsideViewport(
   graph: SceneGraph,
   edit: ImageCropEdit,
   edited: NonNullable<ReturnType<typeof editedImageCrop>>,
-  preview?: RotationPreview | null
+  geometry: SceneGeometry
 ) {
   const paint = r.auxFill
-  const geometry = r.sceneGeometry(graph, preview)
   const source = polyline(
     r,
     imageCropCorners(edited.transform, edited.node.width, edited.node.height),
@@ -91,8 +98,9 @@ export function drawImageCropHandles(
   preview?: RotationPreview | null
 ): void {
   const edited = editedImageCrop(graph, edit)
-  const layout = editedImageCropLayout(graph, edit, r, preview)
+  const geometry = r.sceneGeometry(graph, preview)
+  const layout = editedImageCropLayoutWithGeometry(graph, edit, r, geometry)
   if (!edited || !edit || !layout) return
-  drawSourceOutsideViewport(r, canvas, graph, edit, edited, preview)
+  drawSourceOutsideViewport(r, canvas, graph, edit, edited, geometry)
   drawCropChrome(r, canvas, layout)
 }

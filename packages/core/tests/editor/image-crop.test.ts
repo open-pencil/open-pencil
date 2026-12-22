@@ -15,7 +15,9 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { drawImageCropHandles } from '#core/canvas/overlays/handles/image-crop'
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
+import { editedImageCropLayoutWithGeometry } from '#core/editor/handles/image-crop'
 import { endPaintEdits } from '#core/editor/state'
+import { createSceneGeometry } from '#core/geometry'
 
 const PNG = toUint8Array(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
@@ -66,6 +68,20 @@ function editorWithCrop() {
   editor.state.imageCropEdit = imageEdit(node.id)
   editors.push(editor)
   return { editor, graph, node }
+}
+
+function editorWithNestedCrop() {
+  const { graph, node } = graphWithCrop()
+  const ancestor = graph.createNode('FRAME', graph.getPages()[0].id, {
+    width: 200,
+    height: 100
+  })
+  graph.reparentNode(node.id, ancestor.id)
+  const editor = createEditor({ graph })
+  editor.select([node.id])
+  editor.state.imageCropEdit = imageEdit(node.id)
+  editors.push(editor)
+  return { editor, graph, node, ancestor }
 }
 
 describe('edited image crops', () => {
@@ -148,6 +164,40 @@ describe('edited image crops', () => {
     })
     expect(editedImageCrop(graph, imageEdit(node.id))).toBeNull()
   })
+
+  test('rejects finite inverses that cannot produce a stable source layout', () => {
+    const { graph, node } = graphWithCrop()
+    const transforms = [
+      { m00: 1e12, m01: 0, m02: 0, m10: 0, m11: 1e12, m12: 0 },
+      { m00: 1e-308, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+    ]
+
+    for (const imageTransform of transforms) {
+      graph.updateNode(node.id, { fills: [{ ...CROP, imageTransform }] })
+      expect(editedImageCrop(graph, imageEdit(node.id))).toBeNull()
+    }
+  })
+
+  test('builds crop layout from an explicitly supplied scene geometry', () => {
+    const { graph, node } = graphWithCrop()
+    const viewport = { panX: 10, panY: 5, zoom: 2 }
+    const geometry = createSceneGeometry(
+      graph,
+      null,
+      new Map([
+        [
+          node.id,
+          {
+            fields: {},
+            transform: { x: 100, y: 25, rotation: 0, scaleX: 1, scaleY: 1 }
+          }
+        ]
+      ])
+    )
+    expect(
+      editedImageCropLayoutWithGeometry(graph, imageEdit(node.id), viewport, geometry)?.viewport[0]
+    ).toEqual({ x: 250, y: 75 })
+  })
 })
 
 describe('image crop edit lifecycle', () => {
@@ -205,6 +255,45 @@ describe('image crop edit lifecycle', () => {
     })
 
     expect(editor.state.imageCropEdit).toBeNull()
+  })
+
+  test('an ancestor update that makes the target read-only clears crop state', () => {
+    const { editor, ancestor } = editorWithNestedCrop()
+    editor.graph.updateNode(ancestor.id, {
+      librarySource: {
+        identity: { libraryId: 'design-system', assetKey: 'crop', revisionId: 'r1' },
+        sourceNodeId: 'source',
+        readOnly: true
+      }
+    })
+
+    expect(editor.state.imageCropEdit).toBeNull()
+  })
+
+  test('moving an ancestor to another page clears crop state', () => {
+    const { editor, graph, ancestor } = editorWithNestedCrop()
+    const otherPage = editor.addPage('Other')
+    graph.reparentNode(ancestor.id, otherPage)
+
+    expect(editor.state.imageCropEdit).toBeNull()
+  })
+
+  test('ancestor geometry and unrelated graph updates retain valid crop state', () => {
+    const { editor, graph, ancestor } = editorWithNestedCrop()
+    const edit = editor.state.imageCropEdit
+    graph.updateNode(ancestor.id, { x: 40 })
+    graph.updateNode(ancestor.id, { name: 'Renamed ancestor' })
+
+    expect(editor.state.imageCropEdit).toBe(edit)
+  })
+
+  test('profile changes that keep all layer edits retain crop state', () => {
+    const { editor } = editorWithCrop()
+    const edit = editor.state.imageCropEdit
+
+    editor.setHostRestrictions({ pathEdits: 'handles' })
+
+    expect(editor.state.imageCropEdit).toBe(edit)
   })
 })
 

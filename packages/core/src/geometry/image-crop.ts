@@ -82,7 +82,12 @@ function determinant(matrix: FigmaMatrix): number {
   return matrix.m00 * matrix.m11 - matrix.m01 * matrix.m10
 }
 
-function sourceToNodeMatrix(transform: FigmaMatrix, width: number, height: number): Mat3 | null {
+/** A finite, numerically stable source-to-node basis for one crop transform. */
+export function imageCropSourceMatrix(
+  transform: FigmaMatrix,
+  width: number,
+  height: number
+): Mat3 | null {
   if (
     !finiteMatrix(transform) ||
     !Number.isFinite(width) ||
@@ -93,8 +98,14 @@ function sourceToNodeMatrix(transform: FigmaMatrix, width: number, height: numbe
   const inverse = Matrix.invert(Matrix.fromAffine(transform))
   if (!inverse || !inverse.every(Number.isFinite)) return null
   const source = Matrix.multiply(Matrix.scaled(width, height), inverse)
+  if (!source.every(Number.isFinite)) return null
   const det = source[0] * source[4] - source[1] * source[3]
-  return Number.isFinite(det) && Math.abs(det) > 1e-12 ? source : null
+  if (!Number.isFinite(det) || Math.abs(det) <= 1e-12) return null
+  return mapUnitCorners(source).every((point) =>
+    [point.x, point.y].every((value) => Number.isFinite(value))
+  )
+    ? source
+    : null
 }
 
 function mapUnitCorners(matrix: Mat3): readonly [Vector, Vector, Vector, Vector] {
@@ -115,7 +126,8 @@ export function imageCropCorners(
   width: number,
   height: number
 ): readonly [Vector, Vector, Vector, Vector] {
-  const source = sourceToNodeMatrix(transform, width, height) ?? Matrix.scaled(width, height)
+  const source = imageCropSourceMatrix(transform, width, height)
+  if (!source) throw new RangeError('Invalid image crop transform')
   return mapUnitCorners(source)
 }
 
@@ -255,8 +267,8 @@ function accepted(
     Math.sign(oldTransformDet) !== Math.sign(newTransformDet)
   )
     return original
-  const oldSource = sourceToNodeMatrix(original, width, height)
-  const newSource = sourceToNodeMatrix(candidate, width, height)
+  const oldSource = imageCropSourceMatrix(original, width, height)
+  const newSource = imageCropSourceMatrix(candidate, width, height)
   if (!oldSource || !newSource) return original
   const oldArea = Math.abs(oldSource[0] * oldSource[4] - oldSource[1] * oldSource[3])
   const newArea = Math.abs(newSource[0] * newSource[4] - newSource[1] * newSource[3])
@@ -378,7 +390,7 @@ function resizeImage(
     aspectRatio: number | 'original' | 'free'
   }
 ): FigmaMatrix {
-  const source = sourceToNodeMatrix(original, width, height)
+  const source = imageCropSourceMatrix(original, width, height)
   if (!source || distance(from, to) <= 1e-12) return original
 
   const handlePoint = RESIZE_POINTS[handle]
@@ -440,7 +452,7 @@ function rotateImage(
   to: Vector,
   snap: boolean
 ): FigmaMatrix {
-  const source = sourceToNodeMatrix(original, width, height)
+  const source = imageCropSourceMatrix(original, width, height)
   if (!source) return original
   const center = mapped(source, { x: 0.5, y: 0.5 })
   const start = { x: from.x - center.x, y: from.y - center.y }
@@ -473,7 +485,7 @@ export function updateImageCropTransform(
   }
 ): FigmaMatrix {
   if (
-    !sourceToNodeMatrix(original, width, height) ||
+    !imageCropSourceMatrix(original, width, height) ||
     ![from.x, from.y, to.x, to.y].every(Number.isFinite)
   )
     return original

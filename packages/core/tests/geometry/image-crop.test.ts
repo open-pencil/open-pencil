@@ -74,6 +74,18 @@ describe('image crop layout', () => {
     expect(northWest?.point).toEqual(screen(corners[0]))
     expect(layout.rotation.y).toBeLessThan(layout.image[1].y)
   })
+
+  test('rejects numerically unstable source matrices instead of using the viewport', () => {
+    const invalid = [
+      { m00: 1e12, m01: 0, m02: 0, m10: 0, m11: 1e12, m12: 0 },
+      { m00: 1e-308, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+    ]
+
+    for (const transform of invalid)
+      expect(() => imageCropCorners(transform, WIDTH, HEIGHT)).toThrow(
+        'Invalid image crop transform'
+      )
+  })
 })
 
 describe('image crop affine updates', () => {

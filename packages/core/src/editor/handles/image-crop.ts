@@ -1,6 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { imageHeader } from '@open-pencil/scene-graph/images'
-import Matrix from '@open-pencil/scene-graph/matrix'
 
 import { getNodeEditCapability } from '#core/editor/capabilities'
 import { endPaintEdits } from '#core/editor/state'
@@ -11,8 +10,10 @@ import {
   imageCropHandleLayout,
   type ImageCropLayout,
   type RotationPreview,
+  type SceneGeometry,
   type ViewportTransform
 } from '#core/geometry'
+import { imageCropSourceMatrix } from '#core/geometry/image-crop'
 
 /** The Crop image paint and source dimensions, if its target still resolves and can be inverted. */
 export function editedImageCrop(graph: SceneGraph, edit: ImageCropEdit | null | undefined) {
@@ -32,8 +33,7 @@ export function editedImageCrop(graph: SceneGraph, edit: ImageCropEdit | null | 
     return null
   const bytes = graph.images.get(paint.imageHash)
   const header = bytes && imageHeader(bytes)
-  const inverse = Matrix.invert(Matrix.fromAffine(paint.imageTransform))
-  if (!header || !inverse?.every(Number.isFinite)) return null
+  if (!header || !imageCropSourceMatrix(paint.imageTransform, node.width, node.height)) return null
   return {
     node,
     paint,
@@ -49,9 +49,23 @@ export function editedImageCropLayout(
   viewport: ViewportTransform,
   preview?: RotationPreview | null
 ): ImageCropLayout | null {
+  return editedImageCropLayoutWithGeometry(
+    graph,
+    edit,
+    viewport,
+    createSceneGeometry(graph, preview)
+  )
+}
+
+/** Projects a crop with a SceneGeometry already shared by another part of this draw. */
+export function editedImageCropLayoutWithGeometry(
+  graph: SceneGraph,
+  edit: ImageCropEdit | null | undefined,
+  viewport: ViewportTransform,
+  geometry: SceneGeometry
+): ImageCropLayout | null {
   const edited = editedImageCrop(graph, edit)
   if (!edited) return null
-  const geometry = createSceneGeometry(graph, preview)
   const node: SceneNode = edited.node
   return imageCropHandleLayout(edited.transform, node.width, node.height, (local) =>
     geometry.toScreen(node, local, viewport)
@@ -82,22 +96,23 @@ export function observeImageCropEdit(ctx: EditorContext): void {
     )
   }
 
-  function clearInvalid(id?: string) {
+  function clearInvalid() {
     const edit = ctx.state.imageCropEdit
-    if (edit && (id === undefined || edit.nodeId === id) && !valid()) clear()
+    if (edit && !valid()) clear()
+  }
+
+  function clearInvalidPaintEdits() {
+    if (valid()) return
+    endPaintEdits(ctx.state)
+    ctx.requestRepaint()
   }
 
   ctx.onEditorEvent('selection:changed', clear)
   ctx.onEditorEvent('page:changed', clear)
   ctx.onEditorEvent('tool:changed', clear)
   ctx.onEditorEvent('graph:replaced', clear)
-  ctx.onEditorEvent('document:read-only-changed', (readOnly) => {
-    if (readOnly) clear()
-  })
-  ctx.onEditorEvent('document:restrictions-changed', () => {
-    endPaintEdits(ctx.state)
-    ctx.requestRepaint()
-  })
+  ctx.onEditorEvent('document:read-only-changed', clearInvalid)
+  ctx.onEditorEvent('document:restrictions-changed', clearInvalidPaintEdits)
   ctx.onEditorEvent('node:updated', clearInvalid)
   ctx.onEditorEvent('node:previewUpdated', clearInvalid)
   ctx.onEditorEvent('node:deleted', clearInvalid)
