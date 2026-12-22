@@ -51,5 +51,12 @@
   "stylisticSet": "스타일 세트 {number}",
   "characterVariants": "문자 배리언트",
   "characterVariant": "문자 배리언트 {number}",
-  "otherFeatures": "기타 기능"
+  "otherFeatures": "기타 기능",
+  "axisWeight": "굵기",
+  "axisWidth": "너비",
+  "axisSlant": "기울기",
+  "axisItalic": "이탤릭",
+  "axisOpticalSize": "옵티컬 크기",
+  "axisFill": "채우기",
+  "axisGrade": "그레이드"
 }

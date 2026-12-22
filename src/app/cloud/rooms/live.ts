@@ -3,7 +3,7 @@ import * as v from 'valibot'
 import { effectScope, onScopeDispose, shallowRef, watch } from 'vue'
 
 import { cloudRoomImages, cloudTicketRelayJoin } from '@open-pencil/cloud/client'
-import { cloudPresenceSchema } from '@open-pencil/cloud/contract'
+import { cloudPresenceSchema, type CollaborationReadOnly } from '@open-pencil/cloud/contract'
 import { type JoinCollabRoom, RELAY_SERVER_PEER, type RoomImageStore } from '@open-pencil/collab'
 import { minOf } from '@open-pencil/std/arrays'
 
@@ -36,10 +36,13 @@ import { onceOnServer, shareRoomUploads, uploadStoredDocument } from './upload'
 /** Each Cloud tab's permission in its room, for the status beside the name. */
 export const cloudRoomPermissions = shallowRef<ReadonlyMap<EditorStore, 'edit' | 'view'>>(new Map())
 /**
- * Tabs that view their room only because the document's owner holds their whole storage
- * allowance, for the status beside the name to say so and how to get editing back.
+ * Why tabs whose access would let them edit only view their room: the document's owner holds their
+ * whole storage allowance, or a newer build opened it to edit. The status beside the name says so
+ * and how to get editing back.
  */
-export const cloudRoomsAtStorageLimit = shallowRef<ReadonlySet<EditorStore>>(new Set())
+export const cloudRoomsReadOnly = shallowRef<ReadonlyMap<EditorStore, CollaborationReadOnly>>(
+  new Map()
+)
 /** Tabs the relay turned away for good, for the status beside the name; they do not rejoin on their own. */
 export const cloudRoomsRefused = shallowRef<ReadonlySet<EditorStore>>(new Set())
 const starting = new WeakSet<EditorStore>()
@@ -51,11 +54,11 @@ function setPermission(store: EditorStore, permission: 'edit' | 'view' | null) {
   cloudRoomPermissions.value = next
 }
 
-function setAtStorageLimit(store: EditorStore, atLimit: boolean) {
-  const next = new Set(cloudRoomsAtStorageLimit.value)
-  if (atLimit) next.add(store)
+function setReadOnlyReason(store: EditorStore, reason: CollaborationReadOnly | undefined) {
+  const next = new Map(cloudRoomsReadOnly.value)
+  if (reason) next.set(store, reason)
   else next.delete(store)
-  cloudRoomsAtStorageLimit.value = next
+  cloudRoomsReadOnly.value = next
 }
 
 /**
@@ -230,8 +233,11 @@ export function openCloudDocumentRoom(
     roomId: string
     transport: JoinCollabRoom
     permission: 'edit' | 'view'
-    /** Why a tab that could edit only views: its owner holds their whole storage allowance. */
-    readOnly?: 'storage-limit'
+    /**
+     * Why a tab that could edit only views: its owner holds their whole storage allowance, or a
+     * newer build opened the document to edit.
+     */
+    readOnly?: CollaborationReadOnly
     /** A guest from a link edits but has no account to save with. */
     guest?: boolean
     /**
@@ -261,13 +267,13 @@ export function openCloudDocumentRoom(
   const scope = effectScope(true)
   const uploads = scope.run(() => {
     setPermission(store, options.permission)
-    setAtStorageLimit(store, options.readOnly === 'storage-limit')
+    setReadOnlyReason(store, options.readOnly)
     // A viewer sees the room's edits and makes none, as Figma's view-only files do.
     store.setReadOnly(!canEdit)
     if (!canSave) store.state.autosaveEnabled = false
     onScopeDispose(() => {
       setPermission(store, null)
-      setAtStorageLimit(store, false)
+      setReadOnlyReason(store, undefined)
       store.setReadOnly(false)
     })
     followRelay(store, session)

@@ -3,10 +3,13 @@ import { describe, expect, test } from 'bun:test'
 import type { CallToolResult, Tool as MCPTool } from '@modelcontextprotocol/client'
 import type { ModelMessage, ToolSet } from 'ai'
 
+import { createDeferred, type Deferred } from '@open-pencil/std/async'
+import { isRecord } from '@open-pencil/std/records'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import {
   createMCPToolSource,
+  openMCPSession,
   mcpModelOutput,
   MCPToolError,
   mcpToolName,
@@ -350,5 +353,124 @@ describe('createMCPToolSource', () => {
     const tools = source.tools(stop.signal)
     stop.abort()
     expect(await tools).toEqual({})
+  })
+})
+
+/**
+ * Answers as a stateful MCP server that issues `session-1`, recording each request; `onDelete`
+ * answers the request that ends the session.
+ */
+async function withFakeServer(
+  onDelete: (request: Request) => Promise<Response>,
+  run: () => Promise<void>,
+  { holdInitialized }: { holdInitialized?: Deferred<undefined> } = {}
+): Promise<string[]> {
+  const methods: string[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init)
+    if (request.method === 'DELETE') {
+      methods.push(`DELETE ${request.headers.get('mcp-session-id')}`)
+      return onDelete(request)
+    }
+    const message: unknown = await request.json()
+    if (!isRecord(message) || typeof message.method !== 'string') throw new Error('Not a request')
+    methods.push(message.method)
+    if (holdInitialized && message.method === 'notifications/initialized') {
+      holdInitialized.resolve(undefined)
+      return new Promise((_resolve, reject) => {
+        request.signal.addEventListener('abort', () => {
+          methods.push('aborted notifications/initialized')
+          reject(request.signal.reason)
+        })
+      })
+    }
+    if (!('id' in message)) return new Response(null, { status: 202 })
+    const params = isRecord(message.params) ? message.params : {}
+    const result =
+      message.method === 'initialize'
+        ? {
+            protocolVersion: params.protocolVersion,
+            capabilities: { tools: {} },
+            serverInfo: { name: 'fake', version: '1' }
+          }
+        : { tools: [SEARCH_TOOL] }
+    return Response.json(
+      { jsonrpc: '2.0', id: message.id, result },
+      { headers: { 'mcp-session-id': 'session-1' } }
+    )
+  }) as typeof fetch
+  try {
+    await run()
+  } finally {
+    globalThis.fetch = realFetch
+  }
+  return methods
+}
+
+const answerDelete = async () => new Response(null, { status: 200 })
+
+describe('openMCPSession', () => {
+  test('ends the session on the server when asked to', async () => {
+    const methods = await withFakeServer(answerDelete, async () => {
+      const session = await openMCPSession('https://example.com/mcp', async () => ({}), undefined, {
+        endSessionWithinMs: 1000
+      })
+      expect(await session.listTools()).toHaveLength(1)
+      await session.close()
+    })
+    expect(methods).toEqual([
+      'initialize',
+      'notifications/initialized',
+      'tools/list',
+      'DELETE session-1'
+    ])
+  })
+
+  test('closes only its own side by default, so a chat never sends a later token to an old URL', async () => {
+    const methods = await withFakeServer(answerDelete, async () => {
+      const session = await openMCPSession('https://example.com/mcp', async () => ({}))
+      await session.close()
+    })
+    expect(methods).not.toContain('DELETE session-1')
+  })
+
+  test('closes the client when the handshake is aborted', async () => {
+    const controller = new AbortController()
+    const held = createDeferred<undefined>()
+    const methods = await withFakeServer(
+      answerDelete,
+      async () => {
+        const opening = openMCPSession(
+          'https://example.com/mcp',
+          async () => ({}),
+          controller.signal
+        )
+        await held.promise
+        controller.abort()
+        await expect(opening).rejects.toBeDefined()
+      },
+      { holdInitialized: held }
+    )
+    expect(methods).toContain('aborted notifications/initialized')
+  })
+
+  test('closes when the server holds the request that ends the session', async () => {
+    const methods = await withFakeServer(
+      (request) =>
+        new Promise((_resolve, reject) => {
+          request.signal.addEventListener('abort', () => reject(request.signal.reason))
+        }),
+      async () => {
+        const session = await openMCPSession(
+          'https://example.com/mcp',
+          async () => ({}),
+          undefined,
+          { endSessionWithinMs: 10 }
+        )
+        await session.close()
+      }
+    )
+    expect(methods).toContain('DELETE session-1')
   })
 })

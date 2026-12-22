@@ -44,5 +44,6 @@
   "autosaveFailed": "「{name}」を保存できませんでした: {error}",
   "saveFailedTitle": "「{name}」を保存できませんでした",
   "notifySaveFailed": "保存の失敗",
-  "notifySaveFailedHint": "開いているドキュメントを自動保存できませんでした。"
+  "notifySaveFailedHint": "開いているドキュメントを自動保存できませんでした。",
+  "unexpectedError": "予期しないエラーが発生しました"
 }

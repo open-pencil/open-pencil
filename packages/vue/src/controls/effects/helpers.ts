@@ -1,6 +1,7 @@
 import type { Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
+import { shadowSpreadBlocker, type ShadowSpreadBlocker } from '@open-pencil/core/geometry'
 import type {
   Effect,
   NoiseEffectParams,
@@ -84,6 +85,29 @@ export function effectOptionsFor(effects: readonly Effect[], index: number) {
 
 export function isShadow(type: string) {
   return type === 'DROP_SHADOW' || type === 'INNER_SHADOW'
+}
+
+/**
+ * What keeps the selection's shadows from spreading, or null when every selected layer spreads
+ * them. Figma's Spread field is disabled when any selected layer would ignore it.
+ */
+export function selectionSpreadBlocker(nodes: readonly SceneNode[]): ShadowSpreadBlocker | null {
+  for (const node of nodes) {
+    const blocker = shadowSpreadBlocker(node)
+    if (blocker) return blocker
+  }
+  return null
+}
+
+/**
+ * Why the Spread field is disabled, in Figma's words, or null when it is not.
+ */
+export function spreadBlockerLabel(blocker: ShadowSpreadBlocker | null): string | null {
+  if (!blocker) return null
+  const panels = messageStores.panels.get()
+  if (blocker === 'type') return panels.spreadUnsupportedType
+  if (blocker === 'fill') return panels.spreadNeedsFill
+  return panels.spreadNeedsClip({ clipContent: panels.clipContent })
 }
 
 /** Whether `type` is a layer or background blur, which can be uniform or progressive. */

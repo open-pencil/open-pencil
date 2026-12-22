@@ -5,8 +5,9 @@ import { isAbortError } from '@open-pencil/std/errors'
 
 import { bindDocumentSync, roomDocumentData } from '../document/sync'
 import type { CollabEditor } from '../editor'
-import { bindCollabGraphEvents, createYjsGraphSync, registerYjsObservers } from '../graph-sync'
+import { bindCollabGraphEvents, createYjsGraphSync } from '../graph-sync'
 import type { YRecords } from '../records'
+import { registerYjsObservers } from '../remote-changes'
 import { trackRoomSaves, type RoomSaves } from '../saves'
 import {
   readRoomName,
@@ -244,8 +245,12 @@ export function openCollabRoom({
       suppressGraphSync = value
     },
     applyYjsToGraph: (events) => {
-      adopt(() => sync.applyYjsToGraph(events))
+      let legacy = false
+      adopt(() => {
+        legacy = sync.applyYjsToGraph(events)
+      })
       refreshDocument()
+      return legacy
     }
   })
   meta.observe(refreshDocument)

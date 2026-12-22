@@ -6,3 +6,8 @@
 # providers start off, so no test reaches the network (tests/helpers/fonts/offline.ts).
 [test]
 preload = ["./tests/helpers/mcp/discovery-isolation.ts", "./tests/helpers/fonts/offline.ts"]
+
+# `bun test` fills in Vite's `import.meta.env`, with `DEV` on. The app's development branches read
+# constants only its Vite config defines, so tests take the branches a build ships.
+[define]
+"import.meta.env.DEV" = "false"

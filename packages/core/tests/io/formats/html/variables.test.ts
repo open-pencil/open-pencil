@@ -293,6 +293,29 @@ describe('variables from custom properties', () => {
     expect(bound(graph, named(graph, 'corners'), 'topLeftRadius')).toBe('radius')
   })
 
+  test('bind a smoothed radius to its variable, without the scale the CSS export puts on it', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div id="smooth" style="width:200px;height:200px;border-radius:calc(var(--radius) * 1.178);corner-shape:superellipse(1.29)"></div>`,
+      { cssText: ':root { --radius: 40px } .dark { --radius: 48px }', variables: VARIABLES }
+    )
+    const layer = named(graph, 'smooth')
+    expect(layer.cornerSmoothing).toBe(0.6)
+    expect(layer.cornerRadius).toBeCloseTo(40, 1)
+    expect(bound(graph, layer, 'cornerRadius')).toBe('radius')
+  })
+
+  test('bind a smoothed radius whose scale sits in the @supports rule the export writes', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>@supports (corner-shape: round){.op-corner{border-radius: calc(var(--radius) * 1.178) !important; corner-shape: superellipse(1.29) !important}}</style>
+       <div id="smooth" class="op-corner" style="width:200px;height:200px;border-radius:var(--radius)"></div>`,
+      { cssText: ':root { --radius: 40px } .dark { --radius: 48px }', variables: VARIABLES }
+    )
+    const layer = named(graph, 'smooth')
+    expect(layer.cornerSmoothing).toBe(0.6)
+    expect(layer.cornerRadius).toBeCloseTo(40, 1)
+    expect(bound(graph, layer, 'cornerRadius')).toBe('radius')
+  })
+
   test('bind a calc() over number variables to one variable that computes it', async () => {
     const { graph } = await readHTMLDocument(
       `<div id="row" style="display:flex;box-sizing:border-box;padding:calc(var(--spacing) * 4);gap:calc(var(--spacing) * 2 + 1px);width:calc(var(--spacing) * 20);height:40px"></div>

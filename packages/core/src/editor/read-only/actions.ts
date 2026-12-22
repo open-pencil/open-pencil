@@ -147,11 +147,16 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
 
   // Preview
   'leaveCanvasView',
+  'framePlay',
+  'playFrame',
+  'resetFrame',
   'resetPlay',
   'startPlay',
   'playMotionState',
   'playTimelineTime',
+  'stopFrame',
   'stopPlay',
+  'toggleFrameMotion',
   'togglePlay',
   'togglePlayMotion',
 

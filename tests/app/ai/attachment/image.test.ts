@@ -4,8 +4,10 @@ import type { LanguageModel } from 'ai'
 
 import { ACP_AGENTS } from '@open-pencil/core/constants'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { asDouble } from '@open-pencil/test-support/doubles'
+import { localeSetting, messageStores } from '@open-pencil/vue/i18n'
 
 import type { AgentQuestion } from '@/app/ai/agents/acp/oneoff'
 import {
@@ -16,6 +18,7 @@ import {
 } from '@/app/ai/attachment/image/analyze'
 import {
   prepareImageAttachment,
+  rasterizeSVGAttachment,
   validateImageAttachmentFile
 } from '@/app/ai/attachment/image/prepare'
 import type { PreparedImageAttachment } from '@/app/ai/attachment/image/types'
@@ -53,6 +56,26 @@ describe('image attachment analysis', () => {
         })
       )
     ).toBe('Images must be 20 MB or smaller.')
+  })
+
+  test('rejects an oversized SVG in the interface language', async () => {
+    const savedLocale = localeSetting.get()
+    const messages = messageStores['ai/attachments']
+    const german = createDeferred<string>()
+    const stop = messages.listen(({ attachmentImageSize }) => german.resolve(attachmentImageSize))
+    try {
+      localeSetting.set('de')
+      expect(await german.promise).toBe('Bilder dürfen höchstens 20 MB groß sein.')
+      const file = new File([new Uint8Array(20 * 1024 * 1024 + 1)], 'icon.svg', {
+        type: 'image/svg+xml'
+      })
+      await expect(rasterizeSVGAttachment(file)).rejects.toThrow(
+        'Bilder dürfen höchstens 20 MB groß sein.'
+      )
+    } finally {
+      stop()
+      localeSetting.set(savedLocale)
+    }
   })
 
   test('fails with a controlled error without browser image APIs', async () => {

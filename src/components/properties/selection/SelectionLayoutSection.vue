@@ -82,11 +82,11 @@ const panels = useMessages('panels')
             @commit="layout.flushSpacing()"
           >
             <template #icon>
-              <icon-lucide-move-horizontal
+              <icon-tabler-spacing-horizontal
                 v-if="layout.spacingAxis.value === 'horizontal'"
                 class="size-3"
               />
-              <icon-lucide-move-vertical v-else class="size-3" />
+              <icon-tabler-spacing-vertical v-else class="size-3" />
             </template>
           </NumberField>
         </Tip>

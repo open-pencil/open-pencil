@@ -16,6 +16,7 @@ export {
   type TailwindJSXWithLayers
 } from './tailwind-jsx'
 export { serializeHTML, serializeNode } from './html'
+export { CORNER_SHAPE_SUPPORT, splitSupported } from '../supports'
 export { isShadowCarrier, SHADOW_CARRIER_ATTRIBUTE } from '../shadow-carrier'
 export {
   LAYER_COMPONENT_FRAMEWORKS,

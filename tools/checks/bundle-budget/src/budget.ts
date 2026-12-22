@@ -3,7 +3,8 @@ import * as v from 'valibot'
 /**
  * What the editor's views load statically, gzipped: the bulk of startup, not all of it, as the
  * boot code before them and any dynamic import at startup are left out. Raise it only for a
- * deliberate cost.
+ * deliberate cost, in round steps. It measured 3401 KiB when frame headers and playing a frame in
+ * place were added (#3007), so 3500 leaves room for the next few features.
  */
 export const STARTUP_BUDGET_KIB = 3500
 export const STARTUP_ENTRY = 'src/views/editor.ts'

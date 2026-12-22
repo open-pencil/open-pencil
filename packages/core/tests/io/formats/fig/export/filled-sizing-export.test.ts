@@ -131,13 +131,7 @@ describe('own sizing of frames that fill their parent', () => {
       layoutAlignSelf: 'STRETCH'
     })
     // The instance hugs as an override of its component, as editing it in the canvas records.
-    setInstanceOverride(
-      instance.instanceOverrides,
-      instance.id,
-      instance.id,
-      'primaryAxisSizing',
-      'HUG'
-    )
+    setInstanceOverride(instance.instanceOverrides, [], 'primaryAxisSizing', 'HUG')
 
     const change = (await exported(graph))('Get started')
     // Figma applies an instance's sizing override over its own fields, so the override decides.

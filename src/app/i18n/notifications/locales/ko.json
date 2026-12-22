@@ -44,5 +44,6 @@
   "deepLinkPickerDismissed": "링크가 취소되었습니다: 파일을 선택하지 않았습니다.",
   "deepLinkCancelled": "링크가 취소되었습니다: “{file}”(으)로 끝나는 파일이 필요합니다.",
   "deepLinkNodeNotFound": "“{file}”에서 “{node}” 노드를 찾을 수 없습니다.",
-  "openQueuedFilesFailed": "OpenPencil에 전달된 파일을 열 수 없습니다: {error}"
+  "openQueuedFilesFailed": "OpenPencil에 전달된 파일을 열 수 없습니다: {error}",
+  "unexpectedError": "예기치 않은 오류가 발생했습니다"
 }

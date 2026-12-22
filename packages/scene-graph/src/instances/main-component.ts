@@ -1,7 +1,7 @@
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { paintBindingTarget } from '../variables/fields'
-import { overriddenBindingField } from './overrides'
+import { claimsEveryBinding, overriddenBindingField } from './overrides'
 
 /**
  * The main component an instance shows. An instance nested in another instance points at the
@@ -20,16 +20,18 @@ export function instanceMainComponent(
   return current?.type === 'COMPONENT' ? current : undefined
 }
 
-/** Root paint claims also protect a nested copy when its enclosing component syncs it. */
-export function ownsSelfFillField(target: SceneNode, field: string): boolean {
-  const own = target.instanceOverrides.self
+/**
+ * Whether overriding `own` keeps `field` too: a paint list overridden keeps its style link, and
+ * the bindings of its paints, bound or not.
+ */
+export function ownsFillField(own: ReadonlySet<string>, field: string): boolean {
   if (field === 'fills' || field === 'fillStyleId') return own.has(field) || own.has('fills')
   // A paint the layer set itself owns its bindings too, bound or not.
   const binding = overriddenBindingField(field)
   return (
     binding !== null &&
     paintBindingTarget(binding)?.list === 'fills' &&
-    (own.has(field) || own.has('boundVariables') || own.has('fills'))
+    (own.has(field) || own.has('fills') || claimsEveryBinding(own))
   )
 }
 

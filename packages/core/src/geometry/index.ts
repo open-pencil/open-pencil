@@ -89,3 +89,5 @@ export {
   worldXToScreen,
   worldYToScreen
 } from './viewport'
+export { shadowSpread, shadowSpreadBlocker } from './shadows'
+export type { ShadowSpreadBlocker } from './shadows'

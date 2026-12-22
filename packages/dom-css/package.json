@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/dom-css",
-  "version": "0.19.0-beta.1",
+  "version": "0.19.0-beta.2",
   "license": "MIT",
   "type": "module",
   "imports": {
@@ -85,7 +85,7 @@
     "@storybook/html-vite": "^11.0.3",
     "@storybook/react-vite": "^11.0.3",
     "@storybook/vue3-vite": "^11.0.3",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/css-tree": "^3.2.0",
     "@types/cssesc": "^3.0.2",
     "@types/react": "^19.3.0",
@@ -103,6 +103,7 @@
   },
   "dependencies": {
     "@acemir/cssom": "^0.10.1",
+    "@noble/hashes": "^2.4.0",
     "@open-pencil/emit": "workspace:*",
     "@open-pencil/std": "workspace:*",
     "css-tree": "^3.2.1",

@@ -4,6 +4,7 @@ import { defineCommand, runMain } from 'citty'
 
 import { resolveWorkspaceRoot } from '@open-pencil/package-artifacts-tools'
 
+import { compileCLI } from './cli-binary/compile'
 import { NOTICED_ARTIFACTS } from './notices/artifacts'
 import { writeReleaseNotices } from './notices/rust'
 import { adoptPublishedReleaseArtifacts, releaseSourceFromEnv } from './resume'
@@ -34,6 +35,18 @@ await runMain(
         'Write the third-party notices of the Rust crates compiled into shipped binaries',
         (root) => writeReleaseNotices(root, NOTICED_ARTIFACTS)
       ),
+      'compile-cli': defineCommand({
+        meta: { name: 'compile-cli', description: 'Compile the built CLI into one program' },
+        args: {
+          root: { type: 'string', description: 'Explicit workspace root' },
+          outfile: { type: 'string', description: 'Program to write', required: true },
+          target: { type: 'string', description: 'Bun compile target (default: this machine)' }
+        },
+        async run({ args }) {
+          const root = await resolveWorkspaceRoot(process.cwd(), args.root)
+          await compileCLI({ root, outfile: args.outfile, target: args.target })
+        }
+      }),
       prepare: command(
         'prepare',
         'Prepare transparent publish directories',

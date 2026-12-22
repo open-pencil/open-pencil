@@ -1,7 +1,8 @@
 /** The app's side of tool calls: the RPC envelope, and the document and page a call targets. */
 import * as v from 'valibot'
 
-export type RPCSender = (body: Record<string, unknown>) => Promise<unknown>
+/** Sends the app a command; an aborted `signal` cancels it there. */
+export type RPCSender = (body: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>
 
 /**
  * The document and page a call targets when not the active ones, and the name its agent shows

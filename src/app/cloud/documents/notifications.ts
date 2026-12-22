@@ -1,38 +1,53 @@
 import { watch } from 'vue'
 
+import type { CollaborationReadOnly } from '@open-pencil/cloud/contract'
 import { messageStores } from '@open-pencil/vue/i18n'
 
 import type { EditorStore } from '@/app/editor/session'
-import { notify } from '@/app/shell/notifications'
+import { notify, type NotificationEvent } from '@/app/shell/notifications'
 import { readStorageConflict } from '@/app/storage/sync'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 import { getTabForStore, getTabsSnapshot, switchTab } from '@/app/tabs'
 
-import { cloudRoomPermissions, cloudRoomsAtStorageLimit } from '../rooms/live'
+import { cloudRoomPermissions, cloudRoomsReadOnly } from '../rooms/live'
+import { editorUpdateRoute } from '../sessions/update'
 import { requestConflictChoice } from './conflict'
 import { isCloudBinding } from './status'
 
-/** Where a tab's room access leaves it: editing, viewing, or viewing because storage is full. */
-type RoomAccess = 'edit' | 'view' | 'storage-limit'
+/** Where a tab's room access leaves it: editing, viewing, or viewing for a reason it explains. */
+type RoomAccess = 'edit' | 'view' | CollaborationReadOnly
 
 /**
- * Whether a Cloud tab's access means its edits stopped: it could edit, and now views because its
- * owner's storage is full. A tab that opened at the limit was never editing, so it says nothing.
+ * The reason a Cloud tab's edits stopped, if they did: it could edit, and now views because its
+ * owner's storage is full or a newer build opened the document to edit. A tab that opened so was
+ * never editing, so it says nothing.
  */
-function lostEditingToStorageLimit(before: RoomAccess | undefined, after: RoomAccess): boolean {
-  return before === 'edit' && after === 'storage-limit'
+function lostEditing(
+  before: RoomAccess | undefined,
+  after: RoomAccess
+): CollaborationReadOnly | null {
+  return before === 'edit' && after !== 'edit' && after !== 'view' ? after : null
 }
 
-function notifyStorageFull(store: EditorStore): void {
+function notifyReadOnly(store: EditorStore, reason: CollaborationReadOnly): void {
   const tabId = getTabForStore(store)?.id
   if (!tabId) return
   const messages = messageStores['cloud/editor'].get()
+  const notice = {
+    'storage-limit': { event: 'cloudStorageFull', body: messages.statusStorageFullDetail },
+    'editor-outdated': {
+      event: 'cloudEditorOutdated',
+      // A package whose store delivers updates is updated there, not from the app.
+      body: editorUpdateRoute()
+        ? messages.statusEditorOutdatedDetail
+        : messages.statusEditorOutdatedStoreDetail
+    }
+  } as const satisfies Record<CollaborationReadOnly, { event: NotificationEvent; body: string }>
   notify({
-    event: 'cloudStorageFull',
-    title: messages.storageFullTitle({ name: store.state.documentName }),
-    body: messages.statusStorageFullDetail,
+    ...notice[reason],
+    title: messages.viewOnlyTitle({ name: store.state.documentName }),
     tabId,
-    tag: `storage-full:${tabId}`,
+    tag: `${reason}:${tabId}`,
     open: () => void switchTab(tabId)
   })
 }
@@ -74,15 +89,17 @@ function tabWaitingOnConflict(documentId: string): EditorStore | null {
 
 /**
  * Notifies, while the person is away, when an open Cloud document needs them: it was changed in two
- * places and waits for a choice, or its owner's storage filled and it can no longer be edited. Each
- * says so once, until the document leaves that state. Returns what stops watching.
+ * places and waits for a choice, or its owner's storage filled or a newer build opened it to edit,
+ * so it can no longer be edited here. Each says so once, until the document leaves that state.
+ * Returns what stops watching.
  */
 export function watchCloudDocumentNotices(): () => void {
   const access = new WeakMap<EditorStore, RoomAccess>()
-  const stopAccess = watch([cloudRoomPermissions, cloudRoomsAtStorageLimit], ([permissions]) => {
+  const stopAccess = watch([cloudRoomPermissions, cloudRoomsReadOnly], ([permissions, reasons]) => {
     for (const [store, permission] of permissions) {
-      const next = cloudRoomsAtStorageLimit.value.has(store) ? 'storage-limit' : permission
-      if (lostEditingToStorageLimit(access.get(store), next)) notifyStorageFull(store)
+      const next = reasons.get(store) ?? permission
+      const lost = lostEditing(access.get(store), next)
+      if (lost) notifyReadOnly(store, lost)
       access.set(store, next)
     }
   })

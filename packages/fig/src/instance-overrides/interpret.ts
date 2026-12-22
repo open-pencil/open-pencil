@@ -45,7 +45,9 @@ import {
   createInterpreterIndex,
   findStaticSegment,
   idOf,
+  isSlotFrame,
   recordMatches,
+  recordTree,
   resolvesInSourceComponent,
   terminalComponent,
   type InterpreterIndex
@@ -216,12 +218,14 @@ function interpretRoot(
   /**
    * An address that resolves to nothing is a record Figma kept after deleting the node it
    * named, and a swap is no different: its replacement can be present while the layer it
-   * replaced is gone. An ambiguous address means the path is wrong, which stays fatal.
+   * replaced is gone. An ambiguous address means the path is wrong, which stays fatal, except in
+   * slot content: the search there is the reader's own, so it never keeps a file from opening.
    */
   const unresolvedStructural = (layer: StructuralLayer, cause: SegmentError): void => {
     if (cause.count === 0 && isStaleLayer(layer)) return
     const error = pathError(layer.owner.id, layer.owner.mainComponentId, layer.declaredPath, cause)
-    if (cause.count !== 0 || !options.onUnresolvedAssignment) throw error
+    const fatal = cause.count !== 0 && !layer.slotSearch
+    if (fatal || !options.onUnresolvedAssignment) throw error
     layer.owner.unresolved.push({
       ...error.diagnostic,
       assignments: structuredClone(layer.assignments)
@@ -234,21 +238,59 @@ function interpretRoot(
     layers: readonly StructuralLayer[]
   ): Map<string, StructuralLayer[]> => {
     const routed = new Map<string, StructuralLayer[]>()
+    const route = (childId: string, layer: StructuralLayer) => {
+      const bucket = routed.get(childId)
+      if (bucket) bucket.push(layer)
+      else routed.set(childId, [layer])
+    }
     for (const layer of layers) {
       const [segment] = layer.path
       const { count, topChild } = findStaticSegment(index, id, segment)
       if (!topChild?.guid) {
-        unresolvedStructural(layer, new SegmentError(count, segment))
+        // A layer of slot content is found once the slot frame holding it knows its content.
+        // One slot branch finding nothing was speculative, unless every branch does; two
+        // matches are a wrong path.
+        const slots = count === 0 ? slotFramesBelow(id) : []
+        const search = layer.slotSearch
+        if (slots.length > 0) {
+          const shared = search ?? { open: 0, found: false }
+          shared.open += search ? slots.length - 1 : slots.length
+          for (const childId of slots) route(childId, { ...layer, slotSearch: shared })
+        } else if (count !== 0 || !search) {
+          unresolvedStructural(layer, new SegmentError(count, segment))
+        } else {
+          search.open -= 1
+          if (search.open === 0 && !search.found)
+            unresolvedStructural(layer, new SegmentError(count, segment))
+        }
         continue
       }
-      const childId = guidToString(topChild.guid)
+      if (layer.slotSearch) {
+        // A second slot branch holding it makes the address as ambiguous as two matches in one.
+        if (layer.slotSearch.found) {
+          unresolvedStructural(layer, new SegmentError(2, segment))
+          continue
+        }
+        layer.slotSearch.found = true
+      }
       const direct = recordMatches(topChild, segment)
-      const next = { ...layer, path: direct ? layer.path.slice(1) : layer.path }
-      const bucket = routed.get(childId)
-      if (bucket) bucket.push(next)
-      else routed.set(childId, [next])
+      route(guidToString(topChild.guid), {
+        ...layer,
+        path: direct ? layer.path.slice(1) : layer.path,
+        slotSearch: undefined
+      })
     }
     return routed
+  }
+
+  /** The direct children of `id` that are, or hold outside any instance, a slot frame. */
+  const slotFramesBelow = (id: string): string[] => {
+    const shape = recordTree(index)
+    const holdsSlot = (record: NodeChange): boolean =>
+      isSlotFrame(record) || (!shape.isInstance(record) && shape.childrenOf(record).some(holdsSlot))
+    return (children.get(id) ?? []).flatMap((child) =>
+      child.guid && holdsSlot(child) ? [guidToString(child.guid)] : []
+    )
   }
 
   /** Bind the record's fields from the enclosing component scope, recording provenance. */

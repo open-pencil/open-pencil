@@ -19,12 +19,13 @@ import { useCloudDocumentStatus } from '@/app/cloud/documents/status'
 import { signInToEditCloudShare } from '@/app/cloud/links'
 import {
   cloudRoomPermissions,
-  cloudRoomsAtStorageLimit,
+  cloudRoomsReadOnly,
   cloudRoomsRefused,
   rejoinRefusedRoom
 } from '@/app/cloud/rooms/live'
 import { showCloudServerOnHome } from '@/app/cloud/servers/store'
 import { cloudConnection } from '@/app/cloud/sessions/connection'
+import { editorUpdateRoute, updateEditor } from '@/app/cloud/sessions/update'
 import { cloudShareOpen } from '@/app/cloud/sharing/dialog'
 import { cloudShareTarget } from '@/app/cloud/sharing/document'
 import { cloudGuestLinkTabs } from '@/app/cloud/sharing/link'
@@ -48,13 +49,16 @@ import CloudGuestStatus from './CloudGuestStatus.vue'
 const store = useEditorStore()
 const router = useRouter()
 const t = useMessages('cloud/editor')
+const updates = useMessages('updates')
+const updateRoute = editorUpdateRoute()
 const dates = useDateFormat()
 const { state, location, meta } = useCloudDocumentStatus(() => store.getStorageBinding())
 
 const ago = (iso: string | null | undefined) => (iso ? dates.relative(iso) : '')
 const savedAgo = computed(() => ago(meta.value?.lastSyncedAt) || null)
 const viewOnly = computed(() => cloudRoomPermissions.value.get(store) === 'view')
-const atStorageLimit = computed(() => cloudRoomsAtStorageLimit.value.has(store))
+/** Why the tab views a document it could otherwise edit, if it does. */
+const readOnly = computed(() => cloudRoomsReadOnly.value.get(store) ?? null)
 /** The plan page of the server the document lives on, where a bigger plan is chosen. */
 const billingURL = computed(() => {
   const binding = store.getStorageBinding()
@@ -162,6 +166,11 @@ function managePlan() {
   if (billingURL.value) void openExternalLink(billingURL.value)
 }
 
+/** The desktop updater, or a reload in the browser, for a document a newer version opened. */
+function update() {
+  void updateEditor(updates)
+}
+
 function retry() {
   const serverId = location.value?.serverId
   if (serverId && cloudConnection(serverId).state !== 'signed-in') {
@@ -181,7 +190,8 @@ function retry() {
       :host="location.host"
       :saved-ago="savedAgo"
       :view-only="viewOnly"
-      :at-storage-limit="atStorageLimit"
+      :read-only="readOnly"
+      :update-route="updateRoute"
       :can-manage-plan="billingURL !== null"
       :not-live="notLive"
       :can-rejoin="canRejoin"
@@ -191,6 +201,7 @@ function retry() {
       @retry="retry"
       @open-workspace="openWorkspace"
       @manage-plan="managePlan"
+      @update="update"
     />
     <CloudConflictDialog
       v-model:open="resolving"
@@ -206,11 +217,13 @@ function retry() {
       @later="resolving = false"
     />
   </template>
-  <!-- A link's copy has no Cloud file of its own; it reports a guest's view or a full owner. -->
+  <!-- A link's copy has no Cloud file of its own; it reports a guest's view or why it views. -->
   <CloudGuestStatus
-    v-else-if="guestLink || atStorageLimit"
+    v-else-if="guestLink || readOnly"
     :can-edit-signed-in="guestLink?.canEditSignedIn ?? false"
-    :at-storage-limit="atStorageLimit"
+    :read-only="readOnly"
+    :update-route="updateRoute"
     @sign-in="signInToEditCloudShare(store)"
+    @update="update"
   />
 </template>
