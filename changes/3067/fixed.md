@@ -1,0 +1,2 @@
+- Opening a `.fig` that an earlier version saved with an instance of a component missing from the file no longer fails (#3067).
+- Saving a `.fig` keeps which library component an instance shows, or swaps a nested instance to, when the file does not hold that component (#3067).
