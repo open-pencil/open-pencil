@@ -14,6 +14,8 @@ import {
   CODE_FOCUS_FILL_ALPHA,
   SELECTION_DASH_ALPHA
 } from '#core/constants'
+import type { EditorState } from '#core/editor/types'
+import type { EditorProfile } from '#core/editor/views/types'
 import {
   createSceneGeometry,
   hasTransformHandles,
@@ -28,6 +30,24 @@ import {
 import { pointAtArc, textPathStartArc } from '#core/text/path'
 
 import { inNodeSpace, outlineHoveredNode, withScreenStroke } from './outline'
+
+/** What the selection shows around itself: its size, and the handles the tool in use offers. */
+export function selectionHandles(
+  state: EditorState,
+  profile: EditorProfile
+): Pick<
+  RenderOverlays,
+  'showSizeLabels' | 'rotationHandle' | 'shapeHandleHover' | 'quickAddHandles' | 'quickAddHover'
+> {
+  return {
+    showSizeLabels: state.showSizeLabels && profile.sizeLabels,
+    // The Scale tool only scales.
+    rotationHandle: profile.rotationHandle && state.activeTool !== 'SCALE',
+    shapeHandleHover: state.shapeHandleHover,
+    quickAddHandles: profile.quickAddHandles && state.activeTool === 'SELECT',
+    quickAddHover: state.quickAddHover
+  }
+}
 
 /** The dash of faint selection bounds, in screen pixels. */
 const SELECTION_DASH = [4, 4] as const

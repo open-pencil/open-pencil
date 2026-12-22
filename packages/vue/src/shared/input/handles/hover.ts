@@ -1,7 +1,7 @@
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 
 import { resolveQuickAddHover } from '#vue/shared/input/connector/quick-add'
-import { resolveShapeHandleHover } from '#vue/shared/input/shape-handles'
+import { resolveShapeHandleHover } from '#vue/shared/input/handles/shape'
 
 /**
  * Shows the handles of the selected shape that the pointer at a screen point brings out, and which

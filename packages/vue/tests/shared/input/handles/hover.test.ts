@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { createEditor, type Editor } from '@open-pencil/core'
 
-import { followCanvas, hoverHandles } from '#vue/shared/input/handle-hover'
+import { followCanvas, hoverHandles } from '#vue/shared/input/handles/hover'
 
 let editor: Editor
 

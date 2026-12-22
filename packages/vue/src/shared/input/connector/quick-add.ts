@@ -8,7 +8,7 @@ import {
   type QuickAddHover
 } from '@open-pencil/core/geometry'
 
-import { editsPaintHandles } from '#vue/shared/input/paint-handles'
+import { editsPaintHandles } from '#vue/shared/input/handles/paint'
 import type { DragState } from '#vue/shared/input/types'
 import { startTyping } from '#vue/shared/input/typing'
 
