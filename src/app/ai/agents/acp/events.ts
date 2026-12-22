@@ -10,7 +10,6 @@ import type { JSONObject } from '@open-pencil/std/json'
 import { createReplyStream, type ReplyToolCall } from '@/app/ai/reply/stream'
 
 type ToolCallReport = Extract<SessionUpdate, { sessionUpdate: 'tool_call' | 'tool_call_update' }>
-type ToolCallProgress = Extract<SessionUpdate, { sessionUpdate: 'tool_call_update' }>
 
 /**
  * How a tool call shows in the chat. OpenPencil's own MCP tools take their plain names, input,
@@ -350,8 +349,8 @@ export function createUpdateMapper(idPrefix: string) {
   const tools = new Map<string, ToolIdentity>()
   /** Calls held back until an update identifies them, with the title they started with. */
   const unnamed = new Map<string, string | undefined>()
-  /** OpenCode scripts still running, held back since only a finished one says what it called. */
-  const scripts = new Map<string, ToolCallReport>()
+  /** OpenCode scripts still running, shown as scripts since only a finished one says what it called. */
+  const scripts = new Set<string>()
 
   function callOf(id: string, identity: ToolIdentity, title: string | undefined): ReplyToolCall {
     // The agent's own tools keep its title; OpenPencil's are named by the tool.
@@ -381,20 +380,17 @@ export function createUpdateMapper(idPrefix: string) {
     return chunks
   }
 
-  /** Holds a script back until it finishes, then shows it whole. */
-  function continueScript(script: ToolCallReport, update: ToolCallProgress): UIMessageChunk[] {
-    const report = {
-      ...update,
-      title: update.title ?? script.title,
-      rawInput: update.rawInput ?? script.rawInput
-    }
-    if (!isFinished(report)) {
-      scripts.set(report.toolCallId, report)
-      return []
-    }
-    scripts.delete(report.toolCallId)
-    const finished = finishedScript(report)
-    return startCall(finished.update, finished.identity, report.title ?? undefined)
+  /** Shows a finished script's result, under the name of the MCP tool it turned out to be. */
+  function finishScript(update: ToolCallReport): UIMessageChunk[] {
+    const { update: report, identity } = finishedScript(update)
+    if (unnamed.delete(update.toolCallId)) return startCall(report, identity, undefined)
+    tools.set(update.toolCallId, identity)
+    const chunks =
+      identity.kind === 'agent'
+        ? []
+        : stream.toolInput(callOf(update.toolCallId, identity, undefined), identity.input)
+    appendAll(chunks, resultChunks(report, identity))
+    return chunks
   }
 
   function map(update: SessionUpdate): UIMessageChunk[] {
@@ -409,10 +405,7 @@ export function createUpdateMapper(idPrefix: string) {
         return update.content.type === 'text' ? stream.thought(update.content.text) : []
       case 'tool_call': {
         if (!update.title) console.warn('[ACP] Tool call without title:', update.toolCallId)
-        if (startsScript(update)) {
-          scripts.set(update.toolCallId, update)
-          return []
-        }
+        if (startsScript(update)) scripts.add(update.toolCallId)
         const identity = identify(update)
         if (waitsForIdentity(update, identity)) {
           unnamed.set(update.toolCallId, update.title)
@@ -421,8 +414,7 @@ export function createUpdateMapper(idPrefix: string) {
         return startCall(update, identity, update.title)
       }
       case 'tool_call_update': {
-        const script = scripts.get(update.toolCallId)
-        if (script) return continueScript(script, update)
+        if (isFinished(update) && scripts.delete(update.toolCallId)) return finishScript(update)
         if (unnamed.has(update.toolCallId)) {
           const title = update.title ?? unnamed.get(update.toolCallId)
           unnamed.delete(update.toolCallId)
@@ -445,19 +437,7 @@ export function createUpdateMapper(idPrefix: string) {
     }
   }
 
-  /** Closes the reply. A script still running shows with the code it was given, as any call does. */
-  function end(): UIMessageChunk[] {
-    const chunks: UIMessageChunk[] = []
-    for (const script of scripts.values()) {
-      const title = script.title ?? undefined
-      appendAll(chunks, startCall(script, { name: title || 'execute', kind: 'agent' }, title))
-    }
-    scripts.clear()
-    appendAll(chunks, stream.end())
-    return chunks
-  }
-
-  return { map, end }
+  return { map, end: () => stream.end() }
 }
 
 export function textFromContent(content: JSONObject[] | undefined): string | undefined {

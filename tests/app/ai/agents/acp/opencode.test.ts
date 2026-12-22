@@ -38,7 +38,7 @@ function contentText(value: string) {
 }
 
 describe('an OpenCode turn in the chat', () => {
-  test('a script still running when the turn stops shows with its code', async () => {
+  test('a script shows with its code while it runs', async () => {
     const code = 'return await tools["open-pencil"].render({ id: "1:2" });'
     const running = opencodeScript(code, ['open-pencil.render'], []).slice(0, 2)
     const parts = await transcript(running)
