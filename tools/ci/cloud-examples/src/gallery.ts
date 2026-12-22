@@ -125,7 +125,8 @@ async function storedMatches(
 /**
  * Publishes one example to the gallery workspace as the editor saves a document: created on its
  * first run, a new revision only when the file or its cover changed, its description, license,
- * and credits set when they differ, and, for a release, its current state named after it once.
+ * and credits set when they differ (before the first file is saved, after any later one), and,
+ * for a release, its current state named after it once.
  * Running it again with the same file, description, credits, and release changes nothing.
  */
 export async function publishExample(input: {
@@ -147,11 +148,21 @@ export async function publishExample(input: {
   const kind = figArchiveKind(input.bytes) ?? 'design'
   const existing = await exampleDocument(cloud, workspaceId, name)
   const document = existing ?? (await cloud.createDocument(workspaceId, { name, kind }))
+  const about = {
+    description: input.description,
+    license: input.license,
+    credits: [...input.credits]
+  }
+  const described = !isEqual(pick(document, ['description', 'license', 'credits']), about)
+  // A saved file is public in the gallery. The first is described before it goes up, so it is
+  // never listed without the license and credits it is shared under; a later one after, so the
+  // file already listed never shows what was written for one that failed to save.
+  const unpublished = !document.currentRevisionId
+  if (described && unpublished) await cloud.updateDocument(document.id, about)
   const prepared = await prepareCloudDocument(input.bytes)
   const cover = input.cover ? await cloudChecksum(input.cover) : null
   const uploaded =
-    !document.currentRevisionId ||
-    !(await storedMatches(cloud, document.id, prepared, cover, input.objectFetch))
+    unpublished || !(await storedMatches(cloud, document.id, prepared, cover, input.objectFetch))
   if (uploaded) {
     await saveCloudDocument({
       cloud,
@@ -164,13 +175,7 @@ export async function publishExample(input: {
       objectFetch: input.objectFetch
     })
   }
-  const about = {
-    description: input.description,
-    license: input.license,
-    credits: [...input.credits]
-  }
-  const described = !isEqual(pick(document, ['description', 'license', 'credits']), about)
-  if (described) await cloud.updateDocument(document.id, about)
+  if (described && !unpublished) await cloud.updateDocument(document.id, about)
   let version: ExampleOutcome['version'] = null
   let release: ExampleOutcome['release'] = null
   if (input.release) {

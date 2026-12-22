@@ -42,11 +42,31 @@ test('NumberField commits arithmetic and relative expressions', async () => {
   expect((await getSelectedNode(editor.page))?.x).toBe(before * 2)
 
   input = await editField(field)
-  await input.fill('+10')
+  await input.press('ArrowRight')
+  await input.pressSequentially('+10')
   await input.press('Enter')
   await editor.canvas.waitForRender()
   expect((await getSelectedNode(editor.page))?.x).toBe(before * 2 + 10)
   await expect(field).toHaveAttribute('aria-valuenow', String(before * 2 + 10))
+  editor.canvas.assertNoErrors()
+})
+
+test('NumberField reads a leading minus as the sign of the number', async () => {
+  const field = xField()
+  for (const typed of ['-18', '-20']) {
+    const input = await editField(field)
+    await input.fill(typed)
+    await input.press('Enter')
+    await editor.canvas.waitForRender()
+    expect((await getSelectedNode(editor.page))?.x).toBe(Number(typed))
+  }
+
+  // Stepping and leaving a negative value keep it as it reads.
+  const input = await editField(field)
+  await input.press('ArrowUp')
+  await input.press('Enter')
+  await editor.canvas.waitForRender()
+  expect((await getSelectedNode(editor.page))?.x).toBe(-19)
   editor.canvas.assertNoErrors()
 })
 
@@ -62,6 +82,13 @@ test('NumberField invalid input and Escape restore the previous value', async ()
   await input.press('Escape')
   await editor.canvas.waitForRender()
   expect((await getSelectedNode(editor.page))?.x).toBe(before)
+
+  // A number too large to hold never reaches the layer, even while it is typed.
+  input = await editField(field)
+  await input.fill('1e309')
+  await editor.canvas.waitForRender()
+  expect((await getSelectedNode(editor.page))?.x).toBe(before)
+  await input.press('Enter')
 
   input = await editField(field)
   await input.fill('constructor')

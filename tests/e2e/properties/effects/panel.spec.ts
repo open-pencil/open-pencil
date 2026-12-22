@@ -378,3 +378,40 @@ test('each drag in a shadow’s colour picker is one undo step that Escape keeps
   await expect.poll(color).toEqual(before)
   canvas.assertNoErrors()
 })
+
+test('a text layer’s shadow shows Spread disabled at 0, with Figma’s reason', async ({ page }) => {
+  await page.goto('/?test')
+  await new CanvasHelper(page).waitForInit()
+  const ids = await page.evaluate(() => {
+    const editor = window.openPencil?.getStore?.()
+    if (!editor) throw new Error('Editor unavailable')
+    const effects = [
+      {
+        type: 'DROP_SHADOW' as const,
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        offset: { x: 0, y: 0 },
+        radius: 47,
+        spread: 12,
+        visible: true
+      }
+    ]
+    const text = editor.createShape('TEXT', 100, 100, 180, 40)
+    const rect = editor.createShape('RECTANGLE', 100, 200, 180, 120)
+    editor.updateNode(text, { effects })
+    editor.updateNode(rect, { effects })
+    editor.select([text])
+    return { text, rect }
+  })
+  const section = page.getByRole('region', { name: 'Effects', exact: true })
+  await section.getByRole('button', { name: 'Expand effect settings' }).click()
+  const reason = 'Spread is only supported for rectangles, ellipses, frames, and components'
+  const disabled = section.getByRole('spinbutton', { name: reason })
+  await expect(disabled).toBeDisabled()
+  await expect(disabled).toHaveText('0')
+
+  // The settings stay open for the next selection.
+  await page.evaluate((id) => window.openPencil?.getStore?.().select([id]), ids.rect)
+  const spread = section.getByRole('spinbutton', { name: 'Spread', exact: true })
+  await expect(spread).toBeEnabled()
+  await expect(spread).toHaveText('12')
+})

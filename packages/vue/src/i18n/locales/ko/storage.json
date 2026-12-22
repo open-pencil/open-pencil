@@ -16,5 +16,6 @@
   "bucket": "버킷",
   "region": "리전",
   "accessKeyID": "액세스 키 ID",
-  "secretAccessKey": "시크릿 액세스 키"
+  "secretAccessKey": "시크릿 액세스 키",
+  "providerS3Description": "AWS S3, Backblaze B2, Cloudflare R2, MinIO 및 호환 저장소"
 }

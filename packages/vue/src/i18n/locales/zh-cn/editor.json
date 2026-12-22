@@ -18,5 +18,15 @@
   "pausePreview": "暂停动效",
   "playPreview": "播放动效",
   "leavePreview": "退出预览 ({shortcut})",
-  "startPreview": "预览 ({shortcut})"
+  "startPreview": "预览 ({shortcut})",
+  "frameHeader": "{frame} 的操作",
+  "frameName": "名称",
+  "frameStatus": "状态",
+  "frameSize": "尺寸",
+  "playFrame": "播放",
+  "stopFrame": "停止",
+  "restartFrame": "重新开始",
+  "exportFrame": "导出为 PNG",
+  "addFrameToChat": "添加到聊天",
+  "moreFrameActions": "更多操作"
 }

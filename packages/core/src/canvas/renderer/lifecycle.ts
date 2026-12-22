@@ -1,3 +1,4 @@
+import { releaseTitleIcons } from '#core/canvas/labels/title/buttons/draw'
 import { releaseLottieFrames } from '#core/canvas/lottie/frames'
 import { releaseMeshCache } from '#core/canvas/mesh/fill'
 import { disposeNodeEditPaints } from '#core/canvas/overlays/node-edit'
@@ -71,6 +72,7 @@ export function destroyRenderer(r: SkiaRenderer): void {
   r.glassMaps.clear()
   releaseMeshCache(r.meshes)
   releaseLottieFrames(r)
+  releaseTitleIcons(r)
   r.imageFilterCache.clear()
   r.maskFilterCache.clear()
   r.dashEffects.clear()

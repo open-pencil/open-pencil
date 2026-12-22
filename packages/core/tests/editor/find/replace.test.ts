@@ -112,7 +112,7 @@ describe('replacing text', () => {
       'pen',
       'my pen'
     ])
-    expect(getNodeOrThrow(graph, follows.id).instanceOverrides.descendants.size).toBe(0)
+    expect(getNodeOrThrow(graph, follows.id).instanceOverrides.layers.size).toBe(0)
   })
 
   test('text a variable decided lets go of it', () => {

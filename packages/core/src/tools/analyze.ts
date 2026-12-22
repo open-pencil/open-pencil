@@ -12,7 +12,7 @@ export {
   diffVisual
 } from './analyze/diff'
 export type { DocumentDiff, DocumentDiffOptions, LayerJSXChange } from './analyze/diff'
-export { evalCode } from './analyze/eval'
+export { evalCode, ScriptError } from './analyze/eval'
 export { lint, lintFix } from './analyze/lint'
 export { compileScript, wrapEvalCode } from './analyze/eval/wrap'
 export { analyzeOverlaps, computeOverlaps } from './analyze/overlaps'

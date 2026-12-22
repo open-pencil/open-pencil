@@ -208,11 +208,12 @@ export function createVectorEditLifecycle(ctx: EditorContext, actions: VectorEdi
         height: es.origBounds.height,
         vectorNetwork: cloneVectorNetwork(es.origNetwork)
       })
-      ctx.requestRender()
     }
 
     ctx.state.nodeEditState = null
     sessionGraph = null
+    // Drawn once the path is closed, as a frame playing in place waits for that to play on.
+    ctx.requestRender()
     recordSession('Leave path', es.nodeId, false, es)
   }
 

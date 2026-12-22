@@ -59,3 +59,30 @@ test('a Shader effect the editor draws on a group shows only where its children 
     'shader-effect-group.png'
   )
 })
+
+test('a layer sharing a playing shader’s image stays still, and goes still when it stops', async () => {
+  const STILL = [249, 115, 22]
+  const LIVE = [34, 211, 238]
+  await showView(editor.page, { zoom: 1, panX: 0, panY: 0 })
+  const { hash, first, second, probes } = await pageScene<typeof ShaderEffectScenes>(
+    () => editor.page,
+    '/tests/helpers/canvas/shader-effects/scene.ts'
+  ).build('createSharedImageScene')
+  const shown = async () =>
+    (await readScenePixels(editor.page, probes)).map((pixel) => pixel.slice(0, 3))
+
+  await frames.playLive(hash, '#22d3ee', [first])
+  await waitForSettledScene(editor.page)
+  expect(await shown()).toEqual([LIVE, STILL])
+  expect(await editor.canvas.screenshotCanvasRegion(320, 180)).toMatchSnapshot(
+    'shader-shared-image.png'
+  )
+
+  await frames.playLive(hash, '#22d3ee', [first, second])
+  await waitForSettledScene(editor.page)
+  expect(await shown()).toEqual([LIVE, LIVE])
+  await frames.keepLiveOn(hash, [second])
+  await waitForSettledScene(editor.page)
+  expect(await shown()).toEqual([STILL, LIVE])
+  editor.canvas.assertNoErrors()
+})

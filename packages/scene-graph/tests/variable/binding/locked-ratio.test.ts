@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -89,9 +89,9 @@ describe('a bound size keeps a locked aspect ratio in the editor', () => {
   })
 
   test('a width the instance overrides stays as overridden', () => {
-    const { graph, instance, copy, large, switchMode } = lockedInstance()
+    const { graph, copy, large, switchMode } = lockedInstance()
     graph.updateNode(copy.id, { width: 50 })
-    setInstanceOverride(instance.instanceOverrides, instance.id, copy.id, 'width')
+    setLayerOverride(graph, copy, 'width')
 
     switchMode(large)
 
@@ -99,9 +99,9 @@ describe('a bound size keeps a locked aspect ratio in the editor', () => {
   })
 
   test('a component edit synced to the instance keeps an overridden width', () => {
-    const { graph, component, shape, instance, copy, large, switchMode } = lockedInstance()
+    const { graph, component, shape, copy, large, switchMode } = lockedInstance()
     graph.updateNode(copy.id, { width: 50 })
-    setInstanceOverride(instance.instanceOverrides, instance.id, copy.id, 'width')
+    setLayerOverride(graph, copy, 'width')
     switchMode(large)
 
     graph.updateNode(shape.id, { opacity: 0.5 })
@@ -112,9 +112,9 @@ describe('a bound size keeps a locked aspect ratio in the editor', () => {
   })
 
   test('a width an outer instance overrides stays as overridden', () => {
-    const { graph, instance, copy, large, switchMode } = nestedLockedInstance()
+    const { graph, copy, large, switchMode } = nestedLockedInstance()
     graph.updateNode(copy.id, { width: 50 })
-    setInstanceOverride(instance.instanceOverrides, instance.id, copy.id, 'width')
+    setLayerOverride(graph, copy, 'width')
 
     switchMode(large)
 

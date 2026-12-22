@@ -117,6 +117,10 @@ const PROPERTIES: &[&str] = &[
     "border-top-right-radius",
     "border-bottom-right-radius",
     "border-bottom-left-radius",
+    "corner-top-left-shape",
+    "corner-top-right-shape",
+    "corner-bottom-right-shape",
+    "corner-bottom-left-shape",
     "outline-width",
     "outline-style",
     "outline-color",
@@ -304,9 +308,11 @@ pub fn fonts_reset() {
 }
 
 pub fn open(html: &str, base_url: Option<&str>, width: u32, height: u32) {
-    // Stylo keeps `:has()` behind a preference, and SVG's `stop-color` and `stop-opacity` too.
+    // Stylo keeps `:has()` behind a preference, and SVG's `stop-color` and `stop-opacity` and CSS
+    // Borders 4's `corner-shape` too.
     style_prefs::set_pref!("layout.css.has-selector.enabled", true);
     style_prefs::set_pref!("layout.css.svg-properties.enabled", true);
+    style_prefs::set_pref!("layout.css.corner-shape.enabled", true);
     let net = Arc::new(QueueNet::default());
     let config = DocumentConfig {
         viewport: Some(Viewport::new(width, height, 1.0, ColorScheme::Light)),
@@ -601,6 +607,10 @@ fn default_styles() -> &'static HashMap<&'static str, String> {
             ("border-top-right-radius", "0px"),
             ("border-bottom-right-radius", "0px"),
             ("border-bottom-left-radius", "0px"),
+            ("corner-top-left-shape", "round"),
+            ("corner-top-right-shape", "round"),
+            ("corner-bottom-right-shape", "round"),
+            ("corner-bottom-left-shape", "round"),
             ("outline-style", "none"),
             ("outline-width", "0px"),
             ("outline-offset", "0px"),

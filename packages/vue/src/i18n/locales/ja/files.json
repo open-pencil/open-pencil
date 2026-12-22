@@ -77,5 +77,11 @@
   "deleteDocumentDescription": "このドキュメントは開けるすべての人に対して削除されます。この操作は元に戻せません。",
   "deleteDocumentFailed": "「{name}」を削除できませんでした。もう一度お試しください。",
   "saveAsPrompt": "名前を付けて保存：",
-  "browserFileAPINotSupported": "このブラウザはローカルファイルAPIに対応していません。ファイルは同じ場所に保存されず、ダウンロードされます。"
+  "browserFileAPINotSupported": "このブラウザはローカルファイルAPIに対応していません。ファイルは同じ場所に保存されず、ダウンロードされます。",
+  "preparingDocument": "ドキュメントを準備中",
+  "designFileType": "デザインファイル",
+  "libraryFileType": "ライブラリファイル",
+  "figmaFileType": "Figma ファイル",
+  "figJamFileType": "FigJam ボード",
+  "figmaSlidesFileType": "Figma Slides プレゼンテーション"
 }

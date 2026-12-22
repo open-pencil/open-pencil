@@ -1,7 +1,7 @@
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
-test('the font settings gear opens Settings › Fonts without desktop-only cache actions', async ({
+test('the font settings gear opens Settings › Fonts with the page’s font cache but no desktop fallbacks', async ({
   page
 }) => {
   await page.goto('/?test')
@@ -62,9 +62,10 @@ test('the font settings gear opens Settings › Fonts without desktop-only cache
   await online.click()
   await expect(online).toBeChecked()
   await expect(page.getByTestId('font-settings-download-fallbacks')).toHaveCount(0)
-  await expect(page.getByTestId('font-settings-refresh-cache')).toHaveCount(0)
-  await expect(page.getByTestId('font-settings-clear-cache')).toHaveCount(0)
   await expect(page.getByText('Download CJK and Arabic fallbacks')).toHaveCount(0)
+  // The page keeps downloaded fonts in its own storage, which Settings sizes and clears.
+  await expect(page.getByTestId('font-settings-refresh-cache')).toBeVisible()
+  await expect(page.getByTestId('font-settings-clear-cache')).toBeVisible()
 
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()

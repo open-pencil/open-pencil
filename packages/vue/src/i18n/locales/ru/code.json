@@ -23,5 +23,10 @@
   "noSelectionComponents": "Компоненты {framework} создаются для выбранных слоёв.",
   "writeJSX": "Написать JSX",
   "canvasChangedExpression": "На холсте теперь {value}; выражение оставлено как написано.",
-  "canvasChangedOrder": "На холсте эти слои теперь в другом порядке; код оставлен как написан."
+  "canvasChangedOrder": "На холсте эти слои теперь в другом порядке; код оставлен как написан.",
+  "unlockToEdit": "Разблокируйте выделенные слои и их содержимое, прежде чем редактировать код.",
+  "sameParentToEdit": "Выделите слои с общим родителем, прежде чем редактировать код.",
+  "unknownProperty": "Неизвестное свойство OpenPencil «{name}».",
+  "unknownElement": "Неизвестный элемент OpenPencil <{name}>.",
+  "invalidSyntax": "Ошибка в синтаксисе JSX."
 }

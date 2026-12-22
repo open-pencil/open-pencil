@@ -123,5 +123,15 @@
   "cacheOther": "기타",
   "clearCache": "캐시 지우기",
   "cacheClearFailed": "캐시를 지울 수 없습니다.",
-  "cacheMeasureFailed": "캐시 크기를 측정할 수 없습니다."
+  "cacheMeasureFailed": "캐시 크기를 측정할 수 없습니다.",
+  "frameHeader": "프레임 헤더",
+  "frameHeaderDescription": "캔버스에서 프레임과 컴포넌트 이름 옆에 표시할 항목입니다. “마우스를 올릴 때” 버튼은 프레임 위에 포인터가 있거나 선택했을 때 나타나며, 들어가지 않는 버튼은 더 보기로 이동합니다.",
+  "frameHeaderMarks": "세부 정보",
+  "frameHeaderActions": "버튼",
+  "frameHeaderPlayHint": "컨트롤이나 모션이 있는 프레임에 표시",
+  "customizeFrameHeader": "프레임 헤더 사용자화…",
+  "frameHeaderShowWhen": "{tool} 표시 시점",
+  "frameHeaderAlways": "항상",
+  "frameHeaderOnHover": "마우스를 올릴 때",
+  "frameHeaderOff": "끄기"
 }

@@ -49,8 +49,8 @@ export type ConnectionRelay = {
   authTimeoutMs: number
   /** Admits a newcomer whose ticket verified, or turns it away and answers null. */
   admit(socket: RelaySocket, authorization: RelayAuthorization): Promise<RelayPeer | null>
-  /** Takes a refreshed ticket for a peer already in its room. */
-  refreshed(peer: RelayPeer): void
+  /** Takes a refreshed ticket for a peer already in its room, whose later messages wait for it. */
+  refreshed(peer: RelayPeer): Promise<void>
   /** Handles a peer's room message; a promise while it waits for the room's document. */
   deliver(peer: RelayPeer, frame: RelayRoomFrame): Promise<void> | undefined
   depart(peer: RelayPeer): void
@@ -114,7 +114,7 @@ export function openRelayConnection(
       }
       verified = authorization
       peer.authorization = authorization
-      relay.refreshed(peer)
+      await relay.refreshed(peer)
       return
     }
     clearTimeout(authTimer)

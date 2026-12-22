@@ -1,8 +1,7 @@
 import type { Canvas, Paragraph } from '@open-pencil/canvaskit'
-import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { StatusState } from '@open-pencil/scene-graph/statuses'
-import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import {
@@ -11,51 +10,28 @@ import {
   SECTION_TITLE_RADIUS
 } from '#core/constants'
 
+import { labelAreaAt, labelHitArea, type LabelHitArea } from './hit-test'
 import { pillLayout, type LabelTextMetrics, type PillLayout } from './layout'
 
 /** Space between a section's title and its status pill, in screen pixels. */
 const PILL_GAP = 4
-/** A frame's or component's status dot: its radius and its gap after the name. */
+/** A status dot's radius, and its gap before a section's state name. */
 const DOT_RADIUS = 3.5
 const DOT_GAP = 5
 
-/** A status label drawn in the last frame, in canvas-element CSS pixels, for hit testing. */
-export interface PlacedStatusLabel {
+/** A status label drawn in the last frame, for hit testing. */
+export interface PlacedStatusLabel extends LabelHitArea {
   nodeId: string
-  rect: Rect
 }
 
 /** Records where a label drawn under `matrix` went, so a click on it finds its layer. */
 export function placeStatusLabel(r: SkiaRenderer, nodeId: string, matrix: Mat3, local: Rect): void {
-  const corners = [
-    Matrix.mapPoint(matrix, { x: local.x, y: local.y }),
-    Matrix.mapPoint(matrix, { x: local.x + local.width, y: local.y }),
-    Matrix.mapPoint(matrix, { x: local.x, y: local.y + local.height }),
-    Matrix.mapPoint(matrix, { x: local.x + local.width, y: local.y + local.height })
-  ]
-  const xs = corners.map((corner) => corner.x)
-  const ys = corners.map((corner) => corner.y)
-  const x = minOf(xs)
-  const y = minOf(ys)
-  r.statusLabels.push({
-    nodeId,
-    rect: { x, y, width: maxOf(xs) - x, height: maxOf(ys) - y }
-  })
+  const area = labelHitArea(matrix, local)
+  if (area) r.statusLabels.push({ nodeId, ...area })
 }
 
-/** The topmost status label under a point; labels drawn last are on top. */
-export function hitTestStatusLabels(
-  placed: readonly PlacedStatusLabel[],
-  x: number,
-  y: number
-): PlacedStatusLabel | null {
-  return (
-    placed.findLast(
-      ({ rect }) =>
-        x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height
-    ) ?? null
-  )
-}
+/** The topmost status label under a point, read in its label's own space. */
+export const hitTestStatusLabels = labelAreaAt<PlacedStatusLabel>
 
 /** A pill with no name, only the dot. */
 const NO_TEXT = { width: 0, height: SECTION_TITLE_FONT_SIZE }
@@ -66,8 +42,8 @@ const NO_TEXT = { width: 0, height: SECTION_TITLE_FONT_SIZE }
  */
 export const SECTION_STATUS_ROOM = PILL_GAP + SECTION_TITLE_PADDING_X * 2 + DOT_RADIUS * 2
 
-/** Room a frame's or component's name leaves for its status dot. */
-export const TITLE_STATUS_ROOM = DOT_GAP + DOT_RADIUS * 2
+/** How wide a frame's or component's status dot is. */
+export const STATUS_DOT_SIZE = DOT_RADIUS * 2
 
 /** Narrowest a state's name gets before the pill keeps only its dot: about a letter and "…". */
 const MIN_NAME_WIDTH = 16
@@ -97,17 +73,9 @@ export function sectionStatusPill(
   return { ...compact, compact: true }
 }
 
-/** Where a frame's or component's status dot goes, after its name, in the label's pixel space. */
-export function statusDotCenter(
-  textX: number,
-  textY: number,
-  textWidth: number,
-  fontSize: number,
-  screenWidth: number
-): Vector | null {
-  const x = textX + textWidth + DOT_GAP + DOT_RADIUS
-  if (x + DOT_RADIUS > screenWidth) return null
-  return { x, y: textY + fontSize / 2 + 1 }
+/** The centre of a status dot starting at `x` in a title whose text starts at `textY`. */
+export function statusDotCenter(x: number, textY: number, fontSize: number): Vector {
+  return { x: x + DOT_RADIUS, y: textY + fontSize / 2 + 1 }
 }
 
 /** The area around a status dot a click takes, a little larger than the dot. */

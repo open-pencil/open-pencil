@@ -286,21 +286,24 @@ const { pending: roomPending } = useRoomActions()
         class="flex flex-col"
       >
         <div class="flex shrink-0 items-center gap-1 border-b border-border px-1.5 py-1.5">
-          <CollabPanel class="min-w-0 flex-1" />
-          <PresentButton />
-          <IconButton
-            :label="
-              editor.startPreview({
-                shortcut: formatShortcut(appMenuShortcut('toggle-preview')) ?? ''
-              })
-            "
-            data-test-id="editor-start-preview"
-            toggle
-            :active="previewing"
-            @click="store.togglePlay()"
-          >
-            <icon-lucide-play class="size-3.5" />
-          </IconButton>
+          <CollabPanel class="min-w-0 flex-1">
+            <template #actions>
+              <PresentButton />
+              <IconButton
+                :label="
+                  editor.startPreview({
+                    shortcut: formatShortcut(appMenuShortcut('toggle-preview')) ?? ''
+                  })
+                "
+                data-test-id="editor-start-preview"
+                toggle
+                :active="previewing"
+                @click="store.togglePlay()"
+              >
+                <icon-lucide-play class="size-3.5" />
+              </IconButton>
+            </template>
+          </CollabPanel>
         </div>
         <PropertiesPanel />
       </SplitterPanel>

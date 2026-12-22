@@ -24,6 +24,24 @@ describe('HTML serialization', () => {
     expect(html).not.toContain('</img>')
     expect(html).toContain('<image></image>')
   })
+
+  test('indents nothing inside an element `indent` refuses', () => {
+    const text = element('span', [element('span', [element('span')]), element('span')])
+    const document: DesignDocument = {
+      type: 'document',
+      children: [element('div', [text, element('div', [element('span')])])]
+    }
+    expect(serializeHTML(document, { indent: (node) => node !== text })).toBe(
+      [
+        '<div>',
+        '  <span><span><span></span></span><span></span></span>',
+        '  <div>',
+        '    <span></span>',
+        '  </div>',
+        '</div>'
+      ].join('\n')
+    )
+  })
 })
 
 test('a node serialized alone takes Tailwind utilities too', () => {

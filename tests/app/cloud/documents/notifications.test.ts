@@ -6,7 +6,7 @@ import { asDouble } from '@open-pencil/test-support/doubles'
 
 import { conflictChoiceRequested } from '@/app/cloud/documents/conflict'
 import { watchCloudDocumentNotices } from '@/app/cloud/documents/notifications'
-import { cloudRoomPermissions, cloudRoomsAtStorageLimit } from '@/app/cloud/rooms/live'
+import { cloudRoomPermissions, cloudRoomsReadOnly } from '@/app/cloud/rooms/live'
 import { CLOUD_STORAGE_PROVIDER_ID } from '@/app/cloud/sessions/token'
 import type { StorageDocumentBinding } from '@/app/integrations/storage/types'
 import * as notifications from '@/app/shell/notifications'
@@ -54,7 +54,7 @@ afterEach(async () => {
   stop()
   mock.restore()
   cloudRoomPermissions.value = new Map()
-  cloudRoomsAtStorageLimit.value = new Set()
+  cloudRoomsReadOnly.value = new Map()
   for (const id of openedIds) await closeTab(id, 'discard')
   openedIds = []
   conflictChoiceRequested.value = null
@@ -110,20 +110,33 @@ describe('Cloud document notifications', () => {
   test('tell when an editing tab becomes view only at the storage limit, not one opened so', async () => {
     const { id, store } = openCloudTab()
     cloudRoomPermissions.value = new Map([[store, 'view']])
-    cloudRoomsAtStorageLimit.value = new Set([store])
+    cloudRoomsReadOnly.value = new Map([[store, 'storage-limit']])
     await nextTick()
     expect(shown()).toEqual([])
 
     // Its owner frees space, the tab edits, and then their storage fills again.
-    cloudRoomsAtStorageLimit.value = new Set()
+    cloudRoomsReadOnly.value = new Map()
     cloudRoomPermissions.value = new Map([[store, 'edit']])
     await nextTick()
     // The room is joined again with its new access: the tab leaves it, then views.
     cloudRoomPermissions.value = new Map()
     await nextTick()
     cloudRoomPermissions.value = new Map([[store, 'view']])
-    cloudRoomsAtStorageLimit.value = new Set([store])
+    cloudRoomsReadOnly.value = new Map([[store, 'storage-limit']])
     await nextTick()
     expect(shown()).toEqual([['cloudStorageFull', id]])
+  })
+
+  test('tell when an editing tab becomes view only because a newer version edits it', async () => {
+    const { id, store } = openCloudTab()
+    cloudRoomPermissions.value = new Map([[store, 'edit']])
+    await nextTick()
+    // The relay closes the older editor, and it joins again with a view ticket that says why.
+    cloudRoomPermissions.value = new Map()
+    await nextTick()
+    cloudRoomPermissions.value = new Map([[store, 'view']])
+    cloudRoomsReadOnly.value = new Map([[store, 'editor-outdated']])
+    await nextTick()
+    expect(shown()).toEqual([['cloudEditorOutdated', id]])
   })
 })

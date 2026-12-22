@@ -6,6 +6,7 @@ import {
   type SceneNode,
   type VectorNetwork
 } from '@open-pencil/scene-graph'
+import { isInstanceLayerId, takeOverrideValuesFromLayers } from '@open-pencil/scene-graph/instances'
 import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
@@ -15,7 +16,7 @@ import {
   reconcileLiveComponentEdits,
   syncSourceLayers
 } from '../instance-overrides/live-component-edits'
-import { materializeInstance } from '../instance-overrides/materialize-instance'
+import { materializeInstance, recordOwnedSlots } from '../instance-overrides/materialize-instance'
 import type {
   InstanceOccurrence,
   InterpretInstanceOptions
@@ -23,7 +24,6 @@ import type {
 import { slotContentLayers } from '../instance-overrides/slot-records'
 import {
   reconcileOccurrenceStructure,
-  linkInstanceSourceChildren,
   mapMaterializedComponentNodes,
   mapInstanceSourceChildren,
   type MaterializedComponentOccurrence
@@ -498,7 +498,6 @@ function assembleReader(
     }
     const materialized = { root: built.root, nodes }
     keepSlotContentRecords(item.occurrence, built.nodes)
-    linkInstanceSourceChildren(item.occurrence, materialized, components)
     components.set(item.sourceId, { occurrence: item.occurrence, materialized })
     componentIds.set(item.sourceId, materialized.root.id)
     sources.set(item.sourceId, materialized.root.id)
@@ -525,7 +524,6 @@ function assembleReader(
         })
         rememberDerivedSizes(materialized.nodes)
         keepSlotContentRecords(child, materialized.nodes)
-        linkInstanceSourceChildren(child, materialized, components)
         if (edited) {
           reconcileLiveComponentEdits(graph, materialized)
           if (materialized.root.componentId) resync.add(materialized.root.id)
@@ -571,6 +569,9 @@ function assembleReader(
   const materialized = layers.created()
   state.definitionTypes ??= seedDefinitionTypes(graph)
   linkComponentPropertyValues(graph, sources, materialized, state.definitionTypes)
+  // Once assignments are linked, nested copies' slots that show content of their own are told
+  // apart from those showing their component's.
+  recordOwnedSlots(graph, materialized)
   graph.preserveSourceMetadataDuring(() => {
     resolveVariantPropertyValues(graph, materialized)
     applyDocumentLayoutBindings(
@@ -585,5 +586,10 @@ function assembleReader(
     applyDocumentValueBindings(graph, materialized)
     restoreBakedShaderEffects(graph, materialized)
   })
+  // Overrides are recorded while the copies are built; the values they hold are what the layers
+  // show once the passes above resolve their styles and bindings.
+  for (const node of materialized)
+    if (node.type === 'INSTANCE' && !isInstanceLayerId(node.id))
+      takeOverrideValuesFromLayers(graph, node)
   return state
 }

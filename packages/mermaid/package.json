@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/mermaid",
-  "version": "0.19.0-beta.1",
+  "version": "0.19.0-beta.2",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -43,7 +43,7 @@
   },
   "devDependencies": {
     "@open-pencil/package-artifacts-tools": "workspace:*",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "tsdown": "^0.23.8",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }

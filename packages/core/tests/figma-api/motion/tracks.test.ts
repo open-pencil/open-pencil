@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { instanceLayerSource } from '@open-pencil/scene-graph/instances'
 
 import { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
@@ -200,7 +201,9 @@ test('a layer of a library definition refuses a track before its slot content is
   const slot = library.findOne((node) => node.type === 'SLOT' && node.parent?.type === 'INSTANCE')
   const content = slot && 'children' in slot ? slot.children[0] : undefined
   if (!content) throw new Error('Missing slot content')
-  const followed = graph.getNode(content.id)?.componentId
+  // Unclaimed content is a copy of the component's, which it follows.
+  const copy = graph.getNode(content.id)
+  const followed = copy && instanceLayerSource(graph, copy)
   expect(followed).toBeTruthy()
   const track = {
     keyframes: [{ timelinePosition: 0, value: { type: 'FLOAT' as const, value: 0 } }]
@@ -208,5 +211,6 @@ test('a layer of a library definition refuses a track before its slot content is
   expect(() =>
     content.applyManualKeyframeTrack({ type: 'PROPERTY', name: 'OPACITY' }, track)
   ).toThrow('belongs to library design-system')
-  expect(graph.getNode(content.id)?.componentId).toBe(followed)
+  const after = graph.getNode(content.id)
+  expect(after && instanceLayerSource(graph, after)).toBe(followed)
 })

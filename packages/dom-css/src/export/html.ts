@@ -3,6 +3,7 @@ import { omit } from 'es-toolkit/object'
 import { htmlVoidElements } from 'html-void-elements'
 import { twirl } from 'twirlwind'
 
+import { splitSupported } from '../supports'
 import type {
   DesignDocument,
   DesignElement,
@@ -16,11 +17,11 @@ export interface SerializeHTMLOptions {
   /** Custom properties declared in `@theme`; a `var()` naming one becomes its utility. */
   themeVariables?: readonly string[]
   /**
-   * Put each child of an element that holds only elements on its own indented line, for code
-   * people read. Text keeps its whitespace; whitespace between elements in a projected layer
-   * changes nothing, since its children are placed by flex, grid, or absolute position.
+   * Puts each child of an element that holds only elements on its own indented line, for code
+   * people read, where this says whitespace between the element's children changes nothing. An
+   * element it refuses is written on one line with everything inside it.
    */
-  indent?: boolean
+  indent?: (element: DesignElement) => boolean
 }
 
 /**
@@ -48,23 +49,33 @@ function serializeText(node: DesignText): string {
   return escapeText(node.text)
 }
 
-/** A style's declarations as CSS writes them in a rule or a `style` attribute; none for none. */
+/**
+ * A style's declarations for every browser as CSS writes them in a rule or a `style` attribute;
+ * none for none. Those for browsers with `corner-shape` take a rule of their own (`supportedRule`).
+ */
 export function styleDeclarations(style: DesignStyleDeclaration | undefined): string | undefined {
-  const declarations = Object.entries(style ?? {})
+  const declarations = Object.entries(splitSupported(style).plain)
     .filter(([, value]) => value !== '')
     .map(([property, value]) => `${property}: ${value}`)
     .join('; ')
   return declarations || undefined
 }
 
+/** The Tailwind variant for browsers with `corner-shape`. */
+export const SUPPORTED_VARIANT = 'supports-[corner-shape:round]:'
+
 export function serializeTailwindClasses(
   node: DesignElement,
   themeVariables: readonly string[] = []
 ): string | undefined {
-  const style = styleDeclarations(node.inlineStyle)
-  if (!style) return undefined
-  const className = twirl(style, { theme: { variables: themeVariables } })
-  return className.length > 0 ? className : undefined
+  const options = { theme: { variables: themeVariables } }
+  const utilities = (style: DesignStyleDeclaration) =>
+    twirl(styleDeclarations(style) ?? '', options)
+  const { plain, supported } = splitSupported(node.inlineStyle)
+  return mergeClassNames(
+    utilities(plain),
+    ...splitWhitespace(utilities(supported)).map((name) => `${SUPPORTED_VARIANT}${name}`)
+  )
 }
 
 export function mergeClassNames(...values: Array<string | undefined>): string | undefined {
@@ -92,7 +103,7 @@ function serializeAttrs(node: DesignElement): string {
 
 /** Static HTML cannot play a shader, so its layer shows the still frame behind its content. */
 const SHADER_FRAME_STYLE =
-  'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;border-radius:inherit;pointer-events:none'
+  'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;border-radius:inherit;corner-shape:inherit;pointer-events:none'
 
 function shaderFrame(node: DesignElement): string {
   const frame = node.shader?.frame
@@ -108,12 +119,14 @@ function serializeElement(
   const tagName = node.tagName
   const attrs = serializeAttrs(node)
   if (VOID_ELEMENTS.has(tagName.toLowerCase())) return `<${tagName}${attrs}>`
+  const indented = options.indent?.(node) ?? false
+  const inside = indented ? options : omit(options, ['indent'])
   const children = [
     shaderFrame(node),
-    ...node.children.map((child) => writeNode(child, options, depth + 1))
+    ...node.children.map((child) => writeNode(child, inside, depth + 1))
   ].filter((child) => child !== '')
   const block =
-    options.indent && children.length > 0 && node.children.every((child) => child.type !== 'text')
+    indented && children.length > 0 && node.children.every((child) => child.type !== 'text')
   if (!block) return `<${tagName}${attrs}>${children.join('')}</${tagName}>`
   const inner = '  '.repeat(depth + 1)
   const outer = '  '.repeat(depth)
