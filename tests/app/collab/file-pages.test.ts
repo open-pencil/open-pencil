@@ -167,6 +167,28 @@ describe('pages a tab loads from its file in a room', () => {
     })
   })
 
+  test('keep a component layer deleted after only a page using it loaded', async () => {
+    await withTabs(async (open, settle) => {
+      const first = await open()
+      // The screens bring the button in from the components page, which stays unloaded.
+      await loadPages(first.store, settle, 'Screens')
+      expect(first.store.isPagePending(pageNamed(first.store, 'Components'))).toBe(true)
+      const body = expectDefined(named(first.store.graph, 'Body')[0], 'component body')
+      first.store.graph.deleteNode(body.id)
+      await settle()
+
+      const next = await open()
+      await settle()
+      for (const tab of [first, next]) {
+        expect(named(tab.store.graph, 'Body')).toEqual([])
+        expect(tab.room().getMap('nodes').has(body.id)).toBe(false)
+      }
+      await loadPages(next.store, settle, 'Screens', 'Components')
+      expect(named(next.store.graph, 'Body')).toEqual([])
+      expect(named(next.store.graph, 'Label')).toEqual([])
+    })
+  })
+
   test('convert the earlier layers of a room that a page load brings in', async () => {
     await withTabs(async (open, settle) => {
       const first = await open()

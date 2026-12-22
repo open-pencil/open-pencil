@@ -370,8 +370,8 @@ export interface SettledLoad extends FileLoadOutcome {
 /**
  * Splits a load between the room and this peer. A loaded layer the room holds takes the room's
  * copy, unless the room has it on another page, where a peer moved it: there it waits for that
- * page. One the room lacks on a page the room holds whole was deleted by its peers and is
- * dropped. A layer the room holds says nothing of its children: a page's load brings in the
+ * page. One the room lacks on a page the room holds whole, or one a peer edited, was deleted by
+ * its peers and is dropped. A layer the room holds says nothing of its children: a page's load brings in the
  * components it uses from other pages without their siblings, so the room may hold a frame and
  * not yet the rest of it. Anything else is new to the room and is sent, with the pages it
  * completes.
@@ -399,7 +399,10 @@ export function settleFileLoad(
       else fromRoom.add(id)
       continue
     }
-    if (page !== undefined && held.has(page)) {
+    // Lacking it, the room says a peer deleted it when its page is held whole, or when a peer
+    // edited it: the room records an edit only of a layer it held, such as a component layer a
+    // page using it brought in without the rest of its page.
+    if ((page !== undefined && held.has(page)) || isLayerEdited(ydoc, id)) {
       dropped.add(id)
       continue
     }
