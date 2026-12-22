@@ -84,6 +84,14 @@ export interface MeshEdit {
   mirror: boolean
 }
 
+/** The Crop image paint whose source and viewport the canvas shows for direct manipulation. */
+export interface ImageCropEdit {
+  nodeId: string
+  paint: 'fills' | 'strokes'
+  index: number
+  aspectRatio: number | 'original' | 'free'
+}
+
 /** The progressive blur whose start and end handles the canvas shows while its settings are open. */
 export interface BlurRampEdit {
   nodeId: string
@@ -180,6 +188,8 @@ export interface EditorSharedState {
   shaderEdit?: ShaderEdit | null
   /** The mesh gradient being edited, whose points and handles the canvas draws and drags. */
   meshEdit?: MeshEdit | null
+  /** The Crop image being edited, whose source viewport and handles the canvas draws and drags. */
+  imageCropEdit?: ImageCropEdit | null
   presenceCursors: PresenceCursor[]
   documentName: string
   /** Design check markers and highlight, shared by every canvas pane. */

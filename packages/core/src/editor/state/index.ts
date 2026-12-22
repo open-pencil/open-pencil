@@ -10,10 +10,11 @@ export function createDefaultEditorState(pageId: string): EditorState {
   }
 }
 
-/** Closes every paint or effect edit whose handles the canvas shows: gradient, blur, shader, mesh. */
+/** Closes every paint or effect edit whose handles the canvas shows. */
 export function endPaintEdits(state: EditorState): void {
   state.gradientEdit = null
   state.blurRampEdit = null
   state.shaderEdit = null
   state.meshEdit = null
+  state.imageCropEdit = null
 }
