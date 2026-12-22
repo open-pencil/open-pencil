@@ -3,7 +3,7 @@ import { generatedFrameText } from '@open-pencil/scene-graph/generated'
 import { randomHex } from '@open-pencil/std/random'
 
 import type { useEditorCommands } from '#vue/editor/commands'
-import { exitImageCrop } from '#vue/shared/input/image-crop'
+import { exitImageCrop, isImageCropDragging } from '#vue/shared/input/image-crop'
 
 import { focusedPlayingFrame } from './focus'
 
@@ -71,6 +71,7 @@ export function createEditorKeyActions({ editor, runCommand }: EditorKeyActionsO
   }
 
   function escapeOrDeselect() {
+    if (isImageCropDragging(editor)) return false
     if (editor.state.imageCropEdit) {
       exitImageCrop(editor)
       return

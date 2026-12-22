@@ -16,7 +16,7 @@ import type { Fill, SceneNode } from '@open-pencil/scene-graph'
 
 import type { DragImageCrop, DragState } from '#vue/shared/input/types'
 
-const activeCropDrags = new WeakMap<Editor, DragImageCrop>()
+const activeCropDrags = new WeakMap<Editor['state'], DragImageCrop>()
 
 function editableTarget(editor: Editor, nodeId: string, paint: 'fills' | 'strokes', index: number) {
   const profile = resolveEditorProfile(editor.state)
@@ -61,7 +61,7 @@ export function enterImageCrop(
 
 /** Applies the current transform by leaving crop mode. */
 export function exitImageCrop(editor: Editor, commitPreview = false): void {
-  const drag = activeCropDrags.get(editor)
+  const drag = activeCropDrags.get(editor.state)
   if (drag) {
     if (commitPreview) drag.commit()
     else drag.cancel()
@@ -78,6 +78,11 @@ function sameTarget(
   index: number
 ): boolean {
   return edit.nodeId === nodeId && edit.paint === paint && edit.index === index
+}
+
+/** Whether this editor still owns an in-progress crop pointer gesture. */
+export function isImageCropDragging(editor: Editor): boolean {
+  return activeCropDrags.has(editor.state)
 }
 
 /**
@@ -145,7 +150,7 @@ export function tryStartImageCropDrag(
   function finish(commit: boolean) {
     if (finished) return
     finished = true
-    if (activeCropDrags.get(editor) === drag) activeCropDrags.delete(editor)
+    if (activeCropDrags.get(editor.state) === drag) activeCropDrags.delete(editor.state)
     if (preview.closed) return
     if (commit && currentTarget()) preview.commit()
     else preview.cancel()
@@ -198,7 +203,7 @@ export function tryStartImageCropDrag(
     commit: () => finish(true),
     cancel: () => finish(false)
   }
-  activeCropDrags.set(editor, drag)
+  activeCropDrags.set(editor.state, drag)
   setDrag(drag)
   return true
 }

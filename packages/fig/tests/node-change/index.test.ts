@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- paint conversion scenarios share the Kiwi and NodeChange policy fixtures */
 import { describe, expect, test } from 'bun:test'
 
 import { computeExportTransform } from '#fig/node-change/basics'
@@ -224,6 +225,43 @@ describe('@open-pencil/fig NodeChange policy', () => {
     expect(
       convertFills([{ type: 'IMAGE', imageScaleMode: 'STRETCH' }])[0].imageTransform
     ).toBeUndefined()
+  })
+
+  test('preserves every affine field and image hash through crop paint conversion', async () => {
+    await initCodec()
+    const hash = '0123456789abcdef0123456789abcdef01234567'
+    const transform = {
+      m00: -0.73,
+      m01: 0.19,
+      m02: 0.61,
+      m10: 0.14,
+      m11: 0.64,
+      m12: 0.08
+    }
+    const raw: Paint = {
+      type: 'IMAGE',
+      image: { hash },
+      imageScaleMode: 'STRETCH',
+      transform
+    }
+
+    const fill = convertFills([raw])[0]
+    const paint = fillToKiwiPaint(fill)
+    const reimported = convertFills([paint])[0]
+    const stroke = convertStrokes([paint], 9, 'OUTSIDE')[0]
+
+    expect(fill.imageHash).toBe(hash)
+    expect(fill.imageScaleMode).toBe('CROP')
+    expect(fill.imageTransform).toEqual(transform)
+    expect(paint.transform).toEqual(transform)
+    expect(reimported.imageHash).toBe(hash)
+    expect(reimported.imageTransform).toEqual(transform)
+    expect(stroke.imageHash).toBe(hash)
+    expect(stroke.imageTransform).toEqual(transform)
+    expect(paint.image).toBeDefined()
+    expect(getCompiledSchema().encodePaint(paint)).toEqual(
+      getCompiledSchema().encodePaint({ ...paint, imageScaleMode: 'STRETCH', transform })
+    )
   })
 
   test('reads a Figma tile by its scale and rotation, not the transform Figma keeps from a crop', () => {
