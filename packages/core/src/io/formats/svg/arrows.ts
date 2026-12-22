@@ -6,15 +6,20 @@ import {
   diamondCapPoints,
   equilateralArrowPoints,
   hasTrimmedShaft,
+  squareCapPoints,
   trimArrowShafts,
   triangleCapPoints,
-  type ArrowEndpoint
+  type ArrowEndpoint,
+  type PlainEndCap
 } from '@open-pencil/scene-graph/arrow-caps'
 import { drawsStroke } from '@open-pencil/scene-graph/geometry'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import { addOpenSegmentsToPath, svgPathSink } from '@open-pencil/scene-graph/paths'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
+import { strokeEndCaps } from '#core/canvas/strokes/draw'
+
+import type { SVGExportContext } from './defs'
 import { svg, type SVGNode } from './node'
 import { round } from './paths'
 
@@ -135,6 +140,54 @@ export function arrowHeadElements(
   if (!stroke || !strokeAttrs.stroke || strokeAttrs.stroke === 'none') return []
   return collectArrowEndpoints(network, stroke.cap ?? node.strokeCap).map((endpoint) =>
     headElement(endpoint, stroke.weight, strokeAttrs)
+  )
+}
+
+type CappedLayer = Pick<SceneNode, 'type' | 'strokeCap' | 'strokes' | 'vectorNetwork'>
+type StrokeContext = Pick<SVGExportContext, 'centredStrokes'>
+
+/**
+ * The caps a vector's first stroke that draws gives its ends one by one, or null when one cap
+ * serves them all, as it does for a trimmed path.
+ */
+function layerEndCaps(node: CappedLayer, ctx: StrokeContext) {
+  const network = node.vectorNetwork
+  if (!network || ctx.centredStrokes) return null
+  const stroke = node.strokes.find((item) => isDrawnPaint(item) && drawsStroke(node, item))
+  if (!stroke) return null
+  const caps = strokeEndCaps(network, stroke, node.strokeCap)
+  return caps && { caps, weight: stroke.weight }
+}
+
+/** `attrs` with the line stopping flat where `endCapElements` draws each end's own cap. */
+export function withFlatEnds(node: CappedLayer, attrs: Attrs, ctx: StrokeContext): Attrs {
+  return layerEndCaps(node, ctx) ? { ...attrs, 'stroke-linecap': undefined } : attrs
+}
+
+function endCapData({ x, y, angle, cap }: PlainEndCap, weight: number): string {
+  const corners = squareCapPoints(x, y, angle, weight)
+  if (cap === 'SQUARE') return polygonData(corners)
+  // A half circle across the end, between the square's corners on the line.
+  const [from, , , to] = corners
+  const radius = round(weight / 2)
+  return `M${round(from.x)} ${round(from.y)}A${radius} ${radius} 0 0 1 ${round(to.x)} ${round(to.y)}Z`
+}
+
+/** The round and square caps on a vector's ends when they differ from one another. */
+export function endCapElements(
+  node: CappedLayer,
+  strokeAttrs: Attrs,
+  ctx: StrokeContext
+): SVGNode[] {
+  if (!strokeAttrs.stroke || strokeAttrs.stroke === 'none') return []
+  const own = layerEndCaps(node, ctx)
+  if (!own) return []
+  return own.caps.map((cap) =>
+    svg('path', {
+      d: endCapData(cap, own.weight),
+      fill: strokeAttrs.stroke,
+      'fill-opacity': strokeAttrs['stroke-opacity']
+    })
   )
 }
 
