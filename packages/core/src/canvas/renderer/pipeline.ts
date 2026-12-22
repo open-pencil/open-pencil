@@ -5,6 +5,7 @@ import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 import { needsImagePreviews } from '#core/canvas/images/previews'
 import { recordSamplingDetail } from '#core/canvas/images/sampling'
 import { emptyTitleHits } from '#core/canvas/labels/title/hits'
+import { selectionHandles } from '#core/canvas/overlays/selection'
 import { paintPageBackground } from '#core/canvas/page/background'
 import { type PageKey, pageKeyFor } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -177,7 +178,6 @@ export function renderFromEditorState(
       moments,
       hoveredNodeId: editChrome ? state.hoveredNodeId : null,
       showPixelGrid: showsPixelGrid(profile, state),
-      showSizeLabels: state.showSizeLabels,
       titleLayout: state.titleLayout,
       titlePlay: (node) => framePlay(graph, state, node.id),
       hoveredTitleButton: editChrome ? state.hoveredTitleButton : null,
@@ -211,9 +211,8 @@ export function renderFromEditorState(
       designIssues: state.designIssues,
       textMatches: state.textMatches,
       codeFocusNodeId: state.codeFocusNodeId,
-      scaleTool: state.activeTool === 'SCALE',
       autoLayoutHover: state.autoLayoutHover,
-      shapeHandleHover: state.shapeHandleHover,
+      ...selectionHandles(state, profile),
       connectorTarget: state.connectorTarget
     },
     // Recorded pictures follow what the canvas draws, not every document change.

@@ -105,6 +105,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'setRenamingLabel',
   'setRotationPreview',
   'setSelectedGuide',
+  'setQuickAddHover',
   'setShapeHandleHover',
   'setSnapGuides',
   'setSnapTargets',
