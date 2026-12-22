@@ -4,6 +4,7 @@ import type * as Y from 'yjs'
 
 import { claimRoot } from '@open-pencil/collab'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { instanceLayerId } from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 import { createMemoryRooms } from '@open-pencil/test-support/collab/memory-transport'
 
@@ -250,6 +251,32 @@ describe('room sessions', () => {
       expect(guest.graph.getNode('after-leave')).toBeUndefined()
       expect(joined.peers.value).toEqual([])
       expect(presenceOf(guest).peers.value).toEqual([])
+    })
+  })
+
+  test('layers in the shape older rooms kept are converted once, and the room follows', async () => {
+    await withRooms(async (open, settle) => {
+      // A document whose copies have ids of their own, as rooms saved them before copies were
+      // named by their paths.
+      const graph = new SceneGraph()
+      const page = expectDefined(graph.getPages()[0], 'first page').id
+      const component = graph.createNode('COMPONENT', page, { name: 'Card' })
+      const label = graph.createNode('TEXT', component.id, { name: 'Label' })
+      const instance = graph.createNode('INSTANCE', page, { componentId: component.id })
+      const legacyId = graph.createNode('TEXT', instance.id, {
+        name: 'Label',
+        componentId: label.id
+      }).id
+      const host = createEditorStore(graph)
+      open({ roomId: ROOM_A, store: host, origin: 'shared' }).shareDocument()
+      const guest = newStore()
+      open({ roomId: ROOM_A, store: guest, origin: 'joined' })
+      await settle()
+      const copyId = instanceLayerId(instance.id, [label.id])
+      for (const store of [guest, host]) {
+        expect(store.graph.getNode(copyId)?.name).toBe('Label')
+        expect(store.graph.getNode(legacyId)).toBeUndefined()
+      }
     })
   })
 })

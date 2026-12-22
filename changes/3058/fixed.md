@@ -1,0 +1,1 @@
+- A stroke on text follows its letters, inside, outside, or centred on them, instead of drawing a rectangle around the text box, and stays with the letters after imported text is edited.

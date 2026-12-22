@@ -31,6 +31,7 @@ const { takeBackMessages } = useDocumentChat().queue
 const { chatAgentOptions } = useChatChoices()
 const { editor, selectedIds } = useSelectionState()
 const ai = useMessages('ai')
+const attachmentMessages = useMessages('ai/attachments')
 
 const {
   status,
@@ -107,9 +108,9 @@ function restoreDraft(submission: ChatSubmission): void {
 
 /** Why images dropped now would not be attached, or null when they would. */
 const dropRefusal = computed(() => {
-  if (disabled) return ai.value.dropImagesAfterReply
+  if (disabled) return attachmentMessages.value.dropImagesAfterReply
   if (images.value.length >= MAX_IMAGE_ATTACHMENTS) {
-    return ai.value.dropImagesLimit({ count: MAX_IMAGE_ATTACHMENTS })
+    return attachmentMessages.value.dropImagesLimit({ count: MAX_IMAGE_ATTACHMENTS })
   }
   return null
 })
@@ -146,7 +147,7 @@ const usesCustomModel = computed(
 
 const selectedModelName = computed(() => {
   if (usesCustomModel.value) return customModelName.value
-  if (isCustomProvider.value) return 'No model'
+  if (isCustomProvider.value) return ai.value.noModelChosen
   return providerDef.value.models.find((m) => m.id === modelID.value)?.name ?? modelID.value
 })
 
@@ -186,7 +187,7 @@ const selectedProfileName = computed(
             {{ image.file.name }}
           </span>
           <IconButton
-            :label="ai.removeImageAttachment({ name: image.file.name })"
+            :label="attachmentMessages.removeImageAttachment({ name: image.file.name })"
             size="xs"
             @click="removeImage(index)"
           >
@@ -200,7 +201,7 @@ const selectedProfileName = computed(
         shape="field"
         :visible="dragging"
         :accepts="!dropRefusal"
-        :label="dropRefusal ?? ai.dropImagesToAttach"
+        :label="dropRefusal ?? attachmentMessages.dropImagesToAttach"
       />
     </template>
     <template #leading>
@@ -213,7 +214,7 @@ const selectedProfileName = computed(
         <icon-lucide-mouse-pointer-2 class="size-4" />
       </IconButton>
       <IconButton
-        :label="ai.attachImages"
+        :label="attachmentMessages.attachImages"
         size="sm"
         :disabled="disabled || images.length >= MAX_IMAGE_ATTACHMENTS"
         @click="openImageDialog()"

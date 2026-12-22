@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -26,7 +26,7 @@ function nestedBoundText() {
   const copy = expectDefined(graph.getChildren(nested.id).at(0), 'nested copy')
   const overrideOnOuter = (field: 'text' | 'visible', value: string | boolean) => {
     graph.updateNode(copy.id, { [field]: value })
-    setInstanceOverride(instance.instanceOverrides, instance.id, copy.id, field, value)
+    setLayerOverride(graph, copy, field, value)
   }
   const switchMode = (modeId: string) => {
     graph.updateNode(frame.id, { variableModes: { [sizes.id]: modeId } })

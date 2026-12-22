@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import type { TextCase, TextListType } from '@open-pencil/scene-graph'
 import { MIXED, type MixedValue } from '@open-pencil/vue/controls/node-props'
-import type { FontFeatureSections } from '@open-pencil/vue/controls/typography'
+import { fontAxisName, type FontFeatureSections } from '@open-pencil/vue/controls/typography'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { TypographyControlsRoot } from '@open-pencil/vue/primitives/TypographyControls'
 
@@ -183,6 +183,7 @@ function decorated(value: MixedValue<string>): boolean {
             binding-path="fontSize"
             @update:model-value="ctx.actions.updateProp('fontSize', $event)"
             @commit="(v: number, p: number) => ctx.actions.commitProp('fontSize', v, p)"
+            @cancel="ctx.actions.cancelProp('fontSize')"
           />
         </PanelFieldGroup>
       </PanelGrid>
@@ -193,9 +194,14 @@ function decorated(value: MixedValue<string>): boolean {
         class="mb-3"
         data-property="variable-axes"
       >
-        <PanelFieldGroup v-for="axis in ctx.axes.value" :key="axis.tag" :label="axis.name">
+        <PanelFieldGroup
+          v-for="axis in ctx.axes.value"
+          :key="axis.tag"
+          :label="fontAxisName(typography, axis.tag, axis.name)"
+        >
           <FontAxisField
             :axis="axis"
+            :label="fontAxisName(typography, axis.tag, axis.name)"
             :optical-size-auto="ctx.opticalSizeAuto.value"
             @preview="ctx.actions.previewAxis(axis.tag, $event)"
             @commit="ctx.actions.setAxis(axis.tag, $event)"
@@ -389,6 +395,7 @@ function decorated(value: MixedValue<string>): boolean {
               (value: number, previous: number) =>
                 ctx.actions.commitProp('maxLines', value, previous)
             "
+            @cancel="ctx.actions.cancelProp('maxLines')"
           />
         </PanelFieldGroup>
       </div>
@@ -446,6 +453,7 @@ function decorated(value: MixedValue<string>): boolean {
                     (value: number) =>
                       ctx.actions.setParagraphSpacing(field.key, Math.max(0, value))
                   "
+                  @cancel="ctx.actions.cancelParagraphSpacing()"
                 >
                   <template #icon>
                     <icon-lucide-between-vertical-start

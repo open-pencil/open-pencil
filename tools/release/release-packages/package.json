@@ -28,6 +28,7 @@
     "valibot": "^1.5.0"
   },
   "devDependencies": {
+    "@open-pencil/test-support": "workspace:*",
     "nanotar": "^0.3.0"
   }
 }

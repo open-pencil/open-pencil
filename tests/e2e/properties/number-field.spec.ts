@@ -4,7 +4,7 @@ import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import type * as BoundSizeScene from '#tests/helpers/canvas/bound-size/scene'
 import { pageScene } from '#tests/helpers/canvas/page-scene'
 import { selectNode } from '#tests/helpers/components/properties'
-import { propertyField } from '#tests/helpers/properties'
+import { propertyField, propertySection } from '#tests/helpers/properties'
 import { getNodeById, getSelectedNode } from '#tests/helpers/store'
 
 const editor = useEditorSetup()
@@ -200,4 +200,169 @@ test('NumberField keeps the unit after the number and the caret after a press pa
   await expect(input).toHaveValue('1000')
   await input.press('Escape')
   editor.canvas.assertNoErrors()
+})
+
+/** Presses the field and drags it sideways, still holding the button. */
+async function pressAndDrag(field: ReturnType<typeof xField>, dx = 18) {
+  const { page } = editor
+  await field.scrollIntoViewIfNeeded()
+  const box = expectDefined(await field.boundingBox(), 'field bounds')
+  const x = box.x + box.width / 4
+  const y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + dx, y, { steps: 6 })
+  await expect(field).toHaveAttribute('data-scrubbing', '')
+}
+
+test('Escape cancels a number field drag without clearing the layer selection', async () => {
+  const { page, canvas } = editor
+  const field = xField()
+  const before = expectDefined(await getSelectedNode(page), 'selected layer')
+  await pressAndDrag(field)
+  await expect(field).not.toHaveAttribute('aria-valuenow', String(before.x))
+  // Held down, the key repeats; none of them reach the canvas.
+  await page.keyboard.down('Escape')
+  await expect(field).not.toHaveAttribute('data-scrubbing')
+  await page.keyboard.down('Escape')
+  await page.keyboard.up('Escape')
+  await page.mouse.up()
+  await canvas.waitForRender()
+  const after = await getSelectedNode(page)
+  expect(after?.id).toBe(before.id)
+  expect(after?.x).toBe(before.x)
+
+  // Once let go, the next Escape is the canvas's again.
+  await page.keyboard.press('Escape')
+  expect(await getSelectedNode(page)).toBeNull()
+  canvas.assertNoErrors()
+})
+
+test('Escape during a drag puts back each layer of a mixed selection', async () => {
+  const { page, canvas } = editor
+  const ids = await page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const pageId = store.state.currentPageId
+    const nodes = [
+      { x: 100, opacity: 0.8, cornerRadius: 4, strokeMiterLimit: 4 },
+      { x: 250, opacity: 0.4, cornerRadius: 12, strokeMiterLimit: 8 },
+      { x: 480, opacity: 0.6, cornerRadius: 0, strokeMiterLimit: 6 }
+    ].map((values) =>
+      store.graph.createNode('RECTANGLE', pageId, { y: 300, width: 80, height: 80, ...values })
+    )
+    store.undo.clear()
+    store.select(nodes.map((node) => node.id))
+    return nodes.map((node) => node.id)
+  })
+  const read = () =>
+    page.evaluate((nodeIds) => {
+      const store = window.openPencil?.getStore?.()
+      return {
+        canUndo: store?.undo.canUndo,
+        layers: nodeIds.map((id) => {
+          const node = store?.graph.getNode(id)
+          return [node?.x, node?.opacity, node?.cornerRadius]
+        })
+      }
+    }, ids)
+  const before = await read()
+  const appearance = propertySection(page, 'Appearance')
+  for (const field of [
+    appearance.locator('[data-property="opacity"]'),
+    propertyField(page, 'cornerRadius'),
+    propertyField(page, 'selection-spacing')
+  ]) {
+    await expect(field).toHaveAttribute('data-mixed')
+    await pressAndDrag(field)
+    expect((await read()).layers).not.toEqual(before.layers)
+    // The field follows the drag, so it shows the one value the layers now share.
+    await expect(field).toHaveAttribute('aria-valuenow')
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await canvas.waitForRender()
+    expect(await read()).toEqual(before)
+  }
+  canvas.assertNoErrors()
+})
+
+test('Escape during a text field drag keeps the text style', async () => {
+  const { page, canvas } = editor
+  const id = await page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const text = store.graph.createNode('TEXT', store.state.currentPageId, {
+      text: 'Styled',
+      fontSize: 20,
+      width: 100,
+      height: 24,
+      textStyleId: 'linked-style'
+    })
+    store.select([text.id])
+    store.undo.clear()
+    return text.id
+  })
+  const read = () =>
+    page.evaluate((nodeId) => {
+      const node = window.openPencil?.getStore?.().graph.getNode(nodeId)
+      return {
+        fontSize: node?.fontSize,
+        paragraphSpacing: node?.paragraphSpacing,
+        textStyleId: node?.textStyleId,
+        canUndo: window.openPencil?.getStore?.().undo.canUndo
+      }
+    }, id)
+  const before = await read()
+  for (const [property, key] of [
+    ['fontSize', 'fontSize'],
+    ['paragraph-spacing', 'paragraphSpacing']
+  ] as const) {
+    const field = propertyField(page, property)
+    await pressAndDrag(field)
+    const dragged = await read()
+    expect(dragged[key]).not.toBe(before[key])
+    await expect(field).toHaveAttribute('aria-valuenow', String(dragged[key]))
+    expect(dragged.textStyleId).toBeNull()
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await canvas.waitForRender()
+    expect(await read()).toEqual(before)
+    await expect(field).toHaveAttribute('aria-valuenow', String(before[key]))
+  }
+  canvas.assertNoErrors()
+})
+
+test('spacing dragged until the layers overlap keeps its field and is one undo step', async () => {
+  const { page, canvas } = editor
+  const ids = await page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const nodes = [100, 185, 270].map((x) =>
+      store.graph.createNode('RECTANGLE', store.state.currentPageId, {
+        x,
+        y: 300,
+        width: 80,
+        height: 80
+      })
+    )
+    store.undo.clear()
+    store.select(nodes.map((node) => node.id))
+    return nodes.map((node) => node.id)
+  })
+  const xs = () =>
+    page.evaluate(
+      (nodeIds) => nodeIds.map((id) => window.openPencil?.getStore?.().graph.getNode(id)?.x),
+      ids
+    )
+  const field = propertyField(page, 'selection-spacing')
+  await expect(field).toHaveAttribute('aria-valuenow', '5')
+  await pressAndDrag(field, -18)
+  await expect(field).toHaveAttribute('aria-valuenow', '-13')
+  expect(await xs()).toEqual([100, 167, 234])
+  await page.mouse.up()
+  await canvas.waitForRender()
+  expect(await xs()).toEqual([100, 167, 234])
+  await canvas.undo()
+  expect(await xs()).toEqual([100, 185, 270])
+  canvas.assertNoErrors()
 })

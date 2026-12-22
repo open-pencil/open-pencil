@@ -1,1 +1,0 @@
-- Icon buttons for layout flow, text resizing, and stroke caps and joins show their tooltips on keyboard focus too.

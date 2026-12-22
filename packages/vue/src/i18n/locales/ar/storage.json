@@ -16,5 +16,6 @@
   "bucket": "الحاوية (Bucket)",
   "region": "المنطقة",
   "accessKeyID": "معرّف مفتاح الوصول",
-  "secretAccessKey": "مفتاح الوصول السري"
+  "secretAccessKey": "مفتاح الوصول السري",
+  "providerS3Description": "AWS S3 وBackblaze B2 وCloudflare R2 وMinIO ووحدات التخزين المتوافقة"
 }

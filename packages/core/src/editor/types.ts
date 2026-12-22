@@ -409,6 +409,11 @@ export interface EditorEvents extends SceneGraphEvents {
    * meanwhile is undone. The history is unchanged.
    */
   'edit:discarded': () => void
+  /**
+   * An edit ended without a step but kept what it changed, as one whose layers were renamed while
+   * it waited does, so the document holds changes outside the history.
+   */
+  'edit:unrecorded': () => void
   /** A press of the pen, before it acts; `cancelGesture` refuses it. */
   'pen:pressed': (event: PenPressEvent) => void
   /** The release ending a press of the pen, before it commits; `cancelGesture` takes it back. */

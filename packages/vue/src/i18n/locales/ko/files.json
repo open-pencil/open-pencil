@@ -77,5 +77,11 @@
   "deleteDocumentDescription": "이 문서를 열 수 있는 모든 사용자에게서 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
   "deleteDocumentFailed": "“{name}”을(를) 삭제하지 못했습니다. 다시 시도하세요.",
   "saveAsPrompt": "다른 이름으로 저장:",
-  "browserFileAPINotSupported": "사용 중인 브라우저가 로컬 파일 API를 지원하지 않습니다. 파일이 원래 위치에 저장되지 않고 다운로드됩니다."
+  "browserFileAPINotSupported": "사용 중인 브라우저가 로컬 파일 API를 지원하지 않습니다. 파일이 원래 위치에 저장되지 않고 다운로드됩니다.",
+  "preparingDocument": "문서 준비 중",
+  "designFileType": "디자인 파일",
+  "libraryFileType": "라이브러리 파일",
+  "figmaFileType": "Figma 파일",
+  "figJamFileType": "FigJam 보드",
+  "figmaSlidesFileType": "Figma Slides 프레젠테이션"
 }

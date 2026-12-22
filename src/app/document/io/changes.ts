@@ -32,7 +32,8 @@ const EDITING_HISTORY_CHANGES: ReadonlySet<HistoryChange> = new Set([
  * waits for that edit's step. A change applied outside edits (`SceneGraph.runOutsideEdits`), such
  * as a collaborator's, is outside the history at once, even while an edit is open. An edit or batch that ends without one, rolled back, cancelled, or
  * changing nothing, undid what it changed, so the document is as the history says once no other
- * edit is still open.
+ * edit is still open. One that ends without a step but keeps its changes made them outside the
+ * history.
  */
 export function createDocumentChanges(editor: Editor) {
   const revision = ref(0)
@@ -159,7 +160,8 @@ export function createDocumentChanges(editor: Editor) {
       graphReplacementRevision = revision.value
     }),
     editor.onEditorEvent('history:changed', historyChanged),
-    editor.onEditorEvent('edit:discarded', editDiscarded)
+    editor.onEditorEvent('edit:discarded', editDiscarded),
+    editor.onEditorEvent('edit:unrecorded', changed)
   ]
 
   /**

@@ -77,5 +77,11 @@
   "deleteDocumentDescription": "Il documento viene eliminato per tutti coloro che possono aprirlo. L’operazione non può essere annullata.",
   "deleteDocumentFailed": "Impossibile eliminare «{name}». Riprova.",
   "saveAsPrompt": "Salva con nome:",
-  "browserFileAPINotSupported": "Il browser non supporta l’API dei file locali. I file verranno scaricati anziché salvati nella posizione corrente."
+  "browserFileAPINotSupported": "Il browser non supporta l’API dei file locali. I file verranno scaricati anziché salvati nella posizione corrente.",
+  "preparingDocument": "Preparazione del documento",
+  "designFileType": "File di design",
+  "libraryFileType": "File di libreria",
+  "figmaFileType": "File Figma",
+  "figJamFileType": "Lavagna FigJam",
+  "figmaSlidesFileType": "Presentazione Figma Slides"
 }

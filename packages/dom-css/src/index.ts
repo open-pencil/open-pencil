@@ -19,6 +19,10 @@ export {
 } from './import/html'
 export { compileTailwindCSS } from './import/tailwind'
 export {
+  setTailwindStylesheetLocator,
+  type TailwindStylesheetLocator
+} from './tailwind/stylesheets'
+export {
   parseFontFaceRules,
   parseStylesheetImports,
   type CSSFontFaceRule

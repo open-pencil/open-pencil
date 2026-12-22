@@ -126,10 +126,14 @@ export * from './admin'
 export {
   cloudPresenceSchema,
   collaborationPrincipalSchema,
+  collaborationReadOnlySchema,
+  collaborationTicketRequestSchema,
   collaborationTicketSchema,
   type CloudPresence,
   type CollaborationPrincipal,
-  type CollaborationTicket
+  type CollaborationReadOnly,
+  type CollaborationTicket,
+  type CollaborationTicketRequest
 } from './collaboration'
 export * from './relay'
 export {

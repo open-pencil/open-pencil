@@ -51,5 +51,12 @@
   "stylisticSet": "Jeu stylistique {number}",
   "characterVariants": "Variantes de caractères",
   "characterVariant": "Variante de caractère {number}",
-  "otherFeatures": "Autres fonctionnalités"
+  "otherFeatures": "Autres fonctionnalités",
+  "axisWeight": "Graisse",
+  "axisWidth": "Largeur",
+  "axisSlant": "Inclinaison",
+  "axisItalic": "Italique",
+  "axisOpticalSize": "Taille optique",
+  "axisFill": "Remplissage",
+  "axisGrade": "Grade"
 }

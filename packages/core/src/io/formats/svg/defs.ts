@@ -27,6 +27,7 @@ import type { SVGBooleanOutlines } from './boolean/outline'
 import type { ExportEffectWarning } from './effects'
 import { svg, type SVGNode } from './node'
 import { round } from './paths'
+import type { SVGTextStrokes } from './strokes'
 import type { SVGTextLayout } from './text/lines'
 
 export interface SVGExportContext {
@@ -45,6 +46,8 @@ export interface SVGExportContext {
   textLayout?: SVGTextLayout
   /** Combined shapes of boolean operations. Without them, saved fill geometry stands in. */
   booleanOutlines?: SVGBooleanOutlines
+  /** Outlines of text strokes. Without them, the stroke geometry a file saved stands in. */
+  textStrokes?: SVGTextStrokes
   /**
    * Strokes vectors and lines on their paths, centred and without arrowheads, as the canvas
    * draws a stroke a timeline trims, rather than from the outline saved for the whole stroke.
