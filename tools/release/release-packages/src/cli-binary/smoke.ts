@@ -33,7 +33,7 @@ const COMMANDS = [
   ['export', 'diagram.mmd', '-f', 'png', '-o', 'diagram.png']
 ]
 
-/** Fails when a command does, with what it printed, or when the page's bundled font is missing. */
+/** Fails when a command does, with what it printed, or when the page's bundled font is not available. */
 export async function smokeCLI({ program, image }: SmokeOptions): Promise<void> {
   const folder = await mkdtemp(join(tmpdir(), 'openpencil-smoke-'))
   try {
@@ -50,15 +50,16 @@ export async function smokeCLI({ program, image }: SmokeOptions): Promise<void> 
     const openpencil = (args: string[]) =>
       run(command, [...prefix, ...args], { cwd: folder, timeout: COMMAND_TIMEOUT_MS })
     for (const args of COMMANDS) await openpencil(args)
-    // Reports on fonts without downloading any.
+    // Reports on fonts without downloading any, so the page's comes from the program or nowhere.
     const fonts = await openpencil(['fonts', 'page.fig', '--json'])
     const report: unknown = JSON.parse(fonts.stdout)
-    if (!(
-      typeof report === 'object' &&
-      report !== null &&
-      Reflect.get(report, 'faithful') === true
-    ))
-      throw new Error(`A bundled font is missing:\n${fonts.stdout}`)
+    const faces: unknown =
+      typeof report === 'object' && report ? Reflect.get(report, 'faces') : null
+    const available = (face: unknown) =>
+      typeof face === 'object' && face !== null && Reflect.get(face, 'status') === 'available'
+    if (!Array.isArray(faces) || faces.length === 0 || !faces.every(available)) {
+      throw new Error(`The page's bundled font is missing:\n${fonts.stdout}`)
+    }
   } finally {
     await rm(folder, { recursive: true, force: true })
   }
