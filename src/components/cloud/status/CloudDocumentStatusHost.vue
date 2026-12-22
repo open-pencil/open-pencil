@@ -151,9 +151,10 @@ async function confirm(picked: CloudConflictChoice) {
     }
     // Resolved elsewhere meanwhile: the choice opens again for a save that conflicted since. A
     // copy keeping both made before the original refused stays, and the person is told of it.
-    const reopened = await openConflict()
+    // Said at once: reopening waits on reads, the server's among them.
     if (error.keptCopy) toast.info(t.value.conflictCopyKept({ name: error.keptCopy.name }))
-    else if (reopened) toast.info(t.value.statusConflictDetail)
+    const reopened = await openConflict()
+    if (!error.keptCopy && reopened) toast.info(t.value.statusConflictDetail)
   }
 }
 

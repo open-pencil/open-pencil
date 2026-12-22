@@ -140,7 +140,8 @@ async function showStorageDocument(
   binding: StorageDocumentBinding,
   document: StorageDocument,
   load: EditorPreparationHandle,
-  given?: StorageContentWithBase
+  given?: StorageContentWithBase,
+  beforeReplace?: () => void
 ): Promise<void> {
   // A document an app created through the API holds nothing yet: it opens empty, as a document
   // made here starts, and its first save gives it its first revision.
@@ -164,12 +165,22 @@ async function showStorageDocument(
   const file = figFile(bytes, document.name)
   load.update({ phase: 'decoding', detail: document.name })
   const imported = await readFigDocument(file, load.signal)
+  beforeReplace?.()
   await showImportedGraph(
     store,
     imported,
     () => store.setStorageDocumentSource(binding, document.name, base),
-    load
+    load,
+    beforeReplace
   )
+}
+
+/** A tab that moved to another document while what it reloads was read and decoded. */
+class TabMovedError extends Error {
+  constructor() {
+    super('The tab moved to another document')
+    this.name = 'TabMovedError'
+  }
 }
 
 /**
@@ -185,16 +196,26 @@ export async function reloadStorageDocumentInTab(
   if (!binding || store.getStorageBinding() !== binding) return
   const name = store.state.documentName
   const load = store.preparationController.begin({ kind: 'storage-open', subject: name })
+  // Checked again once the content is decoded, before the tab's graph is replaced.
+  const stillBound = () => {
+    if (store.getStorageBinding() !== binding) throw new TabMovedError()
+  }
   try {
     await showStorageDocument(
       store,
       binding,
       { id: binding.documentId, name, updatedAt: new Date().toISOString() },
       load,
-      content
+      content,
+      stillBound
     )
     load.complete()
   } catch (error) {
+    // Nothing failed: the tab keeps the document it moved to.
+    if (error instanceof TabMovedError) {
+      load.cancel('superseded')
+      return
+    }
     failPreparation(load, 'read-failed', error)
     throw error
   }
