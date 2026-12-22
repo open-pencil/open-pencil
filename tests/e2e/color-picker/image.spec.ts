@@ -91,7 +91,7 @@ test('crop resize to fit contains rotated and sheared affine source bounds', asy
     const id = store && [...store.state.selectedIds][0]
     const node = id ? store.graph.getNode(id) : null
     const paint = node?.fills[0]
-    if (!node || paint?.type !== 'IMAGE') throw new Error('Missing crop image')
+    if (!store || !node || paint?.type !== 'IMAGE') throw new Error('Missing crop image')
     const cosine = Math.sqrt(3) / 2
     const sine = 0.5
     const transform = {

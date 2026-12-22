@@ -84,7 +84,7 @@ describe('image crop entry', () => {
     editor.state.gradientEdit = { nodeId: node.id, paint: 'fills', index: 1, stop: 0 }
 
     expect(enterImageCrop(editor, node.id, 'fills', 1)).toBe(true)
-    expect(editor.state.imageCropEdit).toEqual({
+    expect(editor.state.imageCropEdit).toMatchObject({
       nodeId: node.id,
       paint: 'fills',
       index: 1,

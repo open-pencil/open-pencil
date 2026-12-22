@@ -112,9 +112,14 @@ async function installImagePaints(
           opacity: 1
         }
       }
+      const stroke = (index: number) => ({
+        ...paint(index, 'strokes'),
+        weight: 1,
+        align: 'CENTER' as const
+      })
       store.graph.updateNode(node.id, {
         fills: Array.from({ length: fills }, (_, index) => paint(index, 'fills')),
-        strokes: Array.from({ length: strokes }, (_, index) => paint(index, 'strokes'))
+        strokes: Array.from({ length: strokes }, (_, index) => stroke(index))
       })
       if (active)
         store.state.imageCropEdit = { ...active, nodeId: node.id, aspectRatio: 'original' }
@@ -377,7 +382,7 @@ test('crop mode targets one exact image fill and survives closing its picker', a
       page.evaluate(() => {
         const store = window.openPencil?.getStore?.()
         const nodeId = store && [...store.state.selectedIds][0]
-        const node = nodeId && store.graph.getNode(nodeId)
+        const node = nodeId ? store.graph.getNode(nodeId) : null
         return {
           edit: store?.state.imageCropEdit,
           first: node?.fills[0]?.imageScaleMode,
@@ -422,7 +427,7 @@ test('crop mode targets the selected stroke image paint', async () => {
       page.evaluate(() => {
         const store = window.openPencil?.getStore?.()
         const nodeId = store && [...store.state.selectedIds][0]
-        const node = nodeId && store.graph.getNode(nodeId)
+        const node = nodeId ? store.graph.getNode(nodeId) : null
         return {
           edit: store?.state.imageCropEdit,
           first: node?.strokes[0]?.imageScaleMode,

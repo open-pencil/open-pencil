@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { coverImageTransform } from '@open-pencil/scene-graph/images'
+import { coverImageTransform, imageTransformMetrics } from '@open-pencil/scene-graph/images'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Matrix as FigmaMatrix, Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -49,14 +49,7 @@ function affine(values: readonly number[]): FigmaMatrix {
 }
 
 function reflectedShearTransform(): FigmaMatrix {
-  return affine([
-    -180 / 223,
-    70 / 223,
-    73 / 1338,
-    20 / 223,
-    240 / 223,
-    -22 / 223
-  ])
+  return affine([-180 / 223, 70 / 223, 73 / 1338, 20 / 223, 240 / 223, -22 / 223])
 }
 
 describe('image crop layout', () => {
@@ -200,38 +193,25 @@ describe('image crop affine updates', () => {
     expect(ratio(imageCropCorners(resized, WIDTH, HEIGHT))).toBeCloseTo(ratio(before), 8)
   })
 
-  test('Shift does not override the selected resize aspect mode', () => {
-    const wide = coverImageTransform(WIDTH, HEIGHT, 200, 100)
-    const start = imageCropCorners(wide, WIDTH, HEIGHT)[2]
-    const end = { x: start.x + 25, y: start.y + 70 }
-    const modes = [
-      { ...defaults, ctrlKey: true },
-      { ...defaults, aspectRatio: 'free' as const },
-      { ...defaults, aspectRatio: 1 }
-    ]
+  test.each([
+    { ctrlKey: true, aspectRatio: 'free' as const },
+    { ctrlKey: true, aspectRatio: 1 },
+    { ctrlKey: false, aspectRatio: 'free' as const }
+  ])('Shift preserves the original ratio on transformed shear for %o', (mode) => {
+    const transform = reflectedShearTransform()
+    const before = imageCropCorners(transform, WIDTH, HEIGHT)
+    const start = before[2]
+    const shifted = updateImageCropTransform(
+      transform,
+      WIDTH,
+      HEIGHT,
+      { kind: 'handle', handle: 'south-east' },
+      start,
+      { x: start.x + 25, y: start.y + 70 },
+      { ...defaults, ...mode, shiftKey: true }
+    )
 
-    for (const mode of modes) {
-      const selected = updateImageCropTransform(
-        wide,
-        WIDTH,
-        HEIGHT,
-        { kind: 'handle', handle: 'south-east' },
-        start,
-        end,
-        mode
-      )
-      const shifted = updateImageCropTransform(
-        wide,
-        WIDTH,
-        HEIGHT,
-        { kind: 'handle', handle: 'south-east' },
-        start,
-        end,
-        { ...mode, shiftKey: true }
-      )
-
-      expect(shifted).toEqual(selected)
-    }
+    expect(ratio(imageCropCorners(shifted, WIDTH, HEIGHT))).toBeCloseTo(ratio(before), 8)
   })
 
   test('Alt scales opposite corners around the source image center', () => {
@@ -281,6 +261,32 @@ describe('image crop affine updates', () => {
     const [horizontal] = axes(imageCropCorners(rotated, WIDTH, HEIGHT))
 
     expect((Math.atan2(horizontal.y, horizontal.x) * 180) / Math.PI).toBeCloseTo(15, 7)
+  })
+
+  test('rotation metrics use the physical source axis produced by the gesture', () => {
+    const transform = coverImageTransform(WIDTH, HEIGHT, 300, 200)
+    const corners = imageCropCorners(transform, WIDTH, HEIGHT)
+    const imageCenter = center(corners)
+    const angle = (30 * Math.PI) / 180
+    const rotated = updateImageCropTransform(
+      transform,
+      WIDTH,
+      HEIGHT,
+      { kind: 'handle', handle: 'rotate' },
+      { x: imageCenter.x + 100, y: imageCenter.y },
+      {
+        x: imageCenter.x + Math.cos(angle) * 100,
+        y: imageCenter.y + Math.sin(angle) * 100
+      },
+      defaults
+    )
+    const [sourceAxis] = axes(imageCropCorners(rotated, WIDTH, HEIGHT))
+    const gestureAngle = (Math.atan2(sourceAxis.y, sourceAxis.x) * 180) / Math.PI
+
+    expect(imageTransformMetrics(rotated, WIDTH, HEIGHT, 300, 200)?.rotation).toBeCloseTo(
+      gestureAngle,
+      6
+    )
   })
 
   test('move and rotation preserve reflected shear and determinant sign', () => {
@@ -348,10 +354,7 @@ describe('image crop affine updates', () => {
       { x: east.x - 60, y: east.y + 3 },
       { ...defaults, ctrlKey: true }
     )
-    closeMatrix(
-      resized,
-      affine([-144 / 223, 56 / 223, 146 / 3345, 20 / 223, 240 / 223, -22 / 223])
-    )
+    closeMatrix(resized, affine([-144 / 223, 56 / 223, 146 / 3345, 20 / 223, 240 / 223, -22 / 223]))
   })
 
   test('a near-zero dragged area returns the exact original matrix', () => {

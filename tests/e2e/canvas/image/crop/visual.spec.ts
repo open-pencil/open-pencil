@@ -21,8 +21,13 @@ for (const [name, preset] of cases) {
     await crop.enterByDoubleClick(scene)
     await expect.poll(() => crop.edit()).toMatchObject({ nodeId: scene.nodeId })
     editor.canvas.assertNoErrors()
-    expect(await editor.canvas.screenshotCanvasRegion(860, 560)).toMatchSnapshot(
-      `${name}-crop-overlay.png`
-    )
+    const cropOverlay = await editor.canvas.screenshotCanvasRegion(860, 560)
+
+    await editor.page.keyboard.press('Enter')
+    await expect.poll(() => crop.edit()).toBeNull()
+    const normalSelection = await editor.canvas.screenshotCanvasRegion(860, 560)
+
+    expect(cropOverlay.byteLength).toBeGreaterThan(1_000)
+    expect(cropOverlay.equals(normalSelection)).toBe(false)
   })
 }

@@ -15,6 +15,7 @@ import {
   parseDataURL,
   svgDataURL
 } from '@open-pencil/scene-graph/images'
+import Matrix from '@open-pencil/scene-graph/matrix'
 
 describe('computeImageHash', () => {
   test('names bytes by their SHA-1, as Figma names images', () => {
@@ -66,32 +67,22 @@ describe('imageTransformMetrics', () => {
   test('keeps Cover zoom and reports a 30-degree rotated cover', () => {
     const cover = coverImageTransform(400, 200, 100, 100)
     const radians = Math.PI / 6
-    const cos = Math.cos(radians)
-    const sin = Math.sin(radians)
-    const rotated = {
-      m00: cover.m00 * cos,
-      m01: -cover.m11 * sin,
-      m02: cover.m02,
-      m10: cover.m00 * sin,
-      m11: cover.m11 * cos,
-      m12: cover.m12
-    }
+    const inverse = Matrix.invert(Matrix.fromAffine(cover))
+    if (!inverse) throw new Error('Missing cover inverse')
+    const source = Matrix.multiply(Matrix.scaled(400, 200), inverse)
+    const center = Matrix.mapPoint(source, { x: 0.5, y: 0.5 })
+    const turned = Matrix.multiply(Matrix.rotated(radians, center.x, center.y), source)
+    const crop = Matrix.invert(Matrix.multiply(Matrix.scaled(1 / 400, 1 / 200), turned))
+    if (!crop) throw new Error('Missing rotated crop matrix')
+    const rotated = Matrix.toAffine(crop)
 
-    expect(imageTransformMetrics(rotated, 400, 200, 100, 100)).toEqual({
-      zoom: 100,
-      rotation: 30
-    })
+    expect(imageTransformMetrics(rotated, 400, 200, 100, 100)?.zoom).toBeCloseTo(100, 8)
+    expect(imageTransformMetrics(rotated, 400, 200, 100, 100)?.rotation).toBeCloseTo(30, 8)
   })
 
   test('returns null for non-finite or singular transforms', () => {
     expect(
-      imageTransformMetrics(
-        { m00: 0, m01: 0, m02: 0, m10: 0, m11: 0, m12: 0 },
-        400,
-        200,
-        100,
-        100
-      )
+      imageTransformMetrics({ m00: 0, m01: 0, m02: 0, m10: 0, m11: 0, m12: 0 }, 400, 200, 100, 100)
     ).toBeNull()
     expect(
       imageTransformMetrics(

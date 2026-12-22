@@ -95,7 +95,15 @@ export function imageCropDriver(page: () => Page, canvas: () => CanvasHelper) {
       await page().getByRole('option', { name: 'Crop', exact: true }).click()
     },
 
-    async selectCropAspectRatio(label: string, value: number): Promise<void> {
+    async enterExistingPickerCrop(paint: 'fills' | 'strokes', index: number): Promise<void> {
+      const item = propertyItem(page(), paint, index)
+      await item
+        .getByRole('button', { name: paint === 'fills' ? 'Fill' : 'Stroke', exact: true })
+        .click()
+      await page().getByTestId('fill-picker-crop-image').click()
+    },
+
+    async selectCropAspectRatio(label: string, value: ImageCropEdit['aspectRatio']): Promise<void> {
       await page().getByTestId('fill-picker-crop-aspect-ratio').click()
       await page().getByRole('option', { name: label, exact: true }).click()
       await expect.poll(() => this.edit()).toMatchObject({ aspectRatio: value })

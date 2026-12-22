@@ -1,3 +1,4 @@
+import { coverImageTransform } from '@open-pencil/scene-graph/images'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
@@ -38,6 +39,25 @@ function angle(corners: readonly Vector[], horizontal: boolean) {
   const direction = axis(corners, horizontal)
   return Math.atan2(direction.y, direction.x)
 }
+
+test('double-click converts a normal Fill to centered Crop before editing', async () => {
+  const scene = await crop.show('picker', { zoom: 1, panX: 0, panY: 0 })
+  await editor.canvas.clearHistory()
+
+  await crop.enterByDoubleClick(scene)
+
+  const paints = await crop.paints(scene.nodeId)
+  expect(paints.fills.map((paint) => paint.imageScaleMode)).toEqual(['FILL', 'CROP'])
+  expect(paints.fills[1].imageTransform).toEqual(coverImageTransform(180, 120, 96, 64))
+  await expect.poll(() => crop.history()).toEqual({ canUndo: true, canRedo: false })
+
+  await editor.page.keyboard.press('ControlOrMeta+z')
+  await editor.canvas.waitForRender()
+  await expect
+    .poll(() => crop.paints(scene.nodeId))
+    .toMatchObject({ fills: [{ imageScaleMode: 'FILL' }, { imageScaleMode: 'FILL' }] })
+  await expect.poll(() => crop.edit()).toBeNull()
+})
 
 test('double-click enters crop mode and a move is one undo step', async () => {
   const scene = await crop.show('workflow')
@@ -124,6 +144,22 @@ test('a concrete picker ratio reaches a real crop corner drag', async () => {
   const corners = await crop.corners()
   if (!corners) throw new Error('Missing ratio-constrained crop corners')
   expect(sourceBasisRatio(corners)).toBeCloseTo(1, 6)
+})
+
+test('Shift preserves the original ratio with Free selected on sheared geometry', async () => {
+  const scene = await crop.show('sheared', { zoom: 1, panX: 0, panY: 0 })
+  await crop.enterByDoubleClick(scene)
+  await crop.enterPickerPaint('fills', 0)
+  await crop.selectCropAspectRatio('Free', 'free')
+  const before = await crop.corners()
+  if (!before) throw new Error('Missing sheared crop corners')
+
+  const corner = await crop.handle('south-east')
+  await editor.canvas.shiftDrag(corner.x, corner.y, corner.x + 56, corner.y + 30)
+
+  const after = await crop.corners()
+  if (!after) throw new Error('Missing Shift-resized crop corners')
+  expect(sourceBasisRatio(after)).toBeCloseTo(sourceBasisRatio(before), 6)
 })
 
 test('the canvas dispatcher forwards crop modifiers at 200% on reflected geometry', async () => {
@@ -271,6 +307,26 @@ test('selection, page, paint deletion, node deletion, and read-only clear crop m
   await expect.poll(() => crop.paints(scene.nodeId)).toEqual(readOnlyBefore)
   expect(await crop.transferState()).toEqual(readOnlyState)
   await crop.setReadOnly(false)
+})
+
+test('removing an earlier crop paint in a three-paint list ends instead of retargeting crop', async () => {
+  const scene = await crop.show('workflow')
+  await editor.page.evaluate((nodeId) => {
+    const store = window.openPencil?.getStore?.()
+    const node = store?.graph.getNode(nodeId)
+    const paint = node?.fills[0]
+    if (!store || !node || !paint) throw new Error('Missing three-paint fixture')
+    store.graph.updateNode(nodeId, { fills: [...node.fills, structuredClone(paint)] })
+  }, scene.nodeId)
+  await crop.select(scene.nodeId)
+  await crop.enterExistingPickerCrop('fills', 1)
+  const edit = await crop.edit()
+  expect(edit?.index).toBe(1)
+
+  await crop.removePaint(scene.nodeId, 'fills', 0)
+
+  await expect.poll(() => crop.edit()).toBeNull()
+  expect(await crop.layout()).toBeNull()
 })
 
 test('a no-op crop session preserves image bytes, graph data, and history', async () => {
