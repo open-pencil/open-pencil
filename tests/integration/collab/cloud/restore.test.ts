@@ -265,6 +265,31 @@ describe('a room restored again after its restore failed', () => {
     expect(await queued()).toBe(0)
     expect(await local()).toEqual(storage.stored())
   })
+
+  test('drops the room’s save once its tab restored another document meanwhile', async () => {
+    const { inRoom } = await restoredOverRoomSave()
+    spyOn(storage.provider.adapter, 'getDocument').mockRejectedValueOnce(new Error('offline'))
+    await expect(restartCloudRoom(inRoom)).rejects.toThrow('offline')
+    // The tab moves to another document, which is restored too, and comes back.
+    const other = { ...binding, documentId: crypto.randomUUID() }
+    storage.provider.saveElsewhere(other.documentId, new Uint8Array(storage.stored()))
+    // This device has a copy of it, as one opened before.
+    await storage.store.writeCanvas({
+      ...binding,
+      id: other.documentId,
+      name: 'Other',
+      figBytes: new Uint8Array(storage.stored())
+    })
+    const base = { localRevision: null, remoteRevision: null }
+    inRoom.setStorageDocumentSource(other, 'Other', base)
+    await restartCloudRoom(inRoom)
+    inRoom.setStorageDocumentSource(binding, 'Design', base)
+
+    await restartCloudRoom(inRoom)
+
+    expect(await queued()).toBe(0)
+    expect(await local()).toEqual(storage.stored())
+  })
 })
 
 describe('a room found restored once its tab moved to another document', () => {
