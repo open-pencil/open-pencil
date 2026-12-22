@@ -1,4 +1,5 @@
 import { layerComponents, layerMarkup, type ComponentStyling } from '@open-pencil/dom-css/export'
+import { html } from '@open-pencil/emit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { vectorElement } from './formats/html/vectors'
@@ -35,7 +36,7 @@ export async function layerCode(
   const lottieFile = await lottieFileSource(graph, layerIds)
   if (framework === 'html') {
     const {
-      html,
+      html: markup,
       css,
       layerIds: drawn,
       images,
@@ -43,8 +44,8 @@ export async function layerCode(
     } = await layerMarkup(graph, layerIds, { vectorElement, lottieFile, styling })
     // The stylesheet's own element comes first and the scripts last, and they draw no layer.
     const parts = [
-      ...(css ? [`<style>\n${css}\n</style>`] : []),
-      html,
+      ...(css ? [html.styleElement(`\n${css}\n`)] : []),
+      markup,
       ...scripts.map((script) => `<script>${script}</script>`)
     ]
     const page: CodeFile = {

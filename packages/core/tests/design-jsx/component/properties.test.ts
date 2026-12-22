@@ -31,6 +31,12 @@ test('only instances take property values; layers bind fields to property()', ()
   expectTypeOf<Parameters<typeof Text>[0]['visible']>().toEqualTypeOf<
     boolean | ComponentProperty<boolean> | undefined
   >()
+  // Text props are free for an instance's component to name its variants and properties with.
+  expectTypeOf<Parameters<typeof Instance>[0]['size']>().toEqualTypeOf<unknown>()
+  expectTypeOf<Parameters<typeof Instance>[0]['textAlign']>().toEqualTypeOf<unknown>()
+  expectTypeOf<Parameters<typeof Instance>[0]['opacity']>().toEqualTypeOf<
+    Parameters<typeof Frame>[0]['opacity']
+  >()
 })
 
 async function setup() {

@@ -6,7 +6,7 @@ import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 
 import { animationsEnabled } from '@/app/shell/motion'
 import { usePermissionQuestions } from '@/app/shell/permission/questions'
-import { usePermissionWindow } from '@/app/shell/permission/window'
+import { MAX_PAGE_HEIGHT, usePermissionWindow } from '@/app/shell/permission/window'
 import { useAppTheme } from '@/app/shell/theme'
 import PermissionQuestion from '@/components/permission/PermissionQuestion.vue'
 
@@ -43,6 +43,7 @@ function answerCurrent(option: string | null) {
     :key="current.id"
     :question="current"
     :waiting="questions.length - 1"
+    :style="{ '--permission-max-height': `${MAX_PAGE_HEIGHT}px` }"
     @answer="answerCurrent"
   />
 </template>

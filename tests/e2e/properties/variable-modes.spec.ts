@@ -3,7 +3,7 @@ import { propertySection } from '#tests/helpers/properties'
 
 const editor = useEditorSetup()
 
-test('a frame’s theme row shows the inherited mode, sets another for what is in it, and Auto clears it', async () => {
+test('Apply variable mode sets a frame’s theme for what is in it, shows it as a row, and Auto clears it', async () => {
   const ids = await editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
@@ -11,7 +11,7 @@ test('a frame’s theme row shows the inherited mode, sets another for what is i
     const theme = graph.createCollection('Theme')
     graph.renameMode(theme.id, theme.defaultModeId, 'Light')
     graph.createMode(theme.id, 'Dark')
-    // Nothing binds a Theme variable yet: the row is there to pick the theme first.
+    // Nothing binds a Theme variable yet: the menu is there to pick the theme first.
     const frame = store.createShape('FRAME', 100, 100, 200, 160)
     const card = store.createShape('RECTANGLE', 20, 20, 80, 80, frame)
     store.select([frame])
@@ -28,20 +28,21 @@ test('a frame’s theme row shows the inherited mode, sets another for what is i
       { id, collection: ids.theme }
     )
 
-  const row = propertySection(editor.page, 'Appearance').locator('[data-variable-mode-row]')
-  await expect(row).toHaveCount(1)
-  await expect(row).toContainText('Theme')
-  const select = row.getByRole('combobox', { name: 'Theme' })
-  await expect(select).toHaveText('Auto (Light)')
+  const appearance = propertySection(editor.page, 'Appearance')
+  const row = appearance.locator('[data-variable-mode-row]')
+  await expect(row).toHaveCount(0)
 
-  await select.click()
-  await editor.page.getByRole('option', { name: 'Dark', exact: true }).click()
+  await appearance.getByRole('button', { name: 'Apply variable mode' }).click()
+  await editor.page.getByRole('menuitem', { name: 'Theme' }).press('ArrowRight')
+  await expect(editor.page.getByRole('menuitemradio', { name: 'Auto (Light)' })).toBeChecked()
+  await editor.page.getByRole('menuitemradio', { name: 'Dark', exact: true }).press('Enter')
+  const select = row.getByRole('combobox', { name: 'Theme' })
   await expect(select).toHaveText('Dark')
   expect(await modeOf(ids.card)).toBe('Dark')
 
   await select.click()
   await editor.page.getByRole('option', { name: 'Auto (Light)', exact: true }).click()
-  await expect(select).toHaveText('Auto (Light)')
+  await expect(row).toHaveCount(0)
   expect(await modeOf(ids.frame)).toBe('Light')
   editor.canvas.assertNoErrors()
 })

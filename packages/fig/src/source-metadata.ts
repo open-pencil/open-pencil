@@ -1,12 +1,14 @@
 import type { FigmaSourcePayload, SceneNode } from '@open-pencil/scene-graph'
 
+import { FONT_FEATURE_FIELDS } from './node-change/font/features'
+
 interface FigmaSourceCarrier {
   source: Omit<SceneNode['source'], 'editedFields'> &
     Partial<Pick<SceneNode['source'], 'editedFields'>>
 }
 
 const RAW_SIZE_KEYS = new Set(['width', 'height'])
-const RAW_TRANSFORM_KEYS = new Set(['x', 'y', 'rotation', 'flipX', 'flipY'])
+const RAW_TRANSFORM_KEYS = new Set(['x', 'y', 'rotation', 'skew', 'flipX', 'flipY'])
 
 const TEXT_DERIVED_RAW_FIELDS = [
   'textData',
@@ -80,13 +82,7 @@ const EDITED_RAW_FIELDS: Partial<Record<string, readonly string[]>> = {
   hangingList: ['hangingList', ...TEXT_DERIVED_RAW_FIELDS],
   fontVariations: ['fontVariations', ...TEXT_DERIVED_RAW_FIELDS],
   opticalSizeFromFontSize: ['detachOpticalSizeFromFontSize', ...TEXT_DERIVED_RAW_FIELDS],
-  fontFeatures: [
-    'fontVariantCommonLigatures',
-    'fontVariantContextualLigatures',
-    'toggledOnOTFeatures',
-    'toggledOffOTFeatures',
-    ...TEXT_DERIVED_RAW_FIELDS
-  ],
+  fontFeatures: [...FONT_FEATURE_FIELDS, ...TEXT_DERIVED_RAW_FIELDS],
   minWidth: ['minSize'],
   minHeight: ['minSize'],
   maxWidth: ['maxSize'],

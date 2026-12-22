@@ -74,7 +74,10 @@ const IMAGE_CORNERS: Vector[] = [
   { x: 0, y: IMAGE_HEIGHT }
 ]
 
-type Placed = Pick<SceneNode, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'flipX' | 'flipY'>
+type Placed = Pick<
+  SceneNode,
+  'x' | 'y' | 'width' | 'height' | 'rotation' | 'skew' | 'flipX' | 'flipY'
+>
 
 function gradientOnPage(fill: Fill, layer: Placed): Vector[] {
   const toUnit = Matrix.fromAffine(
@@ -192,7 +195,7 @@ describe('flatten keeps paint placement', () => {
   })
 
   test('a rotated layer keeps its gradient and crop where they drew', async () => {
-    const source = { x: 50, y: 10, width: 30, height: 20, rotation: 30 }
+    const source = { x: 50, y: 10, width: 30, height: 20, rotation: 30, skew: 0 }
     const gradient = await flattenBesideEmpty({ ...source, fills: [LINEAR] })
     expectSamePoints(
       gradientOnPage(gradient.fill, gradient.vector),

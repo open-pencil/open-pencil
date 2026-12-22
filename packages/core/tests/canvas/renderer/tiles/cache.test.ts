@@ -5,6 +5,10 @@ import { asDouble } from '#core-tests/canvas/helpers'
 import type { Image as CKImage } from '@open-pencil/canvaskit'
 
 import { TileImageCache, type RenderedTile } from '#core/canvas/renderer/tiles'
+import type { TileView } from '#core/canvas/renderer/tiles/cache'
+import { ChangePresentation } from '#core/canvas/renderer/tiles/changes'
+import type { TileKey } from '#core/canvas/renderer/tiles/geometry'
+import { resolveVisible } from '#core/canvas/renderer/tiles/presentation'
 
 function tile(x: number): RenderedTile {
   const image = asDouble<CKImage>({
@@ -206,6 +210,93 @@ describe('tile fallback lookup', () => {
     expect(cache.fallbackCoverage(key, levels, null, 'previous')?.tiles[0]?.image).not.toBe(
       redrawn.image
     )
+    cache.clear()
+  })
+
+  test('shows another level from before a change where a tile was first drawn during it', () => {
+    const cache = new TileImageCache()
+    const pageCopy = tileAt(0.25, 0, 0)
+    cache.install(pageCopy, 1)
+    cache.invalidateBounds('page', { minX: 0, minY: 0, maxX: 10, maxY: 10 }, 2)
+    const firstDrawn = tileAt(1, 0, 0)
+    cache.install(firstDrawn, 2)
+    const { key } = firstDrawn
+    const resolve = (view: TileView) =>
+      resolveVisible(cache, [{ key, tile: cache.get(key) }], 'page', 1, null, view)
+
+    expect(resolve('latest').exact.map(({ tile }) => tile.image)).toEqual([firstDrawn.image])
+    const before = resolve('previous')
+    expect(before.exact).toEqual([])
+    expect(before.fallback.flatMap(({ tiles }) => tiles.map((tile) => tile.image))).toEqual([
+      pageCopy.image
+    ])
+    cache.clear()
+  })
+
+  test('does not hold the page from before a change where that leaves a hole', () => {
+    const cache = new TileImageCache()
+    const bounds = { minX: 0, minY: 0, maxX: 10, maxY: 10 }
+    const outdated = tileAt(1, 0, 0)
+    cache.install(outdated, 1)
+    cache.invalidateBounds('page', { ...bounds, maxX: 1000 }, 2)
+    const firstDrawn = tileAt(1, 1, 0)
+    cache.install(firstDrawn, 2)
+    const content = { minX: 0, minY: 0, maxX: 1024, maxY: 512 }
+    const visible = [outdated.key, firstDrawn.key].map((key) => ({ key, tile: cache.get(key) }))
+    const { presentation, holding } = new ChangePresentation(cache, () => 0).present(
+      (view) => resolveVisible(cache, visible, 'page', 1, content, view),
+      content
+    )
+    expect(holding).toBe(false)
+    expect(presentation.exact.map(({ tile }) => tile.image)).toEqual([
+      outdated.image,
+      firstDrawn.image
+    ])
+    cache.clear()
+  })
+
+  test('shows a partly covered change rather than a bare page from before it', () => {
+    const cache = new TileImageCache()
+    const content = { minX: 0, minY: 0, maxX: 512, maxY: 512 }
+    cache.invalidateBounds('page', content, 2)
+    // One of the four finer tiles is drawn, all of them missing before the change.
+    const finer = tileAt(2, 0, 0)
+    cache.install(finer, 2)
+    const key = { pageId: 'page', level: 1, x: 0, y: 0 }
+    const { presentation, holding } = new ChangePresentation(cache, () => 0).present(
+      (view) => resolveVisible(cache, [{ key, tile: null }], 'page', 1, content, view),
+      content
+    )
+    expect(holding).toBe(false)
+    expect(presentation.fallback.flatMap(({ tiles }) => tiles.map((tile) => tile.image))).toEqual([
+      finer.image
+    ])
+    cache.clear()
+  })
+
+  test('does not go back to the page from before a change once it showed the change', () => {
+    const cache = new TileImageCache()
+    const content = { minX: 0, minY: 0, maxX: 1536, maxY: 512 }
+    const [redrawn, waiting] = [tileAt(1, 0, 0), tileAt(1, 1, 0)]
+    cache.install(redrawn, 1)
+    cache.install(waiting, 1)
+    cache.invalidateBounds('page', content, 2)
+    const after = tileAt(1, 0, 0)
+    cache.install(after, 2)
+    const firstDrawn = tileAt(1, 2, 0)
+    cache.install(firstDrawn, 2)
+    const changes = new ChangePresentation(cache, () => 0)
+    const present = (keys: TileKey[]) =>
+      changes.present((view) => {
+        const visible = keys.map((key) => ({ key, tile: cache.get(key) }))
+        return resolveVisible(cache, visible, 'page', 1, content, view)
+      }, content)
+
+    expect(present([after.key, waiting.key, firstDrawn.key]).holding).toBe(false)
+    // The view leaves the place that had no tile before the change, which is still being drawn.
+    const { presentation, holding } = present([after.key, waiting.key])
+    expect(holding).toBe(false)
+    expect(presentation.exact.map(({ tile }) => tile.image)).toEqual([after.image, waiting.image])
     cache.clear()
   })
 

@@ -1,3 +1,4 @@
+import { SIZE_FIELDS, TRANSFORM_FIELDS } from './fields/geometry'
 import { textCacheInvalidationChanges } from './text/picture'
 import type { SceneNode } from './types'
 import { normalizeVectorNetwork } from './vector-network'
@@ -11,13 +12,8 @@ type PreviewGraph = {
 }
 
 const LAYOUT_AFFECTING_KEYS = new Set<string>([
-  'x',
-  'y',
-  'width',
-  'height',
-  'rotation',
-  'flipX',
-  'flipY',
+  ...TRANSFORM_FIELDS,
+  ...SIZE_FIELDS,
   'parentId',
   'childIds',
   'layoutMode',

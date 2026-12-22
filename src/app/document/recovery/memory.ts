@@ -46,9 +46,11 @@ export function createMemoryRecoveryStore(): RecoveryStore {
       snapshots.delete(id)
       covers.delete(id)
     },
-    async claim(id: string, sessionId: string) {
+    async claim(id: string, sessionId: string, from: string) {
       const snapshot = snapshots.get(id)
-      if (snapshot) snapshots.set(id, { ...snapshot, sessionId })
+      if (!snapshot || snapshot.sessionId !== from) return false
+      snapshots.set(id, { ...snapshot, sessionId })
+      return true
     },
     async clear() {
       snapshots.clear()

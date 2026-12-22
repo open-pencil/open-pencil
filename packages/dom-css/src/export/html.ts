@@ -1,19 +1,27 @@
 import { escapeAttribute, escapeText } from 'entities'
+import { omit } from 'es-toolkit/object'
 import { htmlVoidElements } from 'html-void-elements'
 import { twirl } from 'twirlwind'
 
-import type { DesignDocument, DesignElement, DesignNode, DesignText } from '../types'
+import { splitSupported } from '../supports'
+import type {
+  DesignDocument,
+  DesignElement,
+  DesignNode,
+  DesignStyleDeclaration,
+  DesignText
+} from '../types'
 
 export interface SerializeHTMLOptions {
   style?: 'inline' | 'tailwind'
   /** Custom properties declared in `@theme`; a `var()` naming one becomes its utility. */
   themeVariables?: readonly string[]
   /**
-   * Put each child of an element that holds only elements on its own indented line, for code
-   * people read. Text keeps its whitespace; whitespace between elements in a projected layer
-   * changes nothing, since its children are placed by flex, grid, or absolute position.
+   * Puts each child of an element that holds only elements on its own indented line, for code
+   * people read, where this says whitespace between the element's children changes nothing. An
+   * element it refuses is written on one line with everything inside it.
    */
-  indent?: boolean
+  indent?: (element: DesignElement) => boolean
 }
 
 /**
@@ -41,22 +49,33 @@ function serializeText(node: DesignText): string {
   return escapeText(node.text)
 }
 
-function serializeStyle(node: DesignElement): string | undefined {
-  if (!node.inlineStyle || Object.keys(node.inlineStyle).length === 0) return undefined
-  return Object.entries(node.inlineStyle)
+/**
+ * A style's declarations for every browser as CSS writes them in a rule or a `style` attribute;
+ * none for none. Those for browsers with `corner-shape` take a rule of their own (`supportedRule`).
+ */
+export function styleDeclarations(style: DesignStyleDeclaration | undefined): string | undefined {
+  const declarations = Object.entries(splitSupported(style).plain)
     .filter(([, value]) => value !== '')
     .map(([property, value]) => `${property}: ${value}`)
     .join('; ')
+  return declarations || undefined
 }
+
+/** The Tailwind variant for browsers with `corner-shape`. */
+export const SUPPORTED_VARIANT = 'supports-[corner-shape:round]:'
 
 export function serializeTailwindClasses(
   node: DesignElement,
   themeVariables: readonly string[] = []
 ): string | undefined {
-  const style = serializeStyle(node)
-  if (!style) return undefined
-  const className = twirl(style, { theme: { variables: themeVariables } })
-  return className.length > 0 ? className : undefined
+  const options = { theme: { variables: themeVariables } }
+  const utilities = (style: DesignStyleDeclaration) =>
+    twirl(styleDeclarations(style) ?? '', options)
+  const { plain, supported } = splitSupported(node.inlineStyle)
+  return mergeClassNames(
+    utilities(plain),
+    ...splitWhitespace(utilities(supported)).map((name) => `${SUPPORTED_VARIANT}${name}`)
+  )
 }
 
 export function mergeClassNames(...values: Array<string | undefined>): string | undefined {
@@ -68,18 +87,10 @@ export function mergeClassNames(...values: Array<string | undefined>): string | 
   return className.length > 0 ? className : undefined
 }
 
-function serializeAttrs(node: DesignElement, options: SerializeHTMLOptions): string {
-  const style = serializeStyle(node)
-  const tailwindClass =
-    options.style === 'tailwind'
-      ? serializeTailwindClasses(node, options.themeVariables)
-      : undefined
-  const attrsWithoutStyle = { ...node.attrs }
-  delete attrsWithoutStyle.style
-  const sourceAttrs = options.style === 'tailwind' && tailwindClass ? attrsWithoutStyle : node.attrs
-  const attrs: Record<string, string | undefined> = { ...sourceAttrs }
-  if (tailwindClass) attrs.class = mergeClassNames(node.attrs.class, tailwindClass)
-  if (style && options.style !== 'tailwind') attrs.style = style
+function serializeAttrs(node: DesignElement): string {
+  const style = styleDeclarations(node.inlineStyle)
+  const attrs: Record<string, string | undefined> = { ...node.attrs }
+  if (style) attrs.style = style
   // An attribute without a value, such as `hidden` or a scoped style's `data-v-1a2b3c`, keeps its
   // name: selectors such as `[data-v-1a2b3c]` match it, and dropping it unstyles the element.
   const serialized = Object.entries(attrs)
@@ -92,7 +103,7 @@ function serializeAttrs(node: DesignElement, options: SerializeHTMLOptions): str
 
 /** Static HTML cannot play a shader, so its layer shows the still frame behind its content. */
 const SHADER_FRAME_STYLE =
-  'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;border-radius:inherit;pointer-events:none'
+  'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;border-radius:inherit;corner-shape:inherit;pointer-events:none'
 
 function shaderFrame(node: DesignElement): string {
   const frame = node.shader?.frame
@@ -106,26 +117,40 @@ function serializeElement(
 ): string {
   // SVG names such as `linearGradient` keep their case, as an SVG parser needs them.
   const tagName = node.tagName
-  const attrs = serializeAttrs(node, options)
+  const attrs = serializeAttrs(node)
   if (VOID_ELEMENTS.has(tagName.toLowerCase())) return `<${tagName}${attrs}>`
+  const indented = options.indent?.(node) ?? false
+  const inside = indented ? options : omit(options, ['indent'])
   const children = [
     shaderFrame(node),
-    ...node.children.map((child) => serializeNode(child, options, depth + 1))
+    ...node.children.map((child) => writeNode(child, inside, depth + 1))
   ].filter((child) => child !== '')
   const block =
-    options.indent && children.length > 0 && node.children.every((child) => child.type !== 'text')
+    indented && children.length > 0 && node.children.every((child) => child.type !== 'text')
   if (!block) return `<${tagName}${attrs}>${children.join('')}</${tagName}>`
   const inner = '  '.repeat(depth + 1)
   const outer = '  '.repeat(depth)
   return `<${tagName}${attrs}>\n${children.map((child) => inner + child).join('\n')}\n${outer}</${tagName}>`
 }
 
-export function serializeNode(
-  node: DesignNode,
-  options: SerializeHTMLOptions = {},
-  depth = 0
-): string {
+function writeNode(node: DesignNode, options: SerializeHTMLOptions, depth: number): string {
   return node.type === 'text' ? serializeText(node) : serializeElement(node, options, depth)
+}
+
+/** Layers with their styles as `options.style` asks: Tailwind utilities, or left inline. */
+function styledForHTML(
+  nodes: readonly DesignNode[],
+  options: SerializeHTMLOptions,
+  themeVariables: readonly string[] | undefined
+): readonly DesignNode[] {
+  if (options.style !== 'tailwind') return nodes
+  return tailwindClasses(nodes, options.themeVariables ?? themeVariables ?? []).nodes
+}
+
+export function serializeNode(node: DesignNode, options: SerializeHTMLOptions = {}): string {
+  return styledForHTML([node], options, undefined)
+    .map((styled) => writeNode(styled, options, 0))
+    .join('')
 }
 
 /**
@@ -145,11 +170,43 @@ export function serializeHTML(
   document: DesignDocument,
   options: SerializeHTMLOptions = {}
 ): string {
-  const resolved: SerializeHTMLOptions = {
-    ...options,
-    themeVariables: options.themeVariables ?? document.tokens?.themeVariables()
-  }
-  return document.children
-    .map((node) => serializeNode(node, resolved))
+  return styledForHTML(document.children, options, document.tokens?.themeVariables())
+    .map((node) => writeNode(node, options, 0))
     .join(options.indent ? '\n' : '')
+}
+
+/** Maps every element of `nodes`, children first, leaving text as it is. */
+export function mapElements(
+  nodes: readonly DesignNode[],
+  map: (node: DesignElement, children: DesignNode[]) => DesignElement
+): DesignNode[] {
+  return nodes.map((node) =>
+    node.type === 'text' ? node : map(node, mapElements(node.children, map))
+  )
+}
+
+/**
+ * `nodes` with each element's inline style written as Tailwind utilities in its class, and the
+ * class names every element takes, for the stylesheet that defines them. A style no utility
+ * writes leaves the element's own `style` attribute as it is.
+ */
+export function tailwindClasses(
+  nodes: readonly DesignNode[],
+  themeVariables: readonly string[]
+): { nodes: DesignNode[]; classNames: string[] } {
+  const classNames = new Set<string>()
+  const styled = mapElements(nodes, (node, children) => {
+    const utilities = serializeTailwindClasses(node, themeVariables)
+    const className = mergeClassNames(node.attrs.class, utilities)
+    for (const name of splitWhitespace(className ?? '')) classNames.add(name)
+    return {
+      ...node,
+      attrs: utilities
+        ? { ...omit(node.attrs, ['style']), class: className ?? utilities }
+        : node.attrs,
+      inlineStyle: undefined,
+      children
+    }
+  })
+  return { nodes: styled, classNames: [...classNames] }
 }

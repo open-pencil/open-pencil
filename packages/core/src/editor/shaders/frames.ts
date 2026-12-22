@@ -39,6 +39,7 @@ const PLACEMENT_FIELDS = new Set<string>([
   'x',
   'y',
   'rotation',
+  'skew',
   'flipX',
   'flipY',
   'name',

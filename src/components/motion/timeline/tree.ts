@@ -3,6 +3,7 @@ import type {
   MotionOutlinePreset,
   MotionOutlineTrack
 } from '@open-pencil/scene-graph/motion'
+import { isRecord } from '@open-pencil/std/records'
 
 /** A row of the timeline's tree: a layer that moves, then its presets and keyed fields under it. */
 export type MotionTimelineItem =
@@ -31,4 +32,20 @@ export function timelineItems(outline: readonly MotionOutlineLayer[]): MotionTim
       }))
     ]
   }))
+}
+
+const ITEM_KINDS: readonly unknown[] = [
+  'layer',
+  'preset',
+  'track'
+] satisfies MotionTimelineItem['kind'][]
+
+function isTimelineItem(value: unknown): value is MotionTimelineItem {
+  return isRecord(value) && ITEM_KINDS.includes(value.kind)
+}
+
+/** A row as the tree's virtualizer hands it back, which it does without its type. */
+export function toTimelineItem(value: unknown): MotionTimelineItem {
+  if (isTimelineItem(value)) return value
+  throw new Error('[open-pencil] Invalid timeline row')
 }

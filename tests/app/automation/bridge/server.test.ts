@@ -7,6 +7,7 @@ import { asDouble } from '@open-pencil/test-support/doubles'
 import { agentStarted, endAgentSession, type AgentSession } from '@/app/automation/agents'
 import * as handlersModule from '@/app/automation/bridge/handlers'
 import { connectAutomation } from '@/app/automation/bridge/server'
+import { acquireDocumentEdit } from '@/app/automation/execution/lock'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { presenceOf } from '@/app/presence/registry'
 const claude: AgentSession = { session: 'bridge-session', kind: 'mcp', client: 'claude-code' }
@@ -145,6 +146,40 @@ describe('automation bridge calls', () => {
       bridge.disconnect()
       socket.closed()
       download.mockRestore()
+    }
+  })
+
+  test('tells the server when an edit queues and starts, and never starts one cancelled in line', async () => {
+    const handlers = spyOn(handlersModule, 'createAutomationCommandHandlers').mockReturnValue({
+      handleRequest: async (_store, _command, _args, signal) => {
+        const release = await acquireDocumentEdit(store, signal)
+        release()
+        return { ok: true }
+      },
+      handleTargetCommand: pending
+    })
+    const releaseOther = await acquireDocumentEdit(store)
+    try {
+      const { socket } = openBridge()
+      const said = (id: string) =>
+        socket.sent
+          .map((message) => JSON.parse(message))
+          .filter((message) => message.id === id)
+          .map(({ type, ok }) => (type === 'response' ? { type, ok } : type))
+      const cancelled = socket.request('cancelled')
+      const waiting = socket.request('waiting')
+      expect([said('cancelled'), said('waiting')]).toEqual([['queued'], ['queued']])
+
+      await socket.cancel('cancelled')
+      await cancelled
+      releaseOther()
+      await waiting
+
+      expect(said('cancelled')).toEqual(['queued', { type: 'response', ok: false }])
+      expect(said('waiting')).toEqual(['queued', 'started', { type: 'response', ok: true }])
+    } finally {
+      releaseOther()
+      handlers.mockRestore()
     }
   })
 

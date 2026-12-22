@@ -2,12 +2,9 @@
 import {
   ContextMenuContent,
   ContextMenuPortal,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItemIndicator,
   DropdownMenuPortal,
   DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from 'reka-ui'
@@ -24,8 +21,10 @@ import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
 import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
+import AppDropdownMenuCheckboxItem from '@/components/ui/menu/AppDropdownMenuCheckboxItem.vue'
+import AppDropdownMenuRadioItem from '@/components/ui/menu/AppDropdownMenuRadioItem.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import PanelHeader from '@/components/ui/panel/PanelHeader.vue'
 
@@ -38,7 +37,6 @@ const store = useEditorStore()
 const comments = useComments()
 const messages = useMessages('comments')
 const menuCls = useMenuUI({ content: 'min-w-52' })
-const itemCls = menuItem({ justify: 'start', class: 'relative pl-7' })
 const ui = commentsTheme()
 const { listQuery, listShowResolved, listOnlyPage, listSort, listOnlyMine } = comments
 
@@ -85,38 +83,23 @@ function setSort(value: unknown) {
             <DropdownMenuContent :class="menuCls.content" align="end" :side-offset="4">
               <MenuScrollArea>
                 <DropdownMenuRadioGroup :model-value="listSort" @update:model-value="setSort">
-                  <DropdownMenuRadioItem value="newest" :class="itemCls">
-                    <DropdownMenuItemIndicator :class="ui.menuIndicator()">
-                      <icon-lucide-check class="size-3.5" />
-                    </DropdownMenuItemIndicator>
+                  <AppDropdownMenuRadioItem value="newest">
                     {{ messages.newestFirst }}
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="oldest" :class="itemCls">
-                    <DropdownMenuItemIndicator :class="ui.menuIndicator()">
-                      <icon-lucide-check class="size-3.5" />
-                    </DropdownMenuItemIndicator>
+                  </AppDropdownMenuRadioItem>
+                  <AppDropdownMenuRadioItem value="oldest">
                     {{ messages.oldestFirst }}
-                  </DropdownMenuRadioItem>
+                  </AppDropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
                 <DropdownMenuSeparator :class="menuCls.separator" />
-                <DropdownMenuCheckboxItem v-model="listShowResolved" :class="itemCls">
-                  <DropdownMenuItemIndicator :class="ui.menuIndicator()">
-                    <icon-lucide-check class="size-3.5" />
-                  </DropdownMenuItemIndicator>
+                <AppDropdownMenuCheckboxItem v-model="listShowResolved">
                   {{ messages.showResolved }}
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuCheckboxItem v-model="listOnlyMine" :class="itemCls">
-                  <DropdownMenuItemIndicator :class="ui.menuIndicator()">
-                    <icon-lucide-check class="size-3.5" />
-                  </DropdownMenuItemIndicator>
+                </AppDropdownMenuCheckboxItem>
+                <AppDropdownMenuCheckboxItem v-model="listOnlyMine">
                   {{ messages.onlyMine }}
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuCheckboxItem v-model="listOnlyPage" :class="itemCls">
-                  <DropdownMenuItemIndicator :class="ui.menuIndicator()">
-                    <icon-lucide-check class="size-3.5" />
-                  </DropdownMenuItemIndicator>
+                </AppDropdownMenuCheckboxItem>
+                <AppDropdownMenuCheckboxItem v-model="listOnlyPage">
                   {{ messages.onlyPage }}
-                </DropdownMenuCheckboxItem>
+                </AppDropdownMenuCheckboxItem>
               </MenuScrollArea>
             </DropdownMenuContent>
           </DropdownMenuPortal>

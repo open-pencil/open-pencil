@@ -13,14 +13,16 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import { AppDialogClose, AppDialogFooter, AppDialogRoot } from '@/components/ui/dialog'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import PanelDrillIn from '@/components/ui/panel/PanelDrillIn.vue'
-import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
+import SegmentedControl, {
+  type SegmentedControlOption
+} from '@/components/ui/select/SegmentedControl.vue'
 import { LIBRARY_BROWSER_COMPACT_REM, LIBRARY_BROWSER_SIDE_REM } from '@/theme/libraries/browser'
 import panelTheme from '@/theme/variables/panel'
 
 import LibraryBrowserInspector from './LibraryBrowserInspector.vue'
 import LibraryBrowserMain from './LibraryBrowserMain.vue'
 import LibraryBrowserSidebar from './LibraryBrowserSidebar.vue'
-import { useLibraryBrowser } from './useLibraryBrowser'
+import { useLibraryBrowser, type LibraryBrowserStage } from './useLibraryBrowser'
 
 const editor = useEditorStore()
 const service = useLibraryService()
@@ -68,7 +70,7 @@ watch(open, (isOpen) => {
   if (isOpen) detailOpen.value = false
 })
 
-const stageOptions = computed(() => [
+const stageOptions = computed((): SegmentedControlOption<LibraryBrowserStage>[] => [
   { value: 'playground', label: messages.value.playground },
   { value: 'variants', label: messages.value.variants }
 ])

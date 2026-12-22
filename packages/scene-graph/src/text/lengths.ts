@@ -1,3 +1,4 @@
+import { scaledAtFloat32 } from '../scaling/precision'
 import type { TextLength } from '../types'
 
 /** No letter spacing, as a new text has it and as Figma writes it. */
@@ -44,9 +45,12 @@ export function percentLength(value: number): TextLength {
   return { value, unit: 'PERCENT' }
 }
 
-/** `length` scaled by `factor`: pixels scale, a percent already follows the font size. */
+/**
+ * `length` scaled by `factor`: pixels scale at Figma's float32 (`scaledAtFloat32`), a percent
+ * already follows the font size.
+ */
 export function scaledTextLength(length: TextLength, factor: number): TextLength {
-  return length.unit === 'PIXELS' ? pixelLength(length.value * factor) : length
+  return length.unit === 'PIXELS' ? pixelLength(scaledAtFloat32(length.value, factor)) : length
 }
 
 /** `length` as people read it: `24px` or `150%`. */

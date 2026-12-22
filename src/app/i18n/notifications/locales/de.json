@@ -44,5 +44,6 @@
   "autosaveFailed": "„{name}“ konnte nicht gespeichert werden: {error}",
   "saveFailedTitle": "„{name}“ konnte nicht gespeichert werden",
   "notifySaveFailed": "Fehlgeschlagene Speichervorgänge",
-  "notifySaveFailedHint": "Ein geöffnetes Dokument konnte nicht automatisch gespeichert werden."
+  "notifySaveFailedHint": "Ein geöffnetes Dokument konnte nicht automatisch gespeichert werden.",
+  "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten"
 }

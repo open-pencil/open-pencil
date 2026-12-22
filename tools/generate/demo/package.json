@@ -12,6 +12,8 @@
     "./board/names": "./src/board/names.ts",
     "./deck": "./src/deck/build.ts",
     "./deck/names": "./src/deck/names.ts",
+    "./motion": "./src/motion/build.ts",
+    "./motion/names": "./src/motion/names.ts",
     "./recorded-turn": "./src/landing/recorded-turn.ts"
   },
   "scripts": {
@@ -29,7 +31,7 @@
     "shaders": "5.0.0"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/node": "^25.9.12",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }

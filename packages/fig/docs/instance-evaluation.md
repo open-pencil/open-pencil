@@ -67,10 +67,11 @@ page is read, and `variantPropertyCopies` (`src/node-change/export/property-copi
 each variant's copies back under the GUIDs it saved, naming them from its layers and
 instances. Property ids are only unique within a set, so a copy resolves against its own set.
 
-**Implemented:** an outer owner's assignment supersedes an inner owner's explicit claim on the
-same field; unrelated fields of that claim are kept. A claim whose path passes through a swapped
-instance and resolved in the replaced component is stale and dropped. A missing target that did
-not resolve there either is reported, never remapped onto a similarly named replacement child.
+**Implemented:** an owner's assignment supersedes its own and any inner owner's explicit claim
+on the same field, while a component's default never does; unrelated fields of that claim are
+kept. A claim whose path passes through a swapped instance and resolved in the replaced
+component is stale and dropped. A missing target that did not resolve there either is reported,
+never remapped onto a similarly named replacement child.
 
 ## Worked precedence example
 
@@ -86,8 +87,10 @@ Retained intermediate claim --              0.4
 ```
 
 The outer assignment supersedes the intermediate text claim without erasing unrelated opacity.
-Within one owner, its assignments bind before its explicit claims, so an explicit child claim
-wins over that owner's own assignment to the same field.
+Figma orders bound text and visibility alike, as measured by pasting records with every mix of
+the contributions: outer assignment, outer claim, nested assignment, nested claim, component
+default. So an owner's assignment wins over its own claim, whichever value each holds, and an
+outer claim wins over a nested assignment.
 
 ```text
 BEFORE SWAP                         AFTER SWAP

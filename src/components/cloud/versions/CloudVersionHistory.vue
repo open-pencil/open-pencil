@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import { useClipboard } from '@vueuse/core'
 import {
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuItemIndicator,
   DropdownMenuPortal,
   DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from 'reka-ui'
@@ -32,8 +29,10 @@ import { useDateFormat } from '@/app/i18n/date'
 import { toast } from '@/app/shell/ui'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import AppDropdownMenuCheckboxItem from '@/components/ui/menu/AppDropdownMenuCheckboxItem.vue'
+import AppDropdownMenuRadioItem from '@/components/ui/menu/AppDropdownMenuRadioItem.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import PanelHeader from '@/components/ui/panel/PanelHeader.vue'
 
@@ -48,7 +47,6 @@ const shown = useEditorStore()
 const t = useMessages('cloud/editor')
 const ui = cloudVersions()
 const menuCls = useMenuUI({ content: 'min-w-52', item: 'justify-start gap-2' })
-const filterItem = menuItem({ justify: 'start', class: 'relative pl-7' })
 
 const list = useVersionList(shown)
 const listElement = useTemplateRef<HTMLUListElement>('listElement')
@@ -150,26 +148,17 @@ function setScope(value: unknown) {
                   :model-value="list.onlyYours.value ? 'yours' : 'all'"
                   @update:model-value="setScope"
                 >
-                  <DropdownMenuRadioItem value="all" :class="filterItem">
-                    <DropdownMenuItemIndicator :class="ui.menuIndicator()">
-                      <icon-lucide-check class="size-3.5" />
-                    </DropdownMenuItemIndicator>
+                  <AppDropdownMenuRadioItem value="all">
                     {{ t.versionsAll }}
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="yours" :class="filterItem">
-                    <DropdownMenuItemIndicator :class="ui.menuIndicator()">
-                      <icon-lucide-check class="size-3.5" />
-                    </DropdownMenuItemIndicator>
+                  </AppDropdownMenuRadioItem>
+                  <AppDropdownMenuRadioItem value="yours">
                     {{ t.versionsOnlyYours }}
-                  </DropdownMenuRadioItem>
+                  </AppDropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
                 <DropdownMenuSeparator :class="menuCls.separator" />
-                <DropdownMenuCheckboxItem v-model="list.showAutosaves.value" :class="filterItem">
-                  <DropdownMenuItemIndicator :class="ui.menuIndicator()">
-                    <icon-lucide-check class="size-3.5" />
-                  </DropdownMenuItemIndicator>
+                <AppDropdownMenuCheckboxItem v-model="list.showAutosaves.value">
                   {{ t.showAutosaveVersions }}
-                </DropdownMenuCheckboxItem>
+                </AppDropdownMenuCheckboxItem>
               </MenuScrollArea>
             </DropdownMenuContent>
           </DropdownMenuPortal>

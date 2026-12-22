@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/cloud",
-  "version": "0.19.0-beta.1",
+  "version": "0.19.0-beta.2",
   "description": "Self-hostable OpenPencil Cloud: accounts, workspaces, document revisions, sharing, collaboration, and the services server, for Node and Cloudflare Workers.",
   "license": "Apache-2.0 AND MIT",
   "repository": {
@@ -192,7 +192,7 @@
     "@open-pencil/mcp": "workspace:*",
     "@open-pencil/mcp-catalog-tools": "workspace:*",
     "@open-pencil/test-support": "workspace:*",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/nodemailer": "^8.0.1",
     "@types/pg": "^8.21.0",
     "@types/semver": "^7.8.0",

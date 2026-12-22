@@ -45,7 +45,7 @@ describe('recovery store fallback', () => {
     })
     expect(isRecoveryStoreMemoryFallback()).toBe(true)
 
-    await store.claim('copy', 'restoring')
+    expect(await store.claim('copy', 'restoring', 'crashed')).toBe(true)
 
     expect((await store.list()).map((snapshot) => snapshot.sessionId)).toEqual(['restoring'])
   })
@@ -153,8 +153,9 @@ describe('document recovery store', () => {
   ])('a %s store hands a copy to another session and keeps its bytes', async (_, create) => {
     const store = create()
     await store.write({ id: 'one', sessionId: 'crashed', documentName: 'Draft', figBytes: bytes })
-    await store.claim('one', 'restoring')
-    await store.claim('gone', 'restoring')
+    expect(await store.claim('one', 'restoring', 'crashed')).toBe(true)
+    expect(await store.claim('one', 'late', 'crashed')).toBe(false)
+    expect(await store.claim('gone', 'restoring', 'crashed')).toBe(false)
 
     expect((await store.list()).map(({ id, sessionId }) => [id, sessionId])).toEqual([
       ['one', 'restoring']

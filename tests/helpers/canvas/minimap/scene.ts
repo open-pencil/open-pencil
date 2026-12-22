@@ -23,3 +23,26 @@ export function createScreenRow(graph: SceneGraph, pageId: string): string[] {
     return screen.id
   })
 }
+
+/** Far past the widest page the canvas's tiles can hold whole, about half a million units. */
+const TOO_LARGE_FOR_TILES = 2_000_000
+
+/** A small frame whose layer reaches far out of it, so only what the frame draws is large. */
+export function createOverflowingFrame(graph: SceneGraph, pageId: string): void {
+  const frame = graph.createNode('FRAME', pageId, {
+    width: 100,
+    height: 100,
+    clipsContent: false,
+    fills: [solid(1, 1, 1)]
+  })
+  graph.createNode('RECTANGLE', frame.id, {
+    width: TOO_LARGE_FOR_TILES,
+    height: TOO_LARGE_FOR_TILES,
+    fills: [solid(0.25, 0.55, 0.95)]
+  })
+}
+
+/** A line without a stroke: it has a length on the page and draws nothing. */
+export function createUndrawnLayer(graph: SceneGraph, pageId: string): void {
+  graph.createNode('LINE', pageId, { width: 400, height: 0, strokes: [], fills: [] })
+}

@@ -422,10 +422,12 @@ export function bindVariable(
     throw new Error(`Unknown binding field "${field}"`)
   }
 
+  // Binding the variable a layer already has claims nothing, as an edit to the value it has.
+  const changed = node.boundVariables[field] !== variableId
   graph.willChangeNode(node)
   node.boundVariables = { ...node.boundVariables, [field]: variableId }
   assignVariableBindingUnits(graph, node, field)
-  claimInstanceBindings(graph, nodeId, [field], 'forget')
+  if (changed) claimInstanceBindings(graph, nodeId, [field], 'forget')
   graph.emitter.emit('node:updated', nodeId, {
     boundVariables: { ...node.boundVariables },
     variableBindingScales: { ...node.variableBindingScales }
@@ -522,6 +524,7 @@ export * from './formula/schema'
 export * from './lookup'
 export * from './motion'
 export * from './paints'
+export { bindingScaleFactors, boundNumberAtScale } from './scale'
 export * from './schema'
 export * from './text'
 export * from './token'

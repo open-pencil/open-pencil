@@ -50,3 +50,13 @@ export function screenCenterInWorld(
 ): Vector {
   return screenToWorld(view, { x: width / 2, y: height / 2 })
 }
+
+/** Whether `outer` holds the whole of `inner`, edges included. */
+export function covers(outer: Rect, inner: Rect): boolean {
+  return (
+    inner.x >= outer.x &&
+    inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y + inner.height <= outer.y + outer.height
+  )
+}

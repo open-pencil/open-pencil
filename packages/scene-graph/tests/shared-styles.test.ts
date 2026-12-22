@@ -43,7 +43,7 @@ test('a text taking a text style takes its leading trim', () => {
   const page = graph.getPages()[0].id
   const style = graph.createNode('TEXT', page, { leadingTrim: 'CAP_HEIGHT' })
   const target = graph.createNode('TEXT', page, { text: 'Label' })
-  expect(sharedStylePatch('text', target, 'style:text', style)).toMatchObject({
+  expect(sharedStylePatch(graph, 'text', target, 'style:text', style)).toMatchObject({
     leadingTrim: 'CAP_HEIGHT'
   })
 })

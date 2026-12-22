@@ -12,7 +12,7 @@ import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { extractImageAssets, type ExportHTMLFile } from '../bundle'
+import { assetFiles, type ExportHTMLFile } from '../bundle/files'
 import { serializedElements, serializeHTML } from '../html'
 import { containsLottie, LOTTIE_SCRIPT } from '../lottie'
 import type { ProjectionServices } from '../projection'
@@ -159,9 +159,12 @@ function drawnBy(
 }
 
 /** The layer of each element `serializeHTML` writes for the document, in the order they open. */
-function markupLayers(graph: SceneGraph, styles: StateStyles, document: DesignDocument) {
-  const states = new Map<DesignElement, StateElement>()
-  for (const root of document.children) drawnBy(styles.root, root, states)
+function markupLayers(
+  graph: SceneGraph,
+  styles: StateStyles,
+  document: DesignDocument,
+  states: ReadonlyMap<DesignElement, StateElement>
+) {
   return serializedElements(document).map((element) => {
     const state = element && states.get(element)
     return (state && restLayerOf(graph, styles, state)) ?? null
@@ -183,6 +186,7 @@ export async function layerMarkup(
   const html: string[] = []
   const layers: (string | null)[] = []
   const css: string[] = []
+  const assets = assetFiles(options.assetBasePath ?? 'assets')
   let plays = false
   for (const layerId of layerIds) {
     const layer = graph.getNode(layerId)
@@ -198,20 +202,24 @@ export async function layerMarkup(
             css: ''
           }
         : await stateStylesToCSS(named)
-    html.push(serializeHTML(sheet.document, { indent: true }))
-    plays ||= containsLottie(sheet.document.children)
-    appendAll(layers, markupLayers(graph, named, sheet.document))
+    const { document } = sheet
+    // Images and animations become files before the markup is written, as one set for the page.
+    const page = { ...document, children: document.children.map(assets.extract) }
+    const states = new Map<DesignElement, StateElement>()
+    for (const root of page.children) drawnBy(styles.root, root, states)
+    // Layers are placed by flex, grid, or absolute position, so whitespace between them changes
+    // nothing. Inside a text, the only layer that sets `white-space`, it would show.
+    const indent = (element: DesignElement) => !states.get(element)?.base['white-space']
+    html.push(serializeHTML(page, { indent }))
+    plays ||= containsLottie(document.children)
+    appendAll(layers, markupLayers(graph, named, page, states))
     if (sheet.css) css.push(sheet.css)
   }
-  const { html: page, files } = extractImageAssets(
-    html.join('\n\n'),
-    options.assetBasePath ?? 'assets'
-  )
   return {
-    html: page,
+    html: html.join('\n\n'),
     layerIds: layers,
     css: css.join('\n'),
-    images: files,
+    images: assets.files,
     scripts: plays ? [LOTTIE_SCRIPT] : []
   }
 }

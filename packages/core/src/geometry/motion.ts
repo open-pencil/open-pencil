@@ -3,6 +3,7 @@ import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import {
   animatedLayersAt,
+  animatedLayersOf,
   type AnimatedLayer,
   type MotionTransform
 } from '@open-pencil/scene-graph/motion'
@@ -12,6 +13,13 @@ import { withMotionLayout } from '#core/layout/motion'
 
 /** Where the layers a timeline animates are drawn at a moment, by ID. */
 export type MotionView = ReadonlyMap<string, AnimatedLayer>
+
+/** A frame at a moment on its own timeline, with the layers under it that animate. */
+export interface TimelineMoment {
+  frameId: string
+  layerIds: readonly string[]
+  time: number
+}
 
 /**
  * A layer whose motion is held while it is resized or turned in Motion: how far the timeline
@@ -112,13 +120,10 @@ function timelineMotion(graph: SceneGraph, moment: PlayheadMoment): MotionView {
  * The motion of several frames, each at its own moment on its own timeline, as preview plays
  * them all at once: each frame's animated layers, laid out where their motion moves them.
  */
-export function motionAtMoments(
-  graph: SceneGraph,
-  moments: readonly { frameId: string; time: number }[]
-): MotionView {
-  const layers = new Map<string, AnimatedLayer>()
-  for (const { frameId, time } of moments)
-    for (const [id, layer] of animatedLayersAt(graph, frameId, time)) layers.set(id, layer)
+export function motionAtMoments(graph: SceneGraph, moments: readonly TimelineMoment[]): MotionView {
+  const layers = new Map(
+    moments.flatMap(({ layerIds, time }) => [...animatedLayersOf(graph, layerIds, time)])
+  )
   return withMotionLayout(
     graph,
     moments.map(({ frameId }) => frameId),

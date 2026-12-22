@@ -1,9 +1,8 @@
-import { pick } from 'es-toolkit/object'
+import { mapValues, omitBy, pick } from 'es-toolkit/object'
 
 import { cloneVectorNetwork, copyDerivedGlyphs, scaleGeometryPaths } from '../copy'
 import { scaledShapeTracks } from '../motion/shape'
 import { scaledTextLength } from '../text/lengths'
-import { TEXT_PARAGRAPH_SPACING_FIELDS } from '../text/paragraphs'
 import { followsPath } from '../text/path'
 import {
   type Effect,
@@ -17,17 +16,10 @@ import {
   type TextParagraphStyle
 } from '../types'
 import { transformVectorNetwork } from '../vector-network'
+import { scaledAtFloat32 } from './precision'
 
 function scaledOptional(value: number | null, scale: number): number | null {
   return value == null ? null : value * scale
-}
-
-function scaledStrokes(strokes: readonly Stroke[], scale: number): Stroke[] {
-  return strokes.map((stroke) => ({
-    ...structuredClone(stroke),
-    weight: stroke.weight * scale,
-    dashPattern: stroke.dashPattern?.map((value) => value * scale)
-  }))
 }
 
 function scaledEffects(effects: readonly Effect[], scale: number): Effect[] {
@@ -47,8 +39,8 @@ function scaledEffects(effects: readonly Effect[], scale: number): Effect[] {
   }))
 }
 
-function scaledFills(fills: readonly Fill[], scale: number): Fill[] {
-  return fills.map((fill) => ({
+function scaledPaints<Paint extends Fill>(paints: readonly Paint[], scale: number): Paint[] {
+  return paints.map((fill) => ({
     ...structuredClone(fill),
     scale: fill.scale == null ? undefined : fill.scale * scale,
     spacing: fill.spacing == null ? undefined : fill.spacing * scale,
@@ -61,6 +53,15 @@ function scaledFills(fills: readonly Fill[], scale: number): Fill[] {
   }))
 }
 
+/** A stroke is a paint plus its geometry, so its paint scales as a fill does. */
+function scaledStrokes(strokes: readonly Stroke[], scale: number): Stroke[] {
+  return scaledPaints(strokes, scale).map((stroke) => ({
+    ...stroke,
+    weight: stroke.weight * scale,
+    dashPattern: stroke.dashPattern?.map((value) => value * scale)
+  }))
+}
+
 const TEXT_STYLE_LENGTH_FIELDS = [
   'fontSize',
   'lineHeight',
@@ -69,6 +70,19 @@ const TEXT_STYLE_LENGTH_FIELDS = [
   'paragraphIndent',
   'listSpacing'
 ] as const satisfies readonly (keyof SceneNode)[]
+
+/** The lengths a range of characters sets for itself, which scale as the text's own do. */
+const RUN_LENGTH_FIELDS = [
+  'fontSize',
+  'lineHeight',
+  'letterSpacing'
+] as const satisfies readonly (keyof StyleRun['style'])[]
+
+/** Decoration lengths a range sets for itself: null is Auto, and undefined follows the text. */
+const RUN_DECORATION_FIELDS = [
+  'textDecorationThickness',
+  'textUnderlineOffset'
+] as const satisfies readonly (keyof StyleRun['style'])[]
 
 const TEXT_STYLE_LENGTHS: ReadonlySet<string> = new Set(TEXT_STYLE_LENGTH_FIELDS)
 
@@ -82,7 +96,7 @@ function isTextLength(value: unknown): value is TextLength {
 
 function lengthAtScale(value: unknown, scale: number): unknown {
   if (typeof value === 'number') {
-    return value * scale
+    return scaledAtFloat32(value, scale)
   }
   return isTextLength(value) ? scaledTextLength(value, scale) : value
 }
@@ -91,10 +105,18 @@ export function scaledTextStyleLengths<Values extends object>(
   values: Values,
   scale: number
 ): Values {
+  return textStyleLengthsThrough(values, [scale])
+}
+
+/** `values`' text lengths taken through nested instances' scales, innermost first. */
+export function textStyleLengthsThrough<Values extends object>(
+  values: Values,
+  factors: readonly number[]
+): Values {
   const scaled = { ...values }
   for (const [field, value] of Object.entries(values)) {
     if (isTextStyleLength(field)) {
-      Object.assign(scaled, { [field]: lengthAtScale(value, scale) })
+      Object.assign(scaled, { [field]: factors.reduce(lengthAtScale, value) })
     }
   }
   return scaled
@@ -105,11 +127,11 @@ function scaledStyleRuns(styleRuns: readonly StyleRun[], scale: number): StyleRu
     ...structuredClone(run),
     style: {
       ...structuredClone(run.style),
-      fontSize: run.style.fontSize == null ? undefined : run.style.fontSize * scale,
-      letterSpacing: run.style.letterSpacing && scaledTextLength(run.style.letterSpacing, scale),
-      lineHeight: run.style.lineHeight && scaledTextLength(run.style.lineHeight, scale),
-      textDecorationThickness: scaledOptional(run.style.textDecorationThickness ?? null, scale),
-      textUnderlineOffset: scaledOptional(run.style.textUnderlineOffset ?? null, scale)
+      ...scaledTextStyleLengths(pick(run.style, RUN_LENGTH_FIELDS), scale),
+      ...mapValues(
+        omitBy(pick(run.style, RUN_DECORATION_FIELDS), (length) => length === undefined),
+        (length) => scaledOptional(length ?? null, scale)
+      )
     }
   }))
 }
@@ -118,14 +140,7 @@ function scaledParagraphStyles(
   paragraphs: readonly TextParagraphStyle[],
   scale: number
 ): TextParagraphStyle[] {
-  return paragraphs.map((style) => {
-    const scaled = { ...style }
-    for (const field of TEXT_PARAGRAPH_SPACING_FIELDS) {
-      const value = style[field]
-      if (value !== undefined) scaled[field] = value * scale
-    }
-    return scaled
-  })
+  return paragraphs.map((style) => scaledTextStyleLengths(style, scale))
 }
 
 function scaledLayoutGrids(grids: readonly LayoutGrid[], scale: number): LayoutGrid[] {
@@ -144,16 +159,22 @@ function scaledGridTracks(tracks: readonly GridTrack[], scale: number): GridTrac
   }))
 }
 
-function scaledKeyframeTracks(node: SceneNode, scale: number): Partial<SceneNode> {
-  const tracks = scaledShapeTracks(node.keyframeTracks, (network) =>
+function scaledKeyframeTracks(
+  tracks: SceneNode['keyframeTracks'],
+  scale: number
+): SceneNode['keyframeTracks'] {
+  const scaled = scaledShapeTracks(tracks, (network) =>
     transformVectorNetwork([scale, 0, 0, 0, scale, 0, 0, 0, 1], network)
   )
-  return tracks ? { keyframeTracks: tracks } : {}
+  return scaled ?? tracks
 }
 
-function scaledVectorNetwork(node: SceneNode, scale: number): SceneNode['vectorNetwork'] {
-  if (!node.vectorNetwork) return null
-  const network = cloneVectorNetwork(node.vectorNetwork)
+function scaledVectorNetwork(
+  vectorNetwork: SceneNode['vectorNetwork'],
+  scale: number
+): SceneNode['vectorNetwork'] {
+  if (!vectorNetwork) return null
+  const network = cloneVectorNetwork(vectorNetwork)
   for (const vertex of network.vertices) {
     vertex.x *= scale
     vertex.y *= scale
@@ -166,7 +187,7 @@ function scaledVectorNetwork(node: SceneNode, scale: number): SceneNode['vectorN
   }
   // A region's own paints scale as the layer's do.
   for (const region of network.regions) {
-    if (region.fills) region.fills = scaledFills(region.fills, scale)
+    if (region.fills) region.fills = scaledPaints(region.fills, scale)
   }
   return network
 }
@@ -182,7 +203,7 @@ function scaledPathText(node: SceneNode, scale: number): Partial<SceneNode> {
         ...glyph,
         x: glyph.x * scale,
         y: glyph.y * scale,
-        fontSize: glyph.fontSize * scale,
+        fontSize: scaledAtFloat32(glyph.fontSize, scale),
         ...(glyph.advance === undefined ? {} : { advance: glyph.advance * scale })
       })) ?? null,
     textPathBox: box && {
@@ -194,57 +215,100 @@ function scaledPathText(node: SceneNode, scale: number): Partial<SceneNode> {
   }
 }
 
+const times = (value: number, scale: number): number => value * scale
+
+/** A text length, in pixels or a percent of the font size, at `scale`. */
+function textStyleLength<T extends number | TextLength | null>(value: T, scale: number): T {
+  return lengthAtScale(value, scale) as T
+}
+
+type FieldScalers = {
+  [K in keyof SceneNode]?: (value: SceneNode[K], scale: number) => SceneNode[K]
+}
+
+/**
+ * How each field that holds a length scales, so one value moves between a layer's space and its
+ * component's on its own. Fields absent here are dimensionless. Text on a path also scales its
+ * glyphs and box, which depend on the whole layer (`scaledPathText`).
+ */
+const FIELD_SCALERS: FieldScalers = {
+  width: times,
+  height: times,
+  minWidth: scaledOptional,
+  maxWidth: scaledOptional,
+  minHeight: scaledOptional,
+  maxHeight: scaledOptional,
+  cornerRadius: times,
+  topLeftRadius: times,
+  topRightRadius: times,
+  bottomRightRadius: times,
+  bottomLeftRadius: times,
+  fontSize: textStyleLength,
+  lineHeight: textStyleLength,
+  letterSpacing: textStyleLength,
+  paragraphSpacing: textStyleLength,
+  paragraphIndent: textStyleLength,
+  listSpacing: textStyleLength,
+  textDecorationThickness: scaledOptional,
+  textUnderlineOffset: scaledOptional,
+  styleRuns: scaledStyleRuns,
+  textParagraphs: scaledParagraphStyles,
+  derivedTextHeight: scaledOptional,
+  itemSpacing: times,
+  counterAxisSpacing: scaledOptional,
+  paddingTop: times,
+  paddingRight: times,
+  paddingBottom: times,
+  paddingLeft: times,
+  gridColumnGap: times,
+  gridRowGap: times,
+  gridTemplateColumns: scaledGridTracks,
+  gridTemplateRows: scaledGridTracks,
+  strokes: scaledStrokes,
+  strokeWeight: times,
+  dashPattern: (pattern, scale) => pattern.map((value) => value * scale),
+  borderTopWeight: times,
+  borderRightWeight: times,
+  borderBottomWeight: times,
+  borderLeftWeight: times,
+  effects: scaledEffects,
+  fills: scaledPaints,
+  layoutGrids: scaledLayoutGrids,
+  vectorNetwork: scaledVectorNetwork,
+  // A path that changes shape keeps fitting the path it scales with.
+  keyframeTracks: scaledKeyframeTracks,
+  fillGeometry: (paths, scale) => scaleGeometryPaths(paths, scale, scale),
+  strokeGeometry: (paths, scale) => scaleGeometryPaths(paths, scale, scale)
+}
+
+const SCALED_FIELDS = Object.keys(FIELD_SCALERS) as (keyof SceneNode)[]
+
+function fieldScaler<K extends keyof SceneNode>(
+  field: K
+): ((value: SceneNode[K], scale: number) => SceneNode[K]) | undefined {
+  return FIELD_SCALERS[field]
+}
+
+/** One field's value at `scale`; a dimensionless field, or a scale of 1, gives it back as it is. */
+export function scaleFieldValue<K extends keyof SceneNode>(
+  field: K,
+  value: SceneNode[K],
+  scale: number
+): SceneNode[K] {
+  const scaler = fieldScaler(field)
+  return scaler && scale !== 1 ? scaler(value, scale) : value
+}
+
 export function scaleNodeChanges(
   node: SceneNode,
   scale: number,
   scalePosition: boolean
 ): Partial<SceneNode> {
-  return {
+  const changes: Partial<SceneNode> = {
     x: scalePosition ? node.x * scale : node.x,
-    y: scalePosition ? node.y * scale : node.y,
-    width: node.width * scale,
-    height: node.height * scale,
-    minWidth: scaledOptional(node.minWidth, scale),
-    maxWidth: scaledOptional(node.maxWidth, scale),
-    minHeight: scaledOptional(node.minHeight, scale),
-    maxHeight: scaledOptional(node.maxHeight, scale),
-    cornerRadius: node.cornerRadius * scale,
-    topLeftRadius: node.topLeftRadius * scale,
-    topRightRadius: node.topRightRadius * scale,
-    bottomRightRadius: node.bottomRightRadius * scale,
-    bottomLeftRadius: node.bottomLeftRadius * scale,
-    ...scaledTextStyleLengths(pick(node, TEXT_STYLE_LENGTH_FIELDS), scale),
-    textDecorationThickness: scaledOptional(node.textDecorationThickness, scale),
-    textUnderlineOffset: scaledOptional(node.textUnderlineOffset, scale),
-    styleRuns: scaledStyleRuns(node.styleRuns, scale),
-    textParagraphs: scaledParagraphStyles(node.textParagraphs, scale),
-    derivedTextHeight: scaledOptional(node.derivedTextHeight, scale),
-    itemSpacing: node.itemSpacing * scale,
-    counterAxisSpacing: node.counterAxisSpacing === null ? null : node.counterAxisSpacing * scale,
-    paddingTop: node.paddingTop * scale,
-    paddingRight: node.paddingRight * scale,
-    paddingBottom: node.paddingBottom * scale,
-    paddingLeft: node.paddingLeft * scale,
-    gridColumnGap: node.gridColumnGap * scale,
-    gridRowGap: node.gridRowGap * scale,
-    gridTemplateColumns: scaledGridTracks(node.gridTemplateColumns, scale),
-    gridTemplateRows: scaledGridTracks(node.gridTemplateRows, scale),
-    strokes: scaledStrokes(node.strokes, scale),
-    strokeWeight: node.strokeWeight * scale,
-    dashPattern: node.dashPattern.map((value) => value * scale),
-    borderTopWeight: node.borderTopWeight * scale,
-    borderRightWeight: node.borderRightWeight * scale,
-    borderBottomWeight: node.borderBottomWeight * scale,
-    borderLeftWeight: node.borderLeftWeight * scale,
-    strokeMiterLimit: node.strokeMiterLimit,
-    effects: scaledEffects(node.effects, scale),
-    fills: scaledFills(node.fills, scale),
-    layoutGrids: scaledLayoutGrids(node.layoutGrids, scale),
-    vectorNetwork: scaledVectorNetwork(node, scale),
-    // A path that changes shape keeps fitting the path it scales with.
-    ...scaledKeyframeTracks(node, scale),
-    fillGeometry: scaleGeometryPaths(node.fillGeometry, scale, scale),
-    strokeGeometry: scaleGeometryPaths(node.strokeGeometry, scale, scale),
-    ...scaledPathText(node, scale)
+    y: scalePosition ? node.y * scale : node.y
   }
+  for (const field of SCALED_FIELDS)
+    Reflect.set(changes, field, fieldScaler(field)?.(node[field], scale))
+  return Object.assign(changes, scaledPathText(node, scale))
 }

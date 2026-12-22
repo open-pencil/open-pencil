@@ -59,6 +59,15 @@ function renameNode(node: PenNode, names: Renaming): PenNode {
   return { ...renameOverride(node, names), type: node.type, id: names.id(node.id) }
 }
 
+/**
+ * A document with every layer ID, component reference, slot, and override path spelled by `id`,
+ * as `importedDocument` prefixes them, its other values as they are.
+ */
+export function withLayerIds(doc: PenDocument, id: (raw: string) => string): PenDocument {
+  const names: Renaming = { id, value: (value) => value }
+  return { ...doc, children: doc.children.map((node) => renameNode(node, names)) }
+}
+
 /** Each theme axis with the values either document gives it, the importer's first. */
 function mergeThemes(
   own: PenDocument['themes'],

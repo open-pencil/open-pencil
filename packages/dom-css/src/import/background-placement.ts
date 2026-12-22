@@ -1,10 +1,13 @@
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { TRANSPARENT } from '@open-pencil/scene-graph/constants'
+import { nodeCornerRadii } from '@open-pencil/scene-graph/corners'
 import { dimension, splitCSSValue } from '@open-pencil/scene-graph/css'
+import { gradientTransformInBox } from '@open-pencil/scene-graph/gradient'
 import type { Matrix, Rect, Size, Vector } from '@open-pencil/scene-graph/primitives'
 
 import type { ContentInsets } from './box'
-import type { BackgroundPicture, Repeat } from './image-fills'
+import { gradientFillFromCSS } from './gradients'
+import type { BackgroundImage, BackgroundPicture, Repeat } from './image-fills'
 import { liftBackground } from './stacking'
 
 /** A length or percentage of `total`, as one value of `background-size` or `-position` gives. */
@@ -15,9 +18,19 @@ function lengthOf(value: string | undefined, total: number): number | null {
   return parsed.unit === 'px' || parsed.unit === '' ? parsed.number : null
 }
 
-/** The size `background-size` draws a picture of `natural` size at in `box`. */
-function pictureSize(size: string, box: Size, natural: Size): Size {
+/**
+ * The size `background-size` draws a picture of `natural` size at in `box`. A picture with no
+ * proportions of its own, as a gradient is, fills the box along every side left `auto`.
+ */
+function pictureSize(size: string, box: Size, natural: Size, proportional = true): Size {
   const sizing = size.trim().toLowerCase()
+  if (!proportional) {
+    const [across, down = 'auto'] = splitCSSValue(sizing)
+    return {
+      width: lengthOf(across, box.width) ?? box.width,
+      height: lengthOf(down, box.height) ?? box.height
+    }
+  }
   if (sizing === 'cover' || sizing === 'contain') {
     const scale = (sizing === 'cover' ? Math.max : Math.min)(
       box.width / natural.width,
@@ -47,33 +60,78 @@ const POSITION_KEYWORDS: Partial<Record<string, string>> = {
   bottom: '100%'
 }
 
-/** Where `background-position` puts a picture of `size` in `box`: a percentage of the room left. */
+/** The edges a position's offsets are measured from: the axis each is on, and whether from its end. */
+const POSITION_EDGES: ReadonlyMap<string, { axis: 'x' | 'y'; end: boolean }> = new Map([
+  ['left', { axis: 'x', end: false }],
+  ['right', { axis: 'x', end: true }],
+  ['top', { axis: 'y', end: false }],
+  ['bottom', { axis: 'y', end: true }]
+])
+
+/**
+ * Where a position of three or four parts puts a picture with `room` left around it: each edge
+ * keyword with the offset from that edge that may follow it, as `bottom 10px right 20px` has,
+ * and the middle of an axis none names. `along` gives an offset on an axis, or null for one it
+ * cannot read, such as a `calc()`, which leaves the picture at the edge.
+ */
+function edgeOffsets(
+  parts: readonly string[],
+  room: Vector,
+  along: (value: string, axis: 'x' | 'y') => number | null
+): Vector {
+  const at = { x: room.x / 2, y: room.y / 2 }
+  for (const [index, part] of parts.entries()) {
+    const edge = POSITION_EDGES.get(part)
+    if (!edge) continue
+    const next = parts.at(index + 1)
+    const offset =
+      next === undefined || next === 'center' || POSITION_EDGES.has(next)
+        ? 0
+        : (along(next, edge.axis) ?? 0)
+    at[edge.axis] = edge.end ? room[edge.axis] - offset : offset
+  }
+  return at
+}
+
+/**
+ * Where `background-position` puts a picture of `size` in `box`: a percentage of the room left.
+ * A keyword names its own axis, so `top right` and a lone `top` are read as CSS reads them, and
+ * an edge may be followed by an offset from it.
+ */
 function pictureOffset(position: string, box: Size, size: Size): Vector {
-  const [across = '50%', down = '50%'] = splitCSSValue(position.trim().toLowerCase()).map(
+  const parts = splitCSSValue(position.trim().toLowerCase())
+  const room = { x: box.width - size.width, y: box.height - size.height }
+  const total = { x: box.width, y: box.height }
+  const offset = (value: string, axis: 'x' | 'y') => {
+    const parsed = dimension(value)
+    if (parsed?.unit === '%') return (room[axis] * parsed.number) / 100
+    return lengthOf(value, total[axis])
+  }
+  if (parts.length > 2) return edgeOffsets(parts, room, offset)
+  // A part of a two-part position that cannot be read is the middle, as `center` is.
+  const along = (value: string, axis: 'x' | 'y') => offset(value, axis) ?? room[axis] / 2
+  const [first = 'center', second = 'center'] = parts
+  const swapped = first === 'top' || first === 'bottom' || second === 'left' || second === 'right'
+  const [across, down] = (swapped ? [second, first] : [first, second]).map(
     (value) => POSITION_KEYWORDS[value] ?? value
   )
-  const along = (value: string, room: number, total: number) => {
-    const parsed = dimension(value)
-    if (parsed?.unit === '%') return (room * parsed.number) / 100
-    return lengthOf(value, total) ?? room / 2
-  }
-  return {
-    x: along(across, box.width - size.width, box.width),
-    y: along(down, box.height - size.height, box.height)
-  }
+  return { x: along(across, 'x'), y: along(down, 'y') }
 }
 
 /**
  * Where `background-size` and `background-position`, or their `mask-` twins, put a picture of
  * `natural` size in `box`, from the box's top left.
  */
-export function pictureRect(size: string, position: string, box: Size, natural: Size): Rect {
-  const drawn = pictureSize(size, box, natural)
+export function pictureRect(
+  size: string,
+  position: string,
+  box: Size,
+  natural: Size,
+  proportional = true
+): Rect {
+  const drawn = pictureSize(size, box, natural, proportional)
   return { ...pictureOffset(position, box, drawn), ...drawn }
 }
-
-/** A crop of the whole image, which stretches it over its layer. */
-const WHOLE_IMAGE: Matrix = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
 
 /** Maps a layer's area onto the part of a picture at `picture` in its parent that the area shows. */
 function cropTransform(area: Rect, picture: Rect): Matrix {
@@ -84,6 +142,31 @@ function cropTransform(area: Rect, picture: Rect): Matrix {
     m10: 0,
     m11: area.height / picture.height,
     m12: (area.y - picture.y) / picture.height
+  }
+}
+
+/**
+ * The fill a picture paints over the part `area` of a layer when the whole picture sits at
+ * `picture` there: a raster image cropped to the area, or a gradient read for the picture's box
+ * and moved so that the area shows its part of it. Null for a gradient that cannot be read.
+ */
+function pictureFill(
+  image: Exclude<BackgroundImage, { kind: 'svg' }>,
+  area: Rect,
+  picture: Rect
+): Fill | null {
+  const crop = cropTransform(area, picture)
+  if (image.kind !== 'gradient') return cropFill(image.imageHash, crop)
+  const fill = gradientFillFromCSS(image.css, picture.width, picture.height)
+  if (!fill?.gradientTransform) return fill
+  return {
+    ...fill,
+    gradientTransform: gradientTransformInBox(fill.gradientTransform, {
+      x: crop.m02,
+      y: crop.m12,
+      width: crop.m00,
+      height: crop.m11
+    })
   }
 }
 
@@ -122,7 +205,7 @@ function pictureArea(
   const origin = insetArea(node, picture.origin)
   const natural = naturalSize(origin)
   if (natural.width <= 0 || natural.height <= 0) return null
-  const size = pictureSize(picture.size, origin, natural)
+  const size = pictureSize(picture.size, origin, natural, picture.image.kind !== 'gradient')
   if (size.width <= 0 || size.height <= 0) return null
   const offset = pictureOffset(picture.position, origin, size)
   const rect = { x: origin.x + offset.x, y: origin.y + offset.y, ...size }
@@ -183,6 +266,15 @@ export function placeBackgroundPictures(
 }
 
 /**
+ * The size a picture has of its own in its origin box: a raster image's pixels, SVG's as its
+ * markup gives it, and for a gradient, which has none, the box itself.
+ */
+function naturalPictureSize(image: BackgroundImage, origin: Rect, svgSize: SVGPictureSize): Size {
+  if (image.kind === 'svg') return svgSize(image.markup, origin)
+  return image.kind === 'gradient' ? origin : image
+}
+
+/**
  * Places one picture in `node`, the layers before it holding `index` pictures already, and
  * returns how many layers it added there. A picture that repeats is a pattern; any other one copy.
  */
@@ -195,9 +287,10 @@ function placePicture(
   artwork: BackgroundArtwork[]
 ): number {
   const { image } = picture
-  const naturalSize = (origin: Rect) =>
-    image.kind === 'svg' ? svgSize(image.markup, origin) : image
+  const naturalSize = (origin: Rect) => naturalPictureSize(image, origin, svgSize)
   const repeated = repeatedPlacement(node, picture, naturalSize)
+  // Only a fill can paint under the picture its layer shows, which is the layer's top fill.
+  if (repeated && picture.underPicture) return 0
   if (repeated) return placePattern(graph, node, picture, repeated, index, artwork)
   const placement = pictureArea(node, picture, naturalSize)
   if (!placement) {
@@ -206,24 +299,74 @@ function placePicture(
     return image.kind === 'mask' ? 2 : 0
   }
   const { rect, area } = placement
+  // Artwork is a layer, which would paint over the picture its layer shows.
+  if (image.kind === 'svg' && picture.underPicture) return 0
   if (image.kind === 'svg') {
     const frame = placeLayer(graph, node, area, [], index)
     const at = { ...rect, x: rect.x - area.x, y: rect.y - area.y }
     artwork.push({ frameId: frame.id, markup: image.markup, picture: at })
     return 1
   }
-  const fill = cropFill(image.imageHash, cropTransform(area, rect))
+  const fill = pictureFill(image, area, rect)
+  if (!fill) return 0
   if (image.kind === 'mask') {
     placeMask(graph, node, { area, fill })
     return 2
   }
+  return placeFill(graph, node, picture, fill, area, index)
+}
+
+/**
+ * Paints `fill` over the part `area` of `node` for one of its background pictures, the layers
+ * before it holding `index` pictures already, and returns how many layers it added there. Over
+ * the whole layer it is one more of its fills; a fill paints under every layer, though, so over
+ * artwork or a picture placed as a layer it is a layer too, and under the picture its layer
+ * shows it is a fill or nothing.
+ */
+function placeFill(
+  graph: SceneGraph,
+  node: SceneNode,
+  picture: BackgroundPicture,
+  fill: Fill,
+  area: Rect,
+  index: number
+): number {
+  const overArtwork = 'overArtwork' in picture.image && picture.image.overArtwork
   const covers =
     area.x <= 0 && area.y <= 0 && area.width >= node.width && area.height >= node.height
-  if (covers && !image.overArtwork) {
+  // A fill paints under every layer, so over artwork or a picture placed as one it is a layer.
+  if (picture.underPicture) {
+    const under = node.fills.slice(0, -1)
+    if (covers) graph.updateNode(node.id, { fills: [...under, fill, ...node.fills.slice(-1)] })
+    return 0
+  }
+  if (covers && !overArtwork && index === 0) {
     graph.updateNode(node.id, { fills: [...node.fills, fill] })
     return 0
   }
-  placeLayer(graph, node, area, [fill], index)
+  const radii = clipRadii(node, picture.clip)
+  const clip = insetArea(node, picture.clip)
+  const whole =
+    area.x === clip.x &&
+    area.y === clip.y &&
+    area.width === clip.width &&
+    area.height === clip.height
+  if (!radii || whole) {
+    const layer = placeLayer(graph, node, area, [fill], index)
+    if (radii) graph.updateNode(layer.id, radii)
+    return 1
+  }
+  // Part of a rounded box: a frame the shape of the box it paints in cuts it to that outline,
+  // which the layer itself clips nothing to.
+  const outline = placeLayer(graph, node, clip, [], index)
+  graph.updateNode(outline.id, radii)
+  graph.createNode('RECTANGLE', outline.id, {
+    name: 'background image',
+    ...area,
+    x: area.x - clip.x,
+    y: area.y - clip.y,
+    fills: [fill]
+  })
   return 1
 }
 
@@ -247,7 +390,13 @@ function repeatedPlacement(
   const origin = insetArea(node, picture.origin)
   const natural = naturalSize(origin)
   if (natural.width <= 0 || natural.height <= 0) return null
-  const placed = pictureRect(picture.size, picture.position, origin, natural)
+  const placed = pictureRect(
+    picture.size,
+    picture.position,
+    origin,
+    natural,
+    picture.image.kind !== 'gradient'
+  )
   const rect = { ...placed, x: origin.x + placed.x, y: origin.y + placed.y }
   if (rect.width <= 0 || rect.height <= 0) return null
   const clip = insetArea(node, picture.clip)
@@ -293,8 +442,16 @@ function placePattern(
     if (isMask) placeMask(graph, node, null)
     return isMask ? 2 : 0
   }
+  const whole = { x: 0, y: 0, width: rect.width, height: rect.height }
+  const copy = image.kind === 'svg' ? null : pictureFill(image, whole, whole)
+  // A gradient that cannot be read repeats nothing.
+  if (image.kind !== 'svg' && !copy) return 0
   if (isMask) liftBackground(graph, node, 0, true)
   const frame = placeLayer(graph, node, clip, [], isMask ? 0 : index, isMask ? 'mask' : undefined)
+  // The pattern is cut to the outline of the box it paints in, which the layer itself clips
+  // nothing to.
+  const radii = clipRadii(node, picture.clip)
+  if (radii) graph.updateNode(frame.id, radii)
   if (isMask) graph.updateNode(frame.id, { isMask: true, maskType: 'ALPHA' })
   const pattern = graph.createNode('FRAME', frame.id, {
     name: 'pattern',
@@ -313,15 +470,39 @@ function placePattern(
     width: rect.width,
     height: rect.height,
     // The whole image over the copy, stretched to the size CSS draws it at.
-    fills: image.kind === 'svg' ? [] : [cropFill(image.imageHash, WHOLE_IMAGE)],
+    fills: copy ? [copy] : [],
     clipsContent: true
   })
   graph.updateNode(pattern.id, { fills: [patternFill(source.id)] })
   if (image.kind === 'svg') {
-    const whole = { x: 0, y: 0, width: rect.width, height: rect.height }
     artwork.push({ frameId: source.id, markup: image.markup, picture: whole, prune: false })
   }
   return isMask ? 2 : 1
+}
+
+/**
+ * The corner radii of the box `insets` inside a layer's edges, as the layer rounds it: its own
+ * radii as they draw, fitted to its box, less how far in the box is at each corner, as CSS
+ * shapes a padding or content box inside a rounded border. Null for a box with square corners.
+ */
+function clipRadii(node: SceneNode, insets: ContentInsets) {
+  const [topLeft, topRight, bottomRight, bottomLeft] = nodeCornerRadii(node)
+  const inside = (radius: number, a: number, b: number) => Math.max(0, radius - Math.max(a, b))
+  const topLeftRadius = inside(topLeft, insets.top, insets.left)
+  const topRightRadius = inside(topRight, insets.top, insets.right)
+  const bottomRightRadius = inside(bottomRight, insets.bottom, insets.right)
+  const bottomLeftRadius = inside(bottomLeft, insets.bottom, insets.left)
+  const radii = [topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius]
+  if (radii.every((radius) => radius === 0)) return null
+  const independentCorners = radii.some((radius) => radius !== topLeftRadius)
+  return {
+    cornerRadius: independentCorners ? 0 : topLeftRadius,
+    topLeftRadius,
+    topRightRadius,
+    bottomRightRadius,
+    bottomLeftRadius,
+    independentCorners
+  }
 }
 
 function patternFill(sourceNodeId: string): Fill {

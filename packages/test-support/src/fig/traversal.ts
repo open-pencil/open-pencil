@@ -18,6 +18,16 @@ export function collectAllNodes(graph: SceneGraph): SceneNode[] {
   return all
 }
 
+/** The layers under `id`, depth first in document order, without the layer itself. */
+export function layersUnder(graph: SceneGraph, id: string): SceneNode[] {
+  return graph.flattenTree(id).map(({ node }) => node)
+}
+
+/** The names of the layers under `id`, as `layersUnder` orders them; none without an `id`. */
+export function namesUnder(graph: SceneGraph, id: string | undefined): string[] {
+  return id === undefined ? [] : layersUnder(graph, id).map((node) => node.name)
+}
+
 export function countByType(nodes: SceneNode[]): Map<NodeType, number> {
   const counts = new Map<NodeType, number>()
   for (const node of nodes) {

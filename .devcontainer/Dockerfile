@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
-# The Dev Container: Bun 1.4.4, the packageManager version CI installs, with Git, Git LFS, and SSH.
+# The Dev Container: Bun 1.5.0, the packageManager version CI installs, with Git, Git LFS, and SSH.
 # Each developer builds it from this file, so its apt packages are pinned too.
-FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8
 
 ARG CA_CERTIFICATES_VERSION=20250419
 ARG GIT_VERSION=1:2.47.3-0+deb13u1

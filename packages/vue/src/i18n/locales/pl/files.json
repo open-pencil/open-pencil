@@ -77,5 +77,11 @@
   "deleteDocumentDescription": "Dokument zostanie usunięty dla wszystkich, którzy mogą go otworzyć. Tej operacji nie można cofnąć.",
   "deleteDocumentFailed": "Nie udało się usunąć „{name}”. Spróbuj ponownie.",
   "saveAsPrompt": "Zapisz jako:",
-  "browserFileAPINotSupported": "Twoja przeglądarka nie obsługuje interfejsu API plików lokalnych. Pliki będą pobierane zamiast zapisywane w bieżącym miejscu."
+  "browserFileAPINotSupported": "Twoja przeglądarka nie obsługuje interfejsu API plików lokalnych. Pliki będą pobierane zamiast zapisywane w bieżącym miejscu.",
+  "preparingDocument": "Przygotowywanie dokumentu",
+  "designFileType": "Plik projektu",
+  "libraryFileType": "Plik biblioteki",
+  "figmaFileType": "Plik Figma",
+  "figJamFileType": "Tablica FigJam",
+  "figmaSlidesFileType": "Prezentacja Figma Slides"
 }

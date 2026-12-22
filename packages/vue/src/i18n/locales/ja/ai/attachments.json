@@ -1,0 +1,12 @@
+{
+  "attachImages": "画像を添付",
+  "removeImageAttachment": "画像 {name} を削除",
+  "dropImagesToAttach": "ドロップして画像を添付",
+  "dropImagesAfterReply": "返信が終わってから画像を添付",
+  "dropImagesLimit": "1 件のメッセージに画像は {count} 枚まで",
+  "viewAttachment": "添付ファイル {name} を表示",
+  "attachmentPreview": "添付ファイルのプレビュー",
+  "closeAttachmentPreview": "添付ファイルのプレビューを閉じる",
+  "attachmentImageType": "PNG、JPEG、WebP の画像を選択してください。",
+  "attachmentImageSize": "画像は 20 MB 以下にしてください。"
+}

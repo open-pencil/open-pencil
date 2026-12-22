@@ -29,8 +29,9 @@ export interface CachedTile {
   /**
    * What the tile showed before the change it was drawn again for, held while the change is
    * still being drawn elsewhere in the view, so the view shows the change whole or not at all.
+   * `missing` when there was no tile here before the change.
    */
-  previous?: { image: CKImage | null }
+  previous?: { image: CKImage | null; missing?: boolean }
   /**
    * Whether a frame presented the tile at its own level. A full cache gives up tiles never shown
    * first: overscan, backdrop, and pyramid around views left behind, and the steps a zoom passed,
@@ -49,7 +50,9 @@ export type TileView = 'current' | 'previous' | 'latest'
 /** The tile as `view` draws it, or null when the view has no image of it. */
 export function tileInView(tile: CachedTile, view: TileView): CachedTile | null {
   if (view === 'current') return tile.outdated ? null : tile
-  if (view === 'previous' && tile.previous) return { ...tile, image: tile.previous.image }
+  if (view === 'previous' && tile.previous) {
+    return tile.previous.missing ? null : { ...tile, image: tile.previous.image }
+  }
   return tile
 }
 
@@ -386,8 +389,9 @@ export class TileImageCache {
   }
 
   /**
-   * What a tile drawn for the first time inside a change still being drawn showed before it:
-   * nothing, so the view of the page from before the change does not show the change there.
+   * What a tile drawn for the first time inside a change still being drawn showed before it: it
+   * was missing, so the view of the page from before the change draws another level there, as for
+   * any missing tile, rather than the change or a hole.
    */
   private firstDrawnInChange(
     key: TileKey,
@@ -395,7 +399,9 @@ export class TileImageCache {
   ): CachedTile['previous'] {
     const changed = this.changed.get(key.pageId)
     if (replaced || !changed) return undefined
-    return intersectVisualBounds(tileWorldBounds(key), changed) ? { image: null } : undefined
+    return intersectVisualBounds(tileWorldBounds(key), changed)
+      ? { image: null, missing: true }
+      : undefined
   }
 
   /** Whether any tile still holds what it showed before a change. */

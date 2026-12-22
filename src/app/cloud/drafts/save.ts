@@ -10,7 +10,7 @@ import { getRecoveryStore, isRecoveryStoreMemoryFallback } from '@/app/document/
 import type { EditorStore } from '@/app/editor/session'
 import { toast } from '@/app/shell/ui'
 import { createCanvasId } from '@/app/storage/id'
-import { restoreRecoverySnapshot } from '@/app/tabs'
+import { RecoveryCopyUnavailableError, restoreRecoverySnapshot } from '@/app/tabs'
 import { IS_BROWSER, IS_CLOUD_SITE } from '@/constants'
 
 import { cloudConnectOpen, openCloudConnect } from '../connect/flow'
@@ -181,7 +181,8 @@ async function resumePendingDraft(returnedFrom: string | null): Promise<void> {
   let store: EditorStore
   try {
     store = await restoreRecoverySnapshot(draft.recoveryId)
-  } catch {
+  } catch (error) {
+    if (error instanceof RecoveryCopyUnavailableError) return
     const kept = await getRecoveryStore()
       .read(draft.recoveryId)
       .catch(() => null)

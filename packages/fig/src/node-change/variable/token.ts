@@ -13,6 +13,7 @@ import {
   pluginDataEntry,
   withoutPluginData
 } from '@open-pencil/scene-graph/plugin-data'
+import { sameAtFloat32 } from '@open-pencil/scene-graph/scaling'
 
 import { readNodeChangePluginData } from '../plugin-data'
 
@@ -29,9 +30,8 @@ function nonEmpty<T extends object>(record: T): T | undefined {
   return isEmptyObject(record) ? undefined : record
 }
 
-/** `.fig` stores numbers as float32, so compare at that precision, not the plugin data's double. */
 function sameNumber(a: number, b: number | undefined): boolean {
-  return b !== undefined && Math.fround(a) === Math.fround(b)
+  return b !== undefined && sameAtFloat32(a, b)
 }
 
 /**

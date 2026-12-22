@@ -54,6 +54,11 @@ export interface NodeChangeObserver {
    */
   beforeRecord?: (kind: DocumentRecordKind, id: string) => void
   /**
+   * Nodes just took new ids (`SceneGraph.renameNodes`), new by old. A history that puts the old
+   * ids back hands the reverse to `renameKeptOverrides`, so what switches kept follows them.
+   */
+  renamed?: (renames: ReadonlyMap<string, string>) => void
+  /**
    * The edit being observed waits on something outside it (`SceneGraph.waitOutsideEdit`): until
    * `resume`, nodes change for someone else's edit, not this one.
    */
@@ -876,6 +881,11 @@ export interface SceneNode {
   width: number
   height: number
   rotation: number
+  /**
+   * How far the layer's y axis leans from square to its x axis, in degrees within ±`MAX_SKEW`.
+   * Both axes keep their length, as in Figma, which holds a skew in a layer's transform matrix.
+   */
+  skew: number
   source: SourceMetadata
   /** Materialized layout hint imported or generated outside the live layout pass. */
   derivedLayout: Partial<Rect> | null
@@ -1057,6 +1067,11 @@ export interface SceneNode {
   counterAxisAlignContent: 'AUTO' | 'SPACE_BETWEEN'
   itemReverseZIndex: boolean
   strokesIncludedInLayout: boolean
+  /**
+   * Laid out as Figma's auto layout was before its version 1: the frame can be smaller than its
+   * padding, and Fill siblings share room equally whatever theirs is.
+   */
+  shrinksPastPadding: boolean
 
   expanded: boolean
   textTruncation: 'DISABLED' | 'ENDING'

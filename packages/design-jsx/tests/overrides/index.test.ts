@@ -180,6 +180,63 @@ describe('paints written as objects', () => {
     ])
   })
 
+  test('read colours written as strings, in the paint and its gradient stops', () => {
+    const red = { r: 1, g: 0, b: 0, a: 1 }
+    expect(fills({ type: 'SOLID', color: '#ff000080', visible: true })).toEqual([
+      {
+        type: 'SOLID',
+        color: red,
+        opacity: 128 / 255,
+        visible: true
+      }
+    ])
+    const stops = [{ position: 0, color: '#f00' }]
+    expect(fills({ ...gradient, gradientStops: stops })?.[0].gradientStops).toEqual([
+      { position: 0, color: red }
+    ])
+  })
+
+  test('read a colour without an alpha as opaque', () => {
+    expect(fills({ type: 'SOLID', color: { r: 1, g: 0, b: 0 }, visible: true })).toEqual([
+      { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
+    ])
+  })
+
+  test('a gradient without an opacity is opaque whatever its own colour', () => {
+    const stops = [{ position: 0, color: '#f00' }]
+    expect(fills({ ...gradient, opacity: undefined, gradientStops: stops })?.[0].opacity).toBe(1)
+  })
+
+  test('leave out a paint with a field that does not fit', () => {
+    const solid = { type: 'SOLID', color: '#f00', visible: true }
+    expect(fills(solid)).toHaveLength(1)
+    for (const field of [
+      { color: 'not-a-colour' },
+      { opacity: 'bad' },
+      { type: 'PLAID' },
+      { noiseSize: { x: Number.NaN, y: 1 } },
+      { patternSpacing: { x: 1 } }
+    ])
+      expect(fills({ ...solid, ...field })).toBeUndefined()
+    for (const stop of [{ color: '#f00' }, { position: 0, color: 'not-a-colour' }])
+      expect(fills({ ...gradient, gradientStops: [stop] })).toBeUndefined()
+  })
+
+  test('leave out a paint whose colour is not one', () => {
+    expect(fills({ type: 'SOLID', color: undefined, visible: true })).toBeUndefined()
+    expect(fills({ type: 'SOLID', color: { r: 1 }, visible: true })).toBeUndefined()
+    const red = { r: 1, g: 0, b: 0 }
+    for (const color of [
+      { ...red, r: 'bad' },
+      { ...red, g: Number.NaN },
+      { ...red, a: 'bad' }
+    ]) {
+      expect(fills({ type: 'SOLID', color, visible: true })).toBeUndefined()
+      expect(fills({ ...gradient, gradientStops: [{ position: 0, color }] })).toBeUndefined()
+    }
+    expect(fills({ ...gradient, gradientStops: [{ position: 0 }] })).toBeUndefined()
+  })
+
   test('refuse a transform that is neither and name both forms', () => {
     expect(() => fills({ ...image, imageTransform: [[1, 0, 0]] })).toThrow(
       "A paint's imageTransform expects Figma's [[a, b, c], [d, e, f]] or { m00, m01, m02, m10, m11, m12 }:\n× Expected [[a, b, c], [d, e, f]] or { m00, m01, m02, m10, m11, m12 } but received Array"

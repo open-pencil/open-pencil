@@ -71,6 +71,7 @@ export const menuMessageDefaults = {
 
   moveToPage: 'Move to page',
   autoArrange: 'Auto arrange',
+  isometric: 'Isometric',
   createInstance: 'Create instance',
   hide: 'Hide',
   show: 'Show',
@@ -81,6 +82,7 @@ export const menuMessageDefaults = {
   back: 'Back',
   toggleUI: 'Toggle UI',
   togglePreview: 'Preview',
+  playSelectedFrame: 'Play Selected Frame',
   toggleAIChat: 'Toggle AI chat',
 
   bold: 'Bold',
@@ -95,6 +97,10 @@ export const menuMessageDefaults = {
   pasteProperties: 'Paste properties',
   pasteAsLayers: 'Paste as layers',
   renameSelection: 'Rename selection…',
+  find: 'Find…',
+  findNext: 'Find next',
+  findPrevious: 'Find previous',
+  findAndReplace: 'Find and replace…',
   copyPasteAs: 'Copy/Paste as',
   copyAsText: 'Copy as text',
   copyAsSVG: 'Copy as SVG',

@@ -1,20 +1,22 @@
 <script setup lang="ts">
-import { TreeItem, TreeRoot } from 'reka-ui'
+import { TreeItem, TreeRoot, TreeVirtualizer } from 'reka-ui'
 import { computed } from 'vue'
+
+import { remToPx } from '@/app/shell/root-font-size'
 
 import { useMotionTimeline } from './context'
 import { keepNavigationKeys } from './keys'
-import MotionTimelineLayerRow from './MotionTimelineLayerRow.vue'
-import MotionTimelinePresetRow from './MotionTimelinePresetRow.vue'
-import MotionTimelineTrackRow from './MotionTimelineTrackRow.vue'
-import { timelineItems, type MotionTimelineItem } from './tree'
+import MotionTimelinePlayhead from './MotionTimelinePlayhead.vue'
+import MotionTimelineRow from './MotionTimelineRow.vue'
+import { timelineItems, toTimelineItem, type MotionTimelineItem } from './tree'
 import { motionTimelineStyles } from './ui'
 
 /**
  * The rows of the timeline as a tree: arrows move between them, and Left and Right fold and
- * unfold a layer. Each row is its header beside its lane, so the two scroll together.
+ * unfold a layer. Each row is its header beside its lane, so the two scroll together. Only the
+ * rows in view are mounted: each reads the playhead, and a frame can have hundreds.
  */
-const { store, outline, ui, scale, playhead, labels, pick } = useMotionTimeline()
+const { store, outline, ui, labels, pick } = useMotionTimeline()
 const styles = motionTimelineStyles()
 
 const items = computed(() => timelineItems(outline.value))
@@ -28,6 +30,18 @@ const expanded = computed({
     )
   }
 })
+
+/** A row's height in rem, the `h-7` its header and lane have. */
+const ROW_REM = 1.75
+const rowHeight = computed(() => remToPx(ROW_REM))
+
+/** The name a row shows, which typing finds it by. */
+function rowText(value: unknown): string {
+  const item = toTimelineItem(value)
+  if (item.kind === 'layer') return item.layer.node.name
+  if (item.kind === 'preset') return labels.presetLabel(item.preset.preset)
+  return labels.fieldLabel(item.track.address)
+}
 
 const childrenOf = (item: MotionTimelineItem) => (item.kind === 'layer' ? item.children : undefined)
 
@@ -51,7 +65,6 @@ function keepClickFromToggling(event: CustomEvent<{ originalEvent?: Event }>) {
 <template>
   <div :class="styles.body()">
     <TreeRoot
-      v-slot="{ flattenItems }"
       v-model:expanded="expanded"
       :items="items"
       :get-key="(item: MotionTimelineItem) => item.key"
@@ -60,34 +73,27 @@ function keepClickFromToggling(event: CustomEvent<{ originalEvent?: Event }>) {
       :aria-label="labels.messages.value.animatedLayers"
       @keydown="keepNavigationKeys"
     >
-      <TreeItem
-        v-for="row in flattenItems"
-        :key="row._id"
-        v-slot="{ isExpanded, handleToggle }"
-        v-bind="row.bind"
-        as-child
-        @select="(event: CustomEvent) => choose(event, row.value)"
-        @toggle="keepClickFromToggling"
+      <TreeVirtualizer
+        v-slot="{ item: row }"
+        :key="rowHeight"
+        :estimate-size="rowHeight"
+        :text-content="rowText"
       >
-        <MotionTimelineLayerRow
-          v-if="row.value.kind === 'layer'"
-          :layer="row.value.layer"
-          :expanded="isExpanded"
-          @toggle="handleToggle"
-        />
-        <MotionTimelinePresetRow
-          v-else-if="row.value.kind === 'preset'"
-          :layer="row.value.layer"
-          :preset="row.value.preset"
-        />
-        <MotionTimelineTrackRow v-else :layer="row.value.layer" :track="row.value.track" />
-      </TreeItem>
-      <div :class="styles.lanesOverlay()" dir="ltr" aria-hidden="true">
-        <span
-          :class="styles.playheadLine()"
-          :style="{ left: `${scale.x(playhead.time.value)}px` }"
-        />
-      </div>
+        <TreeItem
+          v-slot="{ isExpanded, handleToggle }"
+          v-bind="row.bind"
+          as-child
+          @select="(event: CustomEvent) => choose(event, toTimelineItem(row.value))"
+          @toggle="keepClickFromToggling"
+        >
+          <MotionTimelineRow
+            :item="toTimelineItem(row.value)"
+            :expanded="isExpanded"
+            @toggle="handleToggle"
+          />
+        </TreeItem>
+      </TreeVirtualizer>
     </TreeRoot>
+    <MotionTimelinePlayhead />
   </div>
 </template>

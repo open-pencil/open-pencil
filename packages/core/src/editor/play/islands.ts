@@ -7,7 +7,8 @@ function containsControl(graph: SceneGraph, node: SceneNode): boolean {
   return graph.getChildren(node.id).some((child) => containsControl(graph, child))
 }
 
-function runsAsIsland(graph: SceneGraph, node: SceneNode): boolean {
+/** Whether a layer runs as a live island: one shown that holds a control and is no component. */
+export function runsAsIsland(graph: SceneGraph, node: SceneNode): boolean {
   return (
     node.visible &&
     node.type !== 'COMPONENT' &&

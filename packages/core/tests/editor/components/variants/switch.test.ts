@@ -2,8 +2,11 @@ import { expect, test } from 'bun:test'
 
 import { FigmaAPI, type FigmaInstanceNode } from '@open-pencil/core/figma-api'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  instanceMainComponent,
+  overriddenFields,
+  setLayerOverride
+} from '@open-pencil/scene-graph/instances'
 
 import { createEditor } from '#core/editor'
 
@@ -63,7 +66,8 @@ test('switching a variant keeps an edit made before it undoable', () => {
   const bgId = bg().id
   editor.updateNodeWithUndo(bgId, { opacity: 0.5 })
   editor.switchInstanceVariant(chip.id, 'Size', 'Large')
-  expect(bg().id).toBe(bgId)
+  // The copy is named after the new variant's layer now, and keeps the edit.
+  expect(bg().id).not.toBe(bgId)
   expect(bg().opacity).toBe(0.5)
   expect(bg().width).toBe(80)
   editor.undo.undo()
@@ -71,7 +75,7 @@ test('switching a variant keeps an edit made before it undoable', () => {
   expect(bg().opacity).toBe(0.5)
   editor.undo.undo()
   expect(bg().opacity).toBe(1)
-  expect(chip.instanceOverrides.descendants.has(bgId)).toBe(false)
+  expect(chip.instanceOverrides.layers.size).toBe(0)
 })
 
 test('switching a deep variant and back updates each of its layers once', () => {
@@ -89,7 +93,9 @@ test('switching a deep variant and back updates each of its layers once', () => 
     editor.switchInstanceVariant(chip.id, 'Size', 'Small')
   }
   graph.updateNode = updateNode
-  expect(updates).toBeLessThanOrEqual(10 * layers)
+  // Each layer once, and the instance once more, as it records its overrides under the paths of
+  // the variant it shows.
+  expect(updates).toBeLessThanOrEqual(10 * (layers + 1))
   expect(deepest().opacity).toBe(0.5)
 })
 
@@ -129,7 +135,7 @@ test('undoing a switch brings back a layer the new variant lacks, with its ID an
   editor.undo.undo()
   expect(named('Badge').id).toBe(badgeId)
   expect(named('Badge').opacity).toBe(0.3)
-  expect(chip.instanceOverrides.descendants.get(badgeId)?.has('opacity')).toBe(true)
+  expect(overriddenFields(editor.graph, named('Badge')).has('opacity')).toBe(true)
   editor.undo.undo()
   expect(named('Badge').opacity).toBe(1)
 })
@@ -153,11 +159,11 @@ test('switching back brings back the overrides of a layer the other variant lack
   const { editor, chip, named } = withOwnLayers()
   editor.updateNodeWithUndo(named('Badge').id, { opacity: 0.3 })
   editor.switchInstanceVariant(chip.id, 'Size', 'Large')
-  expect(chip.instanceOverrides.descendants.size).toBe(0)
+  expect(chip.instanceOverrides.layers.size).toBe(0)
   editor.switchInstanceVariant(chip.id, 'Size', 'Small')
   const badge = named('Badge')
   expect(badge.opacity).toBe(0.3)
-  expect(chip.instanceOverrides.descendants.get(badge.id)?.has('opacity')).toBe(true)
+  expect(overriddenFields(editor.graph, badge).has('opacity')).toBe(true)
 })
 
 test('a layer removed with nothing overridden does not bring back an older override', () => {
@@ -201,7 +207,7 @@ test('a layer the new variant draws as another type keeps its overrides', () => 
   editor.switchInstanceVariant(chip.id, 'Size', 'Large')
   expect(shape().type).toBe('ELLIPSE')
   expect(shape().opacity).toBe(0.5)
-  expect(chip.instanceOverrides.descendants.get(shape().id)?.has('opacity')).toBe(true)
+  expect(overriddenFields(graph, shape()).has('opacity')).toBe(true)
   editor.undo.undo()
   expect(shape().type).toBe('RECTANGLE')
   expect(shape().opacity).toBe(0.5)
@@ -321,7 +327,7 @@ test('a layer drawn as another type keeps a binding its instance removed', () =>
   graph.syncInstances(must(chip.componentId))
   // Removing the variable claims the layer's bindings, as the panel records it.
   const shape = at('Shape')
-  setInstanceOverride(chip.instanceOverrides, chip.id, shape.id, 'boundVariables')
+  setLayerOverride(graph, shape, 'boundVariables')
   graph.unbindVariable(shape.id, 'opacity')
   to('Large')
   expect(at('Shape').type).toBe('FRAME')
@@ -384,30 +390,6 @@ test('a nested instance the other variant lacks comes back with its property val
   to('Small')
   expect(at('Pill').componentPropertyAssignments['pill:label']).toBe('Mine')
   expect(at('Pill', 'Label').text).toBe('Mine')
-})
-
-test('a layer in a removed nested instance takes no binding where no instance holds it', () => {
-  const { graph, chip, at, to } = chipDrawing(
-    {
-      Small: [{ name: 'Pill', type: 'INSTANCE', of: 'pill' }],
-      Large: [],
-      Huge: [{ name: 'Pill', type: 'FRAME', children: [{ name: 'Label', type: 'RECTANGLE' }] }]
-    },
-    pillSet
-  )
-  const collection = graph.createCollection('Look')
-  const faded = graph.createVariable('Faded', 'FLOAT', collection.id, 0.5)
-  // The nested Pill binds its label's opacity, an override the Pill holds.
-  const pill = at('Pill')
-  const label = at('Pill', 'Label')
-  setInstanceOverride(pill.instanceOverrides, pill.id, label.id, 'boundVariables/opacity')
-  graph.bindVariable(label.id, 'opacity', faded.id)
-  // Only the nested Pill holds it, as a file saves an override on the instance that made it.
-  chip.instanceOverrides.descendants.delete(label.id)
-  to('Large')
-  to('Huge')
-  expect(at('Pill').type).toBe('FRAME')
-  expect(at('Pill', 'Label').boundVariables.opacity).toBeUndefined()
 })
 
 test('a switch lays out the auto layout around it, and undo puts the siblings back', () => {

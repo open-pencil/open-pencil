@@ -4,7 +4,6 @@ import { isStrokeCapValue, useStrokeControls } from '@open-pencil/vue/controls/s
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import NumberField from '@/components/inputs/NumberField.vue'
-import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 
@@ -23,6 +22,7 @@ function setJoin(value: string) {
   <div class="flex flex-col gap-3">
     <PanelFieldGroup :label="panels.strokeCap">
       <SegmentedControl
+        tooltips
         :model-value="cap === MIXED ? 'MIXED' : cap"
         :options="controls.capOptions"
         :label="panels.strokeCap"
@@ -30,22 +30,27 @@ function setJoin(value: string) {
         @update:model-value="setCap"
       >
         <template #option="{ option }">
-          <Tip :label="option.label">
-            <icon-lucide-minus v-if="option.value === 'NONE'" class="size-3" />
-            <icon-lucide-circle v-else-if="option.value === 'ROUND'" class="size-2.5" />
-            <icon-lucide-square v-else-if="option.value === 'SQUARE'" class="size-2.5" />
-            <icon-lucide-arrow-right
-              v-else-if="option.value === 'ARROW_LINES'"
-              data-direction="physical"
-              class="size-3"
-            />
-            <icon-lucide-triangle v-else class="size-2.5" />
-          </Tip>
+          <icon-lucide-stroke-line-cap-butt v-if="option.value === 'NONE'" class="size-3.5" />
+          <icon-lucide-stroke-line-cap-round
+            v-else-if="option.value === 'ROUND'"
+            class="size-3.5"
+          />
+          <icon-lucide-stroke-line-cap-square
+            v-else-if="option.value === 'SQUARE'"
+            class="size-3.5"
+          />
+          <icon-lucide-arrow-right
+            v-else-if="option.value === 'ARROW_LINES'"
+            data-direction="physical"
+            class="size-3"
+          />
+          <icon-lucide-triangle v-else class="size-2.5" />
         </template>
       </SegmentedControl>
     </PanelFieldGroup>
     <PanelFieldGroup :label="panels.strokeJoin">
       <SegmentedControl
+        tooltips
         :model-value="join === MIXED ? 'MIXED' : join"
         :options="controls.joinOptions"
         :label="panels.strokeJoin"
@@ -53,11 +58,12 @@ function setJoin(value: string) {
         @update:model-value="setJoin"
       >
         <template #option="{ option }">
-          <Tip :label="option.label">
-            <icon-lucide-corner-up-right v-if="option.value === 'MITER'" class="size-3" />
-            <icon-lucide-triangle v-else-if="option.value === 'BEVEL'" class="size-2.5" />
-            <icon-lucide-circle v-else class="size-2.5" />
-          </Tip>
+          <icon-lucide-stroke-line-join-miter v-if="option.value === 'MITER'" class="size-3.5" />
+          <icon-lucide-stroke-line-join-bevel
+            v-else-if="option.value === 'BEVEL'"
+            class="size-3.5"
+          />
+          <icon-lucide-stroke-line-join-round v-else class="size-3.5" />
         </template>
       </SegmentedControl>
     </PanelFieldGroup>
@@ -69,6 +75,7 @@ function setJoin(value: string) {
         :aria-label="panels.strokeMiterLimit"
         @update:model-value="controls.updateMiterLimit"
         @commit="controls.commitMiterLimit"
+        @cancel="controls.cancelMiterLimit"
       >
         <template #icon><icon-lucide-triangle-right class="size-3" /></template>
       </NumberField>

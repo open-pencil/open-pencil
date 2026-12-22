@@ -131,7 +131,7 @@ describe('generated Vue components styled with Tailwind', () => {
     const { files } = await sfc.generate(shaderHeroSet(), 'tailwind')
 
     expect(fileText(files, 'Hero.vue')).toMatch(
-      /<Shader[^>]* class="pointer-events-none absolute inset-0 -z-10 rounded-\[inherit\]"/
+      /<Shader[^>]* class="pointer-events-none absolute inset-0 -z-10 rounded-\[inherit\] \[corner-shape:inherit\]"/
     )
   })
 })
@@ -162,7 +162,7 @@ describe('generated React components styled with Tailwind', () => {
 
     expect(await tsx.typeErrors(folder, 'Hero')).toEqual([])
     expect(source).toContain(
-      '<ShaderCanvas className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit]" disableTelemetry>'
+      '<ShaderCanvas className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] [corner-shape:inherit]" disableTelemetry>'
     )
     // The layer holds the shader in its own stacking context.
     expect(source).toMatch(/"group\/hero relative [^"]*\bisolate\b/)

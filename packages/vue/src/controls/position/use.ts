@@ -1,11 +1,14 @@
-import { computed } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 
 import {
+  type IsometricFace,
+  isometricFace,
   panelNumber,
   panelPosition,
   panelPositionChange,
   panelRotation,
-  panelRotationChange
+  panelRotationChange,
+  takesSkew
 } from '@open-pencil/core/geometry'
 import type { NumericNodeProperty, SceneNode } from '@open-pencil/scene-graph'
 import { layerRotates } from '@open-pencil/scene-graph/generated'
@@ -15,7 +18,7 @@ import { usePanelSize } from '#vue/controls/panel-size/use'
 import { usePropScrub } from '#vue/controls/prop-scrub/use'
 import { useEditor } from '#vue/editor/context'
 
-type PanelProp = 'x' | 'y' | 'rotation' | 'width' | 'height'
+type PanelProp = 'x' | 'y' | 'rotation' | 'skew' | 'width' | 'height'
 
 /**
  * The selection's X, Y, rotation, width, and height as the Design panel shows and edits them, and
@@ -111,6 +114,34 @@ export function usePosition() {
     editor.rotateNodes(ids.value, degrees)
   }
 
+  /** The isometric face every selected layer lies on, or null when they differ or lie on none. */
+  const selectionFace = computed(() => {
+    const faces = new Set(nodes.value.map(isometricFace))
+    return faces.size === 1 ? ([...faces][0] ?? null) : null
+  })
+  /** Whether the selection can be skewed; a layer inside an instance leans as its component does. */
+  const skews = computed(() => nodes.value.every((target) => takesSkew(editor.graph, target)))
+  const skewed = computed(() => nodes.value.some((target) => target.skew !== 0))
+
+  // Few layers are skewed, so the field shows for those and where it was asked for. Once shown it
+  // stays for the selection, since dragging it passes through 0°.
+  const skewShown = shallowRef(false)
+  watch(
+    [() => ids.value.join(','), skewed],
+    ([selected, hasSkew], [before]) => {
+      skewShown.value = hasSkew || (selected === before && skewShown.value)
+    },
+    { immediate: true, flush: 'sync' }
+  )
+
+  function showSkew() {
+    skewShown.value = true
+  }
+
+  function setIsometricFace(face: IsometricFace | null) {
+    editor.setIsometricFace(ids.value, face)
+  }
+
   return {
     editor,
     nodes,
@@ -129,6 +160,12 @@ export function usePosition() {
     cancelProp,
     align,
     flip,
-    rotate
+    rotate,
+    setIsometricFace,
+    selectionFace,
+    skews,
+    skewed,
+    skewShown,
+    showSkew
   }
 }

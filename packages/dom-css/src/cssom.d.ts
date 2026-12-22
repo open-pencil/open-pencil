@@ -19,6 +19,7 @@ declare module '@acemir/cssom' {
 
   export class CSSStyleSheet {
     readonly cssRules: ArrayLike<{
+      readonly cssText: string
       readonly style: { setProperty(property: string, value: string): void }
     }>
     /** Parses `rule`, throwing on an invalid selector, and returns its index. */

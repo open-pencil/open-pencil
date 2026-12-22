@@ -1,9 +1,10 @@
 import { focusStyles } from '@open-pencil/theme'
 
 /**
- * Tabs across the top of the right panel. Tabs with icons show their labels whenever the whole row
- * fits and drop them together when it does not; labels stay available to screen readers. The row
- * clips horizontally rather than scrolls, so focusing a control never shifts the panel.
+ * Tabs across the top of the right panel. Tabs with icons show their labels together once the row
+ * has room for all of them and the zoom in every language, the widest being Arabic at about 23rem;
+ * labels stay available to screen readers. The row clips horizontally rather than scrolls, so
+ * focusing a control never shifts the panel.
  */
 export default {
   slots: {
@@ -13,6 +14,6 @@ export default {
       focusStyles.ring
     ],
     icon: 'size-3 shrink-0 data-[severity=error]:text-error data-[severity=warning]:text-warning',
-    label: 'sr-only @[15rem]/tabs:not-sr-only'
+    label: 'sr-only @sm/tabs:not-sr-only'
   }
 } as const

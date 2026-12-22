@@ -59,6 +59,15 @@ describe('demo deck', () => {
     expect(slideBuild(graph, numbers.id).map((step) => step.onClick)).toEqual([true, true, true])
   })
 
+  test('plays the cover title in once, on the slide timeline', () => {
+    const [cover] = slides
+    expect(cover.timeline).toMatchObject({ autoplay: true, loop: false })
+    const under = (id: string): SceneNode[] =>
+      graph.getChildren(id).flatMap((child) => [child, ...under(child.id)])
+    const kinds = under(cover.id).flatMap((layer) => layer.motionPresets.map((p) => p.kind))
+    expect(kinds).toEqual(expect.arrayContaining(['opacity', 'position', 'scale']))
+  })
+
   test('times the cover and eases the agenda by Motion variables', () => {
     const [cover, agenda] = slides
     const name = (id: string | undefined) => (id ? graph.variables.get(id)?.name : undefined)

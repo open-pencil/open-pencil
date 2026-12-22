@@ -1,7 +1,9 @@
 // What enclosing instances assign the component properties that drive a copy's layers.
 import type { SceneGraph } from '../graph'
 import type { ComponentPropertyReferenceField, SceneNode } from '../types'
-import { assignmentOverrideField } from './overrides'
+import { overrideTarget } from './addressing'
+import { instanceMainComponent } from './main-component'
+import { assignmentOverrideField, hasInstanceOverride } from './overrides'
 
 /** SLOT_CONTENT is absent because it drives children, which `ownsSlotContent` keeps instead. */
 const PROPERTY_REFERENCE_FIELDS: Partial<Record<ComponentPropertyReferenceField, string>> = {
@@ -79,11 +81,19 @@ function enclosingInstances(graph: SceneGraph, node: SceneNode): SceneNode[] {
   return instances
 }
 
-/** The outermost of `instances` that records `field` as an edit of `node`, or -1. */
-function outermostEdit(instances: SceneNode[], node: SceneNode, field: string): number {
-  return instances.findLastIndex((instance) =>
-    instance.instanceOverrides.descendants.get(node.id)?.has(field)
-  )
+/**
+ * Where among `instances` an edit of `field` on `node` is recorded: its owner, the outermost
+ * instance, which records every edit inside it; -1 when nothing records one.
+ */
+function outermostEdit(
+  graph: SceneGraph,
+  instances: SceneNode[],
+  node: SceneNode,
+  field: string
+): number {
+  const target = overrideTarget(graph, node)
+  if (!target || !hasInstanceOverride(target.owner.instanceOverrides, target.path, field)) return -1
+  return instances.indexOf(target.owner)
 }
 
 /**
@@ -98,9 +108,10 @@ function textEditOutranks(
   assignment: Assignment
 ): boolean {
   const instances = enclosingInstances(graph, layer)
-  const textLevel = outermostEdit(instances, layer, 'text')
+  const textLevel = outermostEdit(graph, instances, layer, 'text')
   if (textLevel < 0) return false
   const overridden = outermostEdit(
+    graph,
     instances,
     assignment.instance,
     assignmentOverrideField(propertyId)
@@ -109,16 +120,18 @@ function textEditOutranks(
   return textLevel > assignmentLevel
 }
 
-function hasEnclosingAssignment(graph: SceneGraph, node: SceneNode, propertyId: string): boolean {
-  return enclosingAssignment(graph, node, propertyId) !== undefined
-}
-
 /**
  * A component can gain a property-driven layer after an instance of it exists. Pass 4 leaves a
  * driven field alone, so the fresh clone has to take the enclosing instance's assignment here or
  * it keeps the component's default while every other instance layer shows the assigned value.
  */
 export function applyEnclosingAssignments(graph: SceneGraph, clone: SceneNode): void {
+  applyOwnEnclosingAssignments(graph, clone)
+  for (const child of graph.getChildren(clone.id)) applyEnclosingAssignments(graph, child)
+}
+
+/** `applyEnclosingAssignments` for the clone alone, whose layers may be copies it did not make. */
+export function applyOwnEnclosingAssignments(graph: SceneGraph, clone: SceneNode): void {
   for (const reference of clone.componentPropertyReferences) {
     const field = PROPERTY_REFERENCE_FIELDS[reference.field]
     if (!field) continue
@@ -126,17 +139,22 @@ export function applyEnclosingAssignments(graph: SceneGraph, clone: SceneNode): 
     if (value === undefined) continue
     if (field === 'visible') graph.updateNode(clone.id, { visible: value === 'true' })
     else if (field === 'text') graph.updateNode(clone.id, { text: value })
-    else if (field === 'componentId' && clone.type === 'INSTANCE' && graph.nodes.has(value)) {
+    else if (
+      field === 'componentId' &&
+      clone.type === 'INSTANCE' &&
+      graph.nodes.has(value) &&
+      instanceMainComponent(graph, clone)?.id !== value
+    ) {
       graph.swapInstanceComponent(clone.id, value)
     }
   }
-  for (const child of graph.getChildren(clone.id)) applyEnclosingAssignments(graph, child)
 }
 
 /**
  * Fields a component property drives on this child. The component states the default, but
  * an enclosing instance's assignment decides the value, so synchronising must not copy the
  * default over it — a page loaded later would otherwise reset the instance to the default.
+ * Text a recorded edit outranks the assignment for is the edit's, not the property's.
  */
 export function propertyDrivenFields(
   graph: SceneGraph,
@@ -146,7 +164,15 @@ export function propertyDrivenFields(
   const driven = new Set<string>()
   for (const reference of compChild.componentPropertyReferences) {
     const field = PROPERTY_REFERENCE_FIELDS[reference.field]
-    if (field && hasEnclosingAssignment(graph, instChild, reference.propertyId)) driven.add(field)
+    if (!field) continue
+    const assignment = findEnclosingAssignment(graph, instChild, reference.propertyId)
+    if (!assignment) continue
+    if (
+      reference.field === 'TEXT' &&
+      textEditOutranks(graph, instChild, reference.propertyId, assignment)
+    )
+      continue
+    driven.add(field)
   }
   return driven
 }

@@ -1,11 +1,10 @@
 import * as v from 'valibot'
 
 import {
-  deserializeLibraryRevision,
   encodeStoredLibraryRevision,
   MAX_LIBRARY_REVISION_BYTES,
-  storedLibraryRevisionSchema,
-  validateLibraryRevision
+  readLibraryRevision,
+  storedLibraryRevisionSchema
 } from '@open-pencil/core/library'
 import type { ComponentLibraryRevision } from '@open-pencil/core/library'
 
@@ -32,13 +31,9 @@ export async function decodeLibraryRevisionFile(
   const parsed = v.safeParse(revisionSchema, textDecoder.decode(bytes))
   if (!parsed.success)
     throw new Error(`Invalid component library revision: ${v.summarize(parsed.issues)}`)
-  const revision = deserializeLibraryRevision(parsed.output)
-  if (
-    revision.manifest.libraryId !== expected.libraryId ||
-    revision.manifest.revisionId !== expected.revisionId
-  ) {
+  const { manifest } = parsed.output
+  if (manifest.libraryId !== expected.libraryId || manifest.revisionId !== expected.revisionId) {
     throw new Error('Library revision identity mismatch')
   }
-  await validateLibraryRevision(revision)
-  return revision
+  return readLibraryRevision(parsed.output)
 }

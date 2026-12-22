@@ -29,5 +29,15 @@ export const editorMessageDefaults = {
   resetPreview: 'Reset',
   pausePreview: 'Pause motion',
   playPreview: 'Play motion',
-  leavePreview: params('Leave preview ({shortcut})')
+  leavePreview: params('Leave preview ({shortcut})'),
+  frameHeader: params('Actions for {frame}'),
+  frameName: 'Name',
+  frameStatus: 'Status',
+  frameSize: 'Size',
+  playFrame: 'Play',
+  stopFrame: 'Stop',
+  restartFrame: 'Restart',
+  exportFrame: 'Export as PNG',
+  addFrameToChat: 'Add to chat',
+  moreFrameActions: 'More actions'
 } as const

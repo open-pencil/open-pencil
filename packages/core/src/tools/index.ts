@@ -50,6 +50,7 @@ export {
   compileScript,
   diffDocuments,
   diffPageLayersJSX,
+  ScriptError,
   wrapEvalCode
 } from './analyze'
 export type {

@@ -146,13 +146,13 @@ export function applySelectionResize(
   for (const { drag, placement } of d.members) {
     const node = editor.graph.getNode(drag.nodeId)
     if (!node) continue
-    const { rotation, flipX, flipY, ...rect } = placeInResizedBounds(
+    const { rotation, skew, flipX, flipY, ...rect } = placeInResizedBounds(
       placement,
       origBounds,
       bounds,
       { keepRatio: drag.lockedAspectRatio !== null, round, wholeEdges }
     )
-    const changes = { ...scaledChanges(drag, node, rect), rotation, flipX, flipY }
+    const changes = { ...scaledChanges(drag, node, rect), rotation, skew, flipX, flipY }
     applyResizedRect(drag, node, rect, changes, editor)
   }
   editor.requestRepaint()

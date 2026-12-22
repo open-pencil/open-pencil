@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/scene-graph",
-  "version": "0.19.0-beta.1",
+  "version": "0.19.0-beta.2",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -209,7 +209,7 @@
     },
     "./instances/overrides": {
       "types": "./dist/instances/overrides.d.ts",
-      "bun": "./src/instances/overrides.ts",
+      "bun": "./src/instances/overrides/index.ts",
       "import": "./dist/instances/overrides.js",
       "default": "./dist/instances/overrides.js"
     },
@@ -387,6 +387,12 @@
       "import": "./dist/statuses/index.js",
       "default": "./dist/statuses/index.js"
     },
+    "./stretch": {
+      "types": "./dist/stretch.d.ts",
+      "bun": "./src/stretch.ts",
+      "import": "./dist/stretch.js",
+      "default": "./dist/stretch.js"
+    },
     "./strokes": {
       "types": "./dist/strokes.d.ts",
       "bun": "./src/strokes.ts",
@@ -497,7 +503,7 @@
   "devDependencies": {
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "@open-pencil/test-support": "workspace:*",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/culori": "^4.0.1",
     "tsdown": "^0.23.8",
     "typescript": "npm:@typescript/typescript6@^6.0.2"

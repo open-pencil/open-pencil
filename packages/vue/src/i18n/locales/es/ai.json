@@ -79,18 +79,10 @@
   "describeCreateOrChange": "Describe lo que quieres crear o cambiar.",
   "stopGenerating": "Detener generación",
   "sendMessage": "Enviar mensaje",
-  "attachImages": "Adjuntar imágenes",
-  "removeImageAttachment": "Quitar imagen {name}",
-  "dropImagesToAttach": "Suelta imágenes para adjuntarlas",
   "queueMessage": "Guía al agente… {shortcut} espera a que termine",
   "queuedSteer": "Se envía tras el paso actual",
   "queuedFollowUp": "Se envía cuando el agente termine",
   "removeQueuedMessage": "Quitar el mensaje en espera",
-  "dropImagesAfterReply": "Adjunta imágenes después de la respuesta",
-  "dropImagesLimit": "Hasta {count} imágenes por mensaje",
-  "viewAttachment": "Ver adjunto {name}",
-  "attachmentPreview": "Vista previa del adjunto",
-  "closeAttachmentPreview": "Cerrar vista previa del adjunto",
   "mentionSelection": "Mencionar las capas seleccionadas",
   "thinking": "Pensando…",
   "reasoning": "Razonamiento",
@@ -518,5 +510,7 @@
   "replyTokens": "{input} de entrada · {output} de salida",
   "replyCachedTokens": "{cached} en caché",
   "skillErrorNoDescription": "El frontmatter de SKILL.md no tiene descripción.",
-  "skillErrorNoName": "El frontmatter de SKILL.md no tiene nombre."
+  "skillErrorNoName": "El frontmatter de SKILL.md no tiene nombre.",
+  "continueReply": "Continúa donde lo dejaste",
+  "noModelChosen": "Sin modelo"
 }

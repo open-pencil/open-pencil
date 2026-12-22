@@ -1,8 +1,14 @@
 import { ByteBuffer } from './bb'
-import { Schema, Field, Definition, DefinitionKind } from './schema'
+import {
+  nativeTypes,
+  type Schema,
+  type Field,
+  type Definition,
+  type DefinitionKind
+} from './schema'
+import { validateSchema } from './validate'
 
-let types: (string | null)[] = ['bool', 'byte', 'int', 'uint', 'float', 'string', 'int64', 'uint64']
-let kinds: DefinitionKind[] = ['ENUM', 'STRUCT', 'MESSAGE']
+const kinds: DefinitionKind[] = ['ENUM', 'STRUCT', 'MESSAGE']
 
 export function decodeBinarySchema(buffer: Uint8Array | ByteBuffer): Schema {
   let bb = buffer instanceof ByteBuffer ? buffer : new ByteBuffer(buffer)
@@ -12,7 +18,8 @@ export function decodeBinarySchema(buffer: Uint8Array | ByteBuffer): Schema {
   // Read in the schema
   for (let i = 0; i < definitionCount; i++) {
     let definitionName = bb.readString()
-    let kind = bb.readByte()
+    const kind = bb.readByte()
+    if (!Object.hasOwn(kinds, kind)) throw new Error('Invalid Kiwi definition kind')
     let fieldCount = bb.readVarUint()
     let fields: Field[] = []
 
@@ -50,10 +57,10 @@ export function decodeBinarySchema(buffer: Uint8Array | ByteBuffer): Schema {
       let type = field.type as any as number | null
 
       if (type !== null && type < 0) {
-        if (~type >= types.length) {
+        if (~type >= nativeTypes.length) {
           throw new Error('Invalid type ' + type)
         }
-        field.type = types[~type]
+        field.type = nativeTypes[~type]
       } else {
         if (type !== null && type >= definitions.length) {
           throw new Error('Invalid type ' + type)
@@ -63,10 +70,9 @@ export function decodeBinarySchema(buffer: Uint8Array | ByteBuffer): Schema {
     }
   }
 
-  return {
-    package: null,
-    definitions: definitions
-  }
+  const schema = { package: null, definitions }
+  validateSchema(schema)
+  return schema
 }
 
 export function encodeBinarySchema(schema: Schema): Uint8Array {
@@ -89,7 +95,7 @@ export function encodeBinarySchema(schema: Schema): Uint8Array {
 
     for (let j = 0; j < definition.fields.length; j++) {
       let field = definition.fields[j]
-      let type = types.indexOf(field.type)
+      const type = field.type === null ? -1 : nativeTypes.indexOf(field.type)
 
       bb.writeString(field.name)
       bb.writeVarInt(type === -1 ? definitionIndex[field.type!] : ~type)

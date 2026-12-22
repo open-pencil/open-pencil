@@ -4,6 +4,7 @@ import {
   type SceneGraphToDesignOptions
 } from '#dom-css/export/projection'
 import { isShadowCarrier } from '#dom-css/shadow-carrier'
+import { scriptedStyle, whenSupported } from '#dom-css/supports'
 import type { DesignElement, DesignNode, DesignText } from '#dom-css/types'
 import { omit } from 'es-toolkit/object'
 
@@ -226,7 +227,9 @@ export function stateElement(layer: VariantLayer): StateElement {
     attrs: { ...layer.element.attrs },
     // A layer the Motion library plays leaves its turn to Motion. No layer keeps a CSS
     // animation: a component plays motion with Motion, and writes no `@keyframes` for one to name.
-    base: omit({ ...layer.element.inlineStyle }, motion ? MOTION_PLAYED : ['animation']),
+    base: motion
+      ? omit(scriptedStyle(layer.element.inlineStyle, motion), MOTION_PLAYED)
+      : omit({ ...layer.element.inlineStyle }, ['animation', whenSupported('animation')]),
     rules: [],
     shader: layer.element.shader,
     ...(layer.element.lottie !== undefined && { lottie: layer.element.lottie }),

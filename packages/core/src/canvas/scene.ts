@@ -1,6 +1,6 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import { type SceneNode, type SceneGraph, type Fill } from '@open-pencil/scene-graph'
-import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import { getNodeLocalMatrix, isTransformed } from '@open-pencil/scene-graph/coordinate'
 import { intersectVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { asMaskShape, isVisibleMask } from '@open-pencil/scene-graph/masks'
@@ -67,10 +67,6 @@ export function drawVisibleFills(
   paintFills(r, node.fills, node, graph, draw)
 }
 
-function hasNodeTransform(node: SceneNode): boolean {
-  return node.rotation !== 0 || node.flipX || node.flipY
-}
-
 /**
  * The frame a node's children are placed in, composed on the way down: null while every ancestor
  * is an unrotated, unflipped translation, which `absX`/`absY` carry more cheaply; from the first
@@ -85,7 +81,7 @@ function childFrame(
 ): Mat3 | null {
   const projected = projectedNode(node, preview)
   if (frame) return Matrix.multiply(frame, getNodeLocalMatrix(projected))
-  if (!hasNodeTransform(projected)) return null
+  if (!isTransformed(projected)) return null
   return Matrix.multiply(Matrix.translated(parentAbsX, parentAbsY), getNodeLocalMatrix(projected))
 }
 
@@ -103,7 +99,7 @@ function animatedChildFrame(
 ): Mat3 | null {
   const motion = layerMotionMatrix(node, overlays)
   const projected = projectedNode(node, overlays.rotationPreview)
-  if (!motion || (!frame && !hasNodeTransform(projected) && !turnsOrScales(node, overlays)))
+  if (!motion || (!frame && !isTransformed(projected) && !turnsOrScales(node, overlays)))
     return childFrame(frame, node, parentAbsX, parentAbsY, overlays.rotationPreview)
   return Matrix.multiply(
     frame ?? Matrix.translated(parentAbsX, parentAbsY),
@@ -144,7 +140,7 @@ function isCulled(
   if (hasOverflowPathTextPaint(node)) return false
   const own = r.renderedBounds.ownAxes(graph, node, preview)
   const bounds =
-    frame || hasNodeTransform(projectedNode(node, preview))
+    frame || isTransformed(projectedNode(node, preview))
       ? mapLayerBounds(worldMatrixIn(frame, node, absX - node.x, absY - node.y, preview), own)
       : {
           minX: absX + own.minX,
@@ -163,7 +159,7 @@ function isCulled(
 
 function applyNodeTransforms(canvas: Canvas, node: SceneNode, overlays: RenderOverlays): void {
   // Most layers are neither rotated nor flipped: their orientation is the identity, not a call.
-  if (!hasNodeTransform(projectedNode(node, overlays.rotationPreview))) return
+  if (!isTransformed(projectedNode(node, overlays.rotationPreview))) return
   canvas.concat(nodeOrientationMatrix(node, overlays.rotationPreview))
 }
 function renderNodeContent(
