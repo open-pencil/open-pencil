@@ -25,6 +25,7 @@ import { drawDropTarget, drawEditingText } from '#core/canvas/overlays/feedback'
 import { drawBlurRampHandles } from '#core/canvas/overlays/handles/blur-ramp'
 import { drawGradientHandles } from '#core/canvas/overlays/handles/gradient'
 import { drawMeshHandles } from '#core/canvas/overlays/handles/mesh'
+import { drawQuickAddHandles } from '#core/canvas/overlays/handles/quick-add'
 import { drawShaderHandles } from '#core/canvas/overlays/handles/shader'
 import { drawShapeHandles } from '#core/canvas/overlays/handles/shape'
 import { drawLayoutOutlines } from '#core/canvas/overlays/layout-outlines'
@@ -109,6 +110,14 @@ function drawSelectionOrEditHandles(
     return
   }
   drawSelection(r, canvas, graph, selectedIds, overlays)
+  if (
+    overlays.quickAddHandles &&
+    !overlays.playing &&
+    !overlays.transforming &&
+    r.editHandles &&
+    !overlays.nodeEditState
+  )
+    drawQuickAddHandles(r, canvas, graph, selectedIds, overlays)
   if (!overlays.transforming && r.editHandles)
     drawShapeHandles(
       r,

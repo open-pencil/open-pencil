@@ -9,10 +9,8 @@ import { linearVariableExpression } from '#fig/node-change/variable/expression'
 
 import type { NodeChange, VariableConsumptionEntry } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import {
-  bindingOverrideField,
-  setInstanceOverride
-} from '@open-pencil/scene-graph/instances/overrides'
+import { setLayerOverride } from '@open-pencil/scene-graph/instances'
+import { bindingOverrideField } from '@open-pencil/scene-graph/instances/overrides'
 
 import type { InstanceOccurrence } from '../occurrence/types'
 import { uniformScaleOf } from '../types'
@@ -46,7 +44,6 @@ function keepEntryOfUnheldVariable(
 
 export function recordVariableBindingClaims(
   graph: SceneGraph,
-  owner: SceneNode,
   target: SceneNode,
   patch: NodeChange
 ): void {
@@ -55,14 +52,13 @@ export function recordVariableBindingClaims(
       continue
     const field = entry.variableField && VARIABLE_BINDING_FIELDS_INVERSE[entry.variableField]
     if (!field) continue
-    setInstanceOverride(
-      owner.instanceOverrides,
-      owner.id,
-      target.id,
+    setLayerOverride(
+      graph,
+      target,
       bindingOverrideField(field),
       target.boundVariables[field] ?? null
     )
-    setInstanceOverride(owner.instanceOverrides, owner.id, target.id, 'boundVariables')
+    setLayerOverride(graph, target, 'boundVariables')
     keepEntryOfUnheldVariable(graph, target, field, entry)
   }
 }

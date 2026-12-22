@@ -6,7 +6,7 @@ import { applyFontFeaturesToKiwi } from '../font/features'
 import { figmaStyleName, standardStyleNamer, type StyleNamer } from '../font/style'
 import { stringToFigmaAxisTag } from '../font/variations'
 import { exportTextLines } from './lines'
-import { figmaLetterSpacing, figmaLineHeight } from './values'
+import { FIGMA_AUTO_DECORATION_LENGTH, figmaLetterSpacing, figmaLineHeight } from './values'
 
 export function fontVariationToKiwi(variation: SceneNode['fontVariations'][number]) {
   const axisTag = stringToFigmaAxisTag(variation.axis)
@@ -15,6 +15,9 @@ export function fontVariationToKiwi(variation: SceneNode['fontVariations'][numbe
     : { axisTag, axisName: variation.axis, value: variation.value }
 }
 
+const decorationLengthToKiwi = (length: number | null) =>
+  length === null ? { ...FIGMA_AUTO_DECORATION_LENGTH } : { value: length, units: 'PIXELS' }
+
 function applyTextDecorationOverrideFields(
   override: Record<string, unknown>,
   style: CharacterStyleOverride,
@@ -22,14 +25,13 @@ function applyTextDecorationOverrideFields(
 ): void {
   if (style.textDecoration) override.textDecoration = style.textDecoration
   if (style.textDecorationStyle) override.textDecorationStyle = style.textDecorationStyle
-  if (style.textDecorationThickness != null) {
-    override.textDecorationThickness = { value: style.textDecorationThickness, units: 'PIXELS' }
-  }
+  // A range's null length is Figma's Auto, set over the layer's own; undefined follows the layer.
+  if (style.textDecorationThickness !== undefined)
+    override.textDecorationThickness = decorationLengthToKiwi(style.textDecorationThickness)
   if (style.textDecorationSkipInk !== undefined)
     override.textDecorationSkipInk = style.textDecorationSkipInk
-  if (style.textUnderlineOffset != null) {
-    override.textUnderlineOffset = { value: style.textUnderlineOffset, units: 'PIXELS' }
-  }
+  if (style.textUnderlineOffset !== undefined)
+    override.textUnderlineOffset = decorationLengthToKiwi(style.textUnderlineOffset)
   if (style.textDecorationFills && style.textDecorationFills.length > 0) {
     override.textDecorationFillPaints = style.textDecorationFills.map(fillToKiwiPaint)
   }

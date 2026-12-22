@@ -35,7 +35,10 @@ describe('canvas view profiles', () => {
       rulers: true,
       filmstrip: false,
       minimap: true,
-      panelsOpen: true
+      panelsOpen: true,
+      quickAddHandles: false,
+      sizeLabels: true,
+      rotationHandle: true
     })
   })
 
@@ -67,7 +70,10 @@ describe('canvas view profiles', () => {
       rulers: true,
       filmstrip: false,
       minimap: true,
-      panelsOpen: true
+      panelsOpen: true,
+      quickAddHandles: false,
+      sizeLabels: true,
+      rotationHandle: true
     })
   })
 
@@ -153,15 +159,18 @@ describe('document kinds', () => {
     ])
     expect([profile.toolKeys, profile.snapGrid]).toEqual([BOARD_TOOL_SHORTCUTS, 16])
     // FigJam draws its dots every 16 units and has no pixel grid.
-    const { dotGrid, pixelGrid, framesOpen, lint, rulers, panelsOpen } = profile
-    expect([dotGrid, pixelGrid, framesOpen, lint, rulers, panelsOpen]).toEqual([
+    const { dotGrid, pixelGrid, framesOpen, lint, rulers, panelsOpen, quickAddHandles } = profile
+    expect([dotGrid, pixelGrid, framesOpen, lint, rulers, panelsOpen, quickAddHandles]).toEqual([
       16,
       false,
       false,
       false,
       false,
-      false
+      false,
+      true
     ])
+    // FigJam shows no size under a selection, and turns layers from their corners only.
+    expect([profile.sizeLabels, profile.rotationHandle]).toEqual([false, false])
     // FigJam colours a section's title from its outline.
     expect(profile.sectionTitles).toBe('outline')
   })
@@ -209,11 +218,12 @@ describe('document kinds', () => {
     editor.setDocumentKind('board')
     editor.setReadOnly(true)
     const profile = resolveEditorProfile(editor.state)
-    expect([profile.edits, profile.tools && [...profile.tools], profile.snapGrid]).toEqual([
-      false,
-      ['SELECT', 'HAND', 'ZOOM'],
-      16
-    ])
+    expect([
+      profile.edits,
+      profile.tools && [...profile.tools],
+      profile.snapGrid,
+      profile.quickAddHandles
+    ]).toEqual([false, ['SELECT', 'HAND', 'ZOOM'], 16, false])
   })
 
   test('a host that offers some tools leaves only those, and the tool in use gives way to Move', () => {
@@ -248,6 +258,7 @@ describe('document kinds', () => {
       'SELECT',
       'STICKY'
     ])
+    expect(resolveEditorProfile(editor.state).quickAddHandles).toBe(false)
     editor.setReadOnly(true)
     expect([...(resolveEditorProfile(editor.state).tools ?? [])].toSorted()).toEqual([
       'HAND',

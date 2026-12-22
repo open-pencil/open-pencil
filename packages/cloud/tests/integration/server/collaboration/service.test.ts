@@ -1,8 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { createCollaborationTicketService, createDocumentSharingService } from '#cloud/server'
+import {
+  createCollaborationTicketService,
+  createDocumentSharingService,
+  type CloudPolicy
+} from '#cloud/server'
 import { decodeJwt } from 'jose'
+
+import { TREE_FORMAT } from '@open-pencil/collab'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 const authSecret = 'collaboration-test-secret-at-least-32-characters'
 
@@ -85,6 +92,125 @@ describe('collaboration tickets', () => {
         context.documentId
       )
       expect(writing.permission).toBe('edit')
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  test('lets editors of an older format, or that do not say, only view a room a newer one joined', async () => {
+    const context = await seed()
+    try {
+      const owner = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
+      const viewer = { userId: 'viewer', name: 'Viewer', email: 'viewer@example.com' }
+      const permission = async (actor: typeof owner, treeFormat?: number) =>
+        (await context.tickets.issueUserTicket(actor, context.documentId, { treeFormat }))
+          .permission
+      const older = TREE_FORMAT - 1
+      // A room no editor that says its format joined takes any build.
+      expect(await permission(owner)).toBe('edit')
+      // A viewer converts nothing, so its format is not the room's.
+      expect(await permission(viewer, TREE_FORMAT)).toBe('view')
+      expect(await permission(owner)).toBe('edit')
+      expect(await permission(owner, older)).toBe('edit')
+      expect(await permission(owner)).toBe('view')
+      expect(await permission(owner, older - 1)).toBe('view')
+      expect(await permission(owner, older)).toBe('edit')
+      expect(await permission(owner, TREE_FORMAT)).toBe('edit')
+      expect(await permission(owner, older)).toBe('view')
+      // No released build records a format newer than the server's, so it neither edits nor
+      // leaves the room to it.
+      expect(await permission(owner, TREE_FORMAT + 1000)).toBe('view')
+      expect(await permission(owner, TREE_FORMAT)).toBe('edit')
+
+      const link = await context.sharing.createShare('owner', context.documentId, {
+        permission: 'edit'
+      })
+      const guest = async (treeFormat?: number) =>
+        await context.tickets.issueShareTicket(link.share.id, {
+          secret: link.secret,
+          guestId: 'stable-guest-identity',
+          treeFormat
+        })
+      expect((await guest()).permission).toBe('view')
+      expect((await guest(older)).permission).toBe('view')
+      expect((await guest(TREE_FORMAT + 1)).permission).toBe('view')
+      const current = await guest(TREE_FORMAT)
+      expect(current.permission).toBe('edit')
+      // The relay holds the room's editors to the format the token names.
+      expect(decodeJwt(current.token).treeFormat).toBe(TREE_FORMAT)
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  test('tells an editor that said its format, and only one, that a newer build holds the room', async () => {
+    const context = await seed()
+    try {
+      const owner = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
+      const viewer = { userId: 'viewer', name: 'Viewer', email: 'viewer@example.com' }
+      const ticket = async (actor: typeof owner, treeFormat?: number) =>
+        await context.tickets.issueUserTicket(actor, context.documentId, { treeFormat })
+      expect((await ticket(owner, TREE_FORMAT)).readOnly).toBeUndefined()
+      expect(await ticket(owner, TREE_FORMAT - 1)).toMatchObject({
+        permission: 'view',
+        readOnly: 'editor-outdated'
+      })
+      // A build that sends no format reads no reason but the storage limit.
+      const unsaid = await ticket(owner)
+      expect(unsaid.permission).toBe('view')
+      expect(unsaid.readOnly).toBeUndefined()
+      // A viewer could not edit with any build.
+      expect((await ticket(viewer, TREE_FORMAT - 1)).readOnly).toBeUndefined()
+      // A format newer than the server's is the server being behind, not the editor.
+      expect((await ticket(owner, TREE_FORMAT + 1)).readOnly).toBeUndefined()
+
+      const link = await context.sharing.createShare('owner', context.documentId, {
+        permission: 'edit'
+      })
+      const guest = async (treeFormat?: number) =>
+        await context.tickets.issueShareTicket(link.share.id, {
+          secret: link.secret,
+          guestId: 'stable-guest-identity',
+          treeFormat
+        })
+      expect(await guest(TREE_FORMAT - 1)).toMatchObject({
+        permission: 'view',
+        readOnly: 'editor-outdated'
+      })
+      expect((await guest()).readOnly).toBeUndefined()
+      expect((await guest(TREE_FORMAT)).readOnly).toBeUndefined()
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  test('gives a ticket whose format another one overtakes meanwhile only viewing', async () => {
+    const context = await seed()
+    try {
+      const { database } = context.runtime
+      // The storage limit is checked between reading the document and recording its format.
+      const policy = asDouble<CloudPolicy>({
+        boolean: async () => true,
+        number: async () => {
+          await database
+            .updateTable('document')
+            .set({ collaborationFormat: TREE_FORMAT })
+            .where('id', '=', context.documentId)
+            .execute()
+          return Number.MAX_SAFE_INTEGER
+        }
+      })
+      const tickets = createCollaborationTicketService({
+        database,
+        sharing: context.sharing,
+        authSecret,
+        policy
+      })
+      const owner = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
+      const ticket = await tickets.issueUserTicket(owner, context.documentId, {
+        treeFormat: TREE_FORMAT - 1
+      })
+      expect(ticket).toMatchObject({ permission: 'view', readOnly: 'editor-outdated' })
     } finally {
       await context.runtime.close()
     }

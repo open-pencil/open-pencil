@@ -1,6 +1,6 @@
 {
   "name": "open-pencil-app",
-  "version": "0.19.0-beta.1",
+  "version": "0.19.0-beta.2",
   "private": true,
   "license": "MIT",
   "workspaces": [
@@ -150,7 +150,9 @@
     "test:dupes": "jscpd packages/scene-graph/src packages/collab/src packages/embed/src packages/pen/src packages/pixso/src packages/sketch/src packages/design-jsx/src packages/emit/src packages/comark/src packages/oxlint-plugin/src packages/core/src packages/cli/src packages/feedback/src packages/cloud/src packages/dom-css/src packages/fig/src src --min-lines 5 --min-tokens 50 --format typescript --threshold 0",
     "test:dupes:helpers": "jscpd packages --pattern '{*/tests/**/helpers/**/*.ts,*/tests/**/helpers.ts,test-support/src/**/*.ts}' --ignore '**/node_modules/**' --min-lines 5 --min-tokens 50 --format typescript --threshold 0 && jscpd tests/helpers --min-lines 5 --min-tokens 50 --format typescript --threshold 0",
     "test:packages": "bun tools/checks/package-quality/src/cli.ts verify",
+    "test:cli-programs": "bun tools/release/release-packages/src/cli-binary/smoke.ts",
     "build:packages": "bun tools/release/package-artifacts/src/build.ts",
+    "build:cli-programs": "bun tools/release/release-packages/src/cli.ts compile-cli-programs",
     "open-pencil": "bun packages/cli/src/index.ts",
     "docs:dev": "bun --filter @open-pencil/docs dev",
     "docs:build": "bun --filter @open-pencil/docs build",

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { hasLayerOverride, instanceLayerId } from '@open-pencil/scene-graph/instances'
 import {
   bindingOverrideField,
   hasInstanceOverride
@@ -28,11 +29,12 @@ function setup() {
 
 describe('bindings inside an instance report the instance override writes', () => {
   test('bindVariable reports the instance before its overrides change', () => {
-    const { graph, instance, copy, number } = setup()
+    const { graph, layer, instance, number } = setup()
+    const copyPath = [layer.id]
     const claims = (state: SceneNode['instanceOverrides']) =>
-      hasInstanceOverride(state, instance.id, copy.id, bindingOverrideField('opacity'))
+      hasInstanceOverride(state, copyPath, bindingOverrideField('opacity'))
     const seen = observeWrites(graph)
-    bindVariable(graph, copy.id, 'opacity', number.id)
+    bindVariable(graph, instanceLayerId(instance.id, copyPath), 'opacity', number.id)
     seen.stop()
 
     const kept = seen.before.get(instance.id)
@@ -43,10 +45,11 @@ describe('bindings inside an instance report the instance override writes', () =
   })
 
   test('unbindVariable reports the instance before its overrides change', () => {
-    const { graph, instance, copy, number } = setup()
+    const { graph, layer, instance, copy, number } = setup()
+    const copyPath = [layer.id]
     bindVariable(graph, copy.id, 'opacity', number.id)
     const claims = (state: SceneNode['instanceOverrides']) =>
-      hasInstanceOverride(state, instance.id, copy.id, bindingOverrideField('opacity'))
+      hasInstanceOverride(state, copyPath, bindingOverrideField('opacity'))
     const seen = observeWrites(graph)
     unbindVariable(graph, copy.id, 'opacity')
     seen.stop()
@@ -70,10 +73,10 @@ test('binding one paint colour reports the node before dropping its whole-list b
   expect(seen.touched.has(layer.id)).toBe(true)
 })
 
-describe('bindings where the nearest and owning instances differ or coincide with the node', () => {
+describe('bindings recorded on the instance that holds a layer’s overrides', () => {
   const opacityClaim = bindingOverrideField('opacity')
 
-  test('a layer in a nested instance reports both instances before their overrides change', () => {
+  test('a layer in a nested instance reports its outermost instance, which records the claim', () => {
     const { graph, layer, number } = setup()
     const page = graph.getPages()[0]
     const inner = graph.getNode(layer.parentId ?? '')
@@ -84,26 +87,21 @@ describe('bindings where the nearest and owning instances differ or coincide wit
     if (!nested || !instance) throw new Error('No instance')
     const nestedCopy = graph.getChildren(instance.id)[0]
     const copy = graph.getChildren(nestedCopy.id)[0]
+    const path = [nested.id, layer.id]
 
     const seen = observeWrites(graph)
     bindVariable(graph, copy.id, 'opacity', number.id)
     seen.stop()
 
     expect(nestedCopy.type).toBe('INSTANCE')
-    for (const target of [nestedCopy, instance]) {
-      const kept = seen.before.get(target.id)
-      expect(
-        kept && hasInstanceOverride(kept.overrides, target.id, copy.id, 'boundVariables')
-      ).toBe(false)
-      expect(
-        hasInstanceOverride(target.instanceOverrides, target.id, copy.id, 'boundVariables')
-      ).toBe(true)
-      expect(seen.touched.has(target.id)).toBe(true)
-      // Both claim this binding alone, so the layer's other bindings follow the component.
-      expect(hasInstanceOverride(target.instanceOverrides, target.id, copy.id, opacityClaim)).toBe(
-        true
-      )
-    }
+    const kept = seen.before.get(instance.id)
+    expect(kept && hasInstanceOverride(kept.overrides, path, 'boundVariables')).toBe(false)
+    expect(hasInstanceOverride(instance.instanceOverrides, path, 'boundVariables')).toBe(true)
+    expect(seen.touched.has(instance.id)).toBe(true)
+    // It claims this binding alone, so the layer's other bindings follow the component.
+    expect(hasInstanceOverride(instance.instanceOverrides, path, opacityClaim)).toBe(true)
+    // The nested copy records nothing of its own.
+    expect(nestedCopy.instanceOverrides.layers.size).toBe(0)
   })
 
   test('an instance bound itself is reported once, before its own overrides change', () => {
@@ -115,12 +113,8 @@ describe('bindings where the nearest and owning instances differ or coincide wit
 
     const kept = seen.before.get(instance.id)
     expect(kept?.boundVariables).toEqual({})
-    expect(
-      kept && hasInstanceOverride(kept.overrides, instance.id, instance.id, opacityClaim)
-    ).toBe(false)
-    expect(
-      hasInstanceOverride(instance.instanceOverrides, instance.id, instance.id, opacityClaim)
-    ).toBe(true)
+    expect(kept && hasInstanceOverride(kept.overrides, [], opacityClaim)).toBe(false)
+    expect(hasLayerOverride(graph, instance, opacityClaim)).toBe(true)
     expect(seen.touched.has(instance.id)).toBe(true)
   })
 })

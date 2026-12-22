@@ -37,9 +37,9 @@ export function installFigMutationJournal(graph: SceneGraph): FigMutationJournal
       if (!(field in snapshot)) Object.assign(snapshot, { [field]: structuredClone(node[field]) })
     }
   }
-  graph.createNode = (type, parentId, overrides) => {
+  graph.createNode = (type, parentId, overrides, id) => {
     touch(parentId, ['childIds'])
-    const node = original.createNode(type, parentId, overrides)
+    const node = original.createNode(type, parentId, overrides, id)
     created.add(node.id)
     return node
   }

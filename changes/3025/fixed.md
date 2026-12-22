@@ -1,1 +1,0 @@
-- The agent permission window names MCP tools readably, keeps every answer in one row, and shows a tool's input as labelled fields.

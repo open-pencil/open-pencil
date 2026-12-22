@@ -33,7 +33,7 @@ import type { PenPressEvent, PenReleaseEvent } from '#core/editor/shapes/pen/ges
 import type { NodeEditState } from '#core/editor/vector/types'
 import type { ViewportInsets } from '#core/editor/viewport/actions'
 import type { CanvasView, EditorRestrictions, LiveRun } from '#core/editor/views/types'
-import type { HeldMotion, RotationPreview, ShapeHandleKind } from '#core/geometry'
+import type { HeldMotion, QuickAddHover, RotationPreview, ShapeHandleKind } from '#core/geometry'
 import type { IconProvider } from '#core/icons/provider'
 import type { MutationWithLayout } from '#core/layout/mutations'
 import type { TextEditor } from '#core/text/editor'
@@ -299,6 +299,8 @@ export interface EditorViewState {
     side?: 'top' | 'right' | 'bottom' | 'left'
   } | null
   shapeHandleHover: ShapeHandleHover | null
+  /** The quick-add handle of the selected shape the pointer is near. */
+  quickAddHover: QuickAddHover | null
   /** The layer a connector end being drawn or dragged would attach to, and by which magnet. */
   connectorTarget: ConnectorTarget | null
   panX: number
@@ -407,6 +409,11 @@ export interface EditorEvents extends SceneGraphEvents {
    * meanwhile is undone. The history is unchanged.
    */
   'edit:discarded': () => void
+  /**
+   * An edit ended without a step but kept what it changed, as one whose layers were renamed while
+   * it waited does, so the document holds changes outside the history.
+   */
+  'edit:unrecorded': () => void
   /** A press of the pen, before it acts; `cancelGesture` refuses it. */
   'pen:pressed': (event: PenPressEvent) => void
   /** The release ending a press of the pen, before it commits; `cancelGesture` takes it back. */
