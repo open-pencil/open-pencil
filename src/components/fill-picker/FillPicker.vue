@@ -189,7 +189,7 @@ const panels = useMessages('panels')
 /** Dragging a gradient handle or sampling a color on the canvas leaves the picker open. */
 const keepPickerOpen = useEyedropperKeepOpen(() => keepOpen)
 const keepPickerOrCropOpen: PickerKeepOpen = (event) =>
-  keepPickerOpen(event) || cropEditing.pressesHandle(event)
+  keepPickerOpen(event) || cropEditing.pressesHandle(cropTarget, event)
 const outside = pickerOutsideHandlers(() => keepPickerOrCropOpen)
 </script>
 

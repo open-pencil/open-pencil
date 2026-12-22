@@ -84,15 +84,19 @@ export function observeImageCropEdit(ctx: EditorContext): void {
     const edit = ctx.state.imageCropEdit
     if (!edit) return false
     const profile = resolveEditorProfile(ctx.state)
+    const crop = editedImageCrop(ctx.graph, edit)
     return (
       profile.edits &&
       profile.layerEdits === 'all' &&
       ctx.state.activeTool === 'SELECT' &&
       ctx.state.selectedIds.size === 1 &&
       ctx.state.selectedIds.has(edit.nodeId) &&
+      !ctx.graph.closest(edit.nodeId, (node) => !node.visible || node.locked) &&
       getNodeEditCapability(ctx.graph, edit.nodeId).editable &&
       ctx.graph.pageOf(edit.nodeId) === ctx.state.currentPageId &&
-      editedImageCrop(ctx.graph, edit) !== null
+      crop !== null &&
+      crop.paint.visible &&
+      crop.paint.opacity > 0
     )
   }
 

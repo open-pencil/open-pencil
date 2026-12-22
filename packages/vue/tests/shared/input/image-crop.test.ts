@@ -94,6 +94,20 @@ describe('image crop entry', () => {
     expect([...editor.state.selectedIds]).toEqual([node.id])
   })
 
+  test('re-entering the exact crop preserves its runtime aspect ratio and edit', () => {
+    const { editor, node } = editorWithImage()
+    expect(enterImageCrop(editor, node.id, 'fills', 0)).toBe(true)
+    const edit = editor.state.imageCropEdit
+    if (!edit) throw new Error('Missing crop edit')
+    editor.state.imageCropEdit = { ...edit, aspectRatio: 16 / 9 }
+    const current = editor.state.imageCropEdit
+
+    expect(enterImageCrop(editor, node.id, 'fills', 0)).toBe(true)
+
+    expect(editor.state.imageCropEdit).toBe(current)
+    expect(editor.state.imageCropEdit?.aspectRatio).toBe(16 / 9)
+  })
+
   test('refuses hidden, locked, restricted, read-only, and solid targets', () => {
     const hiddenPaint = editorWithImage([{ ...CROP, visible: false }])
     expect(enterImageCrop(hiddenPaint.editor, hiddenPaint.node.id, 'fills', 0)).toBe(false)
@@ -116,6 +130,34 @@ describe('image crop entry', () => {
 
     const solid = editorWithImage([{ type: 'SOLID', color: CROP.color, opacity: 1, visible: true }])
     expect(enterImageCrop(solid.editor, solid.node.id, 'fills', 0)).toBe(false)
+  })
+
+  test('refuses a crop hidden or locked by an ancestor', () => {
+    const hidden = editorWithImage()
+    const hiddenParent = hidden.editor.graph.createNode(
+      'FRAME',
+      hidden.editor.state.currentPageId,
+      {
+        width: 200,
+        height: 200,
+        visible: false
+      }
+    )
+    hidden.editor.graph.reparentNode(hidden.node.id, hiddenParent.id)
+    expect(enterImageCrop(hidden.editor, hidden.node.id, 'fills', 0)).toBe(false)
+
+    const locked = editorWithImage()
+    const lockedParent = locked.editor.graph.createNode(
+      'FRAME',
+      locked.editor.state.currentPageId,
+      {
+        width: 200,
+        height: 200,
+        locked: true
+      }
+    )
+    locked.editor.graph.reparentNode(locked.node.id, lockedParent.id)
+    expect(enterImageCrop(locked.editor, locked.node.id, 'fills', 0)).toBe(false)
   })
 
   test('double-click targets the last visible image fill before vector editing', () => {

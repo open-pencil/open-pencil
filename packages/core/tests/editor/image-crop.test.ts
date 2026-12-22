@@ -10,7 +10,7 @@ import {
   type ImageCropEdit
 } from '@open-pencil/core'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { drawImageCropHandles } from '#core/canvas/overlays/handles/image-crop'
@@ -268,6 +268,34 @@ describe('image crop edit lifecycle', () => {
     })
 
     expect(editor.state.imageCropEdit).toBeNull()
+  })
+
+  test('hiding or locking the target or an ancestor clears crop state', () => {
+    for (const invalidate of [
+      (editor: Editor, node: SceneNode, _ancestor: SceneNode) =>
+        editor.graph.updateNode(node.id, { visible: false }),
+      (editor: Editor, node: SceneNode, _ancestor: SceneNode) =>
+        editor.graph.updateNode(node.id, { locked: true }),
+      (editor: Editor, _node: SceneNode, ancestor: SceneNode) =>
+        editor.graph.updateNode(ancestor.id, { visible: false }),
+      (editor: Editor, _node: SceneNode, ancestor: SceneNode) =>
+        editor.graph.updateNode(ancestor.id, { locked: true })
+    ]) {
+      const { editor, node, ancestor } = editorWithNestedCrop()
+      invalidate(editor, node, ancestor)
+      expect(editor.state.imageCropEdit).toBeNull()
+    }
+  })
+
+  test('hiding or zeroing the crop paint clears crop state', () => {
+    for (const paint of [
+      { ...CROP, visible: false },
+      { ...CROP, opacity: 0 }
+    ]) {
+      const { editor, node } = editorWithCrop()
+      editor.graph.updateNode(node.id, { fills: [paint] })
+      expect(editor.state.imageCropEdit).toBeNull()
+    }
   })
 
   test('moving an ancestor to another page clears crop state', () => {

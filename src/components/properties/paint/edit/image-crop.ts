@@ -11,7 +11,7 @@ import {
   updateImageCropTransform
 } from '@open-pencil/core/geometry'
 import type { Fill } from '@open-pencil/scene-graph'
-import { fitImageTransform, imageTransformMetrics } from '@open-pencil/scene-graph/images'
+import { imageTransformMetrics } from '@open-pencil/scene-graph/images'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { enterImageCrop } from '@open-pencil/vue/shared/input'
 
@@ -41,6 +41,50 @@ function centeredZoom(transform: Fill['imageTransform'] & {}, factor: number, ce
   }
 }
 
+function centeredFit(
+  transform: Fill['imageTransform'] & {},
+  width: number,
+  height: number
+): Fill['imageTransform'] & {} {
+  const corners = imageCropCorners(transform, width, height)
+  let minX = corners[0].x
+  let maxX = corners[0].x
+  let minY = corners[0].y
+  let maxY = corners[0].y
+  for (const { x, y } of corners.slice(1)) {
+    minX = Math.min(minX, x)
+    maxX = Math.max(maxX, x)
+    minY = Math.min(minY, y)
+    maxY = Math.max(maxY, y)
+  }
+  const scale = Math.min(width / (maxX - minX), height / (maxY - minY))
+  const basisScale = 1 / scale
+  const boundsCenter = {
+    x: (minX + maxX) / 2 / width,
+    y: (minY + maxY) / 2 / height
+  }
+  const m00 = transform.m00 * basisScale
+  const m01 = transform.m01 * basisScale
+  const m10 = transform.m10 * basisScale
+  const m11 = transform.m11 * basisScale
+  return {
+    m00,
+    m01,
+    m02:
+      transform.m02 +
+      transform.m00 * boundsCenter.x +
+      transform.m01 * boundsCenter.y -
+      (m00 + m01) / 2,
+    m10,
+    m11,
+    m12:
+      transform.m12 +
+      transform.m10 * boundsCenter.x +
+      transform.m11 * boundsCenter.y -
+      (m10 + m11) / 2
+  }
+}
+
 function changedTransform<T extends Fill['imageTransform']>(
   original: T,
   candidate: T
@@ -60,41 +104,42 @@ function changedTransform<T extends Fill['imageTransform']>(
 export function useImageCropEditing() {
   const store = useEditorStore()
 
+  function validTarget(target: ImageCropTarget): boolean {
+    const { nodeId, paint, index } = target
+    const node = store.graph.getNode(nodeId)
+    const candidate = node?.[paint][index]
+    const profile = resolveEditorProfile(store.state)
+    return !(
+      !node ||
+      candidate?.type !== 'IMAGE' ||
+      !candidate.imageHash ||
+      store.graph.closest(nodeId, (layer) => !layer.visible || layer.locked) ||
+      !candidate.visible ||
+      candidate.opacity <= 0 ||
+      !profile.edits ||
+      profile.layerEdits !== 'all' ||
+      store.state.activeTool !== 'SELECT' ||
+      store.state.selectedIds.size !== 1 ||
+      !store.state.selectedIds.has(nodeId) ||
+      !getNodeEditCapability(store.graph, nodeId).editable
+    )
+  }
+
   function target(
     nodeIds: readonly string[],
     paint: ImageCropTarget['paint'],
     index: number
   ): ImageCropTarget | null {
     const [nodeId] = nodeIds
-    if (
-      nodeIds.length !== 1 ||
-      !nodeId ||
-      store.state.selectedIds.size !== 1 ||
-      !store.state.selectedIds.has(nodeId)
-    )
-      return null
-    const node = store.graph.getNode(nodeId)
-    const candidate = node?.[paint][index]
-    const profile = resolveEditorProfile(store.state)
-    if (
-      !node ||
-      candidate?.type !== 'IMAGE' ||
-      !candidate.imageHash ||
-      node.locked ||
-      !candidate.visible ||
-      candidate.opacity <= 0 ||
-      !profile.edits ||
-      profile.layerEdits !== 'all' ||
-      store.state.activeTool !== 'SELECT' ||
-      !getNodeEditCapability(store.graph, nodeId).editable
-    )
-      return null
+    if (nodeIds.length !== 1 || !nodeId) return null
+    const target = { nodeId, paint, index }
+    if (!validTarget(target)) return null
     return { nodeId, paint, index }
   }
 
   function edit(target: ImageCropTarget | null) {
     const current = store.state.imageCropEdit
-    if (!target || !current || !sameTarget(current, target)) return null
+    if (!target || !validTarget(target) || !current || !sameTarget(current, target)) return null
     return editedImageCrop(store.graph, current) ? current : null
   }
 
@@ -161,24 +206,7 @@ export function useImageCropEditing() {
   function resizeToFit(target: ImageCropTarget | null): Fill | null {
     const crop = edited(target)
     if (!crop) return null
-    const fit = fitImageTransform(
-      crop.node.width,
-      crop.node.height,
-      crop.size.width,
-      crop.size.height
-    )
-    const current = metrics(target)
-    const fitMetrics = imageTransformMetrics(
-      fit,
-      crop.node.width,
-      crop.node.height,
-      crop.size.width,
-      crop.size.height
-    )
-    if (!current || !fitMetrics) return null
-    const factor = current.zoom / fitMetrics.zoom
-    if (!Number.isFinite(factor) || factor <= 0) return null
-    return withTransform(target, centeredZoom(crop.transform, factor, { x: 0.5, y: 0.5 }))
+    return withTransform(target, centeredFit(crop.transform, crop.node.width, crop.node.height))
   }
 
   function rotate(target: ImageCropTarget | null): Fill | null {
@@ -214,7 +242,8 @@ export function useImageCropEditing() {
   }
 
   /** A crop handle press stays in its paint picker while the canvas begins the crop drag. */
-  function pressesHandle(event: PointerEvent): boolean {
+  function pressesHandle(target: ImageCropTarget | null, event: PointerEvent): boolean {
+    if (!target || !edit(target)) return false
     const canvas = event.target
     if (!(canvas instanceof HTMLCanvasElement)) return false
     const layout = editedImageCropLayout(store.graph, store.state.imageCropEdit, store.state)

@@ -1,3 +1,5 @@
+import { isEqual } from 'es-toolkit'
+
 import {
   editedImageCrop,
   editedImageCropLayout,
@@ -10,7 +12,6 @@ import {
   hitTestImageCrop,
   updateImageCropTransform
 } from '@open-pencil/core/geometry'
-import { isEqual } from 'es-toolkit'
 import type { Fill, SceneNode } from '@open-pencil/scene-graph'
 
 import type { DragImageCrop, DragState } from '#vue/shared/input/types'
@@ -25,8 +26,7 @@ function editableTarget(editor: Editor, nodeId: string, paint: 'fills' | 'stroke
   const target = node?.[paint][index]
   if (
     !node ||
-    node.locked ||
-    editor.graph.closest(node.id, (layer) => !layer.visible) ||
+    editor.graph.closest(node.id, (layer) => !layer.visible || layer.locked) ||
     !getNodeEditCapability(editor.graph, node.id).editable ||
     !target?.visible ||
     target.opacity <= 0
@@ -46,6 +46,8 @@ export function enterImageCrop(
   const edit = { nodeId, paint, index, aspectRatio: 'original' } as const
   if (!node || !editedImageCrop(editor.graph, edit)) return false
 
+  if (editor.state.imageCropEdit && sameTarget(editor.state.imageCropEdit, nodeId, paint, index))
+    return true
   if (!editor.state.selectedIds.has(nodeId) || editor.state.selectedIds.size !== 1)
     editor.select([nodeId])
   editor.state.gradientEdit = null
@@ -181,8 +183,10 @@ export function tryStartImageCropDrag(
       modifiers
     )
     const nextPaint = { ...original, imageTransform }
-    const paints = current[paintKey].map((paint, index) => (index === paintIndex ? nextPaint : paint))
-    preview.update(node.id, { [paintKey]: paints } as Partial<SceneNode>)
+    const paints = current[paintKey].map((paint, index) =>
+      index === paintIndex ? nextPaint : paint
+    )
+    preview.update(node.id, { [paintKey]: paints })
     expectedPaintList = paints
     expectedPaintListState = structuredClone(paints)
     expectedPaint = nextPaint

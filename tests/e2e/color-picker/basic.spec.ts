@@ -398,11 +398,13 @@ test('crop mode targets one exact image fill and survives closing its picker', a
     .toMatchObject({ paint: 'fills', index: 1 })
 
   await openImagePicker(1)
+  await page.getByTestId('fill-picker-crop-aspect-ratio').click()
+  await page.getByRole('option', { name: '1:1', exact: true }).click()
   await page.getByTestId('fill-picker-crop-image').click()
   await expect(page.getByTestId('fill-picker-crop-controls')).toBeVisible()
   await expect
     .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.imageCropEdit))
-    .toMatchObject({ paint: 'fills', index: 1 })
+    .toMatchObject({ paint: 'fills', index: 1, aspectRatio: 1 })
 })
 
 test('crop mode targets the selected stroke image paint', async () => {
@@ -433,6 +435,24 @@ test('crop mode targets the selected stroke image paint', async () => {
       first: 'FILL',
       second: 'CROP'
     })
+})
+
+test('crop handle presses keep open only the exact crop target picker', async () => {
+  await page.keyboard.press('Escape')
+  await canvas.clearCanvas()
+  await canvas.drawRect(100, 100, 160, 120)
+  await installImagePaints(2, 0, { paint: 'fills', index: 1 })
+
+  await openImagePicker(0)
+  await canvas.click(100, 100)
+  await expect(page.locator('[data-picker-content]')).toHaveCount(0)
+  await expect
+    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.imageCropEdit))
+    .toMatchObject({ paint: 'fills', index: 1 })
+
+  await openImagePicker(1)
+  await canvas.click(100, 100)
+  await expect(page.locator('[data-picker-content]')).toBeVisible()
 })
 
 test('crop controls batch zoom and fit as picker edits', async () => {
