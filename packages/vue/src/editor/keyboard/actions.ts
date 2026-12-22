@@ -3,6 +3,7 @@ import { generatedFrameText } from '@open-pencil/scene-graph/generated'
 import { randomHex } from '@open-pencil/std/random'
 
 import type { useEditorCommands } from '#vue/editor/commands'
+import { exitImageCrop } from '#vue/shared/input/image-crop'
 
 import { focusedPlayingFrame } from './focus'
 
@@ -37,6 +38,10 @@ export function createEditorKeyActions({ editor, runCommand }: EditorKeyActionsO
   }
 
   function confirmOrEditSelection() {
+    if (editor.state.imageCropEdit) {
+      exitImageCrop(editor)
+      return
+    }
     if (editor.state.nodeEditState) {
       editor.exitNodeEditMode(true)
       return
@@ -66,6 +71,10 @@ export function createEditorKeyActions({ editor, runCommand }: EditorKeyActionsO
   }
 
   function escapeOrDeselect() {
+    if (editor.state.imageCropEdit) {
+      exitImageCrop(editor)
+      return
+    }
     if (editor.leaveCanvasView()) return
     // From a control in a frame played in place, Escape stops the frame, as it leaves preview.
     const playing = focusedPlayingFrame(editor)

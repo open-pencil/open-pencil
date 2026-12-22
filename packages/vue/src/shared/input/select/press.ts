@@ -8,6 +8,7 @@ import { tryStartQuickAdd } from '#vue/shared/input/connector/quick-add'
 import { tryStartGradientDrag } from '#vue/shared/input/gradient'
 import { editsPaintHandles } from '#vue/shared/input/handles/paint'
 import { tryStartShapeHandleDrag } from '#vue/shared/input/handles/shape'
+import { exitImageCrop, tryStartImageCropDrag } from '#vue/shared/input/image-crop'
 import { tryStartLineEndDrag } from '#vue/shared/input/line/end'
 import { tryStartMeshDrag } from '#vue/shared/input/mesh'
 import { drawnGrip, restingPoint } from '#vue/shared/input/motion'
@@ -149,6 +150,12 @@ export function handleSelectDown(
   handleTextEditClick: (cx: number, cy: number, shiftKey: boolean) => boolean,
   setDrag: (d: DragState) => void
 ) {
+  if (editor.state.imageCropEdit) {
+    if (tryStartImageCropDrag(editor, sx, sy, setDrag)) return
+    exitImageCrop(editor)
+    return
+  }
+
   // Node edit mode intercept
   if (editor.getNodeEditState()) {
     handleNodeEditDown(e, cx, cy, editor, setDrag)
