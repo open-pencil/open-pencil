@@ -44,7 +44,7 @@ const MODE_KINDS: Partial<
   },
   opencode: {
     mode: {
-      build: 'edits',
+      build: 'asks',
       plan: 'plan'
     }
   }

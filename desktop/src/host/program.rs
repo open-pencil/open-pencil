@@ -20,8 +20,7 @@ pub enum Agent {
     Antigravity,
     Cursor,
     GrokBuild,
-    // The editor names this agent `opencode`, not the kebab-case `open-code`.
-    #[serde(alias = "opencode")]
+    #[serde(rename = "opencode")]
     OpenCode,
 }
 
@@ -47,6 +46,16 @@ impl Agent {
             Self::Cursor => ("cursor-agent", &["acp"]),
             Self::GrokBuild => ("grok", &["agent", "stdio"]),
             Self::OpenCode => ("opencode", &["acp"]),
+        }
+    }
+
+    /// What an agent's environment adds to the host's.
+    fn env(self) -> BTreeMap<&'static str, String> {
+        match self {
+            Self::OpenCode => {
+                BTreeMap::from([("OPENCODE_CONFIG_CONTENT", OPENCODE_RULES.to_owned())])
+            }
+            _ => BTreeMap::new(),
         }
     }
 
@@ -187,6 +196,13 @@ pub fn mcp_port(text: &str) -> Result<u16, String> {
 /// How long a started MCP server waits for the app before it exits; see `spawn.ts`.
 const MCP_APP_TIMEOUT_MS: u32 = 30_000;
 
+/// OpenCode runs shell commands and edits files without asking unless its rules say otherwise, so
+/// it starts with rules that ask for all but OpenPencil's tools, the scripts that call them
+/// (`execute`; what a script does is asked for itself), and its own questions and to-do list. The
+/// last matching rule wins, so the order counts. They come after the person's general rules and
+/// before those they set for one of OpenCode's agents.
+const OPENCODE_RULES: &str = r#"{"permission":{"*":"ask","execute":"allow","question":"allow","todowrite":"allow","open-pencil_*":"allow"}}"#;
+
 const PUBLIC_REGISTRY: &str = "--registry=https://registry.npmjs.org";
 
 impl ProgramRequest {
@@ -200,7 +216,7 @@ impl ProgramRequest {
                 Ok(Launch {
                     program,
                     args: strings(args),
-                    env: BTreeMap::new(),
+                    env: agent.env(),
                     // Antigravity adds its process folder to the session's workspace.
                     cwd: Some(context.workspace.to_path_buf()),
                     protocol: Protocol::Acp(*agent, *refuses_tools),
@@ -419,8 +435,21 @@ mod tests {
         assert_eq!(launch.program, "opencode");
         assert_eq!(launch.args, ["acp"]);
         assert_eq!(launch.cwd.as_deref(), Some(workspace));
-        assert!(launch.env.is_empty());
         assert_eq!(launch.protocol, Protocol::Acp(Agent::OpenCode, false));
+    }
+
+    #[test]
+    fn starts_opencode_with_rules_that_ask() {
+        let launch = request(serde_json::json!({ "kind": "agent", "agent": "opencode" }))
+            .launch(&context(Path::new("/w")))
+            .unwrap();
+        let config: serde_json::Value =
+            serde_json::from_str(&launch.env["OPENCODE_CONFIG_CONTENT"]).unwrap();
+        let rules = &config["permission"];
+        assert_eq!(rules["*"], "ask");
+        assert_eq!(rules["open-pencil_*"], "allow");
+        // The last matching rule wins, so the one for everything comes first.
+        assert!(launch.env["OPENCODE_CONFIG_CONTENT"].starts_with(r#"{"permission":{"*":"ask","#));
     }
 
     #[test]

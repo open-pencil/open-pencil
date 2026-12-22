@@ -10,6 +10,7 @@ doc-valid-idents = [
   "CanvasKit",
   "ChatGPT",
   "OpenAI",
+  "OpenCode",
   "OpenPencil",
   "PingFang",
   "SemiBold",

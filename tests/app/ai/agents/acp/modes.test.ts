@@ -15,7 +15,7 @@ describe('agentModeKind', () => {
     expect(agentModeKind('codex', 'collaboration_mode', 'plan')).toBe('plan')
     expect(agentModeKind('codex', 'mode', 'plan')).toBeNull()
     expect(agentModeKind('codex', 'mode', 'read-only')).toBe('reads')
-    expect(agentModeKind('opencode', 'mode', 'build')).toBe('edits')
+    expect(agentModeKind('opencode', 'mode', 'build')).toBe('asks')
     expect(agentModeKind('opencode', 'mode', 'plan')).toBe('plan')
   })
 
