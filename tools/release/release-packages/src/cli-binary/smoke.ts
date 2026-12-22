@@ -50,14 +50,15 @@ export async function smokeCLI({ program, image }: SmokeOptions): Promise<void> 
     const openpencil = (args: string[]) =>
       run(command, [...prefix, ...args], { cwd: folder, timeout: COMMAND_TIMEOUT_MS })
     for (const args of COMMANDS) await openpencil(args)
-    // Reports on fonts without downloading any, so the page's comes from the program or nowhere.
+    // Reports on fonts without downloading any.
     const fonts = await openpencil(['fonts', 'page.fig', '--json'])
     const report: unknown = JSON.parse(fonts.stdout)
     const faces: unknown =
       typeof report === 'object' && report ? Reflect.get(report, 'faces') : null
-    const available = (face: unknown) =>
-      typeof face === 'object' && face !== null && Reflect.get(face, 'status') === 'available'
-    if (!Array.isArray(faces) || faces.length === 0 || !faces.every(available)) {
+    // Not an installed copy of the font, which a runner may have.
+    const bundled = (face: unknown) =>
+      typeof face === 'object' && face !== null && Reflect.get(face, 'source') === 'bundled'
+    if (!Array.isArray(faces) || faces.length === 0 || !faces.every(bundled)) {
       throw new Error(`The page's bundled font is missing:\n${fonts.stdout}`)
     }
   } finally {
