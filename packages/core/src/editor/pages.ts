@@ -360,10 +360,14 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     return page.id
   }
 
-  function deletePage(pageId: string) {
-    const pages = ctx.graph.getPages()
-    if (pages.length <= 1) return
+  /** Waits only for a page whose layers its file has not loaded yet: the undo step holds them. */
+  async function deletePage(pageId: string): Promise<void> {
+    const graph = ctx.graph
+    if (isReaderPagePending(graph, pageId)) await loadPageNodes(pageId)
+    const pages = graph.getPages()
     const idx = pages.findIndex((p) => p.id === pageId)
+    // The document can be replaced, or the page deleted, while it loads.
+    if (graph !== ctx.graph || idx === -1 || pages.length <= 1) return
     recordEdit(ctx, { label: 'Delete page', selection: 'keep' }, () => {
       // A main component that instances on other pages use moves to the internal page.
       keepUsedMainComponents(ctx.graph, [pageId])

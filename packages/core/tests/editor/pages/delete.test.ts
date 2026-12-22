@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
 import { createEditor, type Editor } from '@open-pencil/core'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
@@ -7,6 +7,17 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 beforeAll(initCodec)
+
+const editors: Editor[] = []
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
+
+function openEditor(options?: Parameters<typeof createEditor>[0]) {
+  const editor = createEditor(options)
+  editors.push(editor)
+  return editor
+}
 
 const pageNames = (editor: Editor) => editor.graph.getPages().map((page) => page.name)
 const layerNames = (editor: Editor, pageId: string) =>
@@ -21,7 +32,7 @@ function threePages() {
   const frame = graph.createNode('FRAME', second.id, { name: 'Card' })
   graph.createNode('TEXT', frame.id, { name: 'Label', text: 'Go' })
   graph.addPage('Third')
-  const editor = createEditor({ graph, skipInitialGraphSetup: true })
+  const editor = openEditor({ graph, skipInitialGraphSetup: true })
   return { editor, graph, first, second, frame }
 }
 
@@ -78,7 +89,7 @@ describe('deleting a page', () => {
   })
 
   test('leaves no step when it is the only page', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     editor.deletePage(editor.state.currentPageId)
     expect(editor.graph.getPages()).toHaveLength(1)
     expect(editor.undo.canUndo).toBe(false)
@@ -88,14 +99,15 @@ describe('deleting a page', () => {
     const { graph: source } = threePages()
     const bytes = await exportFigFile(source)
     const graph = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
-    const editor = createEditor({ graph, skipInitialGraphSetup: true })
+    const editor = openEditor({ graph, skipInitialGraphSetup: true })
     const second = expectDefined(
       graph.getPages().find((page) => page.name === 'Second'),
       'second page'
     )
     expect(editor.isPagePending(second.id)).toBe(true)
 
-    editor.deletePage(second.id)
+    await editor.deletePage(second.id)
+    expect(pageNames(editor)).toEqual(['First', 'Third'])
     editor.undo.undo()
     expect(pageNames(editor)).toEqual(['First', 'Second', 'Third'])
 
@@ -106,6 +118,13 @@ describe('deleting a page', () => {
     expect(saved.getChildren(savedSecond?.id ?? '').map((node) => node.name)).toEqual(['Card'])
 
     await editor.switchPage(second.id)
+    expect(layerNames(editor, second.id)).toEqual(['Card'])
+
+    // Redo takes the layers with the page, though it was opened in between, and undo returns them.
+    await editor.switchPage(expectDefined(graph.getPages()[0], 'first page').id)
+    editor.undo.redo()
+    expect(layerNames(editor, graph.rootId)).toEqual(['First', 'Third'])
+    editor.undo.undo()
     expect(layerNames(editor, second.id)).toEqual(['Card'])
   })
 })
