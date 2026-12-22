@@ -422,6 +422,8 @@ export async function restartCloudRoom(store: EditorStore): Promise<void> {
     // starts for the room meanwhile, and one on its way lands first, so the room counts it.
     store.state.autosaveEnabled = false
     await store.whenSavesSettled()
+    // A tab moved to another document meanwhile left the room, and its room now is that document's.
+    if (store.getStorageBinding() !== binding) return
     const made = roomSavesOf(store)
     leaveCloudRoom(store)
     // The tab shows what it downloaded: another tab of the document may still write the local copy.

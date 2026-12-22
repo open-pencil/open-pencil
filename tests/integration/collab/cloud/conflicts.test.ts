@@ -13,6 +13,7 @@ import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 import { openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/cloud'
 import {
+  holdNextCopyWrite,
   holdNextListing,
   joinAsSaver,
   joinFirstEditor,
@@ -380,6 +381,34 @@ describe('a room restored to a version while its saver saves', () => {
 
     expect(await queued()).toBe(0)
     expect(await local()).toEqual(storage.stored())
+  })
+
+  test('leaves the room of a document its tab moved to while the save lands', async () => {
+    const inRoom = await openWindow()
+    await joinAsSaver(inRoom)
+    setOnline(false)
+    const write = holdNextCopyWrite(storage.store)
+    const page = inRoom.graph.getPages()[0]
+    if (!page) throw new Error('Expected a page')
+    inRoom.graph.createNode('FRAME', page.id, { name: 'Room' })
+    inRoom.markDocumentChanged()
+    const saving = inRoom.saveFigFile()
+    await write.reached
+
+    // The document is restored elsewhere while the room's save is written, and the tab moves to
+    // another document, whose room it joins, before the save lands.
+    const restarting = restartCloudRoom(inRoom)
+    const other = { ...binding, documentId: crypto.randomUUID() }
+    inRoom.setStorageDocumentSource(other, 'Other', { localRevision: null, remoteRevision: null })
+    const otherRoom = openRoom(await startRelay(), inRoom, {
+      documentId: other.documentId,
+      name: 'Grace'
+    })
+    write.release()
+    await saving
+    await restarting
+
+    expect(roomForStore(inRoom)).toBe(otherRoom.session)
   })
 
   test('drops the room’s autosave that started just before', async () => {
