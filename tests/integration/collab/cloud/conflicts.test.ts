@@ -381,6 +381,23 @@ describe('a room restored to a version while its saver saves', () => {
     expect(await queued()).toBe(0)
     expect(await local()).toEqual(storage.stored())
   })
+
+  test('drops the room’s autosave that started just before', async () => {
+    const inRoom = await openWindow()
+    await joinAsSaver(inRoom)
+    setOnline(false)
+    const page = inRoom.graph.getPages()[0]
+    if (!page) throw new Error('Expected a page')
+    inRoom.graph.createNode('FRAME', page.id, { name: 'Room' })
+    inRoom.markDocumentChanged()
+    // Autosave saves the edit, and the document is restored elsewhere as it starts.
+    inRoom.setAutosave(true)
+    await restartCloudRoom(inRoom)
+    await inRoom.whenSavesSettled()
+
+    expect(await queued()).toBe(0)
+    expect(await local()).toEqual(storage.stored())
+  })
 })
 
 describe('keeping both over a room’s own save from another window', () => {

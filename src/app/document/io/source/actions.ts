@@ -291,9 +291,12 @@ export function createDocumentSourceActions({
     version: changes.revision,
     getSavedVersion,
     hasWritableSource,
+    // Tracked from its check of the file on, so whoever waits for saves on their way waits for it.
     saveCurrentDocument: async (version) => {
-      await refuseFileChangedOnDisk()
-      await saveAndTrack(async () => writeFile(await buildFigStream(), version))
+      await saveAndTrack(async () => {
+        await refuseFileChangedOnDisk()
+        return writeFile(await buildFigStream(), version)
+      })
     },
     onFailed: (error) => void autosaveFailed.trigger(error)
   })
