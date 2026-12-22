@@ -46,14 +46,14 @@ Each release asset, including `SHA256SUMS`, also has its own attestation. For a 
 
 ## CLI programs
 
-`compile-cli-programs` compiles the built CLI into one program per platform with Bun, under `.cli-programs/<platform>/`; `--platforms darwin-arm64` picks some of them. After `bun run build:packages`:
+`bun run build:cli-programs` compiles the built CLI into one program per platform with Bun, under `.cli-programs/<platform>/`, and `bun run test:cli-programs` runs them; `--platforms` picks some by name, or the group `containers` or `runners`. After `bun run build:packages`:
 
 ```sh
-bun tools/release/release-packages/src/cli.ts compile-cli-programs --platforms darwin-arm64
-bun tools/release/release-packages/src/cli-binary/smoke.ts --platforms darwin-arm64
+bun run build:cli-programs --platforms darwin-arm64
+bun run test:cli-programs --platforms darwin-arm64
 ```
 
-`smoke.ts` runs a few commands over the files in `cli-binary/smoke-files`, in a folder holding nothing else and, for the Linux programs, in containers without a network. It fails when a command does, or when `openpencil fonts` finds the page's bundled font missing. On x64 a program needs a CPU with AVX, which Bun requires for WebAssembly SIMD, so the Linux ones do not run under Docker's emulation on Apple silicon. The musl program needs `libstdc++`, which Node's Alpine images carry and bare Alpine does not. `build.yml` runs them all for every nightly and release through `cli-programs.yml`, but nothing publishes them yet, so a failing one does not stop the publish job.
+`smoke.ts` runs a few commands over the files in `cli-binary/smoke-files`, in a folder holding nothing else and, for the Linux programs, in containers without a network. It fails when a command does, or when `openpencil fonts` reports a font of the page that did not come from the program. On x64 a program needs a CPU with AVX, which Bun requires for WebAssembly SIMD, so the Linux ones do not run under Docker's emulation on Apple silicon. The musl program needs `libstdc++`, which Node's Alpine images carry and bare Alpine does not. CI's Package integrity job runs the Linux programs for every pull request; `cli-programs.yml` runs the others for pull requests that change the build, and all of them for every nightly and release from `build.yml`. Nothing publishes them yet, so a failing one does not stop the publish job.
 
 ## Homebrew distribution
 

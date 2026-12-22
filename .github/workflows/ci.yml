@@ -189,12 +189,12 @@ jobs:
       - name: Validate installed package artifacts with Node and Bun
         run: bun run test:packages
 
-      # Every platform's program runs on its own system in cli-programs.yml.
+      # The other platforms' programs run on their own systems in cli-programs.yml.
       - name: Compile the CLI for Linux
-        run: bun tools/release/release-packages/src/cli.ts compile-cli-programs --platforms linux-x64,linux-x64-musl
+        run: bun run build:cli-programs --platforms containers
 
       - name: Run the compiled CLI in bare containers
-        run: bun tools/release/release-packages/src/cli-binary/smoke.ts --platforms linux-x64,linux-x64-musl
+        run: bun run test:cli-programs --platforms containers
 
       - name: Detect unused dependencies and files
         run: bun run check:deps

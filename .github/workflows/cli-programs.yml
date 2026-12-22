@@ -1,8 +1,9 @@
 name: CLI programs
 
-# Compiles the CLI for every platform it ships on and runs each program on its own system. Pull
-# requests run the Linux programs in ci.yml; this runs for changes to the build itself, and in
-# build.yml for the commit of every nightly and release.
+# Compiles the CLI for every platform it ships on and runs each program on its own system:
+# build.yml calls it for the commit of every nightly and release, and pull requests that change
+# the build run it too. ci.yml already runs the Linux programs for every pull request, so a pull
+# request's run leaves them out.
 on:
   workflow_call:
     inputs:
@@ -22,10 +23,15 @@ permissions:
   contents: read
 
 concurrency:
-  # A called workflow reads its caller's name and ref here, so builds of different commits, which
-  # can all start from master, are told apart by the commit.
-  group: cli-programs-${{ github.workflow }}-${{ inputs.ref || github.ref }}
-  cancel-in-progress: true
+  # Called, the run takes its caller's ref, which nightlies and rebuilt tags can share, so it is
+  # keyed by the commit; only a pull request's newer push cancels the run before it.
+  group: cli-programs-${{ inputs.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Empty outside build.yml, which checks out the commit that started the run.
+  REF: ${{ inputs.ref }}
+  PLATFORMS: ${{ github.event_name == 'pull_request' && 'runners' || 'all' }}
 
 jobs:
   compile:
@@ -37,17 +43,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Empty outside build.yml: the commit that started the run.
-          ref: ${{ inputs.ref }}
+          ref: ${{ env.REF }}
           persist-credentials: false
       - uses: ./.github/actions/setup/workspace
         with:
           packages: 'true'
-      - name: Compile every platform's program
-        run: bun tools/release/release-packages/src/cli.ts compile-cli-programs
+      - name: Compile the programs
+        run: bun run build:cli-programs --platforms "$PLATFORMS"
       - name: List the platforms to run them on
         id: platforms
-        run: echo "platforms=$(bun tools/release/release-packages/src/cli-binary/matrix.ts)" >> "$GITHUB_OUTPUT"
+        run: echo "platforms=$(bun run test:cli-programs --platforms "$PLATFORMS" --matrix)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-programs
@@ -69,8 +74,7 @@ jobs:
       # No install: the program must find nothing of the workspace's packages.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Empty outside build.yml: the commit that started the run.
-          ref: ${{ inputs.ref }}
+          ref: ${{ env.REF }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -82,4 +86,4 @@ jobs:
         shell: bash
         env:
           PLATFORM: ${{ matrix.platform.name }}
-        run: bun tools/release/release-packages/src/cli-binary/smoke.ts --platforms "$PLATFORM"
+        run: bun run test:cli-programs --platforms "$PLATFORM"

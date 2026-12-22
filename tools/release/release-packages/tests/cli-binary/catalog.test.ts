@@ -13,5 +13,10 @@ test('platforms are picked by name', () => {
     'bun-linux-x64',
     'bun-linux-x64-musl'
   ])
+  expect(selectPlatforms('containers').map(({ name }) => name)).toEqual([
+    'linux-x64',
+    'linux-x64-musl'
+  ])
+  expect(selectPlatforms('runners')).toHaveLength(cliPlatforms.length - 2)
   expect(() => selectPlatforms('plan9')).toThrow('Unknown CLI platform "plan9"')
 })

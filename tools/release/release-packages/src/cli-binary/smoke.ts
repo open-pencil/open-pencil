@@ -70,10 +70,17 @@ if (import.meta.main) {
   const { values } = parseArgs({
     options: {
       outdir: { type: 'string', default: '.cli-programs' },
-      platforms: { type: 'string', default: 'all' }
+      platforms: { type: 'string', default: 'all' },
+      // Prints the platforms, each with its runner, for a workflow's matrix, and runs nothing.
+      matrix: { type: 'boolean', default: false }
     }
   })
-  for (const platform of selectPlatforms(values.platforms)) {
+  const platforms = selectPlatforms(values.platforms)
+  if (values.matrix) {
+    console.log(JSON.stringify(platforms.map(({ name, runner }) => ({ name, runner }))))
+    process.exit(0)
+  }
+  for (const platform of platforms) {
     const program = resolve(values.outdir, programPath(platform))
     await smokeCLI({ program, image: platform.image || undefined })
     console.log(`The ${platform.name} program runs`)

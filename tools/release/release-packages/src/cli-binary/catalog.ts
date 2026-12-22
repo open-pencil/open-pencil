@@ -34,9 +34,14 @@ export const cliPlatforms: readonly CLIPlatform[] = [
   }
 ]
 
-/** The platforms a comma-separated list names, or all of them for `all`. */
+/**
+ * The platforms a comma-separated list names, or a group: `all`, `containers` for those run in a
+ * container, and `runners` for those run on a runner's own system.
+ */
 export function selectPlatforms(names: string): readonly CLIPlatform[] {
   if (names === 'all') return cliPlatforms
+  if (names === 'containers') return cliPlatforms.filter(({ image }) => image)
+  if (names === 'runners') return cliPlatforms.filter(({ image }) => !image)
   return names.split(',').map((name) => {
     const platform = cliPlatforms.find((candidate) => candidate.name === name)
     if (!platform) throw new Error(`Unknown CLI platform "${name}"`)
