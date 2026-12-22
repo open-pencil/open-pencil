@@ -27,6 +27,11 @@ export function startedHost(name: string, onChanged: () => void): ComponentHost 
   return host
 }
 
+/** Whether the host named `name` is started, and so tells of what changes in it. */
+export function isHostStarted(name: string): boolean {
+  return hosts.has(name)
+}
+
 /** How many callers are at work with each host, which stays started until the last is done. */
 const users = new Map<ComponentHost, number>()
 
