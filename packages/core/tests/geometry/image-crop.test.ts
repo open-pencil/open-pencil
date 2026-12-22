@@ -19,6 +19,15 @@ function closePoint(actual: Vector, expected: Vector) {
   expect(actual.y).toBeCloseTo(expected.y, 6)
 }
 
+function closeMatrix(actual: FigmaMatrix, expected: FigmaMatrix) {
+  expect(actual.m00).toBeCloseTo(expected.m00, 6)
+  expect(actual.m01).toBeCloseTo(expected.m01, 6)
+  expect(actual.m02).toBeCloseTo(expected.m02, 6)
+  expect(actual.m10).toBeCloseTo(expected.m10, 6)
+  expect(actual.m11).toBeCloseTo(expected.m11, 6)
+  expect(actual.m12).toBeCloseTo(expected.m12, 6)
+}
+
 function center(points: readonly [Vector, Vector, Vector, Vector]) {
   return { x: (points[0].x + points[2].x) / 2, y: (points[0].y + points[2].y) / 2 }
 }
@@ -37,6 +46,17 @@ function ratio(points: readonly [Vector, Vector, Vector, Vector]) {
 
 function affine(values: readonly number[]): FigmaMatrix {
   return Matrix.toAffine([...values])
+}
+
+function reflectedShearTransform(): FigmaMatrix {
+  return affine([
+    -180 / 223,
+    70 / 223,
+    73 / 1338,
+    20 / 223,
+    240 / 223,
+    -22 / 223
+  ])
 }
 
 describe('image crop layout', () => {
@@ -168,6 +188,40 @@ describe('image crop affine updates', () => {
     expect(ratio(imageCropCorners(resized, WIDTH, HEIGHT))).toBeCloseTo(ratio(before), 8)
   })
 
+  test('Shift does not override the selected resize aspect mode', () => {
+    const wide = coverImageTransform(WIDTH, HEIGHT, 200, 100)
+    const start = imageCropCorners(wide, WIDTH, HEIGHT)[2]
+    const end = { x: start.x + 25, y: start.y + 70 }
+    const modes = [
+      { ...defaults, ctrlKey: true },
+      { ...defaults, aspectRatio: 'free' as const },
+      { ...defaults, aspectRatio: 1 }
+    ]
+
+    for (const mode of modes) {
+      const selected = updateImageCropTransform(
+        wide,
+        WIDTH,
+        HEIGHT,
+        { kind: 'handle', handle: 'south-east' },
+        start,
+        end,
+        mode
+      )
+      const shifted = updateImageCropTransform(
+        wide,
+        WIDTH,
+        HEIGHT,
+        { kind: 'handle', handle: 'south-east' },
+        start,
+        end,
+        { ...mode, shiftKey: true }
+      )
+
+      expect(shifted).toEqual(selected)
+    }
+  })
+
   test('Alt scales opposite corners around the source image center', () => {
     const before = imageCropCorners(original, WIDTH, HEIGHT)
     const imageCenter = center(before)
@@ -252,6 +306,40 @@ describe('image crop affine updates', () => {
 
     expect(Math.sign(rotatedDet)).toBe(Math.sign(originalDet))
     expect(afterDot).toBeCloseTo(beforeDot, 6)
+  })
+
+  test('a perpendicular edge drag is an exact no-op for reflected shear', () => {
+    const transform = reflectedShearTransform()
+    const east = { x: -185, y: 76 }
+
+    const unchanged = updateImageCropTransform(
+      transform,
+      WIDTH,
+      HEIGHT,
+      { kind: 'handle', handle: 'east' },
+      east,
+      { x: east.x - 12, y: east.y - 240 },
+      { ...defaults, ctrlKey: true }
+    )
+    expect(unchanged).toBe(transform)
+  })
+
+  test('an edge resize composes on a reflected shear basis', () => {
+    const transform = reflectedShearTransform()
+    const east = { x: -185, y: 76 }
+    const resized = updateImageCropTransform(
+      transform,
+      WIDTH,
+      HEIGHT,
+      { kind: 'handle', handle: 'east' },
+      east,
+      { x: east.x - 60, y: east.y + 3 },
+      { ...defaults, ctrlKey: true }
+    )
+    closeMatrix(
+      resized,
+      affine([-144 / 223, 56 / 223, 146 / 3345, 20 / 223, 240 / 223, -22 / 223])
+    )
   })
 
   test('a near-zero dragged area returns the exact original matrix', () => {

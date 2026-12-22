@@ -306,17 +306,26 @@ function ratioFactor(source: Mat3, aspectRatio: number | 'original' | 'free'): n
   return startRatio / aspectRatio
 }
 
-function freeScales(handle: ResizeHandle, raw: Vector): Vector {
+function freeScales(
+  source: Mat3,
+  handle: ResizeHandle,
+  handleDelta: UnitPoint,
+  raw: Vector,
+  vector: Vector
+): Vector | null {
+  if (handle !== 'north' && handle !== 'east' && handle !== 'south' && handle !== 'west')
+    return raw
+  const scale = projectedScale(source, handleDelta, 1, vector)
+  if (scale === null) return null
   switch (handle) {
     case 'east':
     case 'west':
-      return { x: raw.x, y: 1 }
+      return { x: scale, y: 1 }
     case 'north':
     case 'south':
-      return { x: 1, y: raw.y }
-    default:
-      return raw
+      return { x: 1, y: scale }
   }
+  return raw
 }
 
 function projectedScale(source: Mat3, handlePoint: UnitPoint, ratio: number, vector: Vector) {
@@ -331,13 +340,10 @@ function projectedScale(source: Mat3, handlePoint: UnitPoint, ratio: number, vec
 
 function lockedScales(
   source: Mat3,
-  handle: ResizeHandle,
   handleDelta: UnitPoint,
   ratio: number,
-  raw: Vector,
   vector: Vector
 ): Vector | null {
-  if (handle === 'north' || handle === 'south') return { x: raw.y / ratio, y: raw.y }
   const scale = projectedScale(source, handleDelta, ratio, vector)
   return scale === null ? null : { x: scale, y: scale * ratio }
 }
@@ -350,14 +356,13 @@ function resizeScales(
   vector: Vector,
   modifiers: {
     ctrlKey: boolean
-    shiftKey: boolean
     aspectRatio: number | 'original' | 'free'
   }
 ): Vector | null {
-  const free = (modifiers.ctrlKey || modifiers.aspectRatio === 'free') && !modifiers.shiftKey
-  if (free) return freeScales(handle, raw)
-  const ratio = ratioFactor(source, modifiers.shiftKey ? 'original' : modifiers.aspectRatio)
-  return ratio === null ? null : lockedScales(source, handle, handleDelta, ratio, raw, vector)
+  const free = modifiers.ctrlKey || modifiers.aspectRatio === 'free'
+  if (free) return freeScales(source, handle, handleDelta, raw, vector)
+  const ratio = ratioFactor(source, modifiers.aspectRatio)
+  return ratio === null ? null : lockedScales(source, handleDelta, ratio, vector)
 }
 
 function resizeImage(
@@ -370,7 +375,6 @@ function resizeImage(
   modifiers: {
     altKey: boolean
     ctrlKey: boolean
-    shiftKey: boolean
     aspectRatio: number | 'original' | 'free'
   }
 ): FigmaMatrix {
