@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import * as Y from 'yjs'
+
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -283,25 +285,33 @@ describe('a frame on a page a peer has not loaded, filled before the peer joins'
   })
 
   const FILLS = {
-    'a layer added to it': (first: Peer, panel: string) => {
-      first.store.graph.createNode('RECTANGLE', panel, { name: 'Note' })
-    },
+    'a layer added to it': (first: Peer, panel: string) =>
+      first.store.graph.createNode('RECTANGLE', panel, { name: 'Note' }).id,
     'a layer moved into it': (first: Peer, panel: string) => {
-      first.store.graph.reparentNode(layerNamed(first, 'Title').id, panel)
+      const title = layerNamed(first, 'Title').id
+      first.store.graph.reparentNode(title, panel)
+      return title
     }
+  }
+
+  /** The parents the room records for a layer, as a peer's copy of the room has them. */
+  function roomParents(peer: Peer, id: string): string[] {
+    const parents = peer.room().getMap<Y.Map<unknown>>('nodes').get(id)?.get('parents')
+    return parents instanceof Y.Map ? [...parents.keys()] : []
   }
 
   for (const [fill, apply] of Object.entries(FILLS)) {
     for (const moved of [false, true]) {
       const where = moved ? ', the frame moved to a loaded page' : ''
-      test(`keeps ${fill} that reaches a peer before the frame does${where}`, async () => {
+      test(`keeps ${fill} when its writer's link is ahead of the frame author's${where}`, async () => {
         await withFileTabs(await editsFile(), async (open, settle) => {
           const first = await open()
           const second = await open()
           const link = createDeferred<undefined>()
           const third = await open({ receiveFrom: { tab: second, after: link.promise } })
           // The second peer sends the screens; the third hears of them only once its slow link
-          // from the second delivers, after the first peer's change that builds on them.
+          // from the second delivers, after the first peer's change that builds on them, which
+          // the third's room cannot place under the frame until the frame arrives.
           await second.store.loadPageNodes(pageOf(second, 'Screens'))
           if (moved) {
             second.store.graph.reparentNode(layerNamed(second, 'Panel').id, pageOf(second, 'Cover'))
@@ -310,9 +320,11 @@ describe('a frame on a page a peer has not loaded, filled before the peer joins'
           await first.store.loadPageNodes(pageOf(first, 'Screens'))
           await settle()
           const panel = layerNamed(first, 'Panel').id
-          apply(first, panel)
+          const layer = apply(first, panel)
           await settle()
           expect(third.room().getMap('nodes').has(panel)).toBe(false)
+          expect(roomParents(third, layer)).not.toContain(panel)
+          expect(third.store.graph.getNode(layer)?.parentId).not.toBe(panel)
           link.resolve(undefined)
           await settle()
 
