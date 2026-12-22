@@ -6,12 +6,16 @@ import {
   forgetRecentFile,
   recentDocumentKind,
   recentDocuments,
+  recentDocumentView,
   recentFiles,
   recentLocalFileAt,
+  recentLocalFilePaths,
+  rememberRecentDocumentView,
   rememberRecentFile,
   rememberRecentStorageDocument,
   type RecentDocument
 } from '@/app/recent-files'
+import { recentFilesLimit } from '@/app/recent-files/preferences'
 
 import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
 
@@ -60,6 +64,54 @@ describe('recent documents', () => {
       'local:C:\\figs\\g.fig',
       `local:${tooLong}`
     ])
+  })
+
+  test('keeps the verbatim path of a file its plain path would not name', () => {
+    const paths = ['designs.\\g.fig', 'designs \\g.fig', 'con.fig', '.drafts\\g.fig'].map(
+      (path) => `\\\\?\\C:\\${path}`
+    )
+    recentDocuments.value = paths.map((path) => ({
+      id: `local:${path}`,
+      kind: 'local',
+      path,
+      name: 'g.fig',
+      updatedAt: '2026-11-29T00:00:00.000Z'
+    }))
+
+    expect(recentLocalFilePaths.value).toEqual([...paths.slice(0, 3), 'C:\\.drafts\\g.fig'])
+  })
+
+  test('finds the view of a file recorded under its verbatim path', () => {
+    const view = { pageId: '0:1', center: { x: 10, y: 20 }, zoom: 2 }
+    const path = '\\\\?\\C:\\figs\\g.fig'
+    recentDocuments.value = [
+      { id: `local:${path}`, kind: 'local', path, name: 'g.fig', updatedAt: '2026-11-29', view }
+    ]
+    const id = 'local:C:\\figs\\g.fig'
+    expect(recentDocumentView(id)).toEqual(view)
+
+    rememberRecentDocumentView(id, { ...view, zoom: 3 })
+    rememberRecentFile('C:\\figs\\g.fig', 'design')
+
+    expect(recentDocumentView(id)).toEqual({ ...view, zoom: 3 })
+  })
+
+  test('keeps the view of a file a lowered limit hid when it is opened again', () => {
+    const view = { pageId: '0:1', center: { x: 10, y: 20 }, zoom: 2 }
+    const limit = recentFilesLimit.value
+    try {
+      rememberRecentFile('/tmp/hidden.fig', 'design')
+      rememberRecentDocumentView('local:/tmp/hidden.fig', view)
+      rememberRecentFile('/tmp/newer.fig', 'design')
+      recentFilesLimit.value = 1
+      expect(recentLocalFilePaths.value).not.toContain('/tmp/hidden.fig')
+
+      rememberRecentFile('/tmp/hidden.fig', 'design')
+
+      expect(recentDocumentView('local:/tmp/hidden.fig')).toEqual(view)
+    } finally {
+      recentFilesLimit.value = limit
+    }
   })
 
   test('tracks storage documents alongside local files', () => {

@@ -70,27 +70,35 @@ function storageDocumentId(binding: StorageDocumentBinding): string {
     : `storage:${binding.providerId}:${profileId}:${binding.documentId}`
 }
 
-/** The longest path Windows opens without the verbatim `\\?\` prefix. */
-const WINDOWS_MAX_PATH = 260
 const VERBATIM_PREFIX = '\\\\?\\'
+/** The longest verbatim path the desktop app drops the prefix from. */
+const MAX_SIMPLIFIED_PATH = 260
+/** Names Windows reads differently without the prefix: it drops a last dot or space, and takes `CON.fig` for a device. */
+const PREFIX_DEPENDENT_NAME = /[. ]$|^(?:con|prn|aux|nul|com\d|lpt\d)[. ]*(?:\.[^.]*)?$/i
 
 /**
  * A file recorded under a verbatim Windows path (`\\?\C:\…`), as releases before 0.19 kept the ones
  * opened from Explorer, under the path the Open dialog gives it, so the two are one entry. A path
- * too long to open without the prefix keeps it.
+ * that would name another file without the prefix, or is too long, keeps it, as `FilePath::simplified`
+ * has it in `desktop/src/launch/args.rs`.
  */
 function withPlainPath(document: RecentDocument): RecentDocument {
   if (document.kind !== 'local' || !document.path.startsWith(VERBATIM_PREFIX)) return document
+  if (document.path.length > MAX_SIMPLIFIED_PATH) return document
   const path = document.path.slice(VERBATIM_PREFIX.length)
-  if (!/^[a-z]:\\/i.test(path) || path.length >= WINDOWS_MAX_PATH) return document
+  const [drive, ...names] = path.split('\\')
+  if (!/^[a-z]:$/i.test(drive)) return document
+  if (names.some((name) => PREFIX_DEPENDENT_NAME.test(name))) return document
   return { ...document, id: localDocumentId(path), path }
 }
 
+/** Every kept document once, past the limit too, as one a lowered limit hides still has its view. */
+function keptRecentDocuments(): RecentDocument[] {
+  return uniqBy(recentDocuments.value.map(withPlainPath), (document) => document.id)
+}
+
 function normalizedRecentDocuments(): RecentDocument[] {
-  return uniqBy(recentDocuments.value.map(withPlainPath), (document) => document.id).slice(
-    0,
-    recentFilesLimit.value
-  )
+  return keptRecentDocuments().slice(0, recentFilesLimit.value)
 }
 
 export const recentFiles = computed<RecentDocument[]>(normalizedRecentDocuments)
@@ -102,9 +110,9 @@ export const recentLocalFilePaths = computed<string[]>(() =>
 )
 
 function remember(document: RecentDocument): void {
-  const recents = normalizedRecentDocuments()
-  const others = recents.filter((recent) => recent.id !== document.id)
-  const previous = recents.find((recent) => recent.id === document.id)
+  const kept = keptRecentDocuments()
+  const others = kept.filter((recent) => recent.id !== document.id)
+  const previous = kept.find((recent) => recent.id === document.id)
   // Opening or saving a document again keeps the view it was left at.
   const view = document.view ?? previous?.view
   recentDocuments.value = [view ? { ...document, view } : document, ...others].slice(
@@ -127,15 +135,16 @@ export function recentDocumentIdOf(
 
 /** Keeps the view a listed document was left at, without moving it up the list. */
 export function rememberRecentDocumentView(id: string, view: RecentDocumentView): void {
-  if (!recentDocuments.value.some((document) => document.id === id)) return
-  recentDocuments.value = recentDocuments.value.map((document) =>
+  const kept = keptRecentDocuments()
+  if (!kept.some((document) => document.id === id)) return
+  recentDocuments.value = kept.map((document) =>
     document.id === id ? { ...document, view } : document
   )
 }
 
 /** The view a listed document was left at, if one was kept and stored intact. */
 export function recentDocumentView(id: string): RecentDocumentView | null {
-  const view: unknown = recentDocuments.value.find((document) => document.id === id)?.view
+  const view: unknown = keptRecentDocuments().find((document) => document.id === id)?.view
   const parsed = v.safeParse(recentDocumentViewSchema, view)
   return parsed.success ? parsed.output : null
 }
