@@ -58,8 +58,28 @@ function fileName(path: string): string {
   return basename(path) || path
 }
 
+const VERBATIM_PREFIX = '\\\\?\\'
+/** The longest verbatim path the desktop app drops the prefix from. */
+const MAX_SIMPLIFIED_PATH = 260
+/** Names Windows reads differently without the prefix: it drops a last dot or space, and takes `CON.fig` for a device. */
+const PREFIX_DEPENDENT_NAME = /[. ]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])[. ]*(?:\.[^.]*)?$/i
+
+/**
+ * A verbatim Windows path (`\\?\C:\…`), as releases before 0.19 recorded files opened from Explorer
+ * and an agent may give one, as the Open dialog spells it, so one file has one entry. A path that
+ * would name another file without the prefix, or is too long, keeps it, as `FilePath::simplified`
+ * has it in `desktop/src/launch/args.rs`.
+ */
+function plainPath(path: string): string {
+  if (!path.startsWith(VERBATIM_PREFIX) || path.length > MAX_SIMPLIFIED_PATH) return path
+  const plain = path.slice(VERBATIM_PREFIX.length)
+  const [drive, ...names] = plain.split('\\')
+  if (!/^[a-z]:$/i.test(drive)) return path
+  return names.some((name) => PREFIX_DEPENDENT_NAME.test(name)) ? path : plain
+}
+
 function localDocumentId(path: string): string {
-  return `local:${path}`
+  return `local:${plainPath(path)}`
 }
 
 function storageDocumentId(binding: StorageDocumentBinding): string {
@@ -70,26 +90,11 @@ function storageDocumentId(binding: StorageDocumentBinding): string {
     : `storage:${binding.providerId}:${profileId}:${binding.documentId}`
 }
 
-const VERBATIM_PREFIX = '\\\\?\\'
-/** The longest verbatim path the desktop app drops the prefix from. */
-const MAX_SIMPLIFIED_PATH = 260
-/** Names Windows reads differently without the prefix: it drops a last dot or space, and takes `CON.fig` for a device. */
-const PREFIX_DEPENDENT_NAME = /[. ]$|^(?:con|prn|aux|nul|com\d|lpt\d)[. ]*(?:\.[^.]*)?$/i
-
-/**
- * A file recorded under a verbatim Windows path (`\\?\C:\…`), as releases before 0.19 kept the ones
- * opened from Explorer, under the path the Open dialog gives it, so the two are one entry. A path
- * that would name another file without the prefix, or is too long, keeps it, as `FilePath::simplified`
- * has it in `desktop/src/launch/args.rs`.
- */
+/** A file entry under its plain path, as entries recorded before 0.19 may hold a verbatim one. */
 function withPlainPath(document: RecentDocument): RecentDocument {
-  if (document.kind !== 'local' || !document.path.startsWith(VERBATIM_PREFIX)) return document
-  if (document.path.length > MAX_SIMPLIFIED_PATH) return document
-  const path = document.path.slice(VERBATIM_PREFIX.length)
-  const [drive, ...names] = path.split('\\')
-  if (!/^[a-z]:$/i.test(drive)) return document
-  if (names.some((name) => PREFIX_DEPENDENT_NAME.test(name))) return document
-  return { ...document, id: localDocumentId(path), path }
+  if (document.kind !== 'local') return document
+  const path = plainPath(document.path)
+  return path === document.path ? document : { ...document, id: localDocumentId(path), path }
 }
 
 /** Every kept document once, past the limit too, as one a lowered limit hides still has its view. */
@@ -170,7 +175,7 @@ export function rememberRecentFile(path: string, documentKind: DocumentKind): vo
   remember({
     id: localDocumentId(path),
     kind: 'local',
-    path,
+    path: plainPath(path),
     name: fileName(path),
     updatedAt: new Date().toISOString(),
     documentKind
@@ -226,7 +231,7 @@ function entryVersion(document: RecentDocument): string {
  */
 export async function forgetMissingRecentFiles(): Promise<void> {
   if (!isTauri()) return
-  const checked = recentDocuments.value.filter((document) => document.kind === 'local')
+  const checked = keptRecentDocuments().filter((document) => document.kind === 'local')
   if (checked.length === 0) return
   let missingPaths: string[]
   try {
@@ -240,7 +245,7 @@ export async function forgetMissingRecentFiles(): Promise<void> {
   const missing = new Set(missingPaths)
   const gone = new Set(checked.filter((document) => missing.has(document.path)).map(entryVersion))
   if (gone.size === 0) return
-  recentDocuments.value = recentDocuments.value.filter(
+  recentDocuments.value = keptRecentDocuments().filter(
     (document) => !gone.has(entryVersion(document))
   )
 }

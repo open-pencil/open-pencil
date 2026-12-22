@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
+import { expectDefined } from '@open-pencil/test-support/assert'
+
 import {
   clearRecentFiles,
   forgetMissingRecentFiles,
   forgetRecentFile,
+  recentDocumentIdOf,
   recentDocumentKind,
   recentDocuments,
   recentDocumentView,
@@ -67,7 +70,7 @@ describe('recent documents', () => {
   })
 
   test('keeps the verbatim path of a file its plain path would not name', () => {
-    const paths = ['designs.\\g.fig', 'designs \\g.fig', 'con.fig', '.drafts\\g.fig'].map(
+    const paths = ['designs.\\g.fig', 'designs \\g.fig', 'con.fig', 'com0.fig'].map(
       (path) => `\\\\?\\C:\\${path}`
     )
     recentDocuments.value = paths.map((path) => ({
@@ -78,7 +81,7 @@ describe('recent documents', () => {
       updatedAt: '2026-11-29T00:00:00.000Z'
     }))
 
-    expect(recentLocalFilePaths.value).toEqual([...paths.slice(0, 3), 'C:\\.drafts\\g.fig'])
+    expect(recentLocalFilePaths.value).toEqual([...paths.slice(0, 3), 'C:\\com0.fig'])
   })
 
   test('finds the view of a file recorded under its verbatim path', () => {
@@ -87,7 +90,8 @@ describe('recent documents', () => {
     recentDocuments.value = [
       { id: `local:${path}`, kind: 'local', path, name: 'g.fig', updatedAt: '2026-11-29', view }
     ]
-    const id = 'local:C:\\figs\\g.fig'
+    const id = expectDefined(recentDocumentIdOf(path, null), 'recent file id')
+    expect(id).toBe(expectDefined(recentDocumentIdOf('C:\\figs\\g.fig', null), 'plain path id'))
     expect(recentDocumentView(id)).toEqual(view)
 
     rememberRecentDocumentView(id, { ...view, zoom: 3 })
@@ -217,6 +221,25 @@ describe('recent documents', () => {
       'Remote design',
       'kept.fig'
     ])
+  })
+
+  test('forgets a missing file recorded under its verbatim path while a view is kept', async () => {
+    const path = '\\\\?\\C:\\figs\\gone.fig'
+    recentDocuments.value = [
+      { id: `local:${path}`, kind: 'local', path, name: 'gone.fig', updatedAt: '2026-11-29' }
+    ]
+    await mockTauriIPC(() => {
+      rememberRecentDocumentView(expectDefined(recentDocumentIdOf(path, null), 'recent file id'), {
+        pageId: '0:1',
+        center: { x: 0, y: 0 },
+        zoom: 1
+      })
+      return ['C:\\figs\\gone.fig']
+    })
+
+    await forgetMissingRecentFiles()
+
+    expect(recentFiles.value).toEqual([])
   })
 
   test('keeps a file opened again while it was checked', async () => {
