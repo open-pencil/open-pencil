@@ -1,6 +1,7 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 
 import { restartCloudRoom } from '@/app/cloud/rooms/live'
+import * as fig from '@/app/document/io/fig'
 
 import { binding, frameNames, useStorageWindows } from '#tests/helpers/storage/windows'
 
@@ -23,5 +24,23 @@ describe('a room restarted after its document was restored', () => {
     await restarting
 
     expect(frameNames(tab)).toEqual(['Other'])
+  })
+
+  test('leaves a tab that moved to another document as the restored one is decoded', async () => {
+    const tab = await openWindow()
+    await editAndSave(await openWindow(), 'Restored')
+    // The tab is bound to another document once the restored one is downloaded, while it decodes.
+    const decode = fig.readFigDocument
+    spyOn(fig, 'readFigDocument').mockImplementationOnce(async (...args) => {
+      const decoded = await decode(...args)
+      tab.setStorageDocumentSource({ ...binding, documentId: crypto.randomUUID() }, 'Other')
+      tab.graph.createNode('FRAME', tab.state.currentPageId, { name: 'Other' })
+      return decoded
+    })
+
+    await restartCloudRoom(tab)
+
+    expect(frameNames(tab)).toEqual(['Other'])
+    expect(tab.getStorageBinding()?.documentId).not.toBe(binding.documentId)
   })
 })
