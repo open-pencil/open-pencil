@@ -1,0 +1,107 @@
+import { computed, ref, shallowRef, toRaw, type Ref } from 'vue'
+
+import type { ThemeAppearance } from '@open-pencil/theme'
+
+import {
+  deleteCustomTheme,
+  saveCustomTheme,
+  updateThemeChoice
+} from '@/app/settings/preferences/appearance'
+import type { SettingsValidationMessages } from '@/app/settings/validation/schema'
+
+import type { ThemeDefinition } from '../define'
+import { exportThemeFile, newThemeId, parseThemeFile } from '../files'
+import { useThemeNameForm } from './form'
+
+interface ThemeSettingsMessages extends SettingsValidationMessages {
+  themeNew: string
+  themeEditorTitle: string
+  themeCopyName: (values: { name: string }) => string
+}
+
+/** What last went wrong with a theme file, until the next try with one. */
+export type ThemeFileFailure = 'import' | 'export' | null
+
+/**
+ * Settings › Appearance › Theme as a workflow: the theme in the editor and its name's checks,
+ * saving it as one's own and using it, and the files themes travel in.
+ */
+export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>) {
+  const nameForm = useThemeNameForm(messages)
+  const editing = ref(false)
+  const heading = ref('')
+  const base = shallowRef<ThemeDefinition>({ id: '', name: '', appearance: 'dark' })
+  const fileFailure = ref<ThemeFileFailure>(null)
+
+  /** The theme being edited, its name as typed; the editor writes it back whole. */
+  const draft = computed<ThemeDefinition>({
+    get: () => ({ ...base.value, name: nameForm.name.value }),
+    set: (theme) => {
+      base.value = theme
+      if (theme.name !== nameForm.name.value) nameForm.name.value = theme.name
+    }
+  })
+
+  function openEditor(theme: ThemeDefinition, title: string): void {
+    // Settings hand out reactive themes, which `structuredClone` refuses; unwrapped, their nested
+    // objects are plain too.
+    base.value = structuredClone(toRaw(theme))
+    nameForm.reset(theme.name)
+    heading.value = title
+    editing.value = true
+  }
+
+  /** Keeps the theme as one's own and uses it for its appearance. */
+  function use(theme: ThemeDefinition): void {
+    saveCustomTheme(theme)
+    updateThemeChoice(theme.appearance, theme.id)
+  }
+
+  return {
+    editing,
+    heading,
+    draft,
+    nameError: nameForm.error,
+    blurName: nameForm.blur,
+    fileFailure,
+    create: (appearance: ThemeAppearance) =>
+      openEditor(
+        { id: newThemeId(), name: messages.value.themeNew, appearance },
+        messages.value.themeNew
+      ),
+    edit: (theme: ThemeDefinition) => openEditor(theme, messages.value.themeEditorTitle),
+    duplicate: (theme: ThemeDefinition) =>
+      openEditor(
+        {
+          ...toRaw(theme),
+          id: newThemeId(),
+          name: messages.value.themeCopyName({ name: theme.name })
+        },
+        messages.value.themeNew
+      ),
+    /** Saves the theme, or leaves the editor open with the name's error shown. */
+    async save(): Promise<void> {
+      // Checking the field first shows its error; a refused submit alone records none.
+      await nameForm.blur()
+      await nameForm.handleSubmit(({ name }) => {
+        use({ ...base.value, name })
+        editing.value = false
+      })()
+    },
+    remove: (theme: ThemeDefinition) => deleteCustomTheme(theme.id),
+    /** Reads a theme file and uses its theme, or keeps the failure for Settings to show. */
+    async importFile(file: File): Promise<void> {
+      const theme = parseThemeFile(await file.text())
+      fileFailure.value = theme ? null : 'import'
+      if (theme) use(theme)
+    },
+    async exportFile(theme: ThemeDefinition): Promise<void> {
+      try {
+        await exportThemeFile(toRaw(theme))
+        fileFailure.value = null
+      } catch {
+        fileFailure.value = 'export'
+      }
+    }
+  }
+}

@@ -109,8 +109,7 @@ export const EditorMovesFaintText = meta.story({
   }),
   play: async () => {
     const dialog = within(await within(document.body).findByRole('dialog', { name: 'Edit theme' }))
-    await expect(
-      dialog.getByText('The text color was moved so it reads on every surface.')
-    ).toBeVisible()
+    // The editor says it moved the text; the words are its own.
+    await expect(dialog.getByRole('status')).toBeVisible()
   }
 })

@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
 
 import { contrastRatio, parseColor, rgbaToOkHCL } from '@open-pencil/scene-graph/color'
 import { minOf } from '@open-pencil/std/arrays'
-import { repoPath } from '@open-pencil/test-support/paths'
 import { appearanceColors, type ThemeAppearance, type ThemeColors } from '@open-pencil/theme'
 
 import { textSurfaces } from '@/app/shell/accent/palette'
@@ -66,6 +64,34 @@ describe('theme colors', () => {
       }
     }
   )
+
+  test('text reads on a hovered field too', () => {
+    const colors = deriveThemeColors('dark', { background: '#2a2a2a', text: '#a1a1a1' })
+    for (const role of ['text', 'textMuted'] as const) {
+      expect(
+        contrastRatio(parseColor(colors[role]), parseColor(colors.fieldHover))
+      ).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  test('text moves whichever way reads best, on mid-gray panels too', () => {
+    for (const [appearance, seeds] of [
+      ['dark', { background: '#6b6b6b', text: '#7a7a7a' }],
+      ['light', { background: '#8c8c8c', text: '#9a9a9a' }],
+      ['dark', { background: '#5a4a6a', text: '#655575' }]
+    ] as const) {
+      const colors = deriveThemeColors(appearance, seeds)
+      const surfaces = [...textSurfaces(colors), parseColor(colors.fieldHover)]
+      const worstOf = (color: string) =>
+        minOf(surfaces.map((surface) => contrastRatio(parseColor(color), surface)))
+      // Panels on both sides of the middle may leave no color at AA on all of them; the text is
+      // then as readable as black or white would be, whichever reads better.
+      const best = Math.max(worstOf('#000000'), worstOf('#ffffff'))
+      expect(worstOf(colors.textMuted), JSON.stringify(seeds)).toBeGreaterThanOrEqual(
+        Math.min(4.5, best * 0.95)
+      )
+    }
+  })
 
   test('shades keep their order around a new background', () => {
     for (const seeds of SEEDS.dark) {
@@ -155,13 +181,5 @@ describe('resolved themes', () => {
         '--radius-xl'
       ]
     ).toBe('0rem')
-  })
-
-  test("the boot splash starts on each appearance's canvas", () => {
-    const css = readFileSync(repoPath('src/splash/style.css'), 'utf8')
-    for (const appearance of APPEARANCES) {
-      const block = css.slice(css.indexOf(`html[data-theme='${appearance}']`))
-      expect(block.match(/--loader-bg:\s*([^;]+);/)?.[1]).toBe(appearanceColors[appearance].canvas)
-    }
   })
 })

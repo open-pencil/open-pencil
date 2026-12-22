@@ -114,22 +114,22 @@ function lighten(color: string, by: number): string {
 }
 
 /**
- * `text` as it is if it reads at AA on every surface, or else at the nearest lightness, away from
- * them, that reaches `contrast`.
+ * `text` as it is if it reads at AA on every surface, or else the nearest lightness that reaches
+ * `contrast`, searched both lighter and darker; short of that, the most readable one found.
  */
 function readable(text: string, surfaces: readonly Color[], contrast: number): string {
   const worst = (color: Color) => minOf(surfaces.map((surface) => contrastRatio(color, surface)))
   const color = parseColor(text)
   if (worst(color) >= ACCENT_TEXT_CONTRAST) return text
   const { l, c, h } = rgbaToOkHCL(color)
-  const darkSurfaces = minOf(surfaces.map((surface) => rgbaToOkHCL(surface).l)) < 0.5
-  const direction = darkSurfaces ? 1 : -1
   let best = color
   for (let step = 1; step <= 100; step++) {
-    const lightness = l + (direction * step) / 100
-    if (lightness < 0 || lightness > 1) break
-    best = parseColor(hex(okhclToRGBA({ l: lightness, c, h, a: 1 })))
-    if (worst(best) >= contrast) break
+    const candidates = [l + step / 100, l - step / 100]
+      .filter((lightness) => lightness >= 0 && lightness <= 1)
+      .map((lightness) => parseColor(hex(okhclToRGBA({ l: lightness, c, h, a: 1 }))))
+    const reaching = candidates.find((candidate) => worst(candidate) >= contrast)
+    if (reaching) return hex(reaching)
+    for (const candidate of candidates) if (worst(candidate) > worst(best)) best = candidate
   }
   return hex(best)
 }
@@ -163,8 +163,11 @@ export function deriveThemeColors(
   }
   const surfaces = textSurfaces(colors)
   if (backgroundMoved || textMoved) {
+    // A hovered or focused field carries the same text, though primary text, which the accent
+    // family keeps readable, never sits on it.
+    const textOn = [...surfaces, parseColor(colors.fieldHover)]
     for (const [role, contrast] of Object.entries(READABLE_CONTRAST)) {
-      colors[role as ThemeColorRole] = readable(colors[role as ThemeColorRole], surfaces, contrast)
+      colors[role as ThemeColorRole] = readable(colors[role as ThemeColorRole], textOn, contrast)
     }
   }
   const accent = seeds.accent ?? reference.accent

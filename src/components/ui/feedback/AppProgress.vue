@@ -14,7 +14,7 @@ const {
   amount,
   label,
   ariaLabel,
-  tone = 'accent',
+  tone,
   class: className,
   ui
 } = defineProps<{

@@ -14,7 +14,7 @@ const {
   label,
   description,
   fill = true,
-  size = 'panel',
+  size,
   labelAs = 'p',
   ui
 } = defineProps<{

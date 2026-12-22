@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { omit } from 'es-toolkit/object'
 import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
+import { computed, shallowRef } from 'vue'
 
 import { colorToHex, parseColor } from '@open-pencil/scene-graph/color'
 import {
@@ -11,9 +11,11 @@ import {
   type ThemeColorRole
 } from '@open-pencil/theme'
 import { useMessages } from '@open-pencil/vue/i18n'
+import type { PickerCancelCause } from '@open-pencil/vue/primitives/ColorPicker'
 
 import { resolveTheme, type ThemeDefinition } from '@/app/shell/theme/define'
 import type { ThemeSeeds } from '@/app/shell/theme/derive'
+import { THEME_NAME_MAX_LENGTH } from '@/app/shell/theme/schema'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
@@ -33,10 +35,14 @@ import ThemeSpecimen from './ThemeSpecimen.vue'
  * derive from, its corners, and any color set exactly, beside a large preview. Saving hands the
  * theme back; the app changes only then.
  */
-const { heading } = defineProps<{ heading: string }>()
+const { heading, nameError } = defineProps<{
+  heading: string
+  /** Why the name cannot be saved, from the settings form that checks it. */
+  nameError?: string
+}>()
 const open = defineModel<boolean>('open', { default: false })
 const draft = defineModel<ThemeDefinition>('theme', { required: true })
-const emit = defineEmits<{ save: [theme: ThemeDefinition] }>()
+const emit = defineEmits<{ save: []; blurName: [] }>()
 
 const messages = useMessages('settings')
 const menu = useMessages('menu')
@@ -82,6 +88,21 @@ const textMoved = computed(() => {
   )
 })
 
+/** The theme when a color picker opened, which Escape returns to, an exact color's absence too. */
+const beforePick = shallowRef<ThemeDefinition | null>(null)
+/** The theme as the picker's last finished change left it, which a press put back returns to. */
+const settledPick = shallowRef<ThemeDefinition | null>(null)
+
+function onPickerOpen(open: boolean): void {
+  beforePick.value = open ? draft.value : null
+  settledPick.value = beforePick.value
+}
+
+function onPickerCancel(cause: PickerCancelCause): void {
+  const restore = cause === 'escape' ? beforePick.value : settledPick.value
+  if (restore) draft.value = restore
+}
+
 function update(change: Partial<ThemeDefinition>): void {
   draft.value = { ...draft.value, ...change }
 }
@@ -106,17 +127,24 @@ function updateExact(role: ThemeColorRole, value: string | undefined): void {
 </script>
 
 <template>
-  <AppFormDialog v-model:open="open" :heading="heading" size="lg" @submit="emit('save', draft)">
+  <AppFormDialog v-model:open="open" :heading="heading" size="lg" @submit="emit('save')">
     <div :class="styles.body()">
       <div :class="styles.fields()">
-        <AppFormField v-slot="{ id }" :label="messages.themeName">
+        <AppFormField
+          v-slot="{ id, invalid, describedBy }"
+          :label="messages.themeName"
+          :error="nameError"
+        >
           <AppInput
             :id="id"
             :model-value="draft.name"
             size="md"
-            required
+            :maxlength="THEME_NAME_MAX_LENGTH"
+            :aria-invalid="invalid"
+            :aria-describedby="describedBy"
             autofocus
             @update:model-value="update({ name: String($event) })"
+            @blur="emit('blurName')"
           />
         </AppFormField>
         <AppFormField v-slot="{ labelId }" :label="messages.themeAppearance" :label-for="false">
@@ -134,6 +162,9 @@ function updateExact(role: ThemeColorRole, value: string | undefined): void {
             :label="seedLabels[seed]"
             :value="seedValue(seed)"
             @update="updateSeed(seed, $event)"
+            @open-change="onPickerOpen"
+            @commit="settledPick = draft"
+            @cancel="onPickerCancel"
           />
         </div>
         <AppAlert v-if="textMoved" :heading="messages.themeTextAdjusted" />
@@ -151,6 +182,9 @@ function updateExact(role: ThemeColorRole, value: string | undefined): void {
                 :modified="draft.tokens?.[role] !== undefined"
                 class="min-w-0 flex-1"
                 @update="updateExact(role, $event)"
+                @open-change="onPickerOpen"
+                @commit="settledPick = draft"
+                @cancel="onPickerCancel"
               />
               <IconButton
                 v-if="draft.tokens?.[role] !== undefined"
@@ -171,9 +205,7 @@ function updateExact(role: ThemeColorRole, value: string | undefined): void {
     </div>
     <template #footer>
       <AppDialogCancel />
-      <AppButton type="submit" color="primary" variant="solid" :disabled="!draft.name.trim()">{{
-        common.save
-      }}</AppButton>
+      <AppButton type="submit" color="primary" variant="solid">{{ common.save }}</AppButton>
     </template>
   </AppFormDialog>
 </template>

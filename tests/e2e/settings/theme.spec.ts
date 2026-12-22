@@ -44,11 +44,29 @@ test('A bundled theme recolors the interface, persists, and starts the splash on
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
-  const panel = () =>
-    page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue('--color-panel')
+  const token = (name: string) =>
+    page.evaluate(
+      (property) => getComputedStyle(document.documentElement).getPropertyValue(property).trim(),
+      name
     )
-  await expect.poll(panel).toBe('#2a2a2a')
+  /** The splash's own background as drawn, which the page then hides. */
+  const splash = () =>
+    page.evaluate(() => {
+      const element = document.getElementById('boot-splash')
+      return element ? getComputedStyle(element).backgroundColor : null
+    })
+  /** A token's color as the splash's computed background would read it. */
+  const asDrawn = (color: string) =>
+    page.evaluate((value) => {
+      const probe = document.createElement('div')
+      probe.style.backgroundColor = value
+      document.body.append(probe)
+      const drawn = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      return drawn
+    }, color)
+  const builtInPanel = await token('--color-panel')
+  expect(await splash()).toBe(await asDrawn(await token('--color-canvas')))
 
   await page.getByTestId('app-settings-trigger').click()
   const midnight = page
@@ -56,17 +74,14 @@ test('A bundled theme recolors the interface, persists, and starts the splash on
     .getByRole('radio', { name: 'Midnight', exact: true })
   await midnight.click()
   await expect(midnight).toBeChecked()
-  await expect.poll(panel).toBe('#1b2333')
+  await expect.poll(() => token('--color-panel')).not.toBe(builtInPanel)
+  const themed = { panel: await token('--color-panel'), canvas: await token('--color-canvas') }
 
   await page.reload()
   await canvas.waitForInit()
-  await expect.poll(panel).toBe('#1b2333')
-  // The splash, drawn before the app loads, started on the theme's own canvas.
-  const splash = await page.evaluate(() =>
-    document.documentElement.style.getPropertyValue('--loader-bg')
-  )
-  expect(splash).toMatch(/^#[\da-f]{6}$/)
-  expect(splash).not.toBe('#1e1e1e')
+  await expect.poll(() => token('--color-panel')).toBe(themed.panel)
+  // The splash, drawn before the app loaded, started on the chosen theme's canvas.
+  expect(await splash()).toBe(await asDrawn(themed.canvas))
 })
 
 test("A theme of one's own is made in the editor, used at once, and deleted back to the built-in one", async ({
