@@ -10,9 +10,12 @@ import {
   hitTestImageCrop,
   updateImageCropTransform
 } from '@open-pencil/core/geometry'
+import { isEqual } from 'es-toolkit'
 import type { Fill, SceneNode } from '@open-pencil/scene-graph'
 
 import type { DragImageCrop, DragState } from '#vue/shared/input/types'
+
+const activeCropDrags = new WeakMap<Editor, DragImageCrop>()
 
 function editableTarget(editor: Editor, nodeId: string, paint: 'fills' | 'strokes', index: number) {
   const profile = resolveEditorProfile(editor.state)
@@ -55,7 +58,12 @@ export function enterImageCrop(
 }
 
 /** Applies the current transform by leaving crop mode. */
-export function exitImageCrop(editor: Editor): void {
+export function exitImageCrop(editor: Editor, commitPreview = false): void {
+  const drag = activeCropDrags.get(editor)
+  if (drag) {
+    if (commitPreview) drag.commit()
+    else drag.cancel()
+  }
   if (!editor.state.imageCropEdit) return
   editor.state.imageCropEdit = null
   editor.requestRender()
@@ -102,20 +110,42 @@ export function tryStartImageCropDrag(
   const paintIndex = edit.index
   const original: Fill = structuredClone(edited.paint)
   const originalTransform = structuredClone(edited.transform)
+  const originalWidth = node.width
+  const originalHeight = node.height
   const preview = editor.beginNodePreview('Crop image')
+  let expectedPaintList: readonly Fill[] = node[paintKey]
+  let expectedPaintListState: readonly Fill[] = structuredClone(node[paintKey])
+  let expectedPaint: Fill = edited.paint
   let finished = false
 
   function currentTarget(): SceneNode | null {
     const latest = editor.state.imageCropEdit
     if (preview.closed || !latest || !sameTarget(latest, node.id, paintKey, paintIndex)) return null
-    return editor.graph.getNode(node.id) ?? null
+    const current = editor.graph.getNode(node.id)
+    if (
+      !current ||
+      current !== node ||
+      current.width !== originalWidth ||
+      current.height !== originalHeight ||
+      current[paintKey] !== expectedPaintList ||
+      !isEqual(current[paintKey], expectedPaintListState) ||
+      current[paintKey][paintIndex] !== expectedPaint ||
+      editor.state.selectedIds.size !== 1 ||
+      !editor.state.selectedIds.has(node.id) ||
+      editableTarget(editor, node.id, paintKey, paintIndex) !== current
+    )
+      return null
+    const crop = editedImageCrop(editor.graph, latest)
+    if (!crop || crop.node !== current || crop.paint !== expectedPaint) return null
+    return current
   }
 
   function finish(commit: boolean) {
     if (finished) return
     finished = true
+    if (activeCropDrags.get(editor) === drag) activeCropDrags.delete(editor)
     if (preview.closed) return
-    if (commit) preview.commit()
+    if (commit && currentTarget()) preview.commit()
     else preview.cancel()
   }
 
@@ -150,10 +180,12 @@ export function tryStartImageCropDrag(
       to,
       modifiers
     )
-    const paints = current[paintKey].map((paint, index) =>
-      index === paintIndex ? { ...original, imageTransform } : paint
-    )
+    const nextPaint = { ...original, imageTransform }
+    const paints = current[paintKey].map((paint, index) => (index === paintIndex ? nextPaint : paint))
     preview.update(node.id, { [paintKey]: paints } as Partial<SceneNode>)
+    expectedPaintList = paints
+    expectedPaintListState = structuredClone(paints)
+    expectedPaint = nextPaint
   }
 
   const drag: DragImageCrop = {
@@ -162,6 +194,7 @@ export function tryStartImageCropDrag(
     commit: () => finish(true),
     cancel: () => finish(false)
   }
+  activeCropDrags.set(editor, drag)
   setDrag(drag)
   return true
 }

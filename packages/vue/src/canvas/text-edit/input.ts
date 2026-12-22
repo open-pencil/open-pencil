@@ -230,6 +230,15 @@ export function createTextEditInput(options: TextEditInputOptions) {
     return false
   }
 
+  function enterSelectedImageCrop(
+    hit: SceneNode | null,
+    selectedId: string | undefined,
+    readOnly: boolean
+  ): boolean {
+    if (readOnly || !hit || hit.id !== selectedId) return false
+    return enterTopmostImageCrop(hit)
+  }
+
   /**
    * The press of a run's second click or later: one level deeper, as a double-click goes in
    * Figma. The third click on, `rapid`, goes a level deeper too but stops at a text: editing it
@@ -246,7 +255,7 @@ export function createTextEditInput(options: TextEditInputOptions) {
       editor.state.selectedIds.size === 1 ? [...editor.state.selectedIds][0] : undefined
     const found = hitTestLayer(cx, cy, true)
     const hit = found ? (generatedFrameOwner(editor.graph, found) ?? found) : null
-    if (!readOnly && hit && enterTopmostImageCrop(hit)) return
+    if (enterSelectedImageCrop(hit, selectedId, readOnly)) return
     if (handleContainerDoubleClick(selectedId, cx, cy)) return
 
     if (!found) return

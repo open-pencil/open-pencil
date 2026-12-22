@@ -123,6 +123,7 @@ describe('image crop entry', () => {
     const upper = { ...structuredClone(CROP), opacity: 0.5 }
     const hidden = { ...structuredClone(CROP), visible: false }
     const { editor, node } = editorWithImage([lower, upper, hidden])
+    editor.select([node.id])
     const input = createTextEditInput({
       editor,
       getCoords: () => ({ cx: 50, cy: 50 }),
@@ -151,6 +152,7 @@ describe('image crop entry', () => {
       [{ ...structuredClone(CROP), visible: false }],
       [stroke(true), stroke(false)]
     )
+    editor.select([node.id])
     const input = createTextEditInput({
       editor,
       getCoords: () => ({ cx: 50, cy: 50 }),
@@ -169,6 +171,38 @@ describe('image crop entry', () => {
       paint: 'strokes',
       index: 0
     })
+  })
+
+  test('an unselected image child double-click follows normal container traversal', () => {
+    const { editor } = editorWithImage()
+    const pageId = editor.state.currentPageId
+    const parent = editor.graph.createNode('FRAME', pageId, {
+      width: 200,
+      height: 200,
+      fills: []
+    })
+    const child = editor.graph.createNode('RECTANGLE', parent.id, {
+      width: 100,
+      height: 100,
+      fills: [structuredClone(CROP)]
+    })
+    editor.select([parent.id])
+    const input = createTextEditInput({
+      editor,
+      getCoords: () => ({ cx: 50, cy: 50 }),
+      hitTestLayer: () => child,
+      hitTestSectionTitle: () => null,
+      hitTestComponentLabel: () => null,
+      hitTestFrameTitle: () => null,
+      getClickCount: () => 2,
+      setDrag: () => undefined
+    })
+
+    input.pressDeeper(PRESS)
+
+    expect(editor.state.imageCropEdit).toBeNull()
+    expect(editor.state.enteredContainerId).toBe(parent.id)
+    expect([...editor.state.selectedIds]).toEqual([child.id])
   })
 })
 
@@ -288,6 +322,87 @@ describe('image crop gestures', () => {
     expect(transformOf(editor, node.id)).toEqual(TRANSFORM)
     expect(editor.undo.canUndo).toBe(false)
   })
+
+  test('commit cancels when another paint occupies the exact crop slot', () => {
+    const { editor, node } = editorWithImage()
+    enterImageCrop(editor, node.id, 'fills', 0)
+    editor.undo.clear()
+    const drag = startCrop(editor)
+    drag.update(70, 50, {
+      altKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      aspectRatio: 'original'
+    })
+    editor.graph.updateNode(node.id, {
+      fills: [{ ...structuredClone(CROP), opacity: 0.5 }]
+    })
+
+    drag.commit()
+
+    expect(editor.graph.getNode(node.id)?.fills[0]).toEqual(CROP)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
+  test('commit cancels when the current crop image changed in place', () => {
+    const { editor, node } = editorWithImage()
+    enterImageCrop(editor, node.id, 'fills', 0)
+    editor.graph.images.set('replacement-photo', PNG)
+    editor.undo.clear()
+    const drag = startCrop(editor)
+    drag.update(70, 50, {
+      altKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      aspectRatio: 'original'
+    })
+    const current = editor.graph.getNode(node.id)?.fills[0]
+    if (current?.type !== 'IMAGE') throw new Error('Missing crop image')
+    current.imageHash = 'replacement-photo'
+
+    drag.commit()
+
+    expect(editor.graph.getNode(node.id)?.fills[0]).toEqual(CROP)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
+  test('commit cancels when the editor restrictions changed', () => {
+    const { editor, node } = editorWithImage()
+    enterImageCrop(editor, node.id, 'fills', 0)
+    editor.undo.clear()
+    const drag = startCrop(editor)
+    drag.update(70, 50, {
+      altKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      aspectRatio: 'original'
+    })
+    editor.setHostRestrictions({ layerEdits: 'move' })
+
+    drag.commit()
+
+    expect(transformOf(editor, node.id)).toEqual(TRANSFORM)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
+  test('commit cancels after crop mode ended without closing the preview', () => {
+    const { editor, node } = editorWithImage()
+    enterImageCrop(editor, node.id, 'fills', 0)
+    editor.undo.clear()
+    const drag = startCrop(editor)
+    drag.update(70, 50, {
+      altKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      aspectRatio: 'original'
+    })
+    editor.state.imageCropEdit = null
+
+    drag.commit()
+
+    expect(transformOf(editor, node.id)).toEqual(TRANSFORM)
+    expect(editor.undo.canUndo).toBe(false)
+  })
 })
 
 describe('image crop lifecycle integration', () => {
@@ -343,9 +458,10 @@ describe('image crop lifecycle integration', () => {
     expect(editor.state.selectedIds.has(node.id)).toBe(true)
   })
 
-  test('Enter applies the committed transform by leaving crop mode', () => {
+  test('Enter commits an active preview before leaving crop mode', () => {
     const { editor, node } = editorWithImage()
     enterImageCrop(editor, node.id, 'fills', 0)
+    editor.undo.clear()
     const moved = startCrop(editor)
     moved.update(60, 50, {
       altKey: false,
@@ -353,7 +469,6 @@ describe('image crop lifecycle integration', () => {
       shiftKey: false,
       aspectRatio: 'original'
     })
-    moved.commit()
     const applied = transformOf(editor, node.id)
     const actions = createEditorKeyActions({ editor, runCommand: () => false })
 
@@ -361,6 +476,7 @@ describe('image crop lifecycle integration', () => {
 
     expect(editor.state.imageCropEdit).toBeNull()
     expect(transformOf(editor, node.id)).toEqual(applied)
+    expect(editor.undo.canUndo).toBe(true)
   })
 
   test('crop hit targets have crop cursors instead of ordinary layer handles', () => {

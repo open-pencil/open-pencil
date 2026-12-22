@@ -39,7 +39,7 @@ export function createEditorKeyActions({ editor, runCommand }: EditorKeyActionsO
 
   function confirmOrEditSelection() {
     if (editor.state.imageCropEdit) {
-      exitImageCrop(editor)
+      exitImageCrop(editor, true)
       return
     }
     if (editor.state.nodeEditState) {
