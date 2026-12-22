@@ -1,2 +1,3 @@
 - Dashed paths space their dashes along each segment as Figma does, on the canvas and in SVG export.
+- Dash patterns with a length of zero, or an odd number of lengths, dash as they do in Figma: `0, 10` dashes as `10`.
 - Translucent lines with arrowheads, and paths exported to SVG with their own caps or arrowheads, no longer darken where the line meets a cap or head.

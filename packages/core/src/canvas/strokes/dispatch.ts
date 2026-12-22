@@ -25,6 +25,7 @@ import {
   forVisibleStrokes,
   getStrokeCapEntity,
   getStrokeJoinEntity,
+  dashCycle,
   normalizeDashPattern,
   strokeEndCaps,
   trimmedStrokePath,
@@ -93,7 +94,7 @@ function strokeOutlineKey(
 ): string {
   const cap = stroke.cap ?? node.strokeCap
   const join = stroke.join ?? node.strokeJoin
-  const dashes = normalizeDashPattern(stroke.dashPattern).join(',')
+  const dashes = dashCycle(stroke.dashPattern).join(',')
   return [node.id, source, stroke.weight, cap, join, node.strokeMiterLimit, dashes].join('|')
 }
 
@@ -106,7 +107,7 @@ function drawVectorPathStrokes(
   miterLimit: number,
   outlineCacheKey?: string
 ): void {
-  const dash = normalizeDashPattern(stroke.dashPattern)
+  const dash = dashCycle(stroke.dashPattern)
   const strokeOpts = {
     width: stroke.weight,
     miter_limit: miterLimit,
@@ -139,7 +140,7 @@ export function drawFigmaDashes(
   node: SceneNode,
   stroke: SceneNode['strokes'][0]
 ): boolean {
-  const dash = normalizeDashPattern(stroke.dashPattern)
+  const dash = dashCycle(stroke.dashPattern)
   if (dash.length === 0) return false
   if (strokeDashesByOutline(node, stroke)) {
     drawDashedRectStroke(r, canvas, node, stroke, strokeSideWeights(node, stroke), dash)

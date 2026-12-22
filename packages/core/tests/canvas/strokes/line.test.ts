@@ -181,6 +181,7 @@ test('a translucent line is as dark where it runs into a head as beside it, as F
   const alpha = drawLine({ strokeCap: 'CIRCLE_FILLED' }, { opacity: 0.5 })
   const at = (x: number, y: number) => alpha[y * SIZE + x]
   // The circle sits on the stroke's middle, 3 px above the line, with a radius of 16 px.
-  expect(at(345, 197)).toBeGreaterThan(100)
+  // Half opacity, painted once: about 128, where painting twice would give about 191.
+  expect(Math.abs(at(345, 197) - 128)).toBeLessThanOrEqual(4)
   expect(at(345, 197)).toBe(at(345, 186))
 })

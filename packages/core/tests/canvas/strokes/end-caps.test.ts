@@ -203,3 +203,34 @@ test('SVG export stops the line flat and adds each end its cap', () => {
   expect(same).toContain('stroke-linecap="round"')
   expect(same).not.toContain('A10 10')
 })
+
+test('SVG export keeps caps off a gradient line, which can be translucent where they overlap', () => {
+  const graph = new SceneGraph()
+  const page = expectDefined(graph.getPages()[0], 'page')
+  const vectorNetwork = straightNetwork({ x: 0, y: 0 }, { x: 100, y: 0 })
+  vectorNetwork.vertices[0].strokeCap = 'ROUND'
+  const path = graph.createNode('VECTOR', page.id, {
+    width: 100,
+    height: 0,
+    vectorNetwork,
+    strokes: [
+      {
+        type: 'GRADIENT_LINEAR',
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        weight: WEIGHT,
+        opacity: 1,
+        visible: true,
+        align: 'CENTER',
+        gradientStops: [
+          { position: 0, color: { r: 0, g: 0, b: 0, a: 0.5 } },
+          { position: 1, color: { r: 0, g: 0, b: 0, a: 1 } }
+        ],
+        gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+      }
+    ]
+  })
+  const svg = expectDefined(renderNodesToSVG(graph, page.id, [path.id], { xmlDeclaration: false }))
+  // A half circle past the line's start, not a whole one reaching back over it.
+  expect(svg).toContain('M0 10A10 10 0 0 1 0 -10Z')
+  expect(svg).not.toContain('A10 10 0 0 1 0 10Z')
+})

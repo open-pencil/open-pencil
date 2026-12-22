@@ -91,9 +91,8 @@ export function dashPath(
   if (total <= 0) return null
   const spans = mergeTouching(
     pieces.flatMap(([start, length]) =>
-      length > EPSILON
-        ? sideDashSpans(length, pattern).map(([s, e]): Span => [start + s, start + e])
-        : []
+      // However short a piece, Figma dashes it, and its caps still draw.
+      length > 0 ? sideDashSpans(length, pattern).map(([s, e]): Span => [start + s, start + e]) : []
     ),
     total,
     closed

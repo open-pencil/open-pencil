@@ -242,6 +242,29 @@ describe('a layer its timeline trims, as the HTML vector renderer draws it', () 
     expect(shapes.some((shape) => (shape.attrs.stroke ?? 'none') !== 'none')).toBe(true)
   })
 
+  test('a trimmed dashed path keeps one line with its dashes, for the trim to run along', () => {
+    const black = { r: 0, g: 0, b: 0, a: 1 }
+    const shapes = drawnShapes('VECTOR', {
+      vectorNetwork: network,
+      keyframeTracks: trimmed,
+      strokes: [
+        {
+          type: 'SOLID',
+          color: black,
+          opacity: 1,
+          visible: true,
+          weight: 3,
+          align: 'CENTER',
+          dashPattern: [8, 4]
+        }
+      ]
+    })
+    const stroked = shapes.filter((shape) => (shape.attrs.stroke ?? 'none') !== 'none')
+    expect(stroked.map((shape) => [shape.attrs.d, shape.attrs['stroke-dasharray']])).toEqual([
+      ['M0 0L80 40', '8 4']
+    ])
+  })
+
   test('a trimmed line is stroked along its whole length', () => {
     const [line] = drawnShapes('LINE', { height: 0, keyframeTracks: trimmed })
     expect(line.tagName).toBe('line')

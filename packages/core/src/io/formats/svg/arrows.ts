@@ -17,7 +17,7 @@ import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import { addOpenSegmentsToPath, svgPathSink, type PathSink } from '@open-pencil/scene-graph/paths'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
-import { normalizeDashPattern, strokeEndCaps } from '#core/canvas/strokes/draw'
+import { dashCycle, strokeEndCaps } from '#core/canvas/strokes/draw'
 
 import { fittedDashData } from './dashes'
 import type { SVGExportContext } from './defs'
@@ -35,12 +35,14 @@ const allSegments: SegmentsOf = (network) => network.segments
  * Open segments of a vector network as the canvas strokes them: corners rounded by the layer's
  * corner radius, and, under `stroke`, the line pulled back from each triangle or equilateral head.
  * The whole network is trimmed before `segmentsOf` picks from it, so only its own open ends are.
+ * With `fitDashes`, a dashed stroke's dashes are laid out here, as Figma writes them.
  */
 function openStrokePath(
   node: Pick<SceneNode, 'cornerRadius' | 'strokeCap'>,
   network: VectorNetwork,
   stroke: { weight: number; cap?: StrokeCap; align: string; dashPattern?: number[] } | undefined,
-  segmentsOf: SegmentsOf
+  segmentsOf: SegmentsOf,
+  fitDashes: boolean
 ): string {
   const cap = stroke?.cap ?? node.strokeCap
   const trimmed =
@@ -50,8 +52,8 @@ function openStrokePath(
   const segments = segmentsOf(trimmed)
   const write = (sink: PathSink) =>
     addOpenSegmentsToPath(sink, segments, trimmed.vertices, node.cornerRadius)
-  const dashes = normalizeDashPattern(stroke?.dashPattern)
-  if (dashes.length > 0) return fittedDashData(write, dashes)
+  const dashes = dashCycle(stroke?.dashPattern)
+  if (fitDashes && dashes.length > 0) return fittedDashData(write, dashes)
   const parts: string[] = []
   write(svgPathSink(parts))
   return parts.join('')
@@ -69,17 +71,20 @@ const NO_STROKE = {
 
 /**
  * A network's open segments, chosen by `segmentsOf`, as the canvas draws them: corners rounded, and
- * the line pulled back under its heads, with any fill kept to the whole path.
+ * the line pulled back under its heads, with any fill kept to the whole path. Under centred strokes
+ * the dashes stay a `stroke-dasharray` on the one path, which a trim can then run along.
  */
 export function openPathElements(
   node: Pick<SceneNode, 'type' | 'cornerRadius' | 'strokeCap' | 'strokes'>,
   network: VectorNetwork,
   common: Attrs,
+  ctx: StrokeContext,
   segmentsOf: SegmentsOf = allSegments
 ): SVGNode[] {
   const stroke = node.strokes.find((stroke) => isDrawnPaint(stroke) && drawsStroke(node, stroke))
-  const d = openStrokePath(node, network, stroke, segmentsOf)
-  const whole = openStrokePath(node, network, undefined, segmentsOf)
+  const fitDashes = !ctx.centredStrokes
+  const d = openStrokePath(node, network, stroke, segmentsOf, fitDashes)
+  const whole = openStrokePath(node, network, undefined, segmentsOf, fitDashes)
   if (d === whole) return [svg('path', { d, ...common })]
   // Dashes are drawn as pieces of their own, so the stroke draws each whole.
   const shaft = svg('path', { d, ...common, fill: 'none', 'stroke-dasharray': undefined })
@@ -166,7 +171,9 @@ function layerEndCaps(node: CappedLayer, ctx: StrokeContext) {
     caps && {
       caps,
       weight: stroke.weight,
-      dashed: normalizeDashPattern(stroke.dashPattern).length > 0
+      dashed: dashCycle(stroke.dashPattern).length > 0,
+      // A gradient or image can be translucent in places, and a colour can be on its own.
+      opaque: stroke.type === 'SOLID' && stroke.color.a >= 1
     }
   )
 }
@@ -209,7 +216,7 @@ export function endCapElements(
   if (!strokeAttrs.stroke || strokeAttrs.stroke === 'none') return []
   const own = layerEndCaps(node, ctx)
   if (!own) return []
-  const overlaps = strokeAttrs['stroke-opacity'] === undefined && !own.dashed
+  const overlaps = own.opaque && strokeAttrs['stroke-opacity'] === undefined && !own.dashed
   return own.caps.map((cap) =>
     svg('path', {
       d: endCapData(cap, own.weight, overlaps),

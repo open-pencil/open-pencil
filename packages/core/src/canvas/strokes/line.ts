@@ -15,8 +15,8 @@ import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import {
   arrowHeadPath,
   configureStrokePaint,
-  getStrokeCapEntity,
-  normalizeDashPattern
+  dashCycle,
+  getStrokeCapEntity
 } from '#core/canvas/strokes/draw'
 
 import { sideDashSpans } from './sides'
@@ -48,7 +48,7 @@ export function drawLineStroke(
   const cap = stroke.cap ?? node.strokeCap
   const { network, from, to } = lineStrokePath(node, stroke.weight, cap)
   const length = Math.hypot(to.x - from.x, to.y - from.y)
-  const pattern = normalizeDashPattern(stroke.dashPattern)
+  const pattern = dashCycle(stroke.dashPattern)
   const spans = pattern.length > 0 ? sideDashSpans(length, pattern) : [[0, length]]
   const at = (distance: number) => {
     const t = length > 0 ? distance / length : 0

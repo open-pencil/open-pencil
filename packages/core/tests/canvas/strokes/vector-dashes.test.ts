@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from 'bun:test'
 
-import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
+import { SceneGraph, type StrokeCap, type VectorNetwork } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -120,7 +120,12 @@ test('a vector with dashes of no length or a negative one strokes solid', () => 
 })
 
 /** Alpha at points of a dashed open path, its stroke 4 px wide. */
-function openPathAlpha(points: Vector[], dashPattern: number[], at: Vector[]): number[] {
+function openPathAlpha(
+  points: Vector[],
+  dashPattern: number[],
+  at: Vector[],
+  cap: StrokeCap = 'NONE'
+): number[] {
   const graph = new SceneGraph()
   const page = expectDefined(graph.getPages()[0], 'page')
   const segments = points.slice(1).map((_, i) => ({
@@ -141,7 +146,7 @@ function openPathAlpha(points: Vector[], dashPattern: number[], at: Vector[]): n
         opacity: 1,
         visible: true,
         align: 'CENTER',
-        cap: 'NONE',
+        cap,
         join: 'MITER',
         dashPattern
       }
@@ -186,4 +191,37 @@ test('a dashed path fits its pattern to each segment, as Figma does', () => {
   expect(openPathAlpha(points, [18, 12], [...along, ...down, { x: 101, y: -1 }])).toEqual([
     255, 0, 255, 0, 255, 0, 255, 255, 0, 255, 0, 255, 255
   ])
+})
+
+// Figma drops a length of zero: [0, 10] dashes as [10], from 0 to 5, 15 to 25, and on. The odd
+// cycle [5, 3, 7] is fitted once, seven times along 100 px: dashes 0–2.38, 5.24–11.9, 16.67–19.52.
+test('a dashed path drops lengths of zero and fits an odd cycle once, as Figma does', () => {
+  const line = [
+    { x: 0, y: 0 },
+    { x: 100, y: 0 }
+  ]
+  const at = (...xs: number[]) => xs.map((x) => ({ x, y: 0 }))
+  const on = (alpha: number) => alpha > 200
+  expect(openPathAlpha(line, [0, 10], at(2, 10, 20, 30)).map(on)).toEqual([
+    true,
+    false,
+    true,
+    false
+  ])
+  expect(openPathAlpha(line, [5, 0, 3, 7], at(1, 3, 8, 13, 17)).map(on)).toEqual([
+    true,
+    false,
+    true,
+    false,
+    true
+  ])
+})
+
+test('a dashed path however short still draws its round caps, as Figma does', () => {
+  const tiny = [
+    { x: 0, y: 0 },
+    { x: 0.0005, y: 0 }
+  ]
+  const [alpha] = openPathAlpha(tiny, [20, 20], [{ x: 0, y: 0 }], 'ROUND')
+  expect(alpha).toBeGreaterThan(200)
 })

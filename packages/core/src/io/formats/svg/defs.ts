@@ -23,6 +23,8 @@ import {
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import { dashCycle } from '#core/canvas/strokes/draw'
+
 import type { SVGBooleanOutlines } from './boolean/outline'
 import type { ExportEffectWarning } from './effects'
 import { svg, type SVGNode } from './node'
@@ -519,8 +521,7 @@ export function svgStrokeAttrs(
   if (stroke.join && stroke.join !== 'MITER') {
     attrs['stroke-linejoin'] = SVG_STROKE_JOIN[stroke.join] ?? 'miter'
   }
-  if (stroke.dashPattern && stroke.dashPattern.length > 0) {
-    attrs['stroke-dasharray'] = stroke.dashPattern.map((n) => round(n)).join(' ')
-  }
+  const dashes = dashCycle(stroke.dashPattern)
+  if (dashes.length > 0) attrs['stroke-dasharray'] = dashes.map((n) => round(n)).join(' ')
   return attrs
 }

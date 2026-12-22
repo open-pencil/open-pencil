@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { expectDefined } from '@open-pencil/test-support/assert'
 import { makeSceneGraph, firstPageId } from '@open-pencil/test-support/scene'
 
 import { exportSVG, exportSVGOrThrow, renderNodesToSVGOrThrow } from '../helpers'
@@ -297,6 +299,86 @@ describe('renderNodesToSVG()', () => {
     expect(result).toContain(
       'd="M0 0L10 0M23.33 0L43.33 0M56.67 0L76.67 0M90 0L100 0L100 10.5M100 24.5L100 45.5M100 59.5L100 70"'
     )
+  })
+
+  /** The path data of an exported vector through `vertices`, stroked with `dashPattern`. */
+  function dashedData(
+    vertices: Vector[],
+    segments: Array<{ start: number; end: number; tangentEnd?: Vector }>,
+    dashPattern: number[]
+  ) {
+    const graph = makeSceneGraph('Page 1')
+    const still = { x: 0, y: 0 }
+    const node = graph.createNode('VECTOR', firstPageId(graph), {
+      width: vertices.reduce((most, vertex) => Math.max(most, vertex.x), 0),
+      height: vertices.reduce((most, vertex) => Math.max(most, vertex.y), 0),
+      vectorNetwork: {
+        vertices,
+        segments: segments.map(({ start, end, tangentEnd = still }) => ({
+          start,
+          end,
+          tangentStart: still,
+          tangentEnd
+        })),
+        regions: []
+      },
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          weight: 4,
+          opacity: 1,
+          visible: true,
+          align: 'CENTER' as const,
+          dashPattern
+        }
+      ]
+    })
+    const result = exportSVGOrThrow(graph, [node.id])
+    return expectDefined(/ d="([^"]*)"/.exec(result), 'path data')[1]
+  }
+
+  const line = [
+    { x: 0, y: 0 },
+    { x: 100, y: 0 }
+  ]
+
+  // Figma's export of a 100 px path: [0, 10] dashes as [10], and [5, 0, 3, 7] as [5, 3, 7], whose
+  // odd cycle is fitted once, seven times along, starting with half a dash and ending in a gap.
+  test('a dashed path drops lengths of zero and fits an odd cycle once, as Figma does', () => {
+    const tens = 'M0 0L5 0M15 0L25 0M35 0L45 0M55 0L65 0M75 0L85 0M95 0L100 0'
+    expect(dashedData(line, [{ start: 0, end: 1 }], [0, 10])).toBe(tens)
+    expect(dashedData(line, [{ start: 0, end: 1 }], [10, 0])).toBe(tens)
+    expect(dashedData(line, [{ start: 0, end: 1 }], [5, 0, 3, 7])).toBe(
+      'M0 0L2.38 0M5.24 0L11.9 0M16.67 0L19.52 0M26.19 0L30.95 0M33.81 0L40.48 0M45.24 0L48.1 0' +
+        'M54.76 0L59.52 0M62.38 0L69.05 0M73.81 0L76.67 0M83.33 0L88.1 0M90.95 0L97.62 0'
+    )
+  })
+
+  test('a loop one dash runs all the way round closes where it meets itself', () => {
+    const square = [
+      { x: 0, y: 0 },
+      { x: 40, y: 0 },
+      { x: 40, y: 40 },
+      { x: 0, y: 40 }
+    ]
+    const sides = square.map((_, i) => ({ start: i, end: (i + 1) % square.length }))
+    // Too fine a pattern to count draws each side solid, so the dashes join all the way round.
+    expect(dashedData(square, sides, [0.001, 0.001])).toBe('M0 0L40 0L40 40L0 40L0 0Z')
+  })
+
+  // A curve that sets off at no speed: [10000, 10000] fitted to its 10 000 px gives dashes from
+  // 0 to 2500 and from 7500 on, which sampling its length too coarsely misplaces.
+  test('a dash on a curve ends where its length says, to a hundredth of a pixel', () => {
+    const data = dashedData(
+      [
+        { x: 0, y: 0 },
+        { x: 10_000, y: 0 }
+      ],
+      [{ start: 0, end: 1, tangentEnd: { x: -10_000, y: 0 } }],
+      [10_000, 10_000]
+    )
+    expect(data).toMatch(/ 2500 0M7500 0C/)
   })
 
   test('stroke cap and join', () => {
