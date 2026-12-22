@@ -30,6 +30,10 @@ import ImageFillPicker from '@/components/fill-picker/ImageFillPicker.vue'
 import MeshFillPicker from '@/components/fill-picker/mesh/MeshFillPicker.vue'
 import type { ShaderTarget } from '@/components/fill-picker/shader/shader-edit'
 import ShaderFillPicker from '@/components/fill-picker/shader/ShaderFillPicker.vue'
+import {
+  useImageCropEditing,
+  type ImageCropTarget
+} from '@/components/properties/paint/edit/image-crop'
 import { useInlineSide } from '@/components/ui/direction/inline-side'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
@@ -54,7 +58,8 @@ const {
   shader = null,
   shaderTarget = null,
   mesh = null,
-  layerSize = null
+  layerSize = null,
+  cropTarget = null
 } = defineProps<{
   fill: Fill
   /** The shader the paint draws, when it is a shader's frame; the picker then edits the shader. */
@@ -71,6 +76,8 @@ const {
   keepOpen?: PickerKeepOpen
   /** The one layer the paint is on, which an image crop starts by covering. */
   layerSize?: { width: number; height: number } | null
+  /** The exact image fill or stroke that this picker may put into crop mode. */
+  cropTarget?: ImageCropTarget | null
 }>()
 /** An image fill's swatch shows its image, covering the swatch as Fill would. */
 const image = useImageFill(() => (fill.type === 'IMAGE' ? fill.imageHash : undefined))
@@ -140,6 +147,31 @@ function updateMesh(next: MeshGradient) {
   gesture.change(() => emit('updateMesh', next))
 }
 
+const cropEditing = useImageCropEditing()
+const cropActive = computed(() => cropEditing.active(cropTarget))
+const cropAspectRatio = computed(() => cropEditing.aspectRatio(cropTarget) ?? 'original')
+const cropZoom = computed(() => cropEditing.zoom(cropTarget))
+const cropRotation = computed(() => cropEditing.rotation(cropTarget))
+
+function enterCrop() {
+  cropEditing.enter(cropTarget)
+}
+
+function updateCropZoom(zoom: number) {
+  const next = cropEditing.setZoom(cropTarget, zoom)
+  if (next) update(next)
+}
+
+function resizeCropToFit() {
+  const next = cropEditing.resizeToFit(cropTarget)
+  if (next) update(next)
+}
+
+function rotateCrop() {
+  const next = cropEditing.rotate(cropTarget)
+  if (next) update(next)
+}
+
 /** OkHCL changes skip `update`, so they are routed through the press too. */
 const pickerOkhcl = computed<OkHCLControls | null>(() =>
   okhcl
@@ -156,7 +188,9 @@ const panels = useMessages('panels')
 
 /** Dragging a gradient handle or sampling a color on the canvas leaves the picker open. */
 const keepPickerOpen = useEyedropperKeepOpen(() => keepOpen)
-const outside = pickerOutsideHandlers(() => keepPickerOpen)
+const keepPickerOrCropOpen: PickerKeepOpen = (event) =>
+  keepPickerOpen(event) || cropEditing.pressesHandle(event)
+const outside = pickerOutsideHandlers(() => keepPickerOrCropOpen)
 </script>
 
 <template>
@@ -278,8 +312,18 @@ const outside = pickerOutsideHandlers(() => keepPickerOpen)
               v-else-if="root.category === 'IMAGE'"
               :fill="root.fill"
               :layer-size="layerSize"
+              :crop-target="cropTarget"
+              :crop-active="cropActive"
+              :crop-aspect-ratio="cropAspectRatio"
+              :crop-zoom="cropZoom"
+              :crop-rotation="cropRotation"
               @update="update"
               @image="updateImage"
+              @crop="enterCrop"
+              @update:crop-aspect-ratio="cropEditing.setAspectRatio(cropTarget, $event)"
+              @update:crop-zoom="updateCropZoom"
+              @crop-fit="resizeCropToFit"
+              @crop-rotate="rotateCrop"
             />
           </div>
         </PopoverContent>

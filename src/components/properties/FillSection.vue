@@ -32,6 +32,7 @@ import {
 } from '@/components/properties/paint/binding'
 import DeletedVariableMark from '@/components/properties/paint/DeletedVariableMark.vue'
 import { useGradientEditing } from '@/components/properties/paint/edit/gradient'
+import { useImageCropEditing } from '@/components/properties/paint/edit/image-crop'
 import { useMeshEditing } from '@/components/properties/paint/edit/mesh'
 import { createFillOkhclAdapter } from '@/components/properties/paint/okhcl'
 import PaintValue from '@/components/properties/paint/PaintValue.vue'
@@ -46,6 +47,7 @@ const fillCtx = useFillControls()
 const store = useEditorStore()
 const okhcl = useOkHCL()
 const gradients = useGradientEditing()
+const imageCrops = useImageCropEditing()
 const meshes = useMeshEditing()
 const pressesShaderHandle = useShaderHandlePress()
 
@@ -204,6 +206,7 @@ function updateSolidColor(
                   :shader-target="{ list: 'fills', index }"
                   :mesh="fillMesh(activeNode, fill)"
                   :layer-size="selectedNodeIds.length === 1 ? activeNode : null"
+                  :crop-target="imageCrops.target(selectedNodeIds, 'fills', index)"
                   :keep-open="pressesHandle"
                   :mesh-point="meshes.point(meshes.target(selectedNodeIds, 'fills', index))"
                   @update:mesh-point="

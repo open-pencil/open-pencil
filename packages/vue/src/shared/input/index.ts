@@ -1,4 +1,5 @@
 export { autoLayoutValueAnchor, type AutoLayoutValueField } from './auto-layout/hover'
+export { enterImageCrop, exitImageCrop } from './image-crop'
 export {
   createWheelSteps,
   isWheelZoom,

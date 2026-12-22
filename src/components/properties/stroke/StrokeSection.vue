@@ -28,6 +28,7 @@ import {
 } from '@/components/properties/paint/binding'
 import DeletedVariableMark from '@/components/properties/paint/DeletedVariableMark.vue'
 import { useGradientEditing } from '@/components/properties/paint/edit/gradient'
+import { useImageCropEditing } from '@/components/properties/paint/edit/image-crop'
 import { createStrokeOkhclAdapter } from '@/components/properties/paint/okhcl'
 import PaintValue from '@/components/properties/paint/PaintValue.vue'
 import PropertyListRoot from '@/components/properties/PropertyListRoot.vue'
@@ -59,6 +60,7 @@ const alignValue = computed(() => {
 const colorProvider = useColorBindingProvider()
 const okhcl = useOkHCL()
 const gradients = useGradientEditing()
+const imageCrops = useImageCropEditing()
 
 /** Opening a paint's picker shows its gradient handles on the canvas; closing commits the edit. */
 function onPickerOpenChange(
@@ -188,6 +190,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
                   )
                 "
                 :layer-size="selectedNodeIds.length === 1 ? activeNode : null"
+                :crop-target="imageCrops.target(selectedNodeIds, 'strokes', index)"
                 :keep-open="gradients.pressesHandle"
                 :active-stop="gradients.stop(gradients.target(selectedNodeIds, 'strokes', index))"
                 @update:active-stop="

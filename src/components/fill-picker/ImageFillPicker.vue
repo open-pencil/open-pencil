@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useFileDialog } from '@vueuse/core'
-import { computed, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 
 import type { StockPhotoResult } from '@open-pencil/core/tools'
 import type { Fill, ImageScaleMode } from '@open-pencil/scene-graph'
@@ -13,6 +13,7 @@ import type { PhotoService } from '@/app/editor/photos/search'
 import { toast } from '@/app/shell/ui'
 import NumberField from '@/components/inputs/NumberField.vue'
 import PhotoPicker from '@/components/photo-picker/PhotoPicker.vue'
+import type { ImageCropTarget } from '@/components/properties/paint/edit/image-crop'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { useImageDrop } from '@/components/ui/drop/useImageDrop'
@@ -21,10 +22,26 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
 import ImageAdjustments from './ImageAdjustments.vue'
 import { useImageFill } from './useImageFill'
 
-const { fill, layerSize = null } = defineProps<{
+const {
+  fill,
+  layerSize = null,
+  cropTarget = null,
+  cropActive = false,
+  cropAspectRatio = 'original',
+  cropZoom = null,
+  cropRotation = null
+} = defineProps<{
   fill: Fill
   /** The layer the fill is on, which a new crop starts by covering, as Fill does. */
   layerSize?: { width: number; height: number } | null
+  /** The one editable paint this picker can crop. */
+  cropTarget?: ImageCropTarget | null
+  /** Whether that exact paint is the active image crop. */
+  cropActive?: boolean
+  /** Runtime-only ratio used by the canvas handles. */
+  cropAspectRatio?: number | 'original' | 'free'
+  cropZoom?: number | null
+  cropRotation?: number | null
 }>()
 const emit = defineEmits<{
   update: [fill: Fill]
@@ -33,6 +50,11 @@ const emit = defineEmits<{
    * from the fill as it is when the image is applied.
    */
   image: [withImage: () => Fill]
+  crop: []
+  'update:cropAspectRatio': [aspectRatio: number | 'original' | 'free']
+  'update:cropZoom': [zoom: number]
+  cropFit: []
+  cropRotate: []
 }>()
 
 const store = useEditorStore()
@@ -109,6 +131,7 @@ const scaleMode = computed({
     const next: Fill = { ...fill, imageScaleMode: mode }
     if (mode === 'CROP') next.imageTransform = cropStart()
     emit('update', next)
+    if (mode === 'CROP') emit('crop')
   }
 })
 
@@ -121,12 +144,34 @@ function setTileScale(percent: number) {
 function rotate() {
   emit('update', { ...fill, imageRotation: ((fill.imageRotation ?? 0) + 90) % 360 })
 }
+
+const cropAspectRatios = computed<{ value: number | 'original' | 'free'; label: string }[]>(() => [
+  { value: 'original', label: pickerMessages.value.cropAspectOriginal },
+  { value: 'free', label: pickerMessages.value.cropAspectFree },
+  { value: 1, label: '1:1' },
+  { value: 4 / 3, label: '4:3' },
+  { value: 3 / 2, label: '3:2' },
+  { value: 16 / 9, label: '16:9' },
+  { value: 9 / 16, label: '9:16' }
+])
+
+const cropZoomEditing = ref(false)
+
+function setCropZoom(zoom: number) {
+  if (!cropZoomEditing.value && (cropZoom === null || Math.abs(cropZoom - zoom) > 1e-6))
+    emit('update:cropZoom', zoom)
+}
+
+function commitCropZoom(zoom: number) {
+  if (cropZoom === null || Math.abs(cropZoom - zoom) > 1e-6) emit('update:cropZoom', zoom)
+}
 </script>
 
 <template>
   <div class="space-y-2">
     <div class="flex items-center gap-1.5">
       <AppSelect
+        data-test-id="fill-picker-image-scale-mode"
         :ui="{ trigger: 'w-28' }"
         :model-value="scaleMode"
         :options="scaleModes"
@@ -153,6 +198,63 @@ function rotate() {
       >
         <icon-lucide-rotate-cw class="size-3.5" />
       </IconButton>
+      <AppButton
+        v-else-if="cropTarget"
+        size="sm"
+        variant="outline"
+        class="ms-auto shrink-0"
+        data-test-id="fill-picker-crop-image"
+        @click="emit('crop')"
+      >
+        {{ pickerMessages.cropImage }}
+      </AppButton>
+    </div>
+    <div
+      v-if="cropActive && cropTarget && cropZoom !== null"
+      class="space-y-2"
+      data-test-id="fill-picker-crop-controls"
+    >
+      <div class="flex items-center gap-1.5">
+        <NumberField
+          class="w-16 flex-none"
+          :model-value="Math.round(cropZoom)"
+          :min="1"
+          :max="10000"
+          suffix="%"
+          :aria-label="pickerMessages.cropZoom"
+          data-test-id="fill-picker-crop-zoom"
+          @update:model-value="setCropZoom"
+          @editing-change="cropZoomEditing = $event"
+          @commit="commitCropZoom"
+        />
+        <AppSelect
+          class="min-w-0 flex-1"
+          :label="pickerMessages.cropAspectRatio"
+          :model-value="cropAspectRatio"
+          :options="cropAspectRatios"
+          data-test-id="fill-picker-crop-aspect-ratio"
+          @update:model-value="
+            emit('update:cropAspectRatio', $event as number | 'original' | 'free')
+          "
+        />
+        <IconButton
+          :label="pickerMessages.cropRotate"
+          :data-rotation="cropRotation"
+          data-test-id="fill-picker-crop-rotate"
+          @click="emit('cropRotate')"
+        >
+          <icon-lucide-rotate-cw class="size-3.5" />
+        </IconButton>
+      </div>
+      <AppButton
+        size="sm"
+        variant="outline"
+        class="w-full"
+        data-test-id="fill-picker-crop-fit"
+        @click="emit('cropFit')"
+      >
+        {{ pickerMessages.cropResizeToFit }}
+      </AppButton>
     </div>
     <!--
       As Figma's image fill: its framing above, then the image, with its actions in the middle. With no image they show at
