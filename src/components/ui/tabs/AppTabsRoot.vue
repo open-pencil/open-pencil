@@ -2,7 +2,7 @@
 import { TabsRoot } from 'reka-ui'
 import { normalizeClass, type HTMLAttributes } from 'vue'
 
-import { tabs } from './ui'
+import { useTabsUI } from './ui'
 
 const {
   orientation = 'horizontal',
@@ -16,7 +16,7 @@ const {
   ui?: { root?: string }
 }>()
 const modelValue = defineModel<string>({ required: true })
-const styles = tabs()
+const styles = useTabsUI(() => ({ root: [ui?.root, normalizeClass(className)] }))
 
 function update(value: string | number) {
   if (typeof value === 'string') modelValue.value = value
@@ -29,7 +29,7 @@ function update(value: string | number) {
     :orientation="orientation"
     :activation-mode="activationMode"
     data-slot="root"
-    :class="styles.root({ class: [ui?.root, normalizeClass(className)] })"
+    :class="styles.root"
     @update:model-value="update"
   >
     <slot />

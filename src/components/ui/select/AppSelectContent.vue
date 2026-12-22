@@ -8,7 +8,7 @@ import {
 } from 'reka-ui'
 import { computed } from 'vue'
 
-import { useSelectUI } from '@/components/ui/select/select'
+import { useSelectPartsUI } from '@/components/ui/select/select'
 import type { SelectPlacement } from '@/components/ui/select/select'
 import type { ComponentUI } from '@/components/ui/types'
 import type theme from '@/theme/select/select'
@@ -25,7 +25,10 @@ interface AppSelectContentProps {
 
 const { placement = 'below', align = 'start', ui } = defineProps<AppSelectContentProps>()
 
-const styles = computed(() => useSelectUI({ ...ui, contentVariants: { placement } }))
+const styles = useSelectPartsUI(
+  () => ui,
+  () => ({ placement })
+)
 const positioning = computed(() =>
   placement === 'over'
     ? { position: 'item-aligned' as const }

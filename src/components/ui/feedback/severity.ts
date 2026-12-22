@@ -1,5 +1,4 @@
-import { tv } from 'tailwind-variants'
-
+import { defineComponentUI } from '@/components/ui/theming'
 import severityIconTheme from '@/theme/feedback/severity'
 
-export const severityIcon = tv(severityIconTheme)
+export const useSeverityIconUI = defineComponentUI('severityIcon', severityIconTheme)

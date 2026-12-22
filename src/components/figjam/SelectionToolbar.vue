@@ -12,7 +12,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import theme from '@/theme/figjam/toolbar'
 import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingSurface } from '@/theme/overlay/surface'
 
 import ArrangeTools from './toolbar/ArrangeTools.vue'
 import ConnectorTools from './toolbar/ConnectorTools.vue'

@@ -28,7 +28,7 @@ import ToolButton from '@/components/toolbar/ToolButton.vue'
 import type { ToolbarUI, ToolIconMap, ToolLabels } from '@/components/toolbar/types'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
-import { menu } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import toolbarTheme from '@/theme/toolbar'
 
@@ -74,11 +74,9 @@ defineSlots<{
   default(props: { label: string }): unknown
 }>()
 
-function flyoutItemClass() {
-  return menu({ justify: 'start' }).item({
-    class: toolbar().flyoutItem({ class: ui?.flyoutItem })
-  })
-}
+const flyoutMenu = useMenuUI(() => ({ item: toolbar().flyoutItem({ class: ui?.flyoutItem }) }), {
+  justify: 'start'
+})
 </script>
 
 <template>
@@ -122,7 +120,7 @@ function flyoutItemClass() {
                 v-test-id="toolbarFlyoutItemTestId(sub, mobile)"
                 :value="sub"
                 :data-active="sub === selectedTool || undefined"
-                :class="flyoutItemClass()"
+                :class="flyoutMenu.item"
                 @select="emit('select', sub)"
               >
                 <span

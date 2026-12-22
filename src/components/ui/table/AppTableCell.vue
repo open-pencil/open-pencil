@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { normalizeClass, type HTMLAttributes } from 'vue'
 
-import { table } from './ui'
+import { useTableUI } from './ui'
 
 const { class: className, ui } = defineProps<{
   class?: HTMLAttributes['class']
   ui?: { cell?: string }
 }>()
-const cls = table()
+const cls = useTableUI(() => ({ cell: [ui?.cell, normalizeClass(className)] }))
 </script>
 
 <template>
-  <td data-slot="table-cell" :class="cls.cell({ class: [ui?.cell, normalizeClass(className)] })">
+  <td data-slot="table-cell" :class="cls.cell">
     <slot />
   </td>
 </template>

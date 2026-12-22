@@ -1,5 +1,4 @@
-import { tv } from 'tailwind-variants'
-
+import { defineComponentUI } from '@/components/ui/theming'
 import actionRowTheme from '@/theme/list/action-row'
 
-export const actionRow = tv(actionRowTheme)
+export const useActionRowUI = defineComponentUI('actionRow', actionRowTheme)

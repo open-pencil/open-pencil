@@ -14,13 +14,13 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { openPresenterWindow } from '@/app/editor/present/window'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menu } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 
 /** Presents a deck from the slide on the stage or the one selected, or from its start. Decks only. */
 const store = useEditorStore()
 const deck = computed(() => resolveEditorProfile(store.state).filmstrip)
 const messages = useMessages('slides')
-const menuUI = menu()
+const menuUI = useMenuUI(undefined, { justify: 'start' })
 
 /** The slide being worked on: the one on the stage, else the first selected slide. */
 function currentSlide(): string | null {
@@ -45,29 +45,29 @@ function presentWithNotes() {
       </IconButton>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
-      <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menuUI.content()">
+      <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menuUI.content">
         <DropdownMenuItem
-          :class="menuUI.item({ justify: 'start' })"
+          :class="menuUI.item"
           data-test-id="slides-present-current"
           @select="store.present(currentSlide())"
         >
-          <icon-lucide-presentation :class="menuUI.icon()" />
+          <icon-lucide-presentation :class="menuUI.icon" />
           {{ messages.present }}
         </DropdownMenuItem>
         <DropdownMenuItem
-          :class="menuUI.item({ justify: 'start' })"
+          :class="menuUI.item"
           data-test-id="slides-present-start"
           @select="store.present()"
         >
-          <icon-lucide-skip-back :class="menuUI.icon()" />
+          <icon-lucide-skip-back :class="menuUI.icon" />
           {{ messages.presentFromStart }}
         </DropdownMenuItem>
         <DropdownMenuItem
-          :class="menuUI.item({ justify: 'start' })"
+          :class="menuUI.item"
           data-test-id="slides-present-notes"
           @select="presentWithNotes"
         >
-          <icon-lucide-notebook-text :class="menuUI.icon()" />
+          <icon-lucide-notebook-text :class="menuUI.icon" />
           {{ messages.presentWithNotes }}
         </DropdownMenuItem>
       </DropdownMenuContent>

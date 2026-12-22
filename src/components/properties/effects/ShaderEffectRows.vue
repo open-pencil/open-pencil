@@ -29,7 +29,7 @@ import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppFormField from '@/components/ui/input/AppFormField.vue'
 import AppTextarea from '@/components/ui/input/AppTextarea.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
-import { fillSwatchTrigger } from '@/components/ui/paint/swatch-trigger'
+import { useFillSwatchTriggerUI } from '@/components/ui/paint/swatch-trigger'
 import AppCombobox from '@/components/ui/select/AppCombobox.vue'
 
 /**
@@ -51,7 +51,9 @@ const emit = defineEmits<{ toggle: [index: number]; remove: [index: number] }>()
 const store = useEditorStore()
 const panels = useMessages('panels')
 const common = useMessages('common')
-const previewButton = fillSwatchTrigger({ size: 'md', framed: true }).root()
+const { styles: previewButton } = useFillSwatchTriggerUI({
+  variants: { size: 'md', framed: true }
+})
 
 const catalog = shallowRef<ShaderDefinition[]>([])
 onMounted(async () => {
@@ -203,7 +205,7 @@ function applyJSON() {
                 expanded === row.index ? panels.collapseEffectSettings : panels.expandEffectSettings
               "
               data-property="effect-expand"
-              :class="previewButton"
+              :class="previewButton.root"
               @click="emit('toggle', row.index)"
             >
               <icon-lucide-sparkles class="size-3 text-muted" />

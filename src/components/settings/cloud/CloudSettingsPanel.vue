@@ -17,7 +17,7 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppActionRow from '@/components/ui/list/AppActionRow.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menu } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 
 import type { CloudServerEntry } from './types'
 import { cloudServers } from './ui'
@@ -50,7 +50,7 @@ const hasSession = (server: CloudServerEntry) =>
   server.session === 'closed' ||
   server.session === 'two-step' ||
   server.session === 'terms'
-const menuUI = menu()
+const menuUI = useMenuUI(undefined, { justify: 'start' })
 const t = useMessages('cloud/editor')
 const title = (server: CloudServerEntry) =>
   server.kind === 'official' ? t.value.productName : server.host
@@ -183,38 +183,35 @@ const title = (server: CloudServerEntry) =>
                   side="bottom"
                   align="end"
                   :side-offset="4"
-                  :class="[menuUI.content(), 'w-56']"
+                  :class="[menuUI.content, 'w-56']"
                 >
                   <DropdownMenuItem
                     v-if="server.session === 'signed-in'"
-                    :class="menuUI.item({ justify: 'start' })"
+                    :class="menuUI.item"
                     @select="emit('manageAccount', server.id)"
                   >
-                    <icon-lucide-external-link :class="menuUI.icon()" />
+                    <icon-lucide-external-link :class="menuUI.icon" />
                     {{ t.settingsAccountAndSecurity }}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     v-if="!server.onHome"
-                    :class="menuUI.item({ justify: 'start' })"
+                    :class="menuUI.item"
                     @select="emit('showOnHome', server.id)"
                   >
-                    <icon-lucide-house :class="menuUI.icon()" />
+                    <icon-lucide-house :class="menuUI.icon" />
                     {{ t.settingsShowOnHome }}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     v-if="hasSession(server)"
-                    :class="menuUI.item({ justify: 'start' })"
+                    :class="menuUI.item"
                     @select="emit('signOut', server.id)"
                   >
-                    <icon-lucide-log-out :class="menuUI.icon()" />
+                    <icon-lucide-log-out :class="menuUI.icon" />
                     {{ t.signOut }}
                   </DropdownMenuItem>
-                  <DropdownMenuSeparator :class="menuUI.separator()" />
-                  <DropdownMenuItem
-                    :class="menuUI.item({ justify: 'start' })"
-                    @select="emit('remove', server.id)"
-                  >
-                    <icon-lucide-unplug :class="menuUI.icon()" />
+                  <DropdownMenuSeparator :class="menuUI.separator" />
+                  <DropdownMenuItem :class="menuUI.item" @select="emit('remove', server.id)">
+                    <icon-lucide-unplug :class="menuUI.icon" />
                     {{ t.settingsDisconnectServer }}
                   </DropdownMenuItem>
                 </DropdownMenuContent>

@@ -65,12 +65,10 @@ const kindLabel = computed(() =>
       }[kind]
     : null
 )
-const menuUI = computed(() =>
-  useMenuUI({
-    content: 'min-w-40',
-    item: menu?.destructive === false ? 'justify-start gap-2' : 'justify-start gap-2 text-error'
-  })
-)
+const menuUI = useMenuUI(() => ({
+  content: 'min-w-40',
+  item: menu?.destructive === false ? 'justify-start gap-2' : 'justify-start gap-2 text-error'
+}))
 </script>
 
 <template>

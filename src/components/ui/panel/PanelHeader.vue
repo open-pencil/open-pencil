@@ -19,28 +19,30 @@ export interface PanelHeaderSlots {
 </script>
 
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
-
-import theme from '@/theme/panel/header'
+import { usePanelHeaderUI } from './ui'
 
 const { component = false, class: className, ui } = defineProps<PanelHeaderProps>()
 const slots = defineSlots<PanelHeaderSlots>()
-const styles = tv(theme)({ component })
+const { styles } = usePanelHeaderUI({
+  variants: () => ({ component }),
+  ui: () => ({
+    root: [ui?.root, className],
+    icon: ui?.icon,
+    title: ui?.title,
+    actions: ui?.actions
+  })
+})
 </script>
 
 <template>
-  <header
-    data-slot="root"
-    :data-component="component ? '' : undefined"
-    :class="styles.root({ class: [ui?.root, className] })"
-  >
-    <div data-slot="icon" :class="styles.icon({ class: ui?.icon })">
+  <header data-slot="root" :data-component="component ? '' : undefined" :class="styles.root">
+    <div data-slot="icon" :class="styles.icon">
       <slot name="icon" />
     </div>
-    <div data-slot="title" :class="styles.title({ class: ui?.title })">
+    <div data-slot="title" :class="styles.title">
       <slot />
     </div>
-    <div v-if="slots.actions" data-slot="actions" :class="styles.actions({ class: ui?.actions })">
+    <div v-if="slots.actions" data-slot="actions" :class="styles.actions">
       <slot name="actions" />
     </div>
   </header>

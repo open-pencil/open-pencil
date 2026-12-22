@@ -22,7 +22,7 @@ import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 const { getCommand, runCommand } = useEditorCommands()
@@ -38,7 +38,7 @@ const operations = [
 ] satisfies Array<{ id: EditorCommandId; icon: unknown }>
 
 const menuCls = useMenuUI({ content: 'min-w-44' })
-const itemCls = menuItem({ justify: 'between' })
+const itemMenu = useMenuUI(undefined, { justify: 'between' })
 </script>
 
 <template>
@@ -60,7 +60,7 @@ const itemCls = menuItem({ justify: 'between' })
             v-for="operation in operations"
             :key="operation.id"
             :data-test-id="`boolean-operation-${operation.id.replace('selection.', '')}`"
-            :class="itemCls"
+            :class="itemMenu.item"
             :disabled="!getCommand(operation.id).enabled.value"
             @select="runCommand(operation.id)"
           >

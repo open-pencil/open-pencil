@@ -1,5 +1,5 @@
 import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingSurface } from '@/theme/overlay/surface'
 
 /** The card a page shows on hover: who is on the page, and what their agents do there. */
 export default {

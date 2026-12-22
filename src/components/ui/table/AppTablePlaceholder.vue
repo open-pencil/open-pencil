@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppSkeleton from '@/components/ui/feedback/AppSkeleton.vue'
-import { skeleton } from '@/components/ui/feedback/skeleton'
+import { useSkeletonUI } from '@/components/ui/feedback/skeleton'
 
 import AppTableCell from './AppTableCell.vue'
 import AppTableRow from './AppTableRow.vue'
@@ -18,12 +18,12 @@ const { columns, ui } = defineProps<{
   columns: readonly { id: string; class?: string; actions?: boolean }[]
   ui?: TableUI
 }>()
-const cls = useTableUI(ui)
-const placeholders = skeleton()
+const cls = useTableUI(() => ui)
+const { styles: placeholders } = useSkeletonUI({})
 </script>
 
 <template>
-  <tbody data-slot="table-placeholder" :class="[cls.body, placeholders.group()]">
+  <tbody data-slot="table-placeholder" :class="[cls.body, placeholders.group]">
     <AppTableRow v-for="row in PLACEHOLDER_ROWS" :key="row">
       <AppTableCell v-for="(column, index) in columns" :key="column.id" :class="column.class">
         <AppSkeleton
