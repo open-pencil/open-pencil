@@ -102,6 +102,8 @@ export async function dropCanvasSaves(canvasId: string, revisions: ReadonlySet<n
   for (const job of await queuedSaves(outbox, canvasId)) {
     if (revisions.has(job.revision)) await outbox.remove(job.id)
   }
+  // A save that waited behind one dropped, as behind a conflict, has no wake of its own coming.
+  void kickSyncEngine()
 }
 
 /**

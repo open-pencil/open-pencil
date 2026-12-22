@@ -1,9 +1,10 @@
-import { describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, describe, expect, jest, spyOn, test } from 'bun:test'
 
 import { isEqual } from 'es-toolkit'
 
 import {
   adoptStoredVersion,
+  dropCanvasSaves,
   getOutbox,
   readStorageConflict,
   replaceStoredVersion,
@@ -321,6 +322,42 @@ describe('another window’s save behind a conflict', () => {
     expect(await queued()).toBe(0)
     expect(await local()).toEqual([9])
     expect(stored()).toEqual([9])
+  })
+})
+
+describe('another window’s save behind a room’s conflicting save', () => {
+  afterEach(() => jest.useRealTimers())
+
+  test('uploads once the room drops its save, with no other wake for the queue', async () => {
+    const room = await openWindow()
+    const outside = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    setOnline(false)
+    await editAndSave(room, 'Room')
+    const roomSave = room.getStorageSaveBase()?.localRevision
+    if (roomSave == null) throw new Error('Expected the room’s save')
+    await editAndSave(outside, 'Outside')
+    jest.useFakeTimers()
+    try {
+      setOnline(true)
+      await drain()
+      expect(await conflict()).toMatchObject({ revision: roomSave })
+      // The engine's wakes have passed, finding only the conflict waiting for the person.
+      jest.clearAllTimers()
+      const write = storage.provider.holdNextWrite()
+
+      await dropCanvasSaves(binding.documentId, new Set([roomSave]))
+      await write.reached
+      jest.useRealTimers()
+      write.release()
+      await drain()
+    } finally {
+      jest.useRealTimers()
+    }
+
+    expect(await conflict()).toMatchObject({
+      revision: outside.getStorageSaveBase()?.localRevision
+    })
   })
 })
 
