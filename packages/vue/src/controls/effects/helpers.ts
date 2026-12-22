@@ -16,9 +16,9 @@ import {
   UNSET_NOISE,
   UNSET_TEXTURE
 } from '@open-pencil/scene-graph/constants'
-import { copyEffects } from '@open-pencil/scene-graph/copy'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import { useNodePreview } from '#vue/controls/node-preview/use'
 import { messageStores } from '#vue/i18n'
 
 type EffectType = Effect['type']
@@ -180,65 +180,31 @@ export function createDefaultEffect(): Effect {
   }
 }
 
-export interface EffectEditSnapshot {
-  effects: Effect[]
-  effectStyleId: string | null
-}
-
-/** Effects scrubbed on every selected node, each committed from its own value before the scrub. */
-export function createEffectEditActions(
-  editor: Editor,
-  effectsBeforeScrub: Ref<Map<string, EffectEditSnapshot> | null>
-) {
-  function apply(nodes: readonly SceneNode[], index: number, changes: EffectChange) {
-    for (const node of nodes) {
-      const effects = [...node.effects]
-      const current = effects.at(index)
-      if (!current) continue
-      effects[index] = {
-        ...current,
-        ...(typeof changes === 'function' ? changes(current) : changes)
-      }
-      editor.updateNode(node.id, { effects })
-    }
-    editor.requestRender()
-  }
-
-  function snapshot(nodes: readonly SceneNode[]): Map<string, EffectEditSnapshot> {
-    return new Map(
-      nodes.map((node) => [
-        node.id,
-        { effects: copyEffects(node.effects), effectStyleId: node.effectStyleId }
-      ])
-    )
-  }
+/** Effects scrubbed on every selected layer, each committed from or put back to its own value. */
+export function createEffectEditActions(editor: Editor) {
+  const preview = useNodePreview(editor)
 
   function scrubEffect(nodes: readonly SceneNode[], index: number, changes: EffectChange) {
-    if (nodes.length === 0) return
-    effectsBeforeScrub.value ??= snapshot(nodes)
-    apply(nodes, index, changes)
+    preview.update(
+      nodes.map((node) => node.id),
+      (id) => {
+        const node = editor.graph.getNode(id)
+        const current = node?.effects.at(index)
+        if (!node || !current) return {}
+        const change = typeof changes === 'function' ? changes(current) : changes
+        return { effects: node.effects.with(index, { ...current, ...change }) }
+      },
+      'Change effect'
+    )
   }
 
   /** Commits a scrub, or a change made in one step such as a checkbox, as one undo step. */
   function commitEffect(nodes: readonly SceneNode[], index: number, changes: EffectChange) {
-    if (nodes.length === 0) return
-    const previous = effectsBeforeScrub.value ?? snapshot(nodes)
-    effectsBeforeScrub.value = null
-    apply(nodes, index, changes)
-    editor.undo.runBatch('Change effect', () => {
-      for (const node of nodes) {
-        const before = previous.get(node.id)
-        if (!before) continue
-        editor.commitNodeUpdate(
-          node.id,
-          { effects: before.effects, effectStyleId: before.effectStyleId },
-          'Change effect'
-        )
-      }
-    })
+    scrubEffect(nodes, index, changes)
+    preview.commit()
   }
 
-  return { scrubEffect, commitEffect }
+  return { scrubEffect, commitEffect, cancelEffect: preview.cancel }
 }
 
 export function createEffectControlActions(expandedIndex: Ref<number | null>) {

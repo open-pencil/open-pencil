@@ -80,6 +80,7 @@ const panels = useMessages('panels')
             :model-value="layout.spacing.value"
             @update:model-value="layout.setSpacing($event)"
             @commit="layout.flushSpacing()"
+            @cancel="layout.cancelSpacing()"
           >
             <template #icon>
               <icon-tabler-spacing-horizontal
