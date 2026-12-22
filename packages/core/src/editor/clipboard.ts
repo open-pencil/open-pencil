@@ -32,6 +32,7 @@ import type { ClipboardSnapshot } from './clipboard/copy'
 import { importClipboardDependenciesWithUndo } from './clipboard/dependencies'
 import { createClipboardExportActions } from './clipboard/export'
 import { createClipboardFontActions } from './clipboard/fonts'
+import { clipboardLayers, separateDependencies } from './clipboard/paste/dependencies'
 import { replaceTargetsWithCreated, selectedReplacementTargets } from './clipboard/paste/replace'
 import {
   cycleSafePasteTarget,
@@ -57,6 +58,8 @@ interface PasteScope {
   readonly prefix: readonly string[]
 }
 
+type PastedIdsBySource = Map<string, string>
+
 type PasteOptions = {
   replaceSelection?: boolean
 }
@@ -67,11 +70,6 @@ function copiesAsInstance(graph: SceneGraph, componentId: string, parentId: stri
     graph.getNode(componentId)?.type === 'COMPONENT' &&
     graph.getNode(parentId)?.type !== 'COMPONENT_SET'
   )
-}
-
-/** A clipboard tree's layers, the root first. */
-function clipboardLayers(tree: ClipboardNodeTree): ClipboardNodeTree[] {
-  return [tree, ...(tree.children ?? []).flatMap(clipboardLayers)]
 }
 
 /**
@@ -260,49 +258,67 @@ export function createClipboardActions(ctx: EditorContext) {
     // show still name the new component layers.
     const copiedIds = new Map<string, string>()
     const issued = new Set<string>()
-    const allocate = (source: ClipboardNodeTree) => {
-      if (!isInstanceLayerId(source.id)) copiedIds.set(source.id, ctx.graph.nextNodeId(issued))
-      for (const child of source.children ?? []) allocate(child)
+    const idsByTree = new Map<ClipboardNodeTree, PastedIdsBySource>()
+    const idsOf = (tree: ClipboardNodeTree): PastedIdsBySource => {
+      const treeIds = idsByTree.get(tree) ?? new Map<string, string>()
+      idsByTree.set(tree, treeIds)
+      return treeIds
     }
-    const remap = (id: string) => copiedIds.get(id) ?? id
+    const recordId = (treeIds: PastedIdsBySource, sourceId: string, id: string) => {
+      treeIds.set(sourceId, id)
+      if (!copiedIds.has(sourceId)) copiedIds.set(sourceId, id)
+    }
+    const allocate = (source: ClipboardNodeTree, treeIds: PastedIdsBySource) => {
+      if (!isInstanceLayerId(source.id)) recordId(treeIds, source.id, ctx.graph.nextNodeId(issued))
+      for (const child of source.children ?? []) allocate(child, treeIds)
+    }
+    const pastedIdFrom = (treeIds: PastedIdsBySource) => (id: string) =>
+      treeIds.get(id) ?? copiedIds.get(id) ?? id
     // A pasted instance swap value names a pasted component or one the document holds.
     const swapProperty = instanceSwapLookup(() => [
       ...[...dependencies, ...nodes].flatMap(clipboardLayers),
       ...ctx.graph.getAllNodes()
     ])
-    const references = (source: ClipboardNodeTree) => ({
-      componentId: source.componentId && remap(source.componentId),
-      instanceOverrides: remapInstanceOverrideState(source.instanceOverrides, {
-        node: remap,
-        swapProperty,
-        variable: (variableId) => variableId
-      })
-    })
-    const pastedLayers: Array<[ClipboardNodeTree, string]> = []
+    const references = (source: ClipboardNodeTree, treeIds: PastedIdsBySource) => {
+      const remap = pastedIdFrom(treeIds)
+      return {
+        componentId: source.componentId && remap(source.componentId),
+        instanceOverrides: remapInstanceOverrideState(source.instanceOverrides, {
+          node: remap,
+          swapProperty,
+          variable: (variableId) => variableId
+        })
+      }
+    }
+    const pastedLayers: Array<[ClipboardNodeTree, string, PastedIdsBySource]> = []
     const createNodeTree = (
       source: ClipboardNodeTree,
       parentId: string,
+      treeIds: PastedIdsBySource,
       scope: PasteScope | null = null
     ) => {
       const { id: _id, childIds: _childIds, children = [], parentId: _parentId, ...rest } = source
       const address = parseInstanceLayerId(source.id)
-      let id = copiedIds.get(source.id) ?? ctx.graph.nextNodeId(issued)
+      let id = treeIds.get(source.id) ?? ctx.graph.nextNodeId(issued)
       let next = scope
       if (address && scope && scope.source === address.owner) {
         // A copy is renamed under the pasted instance, after the pasted component layers.
-        id = instanceLayerId(scope.owner, address.path.slice(scope.prefix.length).map(remap))
+        id = instanceLayerId(
+          scope.owner,
+          address.path.slice(scope.prefix.length).map(pastedIdFrom(treeIds))
+        )
       } else if (source.type === 'INSTANCE') {
         // A copy pasted without its instance is a layer of its own, and owns what it shows.
         next = { source: address?.owner ?? source.id, owner: id, prefix: address?.path ?? [] }
       }
-      copiedIds.set(source.id, id)
-      pastedLayers.push([source, id])
+      recordId(treeIds, source.id, id)
+      pastedLayers.push([source, id, treeIds])
       ctx.graph.createNodeWithId(id, source.type, parentId, {
         ...structuredClone(rest),
-        ...references(source),
+        ...references(source, treeIds),
         childIds: []
       })
-      for (const child of children) createNodeTree(child, id, next)
+      for (const child of children) createNodeTree(child, id, treeIds, next)
       return id
     }
 
@@ -327,25 +343,26 @@ export function createClipboardActions(ctx: EditorContext) {
     const asInstances = new Set(
       [...liveComponentIds].filter((id) => copiesAsInstance(ctx.graph, id, pasteTarget))
     )
-    for (const source of [...dependencies, ...nodes])
-      if (!asInstances.has(source.id)) allocate(source)
+    const createdTrees = nodes.filter(({ id }) => !asInstances.has(id))
+    const createdDependencies = separateDependencies(dependencies, createdTrees)
+    for (const tree of [...createdDependencies, ...createdTrees]) allocate(tree, idsOf(tree))
     const label = replacementTargets.length > 0 ? 'Paste to replace' : 'Paste'
     return recordEdit(ctx, { label, selection: 'restore' }, () => {
-      const dependencyRootIds: string[] = []
-      for (const dependency of dependencies)
-        dependencyRootIds.push(createNodeTree(dependency, ctx.state.currentPageId))
+      for (const dependency of createdDependencies) {
+        createNodeTree(dependency, ctx.state.currentPageId, idsOf(dependency))
+      }
       for (const node of nodes) {
         // Figma shows the component as it is now, not as it was copied.
         const instance = asInstances.has(node.id)
           ? ctx.graph.createInstance(node.id, pasteTarget)
           : null
-        created.push(instance ? instance.id : createNodeTree(node, pasteTarget))
+        created.push(instance ? instance.id : createNodeTree(node, pasteTarget, idsOf(node)))
       }
       // A copy's id is known once its instance is pasted, so a layer pasted before it that names
       // it, such as an instance of a component copied inside another instance, names it now.
-      for (const [source, id] of pastedLayers) {
+      for (const [source, id, treeIds] of pastedLayers) {
         const node = ctx.graph.getNode(id)
-        const resolved = references(source)
+        const resolved = references(source, treeIds)
         if (
           node &&
           (node.componentId !== resolved.componentId ||
@@ -353,7 +370,9 @@ export function createClipboardActions(ctx: EditorContext) {
         )
           ctx.graph.updateNode(id, resolved)
       }
-      keepPastedBoundPaints(ctx.graph, copiedIds, applied)
+      for (const treeIds of idsByTree.values()) {
+        keepPastedBoundPaints(ctx.graph, treeIds, applied)
+      }
       if (created.length === 0) return created
       placementActions.keepCanvasTransforms(created, placement.transforms)
 
