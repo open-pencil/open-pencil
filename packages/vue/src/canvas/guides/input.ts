@@ -1,4 +1,4 @@
-import { watch, type Ref } from 'vue'
+import { onScopeDispose, watch, type Ref } from 'vue'
 
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { computeGuideRedline, hitTestGuides } from '@open-pencil/core/canvas'
@@ -46,6 +46,18 @@ export function createGuideInput({
     },
     { flush: 'sync' }
   )
+
+  // A drag belongs to the page it started on: released after a page switch, it would move or add
+  // a guide on the page left behind.
+  const stopPageListeners = (['page:changed', 'graph:replaced'] as const).map((event) =>
+    editor.onEditorEvent(event, () => {
+      if (cancelGuideDrag()) setCursor(null)
+      clearHoverAndPreview()
+    })
+  )
+  onScopeDispose(() => {
+    for (const stop of stopPageListeners) stop()
+  })
 
   function viewport() {
     const canvas = canvasRef.value

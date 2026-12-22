@@ -103,6 +103,24 @@ describe('guide canvas input', () => {
     expect(editor.state.guides.selected).toBeNull()
   })
 
+  test('a page switch drops a guide drag in progress', async () => {
+    const { editor, input, getDrag, cursors } = setup()
+    const ownerId = editor.state.currentPageId
+    const guideId = expectDefined(editor.addGuide(ownerId, 'x', 40))
+    expect(input.tryStartExisting(40, 100)).toBe(true)
+    const drag = getDrag()
+    if (drag?.type !== 'guide') throw new Error('Expected guide drag')
+    input.handleMove(drag, 80, 100, 80, 100)
+    expect(editor.state.guides.preview).not.toBeNull()
+    await editor.switchPage(editor.graph.addPage('Elsewhere').id)
+    expect(getDrag()).toBeNull()
+    expect(editor.state.guides.preview).toBeNull()
+    expect(cursors.at(-1)).toBeNull()
+    expect(editor.graph.getNode(ownerId)?.guides).toEqual([
+      { id: guideId, axis: 'x', position: 40 }
+    ])
+  })
+
   test('selecting a layer retires a guide before Backspace can remove it', () => {
     const { editor, input } = setup()
     const ownerId = editor.state.currentPageId
