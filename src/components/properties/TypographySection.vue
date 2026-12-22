@@ -183,6 +183,7 @@ function decorated(value: MixedValue<string>): boolean {
             binding-path="fontSize"
             @update:model-value="ctx.actions.updateProp('fontSize', $event)"
             @commit="(v: number, p: number) => ctx.actions.commitProp('fontSize', v, p)"
+            @cancel="ctx.actions.cancelProp('fontSize')"
           />
         </PanelFieldGroup>
       </PanelGrid>
@@ -394,6 +395,7 @@ function decorated(value: MixedValue<string>): boolean {
               (value: number, previous: number) =>
                 ctx.actions.commitProp('maxLines', value, previous)
             "
+            @cancel="ctx.actions.cancelProp('maxLines')"
           />
         </PanelFieldGroup>
       </div>
@@ -451,6 +453,7 @@ function decorated(value: MixedValue<string>): boolean {
                     (value: number) =>
                       ctx.actions.setParagraphSpacing(field.key, Math.max(0, value))
                   "
+                  @cancel="ctx.actions.cancelParagraphSpacing()"
                 >
                   <template #icon>
                     <icon-lucide-between-vertical-start
