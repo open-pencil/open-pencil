@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { generateText } from 'ai'
 
-import { createLanguageModel, MODEL_READ_TIMEOUT_MS } from '@/app/ai/models/language-model'
+import { createLanguageModel } from '@/app/ai/models/language-model'
 
 import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
 
@@ -27,6 +27,6 @@ test('lets a model on the desktop stay silent past the proxy default while it re
 
   expect(commands[0]).toMatchObject({
     command: 'proxy_http_request',
-    args: { request: { read_timeout_ms: MODEL_READ_TIMEOUT_MS } }
+    args: { request: { read_timeout_ms: 600_000 } }
   })
 })
