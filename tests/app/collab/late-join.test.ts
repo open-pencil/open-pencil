@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -10,6 +11,7 @@ import {
   FILE_SCREENS,
   layerNamed,
   layout,
+  named,
   pageOf,
   saved,
   savedScreens,
@@ -208,6 +210,20 @@ describe('a tab that loads a page before it knows the room’s document', () => 
   })
 })
 
+/** Panel's layers in order. */
+function panelChildren(graph: SceneGraph): string[] {
+  return graph.getChildren(expectDefined(named(graph, 'Panel')[0], 'panel').id).map((l) => l.name)
+}
+
+/** A peer's document and save hold the cover and the panel as another peer's do. */
+async function expectJoinedAs(late: Peer, first: Peer) {
+  expect(layout(late.store.graph).cover).toEqual(layout(first.store.graph).cover)
+  expect(panelChildren(late.store.graph)).toEqual(panelChildren(first.store.graph))
+  const [file, reference] = [await saved(late), await saved(first)]
+  expect(layout(file)).toEqual(layout(reference))
+  expect(panelChildren(file)).toEqual(panelChildren(reference))
+}
+
 describe('a frame on a page a peer has not loaded, filled before the peer joins', () => {
   /** Moves the panel to the cover, then `fill`s it; a peer joins and ends as the first does. */
   async function expectPanelJoined(fill: (first: Peer, panel: string) => void) {
@@ -217,12 +233,8 @@ describe('a frame on a page a peer has not loaded, filled before the peer joins'
         peer.store.graph.reparentNode(panel, pageOf(peer, 'Cover'))
         fill(peer, panel)
       })
-      const children = (peer: Peer) =>
-        peer.store.graph.getChildren(layerNamed(peer, 'Panel').id).map((layer) => layer.name)
       expect(late.loaded).toEqual(['Screens'])
-      expect(layout(late.store.graph).cover).toEqual(layout(first.store.graph).cover)
-      expect(children(late)).toEqual(children(first))
-      expect(layout(await saved(late))).toEqual(layout(await saved(first)))
+      await expectJoinedAs(late, first)
     })
   }
 
@@ -243,12 +255,8 @@ describe('a frame on a page a peer has not loaded, filled before the peer joins'
       const { first, late } = await joinAfter(open, settle, (peer) =>
         peer.store.graph.reparentNode(layerNamed(peer, 'Title').id, layerNamed(peer, 'Panel').id)
       )
-      const children = (peer: Peer) =>
-        peer.store.graph.getChildren(layerNamed(peer, 'Panel').id).map((layer) => layer.name)
       expect(late.loaded).toEqual(['Screens'])
-      expect(layout(late.store.graph).cover).toEqual(layout(first.store.graph).cover)
-      expect(children(late)).toEqual(children(first))
-      expect(layout(await saved(late))).toEqual(layout(await saved(first)))
+      await expectJoinedAs(late, first)
     })
   })
 })
