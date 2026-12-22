@@ -165,7 +165,13 @@ async function showStorageDocument(
   const file = figFile(bytes, document.name)
   load.update({ phase: 'decoding', detail: document.name })
   const imported = await readFigDocument(file, load.signal)
-  beforeReplace?.()
+  try {
+    beforeReplace?.()
+  } catch (error) {
+    // Never shown: its reader worker and archive go now, as a graph the tab replaces releases them.
+    store.releaseGraphResources(imported)
+    throw error
+  }
   await showImportedGraph(
     store,
     imported,

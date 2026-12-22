@@ -1,5 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
+import type { SceneGraph } from '@open-pencil/scene-graph'
+
 import { restartCloudRoom } from '@/app/cloud/rooms/live'
 import * as fig from '@/app/document/io/fig'
 
@@ -35,12 +37,17 @@ describe('a room restarted after its document was restored', () => {
       const decoded = await decode(...args)
       tab.setStorageDocumentSource({ ...binding, documentId: crypto.randomUUID() }, 'Other')
       tab.graph.createNode('FRAME', tab.state.currentPageId, { name: 'Other' })
+      decodes.push(decoded)
       return decoded
     })
+    const decodes: SceneGraph[] = []
+    const release = spyOn(tab, 'releaseGraphResources')
 
     await restartCloudRoom(tab)
 
     expect(frameNames(tab)).toEqual(['Other'])
     expect(tab.getStorageBinding()?.documentId).not.toBe(binding.documentId)
+    // The document decoded for nothing gives up its reader worker and archive.
+    expect(release.mock.calls).toEqual([[decodes[0]]])
   })
 })
