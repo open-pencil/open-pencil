@@ -20,12 +20,14 @@ describe('a room restarted after its document was restored', () => {
     const restarting = restartCloudRoom(tab)
     await read.reached
     // The tab is bound to another document while the restored one downloads.
-    tab.setStorageDocumentSource({ ...binding, documentId: crypto.randomUUID() }, 'Other')
+    const movedId = crypto.randomUUID()
+    tab.setStorageDocumentSource({ ...binding, documentId: movedId }, 'Other')
     tab.graph.createNode('FRAME', tab.state.currentPageId, { name: 'Other' })
     read.release()
     await restarting
 
     expect(frameNames(tab)).toEqual(['Other'])
+    expect(tab.getStorageBinding()?.documentId).toBe(movedId)
   })
 
   test('leaves a tab that moved to another document as the restored one is decoded', async () => {
