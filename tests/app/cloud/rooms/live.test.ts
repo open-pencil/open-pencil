@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test'
 
-import { shallowRef } from 'vue'
+import { nextTick, shallowRef } from 'vue'
 
 import { createDeferred } from '@open-pencil/std/async'
 import { fetchStub } from '@open-pencil/test-support/fetch'
@@ -22,6 +22,10 @@ const MOVED = '7e6d5c4b-3a29-4f18-9e07-d6c5b4a39281'
 let tickets: string[] = []
 /** Answers the moved document's ticket request, once the test has seen it. */
 let movedTicketAsked = createDeferred<undefined>()
+/** The original document's next ticket request waits for this, when a test sets it. */
+let heldOriginalTicket: ReturnType<typeof createDeferred<undefined>> | null = null
+/** Says the original document's held ticket request arrived. */
+let originalTicketAsked = createDeferred<undefined>()
 let fetching: Mock<typeof fetch>
 /** Tabs a test opened, closed once it ends. */
 const openedTabs: string[] = []
@@ -29,6 +33,8 @@ const openedTabs: string[] = []
 beforeEach(() => {
   tickets = []
   movedTicketAsked = createDeferred<undefined>()
+  heldOriginalTicket = null
+  originalTicketAsked = createDeferred<undefined>()
   fetching = spyOn(globalThis, 'fetch').mockImplementation(
     fetchStub(async (input) => {
       const url = new URL(input instanceof Request ? input.url : String(input))
@@ -46,6 +52,14 @@ beforeEach(() => {
       if (ticket?.[1]) {
         tickets.push(ticket[1])
         if (ticket[1] === MOVED) movedTicketAsked.resolve(undefined)
+        const held = ticket[1] === ORIGINAL ? heldOriginalTicket : null
+        if (held) {
+          // Answered once released, as not on the server yet: its room waits for its first upload.
+          heldOriginalTicket = null
+          originalTicketAsked.resolve(undefined)
+          await held.promise
+          return Response.json({ error: { code: 'not_found' } }, { status: 404 })
+        }
         // The moved document is not on the server yet, so its room waits for its first upload; a
         // refusal ends the original's start at once.
         return ticket[1] === MOVED
@@ -93,5 +107,26 @@ describe('a Cloud tab whose save to a new document fails', () => {
     await startingMoved
 
     expect(tickets).toEqual([MOVED, ORIGINAL])
+  })
+})
+
+describe('a Cloud tab that moves while its room’s ticket is on its way', () => {
+  test('joins its room once a failed Save to puts it back on the document', async () => {
+    const { store, moveTo } = await movingTab()
+    const ticket = createDeferred<undefined>()
+    heldOriginalTicket = ticket
+    const starting = startCloudRoom(store).catch(() => undefined)
+    await originalTicketAsked.promise
+    // Save to binds the new document, which stops the start waiting for this one's room.
+    moveTo(MOVED)
+    await nextTick()
+    // The write fails, and the tab is bound to its original document again while a start is still
+    // on its way, so the tabs' watch starts nothing.
+    moveTo(ORIGINAL)
+    await startCloudRoom(store).catch(() => undefined)
+    ticket.resolve(undefined)
+    await starting
+
+    expect(tickets).toEqual([ORIGINAL, ORIGINAL])
   })
 })

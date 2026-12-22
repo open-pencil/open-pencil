@@ -341,8 +341,9 @@ export async function startCloudRoom(store: EditorStore): Promise<void> {
   } finally {
     stopWatching()
     starting.delete(store)
-    // A move undone meanwhile, as a failed Save to undoes it, asked for the room it is bound to now.
-    if (moved()) await startCloudRoom(store)
+    // A move meanwhile asked for the room the tab is bound to now, and so did one undone since, as a
+    // failed Save to undoes it, which stopped this start; the tab's watch started nothing for it.
+    if ((moved() || closed.signal.aborted) && getTabForStore(store)) await startCloudRoom(store)
   }
 }
 
