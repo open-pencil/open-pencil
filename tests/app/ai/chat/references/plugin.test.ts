@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { referenceLink } from '@/app/ai/chat/references/link'
 import { CHAT_REFERENCE, referencePlugin } from '@/app/ai/chat/references/plugin'
 import { createMarkdownParser } from '@/app/shell/markdown/config'
 
@@ -22,11 +23,28 @@ describe('chat reference plugin', () => {
     `[${CARD}]`,
     `"${CARD}"`,
     `Header/${CARD}`,
-    `${CARD}${CARD}`,
     `**${CARD}**`,
     `| Layer |\n| --- |\n| (${CARD}) |`
   ])('a reference is its element in %s', async (markdown) => {
     expect(await parsed(markdown)).toContain(element)
+  })
+
+  test('references next to each other are each an element', async () => {
+    expect((await parsed(`${CARD}${CARD}`)).split(element)).toHaveLength(3)
+  })
+
+  test.each([
+    '*Hero*',
+    'nav_item_',
+    '`code`',
+    '~~old~~',
+    '&amp;',
+    '<https://x.dev>',
+    'On :hover',
+    '{x}'
+  ])('a layer named %s keeps its name', async (label) => {
+    const nodes = await parsed(`Moved ${referenceLink({ kind: 'node', id: '1:2', label })} up`)
+    expect(nodes).toContain(JSON.stringify({ kind: 'node', target: '1:2', label }))
   })
 
   test('other links stay links, and code stays code', async () => {
