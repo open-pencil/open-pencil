@@ -147,6 +147,7 @@ export function createYjsGraphSync({
     setSuppressYjsEvents(true)
     try {
       ydoc.transact(() => {
+        const deletedFromRoom: string[] = []
         for (const id of edit.deleted) {
           if (graph.getNode(id)) {
             // Deleted and restored within the edit, as an undo can.
@@ -154,14 +155,15 @@ export function createYjsGraphSync({
             edit.placed.add(id)
             continue
           }
+          if (ynodes.has(id)) deletedFromRoom.push(id)
           ynodes.delete(id)
           tree.tree.deleteLayer(id)
         }
         keepSharedLayers(tree, graph, edit)
-        if (!load) markEditedLayers(ydoc, graph, edit)
         for (const id of edit.changed) writeNode(graph, ynodes, id)
         for (const id of edit.placed) if (!ynodes.has(id)) writeNode(graph, ynodes, id)
         writeLocalPlacement(tree, graph, ynodes, ydoc.getMap('meta'), edit)
+        if (!load) markEditedLayers(ydoc, graph, ynodes, edit, deletedFromRoom)
       })
     } catch (error) {
       logCollabSyncError('Failed to sync local edit', error)

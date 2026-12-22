@@ -218,17 +218,13 @@ export function openCollabRoom({
     // The room's document is what a stored document's editor shows once the room holds it.
     if (holdsDocument && hasDocument && rootId !== undefined && !followsRoom) {
       followsRoom = true
+      // Pages loaded meanwhile settle with the room first, as they came before the edits made
+      // to their layers, and before the file's other layers leave.
+      for (const load of sync.takeHeldBackLoads()) syncFileLoad(load)
       suppressGraphSync = true
       try {
         // What the person drew while the room loaded is theirs; the rest is the file's copy.
         sync.syncHeldBackEdits()
-      } finally {
-        suppressGraphSync = false
-      }
-      // Pages loaded meanwhile settle with the room before the file's other layers leave.
-      for (const load of sync.takeHeldBackLoads()) syncFileLoad(load)
-      suppressGraphSync = true
-      try {
         adopt(sync.dropLayersOutsideRoom)
       } finally {
         suppressGraphSync = false

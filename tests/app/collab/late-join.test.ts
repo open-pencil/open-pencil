@@ -181,6 +181,7 @@ describe('a tab that loads a page before it knows the room’s document', () => 
    */
   async function loadBeforeRoot(edit: (tab: Peer) => void) {
     let third: Peer | undefined
+    let saved3: string[] = []
     await withFileTabs(await editsFile(), async (open, settle) => {
       await open()
       const room = createDeferred<undefined>()
@@ -192,20 +193,41 @@ describe('a tab that loads a page before it knows the room’s document', () => 
       await settle()
       third = await open()
       await settle()
-      expect(layout(second.store.graph).screens).toEqual(layout(await saved(third)).screens)
+      saved3 = layout(await saved(third)).screens
+      expect(layout(second.store.graph).screens).toEqual(saved3)
     })
-    return expectDefined(third, 'third tab')
+    return { third: expectDefined(third, 'third tab'), screens: saved3 }
   }
 
   test('sends the page as loaded, so a later peer loads nothing', async () => {
-    const third = await loadBeforeRoot(() => undefined)
+    const { third, screens } = await loadBeforeRoot(() => undefined)
+    expect(screens).toEqual(FILE_SCREENS)
     expect(third.loaded).toEqual([])
   })
 
   test('keeps an edit made with it marked, so a later peer loads that page', async () => {
-    const third = await loadBeforeRoot((tab) =>
+    const { third, screens } = await loadBeforeRoot((tab) =>
       tab.store.graph.updateNode(layerNamed(tab, 'Card').id, { name: 'Renamed' })
     )
+    expect(screens).toEqual(['Backdrop', 'Renamed', 'Panel'])
+    expect(third.loaded).toEqual(['Screens'])
+  })
+
+  test('keeps the page’s layers when it writes their order, and the order', async () => {
+    const { third, screens } = await loadBeforeRoot((tab) => {
+      const page = pageOf(tab, 'Screens')
+      const [backdrop, card, panel] = tab.store.graph.getNode(page)?.childIds ?? []
+      tab.store.graph.updateNode(page, { childIds: [panel, card, backdrop] })
+    })
+    expect(screens).toEqual(['Panel', 'Card', 'Backdrop'])
+    expect(third.loaded).toEqual(['Screens'])
+  })
+
+  test('keeps the page’s layers it reordered, and their order', async () => {
+    const { third, screens } = await loadBeforeRoot((tab) =>
+      tab.store.graph.insertChildAt(layerNamed(tab, 'Card').id, pageOf(tab, 'Screens'), 0)
+    )
+    expect(screens).toEqual(['Card', 'Backdrop', 'Panel'])
     expect(third.loaded).toEqual(['Screens'])
   })
 })
