@@ -234,6 +234,9 @@ async function pumpOnce(): Promise<void> {
     await runJob(job, document)
     // Done, unless another window changed it meanwhile, as a replace rebases it: that runs next.
     await outbox.removeUnlessChanged(job.id, sameSave(job))
+    // Said once the job left the queue too: a window following the upload reads the queue, and
+    // one that heard the upload land while the job was still queued hears nothing else.
+    announceChanged(job, document.location)
     const remaining = await outbox.list()
     setPendingSyncCount(remaining.length)
     if (remaining.length === 0) setSyncUI('idle')
