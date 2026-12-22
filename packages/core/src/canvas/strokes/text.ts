@@ -76,7 +76,8 @@ export function createTextStrokeCache(): TextStrokeCache {
   return new ResourceCache({
     maxEntries: MAX_TEXT_STROKES,
     maxWeight: MAX_TEXT_STROKE_POINTS,
-    weight: ({ stroke }) => strokePoints(stroke),
+    // One text over the budget still has to be drawn, so it takes all of it rather than none.
+    weight: ({ stroke }) => Math.min(strokePoints(stroke), MAX_TEXT_STROKE_POINTS),
     dispose: ({ stroke }) => deleteStroke(stroke)
   })
 }
@@ -263,11 +264,8 @@ function textStroke(
   const cached = cache.get(key)
   if (cached?.inputs.every((value, index) => value === inputs[index])) return cached.stroke
   const built = buildTextStroke(r, graph, node, stroke, saved)
-  if (cache.set(key, { inputs, stroke: built })) return built
-  // A text too long to keep the outlines of has nobody to free them after drawing.
-  deleteStroke(built)
-  cache.set(key, { inputs, stroke: 'native' })
-  return 'native'
+  cache.set(key, { inputs, stroke: built })
+  return built
 }
 
 /** The outline of a text's stroke, or null when nothing is stroked or its fonts give none. */

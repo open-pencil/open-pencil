@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 
 import type { CanvasKit, Surface } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
@@ -7,6 +7,11 @@ import { SceneGraph, type SceneNode, type Stroke } from '@open-pencil/scene-grap
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { polygonBlob } from '@open-pencil/test-support/geometry'
 
+import { silhouetteBounds } from '#core/canvas/shadows/silhouette'
+import { textStrokeOutline } from '#core/canvas/strokes/text'
+import * as placed from '#core/canvas/text/placed'
+import * as headless from '#core/io/formats/raster/headless'
+import { withCanvasOutlines } from '#core/io/formats/svg/canvas-outlines'
 import { renderNodesToLaidOutSVG } from '#core/io/formats/svg/text/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
 
@@ -172,4 +177,87 @@ test('a stroke exports to SVG as its outline, one path per stroke', async () => 
   expect(paths[0]).toMatch(/ mask="url\(#mask\d+\)"/)
   expect(paths[1]).toContain('fill="#0000FF"')
   expect(paths[1]).toMatch(/ clip-path="url\(#clip\d+\)"/)
+})
+
+test('a square dash reaches past the stroke at the corners of its ends', async () => {
+  const dashed: Stroke = { ...RED, dashPattern: [4, 4], join: 'ROUND' }
+  const butt = await strokedText({ strokes: [{ ...dashed, cap: 'NONE' }] })
+  const square = await strokedText({ strokes: [{ ...dashed, cap: 'SQUARE' }] })
+  const left = ({ graph, node }: typeof butt) =>
+    expectDefined(silhouetteBounds(graph, node, false), 'bounds').x
+
+  expect(left(butt)).toBe(-4)
+  expect(left(square)).toBeCloseTo(-4 * Math.SQRT2)
+})
+
+describe('text whose outlines are not known is stroked by Skia', () => {
+  /** `scene` drawn as in a system font, which gives the renderer no outlines to follow. */
+  function drawWithoutOutlines(scene: Awaited<ReturnType<typeof strokedText>>) {
+    const glyphs = spyOn(placed, 'laidOutGlyphs').mockReturnValue(null)
+    try {
+      expect(textStrokeOutline(renderer, scene.graph, scene.node, RED)).toBeNull()
+      return draw(scene)
+    } finally {
+      glyphs.mockRestore()
+    }
+  }
+
+  const reds = (drawn: ReturnType<typeof draw>) =>
+    Array.from({ length: HEIGHT }, (_, y) => count(drawn.row(y), RED_PIXEL)).reduce(
+      (sum, value) => sum + value,
+      0
+    )
+
+  test('it surrounds the letter and leaves its fill', async () => {
+    const known = draw(await strokedText())
+    const unknown = drawWithoutOutlines(await strokedText())
+
+    expect(count(unknown.row(MIDDLE), BLACK_PIXEL)).toBe(count(known.row(MIDDLE), BLACK_PIXEL))
+    expect(Math.abs(reds(unknown) - reds(known))).toBeLessThan(reds(known) * 0.05)
+  })
+
+  test('a checklist box is stroked in the stroke too', async () => {
+    const list = {
+      fills: [],
+      textParagraphs: [{ listType: 'CHECKLIST' as const, indentation: 1 }]
+    }
+    const known = draw(await strokedText(list))
+    const unknown = drawWithoutOutlines(await strokedText(list))
+
+    expect(reds(known)).toBeGreaterThan(reds(draw(await strokedText({ fills: [] }))))
+    expect(Math.abs(reds(unknown) - reds(known))).toBeLessThan(reds(known) * 0.05)
+  })
+})
+
+test('a stroke too detailed for the cache still has an outline to export', async () => {
+  // Fine dashes give few letters many points.
+  const { graph, node } = await strokedText({ text: '@'.repeat(500) })
+  const dashed: Stroke = { ...RED, dashPattern: [0.5, 0.5] }
+  const outline = expectDefined(textStrokeOutline(renderer, graph, node, dashed), 'outline')
+
+  expect(outline.band.countPoints()).toBeGreaterThan(1_000_000)
+})
+
+describe('an export whose renderer cannot start', () => {
+  test('goes on without outlines, and reports its own errors', async () => {
+    const { graph, node } = await strokedText()
+    const start = spyOn(headless, 'headlessRenderer').mockRejectedValue(new Error('no surface'))
+    try {
+      expect(await withCanvasOutlines(graph, [node.id], async (outlines) => outlines)).toEqual({})
+    } finally {
+      start.mockRestore()
+    }
+    const failing = withCanvasOutlines(graph, [node.id], async () => {
+      throw new Error('export failed')
+    })
+    await expect(failing).rejects.toThrow('export failed')
+  })
+
+  test('starts none for stroked text it writes as text', async () => {
+    const { graph, node } = await strokedText()
+    const outlines = await withCanvasOutlines(graph, [node.id], async (given) => given, {
+      textStrokes: false
+    })
+    expect(outlines).toEqual({})
+  })
 })

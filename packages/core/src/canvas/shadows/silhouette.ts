@@ -25,7 +25,7 @@ import { paintBooleanOperation } from '#core/canvas/boolean'
 import { renderMaskedChildIds } from '#core/canvas/masks'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { nodeOrientationMatrix } from '#core/geometry'
-import { textMiterReach } from '#core/geometry/render-bounds'
+import { textCornerReach } from '#core/geometry/render-bounds'
 import { fillsCastShadow, fillsShowBackgroundBlur } from '#core/geometry/shadows'
 
 /**
@@ -282,7 +282,7 @@ export function silhouetteBounds(
   node: SceneNode,
   includeChildren: boolean
 ): Rect | null {
-  const overflow = strokeOverflow(node) * textMiterReach(node)
+  const overflow = strokeOverflow(node) * textCornerReach(node)
   const lines = textLinesReach(node)
   const own: Rect = {
     x: -overflow,

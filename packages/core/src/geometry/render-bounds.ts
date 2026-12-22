@@ -156,13 +156,21 @@ function ownShape(node: SceneNode): VisualBounds | null {
 }
 
 /**
- * How many times past its own reach a text's stroke can run at a letter's sharp corners, which it
- * miters up to its limit; 1 for other layers, whose reach already counts their corners.
+ * How many times past its own reach a text's stroke can run: at a letter's sharp corners, which it
+ * miters up to its limit, and at the corners of square dash ends on slanted edges. 1 for other
+ * layers, whose reach already counts their corners.
  */
-export function textMiterReach(node: SceneNode): number {
+export function textCornerReach(node: SceneNode): number {
   if (node.type !== 'TEXT') return 1
-  const miters = node.strokes.some((stroke) => (stroke.join ?? node.strokeJoin) === 'MITER')
-  return miters ? Math.max(1, node.strokeMiterLimit) : 1
+  let reach = 1
+  for (const stroke of node.strokes) {
+    if ((stroke.join ?? node.strokeJoin) === 'MITER') {
+      reach = Math.max(reach, node.strokeMiterLimit)
+    }
+    const dashed = stroke.dashPattern?.some((length) => length > 0)
+    if (dashed && (stroke.cap ?? node.strokeCap) === 'SQUARE') reach = Math.max(reach, Math.SQRT2)
+  }
+  return reach
 }
 
 /**
@@ -175,7 +183,7 @@ function ownPaint(node: SceneNode, reach: EffectReach): VisualBounds | null {
   const shape = ownShape(node)
   if (!shape) return null
   const overflow = strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork, node)
-  const stroke = reach === 'drawn' ? overflow * textMiterReach(node) : overflow
+  const stroke = reach === 'drawn' ? overflow * textCornerReach(node) : overflow
   const drawn = drawsStrokeSides(node)
     ? grownBySides(shape, strokeSideReach(node))
     : grown(shape, stroke)

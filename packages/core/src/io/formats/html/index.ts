@@ -53,8 +53,12 @@ export async function renderNodesToHTML(
   fileName?: string
 ): Promise<{ html: string; assets: ExportAsset[] }> {
   const lottieFile = await lottieFileSource(graph, nodeIds)
-  const design = await withCanvasOutlines(graph, nodeIds, async ({ booleanOutlines }) =>
-    designDocument(graph, nodeIds, booleanOutlines, lottieFile, options.html === 'standalone')
+  const design = await withCanvasOutlines(
+    graph,
+    nodeIds,
+    async ({ booleanOutlines }) =>
+      designDocument(graph, nodeIds, booleanOutlines, lottieFile, options.html === 'standalone'),
+    { textStrokes: false }
   )
   const bundle = await exportHTMLBundle(design, {
     html: options.html,
