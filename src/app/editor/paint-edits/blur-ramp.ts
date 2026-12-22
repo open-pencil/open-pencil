@@ -1,6 +1,6 @@
 import { onScopeDispose, watchEffect, type Ref } from 'vue'
 
-import type { BlurRampEdit } from '@open-pencil/core'
+import { activatePaintEdit, type BlurRampEdit } from '@open-pencil/core'
 
 import { useEditorStore } from '@/app/editor/active-store'
 
@@ -23,8 +23,18 @@ export function useBlurRampEditing(expandedIndex: Ref<number | null>) {
 
   function show(edit: BlurRampEdit | null) {
     const current = store.state.blurRampEdit
-    if (current?.nodeId === edit?.nodeId && current?.index === edit?.index) return
-    store.state.blurRampEdit = edit
+    if (edit) {
+      if (
+        current?.nodeId === edit.nodeId &&
+        current.index === edit.index &&
+        !store.state.imageCropEdit
+      )
+        return
+      activatePaintEdit(store.state, { kind: 'blur-ramp', edit })
+    } else {
+      if (!current) return
+      store.state.blurRampEdit = null
+    }
     store.requestRepaint()
   }
 

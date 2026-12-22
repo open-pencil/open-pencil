@@ -14,6 +14,9 @@ import {
 } from '@open-pencil/vue/primitives/BindableValue'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { useGradientEditing } from '@/components/fill-picker/edit/gradient'
+import { useImageCropEditing } from '@/components/fill-picker/edit/image-crop'
+import { useMeshEditing } from '@/components/fill-picker/edit/mesh'
 import FillPicker from '@/components/fill-picker/FillPicker.vue'
 import { useShaderHandlePress } from '@/components/fill-picker/shader/shader-edit'
 import PaintField from '@/components/inputs/PaintField.vue'
@@ -31,9 +34,6 @@ import {
   paintBindingTargets
 } from '@/components/properties/paint/binding'
 import DeletedVariableMark from '@/components/properties/paint/DeletedVariableMark.vue'
-import { useGradientEditing } from '@/components/properties/paint/edit/gradient'
-import { useImageCropEditing } from '@/components/properties/paint/edit/image-crop'
-import { useMeshEditing } from '@/components/properties/paint/edit/mesh'
 import { createFillOkhclAdapter } from '@/components/properties/paint/okhcl'
 import PaintValue from '@/components/properties/paint/PaintValue.vue'
 import PropertyListRoot from '@/components/properties/PropertyListRoot.vue'

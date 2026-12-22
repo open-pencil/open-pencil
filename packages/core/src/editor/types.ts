@@ -90,6 +90,10 @@ export interface ImageCropEdit {
   paint: 'fills' | 'strokes'
   index: number
   aspectRatio: number | 'original' | 'free'
+  /** Runtime identity of the exact paint targeted when crop mode entered. */
+  paintIdentity?: number
+  /** Paint-list length from the same session, used to reject insertions and removals. */
+  paintListLength?: number
 }
 
 /** The progressive blur whose start and end handles the canvas shows while its settings are open. */

@@ -1,4 +1,9 @@
-import { editedGradientLayout, type GradientEdit } from '@open-pencil/core'
+import {
+  activatePaintEdit,
+  editedGradient,
+  editedGradientLayout,
+  type GradientEdit
+} from '@open-pencil/core'
 import { hitTestGradientHandles } from '@open-pencil/core/geometry'
 
 import { useEditorStore } from '@/app/editor/active-store'
@@ -30,8 +35,11 @@ export function useGradientEditing() {
   }
 
   function setOpen(target: GradientTarget | null, open: boolean) {
-    if (open && target) store.state.gradientEdit = { ...target, stop: 0 }
-    else if (!open && editing(target)) store.state.gradientEdit = null
+    if (open && target) {
+      const edit = { ...target, stop: 0 }
+      if (editedGradient(store.graph, edit))
+        activatePaintEdit(store.state, { kind: 'gradient', edit })
+    } else if (!open && editing(target)) store.state.gradientEdit = null
     store.requestRepaint()
   }
 

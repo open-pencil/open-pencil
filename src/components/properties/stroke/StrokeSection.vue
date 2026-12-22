@@ -15,6 +15,8 @@ import {
   type BindableValueActions
 } from '@open-pencil/vue/primitives/BindableValue'
 
+import { useGradientEditing } from '@/components/fill-picker/edit/gradient'
+import { useImageCropEditing } from '@/components/fill-picker/edit/image-crop'
 import FillPicker from '@/components/fill-picker/FillPicker.vue'
 import NumberField from '@/components/inputs/NumberField.vue'
 import PaintField from '@/components/inputs/PaintField.vue'
@@ -27,8 +29,6 @@ import {
   paintBindingTargets
 } from '@/components/properties/paint/binding'
 import DeletedVariableMark from '@/components/properties/paint/DeletedVariableMark.vue'
-import { useGradientEditing } from '@/components/properties/paint/edit/gradient'
-import { useImageCropEditing } from '@/components/properties/paint/edit/image-crop'
 import { createStrokeOkhclAdapter } from '@/components/properties/paint/okhcl'
 import PaintValue from '@/components/properties/paint/PaintValue.vue'
 import PropertyListRoot from '@/components/properties/PropertyListRoot.vue'

@@ -181,7 +181,7 @@ export function fitImageTransform(
 
 /**
  * Crop zoom and rotation as panel-facing metrics. Zoom is relative to the centred
- * Cover frame and uses determinant area, while rotation is read from the inverse
+ * Cover frame and uses determinant area, while rotation is read from the physical
  * first source axis only when the two source axes remain orthogonal.
  */
 export function imageTransformMetrics(
@@ -208,39 +208,57 @@ export function imageTransformMetrics(
     !(layerWidth > 0 && layerHeight > 0 && imageWidth > 0 && imageHeight > 0)
   )
     return null
+  const zoom = imageTransformZoom(transform, layerWidth, layerHeight, imageWidth, imageHeight)
+  if (zoom === null) return null
+  const rotation = imageTransformRotation(transform, layerWidth, layerHeight)
+  return rotation === undefined ? null : { zoom, rotation }
+}
 
-  const determinant =
-    transform.m00 * transform.m11 - transform.m01 * transform.m10
+function imageTransformZoom(
+  transform: Matrix,
+  layerWidth: number,
+  layerHeight: number,
+  imageWidth: number,
+  imageHeight: number
+): number | null {
+  const determinant = transform.m00 * transform.m11 - transform.m01 * transform.m10
   if (!Number.isFinite(determinant) || Math.abs(determinant) <= 1e-12) return null
-
   const cover = coverImageTransform(layerWidth, layerHeight, imageWidth, imageHeight)
   const coverValues = [cover.m00, cover.m01, cover.m02, cover.m10, cover.m11, cover.m12]
   if (!coverValues.every(Number.isFinite)) return null
   const coverDeterminant = cover.m00 * cover.m11 - cover.m01 * cover.m10
   if (!Number.isFinite(coverDeterminant) || Math.abs(coverDeterminant) <= 1e-12) return null
-
   const zoom = 100 * Math.sqrt(Math.abs(coverDeterminant) / Math.abs(determinant))
-  if (!Number.isFinite(zoom)) return null
+  return Number.isFinite(zoom) ? zoom : null
+}
 
+function imageTransformRotation(
+  transform: Matrix,
+  layerWidth: number,
+  layerHeight: number
+): number | null | undefined {
   const inverse = MatrixMath.invert(MatrixMath.fromAffine(transform))
-  if (!inverse || !inverse.every(Number.isFinite)) return null
-
-  const firstLength = Math.hypot(transform.m00, transform.m10)
-  const secondLength = Math.hypot(transform.m01, transform.m11)
-  if (!(firstLength > 0 && secondLength > 0)) return null
-  const dot = transform.m00 * transform.m01 + transform.m10 * transform.m11
+  if (!inverse || !inverse.every(Number.isFinite)) return undefined
+  const source = MatrixMath.multiply(MatrixMath.scaled(layerWidth, layerHeight), inverse)
+  if (!source.every(Number.isFinite)) return undefined
+  const first = { x: source[0], y: source[3] }
+  const second = { x: source[1], y: source[4] }
+  const firstLength = Math.hypot(first.x, first.y)
+  const secondLength = Math.hypot(second.x, second.y)
+  if (!(firstLength > 0 && secondLength > 0)) return undefined
+  const dot = first.x * second.x + first.y * second.y
   const cosine = dot / (firstLength * secondLength)
   if (!Number.isFinite(cosine) || Math.abs(cosine) > 1e-10) {
-    return { zoom, rotation: null }
+    return null
   }
 
-  const radians = Math.atan2(inverse[1], inverse[0])
+  const radians = Math.atan2(first.y, first.x)
   let degrees = (radians * 180) / Math.PI
   if (degrees > 180) degrees -= 360
   if (degrees <= -180) degrees += 360
   if (Math.abs(degrees) < 1e-9) degrees = 0
   const rounded = Math.round(degrees * 1e6) / 1e6
-  return { zoom, rotation: Math.abs(degrees - rounded) < 1e-9 ? rounded + 0 : degrees }
+  return Math.abs(degrees - rounded) < 1e-9 ? rounded + 0 : degrees
 }
 
 /**

@@ -222,7 +222,7 @@ export function createTextEditInput(options: TextEditInputOptions) {
     for (const paint of ['fills', 'strokes'] as const) {
       for (let index = node[paint].length - 1; index >= 0; index--) {
         const candidate = node[paint][index]
-        if (candidate?.type === 'IMAGE' && candidate.visible && candidate.opacity > 0) {
+        if (candidate.type === 'IMAGE' && candidate.visible && candidate.opacity > 0) {
           return enterImageCrop(editor, node.id, paint, index)
         }
       }

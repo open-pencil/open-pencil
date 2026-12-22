@@ -145,13 +145,12 @@ export function updateHoverCursor(
       editor.state,
       editor.state.rotationPreview
     )
-    const hit =
-      layout &&
-      hitTestImageCrop(layout, {
-        x: cx * editor.state.zoom + editor.state.panX,
-        y: cy * editor.state.zoom + editor.state.panY
-      })
-    return hit && layout ? imageCropCursor(layout, hit) : null
+    if (!layout) return null
+    const hit = hitTestImageCrop(layout, {
+      x: cx * editor.state.zoom + editor.state.panX,
+      y: cy * editor.state.zoom + editor.state.panY
+    })
+    return hit ? imageCropCursor(layout, hit) : null
   }
 
   if (editor.getNodeEditState()) {

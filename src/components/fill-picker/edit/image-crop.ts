@@ -2,6 +2,7 @@ import {
   editedImageCrop,
   editedImageCropLayout,
   getNodeEditCapability,
+  inheritImageCropPaintIdentity,
   resolveEditorProfile,
   type ImageCropEdit
 } from '@open-pencil/core'
@@ -187,7 +188,7 @@ export function useImageCropEditing() {
   ): Fill | null {
     const crop = edited(target)
     if (!crop || !changedTransform(crop.transform, transform)) return null
-    return { ...crop.paint, imageTransform: transform }
+    return inheritImageCropPaintIdentity(crop.paint, { ...crop.paint, imageTransform: transform })
   }
 
   function setZoom(target: ImageCropTarget | null, zoom: number): Fill | null {

@@ -1,4 +1,4 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { imageHeader } from '@open-pencil/scene-graph/images'
 
 import { getNodeEditCapability } from '#core/editor/capabilities'
@@ -14,6 +14,45 @@ import {
   type ViewportTransform
 } from '#core/geometry'
 import { imageCropSourceMatrix } from '#core/geometry/image-crop'
+
+const imageCropPaintIdentities = new WeakMap<object, number>()
+let nextImageCropPaintIdentity = 0
+
+/** Returns the ephemeral identity for one exact paint object within this editor session. */
+export function imageCropPaintIdentity(paint: Fill): number {
+  const existing = imageCropPaintIdentities.get(paint)
+  if (existing !== undefined) return existing
+  nextImageCropPaintIdentity += 1
+  imageCropPaintIdentities.set(paint, nextImageCropPaintIdentity)
+  return nextImageCropPaintIdentity
+}
+
+/** Carries a crop target's ephemeral identity onto an intentional replacement paint. */
+export function inheritImageCropPaintIdentity<T extends Fill>(source: Fill, replacement: T): T {
+  imageCropPaintIdentities.set(replacement, imageCropPaintIdentity(source))
+  return replacement
+}
+
+function reconcileImageCropPaintIdentity(ctx: EditorContext, edit: ImageCropEdit): boolean {
+  if (edit.paintIdentity === undefined) return true
+  const node = ctx.graph.getNode(edit.nodeId)
+  const paints = node?.[edit.paint]
+  const paint = paints?.[edit.index]
+  if (!node || !paints || !paint) return false
+  const identity = imageCropPaintIdentity(paint)
+  if (identity === edit.paintIdentity) return true
+  const oldTargetMoved = paints.some(
+    (candidate, index) =>
+      index !== edit.index && imageCropPaintIdentity(candidate) === edit.paintIdentity
+  )
+  if (edit.paintListLength !== paints.length || oldTargetMoved) return false
+  ctx.state.imageCropEdit = {
+    ...edit,
+    paintIdentity: identity,
+    paintListLength: paints.length
+  }
+  return true
+}
 
 /** The Crop image paint and source dimensions, if its target still resolves and can be inverted. */
 export function editedImageCrop(graph: SceneGraph, edit: ImageCropEdit | null | undefined) {
@@ -82,9 +121,9 @@ export function observeImageCropEdit(ctx: EditorContext): void {
 
   function valid() {
     const edit = ctx.state.imageCropEdit
-    if (!edit) return false
+    if (!edit || !reconcileImageCropPaintIdentity(ctx, edit)) return false
     const profile = resolveEditorProfile(ctx.state)
-    const crop = editedImageCrop(ctx.graph, edit)
+    const crop = editedImageCrop(ctx.graph, ctx.state.imageCropEdit)
     return (
       profile.edits &&
       profile.layerEdits === 'all' &&

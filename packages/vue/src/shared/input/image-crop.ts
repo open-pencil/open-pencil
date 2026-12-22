@@ -1,9 +1,12 @@
 import { isEqual } from 'es-toolkit'
 
 import {
+  activatePaintEdit,
   editedImageCrop,
   editedImageCropLayout,
   getNodeEditCapability,
+  imageCropPaintIdentity,
+  inheritImageCropPaintIdentity,
   resolveEditorProfile,
   type Editor
 } from '@open-pencil/core'
@@ -13,6 +16,7 @@ import {
   updateImageCropTransform
 } from '@open-pencil/core/geometry'
 import type { Fill, SceneNode } from '@open-pencil/scene-graph'
+import { coverImageTransform, imageHeader } from '@open-pencil/scene-graph/images'
 
 import type { DragImageCrop, DragState } from '#vue/shared/input/types'
 
@@ -35,6 +39,41 @@ function editableTarget(editor: Editor, nodeId: string, paint: 'fills' | 'stroke
   return node
 }
 
+function cropReadyTarget(
+  editor: Editor,
+  nodeId: string,
+  paint: 'fills' | 'strokes',
+  index: number
+) {
+  let node = editableTarget(editor, nodeId, paint, index)
+  if (!node) return null
+  const target = node[paint][index]
+  if (target.type !== 'IMAGE') return null
+  const mode = target.imageScaleMode ?? 'FILL'
+  if (mode === 'CROP') return { node, target }
+  if (mode !== 'FILL' && mode !== 'FIT') return null
+  const bytes = target.imageHash ? editor.graph.images.get(target.imageHash) : undefined
+  const header = bytes && imageHeader(bytes)
+  if (!header) return null
+  const replacement = inheritImageCropPaintIdentity(target, {
+    ...target,
+    imageScaleMode: 'CROP',
+    imageTransform: coverImageTransform(node.width, node.height, header.width, header.height)
+  })
+  editor.updateNodeWithUndo(
+    node.id,
+    {
+      [paint]: node[paint].map((candidate, candidateIndex) =>
+        candidateIndex === index ? replacement : candidate
+      )
+    },
+    'Crop image'
+  )
+  node = editor.graph.getNode(nodeId) ?? null
+  const converted = node?.[paint][index]
+  return node && converted?.type === 'IMAGE' ? { node, target: converted } : null
+}
+
 /** Enters crop mode for exactly one editable image fill or stroke. */
 export function enterImageCrop(
   editor: Editor,
@@ -42,19 +81,29 @@ export function enterImageCrop(
   paint: 'fills' | 'strokes',
   index: number
 ): boolean {
-  const node = editableTarget(editor, nodeId, paint, index)
-  const edit = { nodeId, paint, index, aspectRatio: 'original' } as const
-  if (!node || !editedImageCrop(editor.graph, edit)) return false
+  const ready = cropReadyTarget(editor, nodeId, paint, index)
+  if (!ready) return false
+  const { node, target } = ready
 
-  if (editor.state.imageCropEdit && sameTarget(editor.state.imageCropEdit, nodeId, paint, index))
+  const edit = {
+    nodeId,
+    paint,
+    index,
+    aspectRatio: 'original',
+    paintIdentity: imageCropPaintIdentity(target),
+    paintListLength: node[paint].length
+  } as const
+  if (!editedImageCrop(editor.graph, edit)) return false
+
+  if (
+    editor.state.imageCropEdit &&
+    sameTarget(editor.state.imageCropEdit, nodeId, paint, index) &&
+    editedImageCrop(editor.graph, editor.state.imageCropEdit)
+  )
     return true
   if (!editor.state.selectedIds.has(nodeId) || editor.state.selectedIds.size !== 1)
     editor.select([nodeId])
-  editor.state.gradientEdit = null
-  editor.state.blurRampEdit = null
-  editor.state.shaderEdit = null
-  editor.state.meshEdit = null
-  editor.state.imageCropEdit = edit
+  activatePaintEdit(editor.state, { kind: 'image-crop', edit })
   editor.requestRender()
   return true
 }
@@ -152,7 +201,8 @@ export function tryStartImageCropDrag(
     finished = true
     if (activeCropDrags.get(editor.state) === drag) activeCropDrags.delete(editor.state)
     if (preview.closed) return
-    if (commit && currentTarget()) preview.commit()
+    const shouldRestore = currentTarget() !== null
+    if (commit && shouldRestore) preview.commit()
     else preview.cancel()
   }
 
@@ -187,7 +237,10 @@ export function tryStartImageCropDrag(
       to,
       modifiers
     )
-    const nextPaint = { ...original, imageTransform }
+    const nextPaint = inheritImageCropPaintIdentity(expectedPaint, {
+      ...original,
+      imageTransform
+    })
     const paints = current[paintKey].map((paint, index) =>
       index === paintIndex ? nextPaint : paint
     )

@@ -25,15 +25,12 @@ import { FillRoot } from '@open-pencil/vue/primitives/Fill'
 
 import ColorPickerPanel from '@/components/color-picker-panel/ColorPickerPanel.vue'
 import { useEyedropperKeepOpen } from '@/components/color-picker-panel/eyedropper'
+import { useImageCropEditing, type ImageCropTarget } from '@/components/fill-picker/edit/image-crop'
 import GradientEditor from '@/components/fill-picker/GradientEditor.vue'
 import ImageFillPicker from '@/components/fill-picker/ImageFillPicker.vue'
 import MeshFillPicker from '@/components/fill-picker/mesh/MeshFillPicker.vue'
 import type { ShaderTarget } from '@/components/fill-picker/shader/shader-edit'
 import ShaderFillPicker from '@/components/fill-picker/shader/ShaderFillPicker.vue'
-import {
-  useImageCropEditing,
-  type ImageCropTarget
-} from '@/components/properties/paint/edit/image-crop'
 import { useInlineSide } from '@/components/ui/direction/inline-side'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'

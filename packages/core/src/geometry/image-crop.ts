@@ -325,8 +325,7 @@ function freeScales(
   raw: Vector,
   vector: Vector
 ): Vector | null {
-  if (handle !== 'north' && handle !== 'east' && handle !== 'south' && handle !== 'west')
-    return raw
+  if (handle !== 'north' && handle !== 'east' && handle !== 'south' && handle !== 'west') return raw
   const scale = projectedScale(source, handleDelta, 1, vector)
   if (scale === null) return null
   switch (handle) {
@@ -368,12 +367,13 @@ function resizeScales(
   vector: Vector,
   modifiers: {
     ctrlKey: boolean
+    shiftKey: boolean
     aspectRatio: number | 'original' | 'free'
   }
 ): Vector | null {
-  const free = modifiers.ctrlKey || modifiers.aspectRatio === 'free'
+  const free = !modifiers.shiftKey && (modifiers.ctrlKey || modifiers.aspectRatio === 'free')
   if (free) return freeScales(source, handle, handleDelta, raw, vector)
-  const ratio = ratioFactor(source, modifiers.aspectRatio)
+  const ratio = ratioFactor(source, modifiers.shiftKey ? 'original' : modifiers.aspectRatio)
   return ratio === null ? null : lockedScales(source, handleDelta, ratio, vector)
 }
 
@@ -387,6 +387,7 @@ function resizeImage(
   modifiers: {
     altKey: boolean
     ctrlKey: boolean
+    shiftKey: boolean
     aspectRatio: number | 'original' | 'free'
   }
 ): FigmaMatrix {
