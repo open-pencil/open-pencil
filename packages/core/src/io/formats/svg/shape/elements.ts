@@ -17,7 +17,7 @@ import {
 } from '#core/io/formats/svg/arrows'
 import { booleanOutlines } from '#core/io/formats/svg/boolean/outline'
 import type { SVGExportContext } from '#core/io/formats/svg/defs'
-import { svg, type SVGNode } from '#core/io/formats/svg/node'
+import { svg, svgElement, type SVGNode } from '#core/io/formats/svg/node'
 import {
   arcPath,
   boxOutlinePath,
@@ -46,7 +46,43 @@ function networkElements(
 
 type SVGAttrs = Record<string, string | number | undefined>
 
+/** Whether a vector's stroke, with nothing filled beneath it, has caps or heads of its own. */
+function joinsEnds(node: SceneNode, attrs: SVGAttrs, strokeAttrs: SVGAttrs, ctx: SVGExportContext) {
+  const network = node.vectorNetwork
+  if (!network || ctx.centredStrokes || node.strokeGeometry.length > 0) return false
+  if (network.regions.length > 0 || (attrs.fill !== undefined && attrs.fill !== 'none'))
+    return false
+  return (
+    endCapElements(node, strokeAttrs, ctx).length > 0 ||
+    vectorArrowHeads(node, network, strokeAttrs).length > 0
+  )
+}
+
 export function vectorShapeElements(
+  node: SceneNode,
+  attrs: SVGAttrs,
+  strokeAttrs: SVGAttrs,
+  ctx: SVGExportContext,
+  fallbackFills?: Fill[]
+): SVGNode[] {
+  // A translucent line with caps or heads of its own is drawn opaque in a translucent group, so
+  // they paint as one shape, as Figma's outline does, and do not darken where they overlap.
+  const opacity = strokeAttrs['stroke-opacity']
+  if (opacity !== undefined && joinsEnds(node, attrs, strokeAttrs, ctx)) {
+    const opaque = { 'stroke-opacity': undefined }
+    const inner = vectorElements(
+      node,
+      { ...attrs, ...opaque },
+      { ...strokeAttrs, ...opaque },
+      ctx,
+      fallbackFills
+    )
+    return [svgElement('g', { opacity }, inner)]
+  }
+  return vectorElements(node, attrs, strokeAttrs, ctx, fallbackFills)
+}
+
+function vectorElements(
   node: SceneNode,
   attrs: SVGAttrs,
   strokeAttrs: SVGAttrs,

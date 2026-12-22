@@ -260,6 +260,45 @@ describe('renderNodesToSVG()', () => {
     expect(result).toContain('stroke-dasharray="5 3"')
   })
 
+  // Figma writes this path's dashes as pieces: [18, 12] fitted to the 100 px side and then the
+  // 70 px one, with half a dash at either end, and the two dashes meeting at the corner as one.
+  test('dashed open path writes each dash fitted to its segment, as Figma does', () => {
+    const graph = makeSceneGraph('Page 1')
+    const still = { x: 0, y: 0 }
+    const node = graph.createNode('VECTOR', firstPageId(graph), {
+      width: 100,
+      height: 70,
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+          { x: 100, y: 70 }
+        ],
+        segments: [
+          { start: 0, end: 1, tangentStart: still, tangentEnd: still },
+          { start: 1, end: 2, tangentStart: still, tangentEnd: still }
+        ],
+        regions: []
+      },
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          weight: 4,
+          opacity: 1,
+          visible: true,
+          align: 'CENTER' as const,
+          dashPattern: [18, 12]
+        }
+      ]
+    })
+    const result = exportSVGOrThrow(graph, [node.id])
+    expect(result).not.toContain('stroke-dasharray')
+    expect(result).toContain(
+      'd="M0 0L10 0M23.33 0L43.33 0M56.67 0L76.67 0M90 0L100 0L100 10.5M100 24.5L100 45.5M100 59.5L100 70"'
+    )
+  })
+
   test('stroke cap and join', () => {
     const graph = makeSceneGraph('Page 1')
     const node = graph.createNode('RECTANGLE', firstPageId(graph), {

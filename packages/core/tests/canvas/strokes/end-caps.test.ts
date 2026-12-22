@@ -192,8 +192,13 @@ test('SVG export stops the line flat and adds each end its cap', () => {
   }
   const mixed = svgOf({ start: 'ROUND', end: 'SQUARE', cap: 'ROUND' })
   expect(mixed).not.toContain('stroke-linecap')
-  expect(mixed).toContain('M0 10A10 10 0 0 1 0 -10Z')
-  expect(mixed).toContain('M100 -10L110 -10L110 10L100 10Z')
+  // Each cap reaches back over the line's end, a whole circle or square, so no seam shows there.
+  expect(mixed).toContain('M0 10A10 10 0 0 1 0 -10A10 10 0 0 1 0 10Z')
+  expect(mixed).toContain('M90 -10L110 -10L110 10L90 10Z')
+  const translucent = svgOf({ start: 'ROUND', end: 'CIRCLE_FILLED', opacity: 0.5 })
+  expect(translucent).toContain('<g opacity="0.5">')
+  expect(translucent).not.toContain('stroke-opacity')
+  expect(translucent).not.toContain('fill-opacity')
   const same = svgOf({ start: 'ROUND', end: 'ROUND', cap: 'ROUND' })
   expect(same).toContain('stroke-linecap="round"')
   expect(same).not.toContain('A10 10')
