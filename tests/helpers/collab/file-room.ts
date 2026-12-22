@@ -23,6 +23,8 @@ export interface FileTab {
   nodes: () => number
   /** This tab's copy of the room. */
   room: () => Y.Doc
+  /** The ID the tab's peers know it by. */
+  peerId: string
 }
 
 /** What a tab does to its editor before it joins the room. */
@@ -35,10 +37,21 @@ export interface OpenTab {
    * tab works on its file before it knows the room's document. Such a tab shares nothing.
    */
   receiveAfter?: Promise<unknown>
+  /**
+   * Holds back what one tab sends this one until `after` settles, as a slow link between two
+   * peers of a mesh does, while the rest of the room arrives at once.
+   */
+  receiveFrom?: { tab: FileTab; after: Promise<unknown> }
 }
 
-/** Delivers what arrives on the room after `gate` settles, in the order it arrived. */
-function receivingAfter(join: JoinCollabRoom, gate: Promise<unknown>): JoinCollabRoom {
+/**
+ * Delivers what arrives on the room from the peers `gateOf` names a gate for after that gate
+ * settles, in the order it arrived.
+ */
+function receivingAfter(
+  join: JoinCollabRoom,
+  gateOf: (peerId: string) => Promise<unknown> | undefined
+): JoinCollabRoom {
   return (roomId) => {
     const transport = join(roomId)
     return {
@@ -47,7 +60,12 @@ function receivingAfter(join: JoinCollabRoom, gate: Promise<unknown>): JoinColla
         const [send, receive] = transport.makeAction(namespace)
         return [
           send,
-          (handler) => receive((data, peerId) => void gate.then(() => handler(data, peerId)))
+          (handler) =>
+            receive((data, peerId) => {
+              const gate = gateOf(peerId)
+              if (gate) void gate.then(() => handler(data, peerId))
+              else handler(data, peerId)
+            })
         ]
       }
     }
@@ -65,7 +83,7 @@ export async function withFileTabs(
   const rooms = createMemoryRooms()
   const tabs: FileTab[] = []
   try {
-    await run(async ({ beforeJoin, receiveAfter } = {}) => {
+    await run(async ({ beforeJoin, receiveAfter, receiveFrom } = {}) => {
       const graph = await readFigFile(new File([bytes.slice()], 'Kit.fig'), {
         populate: 'first-page'
       })
@@ -86,7 +104,15 @@ export async function withFileTabs(
           room = ydoc
           return { whenSynced: Promise.resolve(), destroy: () => undefined }
         },
-        joinRoom: receiveAfter ? receivingAfter(rooms.join, receiveAfter) : rooms.join
+        joinRoom:
+          receiveAfter || receiveFrom
+            ? receivingAfter(
+                rooms.join,
+                (peerId) =>
+                  receiveAfter ??
+                  (peerId === receiveFrom?.tab.peerId ? receiveFrom.after : undefined)
+              )
+            : rooms.join
       })
       const ydoc = () => expectDefined(room, 'room')
       const tab: FileTab = {
@@ -94,7 +120,8 @@ export async function withFileTabs(
         session,
         loaded,
         nodes: () => ydoc().getMap('nodes').size,
-        room: ydoc
+        room: ydoc,
+        peerId: expectDefined(rooms.peers().at(-1), 'peer')
       }
       tabs.push(tab)
       await rooms.settle()

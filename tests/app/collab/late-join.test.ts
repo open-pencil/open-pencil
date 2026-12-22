@@ -259,4 +259,45 @@ describe('a frame on a page a peer has not loaded, filled before the peer joins'
       await expectJoinedAs(late, first)
     })
   })
+
+  const FILLS = {
+    'a layer added to it': (first: Peer, panel: string) => {
+      first.store.graph.createNode('RECTANGLE', panel, { name: 'Note' })
+    },
+    'a layer moved into it': (first: Peer, panel: string) => {
+      first.store.graph.reparentNode(layerNamed(first, 'Title').id, panel)
+    }
+  }
+
+  for (const [fill, apply] of Object.entries(FILLS)) {
+    for (const moved of [false, true]) {
+      const where = moved ? ', the frame moved to a loaded page' : ''
+      test(`keeps ${fill} that reaches a peer before the frame does${where}`, async () => {
+        await withFileTabs(await editsFile(), async (open, settle) => {
+          const first = await open()
+          const second = await open()
+          const link = createDeferred<undefined>()
+          const third = await open({ receiveFrom: { tab: second, after: link.promise } })
+          // The second peer sends the screens; the third hears of them only once its slow link
+          // from the second delivers, after the first peer's change that builds on them.
+          await second.store.loadPageNodes(pageOf(second, 'Screens'))
+          if (moved) {
+            second.store.graph.reparentNode(layerNamed(second, 'Panel').id, pageOf(second, 'Cover'))
+          }
+          await settle()
+          await first.store.loadPageNodes(pageOf(first, 'Screens'))
+          await settle()
+          const panel = layerNamed(first, 'Panel').id
+          apply(first, panel)
+          await settle()
+          expect(third.room().getMap('nodes').has(panel)).toBe(false)
+          link.resolve(undefined)
+          await settle()
+
+          expect(third.loaded).toEqual(['Screens'])
+          await expectJoinedAs(third, first)
+        })
+      })
+    }
+  }
 })
