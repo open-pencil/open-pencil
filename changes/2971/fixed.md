@@ -1,3 +1,4 @@
 - A document open in two windows no longer loses one window's saved changes when the other saves from an older version; the save shows a conflict to resolve instead.
 - A conflict choice confirmed after the conflict was resolved in another window no longer discards, copies, or uploads a different save; the choice opens again for the save that conflicts now.
 - When a conflict is resolved in another window after Keep both has saved your copy, the copy stays and a message says where it was saved, instead of reporting that the conflict couldn’t be resolved.
+- The Cloud status popover gives the action a state calls for its own row, so its buttons no longer wrap unevenly.
