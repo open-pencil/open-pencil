@@ -80,11 +80,13 @@ async function withComponentHost<T>(
  */
 export async function projectComponents(): Promise<ProjectComponent[]> {
   const { projectHostName } = await import('@/app/code/components/host')
-  const { startedHost, stopHost } = await import('@/app/code/components/host/pool')
+  const { hostAnswered, startedHost, stopHost } = await import('@/app/code/components/host/pool')
   const name = projectHostName()
   const host = startedHost(name, projectChanged)
   try {
-    return await host.list()
+    const offered = await host.list()
+    hostAnswered(host)
+    return offered
   } catch (error) {
     // A frame of a server that was not there never answers: the next try starts another.
     stopHost(name, host)
@@ -95,14 +97,15 @@ export async function projectComponents(): Promise<ProjectComponent[]> {
 /**
  * Starts following the project at the settings' dev server when `graph` has components of one,
  * so a change to its files draws them again: a project's host tells of changes only once asked
- * something, which a document whose layers are all drawn never does. A host already started
- * is left as it is; one taken down since, as after its server stopped answering, starts again.
+ * something, which a document whose layers are all drawn never does. A host that has answered
+ * is left as it is; one that never did, or was taken down since, as after its server stopped
+ * answering, is asked again, which takes it down for the next try when it stays silent.
  */
 export async function followProject(graph: SceneGraph): Promise<void> {
   if (projectCodeInstances(graph).length === 0) return
   const { projectHostName } = await import('@/app/code/components/host')
-  const { isHostStarted } = await import('@/app/code/components/host/pool')
-  if (isHostStarted(projectHostName())) return
+  const { isHostFollowed } = await import('@/app/code/components/host/pool')
+  if (isHostFollowed(projectHostName())) return
   try {
     await projectComponents()
   } catch (error) {
