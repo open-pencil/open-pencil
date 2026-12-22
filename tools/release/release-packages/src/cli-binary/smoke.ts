@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 
-import { programPath, selectPlatforms } from './catalog'
+import { CLI_PROGRAMS_FOLDER, programPath, selectPlatforms } from './catalog'
 
 /**
  * Runs a compiled CLI as someone who installed it would, in a folder holding only the program and
@@ -69,7 +69,7 @@ export async function smokeCLI({ program, image }: SmokeOptions): Promise<void> 
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
-      outdir: { type: 'string', default: '.cli-programs' },
+      outdir: { type: 'string', default: CLI_PROGRAMS_FOLDER },
       platforms: { type: 'string', default: 'all' },
       // Prints the platforms, each with its runner, for a workflow's matrix, and runs nothing.
       matrix: { type: 'boolean', default: false }

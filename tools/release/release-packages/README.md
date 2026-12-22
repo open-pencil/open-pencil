@@ -46,14 +46,14 @@ Each release asset, including `SHA256SUMS`, also has its own attestation. For a 
 
 ## CLI programs
 
-`bun run build:cli-programs` compiles the built CLI into one program per platform with Bun, under `.cli-programs/<platform>/`, and `bun run test:cli-programs` runs them; `--platforms` picks some by name, or the group `containers` or `runners`. After `bun run build:packages`:
+`bun run build:cli-programs` compiles the built CLI into one program per platform with Bun, into each platform's package under `packages/cli-programs/<platform>/dist`, and `bun run test:cli-programs` runs them; `--platforms` picks some by name, or the group `containers` or `runners`. After `bun run build:packages`:
 
 ```sh
 bun run build:cli-programs --platforms darwin-arm64
 bun run test:cli-programs --platforms darwin-arm64
 ```
 
-`smoke.ts` runs a few commands over the files in `cli-binary/smoke-files`, in a folder holding nothing else and, for the Linux programs, in containers without a network. It fails when a command does, or when `openpencil fonts` reports a font of the page that did not come from the program. On x64 a program needs a CPU with AVX, which Bun requires for WebAssembly SIMD, so the Linux ones do not run under Docker's emulation on Apple silicon. The musl program needs `libstdc++`, which Node's Alpine images carry and bare Alpine does not. CI's Package integrity job runs the Linux programs for every pull request; `cli-programs.yml` runs the others for pull requests that change the build, and all of them for every nightly and release from `build.yml`. Nothing publishes them yet, so a failing one does not stop the publish job.
+`smoke.ts` runs a few commands over the files in `cli-binary/smoke-files`, in a folder holding nothing else and, for the Linux programs, in containers without a network. It fails when a command does, or when `openpencil fonts` reports a font of the page that did not come from the program. On x64 a program needs a CPU with AVX, which Bun requires for WebAssembly SIMD, so the Linux ones do not run under Docker's emulation on Apple silicon. The musl program needs `libstdc++`, which Node's Alpine images carry and bare Alpine does not. CI's Package integrity job runs the Linux programs for every pull request; `cli-programs.yml` runs the others for pull requests that change the build, and all of them for every nightly and release from `build.yml`. The release compiles them with `--notices` after `notices`, so each package's `dist` carries `THIRD-PARTY-NOTICES.md` beside its program: Bun's license at the Bun version that compiled it, every npm package the program bundles checked against the editor's license allowlist, the forks' and the HTML engine's crates' notices, and the fonts' licenses. `pack` refuses a platform's package without its program or those notices, and `publish` waits for every platform's program to run.
 
 ## Homebrew distribution
 

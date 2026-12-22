@@ -49,8 +49,21 @@ export function selectPlatforms(names: string): readonly CLIPlatform[] {
   })
 }
 
-/** Where a platform's program lies in the folder all of them are compiled into. */
+/** The folder of the platforms' npm packages, each of which ships its platform's program. */
+export const CLI_PROGRAMS_FOLDER = 'packages/cli-programs'
+
+/** The npm package that ships a platform's program, which `@open-pencil/cli` depends on. */
+export function programPackage(platform: CLIPlatform): string {
+  return `@open-pencil/cli-${platform.name}`
+}
+
+/** Where a platform's program lies in the folder of the packages, which is where it ships. */
 export function programPath(platform: CLIPlatform): string {
   const extension = platform.name.startsWith('windows') ? '.exe' : ''
-  return `${platform.name}/openpencil${extension}`
+  return `${platform.name}/dist/openpencil${extension}`
+}
+
+/** Where the third-party notices of a platform's program lie, beside it. */
+export function programNoticesPath(platform: CLIPlatform): string {
+  return `${platform.name}/dist/THIRD-PARTY-NOTICES.md`
 }

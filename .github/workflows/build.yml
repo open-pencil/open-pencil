@@ -112,6 +112,17 @@ jobs:
           tool: cargo-about@0.9.3
       - name: Write third-party notices
         run: bun .pipeline/tools/release/release-packages/src/cli.ts notices
+      # Into each platform's npm package, with the notices of what it carries, which need the
+      # crates' above; the CLI programs job runs these before anything publishes them.
+      - name: Compile the CLI's programs
+        run: bun .pipeline/tools/release/release-packages/src/cli.ts compile-cli-programs --notices
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-programs
+          # Uploaded from the common folder, so each lands back in its package's dist.
+          path: packages/cli-programs/*/dist
+          if-no-files-found: error
+          retention-days: 3
       # A nightly publishes its packages too, so the desktop app has an MCP server of its version.
       - name: Prepare npm packages
         run: bun .pipeline/tools/release/release-packages/src/cli.ts prepare
@@ -148,14 +159,14 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  # Tests the CLI's programs, which nothing ships yet, so `publish` does not wait for them.
+  # Runs the programs the frontend job packed on each platform, which `publish` waits for.
   cli-programs:
     name: CLI programs
-    needs: plan
-    if: needs.plan.outputs.skip != 'true'
+    needs: [plan, frontend]
     uses: ./.github/workflows/cli-programs.yml
     with:
       ref: ${{ needs.plan.outputs.source }}
+      compiled: true
 
   native:
     needs: [plan, frontend]
@@ -268,7 +279,7 @@ jobs:
           compression-level: 0
 
   publish:
-    needs: [plan, frontend, native]
+    needs: [plan, frontend, native, cli-programs]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:

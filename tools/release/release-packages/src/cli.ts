@@ -6,8 +6,14 @@ import { defineCommand, runMain } from 'citty'
 
 import { resolveWorkspaceRoot } from '@open-pencil/package-artifacts-tools'
 
-import { programPath, selectPlatforms } from './cli-binary/catalog'
+import {
+  CLI_PROGRAMS_FOLDER,
+  programNoticesPath,
+  programPath,
+  selectPlatforms
+} from './cli-binary/catalog'
 import { compileCLI } from './cli-binary/compile'
+import { fetchBunLicense, programNotices } from './cli-binary/notices'
 import { NOTICED_ARTIFACTS } from './notices/artifacts'
 import { writeReleaseNotices } from './notices/rust'
 import { adoptPublishedReleaseArtifacts, releaseSourceFromEnv } from './resume'
@@ -57,14 +63,23 @@ await runMain(
         },
         args: {
           root: { type: 'string', description: 'Explicit workspace root' },
-          outdir: { type: 'string', description: 'Output folder', default: '.cli-programs' },
-          platforms: { type: 'string', description: 'Comma-separated names', default: 'all' }
+          outdir: { type: 'string', description: 'Output folder', default: CLI_PROGRAMS_FOLDER },
+          platforms: { type: 'string', description: 'Comma-separated names', default: 'all' },
+          notices: {
+            type: 'boolean',
+            description: "Write each program's third-party notices beside it; run notices first",
+            default: false
+          }
         },
         async run({ args }) {
           const root = await resolveWorkspaceRoot(process.cwd(), args.root)
+          const bunLicense = args.notices ? await fetchBunLicense() : null
           for (const platform of selectPlatforms(args.platforms)) {
             const outfile = join(args.outdir, programPath(platform))
-            await compileCLI({ root, outfile, target: platform.target })
+            const files = await compileCLI({ root, outfile, target: platform.target })
+            if (bunLicense === null) continue
+            const notices = programNotices({ root, files, bunLicense })
+            await Bun.write(join(args.outdir, programNoticesPath(platform)), notices)
           }
         }
       }),

@@ -25,6 +25,8 @@ npx @open-pencil/cli convert design.sketch
 
 The guides write every command as `openpencil`; without the global install, put `npx @open-pencil/cli` in its place.
 
+On macOS, Windows, and Linux on x64, npm also installs the CLI compiled into one program for your system, which starts several times faster than the JavaScript build it runs elsewhere. On an x64 Windows PC whose processor lacks AVX, such as some Pentium and Celeron models, set `OPENPENCIL_CLI=js` to run the JavaScript build.
+
 ## Pick a conversion
 
 | From | To | Guide |

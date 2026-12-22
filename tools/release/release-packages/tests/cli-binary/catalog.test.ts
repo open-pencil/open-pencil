@@ -1,7 +1,17 @@
 import { expect, test } from 'bun:test'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 
-import { cliPlatforms, selectPlatforms } from '#release/cli-binary/catalog'
+import {
+  CLI_PROGRAMS_FOLDER,
+  cliPlatforms,
+  programPackage,
+  selectPlatforms
+} from '#release/cli-binary/catalog'
 import { desktopBuilds } from '#release/native/catalog'
+import * as v from 'valibot'
+
+import { resolveWorkspaceRoot } from '@open-pencil/package-artifacts-tools'
 
 test('the CLI ships on every desktop platform, and on musl', () => {
   const desktop = desktopBuilds.map(({ label }) => label.replace('macos', 'darwin'))
@@ -19,4 +29,32 @@ test('platforms are picked by name', () => {
   ])
   expect(selectPlatforms('runners')).toHaveLength(cliPlatforms.length - 2)
   expect(() => selectPlatforms('plan9')).toThrow('Unknown CLI platform "plan9"')
+})
+
+const systemManifestSchema = v.object({
+  name: v.string(),
+  os: v.array(v.string()),
+  cpu: v.array(v.string()),
+  libc: v.optional(v.array(v.string())),
+  files: v.array(v.string())
+})
+
+test("each platform's package installs only on the system its program is compiled for", async () => {
+  const root = await resolveWorkspaceRoot(import.meta.dir)
+  for (const platform of cliPlatforms) {
+    const text = await readFile(
+      join(root, CLI_PROGRAMS_FOLDER, platform.name, 'package.json'),
+      'utf8'
+    )
+    const manifest = v.parse(v.pipe(v.string(), v.parseJson(), systemManifestSchema), text)
+    const [, os = '', cpu = '', libc] = platform.target.split('-')
+    expect({ platform: platform.name, ...manifest }).toEqual({
+      platform: platform.name,
+      name: programPackage(platform),
+      os: [os === 'windows' ? 'win32' : os],
+      cpu: [cpu],
+      ...(os === 'linux' ? { libc: [libc ?? 'glibc'] } : {}),
+      files: ['dist']
+    })
+  }
 })

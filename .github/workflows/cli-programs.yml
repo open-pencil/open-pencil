@@ -1,9 +1,9 @@
 name: CLI programs
 
 # Compiles the CLI for every platform it ships on and runs each program on its own system:
-# build.yml calls it for the commit of every nightly and release, and pull requests that change
-# the build run it too. ci.yml already runs the Linux programs for every pull request, so a pull
-# request's run leaves them out.
+# build.yml calls it with the programs every nightly and release packs, and pull requests that
+# change the build run it too. ci.yml already runs the Linux programs for every pull request, so a
+# pull request's run leaves them out.
 on:
   workflow_call:
     inputs:
@@ -11,6 +11,11 @@ on:
         description: The commit to compile.
         required: true
         type: string
+      compiled:
+        description: Run the programs the caller uploaded as the cli-programs artifact instead.
+        required: false
+        default: false
+        type: boolean
   workflow_dispatch:
   pull_request:
     paths:
@@ -35,7 +40,7 @@ env:
 
 jobs:
   compile:
-    name: Compile
+    name: ${{ inputs.compiled && 'List platforms' || 'Compile' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -47,17 +52,19 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup/workspace
         with:
-          packages: 'true'
+          packages: ${{ inputs.compiled && 'false' || 'true' }}
       - name: Compile the programs
+        if: ${{ !inputs.compiled }}
         run: bun run build:cli-programs --platforms "$PLATFORMS"
       - name: List the platforms to run them on
         id: platforms
         run: echo "platforms=$(bun run test:cli-programs --platforms "$PLATFORMS" --matrix)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !inputs.compiled }}
         with:
           name: cli-programs
-          path: .cli-programs
-          include-hidden-files: true
+          # Uploaded from the common folder, so each lands back in its package's dist.
+          path: packages/cli-programs/*/dist
           if-no-files-found: error
           retention-days: 3
 
@@ -80,7 +87,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-programs
-          path: .cli-programs
+          path: packages/cli-programs
       - name: Run the program
         # Bash on every runner: Windows' default PowerShell does not read $PLATFORM.
         shell: bash

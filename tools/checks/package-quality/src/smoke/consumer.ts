@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { inspectTarball } from '@open-pencil/package-artifacts-tools/tarball'
 
 import { measurePhase } from '../timing'
-import { installPackedPackages } from './install'
+import { installPackedPackages, installsHere } from './install'
 import { verifyPackageBinaries, verifyPublicImports, verifyRuntimeScenarios } from './runtime'
 import { runtimeScenarios } from './scenarios'
 import { verifyTypeConsumer } from './type-consumer'
@@ -22,9 +22,12 @@ export async function verifyArtifactConsumers(root: string, tarballs: string[]):
         .join('\n')
     )
   }
+  // npm refuses a package for another system outright, and installs only the matching ones of
+  // `@open-pencil/cli`'s programs, so the consumer gets what an install on this system gets.
+  const installable = tarballs.filter((_, index) => installsHere(inspections[index].manifest))
   const consumer = await mkdtemp(join(tmpdir(), 'open-pencil-artifact-consumer-'))
   try {
-    await measurePhase('consumer install', () => installPackedPackages(consumer, tarballs))
+    await measurePhase('consumer install', () => installPackedPackages(consumer, installable))
     await measurePhase('public imports', () =>
       verifyPublicImports(
         inspections.map(({ manifest }) => manifest),

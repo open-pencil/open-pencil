@@ -1,0 +1,25 @@
+{
+  "name": "@open-pencil/cli-windows-arm64",
+  "version": "0.19.0-beta.2",
+  "description": "The OpenPencil CLI compiled for Windows on Arm. @open-pencil/cli installs it; install that instead.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/open-pencil/open-pencil.git",
+    "directory": "packages/cli-programs/windows-arm64"
+  },
+  "funding": "https://ko-fi.com/dannote",
+  "files": [
+    "dist"
+  ],
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

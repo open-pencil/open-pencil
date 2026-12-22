@@ -2,102 +2,20 @@ import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync } f
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import license, { type Dependency } from 'rollup-plugin-license'
-import satisfies from 'spdx-satisfies'
-import * as v from 'valibot'
+import license from 'rollup-plugin-license'
 import type { Plugin, PluginOption } from 'vite'
 
-import { maxOf } from '@open-pencil/std/arrays'
+import {
+  forkNotices,
+  installedPackageEntry,
+  licenseAllowed,
+  NOTICES,
+  noticeSection,
+  readManifest,
+  workspacePackages,
+  type NoticeEntry
+} from '@open-pencil/release-packages-tools/notices'
 import { compareCodeUnits } from '@open-pencil/std/strings'
-
-/**
- * The licenses a bundled npm package may carry. EPL-2.0 and MPL-2.0 are file-level copyleft, met
- * by notices that name each package's source; CC0-1.0 dedicates a work to the public domain.
- */
-const ALLOWED_LICENSES = [
-  '0BSD',
-  'Apache-2.0',
-  'BSD-2-Clause',
-  'BSD-3-Clause',
-  'CC0-1.0',
-  'EPL-2.0',
-  'ISC',
-  'MIT',
-  'MPL-2.0',
-  'Zlib'
-]
-
-/** The license taken where a package's own field is not an expression SPDX can read. */
-const LICENSE_CHOICES: Partial<Record<string, string>> = {
-  // `MIT OR SEE LICENSE IN FEEL-FREE.md`
-  rgbcolor: 'MIT'
-}
-
-/** Whether a package's license, or the one chosen for it, is allowed. */
-export function licenseAllowed({ name, license: spdx }: Pick<Dependency, 'name' | 'license'>) {
-  const expression = (name && LICENSE_CHOICES[name]) ?? spdx
-  try {
-    return expression !== null && satisfies(expression, ALLOWED_LICENSES)
-  } catch {
-    return false
-  }
-}
-
-const NOTICES = 'THIRD-PARTY-NOTICES.md'
-
-const manifestSchema = v.object({
-  name: v.optional(v.string()),
-  version: v.optional(v.string()),
-  license: v.optional(v.string()),
-  dependencies: v.optional(v.record(v.string(), v.string())),
-  workspaces: v.optional(v.array(v.string()))
-})
-
-function readManifest(directory: string) {
-  const text = readFileSync(join(directory, 'package.json'), 'utf8')
-  return v.parse(v.pipe(v.string(), v.parseJson(), manifestSchema), text)
-}
-
-/** The workspace's own packages by name, with their directories. */
-function workspacePackages(root: string): Map<string, string> {
-  const directories = readManifest(root).workspaces ?? []
-  return new Map(
-    directories.flatMap((directory) => {
-      const { name } = readManifest(join(root, directory))
-      return name ? [[name, join(root, directory)] as const] : []
-    })
-  )
-}
-
-/**
- * The notices of a workspace package built from one of OpenPencil's forks, such as CanvasKit or
- * Taffy: the fork's release, which the package pins in `release.json`, carries the licenses of
- * what it compiled in. Null for the workspace's own code.
- */
-function forkNotices(directory: string): string | null {
-  if (!existsSync(join(directory, 'release.json'))) return null
-  const notices = join(directory, 'dist', NOTICES)
-  if (!existsSync(notices)) throw new Error(`${notices} is missing; run bun install`)
-  return readFileSync(notices, 'utf8')
-}
-
-function fenced(text: string): string {
-  const longest = maxOf([2, ...[...text.matchAll(/`+/g)].map(([run]) => run.length)])
-  const fence = '`'.repeat(longest + 1)
-  return `${fence}text\n${text.trimEnd()}\n${fence}`
-}
-
-type NoticeEntry = Pick<Dependency, 'name' | 'version' | 'license' | 'licenseText' | 'noticeText'>
-
-function section(dependency: NoticeEntry): string {
-  const { name, version, license: spdx, licenseText, noticeText } = dependency
-  const texts = [licenseText, noticeText].filter((text): text is string => Boolean(text))
-  return [
-    `## ${name} ${version}`,
-    `[npm](https://www.npmjs.com/package/${name}/v/${version}) · ${spdx ?? 'no license field'}`,
-    ...(texts.length > 0 ? texts.map(fenced) : ['The package carries no license file.'])
-  ].join('\n\n')
-}
 
 /** The directory a package resolves to from `from`, by Node's lookup through `node_modules`. */
 function packageDirectory(name: string, from: string): string {
@@ -140,28 +58,15 @@ function serviceWorkerPackages(outDir: string): NoticeEntry[] {
   }
   for (const name of names) add(name, build)
   return [...directories]
-    .map(([directory, name]) => {
-      const manifest = readManifest(directory)
-      const text = (pattern: RegExp) => {
-        const file = readdirSync(directory).find((entry) => pattern.test(entry))
-        return file ? readFileSync(join(directory, file), 'utf8') : null
-      }
-      return {
-        name,
-        version: manifest.version ?? null,
-        license: manifest.license ?? null,
-        licenseText: text(/^licen[cs]e/i),
-        noticeText: text(/^notice/i)
-      }
-    })
+    .map(([directory, name]) => installedPackageEntry(directory, name))
     .toSorted((a, b) => compareCodeUnits(`${a.name}@${a.version}`, `${b.name}@${b.version}`))
 }
 
 /**
  * Writes `THIRD-PARTY-NOTICES.md` into `outDir` with the license of every npm package the build
  * bundles, the service worker's Workbox packages included, which the licenses ask a redistributed
- * bundle to carry, and fails the build on a
- * license outside `ALLOWED_LICENSES`. The workspace's own packages are left out, apart from the
+ * bundle to carry, and fails the build on a license outside the allowlist the compiled CLI shares
+ * (`licenseAllowed`). The workspace's own packages are left out, apart from the
  * builds of OpenPencil's forks, which carry their forks' notices.
  */
 export function thirdPartyNoticesPlugin(root: string, outDir: string): PluginOption[] {
@@ -180,7 +85,7 @@ export function thirdPartyNoticesPlugin(root: string, outDir: string): PluginOpt
         if (disallowed.length > 0) {
           throw new Error(`Service worker licenses not allowed: ${disallowed.map((e) => e.name)}`)
         }
-        appendFileSync(notices, packages.map((entry) => `\n\n${section(entry)}`).join(''))
+        appendFileSync(notices, packages.map((entry) => `\n\n${noticeSection(entry)}`).join(''))
       }
     }
   }
@@ -207,7 +112,7 @@ export function thirdPartyNoticesPlugin(root: string, outDir: string): PluginOpt
               .toSorted((a, b) =>
                 compareCodeUnits(`${a.name}@${a.version}`, `${b.name}@${b.version}`)
               )
-              .map(section)
+              .map(noticeSection)
           ].join('\n\n')
       }
     }
