@@ -1,0 +1,52 @@
+import { darkColors } from './dark'
+import type { ThemeColors } from './roles'
+
+/** OpenPencil's light theme. */
+export const lightColors: ThemeColors = {
+  // The solid fills and the text on the accent read the same on either panel.
+  ...darkColors,
+  background: '#ffffff',
+  backgroundMuted: '#f7f8fa',
+  canvas: '#f3f4f6',
+  field: '#f0f1f3',
+  fieldHover: '#e4e7ea',
+  input: '#ffffff',
+  hover: '#eef1f5',
+  border: '#d8dce3',
+  text: '#1f2328',
+  textMuted: '#5f6673',
+  textInverted: '#ffffff',
+  accent: '#2563eb',
+  primary: '#1d4ed8',
+  onPrimary: '#ffffff',
+  focus: '#2563eb',
+  selected: '#2563eb',
+  selectedMuted: '#e5e7eb',
+  component: '#7c3aed',
+  slot: '#db2777',
+  heart: '#e11d48',
+  board: '#8b5cf6',
+  slides: '#c2410c',
+  warning: '#8f5500',
+  warningBackground: 'rgb(245 158 11 / 0.14)',
+  warningBorder: 'rgb(245 158 11 / 0.32)',
+  warningAction: '#78350f',
+  // Dark enough to read at AA on its own tint, as status badges draw it.
+  success: '#166534',
+  error: '#b91c1c',
+  errorBackground: 'rgb(185 28 28 / 0.08)',
+  errorBorder: 'rgb(185 28 28 / 0.28)',
+  checkerboard: '#d1d5db',
+  checkerboardMuted: '#e5e7eb',
+  rulerBackground: 'rgb(250, 250, 251)',
+  rulerTick: 'rgb(163, 171, 182)',
+  rulerText: 'rgb(90, 99, 112)',
+  codeKeyword: '#7947a7',
+  codeTag: '#145ca4',
+  codeString: '#276b3b',
+  codeNumber: '#965212',
+  codeComment: '#69727f',
+  chart1: '#2a78d6',
+  chart2: '#eb6834',
+  chart3: '#1baf7a'
+}

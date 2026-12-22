@@ -6,6 +6,10 @@
  */
 export { alertTheme } from './feedback/alert'
 export { buttonTheme } from './button/button'
+export { appearanceColors, type ThemeAppearance } from './colors/appearance'
+export { darkColors } from './colors/dark'
+export { lightColors } from './colors/light'
+export { THEME_COLOR_TOKENS, type ThemeColorRole, type ThemeColors } from './colors/roles'
 export { panelFieldBase, panelFieldState } from './panel/field/base'
 export { focusStyles } from './focus/styles'
 export { inputAdornment, inputTheme } from './input/input'

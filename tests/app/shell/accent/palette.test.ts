@@ -3,25 +3,23 @@ import { describe, expect, test } from 'bun:test'
 import { SELECTION_COLOR } from '@open-pencil/core/constants'
 import { contrastRatio, parseColor, rgbaToOkHCL } from '@open-pencil/scene-graph/color'
 import { minOf } from '@open-pencil/std/arrays'
+import { appearanceColors } from '@open-pencil/theme'
 
 import {
   ACCENT_LIGHTNESS_RANGE,
   accentBaseColor,
   deriveAccentPalette,
+  textSurfaces,
   type AccentTheme
 } from '@/app/shell/accent/palette'
 import { ACCENT_PRESETS } from '@/app/shell/accent/schema'
 
 const THEMES: AccentTheme[] = ['dark', 'light']
-/** The panel, secondary panel, hovered row, and field in each theme, which primary text sits on. */
-const TEXT_SURFACES: Record<AccentTheme, string[]> = {
-  dark: ['#2A2A2A', '#242424', '#353535', '#383838'],
-  light: ['#FFFFFF', '#F7F8FA', '#EEF1F5', '#F0F1F3']
-}
-
 function primaryOnPanel(tokens: Record<string, string>, theme: AccentTheme): number {
   const primary = parseColor(tokens['--color-primary'] ?? '')
-  return minOf(TEXT_SURFACES[theme].map((surface) => contrastRatio(primary, parseColor(surface))))
+  return minOf(
+    textSurfaces(appearanceColors[theme]).map((surface) => contrastRatio(primary, surface))
+  )
 }
 
 function palette(color: string, theme: AccentTheme) {
