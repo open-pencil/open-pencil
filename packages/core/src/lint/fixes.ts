@@ -2,6 +2,7 @@ import { isEmptyObject } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { colorToHex } from '@open-pencil/scene-graph/color'
+import { deleteKeepingUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import { paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
 import type { LintFix, LintMessage } from './types'
@@ -32,9 +33,7 @@ export function graphFixTarget(graph: SceneGraph): LintFixTarget {
     updateNode: (nodeId, changes) => graph.updateNode(nodeId, changes),
     bindVariable: (nodeId, path, variableId) => graph.bindVariable(nodeId, path, variableId),
     convertToFrame: (nodeId) => graph.updateNode(nodeId, { type: 'FRAME' }),
-    deleteNodes: (nodeIds) => {
-      for (const nodeId of nodeIds) graph.deleteNode(nodeId)
-    }
+    deleteNodes: (nodeIds) => deleteKeepingUsedMainComponents(graph, nodeIds)
   }
 }
 

@@ -1,5 +1,6 @@
 import { pick } from 'es-toolkit/object'
 
+import { deleteKeepingUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import { readLottie, withLottie } from '@open-pencil/scene-graph/lottie'
 
 import { recordEdit } from '#core/editor/history/edit'
@@ -45,7 +46,7 @@ export function createLottieActions(ctx: EditorContext) {
     if (!frame?.parentId || !source) return false
     const parentId = frame.parentId
     recordEdit(ctx, { label: 'Reset animation', selection: 'keep' }, () => {
-      for (const child of graph.getChildren(frameId)) graph.deleteNode(child.id)
+      deleteKeepingUsedMainComponents(graph, [...frame.childIds])
       const { nodeId } = importLottie(graph, parentId, source.animation, {
         name: frame.name,
         x: frame.x,

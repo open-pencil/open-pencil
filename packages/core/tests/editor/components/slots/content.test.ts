@@ -34,6 +34,58 @@ function setup() {
 const names = (editor: ReturnType<typeof createEditor>, node: SceneNode) =>
   editor.graph.getChildren(node.id).map((child) => child.name)
 
+type SlotScene = ReturnType<typeof setup>
+
+test.each<{ name: string; empty: (scene: SlotScene) => unknown }>([
+  { name: 'resetting', empty: ({ editor, slot }) => editor.resetSlot(slot.id) },
+  { name: 'clearing', empty: ({ editor, slot }) => editor.clearSlot(slot.id) },
+  {
+    name: 'swapping the instance to a component without',
+    empty: ({ editor, instance, item }) => editor.graph.swapInstanceComponent(instance.id, item.id)
+  }
+])('$name a slot keeps aside the main component in it that an instance uses', ({ empty }) => {
+  const scene = setup()
+  const { editor, pageId, instance, slot } = scene
+  const main = editor.graph.createNode('COMPONENT', pageId, { name: 'Pebble' })
+  const use = expectDefined(editor.graph.createInstance(main.id, pageId))
+  editor.reparentNodes([main.id], slot.id)
+  empty(scene)
+  expect(editor.graph.getNode(main.id)?.deletedFrom.slice(0, 2)).toEqual([pageId, instance.id])
+  expect(editor.graph.getNode(use.id)?.componentId).toBe(main.id)
+})
+
+test('a swap deletes a slot component whose only instance sits in another dropped slot', () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = editor.state.currentPageId
+  const slots = ['Head', 'Foot']
+  const card = graph.createNode('COMPONENT', page, {
+    name: 'Card',
+    componentPropertyDefinitions: slots.map((name) => ({
+      id: name,
+      name,
+      type: 'SLOT',
+      defaultValue: ''
+    }))
+  })
+  for (const name of slots) {
+    graph.createNode('FRAME', card.id, {
+      name,
+      componentPropertyReferences: [{ propertyId: name, field: 'SLOT_CONTENT' }]
+    })
+  }
+  const item = graph.createNode('COMPONENT', page, { name: 'Item' })
+  const instance = expectDefined(graph.createInstance(card.id, page))
+  const [head, foot] = graph.getChildren(instance.id)
+  const main = graph.createNode('COMPONENT', page, { name: 'Pebble' })
+  const use = expectDefined(graph.createInstance(main.id, page))
+  editor.reparentNodes([main.id], head.id)
+  editor.reparentNodes([use.id], foot.id)
+  graph.swapInstanceComponent(instance.id, item.id)
+  expect(graph.getNode(use.id)).toBeUndefined()
+  expect(graph.getNode(main.id)).toBeUndefined()
+})
+
 describe('editing instance slots', () => {
   test('a shape created in a slot claims it, and the rest of the instance refuses one', () => {
     const { editor, instance, slot } = setup()

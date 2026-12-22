@@ -8,6 +8,7 @@ import {
 
 import { createEditor } from '@open-pencil/core'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { svgToVectorPaths } from '@open-pencil/core/vector'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
@@ -76,6 +77,23 @@ test('a used main component deleted in OpenPencil saves as Figma keeps one', asy
   expect(labels).toEqual(['Go'])
   expect(buttonParent?.internalOnly).toBe(true)
   expect(reopened?.deletedFrom).toEqual(firstPage?.guid ? [guidToString(firstPage.guid)] : [])
+})
+
+test('a used main component vectorized into a frame still saves and reopens', async () => {
+  await initCodec()
+  const { graph, button } = buttonDocument()
+  const editor = createEditor({ graph })
+  const vectorized = svgToVectorPaths(
+    '<svg viewBox="0 0 10 10"><path d="M0 0 H10 V10 H0 Z" fill="#336699"/></svg>',
+    { width: 100, height: 100 }
+  )
+  if (!vectorized) throw new Error('Missing vector paths')
+  editor.replaceNodeWithVectorFrame(button, vectorized)
+  const records = recordsOf(await exportFigFile(graph))
+  const symbol = records.find((record) => record.type === 'SYMBOL')
+  const internal = records.find((record) => record.internalOnly)
+  expect(symbol?.parentIndex?.guid).toEqual(internal?.guid)
+  expect(reopen(await exportFigFile(graph)).labels).toEqual(['Go'])
 })
 
 test('a save leaves out a deleted main component no instance uses any more', async () => {

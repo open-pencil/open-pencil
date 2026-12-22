@@ -52,6 +52,15 @@ describe('Lottie frames', () => {
     expect(isLottieModified(editor.graph, reset)).toBe(false)
   })
 
+  test('reset keeps aside a main component put in the frame that an instance uses', async () => {
+    const { editor, frame } = await editedAnimation()
+    const main = editor.graph.createNode('COMPONENT', frame.id, { name: 'Pebble' })
+    editor.graph.createInstance(main.id, editor.state.currentPageId)
+    expect(editor.resetLottie(frame.id)).toBe(true)
+    expect(editor.graph.getNode(frame.id)?.childIds).not.toContain(main.id)
+    expect(editor.graph.getNode(main.id)?.deletedFrom.at(-1)).toBe(frame.id)
+  })
+
   test('detach keeps the layers and drops the mark, as one undo step', async () => {
     const { editor, frame } = await editedAnimation()
     const layers = editor.graph.getChildren(frame.id).map((layer) => layer.id)

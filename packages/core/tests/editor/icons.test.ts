@@ -115,6 +115,16 @@ describe('icon commands', () => {
     expect(readIcon(getNodeOrThrow(editor.graph, id))).toMatchObject({ name: 'test:lines' })
   })
 
+  test('swap keeps aside a main component put in the icon that an instance uses', async () => {
+    const editor = setup()
+    const id = await insert(editor, 'test:square')
+    const main = editor.graph.createNode('COMPONENT', id, { name: 'Pebble' })
+    editor.graph.createInstance(main.id, editor.state.currentPageId)
+    await editor.swapIconGlyph(id, 'test:lines')
+    expect(getNodeOrThrow(editor.graph, id).childIds).not.toContain(main.id)
+    expect(getNodeOrThrow(editor.graph, main.id).deletedFrom.at(-1)).toBe(id)
+  })
+
   test('swap keeps the icon at its place among its siblings', async () => {
     const editor = setup()
     const id = await insert(editor, 'test:square')

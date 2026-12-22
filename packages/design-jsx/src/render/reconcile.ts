@@ -11,7 +11,11 @@ import {
   renameBehaviourProperties,
   withBehaviour
 } from '@open-pencil/scene-graph/behaviours'
-import { instanceLayerId, parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
+import {
+  deleteKeepingUsedMainComponents,
+  instanceLayerId,
+  parseInstanceLayerId
+} from '@open-pencil/scene-graph/instances'
 import { remapCopiedReferences } from '@open-pencil/scene-graph/transfer'
 import {
   effectBindingField,
@@ -257,6 +261,8 @@ class Reconciler {
   readonly ids = new Map<string, string>()
   /** Existing layer id → the rendered layer that replaced it, for one rebuilt rather than updated. */
   readonly replaced = new Map<string, string>()
+  /** The existing layers no render kept, deleted together so each sees what the others used. */
+  readonly dropped = new Set<string>()
   /** The existing layers that kept their children, which no render wrote. */
   readonly kept: string[] = []
   /** The paired layers that define component properties, with the ones they had. */
@@ -280,7 +286,7 @@ class Reconciler {
       if (parent && parentId) {
         this.graph.insertChildAt(rendered.id, parentId, parent.childIds.indexOf(existing.id))
       }
-      this.graph.deleteNode(existing.id)
+      this.dropped.add(existing.id)
       this.replaced.set(existing.id, rendered.id)
       this.keepRendered(rendered)
       return rendered.id
@@ -308,7 +314,7 @@ class Reconciler {
     for (const child of renderedChildren) if (!pairs.has(child)) this.keepRendered(child)
     const kept = new Set(order)
     for (const child of this.graph.getChildren(existingId)) {
-      if (!kept.has(child.id)) this.graph.deleteNode(child.id)
+      if (!kept.has(child.id)) this.dropped.add(child.id)
     }
     for (const [index, id] of order.entries()) this.graph.insertChildAt(id, existingId, index)
   }
@@ -357,7 +363,8 @@ export function reconcileRenderedLayers(
     reconciler.keepRendered(rendered)
     return [rendered.id]
   })
-  for (const id of existingRootIds.slice(renderedRootIds.length)) graph.deleteNode(id)
+  for (const id of existingRootIds.slice(renderedRootIds.length)) reconciler.dropped.add(id)
+  deleteKeepingUsedMainComponents(graph, [...reconciler.dropped])
   settleProperties(graph, reconciler.owners, rootIds)
   const renamed = renameRenderedCopies(graph, rootIds, reconciler.ids)
   for (const [renderedId, id] of reconciler.ids)

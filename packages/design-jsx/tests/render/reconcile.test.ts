@@ -115,6 +115,54 @@ describe('reconcileRenderedLayers', () => {
     expect(graph.getNode(two)).toBeUndefined()
   })
 
+  test.each([
+    { name: 'left out of its parent', dropped: 'child' },
+    { name: 'replaced by another type', dropped: 'root' },
+    { name: 'left out as a root', dropped: 'extra root' }
+  ])('keeps aside a used component $name', ({ dropped }) => {
+    const graph = new SceneGraph()
+    const pebble: Layer = { type: 'COMPONENT', name: 'Pebble' }
+    const shelf: Layer = { type: 'FRAME', name: 'Shelf' }
+    const inShelf = dropped === 'child'
+    const roots = [build(graph, inShelf ? { ...shelf, children: [pebble] } : pebble)]
+    const main = inShelf ? children(graph, roots[0])[0].id : roots[0]
+    if (dropped === 'extra root') {
+      roots.unshift(build(graph, shelf))
+    }
+    const use = graph.createInstance(main, graph.addPage('Screens').id)
+
+    reconcileRenderedLayers(graph, roots, [build(graph, shelf)])
+
+    expect(graph.getNode(main)?.deletedFrom).toHaveLength(inShelf ? 2 : 1)
+    expect(use?.componentId).toBe(main)
+  })
+
+  test.each<{ name: string; holder: NodeType; rendered: NodeType; nested: boolean }>([
+    { name: 'roots', holder: 'FRAME', rendered: 'RECTANGLE', nested: false },
+    { name: 'children', holder: 'BOOLEAN_OPERATION', rendered: 'BOOLEAN_OPERATION', nested: true }
+  ])(
+    'deletes a component whose only instance the same render drops, as $name',
+    ({ holder, rendered, nested }) => {
+      const graph = new SceneGraph()
+      const page = graph.getPages()[0].id
+      const card = nested ? build(graph, { type: 'FRAME', name: 'Card' }) : page
+      const held = build(graph, { type: holder, name: 'Holder' }, card)
+      const main = build(graph, { type: 'COMPONENT', name: 'Pebble' }, held)
+      const use = graph.createInstance(main, card)?.id ?? ''
+      const next = build(graph, {
+        type: 'FRAME',
+        name: 'Card',
+        children: [{ type: rendered, name: 'Holder' }]
+      })
+
+      if (nested) reconcileRenderedLayers(graph, [card], [next])
+      else reconcileRenderedLayers(graph, [held, use], [children(graph, next)[0].id])
+
+      expect(graph.getNode(use)).toBeUndefined()
+      expect(graph.getNode(main)).toBeUndefined()
+    }
+  )
+
   test('points rendered instances and connectors at the layers kept in place', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0].id

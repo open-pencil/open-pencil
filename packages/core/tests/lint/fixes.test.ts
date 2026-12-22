@@ -265,6 +265,17 @@ describe('structure suggestions', () => {
     expect(getNodeOrThrow(graph, icon.id).type).toBe('GROUP')
     expect(graph.getNode(copy.id)).toBeDefined()
   })
+
+  test('deleting a hidden component keeps it aside for the instances that use it', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const main = graph.createNode('COMPONENT', page, { name: 'Pebble', visible: false })
+    graph.createInstance(main.id, graph.addPage('Screens').id)
+    const messages = lint(graph, 'no-hidden-layers').filter(({ nodeId }) => nodeId === main.id)
+    expect(applyLintFixes(graphFixTarget(graph), suggestionRequests(messages))).toBe(1)
+    expect(graph.getChildren(page)).toEqual([])
+    expect(getNodeOrThrow(graph, main.id).deletedFrom).toEqual([page])
+  })
 })
 
 describe('editor structure fixes', () => {
