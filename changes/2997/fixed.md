@@ -1,0 +1,1 @@
+- Layers in groups and booleans follow their constraints when auto layout fills or stretches their frame, as in Figma.
