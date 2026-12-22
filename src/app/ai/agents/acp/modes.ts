@@ -41,6 +41,12 @@ const MODE_KINDS: Partial<
       plan: 'plan',
       yolo: 'never-asks'
     }
+  },
+  opencode: {
+    mode: {
+      build: 'asks',
+      plan: 'plan'
+    }
   }
 }
 
