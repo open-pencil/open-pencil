@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { createDeferred } from '@open-pencil/std/async'
+
 import type { EditorStore } from '@/app/editor/session'
 
 import {
@@ -97,6 +99,37 @@ describe('a page load that fails for a peer’s edit', () => {
 
       expect(loads.counted.calls).toBe(3)
       expect(second.loaded).toEqual([])
+    })
+  })
+
+  test('that ends with the page unloaded runs again when asked for meanwhile', async () => {
+    await withFileTabs(await editsFile(), async (open, settle) => {
+      const superseded = createDeferred<undefined>()
+      let calls = 0
+      const first = await open()
+      const second = await open({
+        beforeJoin(store) {
+          const load = store.loadPageNodes.bind(store)
+          store.loadPageNodes = async (pageId) => {
+            calls++
+            // The first load ends once another has run, with the page still in the file.
+            if (calls === 1) return superseded.promise.then(() => undefined)
+            return load(pageId)
+          }
+        }
+      })
+      await first.store.loadPageNodes(pageOf(first, 'Screens'))
+      await settle()
+      EDITS.deleted(first)
+      await settle()
+      const internal = second.store.graph.getPages(true).find((page) => page.internalOnly)
+      await second.store.loadPageNodes(internal?.id ?? '')
+      await settle()
+      superseded.resolve(undefined)
+      await settle()
+
+      expect(second.loaded).toContain('Screens')
+      expect(layout(await saved(second))).toEqual(layout(await saved(first)))
     })
   })
 })

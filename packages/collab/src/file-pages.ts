@@ -193,6 +193,8 @@ export function createHeldBackLayers({
   const requested = new Set<string>()
   /** Pages requested and not found loaded yet, whose loads may have failed. */
   const wanted = new Set<string>()
+  /** Pages asked for again while their load ran, which may end with the page still unloaded. */
+  const askedAgain = new Set<string>()
   /** Layers whose page the file was asked for and has not answered yet. */
   const locating = new Set<string>()
   /** The file's answers, the page that builds each layer it was asked of, null for none. */
@@ -200,9 +202,31 @@ export function createHeldBackLayers({
   /** Edited layers a peer deleted while held here, which the file has yet to build. */
   const deleted = new Map<string, string | undefined>()
 
+  /**
+   * Ends a page's request with its load. A load that failed is not run again at once: the file
+   * that failed it reads the same each time, and the room's next change retries it. One that
+   * ended with the page unloaded, as a load another superseded does, runs once more when asked
+   * for meanwhile; a page that loaded needs nothing.
+   */
+  async function settleRequest(pageId: string, load: Promise<void>) {
+    try {
+      await load
+    } catch (error) {
+      console.error('[Collab] Failed to load a page the room changed:', error)
+      askedAgain.delete(pageId)
+      return
+    } finally {
+      requested.delete(pageId)
+    }
+    if (askedAgain.delete(pageId)) request(pageId)
+  }
+
   function request(pageId: string) {
     wanted.add(pageId)
-    if (requested.has(pageId)) return
+    if (requested.has(pageId)) {
+      askedAgain.add(pageId)
+      return
+    }
     requested.add(pageId)
     queueMicrotask(() => {
       const load = loadPage(pageId)
@@ -212,11 +236,7 @@ export function createHeldBackLayers({
         wanted.delete(pageId)
         return
       }
-      void load
-        .catch((error: unknown) =>
-          console.error('[Collab] Failed to load a page the room changed:', error)
-        )
-        .finally(() => requested.delete(pageId))
+      void settleRequest(pageId, load)
     })
   }
 
