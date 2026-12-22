@@ -28,8 +28,8 @@ export type RoomState = {
   deletesOnlyHeld(update: Uint8Array): boolean
   /**
    * Whether all `update` adds is the edit marks an editor records with a deletion: first `true`
-   * flags on the edited-layers map, each key once and no longer than a layer's ID, no more of
-   * them than the structures it deletes. Reads only the update.
+   * flags on the edited-layers map, each key once, no more of them than the structures it
+   * deletes. Reads only the update.
    */
   addsOnlyDeletionMarks(update: Uint8Array): boolean
   /** Takes a peer's V2 update, which `read` must already have accepted. */
@@ -158,14 +158,6 @@ export const savedUpdates = (updates: Uint8Array[]) =>
   Y.convertUpdateFormatV2ToV1(Y.mergeUpdatesV2(updates))
 
 /**
- * The longest key an edit mark may have: a layer's ID. The editor mints `session:local` IDs whose
- * parts are 31-bit integers, at most 21 characters (`@open-pencil/scene-graph`'s ID generator),
- * and a copy inside an instance read from a `.fig` file spells its place, `I<instance>;<id>`,
- * an ID for each level; 1,024 characters hold a copy 46 instances deep.
- */
-const MAX_MARK_KEY_LENGTH = 1_024
-
-/**
  * The key of an edit mark as an editor first records it: a `true` flag set on the edited-layers
  * map with no earlier entry beside it. A decoded update names a root type by its name, where a
  * document holds the type. Null for any other structure.
@@ -174,9 +166,7 @@ function deletionMarkKey(struct: Y.Item | Y.GC | Y.Skip): string | null {
   if (!(struct instanceof Y.Item)) return null
   const parent: unknown = struct.parent
   const key = struct.parentSub
-  if (parent !== EDITED_LAYERS_MAP || typeof key !== 'string' || key.length > MAX_MARK_KEY_LENGTH) {
-    return null
-  }
+  if (parent !== EDITED_LAYERS_MAP || typeof key !== 'string') return null
   if (struct.origin !== null || struct.rightOrigin !== null) return null
   const content = struct.content
   if (!(content instanceof Y.ContentAny) || content.getContent().length !== 1) return null
