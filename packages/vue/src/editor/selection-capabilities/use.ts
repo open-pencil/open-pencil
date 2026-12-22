@@ -1,6 +1,7 @@
 import { computed, shallowRef } from 'vue'
 
 import { canMakeBooleanSourceNode, layersToOutline } from '@open-pencil/core/canvas'
+import { takesSkew } from '@open-pencil/core/geometry'
 
 import { useEditorEvent } from '#vue/editor/events/use'
 import { useSelectionState } from '#vue/editor/selection-state/use'
@@ -52,6 +53,10 @@ export function useSelectionCapabilities() {
     canToggleVisibility: computed(() => hasSelection.value),
     canToggleLock: computed(() => hasSelection.value),
     canFlip: computed(() => hasSelection.value),
+    canLayIsometric: selection.canLayIsometric,
+    canLayFlat: useSceneComputed(() =>
+      editor.getSelectedNodes().some((node) => node.skew !== 0 && takesSkew(editor.graph, node))
+    ),
     canDistribute: useSceneComputed(() => editor.canDistributeNodes([...editor.state.selectedIds])),
     canArrange: useSceneComputed(() => editor.canArrangeNodes([...editor.state.selectedIds])),
     canAutoArrange: useSceneComputed(() =>

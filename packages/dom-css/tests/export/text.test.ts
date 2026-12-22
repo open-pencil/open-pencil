@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
-import { letterSpacingRoomCSS } from '#dom-css/export/css'
-import { serializeHTML } from '#dom-css/export/html'
+import { cssFontFamily, letterSpacingRoomCSS } from '#dom-css/export/css'
+import { serializeHTML, serializeTailwindClasses } from '#dom-css/export/html'
 import { sceneNodeToDesignDocument } from '#dom-css/export/projection'
 import {
   sceneNodesToTailwindJSX,
   sceneNodesToTailwindJSXWithLayers
 } from '#dom-css/export/tailwind-jsx'
+import { compileTailwindCSS } from '#dom-css/import/tailwind'
+import { generate, parse, walk } from 'css-tree'
 
 import {
   SceneGraph,
@@ -14,6 +16,7 @@ import {
   type SceneNode,
   type TextParagraphStyle
 } from '@open-pencil/scene-graph'
+import { parseCSSFontFamily } from '@open-pencil/scene-graph/css'
 
 const RED: Fill = {
   type: 'SOLID',
@@ -376,4 +379,51 @@ describe('text alignment export', () => {
     expect(html).toContain('direction: ltr')
     expect(html).not.toContain('text-align')
   })
+})
+
+describe('font family names', () => {
+  test('are quoted, so CSS reads each back as the name it is', () => {
+    const names = [
+      'Inter',
+      'Open Sans',
+      '8bit Wonder',
+      'Foo; color: red',
+      'serif',
+      "O'Reilly",
+      'A\\B',
+      'Éclair'
+    ]
+    expect(names.map(cssFontFamily)).toEqual([
+      "'Inter'",
+      "'Open Sans'",
+      "'8bit Wonder'",
+      "'Foo; color: red'",
+      "'serif'",
+      '"O\'Reilly"',
+      "'A\\\\B'",
+      "'Éclair'"
+    ])
+    for (const name of names) expect(parseCSSFontFamily(cssFontFamily(name))).toBe(name)
+  })
+  test.each(['Open Sans', 'Éclair', '日本 語', "O'Reilly"])(
+    'keeps %s through the Tailwind class a layer takes',
+    async (fontFamily) => {
+      const classes = serializeTailwindClasses({
+        type: 'element',
+        tagName: 'p',
+        attrs: {},
+        inlineStyle: { 'font-family': cssFontFamily(fontFamily) },
+        children: []
+      })
+      const css = await compileTailwindCSS(classes ?? '', {
+        css: '@import "tailwindcss/utilities";'
+      })
+      const families: (string | null)[] = []
+      walk(parse(css, { parseValue: false }), (rule) => {
+        if (rule.type === 'Declaration' && rule.property === 'font-family')
+          families.push(parseCSSFontFamily(generate(rule.value)))
+      })
+      expect(families).toEqual([fontFamily])
+    }
+  )
 })

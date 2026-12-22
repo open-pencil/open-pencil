@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/vue",
-  "version": "0.18.0",
+  "version": "0.19.0-beta.2",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -43,6 +43,11 @@
       "types": "./dist/canvas/statuses/index.d.ts",
       "import": "./dist/canvas/statuses/index.js",
       "default": "./dist/canvas/statuses/index.js"
+    },
+    "./canvas/title-buttons": {
+      "types": "./dist/canvas/title-buttons/index.d.ts",
+      "import": "./dist/canvas/title-buttons/index.js",
+      "default": "./dist/canvas/title-buttons/index.js"
     },
     "./canvas/surface": {
       "types": "./dist/canvas/surface/index.d.ts",

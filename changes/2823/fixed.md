@@ -1,1 +1,0 @@
-- Layer flashes and AI pulses on the canvas animate again instead of freezing on their first frame.

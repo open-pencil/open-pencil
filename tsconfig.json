@@ -68,6 +68,8 @@
       "#pen/*": ["./packages/pen/src/*"],
       "@open-pencil/pen": ["./packages/pen/src/index.ts"],
       "@open-pencil/pen/*": ["./packages/pen/src/*"],
+      "#pixso/*": ["./packages/pixso/src/*"],
+      "@open-pencil/pixso": ["./packages/pixso/src/index.ts"],
       "#sketch/*": ["./packages/sketch/src/*"],
       "@open-pencil/sketch": ["./packages/sketch/src/index.ts"]
     }

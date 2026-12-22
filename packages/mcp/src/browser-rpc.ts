@@ -7,16 +7,23 @@ import {
   automationRegisterSchema,
   automationRequestSchema,
   automationResponseSchema,
+  automationTurnSchema,
   type AutomationRequest,
-  type AutomationResponse
+  type AutomationResponse,
+  type AutomationTurn
 } from '@open-pencil/collab/automation'
 import { errorMessage, toError } from '@open-pencil/std/errors'
+import { SECOND_MS, untilAborted } from '@open-pencil/std/timing'
 
 import type { MCPAccess } from '#mcp/auth'
 import type { RPCJSONObject } from '#mcp/json'
 import type { PendingRequest } from '#mcp/rpc-types'
 import { scopeRPC, type MCPToolScope } from '#mcp/tool/scope'
-import { appRPCDeadline, APP_WAIT_DEADLINE_MS } from '#mcp/transport/deadlines'
+import {
+  appRPCDeadline,
+  APP_TURN_DEADLINE_MS,
+  APP_WAIT_DEADLINE_MS
+} from '#mcp/transport/deadlines'
 
 const APP_WAIT_TIMEOUT = APP_WAIT_DEADLINE_MS
 
@@ -32,11 +39,16 @@ type BrowserRPCBridgeOptions = {
   /** How long an RPC waits for the app to register before failing with APP_NOT_CONNECTED. Defaults to 10 s. */
   appWaitTimeoutMs?: number
   /**
-   * How long an RPC waits for the app's answer. On timeout the app is told to cancel the call, so
-   * a call still waiting for its turn never runs. Defaults to 20 s, or the tool's own deadline when
-   * it sets a longer one.
+   * How long an RPC waits for the app's answer, or for an edit to queue, and again for its answer
+   * once its turn comes. On timeout the app is told to cancel the call. Defaults to 20 s, or the
+   * tool's own deadline when it sets a longer one.
    */
   rpcTimeoutMs?: number
+  /**
+   * How long an edit the app says is queued may wait for its turn at its document, while other
+   * agents' edits there run. On timeout the app is told to cancel it. Defaults to 5 minutes.
+   */
+  turnTimeoutMs?: number
 }
 
 type ConnectionListener = (connected: boolean) => void
@@ -68,21 +80,36 @@ function responsePayload(result: unknown): RPCJSONObject {
   return { result }
 }
 
+function seconds(ms: number): number {
+  return Math.round(ms / SECOND_MS)
+}
+
+/** Why an edit that never got its turn failed. */
+function turnTimeoutMessage(timeout: number): string {
+  return `RPC timeout: cancelled after waiting ${seconds(timeout)}s for other edits to this document`
+}
+
 function sendJSON(ws: WebSocket, body: Record<string, unknown>) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(body))
 }
 
-function createSettler<T>(resolve: (value: T) => void, reject: (error: Error) => void) {
+function createSettler<T>(
+  resolve: (value: T) => void,
+  reject: (error: Error) => void,
+  onSettled: () => void
+) {
   let settled = false
   return {
     resolve: (value: T) => {
       if (settled) return
       settled = true
+      onSettled()
       resolve(value)
     },
     reject: (error: Error) => {
       if (settled) return
       settled = true
+      onSettled()
       reject(error)
     },
     isSettled: () => settled
@@ -94,7 +121,8 @@ export function createBrowserRPCBridge({
   scope = 'document',
   onConnectionChange,
   appWaitTimeoutMs = APP_WAIT_TIMEOUT,
-  rpcTimeoutMs
+  rpcTimeoutMs,
+  turnTimeoutMs = APP_TURN_DEADLINE_MS
 }: BrowserRPCBridgeOptions) {
   const pending = new Map<string, PendingRequest>()
   const clients = new Set<WebSocket>()
@@ -199,29 +227,57 @@ export function createBrowserRPCBridge({
   }
 
   /** Writes a request to the app as given. Nothing outside the bridge calls it: see `sendRPC`. */
-  function sendUnscopedRPC(body: Record<string, unknown>): Promise<unknown> {
+  function sendUnscopedRPC(body: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
     if (bridgeClosed) return Promise.reject(new Error('Server shutting down'))
     return new Promise((resolve, reject) => {
       const doSend = () => {
+        if (signal?.aborted) {
+          reject(toError(signal.reason))
+          return
+        }
         const ws = browserWs
         if (!ws || ws.readyState !== ws.OPEN || !browserRegistered) {
           reject(new Error(APP_NOT_CONNECTED_MESSAGE))
           return
         }
         const id = randomUUID()
-        const settle = createSettler(resolve, reject)
-        const timeout = rpcTimeoutMs ?? appRPCDeadline(body)
-        const timer = setTimeout(() => {
+        const settle = createSettler(resolve, reject, () =>
+          signal?.removeEventListener('abort', onAbort)
+        )
+        const runTimeout = rpcTimeoutMs ?? appRPCDeadline(body)
+        const stop = (reason: Error) => {
           pending.delete(id)
           // The caller has its answer; the app stops the call rather than finish it unseen.
           sendJSON(ws, { type: 'cancel', id })
-          settle.reject(new Error(`RPC timeout (${Math.round(timeout / 1000)}s)`))
-        }, timeout)
-        pending.set(id, { resolve: settle.resolve, reject: settle.reject, timer })
+          settle.reject(reason)
+        }
+        const expireAfter = (timeout: number, message: string) =>
+          setTimeout(() => stop(new Error(message)), timeout)
+        const timeRun = () => expireAfter(runTimeout, `RPC timeout (${seconds(runTimeout)}s)`)
+        const request: PendingRequest = {
+          resolve: settle.resolve,
+          reject: settle.reject,
+          timer: timeRun(),
+          // An edit's wait for its turn at the document is timed apart from its run.
+          turn: (turn) => {
+            clearTimeout(request.timer)
+            request.timer =
+              turn === 'queued'
+                ? expireAfter(turnTimeoutMs, turnTimeoutMessage(turnTimeoutMs))
+                : timeRun()
+          }
+        }
+        // A client that gave up must not have its edit run later, perhaps beside its retry.
+        const onAbort = () => {
+          clearTimeout(request.timer)
+          stop(toError(signal?.reason))
+        }
+        signal?.addEventListener('abort', onAbort, { once: true })
+        pending.set(id, request)
         try {
           ws.send(JSON.stringify({ ...body, type: 'request', id }))
         } catch (e) {
-          clearTimeout(timer)
+          clearTimeout(request.timer)
           pending.delete(id)
           if (!settle.isSettled()) {
             settle.reject(toError(e))
@@ -232,14 +288,16 @@ export function createBrowserRPCBridge({
       if (browserWs && browserWs.readyState === browserWs.OPEN && browserRegistered) {
         doSend()
       } else {
-        void waitForConnection().then(doSend).catch(reject)
+        const connected = waitForConnection()
+        void (signal ? untilAborted(connected, signal) : connected).then(doSend).catch(reject)
       }
     })
   }
 
   /**
    * Sends a request to the app within the scope. This is the only way in: MCP sessions, `/rpc`,
-   * and requests an authenticated socket sends all pass through it, so none reaches further.
+   * and requests an authenticated socket sends all pass through it, so none reaches further. An
+   * aborted `signal` cancels the request in the app.
    */
   const sendRPC = scopeRPC(sendUnscopedRPC, scope)
 
@@ -297,6 +355,12 @@ export function createBrowserRPCBridge({
     }
   }
 
+  /** The app queued an edit for its turn, or started it: what it does next is timed from now. */
+  function handleBrowserTurn({ id, type }: AutomationTurn, ws: WebSocket) {
+    if (!browserRegistered || browserWs !== ws) return
+    pending.get(id)?.turn?.(type)
+  }
+
   function handleMessage(data: string, ws: WebSocket) {
     if (bridgeClosed) return
     const envelope = v.safeParse(browserEnvelopeSchema, data)
@@ -346,7 +410,12 @@ export function createBrowserRPCBridge({
       return
     }
     const response = v.safeParse(automationResponseSchema, msg)
-    if (response.success) handleBrowserResponse(response.output, ws)
+    if (response.success) {
+      handleBrowserResponse(response.output, ws)
+      return
+    }
+    const turn = v.safeParse(automationTurnSchema, msg)
+    if (turn.success) handleBrowserTurn(turn.output, ws)
   }
 
   function handleClose(ws: WebSocket) {

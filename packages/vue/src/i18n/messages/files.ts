@@ -91,5 +91,11 @@ export const filesMessageDefaults = {
   deleteDocumentFailed: params('Couldn’t delete “{name}”. Try again.'),
   saveAsPrompt: 'Save as:',
   browserFileAPINotSupported:
-    "Your browser doesn't support the local file API. Files will be downloaded instead of saved in place."
+    "Your browser doesn't support the local file API. Files will be downloaded instead of saved in place.",
+  preparingDocument: 'Preparing document',
+  designFileType: 'Design file',
+  libraryFileType: 'Library file',
+  figmaFileType: 'Figma file',
+  figJamFileType: 'FigJam board',
+  figmaSlidesFileType: 'Figma Slides deck'
 } as const

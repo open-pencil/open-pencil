@@ -1,7 +1,6 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import {
-  figCheckpointRecords,
   type FigArchiveRecordInfo,
   type FigRecordPatch,
   type FigUnreadVariable
@@ -15,7 +14,6 @@ import {
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
-import { repairDoubledCopies } from '@open-pencil/scene-graph/instances'
 import { hasMotion } from '@open-pencil/scene-graph/motion'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
@@ -53,6 +51,7 @@ import {
   readerCheckpoint
 } from '#core/kiwi/fig/session/document-state'
 
+import { archiveRecords, type ArchiveRecords } from './archived'
 import { keepCitedBlobs } from './blobs'
 import { narrowToChangedFields, type RecordWriter } from './fields'
 import { addKeptComponents, keptUsedOnUnloadedPages } from './kept'
@@ -75,27 +74,6 @@ interface RecordPlan {
   orderKeys: Map<string, string>
   removed: GUID[]
   replaceVariables: boolean
-}
-
-/** The layer each archive record became, by record GUID, and the record each such layer is. */
-interface ArchiveRecords {
-  byGuid: ReadonlyMap<string, string>
-  byNode: ReadonlyMap<string, string>
-  /** Records a component loop repair left out, which have no layer to keep them. */
-  dropped: readonly string[]
-  /** Kept main components that instances on pages not loaded yet still use. */
-  keptUsedUnloaded?: ReadonlySet<string>
-}
-
-function archiveRecords(graph: SceneGraph): ArchiveRecords | null {
-  const checkpoint = readerCheckpoint(graph)
-  if (!checkpoint) return null
-  const byGuid = figCheckpointRecords(checkpoint)
-  return {
-    byGuid,
-    byNode: new Map([...byGuid].map(([guid, nodeId]) => [nodeId, guid])),
-    dropped: checkpoint.droppedRecordIds ?? []
-  }
 }
 
 /**
@@ -267,6 +245,7 @@ function planRecords(
     return owner
   }
   for (const id of changes.touched) add(id)
+  for (const id of archived.newLayers) if (graph.nodes.has(id)) add(id)
   addSetVariants(graph, changes, add)
   addModeChangeUsers(graph, add)
   addComponentInstances(graph, records, add)
@@ -325,12 +304,17 @@ async function loadComponentUsePages(
   const components = editedComponents(graph, changes, archived)
   if (components.length === 0) return false
   let loaded = false
-  for (const pageGuid of await archive.componentPages(components)) {
-    const pageId = archived.byGuid.get(pageGuid)
-    if (!pageId || !isReaderPagePending(graph, pageId) || !populateFigPage(graph, pageId)) continue
+  const pages = (await archive.componentPages(components)).flatMap((guid) => {
+    const pageId = archived.byGuid.get(guid)
+    return pageId && isReaderPagePending(graph, pageId) ? [pageId] : []
+  })
+  // A visible slot owner can restore a deleted main component to hidden storage before the
+  // internal canvas itself needs to read the saved slot content.
+  const internalPageRank = (id: string) => Number(graph.getNode(id)?.internalOnly ?? false)
+  pages.sort((left, right) => internalPageRank(left) - internalPageRank(right))
+  for (const pageId of pages) {
+    if (!populateFigPage(graph, pageId)) continue
     loaded = true
-    // As opening the page does: an instance holding a layer's copy twice cannot be written.
-    graph.runOutsideEdits(() => repairDoubledCopies(graph, pageId))
   }
   return loaded
 }

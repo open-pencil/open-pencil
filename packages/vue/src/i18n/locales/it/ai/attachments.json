@@ -1,0 +1,12 @@
+{
+  "attachImages": "Allega immagini",
+  "removeImageAttachment": "Rimuovi immagine {name}",
+  "dropImagesToAttach": "Rilascia immagini per allegarle",
+  "dropImagesAfterReply": "Allega immagini dopo la risposta",
+  "dropImagesLimit": "Fino a {count} immagini per messaggio",
+  "viewAttachment": "Visualizza allegato {name}",
+  "attachmentPreview": "Anteprima allegato",
+  "closeAttachmentPreview": "Chiudi anteprima allegato",
+  "attachmentImageType": "Scegli un’immagine PNG, JPEG o WebP.",
+  "attachmentImageSize": "Le immagini devono essere al massimo di 20 MB."
+}

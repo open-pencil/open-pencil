@@ -1,4 +1,5 @@
 import type { EditorState } from '@open-pencil/core'
+import type { TitleIcons } from '@open-pencil/core/canvas'
 import type { ViewportTransform } from '@open-pencil/core/geometry'
 import type { ColorProfile } from '@open-pencil/scene-graph'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
@@ -10,6 +11,8 @@ export type CanvasRenderLayer = 'full' | 'scene' | 'overlays'
 
 export interface UseCanvasOptions {
   shouldSuspendRender?: () => boolean
+  /** The SVG each frame and component title button draws, such as an icon set's. */
+  titleIcons?: TitleIcons
   /**
    * Selects which render layer this canvas owns.
    */

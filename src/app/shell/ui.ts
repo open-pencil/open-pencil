@@ -6,6 +6,7 @@ import { RefusedEditError } from '@open-pencil/core'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import { recordRuntimeError } from '@/app/diagnostics'
+import { notificationMessages } from '@/app/i18n/notifications'
 import { reportErrorAction } from '@/app/reports/state'
 import { isTauri } from '@/app/tauri/env'
 import type { ProgressAmount } from '@/components/ui/feedback/progress'
@@ -186,7 +187,7 @@ function setupGlobalErrorHandler() {
     if (e.error === null && e.message === RESIZE_OBSERVER_LOOP) return
     recordRuntimeError(e.error ?? e.message, 'window')
     error(
-      e.message || 'An unexpected error occurred',
+      e.message || notificationMessages.get().unexpectedError,
       reportErrorAction(e.error ?? e.message, 'window')
     )
   })
@@ -197,7 +198,10 @@ function setupGlobalErrorHandler() {
     }
     recordRuntimeError(e.reason, 'rejection')
     const msg = errorMessage(e.reason)
-    error(msg || 'An unexpected error occurred', reportErrorAction(e.reason, 'rejection'))
+    error(
+      msg || notificationMessages.get().unexpectedError,
+      reportErrorAction(e.reason, 'rejection')
+    )
   })
 }
 

@@ -15,6 +15,15 @@ test.beforeEach(async () => {
   animated = await motion.addAnimatedFrame()
   await editor.page.getByTestId('properties-tab-motion').click()
   await expect(timeline()).toBeVisible()
+  // Until the lanes are measured the whole timeline is a pixel wide, its keyframes on one another.
+  const keyframes = rows().nth(3).locator('[data-slot=keyframe]')
+  await expect
+    .poll(async () => {
+      const first = await keyframes.nth(0).boundingBox()
+      const second = await keyframes.nth(1).boundingBox()
+      return first !== null && second !== null && second.x >= first.x + first.width
+    })
+    .toBe(true)
 })
 
 test.afterEach(async () => {
@@ -110,6 +119,70 @@ test('a field changed in the Motion tab keys it at the playhead', async () => {
   // From the card's keyframe before the playhead, its opacity at 0.8 s, to the playhead.
   expect(await motion.keyframeTimes(card, 'motion/rotation')).toEqual([0.8, 1])
   await expect(panel.locator('[data-key=on]')).toHaveCount(1)
+})
+
+/**
+ * Keys the card's rotation at the playhead and presses on that keyframe in the timeline, where the
+ * pointer stays down. Returns where it is and the times keyed.
+ */
+async function holdNewKeyframe() {
+  const card = animated?.card ?? ''
+  const rotation = () => motion.keyframeTimes(card, 'motion/rotation')
+  await motion.select([card])
+  await motion.seek(animated?.frame ?? '', 1)
+  await editor.page.getByTestId('motion-panel').locator('[data-property=rotation]').click()
+  await editor.page.keyboard.press('ControlOrMeta+a')
+  await editor.page.keyboard.type('45')
+  await editor.page.keyboard.press('Enter')
+  const keyed = await rotation()
+  const key = editor.page.getByTestId('motion-panel').locator('[data-key=on]')
+  await key.focus()
+  // The card's Rotation row, under the dot's preset of the same name.
+  const keyframe = rows().filter({ hasText: 'Rotation' }).last().locator('[data-slot=keyframe]')
+  const box = await keyframe.nth(1).boundingBox()
+  if (!box) throw new Error('no keyframe')
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  await editor.page.mouse.move(at.x, at.y)
+  await editor.page.mouse.down()
+  return { at, keyed, key, rotation }
+}
+
+/** Drags on from `at` and lets go. */
+async function dragOn(at: Vector) {
+  await editor.page.mouse.move(at.x + 60, at.y, { steps: 3 })
+  await editor.page.mouse.up()
+}
+
+test('a keyframe undone while it is pressed stays undone, and can be redone', async () => {
+  const { at, keyed, rotation } = await holdNewKeyframe()
+  await editor.page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(rotation).toBeUndefined()
+  await dragOn(at)
+  expect(await rotation()).toBeUndefined()
+  await editor.page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect.poll(rotation).toEqual(keyed)
+})
+
+test('a keyframe undone while it is dragged stays undone, and can be redone', async () => {
+  const { at, keyed, rotation } = await holdNewKeyframe()
+  await editor.page.mouse.move(at.x + 30, at.y, { steps: 3 })
+  await expect.poll(rotation).not.toEqual(keyed)
+  await editor.page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(rotation).toBeUndefined()
+  await dragOn(at)
+  expect(await rotation()).toBeUndefined()
+  await editor.page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect.poll(rotation).toEqual(keyed)
+})
+
+test('a keyframe taken off in the Motion tab while it is pressed stays off', async () => {
+  const { at, keyed, key, rotation } = await holdNewKeyframe()
+  await expect(key).toBeFocused()
+  await editor.page.keyboard.press('Enter')
+  await expect.poll(rotation).not.toEqual(keyed)
+  const left = await rotation()
+  await dragOn(at)
+  expect(await rotation()).toEqual(left)
 })
 
 test('a layer dragged on the canvas keys its move at the playhead', async () => {
@@ -283,7 +356,41 @@ test('the playhead follows the frame the timeline shows', async () => {
   await motion.select([second])
   await expect.poll(() => motion.playheadFrame()).toBe(second)
   expect(await motion.playhead()).toBe(0)
-  await editor.page.evaluate((id) => window.openPencil?.getStore?.().graph.deleteNode(id), second)
+})
+
+test('a timeline of many layers mounts the rows in view, reached by scrolling and keys', async () => {
+  await editor.page.getByTestId('properties-tab-design').click()
+  const crowd = await motion.addCrowdedFrame(100)
+  await motion.select([crowd])
+  await editor.page.getByTestId('properties-tab-motion').click()
+  // Topmost first, so the last dot drawn is the first row.
+  const first = rows().filter({ hasText: 'Dot 99' })
+  const last = rows().filter({ hasText: /^Dot 0$/ })
+  await expect(first).toBeVisible()
+  await expect(last).toHaveCount(0)
+
+  // A keyframe's drag goes on once its row is scrolled out of view.
+  const keyframe = await rows().nth(1).locator('[data-slot=keyframe]').nth(1).boundingBox()
+  if (!keyframe) throw new Error('no keyframe')
+  const from = { x: keyframe.x + keyframe.width / 2, y: keyframe.y + keyframe.height / 2 }
+  await editor.page.mouse.move(from.x, from.y)
+  await editor.page.mouse.down()
+  await editor.page.mouse.move(from.x - 40, from.y, { steps: 4 })
+  await editor.page.mouse.wheel(0, 100_000)
+  await expect(last).toBeVisible()
+  await expect(first).toHaveCount(0)
+  const dot = await motion.childNamed(crowd, 'Dot 99')
+  const unmounted = (await motion.keyframeTimes(dot, 'opacity'))?.[1] ?? 0
+  expect(unmounted).toBeLessThan(1)
+  await editor.page.mouse.move(from.x - 80, from.y, { steps: 4 })
+  await editor.page.mouse.up()
+  const released = (await motion.keyframeTimes(dot, 'opacity'))?.[1] ?? 0
+  expect(released).toBeGreaterThan(0)
+  expect(released).toBeLessThan(unmounted)
+
+  await last.focus()
+  await editor.page.keyboard.press('Home')
+  await expect(first).toBeFocused()
 })
 
 test('leaving Motion leaves the timeline: layers draw and edit as they rest', async () => {

@@ -10,7 +10,7 @@ import {
 } from '@open-pencil/scene-graph/slides'
 
 import { float32Decimal } from '../basics'
-import { getOrCreateNodeGuid, type SceneNodeToKiwiContext } from '../export/context'
+import { claimNewGuid, getOrCreateNodeGuid, type SceneNodeToKiwiContext } from '../export/context'
 import { easingActionFields, easingFromAction, variableOf, variableRecord } from './motion'
 import { guidSchema, variableDataSchema } from './schema'
 
@@ -76,7 +76,7 @@ export function animationRecords(
   localIdCounter: { value: number }
 ): unknown[] {
   return slideBuild(context.graph, slide.id).map((step) => ({
-    id: { sessionID: 1, localID: localIdCounter.value++ },
+    id: claimNewGuid(1, localIdCounter, context.assignedGuidValues),
     // A first step that plays as the slide appears has no click to wait for.
     event: step.onClick
       ? { interactionType: 'ON_CLICK' }

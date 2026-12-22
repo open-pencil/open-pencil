@@ -1,1 +1,0 @@
-- `parseFigBuffer`, `createFigDocumentSession` and `materializeFigArchive` in `@open-pencil/fig` keep the images they read as views of the buffer they are given, so callers must not write into that buffer after the call (#2922).

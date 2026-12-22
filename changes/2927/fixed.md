@@ -1,1 +1,0 @@
-- On Linux, the hand and zoom cursors match the size of the system cursor on scaled screens.

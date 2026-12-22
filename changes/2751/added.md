@@ -1,1 +1,0 @@
-- The AI chat on an API model can use the tools of your MCP connections, and asks before each call with Allow and Deny (#2751).

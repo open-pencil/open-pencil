@@ -42,6 +42,41 @@ test('the minimap shows the page and moves the canvas from it', async ({ page })
   canvas.assertNoErrors()
 })
 
+test('the minimap pictures every screen of the page', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  const driver = minimapDriver(() => page)
+  await driver.build()
+  await expect(driver.minimap()).toBeVisible()
+  await expect(driver.minimap().locator('canvas')).toHaveScreenshot('minimap-page.png')
+  canvas.assertNoErrors()
+})
+
+test('the minimap shows a small frame whose layer reaches far out of it', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  const driver = minimapDriver(() => page)
+  await driver.buildOverflowing()
+  await expect(driver.minimap()).toBeVisible()
+  canvas.assertNoErrors()
+})
+
+test('the minimap shows the view on a page whose layers draw nothing', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  const driver = minimapDriver(() => page)
+  await driver.buildUndrawn()
+  await expect(driver.viewportRectangle()).toBeVisible()
+  canvas.assertNoErrors()
+})
+
+test('the minimap drops the picture of a document another one replaces', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  const driver = minimapDriver(() => page)
+  await driver.build()
+  await expect(driver.minimap()).toBeVisible()
+  expect(await driver.replaceDocument()).toBe(false)
+  await expect(driver.minimap()).toBeVisible()
+  canvas.assertNoErrors()
+})
+
 test('the minimap hides from its own menu and comes back from View', async ({ page }) => {
   const canvas = new CanvasHelper(page)
   const driver = minimapDriver(() => page)

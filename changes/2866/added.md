@@ -1,1 +1,0 @@
-- Agents that share one MCP connection can name themselves with `agent_name`, so each shows on the canvas under its own name.

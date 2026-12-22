@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test'
 
+import { CanvasHelper } from '#tests/helpers/canvas'
+import { frameHeaderDriver } from '#tests/helpers/canvas/frame-header/driver'
 import { expect, test } from '#tests/helpers/chat/fixture'
 
 const PILOT = 'tests/fixtures/vectorize/pilot_avatar.png'
@@ -35,6 +37,20 @@ test('the selection button mentions the selected layers, which history shows', a
   await expect
     .poll(() => chat.page.locator('html').getAttribute('data-last-chat-request'))
     .toContain(encodeURIComponent(nodeId))
+})
+
+test('Add to chat on a frame’s title mentions it in the message being written', async ({
+  configuredChat: chat
+}) => {
+  const { page } = chat
+  const frames = frameHeaderDriver(
+    () => page,
+    () => new CanvasHelper(page)
+  )
+  const id = await frames.scene.build('plainFrame', 'Checkout', 80, 120)
+  await frames.showTitles(['name'], ['chat'])
+  await frames.clickButton(id, 'chat')
+  await expect(chat.input.locator('[data-slot="chat-reference"]')).toHaveText('Checkout')
 })
 
 test('image drafts can be attached and removed', async ({ configuredChat: chat }) => {

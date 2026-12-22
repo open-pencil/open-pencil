@@ -1,1 +1,0 @@
-- A design JSX render with a `<Spec>` whose Markdown places a component instance finishes instead of hanging.

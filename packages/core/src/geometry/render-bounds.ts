@@ -510,7 +510,7 @@ function ancestorClip(graph: SceneGraph, node: SceneNode): VisualBounds | null |
   for (let current = node; ;) {
     if (!draws(current, 'figma')) return null
     const parent = current.parentId ? graph.getNode(current.parentId) : undefined
-    if (!parent) return clip
+    if (!parent || parent.type === 'CANVAS') return clip
     if (clipsChildren(parent)) {
       const box = mapVisualBounds(getWorldMatrix(parent, graph), {
         minX: 0,

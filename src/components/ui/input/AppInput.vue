@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends string | number">
 import { Primitive } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { normalizeClass, useSlots, useTemplateRef, type HTMLAttributes } from 'vue'
+import { computed, normalizeClass, useSlots, useTemplateRef, type HTMLAttributes } from 'vue'
 
 import { inputAdornment, inputTheme } from '@open-pencil/theme'
 
@@ -48,6 +48,9 @@ const {
 /** Numbers, addresses, and passwords read left to right in a mirrored interface too. */
 const LEFT_TO_RIGHT_TYPES = new Set<AppInputProps['type']>(['number', 'url', 'email', 'password'])
 
+/** The key code of a key an input method took. */
+const COMPOSING_KEY_CODE = 229
+
 defineOptions({ inheritAttrs: false })
 const input = useTemplateRef<HTMLInputElement>('input')
 defineExpose({
@@ -56,6 +59,8 @@ defineExpose({
   blur: () => input.value?.blur()
 })
 const slots = useSlots()
+/** A field of a panel's height, whose icon and text sit closer than a form's. */
+const dense = computed(() => density === 'compact' && (size === 'xs' || size === 'sm'))
 function inputClass() {
   return tv(inputTheme)({
     tone,
@@ -65,7 +70,7 @@ function inputClass() {
     // An instance's own input classes come last, so they can override the adornment padding.
     class: [
       !slots.leading && !slots.trailing ? normalizeClass(className) : '',
-      slots.leading ? 'ps-10' : '',
+      slots.leading ? (dense.value ? 'ps-7' : 'ps-10') : '',
       slots.trailing ? 'pe-10 [&::-webkit-search-cancel-button]:appearance-none' : '',
       ui?.input
     ]
@@ -73,6 +78,12 @@ function inputClass() {
 }
 
 const modelValue = defineModel<T>({ required: true })
+/** Enter that only confirms text an input method is composing is not the field's. */
+function onEnter(event: KeyboardEvent) {
+  // Safari sends that Enter once composing has ended, told apart by its key code alone.
+  if (!event.isComposing && event.keyCode !== COMPOSING_KEY_CODE) emit('enter', event)
+}
+
 const emit = defineEmits<{
   change: []
   enter: [event: KeyboardEvent]
@@ -90,7 +101,14 @@ const emit = defineEmits<{
       $slots.leading || $slots.trailing ? [inputAdornment.root, className, ui?.root] : undefined
     "
   >
-    <span v-if="$slots.leading" data-slot="leading" :class="[inputAdornment.leading, ui?.leading]"
+    <span
+      v-if="$slots.leading"
+      data-slot="leading"
+      :class="[
+        inputAdornment.leading,
+        inputAdornment.leadingInset[dense ? 'panel' : 'form'],
+        ui?.leading
+      ]"
       ><slot name="leading"
     /></span>
     <input
@@ -110,7 +128,7 @@ const emit = defineEmits<{
       :step="step"
       :class="inputClass()"
       @change="emit('change')"
-      @keydown.enter="emit('enter', $event)"
+      @keydown.enter="onEnter"
       @focus="emit('focus', $event)"
       @paste="emit('paste', $event)"
       @copy="emit('copy', $event)"

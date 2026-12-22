@@ -1,1 +1,0 @@
-- A file that uses a library keeps what it needs to tell what a newer version changes, so it lists the library and takes its updates on a computer that never read the version it uses.

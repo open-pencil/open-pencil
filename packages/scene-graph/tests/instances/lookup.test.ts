@@ -42,4 +42,14 @@ describe('copy lookup', () => {
     const found = expectDefined(resolveCopyPath(graph, instance, [cellInRow.id, badge.id]))
     expect(graph.getNode(expectDefined(found.componentId))?.name).not.toBe('Old')
   })
+
+  test('resolves a path whose segments are copies named from the instance before them', () => {
+    const { graph, cellInRow, instance } = rowWithSwappedBadge()
+    const [badgeInRow] = graph.getChildren(cellInRow.id)
+    const [cellCopy] = graph.getChildren(instance.id)
+    const [badgeCopy] = graph.getChildren(cellCopy.id)
+    const found = (path: string[]) => resolveCopyPath(graph, instance, path)?.id
+    expect(found([cellInRow.id, badgeInRow.id])).toBe(badgeCopy.id)
+    expect(found([badgeInRow.id])).toBe(badgeCopy.id)
+  })
 })

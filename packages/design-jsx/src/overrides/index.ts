@@ -245,6 +245,7 @@ function applyVisualOverrides(
 function applyTransformOverrides(props: LayerProps, o: Partial<SceneNode>): void {
   const rotation = props.rotate ?? props.rotation
   if (rotation !== undefined) o.rotation = rotation
+  if (props.skew !== undefined) o.skew = props.skew
   if (props.flipX !== undefined) o.flipX = props.flipX === true
   if (props.flipY !== undefined) o.flipY = props.flipY === true
 }

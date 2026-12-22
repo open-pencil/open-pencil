@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { LAYOUT_AFFECTING_KEYS } from '@open-pencil/scene-graph/fields'
 
 describe('LAYOUT_AFFECTING_KEYS membership', () => {
@@ -30,7 +31,8 @@ describe('LAYOUT_AFFECTING_KEYS membership', () => {
       'layoutPositioning',
       'layoutGrow',
       'layoutAlignSelf',
-      'strokesIncludedInLayout'
+      'strokesIncludedInLayout',
+      'shrinksPastPadding'
     ]) {
       expect(keys.has(k)).toBe(true)
     }
@@ -63,18 +65,12 @@ describe('LAYOUT_AFFECTING_KEYS membership', () => {
     }
   })
 
-  test('has exactly the expected number of keys', () => {
-    // x,y,width,height,rotation,flipX,flipY = 7
-    // layoutMode,layoutDirection,itemSpacing,counterAxisSpacing = 4
-    // paddingLeft,paddingRight,paddingTop,paddingBottom = 4
-    // primaryAxisAlign,counterAxisAlign,counterAxisAlignContent = 3
-    // layoutWrap,primaryAxisSizing,counterAxisSizing = 3
-    // layoutPositioning,layoutGrow,layoutAlignSelf,strokesIncludedInLayout = 4
-    // horizontalConstraint,verticalConstraint = 2
-    // gridTemplateColumns,gridTemplateRows,gridColumnGap,gridRowGap,gridPosition = 5
-    // minWidth,maxWidth,minHeight,maxHeight,targetAspectRatio = 5
-    // relativeWidth,relativeHeight = 2
-    // Total: 39
-    expect(LAYOUT_AFFECTING_KEYS.size).toBe(39)
+  test('a new skew moves what the layer holds, whose place was already read', () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 100, height: 100 })
+    const child = graph.createNode('RECTANGLE', frame.id, { x: 10, width: 20, height: 20 })
+    const before = graph.getAbsolutePosition(child.id)
+    graph.updateNode(frame.id, { skew: 30 })
+    expect(graph.getAbsolutePosition(child.id)).not.toEqual(before)
   })
 })

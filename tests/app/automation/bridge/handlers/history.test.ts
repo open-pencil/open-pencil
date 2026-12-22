@@ -65,6 +65,25 @@ describe('undo and redo', () => {
     expect(store.graph.getNode(node)?.opacity).toBe(0.5)
   })
 
+  test('wait while a layer is dragged, which undo would drop', async () => {
+    const tab = createTab()
+    const store = tab.store
+    const node = store.createShape('RECTANGLE', 0, 0, 100, 100)
+    await request('tool', {
+      document_id: tab.id,
+      name: 'update_node',
+      args: { id: node, opacity: 0.5 }
+    })
+    const drag = store.beginNodePreview('Resize')
+    drag.update(node, { width: 200 })
+
+    await expect(request('undo', { document_id: tab.id })).rejects.toThrow(
+      'A layer is being changed in the app'
+    )
+    drag.commit()
+    expect(store.graph.getNode(node)).toMatchObject({ width: 200, opacity: 0.5 })
+  })
+
   test('report nothing to redo on a fresh history', async () => {
     const tab = createTab()
     const response = await request('redo', { document_id: tab.id })

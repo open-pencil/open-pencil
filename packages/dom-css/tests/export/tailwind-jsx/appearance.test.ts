@@ -224,7 +224,7 @@ describe('Tailwind JSX appearance classes', () => {
       text: 'X',
       fontFamily: 'IBM Plex Sans'
     })
-    expect(tw(graph, node.id)).toContain('font-[IBM_Plex_Sans]')
+    expect(tw(graph, node.id)).toContain("font-['IBM_Plex_Sans']")
   })
 
   test('white color uses named class', () => {

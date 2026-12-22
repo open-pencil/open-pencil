@@ -41,6 +41,7 @@ export {
   ToggleGroup,
   Tooltip,
   type RekaElement,
+  type RekaInstanceProps,
   type RekaProps
 } from './behaviours/elements'
 

@@ -27,6 +27,7 @@ function movingSelection(drag: DragMove, dx: number, dy: number, editor: Editor)
       width: bounds.width,
       height: bounds.height,
       rotation: 0,
+      skew: 0,
       flipX: false,
       flipY: false
     })

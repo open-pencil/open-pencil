@@ -78,7 +78,9 @@ export async function createProviderUnifont(
   // In a page unifont sends provider requests to its hosted proxy; ours go through the host's
   // fetch, which reaches the providers itself.
   return createUnifont(providerFactories[provider](), {
-    throwOnError: false,
+    // Read from the store alone, a face it lacks is no failure: unifont throws it to the caller,
+    // which looks online next, rather than logging the refused network as an error.
+    throwOnError: reach === 'stored',
     apiBase: false,
     ...(store ? { storage: unifontStorage(store, provider, reach) } : {})
   })

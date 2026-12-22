@@ -1,1 +1,0 @@
-- Layers an agent places, and other large changes, appear on the canvas in one frame instead of tile by tile, and panning or zooming right after shows no holes where they are; a view that follows an agent shows where it lands whole.

@@ -1,1 +1,0 @@
-- An instance switched to values the set's default variant has lands on that default variant, as a new instance does (#2772).

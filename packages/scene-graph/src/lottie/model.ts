@@ -70,6 +70,8 @@ function describe(graph: LottieGraph, node: SceneNode, root: boolean): unknown {
       x: node.x,
       y: node.y,
       rotation: node.rotation,
+      // Only when it has one, so animations imported before layers could skew still match.
+      ...(node.skew !== 0 && { skew: node.skew }),
       flipX: node.flipX,
       flipY: node.flipY
     }),

@@ -19,6 +19,7 @@ export function createDefaultEditorSharedState(): EditorSharedState {
     presenceCursors: [],
     documentName: 'Untitled',
     designIssues: null,
+    textMatches: null,
     codeFocusNodeId: null,
     presentation: null,
     buildPreview: null,

@@ -228,7 +228,12 @@ function compileField(
   }
 }
 
-export function compileSchemaTables(schema: Schema, headers?: HeaderFields): CompiledSchema {
+export function compileSchemaTables(
+  schema: Schema,
+  headers?: HeaderFields,
+  options?: { readonly preserveUnknownEnums?: boolean }
+): CompiledSchema {
+  const preserveUnknownEnums = options?.preserveUnknownEnums
   const definitions = compileDefinitions(schema, headers)
   const byName = new Map(definitions.map((definition) => [definition.name, definition]))
   /**
@@ -262,20 +267,40 @@ export function compileSchemaTables(schema: Schema, headers?: HeaderFields): Com
         return bb.readVarInt64()
       case TYPE.UINT64:
         return bb.readVarUint64()
-      case TYPE.ENUM:
-        return (field.definition as CompiledDefinition).names[bb.readVarUint()] as RuntimeValue
+      case TYPE.ENUM: {
+        const code = bb.readVarUint()
+        const name = (field.definition as CompiledDefinition).names[code]
+        return (name ?? (preserveUnknownEnums ? code : undefined)) as RuntimeValue
+      }
       default:
         return decode(field.definition as CompiledDefinition, bb)
     }
   }
 
+  const zeroWidth = new Map<CompiledDefinition, boolean>()
+  const isZeroWidth = (field: CompiledField): boolean => {
+    const target = field.definition
+    if (target?.kind !== 'STRUCT') return false
+    const known = zeroWidth.get(target)
+    if (known !== undefined) return known
+    // Even an empty array encodes its count. Only by-value structs can take no bytes.
+    const empty = target.fields.every((inner) => !inner.isArray && isZeroWidth(inner))
+    zeroWidth.set(target, empty)
+    return empty
+  }
+
+  const readArrayLength = (field: CompiledField, bb: ByteBuffer): number => {
+    const length = bb.readVarUint()
+    // Every element must take a byte, or a few bytes could claim any number of elements.
+    if (length > bb.length - bb.offset || (length > 0 && isZeroWidth(field))) invalidMessage()
+    return length
+  }
+
   const read = (field: CompiledField, bb: ByteBuffer): RuntimeValue => {
     if (!field.isArray) return readValue(field, bb)
     if (field.type === TYPE.BYTE) return bb.readByteArray()
-    const length = bb.readVarUint()
-    const values: RuntimeValue[] = Array.from({ length })
-    for (let i = 0; i < length; i++) values[i] = readValue(field, bb)
-    return values
+    const length = readArrayLength(field, bb)
+    return Array.from({ length }, () => readValue(field, bb))
   }
 
   const skipValue = (field: CompiledField, bb: ByteBuffer): void => {
@@ -319,7 +344,7 @@ export function compileSchemaTables(schema: Schema, headers?: HeaderFields): Com
       bb.skipByteArray()
       return
     }
-    for (let length = bb.readVarUint(); length > 0; length--) skipValue(field, bb)
+    for (let length = readArrayLength(field, bb); length > 0; length--) skipValue(field, bb)
   }
 
   const readInto = (field: CompiledField, bb: ByteBuffer, result: RuntimeMessage): void => {
@@ -390,7 +415,10 @@ export function compileSchemaTables(schema: Schema, headers?: HeaderFields): Com
         return
       case TYPE.ENUM: {
         const target = field.definition as CompiledDefinition
-        const encoded = target.values.get(value as string)
+        const encoded =
+          preserveUnknownEnums && typeof value === 'number' && Object.is(value, value >>> 0)
+            ? value
+            : target.values.get(value as string)
         if (encoded === undefined)
           throw new Error(
             'Invalid value ' + JSON.stringify(value) + ' for enum ' + quote(target.name)
@@ -413,6 +441,7 @@ export function compileSchemaTables(schema: Schema, headers?: HeaderFields): Com
       return
     }
     const values = value as RuntimeValue[]
+    if (values.length > 0 && isZeroWidth(field)) invalidMessage()
     bb.writeVarUint(values.length)
     for (const item of values) writeValue(field, item, bb)
   }

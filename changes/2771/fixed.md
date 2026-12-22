@@ -1,1 +1,0 @@
-- Mitered corners where a vector's region outline turns at a junction are no longer cut off at the layer's edges (#2771).

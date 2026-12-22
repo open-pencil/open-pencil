@@ -340,6 +340,11 @@ export interface FileLoadOutcome {
   sentPages: string[]
 }
 
+/** A settled load, and whether the room's layers it brought in are in an earlier rooms' shape. */
+export interface SettledLoad extends FileLoadOutcome {
+  legacy: boolean
+}
+
 /**
  * Splits a load between the room and this peer. A loaded layer the room holds takes the room's
  * copy, unless the room has it on another page, where a peer moved it: there it waits for that
@@ -401,10 +406,10 @@ export function settleFileLoad(
  * The new instances of a load whose components the room changed: those whose component, or a
  * component nested in it, took one of `touched`. The rest match the file, as the load built them.
  */
-export function instancesToSync(
+export function loadedInstancesToSync(
   graph: SceneGraph,
-  outcome: FileLoadOutcome,
-  touched: Set<string>
+  newInstances: readonly string[],
+  touched: ReadonlySet<string>
 ): string[] {
   const components = new Set<string>()
   const pending = [...touched]
@@ -414,7 +419,7 @@ export function instancesToSync(
     components.add(component.id)
     appendAll(pending, graph.instanceIndex.get(component.id) ?? [])
   }
-  return outcome.newInstances.filter((id) => {
+  return newInstances.filter((id) => {
     const node = graph.getNode(id)
     const main = node ? instanceMainComponent(graph, node) : undefined
     return main !== undefined && components.has(main.id)

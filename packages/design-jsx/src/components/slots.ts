@@ -2,7 +2,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { componentPropertyDefinitions } from '@open-pencil/scene-graph/components'
 import { instanceSlotFrames, slotPropertyId, type SlotScope } from '@open-pencil/scene-graph/slots'
 
-import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '../definitions'
+import { elementProps } from '../elements'
 import { FRAGMENT, isTreeNode, slotElements, type TreeNode } from '../tree'
 import { namedDefinition } from './assignments'
 
@@ -36,8 +36,9 @@ export function instanceSlotFills(
 ): SlotFill[] {
   const children = layersIn(tree.children)
   const named = slotElements(tree)
+  const ownProps = elementProps('instance')
   for (const [name] of named)
-    if (DESIGN_JSX_SUPPORTED_PROPERTIES.has(name))
+    if (ownProps.has(name))
       throw new Error(
         `<Instance> cannot fill a slot named ${name} by name, since ${name} is a layer prop: rename the slot`
       )

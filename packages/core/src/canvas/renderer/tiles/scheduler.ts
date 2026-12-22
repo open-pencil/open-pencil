@@ -141,8 +141,8 @@ export class TileScheduler {
   }
 
   /**
-   * Runs queued jobs until `budgetMs` is spent. A job estimated to overrun it is skipped when a
-   * fallback exists, except that the frame's first job may overrun up to `firstJobLimitMs`: an
+   * Runs queued jobs until `budgetMs` is spent. A job estimated to overrun it is skipped unless
+   * nothing stands in for what the view shows, except that the frame's first job may overrun up to `firstJobLimitMs`: an
    * idle renderer sets no limit so it always makes progress, and a moving one sets a small one
    * so an affordable tile still fills in while the expensive ones ahead of it wait for idle.
    */
@@ -167,7 +167,7 @@ export class TileScheduler {
         metrics.staleJobsDiscarded++
         continue
       }
-      if (!mandatory && job.fallbackAvailable && elapsed + job.estimatedCost > budgetMs) {
+      if (!mandatory && elapsed + job.estimatedCost > budgetMs) {
         if (jobsExecuted > 0) {
           metrics.skippedWithFallback++
           break

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { parseInstanceLayerId, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { hasInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { adjustLayerForNewBinding } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -107,5 +107,9 @@ function boundCopy(
 }
 
 function overridden(instance: SceneNode, copy: SceneNode, field: string) {
-  return hasInstanceOverride(instance.instanceOverrides, instance.id, copy.id, field)
+  return hasInstanceOverride(
+    instance.instanceOverrides,
+    parseInstanceLayerId(copy.id)?.path ?? [],
+    field
+  )
 }

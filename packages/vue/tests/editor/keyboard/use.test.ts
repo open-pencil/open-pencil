@@ -543,4 +543,34 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.activeTool).toBe('SELECT')
     expect(press('KeyS', mod())).toBe(true)
   })
+
+  test('a control in a frame played in place keeps its keys, and Escape stops the frame', () => {
+    const editor = mountKeyboard()
+    const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      motionPresets: [{ kind: 'rotation', settings: {}, offset: 0 }]
+    })
+    editor.select([frame.id])
+    editor.playFrame(frame.id)
+    const island = document.createElement('div')
+    island.dataset.island = frame.id
+    const control = document.createElement('div')
+    control.tabIndex = 0
+    const field = document.createElement('input')
+    island.append(control, field)
+    document.body.append(island)
+
+    control.focus()
+    press('ArrowRight', { key: 'ArrowRight' })
+    press('KeyR', { key: 'r' })
+    expect(press('Space', { key: ' ' })).toBe(false)
+    expect(editor.graph.getNode(frame.id)?.x).toBe(0)
+    expect(editor.state.activeTool).toBe('SELECT')
+
+    // From a text field too, which keeps every other key.
+    field.focus()
+    press('Escape', { key: 'Escape' })
+    expect(editor.framePlay(frame.id).state).toBeNull()
+    expect([...editor.state.selectedIds]).toEqual([frame.id])
+    island.remove()
+  })
 })

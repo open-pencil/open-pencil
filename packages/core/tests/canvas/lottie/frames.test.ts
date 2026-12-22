@@ -13,7 +13,8 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { readLottie } from '@open-pencil/scene-graph/lottie'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { previewFrames } from '#core/editor/views/preview'
+import { createDefaultEditorState } from '#core/editor/state'
+import { previewPage } from '#core/editor/views/preview'
 import { importLottie } from '#core/io/formats/lottie/import'
 import { renderNodesToPixels, withHeadlessExport } from '#core/io/formats/raster'
 
@@ -141,6 +142,7 @@ describe('a Lottie frame on the canvas', () => {
     const pageId = graph.getPages()[0].id
     const still = composition([boxLayer(1, [0.2, 0.3, 0.9], { p: fixed([80, 60]) })])
     const { nodeId } = importLottie(graph, pageId, still, { name: 'Still', x: 0, y: 0 })
-    expect(previewFrames(graph, pageId)).toEqual([nodeId])
+    const frames = previewPage(graph, createDefaultEditorState(pageId)).frames
+    expect(frames).toEqual([{ frameId: nodeId, layerIds: [] }])
   })
 })

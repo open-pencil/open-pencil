@@ -1,0 +1,12 @@
+{
+  "attachImages": "إرفاق صور",
+  "removeImageAttachment": "إزالة الصورة {name}",
+  "dropImagesToAttach": "أفلت الصور لإرفاقها",
+  "dropImagesAfterReply": "أرفق الصور بعد الرد",
+  "dropImagesLimit": "حتى {count} صور لكل رسالة",
+  "viewAttachment": "عرض المرفق {name}",
+  "attachmentPreview": "معاينة المرفق",
+  "closeAttachmentPreview": "إغلاق معاينة المرفق",
+  "attachmentImageType": "اختر صورة PNG أو JPEG أو WebP.",
+  "attachmentImageSize": "يجب ألا يتجاوز حجم الصور 20 ميغابايت."
+}

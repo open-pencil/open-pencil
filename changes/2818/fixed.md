@@ -1,1 +1,0 @@
-- The desktop window can be dragged while the app is loading (#2818).

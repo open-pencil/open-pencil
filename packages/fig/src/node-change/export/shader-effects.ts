@@ -10,7 +10,7 @@ import {
 } from '@open-pencil/scene-graph/shaders'
 
 import { mergePluginData } from '../plugin-data'
-import { KIWI_EFFECT_TYPE, type SceneNodeToKiwiContext } from './context'
+import { claimNewGuid, KIWI_EFFECT_TYPE, type SceneNodeToKiwiContext } from './context'
 
 /**
  * Effects a frame standing in for its layer keeps, under the archive's names: those drawn around
@@ -66,7 +66,7 @@ export function shaderEffectFrameRecord(
     return null
   const parent = node.parentId ? context.graph.getNode(node.parentId) : undefined
   const record: KiwiNodeChange = {
-    guid: { sessionID: 1, localID: localIdCounter.value++ },
+    guid: claimNewGuid(1, localIdCounter, context.assignedGuidValues),
     parentIndex: {
       guid: nc.parentIndex.guid,
       position: orderKeyBetween(nc.parentIndex.position, nextOrderKey())

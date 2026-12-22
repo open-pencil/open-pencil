@@ -1,1 +1,0 @@
-- An MCP connection without a token saves while system credential access is paused, and a settings save that fails says why (#2751).

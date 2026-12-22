@@ -17,6 +17,7 @@ import type { DocumentKind, SceneNode } from '@open-pencil/scene-graph'
 import {
   MAX_FONT_SIZE,
   MAX_LAYOUT_ANGLE,
+  MAX_SKEW,
   MAX_LAYOUT_FACTOR,
   MAX_LAYOUT_LENGTH,
   MAX_LAYOUT_SPACING
@@ -297,6 +298,11 @@ export function layoutFactor(description: string) {
 /** A rotation in degrees, bounded so a typed value cannot overflow layout's arithmetic. */
 export function layoutAngle(description: string) {
   return boundedNumber(description, -MAX_LAYOUT_ANGLE, MAX_LAYOUT_ANGLE)
+}
+
+/** A skew in degrees, short of drawing the layer edge on. */
+export function layoutSkew(description: string) {
+  return boundedNumber(description, -MAX_SKEW, MAX_SKEW)
 }
 
 /** A font size in pixels, which text layout shapes and measures at. */

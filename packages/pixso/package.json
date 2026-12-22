@@ -1,0 +1,47 @@
+{
+  "name": "@open-pencil/pixso",
+  "version": "0.19.0-beta.2",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "bunx tsdown --config tsdown.config.ts",
+    "check": "bun run typecheck && bun run build",
+    "typecheck": "bunx tsc --noEmit -p tsconfig.json"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/open-pencil/open-pencil.git",
+    "directory": "packages/pixso"
+  },
+  "funding": "https://ko-fi.com/dannote",
+  "dependencies": {
+    "fflate": "^0.8.3",
+    "valibot": "^1.5.0"
+  },
+  "devDependencies": {
+    "@open-pencil/package-artifacts-tools": "workspace:*",
+    "@types/bun": "^1.5.0",
+    "tsdown": "^0.23.8",
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
+  },
+  "peerDependencies": {
+    "@open-pencil/kiwi": "workspace:*"
+  }
+}

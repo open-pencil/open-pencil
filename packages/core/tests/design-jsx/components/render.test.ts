@@ -215,8 +215,201 @@ describe('component rendering', () => {
     const [hidden] = await renderJSX(graph, '<Instance of="Eye" visible={false} />')
     expect(getNodeOrThrow(graph, hidden.id).visible).toBe(false)
     expect(getNodeOrThrow(graph, hidden.id).width).toBe(4)
+    expect(hidden.warnings).toEqual([
+      'Prop "visible" on <instance> is a layer prop and does not select a variant of Eye; select it with of="visible=false".'
+    ])
     const [chosen] = await renderJSX(graph, '<Instance of="visible=false" />')
     expect(getNodeOrThrow(graph, chosen.id).width).toBe(8)
+    expect(chosen.warnings).toBeUndefined()
+    // Naming the variant itself lets `visible` hide it without ambiguity.
+    const [explicitHidden] = await renderJSX(
+      graph,
+      '<Instance of="visible=true" visible={false} />'
+    )
+    expect(getNodeOrThrow(graph, explicitHidden.id).visible).toBe(false)
+    expect(explicitHidden.warnings).toBeUndefined()
+    // Binding `visible` to a parent component property is not a variant choice.
+    const [bound] = await renderJSX(
+      graph,
+      `<Component name="Wrapper"><Instance of="Eye" visible={property('Shown', false)} /></Component>`
+    )
+    expect(bound.warnings).toBeUndefined()
+  })
+
+  test('selects variants named like non-instance props such as size and step, and warns on case mismatch', async () => {
+    const graph = new SceneGraph()
+    await renderJSX(
+      graph,
+      `<Frame name="Lib" flex="row" gap={10}>
+        <ComponentSet name="Pill">
+          <Component name="size=sm" w={80} h={32} bg="#3366FF" />
+          <Component name="size=lg" w={160} h={48} bg="#FF3366" />
+        </ComponentSet>
+        <ComponentSet name="Stepper">
+          <Component name="step=1" w={40} h={40} bg="#00AA00" />
+          <Component name="step=3" w={120} h={40} bg="#AA0000" />
+        </ComponentSet>
+        <ComponentSet name="Button">
+          <Component name="Size=sm" w={80} h={32} />
+          <Component name="Size=lg" w={160} h={48} />
+        </ComponentSet>
+      </Frame>`
+    )
+
+    const [pill] = await renderJSX(graph, '<Instance of="Pill" size="lg" />')
+    expect(getNodeOrThrow(graph, pill.id).width).toBe(160)
+    expect(pill.warnings).toBeUndefined()
+    const pillJSX = sceneNodeToJSX(pill.id, graph)
+    expect(pillJSX).toContain('of="Pill" size="lg"')
+    const [pillCopy] = await renderJSX(graph, pillJSX)
+    expect(getNodeOrThrow(graph, pillCopy.id).width).toBe(160)
+
+    const [stepper] = await renderJSX(graph, '<Instance of="Stepper" step="3" />')
+    expect(getNodeOrThrow(graph, stepper.id).width).toBe(120)
+    expect(stepper.warnings).toBeUndefined()
+    const stepperJSX = sceneNodeToJSX(stepper.id, graph)
+    expect(stepperJSX).toContain('of="Stepper" step="3"')
+
+    await expect(renderJSX(graph, '<Instance of="Pill" size="xl" />')).rejects.toThrow(
+      'Pill has no variant size=xl'
+    )
+
+    const [wrongCase] = await renderJSX(graph, '<Instance of="Button" size="lg" />')
+    expect(getNodeOrThrow(graph, wrongCase.id).width).toBe(80)
+    expect(wrongCase.warnings).toEqual(['Unsupported prop "size" on <instance> is ignored.'])
+  })
+
+  test('assigns component properties named like text or artwork props without layer warnings', async () => {
+    const graph = new SceneGraph()
+    await renderJSX(
+      graph,
+      `<ComponentSet name="Chip">
+        <Component name="textAlign=narrow" w={80} h={32}>
+          <Text name="Title" text={property('label', 'Default')} />
+        </Component>
+        <Component name="textAlign=wide" w={160} h={32}>
+          <Text name="Title" text={property('label', 'Default')} />
+        </Component>
+      </ComponentSet>`
+    )
+    const [chip] = await renderJSX(graph, '<Instance of="Chip" textAlign="wide" label={42} />')
+    expect(chip.warnings).toBeUndefined()
+    expect(getNodeOrThrow(graph, chip.id).width).toBe(160)
+    expect(graph.getChildren(chip.id)[0]?.text).toBe('42')
+    const exported = sceneNodeToJSX(chip.id, graph)
+    expect(exported).toContain('of="Chip" textAlign="wide" label="42"')
+  })
+
+  test('warns when a layer prop has the name of a component property', async () => {
+    const graph = new SceneGraph()
+    await renderJSX(
+      graph,
+      `<Component name="Badge"><Text name="Dot" visible={property('mask', true)}>•</Text><Text name="Label" text={property('name', 'New')} /></Component>`
+    )
+    const [layerProp] = await renderJSX(graph, '<Instance of="Badge" name="First" mask={false} />')
+    expect(layerProp.warnings).toEqual([
+      'Prop "mask" on <instance> is a layer prop and does not set the component property mask; set it with properties={{ mask: … }}.'
+    ])
+    const [assigned] = await renderJSX(
+      graph,
+      '<Instance of="Badge" mask={false} properties={{ mask: false }} />'
+    )
+    expect(assigned.warnings).toBeUndefined()
+    expect(graph.getChildren(assigned.id)[0]?.visible).toBe(false)
+  })
+
+  test('orders a swap component named through a non-instance prop before the instance', async () => {
+    const graph = new SceneGraph()
+    const [, instance, , heart] = await renderJSX(
+      graph,
+      `<>
+        <Component name="Star" w={4} h={4} />
+        <Instance of="Card" content="Heart" />
+        <Component name="Card"><Instance name="Icon" of={property('content', 'Star')} /></Component>
+        <Component name="Heart" w={4} h={4} />
+      </>`
+    )
+    expect(instance.warnings).toBeUndefined()
+    const icon = graph.getChildren(instance.id).find((child) => child.type === 'INSTANCE')
+    expect(icon?.componentId).toBe(heart.id)
+  })
+
+  test('suggests the combined variant name when a layer prop collides alongside another variant prop', async () => {
+    const graph = new SceneGraph()
+    await renderJSX(
+      graph,
+      `<ComponentSet name="Toggle">
+        <Component name="size=sm, visible=true" w={10} h={10} />
+        <Component name="size=sm, visible=false" w={20} h={10} />
+        <Component name="size=lg, visible=true" w={30} h={10} />
+        <Component name="size=lg, visible=false" w={40} h={10} />
+      </ComponentSet>`
+    )
+    const [instance] = await renderJSX(graph, '<Instance of="Toggle" size="lg" visible={false} />')
+    expect(getNodeOrThrow(graph, instance.id).width).toBe(30)
+    expect(getNodeOrThrow(graph, instance.id).visible).toBe(false)
+    expect(instance.warnings).toEqual([
+      'Prop "visible" on <instance> is a layer prop and does not select a variant of Toggle; select it with of="size=lg, visible=false".'
+    ])
+  })
+
+  test('uses the variant ID in collision guidance when another component set shares the variant name', async () => {
+    const graph = new SceneGraph()
+    const [setA, setB] = await renderJSX(
+      graph,
+      `<>
+        <ComponentSet name="SetA">
+          <Component name="visible=hidden" w={10} h={10} />
+          <Component name="visible=false" w={20} h={10} />
+        </ComponentSet>
+        <ComponentSet name="SetB">
+          <Component name="visible=hidden" w={30} h={10} />
+          <Component name="visible=false" w={40} h={10} />
+        </ComponentSet>
+      </>`
+    )
+    const setBVariants = graph.getChildren(setB.id)
+    const setBFirst = setBVariants[0]
+    const setBFalse = setBVariants[1]
+    expect(setA.id).not.toBe(setB.id)
+    expect(setBFirst).toBeDefined()
+    expect(setBFalse).toBeDefined()
+
+    const [matched] = await renderJSX(graph, '<Instance of="SetB" visible={false} />')
+    expect(matched.warnings).toEqual([
+      `Prop "visible" on <instance> is a layer prop and does not select a variant of SetB; select it with of="${setBFalse?.id}".`
+    ])
+    const [followingAdvice] = await renderJSX(graph, `<Instance of="${setBFalse?.id}" />`)
+    expect(getNodeOrThrow(graph, followingAdvice.id).width).toBe(40)
+
+    const [fallback] = await renderJSX(graph, '<Instance of="SetB" visible={true} />')
+    expect(fallback.warnings).toEqual([
+      `Prop "visible" on <instance> is a layer prop and does not select a variant of SetB; select a variant directly, such as of="${setBFirst?.id}".`
+    ])
+  })
+
+  test('selects variants and warns on case mismatch for Reka group items', async () => {
+    const graph = new SceneGraph()
+    const [radio] = await renderJSX(
+      graph,
+      `<RadioGroup.Item name="Radio" modelValue="Checked">
+        <Component name="Checked=Off, size=sm" w={16} h={16} />
+        <Component name="Checked=On, size=lg" w={24} h={24} />
+      </RadioGroup.Item>`
+    )
+    const [group] = await renderJSX(
+      graph,
+      `<RadioGroup.Root name="Plan">
+        <RadioGroup.Item of="${radio.id}" Checked="On" size="lg" />
+        <RadioGroup.Item of="${radio.id}" Size="lg" />
+      </RadioGroup.Root>`
+    )
+    const [items] = graph.getChildren(group.id)
+    const chosen = graph
+      .getChildren(items?.id ?? '')
+      .map((item) => graph.getNode(item.componentId ?? '')?.name)
+    expect(chosen).toEqual(['Checked=On, size=lg', 'Checked=Off, size=sm'])
+    expect(group.warnings).toEqual(['Unsupported prop "Size" on <RadioGroup.Item> is ignored.'])
   })
 
   test('orders components inside Reka parts before the elements that name them', async () => {

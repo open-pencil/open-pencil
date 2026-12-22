@@ -28,6 +28,11 @@ const {
   searchPlaceholder = 'Search fonts…',
   emptySearchText,
   emptyFontsText,
+  accessPromptText = 'Allow local font access to browse installed fonts.',
+  accessDeniedText = 'Local font access is blocked for this site.',
+  accessUnsupportedText = 'Local fonts are not available in this browser.',
+  allowAccessLabel = 'Allow local fonts',
+  loadingLabel = 'Loading…',
   emptyFontsHint
 } = defineProps<{
   listFamilies: () => Promise<string[] | FontFamilyOption[]>
@@ -36,6 +41,16 @@ const {
   searchPlaceholder?: string
   emptySearchText?: string
   emptyFontsText?: string
+  /** Shown while the browser has not been asked for its installed fonts. */
+  accessPromptText?: string
+  /** Shown when the person or the browser refused access to installed fonts. */
+  accessDeniedText?: string
+  /** Shown when the browser cannot list installed fonts. */
+  accessUnsupportedText?: string
+  /** The button that asks for access to installed fonts. */
+  allowAccessLabel?: string
+  /** The same button while the fonts load. */
+  loadingLabel?: string
   emptyFontsHint?: string
 }>()
 
@@ -162,13 +177,13 @@ function familyOf(value: unknown): unknown {
           <div v-else-if="filtered.length === 0" :class="ui?.empty">
             <div>
               <p v-if="accessState === 'prompt'">
-                Allow local font access to browse installed fonts.
+                {{ accessPromptText }}
               </p>
               <p v-else-if="accessState === 'denied'">
-                Local font access is blocked for this site.
+                {{ accessDeniedText }}
               </p>
               <p v-else-if="accessState === 'unsupported'">
-                Local fonts are not available in this browser.
+                {{ accessUnsupportedText }}
               </p>
               <p v-else>{{ emptyFontsText ?? 'No local fonts available.' }}</p>
               <p v-if="emptyFontsHint" class="mt-1">{{ emptyFontsHint }}</p>
@@ -179,7 +194,7 @@ function familyOf(value: unknown): unknown {
                 :disabled="loading"
                 @click="requestAccess"
               >
-                {{ loading ? 'Loading…' : 'Allow local fonts' }}
+                {{ loading ? loadingLabel : allowAccessLabel }}
               </button>
             </div>
           </div>

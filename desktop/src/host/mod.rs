@@ -144,22 +144,20 @@ impl HostProcesses {
         };
         for (id, running) in stopped {
             app.state::<Permissions>().ended(app, id);
-            stop(&running);
+            let _ = stop(&running.child, running.pid);
         }
     }
 }
 
 /// Ends a program. One blocked on a write cannot give up its handle, so it ends by its pid.
-fn stop(running: &Running) {
-    match running.child.take() {
-        Some(child) => {
-            let _ = child.kill();
-        }
-        None => kill_pid(running.pid),
+fn stop(child: &Input, pid: u32) -> Result<(), String> {
+    match child.take() {
+        Some(child) => child.kill().map_err(|e| e.to_string()),
+        None => kill_pid(pid),
     }
 }
 
-fn kill_pid(pid: u32) {
+fn kill_pid(pid: u32) -> Result<(), String> {
     #[cfg(unix)]
     let mut command = std::process::Command::new("kill");
     #[cfg(unix)]
@@ -168,7 +166,14 @@ fn kill_pid(pid: u32) {
     let mut command = std::process::Command::new("taskkill");
     #[cfg(windows)]
     command.args(["/PID", &pid.to_string(), "/T", "/F"]);
-    let _ = crate::system::env::use_host_env(&mut command).status();
+    let status = crate::system::env::use_host_env(&mut command)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("Could not stop process {pid}: {status}"))
+    }
 }
 
 /// The editor's origin, which the MCP server lets call it. A `tauri://localhost` page has an
@@ -302,7 +307,7 @@ pub async fn host_start<R: Runtime>(
         if let Some(run) = previous {
             if let Some(process) = processes.lock().remove(&run.id) {
                 app.state::<Permissions>().ended(&app, run.id);
-                stop(&process);
+                let _ = stop(&process.child, process.pid);
             }
         }
     }
@@ -520,7 +525,8 @@ enum Later {
     Confirm(acp::ModeChange),
 }
 
-/// Stops a program.
+/// Stops a program. Its entry stays until it exits, so the page hears it close only once it has,
+/// which frees what it held, such as the MCP server's port.
 #[tauri::command]
 pub fn host_kill<R: Runtime>(
     app: AppHandle<R>,
@@ -529,17 +535,22 @@ pub fn host_kill<R: Runtime>(
     id: u32,
 ) -> Result<(), String> {
     from_editor(&webview, &capabilities)?;
-    app.state::<Permissions>().ended(&app, id);
     let processes = app.state::<HostProcesses>();
-    processes.forget_mcp(id);
-    let running = processes.lock().remove(&id);
-    if let Some(running) = running {
-        stop(&running);
-        let _ = running.events.send(HostEvent::Close {
-            code: None,
-            signal: None,
-        });
+    let target = processes
+        .lock()
+        .get(&id)
+        .map(|running| (running.child.clone(), running.pid));
+    let Some((child, pid)) = target else {
+        return Ok(());
+    };
+    // A program that exited as it was stopped is stopped all the same.
+    if let Err(error) = stop(&child, pid) {
+        if processes.lock().contains_key(&id) {
+            return Err(error);
+        }
     }
+    app.state::<Permissions>().ended(&app, id);
+    processes.forget_mcp(id);
     Ok(())
 }
 

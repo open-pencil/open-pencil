@@ -21,6 +21,8 @@ export interface FileTab {
   loaded: string[]
   /** How many layers the room holds, as this tab's copy of it has them. */
   nodes: () => number
+  /** This tab's copy of the room. */
+  room: () => Y.Doc
 }
 
 /** What a tab does to its editor before it joins the room. */
@@ -86,11 +88,13 @@ export async function withFileTabs(
         },
         joinRoom: receiveAfter ? receivingAfter(rooms.join, receiveAfter) : rooms.join
       })
+      const ydoc = () => expectDefined(room, 'room')
       const tab: FileTab = {
         store,
         session,
         loaded,
-        nodes: () => expectDefined(room, 'room').getMap('nodes').size
+        nodes: () => ydoc().getMap('nodes').size,
+        room: ydoc
       }
       tabs.push(tab)
       await rooms.settle()

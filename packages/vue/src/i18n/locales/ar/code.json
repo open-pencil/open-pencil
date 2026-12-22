@@ -23,5 +23,10 @@
   "noSelection": "حدّد طبقة لرؤية الكود الخاص بها",
   "noSelectionDesignJSX": "أو اكتب Design JSX لإضافة طبقات جديدة إلى الصفحة.",
   "noSelectionComponents": "تُولَّد مكوّنات {framework} للطبقات المحددة.",
-  "writeJSX": "كتابة JSX"
+  "writeJSX": "كتابة JSX",
+  "unlockToEdit": "ألغِ قفل الطبقات المحددة ومحتوياتها قبل تعديل الكود.",
+  "sameParentToEdit": "حدّد طبقات لها العنصر الأصل نفسه قبل تعديل الكود.",
+  "unknownProperty": "خاصية OpenPencil غير معروفة: “{name}”.",
+  "unknownElement": "عنصر OpenPencil غير معروف: <{name}>.",
+  "invalidSyntax": "صياغة JSX غير صالحة."
 }

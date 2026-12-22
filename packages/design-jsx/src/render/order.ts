@@ -3,7 +3,7 @@ import { compact, isPlainObject, isString, pull, range, uniq } from 'es-toolkit'
 import { namesComponent, rekaRole } from '../behaviours'
 import { isComponentProperty } from '../components/properties'
 import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '../definitions'
-import { elementNodeType } from '../elements'
+import { elementNodeType, elementProps } from '../elements'
 import { isLayerRef, type LayerRef } from '../refs'
 import { childElements, type TreeNode } from '../tree'
 
@@ -37,9 +37,13 @@ function ownUse(node: TreeNode): ComponentUse {
   }
   const of = props.component ?? props.componentId ?? props.of
   const component = isComponentProperty(of) ? of.defaultValue : of
+  const ownProps =
+    node.type === 'instance' || namesComponent(props)
+      ? elementProps('instance')
+      : DESIGN_JSX_SUPPORTED_PROPERTIES
   const assigned = [
     ...Object.entries(props)
-      .filter(([key]) => !DESIGN_JSX_SUPPORTED_PROPERTIES.has(key))
+      .filter(([key]) => !ownProps.has(key))
       .map(([, value]) => value),
     ...(isPlainObject(props.properties) ? Object.values(props.properties) : [])
   ]

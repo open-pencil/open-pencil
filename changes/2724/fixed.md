@@ -1,1 +1,0 @@
-- Keep middle-button panning active when the pointer moves beyond the canvas.

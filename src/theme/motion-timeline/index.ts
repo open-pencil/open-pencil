@@ -21,9 +21,12 @@ export default {
     tickLabel: 'absolute top-3 -translate-x-1/2 text-2xs text-muted tabular-nums',
     playhead: ['top-0 block h-3 w-2.5 rounded-b-sm bg-accent', focusStyles.ringStrong],
     zoom: 'flex shrink-0 items-center gap-0.5 border-s border-border px-1.5',
-    body: 'relative flex min-h-0 flex-1 overflow-x-hidden overflow-y-auto',
-    tree: 'relative min-w-0 flex-1',
-    row: ['group/row grid grid-cols-[var(--timeline-heads)_minmax(0,1fr)]', focusStyles.ringInset],
+    body: 'relative flex min-h-0 flex-1',
+    tree: 'min-w-0 flex-1 overflow-x-hidden overflow-y-auto',
+    row: [
+      'group/row grid w-full grid-cols-[var(--timeline-heads)_minmax(0,1fr)]',
+      focusStyles.ringInset
+    ],
     head: 'flex h-7 min-w-0 items-center gap-1 border-e border-border pe-1.5 ps-7 text-muted group-data-current/row:bg-hover group-data-current/row:text-surface',
     layerHead: 'ps-1.5 text-surface',
     disclosure: 'flex size-4 shrink-0 items-center justify-center text-muted',

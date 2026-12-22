@@ -34,9 +34,10 @@ the canonical spinbutton ARIA contract, keyboard/focus handlers, and `data-editi
 
 ## Expressions and keyboard
 
-Committed input accepts absolute arithmetic such as `12*8+4`, relative operations such as
-`+10`, `-4`, `*2`, and `/3`, and percentages such as `50%` when `max` is finite. The parser only
-accepts numbers, parentheses, and `+ - * /`; it never evaluates JavaScript.
+Committed input accepts arithmetic such as `12*8+4`, operations on the current value such as `*2`
+and `/3`, and percentages such as `50%` when `max` is finite. The parser only
+accepts numbers, parentheses, and `+ - * /`; it never evaluates JavaScript. A leading `-` or
+`+` is the number's sign, so `-20` sets -20 whatever the field held.
 
 Arrow keys step by `step`. Shift multiplies the step by 10 and Alt multiplies it by 0.1. Enter
 commits and Escape restores the interaction-start value.

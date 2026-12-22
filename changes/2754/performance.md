@@ -1,1 +1,0 @@
-- The first render of a page with tens of thousands of layers no longer stalls for minutes while tile pictures are recorded (#2754).

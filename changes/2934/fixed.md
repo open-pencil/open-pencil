@@ -1,1 +1,0 @@
-- Imported HTML keeps focus rings around bordered buttons and fields, and a box's shadow no longer shows through its translucent background.

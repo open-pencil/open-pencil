@@ -54,11 +54,19 @@ export function getStrokeJoinEntity(r: SkiaRenderer, join: string | undefined): 
   }
 }
 
+/**
+ * A stroke's dashes as CanvasKit takes them, or none for a solid line. Lengths that are all zero,
+ * negative, or not finite make no dash: Skia refuses them, and the line is drawn solid. Skia reads
+ * lengths as 32-bit floats, in which a tiny one is zero and a huge sum is infinite.
+ */
 export function normalizeDashPattern(dash: readonly number[] | undefined): number[] {
   if (!dash || dash.length === 0) return []
   // Figma permits odd-length alternating patterns; CanvasKit requires the
   // on/off interval list to contain a pair for every cycle.
-  return dash.length % 2 === 0 ? [...dash] : [...dash, ...dash]
+  const pattern = dash.length % 2 === 0 ? [...dash] : [...dash, ...dash]
+  const period = pattern.reduce((sum, length) => Math.fround(sum + Math.fround(length)), 0)
+  if (!Number.isFinite(period) || period <= 0 || pattern.some((length) => length < 0)) return []
+  return pattern
 }
 
 /** How far a stroke's middle lies inside the shape it outlines. */

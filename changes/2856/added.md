@@ -1,1 +1,0 @@
-- `open-pencil export -f storybook --csf 4` writes type-safe CSF 4 stories for React and Vue projects whose `.storybook/preview.ts` uses `definePreview()`; `--preview` names where the stories import it from.

@@ -13,7 +13,8 @@ export const COMPONENT_STYLINGS = ['css', 'tailwind', 'tailwind-variants'] as co
 export type ComponentStyling = (typeof COMPONENT_STYLINGS)[number]
 
 /** Where a layer's shader plays: filling the layer, beneath its content, inside its corners. */
-export const SHADER_UTILITIES = 'pointer-events-none absolute inset-0 -z-10 rounded-[inherit]'
+export const SHADER_UTILITIES =
+  'pointer-events-none absolute inset-0 -z-10 rounded-[inherit] [corner-shape:inherit]'
 
 /**
  * The class each of a component's readable class names stands for. Styled with a stylesheet, a

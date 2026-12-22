@@ -2,7 +2,7 @@ import { copyEffects, copyFills, copyStrokes } from '../copy'
 import type { SceneGraph } from '../graph'
 import type { Effect, Fill, SceneNode } from '../types'
 import { setEffectFieldValue } from './effects'
-import { motionAt } from './evaluate'
+import { layerMotionAt, motionLayerIds } from './evaluate'
 import { MOTION_FIELD_REST, motionTarget, type MotionField, type MotionTarget } from './fields'
 import type { MotionPreset } from './presets'
 import { shapeOnLayer } from './shape'
@@ -159,10 +159,22 @@ export function animatedLayersAt(
   rootId: string,
   time: number
 ): Map<string, AnimatedLayer> {
+  return animatedLayersOf(graph, motionLayerIds(graph, rootId), time)
+}
+
+/**
+ * The layers `ids` names as they are drawn at `time`, for a caller that keeps the list of
+ * animated layers between frames, as `motionLayerIds` finds them.
+ */
+export function animatedLayersOf(
+  graph: SceneGraph,
+  ids: readonly string[],
+  time: number
+): Map<string, AnimatedLayer> {
   const layers = new Map<string, AnimatedLayer>()
-  for (const [id, values] of motionAt(graph, rootId, time)) {
+  for (const id of ids) {
     const node = graph.getNode(id)
-    if (node) layers.set(id, animatedLayer(node, values, time))
+    if (node) layers.set(id, animatedLayer(node, layerMotionAt(node, time, graph), time))
   }
   return layers
 }

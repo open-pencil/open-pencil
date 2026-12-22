@@ -33,6 +33,7 @@
   "toggleUI": "UIの切り替え",
   "moveToPage": "ページへ移動",
   "autoArrange": "自動配置",
+  "isometric": "アイソメトリック",
   "createInstance": "インスタンスを作成",
   "hide": "非表示",
   "show": "表示",
@@ -81,6 +82,10 @@
   "snapToObjects": "オブジェクトにスナップ",
   "snapToPixelGrid": "ピクセルグリッドにスナップ",
   "renameSelection": "選択範囲の名前を変更…",
+  "find": "検索…",
+  "findNext": "次を検索",
+  "findPrevious": "前を検索",
+  "findAndReplace": "検索と置換…",
   "rulers": "ルーラー",
   "minimap": "ミニマップ",
   "hideMinimap": "ミニマップを隠す",
@@ -110,5 +115,6 @@
   "community": "Discord コミュニティ",
   "github": "GitHub の OpenPencil",
   "newBoard": "新規ボード",
-  "toggleAIChat": "AIチャットの切り替え"
+  "toggleAIChat": "AIチャットの切り替え",
+  "playSelectedFrame": "選択したフレームを再生"
 }

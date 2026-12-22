@@ -28,7 +28,14 @@ import {
 import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
-import { cssColor, fillToCSS, letterSpacingToCSS, lineHeightToCSS, showsOnlyShaders } from './css'
+import {
+  cssColor,
+  cssFontFamily,
+  fillToCSS,
+  letterSpacingToCSS,
+  lineHeightToCSS,
+  showsOnlyShaders
+} from './css'
 import type { FieldCSS } from './paint-style'
 
 /** The character styles CSS writes, as a text layer and its runs hold them. */
@@ -202,7 +209,7 @@ function characterCSS(
     color: showsOnlyShaders(style.fills)
       ? 'transparent'
       : (fillToCSS(style.fills.find(isDrawnPaint), profile) ?? ''),
-    'font-family': style.fontFamily,
+    'font-family': cssFontFamily(style.fontFamily),
     'font-size': px(style.fontSize),
     'font-weight': String(style.fontWeight),
     'font-style': style.italic ? 'italic' : 'normal',

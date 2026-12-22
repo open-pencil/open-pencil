@@ -16,5 +16,6 @@
   "bucket": "バケット",
   "region": "リージョン",
   "accessKeyID": "アクセスキー ID",
-  "secretAccessKey": "シークレットアクセスキー"
+  "secretAccessKey": "シークレットアクセスキー",
+  "providerS3Description": "AWS S3、Backblaze B2、Cloudflare R2、MinIO、および互換ストレージ"
 }

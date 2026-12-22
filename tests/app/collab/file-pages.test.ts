@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
+import type * as Y from 'yjs'
+
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { isLegacyInstanceLayer } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import type { EditorStore } from '@/app/editor/session'
@@ -161,6 +164,31 @@ describe('pages a tab loads from its file in a room', () => {
       const third = await open()
       await loadPages(third.store, settle, 'Screens', 'Components')
       expect(named(third.store.graph, 'Body')).toEqual([])
+    })
+  })
+
+  test('convert the earlier layers of a room that a page load brings in', async () => {
+    await withTabs(async (open, settle) => {
+      const first = await open()
+      await loadPages(first.store, settle, 'Components', 'Screens')
+      const primaryId = expectDefined(named(first.store.graph, 'Primary')[0], 'instance').id
+      const next = await open()
+      first.session.dispose()
+      await settle()
+      // A peer of an earlier build, which kept copies' overrides apart, writes the instance.
+      const ynode = next.room().getMap<Y.Map<unknown>>('nodes').get(primaryId)
+      expectDefined(ynode, 'room instance').set('instanceOverrides', {
+        self: [],
+        layers: [],
+        descendants: []
+      })
+      await settle()
+
+      expect(next.store.isPagePending(pageNamed(next.store, 'Screens'))).toBe(true)
+      await loadPages(next.store, settle, 'Components', 'Screens')
+      const primary = expectDefined(next.store.graph.getNode(primaryId), 'instance')
+      expect(isLegacyInstanceLayer(next.store.graph, primary)).toBe(false)
+      expect(ynode?.get('instanceOverrides')).not.toHaveProperty('descendants')
     })
   })
 })

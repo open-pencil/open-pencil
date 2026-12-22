@@ -8,16 +8,18 @@ import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 import type { CollabEditor } from './editor'
 import {
   createHeldBackLayers,
-  instancesToSync,
   isLayerEdited,
+  loadedInstancesToSync,
   markEditedLayers,
   markRoomPages,
-  observeEditedLayers,
   settleFileLoad,
   type FileLoad,
-  type FileLoadOutcome
+  type FileLoadOutcome,
+  type SettledLoad
 } from './file-pages'
+import { hasLegacyInstanceLayers, migrateRoomInstanceLayers } from './instance-layers'
 import { decodeNodeFromYjs, DOCUMENT_NODE_FIELDS, syncEncodedNodeToYMap } from './node/codec'
+import type { YImages } from './remote-changes'
 import { FILE_LOAD_ORIGIN } from './saves'
 import {
   claimRoot,
@@ -46,21 +48,7 @@ import {
   type LocalEdit,
   type SharedTree
 } from './shared-tree/sync'
-
-type YImages = Y.Map<Uint8Array>
-
-type YjsObserverOptions = {
-  editor: CollabEditor
-  ynodes: YNodes
-  yimages: YImages
-  /** Whether the room names an image by reference, which keeps it when its bytes leave. */
-  hasImageRef?: (name: string) => boolean
-  getSuppressYjsEvents: () => boolean
-  setSuppressGraphSync: (value: boolean) => void
-  applyYjsToGraph: (events: Y.YEvent<Y.Map<unknown>>[]) => void
-  /** Called with the layers the room newly records as edited by a peer. */
-  followEditedLayers?: (ids: string[]) => void
-}
+import { logCollabSyncError } from './sync-errors'
 
 type YjsGraphSyncOptions = {
   getEditor: () => CollabEditor
@@ -75,72 +63,6 @@ type YjsGraphSyncOptions = {
    * the editor shows.
    */
   onApplied?: () => void
-}
-
-function logCollabSyncError(context: string, error: unknown) {
-  console.error(`[Collab] ${context}:`, error)
-}
-
-export function registerYjsObservers({
-  editor,
-  ynodes,
-  yimages,
-  hasImageRef,
-  getSuppressYjsEvents,
-  setSuppressGraphSync,
-  applyYjsToGraph,
-  followEditedLayers
-}: YjsObserverOptions): () => void {
-  function onNodes(events: Y.YEvent<Y.Map<unknown>>[]) {
-    if (getSuppressYjsEvents()) return
-    setSuppressGraphSync(true)
-    try {
-      // A collaborator's change is never an edit in progress here, such as an agent's, and it
-      // carries what its edit derived, such as the layers instances gained from a component.
-      editor.graph.applyPeerChangesDuring(() => applyYjsToGraph(events))
-      editor.requestRender()
-    } catch (error) {
-      logCollabSyncError('Failed to apply remote graph changes', error)
-    } finally {
-      setSuppressGraphSync(false)
-    }
-  }
-
-  function onImages(event: Y.YMapEvent<Uint8Array>) {
-    if (getSuppressYjsEvents()) return
-    try {
-      for (const [key, change] of event.changes.keys) {
-        if (change.action === 'add' || change.action === 'update') {
-          const data = yimages.get(key)
-          if (data) editor.graph.images.set(key, new Uint8Array(data))
-        } else if (!hasImageRef?.(key)) {
-          editor.graph.images.delete(key)
-        }
-      }
-      editor.requestRender()
-    } catch (error) {
-      logCollabSyncError('Failed to apply remote image changes', error)
-    }
-  }
-
-  function onEditedLayers(ids: string[]) {
-    if (getSuppressYjsEvents()) return
-    try {
-      followEditedLayers?.(ids)
-    } catch (error) {
-      logCollabSyncError('Failed to follow edited layers', error)
-    }
-  }
-
-  ynodes.observeDeep(onNodes)
-  yimages.observe(onImages)
-  const stopEditedLayers =
-    followEditedLayers && ynodes.doc ? observeEditedLayers(ynodes.doc, onEditedLayers) : undefined
-  return () => {
-    ynodes.unobserveDeep(onNodes)
-    yimages.unobserve(onImages)
-    stopEditedLayers?.()
-  }
 }
 
 export function createYjsGraphSync({
@@ -302,11 +224,12 @@ export function createYjsGraphSync({
     }
   }
 
-  function applyYjsToGraph(events: Y.YEvent<Y.Map<unknown>>[]) {
+  /** Applies the room's changes; true when they brought layers in an older room's shape. */
+  function applyYjsToGraph(events: Y.YEvent<Y.Map<unknown>>[]): boolean {
     const editor = getEditor()
     const ydoc = getYdoc()
     const ynodes = getYnodes()
-    if (!ydoc || !ynodes) return
+    if (!ydoc || !ynodes) return false
     const changed = new Set<string>()
     const deleted = new Set<string>()
     for (const event of events) {
@@ -317,8 +240,7 @@ export function createYjsGraphSync({
         }
         continue
       }
-      // The path from the nodes map starts with the layer's id, whether its own field changed
-      // or an entry of its nested parents map did.
+      // The path from the nodes map starts with the layer's id, for its fields or its parents map.
       const [nodeId] = event.path
       if (typeof nodeId === 'string') changed.add(nodeId)
     }
@@ -337,6 +259,7 @@ export function createYjsGraphSync({
     // A page load a peer's edit asked for earlier may have failed; the room's change retries it.
     waiting.retry()
     onApplied?.()
+    return hasLegacyInstanceLayers(editor.graph, changed)
   }
 
   /** A new layer under a file layer that waits for its page waits with it, children and all. */
@@ -400,7 +323,7 @@ export function createYjsGraphSync({
    * its copy, those it holds otherwise give way, and the room's layers that waited for the load
    * join the graph. Returns what of the load to send to the room.
    */
-  function settleLoad(load: FileLoad): FileLoadOutcome | null {
+  function settleLoad(load: FileLoad): SettledLoad | null {
     const graph = getEditor().graph
     const ydoc = getYdoc()
     const ynodes = getYnodes()
@@ -443,16 +366,22 @@ export function createYjsGraphSync({
     waiting.locateUnbuilt(isPagePending)
     waiting.retry()
     onApplied?.()
-    return { ...outcome, newInstances: instancesToSync(graph, outcome, touched) }
+    return {
+      ...outcome,
+      newInstances: loadedInstancesToSync(graph, outcome.newInstances, touched),
+      legacy: hasLegacyInstanceLayers(graph, changed)
+    }
   }
 
   /**
-   * Syncs a load's new instances whose components the room changed, so they show the room's
-   * components rather than the file's. What sync adds or removes is an edit of this peer's like
-   * any other, and reaches the room as one.
+   * Converts the room's layers a load brought in that are in the shape earlier rooms shared, as
+   * a collaborator's change does, and syncs the load's new instances whose components the room
+   * changed, so they show the room's components rather than the file's. What either changes is
+   * an edit of this peer's like any other, and reaches the room as one.
    */
-  function syncLoadedInstances(outcome: FileLoadOutcome) {
+  function syncLoadedInstances(outcome: SettledLoad) {
     const graph = getEditor().graph
+    if (outcome.legacy) migrateRoomInstanceLayers(graph)
     for (const id of outcome.newInstances) if (graph.getNode(id)) graph.syncInstance(id)
   }
 

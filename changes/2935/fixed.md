@@ -1,2 +1,0 @@
-- `openpencil` commands that fail print the reason instead of a stack trace.
-- `openpencil export` and `openpencil convert` create the folders their output path names.

@@ -1,1 +1,0 @@
-- Opening a `.fig` holds its images once, as part of the file's bytes, instead of copying each image, so files with many images open with much less memory (#2922).

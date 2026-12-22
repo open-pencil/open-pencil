@@ -6,8 +6,13 @@ import {
   updateLibraryDefinitions
 } from '@open-pencil/core/library'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-import { hasInstanceOverride, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
-import { getInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  getLayerOverride,
+  hasInstanceOverride,
+  recordInstanceOverride
+} from '@open-pencil/scene-graph/instances'
+import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 /** A library whose button holds an icon instance, a label and two notes, with two icon components. */
 function library() {
@@ -144,16 +149,7 @@ describe('updating library definitions keeps the overrides of their instances', 
       recordInstanceOverride(graph, label.id, ['fills', 'opacity', 'boundVariables'])
     })
     const label = layer(graph, instance, 'Label')
-    const owner = graph.getNode(instance)
-    if (!owner) throw new Error('Expected the instance')
-    expect(
-      getInstanceOverride(
-        owner.instanceOverrides,
-        instance,
-        label.id,
-        'boundVariables/fills/0/color'
-      )
-    ).toBe(accent)
+    expect(getLayerOverride(graph, label, 'boundVariables/fills/0/color')).toBe(accent)
     expect(label.variableBindingScales.opacity).toBe(2)
   })
 
@@ -167,6 +163,52 @@ describe('updating library definitions keeps the overrides of their instances', 
       ({ graph, button }) => graph.deleteNode(layer(graph, button, 'Note', 1).id)
     )
     expect(graph.getChildren(instance).map((node) => node.name)).toEqual(['Icon', 'Label', 'Note'])
-    expect(graph.getNode(instance)?.instanceOverrides.descendants.size).toBe(0)
+    expect(graph.getNode(instance)?.instanceOverrides.layers.size).toBe(0)
   })
+
+  test('gives a layer it adds inside a nested instance the value the definition overrides', async () => {
+    const { graph, instance } = await updated(
+      () => undefined,
+      ({ graph, button }) => {
+        const zap = [...graph.getAllNodes()].find((node) => node.name === 'Zap')
+        graph.createNode('ELLIPSE', zap?.id ?? '', { name: 'Dot', width: 4, height: 4 })
+        graph.syncInstances(zap?.id ?? '')
+        const dot = layer(graph, layer(graph, button, 'Icon').id, 'Dot')
+        graph.updateNode(dot.id, { opacity: 0.3 })
+        recordInstanceOverride(graph, dot.id, ['opacity'])
+      }
+    )
+    const button = graph.getNode(instance)?.componentId ?? ''
+    expect(layer(graph, layer(graph, button, 'Icon').id, 'Dot').opacity).toBe(0.3)
+    expect(layer(graph, layer(graph, instance, 'Icon').id, 'Dot').opacity).toBe(0.3)
+  })
+})
+
+test('a slot the library adds inside a nested instance arrives with the content it was given', async () => {
+  const { graph, instance } = await updated(
+    () => undefined,
+    ({ graph: source, button }) => {
+      const icon = layer(source, button, 'Icon')
+      const zap = expectDefined(source.getNode(icon.componentId ?? ''))
+      source.updateNode(zap.id, {
+        componentPropertyDefinitions: [{ id: 'body', name: 'Body', type: 'SLOT', defaultValue: '' }]
+      })
+      source.createNode('FRAME', zap.id, {
+        name: 'Body',
+        componentPropertyReferences: [{ propertyId: 'body', field: 'SLOT_CONTENT' }]
+      })
+      source.syncInstances(zap.id)
+      source.syncInstances(button)
+      const scope = slotScope(source, layer(source, icon.id, 'Body').id)
+      if (scope.kind !== 'slot') throw new Error('Expected a slot')
+      claimSlotContent(source, scope)
+      source.createNode('TEXT', scope.frame.id, { name: 'Badge', text: 'New' })
+    }
+  )
+  const body = (parentId: string) => layer(graph, layer(graph, parentId, 'Icon').id, 'Body')
+  const component = expectDefined(
+    graph.getNode(expectDefined(graph.getNode(instance)).componentId ?? '')
+  )
+  for (const parentId of [component.id, instance])
+    expect(graph.getChildren(body(parentId).id).map((node) => node.text)).toEqual(['New'])
 })

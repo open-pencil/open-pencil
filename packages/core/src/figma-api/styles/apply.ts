@@ -69,7 +69,7 @@ export function styleChanges(
   }
   const style = graph.getSharedStyleNode(styleId, sharedStyleTypeForKind(kind))
   if (!style) return null
-  const patch = sharedStylePatch(kind, node, styleId, style)
+  const patch = sharedStylePatch(graph, kind, node, styleId, style)
   return wholeText ? layerTextStyleChanges(node, patch) : patch
 }
 
@@ -220,7 +220,7 @@ export function restyleUsers(graph: SceneGraph, style: SceneNode, update: LayerU
     style,
     update,
     // A layer's own fields only: its ranges keep the values they set themselves.
-    (node, kind) => sharedStylePatch(kind, node, id, style),
+    (node, kind) => sharedStylePatch(graph, kind, node, id, style),
     rangePatch,
     (node, kind) => bindStyleVariables(graph, node, kind, id)
   )

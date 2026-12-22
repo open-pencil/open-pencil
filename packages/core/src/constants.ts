@@ -156,6 +156,15 @@ export const FLASH_PADDING = 5
 export const FLASH_OVERSHOOT = 30
 export const FLASH_RADIUS = 4
 
+/** Find's marks, in the yellow and orange Figma gives them. */
+export const TEXT_MATCH_COLOR = { r: 0.988, g: 0.89, b: 0.267, a: 1 } satisfies Color
+export const TEXT_MATCH_CURRENT_COLOR = { r: 0.965, g: 0.604, b: 0.18, a: 1 } satisfies Color
+export const TEXT_MATCH_FILL_ALPHA = 0.3
+/** Marks on text too small to read have no edge, so they are filled more strongly. */
+export const TEXT_MATCH_PLAIN_ALPHA = 0.6
+export const TEXT_MATCH_PADDING = 2
+export const TEXT_MATCH_RADIUS = 3
+
 export const ISSUE_ERROR_COLOR = { r: 0.949, g: 0.282, b: 0.133, a: 1 } satisfies Color // #F24822
 export const ISSUE_WARNING_COLOR = { r: 1, g: 0.702, b: 0.078, a: 1 } satisfies Color // #FFB314
 export const ISSUE_INFO_COLOR = { r: 0.55, g: 0.55, b: 0.55, a: 1 } satisfies Color

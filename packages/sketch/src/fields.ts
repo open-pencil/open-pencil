@@ -78,6 +78,7 @@ export function box(layer: SketchLayer) {
     width: layer.frame.width,
     height: layer.frame.height,
     rotation: layer.rotation ? -layer.rotation : 0,
+    skew: 0,
     flipX: layer.isFlippedHorizontal,
     flipY: layer.isFlippedVertical
   } satisfies Partial<SceneNode>

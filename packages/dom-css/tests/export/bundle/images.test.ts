@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { extractImageAssets } from '#dom-css/export/bundle'
+import { assetFiles } from '#dom-css/export/bundle/files'
+import { serializeHTML } from '#dom-css/export/html'
+import type { DesignNode } from '#dom-css/types'
 
 import { imageDataURL, parseDataURL, svgDataURL } from '@open-pencil/scene-graph/images'
 
@@ -10,13 +12,24 @@ const PIXEL = new Uint8Array([
   0x89
 ])
 
-describe('extractImageAssets', () => {
+const image = (src: string): DesignNode => ({
+  type: 'element',
+  tagName: 'img',
+  attrs: { src },
+  children: []
+})
+
+/** The images' markup once their files move under `page.assets`, and the files moved. */
+function extracted(sources: string[]) {
+  const assets = assetFiles('page.assets')
+  const children = sources.map(image).map(assets.extract)
+  return { html: serializeHTML({ type: 'document', children }), files: assets.files }
+}
+
+describe('asset files', () => {
   test('moves a raster image to a file named for its type, once', () => {
     const src = imageDataURL(PIXEL)
-    const { html, files } = extractImageAssets(
-      `<img src="${src}"><img src="${src}">`,
-      'page.assets'
-    )
+    const { html, files } = extracted([src, src])
     expect(files).toEqual([{ path: 'page.assets/images/image-1.png', content: PIXEL }])
     expect(html).toBe(
       '<img src="page.assets/images/image-1.png"><img src="page.assets/images/image-1.png">'
@@ -28,7 +41,7 @@ describe('extractImageAssets', () => {
       'data:image/avif;base64,AAAAHGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZgAAAOltZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAAQ0AAAAaAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGhpcHJwAAAASWlwY28AAAAUaXNwZQAAAAAAAAAlAAAAFQAAAA5waXhpAAAAAAEIAAAADGF2MUOBABwAAAAAE2NvbHJuY2x4AAEAAgAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAIm1kYXQSAAoGGBUkowqAMg4f8P/xQOlFjYHjUiqlgA=='
     const bytes = parseDataURL(src)?.bytes ?? new Uint8Array()
     expect(bytes.length).toBe(295)
-    expect(extractImageAssets(`<img src="${src}">`, 'page.assets').files).toEqual([
+    expect(extracted([src]).files).toEqual([
       { path: 'page.assets/images/image-1.avif', content: bytes }
     ])
   })
@@ -41,7 +54,38 @@ describe('extractImageAssets', () => {
       'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4='
     const bmp = imageDataURL(PIXEL).replace('image/png', 'image/bmp')
     const escaped = `data:image/png,${Array.from(PIXEL, (byte) => `%${byte.toString(16).padStart(2, '0')}`).join('')}`
-    const html = `<img src="${svg}"><img src="${base64SVG}"><img src="${bmp}"><img src="${escaped}"><img src="data:image/png;base64,iVBORw0KG">`
-    expect(extractImageAssets(html, 'page.assets')).toEqual({ html, files: [] })
+    const sources = [svg, base64SVG, bmp, escaped, 'data:image/png;base64,iVBORw0KG']
+    expect(extracted(sources)).toEqual({
+      html: serializeHTML({ type: 'document', children: sources.map(image) }),
+      files: []
+    })
+  })
+
+  test("moves a shader's still frame too", () => {
+    const src = imageDataURL(PIXEL)
+    const assets = assetFiles('page.assets')
+    const shaded: DesignNode = {
+      type: 'element',
+      tagName: 'div',
+      attrs: {},
+      children: [],
+      shader: { preset: { components: [{ type: 'Plasma' }] }, frame: src }
+    }
+    const [moved] = [shaded].map(assets.extract)
+    expect(moved?.type === 'element' && moved.shader?.frame).toBe('page.assets/images/image-1.png')
+    expect(assets.files).toEqual([{ path: 'page.assets/images/image-1.png', content: PIXEL }])
+  })
+
+  test('leaves an attribute named like an object property as it is', () => {
+    const src = imageDataURL(PIXEL)
+    const assets = assetFiles('page.assets')
+    const node: DesignNode = {
+      type: 'element',
+      tagName: 'div',
+      attrs: { constructor: src, toString: src },
+      children: []
+    }
+    expect(assets.extract(node)).toEqual(node)
+    expect(assets.files).toEqual([])
   })
 })

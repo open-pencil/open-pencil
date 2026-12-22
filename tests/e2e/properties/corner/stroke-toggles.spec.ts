@@ -61,8 +61,15 @@ test('independent corners toggle shows per-corner inputs', async () => {
   expect((await getSelectedNodeFlags())?.independentCorners).toBe(true)
   const grid = page.locator('[data-corner-grid]')
   await expect(grid).toBeVisible()
-  const cornerInputs = grid.getByRole('spinbutton')
-  expect(await cornerInputs.count()).toBe(4)
+  // The four corners, each named, and the smoothing under them.
+  for (const name of [
+    'Top left radius',
+    'Top right radius',
+    'Bottom right radius',
+    'Bottom left radius'
+  ])
+    await expect(grid.getByRole('spinbutton', { name })).toBeVisible()
+  await expect(grid.getByRole('spinbutton', { name: 'Corner smoothing' })).toBeVisible()
 
   await toggle.click()
   await canvas.waitForRender()

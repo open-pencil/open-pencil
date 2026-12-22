@@ -43,7 +43,7 @@ describe('Cloud enrollment integration', () => {
         reviewedBy: 'admin-user',
         reviewNote: 'Early access'
       })
-      expect(await enrollment.isApproved('PERSON@example.com')).toBe(true)
+      expect(await enrollment.isApproved('44444444-4444-4444-8444-444444444444')).toBe(true)
       expect(await enrollment.statusForEmail('PERSON@example.com')).toBe('approved')
       expect(
         await runtime.database

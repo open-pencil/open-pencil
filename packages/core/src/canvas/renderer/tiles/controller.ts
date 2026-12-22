@@ -222,7 +222,6 @@ export class TiledSceneController {
     )
     this.tileCache.setBudget(this.tileCacheBudget(this.viewportBytes, this.memory))
     const { planOptions, background } = this.planFrame(
-      renderer,
       renderer.pageId,
       index,
       renderLevel,
@@ -416,7 +415,6 @@ export class TiledSceneController {
    * evictions of the levels the plan needs.
    */
   private planFrame(
-    renderer: SkiaRenderer,
     pageId: string,
     index: RenderChunkIndex,
     level: number,
@@ -450,15 +448,7 @@ export class TiledSceneController {
       overscanTiles: this.backgroundSaturated ? 0 : TILE_OVERSCAN,
       navigationGeneration,
       contentGeneration,
-      estimateCost: (key) =>
-        estimateTileCost(
-          renderer,
-          index,
-          this.pictureCache,
-          this.costs,
-          key,
-          this.navigationActive
-        ),
+      estimateCost: (key) => estimateTileCost(index, this.costs, key),
       globalFallbackAvailable: !this.navigationActive,
       visibleFallback: standInLookup(this.tileCache, pageId, level, index.bounds())
     }

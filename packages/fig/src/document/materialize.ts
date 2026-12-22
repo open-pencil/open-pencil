@@ -6,6 +6,7 @@ import {
   type SceneNode,
   type VectorNetwork
 } from '@open-pencil/scene-graph'
+import { isInstanceLayerId, takeOverrideValuesFromLayers } from '@open-pencil/scene-graph/instances'
 import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
@@ -15,7 +16,7 @@ import {
   reconcileLiveComponentEdits,
   syncSourceLayers
 } from '../instance-overrides/live-component-edits'
-import { materializeInstance } from '../instance-overrides/materialize-instance'
+import { materializeInstance, recordOwnedSlots } from '../instance-overrides/materialize-instance'
 import type {
   InstanceOccurrence,
   InterpretInstanceOptions
@@ -23,7 +24,6 @@ import type {
 import { slotContentLayers } from '../instance-overrides/slot-records'
 import {
   reconcileOccurrenceStructure,
-  linkInstanceSourceChildren,
   mapMaterializedComponentNodes,
   mapInstanceSourceChildren,
   type MaterializedComponentOccurrence
@@ -453,17 +453,25 @@ function assembleReader(
     const existingNodes = new Map<InstanceOccurrence, SceneNode>()
     /** Definitions an earlier step built inside this one: they keep the layers they have. */
     const nested: Array<[InstanceOccurrence, MaterializedComponentOccurrence]> = []
-    const collectExisting = (node: InstanceOccurrence): void => {
+    /** Places built again for records no layer holds, whose new layers take those records. */
+    const missing: InstanceOccurrence[] = []
+    const collectExisting = (node: InstanceOccurrence, parent: string | undefined): void => {
       const id = sources.get(node.sourceId)
-      const existing = id ? graph.getNode(id) : undefined
+      const layer = id ? graph.getNode(id) : undefined
+      // A layer moved live to another parent stays there with its record, so its place here is
+      // built again as a new layer, like a missing layer's.
+      const existing = layer?.parentId === parent ? layer : undefined
       if (existing) existingNodes.set(node, existing)
+      else if (!layer) missing.push(node)
       // A definition deleted since it was built is built again, like any missing layer.
       const component =
         existing && node.properties.type === 'SYMBOL' ? components.get(node.sourceId) : undefined
       if (component) nested.push([node, component])
-      else if (node.mainComponentId === null) node.children.forEach(collectExisting)
+      else if (node.mainComponentId === null) {
+        for (const child of node.children) collectExisting(child, existing?.id)
+      }
     }
-    collectExisting(item.occurrence)
+    collectExisting(item.occurrence, parentId)
     const built = materializeInstance(graph, parentId, item.occurrence, componentIds, {
       blobs,
       motion,
@@ -472,6 +480,10 @@ function assembleReader(
       recordId
     })
     rememberDerivedSizes(built.nodes)
+    for (const node of missing) {
+      const layer = built.nodes.get(node)
+      if (layer) sources.set(node.sourceId, layer.id)
+    }
     if (deleted && formerParentId) built.root.deletedFrom = layerPath(graph, formerParentId)
     if (edited) {
       reconcileLiveComponentEdits(graph, built)
@@ -486,7 +498,6 @@ function assembleReader(
     }
     const materialized = { root: built.root, nodes }
     keepSlotContentRecords(item.occurrence, built.nodes)
-    linkInstanceSourceChildren(item.occurrence, materialized, components)
     components.set(item.sourceId, { occurrence: item.occurrence, materialized })
     componentIds.set(item.sourceId, materialized.root.id)
     sources.set(item.sourceId, materialized.root.id)
@@ -513,7 +524,6 @@ function assembleReader(
         })
         rememberDerivedSizes(materialized.nodes)
         keepSlotContentRecords(child, materialized.nodes)
-        linkInstanceSourceChildren(child, materialized, components)
         if (edited) {
           reconcileLiveComponentEdits(graph, materialized)
           if (materialized.root.componentId) resync.add(materialized.root.id)
@@ -559,6 +569,9 @@ function assembleReader(
   const materialized = layers.created()
   state.definitionTypes ??= seedDefinitionTypes(graph)
   linkComponentPropertyValues(graph, sources, materialized, state.definitionTypes)
+  // Once assignments are linked, nested copies' slots that show content of their own are told
+  // apart from those showing their component's.
+  recordOwnedSlots(graph, materialized)
   graph.preserveSourceMetadataDuring(() => {
     resolveVariantPropertyValues(graph, materialized)
     applyDocumentLayoutBindings(
@@ -573,5 +586,10 @@ function assembleReader(
     applyDocumentValueBindings(graph, materialized)
     restoreBakedShaderEffects(graph, materialized)
   })
+  // Overrides are recorded while the copies are built; the values they hold are what the layers
+  // show once the passes above resolve their styles and bindings.
+  for (const node of materialized)
+    if (node.type === 'INSTANCE' && !isInstanceLayerId(node.id))
+      takeOverrideValuesFromLayers(graph, node)
   return state
 }

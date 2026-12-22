@@ -2,6 +2,306 @@
 
 ## Unreleased
 
+## 0.19.0-beta.2 — 2026-12-20
+
+This is a pre-release that lists changes since 0.19.0-beta.1: npm packages are published under the `next` tag, and installed apps on the stable release do not update to it. Linux package managers see `0.19.0-beta.2` as newer than `0.19.0`, so `.deb` and `.rpm` users should remove the beta before installing the final 0.19.0.
+
+### Breaking changes
+
+- Layers inside instances are named after the component layers they copy, and overrides are kept once on the outermost instance; a variant switch gives those layers new ids. Libraries published earlier are converted when they load, and earlier builds refuse libraries this version publishes instead of misreading them (#2564).
+- `setInstanceOverride` from `@open-pencil/scene-graph/instances/overrides` takes the value an override holds as its fourth argument, and an instance's `instanceOverrides` records each overridden field's value instead of `true` (#2568).
+- `STYLE_LINK_FIELDS` moves from `@open-pencil/scene-graph/shared-styles` to `@open-pencil/scene-graph/fields` (#2568).
+- `INSTANCE_SYNC_TEXT_PROPS` is no longer exported from `@open-pencil/scene-graph/instances`: `INSTANCE_FIELDS` names every field a copy takes from its layer, and `isOverridableField` says which an instance may override (#2601).
+- Earlier builds can no longer join peer-to-peer collaboration rooms with this version, and rooms saved earlier are converted when they load (#2601).
+- `instanceSwapPropertyIds` moves from `@open-pencil/scene-graph/transfer` to `@open-pencil/scene-graph/instances/overrides`, beside `swapPropertyIds` and `instanceSwapLookup` (#2601).
+- Once this version opens a Cloud document with edit access, earlier builds open it only for viewing, and earlier builds editing it then are switched to viewing (#2830).
+- `sharedStylePatch` from `@open-pencil/scene-graph/shared-styles` takes the scene graph as its first argument, which it reads the enclosing instances' scales from (#2916).
+- `editor.requestRepaint` takes the layer to draw again, `'full'`, `'scene'`, or `'overlays'`: write `requestRepaint('overlays')` for `requestRepaint({ overlaysOnly: true })` (#2960).
+- `reserve` and `reserveInTransaction` of `createStorageQuotaService` from `@open-pencil/cloud/server` take the uploads to reserve storage for as a list: write `uploads: [{ uploadId, bytes }]` for `uploadId, bytes` (#2993).
+- The `indent` option of `serializeHTML` and `serializeNode` from `@open-pencil/dom-css/export` takes a function that says which elements to indent inside: write `indent: () => true` for `indent: true` (#3019).
+- The chat attachment messages of `@open-pencil/vue/i18n`, such as `attachImages` and `dropImagesLimit`, moved from the `ai` namespace to `ai/attachments`: read them with `useMessages('ai/attachments')` or `messageStores['ai/attachments']` (#3042).
+
+### Added
+
+- Find and replace searches text and layer names on a page or in the whole document with Cmd/Ctrl+F, lists the matches in the left panel by layer type, marks matching text on the canvas, and replaces one match or all of them, keeping their style and capitals (#1219).
+- Layers can be laid on the top, left, or right face of an isometric cube, or skewed by any angle, from the Position section, the Object menu, and the canvas menu, and keep their skew in `.fig` files, SVG, CSS, and design JSX (#2992).
+- Frames that can play show ▶ beside their name on the canvas. It runs their controls, motion, and shaders in place while you keep editing around them, and several frames can play at once (#3007).
+- Settings › Editor sets what the canvas shows beside the names of frames and components: the status, the size, and buttons such as Export as PNG and Add to chat, in the order you choose, with each button shown always, on hover, or not at all (#3007).
+- HTML import draws CSS gradients: `linear-gradient`, `radial-gradient`, and `conic-gradient` backgrounds become linear, radial, and angular gradient fills, placed as the browser lays them out in the element (#3009).
+- An MCP connection can be tested in Settings before saving it: the editor reports how many tools the server offers, or why it could not connect (#3017).
+- The gallery has a Lumen motion example: phone screens, a landing hero, and an isometric stack of skewed screens on looping timelines, micro-interactions, shapes that morph, and Lottie animations brought in, recoloured, and exported (#3021).
+- `@open-pencil/core/io/formats/lottie` exports `importLottie` and `readLottieSource`, to bring a Lottie file into a scene graph as editable layers (#3021).
+- HTML, Vue, React, and Tailwind exports keep corner smoothing as CSS `corner-shape: superellipse()`, and HTML import reads it back (#3023).
+
+### Changed
+
+- Variable modes are set from an **Apply variable mode** button in the Page and Appearance headers, as in Figma, and the panel lists only the modes that are set instead of a row for every collection (#2987).
+- Share sits at the right end of the properties panel's header, after Present and Preview, as in Figma (#3007).
+- The welcome tour, the launch deck, and the planning board show newer features: a menu that opens in preview, a cover title that plays in, and an elbow connector that routes around a sticky (#3021).
+- Corner smoothing sits beside the corner radius in Appearance, and under the corners once they are set one by one (#3023).
+- Gaps, line height, letter spacing, automatic text sizes, and stroke caps and joins show icons of what they set in the Design panel (#3035).
+
+### Fixed
+
+- Editing text on a path in a main component keeps it on its path in every instance, and undo restores it (#1219).
+- Overrides inside instances keep their values when the component changes or a nested instance is swapped, and hiding a layer inside an instance is kept as an override (#2568).
+- An instance unlocked from its component's aspect ratio stays unlocked after saving and reopening a `.fig` file (#2601).
+- Copies inside instances follow their component layer's font style (#2601).
+- Setting a stroke's cap or join inside an instance no longer overrides its stroke paints (#2601).
+- Instance-swap property values on copied or pasted instances point at the components copied with them (#2601).
+- Superscript and subscript text in `.fig` files is drawn with the font's superscript and subscript features and keeps its position when saved (#2601).
+- `.pen` files whose layer ids contain `;` open without those layers being read as layers inside instances (#2601).
+- A layer inside an instance keeps the value its variable gave it when the variable is unbound, through component and variable edits, as in Figma (#2601).
+- Instance overrides of size limits, wrap, stacking order, clipping, grid style, paragraph indent, list spacing and hanging list markers, leading trim, text decoration style, thickness, offset, colour, and skip ink, and font features survive component edits and saving a `.fig` file (#2601).
+- Underlines whose thickness or offset Figma leaves on Auto are drawn at that automatic size instead of disappearing or taking a fixed one, and a scaled instance's size limits, paragraph spacing and indent, list spacing, and decoration lengths scale with it, so its layers keep the sizes Figma gives them (#2601).
+- Two people overriding different layers of one instance at the same time in a collaboration room both keep their edits (#2601).
+- Failed recovery copies no longer block saving, discarding edits, or turning off recovery (#2701).
+- Right-to-left text lands on its intended anchor when importing or pasting an SVG, including SVGs with stylesheets (#2702).
+- Arabic and Hebrew text in an SVG that sets no direction imports as left-to-right, as browsers draw it, so its punctuation stays in place (#2702).
+- Clicking an Unsaved work card twice opens its copy once, different copies open in tabs of their own, and a copy open in one window can no longer be opened or discarded in another (#2721).
+- Auto layout frames from older Figma files, and from files saved by earlier OpenPencil versions, shrink past their padding and share Fill room equally, as Figma lays them out. Padded Fill layers in those files can change size the next time they are laid out (#2804).
+- Auto layout frames with a locked aspect ratio that fill less room than their padding take the ratio from the size their padding holds them at, as in Figma (#2804).
+- Auto layout frames set to Hug or Fill shrink to a maximum size smaller than their padding, as in Figma (#2804).
+- Layers whose visibility or text an instance sets through a component property keep that value when the same instance also holds an older direct override on them (#2805).
+- Texts in scaled instances whose font size, line height, or letter spacing is bound to a variable keep the layout Figma saved instead of being measured again (#2916).
+- Pasting a copied main component or variant outside its component set creates an instance of it, as duplicating does; pasting a variant back into its set still adds a variant (#2953).
+- Design JSX `<Instance>` now resolves component-set variants and component properties named like non-instance props (such as `size`, `step`, `label`, `textAlign`, or `content`), warns on case mismatches against variant properties, and warns how to select the variant or set the property when its name is also a layer prop of the instance, such as `visible` (#2954).
+- Resetting an instance inside a slot's content restores its own component's values at once, and its name if it was renamed, without reopening the file or touching its neighbours' edits (#2956).
+- Resetting an instance keeps the content of its slots, as in Figma, and the values of its own component properties, and puts back those set on the instances inside it (#2956).
+- Resetting a swapped nested instance, or an instance around it, puts back the original component, unless a component property made the swap; resetting an instance inside a swapped one keeps the swap (#2956).
+- Instances of a component set from Figma keep their variant values, and can switch variants, after the file is saved and reopened (#2957).
+- An instance copied to Figma keeps the values it sets for component properties added in OpenPencil (#2957).
+- A copied component keeps its behaviour bound to its properties and variables when it is pasted (#2957).
+- Files can be saved after deleting a main component that slot content still uses, and the slot keeps the component's layers (#2962).
+- Pages that use a deleted main component open even when a layer was moved out of the component before it was deleted (#2962).
+- Settings shows the MCP server as stopped, with the reason, when the desktop app stops a server whose version does not match its own (#2964).
+- Nightly desktop builds have a matching MCP server on npm, published as `@open-pencil/mcp@nightly` (#2964).
+- A standalone HTML export with its assets as files loads the fonts exported beside it, instead of looking for them in a nested `assets` folder and falling back to another font (#2968).
+- Exporting components with Tailwind Variants works in the app again instead of failing to load CSS property data (#2984).
+- A stroke whose dash lengths are all zero or include a negative one is drawn solid instead of breaking the canvas (#2984).
+- Design JSX reads colors written as strings in paint objects and their gradient stops, so the document can still be saved as a `.fig` file (#2984).
+- Text whose color has transparency, written as a string in design JSX, is no longer drawn too faint in styled ranges (#2984).
+- The right panel's tabs show as icons until all their labels fit, instead of cutting off Lint and the zoom at common panel widths (#2985).
+- Panning and zooming while a page's images load no longer leaves grey rectangles where layers should be (#2987).
+- Several MCP agents can edit one document at once: an edit's 20-second limit starts when its turn comes, after up to 5 minutes waiting for other agents' edits ahead of it (#2988).
+- An editing tool call that its MCP client cancels or stops waiting for no longer runs in the app afterwards (#2988).
+- Undo and redo pressed while a value or a keyframe is being dragged drop the drag, instead of the drag overwriting what they changed (#2991).
+- Skewed layers from Figma files and CSS open skewed instead of squared off, and stretching a rotated layer unevenly in a selection skews it as Figma does (#2992).
+- Undoing a drag out of a rotated frame gives the layer back its rotation (#2992).
+- Saving a Cloud document with many new images no longer fails while the server prepares their uploads (#2993).
+- Components on a .fig file's internal canvas export as they draw instead of as an empty image (#2995).
+- Typing a negative number such as `-20` into a number field sets that value, as in Figma, instead of subtracting it from the current one, and works on a mixed selection. `+10` likewise sets 10; to add to the current value, type `+10` after it (#3003).
+- A relative size's share reads to two decimals in the Design panel, such as 68.28% or 44.44vw (#3006).
+- Closing a tab frees its document's memory again; since 0.19.0-beta.1 each closed document stayed in memory until the app was reloaded (#3007).
+- An imported `<img>` or video poster keeps its background color and backgrounds under its picture, where they show through its clear parts, and a `background-position` keyword such as `top right` or a lone `top` places a background on the axis it names (#3009).
+- The Cloud MCP list_versions tool takes a cursor and a limit, so agents can page past the newest 50 versions of a document's history (#3014).
+- A shadow's Spread field is disabled, with the reason, on layers that ignore spread, such as text, vectors, and frames that don't clip, as in Figma (#3016).
+- Diagnostics no longer keep the message of a failed agent script, and no longer count a script that failed or a request that could not connect as an OpenPencil error (#3018).
+- HTML code keeps a text with styled runs, paragraphs, lists, or a text stagger on one line, instead of indenting inside it, which drew the indentation as line breaks and spaces (#3019).
+- The agent permission window names MCP tools readably, keeps every answer in one row, and shows a tool's input as labelled fields (#3025).
+- Icon buttons for layout flow, text resizing, and stroke caps and joins show their tooltips on keyboard focus too (#3035).
+- HTML import takes the corner radius a page draws when a stylesheet rule overrides the one in an element's `style` attribute (#3037).
+- Exported components keep a variant's corners when it has four radii and the resting one has a single radius, or the other way round (#3037).
+- Font axes such as weight and optical size, along with icon, gradient, image, font access and chat attachment text that stayed in English, follow the chosen interface language (#3042).
+
+### Performance
+
+- Open files with many instances use less memory: each override is recorded once instead of on every enclosing instance, about a fifth of a large design kit's memory (#2564).
+- Motion Preview skips unrelated layout work and unchanged overlay repaints during playback (#2960).
+- HTML export with images and animations as files, and the Code panel's HTML, are about three times faster on pages with many images (#2968).
+- Opening or editing a page full of blurs and images holds up the window far less while the minimap and the tab's hover preview are drawn (#2987).
+- Panning and zooming over pages full of blurs and images is smoother: areas that take long to draw stay blurry until the view rests instead of stopping it (#2987).
+- Dragging the playhead on the Motion timeline stays smooth on frames with hundreds of animated layers (#2991).
+- Pages full of blurs, shadows, and blend modes open much faster the first time, most of all in Safari and the macOS app (#2994).
+
+### Security
+
+- Exported HTML keeps layers' font names inside its stylesheet, so a font name can no longer add CSS or run a script in the page (#2967).
+- Cloud makes no account from a GitHub sign-in whose email address GitHub has not verified, and an account that never verified its address gets nothing from an approval or the admin command (GHSA-qw3w-xvpc-m62x).
+
+## 0.19.0-beta.1 — 2026-12-14
+
+This is a pre-release that lists changes since 0.18.0: npm packages are published under the `next` tag, and installed apps on the stable release do not update to it. Linux package managers see `0.19.0-beta.1` as newer than `0.19.0`, so `.deb` and `.rpm` users should remove the beta before installing the final 0.19.0.
+
+### Breaking changes
+
+- `resizedChildRect` moves from `@open-pencil/scene-graph/resize` to `@open-pencil/scene-graph/constraints`, beside `resizedInPlace` (#2835).
+- `DownloadedFontCache`, `FontManager.setDownloadedFontCache`, and `FontManager.loadCachedFont` are removed from `@open-pencil/core`, and font resolution no longer has a `cache` candidate source. A host now imports `fontManager` and the `WebFontStore` type from `@open-pencil/core/text` and passes a store (`getItem`, `setItem`, `getItemRaw`, `setItemRaw`) to `fontManager.setWebFontStore` (#2863).
+- A library is the file that publishes it: publishing keeps the version in the file and saves it, and files that use the library save where it is (a library file next to them, a document in their bucket, their Cloud workspace, or the community gallery), so they find it on any computer. The Local, Storage, and Workspace switch in Manage libraries is gone, as is publishing into the browser; publish a library that lived only in a browser again from its file. Versions already read stay readable, so files that use them still open (#2912).
+- `openpencil libraries publish` publishes a `.fig` file into the file itself and no longer takes `--root`, `--previous`, or `--write`, and `openpencil libraries list` takes a file and shows the library it publishes and the libraries it uses. The `@open-pencil/cli/library` export and its `FileSystemLibraryCatalog` are removed (#2912).
+
+### Added
+
+- The AI chat on an API model can use the tools of your MCP connections, and asks before each call with Allow and Deny (#2751).
+- Self-hosted Cloud servers can keep password sign-in off their sign-in pages with `listed = false`, for accounts given a password, such as app reviewers'; the form then shows only at `/auth/sign-in?method=password` (#2756).
+- The AI chat's image generation also works with a ChatGPT Design model on a paid plan, counting against the plan's image limits, and can follow up to five reference layers where the provider takes them (#2766).
+- Hold Z to zoom as in Figma: click to zoom in, Alt-click to zoom out, or drag to zoom to an area (#2780).
+- Self-hosted Cloud runs its operator commands from the npm package and the image, with no repository checkout: `openpencil-cloud admin approve <email>` and, after that person signs in once, `admin grant <email>` bootstrap the first administrator, or `node server.mjs admin …` in a one-off container, and `migrate`, `cleanup`, `quota:reconcile`, and `entitlements` ship the same way (#2779).
+- Desktop MCP settings let you choose multiple folders and trust individual folders so agents can open and save documents, fill layers with PNG, JPEG, and WebP images, and export images, SVG, and PDF files there without per-file prompts (#2791).
+- Design check findings can be ignored one at a time from the Lint panel, stay ignored on their layer when it is copied or the file is saved, and come back from the panel's Ignored filter; markers and rows name the containers a layer sits in (#2809).
+- The layer an AI agent generates an image into pulses on the canvas until the image arrives (#2823).
+- Layers can be sized Relative, as a share of their parent or of the viewport (the top-level frame), and keep that share as it resizes; CSS export writes it as `%`, `vw`, or `vh`, HTML import reads percentage sizes, design JSX takes `w="50%"` or `w="100vw"`, and a `.fig` file opens in Figma at the size it last laid out at (#2835).
+- CSS written for a number token that a formula can compute, such as `calc(var(--space) * 2 + 4px)`, becomes the token's formula, so the canvas draws it and `.fig` files keep it; `set_variable` takes a formula or CSS, and token import reads formulas back (#2835).
+- AI chat and coding agents can import a web page by its address with `import_web_page`, placing it as editable layers beside the current design. A page opened from the web sits in a frame that keeps its address and shows a globe in the Layers panel (#2837).
+- The built-in AI chat has a Plan mode: the AI writes its plan as a spec beside the frames it concerns and changes nothing else, and **Build** sends the plan, with your edits on the canvas, as the next message. A coding agent puts a plan you approve in its own Plan mode on the canvas as a spec too, before it builds (#2838).
+- Design systems in [DESIGN.md](https://github.com/google-labs-code/design.md) files open as a spec with their colors, radii, spacing, typography, and motion as variables and text styles, import beside design token files, and export from a spec, the Variables window, and `openpencil tokens --format design-md` (#2839).
+- Specs an agent places or rewrites in the built-in chat draw on the canvas as their Markdown streams in, as designs it renders do, and collaborators in the room see them too (#2840).
+- A spec can be a DESIGN.md whose front matter and the document's variables and text styles stay in step: changing a variable or style updates the front matter, and editing a token in the front matter updates the variable or style it came from, as one undo step. Files named DESIGN.md open this way, and the Spec section and `create_spec` turn it on (#2843).
+- A DESIGN.md spec shows a reference such as `{colors.primary}` in its prose as the token's value, with a swatch for a color, and **Place a DESIGN.md spec** in the Variables window, or `create_spec` with `design_system: true` and `markdown: ""`, makes one from the document's tokens, text styles, and components (#2843).
+- `openpencil export design.fig -f storybook --csf 4` writes type-safe CSF 4 stories for projects whose `.storybook/preview.ts` uses `definePreview()`, for React or, with `--framework vue`, for Vue; `--preview` names where the stories import it from (#2856).
+- AI profiles can use MiniMax M4 for design, review, and image inputs with a direct MiniMax connection (#2858).
+- A component browser (View → Components…) lists the file's and its libraries' components, lays a component set's variants out by property, and tries property values in a playground before inserting the instance; it also opens from the Assets panel, Manage libraries, the page's Components section, and Explore component on a selected instance, and draws its playground and every variant live, on the page's color and in its theme (#2861, #2934).
+- Settings › General shows what the desktop app keeps in its cache (downloaded fonts, recent file previews, and everything else) and can clear it (#2863).
+- The web app keeps downloaded fonts and the font providers' catalogues in the browser between visits, and Settings › Fonts shows their size, clears them, and can ask the browser to keep them when storage runs low (#2863).
+- SDK hosts can keep downloaded fonts between visits with `fontManager.setWebFontStore`: `createIndexedDBFontStore` from `@open-pencil/core/text` keeps them in the page's IndexedDB, and any unstorage instance serves as a store (#2863).
+- Agents that share one MCP connection can name themselves with `agent_name`, so each shows on the canvas under its own name (#2866).
+- The component browser's playground has slot controls, Explore brings the instances in an instance's slots along, and Insert gives the new instance that slot content (#2892).
+- Resting the pointer on a document tab shows its cover, name, and when it was last edited, as in Figma's desktop app (#2894).
+- On Windows, and on Linux with the compact title bar, F10 and Alt+F open the main menu, and tapping Alt focuses its button (#2906).
+- **Add library file…** in Manage libraries turns on a library file from your computer, and Chromium-based browsers remember the library files they were given (#2912).
+- A line under the tabs says which library a file can't read and why, with **Allow access**, **Locate…**, or **Retry**; its components keep drawing from the copies in the file (#2912).
+- **Go to main component** on an instance of a library's component opens the library's own file at that component (#2912).
+- `@open-pencil/core/cache/resource` exports `ResourceCache`, the bounded least-recently-used cache the editor keeps its resources in (#2912).
+- A frame and its timeline export as a Lottie animation, or as a smaller `.lottie` file that keeps its images as files, from the export panel, `openpencil export -f lottie` or `-f dotlottie`, and Figma's dotLottie export settings (#2923, #2933).
+- The export panel and `openpencil export` name the layers an export left something out of, such as an effect SVG or Lottie cannot write (#2923).
+- Placing or dropping a Lottie `.json` or `.lottie` file brings it in as editable layers with keyframes on the timeline; the Design panel shows it as an animation, lists what was left out, and can reset or detach it. Until its layers are edited, an imported animation plays on the canvas and in preview exactly as its file does, including what the import leaves out, exports to Lottie and dotLottie as that file, and plays in HTML, Vue, and React export with the dotLottie player (#2938, #2943, #2959).
+- Vector paths can change shape over time on a Shape lane in the timeline, and Lottie shape animations import that way (#2939).
+- OpenCode Go connects as a model provider in the desktop app, with an API key from the OpenCode Console (#2942).
+
+### Changed
+
+- The AI finds stock photos with `search_stock_photos`, which shows the photos with their descriptions and credits and changes nothing, then fills layers with the ones it picks using `place_stock_photos`, each sized for its layer (#2784).
+- stdio MCP clients now go through the desktop app's server, so they follow its folders and ask before using a file outside a trusted folder, as HTTP clients do (#2791).
+- Layers inside instances of an opened `.fig` file keep the same IDs each time it opens, in Figma's `I<instance>;<layer>` form (#2826).
+- A spec an agent places without a position goes to the right of the page's content instead of over it (#2838).
+- The model pickers offer GPT-6.3 Astra, Gemini 4 Neon and Hydrogen, GLM-5.4, and Kimi K3.1 Pro, and recommend them for the matching roles; profiles saved with Gemini 4 Argon or GPT-6.2 Astra keep working (#2890).
+- S3 storage is called a bucket in Settings and the guide, which say that it stores files and is not a server; teams that want a server run OpenPencil Cloud (#2912).
+- `parseFigBuffer`, `createFigDocumentSession` and `materializeFigArchive` in `@open-pencil/fig` keep the images they read as views of the buffer they are given, so callers must not write into that buffer after the call (#2922).
+- The MCP server and self-hosted Cloud need Node.js 22.12 or later (#2930).
+
+### Fixed
+
+- Saving a `.fig` file from an older Figma no longer fails when an auto layout frame is set to space between, or uses another value the file's schema lacks (#2644).
+- A recovered document keeps the sizes its text took once its fonts loaded, rather than the sizes from before, such as a spec's blocks reopening 100 px tall (#2699).
+- Exported files, export ZIPs, design token files, and downloaded documents get names Windows and macOS accept, so names with reserved characters or device names such as `CON` save, and names that differ only by case no longer overwrite each other (#2703).
+- Cancelling the browser's Save file picker ends the save without a second filename prompt (#2704).
+- Opening a document from Windows Explorer reuses the tab already opened through File → Open (#2705).
+- Middle-button panning keeps going when the pointer moves beyond the canvas (#2724).
+- An unfinished canvas edit is discarded when the browser cancels its touch gesture (#2727).
+- Automation requests that timed out no longer open documents after they are cancelled (#2732).
+- Files opened in the browser reload when they are replaced by one with an older timestamp or a different size (#2735).
+- HTML, Tailwind and React/Vue component export keep a drop shadow's blend mode (#2741).
+- `.fig` import gives a layer swapped by an outer instance the replacement component's variable bindings and bound width or height (#2742).
+- MCP clients in a separate PID namespace can discover the desktop server through its shared Unix socket (#2744).
+- An MCP connection without a token saves while system credential access is paused, and a settings save that fails says why (#2751).
+- Escape stops following a collaborator or agent again, and Mod+K opens the command palette every time (#2752).
+- The missing-font notice no longer flashes and moves the canvas while a face is still loading (#2753).
+- Sidebars that were never resized follow the interface size, and resizing one sidebar no longer fixes the other at its current width (#2753).
+- An automation client using a document id from another app window or tab, or from before the app reloaded, gets an error telling it to list the open documents instead of reaching another document (#2755).
+- Saving a `.fig` document keeps a wrapping auto layout frame's lines spread across the frame instead of reopening them packed together (#2759).
+- Undo now reverts an instance detached by a plugin script, an MCP agent or `eval`, and an instance brought back by undoing a detach keeps following its component (#2765).
+- PNG, JPEG, and WebP exports of faded groups and masked layers no longer come out darker than they draw (#2768).
+- Texts that use a text style now take the style's leading trim, including none when the style sets no trim, and an instance text keeps its own leading trim after saving (#2769).
+- Arrow heads on a curve with a handle only at its far end point along the curve instead of along its chord (#2770).
+- Mitered corners where a vector's region outline turns at a junction are no longer cut off at the layer's edges (#2771).
+- An instance switched to values the set's default variant has lands on that default variant, as a new instance does (#2772).
+- A vector's drawn path now scales when its width or height follows a variable (#2776).
+- Documents whose instances held two copies of one component layer save again; opening the page removes the extra copy (#2773).
+- Stock photos the AI places are credited to their photographer and service in the chat, and photo credits link Unsplash as well as the photographer (#2784).
+- Unsplash photos placed larger than 1080 px download at their placed size instead of the full-resolution original (#2784).
+- Truncated text in a fixed size box shows every line that fits its height, the last ending in an ellipsis, instead of only the first (#2787).
+- Restoring unsaved work from a document saved to a file reopens it attached to that file when the file can still be read and is not open in another tab, with the changes unsaved, so Save writes the file; it warns when the file changed on disk since (#2773).
+- Check for Updates gives up after about 20 seconds when the update server stops answering, and offers Try Again instead of checking forever (#2802).
+- Frames opened from .fig files keep "strokes included in layout", so auto layout insets their children by the stroke as Figma does (#2803).
+- `.fig` import gives an instance swapped by an outer instance the replacement component's variable modes instead of the replaced component's (#2806).
+- Faint drop shadows and shape gradients on the editor canvas draw with fine grain like Figma instead of visible bands, where the canvas draws with WebGL; text gradients and exports draw as before (#2807).
+- The font notice tells a missing font whose text still draws from the glyphs saved in the file apart from a substituted one, and turns substituted once that text is edited (#2808).
+- The desktop window can be dragged while the app is loading (#2818).
+- Zooming the macOS window with the green button or a title-bar double click now animates with the editor laid out at each size, instead of stretched or clipped (#2819).
+- Layer flashes on the canvas animate again instead of freezing on their first frame (#2823).
+- Cloud documents no longer gain a copy of each visited page every time they are reopened (#2821).
+- Looking through the pages of a Cloud document no longer marks it as changed or asks to save it on closing (#2828).
+- Image and vector generation from coding agents over MCP or the CLI no longer fail after 20 seconds; they and web page imports get 5 minutes (#2837).
+- An agent tool call that finishes after the document was replaced, such as by the Code panel's preview, now fails instead of reporting layers that are not there (#2837).
+- Claude Code's plans stay in OpenPencil's agent folder instead of your `~/.claude/plans`. Its permission window shows a plan once, formatted, instead of also as one long paragraph, and lists every answer to it in full instead of shortening them to "Y…" in one row (#2838).
+- Markdown with front matter opens as a spec whose front matter is one block, kept as written, instead of a divider and a heading (#2839).
+- A design JSX render with a `<Spec>` whose Markdown places a component instance finishes instead of hanging (#2840).
+- Undo after nudging a layer with the arrow keys and then quickly grouping it, or making another edit, takes back that edit and then the nudge in order, instead of moving the layer out of its group's place where its frame could hide it (#2834, #2836).
+- A frame stroked on only some sides no longer shows faint lines on its other sides on the canvas (#2831).
+- Calendar days outside the shown month and the chat's typing indicator meet text contrast, and the Library badge stays readable on the active variable collection (#2846).
+- Screen readers no longer hear an empty heading on untitled settings sections, and loading placeholders on Cloud Home and Trash are announced as statuses (#2846).
+- Scrolling tables and the variable collection inspector can be reached and scrolled with the keyboard (#2846).
+- Layers an agent places, and other large changes, appear on the canvas in one frame instead of tile by tile, and panning or zooming right after shows no holes where they are; a view that follows an agent shows where it lands whole (#2848).
+- A shared document's room is about a third of its former size, and peers load it in under half the time (#2829).
+- `get_jsx` keeps the position of icons in frames without auto layout, so rendering its output places them where they were (#2798).
+- MiniMax models on a direct connection keep their reasoning through tool calls instead of losing it on each follow-up request (#2858).
+- Web pages opened in the desktop app keep the system fonts the page was drawn in, such as SF Pro, Helvetica, and Times on a Mac and Segoe UI and Arial on Windows, instead of switching to Inter, and on a Mac their text keeps the spacing it had on the page (#2862).
+- The desktop app downloads a web font once and loads it from disk afterwards, whatever text it draws and offline too, instead of downloading it again for most documents on every launch (#2863).
+- Layers inside instances in imported `.fig` files show their color variables' current values, as in Figma, instead of colors the file saved before the variables changed (#2864).
+- Swapped nested instances in imported `.fig` files show their new component's auto layout and styling instead of keeping the old component's (#2864).
+- Layers whose pattern fill has no source draw Figma's grey placeholder grid instead of solid black (#2864).
+- Pasting from Figma no longer fails when the copied layers keep overrides of deleted layers, bindings to variables the copy does not carry, or swaps to components the copy does not carry; those records are skipped, as opening the file skips them (#2865).
+- File › Autosave is remembered for documents opened from or saved to a `.fig` file, in open tabs and those opened later, and it pauses instead of overwriting a file another app changed since the document read it (#2867).
+- Settings › Recovery › Automatically preserve unsaved work turns off again, and its description says recovery copies do not save the file (#2867).
+- The minimap no longer disappears while a layer's thumbnail redraws, and past the content's edge it widens smoothly with the view instead of zooming out and back in each time the view pauses (#2870).
+- Layers with a locked aspect ratio keep their proportions when a variable sets only their width or height, on `.fig` import and after switching modes, editing variables or syncing instances (#2871).
+- On Windows the app menu opens from a button at the start of the tab bar, so File → Save To… can put a local document in a Cloud workspace (#2875).
+- The canvas keeps the views you already looked at for longer, so after panning and zooming elsewhere, coming back to one far more often shows it at once instead of redrawing it over blurry or blank tiles (#2876).
+- A translucent `.pen` color, such as `#00000066`, shows its alpha once in Selection colors, the text caret and PPTX export (#2880).
+- An icon in a translucent color, such as one picked in the icon color field or a `.pen` icon filled `#00000066`, draws at that alpha instead of opaque (#2880).
+- A `.fig` whose variables keep a value for a mode deleted from their collection opens; the value is ignored, as in Figma (#2885).
+- Layout grids stay out of exports, thumbnails and Play. Use Shift+G to hide grids and ruler guides together in the editor. New pages keep their ruler guides when you save and reopen a `.fig` file (#2886).
+- Layout grids draw over the layers inside and in front of their frame, as in Figma (#2886).
+- Imported web pages keep text beside inline boxes and after line breaks on the lines the page set it on, show SVG background pictures and masks loaded from the page, mask with PNG and other raster images, keep transparent text unpainted, scaled boxes at their scaled size, and headings at their font width, paint positioned boxes in the page's order, and no longer wrap balanced headings onto an extra line (#2891).
+- SVG pictures with a stylesheet, such as icon sprites, keep the colors of their gradients instead of turning black when imported (#2891).
+- Editing a property of an instance whose slot holds two instances of the same component no longer fails (#2892).
+- Documents with shaders no longer show unsaved changes as soon as they open (#2894).
+- Variants inside a component set no longer show their names on the canvas; only the set is named, as in Figma (#2895).
+- A library cached from storage or a Cloud workspace keeps the name and description that source gave it while the source cannot be reached (#2897).
+- Saving a document while it is still opening saves it once it is open, rather than an empty copy (#2901).
+- Imported web pages repeat SVG background pictures, sized repeated pictures, and repeated masks as the page does, as pattern fills that start where the page's copies do, clip a nested SVG to both its own clip path and its viewport, and keep an SVG mask that crops its picture within that picture (#2902).
+- Imported `.fig` layers with a bound width or height land where Figma places them when their parent is resized by a bound size too (#2907).
+- A word too long for its line starts on a new line before it breaks, as in Figma (#2910).
+- A file that uses a library keeps what it needs to tell what a newer version changes, so it lists the library and takes its updates on a computer that never read the version it uses (#2911).
+- A subtract or intersect boolean keeps its result's size when its frame or instance is resized and resized back, when its component changes, and when one of its layers is edited (#2914).
+- Binding a layer's width or height to a variable makes that side fixed, as in Figma, instead of leaving it hugging or filling over the bound value (#2918).
+- Binding one corner or one stroke side to a variable from MCP or a plugin draws the corners or sides apart, keeping the others at their value, and binding or setting the stroke weight gives every side that weight, as in Figma (#2918).
+- Documents with a few large images that compress well no longer crash the canvas; they draw image previews sized to the view (#2920).
+- Converting a Display P3 document to sRGB converts the colors its keyframes animate to as well (#2923).
+- Layers written inside a Design JSX `<Instance>` render into its slot, or into a slot named as a prop, and export back there instead of being dropped (#2925).
+- The layers of a swapped instance keep their own size when the replacement component hugs its content (#2926).
+- On Linux, the hand and zoom cursors match the size of the system cursor on scaled screens (#2927).
+- Background blur shows only under a layer's visible fills and its children's, as in Figma: a layer without one no longer blurs what is behind it, and text blurs only under its glyphs (#2928).
+- The variable mode field in Appearance and the Page section lines up with the panel's other fields, with its label above a full-width select (#2929).
+- Field labels in the properties panel no longer cut off the bottoms of letters such as g and y (#2929).
+- Imported HTML keeps focus rings around bordered buttons and fields, and a box's shadow no longer shows through its translucent background (#2934).
+- `openpencil` commands that fail print the reason instead of a stack trace (#2935).
+- `openpencil export` and `openpencil convert` create the folders their output path names (#2935).
+- A layer that a playing timeline turns, scales, or moves inside a faded frame is no longer cut off at that frame's edge (#2938).
+- A corner or stroke side bound or set inside an instance leaves the others following the component, and unbinding a variable inside an instance keeps the value it showed, as in Figma (#2941).
+- Imported HTML keeps text on the lines the page draws it on, instead of wrapping a line's last word (#2952).
+
+### Performance
+
+- Opening a large `.fig` no longer stalls the editor afterwards while its Home cover is drawn: the cover is made from the canvas tiles already rendered (#2635).
+- Matching shaped text to canvas lines no longer scans long paragraphs repeatedly (#2706).
+- Raster exports of small selections skip unrelated layer branches while preserving paint order (#2715).
+- Large Figma pages load their remaining layers faster after some components have already been opened (#2717).
+- ZIP exports pack faster, storing images, PDFs, and documents as they are instead of compressing them again (#2723).
+- Opening a large page from a `.fig` file takes less CPU time in the reader, which no longer compares the fields of layers it has just created (#2736).
+- The first render of a page with tens of thousands of layers no longer stalls for minutes while tile pictures are recorded (#2754).
+- Opening a large page from a .fig file spends less time on the main thread creating its layers (#2760).
+- Switching to a large page that came from a .fig file lays it out faster, laying each frame with a saved hug size out once instead of once per frame around it (#2764).
+- The macOS desktop app draws the canvas at the display's full refresh rate, up to 120 fps on ProMotion displays, instead of 60 fps (#2827).
+- Text frees the paragraph it checked its fonts with once the check passes, so large texts no longer hold two shaped copies against the text budget (#2868).
+- Rendering design JSX, as an agent does, lays out only the new layers and the auto layouts around them instead of their whole page, and a render of many new layers in one frame redraws that frame instead of the whole page (#2869).
+- Saving `.fig` files and copying layers for Figma encode the document several times faster (#2903).
+- Switching to a page of a `.fig` file that has not loaded yet is faster, most of all for small pages (#2904).
+- Large `.fig` files load each page in about the same time however many pages are already open, instead of slowing down as more load (#2909).
+- Opening a page with progressive blurs or glass stalls less: the editor prepares only the effects the page uses, each once (#2910).
+- Opening a `.fig` holds its images once, as part of the file's bytes, instead of copying each image, so files with many images open with much less memory (#2922).
+- Previewing or exporting an animation that resizes shapes no longer copies and lays out the frames around them on every frame, unless the resize can move other layers (#2938).
+
 ## 0.18.0 — 2026-12-06
 
 OpenPencil 0.18 opens, edits, presents, and saves Figma Slides decks, with a presenter's window, controls that stay live on a slide, and PDF, PowerPoint, and self-presenting HTML export. Figma Motion timelines open and save, are edited under the canvas, and export as CSS keyframes and the Motion library for Vue and React. Specs put Markdown design docs on the canvas, with live component instances and variables, edited as Markdown in the Code tab and drawn in your own docs through Comark. It opens Sketch documents and adds shader effects and mesh gradients, easing and timing variables, Display P3 documents, richer typography and checklists, libraries on OpenPencil Cloud with a generated shadcn/ui kit, embedding of the editor and of shared documents, and Cloud's MCP server for ChatGPT, Claude, and Grok, with or without an account. Generated Vue and React code uses a design's own components, with Tailwind or Tailwind Variants. On macOS and Windows the tab bar is the title bar, the editor speaks Korean, opening `.fig` files is about 30% faster in less memory, and coding agents on desktop ask before running a tool that is not OpenPencil's. If you installed a 0.18.0 beta from the `.deb` or `.rpm` package, remove it before installing 0.18.0, since Linux package managers rank the betas above the release.

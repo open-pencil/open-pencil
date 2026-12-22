@@ -1,1 +1,0 @@
-- Large `.fig` files load each page in about the same time however many pages are already open, instead of slowing down as more load.

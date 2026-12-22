@@ -3,6 +3,7 @@ import {
   node,
   type BaseProps,
   type EllipseProps,
+  type InstanceProps,
   type PolygonProps,
   type StarProps,
   type ParagraphProps,
@@ -44,7 +45,7 @@ export namespace JSX {
     section: BaseProps
     component: BaseProps
     'component-set': BaseProps
-    instance: BaseProps & { component?: string; componentId?: string; of?: string }
+    instance: InstanceProps
   }
 
   export interface ElementChildrenAttribute {

@@ -1,13 +1,15 @@
 import { compact } from 'es-toolkit'
 
 import {
+  axisLengths,
   getNodeRotationOrigin,
   getWorldMatrix,
-  localTransformFromWorld
+  localTransformFromWorld,
+  skewMatrix
 } from '@open-pencil/scene-graph/coordinate'
 import { CSS_BLEND_MODE } from '@open-pencil/scene-graph/css'
 import { drawsStroke } from '@open-pencil/scene-graph/geometry'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 
 import { isPathTextWithStrokeGeometry } from '#core/canvas/strokes/dispatch'
 import { exportBounds } from '#core/io/formats/raster'
@@ -46,6 +48,14 @@ import type { SVGTextLayout } from './text/lines'
 
 // --- Main recursive renderer ---
 
+/** Decimals a skewed axis keeps: two would move the far edge of a large layer by whole pixels. */
+const AXIS_DECIMALS = 6
+
+function matrixAttr([a, b, tx, c, d, ty]: Mat3): string {
+  const axes = [a, c, b, d].map((value) => round(value, AXIS_DECIMALS))
+  return `matrix(${[...axes, round(tx), round(ty)].join(' ')})`
+}
+
 function buildTransformAttr(node: SceneNode): string | undefined {
   const transforms: string[] = []
   if (node.x !== 0 || node.y !== 0) transforms.push(`translate(${round(node.x)}, ${round(node.y)})`)
@@ -59,6 +69,9 @@ function buildTransformAttr(node: SceneNode): string | undefined {
   if (node.rotation !== 0) {
     const pivot = getNodeRotationOrigin(node)
     transforms.push(`rotate(${round(node.rotation)}, ${round(pivot.x)}, ${round(pivot.y)})`)
+  }
+  if (node.skew !== 0) {
+    transforms.push(matrixAttr(skewMatrix(node.skew, getNodeRotationOrigin(node))))
   }
   return transforms.length > 0 ? transforms.join(' ') : undefined
 }
@@ -308,6 +321,25 @@ export interface SVGExportOptions {
   useAbsoluteBounds?: boolean
 }
 
+/** A layer drawn at `world`, without the layers around it, in a drawing that starts at `origin`. */
+function renderPlaced(
+  node: SceneNode,
+  world: Mat3,
+  origin: Mat3,
+  ctx: SVGExportContext
+): SVGNode | null {
+  const lengths = axisLengths(world, origin)
+  if (!lengths || (lengths.x === 1 && lengths.y === 1)) {
+    return renderNode({ ...node, ...localTransformFromWorld(node, world, origin) }, ctx)
+  }
+  // A skewed frame around the layer stretches it, which only the whole matrix holds.
+  const upright = { x: 0, y: 0, rotation: 0, skew: 0, flipX: false, flipY: false }
+  const rendered = renderNode({ ...node, ...upright }, ctx)
+  const inverse = Matrix.invert(origin)
+  if (!rendered || !inverse) return rendered
+  return svg('g', { transform: matrixAttr(Matrix.multiply(inverse, world)) }, rendered)
+}
+
 export function renderNodesToSVG(
   graph: SceneGraph,
   _pageId: string,
@@ -342,11 +374,7 @@ export function renderNodesToSVG(
     const node = graph.getNode(id)
     if (!node?.visible) continue
 
-    const placed = {
-      ...node,
-      ...localTransformFromWorld(node, getWorldMatrix(node, graph), drawingOrigin)
-    }
-    const rendered = renderNode(placed, ctx)
+    const rendered = renderPlaced(node, getWorldMatrix(node, graph), drawingOrigin, ctx)
     if (rendered) contentNodes.push(rendered)
   }
 
@@ -391,7 +419,7 @@ export function renderNodeSVGElement(
 ): SVGNode | null {
   const colors = { from: graph.documentColorSpace, to: colorSpace }
   const ctx: SVGExportContext = { defs: [], defIdCounter: 0, graph, colors, ...services }
-  const drawn = renderNode({ ...node, x: 0, y: 0, rotation: 0, opacity: 1 }, ctx)
+  const drawn = renderNode({ ...node, x: 0, y: 0, rotation: 0, skew: 0, opacity: 1 }, ctx)
   if (!drawn) return null
   // A straight line has no height or width, but its stroke still needs a viewport to draw in.
   const width = Math.max(1, round(node.width))

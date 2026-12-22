@@ -1,1 +1,0 @@
-- Previewing or exporting an animation that resizes shapes no longer copies and lays out the frames around them on every frame, unless the resize can move other layers.

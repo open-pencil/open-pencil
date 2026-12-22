@@ -41,6 +41,7 @@ use crate::model::{
 pub use geometry::Geometry;
 use replay::Replay;
 use scale::scale;
+pub use scale::{scaled_length, scaled_through};
 
 /// A component's identity and how it sits in its parent, which an instance does not take from
 /// it (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`).
@@ -80,8 +81,15 @@ const SCALED_FIELDS: &[NodeField] = &[
     NodeField::FontSize,
     NodeField::LineHeight,
     NodeField::LetterSpacing,
+    NodeField::ParagraphSpacing,
+    NodeField::ParagraphIndent,
+    NodeField::ListSpacing,
+    NodeField::TextDecorationThickness,
+    NodeField::TextUnderlineOffset,
     NodeField::TextData,
     NodeField::DerivedTextData,
+    NodeField::MinSize,
+    NodeField::MaxSize,
     NodeField::DashPattern,
     NodeField::Effects,
     NodeField::Size,
@@ -242,8 +250,9 @@ fn unedited(own: &NodeChange, original: &NodeChange) -> Vec<NodeField> {
     same
 }
 
-/// Whether a layer applies a field of its entry.
-fn keeps(layer: &Layer, field: NodeField) -> bool {
+/// Whether a layer applies a field of its entry: a replay of an instance's placed distances, size
+/// or modes applies those alone, so the bindings its entry also holds are not applied again.
+pub fn keeps(layer: &Layer, field: NodeField) -> bool {
     let only = layer.only;
     let kept = (!only.contains(FieldFilter::INHERITED) || !UNINHERITED.contains(&field))
         && (!only.contains(FieldFilter::REPLACED_COPIES)

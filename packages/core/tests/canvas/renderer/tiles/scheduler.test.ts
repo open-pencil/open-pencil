@@ -160,6 +160,24 @@ test('a moving frame skips dear jobs ahead of an affordable one and keeps them q
   expect(scheduler.pending()).toBe(2)
 })
 
+test('a moving frame leaves a dear tile outside the view for later, drawn before or not', () => {
+  const scheduler = new TileScheduler({ budgetMs: 2, now: () => 0 })
+  scheduler.setGeneration(1, 1)
+  scheduler.enqueue([job(0, 'overscan', { fallbackAvailable: false, estimatedCost: 40 })])
+  const drawn: number[] = []
+  const draw = (item: TileJob) => {
+    drawn.push(item.key.x)
+    return { renderMs: 40, overBudget: true }
+  }
+
+  scheduler.runFrame(draw, 2, 4)
+  expect(drawn).toEqual([])
+  expect(scheduler.pending()).toBe(1)
+  // Once the view rests, no first job is too dear.
+  scheduler.runFrame(draw)
+  expect(drawn).toEqual([0])
+})
+
 test('a deferred job stays first and ends the frame', () => {
   let time = 0
   const scheduler = new TileScheduler({ now: () => time, budgetMs: 5 })

@@ -22,7 +22,7 @@ import type { Box, LayoutNode } from '@open-pencil/taffy'
 
 import { ownAxisSizingField } from './axis-sizing'
 import { keepsSavedLayout, usesDetachedDerivedLayout } from './derived'
-import { laidOutFlowBox } from './flow-edges'
+import { flowOriginOf, laidOutFlowBox } from './flow-edges'
 import { layoutPadding, obliqueSizeOf, ratioRoomShift, sharesInPixels } from './node'
 import { asTurnedInCell, placedInTurnedBox } from './turn/child'
 import { isTurned, keepsOwnAxes, ownAxisAlong } from './turn/kind'
@@ -449,7 +449,7 @@ export function applyComputedLayout(
   applyFrameSize(graph, frame, layoutNode, keepsSaved, computeLayout)
 
   const children = graph.getChildren(frame.id)
-  const box = laidOutFlowBox(layoutNode, frame)
+  const box = laidOutFlowBox(layoutNode)
   const across = frame.layoutMode === 'VERTICAL' ? 'width' : 'height'
   const padding = layoutPadding(frame)
   const inner =
@@ -463,10 +463,11 @@ export function applyComputedLayout(
     index++
 
     const shift = ratioRoomShift(item, child, frame, inner)
+    const flowOrigin = flowOriginOf(layoutNode, frame, box, child)
     const origin =
       across === 'width'
-        ? { x: box.origin.x + shift, y: box.origin.y }
-        : { x: box.origin.x, y: box.origin.y + shift }
+        ? { x: flowOrigin.x + shift, y: flowOrigin.y }
+        : { x: flowOrigin.x, y: flowOrigin.y + shift }
     const sizedAlone = { width: child.width, height: child.height }
     updateChildFromLayout(graph, frame, child, item, origin, keepsSaved, computeLayout)
 
