@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useLocalStorage } from '@vueuse/core'
+import { uniqBy } from 'es-toolkit'
 import { basename } from 'pathe'
 import * as v from 'valibot'
 import { computed } from 'vue'
@@ -69,8 +70,27 @@ function storageDocumentId(binding: StorageDocumentBinding): string {
     : `storage:${binding.providerId}:${profileId}:${binding.documentId}`
 }
 
+/** The longest path Windows opens without the verbatim `\\?\` prefix. */
+const WINDOWS_MAX_PATH = 260
+const VERBATIM_PREFIX = '\\\\?\\'
+
+/**
+ * A file recorded under a verbatim Windows path (`\\?\C:\…`), as releases before 0.19 kept the ones
+ * opened from Explorer, under the path the Open dialog gives it, so the two are one entry. A path
+ * too long to open without the prefix keeps it.
+ */
+function withPlainPath(document: RecentDocument): RecentDocument {
+  if (document.kind !== 'local' || !document.path.startsWith(VERBATIM_PREFIX)) return document
+  const path = document.path.slice(VERBATIM_PREFIX.length)
+  if (!/^[a-z]:\\/i.test(path) || path.length >= WINDOWS_MAX_PATH) return document
+  return { ...document, id: localDocumentId(path), path }
+}
+
 function normalizedRecentDocuments(): RecentDocument[] {
-  return recentDocuments.value.slice(0, recentFilesLimit.value)
+  return uniqBy(recentDocuments.value.map(withPlainPath), (document) => document.id).slice(
+    0,
+    recentFilesLimit.value
+  )
 }
 
 export const recentFiles = computed<RecentDocument[]>(normalizedRecentDocuments)
@@ -82,8 +102,9 @@ export const recentLocalFilePaths = computed<string[]>(() =>
 )
 
 function remember(document: RecentDocument): void {
-  const others = normalizedRecentDocuments().filter((recent) => recent.id !== document.id)
-  const previous = recentDocuments.value.find((recent) => recent.id === document.id)
+  const recents = normalizedRecentDocuments()
+  const others = recents.filter((recent) => recent.id !== document.id)
+  const previous = recents.find((recent) => recent.id === document.id)
   // Opening or saving a document again keeps the view it was left at.
   const view = document.view ?? previous?.view
   recentDocuments.value = [view ? { ...document, view } : document, ...others].slice(

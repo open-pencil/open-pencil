@@ -36,6 +36,32 @@ describe('recent documents', () => {
     expect(recentLocalFileAt(0)).toBe('/tmp/first.fig')
   })
 
+  test('lists a file once under its verbatim and plain Windows paths', () => {
+    const updatedAt = '2026-11-29T00:00:00.000Z'
+    const local = (path: string): RecentDocument => ({
+      id: `local:${path}`,
+      kind: 'local',
+      path,
+      name: 'g.fig',
+      updatedAt
+    })
+    const tooLong = `\\\\?\\C:\\${'a'.repeat(260)}\\g.fig`
+    recentDocuments.value = [
+      local('\\\\?\\C:\\figs\\g.fig'),
+      local('\\\\?\\C:\\figs\\f.fig'),
+      local(tooLong)
+    ]
+    expect(recentLocalFileAt(0)).toBe('C:\\figs\\g.fig')
+
+    rememberRecentFile('C:\\figs\\f.fig', 'design')
+
+    expect(recentFiles.value.map(({ id }) => id)).toEqual([
+      'local:C:\\figs\\f.fig',
+      'local:C:\\figs\\g.fig',
+      `local:${tooLong}`
+    ])
+  })
+
   test('tracks storage documents alongside local files', () => {
     rememberRecentFile('/tmp/local.fig', 'design')
     rememberRecentStorageDocument(
