@@ -9,6 +9,7 @@ import {
   appRPCDeadline,
   CLIENT_RPC_DEADLINE_MS,
   clientRPCDeadline,
+  DOCUMENT_OPEN_DEADLINE_MS,
   PERSON_WAIT_DEADLINE_MS,
   SERVER_RPC_DEADLINE_MS,
   serverRPCDeadline
@@ -38,6 +39,19 @@ describe('RPC deadlines', () => {
       )
       expect(clientRPCDeadline(body)).toBeGreaterThan(serverRPCDeadline(body))
     }
+  })
+
+  test('gives opening a document time to read and render the file at every layer', () => {
+    expect(DOCUMENT_OPEN_DEADLINE_MS).toBeGreaterThan(APP_RPC_DEADLINE_MS)
+    // The MCP tool sends the app this command; the CLI sends it to the server.
+    const command = { command: 'open_document', args: { path: '/designs/large.fig' } }
+    expect(appRPCDeadline(command)).toBe(DOCUMENT_OPEN_DEADLINE_MS)
+    expect(serverRPCDeadline(command)).toBe(APP_WAIT_DEADLINE_MS + DOCUMENT_OPEN_DEADLINE_MS)
+    expect(clientRPCDeadline(command)).toBeGreaterThan(serverRPCDeadline(command))
+    const call = { method: 'tools/call', params: { name: 'open_document' } }
+    expect(serverRPCDeadline(call)).toBe(
+      APP_WAIT_DEADLINE_MS + DOCUMENT_OPEN_DEADLINE_MS + PERSON_WAIT_DEADLINE_MS
+    )
   })
 
   test('keeps the usual deadlines for other tools and commands', () => {
