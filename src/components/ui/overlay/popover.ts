@@ -1,28 +1,13 @@
-import { tv } from 'tailwind-variants'
+import type { MaybeRefOrGetter } from 'vue'
 
+import { defineComponentUI } from '@/components/ui/theming'
 import type { ComponentUI } from '@/components/ui/types'
-import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import popoverTheme from '@/theme/overlay/popover'
 
-const popoverTheme = {
-  slots: {
-    content: ['z-[100]', floatingSurface, motionStyles.floating],
-    header: '',
-    body: '',
-    footer: ''
-  }
-} as const
+const useThemedPopover = defineComponentUI('popover', popoverTheme)
 
-export const popover = tv(popoverTheme)
+export type PopoverUI = ComponentUI<typeof popoverTheme>
 
-type PopoverUI = ComponentUI<typeof popoverTheme>
-
-export function usePopoverUI(ui?: PopoverUI) {
-  const cls = popover()
-  return {
-    content: cls.content({ class: ui?.content }),
-    header: cls.header({ class: ui?.header }),
-    body: cls.body({ class: ui?.body }),
-    footer: cls.footer({ class: ui?.footer })
-  }
+export function usePopoverUI(ui?: MaybeRefOrGetter<PopoverUI | undefined>) {
+  return useThemedPopover({ ui }).classes
 }

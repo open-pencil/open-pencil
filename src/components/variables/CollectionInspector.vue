@@ -66,7 +66,7 @@ const variables = useMessages('variables/panel')
 const { kindOptions } = useConditionLabels()
 const ui = computed(() => tv(inspectorTheme)({ layout }))
 const menu = useMenuUI({ content: 'w-44', item: 'justify-start gap-2' })
-const dangerItem = useMenuUI({ item: 'justify-start gap-2 text-error' }).item
+const dangerMenu = useMenuUI({ item: 'justify-start gap-2 text-error' })
 
 /** Text fields edit a draft and commit on change, like the token fields. */
 const draft = reactive({
@@ -236,7 +236,7 @@ function attributeDone(event: KeyboardEvent) {
               <DropdownMenuContent side="bottom" :side-offset="4" align="end" :class="menu.content">
                 <MenuScrollArea>
                   <DropdownMenuItem
-                    :class="dangerItem"
+                    :class="dangerMenu.item"
                     data-test-id="variables-delete-collection"
                     @select="emit('remove')"
                   >
@@ -335,7 +335,7 @@ function attributeDone(event: KeyboardEvent) {
                     </DropdownMenuItem>
                     <DropdownMenuSeparator :class="menu.separator" />
                     <DropdownMenuItem
-                      :class="dangerItem"
+                      :class="dangerMenu.item"
                       :disabled="collection.modes.length <= 1"
                       @select="emit('removeMode', item.modeId)"
                     >

@@ -2,7 +2,7 @@
 import { useTableUI, type TableUI } from './ui'
 
 const { ui } = defineProps<{ ui?: TableUI }>()
-const cls = useTableUI(ui)
+const cls = useTableUI(() => ui)
 </script>
 
 <template>

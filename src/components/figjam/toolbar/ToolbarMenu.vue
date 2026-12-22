@@ -7,7 +7,7 @@ import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import theme from '@/theme/figjam/toolbar'
 import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingSurface } from '@/theme/overlay/surface'
 
 import { CLOSE_TOOLBAR_MENU } from './menu'
 

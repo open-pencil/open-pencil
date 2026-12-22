@@ -6,6 +6,7 @@ import { renderToString } from 'vue/server-renderer'
 import { useButtonUI } from '@/components/ui/button/button'
 import { useDialogUI } from '@/components/ui/dialog/ui'
 import { useInputUI } from '@/components/ui/input/input'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import type { ThemeOverrides } from '@/components/ui/theming/components'
 import { provideComponentTheme } from '@/components/ui/theming/context'
 
@@ -92,9 +93,23 @@ describe('component themes', () => {
     expect(classes(instance.base)).not.toContain('font-normal')
   })
 
+  test("a family's parts read the theme through plain properties", async () => {
+    const theme: ThemeOverrides = {
+      menu: { slots: { item: 'rounded-lg' }, defaultVariants: { justify: 'start' } }
+    }
+    const { item, custom } = await inThemes([theme], () => ({
+      item: useMenuUI().item,
+      custom: useMenuUI(() => ({ item: 'rounded-none' })).item
+    }))
+    expect(classes(item)).toEqual(expect.arrayContaining(['rounded-lg', 'justify-start']))
+    expect(classes(item)).not.toContain('justify-between')
+    expect(classes(custom)).toContain('rounded-none')
+    expect(classes(custom)).not.toContain('rounded-lg')
+  })
+
   test('a dialog footer keeps its actions at the end whatever a theme says', async () => {
     const theme: ThemeOverrides = { dialog: { slots: { footer: 'justify-start px-6' } } }
-    const { footer } = await inThemes([theme], () => useDialogUI().value)
+    const { footer } = await inThemes([theme], () => ({ ...useDialogUI() }))
     expect(classes(footer)).toEqual(expect.arrayContaining(['justify-end', 'px-6']))
     expect(classes(footer)).not.toContain('justify-start')
   })

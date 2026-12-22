@@ -10,7 +10,7 @@ import { onDeactivated, ref, watch } from 'vue'
 import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
 
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelField from '@/components/ui/panel/PanelField.vue'
@@ -43,7 +43,7 @@ const inputClass =
   'min-w-0 flex-1 self-stretch border-0 bg-transparent p-0 text-2xs tabular-nums text-surface outline-none'
 const trigger = useSelectFieldTriggerUI()
 const menuCls = useMenuUI({ content: 'min-w-[7rem]' })
-const itemCls = menuItem({ justify: 'between' })
+const itemMenu = useMenuUI(undefined, { justify: 'between' })
 
 function commit() {
   const parsed = Number.parseFloat(text.value.replace(/[^0-9.]/g, ''))
@@ -100,7 +100,7 @@ function isActive(scale: number) {
                 <DropdownMenuItem
                   v-for="scale in presets"
                   :key="scale"
-                  :class="itemCls"
+                  :class="itemMenu.item"
                   @select="pick(scale)"
                 >
                   <span>{{ scale }}x</span>

@@ -1,11 +1,10 @@
-import { tv, type VariantProps } from 'tailwind-variants'
-
+import { defineComponentUI } from '@/components/ui/theming'
 import type { ComponentUI } from '@/components/ui/types'
 import progressTheme from '@/theme/feedback/progress'
 
-export const progress = tv(progressTheme)
+export const useProgressUI = defineComponentUI('progress', progressTheme)
 export type ProgressUI = ComponentUI<typeof progressTheme>
-export type ProgressTone = VariantProps<typeof progress>['tone']
+export type ProgressTone = keyof typeof progressTheme.variants.tone
 
 /** Work reported by a long-running operation. */
 export interface ProgressAmount {

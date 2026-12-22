@@ -20,7 +20,7 @@ import { useIconButtonUI } from '@/components/ui/button/icon-button'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { AppConfirmationDialog } from '@/components/ui/dialog'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
@@ -50,7 +50,7 @@ const ai = useMessages('ai')
 const { styles: trigger } = useIconButtonUI({ variants: () => ({ size: 'sm' }) })
 const styles = chatHistoryTheme()
 const menu = useMenuUI({ content: 'min-w-44' })
-const item = menuItem({ justify: 'start' })
+const itemMenu = useMenuUI(undefined, { justify: 'start' })
 const open = ref(false)
 const all = ref(false)
 const query = ref('')
@@ -189,15 +189,15 @@ function closeMenu(event: Event) {
             @close-auto-focus="closeMenu"
           >
             <MenuScrollArea>
-              <DropdownMenuItem :class="item" @select="rename">{{
+              <DropdownMenuItem :class="itemMenu.item" @select="rename">{{
                 ai.renameChat
               }}</DropdownMenuItem>
               <DropdownMenuItem
-                :class="item"
+                :class="itemMenu.item"
                 @select="selectedId && emit('saveTrace', selectedId)"
                 >{{ ai.saveChatTrace }}</DropdownMenuItem
               >
-              <DropdownMenuItem :class="item" @select="confirmDelete">{{
+              <DropdownMenuItem :class="itemMenu.item" @select="confirmDelete">{{
                 ai.deleteChat
               }}</DropdownMenuItem>
             </MenuScrollArea>

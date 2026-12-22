@@ -1,9 +1,8 @@
-import { tv } from 'tailwind-variants'
-
+import { defineComponentUI } from '@/components/ui/theming'
 import type { ComponentUI } from '@/components/ui/types'
 import bannerTheme from '@/theme/feedback/banner'
 
-export const banner = tv(bannerTheme)
+export const useBannerUI = defineComponentUI('banner', bannerTheme)
 export type BannerUI = ComponentUI<typeof bannerTheme>
 
 export interface BannerProps {

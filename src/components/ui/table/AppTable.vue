@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppProgress from '@/components/ui/feedback/AppProgress.vue'
-import { skeleton } from '@/components/ui/feedback/skeleton'
+import { useSkeletonUI } from '@/components/ui/feedback/skeleton'
 
 import { useTableUI, type TableUI } from './ui'
 
@@ -22,8 +22,8 @@ const {
   loadingLabel?: string
   ui?: TableUI
 }>()
-const cls = useTableUI(ui)
-const placeholders = skeleton()
+const cls = useTableUI(() => ui)
+const { styles: placeholders } = useSkeletonUI({})
 </script>
 
 <template>
@@ -31,11 +31,7 @@ const placeholders = skeleton()
     <!-- The placeholders and the bar are for the eye; this says it to assistive technology, from
          outside the busy table so it is announced when loading starts. -->
     <span v-if="loadingLabel" role="status" class="sr-only">{{ loading ? loadingLabel : '' }}</span>
-    <div
-      v-if="loading === 'refresh'"
-      :class="[cls.refresh, placeholders.group()]"
-      aria-hidden="true"
-    >
+    <div v-if="loading === 'refresh'" :class="[cls.refresh, placeholders.group]" aria-hidden="true">
       <AppProgress :amount="{}" :ui="{ track: 'h-0.5 rounded-none bg-transparent' }" />
     </div>
     <div :class="cls.scroller" tabindex="0" data-scroll-region>

@@ -48,7 +48,7 @@ import VariableNumberField from '@/components/properties/VariableNumberField.vue
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
-import { fillSwatchTrigger } from '@/components/ui/paint/swatch-trigger'
+import { useFillSwatchTriggerUI } from '@/components/ui/paint/swatch-trigger'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
@@ -61,7 +61,9 @@ const effectsCtx = useEffectsControls()
 const panels = useMessages('panels')
 const common = useMessages('common')
 // An effect's preview toggles its settings; it is a swatch for shadows and an icon otherwise.
-const effectPreviewButton = fillSwatchTrigger({ size: 'md', framed: true }).root()
+const { styles: effectPreviewButton } = useFillSwatchTriggerUI({
+  variants: { size: 'md', framed: true }
+})
 useBlurRampEditing(effectsCtx.expandedIndex)
 
 const blurKindOptions = computed(() => [
@@ -235,7 +237,7 @@ function effectPreview(effect: Effect): Fill {
                         : panels.expandEffectSettings
                     "
                     data-property="effect-expand"
-                    :class="effectPreviewButton"
+                    :class="effectPreviewButton.root"
                     @click="effectsCtx.toggleExpand(index)"
                   >
                     <FillSwatch

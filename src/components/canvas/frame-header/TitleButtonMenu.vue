@@ -5,7 +5,7 @@ import { computed, type Component } from 'vue'
 import type { PlacedTitleButton, TitleButton } from '@open-pencil/core/canvas'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { menu } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 
 /**
@@ -21,7 +21,7 @@ const { at, canvas, items } = defineProps<{
 const emit = defineEmits<{ close: []; run: [button: TitleButton]; customize: [] }>()
 
 const settings = useMessages('settings')
-const styles = menu({ tone: 'default', justify: 'start' })
+const styles = useMenuUI(undefined, { tone: 'default', justify: 'start' })
 
 const reference = computed(() => {
   const current = at
@@ -57,7 +57,7 @@ function customize() {
         align="end"
         :side-offset="4"
         :collision-padding="8"
-        :class="[styles.content(), 'min-w-44']"
+        :class="[styles.content, 'min-w-44']"
         data-test-id="title-button-menu"
         @open-auto-focus.prevent
       >
@@ -65,15 +65,15 @@ function customize() {
           v-for="item in items"
           :key="item.button"
           type="button"
-          :class="styles.item()"
+          :class="styles.item"
           @click="choose(item.button)"
         >
-          <component :is="item.icon" :class="styles.icon()" />
+          <component :is="item.icon" :class="styles.icon" />
           <span class="flex-1 text-start">{{ item.label }}</span>
         </button>
-        <div v-if="items.length > 0" :class="styles.separator()" />
-        <button type="button" :class="styles.item()" @click="customize">
-          <icon-lucide-sliders-horizontal :class="styles.icon()" />
+        <div v-if="items.length > 0" :class="styles.separator" />
+        <button type="button" :class="styles.item" @click="customize">
+          <icon-lucide-sliders-horizontal :class="styles.icon" />
           <span class="flex-1 text-start">{{ settings.customizeFrameHeader }}</span>
         </button>
       </PopoverContent>

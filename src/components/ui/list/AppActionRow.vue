@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, normalizeClass, useAttrs } from 'vue'
 
-import { actionRow } from './action-row'
+import { useActionRowUI } from './action-row'
 
 const { disabled, ui } = defineProps<{
   disabled?: boolean
@@ -20,7 +20,16 @@ const forwardedAttrs = computed(() => {
   const { class: _class, ...rest } = attrs
   return rest
 })
-const styles = actionRow()
+const { styles } = useActionRowUI({
+  ui: () => ({
+    root: [ui?.root, normalizeClass(attrs.class)],
+    leading: ui?.leading,
+    body: ui?.body,
+    label: ui?.label,
+    description: ui?.description,
+    trailing: ui?.trailing
+  })
+})
 </script>
 
 <template>
@@ -29,24 +38,18 @@ const styles = actionRow()
     type="button"
     :disabled="disabled"
     data-slot="action-row"
-    :class="styles.root({ class: [ui?.root, normalizeClass(attrs.class)] })"
+    :class="styles.root"
   >
-    <span v-if="$slots.leading" data-slot="leading" :class="styles.leading({ class: ui?.leading })"
+    <span v-if="$slots.leading" data-slot="leading" :class="styles.leading"
       ><slot name="leading"
     /></span>
-    <span data-slot="body" :class="styles.body({ class: ui?.body })">
-      <span data-slot="label" :class="styles.label({ class: ui?.label })"><slot /></span>
-      <span
-        v-if="$slots.description"
-        data-slot="description"
-        :class="styles.description({ class: ui?.description })"
+    <span data-slot="body" :class="styles.body">
+      <span data-slot="label" :class="styles.label"><slot /></span>
+      <span v-if="$slots.description" data-slot="description" :class="styles.description"
         ><slot name="description"
       /></span>
     </span>
-    <span
-      v-if="$slots.trailing"
-      data-slot="trailing"
-      :class="styles.trailing({ class: ui?.trailing })"
+    <span v-if="$slots.trailing" data-slot="trailing" :class="styles.trailing"
       ><slot name="trailing"
     /></span>
   </button>

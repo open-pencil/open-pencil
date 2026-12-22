@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useId, useSlots } from 'vue'
 
-import { alert, type AlertProps } from './alert'
+import { useAlertUI, type AlertProps } from './alert'
 const {
   heading,
   description,
@@ -14,17 +14,17 @@ const slots = useSlots()
 const id = useId()
 const liveRole = computed(() => (tone === 'error' || tone === 'warning' ? 'alert' : 'status'))
 const announcesWhole = computed(() => announce === 'whole')
-const styles = computed(() => {
-  const theme = alert({ tone })
-  return {
-    root: theme.root({ class: ui?.root }),
-    icon: theme.icon({ class: ui?.icon }),
-    content: theme.content({ class: ui?.content }),
-    heading: theme.heading({ class: ui?.heading }),
-    description: theme.description({ class: ui?.description }),
-    details: theme.details({ class: ui?.details }),
-    actions: theme.actions({ class: ui?.actions })
-  }
+const { styles } = useAlertUI({
+  variants: () => ({ tone }),
+  ui: () => ({
+    root: ui?.root,
+    icon: ui?.icon,
+    content: ui?.content,
+    heading: ui?.heading,
+    description: ui?.description,
+    details: ui?.details,
+    actions: ui?.actions
+  })
 })
 </script>
 

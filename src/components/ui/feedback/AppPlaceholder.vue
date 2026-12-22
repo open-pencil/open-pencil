@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { tv, type VariantProps } from 'tailwind-variants'
-import { computed, useSlots } from 'vue'
+import { useSlots } from 'vue'
 
+import type { ThemeVariants } from '@/components/ui/theming'
 import type { ComponentUI } from '@/components/ui/types'
-import placeholderTheme from '@/theme/feedback/placeholder'
+import type placeholderTheme from '@/theme/feedback/placeholder'
 
-const placeholder = tv(placeholderTheme)
-type PlaceholderVariants = VariantProps<typeof placeholder>
+import { usePlaceholderUI } from './placeholder'
+
+type PlaceholderVariants = ThemeVariants<typeof placeholderTheme>
 type PlaceholderUI = ComponentUI<typeof placeholderTheme>
 
 const {
@@ -27,17 +28,17 @@ const {
 }>()
 
 const slots = useSlots()
-const styles = computed(() => {
-  const theme = placeholder({ fill, size })
-  return {
-    root: theme.root({ class: ui?.root }),
-    content: theme.content({ class: ui?.content }),
-    icon: theme.icon({ class: ui?.icon }),
-    label: theme.label({ class: ui?.label }),
-    description: theme.description({ class: ui?.description }),
-    body: theme.body({ class: ui?.body }),
-    action: theme.action({ class: ui?.action })
-  }
+const { styles } = usePlaceholderUI({
+  variants: () => ({ fill, size }),
+  ui: () => ({
+    root: ui?.root,
+    content: ui?.content,
+    icon: ui?.icon,
+    label: ui?.label,
+    description: ui?.description,
+    body: ui?.body,
+    action: ui?.action
+  })
 })
 </script>
 

@@ -26,7 +26,7 @@ import { createCanvasMenuActions } from '@/app/editor/canvas/menu/actions'
 import { useCanvasContextMenu } from '@/app/editor/canvas/menu/context'
 import { canvasMenuItemClass, canvasMenuShortcutClass } from '@/app/editor/canvas/menu/model'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
-import { menu, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 const { target } = defineProps<{
@@ -64,13 +64,13 @@ const menuCls = useMenuUI({
   content: 'min-w-56 max-w-80',
   separator: 'my-1'
 })
-const componentMenu = menu({ tone: 'component' })
+const componentMenu = useMenuUI(undefined, { tone: 'component' })
 
 const cls = {
   menu: menuCls.content,
   submenu: menuCls.content.replace('min-w-56', 'min-w-0 w-max'),
   item: menuCls.item,
-  component: componentMenu.item(),
+  component: componentMenu.item,
   sep: menuCls.separator
 }
 

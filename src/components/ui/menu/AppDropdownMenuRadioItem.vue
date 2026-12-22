@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { DropdownMenuItemIndicator, DropdownMenuRadioItem } from 'reka-ui'
 
-import { menuCheckItem } from './menu'
+import { useMenuCheckItemUI } from './menu'
 
 /** One choice of a menu's radio group, with its check before the label. */
 const { value } = defineProps<{ value: string }>()
-const styles = menuCheckItem()
+const styles = useMenuCheckItemUI()
 </script>
 
 <template>

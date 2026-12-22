@@ -1,7 +1,7 @@
 import { focusStyles } from '@open-pencil/theme'
 
 import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingSurface } from '@/theme/overlay/surface'
 
 /** The toolbar's avatar stack controls: your menu, collaborators to follow, and everyone. */
 export default {

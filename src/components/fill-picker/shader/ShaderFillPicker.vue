@@ -30,7 +30,7 @@ import IconButton from '@/components/ui/button/IconButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppTextarea from '@/components/ui/input/AppTextarea.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
-import { fillSwatchTrigger } from '@/components/ui/paint/swatch-trigger'
+import { useFillSwatchTriggerUI } from '@/components/ui/paint/swatch-trigger'
 import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import AppCombobox from '@/components/ui/select/AppCombobox.vue'
 
@@ -57,7 +57,9 @@ const emit = defineEmits<{ update: [preset: ShaderPreset] }>()
 const panels = useMessages('panels')
 const common = useMessages('common')
 // Each effect's preview toggles its settings, framed like an effect row's.
-const effectPreviewButton = fillSwatchTrigger({ size: 'md', framed: true }).root()
+const { styles: effectPreviewButton } = useFillSwatchTriggerUI({
+  variants: { size: 'md', framed: true }
+})
 
 const catalog = shallowRef<ShaderDefinition[]>([])
 onMounted(async () => {
@@ -226,7 +228,7 @@ function applyJSON() {
                       ? panels.collapseEffectSettings
                       : panels.expandEffectSettings
                   "
-                  :class="effectPreviewButton"
+                  :class="effectPreviewButton.root"
                   @click="expanded = expanded === row.index ? null : row.index"
                 >
                   <icon-lucide-sparkles class="size-3 text-muted" />

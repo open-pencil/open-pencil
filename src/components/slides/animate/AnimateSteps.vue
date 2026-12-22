@@ -10,7 +10,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import LeftToRight from '@/components/ui/direction/LeftToRight.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
-import { fillSwatchTrigger } from '@/components/ui/paint/swatch-trigger'
+import { useFillSwatchTriggerUI } from '@/components/ui/paint/swatch-trigger'
 import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import animateTheme from '@/theme/slides/animate'
@@ -37,7 +37,9 @@ const { slideId, steps, addable } = defineProps<{
 const store = useEditorStore()
 const messages = useMessages('slides')
 const ui = tv(animateTheme)()
-const previewButton = fillSwatchTrigger({ size: 'md', framed: true }).root()
+const { styles: previewButton } = useFillSwatchTriggerUI({
+  variants: { size: 'md', framed: true }
+})
 
 /** Whether this slide's build is playing on the canvas. */
 const playing = computed(() => store.state.buildPreview?.slideId === slideId)
@@ -149,7 +151,7 @@ function dropPosition(id: string) {
           >
             <button
               type="button"
-              :class="previewButton"
+              :class="previewButton.root"
               :aria-expanded="expandedId === step.id"
               :aria-label="
                 expandedId === step.id

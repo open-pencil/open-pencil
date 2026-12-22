@@ -20,25 +20,30 @@ export interface PanelItemRowSlots {
 </script>
 
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
-
-import itemRowTheme from '@/theme/panel/item-row'
+import { usePanelItemRowUI } from './ui'
 
 const { class: className, ui } = defineProps<PanelItemRowProps>()
 defineSlots<PanelItemRowSlots>()
-const styles = computed(() => tv(itemRowTheme)())
+const { styles } = usePanelItemRowUI({
+  ui: () => ({
+    root: [ui?.root, className],
+    content: ui?.content,
+    rail: ui?.rail,
+    remove: ui?.remove,
+    details: ui?.details
+  })
+})
 </script>
 
 <template>
-  <div data-slot="item-row" :class="styles.root({ class: [ui?.root, className] })">
-    <div :class="styles.content({ class: ui?.content })" data-slot="content">
+  <div data-slot="item-row" :class="styles.root">
+    <div :class="styles.content" data-slot="content">
       <slot />
     </div>
-    <div v-if="$slots.rail" :class="styles.rail({ class: ui?.rail })" data-slot="rail">
-      <slot name="rail" :remove-class="styles.remove({ class: ui?.remove })" />
+    <div v-if="$slots.rail" :class="styles.rail" data-slot="rail">
+      <slot name="rail" :remove-class="styles.remove" />
     </div>
-    <div v-if="$slots.details" :class="styles.details({ class: ui?.details })" data-slot="details">
+    <div v-if="$slots.details" :class="styles.details" data-slot="details">
       <slot name="details" />
     </div>
   </div>

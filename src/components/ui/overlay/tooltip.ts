@@ -1,26 +1,16 @@
 import { createGlobalState } from '@vueuse/core'
-import { tv } from 'tailwind-variants'
-import { shallowRef } from 'vue'
+import { shallowRef, type MaybeRefOrGetter } from 'vue'
 
+import { defineComponentUI } from '@/components/ui/theming'
 import type { ComponentUI } from '@/components/ui/types'
-import { tooltipSurface } from '@/theme/overlay'
+import tooltipTheme from '@/theme/overlay/tooltip'
 
-const tooltipTheme = {
-  slots: {
-    // Long text wraps rather than running across the window.
-    content: ['z-50 max-w-80 px-2 py-1 text-2xs break-words', tooltipSurface]
-  }
-} as const
+const useThemedTooltip = defineComponentUI('tooltip', tooltipTheme)
 
-export const tooltip = tv(tooltipTheme)
+export type TooltipUI = ComponentUI<typeof tooltipTheme>
 
-type TooltipUI = ComponentUI<typeof tooltipTheme>
-
-export function useTooltipUI(ui?: TooltipUI) {
-  const cls = tooltip()
-  return {
-    content: cls.content({ class: ui?.content })
-  }
+export function useTooltipUI(ui?: MaybeRefOrGetter<TooltipUI | undefined>) {
+  return useThemedTooltip({ ui }).classes
 }
 
 /** After one tooltip closes, the next opens at once for this long, as the pointer moves along a row. */

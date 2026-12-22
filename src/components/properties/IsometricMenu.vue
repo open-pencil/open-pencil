@@ -17,7 +17,7 @@ import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
 import { IconSkew, ISOMETRIC_FACE_ICONS } from '@/components/icons/skew'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 const { face, skewed, skewShown } = defineProps<{
@@ -39,7 +39,7 @@ const FACES = [
 ] as const
 
 const menuCls = useMenuUI({ content: 'min-w-40' })
-const itemCls = menuItem({ justify: 'start', class: 'relative pl-7' })
+const itemMenu = useMenuUI({ item: 'relative pl-7' }, { justify: 'start' })
 
 // The menu hands focus back to its button as it closes; the Skew field asked for takes it instead.
 let wantsSkew = false
@@ -72,7 +72,7 @@ function closed(event: Event) {
               v-for="item in FACES"
               :key="item.face"
               :value="item.face"
-              :class="itemCls"
+              :class="itemMenu.item"
               @select="emit('select', item.face)"
             >
               <DropdownMenuItemIndicator class="absolute inset-s-2">
@@ -83,11 +83,15 @@ function closed(event: Event) {
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator :class="menuCls.separator" />
-          <DropdownMenuItem :class="itemCls" :disabled="!skewed" @select="emit('select', null)">
+          <DropdownMenuItem
+            :class="itemMenu.item"
+            :disabled="!skewed"
+            @select="emit('select', null)"
+          >
             <icon-lucide-square class="size-3.5" />
             {{ commands.isometricFlat }}
           </DropdownMenuItem>
-          <DropdownMenuItem v-if="!skewShown" :class="itemCls" @select="wantsSkew = true">
+          <DropdownMenuItem v-if="!skewShown" :class="itemMenu.item" @select="wantsSkew = true">
             <IconSkew class="size-3.5" />
             {{ panels.skewAngle }}
           </DropdownMenuItem>

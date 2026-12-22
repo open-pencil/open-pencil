@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { DropdownMenuCheckboxItem, DropdownMenuItemIndicator } from 'reka-ui'
 
-import { menuCheckItem } from './menu'
+import { useMenuCheckItemUI } from './menu'
 
 /** A menu item that turns something on or off, with its check before the label. */
 const checked = defineModel<boolean>({ required: true })
-const styles = menuCheckItem()
+const styles = useMenuCheckItemUI()
 </script>
 
 <template>
