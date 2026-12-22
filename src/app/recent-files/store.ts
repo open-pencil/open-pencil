@@ -58,28 +58,8 @@ function fileName(path: string): string {
   return basename(path) || path
 }
 
-const VERBATIM_PREFIX = '\\\\?\\'
-/** The longest verbatim path the desktop app drops the prefix from. */
-const MAX_SIMPLIFIED_PATH = 260
-/** Names Windows reads differently without the prefix: it drops a last dot or space, and takes `CON.fig` for a device. */
-const PREFIX_DEPENDENT_NAME = /[. ]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])[. ]*(?:\.[^.]*)?$/i
-
-/**
- * A verbatim Windows path (`\\?\C:\…`), as releases before 0.19 recorded files opened from Explorer
- * and an agent may give one, as the Open dialog spells it, so one file has one entry. A path that
- * would name another file without the prefix, or is too long, keeps it, as `FilePath::simplified`
- * has it in `desktop/src/launch/args.rs`.
- */
-function plainPath(path: string): string {
-  if (!path.startsWith(VERBATIM_PREFIX) || path.length > MAX_SIMPLIFIED_PATH) return path
-  const plain = path.slice(VERBATIM_PREFIX.length)
-  const [drive, ...names] = plain.split('\\')
-  if (!/^[a-z]:$/i.test(drive)) return path
-  return names.some((name) => PREFIX_DEPENDENT_NAME.test(name)) ? path : plain
-}
-
 function localDocumentId(path: string): string {
-  return `local:${plainPath(path)}`
+  return `local:${path}`
 }
 
 function storageDocumentId(binding: StorageDocumentBinding): string {
@@ -90,20 +70,8 @@ function storageDocumentId(binding: StorageDocumentBinding): string {
     : `storage:${binding.providerId}:${profileId}:${binding.documentId}`
 }
 
-/** A file entry under its plain path, as entries recorded before 0.19 may hold a verbatim one. */
-function withPlainPath(document: RecentDocument): RecentDocument {
-  if (document.kind !== 'local') return document
-  const path = plainPath(document.path)
-  return path === document.path ? document : { ...document, id: localDocumentId(path), path }
-}
-
-/** Every kept document once, past the limit too, as one a lowered limit hides still has its view. */
-function keptRecentDocuments(): RecentDocument[] {
-  return uniqBy(recentDocuments.value.map(withPlainPath), (document) => document.id)
-}
-
 function normalizedRecentDocuments(): RecentDocument[] {
-  return keptRecentDocuments().slice(0, recentFilesLimit.value)
+  return recentDocuments.value.slice(0, recentFilesLimit.value)
 }
 
 export const recentFiles = computed<RecentDocument[]>(normalizedRecentDocuments)
@@ -115,9 +83,8 @@ export const recentLocalFilePaths = computed<string[]>(() =>
 )
 
 function remember(document: RecentDocument): void {
-  const kept = keptRecentDocuments()
-  const others = kept.filter((recent) => recent.id !== document.id)
-  const previous = kept.find((recent) => recent.id === document.id)
+  const others = normalizedRecentDocuments().filter((recent) => recent.id !== document.id)
+  const previous = recentDocuments.value.find((recent) => recent.id === document.id)
   // Opening or saving a document again keeps the view it was left at.
   const view = document.view ?? previous?.view
   recentDocuments.value = [view ? { ...document, view } : document, ...others].slice(
@@ -140,16 +107,15 @@ export function recentDocumentIdOf(
 
 /** Keeps the view a listed document was left at, without moving it up the list. */
 export function rememberRecentDocumentView(id: string, view: RecentDocumentView): void {
-  const kept = keptRecentDocuments()
-  if (!kept.some((document) => document.id === id)) return
-  recentDocuments.value = kept.map((document) =>
+  if (!recentDocuments.value.some((document) => document.id === id)) return
+  recentDocuments.value = recentDocuments.value.map((document) =>
     document.id === id ? { ...document, view } : document
   )
 }
 
 /** The view a listed document was left at, if one was kept and stored intact. */
 export function recentDocumentView(id: string): RecentDocumentView | null {
-  const view: unknown = keptRecentDocuments().find((document) => document.id === id)?.view
+  const view: unknown = recentDocuments.value.find((document) => document.id === id)?.view
   const parsed = v.safeParse(recentDocumentViewSchema, view)
   return parsed.success ? parsed.output : null
 }
@@ -175,7 +141,7 @@ export function rememberRecentFile(path: string, documentKind: DocumentKind): vo
   remember({
     id: localDocumentId(path),
     kind: 'local',
-    path: plainPath(path),
+    path,
     name: fileName(path),
     updatedAt: new Date().toISOString(),
     documentKind
@@ -226,28 +192,33 @@ function entryVersion(document: RecentDocument): string {
 }
 
 /**
- * Forgets files on this device that the system says are gone. A path it cannot look up for another
- * reason is kept, and so is an entry opened or saved again while the check ran.
+ * Checks the files on this device: one the system says is gone is forgotten, and one recorded under
+ * a verbatim Windows path (`\\?\C:\…`), as releases before 0.19 did, takes the path the Open dialog
+ * gives it, so the two are one entry. A path that cannot be looked up for another reason is kept,
+ * and so is an entry opened or saved again while the check ran.
  */
-export async function forgetMissingRecentFiles(): Promise<void> {
+export async function checkRecentFiles(): Promise<void> {
   if (!isTauri()) return
-  const checked = keptRecentDocuments().filter((document) => document.kind === 'local')
+  const checked = recentDocuments.value.filter((document) => document.kind === 'local')
   if (checked.length === 0) return
-  let missingPaths: string[]
+  let paths: (string | null)[]
   try {
-    missingPaths = await invoke<string[]>('missing_recent_files', {
+    paths = await invoke<(string | null)[]>('check_recent_files', {
       paths: checked.map((document) => document.path)
     })
   } catch (error) {
-    console.warn('[Recent files] Could not check for missing files', error)
+    console.warn('[Recent files] Could not check the recent files', error)
     return
   }
-  const missing = new Set(missingPaths)
-  const gone = new Set(checked.filter((document) => missing.has(document.path)).map(entryVersion))
-  if (gone.size === 0) return
-  recentDocuments.value = keptRecentDocuments().filter(
-    (document) => !gone.has(entryVersion(document))
-  )
+  if (checked.every((document, index) => paths[index] === document.path)) return
+  const found = new Map(checked.map((document, index) => [entryVersion(document), paths[index]]))
+  const current = recentDocuments.value.flatMap((document) => {
+    const path = found.get(entryVersion(document))
+    if (path === null) return []
+    if (path === undefined || document.kind !== 'local') return [document]
+    return [{ ...document, id: localDocumentId(path), path }]
+  })
+  recentDocuments.value = uniqBy(current, (document) => document.id)
 }
 
 export async function clearRecentFiles(): Promise<void> {
