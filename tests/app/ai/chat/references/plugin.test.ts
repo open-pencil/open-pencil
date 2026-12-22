@@ -5,28 +5,50 @@ import { CHAT_REFERENCE, referencePlugin } from '@/app/ai/chat/references/plugin
 import { createMarkdownParser } from '@/app/shell/markdown/config'
 
 const CARD = '[Card "A"](openpencil://node/12%3A34)'
-const element = JSON.stringify([
-  CHAT_REFERENCE,
-  { kind: 'node', target: '12:34', label: 'Card "A"' },
-  'Card "A"'
-])
+const attributes = { kind: 'node', target: '12:34', label: 'Card "A"' }
+const reference = (marks: object = {}) => [CHAT_REFERENCE, { ...attributes, ...marks }, 'Card "A"']
+const element = JSON.stringify(reference())
 
-async function parsed(markdown: string): Promise<string> {
+async function tree(markdown: string) {
   const parse = await createMarkdownParser(false, undefined, [referencePlugin()])
-  return JSON.stringify((await parse(markdown)).nodes)
+  return (await parse(markdown)).nodes
 }
+
+const parsed = async (markdown: string) => JSON.stringify(await tree(markdown))
 
 describe('chat reference plugin', () => {
   test.each([
-    `Moved ${CARD} up`,
-    `**Card** (${CARD}): done`,
-    `[${CARD}]`,
-    `"${CARD}"`,
-    `Header/${CARD}`,
-    `**${CARD}**`,
-    `| Layer |\n| --- |\n| (${CARD}) |`
-  ])('a reference is its element in %s', async (markdown) => {
-    expect(await parsed(markdown)).toContain(element)
+    [`Moved ${CARD} up`, {}],
+    [`**${CARD}**`, {}],
+    [`**Card** (${CARD}): done`, { before: '(', after: '):' }],
+    [`"${CARD}", then`, { before: '"', after: '",' }],
+    [`Header/${CARD}`, { before: '/' }],
+    [`| Layer |\n| --- |\n| (${CARD}) |`, { before: '(', after: ')' }]
+  ])(
+    'a reference is its element, with the punctuation touching it, in %s',
+    async (markdown, marks) => {
+      const found: unknown[] = []
+      JSON.stringify(await tree(markdown), (_key, value: unknown) => {
+        if (Array.isArray(value) && value[0] === CHAT_REFERENCE) found.push(value[1])
+        return value
+      })
+      expect(found).toEqual([{ ...attributes, ...marks }])
+    }
+  )
+
+  test('punctuation is shown once, and spaces stay where a line may break', async () => {
+    expect(await parsed(`See (${CARD}) (${CARD}).`)).toBe(
+      JSON.stringify([
+        [
+          'p',
+          {},
+          'See ',
+          reference({ before: '(', after: ')' }),
+          ' ',
+          reference({ before: '(', after: ').' })
+        ]
+      ])
+    )
   })
 
   test('references next to each other are each an element', async () => {
