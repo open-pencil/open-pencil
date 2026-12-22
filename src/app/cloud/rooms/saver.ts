@@ -121,11 +121,12 @@ export function followSaver(
    */
   let made = new Set<number>()
   /**
-   * The saves of the tenure that ended last, while its demotion waits for the saves it asked for
-   * to land: one that lands then is still the room's, and is dropped with them.
+   * The saves of each tenure that ended, while its demotion waits for the saves it asked for to
+   * land: one that lands then is still the room's, and is dropped with the last tenure's. A tenure
+   * that ends while an earlier one still waits keeps that one's saves the room's too.
    */
-  let settling: Set<number> | null = null
-  roomSaves.set(store, () => new Set([...made, ...(settling ?? [])]))
+  const settling = new Set<Set<number>>()
+  roomSaves.set(store, () => new Set([made, ...settling].flatMap((saves) => [...saves])))
   onScopeDispose(() => roomSaves.delete(store))
   // Saves on their way as the tab joins are not the room's, whatever it is elected as: they land
   // before it records any, or starts any for the room.
@@ -141,7 +142,7 @@ export function followSaver(
     (base) => {
       if (!joined || base?.localRevision == null) return
       if (saving === true) made.add(base.localRevision)
-      else settling?.add(base.localRevision)
+      else [...settling].at(-1)?.add(base.localRevision)
     },
     { flush: 'sync' }
   )
@@ -174,9 +175,9 @@ export function followSaver(
       made = new Set()
       // Only a tenure that ends has saves on their way: a first decision not to save has none.
       if (!endsTenure) return
-      settling = revisions
+      settling.add(revisions)
       await store.whenSavesSettled()
-      if (settling === revisions) settling = null
+      settling.delete(revisions)
       // A room stopped meanwhile leaves them: a restore drops them itself, and a tab moved to
       // another document keeps them for the one it left.
       if (id && open()) await dropCanvasSaves(id, revisions)

@@ -5,7 +5,7 @@ import { createDeferred } from '@open-pencil/std/async'
 
 import { CloudRoomSaveError, resolveCloudConflict } from '@/app/cloud/documents/conflict'
 import { cloudSyncState } from '@/app/cloud/documents/status'
-import { restartCloudRoom } from '@/app/cloud/rooms/live'
+import { restartCloudRoom, stopWithTab } from '@/app/cloud/rooms/live'
 import { isRoomOwnConflict } from '@/app/cloud/rooms/saver'
 import { roomForStore } from '@/app/collab/rooms'
 import { readStorageConflict } from '@/app/storage/sync'
@@ -15,6 +15,7 @@ import { openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/
 import {
   holdNextCopyWrite,
   holdNextListing,
+  isElected,
   joinAsSaver,
   joinFirstEditor,
   settle,
@@ -409,6 +410,48 @@ describe('a room restored to a version while its saver saves', () => {
     await restarting
 
     expect(roomForStore(inRoom)).toBe(otherRoom.session)
+  })
+
+  test('drops a save of a tenure that ended twice while a save was on its way', async () => {
+    const inRoom = await openWindow()
+    const relay = await startRelay()
+    const room = openRoom(relay, inRoom, { documentId: binding.documentId, name: 'Grace' })
+    // The tab's live room, which leaving stops, as one joined for its document is.
+    stopWithTab(inRoom, room)
+    await until(() => room.session.roomHasDocument() && inRoom.state.autosaveEnabled)
+    setOnline(false)
+    // The room's save waits to upload, and the tab's next save is on its way, and fails.
+    const page = inRoom.graph.getPages()[0]
+    if (!page) throw new Error('Expected a page')
+    inRoom.graph.createNode('FRAME', page.id, { name: 'Room' })
+    inRoom.markDocumentChanged()
+    expect(await inRoom.saveFigFile()).toBe(true)
+    const reached = createDeferred<undefined>()
+    const released = createDeferred<undefined>()
+    spyOn(storage.store, 'writeCanvas').mockImplementationOnce(async () => {
+      reached.resolve(undefined)
+      await released.promise
+      throw new Error('disk full')
+    })
+    inRoom.graph.createNode('FRAME', page.id, { name: 'Room, more' })
+    inRoom.markDocumentChanged()
+    const failing = inRoom.saveFigFile().catch(() => false)
+    await reached.promise
+
+    // The document is restored elsewhere, and the tab stops saving, saves again, and stops again.
+    const restarting = restartCloudRoom(inRoom)
+    const first = joinFirstEditor(relay)
+    await until(() => !isElected(room))
+    await first.leave()
+    await until(() => inRoom.state.autosaveEnabled)
+    joinFirstEditor(relay, 2)
+    await until(() => !inRoom.state.autosaveEnabled)
+    released.resolve(undefined)
+    await failing
+    await restarting
+
+    expect(await queued()).toBe(0)
+    expect(await local()).toEqual(storage.stored())
   })
 
   test('drops the room’s autosave that started just before', async () => {
