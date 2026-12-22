@@ -329,7 +329,9 @@ The relay joins an editor's fragments up to the room's limit and holds viewers a
 admitted to one message, so only an editor can make it buffer more. A room's document may hold at
 most 256 MiB encoded, or 24 MiB on Cloudflare, where a Durable Object has 128 MB of memory; an
 editor's update that would grow it past that is refused, while one that only deletes what the room
-holds always goes through, and frees the room once it is compacted. A peer the relay turns away for good, for a
+holds always goes through, and frees the room once it is compacted. The edit marks an editor
+records with a deletion go through with it within 64 KiB past the limit, so a full room still
+takes deletions, and no peer can grow it further. A peer the relay turns away for good, for a
 ticket, a full room, or a frame past those limits, leaves the room: the document's status says it
 is not editing live and offers to rejoin, a viewer stays read-only, and an editor saves on its own,
 since a tab that was not the room's saver had its edits counted as saved by the room.

@@ -98,8 +98,9 @@ export function needsDocument(namespace: string, target: string | null): boolean
 /**
  * Applies a peer's V2 update to the room, inflated first for a sync reply, closing the peer's
  * socket when it is malformed or would grow the room past `limit`. An update that only deletes
- * what the room holds always fits, so a full room can still be cleared; what it deletes is let go
- * once the room is compacted. Whether the room took it.
+ * what the room holds always fits, with the edit marks an editor records for the layers it
+ * deletes up to an allowance, so a full room can still be cleared; what it deletes is let go once
+ * the room is compacted. Whether the room took it.
  */
 export function applyToRoom(
   content: RoomContent,
@@ -122,16 +123,32 @@ export function applyToRoom(
 }
 
 /**
+ * How far past its limit a room may grow by the edit marks editors record with deletions: room
+ * for a few thousand marks between compactions, which return the room under its limit. Whatever
+ * a peer sends, a room never grows past its limit by more than this.
+ */
+const DELETION_MARKS_ALLOWANCE_BYTES = 64 * 1024
+
+/**
  * Whether `update` leaves the room within `limit`. The room counts each update whole until it
  * merges them, which shares their bookkeeping, so a room past its limit by that count is merged
  * and measured before an update is turned away; one that only deletes what the room holds always
- * fits. Both measures read the whole room, so they run only at the limit.
+ * fits, and one that also adds the edit marks an editor records with its deletion fits within
+ * `DELETION_MARKS_ALLOWANCE_BYTES` past the limit. The merge reads the whole room, so these
+ * measures run only at the limit; the marks are read from the update alone.
  */
 function fits(state: RoomState, update: PeerUpdate, limit: number) {
-  if (state.bytes + update.data.byteLength <= limit) return true
+  const size = update.data.byteLength
+  if (state.bytes + size <= limit) return true
   state.encode()
-  if (state.bytes + update.data.byteLength <= limit) return true
-  return !update.adds && state.deletesOnlyHeld(update.data)
+  if (state.bytes + size <= limit) return true
+  if (!state.deletesOnlyHeld(update.data)) return false
+  if (!update.adds) return true
+  return (
+    update.deletes &&
+    state.bytes + size <= limit + DELETION_MARKS_ALLOWANCE_BYTES &&
+    state.addsOnlyDeletionMarks(update.data)
+  )
 }
 
 /** A peer's update as the relay read it. */

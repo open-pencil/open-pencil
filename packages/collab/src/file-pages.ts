@@ -50,6 +50,9 @@ function markedPages(ydoc: Y.Doc): Set<string> {
   return new Set(roomPages(ydoc).keys())
 }
 
+/** The room's map of the layers peers edited, each set to `true` once (`markEditedLayers`). */
+export const EDITED_LAYERS_MAP = 'editedLayers'
+
 /**
  * The layers peers changed in the room, as no load from a file does: their fields, their place,
  * their deletion, or their creation. A peer that holds one of them back for a page it has not
@@ -58,7 +61,7 @@ function markedPages(ydoc: Y.Doc): Set<string> {
  * never removed, and peers on an earlier build neither set nor read them.
  */
 function editedLayers(ydoc: Y.Doc): Y.Map<boolean> {
-  return ydoc.getMap<boolean>('editedLayers')
+  return ydoc.getMap<boolean>(EDITED_LAYERS_MAP)
 }
 
 /**

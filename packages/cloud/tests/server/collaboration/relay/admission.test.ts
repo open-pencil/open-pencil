@@ -15,12 +15,81 @@ import { RELAY_CLOSE } from '#cloud/contract'
 import { type CollaborationRelay } from '#cloud/server'
 import * as Y from 'yjs'
 
-import { COLLAB_ACTIONS, encodeSyncReply, RELAY_SERVER_PEER } from '@open-pencil/collab'
+import {
+  COLLAB_ACTIONS,
+  createYjsGraphSync,
+  EDITED_LAYERS_MAP,
+  encodeSyncReply,
+  RELAY_SERVER_PEER
+} from '@open-pencil/collab'
+import { SceneGraph } from '@open-pencil/scene-graph'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 const documentId = crypto.randomUUID()
 
 const join = (hub: CollaborationRelay, ticket: Partial<RelayTicketOptions> = {}) =>
   joinTestRelay(hub, documentId, ticket)
+/** What `edit` changes of `doc`, as one V2 update. */
+function change(doc: Y.Doc, edit: () => void): Uint8Array {
+  const before = Y.encodeStateVector(doc)
+  doc.transact(edit)
+  return Y.encodeStateAsUpdateV2(doc, before)
+}
+
+const yjsUpdate = (payload: Uint8Array) =>
+  ({ type: 'message', namespace: COLLAB_ACTIONS.yjsUpdate, target: null, payload }) as const
+
+/** The editor's map of layers, whatever the room names it: the relay reads none of it. */
+const layersOf = (doc: Y.Doc) => doc.getMap<Y.Map<unknown>>('layers')
+const marksOf = (doc: Y.Doc) => doc.getMap(EDITED_LAYERS_MAP)
+
+/**
+ * A room holding a shared document of `count` layers, as an editor shares it: `full` when it
+ * holds all its limit allows, `roomy` when it is far from it.
+ */
+async function sharedRoom(room: 'full' | 'roomy', count = 2) {
+  const graph = new SceneGraph()
+  const page = expectDefined(graph.getPages()[0], 'page')
+  const layers = Array.from(
+    { length: count },
+    (_, index) => graph.createNode('RECTANGLE', page.id, { name: `Layer ${index}` }).id
+  )
+  const editor = new Y.Doc()
+  const sync = createYjsGraphSync({
+    getEditor: () => ({
+      graph,
+      isReadOnly: () => false,
+      onEditorEvent: () => () => undefined,
+      requestRender: () => undefined,
+      refreshVariables: () => undefined,
+      refreshDocumentSettings: () => undefined
+    }),
+    getYdoc: () => editor,
+    getYnodes: () => layersOf(editor),
+    getYimages: () => editor.getMap('images'),
+    setSuppressYjsEvents: () => undefined
+  })
+  sync.syncAllNodesToYjs()
+  const shared = Y.encodeStateAsUpdateV2(editor)
+  // Full once it holds the share beside what an empty room holds.
+  const empty = Y.encodeStateAsUpdateV2(new Y.Doc()).byteLength
+  const limit = room === 'full' ? empty + shared.byteLength : 100_000_000
+  const { relay: hub } = startTestRelay({ maximumRoomBytes: limit })
+  const alice = await join(hub)
+  // Alice joins holding nothing, as an editor that has not shared yet answers the relay.
+  for (const request of alice.messages(COLLAB_ACTIONS.syncStep1)) {
+    alice.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.syncReply,
+      target: RELAY_SERVER_PEER,
+      payload: encodeSyncReply(new Y.Doc(), request.payload)
+    })
+  }
+  alice.send(yjsUpdate(shared))
+  expect(alice.closed).toBeNull()
+  return { alice, editor, sync, graph, layers }
+}
+
 describe('collaboration relay admission', () => {
   test('closes a socket that sends too much before it joins the room', async () => {
     let releaseLimit: (() => void) | undefined
@@ -349,6 +418,95 @@ describe('collaboration relay admission', () => {
     })
     const [reply] = bob.messages(COLLAB_ACTIONS.syncReply)
     expect(textOfSyncReply(reply?.payload ?? new Uint8Array())).toBe('y'.repeat(1_200))
+  })
+
+  test('takes a layer deletion an editor makes in a full room', async () => {
+    const { alice, editor, sync, graph, layers } = await sharedRoom('full')
+    const [layer] = layers
+    // The editor deletes a layer, and sends the deletion as its room binding writes it.
+    graph.deleteNode(expectDefined(layer, 'layer'))
+    alice.send(
+      yjsUpdate(
+        change(editor, () =>
+          sync.syncLocalEdit({
+            changed: new Set(),
+            placed: new Set(),
+            reordered: new Set(),
+            previousParents: new Set(),
+            deleted: new Set([expectDefined(layer, 'layer')])
+          })
+        )
+      )
+    )
+    expect(alice.closed).toBeNull()
+  })
+
+  const BEYOND_DELETION_MARKS: Record<string, (editor: Y.Doc, layers: string[]) => void> = {
+    'changes a field of a layer': (editor, [first = '', second = '']) => {
+      layersOf(editor).delete(first)
+      marksOf(editor).set(first, true)
+      layersOf(editor).get(second)?.set('name', 'Renamed')
+    },
+    'adds a layer': (editor, [first = '']) => {
+      layersOf(editor).delete(first)
+      marksOf(editor).set(first, true)
+      layersOf(editor).set('added', new Y.Map())
+    },
+    'marks a layer with anything but true': (editor, [first = '']) => {
+      layersOf(editor).delete(first)
+      marksOf(editor).set(first, false)
+    },
+    'marks a layer and deletes nothing': (editor, [first = '']) => {
+      marksOf(editor).set(first, true)
+    },
+    'marks more layers than it deletes structures': (editor, [first = '']) => {
+      layersOf(editor).delete(first)
+      for (let index = 0; index < 1_000; index++) marksOf(editor).set(`layer-${index}`, true)
+    },
+    'marks a key longer than a layer ID': (editor, [first = '']) => {
+      layersOf(editor).delete(first)
+      marksOf(editor).set('x'.repeat(1_025), true)
+    }
+  }
+
+  for (const [kind, edit] of Object.entries(BEYOND_DELETION_MARKS)) {
+    test(`turns away a deletion that ${kind} only past the room’s limit`, async () => {
+      for (const room of ['full', 'roomy'] as const) {
+        // Large enough that each of these updates fits a message, so the room's rule decides.
+        const { alice, editor, layers } = await sharedRoom(room, 200)
+        alice.send(yjsUpdate(change(editor, () => edit(editor, layers))))
+        if (room === 'full') expect(alice.closed?.code).toBe(RELAY_CLOSE.messageTooLarge)
+        else expect(alice.closed).toBeNull()
+      }
+    })
+  }
+
+  test('takes deletions with their marks past a full room’s limit up to an allowance', async () => {
+    for (const room of ['full', 'roomy'] as const) {
+      const { alice, editor, layers } = await sharedRoom(room, 120)
+      // Each deletion marks the longest key a mark may have, so the allowance fills quickly.
+      let taken = 0
+      for (const [index, layer] of layers.entries()) {
+        alice.send(
+          yjsUpdate(
+            change(editor, () => {
+              layersOf(editor).delete(layer)
+              marksOf(editor).set(`${index}:`.padEnd(1_024, 'x'), true)
+            })
+          )
+        )
+        if (alice.closed) break
+        taken++
+      }
+      if (room === 'full') {
+        // 64 KiB of marks, at a little over 1 KiB each.
+        expect(taken).toBeGreaterThan(50)
+        expect(taken).toBeLessThan(64)
+        expect(alice.closed?.code).toBe(RELAY_CLOSE.messageTooLarge)
+      } else {
+        expect(taken).toBe(layers.length)
+      }
+    }
   })
 
   test('counts deletions of what the room never received against its limit', async () => {

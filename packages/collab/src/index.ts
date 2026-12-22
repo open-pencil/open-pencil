@@ -1,6 +1,7 @@
 export type { CollabEditor, CollabEditorEvents } from './editor'
 export { bindDocumentSync, roomDocumentData, type YDocumentData } from './document/sync'
 export { bindCollabGraphEvents } from './edits'
+export { EDITED_LAYERS_MAP } from './file-pages'
 export { createYjsGraphSync } from './graph-sync'
 export { registerYjsObservers } from './remote-changes'
 export { decodeNodeFromYjs, syncEncodedNodeToYMap } from './node/codec'
