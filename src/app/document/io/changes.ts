@@ -52,8 +52,19 @@ export function createDocumentChanges(editor: Editor) {
   /** The last content change, and the last one no history change accounted for. */
   let contentRevision = 0
   let outsideRevision = 0
-  /** The last change made inside an edit still open, until its step or its discard settles it. */
-  let openEditRevision = 0
+  /** The last change made inside a batch still open, until its step or its rollback settles it. */
+  let batchRevision = 0
+  /**
+   * Open edits that changed the document, by `UndoManager.currentEdit`: only an edit's own step or
+   * discard, as it ends, settles its changes, whatever other steps are recorded or undone meanwhile.
+   */
+  const editsWithChanges = new Set<number>()
+  /** Lets go of edits that have ended, so the set holds only edits still open. */
+  function forgetEndedEdits() {
+    for (const edit of editsWithChanges) {
+      if (!editor.undo.isEditOpen(edit)) editsWithChanges.delete(edit)
+    }
+  }
   let graphReplacementRevision = 0
   /** The last change typed into text being edited, which only the text edit's own step settles. */
   let typingRevision = 0
@@ -100,7 +111,10 @@ export function createDocumentChanges(editor: Editor) {
     }
     // Text editing, coalesced edits, and edits that await record their step when they end.
     if (editor.undo.isRecording) {
-      openEditRevision = at
+      forgetEndedEdits()
+      const edit = editor.undo.currentEdit
+      if (edit !== undefined) editsWithChanges.add(edit)
+      if (editor.undo.isBatching) batchRevision = at
       return
     }
     if (editor.state.editingTextId !== null) {
@@ -154,11 +168,13 @@ export function createDocumentChanges(editor: Editor) {
    */
   function capture() {
     const captured = capturedHistory.get(revision.value)
-    // A save taken in the middle of an edit, such as a connector being drawn, holds changes no
-    // step accounts for: neither the edit's step nor giving it up brings the document back to it.
+    // A save taken in the middle of an edit, such as a connector being drawn or an agent's call
+    // that awaits, holds changes no step accounts for: neither the edit's step nor giving it up
+    // brings the document back to it. A batch's changes are settled before any other step.
+    forgetEndedEdits()
     const unfinished =
-      editor.undo.isDrafting ||
-      (editor.undo.isRecording && openEditRevision > Math.max(historyRevision, discardRevision))
+      editsWithChanges.size > 0 ||
+      (editor.undo.isBatching && batchRevision > Math.max(historyRevision, discardRevision))
     if (captured) captured.saves++
     else {
       const history = unfinished ? UNKNOWN_HISTORY : editor.undo.peekUndo()?.id

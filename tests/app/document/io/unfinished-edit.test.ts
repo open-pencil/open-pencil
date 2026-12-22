@@ -122,3 +122,24 @@ test('a save holds an edit finished while another, which changes nothing, is ope
     expect(changes.hasUnsavedChanges()).toBe(false)
   })
 })
+
+test("a save during an agent's call holds its changes through an undo, until it settles", async () => {
+  await withSavedRectangle(async (editor, id, changes) => {
+    editor.updateNodeWithUndo(id, { width: 40 }, 'Resize')
+    const download = Promise.withResolvers<undefined>()
+    const agent = editor.recordEditAsync({ label: 'Agent: eval' }, async () => {
+      editor.graph.updateNode(id, { x: 40 })
+      await editor.graph.waitOutsideEdit(download.promise)
+      throw new Error('failed part way')
+    })
+    editor.undoAction()
+    await settle()
+    changes.markSaved()
+
+    download.resolve(undefined)
+    await expect(agent).rejects.toThrow('failed part way')
+    await settle()
+    expect(editor.graph.getNode(id)?.x).toBe(0)
+    expect(changes.hasUnsavedChanges()).toBe(true)
+  })
+})

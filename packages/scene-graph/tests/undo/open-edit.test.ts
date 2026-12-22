@@ -17,6 +17,25 @@ test('an open edit records until it is ended, once', () => {
   expect(undo.isRecording).toBe(false)
 })
 
+test('changes belong to the newest edit still open, whichever ends first', () => {
+  const { undo } = createValueHistory()
+  expect(undo.currentEdit).toBeUndefined()
+  const endOuter = undo.openEdit()
+  const outer = undo.currentEdit
+  const endInner = undo.openEdit()
+  const inner = undo.currentEdit
+  expect(inner).not.toBe(outer)
+
+  endOuter()
+  expect(undo.currentEdit).toBe(inner)
+  expect(outer !== undefined && undo.isEditOpen(outer)).toBe(false)
+  endInner()
+  expect([undo.currentEdit, inner !== undefined && undo.isEditOpen(inner)]).toEqual([
+    undefined,
+    false
+  ])
+})
+
 test('a batch records as an open edit does', () => {
   const { undo } = createValueHistory()
   undo.beginBatch('Drag')
