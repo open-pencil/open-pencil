@@ -48,10 +48,11 @@ export function createGuideInput({
   )
 
   // A drag belongs to the page it started on: released after a page switch, it would move or add
-  // a guide on the page left behind.
+  // a guide on the page left behind. A hovered guide is gone too, so its cursor goes with it; a
+  // ruler stays under the pointer and keeps its own.
   const stopPageListeners = (['page:changed', 'graph:replaced'] as const).map((event) =>
     editor.onEditorEvent(event, () => {
-      if (cancelGuideDrag()) setCursor(null)
+      if (cancelGuideDrag() || editor.state.guides.hovered) setCursor(null)
       clearHoverAndPreview()
     })
   )

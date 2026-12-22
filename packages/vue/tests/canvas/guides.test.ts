@@ -121,6 +121,15 @@ describe('guide canvas input', () => {
     ])
   })
 
+  test('a page switch clears the cursor of a hovered guide', async () => {
+    const { editor, input, cursors } = setup()
+    editor.addGuide(editor.state.currentPageId, 'x', 40)
+    expect(input.updateHover(40, 100)).toBe('ew-resize')
+    await editor.switchPage(editor.graph.addPage('Elsewhere').id)
+    expect(editor.state.guides.hovered).toBeNull()
+    expect(cursors).toEqual([null])
+  })
+
   test('selecting a layer retires a guide before Backspace can remove it', () => {
     const { editor, input } = setup()
     const ownerId = editor.state.currentPageId
