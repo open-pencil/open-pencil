@@ -92,6 +92,22 @@ export async function projectComponents(): Promise<ProjectComponent[]> {
   }
 }
 
+/**
+ * Starts following the project at the settings' dev server when `graph` has components of one,
+ * so a change to its files draws them again: a project's host tells of changes only once asked
+ * something, which a document whose layers are all drawn never does. Whether the project answered.
+ */
+export async function followProject(graph: SceneGraph): Promise<boolean> {
+  if (projectCodeInstances(graph).length === 0) return false
+  try {
+    await projectComponents()
+    return true
+  } catch {
+    // No dev server there now: its components stay as drawn, and say so when drawn again.
+    return false
+  }
+}
+
 /** The layers of what `component` renders with its props, in the session's host. */
 async function hostRender(
   component: CodeComponent,

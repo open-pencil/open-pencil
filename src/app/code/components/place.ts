@@ -5,6 +5,7 @@ import type { ProjectComponent } from '@open-pencil/code-components/schema'
 import type { Editor } from '@open-pencil/core'
 import { createCodeInstance, setCodeInstanceLayers } from '@open-pencil/core/code-components'
 import { computeAllLayouts } from '@open-pencil/core/layout'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import {
   codeComponentFramework,
   codeComponentSchema,
@@ -27,12 +28,25 @@ export async function placeCodeComponent(
 ): Promise<string> {
   const framework = codeComponentFramework(file.name)
   if (!framework) throw new Error(`${file.name} is not a Vue or React component file`)
-  return placeComponent(
-    editor,
-    { framework, filename: file.name, source: file.source, props: {} },
-    point
-  )
+  const component = { framework, filename: file.name, source: file.source, props: {} }
+  return placeComponent(editor, placementAt(editor, point), component)
 }
+
+/** Where a component is placed: a point of the document and page shown when it was asked for. */
+interface Placement {
+  graph: SceneGraph
+  pageId: string
+  point: Vector
+  /** Whether `point` is the component's centre, not its top-left corner. */
+  centred: boolean
+}
+
+const placementAt = (editor: Editor, point: Vector, centred = false): Placement => ({
+  graph: editor.graph,
+  pageId: editor.state.currentPageId,
+  point,
+  centred
+})
 
 /**
  * Places a project's component, named by its module and the name the module exports it by, on
@@ -46,13 +60,15 @@ export async function placeProjectComponent(
 ): Promise<string> {
   const component = projectCodeComponent(offered.module, {}, offered.export)
   if (!component) throw new Error(`${offered.module} is not a Vue or React component file`)
+  // One place for both tries: `center` is a point of the page shown now.
+  const placement = placementAt(editor, center, true)
   try {
-    return await placeComponent(editor, component, center, true)
+    return await placeComponent(editor, placement, component)
   } catch (error) {
     // A component that needs props it was not given is placed with an empty value for each.
     const props = error instanceof ComponentRenderError ? requiredProps(error.props) : {}
     if (Object.keys(props).length === 0) throw error
-    return placeComponent(editor, { ...component, props }, center, true)
+    return placeComponent(editor, placement, { ...component, props })
   }
 }
 
@@ -78,21 +94,17 @@ function requiredProps(declared: readonly CodeComponentProp[]): CodeComponent['p
 }
 
 /**
- * Places `component` at `point` on the page shown when it was asked for: its top-left corner
- * there, or its centre when `centred`. A document or page that went away while the component
- * rendered gets nothing.
+ * Places `component` where `placement` says. A document or page that went away while the
+ * component rendered gets nothing.
  */
 async function placeComponent(
   editor: Editor,
-  component: CodeComponent,
-  point: Vector,
-  centred = false
+  { graph, pageId, point, centred }: Placement,
+  component: CodeComponent
 ): Promise<string> {
   assertEditable(editor)
   // A layer keeps only a component its data can be read back from.
   const valid = v.parse(codeComponentSchema, component)
-  const graph = editor.graph
-  const pageId = editor.state.currentPageId
   // Rendered before the edit, so edits made meanwhile stay out of its undo step.
   const layers = await renderedLayers(valid)
   if (editor.graph !== graph || !graph.getNode(pageId)) {

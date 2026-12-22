@@ -64,13 +64,21 @@ export async function withStartedHost<T>(
     if (left > 0) users.set(host, left)
     else {
       users.delete(host)
+      if (stopping.delete(host)) host.dispose()
       retire()
     }
   }
 }
 
-/** Takes `host` down, and out of the pool where it is still the one named `name`. */
+/** The hosts taken out of the pool while still in use, each taken down once its last user is done. */
+const stopping = new Set<ComponentHost>()
+
+/**
+ * Takes `host` out of the pool where it is still the one named `name`, so the next caller starts
+ * another, and takes it down once nothing is at work with it.
+ */
 export function stopHost(name: string, host: ComponentHost): void {
   if (hosts.get(name) === host) hosts.delete(name)
-  host.dispose()
+  if (users.has(host)) stopping.add(host)
+  else host.dispose()
 }
