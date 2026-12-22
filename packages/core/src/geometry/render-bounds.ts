@@ -156,6 +156,16 @@ function ownShape(node: SceneNode): VisualBounds | null {
 }
 
 /**
+ * How many times past its own reach a text's stroke can run at a letter's sharp corners, which it
+ * miters up to its limit; 1 for other layers, whose reach already counts their corners.
+ */
+export function textMiterReach(node: SceneNode): number {
+  if (node.type !== 'TEXT') return 1
+  const miters = node.strokes.some((stroke) => (stroke.join ?? node.strokeJoin) === 'MITER')
+  return miters ? Math.max(1, node.strokeMiterLimit) : 1
+}
+
+/**
  * What a node paints itself, in its own axes: its shape grown by its strokes, with its path
  * geometry, before its effects. With `figma` reach, `null` for a node that paints nothing of its
  * own, as Figma counts it; with `drawn` reach every layer's box counts.
@@ -164,7 +174,8 @@ function ownPaint(node: SceneNode, reach: EffectReach): VisualBounds | null {
   if (reach === 'figma' && !paints(node)) return null
   const shape = ownShape(node)
   if (!shape) return null
-  const stroke = strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork, node)
+  const overflow = strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork, node)
+  const stroke = reach === 'drawn' ? overflow * textMiterReach(node) : overflow
   const drawn = drawsStrokeSides(node)
     ? grownBySides(shape, strokeSideReach(node))
     : grown(shape, stroke)

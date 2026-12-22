@@ -16,7 +16,7 @@ import { planExportPDFPages } from './formats/pdf/plan'
 import { readPenDocument } from './formats/pen/read'
 import type { PPTXExportOptions } from './formats/pptx'
 import { rasterFormat } from './formats/raster/adapter'
-import { withBooleanOutlines } from './formats/svg/boolean/combine'
+import { withCanvasOutlines } from './formats/svg/canvas-outlines'
 import { extractExportGraph } from './subgraph'
 import {
   resolveExportNodes,
@@ -281,10 +281,10 @@ async function writeDrawIO(graph: SceneGraph, target: DrawIOExportTarget): Promi
   const { sceneGraphToDrawIO } = await import('./formats/drawio')
   const warnings: NonNullable<ExportResult['warnings']> = []
   const rootIds = 'pageIds' in target ? target.pageIds : target.nodeIds
-  const diagram = await withBooleanOutlines(graph, rootIds, async (booleanOutlines) =>
+  const diagram = await withCanvasOutlines(graph, rootIds, async (outlines) =>
     sceneGraphToDrawIO(graph, target, {
       onWarning: (warning) => warnings.push(warning),
-      booleanOutlines
+      ...outlines
     })
   )
   return {
@@ -479,10 +479,13 @@ export const tailwindJSXFormat: IOFormatAdapter<'tailwind-jsx'> = {
     if (!target) throw new Error('Nothing to export')
     const { sceneNodesToTailwindJSX } = await import('@open-pencil/dom-css/export')
     const { vectorElementWith } = await import('#core/io/formats/html/vectors')
-    const data = await withBooleanOutlines(request.graph, target.nodeIds, async (outlines) =>
-      sceneNodesToTailwindJSX(request.graph, target.nodeIds, {
-        vectorElement: vectorElementWith(outlines)
-      })
+    const data = await withCanvasOutlines(
+      request.graph,
+      target.nodeIds,
+      async ({ booleanOutlines }) =>
+        sceneNodesToTailwindJSX(request.graph, target.nodeIds, {
+          vectorElement: vectorElementWith(booleanOutlines)
+        })
     )
     if (!data) throw new Error('Nothing to export')
     return {
