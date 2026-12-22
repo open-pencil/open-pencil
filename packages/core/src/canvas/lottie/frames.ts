@@ -1,7 +1,6 @@
 import type { Canvas, CanvasKit, ManagedSkottieAnimation } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { isLottieModified, readLottie, type Lottie } from '@open-pencil/scene-graph/lottie'
-import { timelineFrame } from '@open-pencil/scene-graph/motion'
 
 import { ResourceCache } from '#core/cache/resource'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -149,8 +148,9 @@ export function drawLottieFrame(
   const lottie = frames.drawnMark(graph, node)
   const player = lottie && frames.player(graph, lottie)
   if (!lottie || !player) return false
-  const timeline = moments && timelineFrame(graph, graph.getNode(node.id) ?? node)
-  const time = (timeline && moments.get(timeline.id)) ?? 0
+  // The frame around it that plays: a top-level one, or one in a section played in place.
+  const playing = moments && graph.closest(node.id, ({ id }) => moments.has(id))
+  const time = (playing && moments.get(playing.id)) ?? 0
   player.seekFrame(time * lottie.frameRate)
   player.render(canvas, r.ck.LTRBRect(0, 0, node.width, node.height))
   return true

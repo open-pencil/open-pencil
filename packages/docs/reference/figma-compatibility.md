@@ -133,7 +133,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Stroke alignment | ✅ | Inside/Center/Outside with clip-based rendering matching Figma behavior |
 | Individual stroke weights per side | ✅ | Top/Right/Bottom/Left with side selector dropdown |
 | Corner radius | ✅ | Uniform and per-corner radius with independent toggle in properties panel; canvas handles on rectangles, polygons, and stars |
-| Corner smoothing (iOS-style) | ✅ | Corner smoothing slider in Appearance; smoothed corners render, dash, and round-trip as Figma's |
+| Corner smoothing (iOS-style) | ✅ | Corner smoothing field beside the radius in Appearance; smoothed corners render, dash, and round-trip as Figma's, and export to CSS as `corner-shape: superellipse()` |
 | Multiple fills/strokes per layer | ✅ | Add, remove, hide, and blend any number of fills and strokes; strokes take gradients and images |
 
 ## Auto Layout

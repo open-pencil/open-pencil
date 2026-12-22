@@ -1,6 +1,7 @@
 import { filename } from 'pathe/utils'
 
 import { isSVGFile } from '@open-pencil/scene-graph/images'
+import { messageStores } from '@open-pencil/vue/i18n'
 
 import { IMAGE_ATTACHMENT_MEDIA_TYPES } from '@/app/ai/attachment/image/types'
 import type {
@@ -31,8 +32,10 @@ export function revokeImagePreviewURL(url: string): void {
 }
 
 export function validateImageAttachmentFile(file: File): string | null {
-  if (!isImageAttachmentMediaType(file.type)) return 'Choose a PNG, JPEG, or WebP image.'
-  if (file.size > MAX_IMAGE_FILE_BYTES) return 'Images must be 20 MB or smaller.'
+  if (!isImageAttachmentMediaType(file.type))
+    return messageStores['ai/attachments'].get().attachmentImageType
+  if (file.size > MAX_IMAGE_FILE_BYTES)
+    return messageStores['ai/attachments'].get().attachmentImageSize
   return null
 }
 
@@ -78,7 +81,8 @@ export async function rasterizeSVGAttachment(
   file: File,
   maxEdge = IMAGE_ATTACHMENT_MAX_EDGE
 ): Promise<File> {
-  if (file.size > MAX_IMAGE_FILE_BYTES) throw new Error('Images must be 20 MB or smaller.')
+  if (file.size > MAX_IMAGE_FILE_BYTES)
+    throw new Error(messageStores['ai/attachments'].get().attachmentImageSize)
   const sourceURL = createImagePreviewURL(new Blob([file], { type: 'image/svg+xml' }))
   try {
     const image = await loadImage(sourceURL)
@@ -133,7 +137,7 @@ export async function prepareImageAttachment(
     if (!context) throw new Error('Could not prepare the image.')
     context.drawImage(image, 0, 0, width, height)
     if (!isImageAttachmentMediaType(file.type)) {
-      throw new Error('Choose a PNG, JPEG, or WebP image.')
+      throw new Error(messageStores['ai/attachments'].get().attachmentImageType)
     }
     const blob = await canvasToBlob(canvas, file.type, file.type === 'image/png' ? undefined : 0.88)
     // A browser that cannot encode the type asked for, such as WebKit with WebP, returns a PNG.

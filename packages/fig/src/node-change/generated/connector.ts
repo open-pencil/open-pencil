@@ -390,7 +390,7 @@ function writeConnector(
   }
   const lineGeometry: KiwiNodeChange = {}
   context.serializeGeometry(line, lineGeometry, context.blobs, (id) =>
-    exportedStyleReference(context, id)
+    exportedStyleReference(context, id, 'FILL')
   )
   // Figma places the label inside its plate; here they are siblings.
   labelDerived.transform = {

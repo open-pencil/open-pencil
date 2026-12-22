@@ -17,14 +17,15 @@ const rename = useMessages('rename')
 const common = useMessages('common')
 const match = ref('')
 const replacement = ref('')
-const startNumber = ref(1)
+const FIRST_NUMBER = 1
+const startNumber = ref<number | ''>(FIRST_NUMBER)
 const matchInput = useTemplateRef<HTMLInputElement>('match-input')
 const replacementInput = useTemplateRef<HTMLInputElement>('replacement-input')
 const selectedNodes = computed(() => store.selectedNodes.value)
 const options = computed(() => ({
   match: match.value,
   replacement: replacement.value,
-  startNumber: startNumber.value
+  startNumber: startNumber.value === '' ? FIRST_NUMBER : startNumber.value
 }))
 const preview = computed(() => store.previewRenameSelected(options.value))
 const hasRenameInput = computed(() => match.value.length > 0 || replacement.value.length > 0)
@@ -40,7 +41,7 @@ watch(
     if (!open) return
     match.value = ''
     replacement.value = ''
-    startNumber.value = 1
+    startNumber.value = FIRST_NUMBER
     void nextTick(() => matchInput.value?.focus())
   }
 )

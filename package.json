@@ -1,6 +1,6 @@
 {
   "name": "open-pencil-app",
-  "version": "0.19.0-beta.1",
+  "version": "0.19.0-beta.2",
   "private": true,
   "license": "MIT",
   "workspaces": [
@@ -45,6 +45,7 @@
     "tools/checks/package-quality",
     "tools/checks/secret-scan",
     "tools/checks/type-shapes",
+    "tools/checks/vue-types",
     "tools/checks/workflows",
     "tools/ci/cloud-deploy",
     "tools/ci/cloud-examples",
@@ -127,7 +128,7 @@
     "check:rust:desktop": "cargo fmt --manifest-path desktop/Cargo.toml --check && cargo clippy --manifest-path desktop/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path desktop/Cargo.toml",
     "check:workflows": "bun tools/checks/workflows/src/index.ts",
     "check:dockerfiles": "bun tools/checks/dockerfiles/src/index.ts",
-    "check:vue": "NODE_OPTIONS=--max-old-space-size=6144 vue-tsc --noEmit -p tsconfig.json && vue-tsc --noEmit -p packages/vue/tsconfig.json && vue-tsc --noEmit -p packages/vue/example/tsconfig.json",
+    "check:vue": "bun --filter @open-pencil/vue-types-tools check",
     "test": "OPENPENCIL_TEST_SERVER=app playwright test --project=openpencil --project=openpencil-dev-server --grep-invert @real-llm",
     "test:storybook": "OPENPENCIL_TEST_SERVER=storybook playwright test --project=storybook-chromium",
     "test:perf": "OPENPENCIL_TEST_SERVER=app playwright test --project=openpencil-perf --workers=1",
@@ -149,7 +150,9 @@
     "test:dupes": "jscpd packages/scene-graph/src packages/collab/src packages/embed/src packages/pen/src packages/pixso/src packages/sketch/src packages/design-jsx/src packages/emit/src packages/comark/src packages/oxlint-plugin/src packages/core/src packages/cli/src packages/feedback/src packages/cloud/src packages/dom-css/src packages/fig/src src --min-lines 5 --min-tokens 50 --format typescript --threshold 0",
     "test:dupes:helpers": "jscpd packages --pattern '{*/tests/**/helpers/**/*.ts,*/tests/**/helpers.ts,test-support/src/**/*.ts}' --ignore '**/node_modules/**' --min-lines 5 --min-tokens 50 --format typescript --threshold 0 && jscpd tests/helpers --min-lines 5 --min-tokens 50 --format typescript --threshold 0",
     "test:packages": "bun tools/checks/package-quality/src/cli.ts verify",
+    "test:cli-programs": "bun tools/release/release-packages/src/cli-binary/smoke.ts",
     "build:packages": "bun tools/release/package-artifacts/src/build.ts",
+    "build:cli-programs": "bun tools/release/release-packages/src/cli.ts compile-cli-programs",
     "open-pencil": "bun packages/cli/src/index.ts",
     "docs:dev": "bun --filter @open-pencil/docs dev",
     "docs:build": "bun --filter @open-pencil/docs build",
@@ -194,6 +197,7 @@
     "@floating-ui/vue": "^2.0.1",
     "@internationalized/date": "^3.12.4",
     "@lezer/highlight": "^1.2.5",
+    "@lezer/json": "^1.0.3",
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/ext-apps": "^2.0.4",
     "@nanostores/i18n": "^1.3.4",
@@ -255,6 +259,7 @@
     "harfbuzzjs": "1.6.4",
     "hast-util-to-html": "^9.0.7",
     "idb": "^8.0.4",
+    "is-network-error": "^1.3.2",
     "js-base64": "^3.9.8",
     "knap": "0.6.0",
     "lib0": "^0.2.120",
@@ -293,6 +298,7 @@
     "@figma/plugin-typings": "^1.143.0",
     "@hono/node-server": "^2.1.11",
     "@iconify-json/lucide": "^1.2.163",
+    "@iconify-json/tabler": "^1.2.52",
     "@lobehub/icons-static-svg": "^1.107.0",
     "@open-pencil/brand-tools": "workspace:*",
     "@open-pencil/demo-tools": "workspace:*",
@@ -306,7 +312,7 @@
     "@storybook/addon-themes": "^11.0.3",
     "@storybook/vue3-vite": "^11.0.3",
     "@tauri-apps/cli": "2.12.1",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/culori": "^4.0.1",
     "@types/node": "^25.9.12",
     "@types/qrcode": "1.5.5",
@@ -355,7 +361,7 @@
     "unplugin-raw": "^0.8.0",
     "unplugin-vue": "^8.0.1",
     "unplugin-vue-components": "^32.1.0",
-    "vite": "8.1.4",
+    "vite": "8.1.7",
     "vite-plugin-pwa": "^2.0.0",
     "vite-plugin-singlefile": "^2.3.4",
     "vue-tsc": "3.4.1",
@@ -375,9 +381,12 @@
     "cross-spawn": "7.1.2",
     "filename-reserved-regex": "4.0.1",
     "protobufjs": "7.5.5",
+    "vitepress": {
+      "vite": "8.2.6"
+    },
     "websocket-driver": "0.7.5"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "patchedDependencies": {
     "unifont@1.0.3": "patches/unifont@1.0.3.patch"
   }

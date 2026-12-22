@@ -54,6 +54,11 @@ export interface NodeChangeObserver {
    */
   beforeRecord?: (kind: DocumentRecordKind, id: string) => void
   /**
+   * Nodes just took new ids (`SceneGraph.renameNodes`), new by old. A history that puts the old
+   * ids back hands the reverse to `renameKeptOverrides`, so what switches kept follows them.
+   */
+  renamed?: (renames: ReadonlyMap<string, string>) => void
+  /**
    * The edit being observed waits on something outside it (`SceneGraph.waitOutsideEdit`): until
    * `resume`, nodes change for someone else's edit, not this one.
    */

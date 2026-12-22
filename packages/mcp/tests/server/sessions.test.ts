@@ -317,7 +317,7 @@ function deferred<T>() {
 
 describe('MCP idle expiration', () => {
   test('completed cancelled tools do not pin sessions or send a JSON-RPC response', async () => {
-    const started = deferred<undefined>()
+    const started = deferred<AbortSignal | undefined>()
     const finish = deferred<undefined>()
     const instance = manager({
       sessionIdleTimeoutMs: 1000,
@@ -326,8 +326,9 @@ describe('MCP idle expiration', () => {
           policy: { allowEval: false, disabledTools: [], scope: 'document' },
           agentSession,
           onToolSettled,
-          sendRPC: async () => {
-            started.resolve(undefined)
+          sendRPC: async (body, signal) => {
+            // The session also asks which documents are open; only the tool call is cancelled.
+            if (body.command === 'tool') started.resolve(signal)
             await finish.promise
             return { ok: true, result: { id: 'page', name: 'Page' } }
           }
@@ -345,8 +346,9 @@ describe('MCP idle expiration', () => {
         id
       )
     )
-    await started.promise
+    const signal = await started.promise
     try {
+      expect(signal?.aborted).toBe(false)
       const cancelled = await connection.handleRequest(
         request(
           {
@@ -358,6 +360,7 @@ describe('MCP idle expiration', () => {
         )
       )
       expect(cancelled.status).toBe(202)
+      expect(signal?.aborted).toBe(true)
       const clockWhileRunning = spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000)
       try {
         expect(instance.getExistingTransport(id)).toBe(connection)

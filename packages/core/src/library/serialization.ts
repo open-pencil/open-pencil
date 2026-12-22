@@ -3,6 +3,7 @@ import { fromUint8Array, isValid, toUint8Array } from 'js-base64'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { migrateInstanceLayers } from '@open-pencil/scene-graph/instances'
 
 import type { PortableSceneGraphData } from '#core/kiwi/fig/parse/portable-data'
 
@@ -109,7 +110,12 @@ function cloneLibraryNode(node: SceneNode): SceneNode {
   return Array.isArray(cloned.guides) ? cloned : { ...cloned, guides: [] }
 }
 
-export function deserializeLibraryRevision(
+/**
+ * A stored revision as it was published, whose assets hash as its manifest says. One from before
+ * copies were named by their paths still holds them under ids of their own, so only a check of
+ * the revision reads this; `deserializeLibraryRevision` gives it to everything else.
+ */
+export function deserializePublishedRevision(
   revision: SerializedComponentLibraryRevision
 ): ComponentLibraryRevision {
   const graph = new SceneGraph()
@@ -121,13 +127,17 @@ export function deserializeLibraryRevision(
   graph.variables = new Map(revision.graph.variables)
   graph.variableCollections = new Map(revision.graph.variableCollections)
   graph.documentColorSpace = revision.graph.documentColorSpace
-  graph.instanceIndex = new Map()
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.getAllNodes())
     if (node.type === 'CONNECTOR') graph.connectorIds.add(node.id)
-    if (!node.componentId) continue
-    const instances = graph.instanceIndex.get(node.componentId) ?? new Set<string>()
-    instances.add(node.id)
-    graph.instanceIndex.set(node.componentId, instances)
-  }
+  graph.reindexInstances()
   return { manifest: structuredClone(revision.manifest), graph }
+}
+
+/** A stored revision in the current model, with copies named by their paths. */
+export function deserializeLibraryRevision(
+  revision: SerializedComponentLibraryRevision
+): ComponentLibraryRevision {
+  const published = deserializePublishedRevision(revision)
+  migrateInstanceLayers(published.graph)
+  return published
 }

@@ -52,6 +52,38 @@ export function shaderEffectsDriver(page: () => Page) {
       })
     },
 
+    /** Plays a solid `color` in place of the image `hash` on `nodeIds`, as a shader's frame does. */
+    playLive(hash: string, color: string, nodeIds: string[]) {
+      return page().evaluate(
+        ({ hash, color, nodeIds }) => {
+          const store = window.openPencil?.getStore?.()
+          const canvas = document.createElement('canvas')
+          canvas.width = canvas.height = 100
+          const context = canvas.getContext('2d')
+          if (!store || !context) throw new Error('Cannot draw a live frame')
+          context.fillStyle = color
+          context.fillRect(0, 0, 100, 100)
+          for (const renderer of store.canvasRenderers) renderer.setLiveImage(hash, canvas, nodeIds)
+          store.requestRepaint()
+        },
+        { hash, color, nodeIds }
+      )
+    },
+
+    /** Leaves the live image to `nodeIds`, as when a layer sharing it stops, without a new frame. */
+    keepLiveOn(hash: string, nodeIds: string[]) {
+      return page().evaluate(
+        ({ hash, nodeIds }) => {
+          const store = window.openPencil?.getStore?.()
+          if (!store) throw new Error('OpenPencil store not initialized')
+          for (const renderer of store.canvasRenderers)
+            renderer.setLiveImageUsers(hash, new Set(nodeIds))
+          store.requestRepaint()
+        },
+        { hash, nodeIds }
+      )
+    },
+
     /** Waits until the editor has drawn every frame it has to. */
     settle() {
       return page().evaluate(async () => {

@@ -138,6 +138,20 @@ describe('selection spacing', () => {
     expect(editor.selectionSpacing(ids)).toEqual({ axis: 'horizontal', gaps: [40, 60] })
   })
 
+  test('works out a spacing without moving a layer, read-only documents included', () => {
+    const { editor, ids, a, b, c } = row()
+    editor.setReadOnly(true)
+    const spacer = editor.selectionSpacer(ids)
+    expect(spacer?.(10)).toEqual(
+      new Map([
+        [b.id, { x: 110, y: 180 }],
+        [c.id, { x: 240, y: 180 }]
+      ])
+    )
+    expect(positions(editor, [a.id, b.id, c.id], 'x')).toEqual([0, 140, 320])
+    editor.dispose()
+  })
+
   test('spaces the row from its first layer', () => {
     const { editor, ids, a, b, c } = row()
     editor.setSelectionSpacing(ids, 10)

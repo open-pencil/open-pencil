@@ -4,7 +4,11 @@ import type { EditorEventName, EditorEvents } from '@open-pencil/core'
 
 import { useEditor } from '#vue/editor/context'
 
-export function useEditorEvent<K extends EditorEventName>(event: K, handler: EditorEvents[K]) {
+/** Listens to an editor event until the scope ends; the returned function stops listening earlier. */
+export function useEditorEvent<K extends EditorEventName>(
+  event: K,
+  handler: EditorEvents[K]
+): () => void {
   const editor = useEditor()
   const stop = editor.onEditorEvent(event, handler)
   onScopeDispose(stop)

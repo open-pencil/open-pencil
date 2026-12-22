@@ -31,8 +31,9 @@ test('preview reuses the page index but samples each moment and refreshes on edi
   expect(index.frames).toHaveLength(1)
   expect(previewPage(graph, state)).toBe(index)
   const motion = { startedAt: 0, pausedAt: null, started: true }
+  const frames = index.frames.map((frame) => ({ ...frame, motion }))
   for (const time of [0.2, 0.8]) {
-    expect(motionAtMoments(graph, previewMoments(graph, index.frames, motion, time))).toEqual(
+    expect(motionAtMoments(graph, previewMoments(graph, frames, time))).toEqual(
       animatedLayersAt(graph, frame.id, time)
     )
   }

@@ -1,6 +1,7 @@
 import type { LocaleTranslations } from '#vue/i18n/messages'
 
 import ai from './ai.json'
+import aiAttachments from './ai/attachments.json'
 import aiPlan from './ai/plan.json'
 import aiSuggestions from './ai/suggestions.json'
 import automation from './automation.json'
@@ -53,6 +54,7 @@ import variablesTypes from './variables/types.json'
 
 export default {
   ai,
+  'ai/attachments': aiAttachments,
   'ai/plan': aiPlan,
   'ai/suggestions': aiSuggestions,
   automation,

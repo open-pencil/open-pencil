@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { matchesKeyboardEvent } from '@tanstack/hotkeys'
 import { useEventListener, watchImmediate } from '@vueuse/core'
 import { computed, nextTick, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 
@@ -9,6 +10,7 @@ import {
   stepNumberValue
 } from '#vue/controls/number-expression'
 import type { NumberExpressionError } from '#vue/controls/number-expression'
+import { useOverlayOpen } from '#vue/lifecycle/overlays'
 import { useRetainedActivity } from '#vue/lifecycle/retention/context'
 import { useOptionalBindableValue } from '#vue/primitives/BindableValue/context'
 import { provideNumberField } from '#vue/primitives/NumberField/context'
@@ -49,6 +51,10 @@ const enclosingBinding = useOptionalBindableValue<number>()
 const binding = inheritBinding ? enclosingBinding : undefined
 const editing = ref(false)
 const scrubbing = ref(false)
+/** The Escape that cancelled a drag is still down, and its key repeats are not the canvas's. */
+const escapeHeld = ref(false)
+// The canvas captures Escape on the window before a drag can install its listener.
+useOverlayOpen(() => scrubbing.value || escapeHeld.value)
 const draftValue = ref('')
 const inputRef = ref<HTMLInputElement | null>(null)
 const invalidReason = ref<NumberExpressionError | null>(null)
@@ -84,15 +90,12 @@ const ariaLabelValue = computed(() => ariaLabel)
 let interactionStartValue = 0
 let interactionStartedMixed = false
 let mutationRequested = false
-/**
- * The draft the field itself last wrote, on focus or with the arrow keys, whose value is already
- * absolute: `-1` there is not "minus 1". A draft the user types is an expression.
- */
-let absoluteDraft: string | null = null
 let stopMove: (() => void) | undefined
 let stopUp: (() => void) | undefined
 let stopCancel: (() => void) | undefined
 let stopLost: (() => void) | undefined
+let stopEscape: (() => void) | undefined
+let stopEscapeHold: (() => void) | undefined
 let scrubTarget: Element | undefined
 let scrubPointerId: number | undefined
 
@@ -117,7 +120,6 @@ function beginInteraction() {
   interactionStartedMixed = isMixed.value
   workingValue.value = numericValue.value
   mutationRequested = false
-  absoluteDraft = null
   invalidReason.value = null
 }
 
@@ -160,8 +162,6 @@ function startEdit() {
   if (editing.value || !canMutate()) return
   beginInteraction()
   draftValue.value = interactionStartedMixed ? '' : String(interactionStartValue)
-  // A mixed field's empty draft stays an expression, which Enter rejects.
-  absoluteDraft = interactionStartedMixed ? null : draftValue.value
   editing.value = true
   void nextTick(() => {
     inputRef.value?.focus()
@@ -172,8 +172,9 @@ function startEdit() {
 function setDraft(value: string) {
   if (value !== draftValue.value && !requestMutation('edit')) return
   draftValue.value = value
-  const absoluteNumber = /^\s*(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/i.test(value)
-  if (absoluteNumber) updateValue(Number(value))
+  const absoluteNumber = /^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/i.test(value)
+  const number = Number(value)
+  if (absoluteNumber && Number.isFinite(number)) updateValue(number)
 }
 
 function onInput(event: Event) {
@@ -193,10 +194,6 @@ function commitEdit() {
   if (!editing.value) return
   const expression = draftValue.value
   const { value, unit } = splitUnit(expression)
-  if (expression === absoluteDraft) {
-    finishCommit(workingValue.value, unit)
-    return
-  }
   const result = evaluateNumberExpression(value, {
     current: interactionStartValue,
     max,
@@ -228,16 +225,52 @@ function stopScrubListeners() {
   stopUp?.()
   stopCancel?.()
   stopLost?.()
+  stopEscape?.()
   stopMove = undefined
   stopUp = undefined
   stopCancel = undefined
   stopLost = undefined
+  stopEscape = undefined
   if (scrubTarget && scrubPointerId != null && scrubTarget.hasPointerCapture(scrubPointerId)) {
     scrubTarget.releasePointerCapture(scrubPointerId)
   }
   scrubTarget = undefined
   scrubPointerId = undefined
   if (typeof document !== 'undefined') document.body.style.cursor = ''
+}
+
+function releaseEscape() {
+  stopEscapeHold?.()
+  stopEscapeHold = undefined
+  escapeHeld.value = false
+}
+
+/** Keeps the key repeats of the Escape that cancelled a drag from closing or deselecting anything. */
+function holdEscape() {
+  releaseEscape()
+  escapeHeld.value = true
+  const stops = [
+    useEventListener(
+      'keydown',
+      (key: KeyboardEvent) => {
+        if (key.code !== 'Escape' || !key.repeat) return
+        key.preventDefault()
+        key.stopPropagation()
+      },
+      { capture: true }
+    ),
+    useEventListener(
+      'keyup',
+      (key: KeyboardEvent) => {
+        if (key.code === 'Escape') releaseEscape()
+      },
+      { capture: true }
+    ),
+    useEventListener('blur', releaseEscape)
+  ]
+  stopEscapeHold = () => {
+    for (const stop of stops) stop()
+  }
 }
 
 function startScrub(event: PointerEvent) {
@@ -297,6 +330,18 @@ function startScrub(event: PointerEvent) {
   stopCancel = useEventListener(listenerTarget, 'pointercancel', (cancelEvent: PointerEvent) => {
     if (cancelEvent.pointerId === event.pointerId) finish(true)
   })
+  // The pointer has capture but the input need not have focus.
+  stopEscape = useEventListener(
+    'keydown',
+    (key: KeyboardEvent) => {
+      if (!hasMoved || !matchesKeyboardEvent(key, 'Escape')) return
+      key.preventDefault()
+      key.stopPropagation()
+      holdEscape()
+      finish(true)
+    },
+    { capture: true }
+  )
   // Taken away before the release, as Escape in a picker does, the scrub puts its value back:
   // the release may land elsewhere and never reach the field. The document hears it too when
   // the field was removed meanwhile.
@@ -313,14 +358,13 @@ function stepValueFromKeyboard(event: KeyboardEvent) {
 
   // A unit typed after the value stays on it, for the commit to report.
   const draft = editing.value ? splitUnit(draftValue.value) : undefined
-  const draftResult =
-    draft && draftValue.value !== absoluteDraft
-      ? evaluateNumberExpression(draft.value, {
-          current: interactionStartValue,
-          max,
-          mixed: interactionStartedMixed
-        })
-      : undefined
+  const draftResult = draft
+    ? evaluateNumberExpression(draft.value, {
+        current: interactionStartValue,
+        max,
+        mixed: interactionStartedMixed
+      })
+    : undefined
   const base = draftResult?.ok ? draftResult.value : workingValue.value
   const next = stepNumberValue(
     base,
@@ -332,7 +376,6 @@ function stepValueFromKeyboard(event: KeyboardEvent) {
   )
   updateValue(next, draft?.unit)
   draftValue.value = `${next}${draft?.unit ?? ''}`
-  absoluteDraft = draftValue.value
 
   if (!editing.value) {
     emit('commit', next, interactionStartValue)
@@ -446,6 +489,7 @@ watch(
 
 function cancelDetachedInteraction() {
   stopScrubListeners()
+  releaseEscape()
   if (editing.value || scrubbing.value) {
     restoreInteractionValue()
     editing.value = false

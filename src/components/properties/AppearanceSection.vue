@@ -15,6 +15,7 @@ import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
+import AppearanceCornerSmoothingField from './appearance/AppearanceCornerSmoothingField.vue'
 import VariableBoundRow from './binding/VariableBoundRow.vue'
 import PropertyBoundField from './component-properties/PropertyBoundField.vue'
 import VariableModeMenu from './variable-modes/VariableModeMenu.vue'
@@ -77,7 +78,9 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
         :label="panels.layerVisibility"
       />
 
-      <PanelGrid :columns="2" distribution="wide-first">
+      <!-- Every row shares two equal columns and the button column at its end, as Figma's do,
+           so fields line up whichever rows a selection shows. -->
+      <PanelGrid :columns="2">
         <PanelFieldGroup :label="panels.blendMode">
           <AppSelect
             :model-value="blendModeValue === MIXED ? 'MIXED' : blendModeValue"
@@ -102,6 +105,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             binding-path="opacity"
             @update:model-value="actions.updateProp('opacity', $event / 100)"
             @commit="(v: number, p: number) => actions.commitProp('opacity', v / 100, p / 100)"
+            @cancel="actions.cancelProp('opacity')"
           >
             <template #icon>
               <icon-lucide-blend class="size-3" />
@@ -117,12 +121,14 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             :max="100"
             @update:model-value="actions.updateProp('opacity', $event / 100)"
             @commit="(v: number, p: number) => actions.commitProp('opacity', v / 100, p / 100)"
+            @cancel="actions.cancelProp('opacity')"
           >
             <template #icon>
               <icon-lucide-blend class="size-3" />
             </template>
           </NumberField>
         </PanelFieldGroup>
+        <template #actions />
       </PanelGrid>
 
       <PanelGrid v-if="hasCornerRadius && !showIndependentCorners" :columns="2" class="mt-1.5">
@@ -137,6 +143,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             :binding-paths="cornerRadiusBindingPaths"
             @update:model-value="actions.updateUniformRadius"
             @commit="actions.commitUniformRadius"
+            @cancel="actions.cancelUniformRadius"
           >
             <template #icon>
               <icon-lucide-square-round-corner class="size-3" />
@@ -151,14 +158,25 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             :min="0"
             @update:model-value="actions.updateUniformRadius"
             @commit="actions.commitUniformRadius"
+            @cancel="actions.cancelUniformRadius"
           >
             <template #icon>
               <icon-lucide-square-round-corner class="size-3" />
             </template>
           </NumberField>
         </PanelFieldGroup>
-        <div v-if="splitsCorners" class="flex h-6 items-center justify-end">
+        <!-- Smoothing beside the radius, as Opacity sits beside Blend mode. Figma hides it in a
+             popover behind split corners, where it went unseen. -->
+        <AppearanceCornerSmoothingField
+          :percent="cornerSmoothingPercent"
+          :disabled="cornerRadiusDisabled"
+          @update="actions.updateCornerProp('cornerSmoothing', $event / 100)"
+          @commit="(v, p) => actions.commitCornerProp('cornerSmoothing', v / 100, p / 100)"
+          @cancel="actions.cancelCornerProp('cornerSmoothing')"
+        />
+        <template #actions>
           <IconButton
+            v-if="splitsCorners"
             :label="panels.independentCornerRadii"
             size="xs"
             :active="showIndependentCorners"
@@ -167,62 +185,82 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
           >
             <icon-lucide-square-round-corner class="size-3" />
           </IconButton>
-        </div>
-      </PanelGrid>
-
-      <PanelGrid
-        v-else-if="hasCornerRadius && !isMulti && node"
-        :columns="2"
-        class="mt-1.5 [&>[data-slot=actions]]:self-start"
-        data-corner-grid
-      >
-        <VariableNumberField
-          label="TL"
-          :model-value="node.topLeftRadius"
-          :min="0"
-          :node-id="node.id"
-          binding-path="topLeftRadius"
-          @update:model-value="actions.updateCornerProp('topLeftRadius', $event)"
-          @commit="(v: number, p: number) => actions.commitCornerProp('topLeftRadius', v, p)"
-        />
-        <VariableNumberField
-          label="TR"
-          :model-value="node.topRightRadius"
-          :min="0"
-          :node-id="node.id"
-          binding-path="topRightRadius"
-          @update:model-value="actions.updateCornerProp('topRightRadius', $event)"
-          @commit="(v: number, p: number) => actions.commitCornerProp('topRightRadius', v, p)"
-        />
-        <VariableNumberField
-          label="BL"
-          :model-value="node.bottomLeftRadius"
-          :min="0"
-          :node-id="node.id"
-          binding-path="bottomLeftRadius"
-          @update:model-value="actions.updateCornerProp('bottomLeftRadius', $event)"
-          @commit="(v: number, p: number) => actions.commitCornerProp('bottomLeftRadius', v, p)"
-        />
-        <VariableNumberField
-          label="BR"
-          :model-value="node.bottomRightRadius"
-          :min="0"
-          :node-id="node.id"
-          binding-path="bottomRightRadius"
-          @update:model-value="actions.updateCornerProp('bottomRightRadius', $event)"
-          @commit="(v: number, p: number) => actions.commitCornerProp('bottomRightRadius', v, p)"
-        />
-        <template #actions>
-          <IconButton
-            :label="panels.independentCornerRadii"
-            size="xs"
-            active
-            @click="actions.toggleIndependentCorners"
-          >
-            <icon-lucide-square-round-corner class="size-3" />
-          </IconButton>
         </template>
       </PanelGrid>
+
+      <PanelFieldGroup
+        v-else-if="hasCornerRadius && !isMulti && node"
+        :label="panels.radius"
+        class="mt-1.5"
+      >
+        <PanelGrid :columns="2" class="[&>[data-slot=actions]]:self-start" data-corner-grid>
+          <VariableNumberField
+            :aria-label="panels.topLeftRadius"
+            :model-value="node.topLeftRadius"
+            :min="0"
+            :node-id="node.id"
+            binding-path="topLeftRadius"
+            @update:model-value="actions.updateCornerProp('topLeftRadius', $event)"
+            @commit="(v: number, p: number) => actions.commitCornerProp('topLeftRadius', v, p)"
+            @cancel="actions.cancelCornerProp('topLeftRadius')"
+          >
+            <template #icon><icon-tabler-radius-top-left class="size-3" /></template>
+          </VariableNumberField>
+          <VariableNumberField
+            :aria-label="panels.topRightRadius"
+            :model-value="node.topRightRadius"
+            :min="0"
+            :node-id="node.id"
+            binding-path="topRightRadius"
+            @update:model-value="actions.updateCornerProp('topRightRadius', $event)"
+            @commit="(v: number, p: number) => actions.commitCornerProp('topRightRadius', v, p)"
+            @cancel="actions.cancelCornerProp('topRightRadius')"
+          >
+            <template #icon><icon-tabler-radius-top-right class="size-3" /></template>
+          </VariableNumberField>
+          <VariableNumberField
+            :aria-label="panels.bottomLeftRadius"
+            :model-value="node.bottomLeftRadius"
+            :min="0"
+            :node-id="node.id"
+            binding-path="bottomLeftRadius"
+            @update:model-value="actions.updateCornerProp('bottomLeftRadius', $event)"
+            @commit="(v: number, p: number) => actions.commitCornerProp('bottomLeftRadius', v, p)"
+            @cancel="actions.cancelCornerProp('bottomLeftRadius')"
+          >
+            <template #icon><icon-tabler-radius-bottom-left class="size-3" /></template>
+          </VariableNumberField>
+          <VariableNumberField
+            :aria-label="panels.bottomRightRadius"
+            :model-value="node.bottomRightRadius"
+            :min="0"
+            :node-id="node.id"
+            binding-path="bottomRightRadius"
+            @update:model-value="actions.updateCornerProp('bottomRightRadius', $event)"
+            @commit="(v: number, p: number) => actions.commitCornerProp('bottomRightRadius', v, p)"
+            @cancel="actions.cancelCornerProp('bottomRightRadius')"
+          >
+            <template #icon><icon-tabler-radius-bottom-right class="size-3" /></template>
+          </VariableNumberField>
+          <!-- Under the split corners, in the column the radius takes. -->
+          <AppearanceCornerSmoothingField
+            :percent="cornerSmoothingPercent"
+            @update="actions.updateCornerProp('cornerSmoothing', $event / 100)"
+            @commit="(v, p) => actions.commitCornerProp('cornerSmoothing', v / 100, p / 100)"
+            @cancel="actions.cancelCornerProp('cornerSmoothing')"
+          />
+          <template #actions>
+            <IconButton
+              :label="panels.independentCornerRadii"
+              size="xs"
+              active
+              @click="actions.toggleIndependentCorners"
+            >
+              <icon-lucide-square-round-corner class="size-3" />
+            </IconButton>
+          </template>
+        </PanelGrid>
+      </PanelFieldGroup>
 
       <PanelGrid v-if="hasPointCount" :columns="2" class="mt-1.5">
         <PanelFieldGroup :label="panels.pointCount">
@@ -234,6 +272,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             data-property="pointCount"
             @update:model-value="actions.updateProp('pointCount', Math.round($event))"
             @commit="(v: number, p: number) => actions.commitProp('pointCount', Math.round(v), p)"
+            @cancel="actions.cancelProp('pointCount')"
           >
             <template #icon>
               <icon-lucide-asterisk class="size-3" />
@@ -253,34 +292,14 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             @commit="
               (v: number, p: number) => actions.commitProp('starInnerRadius', v / 100, p / 100)
             "
+            @cancel="actions.cancelProp('starInnerRadius')"
           >
             <template #icon>
               <icon-lucide-star class="size-3" />
             </template>
           </NumberField>
         </PanelFieldGroup>
-      </PanelGrid>
-
-      <PanelGrid v-if="hasCornerRadius && !cornerRadiusDisabled" :columns="2" class="mt-1.5">
-        <PanelFieldGroup :label="panels.cornerSmoothing">
-          <NumberField
-            suffix="%"
-            :model-value="cornerSmoothingPercent"
-            :min="0"
-            :max="100"
-            :aria-label="panels.cornerSmoothing"
-            data-property="corner-smoothing"
-            @update:model-value="actions.updateCornerProp('cornerSmoothing', $event / 100)"
-            @commit="
-              (v: number, p: number) =>
-                actions.commitCornerProp('cornerSmoothing', v / 100, p / 100)
-            "
-          >
-            <template #icon>
-              <icon-lucide-squircle class="size-3" />
-            </template>
-          </NumberField>
-        </PanelFieldGroup>
+        <template #actions />
       </PanelGrid>
 
       <VariableModeRows :choices="variableModes.applied.value" @set="variableModes.setMode" />

@@ -1,3 +1,5 @@
+import valueParser from 'postcss-value-parser'
+
 import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { PILL_RADIUS } from '@open-pencil/scene-graph/corners'
 import {
@@ -10,6 +12,7 @@ import {
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { maxOf } from '@open-pencil/std/arrays'
 
+import { figmaCorner } from '../corner-shape'
 import type { DesignElement, DesignStyleDeclaration } from '../types'
 import { anyCSSColor, colorToFillFromCSS, colorToStrokeFromCSS, pickStyle } from './css-values'
 
@@ -256,12 +259,20 @@ function cornerRadiusOf(value: string | undefined, box: Size | undefined): numbe
   return radius === null ? null : Math.min(radius, PILL_RADIUS)
 }
 
-/** Corner radii, a percentage of `box`, the size the element was laid out at. */
+/**
+ * Corner radii, a percentage of `box`, the size the element was laid out at, and the smoothing a
+ * `corner-shape` gives them.
+ */
 export function applyCornerRadii(
   node: SceneNode,
   style: DesignStyleDeclaration,
   box: Size | undefined
 ): void {
+  applyRadii(node, style, box)
+  applyCornerShape(node, style)
+}
+
+function applyRadii(node: SceneNode, style: DesignStyleDeclaration, box: Size | undefined): void {
   const radius = (property: string) => cornerRadiusOf(pickStyle(style, property), box)
   const cornerRadius = radius('border-radius')
   const topLeft = radius('border-top-left-radius')
@@ -270,11 +281,11 @@ export function applyCornerRadii(
   const bottomLeft = radius('border-bottom-left-radius')
 
   const corners = [topLeft, topRight, bottomRight, bottomLeft]
-  // A runtime that reports only the longhands, as computed styles do, gives four equal corners
-  // for one radius.
-  const uniform =
-    cornerRadius ??
-    (corners.every((corner) => corner !== null && corner === topLeft) ? topLeft : null)
+  // Computed styles report the longhands alone, four equal corners for one radius. They are what
+  // the page draws, so a shorthand beside all four is the `style` attribute's, which lost.
+  const reported = corners.every((corner) => corner !== null)
+  const same = corners.every((corner) => corner === topLeft)
+  const uniform = reported ? (same ? topLeft : null) : cornerRadius
   if (uniform !== null) node.cornerRadius = uniform
   if (corners.every((corner) => corner === null)) return
 
@@ -289,6 +300,77 @@ export function applyCornerRadii(
     node.bottomRightRadius,
     node.bottomLeftRadius
   ].some((radius) => radius !== fallback)
+}
+
+/** The `superellipse()` K each `corner-shape` keyword stands for (CSS Borders 4). */
+const CORNER_SHAPE_KEYWORDS = new Map<string, number>([
+  ['round', 1],
+  ['squircle', 2],
+  ['square', Number.POSITIVE_INFINITY],
+  ['bevel', 0],
+  ['scoop', -1],
+  ['notch', Number.NEGATIVE_INFINITY]
+])
+
+/** A corner shape's K: a keyword's or a `superellipse()`'s, null for anything else. */
+function cornerShapeK(value: string): number | null {
+  const keyword = CORNER_SHAPE_KEYWORDS.get(value.toLowerCase())
+  if (keyword !== undefined) return keyword
+  const node = valueParser(value).nodes.at(0)
+  if (node?.type !== 'function' || node.value.toLowerCase() !== 'superellipse') return null
+  const argument = valueParser.stringify(node.nodes).trim().toLowerCase()
+  if (argument === 'infinity') return Number.POSITIVE_INFINITY
+  if (argument === '-infinity') return Number.NEGATIVE_INFINITY
+  return parseCSSNumber(argument)
+}
+
+const CORNER_SHAPE_LONGHANDS = [
+  'corner-top-left-shape',
+  'corner-top-right-shape',
+  'corner-bottom-right-shape',
+  'corner-bottom-left-shape'
+] as const
+
+/**
+ * Each corner's shape as a K, top left, top right, bottom right, bottom left: the shorthand, which
+ * spreads one to four values as `border-radius` does, then any longhand set beside it.
+ */
+function cornerShapes(style: DesignStyleDeclaration): (number | null)[] {
+  const values = splitCSSValue(pickStyle(style, 'corner-shape') ?? '').map(cornerShapeK)
+  const [topLeft = 1, topRight = topLeft, bottomRight = topLeft, bottomLeft = topRight] = values
+  const spread = [topLeft, topRight, bottomRight, bottomLeft]
+  return CORNER_SHAPE_LONGHANDS.map((property, index) => {
+    const longhand = pickStyle(style, property)
+    return longhand === undefined ? spread[index] : cornerShapeK(longhand)
+  })
+}
+
+/** Whether Figma's smoothing draws a shape: a finite superellipse past round; `square` is none. */
+function smooths(k: number | null): k is number {
+  return k !== null && Number.isFinite(k) && k > 1
+}
+
+const roundToHundredths = (value: number) => Math.round(value * 100) / 100
+
+/**
+ * Smoothed corners from a `corner-shape`, as the CSS export writes them (`../corner-shape.ts`):
+ * each corner's radius shrinks back by its own superellipse, and the layer takes the largest
+ * smoothing among them, since Figma only lowers it on corners its edges leave no room for. Shapes
+ * Figma cannot draw read as round corners.
+ */
+function applyCornerShape(node: SceneNode, style: DesignStyleDeclaration): void {
+  const shapes = cornerShapes(style)
+  const smoothing = maxOf(shapes.map((k) => (smooths(k) ? figmaCorner(1, k).smoothing : 0)))
+  if (!(smoothing > 0)) return
+  const unscale = (radius: number, k: number | null | undefined) =>
+    smooths(k ?? null) ? roundToHundredths(figmaCorner(radius, k ?? 1).radius) : radius
+  const [topLeft, topRight, bottomRight, bottomLeft] = shapes
+  node.cornerSmoothing = roundToHundredths(smoothing)
+  node.cornerRadius = unscale(node.cornerRadius, topLeft)
+  node.topLeftRadius = unscale(node.topLeftRadius, topLeft)
+  node.topRightRadius = unscale(node.topRightRadius, topRight)
+  node.bottomRightRadius = unscale(node.bottomRightRadius, bottomRight)
+  node.bottomLeftRadius = unscale(node.bottomLeftRadius, bottomLeft)
 }
 
 export function applyFlexGap(node: SceneNode, style: DesignStyleDeclaration): void {

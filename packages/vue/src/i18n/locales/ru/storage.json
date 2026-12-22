@@ -16,5 +16,6 @@
   "bucket": "Бакет",
   "region": "Регион",
   "accessKeyID": "Идентификатор ключа доступа",
-  "secretAccessKey": "Секретный ключ доступа"
+  "secretAccessKey": "Секретный ключ доступа",
+  "providerS3Description": "AWS S3, Backblaze B2, Cloudflare R2, MinIO и совместимые хранилища"
 }

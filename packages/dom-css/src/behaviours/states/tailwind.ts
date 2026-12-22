@@ -1,4 +1,5 @@
-import { splitWhitespace } from '#dom-css/export/html'
+import { splitWhitespace, SUPPORTED_VARIANT } from '#dom-css/export/html'
+import { splitSupported } from '#dom-css/supports'
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
 import { compact } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
@@ -119,15 +120,19 @@ function utilities(
   prefix = '',
   withProps = prefix
 ): StateUtility[] {
-  const classes = classesOf(style, options)
-  const written = options.declarations ? writtenBy(style, classes, options) : null
-  return classes.map((utility) => ({
-    className: `${prefix}${utility}`,
-    bare: utility,
-    prefix,
-    withProps,
-    declarations: written?.get(utility) ?? []
-  }))
+  const { plain, supported } = splitSupported(style)
+  const behind = (declared: DesignStyleDeclaration, condition: string) => {
+    const classes = classesOf(declared, options)
+    const written = options.declarations ? writtenBy(declared, classes, options) : null
+    return classes.map((utility) => ({
+      className: `${prefix}${condition}${utility}`,
+      bare: utility,
+      prefix: `${prefix}${condition}`,
+      withProps: `${withProps}${condition}`,
+      declarations: written?.get(utility) ?? []
+    }))
+  }
+  return [...behind(plain, ''), ...behind(supported, SUPPORTED_VARIANT)]
 }
 
 /** What each element's utilities are written against. */

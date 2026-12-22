@@ -28,13 +28,13 @@ import { useActiveWindow } from '#vue/lifecycle/active-window'
 import { resolveAutoLayoutHover } from '#vue/shared/input/auto-layout/hover'
 import { createClickCounter } from '#vue/shared/input/click-count'
 import { refreshConnectorDrag } from '#vue/shared/input/connector/draw'
+import { followCanvas, hoverHandles } from '#vue/shared/input/handles/hover'
 import { handleMoveUp } from '#vue/shared/input/move/drag'
 import { usePanDragNavigation } from '#vue/shared/input/pan/drag'
 import { setupPanZoom } from '#vue/shared/input/pan/zoom'
 import { commitResizePreview } from '#vue/shared/input/resize/apply'
 import { commitSelectionResize } from '#vue/shared/input/resize/selection'
 import { updateHoverCursor } from '#vue/shared/input/select/hover'
-import { resolveShapeHandleHover } from '#vue/shared/input/shape-handles'
 import { useSpaceHeld } from '#vue/shared/input/space-key'
 import type { DragState } from '#vue/shared/input/types'
 
@@ -119,16 +119,12 @@ export function useCanvasInput(
       mode === 'deep' || hoverDeep()
     )
     editor.setAutoLayoutHover(autoLayoutHoverAt(pointer.cx, pointer.cy, mode))
-    editor.setShapeHandleHover(shapeHandleHoverAt(pointer.sx, pointer.sy, altHeld))
+    hoverHandles(editor, pointer, altHeld)
   }
 
   // Handles that edit, which a read-only document does not offer.
   function autoLayoutHoverAt(cx: number, cy: number, mode: typeof editor.state.measurementMode) {
     return mode === 'off' && editsLayers() ? resolveAutoLayoutHover(cx, cy, editor) : null
-  }
-
-  function shapeHandleHoverAt(sx: number, sy: number, altKey: boolean) {
-    return editsLayers() ? resolveShapeHandleHover(editor, sx, sy, altKey) : null
   }
 
   /** `altKey`: whether either Alt is down after the key, which one Alt let go of leaves on. */
@@ -346,7 +342,7 @@ export function useCanvasInput(
     if (!drag.value) {
       const { cx, cy, sx, sy } = coords
       updateNodeEditHover(editor, cx, cy)
-      editor.setShapeHandleHover(shapeHandleHoverAt(sx, sy, e.altKey))
+      hoverHandles(editor, { sx, sy }, e.altKey)
       hoverCanvasTool({ event: e, ...coords }, toolContext)
     }
 
@@ -392,7 +388,7 @@ export function useCanvasInput(
     editor.setSnapGuides([])
     editor.setLayoutInsertIndicator(null)
     editor.setDropTarget(null)
-    editor.setShapeHandleHover(null)
+    hoverHandles(editor, null)
     guideInput.clearHoverAndPreview()
   }
 
@@ -501,7 +497,7 @@ export function useCanvasInput(
     if (!drag.value) {
       editor.setHoveredNode(null)
       editor.setHoveredGuide(null)
-      editor.setShapeHandleHover(null)
+      hoverHandles(editor, null)
     }
   })
   useEventListener(
@@ -526,6 +522,10 @@ export function useCanvasInput(
     // A zoom drag outlives the Z that started it, as in Figma: letting Z go finishes it on release.
     if (drag.value?.type === 'zoom') return
     cancelPointerInteraction()
+  })
+  const stopViewportListener = editor.onEditorEvent('viewport:changed', () => {
+    if (!isEnabled() || !pointerInside.value || drag.value) return
+    if (followCanvas(editor, lastPointer.value, altHeld, cursorOverride.value)) refreshMeasurement()
   })
   // Undo or redo mid-drag in vector edit mode: history commits the drag's change so far as a step
   // first, so undo takes the drag back. The drag ends there, kept off the path history restored.
@@ -561,6 +561,7 @@ export function useCanvasInput(
     stopGestureListener()
     stopRotationListener()
     stopToolListener()
+    stopViewportListener()
     stopHistoryListener()
     stopReadOnlyListener()
     stopRestrictionsListener()

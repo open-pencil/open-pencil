@@ -95,7 +95,7 @@ export function createAITools(
             tool: entry.tool,
             durationMs: entry.durationMs,
             mutates: entry.mutates,
-            failed: Boolean(entry.error)
+            failed: entry.error !== undefined
           },
           diagnosticContext,
           entry.cause

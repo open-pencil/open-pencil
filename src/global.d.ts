@@ -1,6 +1,16 @@
+import type { FunctionalComponent, SVGAttributes } from 'vue'
+
 import type { OpenPencilWindowAPI } from './app/browser-bridge'
 
 export {}
+
+// `unplugin-vue-components` resolves `<icon-lucide-* />` and `<icon-ai-* />` at build time
+// (`vite/app-source.ts`) without writing declarations, so templates see them through this signature.
+declare module 'vue' {
+  interface GlobalComponents {
+    [name: `Icon${string}`]: FunctionalComponent<SVGAttributes>
+  }
+}
 
 declare global {
   interface FilePickerAcceptType {

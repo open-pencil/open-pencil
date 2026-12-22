@@ -123,5 +123,15 @@
   "cacheOther": "其他",
   "clearCache": "清除缓存",
   "cacheClearFailed": "无法清除缓存。",
-  "cacheMeasureFailed": "无法统计缓存大小。"
+  "cacheMeasureFailed": "无法统计缓存大小。",
+  "frameHeader": "画框标题栏",
+  "frameHeaderDescription": "画布在画框和组件名称旁显示的内容。“悬停时”的按钮在指针悬停或选中画框时出现，放不下的按钮会收进“更多”。",
+  "frameHeaderMarks": "详细信息",
+  "frameHeaderActions": "按钮",
+  "frameHeaderPlayHint": "显示在含有控件或动效的画框上",
+  "customizeFrameHeader": "自定义画框标题栏…",
+  "frameHeaderShowWhen": "何时显示{tool}",
+  "frameHeaderAlways": "始终",
+  "frameHeaderOnHover": "悬停时",
+  "frameHeaderOff": "关闭"
 }

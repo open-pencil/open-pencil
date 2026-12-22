@@ -26,6 +26,8 @@ de:diagnostics.categoryMCP
 de:diagnostics.categoryRenderer
 de:diagnostics.durationMs
 de:editor.cornerRadius
+de:editor.frameName
+de:editor.frameStatus
 de:files.createBoard
 de:files.createDesign
 de:find.kindText
@@ -71,6 +73,7 @@ de:panels/behaviours.behaviourStateHover
 de:panels/behaviours.behaviourText
 de:panels/behaviours.behaviourValueField
 de:panels.shader
+de:settings.frameHeaderMarks
 de:settings.mcp
 de:settings.navigation
 de:settings.tabs
@@ -331,6 +334,7 @@ pl:diagnostics.categoryAI
 pl:diagnostics.categoryMCP
 pl:diagnostics.categoryRenderer
 pl:diagnostics.durationMs
+pl:editor.frameStatus
 pl:panels.ai
 pl:panels.auto
 pl:panels/behaviours.behaviourPopover
@@ -610,6 +614,7 @@ pt-br:common.ok
 pt-br:common.tokens
 pt-br:diagnostics.categoryMCP
 pt-br:diagnostics.durationMs
+pt-br:editor.frameStatus
 pt-br:files.createDesign
 pt-br:panels.autoLayout
 pt-br:panels/behaviours.behaviourPopover
@@ -969,3 +974,18 @@ es:tools.zoom
 fr:tools.zoom
 it:tools.zoom
 pt-br:tools.zoom
+de:panels/pickers.iconRenderingPalette
+de:panels/pickers.gradientLinear
+de:panels/pickers.gradientRadial
+es:panels/pickers.iconRenderingMulticolor
+es:panels/pickers.gradientRadial
+es:panels/pickers.gradientAngular
+es:panels/pickers.fontSourceLocal
+fr:panels/pickers.iconRenderingMonochrome
+fr:panels/pickers.iconRenderingPalette
+fr:panels/pickers.gradientRadial
+fr:panels/typography.axisGrade
+pt-br:panels/pickers.gradientLinear
+pt-br:panels/pickers.gradientRadial
+pt-br:panels/pickers.gradientAngular
+pt-br:panels/pickers.fontSourceLocal

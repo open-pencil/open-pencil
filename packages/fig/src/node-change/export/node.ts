@@ -190,12 +190,7 @@ function applyInstancePayload(
         overridableNodeFields(context, target)
       )
     )
-    const ownPath = instanceExportAddress(
-      context.graph,
-      node,
-      node,
-      instanceGuidResolver(context, localIdCounter)
-    )
+    const ownPath = instanceExportAddress(node, node, instanceGuidResolver(context, localIdCounter))
     if (ownPath) writeOwnInstanceName(context.graph, node, ownPath, symbolOverrides)
     if (symbolOverrides.length > 0) symbolData.symbolOverrides = symbolOverrides
     if (!Number.isFinite(node.componentScale) || node.componentScale <= 0)
@@ -608,12 +603,16 @@ function applySharedStyleProps(
   node: SceneNode,
   nc: KiwiNodeChange
 ): void {
-  const reference = (id: string) => exportedStyleReference(context, id)
-  if (node.fillStyleId) nc.styleIdForFill = reference(node.fillStyleId)
-  if (node.strokeStyleId) nc.styleIdForStrokeFill = reference(node.strokeStyleId)
-  if (node.textStyleId) nc.styleIdForText = reference(node.textStyleId)
-  if (node.effectStyleId) nc.styleIdForEffect = reference(node.effectStyleId)
-  if (node.gridStyleId) nc.styleIdForGrid = reference(node.gridStyleId)
+  if (node.fillStyleId)
+    nc.styleIdForFill = exportedStyleReference(context, node.fillStyleId, 'FILL')
+  if (node.strokeStyleId)
+    nc.styleIdForStrokeFill = exportedStyleReference(context, node.strokeStyleId, 'FILL')
+  if (node.textStyleId)
+    nc.styleIdForText = exportedStyleReference(context, node.textStyleId, 'TEXT')
+  if (node.effectStyleId)
+    nc.styleIdForEffect = exportedStyleReference(context, node.effectStyleId, 'EFFECT')
+  if (node.gridStyleId)
+    nc.styleIdForGrid = exportedStyleReference(context, node.gridStyleId, 'GRID')
   if (node.layoutGrids.length > 0) nc.layoutGrids = node.layoutGrids.map(kiwiLayoutGrid)
   if (node.guides.length > 0) nc.guides = exportCanvasGuides(node.guides)
 }
@@ -818,7 +817,7 @@ export function sceneNodeToKiwiWithContext(
 
   context.serializeLayoutProps(node, nc)
   context.serializeGeometry(nodeForGeometryExport(node, saved), nc, context.blobs, (id) =>
-    exportedStyleReference(context, id)
+    exportedStyleReference(context, id, 'FILL')
   )
   context.serializeVariableBindings(node, nc, context.graph, context.varIdToGuid)
   mergeParameterBindings(nc)

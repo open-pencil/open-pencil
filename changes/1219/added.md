@@ -1,1 +1,0 @@
-- Find and replace searches text and layer names on a page or in the whole document with Cmd/Ctrl+F, lists the matches in the left panel by layer type, marks matching text on the canvas, and replaces one match or all of them, keeping their style and capitals.

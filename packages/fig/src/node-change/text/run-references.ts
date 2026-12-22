@@ -21,7 +21,7 @@ import { textStyleOverrides } from './data-export'
 /** The identities a document's records are written with. */
 export type TextRunReferenceContext = Pick<
   SceneNodeToKiwiContext,
-  'graph' | 'nodeIdToGuid' | 'varIdToGuid' | 'styleNodeIds' | 'styleReferences'
+  'graph' | 'nodeIdToGuid' | 'varIdToGuid'
 >
 
 /**
@@ -65,12 +65,12 @@ function applyRunReferences(
   // The unset GUID writes a range that leaves the text's style.
   if (style.textStyleId !== undefined) {
     override.styleIdForText = style.textStyleId
-      ? exportedStyleReference(context, style.textStyleId)
+      ? exportedStyleReference(context, style.textStyleId, 'TEXT')
       : { guid: { ...UNSET_GUID } }
   }
   if (style.fillStyleId !== undefined) {
     override.styleIdForFill = style.fillStyleId
-      ? exportedStyleReference(context, style.fillStyleId)
+      ? exportedStyleReference(context, style.fillStyleId, 'FILL')
       : { guid: { ...UNSET_GUID } }
   }
   const entries = textRunVariableEntries(

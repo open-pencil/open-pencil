@@ -160,6 +160,7 @@ export function useAppMenu() {
     profiler: 'profiler',
     'toggle-ui': 'toggleUI',
     'toggle-preview': 'togglePreview',
+    'toggle-frame-play': 'playSelectedFrame',
     'toggle-ai': 'toggleAIChat',
     theme: 'theme',
     'theme-light': 'themeLight',

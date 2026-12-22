@@ -64,6 +64,7 @@ import { createEditorSignals } from './signals'
 import { createSlideActions } from './slides'
 import { createSpecEditing } from './specs/editing'
 import { createDefaultEditorState, endPaintEdits } from './state'
+import { clearCanvasFeedback } from './state/view'
 import { createStatusActions } from './statuses'
 import { createStickyActions } from './stickies'
 import { createStructureActions } from './structure'
@@ -157,7 +158,8 @@ export function createEditor(options?: EditorOptions) {
     getRenderers: () => _renderers,
     scheduleComponentSync,
     requestRender,
-    emitEditorEvent
+    emitEditorEvent,
+    history: undo
   })
 
   if (!skipInitialGraphSetup) {
@@ -300,6 +302,7 @@ export function createEditor(options?: EditorOptions) {
   })
   function endLayerEdits() {
     nodes.flushNudge()
+    connectorDrawing.connectorCancel()
     nodes.cancelNodePreviews()
     if (state.editingTextId) text.commitTextEdit()
   }
@@ -330,6 +333,7 @@ export function createEditor(options?: EditorOptions) {
   onEditorEvent('node:previewUpdated', invalidateEditedText)
 
   function replaceGraph(newGraph: SceneGraph) {
+    connectorDrawing.connectorCancel()
     nodes.cancelNodePreviews()
     // A pen path belongs to the document it was drawn in.
     if (state.penState) shapes.penCancel()
@@ -343,15 +347,7 @@ export function createEditor(options?: EditorOptions) {
     const previousPageId = state.currentPageId
     state.currentPageId = _graph.getPages()[0]?.id ?? _graph.rootId
     setSelectedIds(new Set())
-    state.hoveredNodeId = null
-    state.transforming = false
-    state.measurementMode = 'off'
-    state.snapGuides = []
-    // Snap targets are points on the document's pages, which are gone.
-    state.snapTargets = { points: [] }
-    state.guides = { preview: null, hovered: null, selected: null, redline: null }
-    state.layoutInsertIndicator = null
-    state.dropTargetId = null
+    clearCanvasFeedback(state)
     pages.clearPageViewports()
     for (const renderer of _renderers) renderer.tiledScene.invalidateStructure()
     emitEditorEvent('graph:replaced', _graph)
@@ -362,6 +358,7 @@ export function createEditor(options?: EditorOptions) {
   }
 
   function dispose() {
+    connectorDrawing.connectorCancel()
     canvas.releaseTextMeasurer()
     nodes.cancelNodePreviews()
     signals.clearInteractiveEdits()
@@ -370,8 +367,7 @@ export function createEditor(options?: EditorOptions) {
     stopUnblockEvents()
     meshFrames.disposeMeshFrames()
     unsubscribeFromGraph()
-    // A presentation's, a build preview's, a playing timeline's, and a preview's frames would go
-    // on drawing.
+    // Presentations, build previews, playing timelines, and previews would go on drawing.
     presenting.stopPresenting()
     presenting.stopBuildPreview()
     canvasViews.clearMotionPlayhead()

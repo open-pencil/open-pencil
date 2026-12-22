@@ -115,5 +115,6 @@
   "community": "Discord 社区",
   "github": "GitHub 上的 OpenPencil",
   "newBoard": "新建白板",
-  "toggleAIChat": "切换 AI 聊天"
+  "toggleAIChat": "切换 AI 聊天",
+  "playSelectedFrame": "播放选中的画框"
 }

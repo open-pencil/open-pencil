@@ -6,6 +6,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import { mcpConnectionSettings } from '@/app/integrations/mcp'
 import { useMCPConnectionForm } from '@/app/integrations/mcp/settings/form'
+import { useMCPConnectionTest } from '@/app/integrations/mcp/settings/probe'
 import { useMCPConnectionSettings } from '@/app/integrations/mcp/settings/use'
 import { useSettingsFormGuard } from '@/app/settings/navigation/use'
 import SettingsLink from '@/components/settings/layout/SettingsLink.vue'
@@ -32,6 +33,13 @@ const form = useMCPConnectionForm(settings, automation)
 const { draft, errors: fieldErrors } = form
 const connection = useMCPConnectionSettings(draft, tokenDraft, automation)
 const { tokenStatus, error, saveResult, clearCredential } = connection
+const connectionTest = useMCPConnectionTest({
+  draft,
+  token: tokenDraft,
+  tokenStatus,
+  credentialCleared: connection.credentialCleared,
+  saved: connection.savedConnection
+})
 watch(
   () => Boolean(tokenDraft.value.trim() || tokenStatus.value === 'configured'),
   form.setCredentialReady,
@@ -63,6 +71,7 @@ async function startEdit(id: string) {
 }
 function cancel() {
   editing.value = false
+  connectionTest.reset()
 }
 /**
  * The draft and token are cleared once the editor has slid away, so it never shows them emptying;
@@ -78,6 +87,17 @@ async function save() {
   if (busy.value) return
   await submit()
   await editorElement.value?.focusInvalid()
+}
+async function testConnection() {
+  if (busy.value) return
+  const { valid } = await form.blur('url')
+  // Cancel may close the editor while the URL is checked; a closed editor sends nothing.
+  if (!editing.value) return
+  if (!valid) {
+    await editorElement.value?.focusInvalid()
+    return
+  }
+  await connectionTest.test()
 }
 async function remove() {
   if (await connection.remove()) cancel()
@@ -97,8 +117,12 @@ async function remove() {
         :save-result="saveResult"
         :field-errors="fieldErrors"
         :busy="busy"
+        :testing="connectionTest.testing.value"
+        :test-result="connectionTest.result.value"
+        :test-error="connectionTest.error.value"
         @cancel="cancel"
         @save="save"
+        @test="testConnection"
         @blur-field="form.blur"
         @remove="deleteOpen = true"
         @clear="clearCredential"

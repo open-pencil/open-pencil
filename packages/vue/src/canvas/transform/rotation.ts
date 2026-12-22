@@ -1,7 +1,7 @@
 import { compact, isEmptyObject, isEqual, pick, pickBy } from 'es-toolkit'
 import { toRaw } from 'vue'
 
-import { getNodeEditCapability, type Editor } from '@open-pencil/core'
+import { getNodeEditCapability, resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { ROTATION_SNAP_DEGREES } from '@open-pencil/core/constants'
 import { createSceneGeometry } from '@open-pencil/core/geometry'
 import { computeLayoutsAround } from '@open-pencil/core/layout'
@@ -51,14 +51,15 @@ export function tryStartRotation(
 
   const zoom = editor.renderer?.zoom ?? 1
   const hitsRotationHandle =
-    hitTestTopRotationHandleByMatrix(
-      cx,
-      cy,
-      node,
-      editor.graph,
-      zoom,
-      editor.state.rotationPreview
-    ) ||
+    (resolveEditorProfile(editor.state).rotationHandle &&
+      hitTestTopRotationHandleByMatrix(
+        cx,
+        cy,
+        node,
+        editor.graph,
+        zoom,
+        editor.state.rotationPreview
+      )) ||
     hitTestCornerRotationByMatrix(cx, cy, node, editor.graph, zoom, editor.state.rotationPreview)
   if (!hitsRotationHandle) return false
   const startAngle = Math.atan2(cy - center.y, cx - center.x) * (180 / Math.PI)
@@ -101,7 +102,10 @@ function tryStartSelectionRotation(
   cy: number
 ): boolean {
   const box = selectionBox(editor)
-  if (!box || !hitTestBoxRotation(cx, cy, box, editor.renderer?.zoom ?? 1)) return false
+  const { rotationHandle } = resolveEditorProfile(editor.state)
+  if (!box || !hitTestBoxRotation(cx, cy, box, editor.renderer?.zoom ?? 1, rotationHandle)) {
+    return false
+  }
   const members = compact(
     [...editor.state.selectedIds].map((id) => {
       const node = editor.graph.getNode(id)
