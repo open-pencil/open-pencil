@@ -10,7 +10,7 @@ import { useFillSwatchTriggerUI } from './swatch-trigger'
 const {
   fill,
   label,
-  size = 'sm',
+  size,
   disabled = false,
   background,
   ui

@@ -438,10 +438,22 @@ export function parseAppPreferences(value: unknown): AppPreferences {
   return v.parse(appPreferencesSchema, value)
 }
 
+/**
+ * Every read goes through the parser, a write from another tab included: VueUse merges defaults
+ * only at startup, and an older build's tab can store preferences without newer fields.
+ */
 export const appPreferences = useLocalStorage<AppPreferences>(
   STORAGE_KEY,
   structuredClone(DEFAULT_APP_PREFERENCES),
-  { mergeDefaults: (storageValue) => parseAppPreferences(storageValue) }
+  {
+    serializer: {
+      read: (text) => {
+        const parsed = v.safeParse(v.pipe(v.string(), v.parseJson()), text)
+        return parseAppPreferences(parsed.success ? parsed.output : undefined)
+      },
+      write: (value) => JSON.stringify(value)
+    }
+  }
 )
 
 /**

@@ -1,5 +1,5 @@
 import { toReactive } from '@vueuse/core'
-import { mapValues } from 'es-toolkit/object'
+import { mapValues, omitBy } from 'es-toolkit/object'
 import { tv, type ClassValue } from 'tailwind-variants'
 import { computed, inject, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue'
 
@@ -17,6 +17,11 @@ export interface ComponentUIOptions<Theme extends ComponentTheme> {
   variants?: MaybeRefOrGetter<ThemeVariants<Theme> | undefined>
   /** The instance's own classes, which win over every theme's. */
   ui?: MaybeRefOrGetter<SlotClasses<Theme> | undefined>
+  /**
+   * Defaults of this kind of component over its theme's, which an `AppTheme` default still
+   * replaces: an alert dialog is small where other dialogs are not, unless a theme says otherwise.
+   */
+  fallbackVariants?: ThemeVariants<Theme>
 }
 
 export interface ComponentUIResult<Theme extends ComponentTheme> {
@@ -45,8 +50,19 @@ export function defineComponentUI<Name extends ThemedComponent>(
   ): ComponentUIResult<Theme> {
     const context = inject(COMPONENT_THEME_KEY, null)
     const component = computed(() => context?.value.component(name, own) ?? own)
+    /** The instance's variants, then the fallback where no theme around changed the default. */
+    const chosen = computed(() => {
+      const instance: Record<string, unknown> = toValue(options.variants) ?? {}
+      const given = omitBy(instance, (value) => value === undefined)
+      const themed = component.value.defaultVariants ?? {}
+      const fallback = omitBy(
+        options.fallbackVariants ?? {},
+        (_, key) => key in given || themed[key] !== own.defaultVariants?.[key]
+      )
+      return { ...fallback, ...given }
+    })
     const styles = computed(() => {
-      const variants = toValue(options.variants) ?? {}
+      const variants = chosen.value
       const classes: Record<string, ClassValue> = toValue(options.ui) ?? {}
       const slots = component.value(variants)
       if (typeof slots === 'string') {
@@ -54,12 +70,7 @@ export function defineComponentUI<Name extends ThemedComponent>(
       }
       return mapValues(slots, (slot, key) => slot({ class: classes[key] }))
     })
-    const variants = computed(() => {
-      const given = Object.entries(toValue(options.variants) ?? {}).filter(
-        ([, value]) => value !== undefined
-      )
-      return { ...component.value.defaultVariants, ...Object.fromEntries(given) }
-    })
+    const variants = computed(() => ({ ...component.value.defaultVariants, ...chosen.value }))
     return { styles, classes: toReactive(styles), variants } as ComponentUIResult<Theme>
   }
 }

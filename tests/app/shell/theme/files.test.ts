@@ -35,6 +35,17 @@ describe('theme files', () => {
         version: 1,
         theme: { ...SEA, colors: { accent: 'url(x)' } }
       }),
+      // Short and translucent hex too: the boot splash reads six digits only.
+      JSON.stringify({
+        type: 'open-pencil-theme',
+        version: 1,
+        theme: { ...SEA, tokens: { canvas: '#abc' } }
+      }),
+      JSON.stringify({
+        type: 'open-pencil-theme',
+        version: 1,
+        theme: { ...SEA, colors: { accent: '#0d9488ff' } }
+      }),
       JSON.stringify({
         type: 'open-pencil-theme',
         version: 1,

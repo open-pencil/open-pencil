@@ -20,8 +20,8 @@ import ShapeKindPicker from '@/components/shapes/ShapeKindPicker.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { useAppSelectUI } from '@/components/ui/select/ui'
 import theme from '@/theme/figjam/controls'
-import selectTheme from '@/theme/select/app'
 
 /**
  * A shape with text's kind, colour, outline and text, as FigJam's selection toolbar sets them:
@@ -54,7 +54,7 @@ const figjam = useMessages('figjam')
 const label = useShapeKindLabels()
 const { sizeOptions, typefaceOptions } = useFigJamTextOptions()
 const styles = tv(theme)()
-const select = tv(selectTheme)()
+const select = useAppSelectUI().classes
 
 const selectedSize = computed<FigJamTextSize>({
   get: () => textSize ?? 'small',
@@ -81,10 +81,10 @@ const selectedTypeface = typefaceModel(
           aria-haspopup="listbox"
           data-property="shape-kind"
           :aria-label="shapes.kind"
-          :class="select.trigger()"
+          :class="select.trigger"
         >
           <component :is="SHAPE_KIND_ICONS[kind]" class="me-1.5 size-4 text-muted" />
-          <span :class="select.value()">{{ label(kind) }}</span>
+          <span :class="select.value">{{ label(kind) }}</span>
           <icon-lucide-chevron-down class="ms-1 size-3 shrink-0 text-muted" />
         </button>
       </template>

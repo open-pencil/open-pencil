@@ -16,7 +16,8 @@ import AppSelectItem from '@/components/ui/select/AppSelectItem.vue'
 import type {
   AppSelectGroup,
   AppSelectOption,
-  SelectPlacement
+  SelectPlacement,
+  SelectUI
 } from '@/components/ui/select/select'
 import type { ComponentUI } from '@/components/ui/types'
 import type { ControlSize } from '@/theme/control'
@@ -40,7 +41,8 @@ interface AppSelectProps<TValue extends string | number> {
   placement?: SelectPlacement
   /** The height on the control scale; the design panel's dense `xs` unless a form asks. */
   size?: ControlSize
-  ui?: ComponentUI<AppSelectTheme>
+  /** The field's parts, and the list's and items', which the select hands to them. */
+  ui?: ComponentUI<AppSelectTheme> & Omit<SelectUI, keyof AppSelectTheme['slots']>
 }
 
 defineOptions({ inheritAttrs: false })

@@ -5,16 +5,16 @@ import { useAlertUI, type AlertProps } from './alert'
 const {
   heading,
   description,
-  tone = 'info',
+  tone,
   announce = 'whole',
   actionsPlacement = 'end',
   ui
 } = defineProps<AlertProps>()
 const slots = useSlots()
 const id = useId()
-const liveRole = computed(() => (tone === 'error' || tone === 'warning' ? 'alert' : 'status'))
+
 const announcesWhole = computed(() => announce === 'whole')
-const { styles } = useAlertUI({
+const { styles, variants } = useAlertUI({
   variants: () => ({ tone }),
   ui: () => ({
     root: ui?.root,
@@ -26,25 +26,34 @@ const { styles } = useAlertUI({
     actions: ui?.actions
   })
 })
+/** The tone in effect, a theme's default included, which the role and icon follow as the colors do. */
+const shownTone = computed(() => variants.value.tone)
+const liveRole = computed(() =>
+  shownTone.value === 'error' || shownTone.value === 'warning' ? 'alert' : 'status'
+)
 </script>
 
 <template>
   <div
     :class="styles.root"
     :role="announcesWhole ? liveRole : 'group'"
-    :data-tone="tone"
+    :data-tone="shownTone"
     data-slot="alert"
     :aria-labelledby="`${id}-heading`"
     :aria-atomic="announcesWhole ? 'true' : undefined"
   >
-    <icon-lucide-circle-alert v-if="tone === 'error'" :class="styles.icon" aria-hidden="true" />
+    <icon-lucide-circle-alert
+      v-if="shownTone === 'error'"
+      :class="styles.icon"
+      aria-hidden="true"
+    />
     <icon-lucide-triangle-alert
-      v-else-if="tone === 'warning'"
+      v-else-if="shownTone === 'warning'"
       :class="styles.icon"
       aria-hidden="true"
     />
     <icon-lucide-circle-check
-      v-else-if="tone === 'success'"
+      v-else-if="shownTone === 'success'"
       :class="styles.icon"
       aria-hidden="true"
     />

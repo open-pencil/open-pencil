@@ -107,6 +107,16 @@ describe('component themes', () => {
     expect(classes(custom)).not.toContain('rounded-lg')
   })
 
+  test('an alert dialog is small unless a theme around it sizes dialogs', async () => {
+    const alertContent = () =>
+      useDialogUI(undefined, () => ({ size: undefined }), { size: 'sm' }).content
+    expect(await inThemes([], alertContent)).toContain('w-[min(24rem,92vw)]')
+    const theme: ThemeOverrides = { dialog: { defaultVariants: { size: 'lg' } } }
+    expect(await inThemes([theme], alertContent)).toContain('w-[min(46rem,94vw)]')
+    const chosen = () => useDialogUI(undefined, () => ({ size: 'md' }), { size: 'sm' }).content
+    expect(await inThemes([theme], chosen)).toContain('w-[min(32rem,94vw)]')
+  })
+
   test('a dialog footer keeps its actions at the end whatever a theme says', async () => {
     const theme: ThemeOverrides = { dialog: { slots: { footer: 'justify-start px-6' } } }
     const { footer } = await inThemes([theme], () => ({ ...useDialogUI() }))

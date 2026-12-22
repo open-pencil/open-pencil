@@ -4,8 +4,14 @@ import { THEME_COLOR_TOKENS, type ThemeColorRole } from '@open-pencil/theme'
 
 const ROLES = Object.keys(THEME_COLOR_TOKENS) as [ThemeColorRole, ...ThemeColorRole[]]
 
-/** A theme's color, stored as lowercase hex; any other CSS would reach the page unchecked. */
-const themeColorSchema = v.pipe(v.string(), v.hexColor(), v.toLowerCase())
+/** Longer names do not fit a theme card, and settings drop a theme whose name is longer. */
+export const THEME_NAME_MAX_LENGTH = 80
+
+/**
+ * A theme's color as six-digit lowercase hex, the one form the page and the boot splash both read;
+ * any other CSS would reach the page unchecked.
+ */
+const themeColorSchema = v.pipe(v.string(), v.regex(/^#[\da-f]{6}$/i), v.toLowerCase())
 
 export const themeSeedsSchema = v.object({
   background: v.optional(themeColorSchema),
@@ -16,7 +22,7 @@ export const themeSeedsSchema = v.object({
 /** A theme a person made or imported, as settings store it. */
 export const themeDefinitionSchema = v.object({
   id: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
-  name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
+  name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(THEME_NAME_MAX_LENGTH)),
   appearance: v.picklist(['dark', 'light']),
   colors: v.optional(themeSeedsSchema),
   tokens: v.optional(v.record(v.picklist(ROLES), themeColorSchema)),

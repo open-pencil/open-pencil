@@ -46,7 +46,7 @@ const ui = chatAgentTheme()
 const profile = chatProfileTheme()
 const menuCls = useMenuUI({ content: 'w-64 max-w-[calc(100vw-1rem)]' })
 const itemMenu = useMenuUI({ item: 'relative ps-7' }, { justify: 'start' })
-const subTriggerCls = [menuCls.subTrigger, 'data-[highlighted]:bg-hover']
+const subTriggerCls = computed(() => [menuCls.subTrigger, 'data-[highlighted]:bg-hover'])
 
 const { profiles, selectedProfileId, profileOf, manageModels } = useDesignProfiles()
 const profileName = computed(() => profileOf(selectedProfileId.value ?? '')?.label ?? '')

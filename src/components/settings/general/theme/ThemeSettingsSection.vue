@@ -1,37 +1,30 @@
 <script setup lang="ts">
 import { useFileDialog } from '@vueuse/core'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, shallowRef } from 'vue'
 
-import type { ThemeAppearance } from '@open-pencil/theme'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import {
-  deleteCustomTheme,
-  saveCustomTheme,
-  updateThemeChoice
-} from '@/app/settings/preferences/appearance'
+import { updateThemeChoice } from '@/app/settings/preferences/appearance'
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
 import { DEFAULT_THEME } from '@/app/settings/theme'
 import { availableThemes, useAppTheme } from '@/app/shell/theme'
 import type { ThemeDefinition } from '@/app/shell/theme/define'
-import {
-  exportThemeFile,
-  newThemeId,
-  parseThemeFile,
-  THEME_FILE_ACCEPT
-} from '@/app/shell/theme/files'
-import { toast } from '@/app/shell/ui'
+import { THEME_FILE_ACCEPT } from '@/app/shell/theme/files'
+import { useThemeSettings } from '@/app/shell/theme/settings/use'
 import { AppConfirmationDialog } from '@/components/ui/dialog'
+import AppAlert from '@/components/ui/feedback/AppAlert.vue'
+import { useHeldContent } from '@/components/ui/overlay/held'
 
 import ThemeEditor from './ThemeEditor.vue'
 import ThemeSettings from './ThemeSettings.vue'
 
 /**
- * Settings › Appearance › Theme with what it changes: the appearance, the theme each one uses,
- * and the person's own themes, which it edits, imports, exports, and deletes.
+ * Settings › Appearance › Theme, its editor, and what can go wrong with a theme file, shown beside
+ * the themes until the next try with one.
  */
 const messages = useMessages('settings')
 const { theme: mode } = useAppTheme()
+const themes = useThemeSettings(messages)
 
 const choices = computed(() => appPreferences.value.appearance.themes)
 const light = computed({
@@ -60,63 +53,20 @@ function reset(): void {
   updateThemeChoice('dark', defaults.dark)
 }
 
-const editing = ref(false)
-const draft = shallowRef<ThemeDefinition>({ id: '', name: '', appearance: 'dark' })
-const heading = ref('')
-
-function openEditor(theme: ThemeDefinition, title: string): void {
-  draft.value = structuredClone(theme)
-  heading.value = title
-  editing.value = true
-}
-
-function create(appearance: ThemeAppearance): void {
-  openEditor(
-    { id: newThemeId(), name: messages.value.themeNew, appearance },
-    messages.value.themeNew
-  )
-}
-
-function duplicate(theme: ThemeDefinition): void {
-  openEditor(
-    {
-      ...structuredClone(theme),
-      id: newThemeId(),
-      name: messages.value.themeCopyName({ name: theme.name })
-    },
-    messages.value.themeNew
-  )
-}
-
-/** Keeps the theme and uses it for its appearance. */
-function use(theme: ThemeDefinition): void {
-  saveCustomTheme(theme)
-  updateThemeChoice(theme.appearance, theme.id)
-}
-
-function save(theme: ThemeDefinition): void {
-  use({ ...theme, name: theme.name.trim() })
-  editing.value = false
-}
-
 const importDialog = useFileDialog({ accept: THEME_FILE_ACCEPT, multiple: false, reset: true })
-importDialog.onChange(async (files) => {
+importDialog.onChange((files) => {
   const file = files?.[0]
-  if (!file) return
-  const theme = parseThemeFile(await file.text())
-  if (theme) use(theme)
-  else toast.error(messages.value.themeImportFailed)
+  if (file) void themes.importFile(file)
+})
+const fileFailure = computed(() => {
+  if (themes.fileFailure.value === 'import') return messages.value.themeImportFailed
+  if (themes.fileFailure.value === 'export') return messages.value.themeExportFailed
+  return null
 })
 
-async function exportTheme(theme: ThemeDefinition): Promise<void> {
-  try {
-    await exportThemeFile(theme)
-  } catch {
-    toast.error(messages.value.themeExportFailed)
-  }
-}
-
 const deleting = shallowRef<ThemeDefinition | null>(null)
+/** The theme the confirmation names, kept while it animates closed. */
+const deletingShown = useHeldContent(deleting)
 const confirmingDelete = computed({
   get: () => deleting.value !== null,
   set: (open: boolean) => {
@@ -125,7 +75,7 @@ const confirmingDelete = computed({
 })
 
 function confirmDelete(): void {
-  if (deleting.value) deleteCustomTheme(deleting.value.id)
+  if (deleting.value) themes.remove(deleting.value)
 }
 </script>
 
@@ -138,17 +88,27 @@ function confirmDelete(): void {
     :editable="editable"
     :modified="modified"
     @reset="reset"
-    @create="create"
+    @create="themes.create"
     @import="importDialog.open()"
-    @edit="openEditor($event, messages.themeEditorTitle)"
-    @duplicate="duplicate"
-    @export="exportTheme"
+    @edit="themes.edit"
+    @duplicate="themes.duplicate"
+    @export="themes.exportFile"
     @delete="deleting = $event"
   />
-  <ThemeEditor v-model:open="editing" v-model:theme="draft" :heading="heading" @save="save" />
+  <div v-if="fileFailure" class="px-3 pb-3">
+    <AppAlert tone="error" :heading="fileFailure" data-test-id="settings-theme-file-failure" />
+  </div>
+  <ThemeEditor
+    v-model:open="themes.editing.value"
+    v-model:theme="themes.draft.value"
+    :heading="themes.heading.value"
+    :name-error="themes.nameError.value"
+    @save="themes.save"
+    @blur-name="themes.blurName"
+  />
   <AppConfirmationDialog
     v-model:open="confirmingDelete"
-    :heading="messages.themeDeleteHeading({ name: deleting?.name ?? '' })"
+    :heading="messages.themeDeleteHeading({ name: deletingShown?.name ?? '' })"
     :description="messages.themeDeleteDescription"
     :confirm-label="messages.themeDelete"
     tone="danger"

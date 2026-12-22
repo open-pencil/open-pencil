@@ -7,11 +7,7 @@ import { useDialogUI, type DialogUI, type DialogVariants } from '@/components/ui
 
 defineOptions({ inheritAttrs: false })
 
-const {
-  size = 'sm',
-  height,
-  ui
-} = defineProps<{
+const { size, height, ui } = defineProps<{
   size?: DialogVariants['size']
   height?: DialogVariants['height']
   ui?: DialogUI
@@ -24,9 +20,11 @@ const emit = defineEmits<{
 
 const open = defineModel<boolean>('open', { default: false })
 useOverlayOpen(open)
+// Alerts are small unless the caller or a theme around them sizes them otherwise.
 const cls = useDialogUI(
   () => ui,
-  () => ({ size, height })
+  () => ({ size, height }),
+  { size: 'sm' }
 )
 </script>
 
