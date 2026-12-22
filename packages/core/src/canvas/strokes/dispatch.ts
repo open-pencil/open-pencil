@@ -279,6 +279,32 @@ function drawNodeArrowHeads(
   }
 }
 
+/**
+ * The paths a dashed or trimmed vector's line is stroked along. Under a triangle or equilateral head
+ * the line, dashed or not, stops short of it, so it comes from its own pulled-back copy rather than
+ * the cached paths; saved stroke geometry is already trimmed.
+ */
+function shaftPaths(
+  r: SkiaRenderer,
+  node: SceneNode,
+  network: VectorNetwork,
+  stroke: Stroke,
+  mode: 'dashed' | 'trimmed'
+): Path[] {
+  const cap = stroke.cap ?? node.strokeCap
+  const trims = mode === 'trimmed' || hasTrimmedShaft(network, cap)
+  const key = `${node.id}|${mode}-shaft|${node.cornerRadius}|${trims ? `${cap}|${stroke.weight}` : ''}`
+  const cached = r.nodePaths.strokeOutline.get(key)
+  if (cached) return cached
+  const shaft = trims ? trimArrowShafts(network, cap, stroke.weight) : network
+  const paths =
+    mode === 'dashed'
+      ? [vectorNetworkToCenterlinePath(r.ck, shaft, node.cornerRadius)]
+      : vectorNetworkToPath(r.ck, shaft, node.cornerRadius)
+  r.nodePaths.store(r.nodePaths.strokeOutline, key, paths)
+  return paths
+}
+
 export function paintNodeStrokes(
   r: SkiaRenderer,
   canvas: Canvas,
@@ -302,45 +328,11 @@ export function paintNodeStrokes(
     const network = node.type === 'VECTOR' ? node.vectorNetwork : null
     const mode = network ? vectorStrokeMode(node, network, stroke, node.strokeCap) : 'outline'
     const capped = withEndCaps(node, network, stroke)
-    if (network && mode === 'dashed') {
-      const cap = stroke.cap ?? node.strokeCap
-      // Dashes stop short of a triangle or equilateral head, as a solid line does.
-      const trims = hasTrimmedShaft(network, cap)
-      const key = `${node.id}|centerline|${node.cornerRadius}|${trims ? `${cap}|${stroke.weight}` : ''}`
-      let centerline = r.nodePaths.strokeOutline.get(key)
-      if (!centerline) {
-        const shaft = trims ? trimArrowShafts(network, cap, stroke.weight) : network
-        centerline = [vectorNetworkToCenterlinePath(r.ck, shaft, node.cornerRadius)]
-        r.nodePaths.store(r.nodePaths.strokeOutline, key, centerline)
-      }
+    if (network && (mode === 'dashed' || mode === 'trimmed')) {
+      const shaft = shaftPaths(r, node, network, stroke, mode)
       const joined = withHeads(network, capped, stroke.cap ?? node.strokeCap)
-      const outlineKey = strokeOutlineKey(node, joined, 'dashed')
-      drawVectorPathStrokes(r, canvas, centerline, joined, color, node.strokeMiterLimit, outlineKey)
-      return
-    }
-    if (network && mode === 'trimmed') {
-      const cap = stroke.cap ?? node.strokeCap
-      // The line stops short of a triangle or equilateral head, so it is stroked from its own
-      // pulled-back copy rather than the cached paths; saved stroke geometry is already trimmed.
-      const key = `${node.id}|trimmed|${cap}|${stroke.weight}|${node.cornerRadius}`
-      let paths = r.nodePaths.strokeOutline.get(key)
-      if (!paths) {
-        paths = vectorNetworkToPath(
-          r.ck,
-          trimArrowShafts(network, cap, stroke.weight),
-          node.cornerRadius
-        )
-        r.nodePaths.store(r.nodePaths.strokeOutline, key, paths)
-      }
-      drawVectorPathStrokes(
-        r,
-        canvas,
-        paths,
-        withHeads(network, capped, stroke.cap ?? node.strokeCap),
-        color,
-        node.strokeMiterLimit,
-        strokeOutlineKey(node, capped, 'trimmed')
-      )
+      const outlineKey = strokeOutlineKey(node, joined, mode)
+      drawVectorPathStrokes(r, canvas, shaft, joined, color, node.strokeMiterLimit, outlineKey)
       return
     }
     const strokeRunPaths = mode === 'runs' ? vectorStroke : null
