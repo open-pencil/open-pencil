@@ -6,6 +6,7 @@ import type { UIMessage } from 'ai'
 import { watch } from 'vue'
 
 import { ACP_AGENTS } from '@open-pencil/core/constants'
+import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import type { AgentChoices } from '@/app/ai/agents/acp/options'
@@ -520,19 +521,24 @@ test('stopping a running OpenCode script leaves it in the chat with its code', a
       }
     ]
   })
-  const chat = new Chat<UIMessage>({ transport: transport(agents).transport })
-  const running = new Promise<void>((resolve) => {
-    watch(
-      () =>
-        chat.messages.at(-1)?.parts.some((part) => part.type === 'text' && part.text === 'Running'),
-      (reached) => reached && resolve(),
-      { flush: 'sync', deep: true }
-    )
-  })
+  const { transport: agentChat } = transport(agents)
+  const chat = new Chat<UIMessage>({ transport: agentChat })
+  const running = createDeferred<undefined>()
+  const unwatch = watch(
+    () =>
+      chat.messages.at(-1)?.parts.some((part) => part.type === 'text' && part.text === 'Running'),
+    (reached) => reached && running.resolve(undefined),
+    { flush: 'sync', deep: true }
+  )
   const sending = chat.sendMessage({ text: 'Draw' })
-  await running
-  await chat.stop()
-  await sending
+  try {
+    await running.promise
+    await chat.stop()
+    await sending
+  } finally {
+    unwatch()
+    await agentChat.destroy()
+  }
   expect(chat.messages.at(-1)?.parts).toContainEqual(
     expect.objectContaining({ type: 'tool-execute', state: 'input-available', input: rawInput })
   )

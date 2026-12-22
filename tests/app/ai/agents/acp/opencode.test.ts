@@ -4,6 +4,8 @@ import type { SessionUpdate, ToolCallUpdate } from '@agentclientprotocol/sdk/uns
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { createUpdateMapper } from '@/app/ai/agents/acp/events'
+
 import { shown, transcript } from '#tests/helpers/ai/acp-transcript'
 
 /** An OpenCode 2 script from start to finish; a failed one is reported as completed. */
@@ -38,16 +40,18 @@ function contentText(value: string) {
 }
 
 describe('an OpenCode turn in the chat', () => {
-  test('a script shows with its code while it runs', async () => {
+  test('a script shows with its code while it runs', () => {
     const code = 'return await tools["open-pencil"].render({ id: "1:2" });'
     const running = opencodeScript(code, ['open-pencil.render'], []).slice(0, 2)
-    const parts = await transcript(running)
-    expect(parts).toHaveLength(1)
-    expect(expectDefined(parts[0], 'tool part')).toMatchObject({
-      type: 'tool-execute',
-      state: 'input-available',
-      input: { code }
-    })
+    const mapper = createUpdateMapper('turn')
+    // Read before the turn ends, so a script held back until then would not count.
+    expect(running.flatMap((update) => mapper.map(update))).toContainEqual(
+      expect.objectContaining({
+        type: 'tool-input-available',
+        toolName: 'execute',
+        input: { code }
+      })
+    )
   })
 
   test('an OpenCode script that calls one tool shows as that tool, with its image', async () => {
