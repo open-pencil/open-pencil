@@ -38,6 +38,18 @@ function contentText(value: string) {
 }
 
 describe('an OpenCode turn in the chat', () => {
+  test('a script still running when the turn stops shows with its code', async () => {
+    const code = 'return await tools["open-pencil"].render({ id: "1:2" });'
+    const running = opencodeScript(code, ['open-pencil.render'], []).slice(0, 2)
+    const parts = await transcript(running)
+    expect(parts).toHaveLength(1)
+    expect(expectDefined(parts[0], 'tool part')).toMatchObject({
+      type: 'tool-execute',
+      state: 'input-available',
+      input: { code }
+    })
+  })
+
   test('an OpenCode script that calls one tool shows as that tool, with its image', async () => {
     const [call] = await transcript(
       opencodeScript(

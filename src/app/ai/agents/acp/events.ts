@@ -445,7 +445,19 @@ export function createUpdateMapper(idPrefix: string) {
     }
   }
 
-  return { map, end: () => stream.end() }
+  /** Closes the reply. A script still running shows with the code it was given, as any call does. */
+  function end(): UIMessageChunk[] {
+    const chunks: UIMessageChunk[] = []
+    for (const script of scripts.values()) {
+      const title = script.title ?? undefined
+      appendAll(chunks, startCall(script, { name: title || 'execute', kind: 'agent' }, title))
+    }
+    scripts.clear()
+    appendAll(chunks, stream.end())
+    return chunks
+  }
+
+  return { map, end }
 }
 
 export function textFromContent(content: JSONObject[] | undefined): string | undefined {
