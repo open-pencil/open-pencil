@@ -116,6 +116,16 @@ async function seedUnlessWaiting(
   unlessSyncedSince?: number
 ): Promise<number | null> {
   if ((await queuedSaves(getOutbox(), meta.id)).length > 0) return null
+  return seedOver(meta, content, ifRevision, unlessSyncedSince)
+}
+
+/** Writes the provider's `content` as the document's copy, only over the copy as `meta` read it. */
+function seedOver(
+  meta: LocalCanvasMeta,
+  content: { bytes: Uint8Array; revision: string | null },
+  ifRevision = meta.revision,
+  unlessSyncedSince?: number
+): Promise<number | null> {
   return seedStorageCanvasFromRemote({
     ...storageLocationOf(meta),
     canvasId: meta.id,
@@ -202,7 +212,16 @@ async function takeStoredOver(
   // Written only over the copy as checked, and only while it has not uploaded since: a later save
   // of the copy, queued when it was checked, may upload before the write, and the server then
   // holds it rather than what was downloaded. Its upload is recorded with the write's own check.
-  const localRevision = await seedUnlessWaiting(meta, content, checked, checked)
+  // A copy synced as the stored version already, as a restore leaves it over a room's save while
+  // another save waits behind, holds what was downloaded, and is not written again.
+  const copy = await store.getMeta(canvasId)
+  const alreadyStored =
+    copy?.revision === checked &&
+    copy.syncedRevision === checked &&
+    copy.syncedRemoteRevision === content.revision
+  const localRevision = alreadyStored
+    ? checked
+    : await seedUnlessWaiting(meta, content, checked, checked)
   if (localRevision === null && (await store.getMeta(canvasId))?.revision === checked) {
     if ((await queuedSaves(outbox, canvasId)).length === 0) {
       throw new StorageConflictChangedError(canvasId)
@@ -244,7 +263,13 @@ export async function adoptStoredVersion(
   const location = storageLocationOf(meta)
   const content = await createStorageAdapter(location).getDocument(canvasId)
   await dropCanvasSaves(canvasId, roomSaves)
-  const localRevision = await seedUnlessWaiting(meta, content)
+  // A room's save the copy holds goes with the room, even while a save made outside it waits,
+  // set aside, to upload in turn: the copy is the restored version then, not a save nothing sends.
+  const copy = await getLocalCanvasStore().getMeta(canvasId)
+  const localRevision =
+    copy && roomSaves.has(copy.revision)
+      ? await seedOver(copy, content)
+      : await seedUnlessWaiting(meta, content)
   emitStorageWorkspaceEvent({ ...location, documentId: canvasId, kind: 'changed' })
   return { bytes: content.bytes, base: { localRevision, remoteRevision: content.revision } }
 }

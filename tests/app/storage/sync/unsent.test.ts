@@ -293,6 +293,35 @@ describe('another window’s save behind a conflict', () => {
     expect(await queued()).toBe(0)
     expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
   })
+
+  test('the room’s save in the copy gives way to the restore, and the save behind it stays', async () => {
+    const outside = await openWindow()
+    const room = await openWindow()
+    setOnline(false)
+    await editAndSave(outside, 'Outside')
+    const outsideSave = outside.getStorageSaveBase()?.localRevision
+    // The room's save takes the copy, and sets the outside save aside to upload in turn.
+    await editAndSave(room, 'Room')
+    const roomSave = room.getStorageSaveBase()?.localRevision
+    if (roomSave == null) throw new Error('Expected the room’s save')
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+
+    const restored = await adoptStoredVersion(binding.documentId, new Set([roomSave]))
+    expect(restored.base.localRevision).not.toBeNull()
+    expect(await local()).toEqual([9])
+    setOnline(true)
+    await drain()
+
+    // The outside save conflicts with the restore, and the person can take the stored version.
+    const offered = await offeredConflict(binding.documentId)
+    expect(offered.revision).toBe(outsideSave ?? -1)
+    await takeStoredVersion(binding.documentId, offered)
+    await drain()
+
+    expect(await queued()).toBe(0)
+    expect(await local()).toEqual([9])
+    expect(stored()).toEqual([9])
+  })
 })
 
 describe('a save made while an earlier one conflicts', () => {
