@@ -25,6 +25,8 @@ export interface ThemeDefinition {
 export interface ResolvedTheme {
   appearance: ThemeAppearance
   colors: ThemeColors
+  /** The accent the theme picked, which its accent family derives from. */
+  accent: string
   /** The custom properties that turn the appearance's stylesheet into this theme. */
   properties: Readonly<Record<string, string>>
 }
@@ -60,7 +62,12 @@ export function resolveTheme(theme: ThemeDefinition): ResolvedTheme {
   if (radius !== 1) {
     for (const [token, rem] of Object.entries(RADII_REM)) properties[token] = `${rem * radius}rem`
   }
-  return { appearance: theme.appearance, colors, properties }
+  return {
+    appearance: theme.appearance,
+    colors,
+    accent: theme.colors?.accent ?? reference.accent,
+    properties
+  }
 }
 
 /**
