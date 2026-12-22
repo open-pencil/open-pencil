@@ -6,7 +6,6 @@ import {
   diamondCapPoints,
   equilateralArrowPoints,
   hasTrimmedShaft,
-  ownEndCaps,
   squareCapPoints,
   trimArrowShafts,
   triangleCapPoints,
@@ -18,7 +17,7 @@ import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import { addOpenSegmentsToPath, svgPathSink } from '@open-pencil/scene-graph/paths'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
-import { normalizeDashPattern } from '#core/canvas/strokes/draw'
+import { strokeEndCaps } from '#core/canvas/strokes/draw'
 
 import type { SVGExportContext } from './defs'
 import { svg, type SVGNode } from './node'
@@ -156,8 +155,7 @@ function layerEndCaps(node: CappedLayer, ctx: StrokeContext) {
   if (!network || ctx.centredStrokes) return null
   const stroke = node.strokes.find((item) => isDrawnPaint(item) && drawsStroke(node, item))
   if (!stroke) return null
-  const dashed = normalizeDashPattern(stroke.dashPattern).length > 0
-  const caps = ownEndCaps(network, stroke.cap ?? node.strokeCap, dashed)
+  const caps = strokeEndCaps(network, stroke, node.strokeCap)
   return caps && { caps, weight: stroke.weight }
 }
 
@@ -167,8 +165,10 @@ export function withFlatEnds(node: CappedLayer, attrs: Attrs, ctx: StrokeContext
 }
 
 function endCapData({ x, y, angle, cap }: PlainEndCap, weight: number): string {
-  const [from, , , to] = squareCapPoints(x, y, angle, weight)
-  if (cap === 'SQUARE') return polygonData(squareCapPoints(x, y, angle, weight))
+  const corners = squareCapPoints(x, y, angle, weight)
+  if (cap === 'SQUARE') return polygonData(corners)
+  // A half circle across the end, between the square's corners on the line.
+  const [from, , , to] = corners
   const radius = round(weight / 2)
   return `M${round(from.x)} ${round(from.y)}A${radius} ${radius} 0 0 1 ${round(to.x)} ${round(to.y)}Z`
 }

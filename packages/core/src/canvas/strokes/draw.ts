@@ -1,10 +1,18 @@
 import type { Canvas, EmbindEnumEntity, Paint, Path } from '@open-pencil/canvaskit'
-import type { BlendMode, SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import type {
+  BlendMode,
+  SceneGraph,
+  SceneNode,
+  Stroke,
+  StrokeCap,
+  VectorNetwork
+} from '@open-pencil/scene-graph'
 import {
   arrowLinesSegments,
   circleCapRadius,
   diamondCapPoints,
   equilateralArrowPoints,
+  ownEndCaps,
   squareCapPoints,
   triangleCapPoints
 } from '@open-pencil/scene-graph/arrow-caps'
@@ -68,6 +76,19 @@ export function normalizeDashPattern(dash: readonly number[] | undefined): numbe
   const period = pattern.reduce((sum, length) => Math.fround(sum + Math.fround(length)), 0)
   if (!Number.isFinite(period) || period <= 0 || pattern.some((length) => length < 0)) return []
   return pattern
+}
+
+/**
+ * The round and square caps `stroke` puts on `network`'s ends one by one, over a line stroked
+ * flat, or null when the stroke's own cap draws them all.
+ */
+export function strokeEndCaps(
+  network: VectorNetwork,
+  stroke: Stroke,
+  layerCap: StrokeCap
+): PlainEndCap[] | null {
+  const dashed = normalizeDashPattern(stroke.dashPattern).length > 0
+  return ownEndCaps(network, stroke.cap ?? layerCap, dashed)
 }
 
 /** How far a stroke's middle lies inside the shape it outlines. */

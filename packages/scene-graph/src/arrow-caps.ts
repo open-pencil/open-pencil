@@ -220,6 +220,8 @@ export function ownEndCaps(
   fallbackCap: StrokeCap,
   dashed: boolean
 ): PlainEndCap[] | null {
+  // Without caps of their own, every end takes the stroke's, which the stroke draws itself.
+  if (!dashed && !network.vertices.some((vertex) => vertex.strokeCap !== undefined)) return null
   const open = openPathEnds(network, fallbackCap)
   if (open.length === 0) return null
   const ends = open.filter(({ cap }) => !isArrowCap(cap))
@@ -246,17 +248,26 @@ export function squareCapOverflow(
   network?: VectorNetwork | null
 ): number {
   if (!network) return 0
+  const drawn = (strokes ?? []).filter((stroke) => stroke.visible)
+  const squared = (stroke: Stroke) => (stroke.cap ?? fallbackCap) === 'SQUARE'
   const networkHasSquare = network.vertices.some((vertex) => vertex.strokeCap === 'SQUARE')
+  if (!networkHasSquare && !drawn.some(squared)) return 0
+  // The furthest reach of the ends squared by their own cap, and of the ends taking the stroke's.
+  let own = 0
+  let inherited = 0
+  for (const end of openPathEnds(network, 'NONE')) {
+    const vertexCap = network.vertices[network.segments[end.segment][end.side]].strokeCap
+    if (vertexCap !== undefined && vertexCap !== 'SQUARE') continue
+    const angle = outwardAngle(network, end)
+    if (angle === null) continue
+    const reach = Math.abs(Math.cos(angle)) + Math.abs(Math.sin(angle))
+    if (vertexCap === 'SQUARE') own = Math.max(own, reach)
+    else inherited = Math.max(inherited, reach)
+  }
   let overflow = 0
-  for (const stroke of strokes ?? []) {
-    const strokeCap = stroke.cap ?? fallbackCap ?? 'NONE'
-    if (!stroke.visible || (!networkHasSquare && strokeCap !== 'SQUARE')) continue
-    for (const end of openPathEnds(network, strokeCap)) {
-      const angle = end.cap === 'SQUARE' ? outwardAngle(network, end) : null
-      if (angle === null) continue
-      const reach = Math.abs(Math.cos(angle)) + Math.abs(Math.sin(angle))
-      overflow = Math.max(overflow, (reach * stroke.weight) / 2)
-    }
+  for (const stroke of drawn) {
+    const reach = squared(stroke) ? Math.max(own, inherited) : own
+    overflow = Math.max(overflow, (reach * stroke.weight) / 2)
   }
   return overflow
 }

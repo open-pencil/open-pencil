@@ -2,7 +2,6 @@ import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode, Stroke, VectorNetwork } from '@open-pencil/scene-graph'
 import {
   collectArrowEndpoints,
-  ownEndCaps,
   trimArrowShafts,
   type PlainEndCap
 } from '@open-pencil/scene-graph/arrow-caps'
@@ -22,6 +21,7 @@ import {
   getStrokeCapEntity,
   getStrokeJoinEntity,
   normalizeDashPattern,
+  strokeEndCaps,
   trimmedStrokePath,
   withStrokeDash
 } from '#core/canvas/strokes/draw'
@@ -39,8 +39,7 @@ import { drawDashedRectStroke, strokeDashesByOutline } from './sides'
 type CappedStroke = Stroke & { endCaps?: readonly PlainEndCap[] }
 
 function withEndCaps(node: SceneNode, network: VectorNetwork | null, stroke: Stroke): CappedStroke {
-  const dashed = normalizeDashPattern(stroke.dashPattern).length > 0
-  const endCaps = network && ownEndCaps(network, stroke.cap ?? node.strokeCap, dashed)
+  const endCaps = network && strokeEndCaps(network, stroke, node.strokeCap)
   return endCaps ? { ...stroke, cap: 'NONE', endCaps } : stroke
 }
 
@@ -84,13 +83,18 @@ export function vectorStrokePaths(r: SkiaRenderer, node: SceneNode): Path[] | nu
   return paths
 }
 
-/** Stroke outlines are cached under `<nodeId>|…`, which `NodePathCaches.invalidate` removes. */
+/**
+ * Stroke outlines are cached under `<nodeId>|…`, which `NodePathCaches.invalidate` removes. The
+ * ends' own caps need no part: they follow the vector network, whose change clears the cache.
+ */
 function strokeOutlineKey(
   node: SceneNode,
   stroke: CappedStroke,
   source: 'runs' | 'regions' | 'closed' | 'open' | 'trimmed' | 'united' | 'united-sided'
 ): string {
-  return `${node.id}|${source}|${stroke.weight}|${stroke.cap ?? node.strokeCap}|${stroke.join ?? node.strokeJoin}|${node.strokeMiterLimit}|${stroke.endCaps?.map(({ cap }) => cap).join(',') ?? ''}`
+  const cap = stroke.cap ?? node.strokeCap
+  const join = stroke.join ?? node.strokeJoin
+  return [node.id, source, stroke.weight, cap, join, node.strokeMiterLimit].join('|')
 }
 
 function drawVectorPathStrokes(
