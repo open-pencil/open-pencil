@@ -164,6 +164,86 @@ export function coverImageTransform(
 }
 
 /**
+ * The image as one existing crop transform fit inside: scaled uniformly to contain
+ * the full image in a layer, centred, and stored in Figma's crop matrix.
+ */
+export function fitImageTransform(
+  width: number,
+  height: number,
+  imageWidth: number,
+  imageHeight: number
+): Matrix {
+  const scale = Math.min(width / imageWidth, height / imageHeight)
+  const m00 = width / scale / imageWidth
+  const m11 = height / scale / imageHeight
+  return { m00, m01: 0, m02: (1 - m00) / 2, m10: 0, m11, m12: (1 - m11) / 2 }
+}
+
+/**
+ * Crop zoom and rotation as panel-facing metrics. Zoom is relative to the centred
+ * Cover frame and uses determinant area, while rotation is read from the inverse
+ * first source axis only when the two source axes remain orthogonal.
+ */
+export function imageTransformMetrics(
+  transform: Matrix,
+  layerWidth: number,
+  layerHeight: number,
+  imageWidth: number,
+  imageHeight: number
+): { zoom: number; rotation: number | null } | null {
+  const values = [
+    transform.m00,
+    transform.m01,
+    transform.m02,
+    transform.m10,
+    transform.m11,
+    transform.m12,
+    layerWidth,
+    layerHeight,
+    imageWidth,
+    imageHeight
+  ]
+  if (
+    !values.every(Number.isFinite) ||
+    !(layerWidth > 0 && layerHeight > 0 && imageWidth > 0 && imageHeight > 0)
+  )
+    return null
+
+  const determinant =
+    transform.m00 * transform.m11 - transform.m01 * transform.m10
+  if (!Number.isFinite(determinant) || Math.abs(determinant) <= 1e-12) return null
+
+  const cover = coverImageTransform(layerWidth, layerHeight, imageWidth, imageHeight)
+  const coverValues = [cover.m00, cover.m01, cover.m02, cover.m10, cover.m11, cover.m12]
+  if (!coverValues.every(Number.isFinite)) return null
+  const coverDeterminant = cover.m00 * cover.m11 - cover.m01 * cover.m10
+  if (!Number.isFinite(coverDeterminant) || Math.abs(coverDeterminant) <= 1e-12) return null
+
+  const zoom = 100 * Math.sqrt(Math.abs(coverDeterminant) / Math.abs(determinant))
+  if (!Number.isFinite(zoom)) return null
+
+  const inverse = MatrixMath.invert(MatrixMath.fromAffine(transform))
+  if (!inverse || !inverse.every(Number.isFinite)) return null
+
+  const firstLength = Math.hypot(transform.m00, transform.m10)
+  const secondLength = Math.hypot(transform.m01, transform.m11)
+  if (!(firstLength > 0 && secondLength > 0)) return null
+  const dot = transform.m00 * transform.m01 + transform.m10 * transform.m11
+  const cosine = dot / (firstLength * secondLength)
+  if (!Number.isFinite(cosine) || Math.abs(cosine) > 1e-10) {
+    return { zoom, rotation: null }
+  }
+
+  const radians = Math.atan2(inverse[1], inverse[0])
+  let degrees = (radians * 180) / Math.PI
+  if (degrees > 180) degrees -= 360
+  if (degrees <= -180) degrees += 360
+  if (Math.abs(degrees) < 1e-9) degrees = 0
+  const rounded = Math.round(degrees * 1e6) / 1e6
+  return { zoom, rotation: Math.abs(degrees - rounded) < 1e-9 ? rounded + 0 : degrees }
+}
+
+/**
  * Maps `img`'s pixels onto `node` as `fill` places them. `size` is the image's own size when `img`
  * is a downscaled preview, so a tile keeps its size. A crop places the image by its transform;
  * Fill, Fit and Tile ignore it, as Figma does, and turn the image by `imageRotation` first.

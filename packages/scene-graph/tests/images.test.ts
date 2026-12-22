@@ -5,10 +5,12 @@ import { fromUint8Array, toUint8Array } from 'js-base64'
 import {
   computeImageHash,
   coverImageTransform,
+  fitImageTransform,
   imageDataURL,
   imageHeader,
   imageMimeType,
   imageSize,
+  imageTransformMetrics,
   isSVGFile,
   parseDataURL,
   svgDataURL
@@ -35,6 +37,71 @@ describe('coverImageTransform', () => {
     expect([tall.m00, tall.m02, tall.m11, tall.m12].map((v) => Math.round(v * 1000))).toEqual([
       333, 333, 1000, 0
     ])
+  })
+})
+
+describe('fitImageTransform', () => {
+  test('fits the image inside the layer, centred', () => {
+    expect(fitImageTransform(400, 200, 100, 100)).toEqual({
+      m00: 2,
+      m01: 0,
+      m02: -0.5,
+      m10: 0,
+      m11: 1,
+      m12: 0
+    })
+  })
+})
+
+describe('imageTransformMetrics', () => {
+  test('reports Cover and Fit zoom relative to the Cover frame', () => {
+    expect(
+      imageTransformMetrics(coverImageTransform(400, 200, 100, 100), 400, 200, 100, 100)
+    ).toEqual({ zoom: 100, rotation: 0 })
+    expect(
+      imageTransformMetrics(fitImageTransform(400, 200, 100, 100), 400, 200, 100, 100)
+    ).toEqual({ zoom: 50, rotation: 0 })
+  })
+
+  test('keeps Cover zoom and reports a 30-degree rotated cover', () => {
+    const cover = coverImageTransform(400, 200, 100, 100)
+    const radians = Math.PI / 6
+    const cos = Math.cos(radians)
+    const sin = Math.sin(radians)
+    const rotated = {
+      m00: cover.m00 * cos,
+      m01: -cover.m11 * sin,
+      m02: cover.m02,
+      m10: cover.m00 * sin,
+      m11: cover.m11 * cos,
+      m12: cover.m12
+    }
+
+    expect(imageTransformMetrics(rotated, 400, 200, 100, 100)).toEqual({
+      zoom: 100,
+      rotation: 30
+    })
+  })
+
+  test('returns null for non-finite or singular transforms', () => {
+    expect(
+      imageTransformMetrics(
+        { m00: 0, m01: 0, m02: 0, m10: 0, m11: 0, m12: 0 },
+        400,
+        200,
+        100,
+        100
+      )
+    ).toBeNull()
+    expect(
+      imageTransformMetrics(
+        { m00: Infinity, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 },
+        400,
+        200,
+        100,
+        100
+      )
+    ).toBeNull()
   })
 })
 
