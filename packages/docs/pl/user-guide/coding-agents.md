@@ -6,7 +6,7 @@ description: Używaj Claude Code, Codex, Cursora lub innego agenta programistycz
 
 # Agenci programistyczni
 
-Aplikacja desktopowa może używać jako swojego AI agenta programistycznego, którego już masz: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursora](#cursor), [Grok Build](#grok-build) lub [Pi](#pi). Agent działa na twoim komputerze w ramach twojej subskrypcji, a OpenPencil daje mu narzędzia do pracy na płótnie.
+Aplikacja desktopowa może używać jako swojego AI agenta programistycznego, którego już masz: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursora](#cursor), [Grok Build](#grok-build), [OpenCode](#opencode) lub [Pi](#pi). Agent działa na twoim komputerze w ramach twojej subskrypcji, a OpenPencil daje mu narzędzia do pracy na płótnie.
 
 Agenci programistyczni wymagają [aplikacji desktopowej](/pl/download): przeglądarka nie może uruchamiać programów na twoim komputerze.
 

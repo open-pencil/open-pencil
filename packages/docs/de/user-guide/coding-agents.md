@@ -6,7 +6,7 @@ description: Claude Code, Codex, Cursor oder einen anderen Coding-Agenten, den d
 
 # Coding-Agents
 
-Die Desktop-App kann einen Coding-Agenten, den du schon hast, als ihre KI verwenden: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursor](#cursor), [Grok Build](#grok-build) oder [Pi](#pi). Der Agent läuft auf deinem Computer mit deinem eigenen Abo, und OpenPencil gibt ihm die Werkzeuge, um auf der Arbeitsfläche zu arbeiten.
+Die Desktop-App kann einen Coding-Agenten, den du schon hast, als ihre KI verwenden: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursor](#cursor), [Grok Build](#grok-build), [OpenCode](#opencode) oder [Pi](#pi). Der Agent läuft auf deinem Computer mit deinem eigenen Abo, und OpenPencil gibt ihm die Werkzeuge, um auf der Arbeitsfläche zu arbeiten.
 
 Coding-Agenten brauchen die [Desktop-App](/de/download): Der Browser kann keine Programme auf deinem Computer starten.
 
@@ -106,7 +106,7 @@ Unter Windows verwendest du den PowerShell-Befehl auf dieser Seite. Führe einma
 
 ## OpenCode
 
-OpenCode braucht keinen Connector: Sein eigener Modus `opencode acp` spricht ACP. Installieren Sie es aus [seiner Dokumentation](https://opencode.ai/docs/cli/acp) und führen Sie einmal `opencode auth login` aus, um sich bei einem Modellanbieter anzumelden. Die geführte Einrichtung kann Sie nicht anmelden und zeigt das Konto nicht an, melden Sie sich also vor dem ersten Chat in einem Terminal an.
+OpenCode braucht keinen Connector: Sein eigener Modus `opencode acp` spricht ACP. Installiere es nach [seiner Dokumentation](https://opencode.ai/docs/cli/acp) und führe einmal `opencode auth login` aus, um dich bei einem Modellanbieter anzumelden. Die geführte Einrichtung kann dich nicht anmelden und zeigt das Konto nicht an, melde dich also vor dem ersten Chat in einem Terminal an.
 
 ## Pi
 

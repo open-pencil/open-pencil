@@ -6,7 +6,7 @@ description: Usa Claude Code, Codex, Cursor u otro agente de programación que y
 
 # Agentes de programación
 
-La app de escritorio puede usar como IA un agente de programación que ya tengas: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursor](#cursor), [Grok Build](#grok-build) o [Pi](#pi). El agente se ejecuta en tu ordenador con tu propia suscripción, y OpenPencil le da las herramientas para trabajar en el lienzo.
+La app de escritorio puede usar como IA un agente de programación que ya tengas: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursor](#cursor), [Grok Build](#grok-build), [OpenCode](#opencode) o [Pi](#pi). El agente se ejecuta en tu ordenador con tu propia suscripción, y OpenPencil le da las herramientas para trabajar en el lienzo.
 
 Los agentes de programación necesitan la [app de escritorio](/es/download): el navegador no puede iniciar programas en tu ordenador.
 

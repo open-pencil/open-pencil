@@ -6,7 +6,7 @@ description: Utilisez Claude Code, Codex, Cursor ou un autre agent de code que v
 
 # Agents de code
 
-L’app de bureau peut utiliser comme IA un agent de code que vous avez déjà : Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursor](#cursor), [Grok Build](#grok-build) ou [Pi](#pi). L’agent tourne sur votre ordinateur avec votre propre abonnement, et OpenPencil lui donne les outils pour travailler sur le canevas.
+L’app de bureau peut utiliser comme IA un agent de code que vous avez déjà : Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursor](#cursor), [Grok Build](#grok-build), [OpenCode](#opencode) ou [Pi](#pi). L’agent tourne sur votre ordinateur avec votre propre abonnement, et OpenPencil lui donne les outils pour travailler sur le canevas.
 
 Les agents de code nécessitent l’[app de bureau](/fr/download) : le navigateur ne peut pas lancer de programmes sur votre ordinateur.
 
