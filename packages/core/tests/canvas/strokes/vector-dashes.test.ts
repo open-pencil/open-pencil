@@ -108,8 +108,8 @@ test('a dashed vector dashes its first contour', () => {
 })
 
 test('a dashed vector dashes every contour after the first, across its short segments', () => {
-  // Figma runs the dash pattern on along each contour; restarting it on every 5 px segment
-  // inked the inner square solid.
+  // Figma fits the dash pattern to each segment, with half a dash at either end; restarting the
+  // whole pattern on every 5 px segment inked the inner square solid.
   expect(gaps(strokeRow(INNER.from, INNER.from + 1, INNER.to - 1))).toBeGreaterThan(4)
 })
 
@@ -117,4 +117,73 @@ test('a vector with dashes of no length or a negative one strokes solid', () => 
   for (const dashPattern of [[0], [0, 0], [8, -4], [1e-50, 1e-50], [3e38]]) {
     expect(gaps(strokeRow(0, 2, OUTER - 2, dashPattern))).toBe(0)
   }
+})
+
+/** Alpha at points of a dashed open path, its stroke 4 px wide. */
+function openPathAlpha(points: Vector[], dashPattern: number[], at: Vector[]): number[] {
+  const graph = new SceneGraph()
+  const page = expectDefined(graph.getPages()[0], 'page')
+  const segments = points.slice(1).map((_, i) => ({
+    start: i,
+    end: i + 1,
+    tangentStart: corner,
+    tangentEnd: corner
+  }))
+  const path = graph.createNode('VECTOR', page.id, {
+    width: points.reduce((most, p) => Math.max(most, p.x), 0),
+    height: points.reduce((most, p) => Math.max(most, p.y), 0),
+    vectorNetwork: { vertices: points, segments, regions: [] },
+    strokes: [
+      {
+        type: 'SOLID',
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        weight: 4,
+        opacity: 1,
+        visible: true,
+        align: 'CENTER',
+        cap: 'NONE',
+        join: 'MITER',
+        dashPattern
+      }
+    ]
+  })
+  const png = expectDefined(
+    renderNodesToImage(ck, renderer, graph, page.id, [path.id], { scale: 1, format: 'PNG' }),
+    'png'
+  )
+  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
+  try {
+    // The export starts half the stroke's weight before the path.
+    return at.map(({ x, y }) => {
+      const pixel = expectDefined(
+        image.readPixels(x + 2, y + 2, {
+          alphaType: ck.AlphaType.Unpremul,
+          colorType: ck.ColorType.RGBA_8888,
+          colorSpace: ck.ColorSpace.SRGB,
+          width: 1,
+          height: 1
+        }),
+        'pixel'
+      )
+      return pixel[3]
+    })
+  } finally {
+    image.delete()
+  }
+}
+
+// Figma's stroke geometry for this path: [18, 12] fitted to the 100 px side gives dashes 0–10,
+// 23⅓–43⅓, 56⅔–76⅔, and 90–100, to the 70 px one 0–10.5, 24.5–45.5, and 59.5–70, and the two
+// dashes meeting at the corner join there.
+test('a dashed path fits its pattern to each segment, as Figma does', () => {
+  const points = [
+    { x: 0, y: 0 },
+    { x: 100, y: 0 },
+    { x: 100, y: 70 }
+  ]
+  const along = [5, 16, 30, 50, 66, 83, 95].map((x) => ({ x, y: 0 }))
+  const down = [5, 17, 35, 52, 65].map((y) => ({ x: 100, y }))
+  expect(openPathAlpha(points, [18, 12], [...along, ...down, { x: 101, y: -1 }])).toEqual([
+    255, 0, 255, 0, 255, 0, 255, 255, 0, 255, 0, 255, 255
+  ])
 })

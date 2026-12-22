@@ -109,19 +109,23 @@ test('a translucent stroke is as dark at its caps as along its line', () => {
   for (const x of [-5, -1, 0, 1, 99, 100, 105]) expect(at(x, 0)).toBe(middle)
 })
 
+// Fitted to the 100 px line as Figma fits it, [20, 20] gives dashes 0–8⅓, 25–41⅔, 58⅓–75, and 91⅔–100.
 test('a dashed path caps its own ends, not the ends of its dashes', () => {
   const at = darkness({ start: 'ROUND', end: 'NONE', dashPattern: [20, 20] })
-  expect([at(-8, 0), at(19, 0), at(21, 0), at(38, 0)]).toEqual([255, 255, 0, 0])
+  expect([at(-8, 0), at(7, 0), at(10, 0), at(30, 0), at(43, 0)]).toEqual([255, 255, 0, 255, 0])
   for (const cap of ['NONE', 'ROUND'] as const) {
     const both = darkness({ start: 'ROUND', end: 'ROUND', cap, dashPattern: [20, 20] })
-    expect([both(-8, 0), both(19, 0), both(21, 0), both(38, 0)]).toEqual([255, 255, 0, 0])
+    expect([both(-8, 0), both(7, 0), both(10, 0), both(30, 0), both(43, 0)]).toEqual([
+      255, 255, 0, 255, 0
+    ])
     expect(both(107, 0)).toBe(255)
   }
 })
 
 test("a dashed path without caps of its own puts the layer's cap on every dash", () => {
+  // Fitted, [20, 40] gives dashes 0–8⅓, 41⅔–58⅓, and 91⅔–100, each rounded 10 px past its ends.
   const at = darkness({ cap: 'ROUND', dashPattern: [20, 40] })
-  expect([at(-8, 0), at(10, 0), at(28, 0), at(40, 0), at(52, 0)]).toEqual([255, 255, 255, 0, 255])
+  expect([at(-8, 0), at(5, 0), at(16, 0), at(25, 0), at(35, 0)]).toEqual([255, 255, 255, 0, 255])
 })
 
 // On a diagonal, the cap's edge runs through the pixels at the line's start.

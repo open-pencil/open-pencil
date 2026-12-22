@@ -1,11 +1,13 @@
-import type { Path } from '@open-pencil/canvaskit'
+import type { Path, PathBuilder } from '@open-pencil/canvaskit'
 import type { Stroke } from '@open-pencil/scene-graph'
 import type { ArrowEndpoint, PlainEndCap } from '@open-pencil/scene-graph/arrow-caps'
 
 import { unitedPath } from '#core/canvas/paths/union'
+import { appendVerb, forEachVerb } from '#core/canvas/paths/verbs'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 
 import { arrowHeadPath, endCapPath } from './draw'
+import { dashPath } from './outlined-dashes'
 
 /**
  * A stroke whose ends may each take a cap of their own, over a line that then stops flat, and
@@ -33,9 +35,23 @@ export function joinEnds(r: SkiaRenderer, outlines: Path[], stroke: CappedStroke
   return [joined]
 }
 
+/** Each contour of `path` as a path of its own, and whether it closes. */
+function contoursOf(r: SkiaRenderer, path: Path): Array<{ path: Path; closed: boolean }> {
+  const contours: Array<{ builder: PathBuilder; closed: boolean }> = []
+  forEachVerb(r.ck, path, (verb, args) => {
+    if (verb === r.ck.MOVE_VERB) contours.push({ builder: new r.ck.PathBuilder(), closed: false })
+    const contour = contours.at(-1)
+    if (!contour) return
+    if (verb === r.ck.CLOSE_VERB) contour.closed = true
+    appendVerb(r.ck, contour.builder, verb, args)
+  })
+  return contours.map(({ builder, closed }) => ({ path: builder.detachAndDelete(), closed }))
+}
+
 /**
- * The dashes `pattern` lays along each contour of `paths`, from its start, each stroked with
- * `options` and flat at its ends, as a dash effect draws them.
+ * The dashes `pattern` lays along `paths`, each stroked with `options`. As in Figma, the pattern is
+ * fitted to each segment, a rounded corner being one, with half a dash at either end, and dashes
+ * that meet at a corner run on through it in one, joined there.
  */
 function dashOutlines(
   r: SkiaRenderer,
@@ -45,25 +61,10 @@ function dashOutlines(
 ): Path[] {
   const outlines: Path[] = []
   for (const path of paths) {
-    const contours = new r.ck.ContourMeasureIter(path, false, 1)
-    try {
-      for (let contour = contours.next(); contour; contour = contours.next()) {
-        const length = contour.length()
-        for (let at = 0, index = 0; at < length; at += pattern[index % pattern.length], index++) {
-          if (index % 2 === 1) continue
-          const dash = contour.getSegment(
-            at,
-            Math.min(length, at + pattern[index % pattern.length]),
-            true
-          )
-          const outline = dash.makeStroked(options)
-          dash.delete()
-          if (outline) outlines.push(outline)
-        }
-        contour.delete()
-      }
-    } finally {
-      contours.delete()
+    for (const contour of contoursOf(r, path)) {
+      const dashes = dashPath(r, contour.path, pattern, options, contour.closed)
+      contour.path.delete()
+      if (dashes) outlines.push(dashes)
     }
   }
   return outlines

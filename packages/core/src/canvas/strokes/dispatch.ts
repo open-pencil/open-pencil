@@ -107,19 +107,6 @@ function drawVectorPathStrokes(
   outlineCacheKey?: string
 ): void {
   const dash = normalizeDashPattern(stroke.dashPattern)
-  const joinsEnds = (stroke.endCaps?.length ?? 0) + (stroke.heads?.length ?? 0) > 0
-  if (dash.length > 0 && !joinsEnds) {
-    r.strokePaint.setColorComponents(sc.r, sc.g, sc.b, sc.a)
-    r.strokePaint.setAlphaf(stroke.opacity)
-    r.strokePaint.setStrokeWidth(stroke.weight)
-    r.strokePaint.setStrokeCap(getStrokeCapEntity(r, stroke.cap ?? 'NONE'))
-    r.strokePaint.setStrokeJoin(getStrokeJoinEntity(r, stroke.join ?? 'MITER'))
-    r.strokePaint.setStrokeMiter(miterLimit)
-    withStrokeDash(r, dash, 0, () => {
-      for (const vp of vectorPaths) canvas.drawPath(vp, r.strokePaint)
-    })
-    return
-  }
   const strokeOpts = {
     width: stroke.weight,
     miter_limit: miterLimit,
