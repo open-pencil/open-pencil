@@ -12,6 +12,7 @@ import {
 import { WHITE } from '@open-pencil/scene-graph/constants'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { minOf } from '@open-pencil/std/arrays'
+import { appearanceColors, type ThemeAppearance, type ThemeColors } from '@open-pencil/theme'
 
 import type { AccentPreference, AccentPreset } from './schema'
 
@@ -33,7 +34,7 @@ export const ACCENT_PRESET_COLORS: Readonly<Record<AccentPreset, string>> = {
   graphite: '#52525B'
 }
 
-export type AccentTheme = 'dark' | 'light'
+export type AccentTheme = ThemeAppearance
 
 /** The interface tokens an accent recolors, by CSS custom property. */
 export const ACCENT_TOKENS = [
@@ -50,24 +51,19 @@ export type AccentToken = (typeof ACCENT_TOKENS)[number]
 type DerivedToken = Exclude<AccentToken, '--color-on-accent' | '--color-on-primary'>
 
 /**
- * The default blue family as `src/app.css` defines it. Every other accent keeps each token's
+ * The default blue family of each built-in theme. Every other accent keeps each token's
  * lightness, chroma and hue relation to the base, so a new accent looks like the default one.
  */
 const REFERENCE_BASE = parseColor(ACCENT_PRESET_COLORS.blue)
-const REFERENCE_TOKENS: Readonly<Record<AccentTheme, Readonly<Record<DerivedToken, string>>>> = {
-  dark: {
-    '--color-accent': '#2563EB',
-    '--color-panel-focus': '#3B82F6',
-    '--color-panel-selected': '#2F6FDD',
-    '--color-panel-selected-muted': '#353B46',
-    '--color-primary': '#60A5FA'
-  },
-  light: {
-    '--color-accent': '#2563EB',
-    '--color-panel-focus': '#2563EB',
-    '--color-panel-selected': '#2563EB',
-    '--color-panel-selected-muted': '#E5E7EB',
-    '--color-primary': '#1D4ED8'
+
+function referenceTokens(theme: AccentTheme): Readonly<Record<DerivedToken, string>> {
+  const colors = appearanceColors[theme]
+  return {
+    '--color-accent': colors.accent,
+    '--color-panel-focus': colors.focus,
+    '--color-panel-selected': colors.selected,
+    '--color-panel-selected-muted': colors.selectedMuted,
+    '--color-primary': colors.primary
   }
 }
 
@@ -82,16 +78,17 @@ const LIGHTNESS_SHIFTS = Array.from({ length: 121 }, (_, index) =>
   index % 2 === 0 ? index / 2 / 200 : -(index + 1) / 2 / 200
 )
 
-/** The interface's dark text, `--color-inverted` in the dark theme and `--color-surface` in light. */
-const INK = parseColor('#1F2328')
+/** The interface's dark text: inverted text in the dark theme and the text of the light one. */
+const INK = parseColor(appearanceColors.dark.textInverted)
 
 /**
- * The surfaces primary text such as a link sits on in each theme, from `packages/theme/src/tokens.css`:
- * the panel, the secondary panel, a hovered row or table header, and a field.
+ * The surfaces text such as a link sits on: the panel, the secondary panel, a hovered row or table
+ * header, and a field.
  */
-const TEXT_SURFACES: Readonly<Record<AccentTheme, readonly Color[]>> = {
-  dark: ['#2A2A2A', '#242424', '#353535', '#383838'].map((hex) => parseColor(hex)),
-  light: ['#FFFFFF', '#F7F8FA', '#EEF1F5', '#F0F1F3'].map((hex) => parseColor(hex))
+export function textSurfaces(colors: ThemeColors): Color[] {
+  return [colors.background, colors.backgroundMuted, colors.hover, colors.field].map((value) =>
+    parseColor(value)
+  )
 }
 
 export interface AccentPalette {
@@ -151,7 +148,7 @@ function accentForeground(surfaces: Color[]): Color {
 
 function surfaces(base: Color, theme: AccentTheme, shift: number) {
   const relate = relateTo(base, shift)
-  const reference = REFERENCE_TOKENS[theme]
+  const reference = referenceTokens(theme)
   return {
     relate,
     reference,
@@ -168,27 +165,31 @@ function fillContrast({ accent, selected }: ReturnType<typeof surfaces>): number
 }
 
 /** How readable primary is, both as text on the panels and as a fill under its own text. */
-function primaryContrast(primary: Color, theme: AccentTheme): number {
+function primaryContrast(primary: Color, panels: readonly Color[]): number {
   return Math.min(
-    worstContrast(primary, [...TEXT_SURFACES[theme]]),
+    worstContrast(primary, [...panels]),
     worstContrast(accentForeground([primary]), [primary])
   )
 }
 
 /**
- * The accent family for `theme`, derived from one base color. When its text would fall short of
+ * The accent family for `theme`, derived from one base color, for text on `panels`. When its text would fall short of
  * {@link ACCENT_TEXT_CONTRAST}, the family moves by the smallest lightness shift that reaches it.
  * Primary moves on its own, since it is also text on the panel: a light accent's fills can stay
  * light while its links darken enough to read on a white panel.
  */
-export function deriveAccentPalette(base: Color, theme: AccentTheme): AccentPalette {
+export function deriveAccentPalette(
+  base: Color,
+  theme: AccentTheme,
+  panels: readonly Color[] = textSurfaces(appearanceColors[theme])
+): AccentPalette {
   const families = LIGHTNESS_SHIFTS.map((shift) => surfaces(base, theme, shift))
   const readable = (contrast: (candidate: ReturnType<typeof surfaces>) => number) =>
     families.find((candidate) => contrast(candidate) >= ACCENT_TEXT_CONTRAST) ??
     maxBy(families, contrast) ??
     surfaces(base, theme, 0)
   const family = readable(fillContrast)
-  const { primary } = readable((candidate) => primaryContrast(candidate.primary, theme))
+  const { primary } = readable((candidate) => primaryContrast(candidate.primary, panels))
   const { relate, reference, accent, selected } = family
   const foreground = accentForeground([accent, selected])
   return {
