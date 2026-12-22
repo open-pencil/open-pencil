@@ -1,0 +1,2 @@
+- A layer the AI chat links to right after a parenthesis, quote, or other punctuation shows as a chip instead of raw text.
+- Long paths and other unbroken words wrap inside the messages you send in the AI chat.
