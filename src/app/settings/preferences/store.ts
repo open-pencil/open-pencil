@@ -18,6 +18,8 @@ import { DEFAULT_RECENT_FILES_LIMIT } from '@/app/recent-files/limit'
 import { recentFilesLimitSchema } from '@/app/recent-files/schema'
 import { DEFAULT_ACCENT } from '@/app/shell/accent/palette'
 import { accentPreferenceSchema, type AccentPreference } from '@/app/shell/accent/schema'
+import type { ThemeDefinition } from '@/app/shell/theme/define'
+import { customThemesSchema } from '@/app/shell/theme/schema'
 import {
   UPDATE_CHANNEL_PREFERENCES,
   type UpdateChannelPreference
@@ -163,6 +165,10 @@ export interface AppPreferences {
   appearance: {
     animations: AnimationPreference
     accent: AccentPreference
+    /** The theme each appearance uses, by id: built in, bundled, or one of `customThemes`. */
+    themes: { light: string; dark: string }
+    /** Themes the person made or imported, kept on this device. */
+    customThemes: ThemeDefinition[]
     interfaceScale: InterfaceScale
     /** Whether a right-to-left language mirrors the interface; left-to-right languages ignore it. */
     mirrorInterface: boolean
@@ -232,6 +238,8 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
   appearance: {
     animations: 'system',
     accent: { ...DEFAULT_ACCENT },
+    themes: { light: 'light', dark: 'dark' },
+    customThemes: [],
     interfaceScale: 100,
     mirrorInterface: true,
     windowFrame: 'compact'
@@ -304,7 +312,12 @@ const appPreferencesSchema = section({
     mirrorInterface: v.fallback(v.boolean(), defaults.appearance.mirrorInterface),
     animations: v.fallback(v.picklist(ANIMATION_PREFERENCES), defaults.appearance.animations),
     windowFrame: v.fallback(v.picklist(WINDOW_FRAMES), defaults.appearance.windowFrame),
-    accent: v.fallback(accentPreferenceSchema, () => ({ ...DEFAULT_ACCENT }))
+    accent: v.fallback(accentPreferenceSchema, () => ({ ...DEFAULT_ACCENT })),
+    themes: section({
+      light: v.fallback(v.string(), defaults.appearance.themes.light),
+      dark: v.fallback(v.string(), defaults.appearance.themes.dark)
+    }),
+    customThemes: v.fallback(customThemesSchema, () => [])
   }),
   chat: section({
     reasoningDisplay: v.fallback(v.picklist(REASONING_DISPLAYS), defaults.chat.reasoningDisplay),
@@ -436,73 +449,69 @@ export const appPreferences = useLocalStorage<AppPreferences>(
  * in a reactive proxy; spread into the next value, those would be stored too and make the
  * preferences impossible to clone or save.
  */
-function stored(): AppPreferences {
+/** The preferences as stored, to change one field of without touching the rest. */
+export function storedPreferences(): AppPreferences {
   return toRaw(appPreferences.value)
 }
 
-export function updateAnimationPreference(animations: AnimationPreference): void {
-  appPreferences.value = {
-    ...stored(),
-    appearance: { ...stored().appearance, animations }
-  }
-}
-
-export function updateAccentPreference(accent: AccentPreference): void {
-  appPreferences.value = {
-    ...stored(),
-    appearance: { ...stored().appearance, accent }
-  }
-}
-
 export function updateRecoveryEnabled(enabled: boolean): void {
-  appPreferences.value = { ...stored(), recovery: { ...stored().recovery, enabled } }
+  appPreferences.value = {
+    ...storedPreferences(),
+    recovery: { ...storedPreferences().recovery, enabled }
+  }
 }
 
 export function updateFileAutosave(autosave: boolean): void {
-  appPreferences.value = { ...stored(), files: { ...stored().files, autosave } }
+  appPreferences.value = {
+    ...storedPreferences(),
+    files: { ...storedPreferences().files, autosave }
+  }
 }
 
 export function updateAISetupState(aiSetup: AISetupState): void {
-  appPreferences.value = { ...stored(), onboarding: { aiSetup } }
+  appPreferences.value = { ...storedPreferences(), onboarding: { aiSetup } }
 }
 
 export function updateSharingPreferences(changes: Partial<SharingPreferences>): void {
   appPreferences.value = {
-    ...stored(),
-    sharing: { ...stored().sharing, ...changes }
+    ...storedPreferences(),
+    sharing: { ...storedPreferences().sharing, ...changes }
   }
 }
 
 export function updateDonationPreferences(changes: Partial<DonationPreferences>): void {
   appPreferences.value = {
-    ...stored(),
-    donation: { ...stored().donation, ...changes }
+    ...storedPreferences(),
+    donation: { ...storedPreferences().donation, ...changes }
   }
 }
 
 export function updateCampaignPreferences(changes: Partial<CampaignPreferences>): void {
   appPreferences.value = {
-    ...stored(),
-    campaigns: { ...stored().campaigns, ...changes }
+    ...storedPreferences(),
+    campaigns: { ...storedPreferences().campaigns, ...changes }
   }
 }
 
 export function updateNotificationPreferences(changes: Partial<NotificationPreferences>): void {
   appPreferences.value = {
-    ...stored(),
-    notifications: { ...stored().notifications, ...changes }
+    ...storedPreferences(),
+    notifications: { ...storedPreferences().notifications, ...changes }
   }
 }
 
 export function updateNavigationPreferences(changes: Partial<AppPreferences['navigation']>): void {
   appPreferences.value = {
-    ...stored(),
-    navigation: { ...stored().navigation, ...changes }
+    ...storedPreferences(),
+    navigation: { ...storedPreferences().navigation, ...changes }
   }
 }
 
 export function updateImportPreferences(changes: Partial<AppPreferences['import']>): void {
-  appPreferences.value = { ...stored(), import: { ...stored().import, ...changes } }
+  appPreferences.value = {
+    ...storedPreferences(),
+    import: { ...storedPreferences().import, ...changes }
+  }
 }
 
 export function updateNameImportedIcons(nameIcons: boolean): void {
@@ -511,11 +520,11 @@ export function updateNameImportedIcons(nameIcons: boolean): void {
 
 export function updateSnappingPreferences(changes: Partial<SnappingPreferences>): void {
   appPreferences.value = {
-    ...stored(),
+    ...storedPreferences(),
     editing: {
-      ...stored().editing,
+      ...storedPreferences().editing,
       snapping: {
-        ...stored().editing.snapping,
+        ...storedPreferences().editing.snapping,
         ...changes
       }
     }
@@ -524,58 +533,37 @@ export function updateSnappingPreferences(changes: Partial<SnappingPreferences>)
 
 export function updateDesignCheckPreferences(changes: Partial<DesignCheckPreferences>): void {
   appPreferences.value = {
-    ...stored(),
-    designCheck: { ...stored().designCheck, ...changes }
+    ...storedPreferences(),
+    designCheck: { ...storedPreferences().designCheck, ...changes }
   }
 }
 
 export function updateCommentPreferences(changes: Partial<CommentPreferences>): void {
   appPreferences.value = {
-    ...stored(),
-    comments: { ...stored().comments, ...changes }
+    ...storedPreferences(),
+    comments: { ...storedPreferences().comments, ...changes }
   }
 }
 
 export function updateToolbarLayout(toolbar: ToolbarLayout): void {
-  appPreferences.value = { ...stored(), toolbar }
+  appPreferences.value = { ...storedPreferences(), toolbar }
 }
 
 export function updateToolbarDock(changes: Partial<ToolbarDock>): void {
   appPreferences.value = {
-    ...stored(),
-    toolbarDock: { ...stored().toolbarDock, ...changes }
+    ...storedPreferences(),
+    toolbarDock: { ...storedPreferences().toolbarDock, ...changes }
   }
 }
 
 export function updateFrameHeader(frameHeader: FrameHeaderLayout): void {
-  appPreferences.value = { ...stored(), frameHeader }
-}
-
-export function updateInterfaceScale(interfaceScale: InterfaceScale): void {
-  appPreferences.value = {
-    ...stored(),
-    appearance: { ...stored().appearance, interfaceScale }
-  }
-}
-
-export function updateMirrorInterface(mirrorInterface: boolean): void {
-  appPreferences.value = {
-    ...stored(),
-    appearance: { ...stored().appearance, mirrorInterface }
-  }
-}
-
-export function updateWindowFrame(windowFrame: WindowFrame): void {
-  appPreferences.value = {
-    ...stored(),
-    appearance: { ...stored().appearance, windowFrame }
-  }
+  appPreferences.value = { ...storedPreferences(), frameHeader }
 }
 
 export function updateStartupUpdateCheck(checkOnStartup: boolean): void {
   appPreferences.value = {
-    ...stored(),
-    updates: { ...stored().updates, checkOnStartup }
+    ...storedPreferences(),
+    updates: { ...storedPreferences().updates, checkOnStartup }
   }
 }
 

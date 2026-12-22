@@ -17,10 +17,8 @@ import { appearanceColors, type ThemeAppearance, type ThemeColors } from '@open-
 import type { AccentPreference, AccentPreset } from './schema'
 
 export const DEFAULT_ACCENT_PRESET: AccentPreset = 'blue'
-export const DEFAULT_ACCENT: Readonly<AccentPreference> = {
-  kind: 'preset',
-  preset: DEFAULT_ACCENT_PRESET
-}
+/** The theme's own accent, which a preset, a custom color, or the system's replaces. */
+export const DEFAULT_ACCENT: Readonly<AccentPreference> = { kind: 'theme' }
 
 /** Base colors dark enough that white text reads on every accent surface in both themes. */
 export const ACCENT_PRESET_COLORS: Readonly<Record<AccentPreset, string>> = {
@@ -100,9 +98,14 @@ export interface AccentPalette {
 
 /**
  * The color an accent family derives from; the system accent is `system`, the desktop's accent,
- * or the default where the desktop has none.
+ * or the default where the desktop has none, and the theme's is `theme`, the theme's picked accent.
  */
-export function accentBaseColor(preference: AccentPreference, system: Color | null = null): Color {
+export function accentBaseColor(
+  preference: AccentPreference,
+  system: Color | null = null,
+  theme: Color = parseColor(ACCENT_PRESET_COLORS[DEFAULT_ACCENT_PRESET])
+): Color {
+  if (preference.kind === 'theme') return theme
   if (preference.kind === 'preset') return parseColor(ACCENT_PRESET_COLORS[preference.preset])
   if (preference.kind === 'system')
     return system ?? parseColor(ACCENT_PRESET_COLORS[DEFAULT_ACCENT_PRESET])

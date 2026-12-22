@@ -107,6 +107,12 @@ describe('theme colors', () => {
     expect(Math.abs(rgbaToOkHCL(parseColor(colors.selectedMuted)).h - accent)).toBeLessThan(20)
   })
 
+  test('a faintly tinted background still tints its shades', () => {
+    const colors = deriveThemeColors('light', { background: '#f1f5ef' })
+    const sage = rgbaToOkHCL(parseColor('#f1f5ef')).h
+    expect(Math.abs(rgbaToOkHCL(parseColor(colors.canvas)).h - sage)).toBeLessThan(15)
+  })
+
   test("the built-in grays' own tint gives way to a tinted background's hue", () => {
     const colors = deriveThemeColors('light', { background: '#fdf6e3' })
     const cream = rgbaToOkHCL(parseColor('#fdf6e3')).h

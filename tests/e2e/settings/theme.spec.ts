@@ -11,26 +11,95 @@ test('Appearance groups theme and animation controls and uses the persisted app 
   await page.getByTestId('app-settings-trigger').click()
   const appearance = page.getByRole('region', { name: 'Appearance', exact: true })
   await expect(appearance.getByRole('combobox', { name: 'Animations', exact: true })).toBeVisible()
-  const theme = appearance.getByRole('combobox', { name: 'Theme', exact: true })
-  await theme.click()
-  await page.getByRole('option', { name: 'Light', exact: true }).click()
+  const mode = appearance.getByRole('group', { name: 'Theme', exact: true })
+  // Following the system, a theme is picked for each appearance.
+  await expect(appearance.getByRole('radiogroup', { name: 'Light theme' })).toBeVisible()
+  await expect(appearance.getByRole('radiogroup', { name: 'Dark theme' })).toBeVisible()
+  await mode.getByRole('button', { name: 'Light', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await expect(page.locator('html')).toHaveAttribute('data-theme-setting', 'light')
+  await expect(appearance.getByRole('radiogroup', { name: 'Dark theme' })).toBeHidden()
   await page.reload()
   await canvas.waitForInit()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await page.getByTestId('app-settings-trigger').click()
-  await expect(theme).toHaveText('Light')
-  await theme.click()
-  await page.getByRole('option', { name: 'Dark', exact: true }).click()
+  await expect(mode.getByRole('button', { name: 'Light', exact: true })).toHaveAttribute(
+    'data-state',
+    'on'
+  )
+  await mode.getByRole('button', { name: 'Dark', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await theme.click()
-  await page.getByRole('option', { name: 'Auto', exact: true }).click()
+  await mode.getByRole('button', { name: 'Auto', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme-setting', 'auto')
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+})
+
+test('A bundled theme recolors the interface, persists, and starts the splash on its canvas', async ({
+  page
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/?test')
+  const canvas = new CanvasHelper(page)
+  await canvas.waitForInit()
+  const panel = () =>
+    page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--color-panel')
+    )
+  await expect.poll(panel).toBe('#2a2a2a')
+
+  await page.getByTestId('app-settings-trigger').click()
+  const midnight = page
+    .getByRole('radiogroup', { name: 'Dark theme' })
+    .getByRole('radio', { name: 'Midnight', exact: true })
+  await midnight.click()
+  await expect(midnight).toBeChecked()
+  await expect.poll(panel).toBe('#1b2333')
+
+  await page.reload()
+  await canvas.waitForInit()
+  await expect.poll(panel).toBe('#1b2333')
+  // The splash, drawn before the app loads, started on the theme's own canvas.
+  const splash = await page.evaluate(() =>
+    document.documentElement.style.getPropertyValue('--loader-bg')
+  )
+  expect(splash).toMatch(/^#[\da-f]{6}$/)
+  expect(splash).not.toBe('#1e1e1e')
+})
+
+test("A theme of one's own is made in the editor, used at once, and deleted back to the built-in one", async ({
+  page
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/?test')
+  const canvas = new CanvasHelper(page)
+  await canvas.waitForInit()
+  await page.getByTestId('app-settings-trigger').click()
+  const dark = page.getByRole('radiogroup', { name: 'Dark theme' })
+  await dark.getByRole('button', { name: 'New theme' }).click()
+  await page.getByRole('menuitem', { name: 'New theme' }).click()
+  const editor = page.getByRole('dialog', { name: 'New theme' })
+  await editor.getByRole('textbox', { name: 'Name' }).fill('Night shift')
+  await editor.getByRole('button', { name: 'Round', exact: true }).click()
+  await editor.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(editor).toBeHidden()
+
+  const mine = dark.getByRole('radio', { name: 'Night shift', exact: true })
+  await expect(mine).toBeChecked()
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--radius-md')))
+    .toBe('0.75rem')
+
+  await mine.locator('..').getByRole('button', { name: 'Theme actions' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(mine).toBeHidden()
+  await expect(dark.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked()
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--radius-md')))
+    .toBe('')
 })
 
 test('Accent color recolors the interface, persists, and a cancelled custom pick restores it', async ({

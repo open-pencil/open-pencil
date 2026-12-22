@@ -11,7 +11,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`inline effect settings in ${theme}`, async ({ page }) => {
     await page.goto('/?test')
     await new CanvasHelper(page).waitForInit()
-    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme/index.ts')
     const id = await themeModule.evaluate(async (module, mode) => {
       module.useAppTheme().setTheme(mode)
       const editor = window.openPencil?.getStore?.()
@@ -139,7 +139,7 @@ test('bind a shadow’s blur and colour to variables, and detach by typing', asy
 test('switch an effect to Glass and edit its labelled settings', async ({ page }) => {
   await page.goto('/?test')
   await new CanvasHelper(page).waitForInit()
-  const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+  const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme/index.ts')
   const id = await themeModule.evaluate(async (module) => {
     module.useAppTheme().setTheme('light')
     const editor = window.openPencil?.getStore?.()

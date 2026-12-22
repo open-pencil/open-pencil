@@ -1,0 +1,1 @@
+- Pick a theme for the light and dark appearance in Settings, from OpenPencil's own, four bundled ones, or your own: a theme takes a background, a text color, an accent, and its corners, keeps its text readable, and exports to a file to share.

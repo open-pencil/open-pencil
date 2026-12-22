@@ -3,7 +3,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { platform } from '@tauri-apps/plugin-os'
 import { computed, shallowRef, watch, type StyleValue } from 'vue'
 
-import { appPreferences, updateWindowFrame } from '@/app/settings/preferences/store'
+import { updateWindowFrame } from '@/app/settings/preferences/appearance'
+import { appPreferences } from '@/app/settings/preferences/store'
 import { IS_TAURI } from '@/constants'
 
 const PLATFORM = IS_TAURI ? platform() : undefined

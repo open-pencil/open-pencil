@@ -71,6 +71,8 @@ const ACCENT_ROLES: Readonly<Record<AccentToken, ThemeColorRole>> = {
 
 /** Below this OkLCH chroma a color is gray, and its hue means nothing. */
 const GRAY_CHROMA = 0.01
+/** A background this faintly tinted still gives its shades its hue, as a cream or a sage does. */
+const TINTED_CHROMA = 0.003
 
 function hex(color: Color): string {
   return colorToHex(color).toLowerCase()
@@ -90,7 +92,7 @@ function relate(reference: string, from: string, to: string): string {
   const before = rgbaToOkHCL(parseColor(from))
   const after = rgbaToOkHCL(parseColor(to))
   let hue = shade.h
-  if (after.c >= GRAY_CHROMA) {
+  if (after.c >= TINTED_CHROMA) {
     hue = before.c < GRAY_CHROMA || shade.c < GRAY_CHROMA ? after.h : shade.h + after.h - before.h
   }
   const color = okhclToRGBA({

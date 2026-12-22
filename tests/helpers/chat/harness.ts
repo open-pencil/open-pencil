@@ -47,7 +47,10 @@ export class ChatHarness {
 
   async open(): Promise<void> {
     await this.page.goto('/?test')
-    const themeModule = await pageModule<typeof ThemeModule>(this.page, '/src/app/shell/theme.ts')
+    const themeModule = await pageModule<typeof ThemeModule>(
+      this.page,
+      '/src/app/shell/theme/index.ts'
+    )
     await themeModule.evaluate(async (themeModule) => {
       themeModule.useAppTheme().setTheme('dark')
     })

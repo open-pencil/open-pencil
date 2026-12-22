@@ -9,17 +9,15 @@ import { isRightToLeftLocale, mirrorInterfacePreference } from '@/app/i18n/direc
 import { DEFAULT_RECENT_FILES_LIMIT } from '@/app/recent-files/limit'
 import { recentFilesAvailable, recentFilesLimit } from '@/app/recent-files/preferences'
 import { RECENT_FILES_LIMIT_MIN, RECENT_FILES_LIMIT_MAX } from '@/app/recent-files/schema'
+import { updateAccentPreference } from '@/app/settings/preferences/appearance'
 import {
   appPreferences,
   DEFAULT_APP_PREFERENCES,
-  INTERFACE_SCALES,
-  updateAccentPreference
+  INTERFACE_SCALES
 } from '@/app/settings/preferences/store'
-import { DEFAULT_THEME } from '@/app/settings/theme'
 import { DEFAULT_ACCENT } from '@/app/shell/accent/palette'
 import { interfaceScalePreference } from '@/app/shell/interface-scale'
 import { animationPreference } from '@/app/shell/motion'
-import { useAppTheme } from '@/app/shell/theme'
 import { WINDOW_FRAME_CHOOSABLE, windowFramePreference } from '@/app/shell/title-bar'
 import { DEFAULT_WARM_TABS } from '@/app/tabs/warm/limit'
 import { warmTabs } from '@/app/tabs/warm/preference'
@@ -29,6 +27,7 @@ import AccentColorPicker from '@/components/settings/general/AccentColorPicker.v
 import CacheSettingsSection from '@/components/settings/general/CacheSettingsSection.vue'
 import CollaborationNameSection from '@/components/settings/general/CollaborationNameSection.vue'
 import SupportSettingsSection from '@/components/settings/general/SupportSettingsSection.vue'
+import ThemeSettingsSection from '@/components/settings/general/theme/ThemeSettingsSection.vue'
 import UpdatesSettingsSection from '@/components/settings/general/UpdatesSettingsSection.vue'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
@@ -53,8 +52,6 @@ const warmTabsPresets = [0, 3, 5, 10]
 const warmTabsRangeMessage = computed(() =>
   settings.value.warmTabsRange({ min: WARM_TABS_MIN, max: WARM_TABS_MAX })
 )
-
-const { theme } = useAppTheme()
 
 const language = computed<Locale>({
   get: () => locale.value,
@@ -135,23 +132,7 @@ const interfaceScaleOptions = computed(() => {
             data-test-id="settings-interface-scale"
           />
         </SettingsRow>
-        <SettingsRow
-          as="label"
-          :label="menu.theme"
-          :modified="theme !== DEFAULT_THEME"
-          @reset="theme = DEFAULT_THEME"
-        >
-          <AppSelect
-            v-model="theme"
-            :label="menu.theme"
-            :options="[
-              { value: 'auto', label: menu.themeAuto },
-              { value: 'light', label: menu.themeLight },
-              { value: 'dark', label: menu.themeDark }
-            ]"
-            :ui="settingsSelectUI"
-          />
-        </SettingsRow>
+        <ThemeSettingsSection />
         <SettingsRow
           v-if="WINDOW_FRAME_CHOOSABLE"
           as="label"

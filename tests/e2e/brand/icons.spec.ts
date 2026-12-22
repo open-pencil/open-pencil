@@ -13,7 +13,10 @@ for (const deviceScaleFactor of [1, 2]) {
       const logo = page.getByTestId('app-logo')
       await expect(logo).toHaveAttribute('alt', 'OpenPencil')
       for (const appearance of ['light', 'dark'] as const) {
-        const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+        const themeModule = await pageModule<typeof ThemeModule>(
+          page,
+          '/src/app/shell/theme/index.ts'
+        )
         await themeModule.evaluate(async (module, appearance) => {
           module.useAppTheme().setTheme(appearance)
         }, appearance)

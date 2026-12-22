@@ -25,7 +25,7 @@ test('rulers follow the active theme', async () => {
 
   // Switch to light via the app's theme API (module state, not raw localStorage,
   // so the watcher applies it and pushes the ruler theme to the active editor).
-  const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+  const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme/index.ts')
   await themeModule.evaluate(async (themeModule) => {
     themeModule.useAppTheme().setTheme('light')
   })
