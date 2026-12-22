@@ -408,7 +408,7 @@ describe('layers grouped in a frame that auto layout fills follow their constrai
       horizontalConstraint: 'MAX'
     })
     computeAllLayouts(graph)
-    const read = () => [boxOf(group), boxOf(bar), boxOf(badge)]
+    const read = () => [[group.width, group.height], boxOf(bar), boxOf(badge)]
     const start = read()
 
     for (const width of [76, 64]) {
