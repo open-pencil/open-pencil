@@ -94,6 +94,13 @@ export interface CollabRoom {
   shareDocument(): void
   /** Whether the room holds a document yet, from any peer. */
   roomHasDocument(): boolean
+  /**
+   * Whether every edit the editor makes reaches the room's document: the room's root is known and
+   * the editor shows it, and an editor that held the document has given way to the room's copy,
+   * with what it drew meanwhile. Until then the editor holds its edits back from the room's tree,
+   * though the room may count them.
+   */
+  followsRoomDocument(): boolean
   /** Leaves the room and releases its connection, presence, and saved-copy handle. */
   dispose(): void
 }
@@ -333,6 +340,11 @@ export function openCollabRoom({
       refreshDocument()
     },
     roomHasDocument: () => readRoot(meta) !== undefined,
+    followsRoomDocument: () =>
+      !disposed &&
+      readRoot(meta) !== undefined &&
+      (!holdsDocument || followsRoom) &&
+      sync.followsRoomRoot(),
     dispose() {
       if (disposed) return
       stopName()

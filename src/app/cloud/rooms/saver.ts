@@ -151,8 +151,9 @@ export function followSaver(
   // holds, read once its file is: the tab shows the room's document, so a save the room outlives
   // can then be told from one with edits of its own. A save on its way as the tab joined names none.
   store.setStorageSaveRoom(() =>
-    // Only while the tab is in the room: one that left it edits on without the room counting.
-    joined && roomForStore(store) === session
+    // Only while the tab is in the room, and its edits reach it: one that left it, or that does not
+    // know the room's document yet, edits on without the room counting.
+    joined && roomForStore(store) === session && session.followsRoomDocument()
       ? { id: session.roomId, edits: Object.fromEntries(session.saves.counts()) }
       : null
   )

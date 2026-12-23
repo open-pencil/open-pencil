@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
 import { openCollabRoom, type RoomEditor } from '#collab/room/session'
+import { claimRoot } from '#collab/shared-tree/fields'
+import type * as Y from 'yjs'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createMemoryRooms } from '@open-pencil/test-support/collab/memory-transport'
@@ -61,5 +63,60 @@ describe('openCollabRoom', () => {
 
     watcher.dispose()
     sharer.dispose()
+  })
+
+  test('an editor follows the room’s document once it shows the room’s root, held edits sent', async () => {
+    const rooms = createMemoryRooms()
+    // Two copies of one stored document, opened in two places: the same root.
+    const ids = () => {
+      let next = 0
+      return () => `layer-${++next}`
+    }
+    const holder = openCollabRoom({
+      roomId: 'room',
+      editor: viewer(new SceneGraph(ids())),
+      joinRoom: rooms.join,
+      holdsDocument: true
+    })
+    // It shows the document, but the room's root has not reached it.
+    expect(holder.hasDocument()).toBe(true)
+    expect(holder.followsRoomDocument()).toBe(false)
+
+    const sharer = openCollabRoom({
+      roomId: 'room',
+      editor: viewer(new SceneGraph(ids())),
+      joinRoom: rooms.join
+    })
+    sharer.shareDocument()
+    expect(sharer.followsRoomDocument()).toBe(true)
+    await rooms.settle()
+    expect(holder.followsRoomDocument()).toBe(true)
+
+    holder.dispose()
+    expect(holder.followsRoomDocument()).toBe(false)
+    sharer.dispose()
+  })
+
+  test('an editor does not follow the room’s document while only the room’s root has reached it', () => {
+    const rooms = createMemoryRooms()
+    const graph = new SceneGraph()
+    const room: { doc?: Y.Doc } = {}
+    const holder = openCollabRoom({
+      roomId: 'room',
+      editor: viewer(graph),
+      joinRoom: rooms.join,
+      holdsDocument: true,
+      openSavedCopy: (_roomId, ydoc) => {
+        room.doc = ydoc
+        return { whenSynced: Promise.resolve(), destroy: () => undefined }
+      }
+    })
+    if (!room.doc) throw new Error('Expected the room’s document')
+    // The root the editor's document has, claimed before any of its layers arrive.
+    claimRoot(room.doc.getMap('meta'), graph.rootId)
+
+    expect(holder.hasDocument()).toBe(true)
+    expect(holder.followsRoomDocument()).toBe(false)
+    holder.dispose()
   })
 })

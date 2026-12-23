@@ -1,14 +1,17 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
+import type { JoinCollabRoom } from '@open-pencil/collab'
+
 import { cloudSyncState } from '@/app/cloud/documents/status'
-import { leaveCloudRoom, stopWithTab } from '@/app/cloud/rooms/live'
+import { leaveCloudRoom, openCloudDocumentRoom, stopWithTab } from '@/app/cloud/rooms/live'
 import { leaveRoom } from '@/app/collab/rooms'
 import type { EditorStore } from '@/app/editor/session'
 import * as sync from '@/app/storage/sync'
 import { getOutbox, readStorageConflict } from '@/app/storage/sync'
 
 import {
+  closeAfterTest,
   cloudRoomId,
   openRoom,
   runCleanups,
@@ -37,6 +40,17 @@ beforeEach(forgetRoomCopy)
 afterEach(async () => {
   await runCleanups()
   await forgetRoomCopy()
+})
+
+/** A relay this device cannot reach: the room never syncs. */
+const unreachable: JoinCollabRoom = () => ({
+  makeAction: () => [() => undefined, () => undefined],
+  onPeerJoin: () => undefined,
+  onPeerLeave: () => undefined,
+  signalingConnected: () => false,
+  discoveryMs: 0,
+  media: null,
+  leave: async () => undefined
 })
 
 /** An edit in `store`'s room, which its next save holds. */
@@ -237,5 +251,43 @@ describe('a room’s save that outlived its tab’s room and conflicts', () => {
 
     expect(took).toBe(false)
     expect(await readStorageConflict(binding.documentId)).not.toBeNull()
+  })
+
+  test('waits for the person when its tab saved before it knew the room’s document', async () => {
+    const relay = await startRelay()
+    // Someone shares the document into its room, which this device keeps no copy of.
+    const sharing = await openWindow()
+    const shared = joinLive(relay, sharing)
+    await until(() => shared.session.roomHasDocument() && sharing.state.autosaveEnabled)
+    await sharing.whenSavesSettled()
+    await settle()
+    leaveCloudRoom(sharing)
+    await forgetRoomCopy()
+
+    // The tab joins the room while the relay is out of reach, edits, and saves, as closing does.
+    const first = await openWindow()
+    const room = openCloudDocumentRoom(first, {
+      roomId: cloudRoomId(binding.documentId),
+      transport: unreachable,
+      permission: 'edit'
+    })
+    stopWithTab(first, room)
+    closeAfterTest(room)
+    await until(() => first.state.autosaveEnabled)
+    expect(room.session.roomHasDocument()).toBe(false)
+    setOnline(false)
+    editRoom(first, 'Before the room')
+    expect(await first.saveFigFile()).toBe(true)
+    const save = first.getStorageSaveBase()?.localRevision
+    leaveCloudRoom(first)
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array(storage.stored()))
+    setOnline(true)
+    await drain()
+    expect(await readStorageConflict(binding.documentId)).toMatchObject({ revision: save })
+
+    const { took } = await joinAndSettle(relay, await openWindow())
+
+    expect(took).toBe(false)
+    expect(await readStorageConflict(binding.documentId)).toMatchObject({ revision: save })
   })
 })
