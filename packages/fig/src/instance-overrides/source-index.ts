@@ -88,24 +88,21 @@ export function tooDeepLayers(): Error {
  * cycle ends the walk here; reading reports it.
  */
 function refuseDeepLayers(sources: ReadonlyMap<string, NodeChange>): void {
-  // The document is level -1 and its pages level 0.
+  // The document is level -1, and a page, or the top of records read without one, level 0.
   const depths = new Map<string, number>()
   for (const id of sources.keys()) {
     const chain: string[] = []
     const seen = new Set<string>()
-    let above = -2
+    let above: number | undefined
     for (let at: string | undefined = id; at !== undefined && !seen.has(at);) {
-      const known = depths.get(at)
-      if (known !== undefined) {
-        above = known
-        break
-      }
+      above = depths.get(at)
       const record = sources.get(at)
-      if (!record) break
+      if (above !== undefined || !record) break
       seen.add(at)
       chain.push(at)
-      at = parentIdOf(record)
+      at = record.type === 'CANVAS' ? undefined : parentIdOf(record)
     }
+    above ??= sources.get(chain.at(-1) ?? '')?.type === 'DOCUMENT' ? -2 : -1
     for (const at of chain.toReversed()) {
       above += 1
       if (above > MAX_LAYER_DEPTH) throw tooDeepLayers()

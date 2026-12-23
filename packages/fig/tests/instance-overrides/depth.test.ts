@@ -48,6 +48,11 @@ describe('layers nested past what the reader follows', () => {
 
   test('refuses frames nested past the limit before walking them', () => {
     expect(() => framesRead(nestedFrames(MAX_LAYER_DEPTH + 1))).toThrow(TOO_DEEP)
+    // Counted from the page, as fragments without the document record are read.
+    const withoutDocument = nestedFrames(MAX_LAYER_DEPTH + 1).filter(
+      (record) => record.type !== 'DOCUMENT'
+    )
+    expect(() => framesRead(withoutDocument)).toThrow(TOO_DEEP)
     // Deep enough to exhaust the stack one call per level.
     expect(() => framesRead(nestedFrames(20_000))).toThrow(TOO_DEEP)
   })
