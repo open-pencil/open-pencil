@@ -13,7 +13,7 @@ use serde::Serialize;
 use super::context::Context;
 use super::fields::{EffectProperty, Field, Target};
 use super::layers::{Overridden, layers};
-use super::read::text_style_bindings;
+use super::read::{is_unit, text_style_bindings};
 use crate::variables::text::{variable_text, variable_truthy};
 use crate::variables::{Color, Literal, Variables};
 
@@ -197,7 +197,9 @@ impl Context<'_> {
                 (EffectProperty::Color, Some(Literal::Color(color))) => BoundValue::Color(color),
                 (EffectProperty::Color, _) | (_, None) => continue,
                 (_, Some(Literal::Number(length))) => {
-                    let length = scaled_through(length, &layer.scales);
+                    let constant = binding.multiplier / layer.scale_in_effects;
+                    let constant = if is_unit(constant) { 1.0 } else { constant };
+                    let length = scaled_through(scaled_length(length, constant), &layer.scales);
                     if !length.is_finite() {
                         continue;
                     }

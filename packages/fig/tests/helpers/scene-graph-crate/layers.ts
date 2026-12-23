@@ -1,0 +1,121 @@
+import { flatten, LENIENT } from '#fig-tests/helpers/fig-crate'
+import { createArchiveDocumentReader } from '#fig/document/read'
+import { nodeChangeToProps } from '#fig/node-change/index'
+import { isEqual, isPlainObject, union } from 'es-toolkit'
+import * as v from 'valibot'
+
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { appendAll } from '@open-pencil/std/arrays'
+
+import { difference, readWithCrate } from './crate'
+
+const crateLayersSchema = v.object({
+  pages: v.array(
+    v.object({
+      id: v.string(),
+      layers: v.array(v.nullable(v.record(v.string(), v.unknown())))
+    })
+  )
+})
+export type CrateLayers = v.InferOutput<typeof crateLayersSchema>
+
+/** The layer each record of a `.fig` file's pages makes, as the scene graph crate converts it. */
+export function readLayersWithCrate(file: Uint8Array): Promise<CrateLayers> {
+  return readWithCrate(file, 'read_layers', crateLayersSchema)
+}
+
+/** The fields the crate does not convert yet; a field it starts converting must leave this list. */
+export const NOT_CONVERTED: ReadonlySet<string> = new Set(['source', 'textPathBox'])
+
+/** Text on a path grows its box to its lettering, which the crate does not lay out yet. */
+const PATH_TEXT_BOX: ReadonlySet<string> = new Set([
+  'x',
+  'y',
+  'width',
+  'height',
+  'fillGeometry',
+  'strokeGeometry',
+  'derivedTextGlyphs'
+])
+
+/** Fields the two compute with their own sine and arctangent, which may round the last bit apart. */
+const TRIGONOMETRIC: ReadonlySet<string> = new Set(['x', 'y', 'rotation', 'skew'])
+
+const TRIGONOMETRIC_TOLERANCE = 1e-9
+
+function sameField(field: string, reader: unknown, crate: unknown): boolean {
+  if (TRIGONOMETRIC.has(field) && typeof reader === 'number' && typeof crate === 'number')
+    return Math.abs(reader - crate) <= TRIGONOMETRIC_TOLERANCE
+  return isEqual(reader, crate)
+}
+
+/**
+ * A value as it reads back from JSON: without undefined fields, -0 as 0, and a blob as its index
+ * in the document, which is how the crate names one.
+ */
+const asJSON = (value: unknown, blobs?: ReadonlyMap<unknown, number>): unknown =>
+  JSON.parse(
+    JSON.stringify(value, (_, inner: unknown) =>
+      inner instanceof Uint8Array ? (blobs?.get(inner) ?? 'not a blob of the file') : inner
+    )
+  )
+
+/**
+ * Where a crate layer differs from the one the reader's conversion makes of the same record, and
+ * how many of its fields were compared.
+ */
+export function layerDifference(
+  record: NodeChange,
+  sourceId: string,
+  blobs: Uint8Array[],
+  blobIndexes: ReadonlyMap<unknown, number>,
+  crate: unknown
+): { compared: number; differences: string[] } {
+  const expected = asJSON(nodeChangeToProps(record, blobs, 'occurrence'), blobIndexes)
+  const actual = asJSON(crate)
+  if (!isPlainObject(expected) || !isPlainObject(actual))
+    return { compared: 0, differences: [difference(`${sourceId} layer`, expected, actual)] }
+  const differences: string[] = []
+  let compared = 0
+  for (const field of union(Object.keys(expected), Object.keys(actual))) {
+    if (NOT_CONVERTED.has(field)) {
+      if (field in actual) differences.push(`${field} is converted but listed as missing`)
+      continue
+    }
+    if (record.type === 'TEXT_PATH' && PATH_TEXT_BOX.has(field)) continue
+    compared++
+    if (!sameField(field, expected[field], actual[field]))
+      differences.push(difference(`${sourceId} ${field}`, expected[field], actual[field]))
+  }
+  return { compared, differences }
+}
+
+/** `layerDifference` over every layer of every page of a file. */
+export function layerDifferences(
+  file: Uint8Array,
+  crate: CrateLayers
+): { compared: number; differences: string[] } {
+  const { reader, blobs } = createArchiveDocumentReader(new Uint8Array(file).buffer, new Set())
+  const blobIndexes = new Map(blobs.map((blob, index) => [blob, index]))
+  const differences: string[] = []
+  let compared = 0
+  for (const { id, layers } of crate.pages) {
+    const page = flatten(reader.selectPages(new Set([id])).readPage(id, LENIENT))
+    if (page.length !== layers.length) {
+      differences.push(difference(`page ${id} layers`, page.length, layers.length))
+      continue
+    }
+    for (const [at, { layer }] of page.entries()) {
+      const result = layerDifference(
+        layer.properties,
+        layer.sourceId,
+        blobs,
+        blobIndexes,
+        layers[at]
+      )
+      compared += result.compared
+      appendAll(differences, result.differences)
+    }
+  }
+  return { compared, differences }
+}

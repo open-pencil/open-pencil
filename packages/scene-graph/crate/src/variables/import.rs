@@ -138,10 +138,9 @@ impl Library {
     }
 }
 
-fn easing(data: &EasingData) -> Read<Easing> {
-    let refused = || Refusal::Invalid("Invalid easing".to_owned());
-    let finite = |value: f64| value.is_finite().then_some(value).ok_or_else(refused);
-    let curve = match data.easing_type.as_ref().ok_or_else(refused)? {
+/// The curve or spring a record names, or `None` for one this version does not know.
+pub(crate) fn easing_curve(name: &EasingType) -> Option<EasingCurve> {
+    Some(match name {
         EasingType::InCubic => EasingCurve::InCubic,
         EasingType::OutCubic => EasingCurve::OutCubic,
         EasingType::InoutCubic => EasingCurve::InoutCubic,
@@ -158,8 +157,18 @@ fn easing(data: &EasingData) -> Read<Easing> {
         EasingType::SpringPresetThree => EasingCurve::SpringPresetThree,
         EasingType::Hold => EasingCurve::Hold,
         EasingType::EaseIn => EasingCurve::EaseIn,
-        EasingType::Unlisted(_) => return Err(refused()),
-    };
+        EasingType::Unlisted(_) => return None,
+    })
+}
+
+fn easing(data: &EasingData) -> Read<Easing> {
+    let refused = || Refusal::Invalid("Invalid easing".to_owned());
+    let finite = |value: f64| value.is_finite().then_some(value).ok_or_else(refused);
+    let curve = data
+        .easing_type
+        .as_ref()
+        .and_then(easing_curve)
+        .ok_or_else(refused)?;
     let value = data.easing_value.as_deref();
     let bezier = match value.and_then(|value| value.bezier_easing.as_deref()) {
         Some(bezier) => Some(CubicBezier {

@@ -16,6 +16,7 @@ use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
 pub use formula::{FormulaError, FormulaNode, FormulaType, Operator};
+pub(crate) use import::easing_curve;
 pub use import::{Diagnostic, ReadError};
 pub use resolution::{Code, Error, Memo, ModeFor};
 

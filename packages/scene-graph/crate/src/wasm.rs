@@ -18,6 +18,7 @@ use serde_json::{Value as Json, json};
 use open_pencil_fig::model::NodeChange;
 
 use crate::bindings::{BoundValue, Field, Target, apply, bound_values};
+use crate::convert::{Blobs, layer};
 use crate::variables::{Code, Diagnostic, Error, Literal, Memo, Variables};
 
 thread_local! {
@@ -173,6 +174,31 @@ fn bindings(file: &[u8]) -> Result<Json, String> {
     Ok(json!({ "pages": pages }))
 }
 
+/// Every layer of every page as its record alone makes it, in tree order, the page first, before
+/// any variable gives it a value; `null` for a record that makes no layer.
+fn layers(file: &[u8]) -> Result<Json, String> {
+    let document = Document::open(file).map_err(|error| error.to_string())?;
+    let blobs = Blobs::read(&document).map_err(|error| error.to_string())?;
+    let mut pages = Vec::new();
+    for (page, record) in document.index.pages.iter().enumerate() {
+        let Some(expansion) = document.expand_page(page) else {
+            continue;
+        };
+        let properties = document
+            .properties(&expansion)
+            .map_err(|error| error.to_string())?;
+        let layers = expansion
+            .occurrences
+            .keys()
+            .map(|occurrence| Ok(to_json(&layer(&*properties.of(occurrence)?, &blobs))))
+            .collect::<open_pencil_fig::Result<Vec<_>>>()
+            .map_err(|error| error.to_string())?;
+        let id = open_pencil_fig::index::guid_string(document.index.records[*record].guid);
+        pages.push(json!({ "id": id, "layers": layers }));
+    }
+    Ok(json!({ "pages": pages }))
+}
+
 /// Writes `result` as `read_variables` does and gives its status.
 fn finish(result: Result<Json, String>) -> i32 {
     let (text, status) = match result {
@@ -197,6 +223,18 @@ pub unsafe extern "C" fn read_bindings(pointer: *mut u8, length: usize) -> i32 {
     // SAFETY: the caller passes back the slice `alloc` leaked.
     let file = unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(pointer, length)) };
     finish(bindings(&file))
+}
+
+/// Reads the layers the records of the `.fig` file the host wrote at `pointer` make. Returns the
+/// length of the JSON at `result`, or -1 with `result` holding why.
+///
+/// # Safety
+/// `pointer` and `length` must come from one `alloc` call, and the host must not use them after.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn read_layers(pointer: *mut u8, length: usize) -> i32 {
+    // SAFETY: the caller passes back the slice `alloc` leaked.
+    let file = unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(pointer, length)) };
+    finish(layers(&file))
 }
 
 /// Reads the variables of the `.fig` file the host wrote at `pointer`. Returns the length of the
