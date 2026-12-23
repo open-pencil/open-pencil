@@ -167,4 +167,38 @@ describe('ConnectorNode', () => {
     a.remove()
     expect(connector.removed).toBe(true)
   })
+
+  test('appended to a frame, it keeps its position there and its free ends with it', () => {
+    const { graph, api } = setup()
+    const frame = api.createFrame()
+    frame.x = 300
+    frame.y = 200
+    const connector = api.createConnector()
+    connector.connectorStart = { endpointNodeId: api.currentPage.id, position: { x: 10, y: 20 } }
+    connector.connectorEnd = { endpointNodeId: api.currentPage.id, position: { x: 110, y: 20 } }
+    const { x, y } = connector
+    frame.appendChild(connector)
+    expect([connector.x, connector.y]).toEqual([x, y])
+    const ends = pick(getNodeOrThrow(graph, connector.id), ['connectorStart', 'connectorEnd'])
+    expect(ends).toMatchObject({
+      connectorStart: { position: { x: 10, y: 20 } },
+      connectorEnd: { position: { x: 110, y: 20 } }
+    })
+  })
+
+  test('inside an instance, it reports the instance\'s layers as its ends', () => {
+    const { api, a, b } = setup()
+    const component = api.createComponent()
+    component.resize(600, 400)
+    component.appendChild(a)
+    component.appendChild(b)
+    const connector = api.createConnector()
+    component.appendChild(connector)
+    connector.connectorStart = { endpointNodeId: a.id, magnet: 'AUTO' }
+    connector.connectorEnd = { endpointNodeId: b.id, magnet: 'AUTO' }
+    const [aCopy, bCopy, copy] = component.createInstance().children
+    if (copy.type !== 'CONNECTOR') throw new Error('Expected a connector')
+    expect(copy.connectorStart).toEqual({ endpointNodeId: aCopy.id, magnet: 'AUTO' })
+    expect(copy.connectorEnd).toEqual({ endpointNodeId: bCopy.id, magnet: 'AUTO' })
+  })
 })

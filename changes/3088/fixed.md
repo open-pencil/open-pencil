@@ -1,1 +1,3 @@
 - Sticky notes, shapes with text, and connectors in an instance of a component keep their text and lines when a `.fig` file is opened, instead of losing them.
+- A connector inside an instance is drawn between the instance's own layers instead of over the component's.
+- A connector with a free end stays where it is drawn when it becomes part of a component, frame, or group, and its free ends scale with the layers around it.

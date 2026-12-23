@@ -6,6 +6,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import {
   boundEndpoint,
+  connectorEndId,
   connectorSublayers,
   freeEndpoint,
   layoutConnector
@@ -71,12 +72,13 @@ function pluginEndpoint(target: ProxyThis, internals: NodeProxyInternals, end: C
   const endpoint = node[end]
   if (!endpoint) return undefined
   const position = { ...endpoint.position }
-  if (endpoint.nodeId === null) {
+  const endpointNodeId = connectorEndId(graphOf(target), node, endpoint)
+  if (endpointNodeId === null) {
     return { endpointNodeId: graphOf(target).pageOf(node.id) ?? '', position }
   }
-  if (endpoint.magnet === 'NONE') return { endpointNodeId: endpoint.nodeId, position }
+  if (endpoint.magnet === 'NONE') return { endpointNodeId, position }
   const magnet = endpoint.magnet === 'ABSOLUTE' ? 'EDGE' : endpoint.magnet
-  return { endpointNodeId: endpoint.nodeId, magnet }
+  return { endpointNodeId, magnet }
 }
 
 interface PluginEndpoint {

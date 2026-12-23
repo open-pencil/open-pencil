@@ -1,5 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { attachedConnectors } from '@open-pencil/scene-graph/connectors'
+import { attachedConnectors, movedFreeEnds } from '@open-pencil/scene-graph/connectors'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
 import {
   createsComponentCycle,
@@ -303,8 +303,18 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     if (!child) return
     const previousParentId = child.parentId
     const transform = containerTransform(child, scene)
+    const { x, y, connectorStart, connectorEnd } = child
     scene.reparentNode(childId, this[INTERNAL_ID])
     setContainerTransform(scene, child, transform)
+    if (child.type === 'CONNECTOR') {
+      // Its free ends move with it, wherever its new parent puts it.
+      const by = { x: child.x - x, y: child.y - y }
+      const ends = { connectorStart, connectorEnd }
+      scene.updateNode(
+        childId,
+        movedFreeEnds(ends, (at) => ({ x: at.x + by.x, y: at.y + by.y }))
+      )
+    }
     const options = this[INTERNAL_API].groupFitOptions
     fitGroupsAround(scene, previousParentId, options)
     fitGroupsAround(scene, this[INTERNAL_ID], options)

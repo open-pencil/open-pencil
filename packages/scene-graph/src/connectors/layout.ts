@@ -7,6 +7,7 @@ import Matrix from '../matrix'
 import type { Rect, Vector } from '../primitives'
 import type { ConnectorControlPoint, ConnectorEndpoint, SceneNode, StrokeCap } from '../types'
 import { elbowControlPoints } from './controls'
+import { connectorEndId, connectorEndIds } from './ends'
 import { connectorOutline } from './gaps'
 import { CONNECTOR_LABEL_PADDING, placeConnectorLabel, type ConnectorLabelLayout } from './label'
 import { connectorNetwork, piecesBounds, type ConnectorPiece } from './pieces'
@@ -28,7 +29,8 @@ function routeEnd(
 ): ConnectorRouteEnd | null {
   const parentId = connector.parentId
   if (!parentId) return null
-  const node = endpoint.nodeId ? graph.getNode(endpoint.nodeId) : undefined
+  const layerId = connectorEndId(graph, connector, endpoint)
+  const node = layerId ? graph.getNode(layerId) : undefined
   if (!node) {
     if (endpoint.nodeId && !fallback) return null
     const point = endpoint.nodeId && fallback ? fallback : endpoint.position
@@ -89,7 +91,7 @@ function routeObstacles(
   const parentId = connector.parentId
   const parent = parentId ? graph.getNode(parentId) : undefined
   if (!parentId || !parent || !routesItself(connector)) return []
-  const endIds = compact([connector.connectorStart?.nodeId, connector.connectorEnd?.nodeId])
+  const endIds = compact(connectorEndIds(graph, connector))
   const obstacles: Rect[] = []
   for (const id of parent.childIds) {
     const node = graph.getNode(id)
@@ -312,10 +314,9 @@ export function attachedConnectors(
   const attached: SceneNode[] = []
   for (const node of connectorsIn(graph)) {
     if (withinAny(graph, node.id, roots)) continue
-    const ends = [node.connectorStart?.nodeId, node.connectorEnd?.nodeId]
-    const goes = (id: string | null | undefined) =>
+    const goes = (id: string | null) =>
       !!id && withinAny(graph, id, roots) && !withinAny(graph, id, kept)
-    if (ends.some(goes)) attached.push(node)
+    if (connectorEndIds(graph, node).some(goes)) attached.push(node)
   }
   return attached
 }
@@ -339,7 +340,7 @@ export function connectorsAffectedBy(
   ])
   const affected: SceneNode[] = []
   for (const node of connectorsIn(graph)) {
-    const watched = [node.id, node.connectorStart?.nodeId, node.connectorEnd?.nodeId]
+    const watched = [node.id, ...connectorEndIds(graph, node)]
     const touched =
       watched.some((id) => id && withinAny(graph, id, ids)) ||
       node.childIds.some((id) => ids.has(id)) ||
