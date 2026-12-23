@@ -11,7 +11,7 @@ import { remoteBaseOf } from '@/app/storage/sync/base'
 import { enqueuePutCanvas, type PutCanvasInput } from '@/app/storage/sync/engine'
 import { getOutbox, type Outbox } from '@/app/storage/sync/outbox'
 import { queuedSaves } from '@/app/storage/sync/queued'
-import { isParkedJob, type RoomSaveMark, type StorageSaveBase } from '@/app/storage/sync/types'
+import { isParkedJob, type StorageSaveBase } from '@/app/storage/sync/types'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 export type StoragePersistenceDependencies = {
@@ -34,8 +34,8 @@ export type PersistStorageCanvasOptions = StorageLocation & {
    * content is taken to build on what the local copy holds, as a document's first save does.
    */
   base?: StorageSaveBase | null
-  /** The room the save was made in, and the room's edits it holds; none for a save of no room. */
-  room?: RoomSaveMark | null
+  /** The room the save was written for, which the base it leaves names; none for no room. */
+  roomId?: string | null
 }
 
 /** The preview a `.fig` carries, read in place. */
@@ -156,8 +156,7 @@ export async function persistStorageCanvasLocally(
     revision: metadata.revision,
     parentRevision: base.localRevision,
     baseRevision,
-    name: options.name,
-    room: options.room ?? undefined
+    name: options.name
   })
   // Replacing the queued save it was made from, it builds on what that one did. The save is in
   // either way, and its job says so: a failure leaves only the copy's note of it behind.
@@ -189,7 +188,7 @@ export async function persistStorageCanvasLocally(
     base: {
       localRevision: metadata.revision,
       remoteRevision: builtOn,
-      ...(options.room ? { room: options.room } : {})
+      ...(options.roomId ? { roomId: options.roomId } : {})
     }
   }
 }

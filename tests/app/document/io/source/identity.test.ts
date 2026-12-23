@@ -33,7 +33,7 @@ function createSaveHarness(
   const actions = createSaveActions({
     state,
     version: () => 1,
-    buildFigStream: async () => ({ stream: await buildFigStream(), room: null }),
+    buildFigStream: async () => ({ stream: await buildFigStream(), roomId: null }),
     getFilePath: () => null,
     setFilePath: vi.fn(),
     getFileHandle: () => handle,

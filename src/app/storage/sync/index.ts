@@ -8,9 +8,9 @@ export {
 export {
   adoptStoredVersion,
   dropCanvasSaves,
+  dropCanvasUploads,
   keepBothVersions,
   readConflictedDocuments,
-  readRoomSaveConflict,
   readStorageConflict,
   replaceStoredVersion,
   StorageConflictChangedError,
@@ -39,7 +39,6 @@ export {
   supersedePutCanvasJobs,
   type OutboxJob,
   type OutboxJobType,
-  type RoomSaveMark,
   type StorageConflict,
   type StorageContentWithBase,
   type StorageSaveBase,

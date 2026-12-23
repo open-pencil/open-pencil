@@ -1,5 +1,5 @@
 import type { StorageDocumentBinding } from '@/app/integrations/storage/types'
-import type { RoomSaveMark, StorageSaveBase } from '@/app/storage/sync/types'
+import type { StorageSaveBase } from '@/app/storage/sync/types'
 
 /**
  * The `.fig` a save writes, streaming as it is encoded, with the room the tab followed as the file
@@ -7,7 +7,7 @@ import type { RoomSaveMark, StorageSaveBase } from '@/app/storage/sync/types'
  */
 export type DocumentFileStream = {
   stream: ReadableStream<Uint8Array>
-  room: RoomSaveMark | null
+  roomId: string | null
 }
 
 export type DocumentSourceIdentity = Readonly<{
@@ -36,10 +36,10 @@ export type DocumentSourceAccess = {
   /** What the document's content was made from, which its next storage save builds on. */
   getStorageSaveBase: () => StorageSaveBase | null
   setStorageSaveBase: (base: StorageSaveBase | null) => void
-  /** The room a storage save is made in now, with the room's edits; null when it is no room's. */
-  getStorageSaveRoom: () => RoomSaveMark | null
+  /** The room a storage save is written for now, or null when it is no room's. */
+  getStorageSaveRoom: () => string | null
   /** Has storage saves read their room from `read`, or from nothing. */
-  setStorageSaveRoom: (read: (() => RoomSaveMark | null) | null) => void
+  setStorageSaveRoom: (read: (() => string | null) | null) => void
   getDocumentKeeper: () => DocumentKeeper | null
   setDocumentKeeper: (keeper: DocumentKeeper | null) => void
   /** Whether saving writes in place rather than asking for a location. */

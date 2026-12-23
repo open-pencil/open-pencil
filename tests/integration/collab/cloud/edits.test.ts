@@ -189,7 +189,7 @@ describe('Cloud document rooms, unsaved edits', () => {
     ada.setStorageSaveBase({
       localRevision: saved.revision,
       remoteRevision: null,
-      room: { id: session.roomId, edits: {} }
+      roomId: session.roomId
     })
     ada.markDocumentSaved()
     await until(() => reads > 0)

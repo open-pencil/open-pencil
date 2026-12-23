@@ -142,10 +142,10 @@ export function createDocumentSourceActions({
    */
   async function buildFigStream(): Promise<DocumentFileStream> {
     // Read before the file is captured, which the export does from the graph as it is now.
-    const room = getStorageSaveRoom()
+    const roomId = getStorageSaveRoom()
     const withoutComments = storageKeepsComments(getStorageBinding()?.providerId)
     const options = { ...figExportOptions(), withoutComments }
-    return { stream: await exportFigFileStream(editor.graph, options), room }
+    return { stream: await exportFigFileStream(editor.graph, options), roomId }
   }
 
   /**
@@ -279,8 +279,8 @@ export function createDocumentSourceActions({
     saveCurrentDocument: async (version) => {
       await saveAndTrack(async () => {
         await refuseFileChangedOnDisk()
-        const { stream, room } = await buildFigStream()
-        return writeFile(stream, version, room)
+        const { stream, roomId } = await buildFigStream()
+        return writeFile(stream, version, roomId)
       })
     },
     onFailed: (error) => void autosaveFailed.trigger(error)

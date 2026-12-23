@@ -93,8 +93,8 @@ export function createSaveActions({
   /** Writes the document to where it saves now, as a save the person waits for. */
   function writeWithProgress(): Promise<boolean> {
     return withProgress(async (progress) => {
-      const { stream, version, room } = await buildVersionedFigStream()
-      return writeFile(progress.track(stream), version, room)
+      const { stream, version, roomId } = await buildVersionedFigStream()
+      return writeFile(progress.track(stream), version, roomId)
     })
   }
 

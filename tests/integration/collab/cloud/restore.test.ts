@@ -10,7 +10,6 @@ import { readStorageConflict } from '@/app/storage/sync'
 import { openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/cloud'
 import {
   holdNextCopyWrite,
-  isElected,
   joinAsSaver,
   joinFirstEditor,
   settle
@@ -24,35 +23,6 @@ const { openWindow, editAndSave, local, queued } = storage
 afterEach(runCleanups)
 
 describe('a room restored to a version while its saver saves', () => {
-  test('drops the room’s save still on its way with the room’s others', async () => {
-    const inRoom = await openWindow()
-    await joinAsSaver(inRoom)
-    setOnline(false)
-    const reached = createDeferred<undefined>()
-    const released = createDeferred<undefined>()
-    const writeCanvas = storage.store.writeCanvas.bind(storage.store)
-    spyOn(storage.store, 'writeCanvas').mockImplementationOnce(async (input) => {
-      reached.resolve(undefined)
-      await released.promise
-      return writeCanvas(input)
-    })
-    const page = inRoom.graph.getPages()[0]
-    if (!page) throw new Error('Expected a page')
-    inRoom.graph.createNode('FRAME', page.id, { name: 'Room' })
-    inRoom.markDocumentChanged()
-    const saving = inRoom.saveFigFile()
-    await reached.promise
-
-    // The document is restored elsewhere while the room's save is written.
-    const restarting = restartCloudRoom(inRoom)
-    released.resolve(undefined)
-    await saving
-    await restarting
-
-    expect(await queued()).toBe(0)
-    expect(await local()).toEqual(storage.stored())
-  })
-
   test('leaves the room of a document its tab moved to while the save lands', async () => {
     const inRoom = await openWindow()
     await joinAsSaver(inRoom)
@@ -79,65 +49,6 @@ describe('a room restored to a version while its saver saves', () => {
     await restarting
 
     expect(roomForStore(inRoom)).toBe(otherRoom.session)
-  })
-
-  test('drops a save of a tenure that ended twice while a save was on its way', async () => {
-    const inRoom = await openWindow()
-    const relay = await startRelay()
-    const room = openRoom(relay, inRoom, { documentId: binding.documentId, name: 'Grace' })
-    // The tab's live room, which leaving stops, as one joined for its document is.
-    stopWithTab(inRoom, room)
-    await until(() => room.session.roomHasDocument() && inRoom.state.autosaveEnabled)
-    setOnline(false)
-    // The room's save waits to upload, and the tab's next save is on its way, and fails.
-    const page = inRoom.graph.getPages()[0]
-    if (!page) throw new Error('Expected a page')
-    inRoom.graph.createNode('FRAME', page.id, { name: 'Room' })
-    inRoom.markDocumentChanged()
-    expect(await inRoom.saveFigFile()).toBe(true)
-    const reached = createDeferred<undefined>()
-    const released = createDeferred<undefined>()
-    spyOn(storage.store, 'writeCanvas').mockImplementationOnce(async () => {
-      reached.resolve(undefined)
-      await released.promise
-      throw new Error('disk full')
-    })
-    inRoom.graph.createNode('FRAME', page.id, { name: 'Room, more' })
-    inRoom.markDocumentChanged()
-    const failing = inRoom.saveFigFile().catch(() => false)
-    await reached.promise
-
-    // The document is restored elsewhere, and the tab stops saving, saves again, and stops again.
-    const restarting = restartCloudRoom(inRoom)
-    const first = joinFirstEditor(relay)
-    await until(() => !isElected(room))
-    await first.leave()
-    await until(() => inRoom.state.autosaveEnabled)
-    joinFirstEditor(relay, 2)
-    await until(() => !inRoom.state.autosaveEnabled)
-    released.resolve(undefined)
-    await failing
-    await restarting
-
-    expect(await queued()).toBe(0)
-    expect(await local()).toEqual(storage.stored())
-  })
-
-  test('drops the room’s autosave that started just before', async () => {
-    const inRoom = await openWindow()
-    await joinAsSaver(inRoom)
-    setOnline(false)
-    const page = inRoom.graph.getPages()[0]
-    if (!page) throw new Error('Expected a page')
-    inRoom.graph.createNode('FRAME', page.id, { name: 'Room' })
-    inRoom.markDocumentChanged()
-    // Autosave saves the edit, and the document is restored elsewhere as it starts.
-    inRoom.setAutosave(true)
-    await restartCloudRoom(inRoom)
-    await inRoom.whenSavesSettled()
-
-    expect(await queued()).toBe(0)
-    expect(await local()).toEqual(storage.stored())
   })
 })
 
@@ -246,48 +157,6 @@ describe('a room restored again after its restore failed', () => {
     const { inRoom } = await restoredOverRoomSave()
     spyOn(storage.provider.adapter, 'getDocument').mockRejectedValueOnce(new Error('offline'))
     await expect(restartCloudRoom(inRoom)).rejects.toThrow('offline')
-
-    await restartCloudRoom(inRoom)
-
-    expect(await queued()).toBe(0)
-    expect(await local()).toEqual(storage.stored())
-  })
-
-  test('drops the room’s save that dropping failed to', async () => {
-    const { inRoom, roomSave } = await restoredOverRoomSave()
-    const dropKeptSaves = storage.store.dropKeptSaves.bind(storage.store)
-    let failed = false
-    spyOn(storage.store, 'dropKeptSaves').mockImplementation(async (id, revision) => {
-      if (revision !== roomSave || failed) return dropKeptSaves(id, revision)
-      failed = true
-      throw new Error('database closed')
-    })
-    await expect(restartCloudRoom(inRoom)).rejects.toThrow('database closed')
-
-    await restartCloudRoom(inRoom)
-
-    expect(await queued()).toBe(0)
-    expect(await local()).toEqual(storage.stored())
-  })
-
-  test('drops the room’s save once its tab restored another document meanwhile', async () => {
-    const { inRoom } = await restoredOverRoomSave()
-    spyOn(storage.provider.adapter, 'getDocument').mockRejectedValueOnce(new Error('offline'))
-    await expect(restartCloudRoom(inRoom)).rejects.toThrow('offline')
-    // The tab moves to another document, which is restored too, and comes back.
-    const other = { ...binding, documentId: crypto.randomUUID() }
-    storage.provider.saveElsewhere(other.documentId, new Uint8Array(storage.stored()))
-    // This device has a copy of it, as one opened before.
-    await storage.store.writeCanvas({
-      ...binding,
-      id: other.documentId,
-      name: 'Other',
-      figBytes: new Uint8Array(storage.stored())
-    })
-    const base = { localRevision: null, remoteRevision: null }
-    inRoom.setStorageDocumentSource(other, 'Other', base)
-    await restartCloudRoom(inRoom)
-    inRoom.setStorageDocumentSource(binding, 'Design', base)
 
     await restartCloudRoom(inRoom)
 

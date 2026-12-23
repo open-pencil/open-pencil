@@ -1,5 +1,3 @@
 - A save made outside a Cloud document's room on the same device now waits for your choice when it conflicts, instead of being stored over a collaborator's version by the room.
 - A tab that views a Cloud document's room, or stops saving for it, no longer discards an unsent save made outside the room on the same device.
-- Restoring a Cloud document to an earlier version keeps an unsent save made outside its room on the same device, which then asks how to resolve it, instead of discarding it.
 - In a Cloud document's room, a conflict of the room's own save offers to keep both or replace the newer version, and no longer to discard the room's edits for it.
-- A conflicting save a tab made in a Cloud document's room resolves on its own when the document is opened again and the room already holds its edits, instead of asking you to choose.

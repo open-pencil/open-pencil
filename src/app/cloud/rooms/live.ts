@@ -18,7 +18,7 @@ import { cloudShareTarget } from '../sharing/document'
 import { versionsChanged } from '../versions/history'
 import { serveRoomAgentTools } from './agent-tools'
 import { accountRoomIdentity } from './identity'
-import { electCloudSaver, followSaver, roomSavesOf } from './saver'
+import { electCloudSaver, followSaver } from './saver'
 import { onceOnServer, shareRoomUploads, uploadStoredDocument } from './upload'
 
 /** Each Cloud tab's permission in its room, for the status beside the name. */
@@ -358,12 +358,6 @@ export function uploadCloudDocument(store: EditorStore): Promise<boolean> {
 }
 
 const restarting = new WeakSet<EditorStore>()
-/**
- * The room's saves a restore that failed left queued, by tab and document: the room that recorded
- * them is gone, so a later restore of the same document drops them with whatever room the tab has
- * then.
- */
-const undroppedRoomSaves = new WeakMap<EditorStore, Map<string, Set<number>>>()
 
 /** Takes the tab out of its room, leaving the document it shows as it is. */
 export function leaveCloudRoom(store: EditorStore): void {
@@ -424,33 +418,14 @@ export async function restartCloudRoom(store: EditorStore): Promise<void> {
   const binding = store.getStorageBinding()
   if (!binding || restarting.has(store)) return
   restarting.add(store)
-  const autosave = store.state.autosaveEnabled
   try {
-    // The room's own saves, which the restore leaves behind; saves made outside it stay. No save
-    // starts for the room meanwhile, and one on its way lands first, so the room counts it.
-    store.state.autosaveEnabled = false
-    await store.whenSavesSettled()
-    // A tab moved to another document meanwhile left the room, and its room now is that document's.
-    if (store.getStorageBinding() !== binding) return
-    // Each document's own: a restore of another document the tab showed meanwhile keeps them.
-    const undropped = undroppedRoomSaves.get(store) ?? new Map<string, Set<number>>()
-    undroppedRoomSaves.set(store, undropped)
-    const made = new Set([...roomSavesOf(store), ...(undropped.get(binding.documentId) ?? [])])
-    undropped.set(binding.documentId, made)
     leaveCloudRoom(store)
     // The tab shows what it downloaded: another tab of the document may still write the local copy.
-    const restored = await adoptStoredVersion(binding.documentId, made)
-    undropped.delete(binding.documentId)
     // A tab moved to another document meanwhile keeps what it shows.
-    await reloadStorageDocumentInTab(store, restored, binding)
+    await reloadStorageDocumentInTab(store, await adoptStoredVersion(binding.documentId), binding)
     // The restore is in the history now; the old room closed before it could say so.
     versionsChanged(store)
     await startCloudRoom(store)
-  } catch (error) {
-    // The restore could not be shown, and the tab saves on as it did: its saves build on the
-    // revision it had, so they wait on the restored one rather than replace it.
-    if (store.getStorageBinding() === binding) store.state.autosaveEnabled = autosave
-    throw error
   } finally {
     restarting.delete(store)
   }

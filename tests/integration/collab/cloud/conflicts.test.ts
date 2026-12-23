@@ -7,7 +7,7 @@ import { createDeferred } from '@open-pencil/std/async'
 import { CloudRoomSaveError, resolveCloudConflict } from '@/app/cloud/documents/conflict'
 import { cloudSyncState } from '@/app/cloud/documents/status'
 import { stopWithTab } from '@/app/cloud/rooms/live'
-import { isRoomOwnConflict } from '@/app/cloud/rooms/saver'
+import { isRoomOwnConflict, roomSavesOf } from '@/app/cloud/rooms/saver'
 import { roomForStore } from '@/app/collab/rooms'
 import * as sync from '@/app/storage/sync'
 import { getOutbox, readStorageConflict } from '@/app/storage/sync'
@@ -504,7 +504,7 @@ describe('a save whose file was captured before its tab’s edits reached the ro
     expect(last).toEqual(expect.any(Number))
     const job = (await getOutbox().list()).find((queued) => queued.revision === last)
     expect(job).toBeDefined()
-    expect(base?.room).toBeUndefined()
-    expect(job?.room).toBeUndefined()
+    expect(base?.roomId).toBeUndefined()
+    expect(roomSavesOf(inRoom).has(last ?? -1)).toBe(false)
   })
 })

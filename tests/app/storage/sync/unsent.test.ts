@@ -266,63 +266,18 @@ describe('another window’s save behind a conflict', () => {
     expect(await local()).toEqual(firstWork)
   })
 
-  test('stays queued when the document is restored to a version', async () => {
-    const { firstWork } = await conflictWithSaveBehind()
-    // A room that saved none of them restores the document.
-    await adoptStoredVersion(binding.documentId, new Set())
-    await drain()
+  test('are dropped, with what was kept of them, when the document is restored to a version', async () => {
+    await conflictWithSaveBehind()
+    expect(await keptSaves()).toBe(1)
 
-    expect(await queued()).toBe(2)
-    expect(await local()).toEqual(firstWork)
-    expect(await conflict()).not.toBeNull()
-  })
-
-  test('only the room’s own saves are dropped when the room restores the document', async () => {
-    const window = await openWindow()
-    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
-    setOnline(false)
-    await editAndSave(window, 'Room')
-    const roomSave = window.getStorageSaveBase()?.localRevision
-    if (roomSave == null) throw new Error('Expected the room’s save')
-
-    const restored = await adoptStoredVersion(binding.documentId, new Set([roomSave]))
-    setOnline(true)
+    const restored = await adoptStoredVersion(binding.documentId)
     await drain()
 
     expect([...restored.bytes]).toEqual([9])
     expect(await local()).toEqual([9])
     expect(await queued()).toBe(0)
-    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
-  })
-
-  test('the room’s save in the copy gives way to the restore, and the save behind it stays', async () => {
-    const outside = await openWindow()
-    const room = await openWindow()
-    setOnline(false)
-    await editAndSave(outside, 'Outside')
-    const outsideSave = outside.getStorageSaveBase()?.localRevision
-    // The room's save takes the copy, and sets the outside save aside to upload in turn.
-    await editAndSave(room, 'Room')
-    const roomSave = room.getStorageSaveBase()?.localRevision
-    if (roomSave == null) throw new Error('Expected the room’s save')
-    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
-    // Online, as a restore that downloads is: the outside save is sent first, and conflicts.
-    setOnline(true)
-
-    const restored = await adoptStoredVersion(binding.documentId, new Set([roomSave]))
-    expect(restored.base.localRevision).not.toBeNull()
-    expect(await local()).toEqual([9])
-    await drain()
-
-    // The outside save conflicts with the restore, and the person can take the stored version.
-    const offered = await offeredConflict(binding.documentId)
-    expect(offered.revision).toBe(outsideSave ?? -1)
-    await takeStoredVersion(binding.documentId, offered)
-    await drain()
-
-    expect(await queued()).toBe(0)
-    expect(await local()).toEqual([9])
-    expect(stored()).toEqual([9])
+    expect(await keptSaves()).toBe(0)
+    expect(await conflict()).toBeNull()
   })
 })
 

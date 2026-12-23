@@ -10,7 +10,7 @@ import { storageLocationOf } from '@/app/integrations/storage/location'
 import { storageCoverDrawer } from '@/app/integrations/storage/providers'
 import type { StorageCoverDrawer, StorageDocumentBinding } from '@/app/integrations/storage/types'
 import { persistStorageCanvasLocally } from '@/app/storage/sync/persist'
-import type { RoomSaveMark, StorageSaveBase } from '@/app/storage/sync/types'
+import type { StorageSaveBase } from '@/app/storage/sync/types'
 import { isTauri } from '@/app/tauri/env'
 
 type WriteDocumentState = { documentName: string }
@@ -22,8 +22,8 @@ type DocumentWriterOptions = {
   getStorageBinding: () => StorageDocumentBinding | null
   getStorageSaveBase: () => StorageSaveBase | null
   setStorageSaveBase: (base: StorageSaveBase | null) => void
-  /** The room a storage save is made in now, with the room's edits; null when it is no room's. */
-  getStorageSaveRoom?: () => RoomSaveMark | null
+  /** The room a storage save is written for now, or null when it is no room's. */
+  getStorageSaveRoom?: () => string | null
   getDocumentKeeper: () => DocumentKeeper | null
   /** The file name a keeper is handed. */
   getDownloadName: () => string | null
@@ -46,7 +46,7 @@ interface WriteTarget {
   /** The tab's save base when the save was asked for, which its content was made from. */
   base: StorageSaveBase | null
   /** The room the tab followed as the save's file was captured. */
-  room: RoomSaveMark | null
+  roomId: string | null
 }
 
 /** How many bytes one raw `write_file` call carries; smaller archive chunks are gathered. */
@@ -146,14 +146,13 @@ export function createDocumentWriter({
   }
 
   /**
-   * The room a save to `storage` is made in, read once its file is, so the edits it names are never
-   * fewer than the file holds: none once the tab is bound elsewhere, and none unless the tab
-   * already followed that room as the file was captured, since one it came to follow meanwhile may
-   * hold another document than the file.
+   * The room a save to `storage` is written for: the one the tab followed both as the file was
+   * captured and once it is read out, since a room it came to follow meanwhile may hold another
+   * document than the file; none once the tab is bound elsewhere.
    */
-  const roomOf = (storage: StorageDocumentBinding, capturedIn: RoomSaveMark | null) => {
+  const roomOf = (storage: StorageDocumentBinding, capturedIn: string | null) => {
     const now = storage === getStorageBinding() ? (getStorageSaveRoom?.() ?? null) : null
-    return capturedIn && now?.id === capturedIn.id ? now : null
+    return capturedIn !== null && now === capturedIn ? now : null
   }
 
   /** The last storage save: where it went, the content it built on, and the base it left. */
@@ -173,7 +172,7 @@ export function createDocumentWriter({
       filePath,
       fileHandle,
       base: askedWith,
-      room: capturedIn
+      roomId: capturedIn
     }: WriteTarget
   ): Promise<boolean> {
     try {
@@ -190,7 +189,7 @@ export function createDocumentWriter({
             ? previous.result
             : askedWith
         const figBytes = await new Response(stream).blob()
-        const room = roomOf(storage, capturedIn)
+        const roomId = roomOf(storage, capturedIn)
         const { base } = await persistStorageCanvasLocally({
           ...storageLocationOf(storage),
           canvasId: storage.documentId,
@@ -198,7 +197,7 @@ export function createDocumentWriter({
           figBytes,
           coverBytes,
           base: madeFrom,
-          room
+          roomId
         })
         lineages.set(base, lineage)
         previous = { storage, lineage, result: base }
@@ -254,7 +253,7 @@ export function createDocumentWriter({
   return function writeFile(
     stream: ReadableStream<Uint8Array>,
     version: number,
-    room: RoomSaveMark | null = null
+    roomId: string | null = null
   ): Promise<boolean> {
     const target: WriteTarget = {
       storage: getStorageBinding(),
@@ -263,7 +262,7 @@ export function createDocumentWriter({
       filePath: getFilePath(),
       fileHandle: getFileHandle(),
       base: getStorageSaveBase(),
-      room
+      roomId
     }
     return writes.run(() => writeNow(stream, version, target))
   }
