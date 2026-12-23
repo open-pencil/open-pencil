@@ -6,7 +6,6 @@ import {
   variantSet
 } from '#fig/document/component/links'
 import { uniqBy } from 'es-toolkit/array'
-import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
@@ -95,7 +94,7 @@ function copyGuid(
 
 function formerSetId(graph: SceneGraph, component: SceneNode): string | undefined {
   const id = component.deletedFrom.at(-1)
-  if (!id || isEmptyObject(component.componentPropertyValues)) {
+  if (!id) {
     return undefined
   }
   const former = graph.getNode(id)
@@ -129,15 +128,56 @@ function propertyHolders(context: SceneNodeToKiwiContext): Map<string, string> {
   return holders
 }
 
-/** A save into an archive leaves unedited layers naming the property by the GUID it has there. */
-function namedInArchive(
+function keepsCopyOf(variant: SceneNode, propertyId: string): boolean {
+  return [...keptPropertyCopies(variant).values()].includes(propertyId)
+}
+
+function keepsArchivedNames(
   context: SceneNodeToKiwiContext,
   component: SceneNode,
   propertyId: string
 ): boolean {
+  const writesLoneRecords = context.writeChildren === false
   const guid = context.nodeIdToGuid?.get(component.id)
   const isArchived = !!guid && context.recordOwners?.get(guidToString(guid)) === component.id
-  return isArchived && parseGuidOrNull(propertyId, { wholeParts: true }) !== null
+  const hasFileId = parseGuidOrNull(propertyId, { wholeParts: true }) !== null
+  return writesLoneRecords && isArchived && hasFileId
+}
+
+function definesInFile(set: SceneNode, propertyId: string): boolean {
+  const saved = set.source.fig.rawNodeFields.componentPropDefs
+  return (
+    Array.isArray(saved) &&
+    saved.some(({ id }: { id?: GUID }) => !!id && guidToString(id) === propertyId)
+  )
+}
+
+/**
+ * Whether a variant's archive has no copy of the property and names it by the set's GUID. A save
+ * into that archive does too, as the records it leaves alone still name it so.
+ */
+function namedAsSetInArchive(
+  context: SceneNodeToKiwiContext,
+  component: SceneNode,
+  propertyId: string
+): boolean {
+  const set = variantSet(context.graph, component)
+  return (
+    keepsArchivedNames(context, component, propertyId) &&
+    !keepsCopyOf(component, propertyId) &&
+    (!set || definesInFile(set, propertyId))
+  )
+}
+
+function definedByVariantInArchive(
+  context: SceneNodeToKiwiContext,
+  variant: SceneNode,
+  propertyId: string
+): boolean {
+  return (
+    keepsArchivedNames(context, variant, propertyId) &&
+    variant.componentPropertyDefinitions.some(({ id }) => id === propertyId)
+  )
 }
 
 /** Figma never gives a variant that left its set a definition under the GUID the set's has. */
@@ -146,12 +186,12 @@ function hasOwnGuid(
   component: SceneNode,
   propertyId: string
 ): boolean {
-  if ([...keptPropertyCopies(component).values()].includes(propertyId)) {
+  if (keepsCopyOf(component, propertyId)) {
     return true
   }
   const setId = formerSetId(context.graph, component)
   const holder = setId && propertyHolders(context).get(holderKey(setId, propertyId))
-  return !!holder && holder !== component.id && !namedInArchive(context, component, propertyId)
+  return !!holder && holder !== component.id && !namedAsSetInArchive(context, component, propertyId)
 }
 
 /**
@@ -175,7 +215,7 @@ export function variantPropertyCopies(
   const set = variantSet(context.graph, node)
   if (!set) return null
   return writtenSetProperties(context, set).flatMap((definition) =>
-    definition.type === 'VARIANT'
+    definition.type === 'VARIANT' || namedAsSetInArchive(context, node, definition.id)
       ? []
       : [
           {
@@ -198,7 +238,9 @@ export function propertyGuidIn(
   }
   const set = variantSet(context.graph, variant)
   const isCopied = set
-    ? copiedProperty(context, set, propertyId)
+    ? copiedProperty(context, set, propertyId) &&
+      !namedAsSetInArchive(context, variant, propertyId) &&
+      !definedByVariantInArchive(context, variant, propertyId)
     : hasOwnGuid(context, variant, propertyId)
   return isCopied
     ? copyGuid(context, variant, propertyId, localIdCounter)

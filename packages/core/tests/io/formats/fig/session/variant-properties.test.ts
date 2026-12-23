@@ -1,9 +1,10 @@
 import { afterEach, beforeAll, expect, test } from 'bun:test'
 
 import { encodeArchive } from '#core-tests/helpers/fig/archive'
-import { boundGuid, guidOf } from '#core-tests/helpers/fig/component-sets'
+import { boundGuid, definitionsOf, guidOf } from '#core-tests/helpers/fig/component-sets'
 import {
   asInstance,
+  assignedGuids,
   copiesOf,
   LAMP_NAMES,
   lampDocument,
@@ -12,6 +13,7 @@ import {
   named,
   recordNamed,
   recordsOf,
+  referencedGuids,
   workingLamp
 } from '#core-tests/helpers/fig/variant-properties'
 import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
@@ -21,6 +23,7 @@ import { parseFigBuffer } from '@open-pencil/fig'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { moveVariantPropertiesToSet } from '@open-pencil/scene-graph/components'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
@@ -271,19 +274,96 @@ test.each(['all', 'first-page'] as const)(
   }
 )
 
+const fileFromOlderOpenPencil = () =>
+  editedFile((records) => {
+    const renamed = setGuidByCopy(records)
+    for (const record of records) {
+      renamePropertyReferences(record, renamed)
+    }
+    for (const name of ['Mode=Bright', 'Mode=Dim']) {
+      delete recordNamed(records, name).componentPropDefs
+    }
+  })
+
+function addSwitchable(graph: SceneGraph, propertyId: string) {
+  return graph.createNode('COMPONENT', graph.getPages()[0].id, {
+    name: 'Mode=Night',
+    componentPropertyDefinitions: [
+      { id: propertyId, name: 'Stars', type: 'BOOLEAN', defaultValue: 'true' }
+    ]
+  })
+}
+
+test('every variant gets a copy of the property a component brings into an opened set', async () => {
+  const source = lampDocument()
+  addSwitchable(source, 'night:stars')
+  const graph = await open(await exportFigFile(source))
+  const set = named(graph, 'Lamp')
+  graph.reparentNode(named(graph, 'Mode=Night').id, set.id)
+  moveVariantPropertiesToSet(graph, set.id)
+  const records = recordsOf(await exportFigFile(graph))
+  const stars = expectDefined(
+    definitionsOf(recordNamed(records, 'Lamp')).find(({ name }) => name === 'Stars'),
+    'Stars'
+  )
+  for (const name of ['Mode=Bright', 'Mode=Dim', 'Mode=Night']) {
+    const linked = copiesOf(recordNamed(records, name)).map((copy) => guidOf(copy.parentPropDefId))
+    expect(linked).toContain(guidOf(stars.id))
+  }
+})
+
+test.each(['all', 'first-page'] as const)(
+  'a layer edited in a file without copies keeps naming the set’s property (%s)',
+  async (as) => {
+    const bytes = await fileFromOlderOpenPencil()
+    const graph = await open(bytes, as)
+    addSwitchable(graph, 'prop:new')
+    for (const name of ['Dim bulb', 'Dim glow', 'Desk']) {
+      graph.updateNode(named(graph, name).id, { opacity: 0.5 })
+    }
+    graph.updateNode(named(graph, 'Lamp').id, { opacity: 0.5 })
+    const saved = await exportFigFile(graph)
+    const [before, after] = [bytes, saved].map(recordsOf)
+    expect(copiesOf(recordNamed(after, 'Mode=Dim'))).toEqual([])
+    for (const name of ['Dim bulb', 'Dim glow']) {
+      expect(referencedGuids(recordNamed(after, name))).toEqual(
+        referencedGuids(recordNamed(before, name))
+      )
+    }
+    expect(assignedGuids(recordNamed(after, 'Desk'))).toEqual(
+      assignedGuids(recordNamed(before, 'Desk'))
+    )
+    for (const name of ['Desk', 'Hall']) {
+      expect(lampSwitched(await open(saved), name)).toEqual(workingLamp(name))
+    }
+  }
+)
+
+test('a layer edited in a variant that defines its property itself keeps naming it', async () => {
+  const bytes = await editedFile((records) => {
+    const renamed = setGuidByCopy(records)
+    const set = recordNamed(records, 'Lamp')
+    const own = definitionsOf(set).filter(({ type }) => type !== 'VARIANT')
+    set.componentPropDefs = definitionsOf(set).filter(({ type }) => type === 'VARIANT')
+    delete recordNamed(records, 'Mode=Bright').componentPropDefs
+    recordNamed(records, 'Mode=Dim').componentPropDefs = own
+    for (const record of records) {
+      renamePropertyReferences(record, renamed)
+    }
+  })
+  const graph = await open(bytes)
+  for (const name of ['Dim bulb', 'Desk']) {
+    graph.updateNode(named(graph, name).id, { opacity: 0.5 })
+  }
+  addSwitchable(graph, 'prop:new')
+  const records = recordsOf(await exportFigFile(graph))
+  expect(lampNames(records)).toMatchObject({ bulb: LAMP_NAMES.bulb, desk: LAMP_NAMES.desk })
+})
+
 test.each(['all', 'first-page'] as const)(
   'a variant deleted from a file without copies still switches its instances (%s)',
   async (as) => {
-    const bytes = await editedFile((records) => {
-      const renamed = setGuidByCopy(records)
-      for (const record of records) {
-        renamePropertyReferences(record, renamed)
-      }
-      for (const name of ['Mode=Bright', 'Mode=Dim']) {
-        delete recordNamed(records, name).componentPropDefs
-      }
-    })
-    const graph = await open(bytes, as)
+    const graph = await open(await fileFromOlderOpenPencil(), as)
     deleteDim(graph)
     const saved = await exportFigFile(graph)
     for (const name of ['Desk', 'Hall']) {
@@ -291,3 +371,9 @@ test.each(['all', 'first-page'] as const)(
     }
   }
 )
+
+test('a whole save gives a variant deleted from a file without copies ids of its own', async () => {
+  const graph = await open(await fileFromOlderOpenPencil())
+  deleteDim(graph)
+  await expectWorkingLamps(await save(graph, 'whole'))
+})
