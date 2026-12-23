@@ -89,12 +89,8 @@ test('every test marked heavy runs with the heavy tests', async () => {
   const marked: string[] = []
   for (const file of await listUnitTests('all', { includeHeavy: true })) {
     const source = await Bun.file(`${REPO_ROOT}/${file}`).text()
-    if (
-      /import \{[^}]*\b(?:heavy|runsHeavyTests)\b[^}]*\} from '@open-pencil\/test-support\/heavy'/.test(
-        source
-      )
-    )
-      marked.push(file)
+    // By use, so it does not matter how a file imports the marks.
+    if (/\brunsHeavyTests\b|\bheavy(?:\.\w+)*\(/.test(source)) marked.push(file)
   }
   expect(marked.length).toBeGreaterThan(0)
   // A quick run skips a marked test, so one missing from the heavy list would never run in CI.
