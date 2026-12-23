@@ -19,7 +19,7 @@ import {
   DEFAULT_STROKE_WEIGHT
 } from '@open-pencil/scene-graph/constants'
 import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
-import { unusedKeptComponents } from '@open-pencil/scene-graph/instances'
+import { MISSING_COMPONENT_FIELDS, unusedKeptComponents } from '@open-pencil/scene-graph/instances'
 import {
   layoutGridAlignment,
   layoutGridColor,
@@ -74,6 +74,7 @@ import {
 } from './context'
 import { generatedFrameRecord, writesGeneratedFrame } from './generated'
 import { writeOwnInstanceName } from './instance-name'
+import { namesMissingComponent } from './missing-component'
 import { mergeOverrides, serializeRuntimePropertyOverrides } from './override-claims'
 import { boundPropertyGuid, variantPropertyCopies, writtenSetProperties } from './property-copies'
 import { exportedNode } from './resolved-bindings'
@@ -798,6 +799,9 @@ export function sceneNodeToKiwiWithContext(
     nc.resizeToFit = true
   }
   const saved = savedFieldsOf(node)
+  if (saved.has('symbolData') && !namesMissingComponent(context, node)) {
+    saved.supersede(...MISSING_COMPONENT_FIELDS)
+  }
   applyNodeStateProps(node, nc)
   applyNodeVisualProps(context, node, nc, saved)
   applyKeptFields(node, nc, saved)

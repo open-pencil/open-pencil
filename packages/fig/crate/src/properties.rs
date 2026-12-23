@@ -36,7 +36,7 @@ use crate::index::{Index, NO_GUID, RecordFlags, RecordId};
 use crate::kiwi::{Schema, Span, from_message, from_message_where};
 use crate::model::{
     ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, NodeValue,
-    StyleId, VariableField, Vector,
+    StyleId, SymbolData, VariableField, Vector,
 };
 pub use geometry::Geometry;
 use replay::Replay;
@@ -44,8 +44,11 @@ use scale::scale;
 pub use scale::{scaled_length, scaled_through};
 
 /// A component's identity and how it sits in its parent, which an instance does not take from
-/// it (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`).
+/// it (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`), nor what an instance
+/// standing in for a component says about its own (`createOccurrence`).
 const UNINHERITED: &[NodeField] = &[
+    NodeField::SymbolData,
+    NodeField::SymbolDataTag,
     NodeField::ComponentKey,
     NodeField::SourceLibraryKey,
     NodeField::PublishId,
@@ -711,10 +714,13 @@ impl<'a> Properties<'a> {
         );
         // An instance names the component it finally expands, though the file may lack it.
         let guid = expansion.occurrences[occurrence].expands;
-        if guid != NO_GUID
-            && let Some(data) = props.symbol_data_mut()
-        {
-            data.symbol_id = Some(GUID::unpacked(guid));
+        if guid != NO_GUID {
+            if props.symbol_data_mut().is_none() {
+                props.set_symbol_data(Some(SymbolData::default()));
+            }
+            if let Some(data) = props.symbol_data_mut() {
+                data.symbol_id = Some(GUID::unpacked(guid));
+            }
         }
         Ok(props)
     }
