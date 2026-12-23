@@ -314,10 +314,75 @@ describe('collaboration tickets', () => {
       const tickets = interruptedTickets(context, 'access', () =>
         context.sharing.revokeShare('owner', context.documentId, link.share.id)
       )
-      // The relay turns away a ticket for a room the document has left.
-      const ticket = await tickets.issueShareTicket(link.share.id, { secret: link.secret })
-      expect(ticket.roomEpoch).toBe(0)
-      expect((await roomOf(context)).collaborationEpoch).toBe(1)
+      const outcome = await tickets
+        .issueShareTicket(link.share.id, { secret: link.secret })
+        .catch((error: unknown) => error)
+      expect(outcome).toBeInstanceOf(DocumentShareInvalidError)
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  for (const step of ['access', 'storage'] as const) {
+    test(`gives no ticket for a document taken down during the ${step} check and leaves its format`, async () => {
+      const context = await seed()
+      try {
+        const tickets = interruptedTickets(context, step, async () => {
+          await context.runtime.database
+            .updateTable('document')
+            .set({ disabledAt: new Date() })
+            .where('id', '=', context.documentId)
+            .execute()
+        })
+        const owner = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
+        const outcome = await tickets
+          .issueUserTicket(owner, context.documentId, { treeFormat: TREE_FORMAT })
+          .catch((error: unknown) => error)
+        expect((await roomOf(context)).collaborationFormat).toBe(0)
+        expect(outcome).toBeInstanceOf(DocumentNotFoundError)
+      } finally {
+        await context.runtime.close()
+      }
+    })
+  }
+
+  test('only lets an editor view when a newer build joins its room meanwhile', async () => {
+    const context = await seed()
+    try {
+      const { database } = context.runtime
+      const setFormat = async (collaborationFormat: number) => {
+        await database
+          .updateTable('document')
+          .set({ collaborationFormat })
+          .where('id', '=', context.documentId)
+          .execute()
+      }
+      // The room already holds the editor's own format, so its ticket raises nothing.
+      await setFormat(TREE_FORMAT - 1)
+      const tickets = interruptedTickets(context, 'storage', () => setFormat(TREE_FORMAT))
+      const owner = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
+      const ticket = await tickets.issueUserTicket(owner, context.documentId, {
+        treeFormat: TREE_FORMAT - 1
+      })
+      expect(ticket).toMatchObject({ permission: 'view', readOnly: 'editor-outdated' })
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  test('gives an editor that raises no format a ticket for the room that replaced its own', async () => {
+    const context = await seed()
+    try {
+      const tickets = interruptedTickets(context, 'storage', async () => {
+        await context.runtime.database
+          .updateTable('document')
+          .set({ collaborationEpoch: 1 })
+          .where('id', '=', context.documentId)
+          .execute()
+      })
+      const owner = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
+      const ticket = await tickets.issueUserTicket(owner, context.documentId)
+      expect(ticket).toMatchObject({ permission: 'edit', roomEpoch: 1 })
     } finally {
       await context.runtime.close()
     }

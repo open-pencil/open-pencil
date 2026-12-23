@@ -164,6 +164,17 @@ export function createCollaborationTicketService({
       .executeTakeFirst()
   }
 
+  /**
+   * The room as it is now, unless the document has moved to its next one, which starts the ticket
+   * over, or can no longer be opened.
+   */
+  async function sameRoom(room: TicketRoom): Promise<TicketRoom> {
+    const current = await currentRoom(room.id)
+    if (!current) throw new DocumentNotFoundError()
+    if (current.collaborationEpoch !== room.collaborationEpoch) throw new RoomReplacedError()
+    return current
+  }
+
   /** The room of the document a link shares (`currentRoom`). */
   async function sharedRoom(shareId: string): Promise<TicketRoom | undefined> {
     const share = await database
@@ -225,15 +236,12 @@ export function createCollaborationTicketService({
         .where('id', '=', document.id)
         .where('collaborationEpoch', '=', document.collaborationEpoch)
         .where('collaborationFormat', '<', format)
+        .where('deletedAt', 'is', null)
+        .where('disabledAt', 'is', null)
         .executeTakeFirst()
       if (raised.numUpdatedRows === 0n) {
-        const current = await currentRoom(document.id)
-        if (!current) throw new DocumentNotFoundError()
-        if (current.collaborationEpoch !== document.collaborationEpoch) {
-          throw new RoomReplacedError()
-        }
         // Another ticket raised it since it was read, perhaps past this build.
-        return formatPermission(current, request, permission)
+        return formatPermission(await sameRoom(document), request, permission)
       }
     }
     return { permission, treeFormat: format }
@@ -242,7 +250,8 @@ export function createCollaborationTicketService({
   /**
    * The permission and format a ticket carries. Storage is checked first, so only a ticket that
    * still edits records its format for the document, and the storage limit is the reason it gives
-   * when both would leave it to view.
+   * when both would leave it to view. The room is read again first: deciding who may enter took
+   * a while, and the room may have been replaced, taken down, or joined by a newer build.
    */
   async function formattedPermission(
     document: TicketRoom,
@@ -250,7 +259,7 @@ export function createCollaborationTicketService({
     permission: DocumentPermission
   ) {
     const stored = await ticketPermission(document.id, permission)
-    const formatted = await formatPermission(document, request, stored.permission)
+    const formatted = await formatPermission(await sameRoom(document), request, stored.permission)
     const readOnly = stored.readOnly ?? formatted.readOnly
     return { ...formatted, ...(readOnly && { readOnly }) }
   }
