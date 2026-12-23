@@ -23,8 +23,17 @@ export function textLengthProp(value: unknown): TextLength | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return pixelLength(clampLayoutPosition(value, MAX_TEXT_LENGTH))
   }
-  const match = typeof value === 'string' ? PERCENT_LENGTH.exec(value.trim()) : null
-  return match ? percentLength(clampLayoutPosition(Number(match[1]), MAX_TEXT_LENGTH)) : undefined
+  const percent = typeof value === 'string' ? percentNumber(value) : undefined
+  return percent === undefined
+    ? undefined
+    : percentLength(clampLayoutPosition(percent, MAX_TEXT_LENGTH))
+}
+
+/** The number before the sign in a percent string, unless it is too large for one. */
+function percentNumber(value: string): number | undefined {
+  const match = PERCENT_LENGTH.exec(value.trim())
+  const percent = match ? Number(match[1]) : Number.NaN
+  return Number.isFinite(percent) ? percent : undefined
 }
 
 /** A line height, letter spacing, or underline length as a prop writes it. */
@@ -35,7 +44,14 @@ export function textLengthJSX(length: TextLength): number | `${number}%` {
 const lengthSchema = v.pipe(v.number(), v.finite())
 /** An underline's thickness or offset: pixels, a percent of the font size, or null for auto. */
 const autoLengthSchema = v.pipe(
-  v.union([lengthSchema, v.literal(AUTO), v.pipe(v.string(), v.trim(), v.regex(PERCENT_LENGTH))]),
+  v.union([
+    lengthSchema,
+    v.literal(AUTO),
+    v.pipe(
+      v.string(),
+      v.check((value) => percentNumber(value) !== undefined, 'Expected a percent')
+    )
+  ]),
   v.transform((value) => textLengthProp(value) ?? null)
 )
 /** An OpenType feature or axis tag: four printable ASCII characters, such as `tnum` or `wght`. */

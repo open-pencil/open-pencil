@@ -183,6 +183,13 @@ describe('rich text export', () => {
     expect(textLengthProp(textLengthJSX(length))).toEqual(length)
   })
 
+  test('rejects a percent too large for a number', () => {
+    expect(textLengthProp('1e309%')).toBeUndefined()
+    expect(() => applyTextDetailOverrides({ textUnderlineOffset: '1e309%' }, {}, 'srgb')).toThrow(
+      'Invalid <Text> props'
+    )
+  })
+
   test('writes auto line height and no fills in a span', () => {
     const code = exportText({
       text: 'ab',
