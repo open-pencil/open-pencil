@@ -31,6 +31,10 @@ function objectReferenceAt(references: unknown, key: string): unknown {
   return isPlainObject(references) ? Reflect.get(references, key) : undefined
 }
 
+function isIdentityReference(value: unknown): value is object {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
+}
+
 function ownedArrayMatches(
   before: readonly unknown[],
   after: readonly unknown[],
@@ -42,7 +46,7 @@ function ownedArrayMatches(
   const referenced = before.flatMap((item, index) => {
     if (sameValue(item, after[index])) return []
     const reference = references?.[index]
-    if (reference === undefined) return []
+    if (!isIdentityReference(reference)) return []
     const matches = live.flatMap((value, liveIndex) => (value === reference ? [liveIndex] : []))
     return matches.length === 1 ? [[index, matches[0]] as const] : []
   })
@@ -165,6 +169,58 @@ function previewCorrespondence(
  * Restores or applies only the nested values owned by a preview. A value an outside edit changed
  * after the preview wrote it stays live, as do fields the preview never changed.
  */
+function ownedPreviewArray(
+  before: readonly unknown[],
+  after: readonly unknown[],
+  live: readonly unknown[],
+  side: 'before' | 'after',
+  references?: unknown
+): unknown[] {
+  const result = [...live]
+  for (const [index, liveIndex] of ownedArrayMatches(
+    before,
+    after,
+    live,
+    Array.isArray(references) ? references : undefined
+  )) {
+    result[liveIndex] = ownedPreviewValue(
+      before[index],
+      after[index],
+      live[liveIndex],
+      side,
+      arrayReferenceAt(references, index)
+    )
+  }
+  return result
+}
+
+function ownedPreviewObject(
+  before: unknown,
+  after: Record<string, unknown>,
+  live: Record<string, unknown>,
+  side: 'before' | 'after',
+  references?: unknown
+): Record<string, unknown> {
+  const result = { ...live }
+  const keys = new Set([
+    ...(before === MISSING ? [] : Object.keys(before)),
+    ...Object.keys(after),
+    ...Object.keys(live)
+  ])
+  for (const key of keys) {
+    const next = ownedPreviewValue(
+      before !== MISSING && Object.hasOwn(before, key) ? Reflect.get(before, key) : MISSING,
+      Object.hasOwn(after, key) ? Reflect.get(after, key) : MISSING,
+      Object.hasOwn(live, key) ? Reflect.get(live, key) : MISSING,
+      side,
+      objectReferenceAt(references, key)
+    )
+    if (next === MISSING) Reflect.deleteProperty(result, key)
+    else Reflect.set(result, key, next)
+  }
+  return result
+}
+
 function ownedPreviewValue(
   before: unknown,
   after: unknown,
@@ -172,51 +228,18 @@ function ownedPreviewValue(
   side: 'before' | 'after',
   references?: unknown
 ): unknown {
+  const arrays =
+    Array.isArray(before) && Array.isArray(after) && Array.isArray(live)
+      ? [before, after, live]
+      : null
+  if (arrays && Array.isArray(references) && before.length === after.length) {
+    return ownedPreviewArray(...arrays, side, references)
+  }
   if (sameValue(before, after)) return live
   if (sameValue(after, live)) return side === 'before' ? before : after
-  if (Array.isArray(before) && Array.isArray(after) && Array.isArray(live)) {
-    const result = [...live]
-    const matches = ownedArrayMatches(
-      before,
-      after,
-      live,
-      Array.isArray(references) ? references : undefined
-    )
-    for (const [index, liveIndex] of matches) {
-      result[liveIndex] = ownedPreviewValue(
-        before[index],
-        after[index],
-        live[liveIndex],
-        side,
-        arrayReferenceAt(references, index)
-      )
-    }
-    return result
-  }
-  if (
-    isPlainObject(after) &&
-    (before === MISSING || isPlainObject(before)) &&
-    isPlainObject(live)
-  ) {
-    const result = { ...live }
-    const keys = new Set([
-      ...(before === MISSING ? [] : Object.keys(before)),
-      ...Object.keys(after),
-      ...Object.keys(live)
-    ])
-    for (const key of keys) {
-      const next = ownedPreviewValue(
-        before !== MISSING && Object.hasOwn(before, key) ? Reflect.get(before, key) : MISSING,
-        Object.hasOwn(after, key) ? Reflect.get(after, key) : MISSING,
-        Object.hasOwn(live, key) ? Reflect.get(live, key) : MISSING,
-        side,
-        objectReferenceAt(references, key)
-      )
-      if (next === MISSING) Reflect.deleteProperty(result, key)
-      else Reflect.set(result, key, next)
-    }
-    return result
-  }
+  if (arrays) return ownedPreviewArray(...arrays, side, references)
+  if (isPlainObject(after) && (before === MISSING || isPlainObject(before)) && isPlainObject(live))
+    return ownedPreviewObject(before, after, live, side, references)
   return live
 }
 
@@ -239,7 +262,10 @@ export function createNodePreviewActions(
     const previewReferences = new Map<string, Partial<SceneNode>>()
     const targets = new Set<string>()
     const layoutOnly = new Set<string>()
-    const editedBefore = new Map<string, { fields: string[]; previewFields: Set<string> }>()
+    const editedBefore = new Map<
+      string,
+      { fields: string[]; previewFields: Set<string>; externalFields: Set<string> }
+    >()
     let closed = false
     let endInteraction: (() => void) | undefined
     const subscriptions: Array<() => void> = []
@@ -276,7 +302,8 @@ export function createNodePreviewActions(
       if (graph.isPreservingSourceMetadata) return
       const metadata = editedBefore.get(node.id) ?? {
         fields: node.source.editedFields,
-        previewFields: new Set<string>()
+        previewFields: new Set<string>(),
+        externalFields: new Set<string>()
       }
       const fields = Object.keys(changes)
       for (const field of fields)
@@ -286,13 +313,14 @@ export function createNodePreviewActions(
     }
 
     function restoreEditedFields() {
-      for (const [id, { fields, previewFields }] of editedBefore) {
+      for (const [id, { fields, previewFields, externalFields }] of editedBefore) {
         const node = graph.getNode(id)
         if (node) {
           const preview = previewed.get(id)
           node.source.editedFields = node.source.editedFields.filter(
             (field) =>
               fields.includes(field) ||
+              externalFields.has(field) ||
               !previewFields.has(field) ||
               !sameValue(
                 preview && Object.hasOwn(preview, field) ? Reflect.get(preview, field) : MISSING,
@@ -483,6 +511,14 @@ export function createNodePreviewActions(
     subscriptions.push(
       ctx.onEditorEvent('node:deleted', (id) => {
         if (targets.has(id) || originals.has(id)) preview.cancel()
+      })
+    )
+    subscriptions.push(
+      ctx.onEditorEvent('node:updated', (id, changes) => {
+        const metadata = editedBefore.get(id)
+        if (!metadata) return
+        for (const field of Object.keys(changes))
+          if (metadata.previewFields.has(field)) metadata.externalFields.add(field)
       })
     )
     current = preview

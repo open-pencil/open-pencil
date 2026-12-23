@@ -83,6 +83,31 @@ describe('owned node previews', () => {
     }
   )
 
+  test.each(['cancel', 'commit', 'no-op'] as const)(
+    '%s restoration preserves an outside marker when the external value equals the preview',
+    (terminal) => {
+      const editor = createEditor()
+      try {
+        const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { x: 10 })
+        const preview = editor.beginNodePreview('Move')
+        preview.update(node.id, { x: 40 })
+        if (terminal === 'no-op') {
+          preview.update(node.id, { x: 10 })
+          editor.graph.updateNode(node.id, { x: 10 })
+        } else {
+          editor.graph.updateNode(node.id, { x: 40 })
+        }
+
+        if (terminal === 'cancel') preview.cancel()
+        else preview.commit()
+
+        expect(node.source.editedFields).toContain('x')
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+
   test('cancel restores only preview-owned fields inside a replaced paint list', () => {
     const editor = createEditor()
     try {

@@ -3,6 +3,137 @@ import { describe, expect, test } from 'bun:test'
 import { createEditor } from '@open-pencil/core'
 
 describe('owned node paint previews', () => {
+  for (const structural of ['append', 'remove'] as const) {
+    test.each(['cancel', 'commit', 'reset'] as const)(
+      `%s recaptures a preview-side ${structural} as a structural edit`,
+      (terminal) => {
+        const editor = createEditor()
+        try {
+          const first = {
+            type: 'SOLID' as const,
+            color: { r: 0, g: 0, b: 0, a: 1 },
+            opacity: 1,
+            visible: true
+          }
+          const second = {
+            ...first,
+            color: { r: 1, g: 0, b: 0, a: 1 }
+          }
+          const original = structural === 'append' ? [first] : [first, second]
+          const previewed = structural === 'append' ? [first, second] : [first]
+          const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+            fills: original
+          })
+          const preview = editor.beginNodePreview('Change paint count')
+          preview.update(node.id, { fills: previewed })
+
+          if (terminal === 'cancel') preview.cancel()
+          else if (terminal === 'commit') preview.commit()
+          else {
+            preview.reset()
+            preview.cancel()
+          }
+
+          const expected = terminal === 'commit' ? previewed : original
+          expect(node.fills).toEqual(expected)
+          if (terminal === 'commit') {
+            editor.undoAction()
+            expect(node.fills).toEqual(original)
+          }
+        } finally {
+          editor.dispose()
+        }
+      }
+    )
+  }
+
+  test.each(['cancel', 'commit'] as const)(
+    '%s keeps primitive array entries on their original slots',
+    (terminal) => {
+      const editor = createEditor()
+      try {
+        const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+          strokes: [
+            {
+              type: 'SOLID',
+              color: { r: 0, g: 0, b: 0, a: 1 },
+              opacity: 1,
+              visible: true,
+              weight: 1,
+              align: 'CENTER',
+              dashPattern: [1, 2]
+            }
+          ]
+        })
+        const preview = editor.beginNodePreview('Change dash')
+        preview.update(node.id, {
+          strokes: [{ ...node.strokes[0], dashPattern: [2, 2] }]
+        })
+        editor.graph.updateNode(node.id, {
+          strokes: [{ ...node.strokes[0], dashPattern: [3, 2] }]
+        })
+
+        if (terminal === 'cancel') preview.cancel()
+        else preview.commit()
+
+        expect(node.strokes[0]?.dashPattern).toEqual([3, 2])
+        if (terminal === 'commit') {
+          editor.undoAction()
+          expect(node.strokes[0]?.dashPattern).toEqual([3, 2])
+        }
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+
+  test.each(['cancel', 'commit'] as const)(
+    '%s follows preview entry references through an outside reorder',
+    (terminal) => {
+      const editor = createEditor()
+      try {
+        const first = {
+          type: 'IMAGE' as const,
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          visible: true,
+          imageHash: 'shared-image',
+          imageScaleMode: 'CROP' as const,
+          imageTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+        }
+        const second = {
+          ...first,
+          imageTransform: { ...first.imageTransform, m02: 0.25 }
+        }
+        const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+          fills: [first, second]
+        })
+        const preview = editor.beginNodePreview('Crop image')
+        preview.update(node.id, {
+          fills: [{ ...first, imageTransform: { ...first.imageTransform, m02: 0.25 } }, second]
+        })
+        const previewedFirst = node.fills[0]
+        const retainedSecond = node.fills[1]
+        editor.graph.updateNode(node.id, {
+          fills: [retainedSecond, previewedFirst]
+        })
+
+        if (terminal === 'cancel') preview.cancel()
+        else preview.commit()
+
+        expect(node.fills.map((fill) => fill.imageTransform?.m02)).toEqual(
+          terminal === 'cancel' ? [0.25, 0] : [0.25, 0.25]
+        )
+        if (terminal === 'commit') {
+          editor.undoAction()
+          expect(node.fills.map((fill) => fill.imageTransform?.m02)).toEqual([0.25, 0])
+        }
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+
   test.each(['cancel', 'commit'] as const)(
     '%s recaptures paint ownership after reset',
     (terminal) => {
