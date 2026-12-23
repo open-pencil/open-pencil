@@ -43,11 +43,6 @@ export type LocalCanvasMeta = LocalCanvasLocation & {
   syncedRevision?: number | null
   /** The provider revision `syncedRevision` became. */
   syncedRemoteRevision?: string | null
-  /**
-   * The copy's revision when its save was dropped from the queue, as a room's save whose edits
-   * the room keeps: nothing sends it, so a choice for another save's conflict may take its place.
-   */
-  droppedRevision?: number | null
 }
 
 /** Index-only row for remote canvases not yet downloaded (no fig body). */

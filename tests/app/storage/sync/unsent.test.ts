@@ -5,7 +5,9 @@ import { isEqual } from 'es-toolkit'
 import {
   adoptStoredVersion,
   dropCanvasSaves,
+  followUpload,
   getOutbox,
+  keepBothVersions,
   readStorageConflict,
   replaceStoredVersion,
   StorageConflictChangedError,
@@ -278,6 +280,114 @@ describe('another window’s save behind a conflict', () => {
     expect(await queued()).toBe(0)
     expect(await keptSaves()).toBe(0)
     expect(await conflict()).toBeNull()
+  })
+})
+
+describe('a room’s save the copy holds, once its tab stops saving for the room', () => {
+  /** The queued saves' revisions, in order. */
+  const revisions = async () => (await getOutbox().list()).map((job) => job.revision)
+
+  /**
+   * Another window's save conflicts with a revision stored elsewhere; the room's tab then saves,
+   * which takes the copy and sets the other save aside, and stops saving for the room.
+   */
+  async function roomSaveOverConflict() {
+    const outside = await openWindow()
+    const room = await openWindow()
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    setOnline(false)
+    const outsideWork = await editAndSave(outside, 'Outside')
+    setOnline(true)
+    await drain()
+    const offered = await offeredConflict(binding.documentId)
+    setOnline(false)
+    const roomWork = await editAndSave(room, 'Room')
+    const roomSave = room.getStorageSaveBase()?.localRevision
+    if (roomSave == null) throw new Error('Expected the room’s save')
+    await dropCanvasSaves(binding.documentId, new Set([roomSave]))
+    setOnline(true)
+    await drain()
+    // It stays, queued behind the other save's conflict, and the copy with it.
+    expect(await conflict()).toEqual(offered)
+    expect(await revisions()).toEqual([offered.revision, roomSave])
+    expect(await local()).toEqual(roomWork)
+    return { offered, outsideWork, roomSave }
+  }
+
+  /** The room's save, uploading once the choice is made, conflicts in turn and waits too. */
+  async function expectRoomSaveConflict(roomSave: number) {
+    await drain()
+    expect(await conflict()).toMatchObject({ revision: roomSave })
+    expect(await followUpload(binding.documentId)).toBe('failed')
+  }
+
+  /** Taking the stored version over the room's save leaves the copy synced, with nothing queued. */
+  async function expectSettled(bytes: number[]) {
+    await takeStoredVersion(binding.documentId, await offeredConflict(binding.documentId))
+    await drain()
+    expect(await queued()).toBe(0)
+    expect(await local()).toEqual(bytes)
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
+    expect(await followUpload(binding.documentId)).toBe('uploaded')
+  }
+
+  test('lets the person take the stored version, and then settle the room’s save', async () => {
+    const { offered, roomSave } = await roomSaveOverConflict()
+
+    await takeStoredVersion(binding.documentId, offered)
+
+    await expectRoomSaveConflict(roomSave)
+    await expectSettled([9])
+  })
+
+  test('lets the person keep both, and then settle the room’s save', async () => {
+    const { offered, outsideWork, roomSave } = await roomSaveOverConflict()
+
+    const copy = await keepBothVersions(binding.documentId, 'Design (outside)', offered)
+
+    expect([...((await storage.store.readFig(copy.id)) ?? [])]).toEqual(outsideWork)
+    await expectRoomSaveConflict(roomSave)
+    await expectSettled([9])
+  })
+
+  test('lets the person replace the stored version, and then settle the room’s save', async () => {
+    const { offered, outsideWork, roomSave } = await roomSaveOverConflict()
+
+    await replaceStoredVersion(binding.documentId, offered)
+
+    await expectRoomSaveConflict(roomSave)
+    expect(stored()).toEqual(outsideWork)
+    await expectSettled(outsideWork)
+  })
+
+  test('drops it as before when no other save of the document waits', async () => {
+    const room = await openWindow()
+    setOnline(false)
+    await editAndSave(room, 'Room')
+    const roomSave = room.getStorageSaveBase()?.localRevision
+    if (roomSave == null) throw new Error('Expected the room’s save')
+
+    await dropCanvasSaves(binding.documentId, new Set([roomSave]))
+
+    expect(await queued()).toBe(0)
+  })
+
+  test('drops one another window’s later save took the copy from', async () => {
+    const room = await openWindow()
+    const outside = await openWindow()
+    setOnline(false)
+    await editAndSave(room, 'Room')
+    const roomSave = room.getStorageSaveBase()?.localRevision
+    if (roomSave == null) throw new Error('Expected the room’s save')
+    const outsideWork = await editAndSave(outside, 'Outside')
+    const outsideSave = outside.getStorageSaveBase()?.localRevision
+    if (outsideSave == null) throw new Error('Expected the outside save')
+
+    await dropCanvasSaves(binding.documentId, new Set([roomSave]))
+
+    expect(await revisions()).toEqual([outsideSave])
+    expect(await keptSaves()).toBe(0)
+    expect(await local()).toEqual(outsideWork)
   })
 })
 
