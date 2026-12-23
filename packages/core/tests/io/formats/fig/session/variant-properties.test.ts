@@ -1,0 +1,260 @@
+import { afterEach, beforeAll, expect, test } from 'bun:test'
+
+import { encodeArchive } from '#core-tests/helpers/fig/archive'
+import { boundGuid, guidOf } from '#core-tests/helpers/fig/component-sets'
+import {
+  asInstance,
+  copiesOf,
+  LAMP_NAMES,
+  lampDocument,
+  lampNames,
+  lampSwitched,
+  named,
+  recordNamed,
+  recordsOf,
+  workingLamp
+} from '#core-tests/helpers/fig/variant-properties'
+import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
+
+import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { parseFigBuffer } from '@open-pencil/fig'
+import type { GUID } from '@open-pencil/kiwi/fig'
+import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { SceneGraph } from '@open-pencil/scene-graph'
+import { expectDefined } from '@open-pencil/test-support/assert'
+
+import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
+import { releaseReaderRecovery } from '#core/kiwi/fig/session/document-state'
+
+type Opened = 'new' | 'all' | 'first-page'
+type Written = 'into its archive' | 'whole'
+const OPENED: Opened[] = ['new', 'all', 'first-page']
+const WRITTEN: Written[] = ['into its archive', 'whole']
+const PLACES = ['in its set', 'deleted'] as const
+
+const opened = new Set<SceneGraph>()
+
+beforeAll(initCodec)
+
+afterEach(() => {
+  disposeEditors()
+  opened.forEach(releaseReaderRecovery)
+  opened.clear()
+})
+
+async function open(bytes: Uint8Array, as: Opened = 'all') {
+  const populate = as === 'first-page' ? 'first-page' : 'all'
+  const graph = await parseFigFile(bytes.slice().buffer, { populate })
+  opened.add(graph)
+  return graph
+}
+
+function save(graph: SceneGraph, written: Written) {
+  if (written === 'whole') {
+    releaseFigArchive(graph)
+  }
+  return exportFigFile(graph)
+}
+
+function deleteDim(graph: SceneGraph) {
+  const editor = openEditor({ graph })
+  editor.select([named(graph, 'Mode=Dim').id])
+  editor.deleteSelected()
+}
+
+async function expectWorkingLamps(bytes: Uint8Array) {
+  expect(lampNames(recordsOf(bytes))).toEqual(LAMP_NAMES)
+  for (const name of ['Desk', 'Hall']) {
+    expect(lampSwitched(await open(bytes), name)).toEqual(workingLamp(name))
+  }
+}
+
+async function editedFile(edit: (records: NodeChange[]) => void, source = lampDocument()) {
+  const parsed = parseFigBuffer((await exportFigFile(source)).slice().buffer)
+  edit(parsed.nodeChanges)
+  return encodeArchive(parsed)
+}
+
+function renamePropertyReferences(record: NodeChange, renamed: ReadonlyMap<string | null, GUID>) {
+  const rename = (value: unknown): unknown => {
+    if (Array.isArray(value)) {
+      return value.map(rename)
+    }
+    if (value === null || typeof value !== 'object' || value instanceof Uint8Array) {
+      return value
+    }
+    return Object.fromEntries(
+      Object.entries(value).map(([field, item]) => {
+        const isReference = field === 'defID' || field === 'defId'
+        return [field, isReference ? (renamed.get(guidOf(item)) ?? item) : rename(item)]
+      })
+    )
+  }
+  for (const field of [
+    'componentPropRefs',
+    'parameterConsumptionMap',
+    'componentPropAssignments'
+  ]) {
+    if (record[field]) {
+      Object.assign(record, { [field]: rename(record[field]) })
+    }
+  }
+}
+
+function setGuidByCopy(records: NodeChange[]) {
+  const copies = ['Mode=Bright', 'Mode=Dim'].flatMap((name) => copiesOf(recordNamed(records, name)))
+  return new Map(
+    copies.map(({ id, parentPropDefId }) => [guidOf(id), expectDefined(parentPropDefId, 'link')])
+  )
+}
+
+for (const place of PLACES) {
+  for (const written of WRITTEN) {
+    test.each(OPENED)(
+      `a variant ${place} switches every kind of property after three saves ${written} (%s)`,
+      async (as) => {
+        let graph =
+          as === 'new' ? lampDocument() : await open(await exportFigFile(lampDocument()), as)
+        if (place === 'deleted') {
+          deleteDim(graph)
+        }
+        for (const opacity of [0.9, 0.8, 0.7]) {
+          graph.updateNode(named(graph, 'Mode=Dim').id, { opacity })
+          const bytes = await save(graph, written)
+          await expectWorkingLamps(bytes)
+          graph = await open(bytes, as)
+        }
+      }
+    )
+  }
+}
+
+function nameBulbsAsOlderOpenPencil(records: NodeChange[]) {
+  const renamed = setGuidByCopy(records)
+  for (const name of ['Bright bulb', 'Dim bulb']) {
+    renamePropertyReferences(recordNamed(records, name), renamed)
+  }
+}
+
+test.each(['all', 'first-page'] as const)(
+  'a variant deleted from a file that names the set’s property on its instances still switches (%s)',
+  async (as) => {
+    const bytes = await editedFile(nameBulbsAsOlderOpenPencil)
+    expect(lampNames(recordsOf(bytes)).bulb[0]).toStartWith('undefined here')
+    const graph = await open(bytes, as)
+    deleteDim(graph)
+    await expectWorkingLamps(await exportFigFile(graph))
+  }
+)
+
+function bindAsFigma(record: NodeChange) {
+  delete record.componentPropRefs
+  record.parameterConsumptionMap?.entries?.push({
+    variableField: 'VARIANT_PROPERTIES',
+    variableData: {
+      value: {
+        expressionValue: { expressionFunction: 'RESOLVE_VARIANT', expressionArguments: [] }
+      },
+      dataType: 'EXPRESSION',
+      resolvedDataType: 'SYMBOL_ID'
+    }
+  })
+}
+
+test.each([
+  { names: 'the variant’s copies', as: 'all' },
+  { names: 'the variant’s copies', as: 'first-page' },
+  { names: 'the set’s properties', as: 'all' },
+  { names: 'the set’s properties', as: 'first-page' }
+] as const)(
+  'deleting a variant changes no more than wrong ids on its instances, which name $names ($as)',
+  async ({ names, as }) => {
+    let bound: NodeChange | undefined
+    const bytes = await editedFile((records) => {
+      const bulb = recordNamed(records, 'Dim bulb')
+      bindAsFigma(bulb)
+      bound = structuredClone(bulb)
+      if (names === 'the set’s properties') {
+        nameBulbsAsOlderOpenPencil(records)
+      }
+    })
+    const graph = await open(bytes, as)
+    deleteDim(graph)
+    const saved = await exportFigFile(graph)
+    expect(recordNamed(recordsOf(saved), 'Dim bulb')).toEqual(expectDefined(bound, 'bound'))
+    for (const name of ['Desk', 'Hall']) {
+      expect(lampSwitched(await open(saved), name)).toEqual(workingLamp(name))
+    }
+  }
+)
+
+test('a whole save names a deleted variant’s properties on its instances as Figma does', async () => {
+  const bytes = await editedFile((records) => bindAsFigma(recordNamed(records, 'Dim bulb')))
+  const graph = await open(bytes)
+  deleteDim(graph)
+  const saved = await save(graph, 'whole')
+  const [before, after] = [bytes, saved].map((file) => recordNamed(recordsOf(file), 'Dim bulb'))
+  for (const field of ['VISIBLE', 'OVERRIDDEN_SYMBOL_ID']) {
+    expect(boundGuid(after, field)).toBe(expectDefined(boundGuid(before, field), field))
+  }
+  for (const name of ['Desk', 'Hall']) {
+    expect(lampSwitched(await open(saved), name)).toEqual(workingLamp(name))
+  }
+})
+
+function lampWithFramedBulbs() {
+  const graph = lampDocument()
+  for (const mode of ['Bright', 'Dim']) {
+    const frame = graph.createNode('FRAME', named(graph, `Mode=${mode}`).id, {
+      name: `${mode} socket`
+    })
+    graph.reparentNode(named(graph, `${mode} bulb`).id, frame.id)
+  }
+  return graph
+}
+
+test.each(['all', 'first-page'] as const)(
+  'an instance in a frame of a deleted variant still swaps in a file that names the set’s property (%s)',
+  async (as) => {
+    const graph = await open(
+      await editedFile(nameBulbsAsOlderOpenPencil, lampWithFramedBulbs()),
+      as
+    )
+    deleteDim(graph)
+    const reopened = await open(await exportFigFile(graph))
+    for (const name of ['Desk', 'Hall']) {
+      const lamp = named(reopened, name)
+      const socket = expectDefined(reopened.getChildren(lamp.id).at(-1), 'socket')
+      const bulbMain = () => {
+        const [bulb] = reopened.getChildren(socket.id)
+        return reopened.getNode(bulb.componentId ?? '')?.name
+      }
+      expect(bulbMain()).toBe('Long')
+      const instance = asInstance(reopened, lamp.id)
+      const key = Object.keys(instance.componentProperties).find((id) => id.startsWith('Bulb#'))
+      instance.setProperties({ [expectDefined(key, 'Bulb')]: named(reopened, 'Round').id })
+      expect(bulbMain()).toBe('Round')
+    }
+  }
+)
+
+test.each(['all', 'first-page'] as const)(
+  'a variant deleted from a file without copies still switches its instances (%s)',
+  async (as) => {
+    const bytes = await editedFile((records) => {
+      const renamed = setGuidByCopy(records)
+      for (const record of records) {
+        renamePropertyReferences(record, renamed)
+      }
+      for (const name of ['Mode=Bright', 'Mode=Dim']) {
+        delete recordNamed(records, name).componentPropDefs
+      }
+    })
+    const graph = await open(bytes, as)
+    deleteDim(graph)
+    const saved = await exportFigFile(graph)
+    for (const name of ['Desk', 'Hall']) {
+      expect(lampSwitched(await open(saved), name)).toEqual(workingLamp(name))
+    }
+  }
+)

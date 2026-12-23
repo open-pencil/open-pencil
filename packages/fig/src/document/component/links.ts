@@ -58,7 +58,7 @@ function isOrWasVariant(graph: SceneGraph, node: SceneNode): boolean {
  */
 export function bindingVariant(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
   const holder = graph.closest(node.id, (candidate) =>
-    candidate === node
+    candidate.id === node.id
       ? isOrWasVariant(graph, candidate)
       : candidate.type === 'INSTANCE' || isOrWasVariant(graph, candidate)
   )

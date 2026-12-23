@@ -66,6 +66,38 @@ describe('patching archive records', () => {
     expect(result[3]).toEqual(record(3, 2, { name: 'Renamed', editInfo: { userId: 'a' } }))
   })
 
+  test('renames only the property ids a record names wrongly', () => {
+    const bindings = (glow: number) => ({
+      componentPropRefs: [
+        { defID: guid(glow), componentPropNodeField: 'VISIBLE' },
+        { defID: guid(22), componentPropNodeField: 'OVERRIDDEN_SYMBOL_ID', isDeleted: true }
+      ],
+      parameterConsumptionMap: {
+        entries: [
+          {
+            variableField: 'VISIBLE',
+            variableData: { value: { propRefValue: { defId: guid(glow) } }, dataType: 'PROP_REF' }
+          },
+          { variableField: 'VARIANT_PROPERTIES', variableData: { dataType: 'EXPRESSION' } }
+        ]
+      }
+    })
+    const [wrong, right] = [record(3, 2, bindings(10)), record(4, 2, bindings(20))]
+    const ids = new Map([['1:10', guid(20)]])
+    const result = patchFigRecords([...archive.slice(0, 3), wrong, right], {
+      records: [],
+      fields: [{ guid: guid(3), set: { opacity: 0.5 }, unset: [] }],
+      propertyRenames: [
+        { guid: guid(3), guidByReplacedId: ids },
+        { guid: guid(4), guidByReplacedId: ids }
+      ],
+      removed: [],
+      replaceVariables: false
+    })
+    expect(result[3]).toEqual(record(3, 2, { ...bindings(20), opacity: 0.5 }))
+    expect(result[4]).toBe(right)
+  })
+
   test('keeps a record whose patched fields move it out of a removed parent', () => {
     const result = patchFigRecords(archive, {
       records: [],
