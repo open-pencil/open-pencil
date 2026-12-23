@@ -78,6 +78,7 @@ export function useMinimapPage(
       const canvas = document.createElement('canvas')
       paintThumbnail(canvas, thumbnail.pixels)
       taken.value = { pageId, picture: { thumbnail, canvas } }
+      unpicturedPageId.value = null
       return true
     }
     return false
@@ -110,7 +111,8 @@ export function useMinimapPage(
     store.onEditorEvent('canvas:drawn', () => {
       if (!due) return
       const wanted = size()
-      if (!wanted || unpictured.value || takePicture(wanted)) due = false
+      // Edits can make a page measured as too large fit, so the tiles are asked all the same.
+      if (!wanted || takePicture(wanted)) due = false
     })
   )
   watch(
