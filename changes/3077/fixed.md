@@ -1,0 +1,1 @@
+- Home no longer stays blank, with its Design, Board, and Slides buttons disabled, after a Cloud session ends while Recent files lists Cloud files.
