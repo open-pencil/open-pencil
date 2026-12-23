@@ -14,15 +14,17 @@ export interface AtomicWriteOptions {
   symlink?: 'follow' | 'replace'
 }
 
-function hasCode(error: unknown, ...codes: string[]): boolean {
+/** Whether `error` is a system error with one of `codes`, such as `ENOENT`. */
+export function hasErrorCode(error: unknown, ...codes: string[]): boolean {
   return error instanceof Error && 'code' in error && codes.includes(String(error.code))
 }
 
-async function resolveTarget(path: string): Promise<string> {
+/** The file `path` leads to through its links, or `path` itself when nothing is there. */
+export async function resolveFileTarget(path: string): Promise<string> {
   try {
     return await realpath(path)
   } catch (error) {
-    if (hasCode(error, 'ENOENT')) return path
+    if (hasErrorCode(error, 'ENOENT')) return path
     throw error
   }
 }
@@ -33,7 +35,7 @@ async function fileMode(path: string): Promise<number | undefined> {
     const stats = await lstat(path)
     return stats.isFile() ? stats.mode & 0o7777 : undefined
   } catch (error) {
-    if (hasCode(error, 'ENOENT')) return undefined
+    if (hasErrorCode(error, 'ENOENT')) return undefined
     throw error
   }
 }
@@ -48,7 +50,7 @@ export async function writeFileAtomic(
   data: string | Uint8Array,
   options: AtomicWriteOptions = {}
 ): Promise<void> {
-  const target = options.symlink === 'follow' ? await resolveTarget(path) : path
+  const target = options.symlink === 'follow' ? await resolveFileTarget(path) : path
   const existing = await fileMode(target)
   const mode = options.mode ?? existing
   const temporary = join(dirname(target), `.${basename(target)}.${randomHex(8)}.tmp`)
@@ -56,7 +58,7 @@ export async function writeFileAtomic(
   try {
     handle = await open(temporary, 'wx', mode ?? 0o666)
   } catch (error) {
-    if (existing === undefined || !hasCode(error, 'EACCES', 'EPERM')) throw error
+    if (existing === undefined || !hasErrorCode(error, 'EACCES', 'EPERM')) throw error
     await writeFile(target, data)
     return
   }

@@ -75,6 +75,8 @@ openpencil eval design.fig -c "
 " --write
 ```
 
+Commands that write to one file take turns, so several scripts or agents can edit it at once and every edit is kept. While a command holds the file, a `design.fig.lock` folder sits beside it. If another program, such as the app, saves the file while a command is working on it, the command fails and saves nothing; run it again.
+
 Use `--output` / `-o` to write to a new file:
 
 ```sh

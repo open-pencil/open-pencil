@@ -2,7 +2,7 @@ import { defineCommand } from 'citty'
 
 import { pageOptions } from '#cli/app/target'
 import { dim, entity, fail, fmtList, ok, printError, warn } from '#cli/format'
-import { documentWriteOptions, writeFigDocument } from '#cli/headless'
+import { documentWriteOptions, editDocumentFile } from '#cli/headless'
 import { readTextSource } from '#cli/input'
 import { runToolData } from '#cli/tool-data'
 
@@ -64,26 +64,29 @@ export default defineCommand({
   },
   async run({ args }) {
     const dryRun = !!args['dry-run']
-    const { result, graph } = await runToolData(
-      args.file,
-      'apply_patch',
-      { patch: await readTextSource(args.patch), dryRun, force: !!args.force },
-      args
-    )
-    const report = result as ApplyResult
-    if (args.json) console.log(JSON.stringify(report, null, 2))
-    else printApplyResult(report, dryRun)
+    const patch = await readTextSource(args.patch)
+    const outPath = args.output || (args.write ? args.file : undefined)
+    const failed = await editDocumentFile(args.file, outPath, async (save) => {
+      const { result, graph } = await runToolData(
+        args.file,
+        'apply_patch',
+        { patch, dryRun, force: !!args.force },
+        args
+      )
+      const report = result as ApplyResult
+      if (args.json) console.log(JSON.stringify(report, null, 2))
+      else printApplyResult(report, dryRun)
 
-    const failed = Boolean(report.error) || (report.failed ?? 0) > 0
-    if (graph && !dryRun && !failed) {
-      const outPath = args.output || (args.write ? args.file : undefined)
+      if (report.error || (report.failed ?? 0) > 0) return true
+      if (!graph || dryRun) return false
       if (outPath) {
-        await writeFigDocument(graph, outPath)
+        await save(graph)
         if (!args.json) console.error(dim(`Written to ${outPath}`))
       } else if (!args.json) {
         console.error(warn('Not saved; pass --write or --output to save the document'))
       }
-    }
+      return false
+    })
     if (failed) process.exit(1)
   }
 })
