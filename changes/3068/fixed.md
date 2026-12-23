@@ -1,2 +1,3 @@
 - Flattening, outlining, or replacing a main component that has instances keeps the instances working and the document saveable (#3068).
-- Deleting a variant that has instances keeps the properties its component set defined, and the saved file opens again (#3068).
+- Deleting a variant that has instances keeps its component set's non-variant properties, which still switch those instances after the file is saved and opened again (#3068).
+- A `.fig` file saved after moving a variant out of its component set opens again (#3068).
