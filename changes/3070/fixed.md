@@ -1,0 +1,1 @@
+- Underline thickness and offset set in percent stay a percent of the font size, as in Figma, instead of being read as pixels and drawn too thick and too low; `.fig` files, scripts, CSS, and design JSX keep the percent, and the Typography panel shows and edits it.
