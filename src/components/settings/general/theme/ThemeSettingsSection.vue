@@ -8,6 +8,7 @@ import { updateThemeChoice } from '@/app/settings/preferences/appearance'
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
 import { DEFAULT_THEME } from '@/app/settings/theme'
 import { availableThemes, useAppTheme } from '@/app/shell/theme'
+import { customThemes } from '@/app/shell/theme/custom'
 import type { ThemeDefinition } from '@/app/shell/theme/define'
 import { THEME_FILE_ACCEPT } from '@/app/shell/theme/files'
 import { useThemeSettings } from '@/app/shell/theme/settings/use'
@@ -42,9 +43,7 @@ const modified = computed(
     choices.value.light !== defaults.light ||
     choices.value.dark !== defaults.dark
 )
-const own = computed(
-  () => new Set(appPreferences.value.appearance.customThemes.map((theme) => theme.id))
-)
+const own = computed(() => new Set(customThemes.value.map((theme) => theme.id)))
 const editable = (theme: ThemeDefinition) => own.value.has(theme.id)
 
 function reset(): void {

@@ -18,8 +18,6 @@ import { DEFAULT_RECENT_FILES_LIMIT } from '@/app/recent-files/limit'
 import { recentFilesLimitSchema } from '@/app/recent-files/schema'
 import { DEFAULT_ACCENT } from '@/app/shell/accent/palette'
 import { accentPreferenceSchema, type AccentPreference } from '@/app/shell/accent/schema'
-import type { ThemeDefinition } from '@/app/shell/theme/define'
-import { customThemesSchema } from '@/app/shell/theme/schema'
 import {
   UPDATE_CHANNEL_PREFERENCES,
   type UpdateChannelPreference
@@ -165,10 +163,8 @@ export interface AppPreferences {
   appearance: {
     animations: AnimationPreference
     accent: AccentPreference
-    /** The theme each appearance uses, by id: built in, bundled, or one of `customThemes`. */
+    /** The theme each appearance uses, by id: built in, bundled, or one of the person's own. */
     themes: { light: string; dark: string }
-    /** Themes the person made or imported, kept on this device. */
-    customThemes: ThemeDefinition[]
     interfaceScale: InterfaceScale
     /** Whether a right-to-left language mirrors the interface; left-to-right languages ignore it. */
     mirrorInterface: boolean
@@ -239,7 +235,6 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     animations: 'system',
     accent: { ...DEFAULT_ACCENT },
     themes: { light: 'light', dark: 'dark' },
-    customThemes: [],
     interfaceScale: 100,
     mirrorInterface: true,
     windowFrame: 'compact'
@@ -316,8 +311,7 @@ const appPreferencesSchema = section({
     themes: section({
       light: v.fallback(v.string(), defaults.appearance.themes.light),
       dark: v.fallback(v.string(), defaults.appearance.themes.dark)
-    }),
-    customThemes: v.fallback(customThemesSchema, () => [])
+    })
   }),
   chat: section({
     reasoningDisplay: v.fallback(v.picklist(REASONING_DISPLAYS), defaults.chat.reasoningDisplay),

@@ -2,13 +2,10 @@ import { computed, ref, shallowRef, toRaw, type Ref } from 'vue'
 
 import type { ThemeAppearance } from '@open-pencil/theme'
 
-import {
-  deleteCustomTheme,
-  saveCustomTheme,
-  updateThemeChoice
-} from '@/app/settings/preferences/appearance'
+import { updateThemeChoice } from '@/app/settings/preferences/appearance'
 import type { SettingsValidationMessages } from '@/app/settings/validation/schema'
 
+import { deleteCustomTheme, saveCustomTheme } from '../custom'
 import type { ThemeDefinition } from '../define'
 import { exportThemeFile, newThemeId, parseThemeFile } from '../files'
 import { useThemeNameForm } from './form'

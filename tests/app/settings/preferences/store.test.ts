@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
 import {
-  deleteCustomTheme,
-  saveCustomTheme,
-  updateThemeChoice
-} from '@/app/settings/preferences/appearance'
-import {
   appPreferences,
   DEFAULT_APP_PREFERENCES,
   parseAppPreferences,
@@ -117,26 +112,6 @@ describe('parseAppPreferences', () => {
     expect(preferences.appearance.animations).toBe('off')
   })
 
-  test("keeps each of the person's themes that reads and drops the rest alone", () => {
-    const good = { id: 'custom-a', name: 'Sea', appearance: 'dark', colors: { accent: '#0D9488' } }
-    const { customThemes, themes } = parseAppPreferences({
-      appearance: {
-        themes: { light: 'paper', dark: 7 },
-        customThemes: [
-          good,
-          { ...good, id: 'custom-b', colors: { background: 'red' } },
-          { ...good, id: 'custom-c', appearance: 'sepia' },
-          'theme'
-        ]
-      }
-    }).appearance
-    expect(customThemes).toEqual([{ ...good, appearance: 'dark', colors: { accent: '#0d9488' } }])
-    expect(themes).toEqual({ light: 'paper', dark: 'dark' })
-    expect(
-      parseAppPreferences({ appearance: { customThemes: {} } }).appearance.customThemes
-    ).toEqual([])
-  })
-
   test('remembers that guided AI setup was finished or skipped', () => {
     expect(parseAppPreferences({ onboarding: { aiSetup: 'done' } }).onboarding.aiSetup).toBe('done')
     expect(parseAppPreferences({ onboarding: { aiSetup: 'later' } }).onboarding.aiSetup).toBe(
@@ -201,26 +176,6 @@ describe('parseAppPreferences', () => {
 describe('updating stored preferences', () => {
   afterEach(() => {
     appPreferences.value = structuredClone(DEFAULT_APP_PREFERENCES)
-  })
-
-  test("adds or replaces one's own theme, and deleting it hands its appearance back", () => {
-    const sea = { id: 'custom-sea', name: 'Sea', appearance: 'dark' } as const
-    saveCustomTheme(sea)
-    updateThemeChoice('dark', sea.id)
-    saveCustomTheme({ ...sea, name: 'Deep sea' })
-    expect(appPreferences.value.appearance.customThemes).toEqual([{ ...sea, name: 'Deep sea' }])
-    expect(appPreferences.value.appearance.themes).toEqual({ light: 'light', dark: sea.id })
-    deleteCustomTheme(sea.id)
-    expect(appPreferences.value.appearance.customThemes).toEqual([])
-    expect(appPreferences.value.appearance.themes).toEqual({ light: 'light', dark: 'dark' })
-  })
-
-  test("a theme moved to the other appearance stops being the old one's choice", () => {
-    const sea = { id: 'custom-sea', name: 'Sea', appearance: 'dark' } as const
-    saveCustomTheme(sea)
-    updateThemeChoice('dark', sea.id)
-    saveCustomTheme({ ...sea, appearance: 'light' })
-    expect(appPreferences.value.appearance.themes).toEqual({ light: 'light', dark: 'dark' })
   })
 
   test('turns recovery copies and file autosave on and off', () => {
