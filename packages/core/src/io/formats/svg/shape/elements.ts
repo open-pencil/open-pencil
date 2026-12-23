@@ -131,7 +131,7 @@ function lineDashAttrs(stroke: Stroke | undefined, length: number) {
 export function nodeShapeElements(
   node: SceneNode,
   fillAttr: string | null,
-  fillOpacity: number | undefined,
+  fillOpacity: number | string | undefined,
   strokeAttrs: Record<string, string | number | undefined>,
   ctx: SVGExportContext
 ): SVGNode[] {

@@ -90,7 +90,54 @@ describe('vector layers in HTML export', () => {
     // The whole path filled and its fitted dashes stroked, the paint on the drawing for both.
     expect(svg.match(/<path /g)).toHaveLength(2)
     expect(svg).not.toMatch(/<path [^>]*fill="#/i)
-    expect(html).toMatch(/@keyframes[^}]*fill-opacity/)
+    expect(html).toMatch(/@keyframes[^}]*--op-paint-fill-opacity:/)
+  })
+
+  test('animate the stroke of a translucent path with heads, which keep its colour', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 120, height: 80 })
+    graph.createNode('VECTOR', frame.id, {
+      width: 80,
+      height: 0,
+      fills: [],
+      strokeCap: 'TRIANGLE_FILLED',
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 80, y: 0 }
+        ],
+        segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+        regions: []
+      },
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 1, g: 0, b: 0, a: 1 },
+          opacity: 0.5,
+          visible: true,
+          weight: 4,
+          align: 'CENTER'
+        }
+      ],
+      keyframeTracks: {
+        'strokes/0/opacity': {
+          operation: 'SET',
+          keyframes: [0, 1].map((time) => ({
+            time,
+            value: { type: 'FLOAT' as const, value: 1 - time },
+            easing: easingPreset('LINEAR')
+          }))
+        }
+      }
+    })
+
+    const { html } = await renderNodesToHTML(graph, [frame.id])
+    const svg = expectDefined(/<svg[\s\S]*<\/svg>/.exec(html))[0]
+    // The line and its heads opaque in one group, which takes the stroke's opacity once.
+    expect(svg.match(/style="opacity: var\(--op-paint-stroke-opacity\)"/g)).toHaveLength(1)
+    expect(svg.match(/style="fill: var\(--op-paint-stroke\)"/g)).toHaveLength(2)
+    expect(svg).not.toContain('stroke-opacity=')
+    expect(html).toMatch(/@keyframes[^}]*--op-paint-stroke-opacity: 1/)
   })
 
   test('draw their paths as inline SVG with def ids of their own', async () => {

@@ -44,6 +44,11 @@ export interface SVGExportContext {
   idPrefix?: string
   /** Paints drawn in `currentColor`, such as an icon's tinted paths, so CSS `color` sets them. */
   tint?: (node: SceneNode) => readonly ('fill' | 'stroke')[]
+  /**
+   * What to write in place of a layer's solid first fill or stroke and its opacity, wherever it is
+   * drawn, a head or cap in the stroke's colour included: CSS properties the page animates.
+   */
+  paints?: (node: SceneNode) => SVGPaintValues | undefined
   /** Measured line breaks. Without them, only explicit newlines start a new baseline. */
   textLayout?: SVGTextLayout
   /** Combined shapes of boolean operations. Without them, saved fill geometry stands in. */
@@ -61,6 +66,11 @@ export interface SVGExportContext {
    */
   layerIds?: { names: Map<string, number>; taken: Set<string> }
 }
+
+/** Values an export writes for a layer's solid paints and their opacity (`SVGExportContext.paints`). */
+export type SVGPaintValues = Partial<
+  Record<'fill' | 'fill-opacity' | 'stroke' | 'stroke-opacity', string>
+>
 
 export function nextDefId(ctx: SVGExportContext, prefix: string): string {
   let id = `${ctx.idPrefix ?? ''}${prefix}${ctx.defIdCounter++}`
