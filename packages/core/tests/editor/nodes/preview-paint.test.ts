@@ -4,6 +4,103 @@ import { createEditor } from '@open-pencil/core'
 
 describe('owned node paint previews', () => {
   test.each(['cancel', 'commit'] as const)(
+    '%s recaptures paint ownership after reset',
+    (terminal) => {
+      const editor = createEditor()
+      try {
+        const first = {
+          type: 'IMAGE' as const,
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          visible: true,
+          imageHash: 'shared-image',
+          imageScaleMode: 'CROP' as const,
+          imageTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+        }
+        const second = {
+          ...first,
+          imageTransform: { ...first.imageTransform, m02: 0.25 }
+        }
+        const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+          fills: [first, second]
+        })
+        const preview = editor.beginNodePreview('Crop image')
+        preview.update(node.id, {
+          fills: [{ ...first, imageTransform: { ...first.imageTransform, m02: 0.5 } }, second]
+        })
+        preview.reset()
+
+        const externallyEditedSecond = { ...second, opacity: 0.4 }
+        editor.graph.updateNode(node.id, { fills: [first, externallyEditedSecond] })
+        preview.update(node.id, {
+          fills: [
+            { ...first, imageTransform: { ...first.imageTransform, m02: 0.25 } },
+            externallyEditedSecond
+          ]
+        })
+
+        if (terminal === 'cancel') preview.cancel()
+        else preview.commit()
+
+        expect(node.fills[0]?.imageTransform?.m02).toBe(terminal === 'cancel' ? 0 : 0.25)
+        expect(node.fills[1]).toEqual(externallyEditedSecond)
+        if (terminal === 'commit') {
+          editor.undoAction()
+          expect(node.fills[0]?.imageTransform?.m02).toBe(0)
+          expect(node.fills[1]).toEqual(externallyEditedSecond)
+        }
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+
+  test.each(['cancel', 'commit'] as const)(
+    '%s keeps converged paint entries on their original slots',
+    (terminal) => {
+      const editor = createEditor()
+      try {
+        const first = {
+          type: 'IMAGE' as const,
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          visible: true,
+          imageHash: 'shared-image',
+          imageScaleMode: 'CROP' as const,
+          imageTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+        }
+        const second = {
+          ...first,
+          imageTransform: { ...first.imageTransform, m02: 0.25 }
+        }
+        const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+          fills: [first, second]
+        })
+        const preview = editor.beginNodePreview('Crop image')
+        preview.update(node.id, {
+          fills: [{ ...first, imageTransform: { ...first.imageTransform, m02: 0.25 } }, second]
+        })
+        const previewedFirst = node.fills[0]
+        const externallyEditedSecond = { ...second, opacity: 0.4 }
+        editor.graph.updateNode(node.id, { fills: [previewedFirst, externallyEditedSecond] })
+
+        if (terminal === 'cancel') preview.cancel()
+        else preview.commit()
+
+        expect(node.fills[0]?.imageTransform?.m02).toBe(terminal === 'cancel' ? 0 : 0.25)
+        expect(node.fills[1]).toEqual(externallyEditedSecond)
+        if (terminal === 'commit') {
+          editor.undoAction()
+          expect(node.fills[0]?.imageTransform?.m02).toBe(0)
+          expect(node.fills[1]).toEqual(externallyEditedSecond)
+        }
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+
+  test.each(['cancel', 'commit'] as const)(
     '%s does not give a removed preview target an ambiguous duplicate survivor',
     (terminal) => {
       const editor = createEditor()

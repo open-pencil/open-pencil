@@ -23,13 +23,30 @@ function sameValue(left: unknown, right: unknown): boolean {
   return left === MISSING || right === MISSING ? left === right : isEqual(left, right)
 }
 
+function arrayReferenceAt(references: unknown, index: number): unknown {
+  return Array.isArray(references) ? references[index] : undefined
+}
+
+function objectReferenceAt(references: unknown, key: string): unknown {
+  return isPlainObject(references) ? Reflect.get(references, key) : undefined
+}
+
 function ownedArrayMatches(
   before: readonly unknown[],
   after: readonly unknown[],
-  live: readonly unknown[]
+  live: readonly unknown[],
+  references?: readonly unknown[]
 ): Map<number, number> {
   if (before.length !== after.length) return new Map()
   const reserved = new Set<number>()
+  const referenced = before.flatMap((item, index) => {
+    if (sameValue(item, after[index])) return []
+    const reference = references?.[index]
+    if (reference === undefined) return []
+    const matches = live.flatMap((value, liveIndex) => (value === reference ? [liveIndex] : []))
+    return matches.length === 1 ? [[index, matches[0]] as const] : []
+  })
+  for (const [, liveIndex] of referenced) reserved.add(liveIndex)
   for (const [index, item] of before.entries()) {
     if (!sameValue(item, after[index])) continue
     for (const match of strongestPreviewCorrespondences(item, after[index], live))
@@ -38,6 +55,8 @@ function ownedArrayMatches(
 
   const candidates = before.flatMap((item, index) => {
     if (sameValue(item, after[index])) return []
+    const exact = referenced.find(([ownedIndex]) => ownedIndex === index)
+    if (exact) return [[index, exact[1]] as const]
     const match = bestPreviewCorrespondence(item, after[index], live, reserved)
     return match === null ? [] : [[index, match] as const]
   })
@@ -150,14 +169,27 @@ function ownedPreviewValue(
   before: unknown,
   after: unknown,
   live: unknown,
-  side: 'before' | 'after'
+  side: 'before' | 'after',
+  references?: unknown
 ): unknown {
   if (sameValue(before, after)) return live
   if (sameValue(after, live)) return side === 'before' ? before : after
   if (Array.isArray(before) && Array.isArray(after) && Array.isArray(live)) {
     const result = [...live]
-    for (const [index, liveIndex] of ownedArrayMatches(before, after, live)) {
-      result[liveIndex] = ownedPreviewValue(before[index], after[index], live[liveIndex], side)
+    const matches = ownedArrayMatches(
+      before,
+      after,
+      live,
+      Array.isArray(references) ? references : undefined
+    )
+    for (const [index, liveIndex] of matches) {
+      result[liveIndex] = ownedPreviewValue(
+        before[index],
+        after[index],
+        live[liveIndex],
+        side,
+        arrayReferenceAt(references, index)
+      )
     }
     return result
   }
@@ -177,7 +209,8 @@ function ownedPreviewValue(
         before !== MISSING && Object.hasOwn(before, key) ? Reflect.get(before, key) : MISSING,
         Object.hasOwn(after, key) ? Reflect.get(after, key) : MISSING,
         Object.hasOwn(live, key) ? Reflect.get(live, key) : MISSING,
-        side
+        side,
+        objectReferenceAt(references, key)
       )
       if (next === MISSING) Reflect.deleteProperty(result, key)
       else Reflect.set(result, key, next)
@@ -203,6 +236,7 @@ export function createNodePreviewActions(
     const graph = ctx.graph
     const originals = new Map<string, Partial<SceneNode>>()
     const previewed = new Map<string, Partial<SceneNode>>()
+    const previewReferences = new Map<string, Partial<SceneNode>>()
     const targets = new Set<string>()
     const layoutOnly = new Set<string>()
     const editedBefore = new Map<string, { fields: string[]; previewFields: Set<string> }>()
@@ -223,9 +257,17 @@ export function createNodePreviewActions(
       if (keys.length) Object.assign(previous, structuredClone(pick(node, keys)))
       originals.set(node.id, previous)
       const after = previewed.get(node.id) ?? {}
-      for (const key of Object.keys(changes) as (keyof SceneNode)[])
+      const references = previewReferences.get(node.id) ?? {}
+      for (const key of Object.keys(changes) as (keyof SceneNode)[]) {
         Reflect.set(after, key, structuredClone(changes[key]))
+        Reflect.set(
+          references,
+          key,
+          Array.isArray(changes[key]) ? Array.from(changes[key]) : changes[key]
+        )
+      }
       previewed.set(node.id, after)
+      previewReferences.set(node.id, references)
     }
 
     // Fields count as edited while previewed, as a committed edit marks them, so the preview's
@@ -267,6 +309,7 @@ export function createNodePreviewActions(
       for (const [id, previous] of originals) {
         const node = graph.getNode(id)
         const after = previewed.get(id)
+        const references = previewReferences.get(id)
         if (!node || !after) continue
         const restored: Partial<SceneNode> = {}
         for (const key of Object.keys(previous) as (keyof SceneNode)[]) {
@@ -274,7 +317,8 @@ export function createNodePreviewActions(
             previous[key],
             after[key] === undefined ? previous[key] : after[key],
             node[key],
-            'before'
+            'before',
+            references?.[key]
           )
           if (value !== MISSING) Reflect.set(restored, key, structuredClone(value))
         }
@@ -287,6 +331,15 @@ export function createNodePreviewActions(
       for (const stop of subscriptions) stop()
       endInteraction?.()
       if (current === preview) current = null
+    }
+
+    function releaseCapturedState() {
+      originals.clear()
+      previewed.clear()
+      previewReferences.clear()
+      targets.clear()
+      layoutOnly.clear()
+      editedBefore.clear()
     }
 
     const preview: NodePreview = {
@@ -319,73 +372,109 @@ export function createNodePreviewActions(
       commit() {
         if (closed) return
         try {
-          for (const id of targets) assertNodeEditable(graph, id)
-        } catch (error) {
-          preview.cancel()
-          throw error
-        }
-        const edits: Array<{ id: string; before: Partial<SceneNode>; after: Partial<SceneNode> }> =
-          []
-        for (const [id, before] of originals) {
-          const node = graph.getNode(id)
-          const preview = previewed.get(id)
-          if (!node || !preview) continue
-          const ownedBefore: Partial<SceneNode> = {}
-          const ownedAfter: Partial<SceneNode> = {}
-          for (const key of Object.keys(before) as (keyof SceneNode)[]) {
-            const beforeValue = before[key]
-            const afterValue = preview[key] === undefined ? beforeValue : preview[key]
-            const beforeOwned = ownedPreviewValue(beforeValue, afterValue, node[key], 'before')
-            const afterOwned = ownedPreviewValue(beforeValue, afterValue, node[key], 'after')
-            if (beforeOwned !== MISSING) Reflect.set(ownedBefore, key, structuredClone(beforeOwned))
-            if (afterOwned !== MISSING) Reflect.set(ownedAfter, key, structuredClone(afterOwned))
+          try {
+            for (const id of targets) assertNodeEditable(graph, id)
+          } catch (error) {
+            preview.cancel()
+            throw error
           }
-          if (!isEqual(ownedBefore, ownedAfter))
-            edits.push({ id, before: ownedBefore, after: ownedAfter })
-        }
-        close()
-        if (edits.length === 0) {
-          restoreEditedFields()
-          if (originals.size) ctx.requestRender()
-          return
-        }
-        restoreEditedFields()
-        // Back to what the layers held, so the commit reports each to graph observers before it
-        // changes them, as the other previews do; otherwise a saved .fig sees no change.
-        for (const edit of edits) graph.updateNodePreview(edit.id, structuredClone(edit.before))
-        // Published as one recorded edit, the complete preview delta, including layout children
-        // and implicit edits.
-        recordEdit(ctx, { label, selection: 'keep' }, () => {
-          for (const edit of edits) {
-            const update = () => graph.updateNode(edit.id, structuredClone(edit.after))
-            if (!layoutOnly.has(edit.id)) {
-              update()
-              continue
+          const edits: Array<{
+            id: string
+            before: Partial<SceneNode>
+            after: Partial<SceneNode>
+          }> = []
+          try {
+            for (const [id, before] of originals) {
+              const node = graph.getNode(id)
+              const preview = previewed.get(id)
+              const references = previewReferences.get(id)
+              if (!node || !preview) continue
+              const ownedBefore: Partial<SceneNode> = {}
+              const ownedAfter: Partial<SceneNode> = {}
+              for (const key of Object.keys(before) as (keyof SceneNode)[]) {
+                const beforeValue = before[key]
+                const afterValue = preview[key] === undefined ? beforeValue : preview[key]
+                const beforeOwned = ownedPreviewValue(
+                  beforeValue,
+                  afterValue,
+                  node[key],
+                  'before',
+                  references?.[key]
+                )
+                const afterOwned = ownedPreviewValue(
+                  beforeValue,
+                  afterValue,
+                  node[key],
+                  'after',
+                  references?.[key]
+                )
+                if (beforeOwned !== MISSING)
+                  Reflect.set(ownedBefore, key, structuredClone(beforeOwned))
+                if (afterOwned !== MISSING)
+                  Reflect.set(ownedAfter, key, structuredClone(afterOwned))
+              }
+              if (!isEqual(ownedBefore, ownedAfter))
+                edits.push({ id, before: ownedBefore, after: ownedAfter })
             }
-            graph.withLayoutMutations(update)
-            // A size layout gave a frame comes back with the places it gave the frame's layers.
-            const node = graph.getNode(edit.id)
-            if (node) restoredHuggedSize(node)
+          } catch (error) {
+            preview.cancel()
+            throw error
           }
-          refitBooleansAroundLayers(ctx, targets)
-        })
-        ctx.requestRender()
+          const hadOriginals = originals.size > 0
+          close()
+          if (edits.length === 0) {
+            restoreEditedFields()
+            if (hadOriginals) ctx.requestRender()
+            return
+          }
+          restoreEditedFields()
+          // Back to what the layers held, so the commit reports each to graph observers before it
+          // changes them, as the other previews do; otherwise a saved .fig sees no change.
+          for (const edit of edits) graph.updateNodePreview(edit.id, structuredClone(edit.before))
+          // Published as one recorded edit, the complete preview delta, including layout children
+          // and implicit edits.
+          recordEdit(ctx, { label, selection: 'keep' }, () => {
+            for (const edit of edits) {
+              const update = () => graph.updateNode(edit.id, structuredClone(edit.after))
+              if (!layoutOnly.has(edit.id)) {
+                update()
+                continue
+              }
+              graph.withLayoutMutations(update)
+              // A size layout gave a frame comes back with the places it gave the frame's layers.
+              const node = graph.getNode(edit.id)
+              if (node) restoredHuggedSize(node)
+            }
+            refitBooleansAroundLayers(ctx, targets)
+          })
+          ctx.requestRender()
+        } finally {
+          releaseCapturedState()
+        }
       },
       reset() {
         if (closed) {
           return
         }
-        restoreOriginals()
-        if (originals.size) {
-          ctx.requestRepaint()
+        const hadOriginals = originals.size > 0
+        try {
+          restoreOriginals()
+          if (hadOriginals) ctx.requestRepaint()
+        } finally {
+          releaseCapturedState()
         }
       },
       cancel() {
         if (closed) return
-        close()
-        restoreOriginals()
-        // Reconcile retained/tiled resources once; cancellation publishes no committed node edits.
-        if (originals.size) ctx.requestRender()
+        const hadOriginals = originals.size > 0
+        try {
+          close()
+          restoreOriginals()
+          // Reconcile retained/tiled resources once; cancellation publishes no committed node edits.
+          if (hadOriginals) ctx.requestRender()
+        } finally {
+          releaseCapturedState()
+        }
       }
     }
     for (const event of ['selection:changed', 'page:changed', 'graph:replaced'] as const) {
