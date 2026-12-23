@@ -49,6 +49,27 @@ test.describe('typography details', () => {
     expect((await text.details()).textUnderlineOffset).toBeNull()
   })
 
+  test('retyping the same underline offset adds nothing to undo', async ({ page }) => {
+    const text = typeDetailsDriver(page)
+    await text.open()
+    const typography = page.getByRole('region', { name: 'Typography' })
+    await typography.getByRole('button', { name: /^Underline/ }).click()
+    const offset = typography.locator('[data-property="textUnderlineOffset"]')
+    const retype = async (value: string) => {
+      await offset.click()
+      await page.keyboard.press('ControlOrMeta+a')
+      // One input event, as a paste sends, so no shorter number is previewed on the way.
+      await page.keyboard.insertText(value)
+      await page.keyboard.press('Enter')
+    }
+    await retype('4')
+    await retype('2.5')
+    await retype('2.50')
+    expect((await text.details()).textUnderlineOffset).toEqual({ value: 2.5, unit: 'PIXELS' })
+    await text.undo()
+    expect((await text.details()).textUnderlineOffset).toEqual({ value: 4, unit: 'PIXELS' })
+  })
+
   test('vertical trim sets cap height to baseline, and undoes', async ({ page }) => {
     const text = typeDetailsDriver(page)
     await text.open()
