@@ -1,1 +1,1 @@
-- Sticky notes, shapes with text, and connectors inside a component keep their text and lines when a `.fig` file is opened, in the component and in its instances, instead of losing them after a save.
+- Sticky notes, shapes with text, and connectors in an instance of a component keep their text and lines when a `.fig` file is opened, instead of losing them.
