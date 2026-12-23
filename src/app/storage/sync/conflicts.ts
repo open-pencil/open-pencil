@@ -1,3 +1,5 @@
+import { createDeferred } from '@open-pencil/std/async'
+
 import { createStorageAdapter, storageLocationOf } from '@/app/integrations/storage'
 import { createCanvasId } from '@/app/storage/id'
 import {
@@ -12,8 +14,10 @@ import {
   seedStorageCanvasFromRemote
 } from '@/app/storage/sync/persist'
 import { queuedSaves, readQueuedSave } from '@/app/storage/sync/queued'
+import { inEngineTurn } from '@/app/storage/sync/turns'
 import {
   isParkedJob,
+  runnableJobs,
   type OutboxJob,
   type RoomSaveMark,
   type StorageConflict,
@@ -262,40 +266,79 @@ async function takeStoredOver(
   return { bytes: content.bytes, base: { localRevision, remoteRevision: content.revision } }
 }
 
+/** How many times a restore lets uploads that wait settle before it gives up on them. */
+const RESTORE_SETTLE_ROUNDS = 3
+
+/**
+ * A restore found a save made outside the room still uploading, after letting uploads settle, and
+ * took nothing: the server's revision would move past what it downloads. A later restore takes it.
+ */
+export class RestoreUnsettledError extends Error {
+  constructor(canvasId: string) {
+    super(`The restore of ${canvasId} cannot settle while a save is still uploading`)
+    this.name = 'RestoreUnsettledError'
+  }
+}
+
+/**
+ * Whether a save of the document other than the room's `roomSaves` could still upload on its own:
+ * the first of them, unless it waits for the person, as a conflict does.
+ */
+async function waitsToUpload(canvasId: string, roomSaves: ReadonlySet<number>): Promise<boolean> {
+  const others = (await queuedSaves(getOutbox(), canvasId)).filter(
+    (job) => !roomSaves.has(job.revision)
+  )
+  const first = runnableJobs(others).at(0)
+  return first !== undefined && !isParkedJob(first)
+}
+
 /**
  * Makes the provider's current revision this device's copy, as after the document was restored to
  * a version elsewhere, dropping the room's own queued saves `roomSaves`, whose edits the room
- * leaves behind. A save made outside the room stays queued, and the copy with it, and conflicts in
- * turn with the restored revision. Returns the bytes, which another tab of the document may
- * overwrite in the local copy at any moment, and the revision they are.
+ * leaves behind. A save made outside the room that waits for the person stays queued, and the copy
+ * with it, and conflicts in turn with the restored revision; one that could still upload is let
+ * upload first, so the copy takes what the server holds once it has. Returns the bytes, which
+ * another tab of the document may overwrite in the local copy at any moment, and the revision they
+ * are. Refuses with `RestoreUnsettledError`, taking nothing, while such a save keeps waiting.
  */
 export async function adoptStoredVersion(
   canvasId: string,
   roomSaves: ReadonlySet<number>
 ): Promise<StorageContentWithBase> {
   const store = getLocalCanvasStore()
-  for (;;) {
-    const meta = await store.getMeta(canvasId)
-    if (!meta) throw new Error('This device has no copy of the document')
-    const location = storageLocationOf(meta)
-    const content = await createStorageAdapter(location).getDocument(canvasId)
-    await dropCanvasSaves(canvasId, roomSaves)
-    // Only while nothing has uploaded since the download was asked for: a save that uploads
-    // meanwhile, as one set aside behind the room's, stores a newer revision than was downloaded.
-    const unlessSyncedSince = (meta.syncedRevision ?? 0) + 1
-    // A room's save the copy holds goes with the room, even while a save made outside it waits,
-    // set aside, to upload in turn: the copy is the restored version then, not a save nothing sends.
-    const copy = await store.getMeta(canvasId)
-    const localRevision =
-      copy && roomSaves.has(copy.revision)
-        ? await seedOver(copy, content, copy.revision, unlessSyncedSince)
-        : await seedUnlessWaiting(meta, content, meta.revision, unlessSyncedSince)
-    // That upload is the server's revision now, which is downloaded again.
-    const uploaded = (await store.getMeta(canvasId))?.syncedRevision !== meta.syncedRevision
-    if (localRevision === null && uploaded) continue
-    emitStorageWorkspaceEvent({ ...location, documentId: canvasId, kind: 'changed' })
-    return { bytes: content.bytes, base: { localRevision, remoteRevision: content.revision } }
+  for (let round = 0; round < RESTORE_SETTLE_ROUNDS; round++) {
+    // Uploads that wait go first, outside the engines' turn, which their pumps take.
+    await kickSyncEngine()
+    const adopted = createDeferred<StorageContentWithBase | null>()
+    // In the engines' turn, as an upload is, in every window: no save is sent or recorded between
+    // the check, the download, and the copy taking it.
+    await inEngineTurn(async () => {
+      if (await waitsToUpload(canvasId, roomSaves)) {
+        adopted.resolve(null)
+        return
+      }
+      const meta = await store.getMeta(canvasId)
+      if (!meta) throw new Error('This device has no copy of the document')
+      const location = storageLocationOf(meta)
+      const content = await createStorageAdapter(location).getDocument(canvasId)
+      await dropCanvasSaves(canvasId, roomSaves)
+      // A room's save the copy holds goes with the room, even while a save made outside it waits
+      // for the person: the copy is the restored version then, not a save nothing sends.
+      const copy = await store.getMeta(canvasId)
+      const localRevision =
+        copy && roomSaves.has(copy.revision)
+          ? await seedOver(copy, content)
+          : await seedUnlessWaiting(meta, content)
+      emitStorageWorkspaceEvent({ ...location, documentId: canvasId, kind: 'changed' })
+      adopted.resolve({
+        bytes: content.bytes,
+        base: { localRevision, remoteRevision: content.revision }
+      })
+    })
+    const result = await adopted.promise
+    if (result) return result
   }
+  throw new RestoreUnsettledError(canvasId)
 }
 
 /**
