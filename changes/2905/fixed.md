@@ -1,0 +1,1 @@
+- Tools called by an AI chat or an MCP client no longer change a document that is open read-only.

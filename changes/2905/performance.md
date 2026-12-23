@@ -1,0 +1,1 @@
+- The desktop and web apps load the chat panel when it is first opened, and offer a reload when it cannot be downloaded.
