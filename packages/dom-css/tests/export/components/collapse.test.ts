@@ -13,11 +13,26 @@ import {
   render as renderReact,
   typeErrors
 } from '#dom-css-tests/export/components/tsx'
+import { exportStorybook } from '#dom-css/index'
 
 import { cssRules, fileText } from '@open-pencil/test-support/dom-css'
 
 afterAll(removeVueApp)
 afterAll(removeReactApp)
+
+/** What the sliding layer needs only while its height animates, in both frames of each. */
+const SLIDING = 'overflow: hidden; flex-shrink: 0; box-sizing: border-box;'
+const CLOSED = 'height: 0; min-height: 0; padding-block: 0; border-block-width: 0;'
+
+/** Every `@keyframes` of a sheet, by name: what its `from` and `to` declare. */
+function keyframes(source: string): Map<string, Set<string>> {
+  const found = new Map<string, Set<string>>()
+  for (const [, name = '', body = ''] of source.matchAll(/@keyframes (\S+) \{ (.*\}) \}/g))
+    found.set(name, (found.get(name) ?? new Set()).add(body))
+  return found
+}
+
+const frames = (from: string, to: string) => new Set([`from { ${from} } to { ${to} }`])
 
 describe('sliding content in Vue components', () => {
   test('a collapsible with a transition slides its content open and closed', async () => {
@@ -25,19 +40,24 @@ describe('sliding content in Vue components', () => {
     const source = fileText(files, 'Disclosure.vue')
     const rules = cssRules(source.slice(source.indexOf('<style')))
     const content = rules.get('.disclosure .disclosure__content')
-    expect(content?.overflow).toBe('hidden')
+    // The design does not clip, so neither does the content once it is open.
+    expect(content?.overflow).toBeUndefined()
     expect(content?.display).toBeUndefined()
     for (const state of ['open', 'closed']) {
       const rule = rules.get(`.disclosure .disclosure__content[data-state="${state}"]`)
       const name = state === 'open' ? 'open' : 'close'
       expect(rule?.animation).toBe(`disclosure-content-${name} 200ms ease-out`)
     }
-    expect(rules.get('.disclosure .disclosure__content[hidden]')?.display).toBe('none')
+    // Important, so that no rule for a combination of variants shows it once it has closed.
     expect(source).toContain(
-      '@keyframes disclosure-content-open { from { height: 0; min-height: 0; padding-block: 0; border-block-width: 0; } to { height: var(--reka-collapsible-content-height); } }'
+      '.disclosure .disclosure__content[hidden] { display: none !important; }'
     )
-    expect(source).toContain(
-      '@keyframes disclosure-content-close { from { height: var(--reka-collapsible-content-height); } to { height: 0; min-height: 0; padding-block: 0; border-block-width: 0; } }'
+    const open = 'height: var(--reka-collapsible-content-height);'
+    expect(keyframes(source)).toEqual(
+      new Map([
+        ['disclosure-content-open', frames(`${CLOSED} ${SLIDING}`, `${open} ${SLIDING}`)],
+        ['disclosure-content-close', frames(`${open} ${SLIDING}`, `${CLOSED} ${SLIDING}`)]
+      ])
     )
     // Closed content is still hidden once nothing animates.
     expect(await renderVue(component)).toMatch(/<div class="disclosure__content"[^>]* hidden/)
@@ -48,13 +68,14 @@ describe('sliding content in Vue components', () => {
     const source = fileText(files, 'Disclosure.vue')
     const attribute = /<CollapsibleContent class="([^"]*)"/.exec(source)?.[1] ?? ''
     const classes = attribute.replaceAll('&amp;', '&').split(' ')
-    expect(classes).toContain('overflow-hidden')
+    expect(classes).not.toContain('overflow-hidden')
     expect(classes).not.toContain('hidden')
     expect(classes).toContain('data-[state=open]:animate-[disclosure-content-open_200ms_ease-out]')
     expect(classes).toContain(
       'data-[state=closed]:animate-[disclosure-content-close_200ms_ease-out]'
     )
-    expect(classes).toContain('[&[hidden]]:hidden')
+    // Without Tailwind's preflight, nothing else keeps a two-variant display rule from showing it.
+    expect(classes).toContain('[&[hidden]]:hidden!')
     // Scoping would rename the keyframes the utilities name.
     expect(source).toMatch(/<style>\s*@keyframes disclosure-content-open /)
   })
@@ -66,22 +87,43 @@ describe('sliding content in Vue components', () => {
     const { files } = await generateVue(fixture)
     const source = fileText(files, 'Disclosure.vue')
     // The gap closes with the height, rather than jumping away once the content is hidden.
-    expect(source).toContain(
-      'to { height: 0; min-height: 0; padding-block: 0; border-block-width: 0; margin-top: calc(-1 * 8px); }'
-    )
-    expect(source).toContain(
-      'from { height: 0; min-height: 0; padding-block: 0; border-block-width: 0; margin-top: calc(-1 * 8px); }'
+    const closed = `${CLOSED} margin-top: calc(-1 * 8px); ${SLIDING}`
+    const open = `height: var(--reka-collapsible-content-height); ${SLIDING}`
+    expect(keyframes(source)).toEqual(
+      new Map([
+        ['disclosure-content-open-gap-8px', frames(closed, open)],
+        ['disclosure-content-close-gap-8px', frames(open, closed)]
+      ])
     )
   })
 
+  test('two components of one name keep their own keyframes', async () => {
+    // Tailwind styling shares keyframes between components, so names may only meet where they agree.
+    const first = eased(collapsibleSet())
+    const second = eased(collapsibleSet(first.graph))
+    for (const variant of second.graph.getChildren(second.set.id))
+      second.graph.updateNode(variant.id, { layoutMode: 'VERTICAL', itemSpacing: 8 })
+    const files = await exportStorybook(second.graph, { framework: 'vue', styling: 'tailwind' })
+    const sheets = files.filter((file) => file.path.endsWith('.vue'))
+    expect(sheets).toHaveLength(2)
+    const all = keyframes(sheets.map((file) => String(file.content)).join('\n'))
+    expect([...all.keys()].sort()).toEqual([
+      'disclosure-content-close',
+      'disclosure-content-close-gap-8px',
+      'disclosure-content-open',
+      'disclosure-content-open-gap-8px'
+    ])
+    for (const bodies of all.values()) expect(bodies.size).toBe(1)
+  })
+
   test('sliding content keeps its height in a stack too short for it', async () => {
-    // Clipping lets flexbox shrink a layer to nothing, which Figma never does.
+    // Flexbox may shrink a layer with nothing in it, which Figma never does.
     const { files } = await generateVue(eased(collapsibleSet()))
     const source = fileText(files, 'Disclosure.vue')
     const content = cssRules(source.slice(source.indexOf('<style'))).get(
       '.disclosure .disclosure__content'
     )
-    expect(content).toMatchObject({ overflow: 'hidden', 'flex-shrink': '0' })
+    expect(content).toMatchObject({ 'flex-shrink': '0' })
   })
 
   test('a collapsible without a transition shows and hides its content at once', async () => {
@@ -116,8 +158,8 @@ describe('sliding content in React components', () => {
     expect(rules.get('.disclosure .disclosure__content[data-state="closed"]')?.animation).toBe(
       'disclosure-content-close 200ms ease-out'
     )
-    expect(sheet).toContain(
-      '@keyframes disclosure-content-open { from { height: 0; min-height: 0; padding-block: 0; border-block-width: 0; } to { height: var(--radix-collapsible-content-height); } }'
+    expect(keyframes(sheet).get('disclosure-content-open')).toEqual(
+      frames(`${CLOSED} ${SLIDING}`, `height: var(--radix-collapsible-content-height); ${SLIDING}`)
     )
     expect(await typeErrors(folder, 'Disclosure')).toEqual([])
     expect(renderReact(component)).toMatch(/<div[^>]* hidden=""/)

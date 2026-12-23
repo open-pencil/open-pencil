@@ -38,8 +38,9 @@ export function collapseContent(
   const open = stateStyles(graph, set, { ...options, holding: { type: 'state', value: 'open' } })
   const drawn = open && allElements(open.root).find((element) => element.key === content.key)
   if (!drawn) return
-  // Clipping would let flexbox shrink it in a stack too short for it, which Figma never does.
-  drawn.base = { 'flex-shrink': '0', ...drawn.base, overflow: 'hidden' }
+  // Its height is what it slides to, so a stack too short for it must not shrink it, as Figma
+  // never does.
+  drawn.base = { 'flex-shrink': '0', ...drawn.base }
   drawn.collapses = { ...transition, gap: gapAbove(parent, content) }
   replaceElement(styles.root, content, drawn)
 }

@@ -12,6 +12,12 @@ export type Primitives = 'reka' | 'radix'
 
 const STATES = ['open', 'closed'] as const
 
+/**
+ * What a layer needs while its height animates, whatever its variants set: it is clipped to
+ * that height, which a stack must not shrink and which counts its padding.
+ */
+const WHILE_SLIDING = 'overflow: hidden; flex-shrink: 0; box-sizing: border-box;'
+
 /** The animation each `data-state` of a sliding layer plays, named after the layer's class. */
 export function collapseAnimations(
   element: StateElement,
@@ -21,8 +27,11 @@ export function collapseAnimations(
   if (!collapses) return []
   // Tailwind reads `_` in an arbitrary value as a space, so the name has none.
   const layer = className.replace(/_+/g, '-')
+  // Components of one name share their keyframes where Tailwind styles them, and the gap is
+  // part of what a keyframe does, so also of its name.
+  const gap = collapses.gap?.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')
   return STATES.map((state) => {
-    const name = `${layer}-${state === 'open' ? 'open' : 'close'}`
+    const name = `${layer}-${state === 'open' ? 'open' : 'close'}${gap ? `-gap-${gap}` : ''}`
     return { state, name, animation: `${name} ${collapses.duration} ${collapses.easing}` }
   })
 }
@@ -37,11 +46,11 @@ export function collapseKeyframes(styles: StateStyles, primitives: Primitives): 
     const gap = element.collapses?.gap
     // Padding and borders would hold the box open, and a stack's gap would jump away at the end.
     const margin = gap ? ` margin-top: calc(-1 * ${gap});` : ''
-    const closed = `height: 0; min-height: 0; padding-block: 0; border-block-width: 0;${margin}`
-    return collapseAnimations(element, classes.get(element) ?? '').map(({ state, name }) =>
-      state === 'open'
-        ? `@keyframes ${name} { from { ${closed} } to { height: ${height}; } }`
-        : `@keyframes ${name} { from { height: ${height}; } to { ${closed} } }`
-    )
+    const closed = `height: 0; min-height: 0; padding-block: 0; border-block-width: 0;${margin} ${WHILE_SLIDING}`
+    const open = `height: ${height}; ${WHILE_SLIDING}`
+    return collapseAnimations(element, classes.get(element) ?? '').map(({ state, name }) => {
+      const [from, to] = state === 'open' ? [closed, open] : [open, closed]
+      return `@keyframes ${name} { from { ${from} } to { ${to} } }`
+    })
   })
 }

@@ -83,6 +83,7 @@ export async function stateStylesToCSS(
   const classes = layerClassNames(styles)
   const portal = new Set(styles.portal ? allElements(styles.portal) : [])
   const rules: { order: number; selector: string; style: DesignStyleDeclaration }[] = []
+  const hidden: string[] = []
   for (const [element, className] of classes) {
     // A portal's layers are not inside the root, so they are selected from the portal.
     const scope = styles.portal && portal.has(element) ? styles.portal : styles.root
@@ -112,13 +113,9 @@ export async function stateStylesToCSS(
       const selector = `.${rootClass}${own}[data-state=${quoted(state)}]`
       rules.push({ order: 0, selector, style: { animation } })
     }
-    // Last, so that once it has closed no variant's `display` shows it again.
-    if (slides.length > 0)
-      rules.push({
-        order: Number.MAX_SAFE_INTEGER,
-        selector: `.${rootClass}${own}[hidden]`,
-        style: { display: 'none' }
-      })
+    // Important, so that once it has closed no rule for a combination of variants shows it
+    // again; written as text, since the object model takes no priority with a value.
+    if (slides.length > 0) hidden.push(`.${rootClass}${own}[hidden] { display: none !important; }`)
   }
   const sheet = await writableStyleSheet()
   const after = new Map<number, string>()
@@ -139,6 +136,7 @@ export async function stateStylesToCSS(
     document: { type: 'document', children: [designNode(styles.root, classes)] },
     css: [
       ...sheet.rules().flatMap((rule, index) => compact([rule, after.get(index)])),
+      ...hidden,
       // Fixed text with the layer's class and a gap's length, which need no object model.
       ...collapseKeyframes(styles, primitives)
     ].join('\n')

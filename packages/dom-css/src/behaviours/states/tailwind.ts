@@ -115,6 +115,12 @@ function writtenBy(
   return written
 }
 
+const important = ({ className, bare, ...utility }: StateUtility): StateUtility => ({
+  ...utility,
+  className: `${className}!`,
+  bare: `${bare}!`
+})
+
 function utilities(
   style: DesignStyleDeclaration,
   options: WrittenOptions,
@@ -215,8 +221,10 @@ function elementUtilities(
   const slides = collapseAnimations(node, className)
   for (const { state, animation } of slides)
     appendAll(base, utilities({ animation }, options, `data-[state=${state}]:`))
-  // Hidden once it has closed, whatever `display` it has.
-  if (slides.length > 0) appendAll(base, utilities({ display: 'none' }, options, '[&[hidden]]:'))
+  // Hidden once it has closed, whatever `display` it has: important, since a rule under two
+  // props outranks the attribute where Tailwind's preflight is not there to say so.
+  if (slides.length > 0)
+    appendAll(base, utilities({ display: 'none' }, options, '[&[hidden]]:').map(important))
   return { base, byProps }
 }
 
