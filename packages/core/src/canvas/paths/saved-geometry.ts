@@ -1,4 +1,4 @@
-import type { Path, PathBuilder } from '@open-pencil/canvaskit'
+import type { Path } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { nodeHasRadius } from '@open-pencil/scene-graph/corners'
 import {
@@ -10,17 +10,13 @@ import {
 
 import { baseShapePath, makeBooleanOperationPath, strokeSourcePath } from '#core/canvas/boolean'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
-import {
-  getStrokeCapEntity,
-  getStrokeJoinEntity,
-  normalizeDashPattern
-} from '#core/canvas/strokes/draw'
+import { dashCycle, getStrokeCapEntity, getStrokeJoinEntity } from '#core/canvas/strokes/draw'
 import { makeLineSegmentPath } from '#core/canvas/strokes/line'
 import { dashPath } from '#core/canvas/strokes/outlined-dashes'
 import { sideStrokeRingPath } from '#core/canvas/strokes/sides'
 import { isOpenVector } from '#core/vector/connectivity'
 
-import { appendVerb, forEachVerb } from './verbs'
+import { pathContours } from './verbs'
 
 // The geometry Figma's plugin API reports for a layer (`fillGeometry`, `strokeGeometry`), in the
 // layer's own box. Measured in Figma desktop 126.
@@ -89,7 +85,7 @@ export function strokeBand(
   stroke: Stroke,
   source: Path | null = strokeSource(r, graph, node)
 ): Path | null {
-  const pattern = normalizeDashPattern(stroke.dashPattern)
+  const pattern = dashCycle(stroke.dashPattern)
   const centred = stroke.align === 'CENTER' || isOpenVector(node)
   const scale = centred ? 1 : 2
   if (!source) return null
@@ -133,7 +129,7 @@ function dashedContours(
   options: Parameters<Path['makeStroked']>[0]
 ): Path | null {
   const builder = new r.ck.PathBuilder()
-  for (const { path, closed } of contours(r, source)) {
+  for (const { path, closed } of pathContours(r.ck, source)) {
     const dashes = dashPath(r, path, pattern, options, closed)
     path.delete()
     if (!dashes) continue
@@ -141,27 +137,6 @@ function dashedContours(
     dashes.delete()
   }
   return builder.detachAndDelete()
-}
-
-/** Each contour of `source` as a path of its own, and whether it closes. */
-function contours(r: SkiaRenderer, source: Path): { path: Path; closed: boolean }[] {
-  const found: { path: Path; closed: boolean }[] = []
-  let current: { builder: PathBuilder; closed: boolean } | null = null
-  const finish = () => {
-    if (current) found.push({ path: current.builder.detachAndDelete(), closed: current.closed })
-    current = null
-  }
-  forEachVerb(r.ck, source, (verb, a) => {
-    if (verb === r.ck.MOVE_VERB) {
-      finish()
-      current = { builder: new r.ck.PathBuilder(), closed: false }
-    }
-    if (!current) return
-    if (verb === r.ck.CLOSE_VERB) current.closed = true
-    appendVerb(r.ck, current.builder, verb, a)
-  })
-  finish()
-  return found
 }
 
 /**
