@@ -10,7 +10,6 @@ import {
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 
-import { unitedPath } from '#core/canvas/paths/union'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import {
   arrowHeadPath,
@@ -90,24 +89,41 @@ function lineOutline(
   stroke: Stroke,
   cap: StrokeCap
 ): Path | null {
-  const pieces: Path[] = []
+  // Stroked as one path, its dashes fill once however many there are.
+  const centre = new r.ck.PathBuilder()
   for (const [a, b] of dashes) {
-    const builder = new r.ck.PathBuilder()
-    builder.moveTo(a.x, a.y)
-    builder.lineTo(b.x, b.y)
-    const line = builder.detachAndDelete()
-    const outline = line.makeStroked({ width: stroke.weight, cap: getStrokeCapEntity(r, cap) })
-    line.delete()
-    if (outline) pieces.push(outline)
+    centre.moveTo(a.x, a.y)
+    centre.lineTo(b.x, b.y)
   }
+  const line = centre.detachAndDelete()
+  const shaft = line.makeStroked({ width: stroke.weight, cap: getStrokeCapEntity(r, cap) })
+  line.delete()
+  const ends = new r.ck.PathBuilder()
   for (const head of heads) {
     const outline = arrowHeadPath(r, head, stroke.weight)
-    if (outline) pieces.push(outline)
+    if (!outline) continue
+    ends.addPath(outline)
+    outline.delete()
   }
-  if (pieces.length === 0) return null
-  const joined = unitedPath(r, pieces)
-  for (const piece of pieces) piece.delete()
-  return joined
+  const headsPath = ends.detachAndDelete()
+  if (!shaft) return headsPath
+  if (heads.length === 0) {
+    headsPath.delete()
+    return shaft
+  }
+  const joined = r.ck.Path.MakeFromOp(shaft, headsPath, r.ck.PathOp.Union)
+  if (joined) {
+    shaft.delete()
+    headsPath.delete()
+    return joined
+  }
+  // Without a union the pieces still draw, only darker where they overlap.
+  const both = new r.ck.PathBuilder()
+  both.addPath(shaft)
+  both.addPath(headsPath)
+  shaft.delete()
+  headsPath.delete()
+  return both.detachAndDelete()
 }
 
 function fillLineOutline(

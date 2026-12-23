@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { makeSceneGraph, firstPageId } from '@open-pencil/test-support/scene'
 
-import { exportSVG, exportSVGOrThrow, renderNodesToSVGOrThrow } from '../helpers'
+import { exportSVG, exportSVGOrThrow, renderNodesToSVGOrThrow, svgOf } from '../helpers'
 
 describe('renderNodesToSVG()', () => {
   test('returns null for empty selection', () => {
@@ -365,6 +366,37 @@ describe('renderNodesToSVG()', () => {
     const sides = square.map((_, i) => ({ start: i, end: (i + 1) % square.length }))
     // Too fine a pattern to count draws each side solid, so the dashes join all the way round.
     expect(dashedData(square, sides, [0.001, 0.001])).toBe('M0 0L40 0L40 40L0 40L0 0Z')
+  })
+
+  test('a gradient line keeps its own cap off the line, where a translucent stop would darken', () => {
+    const svg = svgOf((graph, pageId) => {
+      const vectorNetwork = straightNetwork({ x: 0, y: 0 }, { x: 100, y: 0 })
+      vectorNetwork.vertices[0].strokeCap = 'ROUND'
+      const path = graph.createNode('VECTOR', pageId, {
+        width: 100,
+        height: 0,
+        vectorNetwork,
+        strokes: [
+          {
+            type: 'GRADIENT_LINEAR',
+            color: { r: 0, g: 0, b: 0, a: 1 },
+            weight: 20,
+            opacity: 1,
+            visible: true,
+            align: 'CENTER',
+            gradientStops: [
+              { position: 0, color: { r: 0, g: 0, b: 0, a: 0.5 } },
+              { position: 1, color: { r: 0, g: 0, b: 0, a: 1 } }
+            ],
+            gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+          }
+        ]
+      })
+      return [path.id]
+    })
+    // A half circle past the line's start, not a whole one reaching back over it.
+    expect(svg).toContain('M0 10A10 10 0 0 1 0 -10Z')
+    expect(svg).not.toContain('A10 10 0 0 1 0 10Z')
   })
 
   // A curve that sets off at no speed: [10000, 10000] fitted to its 10 000 px gives dashes from

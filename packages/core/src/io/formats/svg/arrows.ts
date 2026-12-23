@@ -86,8 +86,9 @@ export function openPathElements(
   const d = openStrokePath(node, network, stroke, segmentsOf, fitDashes)
   const whole = openStrokePath(node, network, undefined, segmentsOf, fitDashes)
   if (d === whole) return [svg('path', { d, ...common })]
-  // Dashes are drawn as pieces of their own, so the stroke draws each whole.
-  const shaft = svg('path', { d, ...common, fill: 'none', 'stroke-dasharray': undefined })
+  // Fitted dashes are pieces of their own, so the stroke draws each whole.
+  const dashes = fitDashes ? { 'stroke-dasharray': undefined } : {}
+  const shaft = svg('path', { d, ...common, fill: 'none', ...dashes })
   if (common.fill === 'none') return [shaft]
   return [svg('path', { d: whole, ...common, ...NO_STROKE }), shaft]
 }

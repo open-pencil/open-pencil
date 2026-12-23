@@ -109,6 +109,8 @@ export function dashPath(
       if (closed && end > total) {
         appendSegment(r.ck, line, contour.getSegment(0, end - total, true), true)
       }
+      // One dash round the whole loop closes it, so its first corner is joined as a solid one is.
+      if (closed && start < EPSILON && end >= total - EPSILON) line.close()
       const centre = line.detachAndDelete()
       const outline = centre.makeStroked(options)
       centre.delete()

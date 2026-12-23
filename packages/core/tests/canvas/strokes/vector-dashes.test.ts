@@ -119,6 +119,14 @@ test('a vector with dashes of no length or a negative one strokes solid', () => 
   }
 })
 
+test('a dash pattern too fine to fit joins a loop where it starts, as a solid stroke does', () => {
+  // The outer square starts at its top left corner, whose miter reaches the export's first pixel.
+  const [solid] = strokeRow(0, -1, 0, [])
+  const [fine] = strokeRow(0, -1, 0, [0.0001, 0.0001])
+  expect(solid).toBeGreaterThan(50)
+  expect(fine).toBe(solid)
+})
+
 /** Alpha at points of a dashed open path, its stroke 4 px wide. */
 function openPathAlpha(
   points: Vector[],
