@@ -23,6 +23,7 @@ struct Published {
 /// The records with one library key and version, which is empty for none.
 struct Version {
     version: Box<[u8]>,
+    first: RecordId,
     /// The only record with it, or `None` where two share it, which the reader refuses.
     only: Option<RecordId>,
     /// The last record with it, as styles are looked up.
@@ -59,6 +60,7 @@ impl Assets {
                 }
                 None => published.versions.push(Version {
                     version: version.into(),
+                    first: at,
                     only: Some(at),
                     last: at,
                 }),
@@ -94,6 +96,21 @@ impl Assets {
             [version] => version.only,
             _ => None,
         })
+    }
+
+    /// The record an asset reference names, of those sharing a version the first: which records a
+    /// page needs is read so, where a binding refuses such a reference (`resolve`).
+    pub fn first(&self, asset: &AssetRef) -> Option<RecordId> {
+        let (published, exact) = self.find(asset)?;
+        let versioned = asset
+            .version
+            .as_deref()
+            .is_some_and(|version| !version.is_empty());
+        let only = match published.versions.as_slice() {
+            [version] if !versioned => Some(version),
+            _ => None,
+        };
+        exact.or(only).map(|version| version.first)
     }
 
     /// The record a style reference names by key (`referencedStyle`): its exact version, else the

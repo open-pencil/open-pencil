@@ -572,6 +572,28 @@ impl<'a> Properties<'a> {
         Ok(Some(prepared))
     }
 
+    /// A record prepared, with its property definitions that name a parent definition completed
+    /// from its ancestors'.
+    pub fn completed(&self, record: RecordId) -> crate::Result<Option<Rc<NodeChange>>> {
+        let prepared = self.prepared(record)?;
+        let inherits = prepared.as_ref().is_some_and(|whole| {
+            let definitions = whole.component_prop_defs().into_iter().flatten();
+            definitions
+                .into_iter()
+                .any(|definition| definition.parent_prop_def_id.is_some())
+        });
+        if !inherits {
+            return Ok(prepared);
+        }
+        let ancestors = self.ancestor_definitions(record)?;
+        Ok(prepared.map(|mut whole| {
+            if let Some(definitions) = Rc::make_mut(&mut whole).component_prop_defs_mut() {
+                records::inherit(definitions, &ancestors);
+            }
+            whole
+        }))
+    }
+
     /// The style a reference names, by its GUID or else its library key, prepared
     /// (`referencedStyle`). A style the file cannot decode names nothing, and neither does a
     /// record that is no style, which is never prepared: a chain of layers naming each other

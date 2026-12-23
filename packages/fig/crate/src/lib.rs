@@ -190,10 +190,24 @@ impl Document {
         if !core::ptr::eq(expansion.index(), &raw const self.index) {
             return Err(Error::NoOccurrence);
         }
-        let assets = self
-            .assets
-            .get_or_init(|| properties::Assets::new(&self.index, &self.message));
-        Properties::new(expansion, &self.index, &self.schema, &self.message, assets)
+        Properties::new(
+            expansion,
+            &self.index,
+            &self.schema,
+            &self.message,
+            self.assets(),
+        )
+    }
+
+    fn assets(&self) -> &properties::Assets {
+        self.assets
+            .get_or_init(|| properties::Assets::new(&self.index, &self.message))
+    }
+
+    /// The record an asset reference names by library key: its exact version, else the one
+    /// without a version, else the only version. Of records sharing one, the first.
+    pub fn published(&self, asset: &model::AssetRef) -> Option<index::RecordId> {
+        self.assets().first(asset)
     }
 }
 

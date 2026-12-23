@@ -2,8 +2,6 @@
 //! `packages/fig/src/document/dependency-closure.ts`): its own, those of the components, slot
 //! content, styles, shaders, and pattern sources they name, and the containers above each.
 
-use std::collections::HashMap;
-
 use open_pencil_fig::index::{RecordFlags, RecordId};
 use open_pencil_fig::model::{
     AssetRef, ComponentPropAssignment, ComponentPropDef, ComponentPropType, EffectType, GUID,
@@ -24,49 +22,12 @@ pub(super) enum Reached {
     Content,
 }
 
-/// The records needed so far. What one page needed stays needed for the next.
+/// The records one load needs, whatever earlier loads needed.
 pub(super) struct Reach<'d> {
     document: &'d Document,
-    published: Published<'d>,
     records: Vec<Reached>,
     /// Records whose variants, were they a component set, have been considered.
     sets: Vec<bool>,
-}
-
-/// The records a file publishes under a library key, each with its version, in record order.
-struct Published<'d>(HashMap<&'d [u8], Vec<(&'d [u8], RecordId)>>);
-
-impl<'d> Published<'d> {
-    fn of(document: &'d Document) -> Self {
-        let mut published: HashMap<_, Vec<_>> = HashMap::new();
-        for (at, record) in document.index.records.iter_enumerated() {
-            let text = |span: open_pencil_fig::kiwi::Span| &document.message[span.range()];
-            if let Some(key) = record.key {
-                let version = record.version.map(text).unwrap_or_default();
-                published.entry(text(key)).or_default().push((version, at));
-            }
-        }
-        Self(published)
-    }
-
-    /// The record an asset reference names (`createResourceResolver`): its exact version, else
-    /// the one without a version, else the only version. Of records sharing one, the first.
-    fn find(&self, asset: &AssetRef) -> Option<RecordId> {
-        let records = self.0.get(asset.key.as_deref()?.as_bytes())?;
-        let at = |wanted: &[u8]| {
-            let found = records.iter().find(|(version, _)| *version == wanted);
-            found.map(|(_, record)| *record)
-        };
-        let version = asset.version.as_deref().unwrap_or_default().as_bytes();
-        if !version.is_empty() {
-            return at(version);
-        }
-        at(b"").or_else(|| {
-            let (first, record) = records.first()?;
-            let only = records.iter().all(|(version, _)| version == first);
-            only.then_some(*record)
-        })
-    }
 }
 
 impl<'d> Reach<'d> {
@@ -74,7 +35,6 @@ impl<'d> Reach<'d> {
         let count = document.index.records.len();
         Self {
             document,
-            published: Published::of(document),
             records: vec![Reached::Not; count],
             sets: vec![false; count],
         }
@@ -84,11 +44,13 @@ impl<'d> Reach<'d> {
         self.records[usize::from(record)]
     }
 
-    /// Adds what `roots` need, themselves included.
-    pub(super) fn add(
+    /// Starts a load of `roots`: what they need, themselves included.
+    pub(super) fn start(
         &mut self,
         roots: impl IntoIterator<Item = RecordId>,
     ) -> open_pencil_fig::Result<()> {
+        self.records.fill(Reached::Not);
+        self.sets.fill(false);
         let index = &self.document.index;
         let nothing = self.document.expand_nothing();
         let properties = self.document.properties(&nothing)?;
@@ -106,7 +68,7 @@ impl<'d> Reach<'d> {
             self.contain(record);
             pending.extend(index.children(record));
             self.variants(record, &properties, &mut pending)?;
-            if let Some(whole) = properties.prepared(record)? {
+            if let Some(whole) = properties.completed(record)? {
                 self.named(&whole, &mut pending);
             }
         }
@@ -187,7 +149,7 @@ impl<'d> Reach<'d> {
     fn reference(&self, guid: Option<&GUID>, asset: Option<&AssetRef>) -> Option<RecordId> {
         match guid {
             Some(guid) => self.guid(Some(guid)),
-            None => self.published.find(asset?),
+            None => self.document.published(asset?),
         }
     }
 
@@ -232,7 +194,7 @@ impl<'d> Reach<'d> {
             .as_ref()
             .and_then(|values| values.instance_swap_values.as_ref());
         for choice in preferred.into_iter().flatten() {
-            found.extend(self.published.find(&AssetRef {
+            found.extend(self.document.published(&AssetRef {
                 key: choice.key.clone().filter(|key| !key.is_empty()),
                 version: None,
             }));

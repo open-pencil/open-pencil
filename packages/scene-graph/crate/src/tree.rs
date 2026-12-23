@@ -165,8 +165,8 @@ impl<'d> Tree<'d> {
     }
 
     /// Adds a page's layers, by its position in the document's saved page order, with the
-    /// components it uses.
-    pub fn load_page(&mut self, page: usize) -> Result<(), Error> {
+    /// components it uses. A load that fails leaves no tree to go on with.
+    pub fn load_page(mut self, page: usize) -> Result<Self, Error> {
         let record = *self.document.index.pages.get(page).ok_or(Error::NoPage)?;
         // An earlier load may have built some of the components Figma's internal page holds.
         let internal = self.document.record(record)?.internal_only() == Some(true);
@@ -175,7 +175,8 @@ impl<'d> Tree<'d> {
         } else {
             Order::Position
         };
-        self.load(vec![record], order)
+        self.load(vec![record], order)?;
+        Ok(self)
     }
 
     pub fn layers(&self) -> &[Layer] {
@@ -192,7 +193,7 @@ impl<'d> Tree<'d> {
     }
 
     fn load(&mut self, needed: Vec<RecordId>, order: Order) -> Result<(), Error> {
-        self.reach.add(needed)?;
+        self.reach.start(needed)?;
         let mut load = Load::default();
         for page in 0..self.document.index.pages.len() {
             self.read_page(page, &mut load)?;
@@ -244,6 +245,8 @@ impl<'d> Tree<'d> {
             match self.reach.of(child) {
                 Reached::Not => {}
                 Reached::Container => self.read_container(child, Some(layer), placing, load)?,
+                // An earlier load built it, with everything it uses.
+                Reached::Content if self.components.contains_key(&child) => {}
                 Reached::Content => {
                     let root = self.expand(child)?;
                     self.read_whole(root, Some(layer), placing, load);

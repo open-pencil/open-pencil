@@ -232,9 +232,8 @@ fn trees(file: &[u8]) -> Result<Json, String> {
         let mut pages = Vec::new();
         let mut all = Tree::open(&document)?;
         for (page, record) in document.index.pages.iter().enumerate() {
-            let mut alone = Tree::open(&document)?;
-            alone.load_page(page)?;
-            all.load_page(page)?;
+            let alone = Tree::open(&document)?.load_page(page)?;
+            all = all.load_page(page)?;
             let id = guid_string(document.index.records[*record].guid);
             pages.push(json!({ "id": id, "layers": tree_layers(&alone)? }));
         }

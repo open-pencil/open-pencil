@@ -146,3 +146,37 @@ test('a layer saved at the same position as a style opened before it goes first'
     record(7, 'RECTANGLE', {}, INTERNAL_PAGE, 'a')
   ])
 })
+
+test('a layer saved at an empty position goes before those of a style opened first', async () => {
+  await idsOf([
+    record(3, 'RECTANGLE', { styleType: 'FILL' }, PAGE, 'b'),
+    record(4, 'RECTANGLE', {}, PAGE, ''),
+    record(5, 'RECTANGLE', {}, PAGE, 'a')
+  ])
+})
+
+test("a variant brings the component its set's swap property defaults to", async () => {
+  const swap = guid(20)
+  const ids = await idsOf([
+    record(
+      3,
+      'FRAME',
+      {
+        isStateGroup: true,
+        componentPropDefs: [
+          {
+            id: swap,
+            name: 'Icon',
+            type: 'INSTANCE_SWAP',
+            initialValue: { guidValue: guid(6) }
+          }
+        ]
+      },
+      INTERNAL_PAGE
+    ),
+    record(4, 'SYMBOL', { componentPropDefs: [{ id: guid(21), parentPropDefId: swap }] }, guid(3)),
+    record(5, 'INSTANCE', instanceOf(4)),
+    record(6, 'SYMBOL', {}, INTERNAL_PAGE)
+  ])
+  expect(ids).toContain('1:6')
+})

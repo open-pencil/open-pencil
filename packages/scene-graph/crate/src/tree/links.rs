@@ -91,7 +91,7 @@ fn own_fields(tree: &Tree<'_>) -> open_pencil_fig::Result<Vec<Own>> {
                 component: None,
             }),
             (None, source) => {
-                let record = records.prepared(tree.record_of(source))?;
+                let record = records.completed(tree.record_of(source))?;
                 Ok(record.map_or(
                     Own {
                         kind: None,
