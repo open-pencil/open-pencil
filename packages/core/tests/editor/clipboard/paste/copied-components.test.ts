@@ -458,4 +458,28 @@ describe('pasting components copied inside a selected layer', () => {
     expect(firstPageLayers(target.graph)).toEqual(['Badge use', 'Panel use'])
     expect(firstPageLayers(await reopened(target.graph))).toEqual(['Badge use', 'Panel use'])
   })
+
+  test('the Figma form writes a component shown by an instance inside another copied component', async () => {
+    const source = openEditor()
+    const page = source.state.currentPageId
+    const main = source.graph.createNode('COMPONENT', page, { name: 'Main' })
+    const part = source.graph.createNode('COMPONENT', main.id, { name: 'Part' })
+    source.graph.createNode('RECTANGLE', part.id, { name: 'Plate' })
+    const outer = source.graph.createNode('COMPONENT', page, { name: 'Outer' })
+    const inner = expectDefined(source.graph.createInstance(main.id, outer.id))
+    const shownPart = instanceLayerId(inner.id, [part.id])
+    source.graph.createInstance(shownPart, page, { name: 'Part use' })
+    source.graph.createInstance(outer.id, page, { name: 'Outer use' })
+    source.select(['Part use', 'Outer use'].map((name) => namedId(source.graph, name)))
+    const { html } = await source.prepareCopy()
+    const target = openEditor()
+
+    await target.pasteFromHTML(html)
+
+    for (const graph of [target.graph, await reopened(target.graph)]) {
+      const pasted = expectDefined(graph.getNode(namedId(graph, 'Part use')))
+      expect(graph.getNode(expectDefined(pasted.componentId))?.name).toBe('Part')
+      expect(graph.getChildren(pasted.id).map(({ name }) => name)).toEqual(['Plate'])
+    }
+  })
 })
