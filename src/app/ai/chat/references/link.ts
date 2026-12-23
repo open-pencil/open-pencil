@@ -30,9 +30,9 @@ function isKind(kind: string): kind is ChatReferenceKind {
   return KINDS.has(kind)
 }
 
-/** Keeps a name as it is written: Markdown and Comark would read these as formatting. */
+/** Keeps a name as it is written: Markdown would read these as formatting. */
 function escapeLabel(label: string): string {
-  return label.replace(/[\\[\]*_`~&<:{]/g, '\\$&').replace(/\s+/g, ' ')
+  return label.replace(/[\\[\]*_`~&<]/g, '\\$&').replace(/\s+/g, ' ')
 }
 
 function unescapeLabel(label: string): string {
