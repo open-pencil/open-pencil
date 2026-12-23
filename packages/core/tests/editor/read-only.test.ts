@@ -70,6 +70,7 @@ describe('read-only documents', () => {
     editor.setReadOnly(true)
     const { renderVersion, sceneVersion } = editor.state
     expect(() => editor.reportPresented({ renderVersion, sceneVersion })).not.toThrow()
+    expect(() => editor.reportDrawn()).not.toThrow()
   })
 
   test('clears a rotation preview, which only shows on the canvas', () => {

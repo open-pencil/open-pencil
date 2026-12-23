@@ -17,6 +17,9 @@ import type { MinimapTile } from './useMinimapThumbnails'
 /** How long the page and the view rest before the picture is taken, and between two tries. */
 const REST_MS = 250
 
+/** How long edits that leave no such rest, as an agent's writes, go before a picture is due. */
+const EDITING_MS = 1000
+
 /**
  * The whole page as one picture for the minimap, taken from the tiles the canvas has drawn rather
  * than from the scene, whose blurs and images would hold up the window while they are drawn again
@@ -55,7 +58,11 @@ export function useMinimapPage(
     const wanted = size()
     if (!wanted) return true
     measure()
-    if (empty || unpicturedPageId.value !== null) return true
+    return empty || unpicturedPageId.value !== null || takePicture(wanted)
+  }
+
+  /** Takes the picture if the tiles hold the page as it is now. */
+  function takePicture(wanted: Size): boolean {
     const pageId = view().currentPageId
     for (const renderer of store.canvasRenderers) {
       const thumbnail = readCachedThumbnail(
@@ -76,10 +83,39 @@ export function useMinimapPage(
 
   const { start: takeOnceRested } = useTimeoutFn(
     () => {
-      if (!take()) takeOnceRested()
+      if (take()) stopEditing()
+      else takeOnceRested()
     },
     REST_MS,
     { immediate: false }
+  )
+
+  // While edits go on, the tiles hold the whole page only from the frame that finishes its copy
+  // until the next edit, so once a picture is due each frame is asked for one.
+  let due = false
+  const editing = useTimeoutFn(
+    () => {
+      due = true
+    },
+    EDITING_MS,
+    { immediate: false }
+  )
+  function stopEditing(): void {
+    editing.stop()
+    due = false
+  }
+  onScopeDispose(
+    store.onEditorEvent('canvas:drawn', () => {
+      if (!due) return
+      const wanted = size()
+      if (!wanted || unpicturedPageId.value !== null || takePicture(wanted)) due = false
+    })
+  )
+  watch(
+    () => store.state.canvasVersion,
+    () => {
+      if (!due && !editing.isPending.value) editing.start()
+    }
   )
 
   watch(

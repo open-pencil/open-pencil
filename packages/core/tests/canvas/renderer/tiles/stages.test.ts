@@ -1,15 +1,19 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import {
+  color,
   createGridScene,
   renderFramesWhile,
+  renderUntilSettled,
   steppedClock,
   stillController
 } from '#core-tests/canvas/renderer/tiles/helpers'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { TiledSceneController } from '#core/canvas/renderer/tiles'
+import { someLevelHoldsPage } from '#core/canvas/renderer/tiles/snapshot'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -33,6 +37,44 @@ describe('background tile stages', () => {
       }
       expect(result.backgroundPending).toBe(false)
       expect(frames).toBeGreaterThan(1)
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
+
+  test.each([
+    { between: 'several frames', frames: 5 },
+    { between: 'one frame', frames: 0 }
+  ])('draws the page copy a second into steady edits with $between between them', ({ frames }) => {
+    const { graph, renderer, pageId } = createGridScene(ck)
+    // At 4× the page is wider than the view, so the whole of it is only in the page copy.
+    renderer.zoom = 4
+    let time = 0
+    const controller = new TiledSceneController({ now: () => time })
+    const [edited] = graph.getChildren(pageId)
+    const holdsPage = (generation: number) => {
+      const tiles = expectDefined(
+        controller.readyPageTiles(renderer, graph, pageId),
+        'tiles without pending edits'
+      )
+      return someLevelHoldsPage(tiles, generation)
+    }
+    try {
+      renderer.fontsLoaded = true
+      renderUntilSettled(controller, { renderer, graph })
+      expect(holdsPage(1)).toBe(true)
+
+      // An edit every 100 ms, never the quiet spell the other stages wait for.
+      const drawnAt: number[] = []
+      for (let generation = 2; generation <= 26; generation++) {
+        time += 100
+        graph.updateNode(edited.id, { fills: color(generation / 26, 0, 0) })
+        controller.invalidateNode(edited.id, graph)
+        renderFramesWhile(controller, { renderer, graph }, frames, () => true, generation)
+        if (holdsPage(generation)) drawnAt.push(time)
+      }
+      expect(drawnAt).toEqual([1100, 2100])
     } finally {
       controller.destroy()
       renderer.destroy()

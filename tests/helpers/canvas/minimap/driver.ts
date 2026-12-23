@@ -82,6 +82,44 @@ export function minimapDriver(page: () => Page) {
       })
     },
 
+    /**
+     * Recolours the last screen, out of view at 100%, and goes on editing it more often than the
+     * minimap's rest, as an agent writing does; returns whether the map shows the new colour
+     * before the edits stop.
+     */
+    showsEditsUnderWay() {
+      return page().evaluate(async () => {
+        const store = window.openPencil?.getStore?.()
+        const map = document.querySelector<HTMLCanvasElement>(
+          '[data-test-id="canvas-minimap"] canvas'
+        )
+        const context = map?.getContext('2d')
+        if (!store || !map || !context) throw new Error('OpenPencil minimap not initialized')
+        const screen = store.graph.getChildren(store.state.currentPageId).at(-1)
+        if (!screen) throw new Error('The page has no screens')
+        const showsRed = () => {
+          const { data } = context.getImageData(0, 0, map.width, map.height)
+          for (let at = 0; at < data.length; at += 4) {
+            if (data[at] > data[at + 1] + 100 && data[at] > data[at + 2] + 100) return true
+          }
+          return false
+        }
+        const EDITS = 60
+        for (let edit = 0; edit < EDITS; edit++) {
+          const color = { r: 1, g: (edit % 2) / 50, b: 0, a: 1 }
+          store.graph.updateNode(screen.id, {
+            fills: [{ type: 'SOLID', color, visible: true, opacity: 1 }]
+          })
+          store.requestRender()
+          await new Promise((resolve) => {
+            setTimeout(resolve, 100)
+          })
+          if (showsRed()) return true
+        }
+        return false
+      })
+    },
+
     /** Turns the open document into a deck. */
     makeDeck() {
       return page().evaluate(() => window.openPencil?.getStore?.().setDocumentKind('slides'))

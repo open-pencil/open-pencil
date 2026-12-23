@@ -7,6 +7,8 @@ import { navigating } from '#core/canvas/renderer/navigation'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 
 import { AwaitingTiles } from './awaiting'
+import { BackgroundTiming } from './background'
+import { TILE_FRAME_BUDGET_MS, tileBudgetMs } from './budget'
 import {
   type InvalidationReason,
   type CachedTile,
@@ -47,9 +49,6 @@ import {
 import { TileSurfacePool } from './surface-pool'
 import { emitTileCoverageComplete, emitTileFrameTrace } from './telemetry'
 
-const TILE_FRAME_BUDGET_MS = 8
-/** Tile work per frame while the viewport moves, leaving the rest to input and presentation. */
-const NAVIGATION_TILE_BUDGET_MS = 2
 /** The one tile a moving frame may still afford past its budget; dearer tiles wait for idle. */
 const NAVIGATION_FIRST_TILE_LIMIT_MS = 4
 const MAXIMUM_TILE_JOBS_PER_FRAME = 128
@@ -60,13 +59,6 @@ const TILE_OVERSCAN = 1
  * scale change between their events.
  */
 const ZOOM_PAUSE_MS = 100
-/**
- * How long after a content change the background stages wait: an edit in progress, such as
- * typing, invalidates the page copy and the backdrop under it at every keystroke, and a coarse
- * tile over thousands of chunks costs a frame or more to render from the scene, so they are
- * rebuilt once the content has been still for this long.
- */
-const BACKGROUND_QUIET_MS = 300
 
 function isVisibleJob(job: TileJob): boolean {
   return job.priority !== 'overscan'
@@ -105,6 +97,7 @@ export class TiledSceneController {
   private backgroundSaturated = false
   /** The last frame withheld the background stages for the quiet spell: frames must go on. */
   private backgroundWaiting = false
+  private readonly backgroundTiming: BackgroundTiming
   private readonly tileCacheBudget: (viewportBytes: number, memory: TileMemory) => number
   private memory: TileMemory = {}
   /** The tile bytes of the last frame's viewport, which a change of memory resizes the cache to. */
@@ -122,6 +115,7 @@ export class TiledSceneController {
   constructor(options: TiledSceneControllerOptions = {}) {
     this.now = options.now ?? rendererNow
     this.tileCacheBudget = options.tileCacheBudget ?? viewportTileCacheBudget
+    this.backgroundTiming = new BackgroundTiming(this.now)
     this.scheduler = new TileScheduler({
       now: this.now,
       budgetMs: TILE_FRAME_BUDGET_MS,
@@ -236,7 +230,7 @@ export class TiledSceneController {
       contentGeneration,
       navigationGeneration
     )
-    const budgetMs = this.navigationActive ? NAVIGATION_TILE_BUDGET_MS : TILE_FRAME_BUDGET_MS
+    const budgetMs = tileBudgetMs(this.navigationActive, planOptions)
     const awaitedMs = this.submitAwaiting(budgetMs)
     const plan = planTiles(this.tileCache, planOptions)
     this.enqueue(plan.jobs)
@@ -257,6 +251,7 @@ export class TiledSceneController {
     // While moving, only the visible tiles are planned, and the frame does not re-plan.
     const next = this.navigationActive ? plan : planTiles(this.tileCache, planOptions)
     if (!this.navigationActive) this.enqueue(next.jobs)
+    this.backgroundTiming.endFrame(this.tileCache, planOptions)
 
     const visible = planTiles(
       this.tileCache,
@@ -466,11 +461,12 @@ export class TiledSceneController {
     }
     // Background stages wait for idle, a moving frame having only its budget to give, and for
     // the content to have been still a while, so an edit in progress rebuilds the visible tiles
-    // alone.
-    const quiet = this.now() - this.content.lastChangeAt >= BACKGROUND_QUIET_MS
-    const background = !this.navigationActive && !this.backgroundSaturated && quiet
-    this.backgroundWaiting = !this.navigationActive && !this.backgroundSaturated && !quiet
-    if (background) addBackgroundStages(planOptions, stages)
+    // alone, and the page copy once edits have held it back too long.
+    const due = this.backgroundTiming.due(this.content.lastChangeAt)
+    const allowed = !this.navigationActive && !this.backgroundSaturated
+    const background = allowed && due !== 'none'
+    this.backgroundWaiting = allowed && due !== 'all'
+    if (background) addBackgroundStages(planOptions, stages, due)
     this.tileCache.watchLevels(plannedTileLevels(level, stages))
     this.awaiting.beginFrame(
       standInLookup(this.tileCache, pageId, level, index.bounds(), 'unedited')

@@ -51,6 +51,15 @@ test('the minimap pictures every screen of the page', async ({ page }) => {
   canvas.assertNoErrors()
 })
 
+test('the minimap follows edits that never pause', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  const driver = minimapDriver(() => page)
+  await driver.build()
+  await expect(driver.minimap()).toBeVisible()
+  expect(await driver.showsEditsUnderWay()).toBe(true)
+  canvas.assertNoErrors()
+})
+
 test('the minimap shows a small frame whose layer reaches far out of it', async ({ page }) => {
   const canvas = new CanvasHelper(page)
   const driver = minimapDriver(() => page)
