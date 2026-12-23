@@ -275,6 +275,7 @@ describe('structure suggestions', () => {
     expect(applyLintFixes(graphFixTarget(graph), suggestionRequests(messages))).toBe(1)
     expect(graph.getChildren(page)).toEqual([])
     expect(getNodeOrThrow(graph, main.id).deletedFrom).toEqual([page])
+    expect(applyLintFixes(graphFixTarget(graph), suggestionRequests(messages))).toBe(0)
   })
 })
 
