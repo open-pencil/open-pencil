@@ -168,6 +168,45 @@ describe('collaboration relay admission', () => {
     await hub.close()
   })
 
+  test('a refreshed ticket for a room its document has left ends the connection', async () => {
+    let epoch = 0
+    const { relay: hub } = startTestRelay({ currentRoomEpoch: async () => epoch })
+    for (const permission of ['edit', 'view'] as const) {
+      epoch = 0
+      const principal = user(permission)
+      const peer = await join(hub, { principal, permission })
+      const token = await relayTicket({ documentId, permission, principal })
+      // Someone lost access, or the document was restored, as this ticket was decided.
+      epoch = 1
+      peer.send({ type: 'auth', token })
+      await until(() => peer.closed !== null)
+      expect(peer.closed?.code).toBe(RELAY_CLOSE.restored)
+    }
+    await hub.close()
+  })
+
+  test('a refreshed ticket keeps its peer when the room of the document cannot be read', async () => {
+    let readable = true
+    let failed = 0
+    const { relay: hub } = startTestRelay({
+      currentRoomEpoch: async () => {
+        if (readable) return 0
+        failed++
+        throw new Error('Database unavailable')
+      }
+    })
+    const principal = user('editor')
+    const editor = await join(hub, { principal })
+    readable = false
+    editor.send({
+      type: 'auth',
+      token: await relayTicket({ documentId, permission: 'view', principal })
+    })
+    await until(() => editor.remembered?.authorization.permission === 'view')
+    expect([failed, editor.closed]).toEqual([1, null])
+    await hub.close()
+  })
+
   test('a refreshed ticket keeps its editor when the recorded format cannot be read', async () => {
     let readable = true
     let failed = 0

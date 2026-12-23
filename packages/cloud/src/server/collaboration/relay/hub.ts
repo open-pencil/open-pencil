@@ -21,7 +21,8 @@ import {
   type RelayRoomFrame,
   type RelaySocket
 } from './connection'
-import { admitsFormat, holdToRecordedFormat, keepsFormat, mayWrite, resumeFormat } from './format'
+import { isReplaced, mayStay } from './epoch'
+import { admitsFormat, holdToRecordedFormat, mayWrite, resumeFormat } from './format'
 import { beginRoomLoad, RoomLoadRefusedError } from './loads'
 import { openRoomLog } from './log'
 import type { CollaborationRelayOptions } from './options'
@@ -384,7 +385,7 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
       await holdToRecordedFormat(room, options.currentRoomFormat)
     } while (rooms.get(room.id) !== room)
     const capacity = Math.min(limit ?? Number.POSITIVE_INFINITY, options.maximumConnectionsPerRoom)
-    const restored = epoch != null && authorization.roomEpoch < epoch
+    const restored = isReplaced(authorization, epoch)
     const full = !restored && room.peers.size >= capacity
     if (restored) socket.close(RELAY_CLOSE.restored, 'The document was restored')
     else if (full) socket.close(RELAY_CLOSE.roomFull, 'Collaboration room is full')
@@ -468,8 +469,7 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
     admit,
     async refreshed(peer) {
       const room = rooms.get(peer.authorization.roomId)
-      if (!room || (await keepsFormat(room, peer, options.currentRoomFormat, report)))
-        remember(peer)
+      if (!room || (await mayStay(room, peer, options, report))) remember(peer)
     },
     deliver,
     depart,

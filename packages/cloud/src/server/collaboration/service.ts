@@ -193,10 +193,9 @@ export function createCollaborationTicketService({
   }> {
     const format = request?.treeFormat ?? 0
     const view = { permission: 'view' as const, treeFormat: format }
-    if (permission !== 'edit') return view
-    if (format > TREE_FORMAT) return view
     const room = await currentRoom(document.id)
     if (!room) throw new DocumentNotFoundError()
+    if (permission !== 'edit' || format > TREE_FORMAT) return view
     if (room.collaborationEpoch !== document.collaborationEpoch) {
       return { permission, treeFormat: format }
     }

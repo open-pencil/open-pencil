@@ -345,6 +345,27 @@ describe('collaboration tickets', () => {
     })
   }
 
+  test('gives a link that only views no ticket for a document taken down meanwhile', async () => {
+    const context = await seed()
+    try {
+      const link = await context.sharing.createShare('owner', context.documentId, {
+        permission: 'view'
+      })
+      const tickets = interruptedTickets(context, 'access', async () => {
+        await context.runtime.database
+          .updateTable('document')
+          .set({ disabledAt: new Date() })
+          .where('id', '=', context.documentId)
+          .execute()
+      })
+      await expect(
+        tickets.issueShareTicket(link.share.id, { secret: link.secret })
+      ).rejects.toBeInstanceOf(DocumentNotFoundError)
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
   test('only lets an editor view when a newer build joins its room meanwhile', async () => {
     const context = await seed()
     try {
