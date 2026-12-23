@@ -17,7 +17,7 @@ import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { readComments } from '@open-pencil/scene-graph/comments'
-import { unusedKeptComponents } from '@open-pencil/scene-graph/instances'
+import { mainComponentsInInstances, unusedKeptComponents } from '@open-pencil/scene-graph/instances'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
@@ -34,6 +34,7 @@ import {
 import { originalFigArchive } from '#core/kiwi/fig/session/original-archive'
 
 import { compressFigCanvas } from './compress'
+import { withoutComponentsInInstances } from './instance-components'
 import { archiveImagesNamedForFigma, writePatchedFigFile } from './patch'
 import { withFigExportRuntime } from './runtime'
 import { exportSchema } from './schema'
@@ -145,7 +146,8 @@ export async function exportFigFileStream(
   }
   // A layer a Shader effect draws is written with its frame standing in for it, and a patch keeps
   // the archive's records of the frames written last time, so such a document is written whole.
-  const patches = reuseArchive && !hasShaderEffects(sourceGraph)
+  const componentsLeaveInstances = mainComponentsInInstances(sourceGraph).length > 0
+  const patches = reuseArchive && !hasShaderEffects(sourceGraph) && !componentsLeaveInstances
   return withFigExportRuntime(
     sourceGraph,
     options.ck,
@@ -184,6 +186,7 @@ async function writeFigFile(
     graph = cloneSceneGraphForFigExport(sourceGraph)
     checkpoint = populateReaderExport(sourceGraph, graph) ?? checkpoint
   }
+  graph = withoutComponentsInInstances(graph)
   const archived = await figArchive(sourceGraph)?.info()
   const setup = await prepareFigExport(graph, runtime, {
     withoutComments: options.withoutComments,

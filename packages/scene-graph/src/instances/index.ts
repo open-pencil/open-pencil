@@ -63,6 +63,7 @@ export {
   canMoveLayerInto,
   isComponentOrSet,
   layerSafeParent,
+  mainComponentsInInstances,
   mainSafeParent,
   outermostMainComponents,
   putsMainInInstance

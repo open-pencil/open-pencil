@@ -79,3 +79,21 @@ export function layerSafeParent(
     nodeIds.every((id) => canMoveLayerInto(graph, id, candidateId))
   )
 }
+
+/**
+ * The outermost main components and sets inside instances, which no `.fig` can say: a room shared
+ * with an older build, or two people's edits at once, can leave one there.
+ */
+export function mainComponentsInInstances(graph: SceneGraph): SceneNode[] {
+  const held = new Set(
+    [...graph.nodes.values()].filter(
+      (node) =>
+        isComponentOrSet(node) &&
+        !!findInstanceAncestor(graph, node.id) &&
+        !isShownCopy(graph, node)
+    )
+  )
+  return [...held].filter(
+    ({ parentId }) => !parentId || !graph.closest(parentId, (ancestor) => held.has(ancestor))
+  )
+}
