@@ -95,6 +95,8 @@ export function hasDecoration(node: SceneNode): boolean {
  * (`pieceCharacters`).
  */
 function sameDecoration(a: CharacterStyle, b: CharacterStyle): boolean {
+  // Characters no range styles share the text's own style.
+  if (a === b) return true
   return (
     a.textDecoration === b.textDecoration &&
     a.textDecorationStyle === b.textDecorationStyle &&
