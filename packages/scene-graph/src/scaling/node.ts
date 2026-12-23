@@ -2,9 +2,11 @@ import { mapValues, omitBy, pick } from 'es-toolkit/object'
 
 import { cloneVectorNetwork, copyDerivedGlyphs, scaleGeometryPaths } from '../copy'
 import { scaledShapeTracks } from '../motion/shape'
+import type { Vector } from '../primitives'
 import { pixelLength, scaledTextLength } from '../text/lengths'
 import { followsPath } from '../text/path'
 import {
+  type ConnectorEndpoint,
   type Effect,
   type Fill,
   type GridTrack,
@@ -225,6 +227,13 @@ function scaledPathText(node: SceneNode, scale: number): Partial<SceneNode> {
 
 const times = (value: number, scale: number): number => value * scale
 
+const scaledPoint = ({ x, y }: Vector, scale: number): Vector => ({ x: x * scale, y: y * scale })
+
+/** A connector's end: its point is in its parent's axes or its layer's, which scale with it. */
+function scaledEnd(end: ConnectorEndpoint | null, scale: number): ConnectorEndpoint | null {
+  return end && { ...end, position: scaledPoint(end.position, scale) }
+}
+
 /** A text length, in pixels or a percent of the font size, at `scale`. */
 function textStyleLength<T extends number | TextLength | null>(value: T, scale: number): T {
   return lengthAtScale(value, scale) as T
@@ -286,7 +295,14 @@ const FIELD_SCALERS: FieldScalers = {
   // A path that changes shape keeps fitting the path it scales with.
   keyframeTracks: scaledKeyframeTracks,
   fillGeometry: (paths, scale) => scaleGeometryPaths(paths, scale, scale),
-  strokeGeometry: (paths, scale) => scaleGeometryPaths(paths, scale, scale)
+  strokeGeometry: (paths, scale) => scaleGeometryPaths(paths, scale, scale),
+  shapeUserHeight: times,
+  connectorStart: scaledEnd,
+  connectorEnd: scaledEnd,
+  connectorControlPoints: (points, scale) =>
+    points.map((point) => ({ ...point, position: scaledPoint(point.position, scale) })),
+  connectorCurveHandles: (handles, scale) =>
+    handles && [scaledPoint(handles[0], scale), scaledPoint(handles[1], scale)]
 }
 
 const SCALED_FIELDS = Object.keys(FIELD_SCALERS) as (keyof SceneNode)[]

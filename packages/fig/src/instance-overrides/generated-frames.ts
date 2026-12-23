@@ -6,6 +6,7 @@ import {
   instanceLayerSource,
   isInstanceLayerId
 } from '@open-pencil/scene-graph/instances'
+import { scaleFieldValue } from '@open-pencil/scene-graph/scaling'
 
 import { generatedFrameCodec } from '../node-change/generated/codecs'
 import type { InstanceOccurrence } from './occurrence/types'
@@ -59,9 +60,12 @@ export function createGeneratedLinks(): GeneratedLinks {
       for (const copy of copies) {
         const source = instanceLayerSource(graph, copy)
         if (!source) continue
+        const scale = copy.componentScale / source.componentScale
         for (const field of ['connectorStart', 'connectorEnd'] as const)
           if (!hasLayerOverride(graph, copy, field))
-            graph.updateNode(copy.id, { [field]: structuredClone(source[field]) })
+            graph.updateNode(copy.id, {
+              [field]: structuredClone(scaleFieldValue(field, source[field], scale))
+            })
       }
     }
   }

@@ -134,9 +134,11 @@ test('a copy keeps the colour its instance gives a sticky', () => {
   expect(stickySublayers(graph, copy(own(STICKY)))?.body.text).toBe('Note')
 })
 
-test("a scaled instance scales its sticky's text", () => {
+test("a scaled instance scales its sticky's text and its connector's free end", () => {
   const { graph, own, copy } = read([...componentRecords(), instance({ uniformScaleFactor: 2 })])
   const sticky = copy(own(STICKY))
   expect(sticky.paddingLeft).toBe(own(STICKY).paddingLeft * 2)
   expect(stickySublayers(graph, sticky)?.body.fontSize).toBe(32)
+  // A connector's free end is placed in the instance, so it scales as the layers around it do.
+  expect(copy(own(CONNECTOR)).connectorEnd?.position).toEqual({ x: 180, y: 180 })
 })
