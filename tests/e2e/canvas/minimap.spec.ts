@@ -1,6 +1,6 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { expect, test } from '#tests/e2e/fixtures'
+import { expect, test, withHeldClock } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { minimapDriver } from '#tests/helpers/canvas/minimap/driver'
 import { SCREEN } from '#tests/helpers/canvas/minimap/scene'
@@ -52,11 +52,24 @@ test('the minimap pictures every screen of the page', async ({ page }) => {
 })
 
 test('the minimap follows edits that never pause', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/?test&minimap')
   const canvas = new CanvasHelper(page)
+  await canvas.waitForInit()
   const driver = minimapDriver(() => page)
   await driver.build()
   await expect(driver.minimap()).toBeVisible()
-  expect(await driver.showsEditsUnderWay()).toBe(true)
+
+  await withHeldClock(page, async () => {
+    // Three seconds of edits, each well within the rest a picture otherwise waits for.
+    let shown = false
+    for (let edit = 0; edit < 30 && !shown; edit++) {
+      await driver.paintLastScreenRed(edit)
+      await page.clock.runFor(100)
+      shown = await driver.showsRed()
+    }
+    expect(shown).toBe(true)
+  })
   canvas.assertNoErrors()
 })
 

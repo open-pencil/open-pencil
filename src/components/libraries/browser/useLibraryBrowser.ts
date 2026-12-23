@@ -414,7 +414,7 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     sourceNodeId: string,
     type: 'COMPONENT' | 'COMPONENT_SET' = 'COMPONENT'
   ): string | null {
-    for (const node of editor.graph.getComponentNodes()) {
+    for (const node of editor.graph.nodes.values()) {
       const origin = node.librarySource
       if (
         node.type === type &&

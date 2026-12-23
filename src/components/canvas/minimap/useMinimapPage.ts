@@ -36,6 +36,8 @@ export function useMinimapPage(
 
   /** The page last measured to have no picture in the tiles, however long they are drawn. */
   const unpicturedPageId = ref<string | null>(null)
+  // Only for the page measured: another one waits for its own picture rather than draw its layers.
+  const unpictured = computed(() => unpicturedPageId.value === view().currentPageId)
   let measured = false
   let empty = false
 
@@ -49,8 +51,8 @@ export function useMinimapPage(
     empty = bounds === null
     const drawsNothing =
       bounds !== null && (bounds.maxX <= bounds.minX || bounds.maxY <= bounds.minY)
-    const unpictured = bounds !== null && (drawsNothing || !tilesCanHoldPage(bounds))
-    unpicturedPageId.value = unpictured ? currentPageId : null
+    const hasNoPicture = bounds !== null && (drawsNothing || !tilesCanHoldPage(bounds))
+    unpicturedPageId.value = hasNoPicture ? currentPageId : null
   }
 
   /** Whether there is nothing left to wait for. */
@@ -58,7 +60,7 @@ export function useMinimapPage(
     const wanted = size()
     if (!wanted) return true
     measure()
-    return empty || unpicturedPageId.value !== null || takePicture(wanted)
+    return empty || unpictured.value || takePicture(wanted)
   }
 
   /** Takes the picture if the tiles hold the page as it is now. */
@@ -108,7 +110,7 @@ export function useMinimapPage(
     store.onEditorEvent('canvas:drawn', () => {
       if (!due) return
       const wanted = size()
-      if (!wanted || unpicturedPageId.value !== null || takePicture(wanted)) due = false
+      if (!wanted || unpictured.value || takePicture(wanted)) due = false
     })
   )
   watch(
@@ -152,7 +154,5 @@ export function useMinimapPage(
   const picture = computed(() =>
     taken.value?.pageId === view().currentPageId ? taken.value.picture : null
   )
-  // Only for the page measured: another one waits for its own picture rather than draw its layers.
-  const unpictured = computed(() => unpicturedPageId.value === view().currentPageId)
   return { picture, unpictured }
 }
