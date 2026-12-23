@@ -102,6 +102,12 @@ export {
   type InstanceLayerAddress,
   type InstanceScope
 } from './layer-ids'
+export {
+  adoptedMissingComponent,
+  MISSING_COMPONENT_FIELDS,
+  savedMissingComponentId,
+  shownMissingComponentId
+} from './missing-component'
 export { isLegacyInstanceLayer, migrateInstanceLayers } from './migrate'
 export { applySyncedStrokeLines } from './synced-fields'
 export {

@@ -46,6 +46,7 @@ import type { BindingReferenceDiagnostic } from './bindings/references'
 import { applyDocumentTextStyleBindings } from './bindings/style'
 import { applyDocumentValueBindings } from './bindings/values'
 import { foldVariantPropertyCopies, type PropertyCopies } from './component/links'
+import { keepMissingComponent, missingComponentProps } from './component/missing'
 import { linkComponentPropertyValues, resolveVariantPropertyValues } from './component/values'
 import type { ComponentConstruction } from './components'
 import { applyDocumentMetadata } from './metadata'
@@ -359,8 +360,9 @@ function assembleReader(
   const savedPlacements = new Set<string>()
   /** The sizes Figma derived for this pass's instance layers, as materialized. */
   const derivedSizes = new Map<string, { width: number; height: number }>()
-  const rememberDerivedSizes = (nodes: ReadonlyMap<InstanceOccurrence, SceneNode>): void => {
+  const rememberRecords = (nodes: ReadonlyMap<InstanceOccurrence, SceneNode>): void => {
     for (const [occurrence, node] of nodes) {
+      keepMissingComponent(graph, node, occurrence, blobs)
       if (occurrence.derivedSize) {
         savedSizeNodes.add(node.id)
         derivedSizes.set(node.id, { width: node.width, height: node.height })
@@ -401,6 +403,7 @@ function assembleReader(
     }
     const { nodeType, ...props } = nodeChangeToProps(occurrence.properties, blobs)
     Object.assign(props, motion(occurrence.properties, props.vectorNetwork ?? null))
+    Object.assign(props, missingComponentProps(occurrence))
     if (nodeType === 'DOCUMENT' || nodeType === 'VARIABLE')
       throw new Error(`Unsupported scene type ${nodeType}`)
     const id = recordId(occurrence)
@@ -408,6 +411,7 @@ function assembleReader(
       ? graph.createNodeWithId(id, nodeType, parentId, props)
       : graph.createNode(nodeType, parentId, props)
     sources.set(occurrence.sourceId, node.id)
+    keepMissingComponent(graph, node, occurrence, blobs)
     if (node.type === 'COMPONENT') componentIds.set(occurrence.sourceId, node.id)
     const codec = generatedFrameCodec(node.type)
     codec?.read(graph, node, occurrence.properties, blobs)
@@ -479,7 +483,7 @@ function assembleReader(
       existingNodes,
       recordId
     })
-    rememberDerivedSizes(built.nodes)
+    rememberRecords(built.nodes)
     for (const node of missing) {
       const layer = built.nodes.get(node)
       if (layer) sources.set(node.sourceId, layer.id)
@@ -522,7 +526,7 @@ function assembleReader(
           sourceChildren: mapInstanceSourceChildren(child, components),
           recordId
         })
-        rememberDerivedSizes(materialized.nodes)
+        rememberRecords(materialized.nodes)
         keepSlotContentRecords(child, materialized.nodes)
         if (edited) {
           reconcileLiveComponentEdits(graph, materialized)
