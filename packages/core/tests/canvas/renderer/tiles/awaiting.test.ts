@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 
 import { TiledSceneController } from '#core/canvas/renderer/tiles'
-import { MAX_AWAITING_TILES } from '#core/canvas/renderer/tiles/awaiting'
+import { MAX_AWAITING_TILES, MAX_HELD_TILES } from '#core/canvas/renderer/tiles/awaiting'
 
 import {
   createGridScene,
@@ -19,18 +19,22 @@ beforeAll(async () => {
   ck = await getCanvasKit()
 })
 
-/** A scene whose tiles find WebGL still compiling their programs until `ready` is set. */
+/**
+ * A scene whose tiles find WebGL still compiling their programs until `ready` is set, or, on
+ * surfaces made from then on, `newReady`.
+ */
 function compilingScene() {
   const scene = createGridScene(ck)
-  const programs = { ready: false, asked: 0 }
+  const programs = { ready: false, newReady: false, asked: 0 }
   const makeSurface = scene.renderer.surface.makeSurface.bind(scene.renderer.surface)
   spyOn(scene.renderer.surface, 'makeSurface').mockImplementation((info) => {
     const surface = makeSurface(info)
     if (!surface) return surface
     const flush = surface.tryFlush.bind(surface)
+    const { newReady } = programs
     spyOn(surface, 'tryFlush').mockImplementation(() => {
       programs.asked++
-      return programs.ready && flush()
+      return (programs.ready || newReady) && flush()
     })
     return surface
   })
@@ -186,23 +190,46 @@ describe('tiles whose programs are compiling', () => {
     }
   })
 
-  test('do not keep the next page from drawing when they fill the queue', () => {
-    const { controller, renderer, graph, pageId, destroy } = compilingScene()
+  /** Fills the queue with the tiles of a page zoomed far in, then leaves that page. */
+  function abandonFullPage({ controller, renderer, graph }: ReturnType<typeof compilingScene>) {
+    renderer.viewportWidth = 6000
+    renderer.viewportHeight = 5000
+    renderer.zoom = 5
+    renderFramesWhile(controller, { renderer, graph }, 5, () => true)
+    controller.invalidate()
+    renderer.viewportWidth = 1280
+    renderer.viewportHeight = 800
+  }
+
+  test('leave room for the next page, whose programs may be ready', () => {
+    const scene = compilingScene()
+    const { controller, programs, renderer, graph, pageId, destroy } = scene
     try {
       graph.createNode('RECTANGLE', pageId, { width: 1200, height: 1000, fills: RED })
-      renderer.viewportWidth = 6000
-      renderer.viewportHeight = 5000
-      renderer.zoom = 5
-      renderFramesWhile(controller, { renderer, graph }, 5, () => true)
+      abandonFullPage(scene)
       expect(controller.awaiting.size()).toBe(MAX_AWAITING_TILES)
 
-      // A page switch abandons them all the same way.
-      controller.invalidate()
-      renderer.viewportWidth = 1280
-      renderer.viewportHeight = 800
+      programs.newReady = true
       const next = renderFramesWhile(controller, { renderer, graph }, 5, (frame) => frame.pending)
       expect(next.covered).toBe(true)
       expect(controller.awaiting.size()).toBe(MAX_AWAITING_TILES)
+    } finally {
+      destroy()
+    }
+  })
+
+  test('do not keep the next page from drawing when several pages left them', () => {
+    const scene = compilingScene()
+    const { controller, renderer, graph, pageId, destroy } = scene
+    try {
+      graph.createNode('RECTANGLE', pageId, { width: 1200, height: 1000, fills: RED })
+      abandonFullPage(scene)
+      abandonFullPage(scene)
+      expect(controller.awaiting.size()).toBe(MAX_HELD_TILES)
+
+      const next = renderFramesWhile(controller, { renderer, graph }, 5, (frame) => frame.pending)
+      expect(next.covered).toBe(true)
+      expect(controller.awaiting.size()).toBe(MAX_HELD_TILES)
     } finally {
       destroy()
     }
@@ -222,6 +249,7 @@ describe('tiles whose programs are compiling', () => {
       programs.ready = true
       for (let frame = 0; frame < 30; frame++) drawDirectly()
       expect(renderer.tiledScene.awaiting.size()).toBe(0)
+      expect(renderer.tiledSceneBackgroundPending).toBe(false)
     } finally {
       destroy()
     }

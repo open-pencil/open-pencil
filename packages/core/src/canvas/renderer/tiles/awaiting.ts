@@ -5,6 +5,8 @@ import type { TileSurfacePool } from './surface-pool'
 
 /** Each holds a surface, so a zoom through many levels cannot pile them up. */
 export const MAX_AWAITING_TILES = 64
+/** With the abandoned ones, which cannot be let go until their programs are ready. */
+export const MAX_HELD_TILES = 2 * MAX_AWAITING_TILES
 
 export interface AwaitingTile {
   tile: DrawnTile
@@ -40,8 +42,8 @@ export class AwaitingTiles {
   /**
    * Whether a tile may wait for its programs: one out of view, one of a page not shown whole yet,
    * and one others stand in for. Otherwise the view would lose what it already showed, such as a
-   * layer just drawn, until the programs are ready. A new page does not wait for the last one's
-   * tiles to make room either.
+   * layer just drawn, until the programs are ready. Nor does a page wait for abandoned tiles
+   * to make room for its own.
    */
   allows(job: TileJob): boolean {
     if (job.priority === 'overscan' || this.standsIn(job.key)) return true
@@ -49,8 +51,13 @@ export class AwaitingTiles {
   }
 
   private filledByAbandoned(): boolean {
-    if (this.tiles.size < MAX_AWAITING_TILES) return false
-    return [...this.tiles].every((waiting) => waiting.abandoned)
+    return this.tiles.size >= MAX_HELD_TILES && this.wanted() < MAX_AWAITING_TILES
+  }
+
+  private wanted(): number {
+    let count = 0
+    for (const waiting of this.tiles) if (!waiting.abandoned) count++
+    return count
   }
 
   /** The jobs still to run: a tile already waiting is not drawn again unless it may not wait. */
@@ -62,7 +69,8 @@ export class AwaitingTiles {
 
   /** Whether `job`'s tile could be kept if it has to wait; one that may not wait needs no room. */
   hasRoomFor(job: TileJob): boolean {
-    return !this.allows(job) || this.tiles.size < MAX_AWAITING_TILES
+    if (!this.allows(job)) return true
+    return this.tiles.size < MAX_HELD_TILES && this.wanted() < MAX_AWAITING_TILES
   }
 
   /** Submits the tile `job` drew, at once if it may not wait; one still waiting is outdone by it. */

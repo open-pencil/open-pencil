@@ -56,5 +56,5 @@ export function passOverTiles(r: SkiaRenderer): void {
   r.tiledScenePending = false
   r.tiledSceneCovered = true
   r.tiledScene.submitAwaiting()
-  if (r.tiledScene.awaiting.size() > 0) r.tiledSceneBackgroundPending = true
+  r.tiledSceneBackgroundPending = r.tiledScene.awaiting.size() > 0
 }

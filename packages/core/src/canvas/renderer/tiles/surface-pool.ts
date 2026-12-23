@@ -30,6 +30,9 @@ export function makeTileSurface(renderer: SkiaRenderer, size: number): Surface |
   )
 }
 
+/** Kept for the next tiles; more come back at once when many tiles waited for their programs. */
+export const MAX_IDLE_SURFACES = 8
+
 export class TileSurfacePool {
   private readonly available: Surface[] = []
   /** The surfaces lent since the last clear: one lent before it is of no use when it returns. */
@@ -48,7 +51,8 @@ export class TileSurfacePool {
   }
 
   release(surface: Surface): void {
-    if (this.lent.delete(surface)) this.available.push(surface)
+    const current = this.lent.delete(surface)
+    if (current && this.available.length < MAX_IDLE_SURFACES) this.available.push(surface)
     else surface.dispose()
   }
 
