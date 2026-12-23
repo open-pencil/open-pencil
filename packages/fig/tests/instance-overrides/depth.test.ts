@@ -53,6 +53,13 @@ describe('layers nested past what the reader follows', () => {
       (record) => record.type !== 'DOCUMENT'
     )
     expect(() => framesRead(withoutDocument)).toThrow(TOO_DEEP)
+    // A damaged file can chain pages too, listed deepest first.
+    const pages = Array.from({ length: 20_000 }, (_, at) =>
+      record(FIRST + at, 'CANVAS', at === 0 ? DOCUMENT : FIRST + at - 1, '!')
+    ).toReversed()
+    expect(() =>
+      materializeDocument([record(DOCUMENT, 'DOCUMENT', undefined, ''), ...pages])
+    ).toThrow(TOO_DEEP)
     // Deep enough to exhaust the stack one call per level.
     expect(() => framesRead(nestedFrames(20_000))).toThrow(TOO_DEEP)
   })

@@ -100,7 +100,7 @@ function refuseDeepLayers(sources: ReadonlyMap<string, NodeChange>): void {
       if (above !== undefined || !record) break
       seen.add(at)
       chain.push(at)
-      at = record.type === 'CANVAS' ? undefined : parentIdOf(record)
+      at = parentIdOf(record)
     }
     above ??= sources.get(chain.at(-1) ?? '')?.type === 'DOCUMENT' ? -2 : -1
     for (const at of chain.toReversed()) {
