@@ -1,2 +1,3 @@
 - `SceneNode.textDecorationThickness` and `textUnderlineOffset`, and the same style run fields, are `{ value, unit }` objects in pixels or percent, or `null` for automatic; plain numbers in saved rooms are read as pixels.
 - Once this version opens a shared Cloud document for editing, older versions, including 0.19.0-beta.2, can only view that document until they are updated. Until then, underlines with a custom thickness or offset may be missing or look wrong there.
+- In peer-to-peer rooms, everyone needs this version to work together; older versions can't join them.
