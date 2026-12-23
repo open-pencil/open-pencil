@@ -373,9 +373,11 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     const pages = ctx.graph.getPages()
     if (pages.length <= 1) return
     const idx = pages.findIndex((p) => p.id === pageId)
-    // A main component that instances on other pages use moves to the internal page.
-    keepUsedMainComponents(ctx.graph, [pageId])
-    ctx.graph.deleteNode(pageId)
+    editPages('Delete page', () => {
+      // A main component that instances on other pages use moves to the internal page.
+      keepUsedMainComponents(ctx.graph, [pageId])
+      ctx.graph.deleteNode(pageId)
+    })
     pageViewportStore.deletePageViewport(pageId)
     if (ctx.state.currentPageId === pageId) {
       const newIdx = Math.min(idx, pages.length - 2)
@@ -402,7 +404,7 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
   }
 
   function renamePage(pageId: string, name: string) {
-    ctx.graph.updateNode(pageId, { name })
+    editPages('Rename page', () => ctx.graph.updateNode(pageId, { name }))
   }
 
   function setPageColor(color: Color) {

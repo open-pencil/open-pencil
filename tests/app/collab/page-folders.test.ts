@@ -50,6 +50,27 @@ test('a document setting arriving before a new canvas preserves its folder', asy
   })
 })
 
+test('undoing a page deletion returns the page and its layers to its folder on both peers', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const page = host.graph.addPage('Draft').id
+    const layer = host.graph.createNode('RECTANGLE', page, { name: 'Kept' }).id
+    const folder = host.createPageFolder('Work', null, 0, [page])
+    await settle()
+    const before = getPageTree(host.graph)
+    guest.deletePage(page)
+    await settle()
+    expect(host.graph.getNode(page)).toBeUndefined()
+
+    guest.undo.undo()
+    await settle()
+    for (const peer of [host, guest]) {
+      expect(getPageTree(peer.graph)).toEqual(before)
+      expect(getPageTree(peer.graph)[1]).toMatchObject({ id: page, parentId: folder })
+      expect(peer.graph.getNode(layer)?.parentId).toBe(page)
+    }
+  })
+})
+
 test('first concurrent grouping keeps each page in the folder chosen by its peer', async () => {
   await withRoom(async ({ host, guest, settle }) => {
     const a = host.graph.getPages()[0].id

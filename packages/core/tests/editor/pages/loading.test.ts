@@ -337,3 +337,27 @@ test('a page shown before the editor had a canvas is laid out once its first can
   renderer.destroy()
   editor.dispose()
 })
+
+test('a page deleted before it loaded still loads its layers once undo brings it back', async () => {
+  await initCodec()
+  const source = new SceneGraph()
+  const second = source.addPage('Second')
+  source.createNode('RECTANGLE', second.id, { name: 'Kept' })
+  const bytes = await exportFigFile(source)
+  const graph = await parseFigFile(new Uint8Array(bytes).buffer, { populate: 'first-page' })
+  const editor = createEditor({ graph, skipInitialGraphSetup: true })
+  const pageId = expectDefined(graph.getPages()[1], 'second page').id
+  expect(graph.getChildren(pageId)).toHaveLength(0)
+
+  editor.deletePage(pageId)
+  editor.undo.undo()
+  await editor.switchPage(pageId)
+  expect(graph.getChildren(pageId).map((node) => node.name)).toEqual(['Kept'])
+
+  editor.deletePage(pageId)
+  editor.undo.undo()
+  const reopened = await parseFigFile(new Uint8Array(await exportFigFile(graph)).buffer)
+  const saved = expectDefined(reopened.getPages()[1], 'saved page')
+  expect(reopened.getChildren(saved.id).map((node) => node.name)).toEqual(['Kept'])
+  editor.dispose()
+})

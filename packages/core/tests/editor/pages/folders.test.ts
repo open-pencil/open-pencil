@@ -68,3 +68,48 @@ test('a folder survives deleting its last page and new ordinary pages appear at 
   expect(editor.getPageTree().at(-1)).toMatchObject({ id: page.id, parentId: null })
   expect(editor.getPageTree().some((item) => item.id === b)).toBe(false)
 })
+
+test('undo after deleting a page brings that page back into its folder, not an earlier edit', () => {
+  const { editor, a, b, c } = setup()
+  const folder = editor.createPageFolder('Drafts', null, 0, [b, c])
+  const layer = editor.graph.createNode('RECTANGLE', b, { name: 'Kept' }).id
+  const added = editor.addPage('Added')
+  const before = editor.getPageTree()
+  editor.deletePage(b)
+  const after = editor.getPageTree()
+  expect(after.some((item) => item.id === b)).toBe(false)
+
+  editor.undo.undo()
+  expect(editor.getPageTree()).toEqual(before)
+  expect(editor.getPageTree()[1]).toMatchObject({ id: b, parentId: folder })
+  expect(editor.graph.getNode(layer)?.parentId).toBe(b)
+  expect(editor.graph.getNode(added)?.name).toBe('Added')
+
+  editor.undo.redo()
+  expect(editor.getPageTree()).toEqual(after)
+  expect(editor.graph.getNode(layer)).toBeUndefined()
+  expect(editor.graph.getNode(a)?.type).toBe('CANVAS')
+})
+
+test('undo after deleting a page returns a main component other pages use', () => {
+  const { editor, a, b } = setup()
+  const main = editor.graph.createNode('COMPONENT', b, { name: 'Button' }).id
+  const instance = editor.graph.createInstance(main, a)
+  if (!instance) throw new Error('Missing instance')
+  editor.deletePage(b)
+  expect(editor.graph.getNode(main)?.parentId).not.toBe(b)
+
+  editor.undo.undo()
+  expect(editor.graph.getNode(main)).toMatchObject({ parentId: b, deletedFrom: [] })
+  expect(editor.graph.getNode(instance.id)?.componentId).toBe(main)
+})
+
+test('undo after renaming a page restores its name rather than removing the page', () => {
+  const { editor } = setup()
+  const page = editor.addPage('Added')
+  editor.renamePage(page, 'Renamed')
+  editor.undo.undo()
+  expect(editor.graph.getNode(page)?.name).toBe('Added')
+  editor.undo.redo()
+  expect(editor.graph.getNode(page)?.name).toBe('Renamed')
+})

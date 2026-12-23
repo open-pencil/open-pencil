@@ -1,1 +1,2 @@
 - Tools called by an AI chat or an MCP client no longer change a document that is open read-only.
+- Undo and redo cover adding, renaming, moving, and deleting pages; a deleted page comes back with its layers.
