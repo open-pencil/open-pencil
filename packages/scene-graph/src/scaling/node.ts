@@ -2,7 +2,7 @@ import { mapValues, omitBy, pick } from 'es-toolkit/object'
 
 import { cloneVectorNetwork, copyDerivedGlyphs, scaleGeometryPaths } from '../copy'
 import { scaledShapeTracks } from '../motion/shape'
-import { scaledTextLength } from '../text/lengths'
+import { pixelLength, scaledTextLength } from '../text/lengths'
 import { followsPath } from '../text/path'
 import {
   type Effect,
@@ -20,6 +20,14 @@ import { scaledAtFloat32 } from './precision'
 
 function scaledOptional(value: number | null, scale: number): number | null {
   return value == null ? null : value * scale
+}
+
+/**
+ * A decoration length at `scale`, at double precision as `.fig` claims scale theirs: only pixels
+ * scale, since a percent follows the font size, and null is Auto.
+ */
+function scaledDecorationLength(length: TextLength | null, scale: number): TextLength | null {
+  return length?.unit === 'PIXELS' ? pixelLength(length.value * scale) : length
 }
 
 function scaledEffects(effects: readonly Effect[], scale: number): Effect[] {
@@ -130,7 +138,7 @@ function scaledStyleRuns(styleRuns: readonly StyleRun[], scale: number): StyleRu
       ...scaledTextStyleLengths(pick(run.style, RUN_LENGTH_FIELDS), scale),
       ...mapValues(
         omitBy(pick(run.style, RUN_DECORATION_FIELDS), (length) => length === undefined),
-        (length) => scaledOptional(length ?? null, scale)
+        (length) => scaledDecorationLength(length ?? null, scale)
       )
     }
   }))
@@ -249,8 +257,8 @@ const FIELD_SCALERS: FieldScalers = {
   paragraphSpacing: textStyleLength,
   paragraphIndent: textStyleLength,
   listSpacing: textStyleLength,
-  textDecorationThickness: scaledOptional,
-  textUnderlineOffset: scaledOptional,
+  textDecorationThickness: scaledDecorationLength,
+  textUnderlineOffset: scaledDecorationLength,
   styleRuns: scaledStyleRuns,
   textParagraphs: scaledParagraphStyles,
   derivedTextHeight: scaledOptional,

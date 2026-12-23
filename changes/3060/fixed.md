@@ -1,0 +1,1 @@
+- Home shows the cover of a large `.fig` you opened even if you zoom while it is being made (#3060).

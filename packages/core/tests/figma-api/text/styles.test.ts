@@ -205,6 +205,18 @@ describe('character style ranges', () => {
     expect(text.getRangeLineHeight(6, 7)).toEqual({ unit: 'PERCENT', value: 150 })
   })
 
+  test('keep underline lengths in percent, following the font size', () => {
+    const { text } = styledText('Abc def')
+    text.setRangeFontSize(4, 7, 32)
+    text.textDecoration = 'UNDERLINE'
+    text.textDecorationOffset = { value: 25, unit: 'PERCENT' }
+    text.setRangeTextDecorationThickness(0, 7, { value: 6.25, unit: 'PERCENT' })
+    expect(text.textDecorationOffset).toEqual({ unit: 'PERCENT', value: 25 })
+    expect(text.textDecorationThickness).toEqual({ unit: 'PERCENT', value: 6.25 })
+    text.fontSize = 20
+    expect(text.textDecorationThickness).toEqual({ unit: 'PERCENT', value: 6.25 })
+  })
+
   test('style decorations of underlined ranges only, keeping them when the underline returns', () => {
     const { text } = styledText('Abc def')
     text.setRangeTextDecoration(0, 3, 'UNDERLINE')

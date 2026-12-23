@@ -69,6 +69,22 @@ describe('writeFileAtomic', () => {
     expect(await readFile(target, 'utf8')).toBe('untouched')
   })
 
+  test('keeps the old file when the check before replacing it throws', async () => {
+    const dir = await scratch()
+    const path = join(dir, 'doc.fig')
+    await writeFile(path, 'old')
+    const beforeReplace = async () => {
+      // The new file is whole by now, so little is left between the check and the rename.
+      expect(await readdir(dir)).toHaveLength(2)
+      throw new Error('changed')
+    }
+
+    await expect(writeFileAtomic(path, 'new', { beforeReplace })).rejects.toThrow('changed')
+
+    expect(await readFile(path, 'utf8')).toBe('old')
+    expect(await readdir(dir)).toEqual(['doc.fig'])
+  })
+
   test('writes an existing file in place where its directory takes no new files', async () => {
     const dir = await scratch()
     const path = join(dir, 'doc.fig')

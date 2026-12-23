@@ -15,6 +15,7 @@ import {
   hasInstanceOverride,
   instanceOverridesAt,
   setInstanceOverride,
+  swappedInMissingComponent,
   type InstanceOverrideField,
   type OverridePath
 } from './overrides'
@@ -136,10 +137,12 @@ export function overrideKeysOf(owner: SceneNode, nodes: readonly SceneNode[]): S
 
 /**
  * Whether the nested instance at `path` shows another component than its component layer: its
- * owner records the component it shows there, as `shownComponentId` reads it.
+ * owner records the component it shows there, as `shownComponentId` reads it, or one the
+ * document lacks.
  */
 export function isSwappedAt(owner: SceneNode, path: OverridePath): boolean {
-  return typeof getInstanceOverride(owner.instanceOverrides, path, 'componentId') === 'string'
+  const recorded = getInstanceOverride(owner.instanceOverrides, path, 'componentId')
+  return typeof recorded === 'string' || swappedInMissingComponent(recorded) !== undefined
 }
 
 /** Whether a copy of an instance is swapped, so its contents come from its own component. */

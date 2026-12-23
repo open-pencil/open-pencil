@@ -8,7 +8,13 @@ import { appendAll } from '@open-pencil/std/arrays'
 import { normalizeDashPattern } from '#core/canvas/strokes/draw'
 import { lineStrokePath } from '#core/canvas/strokes/line'
 import { fittedDashPattern } from '#core/canvas/strokes/sides'
-import { arrowHeadElements, openPathElements, vectorArrowHeads } from '#core/io/formats/svg/arrows'
+import {
+  arrowHeadElements,
+  endCapElements,
+  openPathElements,
+  vectorArrowHeads,
+  withFlatEnds
+} from '#core/io/formats/svg/arrows'
 import { booleanOutlines } from '#core/io/formats/svg/boolean/outline'
 import type { SVGExportContext } from '#core/io/formats/svg/defs'
 import { svg, type SVGNode } from '#core/io/formats/svg/node'
@@ -42,7 +48,7 @@ type SVGAttrs = Record<string, string | number | undefined>
 
 export function vectorShapeElements(
   node: SceneNode,
-  common: SVGAttrs,
+  attrs: SVGAttrs,
   strokeAttrs: SVGAttrs,
   ctx: SVGExportContext,
   fallbackFills?: Fill[]
@@ -55,9 +61,11 @@ export function vectorShapeElements(
     node.strokeGeometry.length > 0 &&
     !!strokeAttrs.stroke &&
     strokeAttrs.stroke !== 'none'
+  const network = node.vectorNetwork
+  // Saved stroke geometry already holds its caps.
+  const common = stroked ? attrs : withFlatEnds(node, attrs, ctx)
   const outline = stroked ? { ...common, stroke: 'none' } : common
   appendAll(elements, outlineElements(node, filled?.outlines ?? [], outline, ctx, fallbackFills))
-  const network = node.vectorNetwork
   if (network && !filled) appendAll(elements, networkElements(node, network, common))
   // Traced regions leave the open segments, which the canvas strokes, to add here.
   else if (network && filled?.traced && looseSegments(network).length > 0)
@@ -65,8 +73,9 @@ export function vectorShapeElements(
   if (stroked) {
     appendAll(elements, strokeGeometryElements(node, strokeAttrs))
   }
-  if (node.vectorNetwork && !ctx.centredStrokes)
-    appendAll(elements, vectorArrowHeads(node, node.vectorNetwork, strokeAttrs))
+  if (!stroked) appendAll(elements, endCapElements(node, strokeAttrs, ctx))
+  if (network && !ctx.centredStrokes)
+    appendAll(elements, vectorArrowHeads(node, network, strokeAttrs))
   return elements.length > 0
     ? elements
     : [svg('rect', { width: round(node.width), height: round(node.height), ...common })]

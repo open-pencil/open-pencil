@@ -19,7 +19,7 @@ import {
   DEFAULT_STROKE_WEIGHT
 } from '@open-pencil/scene-graph/constants'
 import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
-import { unusedKeptComponents } from '@open-pencil/scene-graph/instances'
+import { MISSING_COMPONENT_FIELDS } from '@open-pencil/scene-graph/instances'
 import {
   layoutGridAlignment,
   layoutGridColor,
@@ -74,6 +74,7 @@ import {
 } from './context'
 import { generatedFrameRecord, writesGeneratedFrame } from './generated'
 import { writeOwnInstanceName } from './instance-name'
+import { namesMissingComponent } from './missing-component'
 import { mergeOverrides, serializeRuntimePropertyOverrides } from './override-claims'
 import { boundPropertyGuid, variantPropertyCopies, writtenSetProperties } from './property-copies'
 import { exportedNode } from './resolved-bindings'
@@ -603,12 +604,16 @@ function applySharedStyleProps(
   node: SceneNode,
   nc: KiwiNodeChange
 ): void {
-  const reference = (id: string) => exportedStyleReference(context, id)
-  if (node.fillStyleId) nc.styleIdForFill = reference(node.fillStyleId)
-  if (node.strokeStyleId) nc.styleIdForStrokeFill = reference(node.strokeStyleId)
-  if (node.textStyleId) nc.styleIdForText = reference(node.textStyleId)
-  if (node.effectStyleId) nc.styleIdForEffect = reference(node.effectStyleId)
-  if (node.gridStyleId) nc.styleIdForGrid = reference(node.gridStyleId)
+  if (node.fillStyleId)
+    nc.styleIdForFill = exportedStyleReference(context, node.fillStyleId, 'FILL')
+  if (node.strokeStyleId)
+    nc.styleIdForStrokeFill = exportedStyleReference(context, node.strokeStyleId, 'FILL')
+  if (node.textStyleId)
+    nc.styleIdForText = exportedStyleReference(context, node.textStyleId, 'TEXT')
+  if (node.effectStyleId)
+    nc.styleIdForEffect = exportedStyleReference(context, node.effectStyleId, 'EFFECT')
+  if (node.gridStyleId)
+    nc.styleIdForGrid = exportedStyleReference(context, node.gridStyleId, 'GRID')
   if (node.layoutGrids.length > 0) nc.layoutGrids = node.layoutGrids.map(kiwiLayoutGrid)
   if (node.guides.length > 0) nc.guides = exportCanvasGuides(node.guides)
 }
@@ -707,20 +712,7 @@ function exportedChildren(node: SceneNode, context: SceneNodeToKiwiContext): Sce
   }
   return context.graph
     .getChildren(node.id)
-    .filter(
-      (child) =>
-        !child.internalOnly &&
-        child.sharedStyleType === null &&
-        !isUnusedDeletedComponent(context.graph, child)
-    )
-}
-
-/**
- * A deleted main component kept for its instances that none uses any more: a save leaves it out,
- * as Figma's does.
- */
-export function isUnusedDeletedComponent(graph: SceneGraph, node: SceneNode): boolean {
-  return node.deletedFrom.length > 0 && unusedKeptComponents(graph).has(node.id)
+    .filter((child) => !child.internalOnly && child.sharedStyleType === null)
 }
 
 /** Stroke geometry and lock state, which a layer's record and its instance claims both write. */
@@ -794,6 +786,9 @@ export function sceneNodeToKiwiWithContext(
     nc.resizeToFit = true
   }
   const saved = savedFieldsOf(node)
+  if (saved.has('symbolData') && !namesMissingComponent(context, node)) {
+    saved.supersede(...MISSING_COMPONENT_FIELDS)
+  }
   applyNodeStateProps(node, nc)
   applyNodeVisualProps(context, node, nc, saved)
   applyKeptFields(node, nc, saved)
@@ -813,7 +808,7 @@ export function sceneNodeToKiwiWithContext(
 
   context.serializeLayoutProps(node, nc)
   context.serializeGeometry(nodeForGeometryExport(node, saved), nc, context.blobs, (id) =>
-    exportedStyleReference(context, id)
+    exportedStyleReference(context, id, 'FILL')
   )
   context.serializeVariableBindings(node, nc, context.graph, context.varIdToGuid)
   mergeParameterBindings(nc)

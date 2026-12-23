@@ -1,0 +1,2 @@
+- The stroke messages of `@open-pencil/vue/i18n`, such as `strokeCap` and `strokeAlignInside`, moved from the `panels` namespace to `panels/stroke`: read them with `useMessages('panels/stroke')` or `messageStores['panels/stroke']`.
+- `alignOptions`, `capOptions`, and `joinOptions` of `useStrokeControls` from `@open-pencil/vue/controls/stroke` are computed refs that follow the interface language: read their `value`.

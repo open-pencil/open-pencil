@@ -9,7 +9,7 @@ import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 
 const controls = useStrokeControls()
 const { cap, join, miterLimit } = controls
-const panels = useMessages('panels')
+const strokeText = useMessages('panels/stroke')
 function setCap(value: string) {
   if (isStrokeCapValue(value)) controls.setCap(value)
 }
@@ -20,12 +20,12 @@ function setJoin(value: string) {
 
 <template>
   <div class="flex flex-col gap-3">
-    <PanelFieldGroup :label="panels.strokeCap">
+    <PanelFieldGroup :label="strokeText.strokeCap">
       <SegmentedControl
         tooltips
         :model-value="cap === MIXED ? 'MIXED' : cap"
-        :options="controls.capOptions"
-        :label="panels.strokeCap"
+        :options="controls.capOptions.value"
+        :label="strokeText.strokeCap"
         data-property="stroke-cap"
         @update:model-value="setCap"
       >
@@ -48,12 +48,12 @@ function setJoin(value: string) {
         </template>
       </SegmentedControl>
     </PanelFieldGroup>
-    <PanelFieldGroup :label="panels.strokeJoin">
+    <PanelFieldGroup :label="strokeText.strokeJoin">
       <SegmentedControl
         tooltips
         :model-value="join === MIXED ? 'MIXED' : join"
-        :options="controls.joinOptions"
-        :label="panels.strokeJoin"
+        :options="controls.joinOptions.value"
+        :label="strokeText.strokeJoin"
         data-property="stroke-join"
         @update:model-value="setJoin"
       >
@@ -67,14 +67,15 @@ function setJoin(value: string) {
         </template>
       </SegmentedControl>
     </PanelFieldGroup>
-    <PanelFieldGroup :label="panels.strokeMiterLimit">
+    <PanelFieldGroup :label="strokeText.strokeMiterLimit">
       <NumberField
         :model-value="miterLimit"
         :min="1"
         data-property="stroke-miter-limit"
-        :aria-label="panels.strokeMiterLimit"
+        :aria-label="strokeText.strokeMiterLimit"
         @update:model-value="controls.updateMiterLimit"
         @commit="controls.commitMiterLimit"
+        @cancel="controls.cancelMiterLimit"
       >
         <template #icon><icon-lucide-triangle-right class="size-3" /></template>
       </NumberField>

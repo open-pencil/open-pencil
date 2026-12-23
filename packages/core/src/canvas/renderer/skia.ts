@@ -96,7 +96,7 @@ import {
   type SceneGeometry
 } from '#core/geometry'
 
-import { TiledSceneController } from './tiles'
+import { type InvalidationReason, TiledSceneController } from './tiles'
 import type { TransientCanvasPreview } from './transient-previews'
 import type { RenderOverlays, RulerTheme, SelectionTheme } from './types'
 import { RenderedBoundsCache } from './visual-bounds'
@@ -505,7 +505,9 @@ export class SkiaRenderer {
   flushDecodedPreviews(graph: SceneGraph): void {
     if (this.images.decodedPreviewHashes.size === 0) return
     for (const hash of this.images.decodedPreviewHashes) {
-      for (const nodeId of this.images.fillUsers.get(hash) ?? []) this.redrawNode(nodeId, graph)
+      for (const nodeId of this.images.fillUsers.get(hash) ?? []) {
+        this.redrawNode(nodeId, graph, 'refinement')
+      }
     }
     this.tiledScene.startRecordingPassForPreviews(this.images.decodedPreviewKeys)
     this.images.decodedPreviewHashes.clear()
@@ -553,7 +555,9 @@ export class SkiaRenderer {
 
   /**
    * Draws `source` where `nodeIds` paint the image `hash`, until it is set to null, and redraws
-   * them and the layers that showed it before. Frames of the same size reuse one texture. Returns
+   * them and the layers that showed it before. Frames of the same size reuse one texture, except
+   * while tiles wait for their programs: their draws still read it, and lose it to an update. When
+   * no second texture can be made then, the last frame stays until a later one replaces it. Returns
    * whether a live image is shown, which a browser that cannot upload `source` leaves false.
    */
   setLiveImage(hash: string, source: LiveImageSource | null, nodeIds: Iterable<string>): boolean {
@@ -562,18 +566,16 @@ export class SkiaRenderer {
     const changed = new Set([...(live?.nodeIds ?? []), ...playing])
     // A texture made on a surface since replaced has no context left to update or free it in.
     const current = live?.surface === this.surface ? live.image : null
-    if (
-      source &&
-      current &&
-      current.width() === source.width &&
-      current.height() === source.height
-    ) {
+    const fits = source && current?.width() === source.width && current.height() === source.height
+    if (fits && this.tiledScene.awaiting.size() === 0) {
       this.surface.updateTextureFromSource(current, textureSource(source))
       if (live) live.nodeIds = playing
     } else {
-      current?.delete()
-      this.images.live.delete(hash)
       const image = source && this.surface.makeImageFromTextureSource(textureSource(source))
+      if (image || !fits) {
+        current?.delete()
+        this.images.live.delete(hash)
+      } else if (live) live.nodeIds = playing
       if (image) this.images.live.set(hash, { image, surface: this.surface, nodeIds: playing })
     }
     this.redrawLiveNodes(changed)
@@ -628,9 +630,9 @@ export class SkiaRenderer {
   }
 
   /** Draws `nodeId` afresh next frame: its picture and the tiles that hold it are dropped. */
-  redrawNode(nodeId: string, graph?: SceneGraph): void {
+  redrawNode(nodeId: string, graph?: SceneGraph, reason?: InvalidationReason): void {
     this.invalidateNodePicture(nodeId)
-    this.tiledScene.invalidateNode(nodeId, graph)
+    this.tiledScene.invalidateNode(nodeId, graph, reason)
   }
 
   flashNode(nodeId: string): void {

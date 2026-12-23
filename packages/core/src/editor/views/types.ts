@@ -140,6 +140,18 @@ export interface EditorProfile {
    * as FigJam shows it, with the panels a click away.
    */
   panelsOpen: boolean
+  /**
+   * Whether a selected shape shows the four quick-add handles around it, to add a connected shape
+   * on click or drag a connector from that side, as on a FigJam board.
+   */
+  quickAddHandles: boolean
+  /** Whether a selection shows its size below it; a FigJam board shows none. */
+  sizeLabels: boolean
+  /**
+   * Whether a selection has a handle above it that turns it, besides the zones outside its
+   * corners; a FigJam board has only those.
+   */
+  rotationHandle: boolean
 }
 
 /** The state a profile resolves from: the document's kind, the pane's view, and the host's limits. */

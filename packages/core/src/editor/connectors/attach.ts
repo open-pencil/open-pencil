@@ -11,6 +11,8 @@ import { getAxisAlignedBoundsInParent, getWorldMatrix } from '@open-pencil/scene
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
+import { canQuickAddShape } from '#core/geometry/connectors'
+
 /**
  * Where Figma Design attaches a connector end dropped on a layer, measured on 200 and 400 px
  * squares at 100% and 200%: within 8 screen px outside its outline, the end takes the side it is
@@ -130,12 +132,9 @@ function attachable(node: SceneNode): boolean {
 }
 
 interface TargetSearch {
-  pageId: string
-  point: Vector
-  zoom: number
+  magnet: (node: SceneNode) => ConnectorMagnet | null
   exclude: ReadonlySet<string>
-  /** The layers the connector sits in: its canvas, which an end never attaches to. */
-  around: ReadonlySet<string>
+  accepts: (node: SceneNode) => boolean
 }
 
 /** The topmost layer under `point` an end may attach to, looking into containers. */
@@ -144,23 +143,29 @@ function targetIn(
   parentId: string,
   search: TargetSearch
 ): { node: SceneNode; magnet: ConnectorMagnet } | null {
-  const { pageId, point, zoom, exclude, around } = search
   const children = graph.getChildren(parentId)
   for (let index = children.length - 1; index >= 0; index--) {
     const node = children[index]
-    if (!attachable(node) || exclude.has(node.id)) continue
-    const box = getAxisAlignedBoundsInParent([node], pageId, graph)
-    const magnet = magnetAt(box, point, zoom, node.type === 'SECTION')
+    if (!attachable(node) || search.exclude.has(node.id)) continue
+    const magnet = search.magnet(node)
     // A container that does not clip shows children beyond its box, which an end may reach.
     if (PASS_THROUGH.has(node.type) && (magnet || !node.clipsContent)) {
       const inner = targetIn(graph, node.id, search)
       if (inner) return inner
-      if (node.type === 'GROUP' || around.has(node.id)) continue
+      if (node.type === 'GROUP') continue
     }
-    if (!magnet) continue
-    return { node, magnet }
+    if (magnet && search.accepts(node)) return { node, magnet }
   }
   return null
+}
+
+/** Finds the shape a click can join instead of placing a new shape over it. */
+export function quickAddTarget(graph: SceneGraph, pageId: string, sourceId: string, point: Vector) {
+  return targetIn(graph, pageId, {
+    exclude: new Set([sourceId]),
+    magnet: (node) => (graph.isPointInNode(node.id, point.x, point.y) ? 'AUTO' : null),
+    accepts: (node) => canQuickAddShape(graph, node, pageId)
+  })?.node
 }
 
 /** The layers `nodeId` sits in, below its page. */
@@ -214,12 +219,17 @@ export function connectorAttachment(
   point: Vector,
   options: { zoom: number; straight?: boolean; connectorId?: string } & AttachModifiers
 ): { endpoint: ConnectorEndpoint; target: ConnectorTarget | null } {
+  const around = containersOf(graph, options.connectorId)
   const hit = targetIn(graph, pageId, {
-    pageId,
-    point,
-    zoom: options.zoom,
     exclude: new Set(options.connectorId ? [options.connectorId] : []),
-    around: containersOf(graph, options.connectorId)
+    magnet: (node) =>
+      magnetAt(
+        getAxisAlignedBoundsInParent([node], pageId, graph),
+        point,
+        options.zoom,
+        node.type === 'SECTION'
+      ),
+    accepts: (node) => !around.has(node.id)
   })
   if (!hit) return { endpoint: freeEndpoint(point.x, point.y), target: null }
   const magnet = droppedMagnet(hit.magnet, options)

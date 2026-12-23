@@ -3,6 +3,7 @@ import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { instanceLayerLineage, overrideTarget } from './addressing'
 import { instanceLayerId, overridePathKey, parseInstanceLayerId, pathStartsWith } from './layer-ids'
+import { adoptedMissingComponent } from './missing-component'
 import {
   createInstanceOverrideState,
   forEachInstanceOverride,
@@ -124,6 +125,7 @@ export function adoptLayers(
   const states = owner
     ? adopted.map((instance) => ownOverrides(graph, instance, owner.instanceOverrides))
     : []
+  const sources = adopted.map(({ node }) => adoptedMissingComponent(graph, node))
   const adoptedPaths = new Set(
     [...renames.keys()].flatMap((id) => {
       const address = parseInstanceLayerId(id)
@@ -131,6 +133,12 @@ export function adoptLayers(
     })
   )
   graph.renameNodes(renames)
+  adopted.forEach(({ node }, index) => {
+    const source = sources[index]
+    if (source) {
+      graph.updateNode(node.id, { source })
+    }
+  })
   if (!owner) return renames
 
   adopted.forEach((instance, index) =>

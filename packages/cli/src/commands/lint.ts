@@ -14,7 +14,7 @@ import {
 } from '@open-pencil/core/lint'
 
 import { bold, dim, fail, fmtList, ok, printError } from '#cli/format'
-import { editDocument, loadDocument, populateWholeDocument, writeFigDocument } from '#cli/headless'
+import { editDocument, editDocumentFile, loadDocument, populateWholeDocument } from '#cli/headless'
 
 function formatSeverity(severity: LintMessage['severity']) {
   if (severity === 'error') return fail('error')
@@ -87,24 +87,25 @@ export default defineCommand({
       process.exit(1)
     }
 
-    const graph = await loadDocument(args.file)
-    // Lazily imported pages hold layers too; lint the whole document, not only what was read.
-    populateWholeDocument(graph)
     const rules = args.rule ? (Array.isArray(args.rule) ? args.rule : [args.rule]) : undefined
     const linter = createLinter({ preset: args.preset, rules })
-    let result = linter.lintGraph(graph)
+    const output = args.fix && args.output ? resolve(args.output) : undefined
+    const result = await editDocumentFile(args.file, output, async (save) => {
+      const graph = await loadDocument(args.file)
+      // Lazily imported pages hold layers too; lint the whole document, not only what was read.
+      populateWholeDocument(graph)
+      const found = linter.lintGraph(graph)
+      if (!output) return found
 
-    if (args.fix && args.output) {
       // As an edit in the app: instances follow the components a fix changed, then layout runs.
       const applied = await editDocument(graph, () =>
-        applyLintFixes(graphFixTarget(graph), safeFixes(result.messages))
+        applyLintFixes(graphFixTarget(graph), safeFixes(found.messages))
       )
       computeAllLayouts(graph)
-      const output = resolve(args.output)
-      await writeFigDocument(graph, output)
+      await save(graph)
       if (!args.json) console.log(ok(`Applied ${applied} fixes → ${output}`))
-      result = linter.lintGraph(graph)
-    }
+      return linter.lintGraph(graph)
+    })
 
     if (args.json) {
       console.log(JSON.stringify(result, null, 2))

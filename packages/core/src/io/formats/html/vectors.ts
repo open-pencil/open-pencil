@@ -40,7 +40,7 @@ export const vectorElement: VectorElementRenderer = vectorElementWith()
 
 /**
  * `vectorElement` with boolean operations drawn as `booleanOutlines` combines them, as an export
- * that can start a renderer draws them (`withBooleanOutlines`).
+ * that can start a renderer draws them (`withCanvasOutlines`).
  */
 export function vectorElementWith(booleanOutlines?: SVGBooleanOutlines): VectorElementRenderer {
   return (graph, node) => vectorSVG(graph, node, booleanOutlines)

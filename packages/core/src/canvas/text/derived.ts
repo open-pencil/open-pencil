@@ -173,18 +173,23 @@ function layerSpaceGlyphPath(
   return builder.detachAndDelete()
 }
 
-export function savedGlyphsAtDrawnBaselines(r: SkiaRenderer, node: SceneNode): Path | null {
-  const glyphs = node.derivedTextGlyphs?.filter((glyph) => !glyph.emojiCodePoints)
-  if (!glyphs?.length) {
-    return null
-  }
+/** A saved glyph's outline about its pen position, and where the fill draws that position. */
+export interface PlacedSavedGlyph {
+  glyph: DerivedTextGlyph
+  y: number
+  outline: () => Path
+}
+
+/** The saved glyphs a text draws, emoji aside, on the baselines `drawDerivedText` draws them on. */
+export function placedSavedGlyphs(r: SkiaRenderer, node: SceneNode): PlacedSavedGlyph[] {
   const snapBaselines = !hasRotatedDerivedGlyphs(node)
-  const builder = new r.ck.PathBuilder()
-  for (const glyph of glyphs) {
-    const glyphY = snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y
-    builder.addPath(derivedGlyphPath(r, glyph.commandsBlob), glyphLayerMatrix(r, glyph, glyphY))
-  }
-  return builder.detachAndDelete()
+  const glyphs = node.derivedTextGlyphs?.filter((glyph) => !glyph.emojiCodePoints) ?? []
+  return glyphs.map((glyph) => ({
+    glyph,
+    y: snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y,
+    outline: () =>
+      layerSpaceGlyphPath(r, derivedGlyphPath(r, glyph.commandsBlob), { ...glyph, x: 0 }, 0)
+  }))
 }
 
 /**

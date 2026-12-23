@@ -1,11 +1,12 @@
 import type { LanguageModel } from 'ai'
 
 import { AI_PROVIDERS } from '@open-pencil/core/constants'
+import { MINUTE_MS } from '@open-pencil/std/timing'
 
 import type { ModelConfig, ModelProviderRuntime } from '@/app/ai/providers/types'
 import type { FetchFunction } from '@/app/http/types'
 import { isTauri } from '@/app/tauri/env'
-import { tauriFetch } from '@/app/tauri/http'
+import { createTauriFetch } from '@/app/tauri/http'
 
 export type { ModelConfig } from '@/app/ai/providers/types'
 
@@ -25,8 +26,16 @@ export function resolveLanguageModelID(
   return provider?.supportsCustomModel ? profileModelID(config) : config.modelID
 }
 
+/**
+ * Reasoning models and local servers can spend over 30 seconds prefilling a large prompt or
+ * image before they send the first SSE chunk. The proxy's default 30 s idle limit closes the
+ * socket during that pause, so model requests use a limit that tolerates long prefills while
+ * still bounding a truly stalled connection.
+ */
+export const MODEL_READ_TIMEOUT_MS = 10 * MINUTE_MS
+
 function desktopFetch(): FetchFunction | undefined {
-  return isTauri() ? tauriFetch : undefined
+  return isTauri() ? createTauriFetch({ readTimeoutMs: MODEL_READ_TIMEOUT_MS }) : undefined
 }
 
 /**

@@ -8,7 +8,7 @@ import { getRequestListener } from '@hono/node-server'
 import type { Hono } from 'hono'
 import type { WebSocketServer } from 'ws'
 
-import { errorMessage } from '@open-pencil/std/errors'
+import { errorMessage, hasErrorCode } from '@open-pencil/std/errors'
 import { SECOND_MS } from '@open-pencil/std/timing'
 
 import { mcpClientToken } from '#mcp/tool/client-token'
@@ -247,12 +247,11 @@ export async function cleanupSocket(socketPath: string | null): Promise<void> {
       }
       const client = connect(socketPath)
         .on('connect', () => finish(true))
-        .on('error', (err: NodeJS.ErrnoException) => {
+        .on('error', (err) => {
           // Only ECONNREFUSED and ENOENT mean "nobody is listening".
           // All other errors (EACCES, ECONNRESET, etc.) are treated as
           // "alive" to avoid unlinking a live replacement server's socket.
-          const isDead = err.code === 'ECONNREFUSED' || err.code === 'ENOENT'
-          finish(!isDead)
+          finish(!hasErrorCode(err, 'ECONNREFUSED', 'ENOENT'))
         })
       // Fail fast — we only need to know if something is listening.
       // Treat timeout as inconclusive (alive) rather than dead: during
@@ -269,8 +268,8 @@ export async function cleanupSocket(socketPath: string | null): Promise<void> {
   try {
     await unlink(socketPath)
   } catch (e) {
-    if (e instanceof Error && 'code' in e && (e as NodeJS.ErrnoException).code !== 'ENOENT') {
-      process.stderr.write(`  Socket: cleanup warning (${e.message})\n`)
+    if (!hasErrorCode(e, 'ENOENT')) {
+      process.stderr.write(`  Socket: cleanup warning (${errorMessage(e)})\n`)
     }
   }
 }

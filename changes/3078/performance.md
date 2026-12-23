@@ -1,0 +1,1 @@
+- Saving a `.fig` file in full no longer takes minutes when it holds many deleted components (#3078).

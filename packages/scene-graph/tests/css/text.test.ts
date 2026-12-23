@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   parseCSSFontFamilies,
   parseCSSFontFamily,
+  parseCSSDecorationLength,
   parseCSSLetterSpacing,
   parseCSSLineHeight,
   resolveCSSFontFamily
@@ -84,4 +85,12 @@ describe('parseCSSLetterSpacing', () => {
   ])('%s', (value, expected) => {
     expect(parseCSSLetterSpacing(value)).toEqual(expected)
   })
+})
+
+test('reads underline lengths in pixels, or as a percent of the font size', () => {
+  expect(parseCSSDecorationLength('2px')).toEqual(pixelLength(2))
+  expect(parseCSSDecorationLength('6.25%')).toEqual(percentLength(6.25))
+  expect(parseCSSDecorationLength('-0.25em')).toEqual(percentLength(-25))
+  expect(parseCSSDecorationLength('auto')).toBeNull()
+  expect(parseCSSDecorationLength('from-font')).toBeNull()
 })

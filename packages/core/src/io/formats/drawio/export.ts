@@ -1,4 +1,5 @@
 import { escapeText } from 'entities'
+import { pick } from 'es-toolkit/object'
 import { fromUint8Array } from 'js-base64'
 
 import type {
@@ -31,6 +32,7 @@ import { styleRunPieces } from '@open-pencil/scene-graph/text'
 import { computeContentBounds } from '#core/io/formats/raster'
 import { renderNodesToSVG, type ExportEffectWarning } from '#core/io/formats/svg'
 import type { SVGBooleanOutlines } from '#core/io/formats/svg/boolean/outline'
+import type { SVGTextStrokes } from '#core/io/formats/svg/strokes'
 
 import { droppedEffectWarnings } from './effects'
 import { DEFAULT_FONT_FAMILY } from './paint'
@@ -415,8 +417,12 @@ class PageWriter {
 
   /** A layer draw.io has no cell for, drawn as the SVG image it exports as, where it covers. */
   private picture(node: SceneNode, parent: string) {
-    const { onWarning, booleanOutlines } = this.options
-    const svg = renderNodesToSVG(this.graph, this.pageId, [node.id], { onWarning, booleanOutlines })
+    const svg = renderNodesToSVG(
+      this.graph,
+      this.pageId,
+      [node.id],
+      pick(this.options, ['onWarning', 'booleanOutlines', 'textStrokes'])
+    )
     if (!svg) return
     const data = fromUint8Array(new TextEncoder().encode(svg))
     this.push(node, parent, {
@@ -551,6 +557,8 @@ export interface DrawIOExportOptions {
   onWarning?: (warning: ExportEffectWarning) => void
   /** Boolean operations drawn as SVG images as the canvas combines them, else from saved geometry. */
   booleanOutlines?: SVGBooleanOutlines
+  /** Text strokes in those images where the canvas draws them, else from saved geometry. */
+  textStrokes?: SVGTextStrokes
 }
 
 /**
