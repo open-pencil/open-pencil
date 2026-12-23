@@ -11,6 +11,8 @@ import {
 } from '@open-pencil/scene-graph/connectors'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { captureClipboardSnapshot } from '#core/editor/clipboard/snapshot'
+
 type Editor = ReturnType<typeof createEditor>
 
 const settle = () => Promise.resolve()
@@ -93,3 +95,37 @@ test("an instance draws its connector between its own layers, and follows the co
     editor.dispose()
   }
 })
+
+for (const inside of [false, true]) {
+  const place = inside ? 'an instance' : 'a frame'
+  test(`layers copied out of ${place} paste with their connector between them`, async () => {
+    const editor = createEditor()
+    try {
+      const { graph } = editor
+      const page = editor.state.currentPageId
+      const holder = graph.createNode(inside ? 'COMPONENT' : 'FRAME', page, { width: 500 })
+      // The connector is lowest, so it pastes before the layers it joins.
+      const from = graph.createNode('RECTANGLE', holder.id, { width: 100, height: 100 })
+      const to = graph.createNode('RECTANGLE', holder.id, { x: 400, width: 100, height: 100 })
+      const connector = createConnector(graph, holder.id, {
+        start: boundEndpoint(from.id),
+        end: boundEndpoint(to.id)
+      })
+      graph.insertChildAt(connector.id, holder.id, 0)
+      const copied = inside
+        ? expectDefined(graph.createInstance(holder.id, page, { x: 1000 }))
+        : holder
+      const snapshot = captureClipboardSnapshot(graph, graph.getChildren(copied.id))
+      editor.clearSelection()
+      await editor.pasteSnapshot(snapshot)
+      const [pasted, pastedFrom, pastedTo] = [...editor.state.selectedIds].map((id) =>
+        expectDefined(graph.getNode(id))
+      )
+      expect(pasted.type).toBe('CONNECTOR')
+      expect(pasted.connectorStart?.nodeId).toBe(pastedFrom.id)
+      expect(pasted.connectorEnd?.nodeId).toBe(pastedTo.id)
+    } finally {
+      editor.dispose()
+    }
+  })
+}

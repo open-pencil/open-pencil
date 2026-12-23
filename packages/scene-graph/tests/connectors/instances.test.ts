@@ -162,3 +162,25 @@ test('an end pinned to a point scales with the layer it is on, and only then', (
   rescaleNodeTree(graph, component.id, 2)
   expect(shown(connector)).toEqual(doubled)
 })
+
+test('a connector cloned out of an instance follows the layers cloned with it, or those it left', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, { width: 500, height: 100 })
+  const row = graph.createNode('FRAME', component.id, { width: 500, height: 100 })
+  const from = graph.createNode('RECTANGLE', row.id, { width: 100, height: 100 })
+  const to = graph.createNode('RECTANGLE', row.id, { x: 400, width: 100, height: 100 })
+  createConnector(graph, row.id, { start: boundEndpoint(from.id), end: boundEndpoint(to.id) })
+  const instance = expectDefined(graph.createInstance(component.id, page, { x: 1000 }))
+  const [rowCopy] = childrenOf(graph, instance)
+  const [fromCopy, toCopy, connectorCopy] = childrenOf(graph, rowCopy)
+
+  const clone = expectDefined(graph.cloneTree(rowCopy.id, page))
+  const [clonedFrom, clonedTo, cloned] = childrenOf(graph, clone)
+  expect(cloned.connectorStart?.nodeId).toBe(clonedFrom.id)
+  expect(cloned.connectorEnd?.nodeId).toBe(clonedTo.id)
+
+  const alone = expectDefined(graph.cloneTree(connectorCopy.id, page))
+  expect(alone.connectorStart?.nodeId).toBe(fromCopy.id)
+  expect(alone.connectorEnd?.nodeId).toBe(toCopy.id)
+})

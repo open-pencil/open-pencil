@@ -49,6 +49,17 @@ export function resolvedEnd<End extends ConnectorEndpoint | null>(
   return { ...endpoint, nodeId, position: scaledPoint(endpoint.position, scale) }
 }
 
+/** Both of a connector's ends as `resolvedEnd` finds them, for a copy that becomes its own layer. */
+export function resolvedEnds(
+  graph: SceneGraph,
+  connector: Pick<SceneNode, 'id'> & ConnectorEnds
+): ConnectorEnds {
+  return {
+    connectorStart: resolvedEnd(graph, connector, connector.connectorStart),
+    connectorEnd: resolvedEnd(graph, connector, connector.connectorEnd)
+  }
+}
+
 /** The layers a connector's start and end follow, as `connectorEndId` finds each. */
 export function connectorEndIds(
   graph: SceneGraph,

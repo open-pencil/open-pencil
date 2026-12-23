@@ -1,7 +1,12 @@
-import { isEqual, uniq } from 'es-toolkit'
+import { isEmptyObject, isEqual, omitBy, uniq } from 'es-toolkit'
 
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
-import { CommittedGraphEventError, type SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import {
+  CommittedGraphEventError,
+  type ConnectorEndpoint,
+  type SceneGraph,
+  type SceneNode
+} from '@open-pencil/scene-graph'
 import { attachedConnectors } from '@open-pencil/scene-graph/connectors'
 import {
   getAxisAlignedBoundsInParent,
@@ -270,8 +275,12 @@ export function createClipboardActions(ctx: EditorContext) {
       ...[...dependencies, ...nodes].flatMap(clipboardLayers),
       ...ctx.graph.getAllNodes()
     ])
+    const pastedEnd = (end: ConnectorEndpoint | null) =>
+      end?.nodeId ? { ...end, nodeId: remap(end.nodeId) } : end
     const references = (source: ClipboardNodeTree) => ({
       componentId: source.componentId && remap(source.componentId),
+      connectorStart: pastedEnd(source.connectorStart),
+      connectorEnd: pastedEnd(source.connectorEnd),
       instanceOverrides: remapInstanceOverrideState(source.instanceOverrides, {
         node: remap,
         swapProperty,
@@ -346,12 +355,8 @@ export function createClipboardActions(ctx: EditorContext) {
       for (const [source, id] of pastedLayers) {
         const node = ctx.graph.getNode(id)
         const resolved = references(source)
-        if (
-          node &&
-          (node.componentId !== resolved.componentId ||
-            !isEqual(node.instanceOverrides, resolved.instanceOverrides))
-        )
-          ctx.graph.updateNode(id, resolved)
+        const changed = node && omitBy(resolved, (value, key) => isEqual(node[key], value))
+        if (changed && !isEmptyObject(changed)) ctx.graph.updateNode(id, changed)
       }
       keepPastedBoundPaints(ctx.graph, copiedIds, applied)
       if (created.length === 0) return created
