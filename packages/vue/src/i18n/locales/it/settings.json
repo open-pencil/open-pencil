@@ -112,6 +112,7 @@
   "themeDeleteDescription": "Gli aspetti che usano questo tema tornano a quello integrato.",
   "themeImportFailed": "Questo file non contiene un tema di OpenPencil.",
   "themeExportFailed": "Impossibile salvare il tema.",
+  "themeSaveFailed": "Questo dispositivo non ha potuto conservare il tema. Elimina i temi che non usi più e riprova.",
   "toolbar": "Barra degli strumenti",
   "toolbarDescription": "Trascina gli strumenti per riordinarli e rilasciane uno su un altro per metterli in un menu. Gli strumenti nascosti mantengono le loro scorciatoie.",
   "toolbarShow": "Mostra {tool}",

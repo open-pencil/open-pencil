@@ -60,6 +60,7 @@
   "themeDeleteDescription": "As aparências que usam este tema voltam para o integrado.",
   "themeImportFailed": "Este arquivo não contém um tema do OpenPencil.",
   "themeExportFailed": "Não foi possível salvar o tema.",
+  "themeSaveFailed": "Este dispositivo não conseguiu guardar o tema. Exclua os temas que você não usa mais e tente de novo.",
   "toolbar": "Barra de ferramentas",
   "toolbarDescription": "Arraste as ferramentas para reordená-las e solte uma sobre outra para colocar as duas em um menu. As ferramentas ocultas mantêm seus atalhos.",
   "toolbarShow": "Mostrar {tool}",

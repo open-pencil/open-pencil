@@ -222,3 +222,35 @@ test('Escape during the first custom accent drag keeps the preset chosen', async
   await expect(green).toBeChecked()
   await expect(page.getByTestId('settings-accent-custom')).toHaveAttribute('aria-pressed', 'false')
 })
+
+test('A theme this device cannot keep leaves the editor open and the selection as it was', async ({
+  page
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/?test')
+  const canvas = new CanvasHelper(page)
+  await canvas.waitForInit()
+  // Storage refuses the theme list, as a full one does.
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === 'open-pencil:themes:v1') throw new DOMException('Full', 'QuotaExceededError')
+      setItem.call(this, key, value)
+    }
+  })
+  await page.getByTestId('app-settings-trigger').click()
+  const dark = page.getByRole('radiogroup', { name: 'Dark theme' })
+  await dark.getByRole('button', { name: 'New theme' }).click()
+  await page.getByRole('menuitem', { name: 'New theme' }).click()
+  const editor = page.getByRole('dialog', { name: 'New theme' })
+  await editor.getByRole('textbox', { name: 'Name' }).fill('Kept nowhere')
+  await editor.getByRole('button', { name: 'Save', exact: true }).click()
+
+  await expect(editor).toBeVisible()
+  await expect(editor.getByRole('alert')).toBeVisible()
+  // With the editor closed, the themes are as they were.
+  await editor.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(editor).toBeHidden()
+  await expect(dark.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked()
+  await expect(dark.getByRole('radio', { name: 'Kept nowhere' })).toHaveCount(0)
+})
