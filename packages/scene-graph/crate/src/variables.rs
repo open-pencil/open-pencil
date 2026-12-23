@@ -14,6 +14,7 @@ use std::collections::HashMap;
 
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
+use serde_with::skip_serializing_none;
 
 pub use formula::{FormulaError, FormulaNode, FormulaType, Operator};
 pub(crate) use import::easing_curve;
@@ -112,12 +113,11 @@ pub struct Spring {
 }
 
 /// An EASING variable's value: a curve or spring, and the numbers it holds as a file saves them.
+#[skip_serializing_none]
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Easing {
     pub easing: EasingCurve,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub bezier: Option<CubicBezier>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub spring: Option<Spring>,
 }
 

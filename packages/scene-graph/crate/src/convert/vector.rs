@@ -1,13 +1,14 @@
 //! A record's vector network and outlines (`packages/fig/src/node-change/vector/`).
 
+use open_pencil_fig::Blobs;
 use open_pencil_fig::model::{
     NodeChange, NodeType, Path, StrokeCap, StrokeJoin, Vector as Point, VectorMirror, WindingRule,
 };
 use serde::Serialize;
+use serde_with::skip_serializing_none;
 
-use super::blobs::Blobs;
 use super::paint::{Fill, fills};
-use super::style_id;
+use super::{style_id, styles_by_id};
 use crate::variables::Id;
 
 /// The style word Figma writes on the one segment a text path starts on.
@@ -20,17 +21,15 @@ pub enum Winding {
     EvenOdd,
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Vertex {
     pub x: f64,
     pub y: f64,
     pub handle_mirroring: VectorMirror,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub stroke_cap: Option<StrokeCap>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub stroke_join: Option<StrokeJoin>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub corner_radius: Option<f64>,
 }
 
@@ -43,15 +42,14 @@ pub struct Segment {
     pub tangent_end: Point,
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Region {
     pub winding_rule: Winding,
     pub loops: Vec<Vec<u32>>,
     /// The region's own paints; an empty list fills it with nothing, and `None` with the layer's.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub fills: Option<Vec<Fill>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub fill_style_id: Option<Id>,
 }
 
@@ -129,12 +127,11 @@ impl Words<'_> {
 /// The network a blob holds and each segment's style word; `None` for a damaged one. `table` names
 /// the styles of its vertices and regions.
 fn read_network(blob: &[u8], table: Option<&Vec<NodeChange>>) -> Option<(Network, Vec<u32>)> {
-    // Of entries sharing an id, the last names it.
-    let style = |id: u32| table?.iter().rfind(|style| style.style_id() == Some(id));
+    let styles = styles_by_id(table);
     let mut words = Words(blob);
     let counts = [words.word()?, words.word()?, words.word()?];
     let vertices = words.list(counts[0], |words| {
-        let style = style(words.word()?);
+        let style = styles.get(&words.word()?).copied();
         let Point { x, y } = words.point()?;
         Some(Vertex {
             x,
@@ -162,7 +159,9 @@ fn read_network(blob: &[u8], table: Option<&Vec<NodeChange>>) -> Option<(Network
     let regions = words.list(counts[2], |words| {
         // The low bit is the winding rule; the rest is the region's style, which names its fill.
         let word = words.word()?;
-        let filled = style(word >> 1).filter(|style| style.fill_paints().is_some());
+        let filled = styles
+            .get(&(word >> 1))
+            .filter(|style| style.fill_paints().is_some());
         let loops = words.word()?;
         Some(Region {
             winding_rule: if word & 1 == 1 {

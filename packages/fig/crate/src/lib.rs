@@ -20,6 +20,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod blobs;
 pub mod container;
 pub mod expand;
 pub mod index;
@@ -32,6 +33,7 @@ pub mod properties;
 #[cfg(all(target_arch = "wasm32", feature = "exports"))]
 mod wasm;
 
+pub use blobs::Blobs;
 pub use container::{Canvas, Kind};
 pub use expand::Expansion;
 pub use index::Index;
@@ -160,6 +162,17 @@ impl Document {
             self.index.ids.node_change,
         )
         .map_err(|_| Error::Message)
+    }
+
+    /// The byte blobs the document's records name by index, such as outlines.
+    pub fn blobs(&self) -> Result<Blobs<'_>> {
+        let definition = self
+            .schema
+            .definition("Message")
+            .ok_or(Error::Schema("Message"))?;
+        kiwi::from_message::<blobs::Message<'_>>(&self.schema, &self.message, 0, definition)
+            .map(Blobs::from)
+            .map_err(|_| Error::Message)
     }
 
     /// The field values of an expanded page's occurrences.

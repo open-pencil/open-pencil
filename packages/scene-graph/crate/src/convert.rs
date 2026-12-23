@@ -7,7 +7,6 @@
 //! `packages/fig/tests/helpers/scene-graph-crate/layers.ts` lists the fields still missing.
 
 mod bindings;
-mod blobs;
 mod component;
 mod effect;
 mod export;
@@ -24,35 +23,42 @@ mod text;
 mod vector;
 
 pub use bindings::BoundFields;
-pub use blobs::Blobs;
 pub use component::{
-    Component, Entries, PropertyDefinition, PropertyReference, SlotSettings, SymbolLink,
-    VariantSpec,
+    Component, Entries, PropertyDefinition, PropertyField, PropertyKind, PropertyReference,
+    SlotSettings, SymbolLink, VariantSpec,
 };
 pub use effect::{Effect, Glass, Noise, Progressive, Texture};
 pub use export::{ExportColorProfile, ExportFormat, ExportSetting, ExportSide, ExportSize};
-pub use guides::Guide;
-pub use kind::Kind;
-pub use layout::Layout;
+pub use guides::{Guide, GuideAxis};
+pub use kind::{BooleanKind, Kind};
+pub use layout::{
+    AlignContent, AlignSelf, AxisSizing, CounterAlign, Layout, LayoutMode, LayoutPositioning,
+    LayoutWrap, PrimaryAlign,
+};
 pub use paint::{Fill, GradientStop, ImageFilters, ScaleMode, Shader};
 pub use placement::Placement;
+pub use plugin_data::Direction;
 pub use saved::{
     Basis, LibraryIdentity, LibrarySource, PluginEntry, RelativeSize, RelaunchEntry, Saved,
     Timeline,
 };
-pub use shape::{Arc, Shape, ShapeWithText};
+pub use shape::{Arc, Constraint, Shape, ShapeWithText};
 pub use slide::{Slide, Timing, Transition};
 pub use text::{
-    FontFeature, FontVariation, Glyph, HyperlinkTarget, Length, Paragraph, StyleRun, Text,
-    TextStyle,
+    FontFeature, FontVariation, Glyph, HyperlinkKind, HyperlinkTarget, Length, LengthUnit,
+    ListType, Paragraph, StyleRun, Text, TextStyle, Truncation,
 };
 pub use vector::{Network, Outline, Region, Segment, TextPath, Vector, Vertex, Winding};
 
+use std::collections::HashMap;
+
+use open_pencil_fig::Blobs;
 use open_pencil_fig::model::{
     BlendMode, LayoutGrid, MaskType, NodeChange, StrokeAlign, StrokeCap, StrokeJoin, StyleId,
     StyleType,
 };
 use serde::Serialize;
+use serde_with::skip_serializing_none;
 
 use crate::records::{id_of, kiwi_name};
 use crate::variables::Id;
@@ -92,7 +98,7 @@ pub struct Layer {
     pub fills: Vec<Fill>,
     pub strokes: Vec<Stroke>,
     pub stroke_weight: f64,
-    pub stroke_align: &'static str,
+    pub stroke_align: StrokeAlign,
     pub stroke_cap: StrokeCap,
     pub stroke_join: StrokeJoin,
     pub effects: Vec<Effect>,
@@ -109,8 +115,8 @@ pub struct Layer {
     pub deleted_from: Vec<Id>,
     pub blend_mode: BlendMode,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub boolean_operation: Option<&'static str>,
-    pub shared_style_type: Option<&'static str>,
+    pub boolean_operation: Option<BooleanKind>,
+    pub shared_style_type: Option<StyleType>,
     pub is_mask: bool,
     pub mask_type: String,
     pub mask_is_outline: bool,
@@ -120,11 +126,10 @@ pub struct Layer {
 }
 
 /// The box Figma laid a layer out in; a container's says where too.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DerivedLayout {
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub x: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub y: Option<f64>,
     pub width: f64,
     pub height: f64,
@@ -165,7 +170,7 @@ pub struct Stroke {
     #[serde(flatten)]
     pub paint: Fill,
     pub weight: f64,
-    pub align: &'static str,
+    pub align: StrokeAlign,
     pub cap: StrokeCap,
     pub join: StrokeJoin,
     pub dash_pattern: Vec<f64>,
@@ -177,14 +182,31 @@ fn finite(value: Option<f64>) -> Option<f64> {
     value.filter(|value| value.is_finite())
 }
 
-fn shared_style_type(record: &NodeChange) -> Option<&'static str> {
-    match record.style_type()? {
-        StyleType::Fill => Some("FILL"),
-        StyleType::Text => Some("TEXT"),
-        StyleType::Effect => Some("EFFECT"),
-        StyleType::Grid => Some("GRID"),
-        _ => None,
-    }
+/// A finite number, or 0 for any other and for a field left out.
+fn finite_or_zero(value: Option<f64>) -> f64 {
+    finite(value).unwrap_or(0.0)
+}
+
+/// The styles of an override table by id: of entries sharing one, the last.
+fn styles_by_id(table: Option<&Vec<NodeChange>>) -> HashMap<u32, &NodeChange> {
+    table
+        .into_iter()
+        .flatten()
+        .filter_map(|style| Some((style.style_id()?, style)))
+        .collect()
+}
+
+/// The kind of style a record holds, for the kinds the scene graph has.
+fn shared_style_type(record: &NodeChange) -> Option<StyleType> {
+    record
+        .style_type()
+        .filter(|ty| {
+            matches!(
+                ty,
+                StyleType::Fill | StyleType::Text | StyleType::Effect | StyleType::Grid
+            )
+        })
+        .cloned()
 }
 
 /// A style reference's id, or `None` for the unset GUID, which clears one.
@@ -202,11 +224,11 @@ pub fn layer(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Layer> {
     let vector = Vector::of(record, blobs);
     let stroke_weight = finite(record.stroke_weight()).unwrap_or(1.0);
     // Figma leaves out the centered default.
-    let stroke_align = match record.stroke_align() {
-        Some(StrokeAlign::Inside) => "INSIDE",
-        Some(StrokeAlign::Outside) => "OUTSIDE",
-        _ => "CENTER",
-    };
+    let stroke_align = record
+        .stroke_align()
+        .filter(|align| !matches!(align, StrokeAlign::Unlisted(_)))
+        .cloned()
+        .unwrap_or(StrokeAlign::Center);
     let stroke_cap = record.stroke_cap().cloned().unwrap_or(StrokeCap::None);
     let stroke_join = record
         .stroke_join()
@@ -218,7 +240,7 @@ pub fn layer(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Layer> {
         .map(|paint| Stroke {
             paint,
             weight: stroke_weight,
-            align: stroke_align,
+            align: stroke_align.clone(),
             cap: stroke_cap.clone(),
             join: stroke_join.clone(),
             dash_pattern: shape.dash_pattern.clone(),

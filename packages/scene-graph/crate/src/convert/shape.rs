@@ -7,7 +7,7 @@ use open_pencil_fig::model::{
 };
 use serde::Serialize;
 
-use super::finite;
+use super::{finite, finite_or_zero};
 
 /// The points Figma keeps on a polygon or star; the wire format allows far more.
 const POINT_COUNT_MIN: u32 = 3;
@@ -21,6 +21,17 @@ pub struct Arc {
     pub starting_angle: f64,
     pub ending_angle: f64,
     pub inner_radius: f64,
+}
+
+/// How a layer follows its parent when it is resized.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum Constraint {
+    Min,
+    Center,
+    Max,
+    Stretch,
+    Scale,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -45,8 +56,8 @@ pub struct Shape {
     pub border_left_weight: f64,
     pub independent_stroke_weights: bool,
     pub stroke_miter_limit: f64,
-    pub horizontal_constraint: &'static str,
-    pub vertical_constraint: &'static str,
+    pub horizontal_constraint: Constraint,
+    pub vertical_constraint: Constraint,
     pub min_width: Option<f64>,
     pub max_width: Option<f64>,
     pub min_height: Option<f64>,
@@ -54,13 +65,13 @@ pub struct Shape {
     pub target_aspect_ratio: Option<Vector>,
 }
 
-fn constraint(constraint: Option<&ConstraintType>) -> &'static str {
+fn constraint(constraint: Option<&ConstraintType>) -> Constraint {
     match constraint {
-        Some(ConstraintType::Center) => "CENTER",
-        Some(ConstraintType::Max) => "MAX",
-        Some(ConstraintType::Stretch) => "STRETCH",
-        Some(ConstraintType::Scale) => "SCALE",
-        _ => "MIN",
+        Some(ConstraintType::Center) => Constraint::Center,
+        Some(ConstraintType::Max) => Constraint::Max,
+        Some(ConstraintType::Stretch) => Constraint::Stretch,
+        Some(ConstraintType::Scale) => Constraint::Scale,
+        _ => Constraint::Min,
     }
 }
 
@@ -70,8 +81,7 @@ fn limit(size: Option<&OptionalVector>, axis: fn(&Vector) -> f64) -> Option<f64>
 
 impl Shape {
     pub(super) fn of(record: &NodeChange) -> Self {
-        let zero = |value| finite(value).unwrap_or(0.0);
-        let corner_radius = zero(record.corner_radius());
+        let corner_radius = finite_or_zero(record.corner_radius());
         let corner = |value| finite(value).unwrap_or(corner_radius);
         let (min, max) = (record.min_size(), record.max_size());
         let minimum = |axis| limit(min, axis).filter(|value| *value > 0.0);
@@ -83,7 +93,7 @@ impl Shape {
             bottom_right_radius: corner(record.rectangle_bottom_right_corner_radius()),
             bottom_left_radius: corner(record.rectangle_bottom_left_corner_radius()),
             independent_corners: record.rectangle_corner_radii_independent().unwrap_or(false),
-            corner_smoothing: zero(record.corner_smoothing()),
+            corner_smoothing: finite_or_zero(record.corner_smoothing()),
             point_count: record
                 .count()
                 .map(|count| count.clamp(POINT_COUNT_MIN, POINT_COUNT_MAX)),
@@ -94,10 +104,10 @@ impl Shape {
                 inner_radius: arc.inner_radius.unwrap_or(0.0),
             }),
             dash_pattern: record.dash_pattern().cloned().unwrap_or_default(),
-            border_top_weight: zero(record.border_top_weight()),
-            border_right_weight: zero(record.border_right_weight()),
-            border_bottom_weight: zero(record.border_bottom_weight()),
-            border_left_weight: zero(record.border_left_weight()),
+            border_top_weight: finite_or_zero(record.border_top_weight()),
+            border_right_weight: finite_or_zero(record.border_right_weight()),
+            border_bottom_weight: finite_or_zero(record.border_bottom_weight()),
+            border_left_weight: finite_or_zero(record.border_left_weight()),
             independent_stroke_weights: record.border_stroke_weights_independent().unwrap_or(false),
             stroke_miter_limit: finite(record.miter_limit()).unwrap_or(DEFAULT_STROKE_MITER_LIMIT),
             horizontal_constraint: constraint(record.horizontal_constraint()),

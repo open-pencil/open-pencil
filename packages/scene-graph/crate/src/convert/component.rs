@@ -1,70 +1,64 @@
 //! What a record says about components: the properties it defines, binds, and assigns, the
 //! variant it is, and how it is published.
 
+use indexmap::IndexMap;
+use open_pencil_fig::index::NO_GUID;
 use open_pencil_fig::model::{
     ComponentPropAssignment, ComponentPropDef, ComponentPropNodeField, ComponentPropType,
     ComponentPropValue, GUID, NodeChange, SlotPropConfig,
 };
-use serde::ser::SerializeMap;
-use serde::{Serialize, Serializer};
+use serde::Serialize;
+use serde_with::skip_serializing_none;
 
 use super::Kind;
 use crate::records::{id_of, modes_set};
 use crate::variables::Id;
 
-/// Text by key, in the order the keys were first set, as a JavaScript object keeps them.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Entries(pub Vec<(String, String)>);
+/// Text by key, in the order the keys were first set.
+pub type Entries = IndexMap<String, String>;
 
-impl Serialize for Entries {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut map = serializer.serialize_map(Some(self.0.len()))?;
-        for (key, value) in &self.0 {
-            map.serialize_entry(key, value)?;
-        }
-        map.end()
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum PropertyKind {
+    Boolean,
+    Text,
+    InstanceSwap,
+    Slot,
+    Variant,
 }
 
-impl FromIterator<(String, String)> for Entries {
-    fn from_iter<T: IntoIterator<Item = (String, String)>>(entries: T) -> Self {
-        let mut kept: Vec<(String, String)> = Vec::new();
-        for (key, value) in entries {
-            match kept.iter_mut().find(|(held, _)| *held == key) {
-                Some(entry) => entry.1 = value,
-                None => kept.push((key, value)),
-            }
-        }
-        Self(kept)
-    }
+/// What of a layer a component property sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum PropertyField {
+    Visible,
+    Text,
+    InstanceSwap,
+    SlotContent,
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SlotSettings {
     pub allow_preferred_values_only: bool,
     pub display_empty_by_default: bool,
     pub stretch_child_on_insert: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub min_children: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub max_children: Option<u32>,
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PropertyDefinition {
     pub id: Id,
     pub name: String,
-    pub r#type: &'static str,
+    pub r#type: PropertyKind,
     pub default_value: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub variant_options: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub preferred_values: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub slot_settings: Option<SlotSettings>,
 }
 
@@ -72,7 +66,7 @@ pub struct PropertyDefinition {
 #[serde(rename_all = "camelCase")]
 pub struct PropertyReference {
     pub property_id: Id,
-    pub field: &'static str,
+    pub field: PropertyField,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -82,13 +76,12 @@ pub struct VariantSpec {
     pub value: String,
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SymbolLink {
     pub uri: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub display_text: Option<String>,
 }
 
@@ -116,8 +109,7 @@ pub struct Component {
 
 /// An id, or `None` for the unset GUID, which many layers share and names none.
 pub(super) fn set_id(guid: Option<&GUID>) -> Option<Id> {
-    guid.filter(|guid| guid.session_id != u32::MAX || guid.local_id != u32::MAX)
-        .map(id_of)
+    guid.filter(|guid| guid.packed() != NO_GUID).map(id_of)
 }
 
 /// A property value as text, or `None` for a value of a kind the scene graph does not hold.
@@ -188,14 +180,14 @@ fn definition(record: &NodeChange, saved: &ComponentPropDef) -> Option<PropertyD
     let id = id_of(saved.id.as_ref()?);
     let name = saved.name.clone().filter(|name| !name.is_empty())?;
     let ty = match saved.r#type {
-        Some(ComponentPropType::Bool) => "BOOLEAN",
-        Some(ComponentPropType::Text) => "TEXT",
-        Some(ComponentPropType::InstanceSwap) => "INSTANCE_SWAP",
-        Some(ComponentPropType::Slot) => "SLOT",
-        _ => "VARIANT",
+        Some(ComponentPropType::Bool) => PropertyKind::Boolean,
+        Some(ComponentPropType::Text) => PropertyKind::Text,
+        Some(ComponentPropType::InstanceSwap) => PropertyKind::InstanceSwap,
+        Some(ComponentPropType::Slot) => PropertyKind::Slot,
+        _ => PropertyKind::Variant,
     };
     let preferred = saved.preferred_values.as_ref();
-    let variant_options = if ty == "VARIANT" {
+    let variant_options = if ty == PropertyKind::Variant {
         preferred
             .and_then(|values| values.string_values.clone())
             .or_else(|| value_order(record, &name))
@@ -203,7 +195,7 @@ fn definition(record: &NodeChange, saved: &ComponentPropDef) -> Option<PropertyD
         None
     };
     let preferred_values = preferred
-        .filter(|_| matches!(ty, "INSTANCE_SWAP" | "SLOT"))
+        .filter(|_| matches!(ty, PropertyKind::InstanceSwap | PropertyKind::Slot))
         .and_then(|values| values.instance_swap_values.as_ref())
         .map(|values| {
             values
@@ -222,7 +214,7 @@ fn definition(record: &NodeChange, saved: &ComponentPropDef) -> Option<PropertyD
         slot_settings: saved
             .slot_prop_config
             .as_deref()
-            .filter(|_| ty == "SLOT")
+            .filter(|_| ty == PropertyKind::Slot)
             .map(slot_settings),
     })
 }
@@ -233,10 +225,10 @@ fn references(record: &NodeChange) -> Vec<PropertyReference> {
         .filter(|reference| reference.is_deleted != Some(true))
         .filter_map(|reference| {
             let field = match reference.component_prop_node_field.as_ref()? {
-                ComponentPropNodeField::Visible => "VISIBLE",
-                ComponentPropNodeField::TextData => "TEXT",
-                ComponentPropNodeField::OverriddenSymbolId => "INSTANCE_SWAP",
-                ComponentPropNodeField::SlotContentId => "SLOT_CONTENT",
+                ComponentPropNodeField::Visible => PropertyField::Visible,
+                ComponentPropNodeField::TextData => PropertyField::Text,
+                ComponentPropNodeField::OverriddenSymbolId => PropertyField::InstanceSwap,
+                ComponentPropNodeField::SlotContentId => PropertyField::SlotContent,
                 _ => return None,
             };
             Some(PropertyReference {
@@ -350,7 +342,7 @@ mod tests {
     fn reads_a_variants_values_from_its_name() {
         let values = named_values("Size=Large, State = Hover , Icon, Size=Small, Path=a=b");
         assert_eq!(
-            values.0,
+            values.into_iter().collect::<Vec<_>>(),
             [("Size", "Small"), ("State", "Hover"), ("Path", "a=b")]
                 .map(|(key, value)| (key.to_owned(), value.to_owned()))
         );

@@ -90,29 +90,38 @@ export function layerDifference(
   return { compared, differences }
 }
 
+/** The records of every page of a file, as the reader hands them to its conversion. */
+export function readerLayers(file: Uint8Array) {
+  const { reader, blobs } = createArchiveDocumentReader(new Uint8Array(file).buffer, new Set())
+  const pages = reader.pages.map(({ id }) => ({
+    id,
+    layers: flatten(reader.selectPages(new Set([id])).readPage(id, LENIENT)).map(
+      ({ layer }) => layer
+    )
+  }))
+  return { pages, blobs }
+}
+
 /** `layerDifference` over every layer of every page of a file. */
 export function layerDifferences(
-  file: Uint8Array,
+  { pages, blobs }: ReturnType<typeof readerLayers>,
   crate: CrateLayers
 ): { compared: number; differences: string[] } {
-  const { reader, blobs } = createArchiveDocumentReader(new Uint8Array(file).buffer, new Set())
+  const pageIds = pages.map(({ id }) => id)
+  const crateIds = crate.pages.map(({ id }) => id)
+  if (!isEqual(pageIds, crateIds))
+    return { compared: 0, differences: [difference('pages', pageIds, crateIds)] }
   const blobIndexes = new Map(blobs.map((blob, index) => [blob, index]))
   const differences: string[] = []
   let compared = 0
-  for (const { id, layers } of crate.pages) {
-    const page = flatten(reader.selectPages(new Set([id])).readPage(id, LENIENT))
-    if (page.length !== layers.length) {
-      differences.push(difference(`page ${id} layers`, page.length, layers.length))
+  for (const [index, { id, layers }] of pages.entries()) {
+    const converted = crate.pages[index].layers
+    if (layers.length !== converted.length) {
+      differences.push(difference(`page ${id} layers`, layers.length, converted.length))
       continue
     }
-    for (const [at, { layer }] of page.entries()) {
-      const result = layerDifference(
-        layer.properties,
-        layer.sourceId,
-        blobs,
-        blobIndexes,
-        layers[at]
-      )
+    for (const [at, { properties, sourceId }] of layers.entries()) {
+      const result = layerDifference(properties, sourceId, blobs, blobIndexes, converted[at])
       compared += result.compared
       appendAll(differences, result.differences)
     }

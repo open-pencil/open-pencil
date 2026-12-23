@@ -12,7 +12,11 @@ import {
   readBindingsWithCrate,
   readerBindings
 } from '#fig-tests/helpers/scene-graph-crate/bindings'
-import { layerDifferences, readLayersWithCrate } from '#fig-tests/helpers/scene-graph-crate/layers'
+import {
+  layerDifferences,
+  readerLayers,
+  readLayersWithCrate
+} from '#fig-tests/helpers/scene-graph-crate/layers'
 import {
   readerVariables,
   readVariablesWithCrate,
@@ -313,14 +317,14 @@ async function compareConversion(
   file: Uint8Array,
   result: (outcome: ShadowResult['outcome'], detail?: string, values?: number) => ShadowResult
 ): Promise<ShadowResult> {
+  let expected: ReturnType<typeof readerLayers>
   try {
-    // A file the TypeScript reader refuses is one the other comparisons skip too.
-    read.createArchiveDocumentReader(new Uint8Array(file).buffer, new Set())
+    expected = readerLayers(file)
   } catch (cause) {
     return result('skipped', `reader: ${String(cause)}`)
   }
   try {
-    const { compared, differences } = layerDifferences(file, await readLayersWithCrate(file))
+    const { compared, differences } = layerDifferences(expected, await readLayersWithCrate(file))
     if (!differences.length) return result('same', undefined, compared)
     return result('different', differences.slice(0, REPORTED).join('\n'), compared)
   } catch (cause) {

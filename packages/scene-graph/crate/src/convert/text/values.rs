@@ -3,35 +3,41 @@
 use open_pencil_fig::model::{Number, NumberUnits, TextDecoration};
 use serde::Serialize;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum LengthUnit {
+    Pixels,
+    Percent,
+}
+
 /// A line height or letter spacing, in pixels or a percent of the font size.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Length {
     pub value: f64,
-    pub unit: &'static str,
+    pub unit: LengthUnit,
 }
 
 impl Length {
     pub(super) const fn pixels(value: f64) -> Self {
         Self {
             value,
-            unit: "PIXELS",
+            unit: LengthUnit::Pixels,
         }
     }
 
     pub(super) const fn percent(value: f64) -> Self {
         Self {
             value,
-            unit: "PERCENT",
+            unit: LengthUnit::Percent,
         }
     }
 }
 
-pub(super) fn decoration(decoration: Option<&TextDecoration>) -> &'static str {
-    match decoration {
-        Some(TextDecoration::Underline) => "UNDERLINE",
-        Some(TextDecoration::Strikethrough) => "STRIKETHROUGH",
-        _ => "NONE",
-    }
+pub(super) fn decoration(decoration: Option<&TextDecoration>) -> TextDecoration {
+    decoration
+        .filter(|decoration| !matches!(decoration, TextDecoration::Unlisted(_)))
+        .cloned()
+        .unwrap_or(TextDecoration::None)
 }
 
 /// A decoration thickness or underline offset; Figma writes one set back to Auto as a raw number.

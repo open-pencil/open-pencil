@@ -4,8 +4,10 @@
 use open_pencil_fig::model::{NodeChange, SectionStatus};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use serde_with::rust::unwrap_or_skip;
+use serde_with::skip_serializing_none;
 
-use super::plugin_data::{self, present};
+use super::plugin_data;
 
 /// How far a saved size may drift and still match, once both are 32-bit floats.
 const SIZE_TOLERANCE: f64 = 0.01;
@@ -62,27 +64,22 @@ pub struct LibrarySource {
     pub content_hash: Option<String>,
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginEntry {
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub plugin_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RelaunchEntry {
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub plugin_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub is_deleted: Option<bool>,
 }
 
@@ -130,9 +127,9 @@ struct SavedSize {
 
 #[derive(Deserialize)]
 struct SavedSizes {
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "unwrap_or_skip::deserialize")]
     width: Option<SavedSize>,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "unwrap_or_skip::deserialize")]
     height: Option<SavedSize>,
 }
 

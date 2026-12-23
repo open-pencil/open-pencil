@@ -9,23 +9,32 @@ mod values;
 
 pub use font::{FontFeature, FontVariation};
 pub use glyphs::Glyph;
-pub use paragraphs::Paragraph;
-pub use ranges::{HyperlinkTarget, StyleRun, TextStyle};
-pub use values::Length;
+pub use paragraphs::{ListType, Paragraph};
+pub use ranges::{HyperlinkKind, HyperlinkTarget, StyleRun, TextStyle};
+pub use values::{Length, LengthUnit};
 
+use std::collections::HashSet;
+
+use open_pencil_fig::Blobs;
 use open_pencil_fig::model::{
     LeadingTrim, NodeChange, NumberUnits, TextAlignHorizontal, TextAlignVertical, TextAutoResize,
-    TextCase, TextDecorationStyle, TextTruncation,
+    TextCase, TextDecoration, TextDecorationStyle, TextTruncation,
 };
 use serde::Serialize;
 
-use super::blobs::Blobs;
-use super::finite;
 use super::paint::{Fill, fills};
-use super::plugin_data;
+use super::plugin_data::{self, Direction};
+use super::{finite, finite_or_zero};
 
 const DEFAULT_FONT_FAMILY: &str = "Inter";
 const DEFAULT_FONT_SIZE: f64 = 14.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum Truncation {
+    Disabled,
+    Ending,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,7 +50,7 @@ pub struct Text {
     pub text_align_vertical: TextAlignVertical,
     pub text_auto_resize: TextAutoResize,
     pub text_case: TextCase,
-    pub text_decoration: &'static str,
+    pub text_decoration: TextDecoration,
     pub text_decoration_style: TextDecorationStyle,
     pub text_decoration_thickness: Option<f64>,
     pub text_decoration_fills: Vec<Fill>,
@@ -61,8 +70,8 @@ pub struct Text {
     pub font_variations: Vec<FontVariation>,
     pub optical_size_from_font_size: bool,
     pub font_features: Vec<FontFeature>,
-    pub text_truncation: &'static str,
-    pub text_direction: &'static str,
+    pub text_truncation: Truncation,
+    pub text_direction: Direction,
     pub derived_text_height: Option<f64>,
     pub derived_text_glyphs: Vec<Glyph>,
 }
@@ -94,14 +103,16 @@ fn range_sets_line_height(record: &NodeChange, start: Option<u32>, end: Option<u
     let ids = text.character_style_ids.as_deref().unwrap_or_default();
     let start = (start.unwrap_or(0) as usize).min(ids.len());
     let end = end.map_or(ids.len(), |end| (end as usize).min(ids.len()));
-    ids.get(start..end).unwrap_or_default().iter().any(|id| {
-        *id != 0
-            && text
-                .style_override_table
-                .iter()
-                .flatten()
-                .any(|style| style.style_id() == Some(*id) && style.line_height().is_some())
-    })
+    let setting: HashSet<u32> = text
+        .style_override_table
+        .iter()
+        .flatten()
+        .filter(|style| style.line_height().is_some())
+        .filter_map(NodeChange::style_id)
+        .filter(|id| *id != 0)
+        .collect();
+    let mut shown = ids.get(start..end).unwrap_or_default().iter();
+    shown.any(|id| setting.contains(id))
 }
 
 /// How tall the lines Figma saved are, from the top of the first to the bottom of the last: a
@@ -134,7 +145,6 @@ impl Text {
             .unwrap_or_default();
         let name = record.font_name();
         let face = name.map_or(font::Face::REGULAR, |name| font::Face::saved(record, name));
-        let zero = |value| finite(value).unwrap_or(0.0);
         let text_data = record.text_data();
         Self {
             text: characters.to_owned(),
@@ -182,21 +192,21 @@ impl Text {
                 .map(|text| {
                     paragraphs::paragraphs(
                         text.lines.as_deref().unwrap_or_default(),
-                        text.style_override_table.as_deref().unwrap_or_default(),
+                        text.style_override_table.as_ref(),
                     )
                 })
                 .unwrap_or_default(),
-            list_spacing: zero(record.list_spacing()),
-            paragraph_spacing: zero(record.paragraph_spacing()),
-            paragraph_indent: zero(record.paragraph_indent()),
+            list_spacing: finite_or_zero(record.list_spacing()),
+            paragraph_spacing: finite_or_zero(record.paragraph_spacing()),
+            paragraph_indent: finite_or_zero(record.paragraph_indent()),
             hanging_list: record.hanging_list().unwrap_or(false),
             style_runs: ranges::style_runs(record),
             font_variations: font::variations(record),
             optical_size_from_font_size: record.detach_optical_size_from_font_size() != Some(true),
             font_features: font::features(record),
             text_truncation: match record.text_truncation() {
-                Some(TextTruncation::Ending) => "ENDING",
-                _ => "DISABLED",
+                Some(TextTruncation::Ending) => Truncation::Ending,
+                _ => Truncation::Disabled,
             },
             text_direction: plugin_data::direction(record, "textDirection"),
             derived_text_height: saved_lines_height(record),

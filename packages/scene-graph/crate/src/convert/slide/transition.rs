@@ -5,6 +5,7 @@ use open_pencil_fig::model::{
     VariableDataType,
 };
 use serde::Serialize;
+use serde_with::skip_serializing_none;
 
 use crate::records::{id_of, kiwi_name};
 use crate::variables::{CubicBezier, Easing, EasingCurve, Id, Spring, SpringKind, easing_curve};
@@ -52,6 +53,7 @@ pub enum Timing {
     },
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Transition {
@@ -59,25 +61,19 @@ pub struct Transition {
     /// In seconds.
     pub duration: f64,
     pub easing: Easing,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_variable_id: Option<Id>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub easing_variable_id: Option<Id>,
     pub timing: Timing,
 }
 
-/// A number a record stored as a 32-bit float, as the shortest decimal that stores the same.
+/// A number a record stored as a 32-bit float, as the shortest decimal that stores the same
+/// (`float32Decimal`).
 #[expect(
     clippy::cast_possible_truncation,
-    clippy::float_cmp,
-    reason = "the decimal must store as exactly the float the record holds"
+    reason = "a record holds the number as a 32-bit float"
 )]
 fn decimal(value: f64) -> f64 {
-    let stored = value as f32;
-    (0..9)
-        .filter_map(|digits| format!("{:.*e}", digits, f64::from(stored)).parse().ok())
-        .find(|decimal: &f64| *decimal as f32 == stored)
-        .unwrap_or(value)
+    (value as f32).to_string().parse().unwrap_or(value)
 }
 
 const fn curve(x1: f64, y1: f64, x2: f64, y2: f64) -> CubicBezier {
@@ -212,8 +208,13 @@ mod tests {
     #[test]
     #[expect(clippy::float_cmp, reason = "the decimals are meant exactly")]
     fn reads_floats_as_the_decimals_they_were_written_from() {
-        for value in [0.17_f32, 0.3, 1.0, 0.0, -0.05, 123.456] {
-            let written: f64 = value.to_string().parse().unwrap();
+        for (value, written) in [
+            (0.17_f32, 0.17),
+            (-0.05, -0.05),
+            (123.456, 123.456),
+            // Stored as 322.390625, halfway between two decimals of eight digits: it rounds up.
+            (322.390_63, 322.39063),
+        ] {
             assert_eq!(decimal(f64::from(value)), written);
         }
     }

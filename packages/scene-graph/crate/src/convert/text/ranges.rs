@@ -4,9 +4,10 @@
 use std::collections::HashMap;
 
 use open_pencil_fig::model::{
-    Hyperlink, NodeChange, StyleId, TextCase, TextDecorationStyle, VariableField,
+    Hyperlink, NodeChange, StyleId, TextCase, TextDecoration, TextDecorationStyle, VariableField,
 };
 use serde::Serialize;
+use serde_with::skip_serializing_none;
 
 use super::font::{Face, FontFeature, FontVariation, features, variations};
 use super::values::{Length, decoration, decoration_length, letter_spacing, line_height};
@@ -17,61 +18,50 @@ use crate::convert::{plugin_data, style_id};
 use crate::records::id_of;
 use crate::variables::Id;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum HyperlinkKind {
+    Url,
+    Node,
+}
+
 /// What a link opens: a URL, or a layer by its id.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct HyperlinkTarget {
-    pub r#type: &'static str,
+    pub r#type: HyperlinkKind,
     pub value: String,
 }
 
 /// A range's own style over the text's. A field that is set to `None` inside `Some` is the range's
 /// own choice of nothing, such as an automatic line height.
+#[skip_serializing_none]
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TextStyle {
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub font_weight: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub italic: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub font_style: Option<Option<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub font_size: Option<f64>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub font_variations: Vec<FontVariation>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub optical_size_from_font_size: Option<bool>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub font_features: Vec<FontFeature>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub letter_spacing: Option<Length>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub line_height: Option<Option<Length>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text_decoration: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_decoration: Option<TextDecoration>,
     pub text_decoration_style: Option<TextDecorationStyle>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub text_decoration_thickness: Option<Option<f64>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub text_decoration_skip_ink: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub text_underline_offset: Option<Option<f64>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub text_decoration_fills: Vec<Fill>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub fills: Option<Vec<Fill>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub text_case: Option<TextCase>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub hyperlink: Option<HyperlinkTarget>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub text_style_id: Option<Option<Id>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub fill_style_id: Option<Option<Id>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub bound_variables: Option<Entries>,
 }
 
@@ -86,12 +76,12 @@ pub struct StyleRun {
 fn hyperlink(link: &Hyperlink) -> Option<HyperlinkTarget> {
     if let Some(url) = link.url.as_ref().filter(|url| !url.is_empty()) {
         return Some(HyperlinkTarget {
-            r#type: "URL",
+            r#type: HyperlinkKind::Url,
             value: url.clone(),
         });
     }
     Some(HyperlinkTarget {
-        r#type: "NODE",
+        r#type: HyperlinkKind::Node,
         value: set_id(link.guid.as_ref())?,
     })
 }
@@ -146,7 +136,7 @@ fn bound_variables(range: &NodeChange, kept: &KeptBindings) -> Option<Entries> {
             Some((format!("fills/{index}/color"), id_of(alias.guid.as_ref()?)))
         });
     let bound: Entries = kept.into_iter().chain(text).chain(paints).collect();
-    (!bound.0.is_empty()).then_some(bound)
+    (!bound.is_empty()).then_some(bound)
 }
 
 impl TextStyle {

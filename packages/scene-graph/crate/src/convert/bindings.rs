@@ -82,10 +82,10 @@ fn decided_by_paints(record: &NodeChange, key: &str) -> bool {
 impl BoundFields {
     pub(super) fn of(record: &NodeChange) -> Self {
         let text_style = record.style_type() == Some(&StyleType::Text);
-        let mut bound: Vec<(String, String)> = plugin_data::json(record, "boundVariables")
+        let mut bound: Entries = plugin_data::json(record, "boundVariables")
             .and_then(plugin_data::texts)
             .unwrap_or_default();
-        bound.retain(|(key, _)| !decided_by_paints(record, key));
+        bound.retain(|key, _| !decided_by_paints(record, key));
         for entry in consumption_entries(record) {
             let fields = entry_fields(entry, text_style);
             let Some(field) = fields.first() else {
@@ -93,10 +93,10 @@ impl BoundFields {
             };
             let variable = entry.variable_data.as_deref().and_then(named_variable);
             if variable.is_some() || !names_variable(entry) {
-                bound.retain(|(key, _)| !fields.contains(&key.as_str()));
+                bound.retain(|key, _| !fields.contains(&key.as_str()));
             }
             if let Some(variable) = variable {
-                bound.push(((*field).to_owned(), variable));
+                bound.insert((*field).to_owned(), variable);
             }
         }
         let own = bindings(record);
@@ -106,7 +106,7 @@ impl BoundFields {
                 .map(|binding| (binding.target.key(), binding.variable.clone())),
         );
         Self {
-            bound_variables: bound.into_iter().collect(),
+            bound_variables: bound,
             variable_binding_scales: own
                 .iter()
                 .filter_map(|binding| {

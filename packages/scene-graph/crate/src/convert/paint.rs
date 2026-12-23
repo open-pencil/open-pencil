@@ -7,6 +7,7 @@ use open_pencil_fig::model::{
     NoiseType, Paint, PaintFilterMessage, PaintType, PatternAlignment, PatternTileType, Vector,
 };
 use serde::Serialize;
+use serde_with::skip_serializing_none;
 
 use crate::records::id_of;
 use crate::variables::Id;
@@ -29,36 +30,29 @@ pub struct GradientStop {
 }
 
 /// An image's adjustments, without those at 0.
+#[skip_serializing_none]
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct ImageFilters {
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub exposure: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub contrast: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub saturation: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub temperature: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub tint: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub highlights: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub shadows: Option<f64>,
 }
 
 /// The shader a Figma shader paint or effect draws with, kept for Figma.
+#[skip_serializing_none]
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Shader {
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_effect_id: Option<Id>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_effect_asset_ref: Option<AssetRef>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub component_prop_assignments: Option<Vec<ComponentPropAssignment>>,
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Fill {
@@ -67,41 +61,23 @@ pub struct Fill {
     pub opacity: f64,
     pub visible: bool,
     pub blend_mode: BlendMode,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gradient_stops: Option<Vec<GradientStop>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub gradient_transform: Option<Matrix>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub image_hash: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub video_hash: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub image_scale_mode: Option<ScaleMode>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub image_transform: Option<Matrix>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub image_rotation: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub filters: Option<ImageFilters>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub source_node_id: Option<Id>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub scale: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub spacing: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub pattern_spacing: Option<Vector>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub pattern_tile_type: Option<PatternTileType>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub vertical_alignment: Option<PatternAlignment>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub horizontal_alignment: Option<PatternAlignment>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub noise_type: Option<NoiseType>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub density: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub noise_size: Option<Vector>,
     #[serde(flatten)]
     pub shader: Shader,
@@ -110,19 +86,18 @@ pub struct Fill {
 /// How an image fills its layer. Figma's `STRETCH` places the image by a transform, which the
 /// scene graph calls a crop.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(untagged)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ScaleMode {
-    Crop(&'static str),
+    Crop,
+    #[serde(untagged)]
     Saved(ImageScaleMode),
 }
 
 impl ScaleMode {
-    const CROP: Self = Self::Crop("CROP");
-
     fn of(mode: Option<&ImageScaleMode>) -> Self {
         match mode {
             None => Self::Saved(ImageScaleMode::Fill),
-            Some(ImageScaleMode::Stretch) => Self::CROP,
+            Some(ImageScaleMode::Stretch) => Self::Crop,
             Some(mode) => Self::Saved(mode.clone()),
         }
     }
@@ -135,13 +110,7 @@ fn set(value: Option<f64>) -> Option<f64> {
 
 fn media_hash(hash: Option<&[u8]>) -> Option<String> {
     let hash = hash.filter(|hash| !hash.is_empty())?;
-    let digits = b"0123456789abcdef";
-    Some(
-        hash.iter()
-            .flat_map(|byte| [byte >> 4, byte & 0xf])
-            .map(|nibble| char::from(digits[usize::from(nibble)]))
-            .collect(),
-    )
+    Some(hash.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 fn image_filters(filters: &PaintFilterMessage) -> Option<ImageFilters> {
@@ -196,7 +165,7 @@ impl Fill {
         let scale_mode = media.then(|| ScaleMode::of(paint.image_scale_mode.as_ref()));
         // Figma writes an identity transform for Fill, Fit, and Tile, and ignores what a Tile
         // keeps from an earlier crop; only a crop places the image by it.
-        let cropped = scale_mode == Some(ScaleMode::CROP);
+        let cropped = scale_mode == Some(ScaleMode::Crop);
         let image = paint.image.as_ref().filter(|_| media);
         let clip = paint.video.as_ref().filter(|_| video);
         Self {
@@ -287,7 +256,7 @@ mod tests {
     #[test]
     fn places_only_a_cropped_image_by_its_transform() {
         let cropped = Fill::of(&image_paint(Some(ImageScaleMode::Stretch)));
-        assert_eq!(cropped.image_scale_mode, Some(ScaleMode::CROP));
+        assert_eq!(cropped.image_scale_mode, Some(ScaleMode::Crop));
         assert!(cropped.image_transform.is_some());
         let filled = Fill::of(&image_paint(None));
         assert_eq!(

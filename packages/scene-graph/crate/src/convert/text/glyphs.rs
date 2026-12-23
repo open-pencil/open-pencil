@@ -1,10 +1,11 @@
 //! The glyphs Figma saved for a text (`convertFigmaDerivedTextGlyphs`).
 
+use open_pencil_fig::Blobs;
 use open_pencil_fig::model::{DerivedTextData, EmojiImageSet};
 use serde::Serialize;
+use serde_with::skip_serializing_none;
 
-use crate::convert::blobs::Blobs;
-
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Glyph {
@@ -12,19 +13,13 @@ pub struct Glyph {
     pub commands_blob: u32,
     pub x: f64,
     pub y: f64,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub font_size: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub first_character: Option<u32>,
     /// In radians.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub rotation: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub advance: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub emoji_code_points: Option<Vec<u32>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub emoji_image_set: Option<&'static str>,
+    pub emoji_image_set: Option<EmojiImageSet>,
 }
 
 /// OpenPencil wrote text it had no glyphs for as one unwrapped line, with a character offset map
@@ -89,9 +84,10 @@ pub(super) fn glyphs(
                     .zip(glyph.font_size)
                     .map(|(advance, size)| advance * size)
                     .filter(|advance| advance.is_finite()),
-                emoji_image_set: (emoji.is_some()
-                    && glyph.emoji_image_set == Some(EmojiImageSet::Noto))
-                .then_some("NOTO"),
+                emoji_image_set: glyph
+                    .emoji_image_set
+                    .clone()
+                    .filter(|set| emoji.is_some() && *set == EmojiImageSet::Noto),
                 emoji_code_points: emoji,
             })
         })

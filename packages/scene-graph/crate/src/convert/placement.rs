@@ -1,11 +1,12 @@
 //! Where a record places its layer: its size, and the position, rotation, skew, and mirroring its
 //! transform holds (`convertFigmaTransformProps`, `localTransformFromWorld`).
 
+use kurbo::{Affine, Point};
 use open_pencil_fig::model::{Matrix, NodeChange, NodeType};
 use serde::Serialize;
 
-/// The side of a layer whose record has no size.
-const UNSIZED_LAYER_SIDE: f64 = 100.0;
+use super::finite_or_zero;
+use crate::records::UNSIZED_LAYER_SIDE;
 
 /// A skew smaller than this, in degrees, is the noise of a file's 32-bit transform.
 const SKEW_TOLERANCE_DEGREES: f64 = 1e-3;
@@ -29,38 +30,14 @@ pub struct Placement {
 }
 
 fn side(value: Option<f64>) -> f64 {
-    value.map_or(UNSIZED_LAYER_SIDE, finite_or_zero)
-}
-
-fn finite_or_zero(value: f64) -> f64 {
-    if value.is_finite() { value } else { 0.0 }
-}
-
-/// A 2D affine transform's rows, without its last.
-type Rows = [[f64; 3]; 2];
-
-fn multiply(a: Rows, b: Rows) -> Rows {
-    a.map(|[x, y, offset]| {
-        [
-            x * b[0][0] + y * b[1][0],
-            x * b[0][1] + y * b[1][1],
-            x * b[0][2] + y * b[1][2] + offset,
-        ]
-    })
-}
-
-fn rotated(radians: f64, (x, y): (f64, f64)) -> Rows {
-    let (sin, cos) = radians.sin_cos();
-    [
-        [cos, -sin, sin * y + (1.0 - cos) * x],
-        [sin, cos, -sin * x + (1.0 - cos) * y],
-    ]
+    value.map_or(UNSIZED_LAYER_SIDE, |value| finite_or_zero(Some(value)))
 }
 
 /// Leans the y axis about `pivot`, keeping both axes' length as Figma does.
-fn skewed(radians: f64, (_, y): (f64, f64)) -> Rows {
+fn skewed(radians: f64, pivot: Point) -> Affine {
     let (sin, cos) = radians.sin_cos();
-    [[1.0, sin, -sin * y], [0.0, cos, (1.0 - cos) * y]]
+    let y = pivot.y;
+    Affine::new([1.0, 0.0, sin, cos, -sin * y, (1.0 - cos) * y])
 }
 
 /// The skew left in a turned and mirrored y axis once its mirror and its turn are taken off.
@@ -78,8 +55,8 @@ impl Placement {
         let size = record.size();
         let transform = record.transform();
         let unturned = Self {
-            x: transform.map_or(0.0, |transform| finite_or_zero(transform.m02)),
-            y: transform.map_or(0.0, |transform| finite_or_zero(transform.m12)),
+            x: finite_or_zero(transform.map(|transform| transform.m02)),
+            y: finite_or_zero(transform.map(|transform| transform.m12)),
             width: side(size.map(|size| size.x)),
             height: side(size.map(|size| size.y)),
             rotation: 0.0,
@@ -115,23 +92,25 @@ impl Placement {
         // Where the layer's own matrix takes its origin when it is placed at 0, 0. A line turns
         // about its start, any other layer about its center.
         let pivot = if line {
-            (0.0, 0.0)
+            Point::ORIGIN
         } else {
-            (self.width / 2.0, self.height / 2.0)
+            Point::new(self.width / 2.0, self.height / 2.0)
         };
-        let mut matrix = [
-            [mirror, 0.0, if flip_x { self.width } else { 0.0 }],
-            [0.0, 1.0, 0.0],
-        ];
+        let mut matrix = if flip_x {
+            Affine::new([-1.0, 0.0, 0.0, 1.0, self.width, 0.0])
+        } else {
+            Affine::IDENTITY
+        };
         if rotation != 0.0 {
-            matrix = multiply(matrix, rotated(rotation.to_radians(), pivot));
+            matrix *= Affine::rotate_about(rotation.to_radians(), pivot);
         }
         if skew != 0.0 {
-            matrix = multiply(matrix, skewed(skew.to_radians(), pivot));
+            matrix *= skewed(skew.to_radians(), pivot);
         }
+        let origin = matrix.translation();
         Self {
-            x: self.x - matrix[0][2],
-            y: self.y - matrix[1][2],
+            x: self.x - origin.x,
+            y: self.y - origin.y,
             rotation,
             skew,
             flip_x,

@@ -5,9 +5,11 @@ use open_pencil_fig::model::{
     BlendMode, BlurOpType, Color, Effect as Saved, EffectType, NoiseType, Vector,
 };
 use serde::Serialize;
+use serde_with::skip_serializing_none;
 
 use super::finite;
 use super::paint::{BLACK, Shader};
+use crate::records::{EffectKind, effect_kind};
 
 /// The most Figma lets a grain size be on either axis.
 const MAX_GRAIN_SIZE: f64 = 100.0;
@@ -24,26 +26,24 @@ pub struct Glass {
     pub dispersion: f64,
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Noise {
     pub noise_type: NoiseType,
     pub noise_size: Vector,
     pub density: f64,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub secondary_color: Option<Color>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub opacity: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub seed: Option<u32>,
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Texture {
     pub noise_size: Vector,
     pub clip_to_shape: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub seed: Option<u32>,
 }
 
@@ -56,10 +56,11 @@ pub struct Progressive {
     pub end_offset: Vector,
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Effect {
-    pub r#type: &'static str,
+    pub r#type: EffectKind,
     pub color: Color,
     pub offset: Vector,
     pub radius: f64,
@@ -67,32 +68,12 @@ pub struct Effect {
     pub visible: bool,
     pub blend_mode: BlendMode,
     pub show_shadow_behind_node: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub glass: Option<Glass>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub noise: Option<Noise>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub texture: Option<Texture>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub progressive: Option<Progressive>,
     #[serde(flatten)]
     pub shader: Shader,
-}
-
-/// The scene graph's name for an effect type it models.
-fn modeled(ty: Option<&EffectType>) -> Option<&'static str> {
-    Some(match ty? {
-        EffectType::DropShadow => "DROP_SHADOW",
-        EffectType::InnerShadow => "INNER_SHADOW",
-        EffectType::BackgroundBlur => "BACKGROUND_BLUR",
-        EffectType::ForegroundBlur => "FOREGROUND_BLUR",
-        EffectType::Glass => "GLASS",
-        EffectType::Noise => "NOISE",
-        EffectType::Grain => "TEXTURE",
-        // A Figma shader effect, kept for Figma; OpenPencil draws the layer as it is.
-        EffectType::Custom => "SHADER",
-        _ => return None,
-    })
 }
 
 /// `value` held within Figma's range for it, or `fallback` where a file stores no number there:
@@ -159,7 +140,7 @@ fn effect(saved: &Saved) -> Option<Effect> {
     );
     let ramps = blurs && saved.blur_op_type == Some(BlurOpType::Progressive);
     Some(Effect {
-        r#type: modeled(ty)?,
+        r#type: effect_kind(ty)?,
         color: saved.color.clone().unwrap_or(BLACK),
         offset: saved.offset.clone().unwrap_or(Vector { x: 0.0, y: 0.0 }),
         radius: saved.radius.unwrap_or(0.0),
@@ -210,7 +191,7 @@ mod tests {
             saved(EffectType::Grain),
         ]));
         assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].r#type, "TEXTURE");
+        assert_eq!(kept[0].r#type, EffectKind::Texture);
         assert!(kept[0].texture.is_some());
     }
 

@@ -101,14 +101,24 @@ fn is_stored_group(record: &NodeChange) -> bool {
         && matches!(record.stack_mode(), None | Some(StackMode::None))
 }
 
-pub(super) fn boolean_operation(record: &NodeChange) -> Option<&'static str> {
+/// How a boolean group combines its layers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum BooleanKind {
+    Union,
+    Subtract,
+    Intersect,
+    Exclude,
+}
+
+pub(super) fn boolean_operation(record: &NodeChange) -> Option<BooleanKind> {
     if record.r#type() != Some(&NodeType::BooleanOperation) {
         return None;
     }
     Some(match record.boolean_operation() {
-        Some(BooleanOperation::Subtract) => "SUBTRACT",
-        Some(BooleanOperation::Intersect) => "INTERSECT",
-        Some(BooleanOperation::Xor) => "EXCLUDE",
-        _ => "UNION",
+        Some(BooleanOperation::Subtract) => BooleanKind::Subtract,
+        Some(BooleanOperation::Intersect) => BooleanKind::Intersect,
+        Some(BooleanOperation::Xor) => BooleanKind::Exclude,
+        _ => BooleanKind::Union,
     })
 }

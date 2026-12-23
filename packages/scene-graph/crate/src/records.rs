@@ -10,6 +10,9 @@ use serde::Serialize;
 
 use crate::variables::Id;
 
+/// The side of a layer whose record has no size.
+pub const UNSIZED_LAYER_SIDE: f64 = 100.0;
+
 /// The scene graph's id for a record's GUID, `session:local`.
 pub fn id_of(guid: &GUID) -> Id {
     guid_string(guid.packed())
@@ -62,22 +65,42 @@ pub fn data_type(data: &VariableData) -> DataType {
     }
 }
 
+/// An effect type the scene graph models.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum EffectKind {
+    DropShadow,
+    InnerShadow,
+    BackgroundBlur,
+    ForegroundBlur,
+    Glass,
+    Noise,
+    Texture,
+    Shader,
+}
+
+/// The scene graph's type for a record's effect, or `None` for one it does not model
+/// (`modeledEffectType`).
+pub fn effect_kind(ty: Option<&EffectType>) -> Option<EffectKind> {
+    Some(match ty? {
+        EffectType::DropShadow => EffectKind::DropShadow,
+        EffectType::InnerShadow => EffectKind::InnerShadow,
+        EffectType::BackgroundBlur => EffectKind::BackgroundBlur,
+        EffectType::ForegroundBlur => EffectKind::ForegroundBlur,
+        EffectType::Glass => EffectKind::Glass,
+        EffectType::Noise => EffectKind::Noise,
+        EffectType::Grain => EffectKind::Texture,
+        // A Figma shader effect, kept for Figma; OpenPencil draws the layer as it is.
+        EffectType::Custom => EffectKind::Shader,
+        _ => return None,
+    })
+}
+
 /// Whether the scene graph models an effect of this type. Bindings name an effect by its index
 /// among these, so every reader of a record's effects counts the same way
 /// (`modeledEffectIndexes`).
 pub fn is_modeled_effect(ty: Option<&EffectType>) -> bool {
-    matches!(
-        ty,
-        Some(
-            EffectType::DropShadow
-                | EffectType::InnerShadow
-                | EffectType::ForegroundBlur
-                | EffectType::BackgroundBlur
-                | EffectType::Glass
-                | EffectType::Noise
-                | EffectType::Grain
-        )
-    )
+    effect_kind(ty).is_some()
 }
 
 /// Whether an effect is a shadow, which binds every property; any other binds its radius.

@@ -5,8 +5,10 @@ use open_pencil_fig::model::{
     self, ExportConstraintType, ExportSVGIDMode, ExportSettings, ImageType, NodeChange,
 };
 use serde::{Deserialize, Serialize};
+use serde_with::rust::unwrap_or_skip;
+use serde_with::skip_serializing_none;
 
-use super::plugin_data::{self, present};
+use super::plugin_data;
 
 /// A larger scale would ask for a canvas no memory holds.
 const SCALES: (f64, f64) = (0.01, 1024.0);
@@ -53,58 +55,27 @@ pub struct ExportSize {
 }
 
 /// One export; an option left out is at Figma's default.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportSetting {
     pub scale: f64,
     pub format: ExportFormat,
-    #[serde(
-        default,
-        deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, with = "unwrap_or_skip")]
     pub size: Option<ExportSize>,
-    #[serde(
-        default,
-        deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, with = "unwrap_or_skip")]
     pub suffix: Option<String>,
-    #[serde(
-        default,
-        deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, with = "unwrap_or_skip")]
     pub contents_only: Option<bool>,
-    #[serde(
-        default,
-        deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, with = "unwrap_or_skip")]
     pub use_absolute_bounds: Option<bool>,
-    #[serde(
-        default,
-        deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, with = "unwrap_or_skip")]
     pub color_profile: Option<ExportColorProfile>,
-    #[serde(
-        default,
-        deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, with = "unwrap_or_skip")]
     pub svg_outline_text: Option<bool>,
-    #[serde(
-        default,
-        deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, with = "unwrap_or_skip")]
     pub svg_id_attribute: Option<bool>,
-    #[serde(
-        default,
-        deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, with = "unwrap_or_skip")]
     pub svg_simplify_stroke: Option<bool>,
 }
 

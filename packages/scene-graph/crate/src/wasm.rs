@@ -11,14 +11,15 @@
 
 use std::cell::RefCell;
 
-use open_pencil_fig::Document;
+use open_pencil_fig::index::guid_string;
+use open_pencil_fig::{Document, Expansion, Properties};
 use serde::Serialize;
 use serde_json::{Value as Json, json};
 
 use open_pencil_fig::model::NodeChange;
 
 use crate::bindings::{BoundValue, Field, Target, apply, bound_values};
-use crate::convert::{Blobs, layer};
+use crate::convert::layer;
 use crate::variables::{Code, Diagnostic, Error, Literal, Memo, Variables};
 
 thread_local! {
@@ -30,6 +31,15 @@ thread_local! {
 #[unsafe(no_mangle)]
 pub extern "C" fn alloc(length: usize) -> *mut u8 {
     Box::into_raw(vec![0u8; length].into_boxed_slice()).cast()
+}
+
+/// Takes back the bytes `alloc` gave the host.
+///
+/// # Safety
+/// `pointer` and `length` must come from one `alloc` call, and nothing may use them after.
+unsafe fn taken(pointer: *mut u8, length: usize) -> Box<[u8]> {
+    // SAFETY: `alloc` leaked a boxed slice of this length at this address.
+    unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(pointer, length)) }
 }
 
 #[unsafe(no_mangle)]
@@ -127,36 +137,37 @@ fn applied_size(record: &NodeChange, values: &[(Target, BoundValue)]) -> Json {
     })
 }
 
+/// Every page by its id, with what `layers` gives for its occurrences, in tree order.
+fn pages(
+    document: &Document,
+    layers: impl Fn(&Expansion<'_>, &Properties<'_>) -> open_pencil_fig::Result<Vec<Json>>,
+) -> open_pencil_fig::Result<Json> {
+    let mut pages = Vec::new();
+    for (page, record) in document.index.pages.iter().enumerate() {
+        let Some(expansion) = document.expand_page(page) else {
+            continue;
+        };
+        let layers = layers(&expansion, &document.properties(&expansion)?)?;
+        let id = guid_string(document.index.records[*record].guid);
+        pages.push(json!({ "id": id, "layers": layers }));
+    }
+    Ok(json!({ "pages": pages }))
+}
+
 /// Every layer of every page with the values its bindings give it, by the scene graph's key
 /// for each binding, the size its record holds once they are applied, and its name, so a host
 /// can pair the layers with its own.
 fn bindings(file: &[u8]) -> Result<Json, String> {
     let document = Document::open(file).map_err(|error| error.to_string())?;
     let (variables, _) = Variables::read(&document).map_err(|error| error.to_string())?;
-    let mut pages = Vec::new();
-    for page in 0..document.index.pages.len() {
-        let Some(expansion) = document.expand_page(page) else {
-            continue;
-        };
-        let properties = document
-            .properties(&expansion)
-            .map_err(|error| error.to_string())?;
-        let mut layers: Vec<Json> = Vec::with_capacity(expansion.occurrences.len());
+    pages(&document, |expansion, properties| {
+        let mut layers = Vec::with_capacity(expansion.occurrences.len());
         for occurrence in expansion.occurrences.keys() {
-            let name = properties
-                .of(occurrence)
-                .map_err(|error| error.to_string())?
-                .name()
-                .cloned();
+            let name = properties.of(occurrence)?.name().cloned();
             layers.push(json!({ "name": name, "values": {}, "applied": {} }));
         }
-        let bound = bound_values(&document, &expansion, &properties, &variables)
-            .map_err(|error| error.to_string())?;
-        for layer in bound {
-            let record = properties
-                .of(layer.occurrence)
-                .map_err(|error| error.to_string())?;
-            let applied = applied_size(&record, &layer.values);
+        for layer in bound_values(&document, expansion, properties, &variables)? {
+            let applied = applied_size(&*properties.of(layer.occurrence)?, &layer.values);
             let Some(Json::Object(entry)) = layers.get_mut(usize::from(layer.occurrence)) else {
                 continue;
             };
@@ -167,36 +178,24 @@ fn bindings(file: &[u8]) -> Result<Json, String> {
             }
             entry.insert("applied".to_owned(), applied);
         }
-        let record = document.index.pages[page];
-        let id = open_pencil_fig::index::guid_string(document.index.records[record].guid);
-        pages.push(json!({ "id": id, "layers": layers }));
-    }
-    Ok(json!({ "pages": pages }))
+        Ok(layers)
+    })
+    .map_err(|error| error.to_string())
 }
 
-/// Every layer of every page as its record alone makes it, in tree order, the page first, before
-/// any variable gives it a value; `null` for a record that makes no layer.
+/// Every layer of every page as its record alone makes it, the page first, before any variable
+/// gives it a value; `null` for a record that makes no layer.
 fn layers(file: &[u8]) -> Result<Json, String> {
     let document = Document::open(file).map_err(|error| error.to_string())?;
-    let blobs = Blobs::read(&document).map_err(|error| error.to_string())?;
-    let mut pages = Vec::new();
-    for (page, record) in document.index.pages.iter().enumerate() {
-        let Some(expansion) = document.expand_page(page) else {
-            continue;
-        };
-        let properties = document
-            .properties(&expansion)
-            .map_err(|error| error.to_string())?;
-        let layers = expansion
+    let blobs = document.blobs().map_err(|error| error.to_string())?;
+    pages(&document, |expansion, properties| {
+        expansion
             .occurrences
             .keys()
             .map(|occurrence| Ok(to_json(&layer(&*properties.of(occurrence)?, &blobs))))
-            .collect::<open_pencil_fig::Result<Vec<_>>>()
-            .map_err(|error| error.to_string())?;
-        let id = open_pencil_fig::index::guid_string(document.index.records[*record].guid);
-        pages.push(json!({ "id": id, "layers": layers }));
-    }
-    Ok(json!({ "pages": pages }))
+            .collect()
+    })
+    .map_err(|error| error.to_string())
 }
 
 /// Writes `result` as `read_variables` does and gives its status.
@@ -220,8 +219,8 @@ fn finish(result: Result<Json, String>) -> i32 {
 /// `pointer` and `length` must come from one `alloc` call, and the host must not use them after.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn read_bindings(pointer: *mut u8, length: usize) -> i32 {
-    // SAFETY: the caller passes back the slice `alloc` leaked.
-    let file = unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(pointer, length)) };
+    // SAFETY: the caller passes back what `alloc` gave.
+    let file = unsafe { taken(pointer, length) };
     finish(bindings(&file))
 }
 
@@ -232,8 +231,8 @@ pub unsafe extern "C" fn read_bindings(pointer: *mut u8, length: usize) -> i32 {
 /// `pointer` and `length` must come from one `alloc` call, and the host must not use them after.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn read_layers(pointer: *mut u8, length: usize) -> i32 {
-    // SAFETY: the caller passes back the slice `alloc` leaked.
-    let file = unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(pointer, length)) };
+    // SAFETY: the caller passes back what `alloc` gave.
+    let file = unsafe { taken(pointer, length) };
     finish(layers(&file))
 }
 
@@ -244,8 +243,8 @@ pub unsafe extern "C" fn read_layers(pointer: *mut u8, length: usize) -> i32 {
 /// `pointer` and `length` must come from one `alloc` call, and the host must not use them after.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn read_variables(pointer: *mut u8, length: usize) -> i32 {
-    // SAFETY: the caller passes back the slice `alloc` leaked.
-    let file = unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(pointer, length)) };
+    // SAFETY: the caller passes back what `alloc` gave.
+    let file = unsafe { taken(pointer, length) };
     finish(read(&file))
 }
 

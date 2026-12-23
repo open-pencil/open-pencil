@@ -1,8 +1,7 @@
 //! A slide's notes, which Figma saves as its text editor's document.
 
 use serde::Deserialize;
-
-use crate::convert::plugin_data::present;
+use serde_with::rust::unwrap_or_skip;
 
 #[derive(Deserialize)]
 struct Notes {
@@ -12,11 +11,15 @@ struct Notes {
 /// The parts of the editor's nodes that hold their text.
 #[derive(Deserialize)]
 struct Node {
-    #[serde(default, rename = "type", deserialize_with = "present")]
+    #[serde(
+        default,
+        rename = "type",
+        deserialize_with = "unwrap_or_skip::deserialize"
+    )]
     kind: Option<String>,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "unwrap_or_skip::deserialize")]
     text: Option<String>,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "unwrap_or_skip::deserialize")]
     children: Option<Vec<Self>>,
 }
 

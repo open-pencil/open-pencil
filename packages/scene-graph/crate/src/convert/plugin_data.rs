@@ -2,8 +2,11 @@
 //! (`packages/scene-graph/src/plugin-data/`).
 
 use open_pencil_fig::model::NodeChange;
-use serde::de::{Deserialize, DeserializeOwned, Deserializer};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
+
+use super::component::Entries;
 
 const PLUGIN_ID: &str = "open-pencil";
 
@@ -25,7 +28,7 @@ pub(super) fn json<T: DeserializeOwned>(record: &NodeChange, key: &str) -> Optio
 }
 
 /// The text entries of a JSON object; its other entries are dropped.
-pub(super) fn texts(value: Value) -> Option<Vec<(String, String)>> {
+pub(super) fn texts(value: Value) -> Option<Entries> {
     let Value::Object(entries) = value else {
         return None;
     };
@@ -40,18 +43,20 @@ pub(super) fn texts(value: Value) -> Option<Vec<(String, String)>> {
     )
 }
 
-/// Reads a field that may be left out but is never `null`.
-pub(super) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
-    deserializer: D,
-) -> Result<Option<T>, D::Error> {
-    T::deserialize(deserializer).map(Some)
+/// Which way text or layers run; `Auto` follows the content or the parent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum Direction {
+    Auto,
+    Ltr,
+    Rtl,
 }
 
 /// The direction saved under `key`, or `AUTO`.
-pub(super) fn direction(record: &NodeChange, key: &str) -> &'static str {
+pub(super) fn direction(record: &NodeChange, key: &str) -> Direction {
     match text(record, key) {
-        Some("LTR") => "LTR",
-        Some("RTL") => "RTL",
-        _ => "AUTO",
+        Some("LTR") => Direction::Ltr,
+        Some("RTL") => Direction::Rtl,
+        _ => Direction::Auto,
     }
 }

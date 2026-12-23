@@ -197,7 +197,12 @@ impl Context<'_> {
                 (EffectProperty::Color, Some(Literal::Color(color))) => BoundValue::Color(color),
                 (EffectProperty::Color, _) | (_, None) => continue,
                 (_, Some(Literal::Number(length))) => {
-                    let constant = binding.multiplier / layer.scale_in_effects;
+                    // A bare variable has no constant to hold the instance's scale.
+                    let constant = if is_unit(binding.multiplier) {
+                        1.0
+                    } else {
+                        binding.multiplier / layer.scale_in_effects
+                    };
                     let constant = if is_unit(constant) { 1.0 } else { constant };
                     let length = scaled_through(scaled_length(length, constant), &layer.scales);
                     if !length.is_finite() {
