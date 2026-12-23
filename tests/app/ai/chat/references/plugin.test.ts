@@ -23,6 +23,8 @@ describe('chat reference plugin', () => {
     [`**Card** (${CARD}): done`, { before: '(', after: '):' }],
     [`"${CARD}", then`, { before: '"', after: '",' }],
     [`Header/${CARD}`, { before: '/' }],
+    [`[${CARD}]`, { before: '[', after: ']' }],
+    [`👩‍💻${CARD}🇺🇸`, {}],
     [`| Layer |\n| --- |\n| (${CARD}) |`, { before: '(', after: ')' }]
   ])(
     'a reference is its element, with the punctuation touching it, in %s',

@@ -1,6 +1,9 @@
-/** Punctuation that touches a chip; a few marks, so the group always fits a narrow message. */
-const TRAILING = /[\p{P}\p{S}]{1,3}$/u
-const LEADING = /^[\p{P}\p{S}]{1,3}/u
+/**
+ * Punctuation that touches a chip; a few marks, so the group always fits a narrow message. Emoji
+ * are other symbols (`So`), left out since one may be several characters.
+ */
+const TRAILING = /[\p{P}\p{Sm}\p{Sc}]{1,3}$/u
+const LEADING = /^[\p{P}\p{Sm}\p{Sc}]{1,3}/u
 
 /** The text before a chip, and the marks at its end that stay on the chip's line. */
 export function splitBefore(text: string): { rest: string; marks: string } {
