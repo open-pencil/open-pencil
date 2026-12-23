@@ -1,6 +1,15 @@
 import type { StorageDocumentBinding } from '@/app/integrations/storage/types'
 import type { RoomSaveMark, StorageSaveBase } from '@/app/storage/sync/types'
 
+/**
+ * The `.fig` a save writes, streaming as it is encoded, with the room the tab followed as the file
+ * was captured: a storage save names that room only if the tab still follows it once written.
+ */
+export type DocumentFileStream = {
+  stream: ReadableStream<Uint8Array>
+  room: RoomSaveMark | null
+}
+
 export type DocumentSourceIdentity = Readonly<{
   handle: FileSystemFileHandle | null
   path: string | null

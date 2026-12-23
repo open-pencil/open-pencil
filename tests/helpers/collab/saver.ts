@@ -77,7 +77,7 @@ export function joinFirstEditor(relay: Relay, clientId = 1, write?: (ydoc: Y.Doc
     ydoc.destroy()
   }
   cleanups.push(leave)
-  return { leave }
+  return { leave, ydoc }
 }
 
 /** The next listing of `provider`'s documents waits for `release`, as a slow server's does. */

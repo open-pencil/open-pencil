@@ -23,7 +23,11 @@ import { createSaveActions } from '@/app/document/io/save/actions'
 import { FileChangedOnDiskError, readFileModified } from '@/app/document/io/source/modified'
 import { trackDocumentSaves } from '@/app/document/io/source/saves'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
-import type { DocumentKeeper, DocumentSourceAccess } from '@/app/document/io/types'
+import type {
+  DocumentFileStream,
+  DocumentKeeper,
+  DocumentSourceAccess
+} from '@/app/document/io/types'
 import { createDocumentRecovery, type RecoverySource } from '@/app/document/recovery'
 import { createRecoveryCover } from '@/app/document/recovery/cover'
 import { recoveryEnabled } from '@/app/document/recovery/preferences'
@@ -136,9 +140,12 @@ export function createDocumentSourceActions({
    * The document as its next save writes it. Storage that keeps comments itself, as Cloud does,
    * gets the file without them; every other target, a download included, keeps them.
    */
-  function buildFigStream() {
+  async function buildFigStream(): Promise<DocumentFileStream> {
+    // Read before the file is captured, which the export does from the graph as it is now.
+    const room = getStorageSaveRoom()
     const withoutComments = storageKeepsComments(getStorageBinding()?.providerId)
-    return exportFigFileStream(editor.graph, { ...figExportOptions(), withoutComments })
+    const options = { ...figExportOptions(), withoutComments }
+    return { stream: await exportFigFileStream(editor.graph, options), room }
   }
 
   /**
@@ -272,7 +279,8 @@ export function createDocumentSourceActions({
     saveCurrentDocument: async (version) => {
       await saveAndTrack(async () => {
         await refuseFileChangedOnDisk()
-        return writeFile(await buildFigStream(), version)
+        const { stream, room } = await buildFigStream()
+        return writeFile(stream, version, room)
       })
     },
     onFailed: (error) => void autosaveFailed.trigger(error)

@@ -45,6 +45,8 @@ interface WriteTarget {
   fileHandle: FileSystemFileHandle | null
   /** The tab's save base when the save was asked for, which its content was made from. */
   base: StorageSaveBase | null
+  /** The room the tab followed as the save's file was captured. */
+  room: RoomSaveMark | null
 }
 
 /** How many bytes one raw `write_file` call carries; smaller archive chunks are gathered. */
@@ -143,9 +145,16 @@ export function createDocumentWriter({
     return opened === undefined ? base : opened
   }
 
-  /** The room a save to `storage` is made in: none once the tab is bound elsewhere. */
-  const roomOf = (storage: StorageDocumentBinding) =>
-    storage === getStorageBinding() ? (getStorageSaveRoom?.() ?? null) : null
+  /**
+   * The room a save to `storage` is made in, read once its file is, so the edits it names are never
+   * fewer than the file holds: none once the tab is bound elsewhere, and none unless the tab
+   * already followed that room as the file was captured, since one it came to follow meanwhile may
+   * hold another document than the file.
+   */
+  const roomOf = (storage: StorageDocumentBinding, capturedIn: RoomSaveMark | null) => {
+    const now = storage === getStorageBinding() ? (getStorageSaveRoom?.() ?? null) : null
+    return capturedIn && now?.id === capturedIn.id ? now : null
+  }
 
   /** The last storage save: where it went, the content it built on, and the base it left. */
   let previous: {
@@ -157,7 +166,15 @@ export function createDocumentWriter({
   async function writeNow(
     stream: ReadableStream<Uint8Array>,
     version: number,
-    { storage, keeper, fileName, filePath, fileHandle, base: askedWith }: WriteTarget
+    {
+      storage,
+      keeper,
+      fileName,
+      filePath,
+      fileHandle,
+      base: askedWith,
+      room: capturedIn
+    }: WriteTarget
   ): Promise<boolean> {
     try {
       if (storage) {
@@ -173,8 +190,7 @@ export function createDocumentWriter({
             ? previous.result
             : askedWith
         const figBytes = await new Response(stream).blob()
-        // Read once the file is, so the edits it names are never fewer than the file holds.
-        const room = roomOf(storage)
+        const room = roomOf(storage, capturedIn)
         const { base } = await persistStorageCanvasLocally({
           ...storageLocationOf(storage),
           canvasId: storage.documentId,
@@ -235,14 +251,19 @@ export function createDocumentWriter({
    * Writes the `.fig` as `stream` produces it: the archive is never held whole, and a failure
    * partway leaves the previous file in place. A write the document has no target for cancels it.
    */
-  return function writeFile(stream: ReadableStream<Uint8Array>, version: number): Promise<boolean> {
+  return function writeFile(
+    stream: ReadableStream<Uint8Array>,
+    version: number,
+    room: RoomSaveMark | null = null
+  ): Promise<boolean> {
     const target: WriteTarget = {
       storage: getStorageBinding(),
       keeper: getDocumentKeeper(),
       fileName: getDownloadName() ?? `${state.documentName || 'Untitled'}.fig`,
       filePath: getFilePath(),
       fileHandle: getFileHandle(),
-      base: getStorageSaveBase()
+      base: getStorageSaveBase(),
+      room
     }
     return writes.run(() => writeNow(stream, version, target))
   }

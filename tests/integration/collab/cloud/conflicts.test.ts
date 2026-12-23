@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
-import { claimRoot } from '@open-pencil/collab'
+import { claimRoot, createYjsGraphSync } from '@open-pencil/collab'
 import { createDeferred } from '@open-pencil/std/async'
 
 import { CloudRoomSaveError, resolveCloudConflict } from '@/app/cloud/documents/conflict'
@@ -10,7 +10,7 @@ import { stopWithTab } from '@/app/cloud/rooms/live'
 import { isRoomOwnConflict } from '@/app/cloud/rooms/saver'
 import { roomForStore } from '@/app/collab/rooms'
 import * as sync from '@/app/storage/sync'
-import { readStorageConflict } from '@/app/storage/sync'
+import { getOutbox, readStorageConflict } from '@/app/storage/sync'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 import {
@@ -21,6 +21,7 @@ import {
   until
 } from '#tests/helpers/collab/cloud'
 import {
+  holdNextCopyWrite,
   holdNextListing,
   joinAsSaver,
   joinFirstEditor,
@@ -398,7 +399,7 @@ describe('keeping both over a room’s own save from another window', () => {
   })
 })
 
-describe('a room saver’s save made before its tab knew the room’s document', () => {
+describe('a room saver’s save made before its tab’s edits reached the room’s document', () => {
   test('waits for the person, and stays when the tab stops saving for the room', async () => {
     // This device keeps no copy of the room, which another test's may have filled.
     await forgetRoomCopy(binding.documentId)
@@ -441,5 +442,58 @@ describe('a room saver’s save made before its tab knew the room’s document',
 
     expect(await readStorageConflict(binding.documentId)).toMatchObject({ revision })
     expect(await local()).toEqual(early)
+  })
+})
+
+describe('a save whose file was captured before its tab’s edits reached the room’s document', () => {
+  test('names no room, though the room’s document reached the tab before the file was read', async () => {
+    await forgetRoomCopy(binding.documentId)
+    const inRoom = await openWindow()
+    const relay = await startRelay()
+    // The room records the document's root before any of its layers.
+    const editor = joinFirstEditor(relay, 2, (ydoc) =>
+      claimRoot(ydoc.getMap('meta'), inRoom.graph.rootId)
+    )
+    const room = openRoom(relay, inRoom, { documentId: binding.documentId, name: 'Grace' })
+    stopWithTab(inRoom, room)
+    await until(() => room.session.roomHasDocument())
+    await inRoom.whenSavesSettled()
+    expect(room.session.followsRoomDocument()).toBe(false)
+
+    // A save is written while the next one's file is captured and waits for it.
+    setOnline(false)
+    const write = holdNextCopyWrite(storage.store)
+    inRoom.graph.createNode('FRAME', inRoom.state.currentPageId, { name: 'First' })
+    inRoom.markDocumentChanged()
+    const first = inRoom.saveFigFile()
+    await write.reached
+    inRoom.graph.createNode('FRAME', inRoom.state.currentPageId, { name: 'Second' })
+    inRoom.markDocumentChanged()
+    expect(room.session.followsRoomDocument()).toBe(false)
+    const second = inRoom.saveFigFile()
+    // The room's layers arrive, and the tab follows the room's document from now on.
+    createYjsGraphSync({
+      getEditor: () => ({
+        graph: inRoom.graph,
+        isReadOnly: () => true,
+        onEditorEvent: () => () => undefined,
+        requestRender: () => undefined,
+        refreshVariables: () => undefined,
+        refreshDocumentSettings: () => undefined
+      }),
+      getYdoc: () => editor.ydoc,
+      getYnodes: () => editor.ydoc.getMap('nodes'),
+      getYimages: () => editor.ydoc.getMap('images'),
+      setSuppressYjsEvents: () => undefined
+    }).syncAllNodesToYjs()
+    await until(() => room.session.followsRoomDocument())
+    write.release()
+    await first
+    await second
+
+    expect(inRoom.getStorageSaveBase()?.room).toBeUndefined()
+    const last = inRoom.getStorageSaveBase()?.localRevision
+    const job = (await getOutbox().list()).find((queued) => queued.revision === last)
+    expect(job?.room).toBeUndefined()
   })
 })
