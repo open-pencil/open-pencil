@@ -238,6 +238,39 @@ test.each(['all', 'first-page'] as const)(
   }
 )
 
+// Figma numbers a property and a variable's mode apart, so a file can give both one GUID.
+test.each(['all', 'first-page'] as const)(
+  'a set whose property shares a mode’s GUID keeps it when a variant is added and another deleted (%s)',
+  async (as) => {
+    const source = lampDocument()
+    source.createVariable('Gap', 'FLOAT', source.createCollection('Room').id, 4)
+    const parsed = parseFigBuffer((await exportFigFile(source)).slice().buffer)
+    const records = parsed.nodeChanges
+    const modes = recordNamed(records, 'Room').variableSetModes as { id?: GUID }[]
+    const mode = expectDefined(modes[0].id, 'mode')
+    const [glow] = copiesOf(recordNamed(records, 'Lamp'))
+    const saved = guidOf(glow.id)
+    glow.id = mode
+    for (const name of ['Mode=Bright', 'Mode=Dim']) {
+      for (const copy of copiesOf(recordNamed(records, name))) {
+        if (guidOf(copy.parentPropDefId) === saved) {
+          copy.parentPropDefId = mode
+        }
+      }
+    }
+    const dimCopies = copiesOf(recordNamed(records, 'Mode=Dim')).map(({ id }) => guidOf(id))
+    const graph = await open(encodeArchive(parsed), as)
+    graph.cloneTree(named(graph, 'Mode=Bright').id, named(graph, 'Lamp').id, { name: 'Mode=Warm' })
+    deleteDim(graph)
+    const bytes = await exportFigFile(graph)
+    await expectWorkingLamps(bytes)
+    const after = recordsOf(bytes)
+    expect(guidOf(copiesOf(recordNamed(after, 'Mode=Warm'))[0].parentPropDefId)).toBe(guidOf(mode))
+    expect(guidOf(copiesOf(recordNamed(after, 'Lamp'))[0].id)).toBe(guidOf(mode))
+    expect(copiesOf(recordNamed(after, 'Mode=Dim')).map(({ id }) => guidOf(id))).toEqual(dimCopies)
+  }
+)
+
 test.each(['all', 'first-page'] as const)(
   'a variant deleted from a file without copies still switches its instances (%s)',
   async (as) => {

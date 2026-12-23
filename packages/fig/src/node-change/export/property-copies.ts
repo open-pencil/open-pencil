@@ -85,8 +85,7 @@ function copyGuid(
   const key = `${variant.id}\0${propertyId}`
   const known = guids.get(key)
   if (known) return known
-  const property = guidToString(getOrCreatePropertyGuid(context, propertyId, localIdCounter))
-  const kept = [...keptPropertyCopies(variant)].find(([, copied]) => copied === property)?.[0]
+  const kept = [...keptPropertyCopies(variant)].find(([, copied]) => copied === propertyId)?.[0]
   const guid = kept
     ? stringToGuid(kept)
     : claimNewGuid(1, localIdCounter, context.assignedGuidValues)
@@ -145,11 +144,9 @@ function namedInArchive(
 function hasOwnGuid(
   context: SceneNodeToKiwiContext,
   component: SceneNode,
-  propertyId: string,
-  localIdCounter: { value: number }
+  propertyId: string
 ): boolean {
-  const property = guidToString(getOrCreatePropertyGuid(context, propertyId, localIdCounter))
-  if ([...keptPropertyCopies(component).values()].includes(property)) {
+  if ([...keptPropertyCopies(component).values()].includes(propertyId)) {
     return true
   }
   const setId = formerSetId(context.graph, component)
@@ -202,7 +199,7 @@ export function propertyGuidIn(
   const set = variantSet(context.graph, variant)
   const isCopied = set
     ? copiedProperty(context, set, propertyId)
-    : hasOwnGuid(context, variant, propertyId, localIdCounter)
+    : hasOwnGuid(context, variant, propertyId)
   return isCopied
     ? copyGuid(context, variant, propertyId, localIdCounter)
     : getOrCreatePropertyGuid(context, propertyId, localIdCounter)
