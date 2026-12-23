@@ -4,7 +4,7 @@ import type { TileJob } from './scheduler'
 import type { TileSurfacePool } from './surface-pool'
 
 /** Each holds a surface, so a zoom through many levels cannot pile them up. */
-const MAX_AWAITING_TILES = 64
+export const MAX_AWAITING_TILES = 64
 
 export interface AwaitingTile {
   tile: DrawnTile
@@ -48,8 +48,14 @@ export class AwaitingTiles {
 
   /** The jobs still to run: a tile already waiting is not drawn again unless it may not wait. */
   withoutWaiting(jobs: TileJob[]): TileJob[] {
-    const full = this.tiles.size >= MAX_AWAITING_TILES
-    return jobs.filter((job) => !this.allows(job) || (!full && !this.waitingFor(job.key)))
+    return jobs.filter(
+      (job) => !this.allows(job) || (this.hasRoomFor(job) && !this.waitingFor(job.key))
+    )
+  }
+
+  /** Whether `job`'s tile could be kept if it has to wait; one that may not wait needs no room. */
+  hasRoomFor(job: TileJob): boolean {
+    return !this.allows(job) || this.tiles.size < MAX_AWAITING_TILES
   }
 
   /** Submits the tile `job` drew, at once if it may not wait; one still waiting is outdone by it. */

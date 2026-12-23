@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 
 import { TiledSceneController } from '#core/canvas/renderer/tiles'
+import { MAX_AWAITING_TILES } from '#core/canvas/renderer/tiles/awaiting'
 
 import {
   createGridScene,
@@ -162,6 +163,24 @@ describe('tiles whose programs are compiling', () => {
       for (const reason of order) controller.invalidateNode(first.id, graph, reason)
       renderFramesWhile(controller, { renderer, graph }, 30, (frame) => frame.pending, 2)
       expect(pixelAt(ck, surface, 40, 40)).toEqual([255, 0, 0, 255])
+    } finally {
+      destroy()
+    }
+  })
+
+  test('never hold more surfaces than the queue has room for', () => {
+    const { controller, programs, renderer, graph, pageId, destroy } = compilingScene()
+    try {
+      // Tiles of 512 pixels: this view plans more of them at once than may wait.
+      graph.createNode('RECTANGLE', pageId, { width: 1200, height: 1000, fills: RED })
+      renderer.viewportWidth = 6000
+      renderer.viewportHeight = 5000
+      renderer.zoom = 5
+      renderFramesWhile(controller, { renderer, graph }, 5, () => true)
+      expect(controller.awaiting.size()).toBe(MAX_AWAITING_TILES)
+
+      programs.ready = true
+      expect(renderFramesWhile(controller, { renderer, graph }, 60, isUnsettled).covered).toBe(true)
     } finally {
       destroy()
     }

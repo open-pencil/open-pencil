@@ -1,4 +1,5 @@
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import { screenXToWorld, screenYToWorld } from '#core/geometry/viewport'
 
 import type { TileWorldBounds } from './geometry'
 import { emptyTileSchedulerMetrics, type TileSchedulerMetrics } from './scheduler'
@@ -40,9 +41,9 @@ export function frameViewport(
   r: Pick<SkiaRenderer, 'panX' | 'panY' | 'zoom' | 'viewportWidth' | 'viewportHeight'>
 ): TileWorldBounds {
   return {
-    minX: -r.panX / r.zoom,
-    minY: -r.panY / r.zoom,
-    maxX: (-r.panX + r.viewportWidth) / r.zoom,
-    maxY: (-r.panY + r.viewportHeight) / r.zoom
+    minX: screenXToWorld(r, 0),
+    minY: screenYToWorld(r, 0),
+    maxX: screenXToWorld(r, r.viewportWidth),
+    maxY: screenYToWorld(r, r.viewportHeight)
   }
 }

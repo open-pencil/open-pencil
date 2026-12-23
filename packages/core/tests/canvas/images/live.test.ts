@@ -46,6 +46,16 @@ test('a live image takes a new texture while tiles that drew the last one wait t
     waiting.mockReturnValue(1)
     renderer.setLiveImage('shader', frame, ['one'])
     expect([makeTexture.mock.calls.length, update.mock.calls.length]).toEqual([2, 1])
+
+    // Without a second texture the last frame stays, so playback does not give up on uploads.
+    const shown = renderer.images.live.get('shader')?.image
+    makeTexture.mockReturnValue(null)
+    expect(renderer.setLiveImage('shader', frame, ['one', 'two'])).toBe(true)
+    expect(renderer.images.live.get('shader')?.image).toBe(expectDefined(shown))
+    expect(renderer.images.live.get('shader')?.nodeIds).toEqual(new Set(['one', 'two']))
+    expect(renderer.setLiveImage('shader', { ...frame, width: 2 } as typeof frame, ['one'])).toBe(
+      false
+    )
   } finally {
     renderer.destroy()
   }

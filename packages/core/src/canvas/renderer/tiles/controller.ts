@@ -505,6 +505,8 @@ export class TiledSceneController {
     job: TileJob,
     remainingMs: number
   ) {
+    // Earlier jobs of the batch filled the queue: the next plan asks for this tile again.
+    if (!this.awaiting.hasRoomFor(job)) return { renderMs: 0, overBudget: false, awaiting: true }
     const startedAt = this.now()
     if (
       job.kind !== 'downsample' &&
