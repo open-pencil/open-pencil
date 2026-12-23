@@ -215,6 +215,15 @@ describe('shared render/preview placement', () => {
     expect(graph.getNode(results[0].id)).toBeUndefined()
   })
 
+  it('renders into a main component deleted before the render began', async () => {
+    const { graph, figma, shelf, main, use } = await usedMainFixture()
+    deleteKeepingUsedMainComponents(graph, [shelf.id])
+    await getTool('render').execute(figma, { parent_id: main.id, jsx: '<Rect name="New"/>' })
+
+    expect(graph.getChildren(main.id).map((node) => node.name)).toEqual(['Dot', 'New'])
+    expect(graph.getNode(use.id)?.componentId).toBe(main.id)
+  })
+
   it.each([
     { name: 'deleted', isUsed: false },
     { name: 'deleted but used, so off the canvas', isUsed: true }

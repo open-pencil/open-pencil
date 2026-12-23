@@ -4,18 +4,24 @@ import {
   boundGuid,
   definitionsOf,
   guidOf,
-  type SavedCopy,
   variantRecords
 } from '#core-tests/helpers/fig/component-sets'
+import {
+  asInstance,
+  assignedGuids,
+  copiesOf,
+  named,
+  recordNamed,
+  recordsOf
+} from '#core-tests/helpers/fig/variant-properties'
 import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
 
-import { FigmaAPI, type FigmaInstanceNode } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
-import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 import { releaseReaderRecovery } from '#core/kiwi/fig/session/document-state'
 
 type Opened = 'new' | 'all' | 'first-page'
@@ -30,16 +36,6 @@ afterEach(() => {
   opened.forEach(releaseReaderRecovery)
   opened.clear()
 })
-
-const asInstance = (graph: SceneGraph, id: string) =>
-  new FigmaAPI(graph).wrapNode(id) as FigmaInstanceNode
-
-function named(graph: SceneGraph, name: string) {
-  return expectDefined(
-    [...graph.getAllNodes()].find((node) => node.name === name),
-    name
-  )
-}
 
 function latchDocument(): SceneGraph {
   const graph = new SceneGraph()
@@ -87,25 +83,11 @@ function deleteLayers(graph: SceneGraph, ...names: string[]) {
   return editor
 }
 
-const recordsOf = (bytes: Uint8Array) => parseFigBuffer(bytes.slice().buffer).nodeChanges
-
-const recordNamed = (records: NodeChange[], name: string) =>
-  expectDefined(
-    records.find((record) => record.name === name),
-    name
-  )
-
-const copiesOf = (record: NodeChange) => (record.componentPropDefs ?? []) as SavedCopy[]
-
 function dotGuids(records: NodeChange[], state = 'Shut') {
-  const assignedBy = (name: string) =>
-    ((recordNamed(records, name).componentPropAssignments ?? []) as { defID?: unknown }[]).map(
-      ({ defID }) => guidOf(defID)
-    )
   return {
     defined: definitionsOf(recordNamed(records, `State=${state}`)).map(({ id }) => guidOf(id)),
     bound: boundGuid(recordNamed(records, `${state} dot`), 'VISIBLE'),
-    assigned: [...assignedBy('Here'), ...assignedBy('Use')]
+    assigned: ['Here', 'Use'].flatMap((name) => assignedGuids(recordNamed(records, name)))
   }
 }
 
@@ -205,3 +187,43 @@ test.each(OPENED)(
     }
   }
 )
+
+test('a variant moved out of its set keeps its own GUIDs on its layers in a whole save', async () => {
+  const bytes = await exportFigFile(latchDocument())
+  const graph = await open(bytes)
+  openEditor({ graph }).reparentNodes([named(graph, 'State=Shut').id], graph.getPages()[0].id)
+  releaseFigArchive(graph)
+  const { bound, assigned } = dotGuids(recordsOf(await exportFigFile(graph)))
+  const saved = dotGuids(recordsOf(bytes))
+  expect({ bound, assigned }).toEqual({ bound: saved.bound, assigned: saved.assigned })
+})
+
+test('a duplicate of a variant defines the property apart from it once both are deleted', async () => {
+  const graph = await latchOpened('all')
+  const shut = named(graph, 'State=Shut')
+  const slam = expectDefined(
+    graph.cloneTree(shut.id, named(graph, 'Latch').id, {
+      name: 'State=Slam',
+      componentPropertyValues: { State: 'Slam' }
+    }),
+    'duplicate'
+  )
+  graph.createInstance(slam.id, graph.getPages()[0].id, { name: 'Slam use' })
+  deleteLayers(graph, 'State=Shut', 'State=Slam')
+  const records = recordsOf(await exportFigFile(graph))
+  const [original, copy] = ['State=Shut', 'State=Slam'].map((name) =>
+    definitionsOf(recordNamed(records, name)).map(({ id }) => guidOf(id))
+  )
+  expect(copy).toHaveLength(1)
+  expect(copy).not.toEqual(original)
+})
+
+test('a variant added after another was deleted takes none of its property GUIDs', async () => {
+  const graph = await latchOpened('all')
+  deleteLayers(graph, 'State=Shut')
+  graph.cloneTree(named(graph, 'State=Open').id, named(graph, 'Latch').id, { name: 'State=Ajar' })
+  releaseFigArchive(graph)
+  const records = recordsOf(await exportFigFile(graph))
+  const defined = records.flatMap((record) => copiesOf(record).map(({ id }) => guidOf(id)))
+  expect(defined).toHaveLength(new Set(defined).size)
+})
