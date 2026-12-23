@@ -6,7 +6,7 @@
 //! defines, their values in each mode, resolving a variable through aliases, composed colors, and
 //! formulas in the modes a layer is in, the values a page's layers take from the variables they
 //! bind, the fields of the layer each record makes, and the tree of layers a document's pages
-//! hold, each with its id and the component it shows.
+//! hold, each with its id, the component it shows, and the fields it changes from it.
 
 pub mod bindings;
 pub mod convert;

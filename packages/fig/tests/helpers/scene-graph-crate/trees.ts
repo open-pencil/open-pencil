@@ -3,12 +3,20 @@ import { createFigDocumentSession } from '#fig/document/session'
 import { isEqual, keyBy, mapValues, pick, union } from 'es-toolkit'
 import * as v from 'valibot'
 
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import {
+  instanceLayerId,
+  layerOverrideValue,
+  parseOverridePathKey
+} from '@open-pencil/scene-graph/instances'
+import { swappedInMissingComponent } from '@open-pencil/scene-graph/instances/overrides'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { difference, readWithCrate } from './crate'
 
-/** What the crate gives each layer so far: its place in the tree and its component links. */
+/** What the crate gives each layer so far: its place in the tree, its component links, and the
+ * fields it overrides, compared beside them. */
 const FIELDS = [
   'id',
   'parentId',
@@ -20,17 +28,42 @@ const FIELDS = [
   'componentPropertyValues'
 ] as const satisfies ReadonlyArray<keyof SceneNode>
 
-const treeSchema = v.array(v.looseObject({ id: v.string() }))
+const treeSchema = v.array(
+  v.looseObject({ id: v.string(), overrides: v.record(v.string(), v.array(v.string())) })
+)
 const crateTreesSchema = v.object({
   pages: v.array(v.object({ id: v.string(), layers: treeSchema })),
   all: treeSchema
 })
 type Trees = v.InferOutput<typeof crateTreesSchema>
-type Tree = Trees['all']
+export type Tree = Trees['all']
 
 /** The layers a `.fig` file opens as, each page alone and all in turn, as the crate builds them. */
 export function readTreesWithCrate(file: Uint8Array): Promise<Trees> {
   return readWithCrate(file, 'read_trees', crateTreesSchema)
+}
+
+/**
+ * Which fields an instance overrides, by the path of the layer they are on, its own under an empty
+ * one, and the missing component a swap names. The crate leaves other values out, since each is
+ * what the layer shows, so one that is not is named with its value.
+ */
+function overrides(graph: SceneGraph, { id, instanceOverrides }: SceneNode) {
+  const names = (path: string, fields: ReadonlyMap<string, unknown>) => {
+    const layer = graph.getNode(path ? instanceLayerId(id, parseOverridePathKey(path)) : id)
+    return [...fields].map(([field, value]) => {
+      const missing = swappedInMissingComponent(value)
+      if (missing) return `${field} ${guidToString(missing)}`
+      const shown = layer && layerOverrideValue(layer, field)
+      return isEqual(value, shown) ? field : `${field} is ${JSON.stringify(value)}`
+    })
+  }
+  const layers = [['', instanceOverrides.self] as const, ...instanceOverrides.layers]
+  return Object.fromEntries(
+    layers
+      .filter(([, fields]) => fields.size > 0)
+      .map(([path, fields]) => [path, names(path, fields).sort()])
+  )
 }
 
 /** A graph's layers with the crate's fields, a page's parent left out as the crate leaves it. */
@@ -40,6 +73,7 @@ function graphTree(graph: SceneGraph): Tree {
     .map((node) => ({
       ...pick(node, [...FIELDS]),
       nodeType: node.type,
+      overrides: overrides(graph, node),
       parentId: node.parentId === graph.rootId ? null : node.parentId
     }))
 }
@@ -69,15 +103,21 @@ function layerDifferences(where: string, reader: Tree, crate: Tree): string[] {
   const read = keyBy(reader, ({ id }) => id)
   const built = keyBy(crate, ({ id }) => id)
   const differences: string[] = []
+  const compare = (what: string, read: unknown, built: unknown) => {
+    if (!isEqual(read, built)) differences.push(difference(`${where} ${what}`, read, built))
+  }
   if (crate.length !== Object.keys(built).length) differences.push(`${where}: repeated layer ids`)
   for (const id of union(Object.keys(read), Object.keys(built))) {
     if (!(id in read) || !(id in built)) {
-      differences.push(difference(`${where} ${id}`, read[id], built[id]))
+      compare(id, read[id], built[id])
       continue
     }
-    for (const field of union(Object.keys(read[id]), Object.keys(built[id])))
-      if (!isEqual(read[id][field], built[id][field]))
-        differences.push(difference(`${where} ${id} ${field}`, read[id][field], built[id][field]))
+    const { overrides, ...layer } = read[id]
+    const { overrides: builtOverrides, ...builtLayer } = built[id]
+    for (const field of union(Object.keys(layer), Object.keys(builtLayer)))
+      compare(`${id} ${field}`, layer[field], builtLayer[field])
+    for (const path of union(Object.keys(overrides), Object.keys(builtOverrides)))
+      compare(`${id} overrides "${path}"`, overrides[path], builtOverrides[path])
   }
   return differences
 }
