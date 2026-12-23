@@ -137,6 +137,42 @@ describe('reconcileRenderedLayers', () => {
     expect(use?.componentId).toBe(main)
   })
 
+  test.each([
+    { name: 'leaves out', written: [] },
+    { name: 'writes again', written: ['prop:again'] }
+  ])('a variant a render drops keeps the set property the render $name', ({ written }) => {
+    const graph = new SceneGraph()
+    const withDots = (id: string): Partial<SceneNode> => ({
+      componentPropertyDefinitions: [
+        { id, name: 'Show dot', type: 'BOOLEAN', defaultValue: 'true' }
+      ]
+    })
+    const variant = (name: string): Layer => ({ type: 'COMPONENT', name })
+    const set = build(graph, {
+      type: 'COMPONENT_SET',
+      name: 'Latch',
+      children: [variant('State=Open'), variant('State=Shut')]
+    })
+    graph.updateNode(set, withDots('prop:dot'))
+    const [, shut] = children(graph, set)
+    graph.createInstance(shut.id, graph.addPage('Screens').id)
+    const next = build(graph, {
+      type: 'COMPONENT_SET',
+      name: 'Latch',
+      children: [variant('State=Open')]
+    })
+    for (const id of written) {
+      graph.updateNode(next, withDots(id))
+    }
+
+    reconcileRenderedLayers(graph, [set], [next])
+
+    const properties = (id: string) =>
+      graph.getNode(id)?.componentPropertyDefinitions.map((definition) => definition.id)
+    expect(properties(shut.id)).toEqual(['prop:dot'])
+    expect(properties(set)).toEqual(written.length > 0 ? ['prop:dot'] : [])
+  })
+
   test.each<{ name: string; holder: NodeType; rendered: NodeType; nested: boolean }>([
     { name: 'roots', holder: 'FRAME', rendered: 'RECTANGLE', nested: false },
     { name: 'children', holder: 'BOOLEAN_OPERATION', rendered: 'BOOLEAN_OPERATION', nested: true }
