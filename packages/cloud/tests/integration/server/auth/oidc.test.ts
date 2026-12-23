@@ -7,10 +7,14 @@ import {
   createVerifiedCredentialAccount
 } from '#cloud-tests/helpers/account-authentication'
 import { responseJSON } from '#cloud-tests/helpers/response'
+import type { CloudServerConfig } from '#cloud/server/config'
 import { exportJWK, generateKeyPair, SignJWT, type JWTPayload } from 'jose'
+import { encode } from 'js-base64'
 import * as v from 'valibot'
 
 const CLIENT_ID = 'openpencil-client'
+const CLIENT_SECRET = 'openpencil-secret'
+const BASIC = `Basic ${encode(`${CLIENT_ID}:${CLIENT_SECRET}`)}`
 const PERSON = { sub: 'person-1', email: 'person@example.com', email_verified: true }
 const signInSchema = v.object({ url: v.pipe(v.string(), v.url()) })
 
@@ -24,7 +28,9 @@ async function startProvider() {
     discoveries: 0,
     available: true,
     /** Signs ID tokens with a key the provider does not publish. */
-    forged: false
+    forged: false,
+    /** The one way the client may send its secret. */
+    secretIn: 'header' as 'header' | 'body'
   }
   const server = Bun.serve({
     port: 0,
@@ -45,8 +51,16 @@ async function startProvider() {
         Response.json({
           keys: [{ ...(await exportJWK(signing.publicKey)), kid: 'key', alg: 'RS256' }]
         }),
-      '/token': async (request) =>
-        Response.json({
+      '/token': async (request) => {
+        const sent = {
+          header: request.headers.get('authorization') === BASIC,
+          body: new URLSearchParams(await request.text()).get('client_secret') === CLIENT_SECRET
+        }
+        const other = state.secretIn === 'header' ? 'body' : 'header'
+        if (!sent[state.secretIn] || sent[other]) {
+          return Response.json({ error: 'invalid_client' }, { status: 401 })
+        }
+        return Response.json({
           access_token: 'access-token',
           token_type: 'Bearer',
           expires_in: 600,
@@ -58,19 +72,21 @@ async function startProvider() {
             .setExpirationTime('5m')
             .sign(state.forged ? stranger.privateKey : signing.privateKey)
         })
+      }
     }
   })
   return { state, issuer: server.url.origin, stop: () => server.stop(true) }
 }
 
-async function createFixture() {
+async function createFixture(config: Partial<CloudServerConfig> = {}) {
   const provider = await startProvider()
   const fixture = await createAccountAuthenticationFixture({
     config: {
       ...accountAuthenticationConfig,
       oidcIssuer: provider.issuer,
       oidcClientId: CLIENT_ID,
-      oidcClientSecret: 'openpencil-secret'
+      oidcClientSecret: CLIENT_SECRET,
+      ...config
     }
   })
 
@@ -188,6 +204,37 @@ describe('sign-in through the deployment’s OpenID Connect provider', () => {
       fixture.provider.state.claims = { ...PERSON, email_verified: false }
       expect((await fixture.signIn()).error).toBe('email_not_verified')
       expect(await fixture.accounts()).toEqual([])
+    } finally {
+      await fixture.close()
+    }
+  })
+
+  test('goes by the standard claim when another says the address is verified', async () => {
+    const fixture = await createFixture()
+    try {
+      const conflicting = { ...PERSON, email_verified: false, emailVerified: true }
+      fixture.provider.state.claims = conflicting
+      expect((await fixture.signIn()).error).toBe('email_not_verified')
+
+      await createVerifiedCredentialAccount(fixture, {
+        email: PERSON.email,
+        name: 'Person',
+        password: 'the original long password',
+        approved: true
+      })
+      expect((await fixture.signIn()).error).not.toBeNull()
+      expect(await fixture.accounts()).toEqual([])
+    } finally {
+      await fixture.close()
+    }
+  })
+
+  test('sends the client secret in the request body only where the config says so', async () => {
+    const fixture = await createFixture({ oidcTokenEndpointAuthMethod: 'client_secret_post' })
+    try {
+      expect((await fixture.signIn()).error).not.toBeNull()
+      fixture.provider.state.secretIn = 'body'
+      expect((await fixture.signIn()).error).toBeNull()
     } finally {
       await fixture.close()
     }

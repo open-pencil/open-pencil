@@ -86,6 +86,7 @@ function authenticationConfig(config: CloudDeploymentConfig, environment: CloudE
     oidcIssuer: oidc?.issuer,
     oidcName: oidc?.name,
     oidcClientId: oidc ? configuredText(environment, oidc.client_id) : undefined,
+    oidcTokenEndpointAuthMethod: oidc?.token_endpoint_auth_method,
     oidcClientSecret: oidc ? requiredSecret(environment, oidc.client_secret) : undefined
   }
 }

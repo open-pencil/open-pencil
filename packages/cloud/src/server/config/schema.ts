@@ -42,6 +42,12 @@ export const deletedPrefixSchema = v.pipe(
   v.check((prefix) => prefix !== 'documents/', 'deleted_prefix cannot be documents/')
 )
 
+/** The ways of sending the client secret to an OpenID Connect provider, by their registered names. */
+export const oidcTokenEndpointAuthMethodSchema = v.picklist([
+  'client_secret_basic',
+  'client_secret_post'
+])
+
 const rawCloudServerConfigSchema = v.object({
   deployment: v.picklist(['official', 'self-hosted']),
   publicURL: httpURLSchema,
@@ -131,6 +137,8 @@ const rawCloudServerConfigSchema = v.object({
   oidcIssuer: v.optional(httpURLSchema),
   oidcClientId: optionalTextSchema,
   oidcClientSecret: optionalTextSchema,
+  /** How the provider takes the client secret; `client_secret_basic`, OpenID's default, if unset. */
+  oidcTokenEndpointAuthMethod: v.optional(oidcTokenEndpointAuthMethodSchema),
   oidcName: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80))),
   appleAppBundleIdentifier: optionalTextSchema,
   s3Endpoint: httpURLSchema,
@@ -307,7 +315,17 @@ function validateAuthenticationConfig(config: CloudServerConfig): void {
     'applePrivateKey'
   ])
   requireTogether(config, 'GitHub', ['githubClientId', 'githubClientSecret'])
+  validateOIDCConfig(config)
+}
+
+function validateOIDCConfig(config: CloudServerConfig): void {
   requireTogether(config, 'OpenID Connect', ['oidcIssuer', 'oidcClientId', 'oidcClientSecret'])
+  // The server sends the provider its client secret, and trusts the keys it finds there.
+  if (config.oidcIssuer && !sendsTokenSafely(config.oidcIssuer)) {
+    throw new CloudConfigError(
+      'The OpenID Connect issuer must use HTTPS, or HTTP only to 127.0.0.1 or [::1] for development'
+    )
+  }
 }
 
 function validateEmailConfig(config: CloudServerConfig): void {

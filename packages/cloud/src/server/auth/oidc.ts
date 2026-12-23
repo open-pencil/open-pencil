@@ -7,12 +7,25 @@ import { joinURL } from 'ufo'
 export const OIDC_PROVIDER = 'oidc'
 const SCOPES = ['openid', 'profile', 'email']
 
-type Profile = { name?: unknown; preferred_username?: unknown; email?: unknown }
+type Profile = {
+  email_verified?: unknown
+  name?: unknown
+  preferred_username?: unknown
+  email?: unknown
+}
 
 /** What to call the person: not every provider sends `name`, which an account needs. */
 function profileName(profile: Profile): string {
   const names = [profile.name, profile.preferred_username, profile.email]
   return names.find((name): name is string => typeof name === 'string' && name.trim() !== '') ?? ''
+}
+
+/**
+ * Whether the provider verified the address, by the standard claim alone. Better Auth lets a claim
+ * named `emailVerified` override it, which a provider may fill from what people write themselves.
+ */
+function emailVerified(profile: Profile): boolean {
+  return profile.email_verified === true || profile.email_verified === 'true'
 }
 
 function providerConfig(config: CloudServerConfig): GenericOAuthConfig | null {
@@ -24,8 +37,12 @@ function providerConfig(config: CloudServerConfig): GenericOAuthConfig | null {
     requireIdTokenVerification: true,
     clientId: config.oidcClientId,
     clientSecret: config.oidcClientSecret,
+    tokenEndpointAuth: { method: config.oidcTokenEndpointAuthMethod ?? 'client_secret_basic' },
     scopes: SCOPES,
-    mapProfileToUser: (profile) => ({ name: profileName(profile) })
+    mapProfileToUser: (profile) => ({
+      name: profileName(profile),
+      emailVerified: emailVerified(profile)
+    })
   }
 }
 

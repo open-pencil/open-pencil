@@ -96,6 +96,19 @@ describe('Cloud server configuration', () => {
     ).toThrow(CloudConfigError)
   })
 
+  test('refuses an OpenID Connect issuer that would take the client secret in the clear', () => {
+    const withIssuer = (oidcIssuer: string) =>
+      parseCloudServerConfig({
+        ...baseConfig,
+        oidcIssuer,
+        oidcClientId: 'openpencil',
+        oidcClientSecret: 'oidc-secret'
+      })
+    expect(() => withIssuer('http://id.example.com')).toThrow(CloudConfigError)
+    expect(withIssuer('https://id.example.com').oidcIssuer).toBe('https://id.example.com')
+    expect(withIssuer('http://127.0.0.1:8080').oidcIssuer).toBe('http://127.0.0.1:8080')
+  })
+
   test('requires transport-specific transactional email configuration', () => {
     expect(() =>
       parseCloudServerConfig({

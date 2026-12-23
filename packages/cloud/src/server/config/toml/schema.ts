@@ -1,5 +1,5 @@
 import { cloudEditorVersionSchema } from '#cloud/contract'
-import { deletedPrefixSchema } from '#cloud/server/config/schema'
+import { deletedPrefixSchema, oidcTokenEndpointAuthMethodSchema } from '#cloud/server/config/schema'
 import { staticEntitlementsTOMLSchema } from '#cloud/server/policy/schema'
 import * as v from 'valibot'
 
@@ -67,7 +67,8 @@ const providerSchema = v.strictObject({
       issuer: urlSchema,
       name: v.optional(textSchema),
       client_id: configurableTextSchema,
-      client_secret: defaultReference(DEFAULT_SECRET_NAMES.oidcClientSecret)
+      client_secret: defaultReference(DEFAULT_SECRET_NAMES.oidcClientSecret),
+      token_endpoint_auth_method: v.optional(oidcTokenEndpointAuthMethodSchema)
     })
   )
 })

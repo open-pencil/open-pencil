@@ -28,7 +28,9 @@ name = "Acme"
 client_id = "openpencil"
 ```
 
-`issuer` is the address the provider's `/.well-known/openid-configuration` is under. The sign-in button says `name`, as in **Continue with Acme**, or **SSO** without one.
+`issuer` is the address the provider's `/.well-known/openid-configuration` is under. The sign-in button says `name`, as in **Continue with Acme**, or **SSO** without one. The issuer must use HTTPS, except on `127.0.0.1` or `[::1]` for development.
+
+The server sends the client secret by HTTP Basic, the OpenID Connect default. If the provider registered the client to take it in the request body, add `token_endpoint_auth_method = "client_secret_post"`.
 
 The provider must send each person's `email`, with `email_verified` set to `true`. The server makes no account under an address the provider has not verified, and links none to an existing account, since anyone could claim it. `[authentication.enrollment]` still decides who may use the server: with `mode = "approval"` an administrator reviews people who come through the provider too. Taking someone out of the provider stops new sign-ins through it, but does not end the sessions they have; suspend them in the console for that.
 

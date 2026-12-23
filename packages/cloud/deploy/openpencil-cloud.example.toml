@@ -103,6 +103,8 @@ addresses = []
 # issuer = "https://id.example.com"
 # name = "Acme"
 # client_id = "openpencil"
+# For a client registered to send its secret in the request body, not by HTTP Basic:
+# token_endpoint_auth_method = "client_secret_post"
 
 [object_storage]
 endpoint = "http://localhost:8333"
