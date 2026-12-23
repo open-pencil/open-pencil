@@ -172,7 +172,7 @@ export function editedImageCropLayoutWithGeometry(
 }
 
 /** Ends stale crop state as selection, navigation, restrictions, or the graph change around it. */
-export function observeImageCropEdit(ctx: EditorContext): void {
+export function observeImageCropEdit(ctx: EditorContext): () => void {
   let replaySnapshot: ImageCropReplaySnapshot | null = null
   function observeGraph(graph: SceneGraph) {
     return graph.observeNodeChanges({
@@ -230,22 +230,31 @@ export function observeImageCropEdit(ctx: EditorContext): void {
     ctx.requestRepaint()
   }
 
-  ctx.onEditorEvent('selection:changed', clear)
-  ctx.onEditorEvent('page:changed', clear)
-  ctx.onEditorEvent('tool:changed', clear)
-  ctx.onEditorEvent('graph:replaced', () => {
-    stopObservingGraph()
-    stopObservingGraph = observeGraph(ctx.graph)
-    clear()
-  })
-  ctx.onEditorEvent('document:read-only-changed', clearInvalid)
-  ctx.onEditorEvent('document:restrictions-changed', clearInvalidPaintEdits)
-  ctx.onEditorEvent('node:updated', clearInvalid)
-  ctx.onEditorEvent('node:previewUpdated', clearInvalid)
-  ctx.onEditorEvent('node:deleted', clearInvalid)
-  ctx.onEditorEvent('node:reparented', clearInvalid)
-  ctx.onEditorEvent('history:changed', () => {
-    replaySnapshot = null
-  })
+  const stopSubscriptions = [
+    ctx.onEditorEvent('selection:changed', clear),
+    ctx.onEditorEvent('page:changed', clear),
+    ctx.onEditorEvent('tool:changed', clear),
+    ctx.onEditorEvent('graph:replaced', () => {
+      stopObservingGraph()
+      stopObservingGraph = observeGraph(ctx.graph)
+      clear()
+    }),
+    ctx.onEditorEvent('document:read-only-changed', clearInvalid),
+    ctx.onEditorEvent('document:restrictions-changed', clearInvalidPaintEdits),
+    ctx.onEditorEvent('node:updated', clearInvalid),
+    ctx.onEditorEvent('node:previewUpdated', clearInvalid),
+    ctx.onEditorEvent('node:deleted', clearInvalid),
+    ctx.onEditorEvent('node:reparented', clearInvalid),
+    ctx.onEditorEvent('history:changed', () => {
+      replaySnapshot = null
+    })
+  ]
   clearInvalid()
+
+  return () => {
+    for (const stop of stopSubscriptions.splice(0)) stop()
+    stopObservingGraph()
+    stopObservingGraph = noop
+    replaySnapshot = null
+  }
 }

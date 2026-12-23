@@ -25,8 +25,7 @@ afterEach(() => {
   for (const editor of editors.splice(0)) editor.dispose()
 })
 
-function setup(fills: Fill[]) {
-  const graph = new SceneGraph()
+function setup(fills: Fill[], graph = new SceneGraph()) {
   graph.images.set('photo', PNG)
   const node = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
     fills,
@@ -44,6 +43,40 @@ function paint(offset: number): Fill {
 }
 
 describe('image crop replay identity', () => {
+  test('disposal removes the crop graph observer and event subscriptions', () => {
+    const graph = new SceneGraph()
+    const observeNodeChanges = graph.observeNodeChanges.bind(graph)
+    let activeCropObservers = 0
+    graph.observeNodeChanges = (observer) => {
+      const isCropObserver =
+        !observer.pause && !observer.resume && !observer.renamed && !observer.beforeRecord
+      if (isCropObserver) activeCropObservers++
+      const stop = observeNodeChanges(observer)
+      let active = true
+      return () => {
+        if (!active) return
+        active = false
+        if (isCropObserver) activeCropObservers--
+        stop()
+      }
+    }
+    const { editor, node } = setup([structuredClone(CROP)], graph)
+    const edit = {
+      nodeId: node.id,
+      paint: 'fills',
+      index: 0,
+      aspectRatio: 'original'
+    } as const
+    editor.state.imageCropEdit = edit
+    expect(activeCropObservers).toBe(1)
+
+    editor.dispose()
+
+    expect(activeCropObservers).toBe(0)
+    editor.setTool('HAND')
+    expect(editor.state.imageCropEdit).toBe(edit)
+  })
+
   test('undoing a reorder closes when unrelated duplicate paints make the permutation ambiguous', () => {
     const target = paint(0.1)
     const duplicate = paint(0.2)
