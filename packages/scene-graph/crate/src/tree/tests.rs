@@ -2,7 +2,10 @@ use open_pencil_fig::Document;
 
 use super::Tree;
 
-const FILE: &[u8] = include_bytes!("../../../../../tests/fixtures/circle-text.fig");
+const FILE: &[u8] = include_bytes!(concat!(
+    env!("WORKSPACE_DIR"),
+    "/tests/fixtures/circle-text.fig"
+));
 
 #[test]
 fn loading_a_page_again_changes_nothing() {

@@ -216,7 +216,10 @@ impl Document {
 mod tests {
     use super::*;
 
-    const FILE: &[u8] = include_bytes!("../../../../tests/fixtures/circle-text.fig");
+    const FILE: &[u8] = include_bytes!(concat!(
+        env!("WORKSPACE_DIR"),
+        "/tests/fixtures/circle-text.fig"
+    ));
 
     #[test]
     fn refuses_occurrences_it_does_not_have() {
