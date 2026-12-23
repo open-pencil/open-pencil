@@ -4,7 +4,7 @@ import { computed, ref, useTemplateRef } from 'vue'
 
 import type { StockPhotoResult } from '@open-pencil/core/tools'
 import type { Fill, ImageScaleMode } from '@open-pencil/scene-graph'
-import { coverImageTransform } from '@open-pencil/scene-graph/images'
+import { cropImageTransform } from '@open-pencil/scene-graph/images'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
@@ -121,7 +121,7 @@ async function fillWithPhoto(photo: StockPhotoResult, service: PhotoService) {
 function cropStart(): Fill['imageTransform'] {
   const image = imageSize.value
   if (!layerSize || !image) return undefined
-  return coverImageTransform(layerSize.width, layerSize.height, image.width, image.height)
+  return cropImageTransform(fill, layerSize, image.width, image.height)
 }
 
 const scaleMode = computed({
@@ -221,6 +221,7 @@ function commitCropZoom(zoom: number) {
           :min="1"
           :max="10000"
           suffix="%"
+          :inherit-binding="false"
           :aria-label="pickerMessages.cropZoom"
           data-test-id="fill-picker-crop-zoom"
           @update:model-value="setCropZoom"

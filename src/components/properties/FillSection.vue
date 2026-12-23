@@ -15,7 +15,7 @@ import {
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { useGradientEditing } from '@/components/fill-picker/edit/gradient'
-import { useImageCropEditing } from '@/components/fill-picker/edit/image-crop'
+import { useImageCropEditing, type ImageCropTarget } from '@/components/fill-picker/edit/image-crop'
 import { useMeshEditing } from '@/components/fill-picker/edit/mesh'
 import FillPicker from '@/components/fill-picker/FillPicker.vue'
 import { useShaderHandlePress } from '@/components/fill-picker/shader/shader-edit'
@@ -100,9 +100,13 @@ function updatePickerFill(
   binding: BindableValueActions<Color>,
   flush: () => void,
   nextFill: Fill,
-  update: (fill: Fill) => void
+  update: (fill: Fill) => void,
+  activate: () => void
 ) {
-  applyPaintMutation(binding, flush, () => update(nextFill))
+  applyPaintMutation(binding, flush, () => {
+    update(nextFill)
+    activate()
+  })
 }
 
 /**
@@ -113,9 +117,35 @@ function updatePickerFill(
 function updateDrawnPaint(
   binding: BindableValueActions<Color>,
   flush: () => void,
-  write: () => void
+  write: () => void,
+  activate: () => void
 ) {
   if (!applyPaintMutation(binding, flush, write)) write()
+  activate()
+}
+
+function updateCropPaint(
+  binding: BindableValueActions<Color>,
+  flush: () => void,
+  paint: Fill,
+  target: ImageCropTarget | null,
+  update: (index: number, paint: Fill, prepare?: (source: Fill, replacement: Fill) => Fill) => void,
+  index: number
+) {
+  applyPaintMutation(
+    binding,
+    flush,
+    () =>
+      update(index, paint, (source, replacement) =>
+        imageCrops.preserveIdentity(target, source, replacement)
+      ),
+    'geometry'
+  )
+}
+
+function activatePaintEditing(nodeIds: readonly string[], index: number) {
+  gradients.activate(gradients.target(nodeIds, 'fills', index))
+  meshes.activate(meshes.target(nodeIds, 'fills', index))
 }
 
 function updateSolidColor(
@@ -221,18 +251,45 @@ function updateSolidColor(
                     gradients.setStop(gradients.target(selectedNodeIds, 'fills', index), $event)
                   "
                   @update="
-                    updatePickerFill(binding.actions, flush, $event, (next) =>
-                      actions.update(index, next)
+                    updatePickerFill(
+                      binding.actions,
+                      flush,
+                      $event,
+                      (next) =>
+                        actions.update(index, next, (source, replacement) =>
+                          imageCrops.preserveIdentity(
+                            imageCrops.target(selectedNodeIds, 'fills', index),
+                            source,
+                            replacement
+                          )
+                        ),
+                      () => activatePaintEditing(selectedNodeIds, index)
                     )
                   "
                   @update-shader="
-                    updateDrawnPaint(binding.actions, flush, () =>
-                      store.setShaderPaint(selectedNodeIds, 'fills', index, $event)
+                    updateDrawnPaint(
+                      binding.actions,
+                      flush,
+                      () => store.setShaderPaint(selectedNodeIds, 'fills', index, $event),
+                      () => activatePaintEditing(selectedNodeIds, index)
                     )
                   "
                   @update-mesh="
-                    updateDrawnPaint(binding.actions, flush, () =>
-                      store.setMeshPaint(selectedNodeIds, 'fills', index, $event)
+                    updateDrawnPaint(
+                      binding.actions,
+                      flush,
+                      () => store.setMeshPaint(selectedNodeIds, 'fills', index, $event),
+                      () => activatePaintEditing(selectedNodeIds, index)
+                    )
+                  "
+                  @crop-update="
+                    updateCropPaint(
+                      binding.actions,
+                      flush,
+                      $event,
+                      imageCrops.target(selectedNodeIds, 'fills', index),
+                      actions.update,
+                      index
                     )
                   "
                   @open-change="onPickerOpenChange(selectedNodeIds, index, $event, binding.actions)"

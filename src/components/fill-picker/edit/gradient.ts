@@ -36,11 +36,16 @@ export function useGradientEditing() {
 
   function setOpen(target: GradientTarget | null, open: boolean) {
     if (open && target) {
-      const edit = { ...target, stop: 0 }
-      if (editedGradient(store.graph, edit))
-        activatePaintEdit(store.state, { kind: 'gradient', edit })
+      activate(target)
     } else if (!open && editing(target)) store.state.gradientEdit = null
     store.requestRepaint()
+  }
+
+  function activate(target: GradientTarget | null) {
+    if (!target || editing(target)) return
+    const edit = { ...target, stop: 0 }
+    if (editedGradient(store.graph, edit))
+      activatePaintEdit(store.state, { kind: 'gradient', edit })
   }
 
   function stop(target: GradientTarget | null): number | undefined {
@@ -69,5 +74,5 @@ export function useGradientEditing() {
     )
   }
 
-  return { target, setOpen, stop, setStop, pressesHandle }
+  return { target, activate, setOpen, stop, setStop, pressesHandle }
 }

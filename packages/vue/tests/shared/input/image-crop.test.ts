@@ -30,13 +30,10 @@ const CROP: Fill = {
   imageTransform: TRANSFORM
 }
 const PRESS = { shiftKey: false, altKey: false, metaKey: false, ctrlKey: false } as MouseEvent
-
 const editors: Editor[] = []
-
 afterEach(() => {
   for (const editor of editors.splice(0)) editor.dispose()
 })
-
 function editorWithImage(
   fills: Fill[] = [structuredClone(CROP)],
   strokes: Stroke[] = []
@@ -160,11 +157,14 @@ describe('image crop entry', () => {
     expect(enterImageCrop(locked.editor, locked.node.id, 'fills', 0)).toBe(false)
   })
 
-  test('double-click targets the last visible image fill before vector editing', () => {
+  test('double-click targets a visible stroke above the visible image fills', () => {
     const lower = structuredClone(CROP)
     const upper = { ...structuredClone(CROP), opacity: 0.5 }
     const hidden = { ...structuredClone(CROP), visible: false }
-    const { editor, node } = editorWithImage([lower, upper, hidden])
+    const { editor, node } = editorWithImage(
+      [lower, upper, hidden],
+      [{ ...structuredClone(CROP), weight: 10, align: 'CENTER' }]
+    )
     editor.select([node.id])
     const input = createTextEditInput({
       editor,
@@ -179,7 +179,11 @@ describe('image crop entry', () => {
 
     input.pressDeeper(PRESS)
 
-    expect(editor.state.imageCropEdit).toMatchObject({ nodeId: node.id, paint: 'fills', index: 1 })
+    expect(editor.state.imageCropEdit).toMatchObject({
+      nodeId: node.id,
+      paint: 'strokes',
+      index: 0
+    })
     expect(editor.state.nodeEditState).toBeNull()
   })
 
@@ -365,8 +369,9 @@ describe('image crop gestures', () => {
     expect(editor.undo.canUndo).toBe(false)
   })
 
-  test('commit cancels when another paint occupies the exact crop slot', () => {
+  test('commit preserves an outside replacement occupying the exact crop slot', () => {
     const { editor, node } = editorWithImage()
+    editor.graph.images.set('replacement-photo', PNG)
     enterImageCrop(editor, node.id, 'fills', 0)
     editor.undo.clear()
     const drag = startCrop(editor)
@@ -377,16 +382,21 @@ describe('image crop gestures', () => {
       aspectRatio: 'original'
     })
     editor.graph.updateNode(node.id, {
-      fills: [{ ...structuredClone(CROP), opacity: 0.5 }]
+      fills: [{ ...structuredClone(CROP), imageHash: 'replacement-photo', opacity: 0.5 }]
     })
 
     drag.commit()
 
-    expect(editor.graph.getNode(node.id)?.fills[0]).toEqual(CROP)
+    expect(editor.graph.getNode(node.id)?.fills[0]).toMatchObject({
+      imageHash: 'replacement-photo',
+      opacity: 0.5,
+      imageTransform: TRANSFORM
+    })
     expect(editor.undo.canUndo).toBe(false)
+    expect(editor.state.imageCropEdit).toBeNull()
   })
 
-  test('commit cancels when the current crop image changed in place', () => {
+  test('commit preserves image hash and opacity changed on the current crop paint', () => {
     const { editor, node } = editorWithImage()
     enterImageCrop(editor, node.id, 'fills', 0)
     editor.graph.images.set('replacement-photo', PNG)
@@ -401,11 +411,17 @@ describe('image crop gestures', () => {
     const current = editor.graph.getNode(node.id)?.fills[0]
     if (current?.type !== 'IMAGE') throw new Error('Missing crop image')
     current.imageHash = 'replacement-photo'
+    current.opacity = 0.45
 
     drag.commit()
 
-    expect(editor.graph.getNode(node.id)?.fills[0]).toEqual(CROP)
+    expect(editor.graph.getNode(node.id)?.fills[0]).toMatchObject({
+      imageHash: 'replacement-photo',
+      opacity: 0.45,
+      imageTransform: TRANSFORM
+    })
     expect(editor.undo.canUndo).toBe(false)
+    expect(editor.state.imageCropEdit).toBeNull()
   })
 
   test('commit cancels when the editor restrictions changed', () => {

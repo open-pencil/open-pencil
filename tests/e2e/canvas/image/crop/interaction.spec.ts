@@ -42,6 +42,7 @@ function angle(corners: readonly Vector[], horizontal: boolean) {
 
 test('double-click converts a normal Fill to centered Crop before editing', async () => {
   const scene = await crop.show('picker', { zoom: 1, panX: 0, panY: 0 })
+  await crop.hidePaints(scene.nodeId, 'strokes')
   await editor.canvas.clearHistory()
 
   await crop.enterByDoubleClick(scene)
@@ -66,7 +67,7 @@ test('double-click enters crop mode and a move is one undo step', async () => {
     .poll(() => crop.edit())
     .toMatchObject({
       nodeId: scene.nodeId,
-      paint: 'fills',
+      paint: 'strokes',
       index: 1
     })
   const original = await crop.paints(scene.nodeId)
@@ -95,6 +96,23 @@ test('double-click enters crop mode and a move is one undo step', async () => {
   await expect.poll(() => crop.paints(scene.nodeId)).toEqual(original)
   expect(await crop.transferState()).toEqual(originalState)
   await expect.poll(() => crop.history()).toEqual({ canUndo: false, canRedo: true })
+})
+
+test('double-click crops the topmost image stroke when an image fill is also present', async () => {
+  const scene = await crop.show('picker', { zoom: 1, panX: 0, panY: 0 })
+
+  await crop.enterByDoubleClick(scene)
+
+  await expect
+    .poll(() => crop.edit())
+    .toMatchObject({
+      nodeId: scene.nodeId,
+      paint: 'strokes',
+      index: 1
+    })
+  const paints = await crop.paints(scene.nodeId)
+  expect(paints.fills.map((paint) => paint.imageScaleMode)).toEqual(['FILL', 'FILL'])
+  expect(paints.strokes.map((paint) => paint.imageScaleMode)).toEqual(['FILL', 'CROP'])
 })
 
 test('the paint picker targets exactly the chosen image fill', async () => {
@@ -182,6 +200,8 @@ test('the canvas dispatcher forwards crop modifiers at 200% on reflected geometr
   expect(axisLength(afterAlt, false)).not.toBeCloseTo(axisLength(beforeAlt, false), 6)
   await editor.page.keyboard.press('ControlOrMeta+z')
   await editor.canvas.waitForRender()
+  await editor.page.keyboard.press('Escape')
+  await crop.enterByDoubleClick(scene)
 
   const beforeControl = await crop.corners()
   if (!beforeControl) throw new Error('Missing restored crop corners')
@@ -193,6 +213,8 @@ test('the canvas dispatcher forwards crop modifiers at 200% on reflected geometr
   expect(axis(afterControl, true)).not.toEqual(axis(beforeControl, true))
   await editor.page.keyboard.press('ControlOrMeta+z')
   await editor.canvas.waitForRender()
+  await editor.page.keyboard.press('Escape')
+  await crop.enterByDoubleClick(scene)
 
   const beforeShift = await crop.corners()
   if (!beforeShift) throw new Error('Missing restored crop corners before rotation')
@@ -267,7 +289,7 @@ test('selection, page, paint deletion, node deletion, and read-only clear crop m
   )
 
   await crop.enterByDoubleClick(scene)
-  await crop.removePaint(scene.nodeId, 'fills', 1)
+  await crop.removePaint(scene.nodeId, 'strokes', 1)
   await expect.poll(() => crop.edit()).toBeNull()
 
   await editor.page.evaluate((id) => window.openPencil?.getStore?.().select([id]), scene.nodeId)

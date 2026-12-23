@@ -219,7 +219,7 @@ export function createTextEditInput(options: TextEditInputOptions) {
   }
 
   function enterTopmostImageCrop(node: SceneNode): boolean {
-    for (const paint of ['fills', 'strokes'] as const) {
+    for (const paint of ['strokes', 'fills'] as const) {
       for (let index = node[paint].length - 1; index >= 0; index--) {
         const candidate = node[paint][index]
         if (candidate.type === 'IMAGE' && candidate.visible && candidate.opacity > 0) {

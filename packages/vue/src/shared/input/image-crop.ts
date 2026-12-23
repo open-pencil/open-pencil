@@ -16,7 +16,7 @@ import {
   updateImageCropTransform
 } from '@open-pencil/core/geometry'
 import type { Fill, SceneNode } from '@open-pencil/scene-graph'
-import { coverImageTransform, imageHeader } from '@open-pencil/scene-graph/images'
+import { cropImageTransform, imageHeader } from '@open-pencil/scene-graph/images'
 
 import type { DragImageCrop, DragState } from '#vue/shared/input/types'
 
@@ -58,7 +58,7 @@ function cropReadyTarget(
   const replacement = inheritImageCropPaintIdentity(target, {
     ...target,
     imageScaleMode: 'CROP',
-    imageTransform: coverImageTransform(node.width, node.height, header.width, header.height)
+    imageTransform: cropImageTransform(target, node, header.width, header.height)
   })
   editor.updateNodeWithUndo(
     node.id,
@@ -218,7 +218,10 @@ export function tryStartImageCropDrag(
     const shouldRestore = currentTarget() !== null
     const retainedEdit = shouldRestore ? editor.state.imageCropEdit : null
     if (commit && shouldRestore) preview.commit()
-    else preview.cancel()
+    else {
+      if (!shouldRestore) editor.state.imageCropEdit = null
+      preview.cancel()
+    }
     retainCropIdentity(editor, retainedEdit)
   }
 

@@ -88,6 +88,7 @@ const meshPoint = defineModel<number | null>('meshPoint', { default: null })
 const meshMirror = defineModel<boolean>('meshMirror', { default: true })
 const emit = defineEmits<{
   update: [fill: Fill]
+  cropUpdate: [fill: Fill]
   updateShader: [preset: ShaderPreset]
   updateMesh: [mesh: MeshGradient]
   openChange: [open: boolean]
@@ -156,17 +157,21 @@ function enterCrop() {
 
 function updateCropZoom(zoom: number) {
   const next = cropEditing.setZoom(cropTarget, zoom)
-  if (next) update(next)
+  if (next) updateCrop(next)
 }
 
 function resizeCropToFit() {
   const next = cropEditing.resizeToFit(cropTarget)
-  if (next) update(next)
+  if (next) updateCrop(next)
 }
 
 function rotateCrop() {
   const next = cropEditing.rotate(cropTarget)
-  if (next) update(next)
+  if (next) updateCrop(next)
+}
+
+function updateCrop(next: Fill) {
+  gesture.change(() => emit('cropUpdate', next))
 }
 
 /** OkHCL changes skip `update`, so they are routed through the press too. */

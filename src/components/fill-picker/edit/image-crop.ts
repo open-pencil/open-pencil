@@ -191,6 +191,15 @@ export function useImageCropEditing() {
     return inheritImageCropPaintIdentity(crop.paint, { ...crop.paint, imageTransform: transform })
   }
 
+  function preserveIdentity<T extends Fill>(
+    target: ImageCropTarget | null,
+    _source: Fill,
+    replacement: T
+  ): T {
+    const crop = edited(target)
+    return crop ? inheritImageCropPaintIdentity(crop.paint, replacement) : replacement
+  }
+
   function setZoom(target: ImageCropTarget | null, zoom: number): Fill | null {
     const crop = edited(target)
     const current = metrics(target)
@@ -262,6 +271,7 @@ export function useImageCropEditing() {
     target,
     active,
     enter,
+    preserveIdentity,
     setAspectRatio,
     aspectRatio,
     setZoom,

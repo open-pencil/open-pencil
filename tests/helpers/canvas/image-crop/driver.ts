@@ -204,6 +204,21 @@ export function imageCropDriver(page: () => Page, canvas: () => CanvasHelper) {
       await canvas().waitForRender()
     },
 
+    async hidePaints(nodeId: string, paint: 'fills' | 'strokes') {
+      await page().evaluate(
+        ({ nodeId, paint }) => {
+          const store = window.openPencil?.getStore?.()
+          const node = store?.graph.getNode(nodeId)
+          if (!store || !node) throw new Error('Missing crop node')
+          store.graph.updateNode(nodeId, {
+            [paint]: node[paint].map((candidate) => ({ ...candidate, visible: false }))
+          })
+        },
+        { nodeId, paint }
+      )
+      await canvas().waitForRender()
+    },
+
     async switchPage(pageId: string) {
       await page().evaluate((id) => window.openPencil?.getStore?.().switchPage(id), pageId)
       await canvas().waitForRender()

@@ -7,7 +7,7 @@ import { activatePaintEdit } from '@open-pencil/core'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { uniformMesh } from '@open-pencil/scene-graph/mesh'
 
-import { setActiveEditorStore } from '@/app/editor/active-store'
+import { setActiveEditorStore, useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { useBlurRampEditing } from '@/app/editor/paint-edits/blur-ramp'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { useGradientEditing } from '@/components/fill-picker/edit/gradient'
@@ -40,7 +40,10 @@ const CROP: Fill = {
 }
 
 const stores: EditorStore[] = []
+const activeStore = useActiveEditorStoreRef()
+const previousActiveStore = activeStore.value
 afterEach(() => {
+  activeStore.value = previousActiveStore
   for (const store of stores.splice(0)) store.dispose()
 })
 
@@ -84,6 +87,18 @@ function activeCrop(store: EditorStore, nodeId: string) {
 }
 
 describe('paint edit exclusivity', () => {
+  test('gradient and mesh activation keep invalid-paint guards', () => {
+    const { store, node } = setup([{ type: 'SOLID', color: COLOR, visible: true, opacity: 1 }])
+    const gradients = useGradientEditing()
+    const meshes = useMeshEditing()
+
+    gradients.setOpen(gradients.target([node.id], 'fills', 0), true)
+    meshes.setOpen(meshes.target([node.id], 'fills', 0), true)
+
+    expect(store.state.gradientEdit).toBeNull()
+    expect(store.state.meshEdit).toBeNull()
+  })
+
   test('gradient activation closes crop mode', () => {
     const { store, node } = setup()
     activeCrop(store, node.id)

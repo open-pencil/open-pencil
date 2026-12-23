@@ -56,81 +56,6 @@ async function openFillPicker() {
   await expect(solidTab).toBeVisible()
 }
 
-async function openImagePicker(index: number) {
-  const swatch = page.getByTestId('fill-picker-swatch').nth(index)
-  await swatch.click()
-  await expect(page.getByTestId('fill-picker-tab-image')).toBeVisible()
-}
-
-async function installImagePaints(
-  fills: number,
-  strokes: number,
-  active?: { paint: 'fills' | 'strokes'; index: number }
-) {
-  await page.evaluate(
-    async ({ fills, strokes, active }) => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('OpenPencil store not initialized')
-      const nodeId = [...store.state.selectedIds][0]
-      const node = nodeId ? store.graph.getNode(nodeId) : null
-      if (!node) throw new Error('Missing selected layer')
-
-      const image = document.createElement('canvas')
-      image.width = 80
-      image.height = 40
-      const context = image.getContext('2d')
-      if (!context) throw new Error('Cannot create crop test image')
-      context.fillStyle = '#ef4444'
-      context.fillRect(0, 0, 40, 40)
-      context.fillStyle = '#3b82f6'
-      context.fillRect(40, 0, 40, 40)
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        image.toBlob((result) => {
-          if (result) resolve(result)
-          else reject(new Error('Cannot encode crop test image'))
-        })
-      })
-      const imageHash = store.storeImage(new Uint8Array(await blob.arrayBuffer()))
-      const paint = (index: number, paintList: 'fills' | 'strokes') => {
-        const isActive = active?.paint === paintList && active.index === index
-        return {
-          type: 'IMAGE' as const,
-          imageHash,
-          imageScaleMode: isActive ? ('CROP' as const) : ('FILL' as const),
-          imageTransform: isActive
-            ? {
-                m00: node.width / (Math.max(node.width / 80, node.height / 40) * 80),
-                m01: 0,
-                m02: 0.16666666666666663,
-                m10: 0,
-                m11: node.height / (Math.max(node.width / 80, node.height / 40) * 40),
-                m12: 0
-              }
-            : undefined,
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          visible: true,
-          opacity: 1
-        }
-      }
-      const stroke = (index: number) => ({
-        ...paint(index, 'strokes'),
-        weight: 1,
-        align: 'CENTER' as const
-      })
-      store.graph.updateNode(node.id, {
-        fills: Array.from({ length: fills }, (_, index) => paint(index, 'fills')),
-        strokes: Array.from({ length: strokes }, (_, index) => stroke(index))
-      })
-      if (active)
-        store.state.imageCropEdit = { ...active, nodeId: node.id, aspectRatio: 'original' }
-      else store.state.imageCropEdit = null
-      store.requestRender()
-    },
-    { fills, strokes, active }
-  )
-  await canvas.waitForRender()
-}
-
 async function chooseFormat(label: 'RGB' | 'HSL' | 'HSB' | 'OkHCL') {
   await page.getByTestId('color-format-select').click()
   await page.getByRole('option', { name: label, exact: true }).click()
@@ -250,6 +175,25 @@ test('gradient stops support keyboard nudging and removal', async () => {
   await expect(stops).toHaveCount(2)
 })
 
+test('in-place gradient and mesh conversion activates canvas editing immediately', async () => {
+  await page.keyboard.press('Escape')
+  await canvas.clearCanvas()
+  await canvas.drawRect(100, 100, 160, 120)
+  await canvas.waitForRender()
+  await openFillPicker()
+
+  await page.getByTestId('fill-picker-tab-gradient').click()
+  await expect
+    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.gradientEdit))
+    .toMatchObject({ paint: 'fills', index: 0, stop: 0 })
+
+  await page.getByTestId('fill-picker-tab-mesh').click()
+  await expect
+    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.meshEdit))
+    .toMatchObject({ paint: 'fills', index: 0, point: 0 })
+  expect(await page.evaluate(() => window.openPencil?.getStore?.().state.gradientEdit)).toBeNull()
+})
+
 test('okhcl channels preserve intent metadata while updating the fill', async () => {
   await openFillPicker()
   await page.getByTestId('fill-picker-tab-solid').click()
@@ -338,7 +282,8 @@ test('a gradient stop’s colour opens a picker beside this one, and one undo pu
 
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
-  await canvas.undo()
+  await page.keyboard.press('ControlOrMeta+z')
+  await canvas.waitForRender()
   await expect.poll(stops).toEqual(before)
 })
 
@@ -365,172 +310,4 @@ test('a press in the picker while a list in it is open closes only the list', as
   await expect(page.getByRole('option')).toHaveCount(0)
   await expect(picker).toBeVisible()
   expect(await getSelectedFill()).not.toBeNull()
-})
-
-test('crop mode targets one exact image fill and survives closing its picker', async () => {
-  await page.keyboard.press('Escape')
-  await canvas.clearCanvas()
-  await canvas.drawRect(100, 100, 160, 120)
-  await installImagePaints(2, 0)
-  await openImagePicker(1)
-
-  await page.getByTestId('fill-picker-image-scale-mode').click()
-  await page.getByRole('option', { name: 'Crop', exact: true }).click()
-
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const store = window.openPencil?.getStore?.()
-        const nodeId = store && [...store.state.selectedIds][0]
-        const node = nodeId ? store.graph.getNode(nodeId) : null
-        return {
-          edit: store?.state.imageCropEdit,
-          first: node?.fills[0]?.imageScaleMode,
-          second: node?.fills[1]?.imageScaleMode
-        }
-      })
-    )
-    .toMatchObject({
-      edit: { paint: 'fills', index: 1, aspectRatio: 'original' },
-      first: 'FILL',
-      second: 'CROP'
-    })
-
-  await page.keyboard.press('Escape')
-  await expect(page.locator('[data-picker-content]')).toHaveCount(0)
-  await expect
-    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.imageCropEdit))
-    .toMatchObject({ paint: 'fills', index: 1 })
-
-  await openImagePicker(1)
-  await page.getByTestId('fill-picker-crop-aspect-ratio').click()
-  await page.getByRole('option', { name: '1:1', exact: true }).click()
-  await page.getByTestId('fill-picker-crop-image').click()
-  await expect(page.getByTestId('fill-picker-crop-controls')).toBeVisible()
-  await expect
-    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.imageCropEdit))
-    .toMatchObject({ paint: 'fills', index: 1, aspectRatio: 1 })
-})
-
-test('crop mode targets the selected stroke image paint', async () => {
-  await page.keyboard.press('Escape')
-  await canvas.clearCanvas()
-  await canvas.drawRect(100, 100, 160, 120)
-  await installImagePaints(0, 2)
-  await openImagePicker(1)
-
-  await page.getByTestId('fill-picker-image-scale-mode').click()
-  await page.getByRole('option', { name: 'Crop', exact: true }).click()
-
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const store = window.openPencil?.getStore?.()
-        const nodeId = store && [...store.state.selectedIds][0]
-        const node = nodeId ? store.graph.getNode(nodeId) : null
-        return {
-          edit: store?.state.imageCropEdit,
-          first: node?.strokes[0]?.imageScaleMode,
-          second: node?.strokes[1]?.imageScaleMode
-        }
-      })
-    )
-    .toMatchObject({
-      edit: { paint: 'strokes', index: 1 },
-      first: 'FILL',
-      second: 'CROP'
-    })
-})
-
-test('crop handle presses keep open only the exact crop target picker', async () => {
-  await page.keyboard.press('Escape')
-  await canvas.clearCanvas()
-  await canvas.drawRect(100, 100, 160, 120)
-  await installImagePaints(2, 0, { paint: 'fills', index: 1 })
-
-  await openImagePicker(0)
-  await canvas.click(100, 100)
-  await expect(page.locator('[data-picker-content]')).toHaveCount(0)
-  await expect
-    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.imageCropEdit))
-    .toMatchObject({ paint: 'fills', index: 1 })
-
-  await openImagePicker(1)
-  await canvas.click(100, 100)
-  await expect(page.locator('[data-picker-content]')).toBeVisible()
-})
-
-test('crop controls batch zoom and fit as picker edits', async () => {
-  await page.keyboard.press('Escape')
-  await canvas.clearCanvas()
-  await canvas.drawRect(100, 100, 160, 120)
-  await installImagePaints(1, 0, { paint: 'fills', index: 0 })
-  await openImagePicker(0)
-  const controls = page.getByTestId('fill-picker-crop-controls')
-  await expect(controls).toBeVisible()
-  const transform = () =>
-    page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      const id = store && [...store.state.selectedIds][0]
-      return id ? store.graph.getNode(id)?.fills[0]?.imageTransform : null
-    })
-  const original = await transform()
-  expect(original).not.toBeNull()
-
-  await canvas.clearHistory()
-  await canvas.dragNumberField(page.getByTestId('fill-picker-crop-zoom'), 30)
-  await expect.poll(transform).not.toEqual(original)
-  await expect(page.getByRole('spinbutton', { name: 'Crop zoom', exact: true })).toHaveAttribute(
-    'aria-valuenow',
-    '130'
-  )
-  await page.keyboard.press('ControlOrMeta+z')
-  await expect.poll(transform).toEqual(original)
-
-  await canvas.clearHistory()
-  const zoomInput = page.getByRole('spinbutton', { name: 'Crop zoom', exact: true })
-  await zoomInput.click()
-  await zoomInput.press('ControlOrMeta+a')
-  await zoomInput.pressSequentially('140')
-  await zoomInput.press('Enter')
-  await expect.poll(transform).not.toEqual(original)
-  await page.keyboard.press('ControlOrMeta+z')
-  await expect.poll(transform).toEqual(original)
-
-  await canvas.clearHistory()
-  await page.getByTestId('fill-picker-crop-fit').click()
-  await expect.poll(transform).not.toEqual(original)
-  const fitted = await transform()
-  await page.getByTestId('fill-picker-crop-fit').click()
-  await expect.poll(transform).toEqual(fitted)
-  await page.keyboard.press('ControlOrMeta+z')
-  await expect.poll(transform).toEqual(original)
-})
-
-test('crop aspect ratio is runtime state and crop rotation is one picker edit', async () => {
-  await page.keyboard.press('Escape')
-  await canvas.clearCanvas()
-  await canvas.drawRect(100, 100, 160, 120)
-  await installImagePaints(1, 0, { paint: 'fills', index: 0 })
-  await openImagePicker(0)
-  const transform = () =>
-    page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      const id = store && [...store.state.selectedIds][0]
-      return id ? store.graph.getNode(id)?.fills[0]?.imageTransform : null
-    })
-  const original = await transform()
-
-  await canvas.clearHistory()
-  await page.getByTestId('fill-picker-crop-aspect-ratio').click()
-  await page.getByRole('option', { name: '1:1', exact: true }).click()
-  await expect
-    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.imageCropEdit))
-    .toMatchObject({ aspectRatio: 1 })
-  expect(await transform()).toEqual(original)
-
-  await page.getByTestId('fill-picker-crop-rotate').click()
-  await expect.poll(transform).not.toEqual(original)
-  await page.keyboard.press('ControlOrMeta+z')
-  await expect.poll(transform).toEqual(original)
 })
