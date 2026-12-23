@@ -124,9 +124,11 @@ code can use because migrations only expand.
 
 Rolling back past a release that raised the collaboration format (`TREE_FORMAT` in
 `@open-pencil/collab`) takes editing away twice: the older Worker gives builds with the newer
-format view tickets in every room, and the rooms that format edited keep the format they recorded,
-so older builds only view them too. Editing returns once a release that knows the format is
-deployed again, so fix such a release forward.
+format view tickets in every room, and the rooms that recorded the newer format keep it, so older
+builds only view them too. A room records the format when an editor with the newer build is given an
+edit ticket, even if it never joins or changes anything. Editing returns for builds that know the
+format once a release that knows it is deployed again; older builds must also update to edit those
+rooms. Fix such a release forward.
 
 A release whose migration is itself wrong is fixed forward with a new migration and release.
 
