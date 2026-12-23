@@ -122,7 +122,8 @@ async function savesToDrop(
 /**
  * Drops the queued uploads of a document's saves `revisions`, and what was kept of them, for edits
  * kept elsewhere; other saves of the document stay and upload in turn. Returns those of
- * `revisions` it kept, as the copy's while another save waits, which stay queued.
+ * `revisions` it kept, as the copy's while another save waits or one added to `revisions` since
+ * it started, which stay queued.
  */
 export async function dropCanvasSaves(
   canvasId: string,
@@ -131,7 +132,9 @@ export async function dropCanvasSaves(
   if (revisions.size === 0) return new Set()
   const store = getLocalCanvasStore()
   const outbox = getOutbox()
-  const dropped = await savesToDrop(canvasId, revisions)
+  // The saves asked for now: one its caller records in `revisions` while this runs stays queued,
+  // and is returned with those kept.
+  const dropped = await savesToDrop(canvasId, new Set(revisions))
   // The kept saves go first: a job left without its save is dropped when it runs, while a kept
   // save left without its job would wait for one.
   for (const revision of dropped) await store.dropKeptSaves(canvasId, revision)

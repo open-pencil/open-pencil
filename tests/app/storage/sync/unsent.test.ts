@@ -360,6 +360,30 @@ describe('a room’s save the copy holds, once its tab stops saving for the room
     await expectSettled(outsideWork)
   })
 
+  test('keeps a save its tab adds to the set while the drop runs, and returns it', async () => {
+    const room = await openWindow()
+    setOnline(false)
+    await editAndSave(room, 'Room')
+    const roomSave = room.getStorageSaveBase()?.localRevision
+    if (roomSave == null) throw new Error('Expected the room’s save')
+    const requested = new Set([roomSave])
+    // The tab saves again while the drop runs, and records that save in the set it handed over.
+    let later = -1
+    const dropKeptSaves = storage.store.dropKeptSaves.bind(storage.store)
+    spyOn(storage.store, 'dropKeptSaves').mockImplementationOnce(async (...args) => {
+      const work = await editAndSave(room, 'Room, again')
+      later = room.getStorageSaveBase()?.localRevision ?? -1
+      requested.add(later)
+      expect(await local()).toEqual(work)
+      return dropKeptSaves(...args)
+    })
+
+    const kept = await dropCanvasSaves(binding.documentId, requested)
+
+    expect([...kept]).toEqual([later])
+    expect(await revisions()).toEqual([later])
+  })
+
   test('drops it as before when no other save of the document waits', async () => {
     const room = await openWindow()
     setOnline(false)
