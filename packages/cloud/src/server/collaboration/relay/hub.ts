@@ -456,10 +456,7 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
     void leaveRoom(room)
   }
 
-  /**
-   * A socket's connection: a new one, which presents a ticket before it joins, or one resumed with
-   * the peer it already is.
-   */
+  /** What this relay's connections (`connection.ts`) ask of it. */
   const connectionRelay: ConnectionRelay = {
     authSecret: options.authSecret,
     documentId: options.documentId,
@@ -469,7 +466,9 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
     admit,
     async refreshed(peer) {
       const room = rooms.get(peer.authorization.roomId)
-      if (!room || (await mayStay(room, peer, options, report))) remember(peer)
+      if (room && !(await mayStay(room, peer, options, report))) return false
+      remember(peer)
+      return true
     },
     deliver,
     depart,

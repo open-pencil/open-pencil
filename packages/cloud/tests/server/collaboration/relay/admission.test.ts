@@ -185,6 +185,66 @@ describe('collaboration relay admission', () => {
     await hub.close()
   })
 
+  test('drops what a peer sent behind a refused refresh while its socket closes', async () => {
+    let epoch = 0
+    const { relay: hub } = startTestRelay({ currentRoomEpoch: async () => epoch })
+    const reader = await join(hub, { permission: 'view' })
+    const update = {
+      type: 'message',
+      namespace: COLLAB_ACTIONS.yjsUpdate,
+      target: null,
+      payload: textUpdate('after removal')
+    } as const
+    const principal = user('removed')
+    const refusals = [
+      { ticket: { principal }, code: RELAY_CLOSE.restored },
+      { ticket: { principal: user('someone else') }, code: RELAY_CLOSE.unauthorized },
+      { ticket: { principal, expiresInSeconds: -60 }, code: RELAY_CLOSE.unauthorized }
+    ]
+    for (const { ticket, code } of refusals) {
+      epoch = 0
+      // A socket that is told to close stays open until the peer answers, as a WebSocket does.
+      let closing: number | undefined
+      const peer = connectTestClient((socket) =>
+        hub.connect({
+          ...socket,
+          close: (sent) => {
+            closing ??= sent
+          }
+        })
+      )
+      const valid = { documentId, permission: 'edit', principal } as const
+      peer.send({ type: 'auth', token: await relayTicket(valid) })
+      await until(() => peer.peerId() !== undefined)
+      const token = await relayTicket({ ...valid, ...ticket })
+      epoch = 1
+      peer.send({ type: 'auth', token })
+      peer.send(update)
+      await until(() => closing !== undefined)
+      peer.send(update)
+      // The others are told it left at once, which follows anything it sent before.
+      await until(() =>
+        reader.frames.some((frame) => frame.type === 'leave' && frame.peerId === peer.peerId())
+      )
+      expect(closing).toBe(code)
+      expect(reader.messages(COLLAB_ACTIONS.yjsUpdate)).toEqual([])
+    }
+    await hub.close()
+  })
+
+  test('a refreshed ticket for a document deleted meanwhile ends the connection', async () => {
+    let epoch: number | null = 0
+    const { relay: hub } = startTestRelay({ currentRoomEpoch: async () => epoch })
+    const principal = user('editor')
+    const editor = await join(hub, { principal })
+    const token = await relayTicket({ documentId, permission: 'edit', principal })
+    epoch = null
+    editor.send({ type: 'auth', token })
+    await until(() => editor.closed !== null)
+    expect(editor.closed?.code).toBe(RELAY_CLOSE.unauthorized)
+    await hub.close()
+  })
+
   test('a refreshed ticket keeps its peer when the room of the document cannot be read', async () => {
     let readable = true
     let failed = 0
