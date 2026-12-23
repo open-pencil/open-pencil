@@ -43,19 +43,8 @@ export function addBackgroundStages(
   due: DueStages
 ): void {
   options.pageBackdrop = stages.pageBackdrop
-  if (due === 'page-copy') {
-    options.pageBackdropLate = true
-    return
-  }
+  options.pageBackdropLate = due === 'late-page-copy'
+  if (due !== 'all') return
   options.backdrop = { level: stages.backdrop, overscanTiles: BACKDROP_OVERSCAN }
   options.pyramid = { levels: PYRAMID_LEVELS }
-}
-
-/** Leaves the plan the visible tiles alone: no overscan ring and no background stages. */
-export function dropBackgroundStages(options: TilePlanOptions): void {
-  options.overscanTiles = 0
-  delete options.backdrop
-  delete options.pageBackdrop
-  delete options.pageBackdropLate
-  delete options.pyramid
 }

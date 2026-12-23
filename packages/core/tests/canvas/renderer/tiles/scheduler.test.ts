@@ -47,6 +47,37 @@ describe('tile scheduler', () => {
     expect(scheduler.pending()).toBe(1)
   })
 
+  test('gives matching jobs time of their own after visible work took the budget', () => {
+    let clock = 0
+    const scheduler = new TileScheduler({ budgetMs: 4, now: () => clock })
+    scheduler.setGeneration(1, 1)
+    const pageCopy = { pageId: 'page', level: 0.5, y: 0 }
+    scheduler.enqueue([
+      job(0, 'visible'),
+      job(1, 'visible'),
+      job(2, 'visible'),
+      job(3, 'overscan', { key: { ...pageCopy, x: 3 } }),
+      job(4, 'overscan', { key: { ...pageCopy, x: 4 } })
+    ])
+    const order: number[] = []
+    const execute = (item: TileJob) => {
+      order.push(item.key.x)
+      clock += 3
+      return { renderMs: 3, overBudget: false }
+    }
+    const metrics = scheduler.runFrame(execute)
+    expect(order).toEqual([0, 1])
+
+    scheduler.runMatching((item) => item.key.level === 0.5, execute, 10, metrics)
+    expect(order).toEqual([0, 1, 3, 4])
+    expect(metrics.interruptibleCompleted).toBe(4)
+    expect(metrics.remaining).toBe(1)
+
+    // The visible job left over is still queued for the next frame.
+    scheduler.runFrame(execute)
+    expect(order).toEqual([0, 1, 3, 4, 2])
+  })
+
   test('runs one estimated over-budget fallback refresh and keeps later work queued', () => {
     let clock = 0
     const scheduler = new TileScheduler({ budgetMs: 5, now: () => clock })

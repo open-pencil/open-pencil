@@ -7,8 +7,13 @@ import { navigating } from '#core/canvas/renderer/navigation'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 
 import { AwaitingTiles } from './awaiting'
-import { BackgroundTiming } from './background'
-import { TILE_FRAME_BUDGET_MS, tileBudgetMs } from './budget'
+import { BackgroundSchedule } from './background'
+import {
+  LATE_PAGE_COPY_BUDGET_MS,
+  NAVIGATION_FIRST_TILE_LIMIT_MS,
+  NAVIGATION_TILE_BUDGET_MS,
+  TILE_FRAME_BUDGET_MS
+} from './budget'
 import {
   type InvalidationReason,
   type CachedTile,
@@ -38,19 +43,12 @@ import {
   tileJobResult,
   type TileRecordingProgress
 } from './render'
-import { TileScheduler, type TileJob } from './scheduler'
+import { TileScheduler, type TileJob, type TileSchedulerMetrics } from './scheduler'
 import { awaitsRedraw, type ReadyPageTiles } from './snapshot'
-import {
-  addBackgroundStages,
-  dropBackgroundStages,
-  plannedTileLevels,
-  tileStageLevels
-} from './stages'
+import { addBackgroundStages, plannedTileLevels, tileStageLevels } from './stages'
 import { TileSurfacePool } from './surface-pool'
 import { emitTileCoverageComplete, emitTileFrameTrace } from './telemetry'
 
-/** The one tile a moving frame may still afford past its budget; dearer tiles wait for idle. */
-const NAVIGATION_FIRST_TILE_LIMIT_MS = 4
 const MAXIMUM_TILE_JOBS_PER_FRAME = 128
 const TILE_OVERSCAN = 1
 /**
@@ -90,14 +88,7 @@ export class TiledSceneController {
   /** When the visible level last changed, on the controller's clock. */
   private levelChangedAt = Number.NEGATIVE_INFINITY
   private readonly levels = new LevelPresentation()
-  /**
-   * Set when a frame of background work evicted a tile its own plan needs: the cache cannot hold
-   * the plan, so the stages stop rather than render each other out until the view changes.
-   */
-  private backgroundSaturated = false
-  /** The last frame withheld the background stages for the quiet spell: frames must go on. */
-  private backgroundWaiting = false
-  private readonly backgroundTiming: BackgroundTiming
+  private readonly background: BackgroundSchedule
   private readonly tileCacheBudget: (viewportBytes: number, memory: TileMemory) => number
   private memory: TileMemory = {}
   /** The tile bytes of the last frame's viewport, which a change of memory resizes the cache to. */
@@ -115,7 +106,7 @@ export class TiledSceneController {
   constructor(options: TiledSceneControllerOptions = {}) {
     this.now = options.now ?? rendererNow
     this.tileCacheBudget = options.tileCacheBudget ?? viewportTileCacheBudget
-    this.backgroundTiming = new BackgroundTiming(this.now)
+    this.background = new BackgroundSchedule(this.now)
     this.scheduler = new TileScheduler({
       now: this.now,
       budgetMs: TILE_FRAME_BUDGET_MS,
@@ -230,7 +221,7 @@ export class TiledSceneController {
       contentGeneration,
       navigationGeneration
     )
-    const budgetMs = tileBudgetMs(this.navigationActive, planOptions)
+    const budgetMs = this.navigationActive ? NAVIGATION_TILE_BUDGET_MS : TILE_FRAME_BUDGET_MS
     const awaitedMs = this.submitAwaiting(budgetMs)
     const plan = planTiles(this.tileCache, planOptions)
     this.enqueue(plan.jobs)
@@ -239,19 +230,20 @@ export class TiledSceneController {
       Math.max(0, budgetMs - awaitedMs),
       this.firstJobLimit()
     )
+    this.drawLatePageCopy(renderer, graph, index, planOptions, metrics)
     metrics.cancelledJobs += this.cancelledJobs
     this.cancelledJobs = 0
     // A background tile that evicted one of the plan's own levels would render in circles.
-    if (background && this.backgroundSaturated) {
+    if (background && !this.background.hasRoom) {
       this.cancelledJobs += this.scheduler.discard((job) => job.priority === 'overscan')
-      dropBackgroundStages(planOptions)
+      this.background.dropCrowdedOut(planOptions)
     }
     // A stage is planned only once the previous one is done, so the plan is taken again after
     // the frame's work to learn whether anything remains for the next frame, and to queue it.
     // While moving, only the visible tiles are planned, and the frame does not re-plan.
     const next = this.navigationActive ? plan : planTiles(this.tileCache, planOptions)
     if (!this.navigationActive) this.enqueue(next.jobs)
-    this.backgroundTiming.endFrame(this.tileCache, planOptions)
+    this.background.endFrame(this.tileCache, planOptions)
 
     const visible = planTiles(
       this.tileCache,
@@ -319,12 +311,29 @@ export class TiledSceneController {
       pending: visiblePending || !covered,
       backgroundPending:
         !this.navigationActive &&
-        (this.scheduler.pending() > 0 || this.awaiting.size() > 0 || this.backgroundWaiting),
+        (this.scheduler.pending() > 0 || this.awaiting.size() > 0 || this.background.waiting),
       metrics,
       fallbackTileCount: presentation.fallback.length,
       uncoveredAreaCount: presentation.uncovered,
       uncoveredContentAreaCount: presentation.uncoveredContent
     }
+  }
+
+  /** Draws tiles of a late page copy after the visible ones had the frame's usual budget. */
+  private drawLatePageCopy(
+    renderer: SkiaRenderer,
+    graph: SceneGraph,
+    index: RenderChunkIndex,
+    planOptions: TilePlanOptions,
+    metrics: TileSchedulerMetrics
+  ): void {
+    if (!planOptions.pageBackdropLate) return
+    this.scheduler.runMatching(
+      (job) => !isVisibleJob(job) && job.key.level === planOptions.pageBackdrop?.level,
+      (job, remainingMs) => this.executeJob(renderer, graph, index, job, remainingMs),
+      LATE_PAGE_COPY_BUDGET_MS,
+      metrics
+    )
   }
 
   /** The level the frame shows, the exact device scale, and the level it renders tiles at. */
@@ -336,7 +345,7 @@ export class TiledSceneController {
     // A frame between two wheel events sees the level unchanged; only a level held for a while
     // is a pause, or every such frame renders tiles at a scale the zoom leaves at the next one.
     const zooming = renderer.navigationPhase === 'zoom' && now - this.levelChangedAt < ZOOM_PAUSE_MS
-    if (level !== this.lastLevel || this.navigationActive) this.backgroundSaturated = false
+    if (level !== this.lastLevel || this.navigationActive) this.background.viewChanged()
     this.lastLevel = level
     return { level, renderLevel: zooming ? tileLevel(scale) : level }
   }
@@ -373,7 +382,7 @@ export class TiledSceneController {
     this.lastCoveredGeneration = ''
     this.lastLevel = null
     this.levels.reset()
-    this.backgroundWaiting = false
+    this.background.waiting = false
     this.changes.reset()
     this.costs.clear()
     this.pictureCache.clear()
@@ -452,7 +461,7 @@ export class TiledSceneController {
       pageId,
       level,
       viewport,
-      overscanTiles: this.backgroundSaturated ? 0 : TILE_OVERSCAN,
+      overscanTiles: this.background.hasRoom ? TILE_OVERSCAN : 0,
       navigationGeneration,
       contentGeneration,
       estimateCost: (key) => estimateTileCost(index, this.costs, key),
@@ -462,10 +471,8 @@ export class TiledSceneController {
     // Background stages wait for idle, a moving frame having only its budget to give, and for
     // the content to have been still a while, so an edit in progress rebuilds the visible tiles
     // alone, and the page copy once edits have held it back too long.
-    const due = this.backgroundTiming.due(this.content.lastChangeAt)
-    const allowed = !this.navigationActive && !this.backgroundSaturated
-    const background = allowed && due !== 'none'
-    this.backgroundWaiting = allowed && due !== 'all'
+    const due = this.background.due(this.content.lastChangeAt, pageBackdrop?.level)
+    const background = !this.navigationActive && due !== 'none'
     if (background) addBackgroundStages(planOptions, stages, due)
     this.tileCache.watchLevels(plannedTileLevels(level, stages))
     this.awaiting.beginFrame(
@@ -541,8 +548,8 @@ export class TiledSceneController {
       this.visibleTilesRendered++
       this.progress.advance()
       this.progress.startPass()
-    } else if (this.tileCache.takeWatchedEvictions() > 0) {
-      this.backgroundSaturated = true
+    } else {
+      this.background.evicted(tile.key.level, this.tileCache.takeWatchedEvictions())
     }
   }
 

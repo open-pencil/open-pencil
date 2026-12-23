@@ -1,4 +1,4 @@
-import type { TileImageCache } from './cache'
+import type { TileEvictions, TileImageCache } from './cache'
 import { planPageBackdropJobs, type TilePlanOptions } from './planner'
 
 /**
@@ -14,25 +14,70 @@ const BACKGROUND_QUIET_MS = 300
  */
 const PAGE_COPY_WAIT_MS = 1000
 
-/** The background stages a frame may plan: none, the page copy alone, or every one. */
-export type DueStages = 'none' | 'page-copy' | 'all'
+/**
+ * The background stages a frame may plan: none, the page copy alone, the page copy along with the
+ * visible tiles once edits have held it back too long, or every one.
+ */
+export type DueStages = 'none' | 'page-copy' | 'late-page-copy' | 'all'
 
-/** When the background stages may run while the content keeps changing. */
-export class BackgroundTiming {
+/** Which background stages the full cache has no room for beside the tiles the plan needs. */
+type CrowdedOut = 'none' | 'later-stages' | 'every-stage'
+
+/** Which background stages may run, by how long the content was still and what the cache holds. */
+export class BackgroundSchedule {
   /** Since when edits have held the page copy back; null while the content is still. */
   private heldBackSince: number | null = null
+  /**
+   * Set when a background tile evicted one the plan needs: stages the cache cannot hold stop
+   * rather than render each other out until the view changes. The page copy is a few tiles and
+   * stops only once it takes the place of tiles in use, not with the stages after it.
+   */
+  private crowdedOut: CrowdedOut = 'none'
+  private pageCopyLevel: number | undefined
+  /** The last frame withheld stages for the quiet spell: frames must go on. */
+  waiting = false
 
   constructor(private readonly now: () => number) {}
 
+  /** Whether the ring around the view and the stages after the page copy still fit. */
+  get hasRoom(): boolean {
+    return this.crowdedOut === 'none'
+  }
+
+  /** The view moved on, so the stages may fit around it. */
+  viewChanged(): void {
+    this.crowdedOut = 'none'
+  }
+
   /** What a frame may plan when the content last changed at `lastChangeAt`. */
-  due(lastChangeAt: number): DueStages {
+  due(lastChangeAt: number, pageCopyLevel: number | undefined): DueStages {
+    this.pageCopyLevel = pageCopyLevel
     const now = this.now()
-    if (now - lastChangeAt >= BACKGROUND_QUIET_MS) {
-      this.heldBackSince = null
-      return 'all'
+    const quiet = now - lastChangeAt >= BACKGROUND_QUIET_MS
+    if (quiet) this.heldBackSince = null
+    else this.heldBackSince ??= now
+    this.waiting = !quiet && this.crowdedOut !== 'every-stage'
+    if (this.crowdedOut === 'every-stage') return 'none'
+    if (quiet) return this.hasRoom ? 'all' : 'page-copy'
+    const late = this.heldBackSince !== null && now - this.heldBackSince >= PAGE_COPY_WAIT_MS
+    return late ? 'late-page-copy' : 'none'
+  }
+
+  /** Notes what keeping a background tile of `level` evicted. */
+  evicted(level: number, { inUse, watched }: TileEvictions): void {
+    if (level === this.pageCopyLevel) {
+      if (inUse > 0) this.crowdedOut = 'every-stage'
+    } else if (watched > 0 && this.hasRoom) {
+      this.crowdedOut = 'later-stages'
     }
-    this.heldBackSince ??= now
-    return now - this.heldBackSince >= PAGE_COPY_WAIT_MS ? 'page-copy' : 'none'
+  }
+
+  /** Leaves out of the plan what the frame's work found no room for. */
+  dropCrowdedOut(options: TilePlanOptions): void {
+    options.overscanTiles = 0
+    delete options.backdrop
+    delete options.pyramid
+    if (this.crowdedOut === 'every-stage') delete options.pageBackdrop
   }
 
   /** Once a late page copy shows the page as it is now, edits hold the next one back anew. */

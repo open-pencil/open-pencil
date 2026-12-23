@@ -465,8 +465,7 @@ describe('tile scheduling', () => {
         expect(result.covered).toBe(false)
         progressByFrame.push(controller.visibleTileProgress)
       }
-      // A page copy held back for a second gets a longer frame, which may record further once.
-      expect(progressByFrame.at(-1)).toBe(progressByFrame[49])
+      expect(progressByFrame.at(-1)).toBe(progressByFrame[9])
     } finally {
       controller.destroy()
       renderer.destroy()
