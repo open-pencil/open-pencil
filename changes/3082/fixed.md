@@ -1,0 +1,1 @@
+- Copying a component together with an instance that uses it inside no longer makes the paste fail (#3082).
