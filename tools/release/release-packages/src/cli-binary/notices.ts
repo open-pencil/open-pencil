@@ -4,12 +4,12 @@ import { basename, dirname, extname, join } from 'node:path'
 import { NOTICED_ARTIFACTS, type NoticedArtifact } from '#release/notices/artifacts'
 import {
   fenced,
-  forkNotices,
   installedPackageEntry,
   licenseAllowed,
   noticeSection,
   readManifest,
   workspacePackages,
+  workspaceNotices,
   type NoticeEntry
 } from '#release/notices/npm'
 import { uniq } from 'es-toolkit'
@@ -47,21 +47,30 @@ function packageOf(file: string, root: string): string | null {
   return null
 }
 
-/** What a workspace package brings in from others: a fork's notices, or its compiled crates'. */
-function ownPackageEntry(
+/** The notices of the crates a workspace package compiles in, as `notices` writes them. */
+function crateNotices(
   directory: string,
   root: string,
   artifacts: readonly NoticedArtifact[]
-): NoticeEntry | null {
-  const fork = forkNotices(directory)
-  if (fork !== null) return { ...installedPackageEntry(directory), noticeText: fork }
+): string | null {
   const artifact = artifacts.find(
     (entry) => realpathSync(join(root, entry.directory)) === directory
   )
   if (artifact === undefined) return null
   const notices = join(directory, artifact.notices)
   if (!existsSync(notices)) throw new Error(`${notices} is missing; run notices first`)
-  return { ...installedPackageEntry(directory), noticeText: readFileSync(notices, 'utf8') }
+  return readFileSync(notices, 'utf8')
+}
+
+/** What a workspace package brings in from others (`workspaceNotices`) and its compiled crates. */
+function ownPackageEntry(
+  directory: string,
+  root: string,
+  artifacts: readonly NoticedArtifact[]
+): NoticeEntry | null {
+  const notices = [workspaceNotices(directory), crateNotices(directory, root, artifacts)]
+  const noticeText = notices.filter((text) => text !== null).join('\n\n')
+  return noticeText === '' ? null : { ...installedPackageEntry(directory), noticeText }
 }
 
 /** The licenses beside the fonts among `files`, as sections named after each family. */

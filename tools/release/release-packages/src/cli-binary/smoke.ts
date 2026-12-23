@@ -1,17 +1,33 @@
 #!/usr/bin/env bun
 import { execFile } from 'node:child_process'
-import { chmod, copyFile, cp, mkdtemp, rm } from 'node:fs/promises'
+import {
+  access,
+  chmod,
+  constants,
+  copyFile,
+  cp,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 
-import { CLI_PROGRAMS_FOLDER, programPath, selectPlatforms } from './catalog'
+import {
+  CLI_PROGRAMS_FOLDER,
+  programFile,
+  programPath,
+  selectPlatforms,
+  type CLIPlatform
+} from './catalog'
 
 /**
  * Runs a compiled CLI as someone who installed it would, in a folder holding only the program and
  * `smoke-files`, and, for Linux, in a bare container with no network, so a command that needs a file
- * the build did not embed fails here. It imports only Node's own modules: the runners that run it
- * install no packages.
+ * the build did not embed fails here. It imports only Node's and Bun's own modules: the runners
+ * that run it install no packages.
  */
 
 const COMMAND_TIMEOUT_MS = 120_000
@@ -66,11 +82,48 @@ export async function smokeCLI({ program, image }: SmokeOptions): Promise<void> 
   }
 }
 
+/**
+ * Unpacks a platform's npm tarball from `directory`, as `pack` names it, and returns its program,
+ * so a release runs the bytes it publishes. Fails when the tarball lacks the program or its
+ * notices, or, off Windows, ships the program without the mode that lets it run: the package has
+ * no `bin` for npm to mark.
+ */
+export async function unpackProgram(
+  platform: CLIPlatform,
+  directory: string,
+  into: string
+): Promise<string> {
+  // npm packs `@open-pencil/cli-<name>` as `open-pencil-cli-<name>-<version>.tgz`.
+  const name = new RegExp(`^open-pencil-cli-${platform.name}-\\d`)
+  const tarballs = (await readdir(directory)).filter((file) => name.test(file))
+  if (tarballs.length !== 1) {
+    throw new Error(
+      `Expected one ${platform.name} tarball in ${directory}; found ${tarballs.length}`
+    )
+  }
+  const archive = new Bun.Archive(await readFile(join(directory, tarballs[0])))
+  await archive.extract(into)
+  const program = join(into, 'package', programFile(platform))
+  for (const file of [program, join(dirname(program), 'THIRD-PARTY-NOTICES.md')]) {
+    await access(file).catch(() => {
+      throw new Error(`${tarballs[0]} lacks ${file.slice(into.length + 1)}`)
+    })
+  }
+  if (!platform.name.startsWith('windows')) {
+    await access(program, constants.X_OK).catch(() => {
+      throw new Error(`${tarballs[0]} ships its program without the mode that lets it run`)
+    })
+  }
+  return program
+}
+
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
       outdir: { type: 'string', default: CLI_PROGRAMS_FOLDER },
       platforms: { type: 'string', default: 'all' },
+      // A folder of packed npm tarballs to run the programs from, instead of `outdir`; empty for none.
+      tarballs: { type: 'string' },
       // Prints the platforms, each with its runner, for a workflow's matrix, and runs nothing.
       matrix: { type: 'boolean', default: false }
     }
@@ -81,8 +134,16 @@ if (import.meta.main) {
     process.exit(0)
   }
   for (const platform of platforms) {
-    const program = resolve(values.outdir, programPath(platform))
-    await smokeCLI({ program, image: platform.image || undefined })
+    const unpacked = values.tarballs ? await mkdtemp(join(tmpdir(), 'openpencil-tarball-')) : null
+    try {
+      const program =
+        values.tarballs && unpacked
+          ? await unpackProgram(platform, resolve(values.tarballs), unpacked)
+          : resolve(values.outdir, programPath(platform))
+      await smokeCLI({ program, image: platform.image || undefined })
+    } finally {
+      if (unpacked) await rm(unpacked, { recursive: true, force: true })
+    }
     console.log(`The ${platform.name} program runs`)
   }
 }

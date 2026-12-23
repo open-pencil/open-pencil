@@ -29,17 +29,23 @@ function manifest(fields: Record<string, unknown>): string {
 
 /**
  * A workspace whose program bundles an MIT package, a nested folder of it with an unnamed
- * manifest, its own code, a fork's build, an engine's compiled crates, and a font.
+ * manifest, its own code, code adapted from others, a fork's build, an engine's compiled crates,
+ * and a font.
  */
 async function workspace() {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'program-notices-')))
   await write(
     join(root, 'package.json'),
-    manifest({ name: 'root', workspaces: ['packages/own', 'packages/fork', 'packages/engine'] })
+    manifest({
+      name: 'root',
+      workspaces: ['packages/own', 'packages/adapted', 'packages/fork', 'packages/engine']
+    })
   )
   const pkg = (directory: string, fields: Record<string, unknown>) =>
     write(join(root, directory, 'package.json'), manifest(fields))
   await pkg('packages/own', { name: '@x/own', version: '1.0.0', license: 'MIT' })
+  await pkg('packages/adapted', { name: '@x/adapted', version: '1.0.0', license: 'MIT' })
+  await write(join(root, 'packages/adapted/NOTICE'), 'Adapted runtime, copyright its authors')
   await pkg('packages/fork', { name: '@x/fork', version: '1.0.0', license: 'MIT' })
   await write(join(root, 'packages/fork/release.json'), '{}')
   await write(join(root, 'packages/fork/dist/THIRD-PARTY-NOTICES.md'), 'Skia: BSD-3-Clause')
@@ -50,6 +56,7 @@ async function workspace() {
   const files = await Promise.all([
     write(join(root, 'node_modules/dep/dist/esm/index.js'), ''),
     write(join(root, 'packages/own/dist/index.js'), ''),
+    write(join(root, 'packages/adapted/dist/index.js'), ''),
     write(join(root, 'packages/fork/dist/fork.wasm'), ''),
     write(join(root, 'packages/engine/wasm/engine.wasm'), ''),
     write(join(root, 'packages/own/assets/Sans-Regular.ttf'), '')
@@ -59,7 +66,7 @@ async function workspace() {
 }
 
 describe('program notices', () => {
-  test('carry Bun, the bundled packages, forks, crates, and fonts', async () => {
+  test('carry Bun, the bundled packages, adapted code, forks, crates, and fonts', async () => {
     const { root, files } = await workspace()
     await write(join(root, 'packages/engine/wasm/THIRD-PARTY-NOTICES.md'), 'taffy: MIT')
 
@@ -73,6 +80,7 @@ describe('program notices', () => {
 
     expect([...notices.matchAll(/^## (.+)$/gm)].map(([, heading]) => heading)).toEqual([
       'Bun 1.5.0',
+      '@x/adapted 1.0.0',
       '@x/engine 1.0.0',
       '@x/fork 1.0.0',
       'dep 2.0.0',
@@ -82,6 +90,7 @@ describe('program notices', () => {
     expect(notices).toContain('### JavaScriptCore')
     for (const text of [
       'MIT License, dep authors',
+      'Adapted runtime, copyright its authors',
       'Skia: BSD-3-Clause',
       'taffy: MIT',
       'Copyright Sans authors'

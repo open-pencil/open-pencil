@@ -73,7 +73,7 @@ OpenPencil keeps forks of dependencies it builds into WebAssembly: Skia's Canvas
 - A package here ships a fork's build by pinning one release in `release.json` (repository, tag, and each file's SHA-256) and never builds it: `bun install`'s `postinstall` and the package's `build` fetch it into `dist/`, keeping files that match their pins, and CI caches those `dist/` folders by the pins (`tools/release/fork-releases/tests/fetch.test.ts`, `.github/actions/setup/workspace/action.yml`).
 - Moving a package to a new release is `bun run fork:pin packages/<name> <name>-<commit>`, which takes the files and hashes from the release's `SHA256SUMS`; moving Taffy also moves the `rev` of the `[patch]` in the root `Cargo.toml`, which patches its source into the Cargo workspace for Blitz, to the same commit, so HTML import and auto layout share one Taffy (`tools/release/fork-releases/tests/pin.test.ts`).
 - A fork only Rust here builds, as Blitz is for the HTML engine, has no releases: the crate depends on a merged commit of its `openpencil/<name>` branch by git `rev`, moved by hand (`packages/html-engine/crate/Cargo.toml`).
-- A fork's build is third-party code in the editor's bundle: its package's license and the fork's `THIRD-PARTY-NOTICES.md` go into the app's notices, though it is a workspace package (`forkNotices` in `tools/release/release-packages/src/notices/npm.ts`).
+- A fork's build, or code a package adapted from others, is third-party code in the editor's bundle: its package's license and the fork's `THIRD-PARTY-NOTICES.md` or the package's `NOTICE` go into the app's notices, though it is a workspace package (`workspaceNotices` in `tools/release/release-packages/src/notices/npm.ts`).
 
 ## Demo document
 

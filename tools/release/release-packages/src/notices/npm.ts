@@ -75,16 +75,23 @@ export function workspacePackages(root: string): Map<string, string> {
   )
 }
 
+/** The notice a workspace package keeps for code it adapted from others, such as Kiwi's runtime. */
+const NOTICE_FILE = 'NOTICE'
+
 /**
- * The notices of a workspace package built from one of OpenPencil's forks, such as CanvasKit or
- * Taffy: the fork's release, which the package pins in `release.json`, carries the licenses of
- * what it compiled in. Null for the workspace's own code.
+ * What a workspace package brings in from others. A package built from one of OpenPencil's forks,
+ * such as CanvasKit or Taffy, takes the notices of the fork's release it pins in `release.json`,
+ * which carries the licenses of what it compiled in; another takes its own `NOTICE`. Null for code
+ * that is all the workspace's own.
  */
-export function forkNotices(directory: string): string | null {
-  if (!existsSync(join(directory, 'release.json'))) return null
-  const notices = join(directory, 'dist', NOTICES)
-  if (!existsSync(notices)) throw new Error(`${notices} is missing; run bun install`)
-  return readFileSync(notices, 'utf8')
+export function workspaceNotices(directory: string): string | null {
+  if (existsSync(join(directory, 'release.json'))) {
+    const notices = join(directory, 'dist', NOTICES)
+    if (!existsSync(notices)) throw new Error(`${notices} is missing; run bun install`)
+    return readFileSync(notices, 'utf8')
+  }
+  const notice = join(directory, NOTICE_FILE)
+  return existsSync(notice) ? readFileSync(notice, 'utf8') : null
 }
 
 /** An installed package's notice, from its manifest and the license and notice files beside it. */

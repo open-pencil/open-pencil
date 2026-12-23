@@ -6,12 +6,12 @@ import license from 'rollup-plugin-license'
 import type { Plugin, PluginOption } from 'vite'
 
 import {
-  forkNotices,
   installedPackageEntry,
   licenseAllowed,
   NOTICES,
   noticeSection,
   readManifest,
+  workspaceNotices,
   workspacePackages,
   type NoticeEntry
 } from '@open-pencil/release-packages-tools/notices'
@@ -105,8 +105,8 @@ export function thirdPartyNoticesPlugin(root: string, outDir: string): PluginOpt
               .flatMap((dependency) => {
                 const directory = own.get(dependency.name ?? '')
                 if (directory === undefined) return [dependency]
-                // A fork's build is third-party code, under its own license and its notices.
-                const noticeText = forkNotices(directory)
+                // A fork's build or code adapted from others, under its license and its notices.
+                const noticeText = workspaceNotices(directory)
                 return noticeText === null ? [] : [{ ...dependency, noticeText }]
               })
               .toSorted((a, b) =>

@@ -2,7 +2,10 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-/** Set to `js` to run the JavaScript build even where a compiled program is installed. */
+/**
+ * Set to `js` to run the JavaScript build even where a compiled program is installed, or to
+ * `compiled` to fail instead of running it where no compiled program starts.
+ */
 export const CLI_ENV = 'OPENPENCIL_CLI'
 
 /**
@@ -15,6 +18,9 @@ export function programCandidates(platform = process.platform, arch = process.ar
   return os === 'linux' ? [`linux-${arch}`, `linux-${arch}-musl`] : [`${os}-${arch}`]
 }
 
+/** How long the CPU check may take before the CLI runs as JavaScript. */
+const CPU_CHECK_TIMEOUT_MS = 2000
+
 /**
  * Whether an x64 CPU has AVX, which Bun needs for WebAssembly SIMD; the programs load their
  * engines as WebAssembly. Windows is not checked, as Node cannot read its CPU's features; on a CPU
@@ -26,7 +32,10 @@ function hasAVX(platform = process.platform) {
       return /^flags\s*:.*\bavx\b/m.test(readFileSync('/proc/cpuinfo', 'utf8'))
     if (platform === 'darwin') {
       return (
-        execFileSync('sysctl', ['-n', 'hw.optional.avx1_0'], { encoding: 'utf8' }).trim() === '1'
+        execFileSync('sysctl', ['-n', 'hw.optional.avx1_0'], {
+          encoding: 'utf8',
+          timeout: CPU_CHECK_TIMEOUT_MS
+        }).trim() === '1'
       )
     }
   } catch {

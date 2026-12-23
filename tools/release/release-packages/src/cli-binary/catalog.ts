@@ -59,8 +59,13 @@ export function programPackage(platform: CLIPlatform): string {
 
 /** Where a platform's program lies in the folder of the packages, which is where it ships. */
 export function programPath(platform: CLIPlatform): string {
+  return `${platform.name}/${programFile(platform)}`
+}
+
+/** Where a platform's program lies in its npm package. */
+export function programFile(platform: CLIPlatform): string {
   const extension = platform.name.startsWith('windows') ? '.exe' : ''
-  return `${platform.name}/dist/openpencil${extension}`
+  return `dist/openpencil${extension}`
 }
 
 /** Where the third-party notices of a platform's program lie, beside it. */
