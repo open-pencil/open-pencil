@@ -152,6 +152,17 @@ export function removePageFolder(graph: SceneGraph, id: string) {
   tree.save()
 }
 
+/**
+ * Drops deleted pages from the outline as part of the edit that deleted them, so its undo knows the
+ * folder each was in even after someone else rewrote the outline.
+ */
+export function forgetDeletedPages(graph: SceneGraph) {
+  const stored = readPluginData(graph.getNode(graph.rootId)?.pluginData, field)
+  if (stored?.some((item) => item.name === undefined && !graph.getNode(item.id))) {
+    outline(graph).save()
+  }
+}
+
 export function movePageItem(
   graph: SceneGraph,
   id: string,

@@ -377,6 +377,7 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
       // A main component that instances on other pages use moves to the internal page.
       keepUsedMainComponents(ctx.graph, [pageId])
       ctx.graph.deleteNode(pageId)
+      folders.forgetDeletedPages(ctx.graph)
     })
     pageViewportStore.deletePageViewport(pageId)
     if (ctx.state.currentPageId === pageId) {

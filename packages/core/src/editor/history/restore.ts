@@ -7,6 +7,11 @@ import type {
   SceneNode
 } from '@open-pencil/scene-graph'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
+import {
+  OPEN_PENCIL_PLUGIN_DATA,
+  readPluginData,
+  withPluginData
+} from '@open-pencil/scene-graph/plugin-data'
 
 import type { EditorContext } from '#core/editor/types'
 import { computeAllLayouts } from '#core/layout'
@@ -24,6 +29,7 @@ import {
   type SelectionChange,
   type StoredLayer
 } from './document-change'
+import { restoredPageOutline } from './page-outline'
 import { writeRecord, type RecordChange, type Side } from './records'
 
 /** Keys of an object or a map, with its entries, so both merge the same way. */
@@ -230,7 +236,38 @@ function restoredPluginData(states: FieldStates, side: Side): unknown {
   return [...restoredEntries(live, before, after, side, 1).values()]
 }
 
-function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void {
+/**
+ * The document's plugin data with its page folders merged item by item, so undoing one person's
+ * folder edit keeps the folders and placements others changed since.
+ */
+function withRestoredPageFolders(
+  graph: SceneGraph,
+  restored: PluginDataEntry[],
+  update: LayerUpdate,
+  change: DocumentChange,
+  side: Side
+): PluginDataEntry[] {
+  const field = OPEN_PENCIL_PLUGIN_DATA.pageFolders
+  const root = graph.getNode(graph.rootId)
+  const before = readPluginData(update.fields?.before.pluginData, field)
+  const after = readPluginData(update.fields?.after.pluginData, field)
+  if (!root || isEqual(before, after)) return restored
+  const order = change.children[side].find((list) => list.id === root.id)?.childIds ?? root.childIds
+  const [recorded, other] = side === 'before' ? [before, after] : [after, before]
+  // Pages the outline does not list, all of them without folders, follow at the root.
+  const stored = readPluginData(root.pluginData, field) ?? []
+  const listed = new Set(stored.map((item) => item.id))
+  const unlisted = graph.getPages().filter((page) => !listed.has(page.id))
+  const live = [...stored, ...unlisted.map((page) => ({ id: page.id, parentId: null }))]
+  return withPluginData(restored, field, restoredPageOutline({ live, recorded, other }, order))
+}
+
+function restoreLayer(
+  graph: SceneGraph,
+  update: LayerUpdate,
+  change: DocumentChange,
+  side: Side
+): void {
   const node = graph.getNode(update.id)
   if (!node) return
   const changes: Partial<SceneNode> = {}
@@ -250,8 +287,15 @@ function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void 
     }
   }
   if (node.id === graph.rootId) {
-    if (changes.pluginData)
-      changes.pluginData = withLiveComments(changes.pluginData, node.pluginData)
+    if (changes.pluginData) {
+      changes.pluginData = withRestoredPageFolders(
+        graph,
+        withLiveComments(changes.pluginData, node.pluginData),
+        update,
+        change,
+        side
+      )
+    }
     if (changes.source) {
       changes.source.editedFields = markedLike(changes.source.editedFields, node)
     }
@@ -325,7 +369,7 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
     keepOthersLayers(graph, removed)
     for (const node of removed) graph.deleteNode(node.id)
     for (const update of change.updated) {
-      restoreLayer(graph, update, side)
+      restoreLayer(graph, update, change, side)
       // A Hug frame's size comes back with the places layout gave its children for it, so the
       // next layout moves them from this size.
       const sized =
