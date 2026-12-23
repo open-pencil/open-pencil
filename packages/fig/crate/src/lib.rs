@@ -94,7 +94,8 @@ impl std::error::Error for Error {}
 
 pub type Result<T> = core::result::Result<T, Error>;
 
-/// An opened document: its schema, its message, and the index over the message.
+/// An opened document: its schema, its message, and the index over the message. The three belong
+/// together, and what the document works out from them once is kept, so none is to be replaced.
 pub struct Document {
     pub kind: Kind,
     pub version: u32,

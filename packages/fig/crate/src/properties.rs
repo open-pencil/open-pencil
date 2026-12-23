@@ -329,7 +329,8 @@ pub struct Properties<'a> {
 }
 
 impl<'a> Properties<'a> {
-    pub fn new(
+    /// Made by `Document::properties`, which keeps the asset index this reads.
+    pub(crate) fn new(
         expansion: &'a Expansion<'a>,
         index: &'a Index,
         schema: &'a Schema,

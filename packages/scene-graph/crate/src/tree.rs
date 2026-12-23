@@ -13,10 +13,12 @@ mod naming;
 mod order;
 mod plan;
 mod reach;
+#[cfg(test)]
+mod tests;
 mod types;
 
 use core::fmt;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use open_pencil_fig::expand::{Occurrence, OccurrenceFlags, OccurrenceId};
 use open_pencil_fig::index::{RecordFlags, RecordId};
@@ -113,6 +115,8 @@ pub struct Tree<'d> {
     of_record: HashMap<RecordId, LayerId>,
     components: HashMap<RecordId, Place>,
     types: Types,
+    /// Pages loaded, by record.
+    loaded: HashSet<RecordId>,
     /// The next counter id to try.
     next_id: u32,
 }
@@ -154,6 +158,7 @@ impl<'d> Tree<'d> {
             of_record: HashMap::new(),
             components: HashMap::new(),
             types: Types::of(&document.schema),
+            loaded: HashSet::new(),
             next_id: 1,
         };
         // The graph's first page takes a counter id, before the file's pages replace it.
@@ -165,9 +170,12 @@ impl<'d> Tree<'d> {
     }
 
     /// Adds a page's layers, by its position in the document's saved page order, with the
-    /// components it uses. A load that fails leaves no tree to go on with.
+    /// components it uses; a page loaded before is left as it is. A load that fails leaves no tree to go on with.
     pub fn load_page(mut self, page: usize) -> Result<Self, Error> {
         let record = *self.document.index.pages.get(page).ok_or(Error::NoPage)?;
+        if !self.loaded.insert(record) {
+            return Ok(self);
+        }
         // An earlier load may have built some of the components Figma's internal page holds.
         let internal = self.document.record(record)?.internal_only() == Some(true);
         let order = if internal {

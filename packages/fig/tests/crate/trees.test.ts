@@ -180,3 +180,18 @@ test("a variant brings the component its set's swap property defaults to", async
   ])
   expect(ids).toContain('1:6')
 })
+
+test('FigJam objects in a component, and their copies, are read as the reader reads them', async () => {
+  const objects = (component: number) => [
+    record(component + 1, 'STICKY', {}, guid(component)),
+    record(component + 2, 'CONNECTOR', {}, guid(component))
+  ]
+  await idsOf([
+    record(3, 'SYMBOL'),
+    ...objects(3),
+    record(6, 'INSTANCE', instanceOf(3)),
+    record(7, 'SYMBOL', {}, INTERNAL_PAGE),
+    ...objects(7),
+    record(10, 'INSTANCE', instanceOf(7))
+  ])
+})
