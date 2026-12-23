@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test'
 
 import { fromUint8Array, toUint8Array } from 'js-base64'
 
+import type { Fill } from '@open-pencil/scene-graph'
 import {
+  cropImageTransform,
   computeImageHash,
   coverImageTransform,
   fitImageTransform,
@@ -11,6 +13,7 @@ import {
   imageMimeType,
   imageSize,
   imageTransformMetrics,
+  imageFillMatrix,
   isSVGFile,
   parseDataURL,
   svgDataURL
@@ -51,6 +54,32 @@ describe('fitImageTransform', () => {
       m11: 1,
       m12: 0
     })
+  })
+})
+
+describe('cropImageTransform', () => {
+  test.each(['FILL', 'FIT'] as const)('keeps a rotated %s image in the same place', (mode) => {
+    const fill: Fill = {
+      type: 'IMAGE',
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      visible: true,
+      imageHash: 'photo',
+      imageScaleMode: mode,
+      imageRotation: 90
+    }
+    const node = { width: 200, height: 100 }
+    const original = imageFillMatrix(fill, node, 80, 40)
+    const crop = cropImageTransform(fill, node, 80, 40)
+    const converted = imageFillMatrix(
+      { ...fill, imageScaleMode: 'CROP', imageTransform: crop },
+      node,
+      80,
+      40
+    )
+
+    for (let index = 0; index < original.length; index++)
+      expect(converted[index]).toBeCloseTo(original[index], 8)
   })
 })
 

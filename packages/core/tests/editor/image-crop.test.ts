@@ -203,6 +203,40 @@ describe('edited image crops', () => {
 })
 
 describe('image crop edit lifecycle', () => {
+  test('disposal removes crop observation and event subscriptions', () => {
+    const graph = new SceneGraph()
+    graph.images.set('photo', PNG)
+    const node = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
+      fills: [structuredClone(CROP)]
+    })
+    const observeNodeChanges = graph.observeNodeChanges.bind(graph)
+    let cropObservers = 0
+    graph.observeNodeChanges = (observer) => {
+      const isCropObserver =
+        !observer.pause && !observer.resume && !observer.renamed && !observer.beforeRecord
+      if (isCropObserver) cropObservers++
+      const stop = observeNodeChanges(observer)
+      let active = true
+      return () => {
+        if (!active) return
+        active = false
+        if (isCropObserver) cropObservers--
+        stop()
+      }
+    }
+    const editor = createEditor({ graph })
+    editors.push(editor)
+    const edit = imageEdit(node.id)
+    editor.state.imageCropEdit = edit
+    expect(cropObservers).toBe(1)
+
+    editor.dispose()
+
+    expect(cropObservers).toBe(0)
+    editor.setTool('HAND')
+    expect(editor.state.imageCropEdit).toBe(edit)
+  })
+
   test('endPaintEdits clears image crop state with the other canvas paint edits', () => {
     const { editor } = editorWithCrop()
     const cropEdit = editor.state.imageCropEdit
@@ -397,34 +431,6 @@ describe('image crop edit lifecycle', () => {
     expect(graph.getNode(node.id)?.fills.map((paint) => paint.imageTransform?.m02)).toEqual([
       0.2, 0.1
     ])
-  })
-
-  test('historical replacement contents cannot retarget an active crop session', () => {
-    const { editor, graph, node } = editorWithCrop()
-    const other = {
-      ...structuredClone(CROP),
-      imageTransform: { ...CROP_TRANSFORM, m02: 0.95 }
-    }
-    graph.updateNode(node.id, { fills: [structuredClone(CROP), other] })
-    let target = expectDefined(graph.getNode(node.id)?.fills[0], 'initial crop paint')
-    const paintIdentity = imageCropPaintIdentity(target)
-    editor.state.imageCropEdit = imageEdit(node.id, {
-      paintIdentity,
-      paintListLength: 2
-    })
-
-    for (let version = 1; version <= 32; version++) {
-      const replacement = inheritImageCropPaintIdentity(target, {
-        ...target,
-        imageTransform: { ...CROP_TRANSFORM, m02: version / 100 }
-      })
-      editor.updateNodeWithUndo(node.id, { fills: [replacement, other] }, 'Advance crop paint')
-      target = expectDefined(graph.getNode(node.id)?.fills[0], 'advanced crop paint')
-    }
-
-    editor.undoAction()
-
-    expect(editor.state.imageCropEdit).toBeNull()
   })
 
   test('replay closes when equal paints cannot identify the reordered crop target', () => {

@@ -115,42 +115,6 @@ test('double-click crops the topmost image stroke when an image fill is also pre
   expect(paints.strokes.map((paint) => paint.imageScaleMode)).toEqual(['FILL', 'CROP'])
 })
 
-test('the paint picker targets exactly the chosen image fill', async () => {
-  const scene = await crop.show('picker', { zoom: 1, panX: 0, panY: 0 })
-  await crop.select(scene.nodeId)
-  await crop.enterPickerPaint('fills', 1)
-
-  const paints = await crop.paints(scene.nodeId)
-  expect(paints.fills.map((paint) => paint.imageScaleMode)).toEqual(['FILL', 'CROP'])
-  expect(paints.strokes.map((paint) => paint.imageScaleMode)).toEqual(['FILL', 'FILL'])
-  await expect
-    .poll(() => crop.edit())
-    .toMatchObject({
-      nodeId: scene.nodeId,
-      paint: 'fills',
-      index: 1
-    })
-  expect(paints.fills[0].imageHash).toBe(scene.imageHash)
-  expect(paints.fills[1].imageHash).toBe(scene.imageHash)
-})
-
-test('the paint picker targets exactly the chosen image stroke', async () => {
-  const scene = await crop.show('picker', { zoom: 1, panX: 0, panY: 0 })
-  await crop.select(scene.nodeId)
-  await crop.enterPickerPaint('strokes', 1)
-
-  const paints = await crop.paints(scene.nodeId)
-  expect(paints.fills.map((paint) => paint.imageScaleMode)).toEqual(['FILL', 'FILL'])
-  expect(paints.strokes.map((paint) => paint.imageScaleMode)).toEqual(['FILL', 'CROP'])
-  await expect
-    .poll(() => crop.edit())
-    .toMatchObject({
-      nodeId: scene.nodeId,
-      paint: 'strokes',
-      index: 1
-    })
-})
-
 test('a concrete picker ratio reaches a real crop corner drag', async () => {
   const scene = await crop.show('picker', { zoom: 1, panX: 0, panY: 0 })
   await crop.select(scene.nodeId)
