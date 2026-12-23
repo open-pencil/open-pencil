@@ -1,0 +1,1 @@
+- Choose a ruler guide in the Design panel and enter its exact X or Y position on the page or within its frame.

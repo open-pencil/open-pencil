@@ -133,6 +133,26 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.activeTool).toBe('SELECT')
   })
 
+  test('Tab can move focus from a selected guide to the panel controls', () => {
+    const editor = mountKeyboard()
+    const ownerId = editor.state.currentPageId
+    const guideId = editor.addGuide(ownerId, 'y', 27)
+    if (!guideId) throw new Error('Missing guide')
+    editor.setSelectedGuide({ ownerId, guideId })
+
+    for (const shiftKey of [false, true]) {
+      const tab = new dom.KeyboardEvent('keydown', {
+        code: 'Tab',
+        key: 'Tab',
+        shiftKey,
+        bubbles: true,
+        cancelable: true
+      })
+      dom.document.body.dispatchEvent(tab)
+      expect(tab.defaultPrevented).toBe(false)
+    }
+  })
+
   test('Shift+G hides guides without editing the document or recording undo', () => {
     const editor = mountKeyboard()
     const page = editor.graph.getPages()[0]
