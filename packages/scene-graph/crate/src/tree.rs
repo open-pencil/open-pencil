@@ -11,6 +11,7 @@ mod copies;
 mod links;
 mod naming;
 mod order;
+mod overrides;
 mod plan;
 mod reach;
 #[cfg(test)]
@@ -27,6 +28,7 @@ use open_pencil_fig::{Document, Expansion};
 use copies::{Copies, Matcher};
 pub use links::Links;
 use order::Order;
+pub use overrides::{Fields, OverriddenField, Overrides};
 use plan::{Plan, Planned};
 use reach::{Reach, Reached};
 pub use types::Generated;
@@ -198,6 +200,15 @@ impl<'d> Tree<'d> {
     /// What every layer says about component properties, in the order of `layers`.
     pub fn links(&self) -> open_pencil_fig::Result<Vec<Links>> {
         links::links(self)
+    }
+
+    /// What each instance changes from its component, by the instance, given what `links` says
+    /// about every layer.
+    pub fn overrides(
+        &self,
+        links: &[Links],
+    ) -> open_pencil_fig::Result<HashMap<LayerId, Overrides>> {
+        overrides::overrides(self, links)
     }
 
     fn load(&mut self, needed: Vec<RecordId>, order: Order) -> Result<(), Error> {

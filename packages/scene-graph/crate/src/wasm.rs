@@ -20,7 +20,7 @@ use open_pencil_fig::model::NodeChange;
 
 use crate::bindings::{BoundValue, Field, Target, apply, bound_values};
 use crate::convert::layer;
-use crate::tree::{Links, Tree};
+use crate::tree::{Links, OverriddenField, Overrides, Tree};
 use crate::variables::{Code, Diagnostic, Error, Literal, Memo, Variables};
 
 thread_local! {
@@ -209,17 +209,46 @@ struct TreeLayer<'t> {
     component_id: Option<&'t str>,
     #[serde(flatten)]
     links: Links,
+    overrides: Json,
+}
+
+/// The fields an instance overrides, by the path of the layer they are on, its own under an empty
+/// one; a swap to a component the file lacks names it after its field.
+fn overridden(overrides: &Overrides) -> Json {
+    let layers = overrides.layers.iter();
+    let layers = layers.map(|(path, fields)| (path.as_str(), fields));
+    [("", &overrides.own)]
+        .into_iter()
+        .chain(layers)
+        .filter(|(_, fields)| !fields.fields.is_empty())
+        .map(|(path, fields)| {
+            let names = fields.fields.iter().map(|field| {
+                let missing = fields.missing_component.as_ref();
+                match missing.filter(|_| *field == OverriddenField::COMPONENT) {
+                    Some(missing) => format!("{field} {missing}"),
+                    None => field.to_string(),
+                }
+            });
+            let mut names: Vec<String> = names.collect();
+            names.sort_unstable();
+            (path.to_owned(), json!(names))
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
 }
 
 fn tree_layers(tree: &Tree<'_>) -> open_pencil_fig::Result<Json> {
     let id = |layer| tree[layer].id.as_str();
-    let layers = tree.layers().iter().zip(tree.links()?);
-    let layers = layers.map(|(layer, links)| TreeLayer {
+    let links = tree.links()?;
+    let mut overrides = tree.overrides(&links)?;
+    let layers = tree.ids().zip(tree.layers()).zip(links);
+    let layers = layers.map(|((at, layer), links)| TreeLayer {
         id: &layer.id,
         parent_id: layer.parent.map(id),
         child_ids: layer.children.iter().copied().map(id).collect(),
         component_id: layer.component.map(id),
         links,
+        overrides: overridden(&overrides.remove(&at).unwrap_or_default()),
     });
     Ok(layers.map(|layer| to_json(&layer)).collect())
 }
