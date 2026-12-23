@@ -246,6 +246,8 @@ test('crop controls batch zoom and fit as picker edits', async () => {
   await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(transform).toEqual(original)
 
+  await page.getByTestId('fill-picker-crop-image').click()
+  await expect(controls).toBeVisible()
   await canvas.clearHistory()
   const zoomInput = page.getByRole('spinbutton', { name: 'Crop zoom', exact: true })
   await zoomInput.click()
@@ -256,6 +258,8 @@ test('crop controls batch zoom and fit as picker edits', async () => {
   await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(transform).toEqual(original)
 
+  await page.getByTestId('fill-picker-crop-image').click()
+  await expect(controls).toBeVisible()
   await canvas.clearHistory()
   await page.getByTestId('fill-picker-crop-fit').click()
   await expect.poll(transform).not.toEqual(original)
@@ -293,13 +297,23 @@ test('a rotated image keeps its rendered Fill placement when converted by the pi
     if (!store || !node || paint?.type !== 'IMAGE') throw new Error('Missing image fill')
     const rotated = { ...paint, imageRotation: 90 }
     store.graph.updateNode(node.id, { fills: [rotated] })
-    return { paint: rotated, width: node.width, height: node.height }
+    return { nodeId: node.id, paint: rotated, width: node.width, height: node.height }
   })
   const originalMatrix = imageFillMatrix(original.paint, original, 80, 40)
   await openImagePicker(0)
 
   await page.getByTestId('fill-picker-image-scale-mode').click()
   await page.getByRole('option', { name: 'Crop', exact: true }).click()
+
+  await expect
+    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.imageCropEdit))
+    .toMatchObject({
+      nodeId: original.nodeId,
+      paint: 'fills',
+      index: 0,
+      aspectRatio: 'original'
+    })
+  await expect(page.getByTestId('fill-picker-crop-controls')).toBeVisible()
 
   const converted = await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
