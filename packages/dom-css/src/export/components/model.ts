@@ -24,6 +24,7 @@ import {
 import type { ProjectionServices } from '../projection'
 import { claimName, identifierName } from '../storybook/names'
 import { resetButtons } from './buttons'
+import { collapseContent } from './collapse'
 import { blockRoot, freePlacedParts, inputOf, numberInput, valueModels } from './fields'
 import {
   groupItems,
@@ -505,6 +506,7 @@ export function componentModel(
   const args = behaviourArgs(graph, set) ?? { booleans: new Map() }
   if (!kind || !styles) return null
   const name = options.name ?? identifierName(set.name, 'Component')
+  collapseContent(graph, set, behaviour, styles, projection)
 
   const { parts, alternates, tabs, repeated } = drawnParts(graph, set, behaviour, kind, styles)
   disableDrawnTabs(graph, styles, repeated)

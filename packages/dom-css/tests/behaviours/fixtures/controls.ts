@@ -1,6 +1,7 @@
-import { SceneGraph } from '@open-pencil/scene-graph'
-import { emptyBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { emptyBehaviour, readBehaviour, withBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { withIcon } from '@open-pencil/scene-graph/icons'
+import { easingPreset } from '@open-pencil/scene-graph/variables'
 
 import { COLORS, componentSet, slot, withTextProperty } from './sets'
 
@@ -305,6 +306,18 @@ export function badgeToggleSet() {
     graph
   )
   return { graph, set: alert.set }
+}
+
+/** The fixture with its set's behaviour easing its state changes over 200ms. */
+export function eased<T extends { graph: SceneGraph; set: SceneNode }>(fixture: T): T {
+  const set = fixture.graph.getNode(fixture.set.id) ?? fixture.set
+  const behaviour = readBehaviour(set)
+  if (!behaviour) throw new Error(`${set.name} has no behaviour`)
+  const transition = { duration: 0.2, easing: easingPreset('OUT_CUBIC') }
+  fixture.graph.updateNode(set.id, {
+    pluginData: withBehaviour(set, { ...behaviour, transition })
+  })
+  return { ...fixture, set: fixture.graph.getNode(set.id) ?? set }
 }
 
 /** A collapsible whose content shows only when open. */

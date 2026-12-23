@@ -283,3 +283,18 @@ export function allElements(root: StateElement, into: StateElement[] = []): Stat
   for (const child of root.children) if (child.type === 'element') allElements(child, into)
   return into
 }
+
+/** The element of `root`'s tree whose children hold `element`, if any. */
+export function parentOf(root: StateElement, element: StateElement): StateElement | undefined {
+  return allElements(root).find((item) => item.children.includes(element))
+}
+
+/** Puts `next` where `current` is in `root`'s tree. */
+export function replaceElement(
+  root: StateElement,
+  current: StateElement,
+  next: StateElement
+): void {
+  const parent = parentOf(root, current)
+  if (parent) parent.children = parent.children.map((child) => (child === current ? next : child))
+}

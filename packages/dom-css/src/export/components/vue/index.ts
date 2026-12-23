@@ -1,4 +1,5 @@
 import { HEADING_RESET } from '#dom-css/behaviours/reset'
+import { collapseKeyframes } from '#dom-css/behaviours/states/collapse'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
 import { claimName } from '#dom-css/export/storybook/names'
 import { isShadowCarrier, SHADOW_CARRIER_ATTRIBUTE } from '#dom-css/shadow-carrier'
@@ -532,17 +533,18 @@ export const vueComponent: ComponentGenerator = async (component, options = {}) 
     taken
   }
   const template = templateNode(component.tree, uses)
-  // Tailwind styles the markup itself; a stylesheet is written beside it otherwise.
+  // Tailwind styles the markup itself, but for the keyframes its utilities name; a stylesheet
+  // is written beside it otherwise.
   const style =
     styling === 'css'
       ? compact([(await stateStylesToCSS(component.styles)).css, shaderCSS(component.tree)]).join(
           '\n'
         )
-      : undefined
+      : collapseKeyframes(component.styles, 'reka').join('\n')
   const path = `${component.name}.vue`
   // A group's items are their own component, which the group's template uses.
   const item = component.item ? await vueComponent(component.item, options) : null
-  const sfc = { script: script(component, uses), template, style }
+  const sfc = { script: script(component, uses), template, style, scoped: styling === 'css' }
   return {
     files: [
       ...(item?.files ?? []),

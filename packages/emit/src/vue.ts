@@ -131,6 +131,11 @@ export interface VueComponent {
   template: VueNode
   /** Stylesheet text for a `<style scoped>` block. */
   style?: string
+  /**
+   * False writes a plain `<style>` block: scoping renames `@keyframes`, which markup naming them,
+   * as a Tailwind utility does, would no longer find.
+   */
+  scoped?: boolean
 }
 
 /** A script or style block holding `content`. */
@@ -162,13 +167,13 @@ export function componentElements({
 }
 
 /** A single-file component: script setup, template, and scoped style. */
-export function printComponent({ script, template, style }: VueComponent): string {
+export function printComponent({ script, template, style, scoped = true }: VueComponent): string {
   const code = printModule(script)
   // A component with nothing to import or declare has no script block.
   const blocks = [
     ...(code.trim() ? [block('script setup lang="ts"', code)] : []),
     `<template>\n${printNode(template, 1)}\n</template>`,
-    ...(style ? [block('style scoped', styleText(style))] : [])
+    ...(style ? [block(scoped ? 'style scoped' : 'style', styleText(style))] : [])
   ]
   return `${blocks.join('\n\n')}\n`
 }

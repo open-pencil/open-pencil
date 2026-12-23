@@ -48,7 +48,7 @@ A control can look different under the pointer, while pressed, when focused with
 <GuideImage name="behaviours/ready" alt="The Behaviour section for a Switch, marked Ready, with Checked bound to State, Thumb, States bound to Interaction, and a 200 ms Ease out transition" />
 
 - **States** is the variant property that draws them. Under it, choose which of its values is each state; a state set to **None** looks like the default. If the component has no variants yet, **Add state variants** makes one for each state for you to draw.
-- **Transition** eases the control from one state to the next. Click **+** to add one, and set its duration and easing. Both can follow [easing and timing variables](./variables#easing-and-timing-variables).
+- **Transition** eases the control from one state to the next. Click **+** to add one, and set its duration and easing. Both can follow [easing and timing variables](./variables#easing-and-timing-variables). A collapsible or accordion item with a transition also slides its content open and closed in exported code.
 
 </GuideLegend>
 
@@ -89,7 +89,7 @@ Preview never changes your file. Frames with [motion](./motion#play-motion-elsew
 
 ## Take It to Code
 
-Select the component and open the **Code** tab to see it as a Vue component built on Reka UI, or a React component built on Radix. Its states become CSS for hover, pressed, focus, and disabled, and its transition is written as CSS too. [Exported](/developers/cli/exporting) Vue and React components work the same way, and so do Storybook stories for Vue or React; HTML stories show each variant but do not respond to clicks.
+Select the component and open the **Code** tab to see it as a Vue component built on Reka UI, or a React component built on Radix. Its states become CSS for hover, pressed, focus, and disabled, and its transition is written as CSS too, with keyframes for content that slides open. [Exported](/developers/cli/exporting) Vue and React components work the same way, and so do Storybook stories for Vue or React; HTML stories show each variant but do not respond to clicks.
 
 Behaviours are saved in `.fig` files with the component, and travel with it when you copy it or publish it in a [library](./component-libraries).
 

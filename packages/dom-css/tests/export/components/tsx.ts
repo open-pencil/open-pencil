@@ -58,8 +58,10 @@ export async function written(
   return folder
 }
 
+/** What a bundler's client types declare: CSS modules, and stylesheets imported for effect. */
 const CSS_MODULES =
-  "declare module '*.module.css' { const styles: Record<string, string>; export default styles }"
+  "declare module '*.module.css' { const styles: Record<string, string>; export default styles }\n" +
+  "declare module '*.css' {}"
 
 /** A generated component's type errors, checked as an app's strict TypeScript would. */
 export async function typeErrors(folder: string, name: string): Promise<string[]> {

@@ -8,6 +8,7 @@ import type {
 import cssesc from 'cssesc'
 import { compact, partition, sortBy } from 'es-toolkit/array'
 
+import { collapseAnimations, collapseKeyframes, type Primitives } from './collapse'
 import { allElements, holdsLayer } from './layers'
 import { layerClassNames, propAttribute } from './names'
 import type { StateCondition, StateElement, StateNode, StateStyles } from './types'
@@ -72,9 +73,13 @@ function designNode(node: StateNode, classes: Map<StateElement, string>): Design
  * The state styles as a stylesheet with a readable class per layer. A rule with more
  * conditions comes later and has a more specific selector, so a combined variant wins over
  * each of its parts. The sheet is built with the CSS object model, which rejects an invalid
- * selector and prints the declarations.
+ * selector and prints the declarations. A sliding layer's keyframes follow, naming the height
+ * the `primitives` it is built on give it.
  */
-export async function stateStylesToCSS(styles: StateStyles): Promise<StateStylesheet> {
+export async function stateStylesToCSS(
+  styles: StateStyles,
+  primitives: Primitives = 'reka'
+): Promise<StateStylesheet> {
   const classes = layerClassNames(styles)
   const portal = new Set(styles.portal ? allElements(styles.portal) : [])
   const rules: { order: number; selector: string; style: DesignStyleDeclaration }[] = []
@@ -102,6 +107,18 @@ export async function stateStylesToCSS(styles: StateStyles): Promise<StateStyles
         style: rule.style
       })
     }
+    const slides = collapseAnimations(element, className)
+    for (const { state, animation } of slides) {
+      const selector = `.${rootClass}${own}[data-state=${quoted(state)}]`
+      rules.push({ order: 0, selector, style: { animation } })
+    }
+    // Last, so that once it has closed no variant's `display` shows it again.
+    if (slides.length > 0)
+      rules.push({
+        order: Number.MAX_SAFE_INTEGER,
+        selector: `.${rootClass}${own}[hidden]`,
+        style: { display: 'none' }
+      })
   }
   const sheet = await writableStyleSheet()
   const after = new Map<number, string>()
@@ -120,10 +137,11 @@ export async function stateStylesToCSS(styles: StateStyles): Promise<StateStyles
   }
   return {
     document: { type: 'document', children: [designNode(styles.root, classes)] },
-    css: sheet
-      .rules()
-      .flatMap((rule, index) => compact([rule, after.get(index)]))
-      .join('\n')
+    css: [
+      ...sheet.rules().flatMap((rule, index) => compact([rule, after.get(index)])),
+      // Fixed text with the layer's class and a gap's length, which need no object model.
+      ...collapseKeyframes(styles, primitives)
+    ].join('\n')
   }
 }
 

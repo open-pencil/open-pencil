@@ -7,8 +7,9 @@ import { twirl } from 'twirlwind'
 
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { holdsLayer } from './layers'
-import { cssName, propAttribute } from './names'
+import { collapseAnimations } from './collapse'
+import { allElements, holdsLayer } from './layers'
+import { cssName, layerClassNames, propAttribute } from './names'
 import type { StateCondition, StateElement, StateNode, StateStyles } from './types'
 
 export interface StateTailwindOptions {
@@ -173,7 +174,9 @@ function elementUtilities(
   groups: Groups,
   isRoot: boolean,
   options: WrittenOptions,
-  lifted: (condition: PropCondition) => boolean
+  lifted: (condition: PropCondition) => boolean,
+  /** The layer's class name, which a sliding layer's keyframes are named after. */
+  className: string
 ): ElementUtilities {
   const anchor = groups.anchors.get(node)
   const base = [
@@ -209,6 +212,11 @@ function elementUtilities(
     if (tested.length === 0) appendAll(base, ruled)
     else byProps.push({ props: tested, utilities: ruled })
   }
+  const slides = collapseAnimations(node, className)
+  for (const { state, animation } of slides)
+    appendAll(base, utilities({ animation }, options, `data-[state=${state}]:`))
+  // Hidden once it has closed, whatever `display` it has.
+  if (slides.length > 0) appendAll(base, utilities({ display: 'none' }, options, '[&[hidden]]:'))
   return { base, byProps }
 }
 
@@ -256,10 +264,16 @@ export function stateTailwindUtilities(
   const lifted = options.lifted ?? (() => false)
   // Only a caller that lifts props merges the utilities, and needs what each one writes.
   const written = { ...options, declarations: options.lifted !== undefined }
+  // Read only to name keyframes, so only a set that slides a layer pays for it.
+  const slides = allElements(styles.root).some((element) => element.collapses)
+  const classes = slides ? layerClassNames(styles) : new Map<StateElement, string>()
   const found = new Map<StateElement, ElementUtilities>()
   const visit = (node: StateNode, isRoot: boolean) => {
     if (node.type === 'text') return
-    found.set(node, elementUtilities(node, groups, isRoot, written, lifted))
+    found.set(
+      node,
+      elementUtilities(node, groups, isRoot, written, lifted, classes.get(node) ?? '')
+    )
     for (const child of node.children) visit(child, false)
   }
   visit(styles.root, true)

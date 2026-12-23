@@ -1,5 +1,7 @@
 import type { DesignElement, DesignStyleDeclaration, DesignText, LayerMotion } from '#dom-css/types'
 
+import type { TransitionCSS } from '../transition'
+
 /**
  * What must hold on a control's root for a variant to show. Reka and Radix set `data-state`
  * and `data-disabled` themselves; the browser sets the interactions; a generated component
@@ -61,6 +63,11 @@ export interface StateElement {
   lottie?: string
   /** Its motion on its frame's timeline, which a component plays with the Motion library. */
   motion?: LayerMotion
+  /**
+   * It slides its height open and closed, as a collapsible's content does, with this duration
+   * and easing; `gap` is what its stack leaves above it.
+   */
+  collapses?: TransitionCSS & { gap?: string }
   children: StateNode[]
 }
 

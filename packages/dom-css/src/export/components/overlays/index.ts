@@ -1,4 +1,4 @@
-import { allElements, PLACEMENT } from '#dom-css/behaviours/states/layers'
+import { allElements, parentOf, PLACEMENT, replaceElement } from '#dom-css/behaviours/states/layers'
 import {
   ownerVariants,
   restLayerOf,
@@ -54,17 +54,6 @@ export interface OverlayModel {
 /** The condition an open overlay shows under, which Reka and Radix mark its root with. */
 const OPEN = { type: 'state', value: 'open' } as const
 
-/** The element of `root`'s tree whose children hold `element`, if any. */
-function parentOf(root: StateElement, element: StateElement): StateElement | undefined {
-  return allElements(root).find((item) => item.children.includes(element))
-}
-
-/** Puts `next` where `current` is in `root`'s tree. */
-function replace(root: StateElement, current: StateElement, next: StateElement): void {
-  const parent = parentOf(root, current)
-  if (parent) parent.children = parent.children.map((child) => (child === current ? next : child))
-}
-
 /** Whether a layer draws anything of its own: a visible fill, stroke, or effect. */
 function paints(node: SceneNode): boolean {
   return [...node.fills, ...node.strokes, ...node.effects].some((paint) => paint.visible)
@@ -86,7 +75,7 @@ function unwrapContent(
     if (wrapper.children.length !== 1) return
     const node = graph.getNode(restLayerOf(graph, styles, wrapper) ?? '')
     if (!node || paints(node)) return
-    replace(styles.root, wrapper, content)
+    replaceElement(styles.root, wrapper, content)
   }
 }
 
@@ -116,7 +105,7 @@ function openContent(
   const open = stateStyles(graph, set, { ...options, holding: OPEN })
   const drawn = open && allElements(open.root).find((element) => element.key === content.key)
   const portal = drawn ?? content
-  if (drawn) replace(styles.root, content, drawn)
+  if (drawn) replaceElement(styles.root, content, drawn)
   for (const element of allElements(portal))
     element.rules = element.rules
       .filter((rule) => rule.conditions.every((condition) => condition.type === 'prop'))

@@ -1,4 +1,5 @@
 import { HEADING_RESET } from '#dom-css/behaviours/reset'
+import { collapseKeyframes } from '#dom-css/behaviours/states/collapse'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
 import { reactAttribute } from '#dom-css/export/attributes'
 import { claimName } from '#dom-css/export/storybook/names'
@@ -465,10 +466,16 @@ const MODULE = es.parseModule(dedent`
 `)
 
 const ICONIFY_IMPORT = es.parseModule(`import { Icon as ${ICONIFY} } from '@iconify/react'`).body
+const SHEET_IMPORT = es.parseModule(`import '$sheet'`)
 const MOTION_IMPORT = es.parseModule(
   `import { motion, type HTMLMotionProps } from 'motion/react'`
 ).body
 const IMPORT_COMPONENT = es.parseModule(`import { $Component } from '$path'`)
+
+/** For Tailwind, the stylesheet of the keyframes its utilities name, when a layer slides. */
+function keyframeSheets(name: string, keyframes: readonly string[]) {
+  return keyframes.length > 0 ? [{ path: `${name}.css`, content: `${keyframes.join('\n')}\n` }] : []
+}
 
 /**
  * A component as a React component on Radix UI: its parts as Radix primitives from the
@@ -511,6 +518,12 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
         }).body
     )
   ]
+  // Tailwind styles the markup itself, but for the keyframes its utilities name.
+  const keyframes = styling === 'css' ? [] : collapseKeyframes(component.styles, 'radix')
+  const sheetImport =
+    keyframes.length > 0
+      ? es.fill(SHEET_IMPORT, { $sheet: es.string(`./${component.name}.css`) }).body
+      : []
   const [, stylesImport, ...rest] = es.fill(MODULE, {
     $styles: es.string(`./${stylesPath}`),
     $Props: es.identifier(`${component.name}Props`),
@@ -538,6 +551,7 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
       ...imports,
       ...declared.imports,
       ...(styling === 'css' ? [stylesImport] : []),
+      ...sheetImport,
       ...lottie.imports,
       ...declared.call,
       ...uses.motions,
@@ -545,19 +559,19 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
       ...rest
     ]
   }
-  // Tailwind styles the markup itself; a CSS module is written beside it otherwise.
+  // A CSS module is written beside the component, or for Tailwind the keyframes alone.
   const stylesheet =
     styling === 'css'
       ? [
           {
             path: stylesPath,
             content: compact([
-              (await stateStylesToCSS(component.styles)).css,
+              (await stateStylesToCSS(component.styles, 'radix')).css,
               shaderCSS(component.tree)
             ]).join('\n')
           }
         ]
-      : []
+      : keyframeSheets(component.name, keyframes)
   const model = component.model
   // A group's items are their own component, which the group's markup uses.
   const item = component.item ? await reactComponent(component.item, options) : null
