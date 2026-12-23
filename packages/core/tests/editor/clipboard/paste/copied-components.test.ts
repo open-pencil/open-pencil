@@ -417,6 +417,47 @@ describe('pasting components copied inside a selected layer', () => {
     expect(firstPageLayers(await reopened(graph))).toEqual(firstPageLayers(graph))
   })
 
+  test.each(['Badge', 'Dot'])(
+    'an instance of %s, deleted after the copy from a component still in the document, links to the restored one',
+    async (deleted) => {
+      const editor = openEditor()
+      const { graph } = editor
+      const page = editor.state.currentPageId
+      const panel = graph.createNode('COMPONENT', page, { name: 'Panel' })
+      const badge = graph.createNode('COMPONENT', panel.id, { name: 'Badge' })
+      const dot = graph.createNode('COMPONENT', badge.id, { name: 'Dot' })
+      const plate = graph.createNode('RECTANGLE', dot.id, { name: 'Plate' })
+      const use = expectDefined(
+        graph.createInstance(namedId(graph, deleted), page, { name: 'Use' })
+      )
+      overrideOpacity(editor, use.id, [plate.id], 0.5)
+      const snapshot = await copyNamed(editor, ['Panel', 'Use'])
+      for (const name of ['Use', deleted]) {
+        editor.select([namedId(graph, name)])
+        editor.deleteSelected()
+      }
+
+      for (let paste = 0; paste < 2; paste++) {
+        editor.clearSelection()
+        await editor.pasteSnapshot(snapshot)
+      }
+
+      for (const saved of [graph, await reopened(graph)]) {
+        const layers = saved.getChildren(expectDefined(saved.getPages()[0], 'page').id)
+        const restored = layers.filter(({ name }) => name === deleted)
+        const uses = layers.filter(({ name }) => name === 'Use')
+        expect(restored.map(({ type }) => type)).toEqual(['COMPONENT', 'COMPONENT'])
+        expect(uses.map(({ componentId }) => componentId)).toEqual(restored.map(({ id }) => id))
+        for (const { id } of uses) {
+          const pastedPlate = [...saved.getAllNodes()].find(
+            (node) => node.name === 'Plate' && saved.isDescendant(node.id, id)
+          )
+          expect(pastedPlate?.opacity).toBe(0.5)
+        }
+      }
+    }
+  )
+
   test('every pasted tree keeps the edited color of its bound paint', async () => {
     const editor = openEditor()
     const { graph } = editor

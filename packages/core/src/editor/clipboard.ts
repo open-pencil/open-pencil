@@ -278,7 +278,9 @@ export function createClipboardActions(ctx: EditorContext) {
       [...liveComponentIds].filter((id) => copiesAsInstance(ctx.graph, id, pasteTarget))
     )
     const createdTrees = nodes.filter(({ id }) => !asInstances.has(id))
-    const liveTrees = nodes.filter(({ id }) => asInstances.has(id)).map(treeKeepingIds)
+    const liveTrees = nodes
+      .filter(({ id }) => asInstances.has(id))
+      .map((node) => treeKeepingIds(node, (id) => ctx.graph.nodes.has(id)))
     const selectedTrees = createdTrees.map(pastedTree)
     const dependencyTrees = separateDependencies(dependencies, createdTrees).map(pastedTree)
     const { pastedCopyPath, pastedReferences } = createPastedReferences(

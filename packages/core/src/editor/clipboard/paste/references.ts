@@ -33,12 +33,12 @@ export function pastedTree(root: ClipboardNodeTree): PastedTree {
   return { root, layers, pastedIds: new Map() }
 }
 
-export function treeKeepingIds(root: ClipboardNodeTree): PastedTree {
-  const tree = pastedTree(root)
-  for (const id of tree.layers.keys()) {
-    tree.pastedIds.set(id, id)
-  }
-  return tree
+export function treeKeepingIds(
+  root: ClipboardNodeTree,
+  stillExists: (id: string) => boolean
+): PastedTree {
+  const layers = [...pastedTree(root).layers].filter(([id]) => stillExists(id))
+  return { root, layers: new Map(layers), pastedIds: new Map(layers.map(([id]) => [id, id])) }
 }
 
 export function copiedInstance(instance: ClipboardNodeTree): CopiedInstance {
