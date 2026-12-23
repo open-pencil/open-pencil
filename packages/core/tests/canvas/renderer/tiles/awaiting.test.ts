@@ -186,6 +186,47 @@ describe('tiles whose programs are compiling', () => {
     }
   })
 
+  test('do not keep the next page from drawing when they fill the queue', () => {
+    const { controller, renderer, graph, pageId, destroy } = compilingScene()
+    try {
+      graph.createNode('RECTANGLE', pageId, { width: 1200, height: 1000, fills: RED })
+      renderer.viewportWidth = 6000
+      renderer.viewportHeight = 5000
+      renderer.zoom = 5
+      renderFramesWhile(controller, { renderer, graph }, 5, () => true)
+      expect(controller.awaiting.size()).toBe(MAX_AWAITING_TILES)
+
+      // A page switch abandons them all the same way.
+      controller.invalidate()
+      renderer.viewportWidth = 1280
+      renderer.viewportHeight = 800
+      const next = renderFramesWhile(controller, { renderer, graph }, 5, (frame) => frame.pending)
+      expect(next.covered).toBe(true)
+      expect(controller.awaiting.size()).toBe(MAX_AWAITING_TILES)
+    } finally {
+      destroy()
+    }
+  })
+
+  test('are submitted while the scene is drawn directly', () => {
+    const { programs, renderer, graph, destroy } = compilingScene()
+    const drawDirectly = () => renderer.render(graph, new Set(), { playing: true }, 1, 'scene')
+    try {
+      renderer.render(graph, new Set(), {}, 1, 'scene')
+      expect(renderer.tiledScene.awaiting.size()).toBeGreaterThan(0)
+
+      renderer.tiledSceneBackgroundPending = false
+      drawDirectly()
+      expect(renderer.tiledSceneBackgroundPending).toBe(true)
+
+      programs.ready = true
+      for (let frame = 0; frame < 30; frame++) drawDirectly()
+      expect(renderer.tiledScene.awaiting.size()).toBe(0)
+    } finally {
+      destroy()
+    }
+  })
+
   test('keep waiting through a change elsewhere on the page', () => {
     const { controller, programs, renderer, graph, pageId, destroy } = compilingScene()
     try {

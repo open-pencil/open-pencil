@@ -47,3 +47,14 @@ export function frameViewport(
     maxY: screenYToWorld(r, r.viewportHeight)
   }
 }
+
+/**
+ * Readies `r` for a frame drawn directly, which shows the whole scene without tiles. The tiles
+ * still waiting for their programs hold surfaces, so they are submitted all the same.
+ */
+export function passOverTiles(r: SkiaRenderer): void {
+  r.tiledScenePending = false
+  r.tiledSceneCovered = true
+  r.tiledScene.submitAwaiting()
+  if (r.tiledScene.awaiting.size() > 0) r.tiledSceneBackgroundPending = true
+}

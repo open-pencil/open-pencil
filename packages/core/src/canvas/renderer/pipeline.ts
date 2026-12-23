@@ -9,6 +9,7 @@ import { selectionHandles } from '#core/canvas/overlays/selection'
 import { paintPageBackground } from '#core/canvas/page/background'
 import { type PageKey, pageKeyFor } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
+import { passOverTiles } from '#core/canvas/renderer/tiles/frame'
 import { warmUpEffectPrograms } from '#core/canvas/warm-up'
 import { framePlay, liveFrames } from '#core/editor/play/in-place'
 import type { EditorState } from '#core/editor/types'
@@ -418,11 +419,7 @@ export function render(
   )
 
   if (layer !== 'overlays') {
-    // Drawn directly, the whole scene is on screen this frame.
-    if (requiresUncachedSceneRender) {
-      r.tiledScenePending = false
-      r.tiledSceneCovered = true
-    }
+    if (requiresUncachedSceneRender) passOverTiles(r)
     const beginScene = () => {
       const origin = { x: r.panX * r.dpr, y: r.panY * r.dpr }
       paintPageBackground(r, sceneCanvas, origin, r.zoom * r.dpr)

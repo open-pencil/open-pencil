@@ -484,7 +484,7 @@ export class TiledSceneController {
   }
 
   /** Installs the waiting tiles whose programs are ready, and returns the time it took. */
-  private submitAwaiting(budgetMs: number): number {
+  submitAwaiting(budgetMs = TILE_FRAME_BUDGET_MS): number {
     if (this.awaiting.size() === 0) return 0
     const startedAt = this.now()
     this.awaiting.submitReady(

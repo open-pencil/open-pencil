@@ -40,10 +40,17 @@ export class AwaitingTiles {
   /**
    * Whether a tile may wait for its programs: one out of view, one of a page not shown whole yet,
    * and one others stand in for. Otherwise the view would lose what it already showed, such as a
-   * layer just drawn, until the programs are ready.
+   * layer just drawn, until the programs are ready. A new page does not wait for the last one's
+   * tiles to make room either.
    */
   allows(job: TileJob): boolean {
-    return job.priority === 'overscan' || !this.shown || this.standsIn(job.key)
+    if (job.priority === 'overscan' || this.standsIn(job.key)) return true
+    return !this.shown && !this.filledByAbandoned()
+  }
+
+  private filledByAbandoned(): boolean {
+    if (this.tiles.size < MAX_AWAITING_TILES) return false
+    return [...this.tiles].every((waiting) => waiting.abandoned)
   }
 
   /** The jobs still to run: a tile already waiting is not drawn again unless it may not wait. */
