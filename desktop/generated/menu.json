@@ -456,6 +456,11 @@
         "feature": "document"
       },
       {
+        "id": "toggle-fullscreen",
+        "label": "Full Screen",
+        "accelerator": "F11"
+      },
+      {
         "id": "toggle-frame-play",
         "label": "Play Selected Frame",
         "feature": "document"

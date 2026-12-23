@@ -20,6 +20,7 @@ import { createHelpMenuActions } from '@/app/shell/menu/help'
 import { useNativeMenuEvents } from '@/app/shell/menu/native-events'
 import { APP_MENU_SCHEMA, type AppMenuEntry } from '@/app/shell/menu/schema'
 import { useAppTheme } from '@/app/shell/theme'
+import { toggleFullscreenWindow } from '@/app/shell/title-bar/fullscreen'
 import { isTauri } from '@/app/tauri/env'
 
 function shellMenuIds(entries: readonly AppMenuEntry[]): string[] {
@@ -86,6 +87,7 @@ export function useShellMenu() {
     'theme-light': () => setTheme('light'),
     'theme-dark': () => setTheme('dark'),
     'theme-auto': () => setTheme('auto'),
+    'toggle-fullscreen': toggleFullscreenWindow,
     quit: () => void requestAppExit()
   }
 

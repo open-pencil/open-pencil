@@ -15,6 +15,8 @@ export const settingsMessageDefaults = {
     'Compact puts the tabs in the title bar, with OpenPencil’s own window buttons.',
   windowFrameCompact: 'Compact',
   windowFrameSystem: 'System',
+  fullscreenShortcut: params('{shortcut} switches full screen'),
+  fullscreenShortcutDescription: 'Switch the app window between full screen and windowed.',
   accentColor: 'Accent color',
   accentBlue: 'Blue',
   accentPurple: 'Purple',
@@ -102,6 +104,9 @@ export const settingsMessageDefaults = {
   navigationDescription: 'Control how the canvas moves when you scroll and zoom.',
   zoomSpeed: 'Zoom speed',
   zoomSpeedDescription: 'How far each mouse wheel step or trackpad pinch zooms the canvas.',
+  wheelZoom: 'Zoom with the mouse wheel',
+  wheelZoomDescription:
+    'Turning the mouse wheel zooms the canvas, and Control plus the wheel pans instead. Trackpad scrolling and pinch gestures stay as they are.',
   usage: 'Usage',
   privacy: 'Privacy',
   diagnostics: 'Diagnostics',

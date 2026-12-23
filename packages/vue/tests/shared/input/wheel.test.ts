@@ -187,6 +187,67 @@ describe('wheel steps', () => {
     expect(last).toBe(120)
   })
 
+  test('swaps zoom and pan for a mouse wheel notch when wheel zoom is on', () => {
+    const step = createWheelSteps(
+      'windows',
+      () => 1,
+      () => true
+    )
+    // A plain notch zooms like a Ctrl+notch did, and Ctrl with the wheel pans like a plain notch.
+    expect(zoomScale(step(notch(0)))).toBeCloseTo(Math.exp(-0.04))
+    expect(panY(step(notch(100, { ctrlKey: true })))).toBe(16)
+    // A pinch is a fractional Ctrl+wheel delta, never a notch: it keeps zooming on the pinch curve.
+    expect(zoomScale(step(event(-100 * Math.LN2, { ctrlKey: true, timeStamp: 200 })))).toBeCloseTo(
+      2 ** ((100 * Math.LN2) / 50)
+    )
+    // Touchpad scrolling is fractional too, so it pans whatever the setting.
+    expect(panY(step(event(4.5, { wheelDeltaY: -120, timeStamp: 300 })))).toBe(9)
+  })
+
+  test('swaps on other platforms without turning a fractional pinch into a pan', () => {
+    const merged = event(142.0066375732422, { ctrlKey: true, wheelDeltaY: -120 })
+    expect(
+      zoomScale(
+        createWheelSteps(
+          'other',
+          () => 1,
+          () => true
+        )(merged)
+      )
+    ).toBeCloseTo(2 ** (-142.0066375732422 / 50))
+    expect(
+      zoomScale(
+        createWheelSteps(
+          'mac',
+          () => 1,
+          () => true
+        )(notch(0))
+      )
+    ).toBeCloseTo(Math.exp(-0.04))
+    expect(
+      zoomScale(
+        createWheelSteps(
+          'webkitgtk',
+          () => 1,
+          () => true
+        )(event(40, { wheelDeltaY: -120 }))
+      )
+    ).toBeCloseTo(Math.exp(-0.04))
+  })
+
+  test('keeps horizontal and Shift wheel gestures panning when wheel zoom is on', () => {
+    const step = createWheelSteps(
+      'windows',
+      () => 1,
+      () => true
+    )
+    const tilt = step(event(0, { deltaX: 100, wheelDeltaX: -120, wheelDeltaY: 0 }))
+    if (tilt.kind !== 'pan') throw new Error('expected a pan')
+    expect(tilt.dx).toBe(16)
+    expect(Math.abs(tilt.dy)).toBe(0)
+    expect(step(notch(100, { shiftKey: true }))).toEqual({ kind: 'pan', dx: 16, dy: 0 })
+  })
+
   test('zooms a WebKit pinch as far as the same pinch zooms in Chromium', () => {
     // Chromium reports a pinch that doubles the finger spread as Ctrl+wheel with -100 ln 2.
     const chromium = zoomScale(createWheelSteps('mac')(event(-100 * Math.LN2, { ctrlKey: true })))

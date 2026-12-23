@@ -16,6 +16,10 @@ const WHEEL_DELTA_PAGE = 2
  * own wheel handler. Every event pans twice its delta, at most 120 px. Ctrl+wheel, which is how
  * Chromium reports a touchpad pinch (deltaY = -100 ln scale), zooms by 2^(-deltaY / 50); a
  * mouse wheel zoom (Meta+wheel, or Ctrl with a wheel notch) zooms by e^(-0.005 deltaY).
+ *
+ * A host that turns wheel zoom on swaps the two for a mouse wheel notch: the wheel zooms and the
+ * held modifier pans. The swap only reads whole notches, so a fractional delta — a touchpad
+ * scroll, or a pinch reported as Ctrl+wheel — pans or pinches exactly as it does with it off.
  */
 const PAN_SCALE = 2
 const MAX_PAN_PER_EVENT = 120
@@ -144,10 +148,13 @@ function zoomStep(delta: number, perDelta: number): WheelStep {
 /**
  * Turns wheel events into pan and zoom steps. It keeps the last mouse wheel notch so a fast spin
  * accelerates, so each canvas uses its own. `zoomSpeed` multiplies how far each event zooms.
+ * `wheelZoom` swaps zoom and pan for a mouse wheel notch, so the wheel zooms and the held
+ * modifier pans; touchpad movement is never swapped.
  */
 export function createWheelSteps(
   platform: WheelPlatform = currentWheelPlatform(),
-  zoomSpeed: () => number = () => 1
+  zoomSpeed: () => number = () => 1,
+  wheelZoom: () => boolean = () => false
 ) {
   let lastNotch = { time: Number.NEGATIVE_INFINITY, signX: 0, signY: 0, step: 0 }
 
@@ -171,11 +178,24 @@ export function createWheelSteps(
   }
 
   return function wheelStep(event: WheelInput): WheelStep {
-    const zoom = isWheelZoom(event)
+    const modifierZoom = isWheelZoom(event)
+    const swappedByWheel = wheelZoom()
     let notches: WheelPanDelta | null = null
     if (platform === 'windows') notches = windowsNotches(event)
-    else if (platform === 'webkitgtk' && zoom) notches = webkitGtkNotches(event)
-    else if (platform === 'other' && event.ctrlKey) notches = ctrlWheelNotches(event)
+    else if (platform === 'webkitgtk' && (modifierZoom || swappedByWheel))
+      notches = webkitGtkNotches(event)
+    else if (platform === 'other' && (event.ctrlKey || swappedByWheel))
+      notches = ctrlWheelNotches(event)
+    else if (platform === 'mac' && swappedByWheel) notches = ctrlWheelNotches(event)
+    // The swap reads a vertical mouse notch only: a tilt-wheel turn or a Shift gesture keeps
+    // panning sideways, and a fractional touchpad delta was never a notch to begin with.
+    const swapped =
+      swappedByWheel &&
+      notches !== null &&
+      !event.shiftKey &&
+      notches.dy !== 0 &&
+      Math.abs(notches.dy) >= Math.abs(notches.dx)
+    const zoom = swapped ? !modifierZoom : modifierZoom
     const delta = notches ? notchStep(event, notches, zoom) : normalizedWheelDelta(event)
 
     if (zoom) {
@@ -194,12 +214,13 @@ export function createWheelSteps(
 
 /**
  * Wheel and pinch zoom on the canvas. `zoomSpeed` scales how far each event zooms: 1 keeps
- * Figma's rate, 0.5 zooms half as far.
+ * Figma's rate, 0.5 zooms half as far. `wheelZoom` swaps zoom and pan for a mouse wheel notch.
  */
 export function setupWheelPanZoom(
   canvasRef: Ref<HTMLCanvasElement | null>,
   editor: Editor,
-  zoomSpeed: () => number = () => 1
+  zoomSpeed: () => number = () => 1,
+  wheelZoom: () => boolean = () => false
 ) {
   const wheelAccum: WheelAccum = {
     deltaX: 0,
@@ -210,7 +231,7 @@ export function setupWheelPanZoom(
     hasZoom: false
   }
 
-  const wheelStep = createWheelSteps(currentWheelPlatform(), zoomSpeed)
+  const wheelStep = createWheelSteps(currentWheelPlatform(), zoomSpeed, wheelZoom)
   const { navigate, scheduleSettle } = useNavigationSettle(editor)
 
   function flushWheel() {

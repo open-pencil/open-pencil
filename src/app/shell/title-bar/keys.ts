@@ -13,6 +13,17 @@ export const MAIN_MENU_SHORTCUT: HotkeyChord = 'F10'
 /** Opens the main menu in the tab bar, as Alt+F opens Chrome's and Edge's. */
 export const MAIN_MENU_ACCESS_KEY: HotkeyChord = 'Alt+F'
 
+/** Switches the app window between full screen and windowed, as F11 does in browsers and editors. */
+export const FULLSCREEN_SHORTCUT: HotkeyChord = 'F11'
+
+/** Whether the event is the full screen key pressed on its own, with no modifier held. */
+export function fullscreenKey(
+  event: KeyboardEvent,
+  platform: HotkeyPlatform = detectPlatform()
+): boolean {
+  return matchesKeyboardEvent(event, FULLSCREEN_SHORTCUT, platform)
+}
+
 /**
  * Whether the event is Alt going down or up with no other modifier held: AltGr, which Windows
  * sends as Ctrl+Alt, is not. A chord names only keys pressed with modifiers, so the parsed event
