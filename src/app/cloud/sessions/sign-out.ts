@@ -4,8 +4,18 @@ import type { CloudDiscovery } from '@open-pencil/cloud/contract'
 import { leaveAfterSignOut } from '@/app/cloud-portal/site'
 import { IS_CLOUD_SITE } from '@/constants'
 
-import { isCloudSiteServer, rememberCloudAccount } from '../servers/store'
-import { cloudServerFetch, signedOutCloudConnection } from './connection'
+import {
+  findCloudServer,
+  isCloudSiteServer,
+  rememberCloudAccount,
+  removeCloudServer
+} from '../servers/store'
+import {
+  cloudConnection,
+  cloudServerFetch,
+  forgetCloudConnection,
+  signedOutCloudConnection
+} from './connection'
 import { forgetCloudAccountCopies } from './forget'
 import { clearCloudSessionToken } from './token'
 
@@ -41,4 +51,38 @@ export async function signOutOfCloud(
     console.warn('[Cloud] Could not forget the account on this device', error)
   })
   if (IS_CLOUD_SITE && isCloudSiteServer(serverId)) leaveAfterSignOut(discovery.localEditor)
+}
+
+/**
+ * Whether a server may still hold a session of this app: any account it knows, even one waiting for
+ * approval, terms, or a second step, or closed, unless the server said the session is over.
+ */
+function mayHoldSession(serverId: string): boolean {
+  const { state, account } = cloudConnection(serverId)
+  if (state === 'expired' || state === 'signed-out') return false
+  return (account ?? findCloudServer(serverId)?.account ?? null) !== null
+}
+
+/**
+ * Removes a server from the app, ending its session on the server first when there may be one. The
+ * app forgets the server either way; the answer is false when the session could not be ended.
+ */
+export async function disconnectCloudServer(
+  serverId: string,
+  dependencies: CloudSignOutDependencies = defaults
+): Promise<boolean> {
+  const { discovery } = cloudConnection(serverId)
+  let ended = true
+  if (discovery && mayHoldSession(serverId)) {
+    try {
+      await signOutOfCloud(serverId, discovery, dependencies)
+    } catch (error) {
+      console.warn('[Cloud] Could not end the session on the server', error)
+      ended = false
+    }
+  }
+  await dependencies.clear(serverId).catch(() => undefined)
+  forgetCloudConnection(serverId)
+  removeCloudServer(serverId)
+  return ended
 }

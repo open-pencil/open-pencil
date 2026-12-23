@@ -1,1 +1,2 @@
 - Home no longer stays blank, with its Design, Board, and Slides buttons disabled, after a Cloud session ends while Recent files lists Cloud files.
+- Disconnecting a Cloud server in Settings also ends the session of an account that waits for approval, new terms, or a second step, or was closed.
