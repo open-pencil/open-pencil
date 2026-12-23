@@ -24,6 +24,8 @@ export interface TileJobResult {
   overBudget: boolean
   /** The job made progress but is not done; it stays first in the queue for the next frame. */
   deferred?: boolean
+  /** The tile is drawn and waits for its programs elsewhere: the job is over, but not complete. */
+  awaiting?: boolean
   allocationMs?: number
   drawMs?: number
   flushMs?: number
@@ -212,6 +214,7 @@ export class TileScheduler {
       metrics.deferredJobs++
       return false
     }
+    if (result.awaiting) return true
     if (result.overBudget || result.renderMs > budgetMs) metrics.overBudgetJobs++
     if (mandatory) metrics.mandatoryCompleted++
     else metrics.interruptibleCompleted++

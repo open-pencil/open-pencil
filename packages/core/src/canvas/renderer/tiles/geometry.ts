@@ -87,3 +87,18 @@ export function exactTileLevel(scale: number): number {
   const clamped = Math.min(MAX_TILE_LEVEL, Math.max(MIN_TILE_LEVEL, scale))
   return 2 ** (Math.round(Math.log2(clamped) * 2 ** EXACT_LEVEL_BITS) / 2 ** EXACT_LEVEL_BITS)
 }
+
+/** Whether any of `bounds` lies on the tile; an edge they share does not count. */
+export function tileTouches(key: TileKey, bounds: TileWorldBounds): boolean {
+  const tile = tileWorldBounds(key)
+  return (
+    tile.minX < bounds.maxX &&
+    tile.minY < bounds.maxY &&
+    tile.maxX > bounds.minX &&
+    tile.maxY > bounds.minY
+  )
+}
+
+export function isSameTile(a: TileKey, b: TileKey): boolean {
+  return a.x === b.x && a.y === b.y && a.level === b.level && a.pageId === b.pageId
+}

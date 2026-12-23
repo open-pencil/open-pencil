@@ -1,0 +1,190 @@
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
+
+import { getCanvasKit } from '@open-pencil/core/canvaskit'
+
+import { TiledSceneController } from '#core/canvas/renderer/tiles'
+
+import {
+  createGridScene,
+  isUnsettled,
+  pixelAt,
+  renderFramesWhile,
+  renderUntilSettled
+} from './helpers'
+
+let ck: Awaited<ReturnType<typeof getCanvasKit>>
+
+beforeAll(async () => {
+  ck = await getCanvasKit()
+})
+
+/** A scene whose tiles find WebGL still compiling their programs until `ready` is set. */
+function compilingScene() {
+  const scene = createGridScene(ck)
+  const programs = { ready: false, asked: 0 }
+  const makeSurface = scene.renderer.surface.makeSurface.bind(scene.renderer.surface)
+  spyOn(scene.renderer.surface, 'makeSurface').mockImplementation((info) => {
+    const surface = makeSurface(info)
+    if (!surface) return surface
+    const flush = surface.tryFlush.bind(surface)
+    spyOn(surface, 'tryFlush').mockImplementation(() => {
+      programs.asked++
+      return programs.ready && flush()
+    })
+    return surface
+  })
+  const controller = new TiledSceneController({ now: () => 0 })
+  return {
+    ...scene,
+    controller,
+    programs,
+    destroy: () => {
+      controller.destroy()
+      scene.renderer.destroy()
+    }
+  }
+}
+
+describe('tiles whose programs are compiling', () => {
+  test('stay unsettled without being drawn again, and appear once their programs are ready', () => {
+    const { controller, programs, renderer, graph, surface, destroy } = compilingScene()
+    try {
+      const first = controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 0)
+      expect(first.pending).toBe(true)
+      expect(first.metrics.mandatoryCompleted).toBe(0)
+
+      const second = controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 0)
+      expect(second.pending).toBe(true)
+      expect(second.metrics.totalChunks).toBe(0)
+
+      programs.ready = true
+      const settled = renderUntilSettled(controller, { renderer, graph })
+      expect(settled.covered).toBe(true)
+      expect(isUnsettled(settled)).toBe(false)
+      expect(pixelAt(ck, surface, 40, 40)).toEqual([51, 102, 204, 255])
+    } finally {
+      destroy()
+    }
+  })
+
+  test('leave the previous level on screen after a zoom', () => {
+    const { controller, programs, renderer, graph, surface, destroy } = compilingScene()
+    try {
+      programs.ready = true
+      renderUntilSettled(controller, { renderer, graph })
+
+      programs.ready = false
+      renderer.zoom = 2
+      const zoomed = renderFramesWhile(controller, { renderer, graph }, 0, () => false, 1, 1)
+      expect(zoomed.pending).toBe(true)
+      expect(zoomed.uncoveredContentAreaCount).toBe(0)
+      expect(pixelAt(ck, surface, 80, 80)).toEqual([51, 102, 204, 255])
+    } finally {
+      destroy()
+    }
+  })
+
+  test('are not waited for after an edit, which what stands in for them lacks', () => {
+    const { controller, programs, renderer, graph, pageId, surface, destroy } = compilingScene()
+    try {
+      programs.ready = true
+      renderUntilSettled(controller, { renderer, graph })
+
+      programs.ready = false
+      const [first] = graph.getChildren(pageId)
+      graph.updateNode(first.id, {
+        fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+      })
+      controller.invalidateNode(first.id, graph)
+      renderFramesWhile(controller, { renderer, graph }, 30, (frame) => frame.pending, 2)
+      expect(pixelAt(ck, surface, 40, 40)).toEqual([255, 0, 0, 255])
+    } finally {
+      destroy()
+    }
+  })
+
+  test('are drawn again when the content changes before they are ready', () => {
+    const { controller, programs, renderer, graph, pageId, surface, destroy } = compilingScene()
+    try {
+      controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 0)
+      const [first] = graph.getChildren(pageId)
+      graph.updateNode(first.id, {
+        fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+      })
+      controller.invalidateNode(first.id, graph)
+
+      programs.ready = true
+      renderFramesWhile(controller, { renderer, graph }, 30, isUnsettled, 2)
+      expect(pixelAt(ck, surface, 40, 40)).toEqual([255, 0, 0, 255])
+    } finally {
+      destroy()
+    }
+  })
+  const RED = [
+    { type: 'SOLID' as const, color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
+  ]
+
+  test('are waited for when only an image under them got sharper', () => {
+    const { controller, programs, renderer, graph, pageId, surface, destroy } = compilingScene()
+    try {
+      programs.ready = true
+      renderUntilSettled(controller, { renderer, graph })
+
+      programs.ready = false
+      const [first] = graph.getChildren(pageId)
+      graph.updateNode(first.id, { fills: RED })
+      controller.invalidateNode(first.id, graph, 'refinement')
+      const waiting = renderFramesWhile(controller, { renderer, graph }, 3, isUnsettled, 2)
+      expect(waiting.pending).toBe(true)
+      expect(waiting.uncoveredContentAreaCount).toBe(0)
+      expect(pixelAt(ck, surface, 40, 40)).toEqual([51, 102, 204, 255])
+
+      programs.ready = true
+      renderFramesWhile(controller, { renderer, graph }, 30, isUnsettled, 2)
+      expect(pixelAt(ck, surface, 40, 40)).toEqual([255, 0, 0, 255])
+    } finally {
+      destroy()
+    }
+  })
+
+  test.each([
+    { order: ['refinement', 'change'] as const },
+    { order: ['change', 'refinement'] as const }
+  ])('are not waited for when an edit joins a sharper image: $order', ({ order }) => {
+    const { controller, programs, renderer, graph, pageId, surface, destroy } = compilingScene()
+    try {
+      programs.ready = true
+      renderUntilSettled(controller, { renderer, graph })
+
+      programs.ready = false
+      const [first] = graph.getChildren(pageId)
+      graph.updateNode(first.id, { fills: RED })
+      for (const reason of order) controller.invalidateNode(first.id, graph, reason)
+      renderFramesWhile(controller, { renderer, graph }, 30, (frame) => frame.pending, 2)
+      expect(pixelAt(ck, surface, 40, 40)).toEqual([255, 0, 0, 255])
+    } finally {
+      destroy()
+    }
+  })
+
+  test('keep waiting through a change elsewhere on the page', () => {
+    const { controller, programs, renderer, graph, pageId, destroy } = compilingScene()
+    try {
+      controller.renderFrame(renderer, renderer.surface.getCanvas(), graph, 1, 0)
+      renderFramesWhile(controller, { renderer, graph }, 5, () => true)
+      const drawn = controller.awaiting.size()
+      expect(drawn).toBeGreaterThan(1)
+
+      // The last square lies in the right column of tiles, away from the first tile.
+      const last = graph.getChildren(pageId)[47]
+      graph.updateNode(last.id, { fills: RED })
+      controller.invalidateNode(last.id, graph)
+      programs.ready = true
+      const next = controller.renderFrame(renderer, renderer.surface.getCanvas(), graph, 2, 0)
+      expect(next.metrics.totalChunks).toBeLessThan(48)
+      expect(controller.visibleTilesRendered).toBeGreaterThan(0)
+    } finally {
+      destroy()
+    }
+  })
+})

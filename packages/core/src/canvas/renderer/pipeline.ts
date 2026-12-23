@@ -399,8 +399,6 @@ export function render(
   const sceneCanvas = documentSurface?.getCanvas() ?? canvas
   if (layer === 'overlays') {
     canvas.clear(r.ck.Color4f(0, 0, 0, 0))
-  } else {
-    paintPageBackground(r, sceneCanvas, { x: r.panX * r.dpr, y: r.panY * r.dpr }, r.zoom * r.dpr)
   }
 
   r.worldViewport = {
@@ -425,11 +423,14 @@ export function render(
       r.tiledScenePending = false
       r.tiledSceneCovered = true
     }
-    const sceneSaves = sceneCanvas.save()
-    try {
+    const beginScene = () => {
+      const origin = { x: r.panX * r.dpr, y: r.panY * r.dpr }
+      paintPageBackground(r, sceneCanvas, origin, r.zoom * r.dpr)
       sceneCanvas.scale(r.dpr, r.dpr)
       clipToStage(r, sceneCanvas, graph)
-
+    }
+    const sceneSaves = sceneCanvas.save()
+    try {
       p.beginPhase('render:scene')
       if (layer === 'scene' && !requiresUncachedSceneRender) {
         // The scene layer is tiles, idle or moving; the whole-scene picture serves one canvas.
@@ -438,13 +439,15 @@ export function render(
           sceneCanvas,
           graph,
           sceneVersion,
-          r.navigationGeneration
+          r.navigationGeneration,
+          beginScene
         )
         r.tiledScenePending = tiled.pending
         r.tiledSceneBackgroundPending = tiled.backgroundPending
         r.tiledSceneCovered = tiled.covered
         p.setScenePictureMode('hit', tiled.covered ? 'tiled' : 'tiled-fallback')
       } else {
+        beginScene()
         sceneCanvas.translate(r.panX, r.panY)
         sceneCanvas.scale(r.zoom, r.zoom)
         renderSceneContent(

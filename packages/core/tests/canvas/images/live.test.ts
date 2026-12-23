@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -23,6 +23,29 @@ test('a layer that joins or leaves a live image redraws the recorded scene', () 
     renderer.wholeScene.page = recorded
     renderer.setLiveImage('shader', null, ['one'])
     expect(renderer.wholeScene.page).toBeNull()
+  } finally {
+    renderer.destroy()
+  }
+})
+
+test('a live image takes a new texture while tiles that drew the last one wait to be submitted', () => {
+  const surface = expectDefined(ck.MakeSurface(1, 1))
+  const renderer = new SkiaRenderer(ck, surface)
+  const makeTexture = spyOn(surface, 'makeImageFromTextureSource').mockImplementation(() =>
+    surface.makeImageSnapshot()
+  )
+  const update = spyOn(surface, 'updateTextureFromSource').mockImplementation(() => undefined)
+  const waiting = spyOn(renderer.tiledScene.awaiting, 'size')
+  const frame = { width: 1, height: 1 } as Parameters<typeof renderer.setLiveImage>[1]
+  try {
+    waiting.mockReturnValue(0)
+    renderer.setLiveImage('shader', frame, ['one'])
+    renderer.setLiveImage('shader', frame, ['one'])
+    expect([makeTexture.mock.calls.length, update.mock.calls.length]).toEqual([1, 1])
+
+    waiting.mockReturnValue(1)
+    renderer.setLiveImage('shader', frame, ['one'])
+    expect([makeTexture.mock.calls.length, update.mock.calls.length]).toEqual([2, 1])
   } finally {
     renderer.destroy()
   }
