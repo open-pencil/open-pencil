@@ -20,6 +20,7 @@ use open_pencil_fig::model::NodeChange;
 
 use crate::bindings::{BoundValue, Field, Target, apply, bound_values};
 use crate::convert::layer;
+use crate::tree::{Links, Tree};
 use crate::variables::{Code, Diagnostic, Error, Literal, Memo, Variables};
 
 thread_local! {
@@ -198,6 +199,49 @@ fn layers(file: &[u8]) -> Result<Json, String> {
     .map_err(|error| error.to_string())
 }
 
+/// A layer as a host compares it with its own: its place in the tree, by ids, and its links.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TreeLayer<'t> {
+    id: &'t str,
+    parent_id: Option<&'t str>,
+    child_ids: Vec<&'t str>,
+    component_id: Option<&'t str>,
+    #[serde(flatten)]
+    links: Links,
+}
+
+fn tree_layers(tree: &Tree<'_>) -> open_pencil_fig::Result<Json> {
+    let id = |layer| tree[layer].id.as_str();
+    let layers = tree.layers().iter().zip(tree.links()?);
+    let layers = layers.map(|(layer, links)| TreeLayer {
+        id: &layer.id,
+        parent_id: layer.parent.map(id),
+        child_ids: layer.children.iter().copied().map(id).collect(),
+        component_id: layer.component.map(id),
+        links,
+    });
+    Ok(layers.map(|layer| to_json(&layer)).collect())
+}
+
+/// The layers a document holds with each page opened on its own, by the page's id, and with
+/// every page opened in turn.
+fn trees(file: &[u8]) -> Result<Json, String> {
+    let document = Document::open(file).map_err(|error| error.to_string())?;
+    let read = || -> Result<Json, crate::tree::Error> {
+        let mut pages = Vec::new();
+        let mut all = Tree::open(&document)?;
+        for (page, record) in document.index.pages.iter().enumerate() {
+            let alone = Tree::open(&document)?.load_page(page)?;
+            all = all.load_page(page)?;
+            let id = guid_string(document.index.records[*record].guid);
+            pages.push(json!({ "id": id, "layers": tree_layers(&alone)? }));
+        }
+        Ok(json!({ "pages": pages, "all": tree_layers(&all)? }))
+    };
+    read().map_err(|error| error.to_string())
+}
+
 /// Writes `result` as `read_variables` does and gives its status.
 fn finish(result: Result<Json, String>) -> i32 {
     let (text, status) = match result {
@@ -234,6 +278,18 @@ pub unsafe extern "C" fn read_layers(pointer: *mut u8, length: usize) -> i32 {
     // SAFETY: the caller passes back what `alloc` gave.
     let file = unsafe { taken(pointer, length) };
     finish(layers(&file))
+}
+
+/// Reads the tree of layers the `.fig` file the host wrote at `pointer` opens as. Returns the
+/// length of the JSON at `result`, or -1 with `result` holding why.
+///
+/// # Safety
+/// `pointer` and `length` must come from one `alloc` call, and the host must not use them after.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn read_trees(pointer: *mut u8, length: usize) -> i32 {
+    // SAFETY: the caller passes back what `alloc` gave.
+    let file = unsafe { taken(pointer, length) };
+    finish(trees(&file))
 }
 
 /// Reads the variables of the `.fig` file the host wrote at `pointer`. Returns the length of the

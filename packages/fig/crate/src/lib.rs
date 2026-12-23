@@ -94,7 +94,8 @@ impl std::error::Error for Error {}
 
 pub type Result<T> = core::result::Result<T, Error>;
 
-/// An opened document: its schema, its message, and the index over the message.
+/// An opened document: its schema, its message, and the index over the message. The three belong
+/// together, and what the document works out from them once is kept, so none is to be replaced.
 pub struct Document {
     pub kind: Kind,
     pub version: u32,
@@ -103,6 +104,8 @@ pub struct Document {
     pub index: Index,
     /// Instances the document's component loop repair leaves out, found by the first expansion.
     left_out: OnceLock<index::GuidSet>,
+    /// The records published under library keys, found by the first read of layers' values.
+    assets: OnceLock<properties::Assets>,
 }
 
 impl Document {
@@ -123,6 +126,7 @@ impl Document {
             message: canvas.message,
             index,
             left_out: OnceLock::new(),
+            assets: OnceLock::new(),
         })
     }
 
@@ -150,6 +154,12 @@ impl Document {
             return None;
         }
         Some(Expansion::record(&self.index, self.left_out(), record))
+    }
+
+    /// An expansion without layers, whose `Properties` read records on their own
+    /// (`Properties::prepared`).
+    pub fn expand_nothing(&self) -> Expansion<'_> {
+        Expansion::none(&self.index, self.left_out())
     }
 
     /// A record whole, decoded from the message: every field the file gives it.
@@ -181,7 +191,24 @@ impl Document {
         if !core::ptr::eq(expansion.index(), &raw const self.index) {
             return Err(Error::NoOccurrence);
         }
-        Properties::new(expansion, &self.index, &self.schema, &self.message)
+        Properties::new(
+            expansion,
+            &self.index,
+            &self.schema,
+            &self.message,
+            self.assets(),
+        )
+    }
+
+    fn assets(&self) -> &properties::Assets {
+        self.assets
+            .get_or_init(|| properties::Assets::new(&self.index, &self.message))
+    }
+
+    /// The record an asset reference names by library key: its exact version, else the one
+    /// without a version, else the only version. Of records sharing one, the first.
+    pub fn published(&self, asset: &model::AssetRef) -> Option<index::RecordId> {
+        self.assets().first(asset)
     }
 }
 
@@ -189,7 +216,10 @@ impl Document {
 mod tests {
     use super::*;
 
-    const FILE: &[u8] = include_bytes!("../../../../tests/fixtures/circle-text.fig");
+    const FILE: &[u8] = include_bytes!(concat!(
+        env!("WORKSPACE_DIR"),
+        "/tests/fixtures/circle-text.fig"
+    ));
 
     #[test]
     fn refuses_occurrences_it_does_not_have() {
