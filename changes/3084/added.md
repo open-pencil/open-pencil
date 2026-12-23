@@ -1,0 +1,1 @@
+- A collapsible or accordion item whose behaviour has a transition slides its content open and closed in exported Vue and React components and Storybook stories (#3084).
