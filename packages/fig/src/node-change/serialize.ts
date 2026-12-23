@@ -442,6 +442,7 @@ export interface SceneNodeToKiwiOptions {
   fontDigestMap?: Map<string, Uint8Array>
   varIdToGuid?: Map<string, GUID>
   assignedGuidValues?: Set<string>
+  missingComponents?: ReadonlySet<string>
   runtime?: FigNodeChangeExportRuntime
   componentPropertyDefinitionsById?: ReadonlyMap<string, ComponentPropertyDefinition>
   modeIdToGuid?: Map<string, GUID>
@@ -472,6 +473,7 @@ export function sceneNodeToKiwi(
     fontDigestMap,
     varIdToGuid,
     assignedGuidValues,
+    missingComponents,
     runtime = EMPTY_EXPORT_RUNTIME,
     componentPropertyDefinitionsById = buildComponentPropIndex(graph),
     modeIdToGuid,
@@ -489,6 +491,7 @@ export function sceneNodeToKiwi(
     blobs,
     nodeIdToGuid,
     assignedGuidValues,
+    missingComponents,
     fontDigestMap,
     varIdToGuid,
     modeIdToGuid,

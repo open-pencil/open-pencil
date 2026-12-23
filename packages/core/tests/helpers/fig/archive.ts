@@ -29,13 +29,14 @@ export function encodeArchive(
   })
 }
 
-/** A .fig holding `nodeChanges` and nothing else, as a test writes one from records. */
-export function archiveOfRecords(nodeChanges: NodeChange[]): ArrayBuffer {
+/** A .fig holding `nodeChanges` and the blobs they cite, as a test writes one from records. */
+export function archiveOfRecords(nodeChanges: NodeChange[], blobs: Uint8Array[] = []): ArrayBuffer {
   const kiwi = getCompiledSchema().encodeMessage({
     type: 'NODE_CHANGES',
     sessionID: 0,
     ackID: 0,
-    nodeChanges
+    nodeChanges,
+    blobs: blobs.map((bytes) => ({ bytes }))
   })
   return new Uint8Array(
     writeFigArchive({
