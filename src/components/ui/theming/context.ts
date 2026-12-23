@@ -15,6 +15,8 @@ export interface StyledComponent {
 export interface ComponentThemeLayer {
   /** A component's styles with every override around it, built once for each component. */
   component: (name: ThemedComponent, own: StyledComponent) => StyledComponent
+  /** The variants whose default this layer or one further out sets for a component. */
+  themedDefaults: (name: ThemedComponent) => ReadonlySet<string>
 }
 
 export const COMPONENT_THEME_KEY: InjectionKey<ComputedRef<ComponentThemeLayer>> =
@@ -50,6 +52,11 @@ function createLayer(
       const component = override ? extend(inherited, override) : inherited
       built.set(name, component)
       return component
+    },
+    themedDefaults(name) {
+      const inherited = parent?.themedDefaults(name) ?? new Set<string>()
+      const own = Object.keys(overrides[name]?.defaultVariants ?? {})
+      return own.length === 0 ? inherited : new Set([...inherited, ...own])
     }
   }
 }

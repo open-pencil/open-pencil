@@ -4,7 +4,7 @@
  */
 export default {
   slots: {
-    root: 'flex h-72 w-full overflow-hidden rounded-lg border border-border bg-canvas text-xs text-surface md:w-96',
+    root: 'flex h-72 w-full overflow-hidden rounded-lg border border-border bg-canvas text-xs text-surface @2xl/theme-editor:w-96',
     layers: 'flex w-36 shrink-0 flex-col gap-0.5 border-e border-border bg-panel p-2',
     heading: 'px-1.5 pb-1 text-2xs font-semibold text-muted',
     row: 'flex h-6 items-center gap-1.5 rounded px-1.5 hover:bg-hover',

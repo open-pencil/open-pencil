@@ -63,10 +63,23 @@ export function updateThemeChoice(appearance: ThemeAppearance, id: string): void
 export function saveCustomTheme(theme: ThemeDefinition): void {
   const appearance = storedPreferences().appearance
   const list = appearance.customThemes
-  const customThemes = list.some((candidate) => candidate.id === theme.id)
+  const previous = list.find((candidate) => candidate.id === theme.id)
+  const customThemes = previous
     ? list.map((candidate) => (candidate.id === theme.id ? theme : candidate))
     : [...list, theme]
-  appPreferences.value = { ...storedPreferences(), appearance: { ...appearance, customThemes } }
+  // A theme moved to the other appearance no longer fits the one that used it.
+  const themes = { ...appearance.themes }
+  if (
+    previous &&
+    previous.appearance !== theme.appearance &&
+    themes[previous.appearance] === theme.id
+  ) {
+    themes[previous.appearance] = DEFAULT_APP_PREFERENCES.appearance.themes[previous.appearance]
+  }
+  appPreferences.value = {
+    ...storedPreferences(),
+    appearance: { ...appearance, themes, customThemes }
+  }
 }
 
 /** Removes a theme of the person's own; an appearance that used it goes back to its built-in theme. */

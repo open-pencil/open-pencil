@@ -215,6 +215,14 @@ describe('updating stored preferences', () => {
     expect(appPreferences.value.appearance.themes).toEqual({ light: 'light', dark: 'dark' })
   })
 
+  test("a theme moved to the other appearance stops being the old one's choice", () => {
+    const sea = { id: 'custom-sea', name: 'Sea', appearance: 'dark' } as const
+    saveCustomTheme(sea)
+    updateThemeChoice('dark', sea.id)
+    saveCustomTheme({ ...sea, appearance: 'light' })
+    expect(appPreferences.value.appearance.themes).toEqual({ light: 'light', dark: 'dark' })
+  })
+
   test('turns recovery copies and file autosave on and off', () => {
     updateRecoveryEnabled(false)
     updateFileAutosave(true)

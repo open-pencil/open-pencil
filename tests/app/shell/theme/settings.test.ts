@@ -70,6 +70,14 @@ describe('theme settings', () => {
     expect(themes.editing.value).toBe(false)
   })
 
+  test('a file that cannot be read is an import failure too', async () => {
+    const themes = workflow()
+    const unreadable = new File([''], 'theme.json')
+    Object.defineProperty(unreadable, 'text', { value: () => Promise.reject(new Error('gone')) })
+    await themes.importFile(unreadable)
+    expect(themes.fileFailure.value).toBe('import')
+  })
+
   test('a file without a theme is kept as a failure until the next file reads', async () => {
     const themes = workflow()
     await themes.importFile(new File(['not a theme'], 'theme.json'))

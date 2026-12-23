@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { omit } from 'es-toolkit/object'
 import { tv } from 'tailwind-variants'
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 
 import { colorToHex, parseColor } from '@open-pencil/scene-graph/color'
 import {
@@ -88,13 +88,20 @@ const textMoved = computed(() => {
   )
 })
 
+/**
+ * The theme as the editor last wrote it: a picker emits its change and its commit in one tick,
+ * before the new theme comes back down as `draft`.
+ */
+const latest = shallowRef(draft.value)
+watch(draft, (theme) => (latest.value = theme), { flush: 'sync' })
+
 /** The theme when a color picker opened, which Escape returns to, an exact color's absence too. */
 const beforePick = shallowRef<ThemeDefinition | null>(null)
 /** The theme as the picker's last finished change left it, which a press put back returns to. */
 const settledPick = shallowRef<ThemeDefinition | null>(null)
 
 function onPickerOpen(open: boolean): void {
-  beforePick.value = open ? draft.value : null
+  beforePick.value = open ? latest.value : null
   settledPick.value = beforePick.value
 }
 
@@ -104,7 +111,9 @@ function onPickerCancel(cause: PickerCancelCause): void {
 }
 
 function update(change: Partial<ThemeDefinition>): void {
-  draft.value = { ...draft.value, ...change }
+  const next = { ...latest.value, ...change }
+  latest.value = next
+  draft.value = next
 }
 
 function seedValue(seed: keyof ThemeSeeds): string {
@@ -112,95 +121,101 @@ function seedValue(seed: keyof ThemeSeeds): string {
 }
 
 function updateSeed(seed: keyof ThemeSeeds, value: string): void {
-  update({ colors: { ...draft.value.colors, [seed]: value } })
+  update({ colors: { ...latest.value.colors, [seed]: value } })
 }
 
 /** Another appearance's background and text would not suit it; the accent goes with either. */
 function updateAppearance(appearance: ThemeAppearance): void {
-  update({ appearance, colors: { accent: draft.value.colors?.accent } })
+  update({ appearance, colors: { accent: latest.value.colors?.accent } })
 }
 
 function updateExact(role: ThemeColorRole, value: string | undefined): void {
-  const rest = omit(draft.value.tokens ?? {}, [role])
+  const rest = omit(latest.value.tokens ?? {}, [role])
   update({ tokens: value === undefined ? rest : { ...rest, [role]: value } })
 }
 </script>
 
 <template>
   <AppFormDialog v-model:open="open" :heading="heading" size="lg" @submit="emit('save')">
-    <div :class="styles.body()">
-      <div :class="styles.fields()">
-        <AppFormField
-          v-slot="{ id, invalid, describedBy }"
-          :label="messages.themeName"
-          :error="nameError"
-        >
-          <AppInput
-            :id="id"
-            :model-value="draft.name"
-            size="md"
-            :maxlength="THEME_NAME_MAX_LENGTH"
-            :aria-invalid="invalid"
-            :aria-describedby="describedBy"
-            autofocus
-            @update:model-value="update({ name: String($event) })"
-            @blur="emit('blurName')"
-          />
-        </AppFormField>
-        <AppFormField v-slot="{ labelId }" :label="messages.themeAppearance" :label-for="false">
-          <SegmentedControl
-            :model-value="draft.appearance"
-            :options="appearanceOptions"
-            :aria-labelledby="labelId"
-            @update:model-value="updateAppearance"
-          />
-        </AppFormField>
-        <div :class="styles.colors()">
-          <ThemeColorField
-            v-for="seed in SEEDS"
-            :key="seed"
-            :label="seedLabels[seed]"
-            :value="seedValue(seed)"
-            @update="updateSeed(seed, $event)"
-            @open-change="onPickerOpen"
-            @commit="settledPick = draft"
-            @cancel="onPickerCancel"
-          />
-        </div>
-        <AppAlert v-if="textMoved" :heading="messages.themeTextAdjusted" />
-        <AppFormField v-slot="{ labelId }" :label="messages.themeCorners" :label-for="false">
-          <SegmentedControl v-model="corners" :options="cornerOptions" :aria-labelledby="labelId" />
-        </AppFormField>
-        <AppCollapsible :label="messages.themeExactColors">
-          <p class="pt-1 text-2xs text-muted">{{ messages.themeExactColorsDescription }}</p>
-          <div :class="styles.exact()">
-            <div v-for="role in ROLES" :key="role" :class="styles.exactRow()">
-              <ThemeColorField
-                compact
-                :label="role"
-                :value="resolved.colors[role]"
-                :modified="draft.tokens?.[role] !== undefined"
-                class="min-w-0 flex-1"
-                @update="updateExact(role, $event)"
-                @open-change="onPickerOpen"
-                @commit="settledPick = draft"
-                @cancel="onPickerCancel"
-              />
-              <IconButton
-                v-if="draft.tokens?.[role] !== undefined"
-                :label="messages.themeColorReset"
-                size="xs"
-                @click="updateExact(role, undefined)"
-              >
-                <icon-lucide-rotate-ccw class="size-3" />
-              </IconButton>
-            </div>
+    <div :class="styles.frame()">
+      <div :class="styles.body()">
+        <div :class="styles.fields()">
+          <AppFormField
+            v-slot="{ id, invalid, describedBy }"
+            :label="messages.themeName"
+            :error="nameError"
+          >
+            <AppInput
+              :id="id"
+              :model-value="draft.name"
+              size="md"
+              :maxlength="THEME_NAME_MAX_LENGTH"
+              :aria-invalid="invalid"
+              :aria-describedby="describedBy"
+              autofocus
+              @update:model-value="update({ name: String($event) })"
+              @blur="emit('blurName')"
+            />
+          </AppFormField>
+          <AppFormField v-slot="{ labelId }" :label="messages.themeAppearance" :label-for="false">
+            <SegmentedControl
+              :model-value="draft.appearance"
+              :options="appearanceOptions"
+              :aria-labelledby="labelId"
+              @update:model-value="updateAppearance"
+            />
+          </AppFormField>
+          <div :class="styles.colors()">
+            <ThemeColorField
+              v-for="seed in SEEDS"
+              :key="seed"
+              :label="seedLabels[seed]"
+              :value="seedValue(seed)"
+              @update="updateSeed(seed, $event)"
+              @open-change="onPickerOpen"
+              @commit="settledPick = latest"
+              @cancel="onPickerCancel"
+            />
           </div>
-        </AppCollapsible>
-      </div>
-      <div :class="styles.preview()">
-        <span :class="styles.previewLabel()">{{ messages.themePreview }}</span>
-        <ThemeSpecimen :definition="draft" />
+          <AppAlert v-if="textMoved" :heading="messages.themeTextAdjusted" />
+          <AppFormField v-slot="{ labelId }" :label="messages.themeCorners" :label-for="false">
+            <SegmentedControl
+              v-model="corners"
+              :options="cornerOptions"
+              :aria-labelledby="labelId"
+            />
+          </AppFormField>
+          <AppCollapsible :label="messages.themeExactColors">
+            <p class="pt-1 text-2xs text-muted">{{ messages.themeExactColorsDescription }}</p>
+            <div :class="styles.exact()">
+              <div v-for="role in ROLES" :key="role" :class="styles.exactRow()">
+                <ThemeColorField
+                  compact
+                  :label="role"
+                  :value="resolved.colors[role]"
+                  :modified="draft.tokens?.[role] !== undefined"
+                  class="min-w-0 flex-1"
+                  @update="updateExact(role, $event)"
+                  @open-change="onPickerOpen"
+                  @commit="settledPick = latest"
+                  @cancel="onPickerCancel"
+                />
+                <IconButton
+                  v-if="draft.tokens?.[role] !== undefined"
+                  :label="messages.themeColorReset"
+                  size="xs"
+                  @click="updateExact(role, undefined)"
+                >
+                  <icon-lucide-rotate-ccw class="size-3" />
+                </IconButton>
+              </div>
+            </div>
+          </AppCollapsible>
+        </div>
+        <div :class="styles.preview()">
+          <span :class="styles.previewLabel()">{{ messages.themePreview }}</span>
+          <ThemeSpecimen :definition="draft" />
+        </div>
       </div>
     </div>
     <template #footer>
