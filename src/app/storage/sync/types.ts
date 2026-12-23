@@ -65,6 +65,11 @@ export type StorageSaveBase = {
   localRevision: number | null
   /** The provider revision the content builds on. */
   remoteRevision: string | null
+  /**
+   * The room the save that left this base was made in, as its queued job names it; none for a
+   * save of no room, or content that is no save.
+   */
+  room?: RoomSaveMark
 }
 
 /**

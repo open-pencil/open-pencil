@@ -13,6 +13,7 @@ import { getOutbox, readStorageConflict } from '@/app/storage/sync'
 import {
   closeAfterTest,
   cloudRoomId,
+  forgetRoomCopy,
   openRoom,
   runCleanups,
   startRelay,
@@ -26,20 +27,10 @@ import { binding, setOnline, useStorageWindows } from '#tests/helpers/storage/wi
 const storage = useStorageWindows()
 const { openWindow, editAndSave, local } = storage
 
-/** Forgets this device's copy of the document's room, so each test's room starts empty here too. */
-function forgetRoomCopy() {
-  return new Promise((resolve) => {
-    const request = indexedDB.deleteDatabase(`op-room-${cloudRoomId(binding.documentId)}`)
-    request.onsuccess = resolve
-    request.onerror = resolve
-    request.onblocked = resolve
-  })
-}
-
-beforeEach(forgetRoomCopy)
+beforeEach(() => forgetRoomCopy(binding.documentId))
 afterEach(async () => {
   await runCleanups()
-  await forgetRoomCopy()
+  await forgetRoomCopy(binding.documentId)
 })
 
 /** A relay this device cannot reach: the room never syncs. */
@@ -262,7 +253,7 @@ describe('a room’s save that outlived its tab’s room and conflicts', () => {
     await sharing.whenSavesSettled()
     await settle()
     leaveCloudRoom(sharing)
-    await forgetRoomCopy()
+    await forgetRoomCopy(binding.documentId)
 
     // The tab joins the room while the relay is out of reach, edits, and saves, as closing does.
     const first = await openWindow()

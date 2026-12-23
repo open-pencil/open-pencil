@@ -287,7 +287,7 @@ describe('a room’s saver demoted while it settles a conflict', () => {
 })
 
 describe('a saver catching up with the server', () => {
-  test('keeps a save it started during the listing as the room’s', async () => {
+  test('leaves a save written before the tab shared the document into the empty room to the person', async () => {
     const inRoom = await openWindow()
     const listing = holdNextListing(storage.provider)
     const joining = joinAsSaver(inRoom)
@@ -302,6 +302,35 @@ describe('a saver catching up with the server', () => {
     write.release()
     await saving
     await joining
+    await inRoom.whenSavesSettled()
+
+    const { revision } = await write.written
+    expect(roomSavesOf(inRoom).has(revision)).toBe(false)
+  })
+
+  test('keeps a save it started during the listing as the room’s once it follows the room', async () => {
+    const inRoom = await openWindow()
+    const relay = await startRelay()
+    const room = openRoom(relay, inRoom, { documentId: binding.documentId, name: 'Grace' })
+    await until(() => room.session.roomHasDocument() && isElected(room))
+    await inRoom.whenSavesSettled()
+    await settle()
+    // Another editor saves for the room for a while; the tab catches up again once it saves.
+    const first = joinFirstEditor(relay)
+    await until(() => !isElected(room))
+    const listing = holdNextListing(storage.provider)
+    await first.leave()
+    await listing.reached
+    expect(room.session.followsRoomDocument()).toBe(true)
+    const write = holdNextCopyWrite(storage.store)
+    editRoom(inRoom, 'Room')
+    const saving = inRoom.saveFigFile()
+    await write.reached
+
+    // The listing answers while the save is still being written, and the write lands after.
+    listing.release()
+    write.release()
+    await saving
     await inRoom.whenSavesSettled()
 
     const { revision } = await write.written

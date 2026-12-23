@@ -1,16 +1,25 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
+import { claimRoot } from '@open-pencil/collab'
 import { createDeferred } from '@open-pencil/std/async'
 
 import { CloudRoomSaveError, resolveCloudConflict } from '@/app/cloud/documents/conflict'
 import { cloudSyncState } from '@/app/cloud/documents/status'
+import { stopWithTab } from '@/app/cloud/rooms/live'
 import { isRoomOwnConflict } from '@/app/cloud/rooms/saver'
 import { roomForStore } from '@/app/collab/rooms'
+import * as sync from '@/app/storage/sync'
 import { readStorageConflict } from '@/app/storage/sync'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
-import { openRoom, runCleanups, startRelay, until } from '#tests/helpers/collab/cloud'
+import {
+  forgetRoomCopy,
+  openRoom,
+  runCleanups,
+  startRelay,
+  until
+} from '#tests/helpers/collab/cloud'
 import {
   holdNextListing,
   joinAsSaver,
@@ -386,5 +395,51 @@ describe('keeping both over a room’s own save from another window', () => {
 
     expect(storage.stored()).toEqual([9])
     expect(room.session.saves.unsaved()).toBe(true)
+  })
+})
+
+describe('a room saver’s save made before its tab knew the room’s document', () => {
+  test('waits for the person, and stays when the tab stops saving for the room', async () => {
+    // This device keeps no copy of the room, which another test's may have filled.
+    await forgetRoomCopy(binding.documentId)
+    const inRoom = await openWindow()
+    const relay = await startRelay()
+    // The room records the document's root before any of its layers, and its editor leaves.
+    const claiming = joinFirstEditor(relay, 2, (ydoc) =>
+      claimRoot(ydoc.getMap('meta'), inRoom.graph.rootId)
+    )
+    await until(() => (relay.rooms.get(`${binding.documentId}:0`)?.sequence ?? 0) > 0)
+    await claiming.leave()
+    const room = openRoom(relay, inRoom, { documentId: binding.documentId, name: 'Grace' })
+    stopWithTab(inRoom, room)
+    await until(() => room.session.roomHasDocument() && inRoom.state.autosaveEnabled)
+    expect(room.session.followsRoomDocument()).toBe(false)
+
+    setOnline(false)
+    const early = await editAndSave(inRoom, 'Early')
+    const revision = inRoom.getStorageSaveBase()?.localRevision
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    const replaces = spyOn(sync, 'replaceStoredVersion')
+    const reads = spyOn(sync, 'readStorageConflict')
+    setOnline(true)
+    await drain()
+    await until(() => reads.mock.calls.length > 0)
+    await Promise.all(reads.mock.results.map((result) => result.value))
+    await settle()
+    expect(replaces).not.toHaveBeenCalled()
+    expect(storage.stored()).toEqual([9])
+    expect(isRoomOwnConflict(binding.documentId, await offeredConflict(binding.documentId))).toBe(
+      false
+    )
+
+    // Another editor saves for the room, and this tab drops the room's saves.
+    const drops = spyOn(sync, 'dropCanvasSaves')
+    joinFirstEditor(relay)
+    await until(() => drops.mock.calls.length > 0)
+    await Promise.all(drops.mock.results.map((result) => result.value))
+    await settle()
+
+    expect(await readStorageConflict(binding.documentId)).toMatchObject({ revision })
+    expect(await local()).toEqual(early)
   })
 })

@@ -161,7 +161,9 @@ export function followSaver(
   watch(
     () => store.getStorageSaveBase(),
     (base) => {
-      if (!joined || base?.localRevision == null) return
+      // Only a save named as this room's when it was written: one made before the tab's edits
+      // reached the room stays the person's, even once they do.
+      if (!joined || base?.localRevision == null || base.room?.id !== session.roomId) return
       if (saving === true) made.add(base.localRevision)
       else [...settling].at(-1)?.add(base.localRevision)
     },

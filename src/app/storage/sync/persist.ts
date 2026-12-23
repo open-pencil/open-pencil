@@ -186,7 +186,11 @@ export async function persistStorageCanvasLocally(
   })
   return {
     revision: metadata.revision,
-    base: { localRevision: metadata.revision, remoteRevision: builtOn }
+    base: {
+      localRevision: metadata.revision,
+      remoteRevision: builtOn,
+      ...(options.room ? { room: options.room } : {})
+    }
   }
 }
 

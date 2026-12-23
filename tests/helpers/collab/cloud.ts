@@ -115,3 +115,16 @@ export async function openedTwice() {
   if (!first || !second) throw new Error('Expected two tabs')
   return [first, second] as const
 }
+
+/**
+ * Forgets this device's copy of document `documentId`'s room, so a test's room starts empty here
+ * too, as its relay does.
+ */
+export function forgetRoomCopy(documentId: string): Promise<unknown> {
+  return new Promise((resolve) => {
+    const request = indexedDB.deleteDatabase(`op-room-${cloudRoomId(documentId)}`)
+    request.onsuccess = resolve
+    request.onerror = resolve
+    request.onblocked = resolve
+  })
+}
