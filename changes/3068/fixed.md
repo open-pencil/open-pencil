@@ -1,0 +1,1 @@
+- Flattening, outlining, or replacing a main component that has instances keeps the instances working and the document saveable (#3068).
