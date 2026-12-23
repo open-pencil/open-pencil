@@ -1,3 +1,5 @@
+import { isEqual } from 'es-toolkit'
+
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { imageHeader } from '@open-pencil/scene-graph/images'
 
@@ -16,20 +18,33 @@ import {
 import { imageCropSourceMatrix } from '#core/geometry/image-crop'
 
 const imageCropPaintIdentities = new WeakMap<object, number>()
+const imageCropPaintVersions = new Map<number, Fill[]>()
 let nextImageCropPaintIdentity = 0
+
+function rememberImageCropPaintVersion(identity: number, paint: Fill): void {
+  const versions = imageCropPaintVersions.get(identity) ?? []
+  if (!versions.some((version) => isEqual(version, paint))) versions.push(structuredClone(paint))
+  imageCropPaintVersions.set(identity, versions)
+}
 
 /** Returns the ephemeral identity for one exact paint object within this editor session. */
 export function imageCropPaintIdentity(paint: Fill): number {
   const existing = imageCropPaintIdentities.get(paint)
-  if (existing !== undefined) return existing
+  if (existing !== undefined) {
+    rememberImageCropPaintVersion(existing, paint)
+    return existing
+  }
   nextImageCropPaintIdentity += 1
   imageCropPaintIdentities.set(paint, nextImageCropPaintIdentity)
+  rememberImageCropPaintVersion(nextImageCropPaintIdentity, paint)
   return nextImageCropPaintIdentity
 }
 
 /** Carries a crop target's ephemeral identity onto an intentional replacement paint. */
 export function inheritImageCropPaintIdentity<T extends Fill>(source: Fill, replacement: T): T {
-  imageCropPaintIdentities.set(replacement, imageCropPaintIdentity(source))
+  const identity = imageCropPaintIdentity(source)
+  imageCropPaintIdentities.set(replacement, identity)
+  rememberImageCropPaintVersion(identity, replacement)
   return replacement
 }
 
@@ -40,19 +55,25 @@ function reconcileImageCropPaintIdentity(ctx: EditorContext, edit: ImageCropEdit
   const paint = paints?.[edit.index]
   if (!node || !paints || !paint) return false
   if (edit.paintListLength !== paints.length) return false
-  const identity = imageCropPaintIdentity(paint)
-  if (identity === edit.paintIdentity) return true
-  if (
-    !ctx.undo.isReplaying ||
-    paints.some(
-      (candidate, index) =>
-        index !== edit.index && imageCropPaintIdentity(candidate) === edit.paintIdentity
-    )
+  const direct = paints.flatMap((candidate, index) =>
+    imageCropPaintIdentities.get(candidate) === edit.paintIdentity ? [index] : []
   )
-    return false
+  let index = direct[0]
+  if (direct.length > 1 || (direct.length === 0 && !ctx.undo.isReplaying)) return false
+  if (direct.length === 0) {
+    const versions = imageCropPaintVersions.get(edit.paintIdentity) ?? []
+    const logical = paints.flatMap((candidate, candidateIndex) =>
+      versions.some((version) => isEqual(version, candidate)) ? [candidateIndex] : []
+    )
+    if (logical.length !== 1) return false
+    index = logical[0]
+    const target = paints[index]
+    imageCropPaintIdentities.set(target, edit.paintIdentity)
+  }
+  if (index === edit.index) return true
   ctx.state.imageCropEdit = {
     ...edit,
-    paintIdentity: identity,
+    index,
     paintListLength: paints.length
   }
   return true

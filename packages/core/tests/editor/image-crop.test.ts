@@ -313,6 +313,91 @@ describe('image crop edit lifecycle', () => {
     expect(editor.state.imageCropEdit).toBe(edit)
   })
 
+  test('undoing a paint reorder follows the one logical crop target', () => {
+    const { graph, node } = graphWithCrop()
+    const paints = [0.1, 0.2, 0.3].map((offset) => ({
+      ...structuredClone(CROP),
+      imageTransform: { ...CROP_TRANSFORM, m02: offset }
+    }))
+    graph.updateNode(node.id, { fills: paints })
+    const editor = createEditor({ graph })
+    editors.push(editor)
+    editor.select([node.id])
+    editor.updateNodeWithUndo(
+      node.id,
+      { fills: [paints[0], paints[2], paints[1]] },
+      'Reorder fills'
+    )
+    const target = expectDefined(graph.getNode(node.id)?.fills[2], 'reordered crop target')
+    const paintIdentity = imageCropPaintIdentity(target)
+    editor.state.imageCropEdit = imageEdit(node.id, {
+      index: 2,
+      paintIdentity,
+      paintListLength: paints.length
+    })
+
+    editor.undoAction()
+
+    const restored = expectDefined(graph.getNode(node.id)?.fills[1], 'restored crop target')
+    expect(editor.state.imageCropEdit).toMatchObject({ index: 1, paintIdentity })
+    expect(imageCropPaintIdentity(restored)).toBe(paintIdentity)
+  })
+
+  test('undoing an intentional same-index replacement restores the original identity', () => {
+    const { editor, graph, node } = editorWithCrop()
+    const target = expectDefined(graph.getNode(node.id)?.fills[0], 'crop target')
+    const paintIdentity = imageCropPaintIdentity(target)
+    editor.state.imageCropEdit = imageEdit(node.id, {
+      paintIdentity,
+      paintListLength: 1
+    })
+    const replacement = inheritImageCropPaintIdentity(target, {
+      ...target,
+      imageTransform: { ...CROP_TRANSFORM, m02: 0.4 }
+    })
+    editor.updateNodeWithUndo(node.id, { fills: [replacement] }, 'Zoom crop')
+
+    editor.undoAction()
+
+    const restored = expectDefined(graph.getNode(node.id)?.fills[0], 'restored replacement')
+    expect(editor.state.imageCropEdit).toMatchObject({ paintIdentity })
+    expect(restored.imageTransform).toEqual(CROP_TRANSFORM)
+    expect(imageCropPaintIdentity(restored)).toBe(paintIdentity)
+  })
+
+  test('replay closes when equal paints cannot identify the reordered crop target', () => {
+    const { graph, node } = graphWithCrop()
+    const target = {
+      ...structuredClone(CROP),
+      imageTransform: { ...CROP_TRANSFORM, m02: 0.2 }
+    }
+    const paints = [
+      { ...structuredClone(CROP), imageTransform: { ...CROP_TRANSFORM, m02: 0.1 } },
+      target,
+      { ...structuredClone(CROP), imageTransform: { ...CROP_TRANSFORM, m02: 0.3 } },
+      structuredClone(target)
+    ]
+    graph.updateNode(node.id, { fills: paints })
+    const editor = createEditor({ graph })
+    editors.push(editor)
+    editor.select([node.id])
+    editor.updateNodeWithUndo(
+      node.id,
+      { fills: [paints[0], paints[2], paints[1], paints[3]] },
+      'Reorder equal fills'
+    )
+    const reordered = expectDefined(graph.getNode(node.id)?.fills[2], 'reordered equal crop target')
+    editor.state.imageCropEdit = imageEdit(node.id, {
+      index: 2,
+      paintIdentity: imageCropPaintIdentity(reordered),
+      paintListLength: paints.length
+    })
+
+    editor.undoAction()
+
+    expect(editor.state.imageCropEdit).toBeNull()
+  })
+
   test('an ancestor update that makes the target read-only clears crop state', () => {
     const { editor, ancestor } = editorWithNestedCrop()
     editor.graph.updateNode(ancestor.id, {

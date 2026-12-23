@@ -1,4 +1,4 @@
-import { isEqual, pick, uniq } from 'es-toolkit'
+import { isEqual, isPlainObject, pick, uniq } from 'es-toolkit'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 
@@ -17,6 +17,59 @@ export interface NodePreview {
   cancel: () => void
 }
 
+const MISSING = Symbol('Missing preview field')
+
+function sameValue(left: unknown, right: unknown): boolean {
+  return left === MISSING || right === MISSING ? left === right : isEqual(left, right)
+}
+
+/**
+ * Restores or applies only the nested values owned by a preview. A value an outside edit changed
+ * after the preview wrote it stays live, as do fields the preview never changed.
+ */
+function ownedPreviewValue(
+  before: unknown,
+  after: unknown,
+  live: unknown,
+  side: 'before' | 'after'
+): unknown {
+  if (sameValue(before, after)) return live
+  if (sameValue(after, live)) return side === 'before' ? before : after
+  if (
+    Array.isArray(before) &&
+    Array.isArray(after) &&
+    Array.isArray(live) &&
+    before.length === after.length &&
+    live.length === after.length
+  ) {
+    return live.map((item, index) => ownedPreviewValue(before[index], after[index], item, side))
+  }
+  if (
+    isPlainObject(after) &&
+    (before === MISSING || isPlainObject(before)) &&
+    isPlainObject(live)
+  ) {
+    const result = { ...live }
+    const keys = new Set([
+      ...(before === MISSING ? [] : Object.keys(before)),
+      ...Object.keys(after),
+      ...Object.keys(live)
+    ])
+    for (const key of keys) {
+      const next = ownedPreviewValue(
+        before !== MISSING && Object.hasOwn(before, key) ? Reflect.get(before, key) : MISSING,
+        Object.hasOwn(after, key) ? Reflect.get(after, key) : MISSING,
+        Object.hasOwn(live, key) ? Reflect.get(live, key) : MISSING,
+        side
+      )
+      if (next === MISSING) Reflect.deleteProperty(result, key)
+      else Reflect.set(result, key, next)
+    }
+    return result
+  }
+  return live
+}
+
 /** One owned numeric/property edit, including every node changed by its layout. */
 export function createNodePreviewActions(
   ctx: EditorContext,
@@ -32,9 +85,10 @@ export function createNodePreviewActions(
     cancelNodePreviews()
     const graph = ctx.graph
     const originals = new Map<string, Partial<SceneNode>>()
+    const previewed = new Map<string, Partial<SceneNode>>()
     const targets = new Set<string>()
     const layoutOnly = new Set<string>()
-    const editedBefore = new Map<string, string[]>()
+    const editedBefore = new Map<string, { fields: string[]; previewFields: Set<string> }>()
     let closed = false
     let endInteraction: (() => void) | undefined
     const subscriptions: Array<() => void> = []
@@ -51,29 +105,54 @@ export function createNodePreviewActions(
       )
       if (keys.length) Object.assign(previous, structuredClone(pick(node, keys)))
       originals.set(node.id, previous)
+      const after = previewed.get(node.id) ?? {}
+      for (const key of Object.keys(changes) as (keyof SceneNode)[])
+        Reflect.set(after, key, structuredClone(changes[key]))
+      previewed.set(node.id, after)
     }
 
     // Fields count as edited while previewed, as a committed edit marks them, so the preview's
     // own layout stops keeping geometry a file saved; cancel takes the marks back.
     function markEdited(node: SceneNode, changes: Partial<SceneNode>) {
       if (graph.isPreservingSourceMetadata) return
-      if (!editedBefore.has(node.id)) editedBefore.set(node.id, node.source.editedFields)
+      const metadata = editedBefore.get(node.id) ?? {
+        fields: node.source.editedFields,
+        previewFields: new Set<string>()
+      }
+      const fields = Object.keys(changes)
+      for (const field of fields)
+        if (!node.source.editedFields.includes(field)) metadata.previewFields.add(field)
+      editedBefore.set(node.id, metadata)
       node.source.editedFields = uniq([...node.source.editedFields, ...Object.keys(changes)])
     }
 
     function restoreEditedFields() {
-      for (const [id, fields] of editedBefore) {
+      for (const [id, { fields, previewFields }] of editedBefore) {
         const node = graph.getNode(id)
-        if (node) {
-          node.source.editedFields = fields
-        }
+        if (node)
+          node.source.editedFields = node.source.editedFields.filter(
+            (field) => fields.includes(field) || !previewFields.has(field)
+          )
       }
       editedBefore.clear()
     }
 
     function restoreOriginals() {
       for (const [id, previous] of originals) {
-        graph.updateNodePreview(id, structuredClone(previous))
+        const node = graph.getNode(id)
+        const after = previewed.get(id)
+        if (!node || !after) continue
+        const restored: Partial<SceneNode> = {}
+        for (const key of Object.keys(previous) as (keyof SceneNode)[]) {
+          const value = ownedPreviewValue(
+            previous[key],
+            after[key] === undefined ? previous[key] : after[key],
+            node[key],
+            'before'
+          )
+          if (value !== MISSING) Reflect.set(restored, key, structuredClone(value))
+        }
+        graph.updateNodePreview(id, restored)
       }
       restoreEditedFields()
     }
@@ -124,9 +203,20 @@ export function createNodePreviewActions(
           []
         for (const [id, before] of originals) {
           const node = graph.getNode(id)
-          if (!node) continue
-          const after = structuredClone(pick(node, Object.keys(before) as (keyof SceneNode)[]))
-          if (!isEqual(before, after)) edits.push({ id, before, after })
+          const preview = previewed.get(id)
+          if (!node || !preview) continue
+          const ownedBefore: Partial<SceneNode> = {}
+          const ownedAfter: Partial<SceneNode> = {}
+          for (const key of Object.keys(before) as (keyof SceneNode)[]) {
+            const beforeValue = before[key]
+            const afterValue = preview[key] === undefined ? beforeValue : preview[key]
+            const beforeOwned = ownedPreviewValue(beforeValue, afterValue, node[key], 'before')
+            const afterOwned = ownedPreviewValue(beforeValue, afterValue, node[key], 'after')
+            if (beforeOwned !== MISSING) Reflect.set(ownedBefore, key, structuredClone(beforeOwned))
+            if (afterOwned !== MISSING) Reflect.set(ownedAfter, key, structuredClone(afterOwned))
+          }
+          if (!isEqual(ownedBefore, ownedAfter))
+            edits.push({ id, before: ownedBefore, after: ownedAfter })
         }
         close()
         if (edits.length === 0) {

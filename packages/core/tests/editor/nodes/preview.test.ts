@@ -33,6 +33,80 @@ async function saveAndReopen(graph: SceneGraph) {
 }
 
 describe('owned node previews', () => {
+  test.each(['cancel', 'commit', 'no-op'] as const)(
+    '%s restoration preserves an outside marker on an uncaptured field',
+    (terminal) => {
+      const editor = createEditor()
+      try {
+        const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+          x: 10,
+          opacity: 1
+        })
+        const preview = editor.beginNodePreview('Move')
+        preview.update(node.id, { x: 40 })
+        if (terminal === 'no-op') preview.update(node.id, { x: 10 })
+        editor.graph.updateNode(node.id, { opacity: 0.35 })
+
+        if (terminal === 'cancel') preview.cancel()
+        else preview.commit()
+
+        expect(node.opacity).toBe(0.35)
+        expect(node.source.editedFields).toContain('opacity')
+        if (terminal === 'commit') expect(node.source.editedFields).toContain('x')
+        else expect(node.source.editedFields).not.toContain('x')
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+
+  test('cancel restores only preview-owned fields inside a replaced paint list', () => {
+    const editor = createEditor()
+    try {
+      const original = {
+        type: 'IMAGE' as const,
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        opacity: 1,
+        visible: true,
+        imageHash: 'original',
+        imageScaleMode: 'CROP' as const,
+        imageTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+      }
+      const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+        fills: [original]
+      })
+      const preview = editor.beginNodePreview('Crop image')
+      preview.update(node.id, {
+        fills: [
+          {
+            ...original,
+            imageTransform: { ...original.imageTransform, m02: 0.25 }
+          }
+        ]
+      })
+      editor.graph.updateNode(node.id, {
+        fills: [
+          {
+            ...original,
+            imageHash: 'replacement',
+            opacity: 0.4,
+            imageTransform: { ...original.imageTransform, m02: 0.25 }
+          }
+        ]
+      })
+
+      preview.cancel()
+
+      expect(node.fills[0]).toEqual({
+        ...original,
+        imageHash: 'replacement',
+        opacity: 0.4
+      })
+    } finally {
+      editor.dispose()
+    }
+  })
+
   test('undo and redo drop an open preview, which then records nothing', () => {
     const editor = createEditor()
     try {

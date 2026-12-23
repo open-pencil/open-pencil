@@ -180,6 +180,31 @@ export function fitImageTransform(
 }
 
 /**
+ * Starts Crop without moving an image already rendered as rotated Fill or Fit. The unrotated
+ * picker behavior stays the same centred Cover frame, as it was before Crop held a transform.
+ */
+export function cropImageTransform(
+  fill: Fill,
+  node: Pick<SceneNode, 'width' | 'height'>,
+  imageWidth: number,
+  imageHeight: number
+): Matrix {
+  const rotation = fill.imageRotation ?? 0
+  if (rotation % 360 === 0)
+    return coverImageTransform(node.width, node.height, imageWidth, imageHeight)
+  const placed = imageFillMatrix(fill, node, imageWidth, imageHeight)
+  const inverse = MatrixMath.invert(
+    MatrixMath.multiply(
+      MatrixMath.scaled(1 / node.width, 1 / node.height),
+      placed,
+      MatrixMath.scaled(imageWidth, imageHeight)
+    )
+  )
+  if (!inverse) return coverImageTransform(node.width, node.height, imageWidth, imageHeight)
+  return MatrixMath.toAffine(inverse)
+}
+
+/**
  * Crop zoom and rotation as panel-facing metrics. Zoom is relative to the centred
  * Cover frame and uses determinant area, while rotation is read from the physical
  * first source axis only when the two source axes remain orthogonal.
