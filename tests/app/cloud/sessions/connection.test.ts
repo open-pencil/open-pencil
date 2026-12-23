@@ -243,6 +243,27 @@ describe('Cloud connections', () => {
     expect((await recheckedCloudConnection(target)).state).toBe('signed-in')
   })
 
+  test('keep a signed-out answer shown while a cloud file asks again', async () => {
+    const target = await server()
+    answers['/api/account/status'] = { status: 401 }
+    await refreshCloudConnection(target)
+    const shown: string[] = []
+    duringStatus = async () => {
+      shown.push(cloudConnection(target.id).state)
+    }
+    expect((await recheckedCloudConnection(target)).state).toBe('signed-out')
+    expect(shown).toEqual(['signed-out'])
+  })
+
+  test('tell a recheck that the server is out of reach from a session that ended', async () => {
+    const target = await server()
+    answers['/api/account/status'] = { status: 401 }
+    await refreshCloudConnection(target)
+    answers['/api/account/status'] = { status: 500 }
+    expect((await recheckedCloudConnection(target)).state).toBe('unreachable')
+    expect(cloudConnection(target.id).state).toBe('unreachable')
+  })
+
   test('take the answer of the check under way without asking twice', async () => {
     answers['/api/account/status'] = { status: 503, body: { error: { code: 'unavailable' } } }
     const target = await server()
