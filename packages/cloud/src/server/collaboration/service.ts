@@ -118,6 +118,30 @@ export type CollaborationTicketServiceOptions = {
   deploymentMode?: 'official' | 'self-hosted'
 }
 
+/** A document's room as a ticket request found it. */
+type TicketRoom = { id: string; collaborationEpoch: number; collaborationFormat: number }
+
+/** The document moved to its next room while a ticket for the one before was being decided. */
+class RoomReplacedError extends Error {
+  override name = 'RoomReplacedError'
+}
+
+/**
+ * Decides a ticket again when the document moved to its next room meanwhile: a restore replaced
+ * what the room held, or someone lost access, perhaps whoever is asking.
+ */
+async function inCurrentRoom(
+  issue: () => Promise<CollaborationTicket>
+): Promise<CollaborationTicket> {
+  for (;;) {
+    try {
+      return await issue()
+    } catch (error) {
+      if (!(error instanceof RoomReplacedError)) throw error
+    }
+  }
+}
+
 export function createCollaborationTicketService({
   database,
   sharing,
@@ -126,6 +150,30 @@ export function createCollaborationTicketService({
   policy,
   deploymentMode = 'self-hosted'
 }: CollaborationTicketServiceOptions) {
+  /**
+   * The document's room, read before the access that admits someone to it. Taking access away
+   * moves the document to its next room, so access that was already gone never opens that one.
+   */
+  async function currentRoom(documentId: string): Promise<TicketRoom | undefined> {
+    return database
+      .selectFrom('document')
+      .select(['id', 'collaborationEpoch', 'collaborationFormat'])
+      .where('id', '=', documentId)
+      .where('deletedAt', 'is', null)
+      .where('disabledAt', 'is', null)
+      .executeTakeFirst()
+  }
+
+  /** The room of the document a link shares (`currentRoom`). */
+  async function sharedRoom(shareId: string): Promise<TicketRoom | undefined> {
+    const share = await database
+      .selectFrom('documentShare')
+      .select('documentId')
+      .where('id', '=', shareId)
+      .executeTakeFirst()
+    return share && (await currentRoom(share.documentId))
+  }
+
   /**
    * The permission a ticket carries: an owner at their storage limit leaves their documents
    * read-only, so whoever could edit them views them instead, and the ticket says why.
@@ -150,9 +198,12 @@ export function createCollaborationTicketService({
    *
    * An editor that said its format and is behind the room's is told so (`editor-outdated`), so it
    * can offer to update; one that said none is a build that reads no such reason and is not told.
+   *
+   * Only the room the ticket is for keeps the format. Once the document has moved to its next
+   * room, whoever asked may not enter it, and must not close it to older builds.
    */
   async function formatPermission(
-    document: { id: string; collaborationFormat: number },
+    document: TicketRoom,
     request: CollaborationTicketRequest | undefined,
     permission: DocumentPermission
   ): Promise<{
@@ -172,16 +223,16 @@ export function createCollaborationTicketService({
         .updateTable('document')
         .set({ collaborationFormat: format })
         .where('id', '=', document.id)
+        .where('collaborationEpoch', '=', document.collaborationEpoch)
         .where('collaborationFormat', '<', format)
         .executeTakeFirst()
       if (raised.numUpdatedRows === 0n) {
-        // Another ticket raised it since it was read, perhaps past this build.
-        const current = await database
-          .selectFrom('document')
-          .select(['id', 'collaborationFormat'])
-          .where('id', '=', document.id)
-          .executeTakeFirst()
+        const current = await currentRoom(document.id)
         if (!current) throw new DocumentNotFoundError()
+        if (current.collaborationEpoch !== document.collaborationEpoch) {
+          throw new RoomReplacedError()
+        }
+        // Another ticket raised it since it was read, perhaps past this build.
         return formatPermission(current, request, permission)
       }
     }
@@ -194,7 +245,7 @@ export function createCollaborationTicketService({
    * when both would leave it to view.
    */
   async function formattedPermission(
-    document: { id: string; collaborationFormat: number },
+    document: TicketRoom,
     request: CollaborationTicketRequest | undefined,
     permission: DocumentPermission
   ) {
@@ -204,45 +255,78 @@ export function createCollaborationTicketService({
     return { ...formatted, ...(readOnly && { readOnly }) }
   }
 
+  async function decideUserTicket(
+    actor: CloudActor,
+    documentId: string,
+    request?: CollaborationTicketRequest
+  ): Promise<CollaborationTicket> {
+    const document = await currentRoom(documentId)
+    const access = await resolveDocumentAccess(database, actor.userId, documentId)
+    if (!access) throw new DocumentNotFoundError()
+    if (policy) {
+      const context = await workspacePolicyContext(
+        database,
+        { documentId },
+        { actorId: actor.userId, deploymentMode }
+      )
+      if (!context || !(await policy.boolean(CLOUD_FEATURE_KEYS.collaboration, false, context))) {
+        throw new DocumentNotFoundError()
+      }
+    }
+    if (!document) throw new DocumentNotFoundError()
+    return signCollaborationTicket({
+      authSecret,
+      documentId,
+      principal: { kind: 'user', userId: actor.userId, name: actor.name, email: actor.email },
+      ...(await formattedPermission(
+        document,
+        request,
+        // A token that may only read, such as a view ticket, views the room whatever the account may do.
+        actor.scopes && !scopesAllow(actor.scopes, 'documents:write') ? 'view' : access.permission
+      )),
+      roomEpoch: document.collaborationEpoch,
+      relayURL
+    })
+  }
+
+  async function decideShareTicket(
+    shareId: string,
+    input: ResolveDocumentShareInput & CollaborationTicketRequest,
+    actor?: CloudActor
+  ): Promise<CollaborationTicket> {
+    const document = await sharedRoom(shareId)
+    const resolved = await sharing.resolveShare(shareId, input, actor)
+    if (policy) {
+      const context = await workspacePolicyContext(
+        database,
+        { documentId: resolved.documentId },
+        { actorId: actor?.userId, deploymentMode }
+      )
+      if (!context || !(await policy.boolean(CLOUD_FEATURE_KEYS.collaboration, false, context))) {
+        throw new DocumentNotFoundError()
+      }
+      if (!actor && !(await policy.boolean(CLOUD_FEATURE_KEYS.guestPresence, false, context))) {
+        throw new DocumentNotFoundError()
+      }
+    }
+    if (!document) throw new DocumentNotFoundError()
+    return signCollaborationTicket({
+      authSecret,
+      documentId: resolved.documentId,
+      principal: resolved.principal,
+      ...(await formattedPermission(document, input, resolved.permission)),
+      roomEpoch: document.collaborationEpoch,
+      relayURL
+    })
+  }
+
   return {
     async issueUserTicket(
       actor: CloudActor,
       documentId: string,
       request?: CollaborationTicketRequest
     ): Promise<CollaborationTicket> {
-      const access = await resolveDocumentAccess(database, actor.userId, documentId)
-      if (!access) throw new DocumentNotFoundError()
-      if (policy) {
-        const context = await workspacePolicyContext(
-          database,
-          { documentId },
-          { actorId: actor.userId, deploymentMode }
-        )
-        if (!context || !(await policy.boolean(CLOUD_FEATURE_KEYS.collaboration, false, context))) {
-          throw new DocumentNotFoundError()
-        }
-      }
-      const document = await database
-        .selectFrom('document')
-        .select(['id', 'collaborationEpoch', 'collaborationFormat'])
-        .where('id', '=', documentId)
-        .where('deletedAt', 'is', null)
-        .where('disabledAt', 'is', null)
-        .executeTakeFirst()
-      if (!document) throw new DocumentNotFoundError()
-      return signCollaborationTicket({
-        authSecret,
-        documentId,
-        principal: { kind: 'user', userId: actor.userId, name: actor.name, email: actor.email },
-        ...(await formattedPermission(
-          document,
-          request,
-          // A token that may only read, such as a view ticket, views the room whatever the account may do.
-          actor.scopes && !scopesAllow(actor.scopes, 'documents:write') ? 'view' : access.permission
-        )),
-        roomEpoch: document.collaborationEpoch,
-        relayURL
-      })
+      return inCurrentRoom(() => decideUserTicket(actor, documentId, request))
     },
 
     async issueShareTicket(
@@ -250,36 +334,7 @@ export function createCollaborationTicketService({
       input: ResolveDocumentShareInput & CollaborationTicketRequest,
       actor?: CloudActor
     ): Promise<CollaborationTicket> {
-      const resolved = await sharing.resolveShare(shareId, input, actor)
-      if (policy) {
-        const context = await workspacePolicyContext(
-          database,
-          { documentId: resolved.documentId },
-          { actorId: actor?.userId, deploymentMode }
-        )
-        if (!context || !(await policy.boolean(CLOUD_FEATURE_KEYS.collaboration, false, context))) {
-          throw new DocumentNotFoundError()
-        }
-        if (!actor && !(await policy.boolean(CLOUD_FEATURE_KEYS.guestPresence, false, context))) {
-          throw new DocumentNotFoundError()
-        }
-      }
-      const document = await database
-        .selectFrom('document')
-        .select(['id', 'collaborationEpoch', 'collaborationFormat'])
-        .where('id', '=', resolved.documentId)
-        .where('deletedAt', 'is', null)
-        .where('disabledAt', 'is', null)
-        .executeTakeFirst()
-      if (!document) throw new DocumentNotFoundError()
-      return signCollaborationTicket({
-        authSecret,
-        documentId: resolved.documentId,
-        principal: resolved.principal,
-        ...(await formattedPermission(document, input, resolved.permission)),
-        roomEpoch: document.collaborationEpoch,
-        relayURL
-      })
+      return inCurrentRoom(() => decideShareTicket(shareId, input, actor))
     }
   }
 }

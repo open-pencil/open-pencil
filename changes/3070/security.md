@@ -1,0 +1,1 @@
+- In Cloud, someone whose access to a document is removed while they are joining it can no longer enter its live room, or leave the room view-only for people on older versions.

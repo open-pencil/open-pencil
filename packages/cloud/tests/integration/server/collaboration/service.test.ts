@@ -4,6 +4,8 @@ import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
 import {
   createCollaborationTicketService,
   createDocumentSharingService,
+  DocumentNotFoundError,
+  DocumentShareInvalidError,
   type CloudPolicy
 } from '#cloud/server'
 import { decodeJwt } from 'jose'
@@ -211,6 +213,132 @@ describe('collaboration tickets', () => {
         treeFormat: TREE_FORMAT - 1
       })
       expect(ticket).toMatchObject({ permission: 'view', readOnly: 'editor-outdated' })
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  /** Tickets whose policy check runs `meanwhile` once, at the step it names. */
+  function interruptedTickets(
+    context: Awaited<ReturnType<typeof seed>>,
+    step: 'access' | 'storage',
+    meanwhile: () => Promise<void>
+  ) {
+    let pending = true
+    const interrupt = async (at: typeof step) => {
+      if (at !== step || !pending) return
+      pending = false
+      await meanwhile()
+    }
+    return createCollaborationTicketService({
+      database: context.runtime.database,
+      sharing: context.sharing,
+      authSecret,
+      policy: asDouble<CloudPolicy>({
+        // Collaboration is checked once access is known, and storage once the room is.
+        boolean: async () => {
+          await interrupt('access')
+          return true
+        },
+        number: async () => {
+          await interrupt('storage')
+          return Number.MAX_SAFE_INTEGER
+        }
+      })
+    })
+  }
+
+  async function roomOf(context: Awaited<ReturnType<typeof seed>>) {
+    return await context.runtime.database
+      .selectFrom('document')
+      .select(['collaborationEpoch', 'collaborationFormat'])
+      .where('id', '=', context.documentId)
+      .executeTakeFirstOrThrow()
+  }
+
+  for (const step of ['access', 'storage'] as const) {
+    test(`gives someone removed during the ${step} check no ticket and leaves the next room its format`, async () => {
+      const context = await seed()
+      try {
+        const { database } = context.runtime
+        const editor = { userId: 'editor', name: 'Editor', email: 'editor@example.com' }
+        await database
+          .insertInto('documentGrant')
+          .values({
+            id: crypto.randomUUID(),
+            documentId: context.documentId,
+            userId: editor.userId,
+            permission: 'edit',
+            createdBy: 'owner'
+          })
+          .execute()
+        const tickets = interruptedTickets(context, step, () =>
+          context.sharing.revokeGrant('owner', context.documentId, editor.userId)
+        )
+        const outcome = await tickets
+          .issueUserTicket(editor, context.documentId, { treeFormat: TREE_FORMAT })
+          .catch((error: unknown) => error)
+        expect(await roomOf(context)).toEqual({ collaborationEpoch: 1, collaborationFormat: 0 })
+        expect(outcome).toBeInstanceOf(DocumentNotFoundError)
+      } finally {
+        await context.runtime.close()
+      }
+    })
+
+    test(`gives a link revoked during the ${step} check no ticket and leaves the next room its format`, async () => {
+      const context = await seed()
+      try {
+        const link = await context.sharing.createShare('owner', context.documentId, {
+          permission: 'edit'
+        })
+        const tickets = interruptedTickets(context, step, () =>
+          context.sharing.revokeShare('owner', context.documentId, link.share.id)
+        )
+        const outcome = await tickets
+          .issueShareTicket(link.share.id, { secret: link.secret, treeFormat: TREE_FORMAT })
+          .catch((error: unknown) => error)
+        expect(await roomOf(context)).toEqual({ collaborationEpoch: 1, collaborationFormat: 0 })
+        expect(outcome).toBeInstanceOf(DocumentShareInvalidError)
+      } finally {
+        await context.runtime.close()
+      }
+    })
+  }
+
+  test('never opens the next room to someone whose access was just removed', async () => {
+    const context = await seed()
+    try {
+      const link = await context.sharing.createShare('owner', context.documentId, {
+        permission: 'edit'
+      })
+      const tickets = interruptedTickets(context, 'access', () =>
+        context.sharing.revokeShare('owner', context.documentId, link.share.id)
+      )
+      // The relay turns away a ticket for a room the document has left.
+      const ticket = await tickets.issueShareTicket(link.share.id, { secret: link.secret })
+      expect(ticket.roomEpoch).toBe(0)
+      expect((await roomOf(context)).collaborationEpoch).toBe(1)
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  test('gives an editor whose room is replaced meanwhile a ticket for the next one', async () => {
+    const context = await seed()
+    try {
+      const tickets = interruptedTickets(context, 'storage', async () => {
+        await context.runtime.database
+          .updateTable('document')
+          .set({ collaborationEpoch: 1 })
+          .where('id', '=', context.documentId)
+          .execute()
+      })
+      const owner = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
+      const ticket = await tickets.issueUserTicket(owner, context.documentId, {
+        treeFormat: TREE_FORMAT
+      })
+      expect(ticket).toMatchObject({ permission: 'edit', roomEpoch: 1 })
+      expect((await roomOf(context)).collaborationFormat).toBe(TREE_FORMAT)
     } finally {
       await context.runtime.close()
     }
