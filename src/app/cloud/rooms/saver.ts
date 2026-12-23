@@ -12,6 +12,7 @@ import { createStorageAdapter } from '@/app/integrations/storage'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
 import {
   dropCanvasSaves,
+  getOutbox,
   kickSyncEngine,
   readStorageConflict,
   replaceStoredVersion,
@@ -127,7 +128,13 @@ export function followSaver(
    * that ends while an earlier one still waits keeps that one's saves the room's too.
    */
   const settling = new Set<Set<number>>()
-  roomSaves.set(store, () => new Set([made, ...settling].flatMap((saves) => [...saves])))
+  /**
+   * Saves of tenures that ended which the drop kept queued, as the copy's while another save
+   * waits: still the room's for the person's choices, but no longer this tab's to settle or to
+   * count as uploaded. Each goes once it is no longer queued.
+   */
+  const kept = new Set<number>()
+  roomSaves.set(store, () => new Set([made, kept, ...settling].flatMap((saves) => [...saves])))
   onScopeDispose(() => roomSaves.delete(store))
   // Saves on their way as the tab joins are not the room's, whatever it is elected as: they land
   // before it records any, or starts any for the room.
@@ -193,7 +200,8 @@ export function followSaver(
       // another document keeps them for the one it left. They stay the room's until dropped, so a
       // restore while they are, or after a drop that failed, drops them too.
       try {
-        if (id && open()) await dropCanvasSaves(id, revisions)
+        if (id && open())
+          for (const revision of await dropCanvasSaves(id, revisions)) kept.add(revision)
         settling.delete(revisions)
       } catch (error) {
         console.warn('[Cloud room] dropping the room’s saves failed:', error)
@@ -206,6 +214,15 @@ export function followSaver(
     // Only a stored document saves without asking where; the room never adds a file prompt.
     if (caughtUp && current() && store.getStorageBinding() && store.hasUnsavedChanges())
       await store.saveFigFile()
+  }
+
+  /** Forgets the kept saves that are no longer queued: uploaded, resolved, or dropped since. */
+  async function forgetSettledKept(id: string) {
+    if (kept.size === 0) return
+    const queued = new Set(
+      (await getOutbox().list()).filter((job) => job.canvasId === id).map((job) => job.revision)
+    )
+    for (const revision of kept) if (!queued.has(revision)) kept.delete(revision)
   }
 
   /** Tells the room its edits are saved once this tab's upload of all of them is on the server. */
@@ -271,6 +288,7 @@ export function followSaver(
       if (!id || event.documentId !== id) return
       void settleConflict(id)
       void markUploaded(id)
+      void forgetSettledKept(id)
     })
   )
   return savesForRoom

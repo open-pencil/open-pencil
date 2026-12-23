@@ -3,6 +3,7 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { createDeferred } from '@open-pencil/std/async'
 
+import { conflictChoices, resolveCloudConflict } from '@/app/cloud/documents/conflict'
 import { isRoomOwnConflict, roomSavesOf } from '@/app/cloud/rooms/saver'
 import type { EditorStore } from '@/app/editor/session'
 import * as sync from '@/app/storage/sync'
@@ -20,6 +21,7 @@ import {
   watchUploads
 } from '#tests/helpers/collab/saver'
 import { pairedRelays } from '#tests/helpers/storage/relay'
+import { drainStorageSync as drain, offeredConflict } from '#tests/helpers/storage/revisions'
 import { binding, setOnline, useStorageWindows } from '#tests/helpers/storage/windows'
 
 const storage = useStorageWindows()
@@ -440,5 +442,62 @@ describe('a room save another window’s engine runs', () => {
     other.post({ ...binding, kind: 'synced' })
 
     await until(() => !room.session.saves.unsaved())
+  })
+})
+
+describe('a room’s save its demoted tab keeps queued behind another window’s conflict', () => {
+  test('stays the room’s own for the choices, is not replaced on its own, and goes once settled', async () => {
+    const outside = await openWindow()
+    const inRoom = await openWindow()
+    // Revisions stored elsewhere are the document as it opened, which a tab can show.
+    const elsewhere = new Uint8Array(storage.stored())
+    storage.provider.saveElsewhere(binding.documentId, elsewhere)
+    setOnline(false)
+    editRoom(outside, 'Outside')
+    expect(await outside.saveFigFile()).toBe(true)
+    setOnline(true)
+    await drain()
+    const relay = await startRelay()
+    const room = openRoom(relay, inRoom, { documentId: binding.documentId, name: 'Grace' })
+    await until(() => room.session.roomHasDocument() && inRoom.state.autosaveEnabled)
+    await inRoom.whenSavesSettled()
+    await settle()
+    // The room's save takes the copy and sets the outside save aside, behind its conflict.
+    setOnline(false)
+    editRoom(inRoom, 'Room')
+    expect(await inRoom.saveFigFile()).toBe(true)
+    const roomSave = inRoom.getStorageSaveBase()?.localRevision
+    if (roomSave == null) throw new Error('Expected the room’s save')
+
+    // Another editor saves for the room; this tab keeps its save, which the copy holds, queued.
+    const drops = spyOn(sync, 'dropCanvasSaves')
+    joinFirstEditor(relay)
+    await until(() => drops.mock.calls.length > 0)
+    await Promise.all(drops.mock.results.map((result) => result.value))
+    expect((await getOutbox().list()).map((job) => job.revision)).toContain(roomSave)
+    expect(roomSavesOf(inRoom).has(roomSave)).toBe(true)
+
+    // A revision is stored meanwhile, the outside save gives way, and the room's save conflicts.
+    storage.provider.saveElsewhere(binding.documentId, elsewhere)
+    setOnline(true)
+    const replaces = spyOn(sync, 'replaceStoredVersion')
+    await resolveCloudConflict(
+      outside,
+      'use-cloud',
+      'Design (outside)',
+      await offeredConflict(binding.documentId)
+    )
+    await settle()
+    const offered = await offeredConflict(binding.documentId)
+    expect(offered.revision).toBe(roomSave)
+    expect(isRoomOwnConflict(binding.documentId, offered)).toBe(true)
+    expect(conflictChoices(inRoom, offered)).toEqual(['keep-both', 'use-mine'])
+    expect(replaces).not.toHaveBeenCalled()
+
+    // The person replaces with it, and once it uploads it is no longer the room’s.
+    await resolveCloudConflict(inRoom, 'use-mine', 'Design (room)', offered)
+    await settle()
+    expect(await queued()).toBe(0)
+    expect(roomSavesOf(inRoom).has(roomSave)).toBe(false)
   })
 })

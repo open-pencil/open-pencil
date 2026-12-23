@@ -121,10 +121,14 @@ async function savesToDrop(
 
 /**
  * Drops the queued uploads of a document's saves `revisions`, and what was kept of them, for edits
- * kept elsewhere; other saves of the document stay and upload in turn.
+ * kept elsewhere; other saves of the document stay and upload in turn. Returns those of
+ * `revisions` it kept, as the copy's while another save waits, which stay queued.
  */
-export async function dropCanvasSaves(canvasId: string, revisions: ReadonlySet<number>) {
-  if (revisions.size === 0) return
+export async function dropCanvasSaves(
+  canvasId: string,
+  revisions: ReadonlySet<number>
+): Promise<ReadonlySet<number>> {
+  if (revisions.size === 0) return new Set()
   const store = getLocalCanvasStore()
   const outbox = getOutbox()
   const dropped = await savesToDrop(canvasId, revisions)
@@ -136,6 +140,7 @@ export async function dropCanvasSaves(canvasId: string, revisions: ReadonlySet<n
   }
   // A save that waited behind one dropped, as behind a conflict, has no wake of its own coming.
   void kickSyncEngine()
+  return new Set([...revisions].filter((revision) => !dropped.has(revision)))
 }
 
 /**
