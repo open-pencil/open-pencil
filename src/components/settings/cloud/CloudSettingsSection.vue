@@ -94,7 +94,7 @@ async function remove() {
   const entry = removing.value?.entry
   removing.value = null
   if (!entry) return
-  if (!(await disconnectCloudServer(entry.id))) toast.error(t.value.settingsSignOutFailed)
+  if (!(await disconnectCloudServer(entry.id))) toast.error(t.value.settingsDisconnectSessionLeft)
 }
 </script>
 

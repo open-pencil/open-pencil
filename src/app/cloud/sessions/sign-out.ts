@@ -1,8 +1,9 @@
 import { signOutFromCloud } from '@open-pencil/cloud/client'
 import type { CloudDiscovery } from '@open-pencil/cloud/contract'
+import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
 import { leaveAfterSignOut } from '@/app/cloud-portal/site'
-import { IS_CLOUD_SITE } from '@/constants'
+import { IS_CLOUD_SITE, IS_TAURI } from '@/constants'
 
 import {
   findCloudServer,
@@ -12,12 +13,14 @@ import {
 } from '../servers/store'
 import {
   cloudConnection,
+  cloudFetch,
   cloudServerFetch,
+  discoverCloudServer,
   forgetCloudConnection,
   signedOutCloudConnection
 } from './connection'
 import { forgetCloudAccountCopies } from './forget'
-import { clearCloudSessionToken } from './token'
+import { clearCloudSessionToken, readCloudSessionToken } from './token'
 
 export type CloudSignOutDependencies = {
   revoke: typeof signOutFromCloud
@@ -40,7 +43,9 @@ export async function signOutOfCloud(
   discovery: CloudDiscovery,
   dependencies: CloudSignOutDependencies = defaults
 ): Promise<void> {
-  await dependencies.revoke(discovery, { fetch: cloudServerFetch(serverId) })
+  await withDeadline(DEADLINE_MS.request, () =>
+    dependencies.revoke(discovery, { fetch: cloudServerFetch(serverId) })
+  )
   await dependencies.clear(serverId)
   rememberCloudAccount(serverId, null)
   // Signed out, not checking: nothing else asks the server again until the window regains focus.
@@ -53,36 +58,64 @@ export async function signOutOfCloud(
   if (IS_CLOUD_SITE && isCloudSiteServer(serverId)) leaveAfterSignOut(discovery.localEditor)
 }
 
-/**
- * Whether a server may still hold a session of this app: any account it knows, even one waiting for
- * approval, terms, or a second step, or closed, unless the server said the session is over.
- */
-function mayHoldSession(serverId: string): boolean {
-  const { state, account } = cloudConnection(serverId)
-  if (state === 'expired' || state === 'signed-out') return false
-  return (account ?? findCloudServer(serverId)?.account ?? null) !== null
+export type CloudDisconnectDependencies = CloudSignOutDependencies & {
+  read(serverId: string): Promise<string | null>
+  deadlineMs: number
+}
+
+const disconnectDefaults: CloudDisconnectDependencies = {
+  ...defaults,
+  read: readCloudSessionToken,
+  deadlineMs: DEADLINE_MS.request
 }
 
 /**
- * Removes a server from the app, ending its session on the server first when there may be one. The
- * app forgets the server either way; the answer is false when the session could not be ended.
+ * Removes a server from the app, then ends its session on the server if there may be one. The app
+ * forgets the server first, so neither a slow server nor a new sign-in there while it answers is
+ * affected: the session ended is the one whose token was read here. The answer is false when that
+ * session may still be active.
  */
 export async function disconnectCloudServer(
   serverId: string,
-  dependencies: CloudSignOutDependencies = defaults
+  overrides: Partial<CloudDisconnectDependencies> = {}
 ): Promise<boolean> {
-  const { discovery } = cloudConnection(serverId)
-  let ended = true
-  if (discovery && mayHoldSession(serverId)) {
+  const server = findCloudServer(serverId)
+  if (!server) return true
+  const { revoke, clear, read, deadlineMs } = { ...disconnectDefaults, ...overrides }
+  const connection = cloudConnection(serverId)
+  // An expired account counts: another tab of this browser may have signed back in to it.
+  const hasAccount = (connection.account ?? server.account) !== null
+  const servesEditor = IS_CLOUD_SITE && isCloudSiteServer(serverId)
+  removeCloudServer(serverId)
+  forgetCloudConnection(serverId)
+
+  const endSession = async (): Promise<boolean> => {
     try {
-      await signOutOfCloud(serverId, discovery, dependencies)
+      let token: string | null
+      try {
+        token = await read(serverId)
+      } finally {
+        await clear(serverId).catch(() => undefined)
+      }
+      // Only a browser may hold a session without a token, in its cookie.
+      if (!token && (IS_TAURI || !hasAccount)) return true
+      const discovery = await withDeadline(deadlineMs, async (signal) => {
+        const found = connection.discovery ?? (await discoverCloudServer(server.url))
+        // Too late: the app already said the session may still be active.
+        signal.throwIfAborted()
+        await revoke(found, { fetch: cloudFetch, accessToken: token ?? undefined })
+        return found
+      })
+      if (servesEditor) leaveAfterSignOut(discovery.localEditor)
+      return true
     } catch (error) {
       console.warn('[Cloud] Could not end the session on the server', error)
-      ended = false
+      return false
     }
   }
-  await dependencies.clear(serverId).catch(() => undefined)
-  forgetCloudConnection(serverId)
-  removeCloudServer(serverId)
+  const forgetCopies = forgetCloudAccountCopies(serverId).catch((error: unknown) => {
+    console.warn('[Cloud] Could not forget the account on this device', error)
+  })
+  const [ended] = await Promise.all([endSession(), forgetCopies])
   return ended
 }
