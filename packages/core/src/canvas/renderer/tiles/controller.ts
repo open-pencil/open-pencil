@@ -6,7 +6,9 @@ import { rendererNow } from '#core/canvas/renderer/clock'
 import { navigating } from '#core/canvas/renderer/navigation'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 
+import { AwaitingTiles } from './awaiting'
 import {
+  type InvalidationReason,
   type CachedTile,
   TileImageCache,
   viewportTileBytes,
@@ -16,22 +18,25 @@ import {
 import { ChangePresentation } from './changes'
 import { TilePageContent } from './content'
 import { TileCostModel } from './cost'
-import type { TiledSceneFrameResult } from './frame'
+import { emptyFrameResult, frameViewport, type TiledSceneFrameResult } from './frame'
 import { exactTileLevel, type TileKey, tileLevel, type TileWorldBounds } from './geometry'
 import { LevelPresentation } from './levels'
 import { type TilePlan, planTiles, type TilePlanOptions, standInLookup } from './planner'
 import { drawPresentation, resolveVisible, type VisiblePresentation } from './presentation'
+import { RecordingProgress } from './progress'
 import {
   childTileKeys,
   deleteRenderedTile,
   downsampleTile,
+  drawTile,
   estimateTileCost,
+  isDrawnTile,
   recordTilePictures,
-  renderTile,
+  type RenderedTile,
   tileJobResult,
   type TileRecordingProgress
 } from './render'
-import { emptyTileSchedulerMetrics, TileScheduler, type TileJob } from './scheduler'
+import { TileScheduler, type TileJob } from './scheduler'
 import { awaitsRedraw, type ReadyPageTiles } from './snapshot'
 import {
   addBackgroundStages,
@@ -80,16 +85,12 @@ export class TiledSceneController {
    * out; a test reads it to prove a gesture rebuilt none.
    */
   visibleTilesRendered = 0
-  visibleTileProgress = 0
-  private readonly nodesRecordedThisPass = new Set<string>()
-  private readonly decodedPreviewKeys = new Set<string>()
-  private passFontGeneration: number | null = null
+  private readonly progress = new RecordingProgress()
   private readonly now: () => number
   /** The dot grid the cached tiles were painted with, which a document kind change replaces. */
   private dotGrid: number | null = null
   /** The page colour under the cached tiles, which a theme or page background change replaces. */
   private pageColor = ''
-  private navigationGeneration = -1
   private navigationActive = false
   private cancelledJobs = 0
   private lastCoveredGeneration = ''
@@ -112,6 +113,7 @@ export class TiledSceneController {
   private readonly recordingProgress: TileRecordingProgress = new WeakMap()
   private readonly tileCache = new TileImageCache()
   private readonly surfacePool = new TileSurfacePool()
+  readonly awaiting = new AwaitingTiles(this.surfacePool)
   private readonly scheduler: TileScheduler
   private readonly costs = new TileCostModel()
   private readonly content: TilePageContent
@@ -125,12 +127,12 @@ export class TiledSceneController {
       budgetMs: TILE_FRAME_BUDGET_MS,
       maximumJobsPerFrame: MAXIMUM_TILE_JOBS_PER_FRAME
     })
-    this.content = new TilePageContent(this.now, this.pictureCache, this.tileCache)
+    this.content = new TilePageContent(this.now, this.pictureCache, this.tileCache, this.awaiting)
     this.changes = new ChangePresentation(this.tileCache, this.now)
   }
 
-  invalidateNode(nodeId: string, graph?: SceneGraph): void {
-    this.content.invalidateNode(nodeId, graph)
+  invalidateNode(nodeId: string, graph?: SceneGraph, reason?: InvalidationReason): void {
+    this.content.invalidateNode(nodeId, graph, reason)
   }
 
   /**
@@ -145,6 +147,11 @@ export class TiledSceneController {
       return
     }
     this.content.invalidateStructure(nodeId, parentId)
+  }
+
+  /** Grows with each visible tile rendered and each frame that records part of one. */
+  get visibleTileProgress(): number {
+    return this.progress.count
   }
 
   /**
@@ -181,17 +188,19 @@ export class TiledSceneController {
    * zoom level moves the quantized step at or above the scale, whose tiles outlive the frame and
    * stand in, scaled by a fifth at most, until the exact level is complete; the retained backing
    * plays no part. Idle time builds a pyramid of downsampled copies and a scene-rendered
-   * backdrop around the viewport, so a zoom out finds scaled stand-ins.
+   * backdrop around the viewport, so a zoom out finds scaled stand-ins. `beginScene` draws what
+   * lies behind the tiles, once they are rendered: a tile set aside while its programs compile
+   * takes everything recorded before it along, and the screen must not wait for them.
    */
   renderFrame(
     renderer: SkiaRenderer,
     canvas: Canvas,
     graph: SceneGraph,
     contentGeneration: number,
-    navigationGeneration: number
+    navigationGeneration: number,
+    beginScene?: () => void
   ): TiledSceneFrameResult {
     this.tileCache.beginFrame()
-    this.navigationGeneration = navigationGeneration
     this.navigationActive = navigating(renderer.navigationPhase)
     const { r, g, b, a } = renderer.pageColor
     const pageColor = `${r},${g},${b},${a}`
@@ -201,14 +210,12 @@ export class TiledSceneController {
       this.pageColor = pageColor
     }
     this.prepareGeneration(renderer, graph, contentGeneration, navigationGeneration)
-    const viewport = {
-      minX: -renderer.panX / renderer.zoom,
-      minY: -renderer.panY / renderer.zoom,
-      maxX: (-renderer.panX + renderer.viewportWidth) / renderer.zoom,
-      maxY: (-renderer.panY + renderer.viewportHeight) / renderer.zoom
-    }
+    const viewport = frameViewport(renderer)
     const index = this.content.index
-    if (!index || !renderer.pageId) return this.emptyResult()
+    if (!index || !renderer.pageId) {
+      beginScene?.()
+      return emptyFrameResult()
+    }
 
     // A zoom in motion changes the exact level every frame, and a tile rendered at it is obsolete
     // within a few frames, so while the level moves the frame renders the quantized step at or
@@ -229,11 +236,13 @@ export class TiledSceneController {
       contentGeneration,
       navigationGeneration
     )
+    const budgetMs = this.navigationActive ? NAVIGATION_TILE_BUDGET_MS : TILE_FRAME_BUDGET_MS
+    const awaitedMs = this.submitAwaiting(budgetMs)
     const plan = planTiles(this.tileCache, planOptions)
-    this.scheduler.enqueue(plan.jobs)
+    this.enqueue(plan.jobs)
     const metrics = this.scheduler.runFrame(
       (job, remainingMs) => this.executeJob(renderer, graph, index, job, remainingMs),
-      this.navigationActive ? NAVIGATION_TILE_BUDGET_MS : TILE_FRAME_BUDGET_MS,
+      Math.max(0, budgetMs - awaitedMs),
       this.firstJobLimit()
     )
     metrics.cancelledJobs += this.cancelledJobs
@@ -247,7 +256,7 @@ export class TiledSceneController {
     // the frame's work to learn whether anything remains for the next frame, and to queue it.
     // While moving, only the visible tiles are planned, and the frame does not re-plan.
     const next = this.navigationActive ? plan : planTiles(this.tileCache, planOptions)
-    if (!this.navigationActive) this.scheduler.enqueue(next.jobs)
+    if (!this.navigationActive) this.enqueue(next.jobs)
 
     const visible = planTiles(
       this.tileCache,
@@ -271,6 +280,7 @@ export class TiledSceneController {
       panning,
       viewport
     )
+    beginScene?.()
     canvas.save()
     // Snapped to device pixels, an exact tile lands texel on pixel and copies rather than samples.
     canvas.translate(
@@ -294,6 +304,7 @@ export class TiledSceneController {
       uncoveredContentAreaCount: presentation.uncoveredContent,
       covered
     })
+    this.awaiting.endFrame(covered)
     const settledGenerationKey = `${navigationGeneration}:${contentGeneration}`
     if (covered && !this.navigationActive && this.lastCoveredGeneration !== settledGenerationKey) {
       this.lastCoveredGeneration = settledGenerationKey
@@ -312,7 +323,8 @@ export class TiledSceneController {
       covered,
       pending: visiblePending || !covered,
       backgroundPending:
-        !this.navigationActive && (this.scheduler.pending() > 0 || this.backgroundWaiting),
+        !this.navigationActive &&
+        (this.scheduler.pending() > 0 || this.awaiting.size() > 0 || this.backgroundWaiting),
       metrics,
       fallbackTileCount: presentation.fallback.length,
       uncoveredAreaCount: presentation.uncovered,
@@ -361,6 +373,7 @@ export class TiledSceneController {
 
   invalidate(): void {
     this.cancelledJobs += this.scheduler.clear()
+    this.awaiting.abandon()
     this.content.reset()
     this.lastCoveredGeneration = ''
     this.lastLevel = null
@@ -374,16 +387,15 @@ export class TiledSceneController {
 
   private redrawFromScratch(): void {
     this.invalidate()
-    this.decodedPreviewKeys.clear()
-    this.startRecordingPass()
+    this.progress.reset()
   }
 
   destroy(): void {
     this.invalidate()
-    this.decodedPreviewKeys.clear()
+    this.progress.reset()
     this.cancelledJobs = 0
-    this.navigationGeneration = -1
     this.navigationActive = false
+    this.awaiting.clear()
     this.surfacePool.clear()
   }
 
@@ -460,7 +472,30 @@ export class TiledSceneController {
     this.backgroundWaiting = !this.navigationActive && !this.backgroundSaturated && !quiet
     if (background) addBackgroundStages(planOptions, stages)
     this.tileCache.watchLevels(plannedTileLevels(level, stages))
+    this.awaiting.beginFrame(
+      standInLookup(this.tileCache, pageId, level, index.bounds(), 'unedited')
+    )
     return { planOptions, background }
+  }
+
+  /** Queues the jobs whose tiles are not already drawn and waiting for their programs. */
+  private enqueue(jobs: TileJob[]): void {
+    this.scheduler.enqueue(this.awaiting.withoutWaiting(jobs))
+  }
+
+  /** Installs the waiting tiles whose programs are ready, and returns the time it took. */
+  submitAwaiting(budgetMs = TILE_FRAME_BUDGET_MS): number {
+    if (this.awaiting.size() === 0) return 0
+    const startedAt = this.now()
+    this.awaiting.submitReady(
+      () => this.now() - startedAt < budgetMs,
+      (tile, { contentGeneration, visible, drawnInMs }) => {
+        const elapsed = drawnInMs + tile.flushMs + tile.snapshotMs
+        this.costs.record(tile.key, elapsed, tile.chunkCount)
+        this.installTile(tile, contentGeneration, visible)
+      }
+    )
+    return this.now() - startedAt
   }
 
   private executeJob(
@@ -470,6 +505,8 @@ export class TiledSceneController {
     job: TileJob,
     remainingMs: number
   ) {
+    // Earlier jobs of the batch filled the queue: the next plan asks for this tile again.
+    if (!this.awaiting.hasRoomFor(job)) return { renderMs: 0, overBudget: false, awaiting: true }
     const startedAt = this.now()
     if (
       job.kind !== 'downsample' &&
@@ -480,29 +517,37 @@ export class TiledSceneController {
     const tile =
       job.kind === 'downsample'
         ? this.downsample(renderer, job)
-        : renderTile(renderer, graph, index, job.key, this.pictureCache, this.surfacePool)
+        : drawTile(renderer, graph, index, job.key, this.pictureCache, this.surfacePool)
     if (!tile) return { renderMs: 0, overBudget: job.kind !== 'downsample' }
-    if (job.kind !== 'downsample') {
-      this.costs.record(job.key, this.now() - startedAt, tile.chunkCount)
+    const { contentGeneration } = job
+    const visible = isVisibleJob(job)
+    const rendered = isDrawnTile(tile) ? this.awaiting.submit(tile, job) : tile
+    const elapsed = this.now() - startedAt
+    if (!rendered && isDrawnTile(tile)) {
+      this.awaiting.add({ tile, contentGeneration, visible, drawnInMs: elapsed })
+      return { renderMs: elapsed, overBudget: false, awaiting: true }
     }
-    if (
-      job.navigationGeneration !== this.navigationGeneration ||
-      job.contentGeneration !== this.content.generation
-    ) {
+    if (!rendered) return { renderMs: elapsed, overBudget: false }
+    if (job.kind !== 'downsample') this.costs.record(job.key, elapsed, rendered.chunkCount)
+    this.installTile(rendered, contentGeneration, visible)
+    return tileJobResult(rendered, TILE_FRAME_BUDGET_MS)
+  }
+
+  /** Keeps a rendered tile, unless the content changed since it was drawn. */
+  private installTile(tile: RenderedTile, contentGeneration: number, visible: boolean): void {
+    if (contentGeneration !== this.content.generation) {
       deleteRenderedTile(tile)
-      return tileJobResult(tile, TILE_FRAME_BUDGET_MS)
+      return
     }
     this.tileCache.takeWatchedEvictions()
-    this.tileCache.install(tile, job.contentGeneration)
-    if (isVisibleJob(job)) {
+    this.tileCache.install(tile, contentGeneration)
+    if (visible) {
       this.visibleTilesRendered++
-      this.visibleTileProgress++
-      this.startRecordingPass()
-    }
-    if (!isVisibleJob(job) && this.tileCache.takeWatchedEvictions() > 0) {
+      this.progress.advance()
+      this.progress.startPass()
+    } else if (this.tileCache.takeWatchedEvictions() > 0) {
       this.backgroundSaturated = true
     }
-    return tileJobResult(tile, TILE_FRAME_BUDGET_MS)
   }
 
   private recordPictures(
@@ -512,8 +557,8 @@ export class TiledSceneController {
     job: TileJob,
     remainingMs: number
   ): boolean {
-    this.startRecordingPassForNewFonts(renderer)
-    const nodesBefore = this.nodesRecordedThisPass.size
+    this.progress.useFonts(renderer.fontGeneration)
+    const nodesBefore = this.progress.recordedNodes()
     const complete = recordTilePictures(
       renderer,
       graph,
@@ -523,38 +568,15 @@ export class TiledSceneController {
       job.key,
       { now: this.now, remainingMs },
       (chunk) => {
-        if (isVisibleJob(job)) {
-          this.nodesRecordedThisPass.add(chunk.nodeId)
-        }
+        if (isVisibleJob(job)) this.progress.recordNode(chunk.nodeId)
       }
     )
-    if (!complete && this.nodesRecordedThisPass.size > nodesBefore) {
-      this.visibleTileProgress++
-    }
+    if (!complete && this.progress.recordedNodes() > nodesBefore) this.progress.advance()
     return complete
   }
 
-  private startRecordingPass(): void {
-    this.nodesRecordedThisPass.clear()
-  }
-
   startRecordingPassForPreviews(previewKeys: ReadonlySet<string>): void {
-    const firstDecodes = [...previewKeys].filter((key) => !this.decodedPreviewKeys.has(key))
-    if (firstDecodes.length === 0) {
-      return
-    }
-    for (const key of firstDecodes) {
-      this.decodedPreviewKeys.add(key)
-    }
-    this.startRecordingPass()
-  }
-
-  private startRecordingPassForNewFonts(renderer: SkiaRenderer): void {
-    if (renderer.fontGeneration === this.passFontGeneration) {
-      return
-    }
-    this.passFontGeneration = renderer.fontGeneration
-    this.startRecordingPass()
+    this.progress.decodePreviews(previewKeys)
   }
 
   /** Null when a child has gone since the job was planned; the next plan decides again. */
@@ -571,17 +593,5 @@ export class TiledSceneController {
   /** Whether the cache holds a fresh tile for `key`. */
   isRendered(key: TileKey): boolean {
     return this.tileCache.getIfPresent(key)?.contentGeneration === this.content.generation
-  }
-
-  private emptyResult(): TiledSceneFrameResult {
-    return {
-      covered: false,
-      pending: false,
-      backgroundPending: false,
-      metrics: emptyTileSchedulerMetrics(),
-      fallbackTileCount: 0,
-      uncoveredAreaCount: 1,
-      uncoveredContentAreaCount: 1
-    }
   }
 }
