@@ -306,12 +306,27 @@ test('a rotated image keeps its rendered Fill placement when converted by the pi
   await page.getByRole('option', { name: 'Crop', exact: true }).click()
 
   await expect
-    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.imageCropEdit))
+    .poll(() =>
+      page.evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        const nodeId = store && [...store.state.selectedIds][0]
+        const node = nodeId ? store.graph.getNode(nodeId) : null
+        return {
+          nodeId,
+          imageScaleMode: node?.fills[0]?.imageScaleMode,
+          edit: store?.state.imageCropEdit
+        }
+      })
+    )
     .toMatchObject({
       nodeId: original.nodeId,
-      paint: 'fills',
-      index: 0,
-      aspectRatio: 'original'
+      imageScaleMode: 'CROP',
+      edit: {
+        nodeId: original.nodeId,
+        paint: 'fills',
+        index: 0,
+        aspectRatio: 'original'
+      }
     })
   await expect(page.getByTestId('fill-picker-crop-controls')).toBeVisible()
 

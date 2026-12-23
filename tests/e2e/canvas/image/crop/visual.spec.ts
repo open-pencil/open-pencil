@@ -99,18 +99,17 @@ function sideHandleProbe(
 }
 
 for (const [name, preset] of cases) {
-  test(`${name} crop overlay`, async () => {
+  test(`${name} crop overlay`, async ({ page: _page }, testInfo) => {
+    testInfo.snapshotSuffix = ''
     const scene = await crop.show(preset, { zoom: 1, panX: 0, panY: 0 })
     await crop.enterByDoubleClick(scene)
     await expect.poll(() => crop.edit()).toMatchObject({ nodeId: scene.nodeId })
     await editor.canvas.waitForRender()
     editor.canvas.assertNoErrors()
-    if (process.platform === 'win32') {
-      const snapshot = await editor.canvas.screenshotCanvasRegion()
-      expect(snapshot).toMatchSnapshot(`image-crop-${name}.png`, {
-        maxDiffPixelRatio: 0.01
-      })
-    }
+    const snapshot = await editor.canvas.screenshotCanvasRegion()
+    expect(snapshot).toMatchSnapshot(`image-crop-${name}.png`, {
+      maxDiffPixelRatio: 0.01
+    })
     const layout = await crop.layout()
     if (!layout) throw new Error('Missing crop overlay layout')
     const bounds = await editor.canvas.canvas.boundingBox()
