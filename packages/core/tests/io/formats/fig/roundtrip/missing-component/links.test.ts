@@ -202,6 +202,20 @@ describe('copies of an instance whose component the file lacks', () => {
     expect(await assignmentsWritten(graph)).toEqual([undefined, undefined])
   })
 
+  test('keep no saved value the component dropped before the instance was made', async () => {
+    const { graph } = await opened()
+    const badge = layer(graph, 'Badge')
+    graph.updateNode(layer(graph, 'Adjusted icon', badge.id).id, {
+      componentPropertyAssignments: {}
+    })
+    const made = graph.createInstance(badge.id, graph.getPages()[0].id)
+    if (!made) {
+      throw new Error('No instance')
+    }
+    graph.detachInstance(made.id)
+    expect(await assignmentsWritten(graph)).toEqual([undefined, undefined])
+  })
+
   test('keep naming it when pasted in the same document', async () => {
     const editor = await opened()
     editor.select([inPlacedBadge(editor.graph).id])
