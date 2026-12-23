@@ -15,7 +15,16 @@ const STORAGE_KEY = 'open-pencil:themes:v1'
  * and a write of them can neither carry stale settings nor fail a settings write. Every read, one
  * from another tab included, goes through the schema, which keeps each theme that reads.
  */
+/** Why the last write of the list failed, until the next one; storage that is full refuses it. */
+let lastWriteError: unknown = null
+
 export const customThemes = useLocalStorage<ThemeDefinition[]>(STORAGE_KEY, [], {
+  // Written as it changes, so a save knows at once whether the theme was kept.
+  flush: 'sync',
+  onError: (error) => {
+    lastWriteError = error
+    console.warn('Could not keep the themes on this device', error)
+  },
   serializer: {
     read: (text) => {
       const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), customThemesSchema), text)
@@ -29,16 +38,29 @@ function stored(): ThemeDefinition[] {
   return toRaw(customThemes.value)
 }
 
+/** Writes the list and reports whether storage kept it; a refused write puts the old list back. */
+function write(next: ThemeDefinition[]): boolean {
+  const before = stored()
+  lastWriteError = null
+  customThemes.value = next
+  if (lastWriteError === null) return true
+  customThemes.value = before
+  return false
+}
+
 /**
- * Adds a theme of the person's own, or replaces the one with its id; a theme moved to the other
- * appearance stops being the choice of the one that used it.
+ * Adds a theme of the person's own, or replaces the one with its id, and reports whether it was
+ * kept; a theme moved to the other appearance stops being the choice of the one that used it.
  */
-export function saveCustomTheme(theme: ThemeDefinition): void {
+export function saveCustomTheme(theme: ThemeDefinition): boolean {
   const list = stored()
   const previous = list.find((candidate) => candidate.id === theme.id)
-  customThemes.value = previous
-    ? list.map((candidate) => (candidate.id === theme.id ? theme : candidate))
-    : [...list, theme]
+  const kept = write(
+    previous
+      ? list.map((candidate) => (candidate.id === theme.id ? theme : candidate))
+      : [...list, theme]
+  )
+  if (!kept) return false
   if (
     previous &&
     previous.appearance !== theme.appearance &&
@@ -49,6 +71,7 @@ export function saveCustomTheme(theme: ThemeDefinition): void {
       DEFAULT_APP_PREFERENCES.appearance.themes[previous.appearance]
     )
   }
+  return true
 }
 
 /** Removes a theme of the person's own; an appearance that used it goes back to its built-in theme. */
@@ -59,5 +82,5 @@ export function deleteCustomTheme(id: string): void {
       updateThemeChoice(appearance, DEFAULT_APP_PREFERENCES.appearance.themes[appearance])
     }
   }
-  customThemes.value = stored().filter((theme) => theme.id !== id)
+  write(stored().filter((theme) => theme.id !== id))
 }

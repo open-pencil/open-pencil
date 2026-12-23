@@ -29,6 +29,8 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
   const heading = ref('')
   const base = shallowRef<ThemeDefinition>({ id: '', name: '', appearance: 'dark' })
   const fileFailure = ref<ThemeFileFailure>(null)
+  /** The editor's theme could not be kept on this device, so the editor stays open. */
+  const saveFailed = ref(false)
 
   /** The theme being edited, its name as typed; the editor writes it back whole. */
   const draft = computed<ThemeDefinition>({
@@ -44,14 +46,16 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
     // objects are plain too.
     base.value = structuredClone(toRaw(theme))
     nameForm.reset(theme.name)
+    saveFailed.value = false
     heading.value = title
     editing.value = true
   }
 
-  /** Keeps the theme as one's own and uses it for its appearance. */
-  function use(theme: ThemeDefinition): void {
-    saveCustomTheme(theme)
+  /** Keeps the theme as one's own and uses it for its appearance, if storage keeps it. */
+  function use(theme: ThemeDefinition): boolean {
+    if (!saveCustomTheme(theme)) return false
     updateThemeChoice(theme.appearance, theme.id)
+    return true
   }
 
   return {
@@ -61,6 +65,7 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
     nameError: nameForm.error,
     blurName: nameForm.blur,
     fileFailure,
+    saveFailed,
     create: (appearance: ThemeAppearance) =>
       openEditor(
         { id: newThemeId(), name: messages.value.themeNew, appearance },
@@ -81,8 +86,8 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
       // Checking the field first shows its error; a refused submit alone records none.
       await nameForm.blur()
       await nameForm.handleSubmit(({ name }) => {
-        use({ ...base.value, name })
-        editing.value = false
+        saveFailed.value = !use({ ...base.value, name })
+        if (!saveFailed.value) editing.value = false
       })()
     },
     remove: (theme: ThemeDefinition) => deleteCustomTheme(theme.id),
@@ -96,8 +101,7 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
         return
       }
       const theme = parseThemeFile(text)
-      fileFailure.value = theme ? null : 'import'
-      if (theme) use(theme)
+      fileFailure.value = theme && use(theme) ? null : 'import'
     },
     async exportFile(theme: ThemeDefinition): Promise<void> {
       try {

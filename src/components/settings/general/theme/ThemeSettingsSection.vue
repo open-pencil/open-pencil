@@ -102,6 +102,7 @@ function confirmDelete(): void {
     v-model:theme="themes.draft.value"
     :heading="themes.heading.value"
     :name-error="themes.nameError.value"
+    :save-error="themes.saveFailed.value ? messages.themeSaveFailed : undefined"
     @save="themes.save"
     @blur-name="themes.blurName"
   />

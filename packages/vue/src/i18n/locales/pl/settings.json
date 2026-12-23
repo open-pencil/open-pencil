@@ -112,6 +112,7 @@
   "themeDeleteDescription": "Wyglądy, które używają tego motywu, wrócą do wbudowanego.",
   "themeImportFailed": "Ten plik nie zawiera motywu OpenPencil.",
   "themeExportFailed": "Nie udało się zapisać motywu.",
+  "themeSaveFailed": "To urządzenie nie mogło zachować motywu. Usuń motywy, których już nie używasz, i spróbuj ponownie.",
   "toolbar": "Pasek narzędzi",
   "toolbarDescription": "Przeciągaj narzędzia, aby zmienić ich kolejność, i upuść jedno na drugie, aby umieścić je w jednym menu. Ukryte narzędzia zachowują skróty.",
   "toolbarShow": "Pokaż {tool}",

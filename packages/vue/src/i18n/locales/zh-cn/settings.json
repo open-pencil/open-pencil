@@ -112,6 +112,7 @@
   "themeDeleteDescription": "使用此主题的外观将恢复为内置主题。",
   "themeImportFailed": "此文件不包含 OpenPencil 主题。",
   "themeExportFailed": "无法保存主题。",
+  "themeSaveFailed": "此设备无法保存该主题。请删除不再使用的主题，然后重试。",
   "toolbar": "工具栏",
   "toolbarDescription": "拖动工具以重新排序，将一个工具拖到另一个上即可放入同一菜单。隐藏的工具仍保留快捷键。",
   "toolbarShow": "显示{tool}",

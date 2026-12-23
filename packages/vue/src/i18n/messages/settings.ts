@@ -64,6 +64,8 @@ export const settingsMessageDefaults = {
   themeDeleteDescription: 'Appearances that use this theme go back to the built-in one.',
   themeImportFailed: 'This file does not hold an OpenPencil theme.',
   themeExportFailed: 'The theme could not be saved.',
+  themeSaveFailed:
+    'This device could not keep the theme. Delete themes you no longer use, then try again.',
   toolbar: 'Toolbar',
   toolbarDescription:
     'Drag tools to reorder them, and drop one onto another to put both in a menu. Hidden tools keep their shortcuts.',
