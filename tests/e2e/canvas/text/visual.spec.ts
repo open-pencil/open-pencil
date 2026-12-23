@@ -112,7 +112,7 @@ test('text decoration styles and OpenType features', async () => {
         y: 92,
         textDecoration: 'UNDERLINE' as const,
         textDecorationStyle: 'WAVY' as const,
-        textDecorationThickness: 2,
+        textDecorationThickness: { value: 2, unit: 'PIXELS' as const },
         textDecorationFills: [
           {
             type: 'SOLID' as const,
@@ -127,7 +127,7 @@ test('text decoration styles and OpenType features', async () => {
         y: 142,
         textDecoration: 'UNDERLINE' as const,
         textDecorationStyle: 'DOTTED' as const,
-        textDecorationThickness: 2.5,
+        textDecorationThickness: { value: 2.5, unit: 'PIXELS' as const },
         textDecorationFills: [
           {
             type: 'SOLID' as const,

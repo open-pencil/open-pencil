@@ -21,7 +21,8 @@ test.describe('typography details', () => {
     const underlined = await text.details()
     expect(underlined.textDecoration).toBe('UNDERLINE')
     expect(underlined.textDecorationStyle).toBe('WAVY')
-    expect(underlined.textDecorationThickness).toBeGreaterThan(0)
+    expect(underlined.textDecorationThickness?.unit).toBe('PIXELS')
+    expect(underlined.textDecorationThickness?.value).toBeGreaterThan(0)
     expect(underlined.textDecorationFills).toHaveLength(1)
     await expect(typography.getByRole('button', { name: 'Remove decoration color' })).toBeVisible()
 
@@ -30,6 +31,22 @@ test.describe('typography details', () => {
 
     await typography.getByRole('button', { name: /^Underline/ }).click()
     await expect(settings).toHaveCount(0)
+  })
+
+  test('underline offset takes a percent of the font size', async ({ page }) => {
+    const text = typeDetailsDriver(page)
+    await text.open()
+    const typography = page.getByRole('region', { name: 'Typography' })
+    await typography.getByRole('button', { name: /^Underline/ }).click()
+    const offset = typography.locator('[data-property="textUnderlineOffset"]')
+    await offset.click()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.type('25%')
+    await page.keyboard.press('Enter')
+    expect((await text.details()).textUnderlineOffset).toEqual({ value: 25, unit: 'PERCENT' })
+    await expect(offset).toContainText('%')
+    await text.undo()
+    expect((await text.details()).textUnderlineOffset).toBeNull()
   })
 
   test('vertical trim sets cap height to baseline, and undoes', async ({ page }) => {

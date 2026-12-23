@@ -36,6 +36,7 @@ import {
   lineHeightToCSS,
   showsOnlyShaders
 } from './css'
+import { decorationCSS, followsFontSize } from './decoration'
 import type { FieldCSS } from './paint-style'
 
 /** The character styles CSS writes, as a text layer and its runs hold them. */
@@ -175,31 +176,6 @@ function styledRanges(node: SceneNode): StyledRange[] {
   )
 }
 
-/** Underline or strikethrough as CSS writes it: Figma's offset is CSS's, from the baseline. */
-function decorationCSS(style: CharacterStyle, profile: ColorProfile): DesignStyleDeclaration {
-  if (style.textDecoration === 'NONE') return {}
-  const underline = style.textDecoration === 'UNDERLINE'
-  const css: DesignStyleDeclaration = {
-    'text-decoration-line': underline ? 'underline' : 'line-through'
-  }
-  if (style.textDecorationStyle !== 'SOLID') {
-    css['text-decoration-style'] = style.textDecorationStyle.toLowerCase()
-  }
-  const color = fillToCSS(
-    style.textDecorationFills.find((fill) => fill.visible),
-    profile
-  )
-  if (color) css['text-decoration-color'] = color
-  if (style.textDecorationThickness !== null) {
-    css['text-decoration-thickness'] = px(style.textDecorationThickness)
-  }
-  if (underline && style.textUnderlineOffset !== null) {
-    css['text-underline-offset'] = px(style.textUnderlineOffset)
-  }
-  if (underline && !style.textDecorationSkipInk) css['text-decoration-skip-ink'] = 'none'
-  return css
-}
-
 function characterCSS(
   style: CharacterStyle,
   decorated: boolean,
@@ -264,7 +240,8 @@ function differing(
 
 /**
  * Whether the text decorates every character alike. CSS draws an element's decoration through
- * its descendants, which cannot take it off, so mixed decorations go on the spans instead.
+ * its descendants, which cannot take it off, so mixed decorations go on the spans instead, as do
+ * percent lengths over characters of other sizes than the text's.
  */
 function uniformDecoration(
   node: SceneNode,
@@ -273,8 +250,13 @@ function uniformDecoration(
 ): boolean {
   const decorations = ranges
     .filter((range) => node.text.slice(range.start, range.end).replaceAll('\n', '') !== '')
-    .map((range) => decorationCSS(range.style, profile))
-  return decorations.every((decoration) => isEqual(decoration, decorations[0]))
+    .map(({ style }) => ({
+      css: decorationCSS(style, profile),
+      fontSize: followsFontSize(style) ? style.fontSize : node.fontSize
+    }))
+  return decorations.every(
+    ({ css, fontSize }) => isEqual(css, decorations[0].css) && fontSize === node.fontSize
+  )
 }
 
 interface TextProjection {

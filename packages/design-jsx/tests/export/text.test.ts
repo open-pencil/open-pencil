@@ -107,7 +107,7 @@ describe('rich text export', () => {
       textDecoration: 'UNDERLINE',
       textDecorationStyle: 'DOTTED',
       textDecorationFills: [colorToFill('#EE2222')],
-      textDecorationThickness: 2,
+      textDecorationThickness: pixelLength(2),
       textDecorationSkipInk: false,
       styleRuns: [
         {
@@ -117,14 +117,14 @@ describe('rich text export', () => {
             textDecorationStyle: 'WAVY',
             textDecorationFills: [],
             textDecorationThickness: null,
-            textUnderlineOffset: 3,
+            textUnderlineOffset: percentLength(25),
             textDecorationSkipInk: true
           }
         }
       ]
     })
     expect(code).toBe(
-      '<Text name="Note" color="#000000" textDecoration="underline" textDecorationStyle="dotted" textDecorationColor="#EE2222" textDecorationThickness={2} textDecorationSkipInk={false}>a<Span textDecorationStyle="wavy" textDecorationColor="currentColor" textDecorationThickness="auto" textUnderlineOffset={3} textDecorationSkipInk>b</Span></Text>'
+      '<Text name="Note" color="#000000" textDecoration="underline" textDecorationStyle="dotted" textDecorationColor="#EE2222" textDecorationThickness={2} textDecorationSkipInk={false}>a<Span textDecorationStyle="wavy" textDecorationColor="currentColor" textDecorationThickness="auto" textUnderlineOffset="25%" textDecorationSkipInk>b</Span></Text>'
     )
   })
 
