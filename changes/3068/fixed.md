@@ -1,3 +1,3 @@
 - Flattening, outlining, or replacing a main component that has instances keeps the instances working and the document saveable (#3068).
 - Deleting a variant that has instances keeps its component set's non-variant properties, which still switch those instances after the file is saved and opened again (#3068).
-- A `.fig` file saved after moving a variant out of its component set opens again (#3068).
+- A `.fig` file saved after moving a variant out of its component set, or after deleting one whose property shares an id with a variable mode, opens again in OpenPencil (#3068).
