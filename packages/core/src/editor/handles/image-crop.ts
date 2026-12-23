@@ -39,13 +39,17 @@ function reconcileImageCropPaintIdentity(ctx: EditorContext, edit: ImageCropEdit
   const paints = node?.[edit.paint]
   const paint = paints?.[edit.index]
   if (!node || !paints || !paint) return false
+  if (edit.paintListLength !== paints.length) return false
   const identity = imageCropPaintIdentity(paint)
   if (identity === edit.paintIdentity) return true
-  const oldTargetMoved = paints.some(
-    (candidate, index) =>
-      index !== edit.index && imageCropPaintIdentity(candidate) === edit.paintIdentity
+  if (
+    !ctx.undo.isReplaying ||
+    paints.some(
+      (candidate, index) =>
+        index !== edit.index && imageCropPaintIdentity(candidate) === edit.paintIdentity
+    )
   )
-  if (edit.paintListLength !== paints.length || oldTargetMoved) return false
+    return false
   ctx.state.imageCropEdit = {
     ...edit,
     paintIdentity: identity,

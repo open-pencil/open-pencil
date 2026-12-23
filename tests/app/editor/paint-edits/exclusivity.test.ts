@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
+import { toUint8Array } from 'js-base64'
 import { effectScope, nextTick, ref } from 'vue'
 
+import { activatePaintEdit } from '@open-pencil/core'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { uniformMesh } from '@open-pencil/scene-graph/mesh'
 
@@ -24,6 +26,18 @@ const GRADIENT: Fill = {
     { color: { r: 1, g: 1, b: 1, a: 1 }, position: 1 }
   ]
 }
+const PNG = toUint8Array(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+)
+const CROP: Fill = {
+  type: 'IMAGE',
+  color: COLOR,
+  opacity: 1,
+  visible: true,
+  imageHash: 'crop-photo',
+  imageScaleMode: 'CROP',
+  imageTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+}
 
 const stores: EditorStore[] = []
 afterEach(() => {
@@ -32,6 +46,7 @@ afterEach(() => {
 
 function setup(fills: Fill[] = [structuredClone(GRADIENT)]) {
   const graph = new SceneGraph()
+  graph.images.set('crop-photo', PNG)
   const node = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
     width: 160,
     height: 100,
@@ -116,6 +131,46 @@ describe('paint edit exclusivity', () => {
     const scope = effectScope()
     scope.run(() => useBlurRampEditing(expanded))
     expanded.value = 0
+    await nextTick()
+
+    expect(store.state.blurRampEdit).not.toBeNull()
+    expect(store.state.imageCropEdit).toBeNull()
+    scope.stop()
+  })
+
+  test('an unchanged expanded blur does not reclaim canvas ownership from crop', async () => {
+    const { store, node } = setup([structuredClone(CROP)])
+    const expanded = ref<number | null>(null)
+    const scope = effectScope()
+    scope.run(() => useBlurRampEditing(expanded))
+    expanded.value = 0
+    await nextTick()
+    expect(store.state.blurRampEdit).not.toBeNull()
+
+    activatePaintEdit(store.state, {
+      kind: 'image-crop',
+      edit: {
+        nodeId: node.id,
+        paint: 'fills',
+        index: 0,
+        aspectRatio: 'original'
+      }
+    })
+    await nextTick()
+
+    expect(store.state.imageCropEdit).not.toBeNull()
+    expect(store.state.blurRampEdit).toBeNull()
+
+    store.graph.updateNode(node.id, { name: 'Unrelated paint update' })
+    await nextTick()
+    expect(store.state.imageCropEdit).not.toBeNull()
+    expect(store.state.blurRampEdit).toBeNull()
+
+    const effect = store.graph.getNode(node.id)?.effects[0]
+    if (!effect) throw new Error('missing blur effect')
+    store.graph.updateNode(node.id, {
+      effects: [{ ...effect, radius: effect.radius + 1 }]
+    })
     await nextTick()
 
     expect(store.state.blurRampEdit).not.toBeNull()

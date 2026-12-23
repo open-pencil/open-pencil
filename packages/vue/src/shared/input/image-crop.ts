@@ -129,6 +129,20 @@ function sameTarget(
   return edit.nodeId === nodeId && edit.paint === paint && edit.index === index
 }
 
+function retainCropIdentity(editor: Editor, edit: Editor['state']['imageCropEdit'] | null) {
+  if (!edit || editor.state.imageCropEdit) return
+  const node = editor.graph.getNode(edit.nodeId)
+  const paint = node?.[edit.paint][edit.index]
+  if (!node || !paint) return
+  const retained = {
+    ...edit,
+    paintIdentity: imageCropPaintIdentity(paint),
+    paintListLength: node[edit.paint].length
+  }
+  if (!editedImageCrop(editor.graph, retained)) return
+  activatePaintEdit(editor.state, { kind: 'image-crop', edit: retained })
+}
+
 /** Whether this editor still owns an in-progress crop pointer gesture. */
 export function isImageCropDragging(editor: Editor): boolean {
   return activeCropDrags.has(editor.state)
@@ -202,8 +216,10 @@ export function tryStartImageCropDrag(
     if (activeCropDrags.get(editor.state) === drag) activeCropDrags.delete(editor.state)
     if (preview.closed) return
     const shouldRestore = currentTarget() !== null
+    const retainedEdit = shouldRestore ? editor.state.imageCropEdit : null
     if (commit && shouldRestore) preview.commit()
     else preview.cancel()
+    retainCropIdentity(editor, retainedEdit)
   }
 
   function update(

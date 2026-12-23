@@ -6,6 +6,8 @@ import {
   createEditor,
   editedImageCrop,
   editedImageCropLayout,
+  imageCropPaintIdentity,
+  inheritImageCropPaintIdentity,
   type Editor,
   type ImageCropEdit
 } from '@open-pencil/core'
@@ -255,6 +257,60 @@ describe('image crop edit lifecycle', () => {
     })
 
     expect(editor.state.imageCropEdit).toBeNull()
+  })
+
+  test('same-index replacement clears a one- or three-paint crop target', () => {
+    for (const paintCount of [1, 3]) {
+      const { editor, graph, node } = editorWithCrop()
+      const paints = Array.from({ length: paintCount }, (_, index) => ({
+        ...structuredClone(CROP),
+        imageTransform: { ...CROP_TRANSFORM, m02: index / 10 }
+      }))
+      graph.updateNode(node.id, { fills: paints })
+      const index = paintCount === 1 ? 0 : 1
+      const target = expectDefined(graph.getNode(node.id)?.fills[index], 'crop target')
+      editor.state.imageCropEdit = imageEdit(node.id, {
+        index,
+        paintIdentity: imageCropPaintIdentity(target),
+        paintListLength: paints.length
+      })
+
+      graph.updateNode(node.id, {
+        fills: paints.map((paint, paintIndex) =>
+          paintIndex === index
+            ? { ...paint, imageTransform: { ...CROP_TRANSFORM, m02: 0.75 } }
+            : paint
+        )
+      })
+
+      expect(editor.state.imageCropEdit).toBeNull()
+    }
+  })
+
+  test('an intentional replacement inherits the active crop identity', () => {
+    const { editor, graph, node } = editorWithCrop()
+    const paints = [structuredClone(CROP), structuredClone(CROP), structuredClone(CROP)]
+    graph.updateNode(node.id, { fills: paints })
+    const target = expectDefined(graph.getNode(node.id)?.fills[1], 'crop target')
+    const edit = imageEdit(node.id, {
+      index: 1,
+      paintIdentity: imageCropPaintIdentity(target),
+      paintListLength: paints.length
+    })
+    editor.state.imageCropEdit = edit
+
+    graph.updateNode(node.id, {
+      fills: paints.map((paint, index) =>
+        index === 1
+          ? inheritImageCropPaintIdentity(paint, {
+              ...paint,
+              imageTransform: { ...CROP_TRANSFORM, m02: 0.25 }
+            })
+          : paint
+      )
+    })
+
+    expect(editor.state.imageCropEdit).toBe(edit)
   })
 
   test('an ancestor update that makes the target read-only clears crop state', () => {

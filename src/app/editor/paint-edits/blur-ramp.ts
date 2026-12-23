@@ -1,8 +1,14 @@
 import { onScopeDispose, watchEffect, type Ref } from 'vue'
 
 import { activatePaintEdit, type BlurRampEdit } from '@open-pencil/core'
+import type { Effect } from '@open-pencil/scene-graph'
 
 import { useEditorStore } from '@/app/editor/active-store'
+
+interface BlurRampTarget {
+  edit: BlurRampEdit
+  effect: Effect
+}
 
 /**
  * Shows the canvas handles of the progressive blur whose settings are open, as Figma desktop 126
@@ -11,14 +17,17 @@ import { useEditorStore } from '@/app/editor/active-store'
 export function useBlurRampEditing(expandedIndex: Ref<number | null>) {
   const store = useEditorStore()
 
-  function editedTarget(): BlurRampEdit | null {
+  let observedTarget: BlurRampTarget | null = null
+
+  function editedTarget(): BlurRampTarget | null {
     const index = expandedIndex.value
     const ids = [...store.state.selectedIds]
     const [nodeId] = ids
     if (index === null || ids.length !== 1 || !nodeId) return null
     // The layer's effects change through the graph, which the scene version tracks.
     void store.state.sceneVersion
-    return store.graph.getNode(nodeId)?.effects.at(index)?.progressive ? { nodeId, index } : null
+    const effect = store.graph.getNode(nodeId)?.effects.at(index)
+    return effect?.progressive ? { edit: { nodeId, index }, effect } : null
   }
 
   function show(edit: BlurRampEdit | null) {
@@ -38,6 +47,19 @@ export function useBlurRampEditing(expandedIndex: Ref<number | null>) {
     store.requestRepaint()
   }
 
-  watchEffect(() => show(editedTarget()))
+  watchEffect(() => {
+    const target = editedTarget()
+    if (!target) {
+      observedTarget = null
+      show(null)
+      return
+    }
+    const unchanged =
+      observedTarget?.edit.nodeId === target.edit.nodeId &&
+      observedTarget.edit.index === target.edit.index &&
+      observedTarget.effect === target.effect
+    observedTarget = target
+    if (!unchanged) show(target.edit)
+  })
   onScopeDispose(() => show(null))
 }

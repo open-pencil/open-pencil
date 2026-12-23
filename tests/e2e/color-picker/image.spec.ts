@@ -106,6 +106,7 @@ test('crop resize to fit contains rotated and sheared affine source bounds', asy
     return transform
   })
 
+  await picker().getByTestId('fill-picker-crop-image').click()
   await picker().getByTestId('fill-picker-crop-fit').click()
 
   const result = await editor.page.evaluate((before) => {
