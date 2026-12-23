@@ -4,6 +4,7 @@ import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { occurrences } from '../instance-overrides/occurrence/path'
 import type { InstanceOccurrence } from '../instance-overrides/occurrence/types'
 import { parentIdOf } from '../instance-overrides/source-index'
+import { MAX_LAYER_DEPTH } from '../instance-overrides/types'
 
 export interface ComponentConstruction {
   sourceId: string
@@ -62,6 +63,9 @@ export function planComponentConstruction(
       return
     }
     if (pending.has(id)) throw new Error(`Cyclic component dependency ${id}`)
+    // Each component waits on the ones it places, one call deeper for each.
+    if (pending.size >= MAX_LAYER_DEPTH)
+      throw new Error(`Components place each other more than ${MAX_LAYER_DEPTH} levels deep`)
     pending.add(id)
     const source = sources.get(id)
     if (!source?.parentIndex?.guid) throw new Error(`Missing component parent ${id}`)
