@@ -286,3 +286,21 @@ for (const order of ['after', 'before']) {
     expect(componentsNamed(changes, 'Page icon')).toEqual([LIBRARY_ICON])
   })
 }
+
+for (const resource of ['variable', 'collection'] as const) {
+  test(`a ${resource} a layer from another file renumbers leaves the missing component its GUID`, async () => {
+    const { graph } = await opened()
+    const id = guidToString(LIBRARY_ICON)
+    const { id: collectionId, ...collection } = graph.createCollection('Colors')
+    if (resource === 'variable') {
+      graph.addVariable({ ...graph.createVariable('Red', 'BOOLEAN', collectionId), id })
+    } else {
+      graph.addCollection({ ...collection, id })
+    }
+    const clash = graph.createNode('RECTANGLE', graph.getPages()[0].id, { name: 'Clash' })
+    graph.updateNode(clash.id, { source: { ...clash.source, id } })
+    const changes = await written(rebuildGraph(graph))
+    expect(componentsNamed(changes, 'Page icon')).toEqual([LIBRARY_ICON])
+    expect(changes.map((change) => change.guid)).not.toContainEqual(LIBRARY_ICON)
+  })
+}

@@ -403,10 +403,13 @@ export async function prepareFigExport(
     firstUnclaimedLocalId(graph, [...propertyIds, ...assignedGuidValues]),
     options.nextLocalId ?? 0
   )
+  const keptResourceIds = new Set(
+    [...propertyIds, ...variableResourceIds(graph)].filter((id) => !nodeSourceGuidValues.has(id))
+  )
   const missingComponents = claimMissingComponentGuids(
     graph,
     assignedGuidValues,
-    propertyIds,
+    keptResourceIds,
     archiveRecordIds,
     options.recordOwners
   )
