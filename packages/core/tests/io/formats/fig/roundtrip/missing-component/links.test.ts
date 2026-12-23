@@ -287,15 +287,19 @@ for (const order of ['after', 'before']) {
   })
 }
 
-for (const resource of ['variable', 'collection'] as const) {
+for (const resource of ['variable', 'collection', 'component property'] as const) {
   test(`a ${resource} a layer from another file renumbers leaves the missing component its GUID`, async () => {
     const { graph } = await opened()
     const id = guidToString(LIBRARY_ICON)
     const { id: collectionId, ...collection } = graph.createCollection('Colors')
     if (resource === 'variable') {
       graph.addVariable({ ...graph.createVariable('Red', 'BOOLEAN', collectionId), id })
-    } else {
+    } else if (resource === 'collection') {
       graph.addCollection({ ...collection, id })
+    } else {
+      graph.updateNode(layer(graph, 'Star').id, {
+        componentPropertyDefinitions: [{ id, name: 'Shiny', type: 'BOOLEAN', defaultValue: 'true' }]
+      })
     }
     const clash = graph.createNode('RECTANGLE', graph.getPages()[0].id, { name: 'Clash' })
     graph.updateNode(clash.id, { source: { ...clash.source, id } })
