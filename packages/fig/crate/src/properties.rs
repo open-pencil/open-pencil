@@ -36,7 +36,7 @@ use crate::index::{Index, NO_GUID, RecordFlags, RecordId};
 use crate::kiwi::{Schema, Span, from_message, from_message_where};
 use crate::model::{
     ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, NodeValue,
-    StyleId, VariableField, Vector,
+    StyleId, SymbolData, VariableField, Vector,
 };
 pub use geometry::Geometry;
 use replay::Replay;
@@ -711,10 +711,13 @@ impl<'a> Properties<'a> {
         );
         // An instance names the component it finally expands, though the file may lack it.
         let guid = expansion.occurrences[occurrence].expands;
-        if guid != NO_GUID
-            && let Some(data) = props.symbol_data_mut()
-        {
-            data.symbol_id = Some(GUID::unpacked(guid));
+        if guid != NO_GUID {
+            if props.symbol_data_mut().is_none() {
+                props.set_symbol_data(Some(SymbolData::default()));
+            }
+            if let Some(data) = props.symbol_data_mut() {
+                data.symbol_id = Some(GUID::unpacked(guid));
+            }
         }
         Ok(props)
     }

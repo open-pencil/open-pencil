@@ -1,12 +1,13 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { expectSameFields, readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
+import { expectSameFields, LENIENT, readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 
 import { createFigDocumentSession } from '@open-pencil/fig'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { shownMissingComponentId } from '@open-pencil/scene-graph/instances'
 import { guid } from '@open-pencil/test-support/fig/guid'
 import { childOf } from '@open-pencil/test-support/fig/page'
 
@@ -68,7 +69,9 @@ function recordsWith(overrides: { badge: SavedOverride[]; card: SavedOverride[] 
       ...box(200, 100),
       ...childOf(2, '"')
     },
-    { guid: guid(30), type: 'RECTANGLE', name: 'Footer', ...box(10, 10), ...childOf(2, '#') }
+    { guid: guid(30), type: 'RECTANGLE', name: 'Footer', ...box(10, 10), ...childOf(2, '#') },
+    { guid: guid(40), type: 'SYMBOL', name: 'Star', ...box(16, 24), ...childOf(1, '#') },
+    { guid: guid(41), type: 'RECTANGLE', name: 'Point', ...box(4, 4), ...childOf(40, '!') }
   ] as NodeChange[]
 }
 
@@ -81,7 +84,7 @@ const SELF_SWAPPED = recordsWith({
 })
 
 async function openedPages(records: NodeChange[]): Promise<SceneGraph> {
-  const session = createFigDocumentSession(await figArchiveOf(records))
+  const session = createFigDocumentSession(await figArchiveOf(records), LENIENT)
   for (const page of session.pages) {
     session.loadPage(page.id)
   }
@@ -141,14 +144,48 @@ describe('an instance swapped for itself by an older save', () => {
   })
 })
 
-test('any other swap of a layer without a component still refuses the page', async () => {
-  const refused = [
-    ['an instance swapped for another component', { ...at(500), overriddenSymbolID: guid(13) }],
-    ['an instance swapped for a missing component', { ...at(500), overriddenSymbolID: guid(99) }],
-    ['a rectangle swapped for itself', { ...at(12), overriddenSymbolID: guid(12) }]
-  ] as const
-  for (const [swap, override] of refused) {
-    const records = recordsWith({ badge: [override], card: [] })
-    await expect(openedPages(records), swap).rejects.toThrow('Swap target is not an instance')
+describe('an instance an older save left without its missing component but swapped', () => {
+  const swappedTo = (component: number) =>
+    recordsWith({
+      badge: [{ ...at(500), overriddenSymbolID: guid(component) }],
+      card: [{ ...at(14, 500), overriddenSymbolID: guid(component) }]
+    })
+
+  test('shows the component it was swapped to', async () => {
+    const graph = await openedPages(swappedTo(40))
+    const star = layerNamed(graph, 'Star')
+    const placed = graph.getChildren(layerNamed(graph, 'Placed badge').id)[0]
+    const nested = graph.getChildren(
+      graph.getChildren(layerNamed(graph, 'Placed card').id)[0].id
+    )[0]
+    for (const icon of [placed, nested]) {
+      expect(icon.componentId).toBe(star.id)
+      expect(graph.getChildren(icon.id).map(({ name }) => name)).toEqual(['Point'])
+    }
+    expect(layerNamed(graph, 'Icon').componentId).toBeNull()
+  })
+
+  test('keeps naming a component the file lacks too', async () => {
+    const graph = await openedPages(swappedTo(99))
+    const icon = graph.getChildren(layerNamed(graph, 'Placed badge').id)[0]
+    expect(icon.componentId).toBeNull()
+    expect(shownMissingComponentId(graph, icon)).toEqual(guid(99))
+  })
+
+  test('reads the same in the Rust reader', async () => {
+    for (const component of [40, 99]) {
+      const archive = new Uint8Array(await figArchiveOf(swappedTo(component)))
+      expectSameFields(await readFieldsWithBoth(archive))
+    }
+  })
+})
+
+test('a swap of a layer that is not an instance still refuses the page', async () => {
+  for (const component of [12, 40]) {
+    const records = recordsWith({
+      badge: [{ ...at(12), overriddenSymbolID: guid(component) }],
+      card: []
+    })
+    await expect(openedPages(records)).rejects.toThrow('Swap target is not an instance')
   }
 })

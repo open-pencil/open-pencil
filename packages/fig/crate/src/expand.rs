@@ -523,12 +523,14 @@ impl<'a> Expansion<'a> {
                 continue;
             }
             if layer.swap != NO_GUID {
-                if effective == NO_GUID {
-                    let missing_component_for_itself = r.ty == ids.instance && layer.swap == r.guid;
-                    self.unresolved.swaps_on_non_instances +=
-                        u32::from(!missing_component_for_itself);
-                } else {
-                    replaced |= effective != layer.swap;
+                // OpenPencil saved instances of missing components without one, some swapped for
+                // themselves, which leaves them as they are.
+                let missing_component_for_itself =
+                    r.ty == ids.instance && r.component == NO_GUID && layer.swap == r.guid;
+                if effective == NO_GUID && r.ty != ids.instance {
+                    self.unresolved.swaps_on_non_instances += 1;
+                } else if !missing_component_for_itself {
+                    replaced |= effective != NO_GUID && effective != layer.swap;
                     effective = layer.swap;
                     swapped_at = Some((layer.rank, layer.owner));
                     self.component_keys(effective, &mut keys);
