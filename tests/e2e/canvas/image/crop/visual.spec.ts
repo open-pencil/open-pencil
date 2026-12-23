@@ -1,6 +1,9 @@
+import type { Vector } from '@open-pencil/scene-graph/primitives'
+
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { imageCropDriver } from '#tests/helpers/canvas/image-crop/driver'
 import type { ImageCropScenePreset } from '#tests/helpers/canvas/image-crop/scene'
+import { readOverlayPixels } from '#tests/helpers/canvas/pixels'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const crop = imageCropDriver(
@@ -15,19 +18,100 @@ const cases: Array<[string, ImageCropScenePreset]> = [
   ['sheared-affine', 'sheared']
 ]
 
+function distance(a: Vector, b: Vector) {
+  return Math.hypot(a.x - b.x, a.y - b.y)
+}
+
+function patch(center: Vector, offsets: readonly number[] = [-2, -1, 0, 1, 2]) {
+  return offsets.flatMap((y) => offsets.map((x) => ({ x: center.x + x, y: center.y + y })))
+}
+
+function edgeMidpoints(points: readonly Vector[]) {
+  return points.map((point, index) => {
+    const next = points[(index + 1) % points.length]
+    return { x: (point.x + next.x) / 2, y: (point.y + next.y) / 2 }
+  })
+}
+
+function overlayWhite(pixel: readonly number[]) {
+  return pixel[3] >= 250 && pixel[0] >= 250 && pixel[1] >= 250 && pixel[2] >= 250
+}
+
+function selectionBlue(pixel: readonly number[]) {
+  return pixel[3] >= 240 && pixel[2] >= 180 && pixel[2] - pixel[0] > 80 && pixel[2] - pixel[1] > 30
+}
+
+function changed(a: readonly number[], b: readonly number[]) {
+  return a.some((channel, index) => Math.abs(channel - (b[index] ?? 0)) > 25)
+}
+
 for (const [name, preset] of cases) {
   test(`${name} crop overlay`, async () => {
     const scene = await crop.show(preset, { zoom: 1, panX: 0, panY: 0 })
     await crop.enterByDoubleClick(scene)
     await expect.poll(() => crop.edit()).toMatchObject({ nodeId: scene.nodeId })
     editor.canvas.assertNoErrors()
-    const cropOverlay = await editor.canvas.screenshotCanvasRegion(860, 560)
+    const layout = await crop.layout()
+    if (!layout) throw new Error('Missing crop overlay layout')
+    const bounds = await editor.canvas.canvas.boundingBox()
+    if (!bounds) throw new Error('Canvas has no bounding box')
+    const visible = (point: Vector, radius = 2) =>
+      point.x >= radius &&
+      point.y >= radius &&
+      point.x < bounds.width - radius &&
+      point.y < bounds.height - radius
+
+    const handlePoints = [...layout.handles.map(({ point }) => point), layout.rotation].filter(
+      (point) => visible(point)
+    )
+    expect(handlePoints.length).toBeGreaterThanOrEqual(7)
+    const selectionAnchors = [...layout.viewport, ...edgeMidpoints(layout.viewport)]
+    const sourceOnlyHandles = layout.handles.filter(
+      ({ point }) =>
+        visible(point) && selectionAnchors.every((anchor) => distance(point, anchor) > 10)
+    )
+    expect(sourceOnlyHandles.length).toBeGreaterThanOrEqual(4)
+
+    const sourcePatches = sourceOnlyHandles.map(({ point }) => patch(point))
+    const viewportPatches = edgeMidpoints(layout.viewport).map((point) =>
+      patch(point, [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2])
+    )
+    const sourcePatchPoints = sourcePatches.flat()
+    const viewportPatchPoints = viewportPatches.flat()
+    const probePoints = [...handlePoints, ...sourcePatchPoints, ...viewportPatchPoints]
+    const cropPixels = await readOverlayPixels(editor.page, probePoints)
+    expect(cropPixels.slice(0, handlePoints.length).every(overlayWhite)).toBe(true)
+
+    const sourceCrop = cropPixels.slice(
+      handlePoints.length,
+      handlePoints.length + sourcePatchPoints.length
+    )
+    const viewportCrop = cropPixels.slice(handlePoints.length + sourcePatchPoints.length)
+    expect(
+      viewportPatches.every((_, index) =>
+        viewportCrop.slice(index * 81, (index + 1) * 81).some(overlayWhite)
+      )
+    ).toBe(true)
 
     await editor.page.keyboard.press('Enter')
     await expect.poll(() => crop.edit()).toBeNull()
-    const normalSelection = await editor.canvas.screenshotCanvasRegion(860, 560)
+    await editor.canvas.waitForRender()
+    const normalPixels = await readOverlayPixels(editor.page, probePoints)
+    const sourceNormal = normalPixels.slice(
+      handlePoints.length,
+      handlePoints.length + sourcePatchPoints.length
+    )
+    const viewportNormal = normalPixels.slice(handlePoints.length + sourcePatchPoints.length)
 
-    expect(cropOverlay.byteLength).toBeGreaterThan(1_000)
-    expect(cropOverlay.equals(normalSelection)).toBe(false)
+    expect(sourceCrop.filter(overlayWhite).length).toBeGreaterThan(
+      sourceNormal.filter(overlayWhite).length + sourceOnlyHandles.length * 4
+    )
+    expect(viewportNormal.filter(selectionBlue).length).toBeGreaterThan(
+      viewportCrop.filter(selectionBlue).length
+    )
+    expect(
+      viewportCrop.filter((pixel, index) => changed(pixel, viewportNormal[index])).length
+    ).toBeGreaterThan(3)
+    editor.canvas.assertNoErrors()
   })
 }
