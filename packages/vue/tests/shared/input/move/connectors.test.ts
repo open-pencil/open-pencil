@@ -69,7 +69,7 @@ describe('moving connectors', () => {
     expect(freeEnd(connector.id)).toEqual({ x: 480, y: 360 })
   })
 
-  test('dropped in a frame, its free ends take the frame\'s axes, and undo and redo follow', async () => {
+  test("dropped in a frame, its free ends take the frame's axes, and undo and redo follow", async () => {
     const { connector } = await setup()
     const frame = h.node('FRAME', h.page, { x: 1000, y: 100, width: 600, height: 600 })
     h.editor.updateNode(connector.id, { connectorStart: freeEndpoint(200, 300) })

@@ -6,6 +6,8 @@ import { pick } from 'es-toolkit'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { connectorSublayers } from '@open-pencil/scene-graph/connectors'
+import { getParentWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import Matrix from '@open-pencil/scene-graph/matrix'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 
@@ -186,7 +188,31 @@ describe('ConnectorNode', () => {
     })
   })
 
-  test('inside an instance, it reports the instance\'s layers as its ends', () => {
+  test('appended to a rotated group, its free ends turn with it', () => {
+    const { graph, api, a } = setup()
+    const group = api.group([a], api.currentPage)
+    group.rotation = 90
+    const connector = api.createConnector()
+    const page = api.currentPage.id
+    connector.connectorStart = { endpointNodeId: page, position: { x: 10, y: 20 } }
+    connector.connectorEnd = { endpointNodeId: page, position: { x: 110, y: 20 } }
+    const node = getNodeOrThrow(graph, connector.id)
+    const onPage = () =>
+      [node.connectorStart, node.connectorEnd].map((end) => {
+        const parent = graph.getNode(node.parentId ?? '')
+        const at = Matrix.mapPoint(
+          getParentWorldMatrix(parent, graph),
+          end?.position ?? { x: 0, y: 0 }
+        )
+        return [Math.round(at.x), Math.round(at.y)]
+      })
+    const before = onPage()
+    group.appendChild(connector)
+    expect(node.parentId).toBe(group.id)
+    expect(onPage()).toEqual(before)
+  })
+
+  test("inside an instance, it reports the instance's layers as its ends", () => {
     const { api, a, b } = setup()
     const component = api.createComponent()
     component.resize(600, 400)

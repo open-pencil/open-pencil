@@ -7,6 +7,8 @@ import type { ConnectorEndpoint, SceneNode } from '../types'
 
 export const CONNECTOR_END_FIELDS = ['connectorStart', 'connectorEnd'] as const
 
+const scaledPoint = ({ x, y }: Vector, scale: number): Vector => ({ x: x * scale, y: y * scale })
+
 type ConnectorEnds = Pick<SceneNode, (typeof CONNECTOR_END_FIELDS)[number]>
 
 /**
@@ -31,6 +33,22 @@ export function connectorEndId(
   return named
 }
 
+/**
+ * A connector's end on the layer it follows, as `connectorEndId` finds it. An end pinned to a
+ * point of a component's layer is pinned to that point of the copy, at the copy's scale.
+ */
+export function resolvedEnd<End extends ConnectorEndpoint | null>(
+  graph: SceneGraph,
+  connector: Pick<SceneNode, 'id'>,
+  endpoint: End
+): End {
+  const nodeId = connectorEndId(graph, connector, endpoint)
+  if (!endpoint?.nodeId || nodeId === null || nodeId === endpoint.nodeId) return endpoint
+  const copied = graph.getNode(endpoint.nodeId)?.componentScale ?? 1
+  const scale = (graph.getNode(nodeId)?.componentScale ?? 1) / copied
+  return { ...endpoint, nodeId, position: scaledPoint(endpoint.position, scale) }
+}
+
 /** The layers a connector's start and end follow, as `connectorEndId` finds each. */
 export function connectorEndIds(
   graph: SceneGraph,
@@ -50,6 +68,27 @@ export function movedFreeEnds(
   const moved = (end: ConnectorEndpoint | null) =>
     end?.nodeId === null ? { ...end, position: move(end.position) } : end
   return { connectorStart: moved(connectorStart), connectorEnd: moved(connectorEnd) }
+}
+
+/**
+ * A connector's ends as it scales by `scale` with the layers `scales` has: its free ends, which
+ * are in its parent's axes, and ends pinned to a point of one of those layers. A copy keeps the
+ * ends its component has.
+ */
+export function rescaledEnds(
+  connector: Pick<SceneNode, 'id'> & ConnectorEnds,
+  scale: number,
+  scales: { has(id: string): boolean }
+): ConnectorEnds {
+  const copy = parseInstanceLayerId(connector.id) !== null
+  const rescaled = (end: ConnectorEndpoint | null) => {
+    if (!end || (end.nodeId !== null && (copy || !scales.has(end.nodeId)))) return end
+    return { ...end, position: scaledPoint(end.position, scale) }
+  }
+  return {
+    connectorStart: rescaled(connector.connectorStart),
+    connectorEnd: rescaled(connector.connectorEnd)
+  }
 }
 
 /** A connector's ends for a move from one parent to another that keeps them where they are drawn. */

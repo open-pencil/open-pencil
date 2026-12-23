@@ -4,7 +4,7 @@ import { isEmptyObject, isEqual, isUndefined } from 'es-toolkit/predicate'
 
 import { removeStaleBindings } from './bindings'
 import { BufferedSceneEmitter } from './buffered-events'
-import { CONNECTOR_END_FIELDS, connectorEndId, reparentedEnds } from './connectors/ends'
+import { CONNECTOR_END_FIELDS, reparentedEnds, resolvedEnd } from './connectors/ends'
 import {
   getAbsolutePosition,
   getNodeLocalMatrix,
@@ -1046,9 +1046,9 @@ export class SceneGraph {
       const staysCopy = isInstanceLayerId(sources.get(id) ?? id)
       for (const field of CONNECTOR_END_FIELDS) {
         const end = connector[field]
-        const from = staysCopy ? end?.nodeId : connectorEndId(this, connector, end)
-        const to = from ? sources.get(from) : undefined
-        if (end && to) changes[field] = { ...end, nodeId: to }
+        const followed = staysCopy ? end : resolvedEnd(this, connector, end)
+        const to = followed?.nodeId ? sources.get(followed.nodeId) : undefined
+        if (followed && to) changes[field] = { ...followed, nodeId: to }
       }
       return isEmptyObject(changes) ? [] : [{ node: connector, changes }]
     })

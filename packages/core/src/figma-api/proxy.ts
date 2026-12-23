@@ -1,5 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { attachedConnectors, movedFreeEnds } from '@open-pencil/scene-graph/connectors'
+import { getParentToContainerMatrix } from '@open-pencil/scene-graph/coordinate'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
 import {
   createsComponentCycle,
@@ -7,6 +8,7 @@ import {
   usedMainComponents,
   recordInstanceOverride
 } from '@open-pencil/scene-graph/instances'
+import Matrix from '@open-pencil/scene-graph/matrix'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import type { SkiaRenderer } from '#core/canvas'
@@ -303,16 +305,18 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     if (!child) return
     const previousParentId = child.parentId
     const transform = containerTransform(child, scene)
-    const { x, y, connectorStart, connectorEnd } = child
+    const toContainer = getParentToContainerMatrix(child, scene)
+    const { connectorStart, connectorEnd } = child
     scene.reparentNode(childId, this[INTERNAL_ID])
     setContainerTransform(scene, child, transform)
     if (child.type === 'CONNECTOR') {
-      // Its free ends move with it, wherever its new parent puts it.
-      const by = { x: child.x - x, y: child.y - y }
+      // Its free ends keep their points in the container, as it keeps its place there.
+      const toParent = Matrix.invert(getParentToContainerMatrix(child, scene)) ?? Matrix.identity()
+      const change = Matrix.multiply(toParent, toContainer)
       const ends = { connectorStart, connectorEnd }
       scene.updateNode(
         childId,
-        movedFreeEnds(ends, (at) => ({ x: at.x + by.x, y: at.y + by.y }))
+        movedFreeEnds(ends, (point) => Matrix.mapPoint(change, point))
       )
     }
     const options = this[INTERNAL_API].groupFitOptions

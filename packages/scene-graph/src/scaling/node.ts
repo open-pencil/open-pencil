@@ -229,9 +229,12 @@ const times = (value: number, scale: number): number => value * scale
 
 const scaledPoint = ({ x, y }: Vector, scale: number): Vector => ({ x: x * scale, y: y * scale })
 
-/** A connector's end: its point is in its parent's axes or its layer's, which scale with it. */
+/**
+ * A connector's free end, whose point is in its parent's axes. An end on a layer is in that
+ * layer's axes, which scale only when it does (`resolvedEnd`, `rescaledEnds`).
+ */
 function scaledEnd(end: ConnectorEndpoint | null, scale: number): ConnectorEndpoint | null {
-  return end && { ...end, position: scaledPoint(end.position, scale) }
+  return end?.nodeId === null ? { ...end, position: scaledPoint(end.position, scale) } : end
 }
 
 /** A text length, in pixels or a percent of the font size, at `scale`. */

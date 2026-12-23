@@ -7,7 +7,7 @@ import Matrix from '../matrix'
 import type { Rect, Vector } from '../primitives'
 import type { ConnectorControlPoint, ConnectorEndpoint, SceneNode, StrokeCap } from '../types'
 import { elbowControlPoints } from './controls'
-import { connectorEndId, connectorEndIds } from './ends'
+import { connectorEndIds, resolvedEnd } from './ends'
 import { connectorOutline } from './gaps'
 import { CONNECTOR_LABEL_PADDING, placeConnectorLabel, type ConnectorLabelLayout } from './label'
 import { connectorNetwork, piecesBounds, type ConnectorPiece } from './pieces'
@@ -23,14 +23,14 @@ import { connectorRouteEnds, connectorSublayers, type ConnectorSublayers } from 
 function routeEnd(
   graph: SceneGraph,
   connector: SceneNode,
-  endpoint: ConnectorEndpoint,
+  connected: ConnectorEndpoint,
   cap: StrokeCap,
   fallback: Vector | undefined
 ): ConnectorRouteEnd | null {
   const parentId = connector.parentId
   if (!parentId) return null
-  const layerId = connectorEndId(graph, connector, endpoint)
-  const node = layerId ? graph.getNode(layerId) : undefined
+  const endpoint = resolvedEnd(graph, connector, connected)
+  const node = endpoint.nodeId ? graph.getNode(endpoint.nodeId) : undefined
   if (!node) {
     if (endpoint.nodeId && !fallback) return null
     const point = endpoint.nodeId && fallback ? fallback : endpoint.position

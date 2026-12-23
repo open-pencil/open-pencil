@@ -17,7 +17,8 @@ import {
   connectorRoute,
   connectorRouteEnds,
   connectorSublayers,
-  curveMidpoint
+  curveMidpoint,
+  resolvedEnd
 } from '@open-pencil/scene-graph/connectors'
 import { getParentWorldMatrix, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import {
@@ -436,11 +437,12 @@ class PageWriter {
   }
 
   private end(
-    endpoint: ConnectorEndpoint | null,
-    layerId: string | null,
+    connector: SceneNode,
+    connected: ConnectorEndpoint | null,
     prefix: 'exit' | 'entry'
   ): Record<string, string> {
-    const node = layerId ? this.graph.getNode(layerId) : undefined
+    const endpoint = resolvedEnd(this.graph, connector, connected)
+    const node = endpoint?.nodeId ? this.graph.getNode(endpoint.nodeId) : undefined
     if (!endpoint || !node) return {}
     const side = SIDE_POINTS[endpoint.magnet]
     const point: [number, number] | null =
@@ -499,8 +501,8 @@ class PageWriter {
         startArrow: ARROWS[node.connectorStartCap],
         endArrow: ARROWS[node.connectorEndCap],
         ...lineValues(parts.line),
-        ...this.end(node.connectorStart, startId, 'exit'),
-        ...this.end(node.connectorEnd, endId, 'entry'),
+        ...this.end(node, node.connectorStart, 'exit'),
+        ...this.end(node, node.connectorEnd, 'entry'),
         ...fontValues(parts.label)
       }),
       geometry: this.edgeGeometry(node, parent),

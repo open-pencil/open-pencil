@@ -6,10 +6,10 @@ import type {
 } from '@open-pencil/scene-graph'
 import {
   boundEndpoint,
-  connectorEndId,
   connectorSublayers,
   freeEndpoint,
-  layoutConnector
+  layoutConnector,
+  resolvedEnd
 } from '@open-pencil/scene-graph/connectors'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -69,16 +69,15 @@ function editConnector(
  */
 function pluginEndpoint(target: ProxyThis, internals: NodeProxyInternals, end: ConnectorEnd) {
   const node = raw(target, internals)
-  const endpoint = node[end]
+  const endpoint = resolvedEnd(graphOf(target), node, node[end])
   if (!endpoint) return undefined
   const position = { ...endpoint.position }
-  const endpointNodeId = connectorEndId(graphOf(target), node, endpoint)
-  if (endpointNodeId === null) {
+  if (endpoint.nodeId === null) {
     return { endpointNodeId: graphOf(target).pageOf(node.id) ?? '', position }
   }
-  if (endpoint.magnet === 'NONE') return { endpointNodeId, position }
+  if (endpoint.magnet === 'NONE') return { endpointNodeId: endpoint.nodeId, position }
   const magnet = endpoint.magnet === 'ABSOLUTE' ? 'EDGE' : endpoint.magnet
-  return { endpointNodeId, magnet }
+  return { endpointNodeId: endpoint.nodeId, magnet }
 }
 
 interface PluginEndpoint {

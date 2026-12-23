@@ -7,7 +7,8 @@ import {
   connectorsAffectedBy,
   createConnector,
   freeEndpoint,
-  layoutConnector
+  layoutConnector,
+  resolvedEnd
 } from '@open-pencil/scene-graph/connectors'
 import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -133,4 +134,31 @@ test("scaling a frame scales a connector's free ends and control points, and a s
     { x: 6, y: 8 }
   ])
   expect(shape.shapeUserHeight).toBe(320)
+})
+
+test('an end pinned to a point scales with the layer it is on, and only then', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const outside = graph.createNode('RECTANGLE', page, { x: 900, width: 50, height: 50 })
+  const component = graph.createNode('COMPONENT', page, { width: 500, height: 100 })
+  const inside = graph.createNode('RECTANGLE', component.id, { width: 100, height: 100 })
+  const at = { x: 10, y: 20 }
+  const connector = createConnector(graph, component.id, {
+    start: { nodeId: inside.id, magnet: 'NONE', position: at },
+    end: { nodeId: outside.id, magnet: 'ABSOLUTE', position: at }
+  })
+  const shown = (node: SceneNode) =>
+    [node.connectorStart, node.connectorEnd].map((end) => resolvedEnd(graph, node, end)?.position)
+  const doubled = [{ x: 20, y: 40 }, at]
+
+  const instance = expectDefined(graph.createInstance(component.id, page, { x: 1000 }))
+  rescaleNodeTree(graph, instance.id, 2)
+  expect(shown(childrenOf(graph, instance)[1])).toEqual(doubled)
+  graph.syncInstances(component.id)
+  expect(shown(childrenOf(graph, instance)[1])).toEqual(doubled)
+  graph.detachInstance(instance.id)
+  expect(shown(childrenOf(graph, instance)[1])).toEqual(doubled)
+
+  rescaleNodeTree(graph, component.id, 2)
+  expect(shown(connector)).toEqual(doubled)
 })
