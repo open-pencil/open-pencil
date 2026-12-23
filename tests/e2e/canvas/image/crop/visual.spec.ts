@@ -45,6 +45,59 @@ function changed(a: readonly number[], b: readonly number[]) {
   return a.some((channel, index) => Math.abs(channel - (b[index] ?? 0)) > 25)
 }
 
+function unit(from: Vector, to: Vector) {
+  const x = to.x - from.x
+  const y = to.y - from.y
+  const length = Math.hypot(x, y)
+  return { x: x / length, y: y / length }
+}
+
+function cornerHandleProbes(layout: NonNullable<Awaited<ReturnType<typeof crop.layout>>>) {
+  const corners = layout.image
+  return [
+    [0, 1, 3],
+    [1, 0, 2],
+    [2, 3, 1],
+    [3, 2, 0]
+  ].map(([corner, next, previous]) => {
+    const point = corners[corner]
+    const first = unit(point, corners[next])
+    const toward = unit(point, corners[previous])
+    let second = { x: -first.y, y: first.x }
+    if (second.x * toward.x + second.y * toward.y < 0) second = { x: -second.x, y: -second.y }
+    return {
+      arms: [
+        { x: point.x + first.x * 5, y: point.y + first.y * 5 },
+        { x: point.x + second.x * 5, y: point.y + second.y * 5 }
+      ],
+      outside: {
+        x: point.x - (first.x + second.x) * 2,
+        y: point.y - (first.y + second.y) * 2
+      }
+    }
+  })
+}
+
+function sideHandleProbe(
+  layout: NonNullable<Awaited<ReturnType<typeof crop.layout>>>,
+  handle: 'north' | 'east' | 'south' | 'west'
+) {
+  const handlePoint = layout.handles.find((candidate) => candidate.handle === handle)?.point
+  if (!handlePoint) throw new Error(`Missing ${handle} crop handle`)
+  const [from, to] = {
+    north: [layout.image[0], layout.image[1]],
+    east: [layout.image[1], layout.image[2]],
+    south: [layout.image[3], layout.image[2]],
+    west: [layout.image[0], layout.image[3]]
+  }[handle]
+  const along = unit(from, to)
+  const across = { x: -along.y, y: along.x }
+  return {
+    x: handlePoint.x + along.x * 5 + across.x * 1.5,
+    y: handlePoint.y + along.y * 5 + across.y * 1.5
+  }
+}
+
 for (const [name, preset] of cases) {
   test(`${name} crop overlay`, async () => {
     const scene = await crop.show(preset, { zoom: 1, panX: 0, panY: 0 })
@@ -81,6 +134,26 @@ for (const [name, preset] of cases) {
     const probePoints = [...handlePoints, ...sourcePatchPoints, ...viewportPatchPoints]
     const cropPixels = await readOverlayPixels(editor.page, probePoints)
     expect(cropPixels.slice(0, handlePoints.length).every(overlayWhite)).toBe(true)
+
+    const cornerProbes = cornerHandleProbes(layout).filter(({ arms, outside }) =>
+      [...arms, outside].every((point) => visible(point, 3))
+    )
+    const sideProbe = sideHandleProbe(layout, 'east')
+    const stylePatches = [...cornerProbes.flatMap(({ arms }) => arms), sideProbe].map((point) =>
+      patch(point, [-1, 0, 1])
+    )
+    const stylePoints = stylePatches.flat()
+    const stylePixels = await readOverlayPixels(editor.page, stylePoints)
+    expect(
+      stylePatches.map((_, index) =>
+        stylePixels.slice(index * 9, (index + 1) * 9).some(overlayWhite)
+      )
+    ).toEqual(Array.from({ length: stylePatches.length }, () => true))
+    const outsidePixels = await readOverlayPixels(
+      editor.page,
+      cornerProbes.map(({ outside }) => outside)
+    )
+    expect(outsidePixels.some((pixel) => !overlayWhite(pixel))).toBe(true)
 
     const sourceCrop = cropPixels.slice(
       handlePoints.length,
