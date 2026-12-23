@@ -273,20 +273,29 @@ export async function adoptStoredVersion(
   canvasId: string,
   roomSaves: ReadonlySet<number>
 ): Promise<StorageContentWithBase> {
-  const meta = await getLocalCanvasStore().getMeta(canvasId)
-  if (!meta) throw new Error('This device has no copy of the document')
-  const location = storageLocationOf(meta)
-  const content = await createStorageAdapter(location).getDocument(canvasId)
-  await dropCanvasSaves(canvasId, roomSaves)
-  // A room's save the copy holds goes with the room, even while a save made outside it waits,
-  // set aside, to upload in turn: the copy is the restored version then, not a save nothing sends.
-  const copy = await getLocalCanvasStore().getMeta(canvasId)
-  const localRevision =
-    copy && roomSaves.has(copy.revision)
-      ? await seedOver(copy, content)
-      : await seedUnlessWaiting(meta, content)
-  emitStorageWorkspaceEvent({ ...location, documentId: canvasId, kind: 'changed' })
-  return { bytes: content.bytes, base: { localRevision, remoteRevision: content.revision } }
+  const store = getLocalCanvasStore()
+  for (;;) {
+    const meta = await store.getMeta(canvasId)
+    if (!meta) throw new Error('This device has no copy of the document')
+    const location = storageLocationOf(meta)
+    const content = await createStorageAdapter(location).getDocument(canvasId)
+    await dropCanvasSaves(canvasId, roomSaves)
+    // Only while nothing has uploaded since the download was asked for: a save that uploads
+    // meanwhile, as one set aside behind the room's, stores a newer revision than was downloaded.
+    const unlessSyncedSince = (meta.syncedRevision ?? 0) + 1
+    // A room's save the copy holds goes with the room, even while a save made outside it waits,
+    // set aside, to upload in turn: the copy is the restored version then, not a save nothing sends.
+    const copy = await store.getMeta(canvasId)
+    const localRevision =
+      copy && roomSaves.has(copy.revision)
+        ? await seedOver(copy, content, copy.revision, unlessSyncedSince)
+        : await seedUnlessWaiting(meta, content, meta.revision, unlessSyncedSince)
+    // That upload is the server's revision now, which is downloaded again.
+    const uploaded = (await store.getMeta(canvasId))?.syncedRevision !== meta.syncedRevision
+    if (localRevision === null && uploaded) continue
+    emitStorageWorkspaceEvent({ ...location, documentId: canvasId, kind: 'changed' })
+    return { bytes: content.bytes, base: { localRevision, remoteRevision: content.revision } }
+  }
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   adoptStoredVersion,
   dropCanvasSaves,
   getOutbox,
+  kickSyncEngine,
   readStorageConflict,
   replaceStoredVersion,
   StorageConflictChangedError,
@@ -322,6 +323,40 @@ describe('another window’s save behind a conflict', () => {
     expect(await queued()).toBe(0)
     expect(await local()).toEqual([9])
     expect(stored()).toEqual([9])
+  })
+})
+
+describe('a restore over a room’s save while another window’s save on the restored version waits', () => {
+  test('leaves the copy as the server holds it once that save uploads during the restore', async () => {
+    const room = await openWindow()
+    // The document is restored elsewhere, and another window opens the restored version.
+    storage.provider.saveElsewhere(binding.documentId, new Uint8Array(stored()))
+    const outside = await openWindow()
+    setOnline(false)
+    await editAndSave(outside, 'Outside')
+    // The room's save, made on the revision before the restore, sets the other window's aside.
+    await editAndSave(room, 'Room')
+    const roomSave = room.getStorageSaveBase()?.localRevision
+    if (roomSave == null) throw new Error('Expected the room’s save')
+    setOnline(true)
+    const write = storage.provider.holdNextWrite()
+    void kickSyncEngine()
+    await write.reached
+    // The other window's save uploads once the restore has downloaded the restored version.
+    const dropKeptSaves = storage.store.dropKeptSaves.bind(storage.store)
+    spyOn(storage.store, 'dropKeptSaves').mockImplementationOnce(async (...args) => {
+      write.release()
+      await drain()
+      return dropKeptSaves(...args)
+    })
+
+    await adoptStoredVersion(binding.documentId, new Set([roomSave]))
+    await drain()
+
+    expect(await local()).toEqual(stored())
+    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({
+      syncedRemoteRevision: storage.provider.documents.get(binding.documentId)?.revision
+    })
   })
 })
 
