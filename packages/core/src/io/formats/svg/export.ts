@@ -162,14 +162,8 @@ function fillAndStrokeElements(
   // A shape painted once per fill SVG can draw; with none, it draws below as one without fills.
   const drawn = visibleFills.length > 1 ? drawnFills(visibleFills, node, ctx) : []
   if (drawn.length > 0) {
-    return drawn.flatMap(({ fill, paint }, index) =>
-      nodeShapeElements(
-        node,
-        paint,
-        paintFillOpacity(fill, ctx.colors),
-        index === drawn.length - 1 ? strokeAttrs : {},
-        ctx
-      )
+    return drawn.flatMap(({ paint, opacity }, index) =>
+      nodeShapeElements(node, paint, opacity, index === drawn.length - 1 ? strokeAttrs : {}, ctx)
     )
   }
 

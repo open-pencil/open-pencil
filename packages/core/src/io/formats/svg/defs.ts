@@ -485,15 +485,26 @@ export function withDrawnStrokes(node: SceneNode, graph: SceneGraph): SceneNode 
   return { ...node, strokes: node.strokes.filter((stroke) => !skippedStroke(stroke, graph)) }
 }
 
-/** The paints SVG can draw, each with its fill attribute: a stroke goes on the last of them. */
+/** A fill attribute and the `fill-opacity` beside it. */
+type DrawnFill = { paint: string; opacity: number | string | undefined }
+
+/**
+ * The paints SVG can draw, each with its fill attribute and the `fill-opacity` beside it: a stroke
+ * goes on the last of them. The layer's solid first fill takes what `ctx.paints` writes for it.
+ */
 export function drawnFills(
   fills: readonly Fill[],
   node: SceneNode,
   ctx: SVGExportContext
-): Array<{ fill: Fill; paint: string }> {
-  return fills.flatMap((fill) => {
+): DrawnFill[] {
+  const first = node.fills.find((fill) => fill.visible)
+  const written = first?.type === 'SOLID' ? ctx.paints?.(node) : undefined
+  return fills.flatMap((fill): DrawnFill[] => {
+    if (fill === first && written?.fill !== undefined) {
+      return [{ paint: written.fill, opacity: written['fill-opacity'] }]
+    }
     const paint = resolveFill(fill, node, ctx)
-    return paint ? [{ fill, paint }] : []
+    return paint ? [{ paint, opacity: paintFillOpacity(fill, ctx.colors) }] : []
   })
 }
 

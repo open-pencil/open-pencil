@@ -93,6 +93,54 @@ describe('vector layers in HTML export', () => {
     expect(html).toMatch(/@keyframes[^}]*--op-paint-fill-opacity:/)
   })
 
+  test('animate the first of several fills, which keeps the others still', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 120, height: 80 })
+    const solid = (r: number, b: number): Fill => ({
+      ...gradient,
+      type: 'SOLID',
+      color: { r, g: 0, b, a: 1 },
+      opacity: 0.5
+    })
+    graph.createNode('VECTOR', frame.id, {
+      width: 80,
+      height: 40,
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 80, y: 0 },
+          { x: 80, y: 40 }
+        ],
+        segments: [
+          { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
+          { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
+          { start: 2, end: 0, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+        ],
+        regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2]] }]
+      },
+      fills: [solid(0, 1), solid(1, 0)],
+      strokes: [],
+      keyframeTracks: {
+        'fills/0/opacity': {
+          operation: 'SET',
+          keyframes: [0, 1].map((time) => ({
+            time,
+            value: { type: 'FLOAT' as const, value: 1 - time },
+            easing: easingPreset('LINEAR')
+          }))
+        }
+      }
+    })
+
+    const { html } = await renderNodesToHTML(graph, [frame.id])
+    const svg = expectDefined(/<svg[\s\S]*<\/svg>/.exec(html))[0]
+    // The blue fill below takes the drawing's paint; the red one above keeps its own.
+    expect(svg.match(/<path /g)).toHaveLength(2)
+    expect(svg.match(/var\(--op-paint-fill\)/g)).toHaveLength(1)
+    expect(svg).toMatch(/<path [^>]*fill="#FF0000"/i)
+    expect(html).toMatch(/@keyframes[^}]*--op-paint-fill-opacity:/)
+  })
+
   test('animate the stroke of a translucent path with heads, which keep its colour', async () => {
     const graph = new SceneGraph()
     const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 120, height: 80 })
