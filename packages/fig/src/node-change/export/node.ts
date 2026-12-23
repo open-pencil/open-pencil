@@ -1,4 +1,4 @@
-import { variantSet } from '#fig/document/component/links'
+import { savedPropertyCopies, variantSet } from '#fig/document/component/links'
 import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
 import { effectiveFigmaSourcePayload } from '#fig/source-metadata'
 /* eslint-disable max-lines */
@@ -76,7 +76,12 @@ import { generatedFrameRecord, writesGeneratedFrame } from './generated'
 import { writeOwnInstanceName } from './instance-name'
 import { namesMissingComponent } from './missing-component'
 import { mergeOverrides, serializeRuntimePropertyOverrides } from './override-claims'
-import { boundPropertyGuid, variantPropertyCopies, writtenSetProperties } from './property-copies'
+import {
+  boundPropertyGuid,
+  propertyGuidIn,
+  variantPropertyCopies,
+  writtenSetProperties
+} from './property-copies'
 import { exportedNode } from './resolved-bindings'
 import {
   applyKeptFields,
@@ -381,9 +386,19 @@ function applyPropertyDefinitions(
     node.type === 'COMPONENT_SET'
       ? writtenSetProperties(context, node)
       : node.componentPropertyDefinitions
+  const owner = node.type === 'COMPONENT' ? node : undefined
   const componentPropDefs = definitions.map((def) =>
-    propertyDefinitionRecord(context, def, undefined, localIdCounter)
+    propertyDefinitionRecord(
+      context,
+      def,
+      propertyGuidIn(context, owner, def.id, localIdCounter),
+      localIdCounter
+    )
   )
+  const savedLinksToFormerSet = owner ? savedPropertyCopies(owner).length > 0 : false
+  if (savedLinksToFormerSet) {
+    saved.supersede('componentPropDefs')
+  }
   // The saved definitions lack the ones a set's variants added since, which their copies link
   // to, so the set writes them all.
   if (definitions.length > node.componentPropertyDefinitions.length)

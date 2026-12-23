@@ -1,4 +1,5 @@
-import { stringToGuid } from '@open-pencil/kiwi/fig/guid'
+import type { GUID } from '@open-pencil/kiwi/fig'
+import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 
@@ -13,6 +14,29 @@ import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 /** A variant's copies, each by its own id to the id of the set property it copies. */
 export type PropertyCopies = ReadonlyMap<string, string>
 
+interface SavedCopy {
+  id?: GUID
+  parentPropDefId?: GUID
+  /** The variant the copy was read for; a duplicate of it carries the copy too. */
+  keptBy?: string
+}
+
+export function savedPropertyCopies(component: SceneNode): SavedCopy[] {
+  const saved = component.source.fig.rawNodeFields.componentPropDefs
+  return Array.isArray(saved) ? (saved as SavedCopy[]).filter((copy) => copy.parentPropDefId) : []
+}
+
+/** The copies a component's file saved for it, not for the variant it was duplicated from. */
+export function keptPropertyCopies(component: SceneNode): PropertyCopies {
+  return new Map(
+    savedPropertyCopies(component).flatMap(({ id, parentPropDefId, keptBy }) =>
+      id && parentPropDefId && keptBy === component.id
+        ? [[guidToString(id), guidToString(parentPropDefId)]]
+        : []
+    )
+  )
+}
+
 /** The set a variant belongs to, or none for any other node. */
 export function variantSet(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
   if (node.type !== 'COMPONENT' || !node.parentId) return undefined
@@ -20,29 +44,37 @@ export function variantSet(graph: SceneGraph, node: SceneNode): SceneNode | unde
   return parent?.type === 'COMPONENT_SET' ? parent : undefined
 }
 
+function isOrWasVariant(graph: SceneGraph, node: SceneNode): boolean {
+  return (
+    node.type === 'COMPONENT' &&
+    (!!variantSet(graph, node) || node.deletedFrom.length > 0 || keptPropertyCopies(node).size > 0)
+  )
+}
+
 /**
  * The variant whose properties a layer's references name: the variant itself or the one it is
  * drawn in, or, inside an instance, the instance's component, whose layers it copies. An
- * instance's own references belong to where it is drawn.
+ * instance's own references belong to where it is drawn. A variant that left its set counts.
  */
 export function bindingVariant(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
   const holder = graph.closest(node.id, (candidate) =>
     candidate === node
-      ? !!variantSet(graph, candidate)
-      : candidate.type === 'INSTANCE' || !!variantSet(graph, candidate)
+      ? isOrWasVariant(graph, candidate)
+      : candidate.type === 'INSTANCE' || isOrWasVariant(graph, candidate)
   )
   if (holder?.type !== 'INSTANCE') return holder
   return instanceVariant(graph, holder)
 }
 
 /**
- * The variant an instance shows, if it shows one. An instance nested in another instance links
- * to the layer it was copied from, so this follows those links to the component.
+ * The variant an instance shows, if it shows one, in its set or out of it. An instance nested in
+ * another instance links to the layer it was copied from, so this follows those links to the
+ * component.
  */
 export function instanceVariant(graph: SceneGraph, instance: SceneNode): SceneNode | undefined {
   if (instance.type !== 'INSTANCE') return undefined
   const main = instanceMainComponent(graph, instance)
-  return main && variantSet(graph, main) ? main : undefined
+  return main && isOrWasVariant(graph, main) ? main : undefined
 }
 
 /**
@@ -73,20 +105,24 @@ function keepCopyGuids(variant: SceneNode, copies: ReadonlyMap<string, string>):
  * properties, and an instance of it assigns them. `copiesOf` reads a variant's copies from its
  * record, so a variant read on an earlier page still links the instances of a later one.
  * Property ids are only unique within a set, as a set copied in the same file keeps its
- * properties' ids, so a copy stands only for a property of its own set.
+ * properties' ids, so a copy stands only for a property of its own set. A variant that left its
+ * set before the page loaded took the set's properties, which its kept copies stand for.
  */
 export function foldVariantPropertyCopies(
   graph: SceneGraph,
   materialized: readonly SceneNode[],
   copiesOf: (variant: SceneNode) => PropertyCopies
 ): void {
-  const cache = new Map<string, Map<string, string>>()
-  const copies = (variant: SceneNode): Map<string, string> => {
+  const cache = new Map<string, PropertyCopies>()
+  const copiesInSet = (variant: SceneNode, set: SceneNode): PropertyCopies => {
+    const properties = new Set(set.componentPropertyDefinitions.map((item) => item.id))
+    return new Map([...copiesOf(variant)].filter(([, property]) => properties.has(property)))
+  }
+  const copies = (variant: SceneNode): PropertyCopies => {
     let own = cache.get(variant.id)
     if (!own) {
       const set = variantSet(graph, variant)
-      const properties = new Set(set?.componentPropertyDefinitions.map((item) => item.id))
-      own = new Map([...copiesOf(variant)].filter(([, property]) => properties.has(property)))
+      own = set ? copiesInSet(variant, set) : keptPropertyCopies(variant)
       cache.set(variant.id, own)
     }
     return own
