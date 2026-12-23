@@ -248,9 +248,44 @@ test('A theme this device cannot keep leaves the editor open and the selection a
 
   await expect(editor).toBeVisible()
   await expect(editor.getByRole('alert')).toBeVisible()
+  // The draft can be kept in a file while the person frees room.
+  await expect(
+    editor.getByRole('alert').getByRole('button', { name: 'Export to file' })
+  ).toBeVisible()
   // With the editor closed, the themes are as they were.
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(editor).toBeHidden()
   await expect(dark.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked()
   await expect(dark.getByRole('radio', { name: 'Kept nowhere' })).toHaveCount(0)
+})
+
+test('A theme this device cannot let go stays listed and chosen, and Settings says so', async ({
+  page
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/?test')
+  const canvas = new CanvasHelper(page)
+  await canvas.waitForInit()
+  await page.getByTestId('app-settings-trigger').click()
+  const dark = page.getByRole('radiogroup', { name: 'Dark theme' })
+  await dark.getByRole('button', { name: 'New theme' }).click()
+  await page.getByRole('menuitem', { name: 'New theme' }).click()
+  const editor = page.getByRole('dialog', { name: 'New theme' })
+  await editor.getByRole('textbox', { name: 'Name' }).fill('Stuck')
+  await editor.getByRole('button', { name: 'Save', exact: true }).click()
+  const stuck = dark.getByRole('radio', { name: 'Stuck', exact: true })
+  await expect(stuck).toBeChecked()
+
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === 'open-pencil:themes:v1') throw new DOMException('Refused', 'QuotaExceededError')
+      setItem.call(this, key, value)
+    }
+  })
+  await stuck.locator('..').getByRole('button', { name: 'Theme actions' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByTestId('settings-theme-failure')).toBeVisible()
+  await expect(stuck).toBeChecked()
 })

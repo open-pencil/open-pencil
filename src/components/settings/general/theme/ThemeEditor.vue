@@ -44,7 +44,7 @@ const { heading, nameError, saveError } = defineProps<{
 }>()
 const open = defineModel<boolean>('open', { default: false })
 const draft = defineModel<ThemeDefinition>('theme', { required: true })
-const emit = defineEmits<{ save: []; blurName: [] }>()
+const emit = defineEmits<{ save: []; blurName: []; exportDraft: [] }>()
 
 const messages = useMessages('settings')
 const menu = useMessages('menu')
@@ -180,7 +180,14 @@ function updateExact(role: ThemeColorRole, value: string | undefined): void {
             />
           </div>
           <AppAlert v-if="textMoved" :heading="messages.themeTextAdjusted" />
-          <AppAlert v-if="saveError" tone="error" :heading="saveError" />
+          <AppAlert v-if="saveError" tone="error" :heading="saveError">
+            <!-- The draft survives in a file while the person frees room, then comes back by import. -->
+            <template #actions>
+              <AppButton variant="outline" size="xs" @click="emit('exportDraft')">{{
+                messages.themeExport
+              }}</AppButton>
+            </template>
+          </AppAlert>
           <AppFormField v-slot="{ labelId }" :label="messages.themeCorners" :label-for="false">
             <SegmentedControl
               v-model="corners"
