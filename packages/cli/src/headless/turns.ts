@@ -17,15 +17,17 @@ const TURN_CHECKS: Backoff = { baseMs: 50, capMs: 500, jitter: true }
  */
 const ABANDONED_MS = 2 * MINUTE_MS
 
-/** Holds `file`, or returns null in a folder that takes no new files, where nothing can hold it. */
-async function holdFile(file: string): Promise<(() => Promise<void>) | null> {
+/**
+ * Holds `file`, or returns null in a folder that takes no new files, where nothing can hold it.
+ * `onLost` runs when another command took the file over from a holder that looked abandoned.
+ */
+async function holdFile(file: string, onLost: () => void): Promise<(() => Promise<void>) | null> {
   const giveUp = AbortSignal.timeout(TURN_WAIT_MS)
   for (let attempt = 0; ; attempt++) {
     try {
       return await lockfile.lock(file, {
         stale: ABANDONED_MS,
-        // A command whose turn another took goes on: `requireUnchanged` stops whichever saves last.
-        onCompromised: () => undefined
+        onCompromised: onLost
       })
     } catch (error) {
       if (hasErrorCode(error, 'EACCES', 'EPERM', 'EROFS')) return null
@@ -48,16 +50,25 @@ async function versionOf(file: string): Promise<string> {
 
 /**
  * Runs `work` in its turn among the commands that change `file`. `requireUnchanged` throws once
- * a program that takes no turns, such as the app, has changed the file since the turn began.
+ * the turn was lost to another command, or a program that takes no turns, such as the app, has
+ * changed the file since the turn began.
  */
 export async function withFileTurn<T>(
   file: string,
   work: (requireUnchanged: () => Promise<void>) => Promise<T>
 ): Promise<T> {
-  const release = await holdFile(file)
+  let lost = false
+  const release = await holdFile(file, () => {
+    lost = true
+  })
   try {
     const version = await versionOf(file)
     return await work(async () => {
+      if (lost) {
+        throw new Error(
+          `Another openpencil command took ${file} over while this one was busy; nothing was saved`
+        )
+      }
       if ((await versionOf(file)) === version) return
       throw new Error(`${file} was changed by another program meanwhile; nothing was saved`)
     })

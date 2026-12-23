@@ -1,5 +1,5 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { appendFile, chmod, readdir, readFile, realpath, symlink, unlink } from 'node:fs/promises'
+import { appendFile, chmod, readdir, readFile, rename, symlink, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
 import { writeFourPageFig } from '#cli-tests/helpers/fig'
@@ -38,10 +38,10 @@ test('commands editing one file at once keep every edit, also through a link', a
 })
 
 /** Adds a frame named `name` to the file, after `beforeSave`. */
-function addFrame(path: string, name: string, beforeSave?: (source: string) => Promise<void>) {
-  return editDocumentFile(path, path, async (source, save) => {
-    const graph = await loadDocument(source)
-    await beforeSave?.(source)
+function addFrame(path: string, name: string, beforeSave?: () => Promise<void>) {
+  return editDocumentFile(path, path, async (save) => {
+    const graph = await loadDocument(path)
+    await beforeSave?.()
     graph.createNode('FRAME', graph.getPages()[0].id, { name })
     await save(graph)
   })
@@ -67,22 +67,29 @@ test('an edit loads the file only once the edit before it is saved', async () =>
   expect(names).toEqual(['Frame 1', 'First', 'Second'])
 })
 
-test('an edit waiting through a link edits the file it waited for', async () => {
-  const [{ path }, { path: other }] = [await writeFourPageFig(), await writeFourPageFig()]
+test('an edit through a link that leads elsewhere by its save changes neither file', async () => {
+  const { path } = await writeFourPageFig()
+  const { path: other } = await writeFourPageFig()
+  const before = [await readFile(path), await readFile(other)]
   const link = join(dirname(path), 'link.fig')
   await symlink(path, link)
-  let waiting: Promise<void> | undefined
-  let source: string | undefined
-  await addFrame(path, 'First', async () => {
-    waiting = addFrame(link, 'Second', async (loaded) => {
-      source = loaded
-    })
-    await sleep(200)
+  const edit = addFrame(link, 'Added', async () => {
     await unlink(link)
     await symlink(other, link)
   })
-  await waiting
-  expect(source).toBe(await realpath(path))
+  await expect(edit).rejects.toThrow('leads to another file by now')
+  expect([await readFile(path), await readFile(other)]).toEqual(before)
+})
+
+test('a link named as a document edits a file whose own name has no extension', async () => {
+  const { path } = await writeFourPageFig()
+  const plain = join(dirname(path), 'plain')
+  await rename(path, plain)
+  await symlink(plain, path)
+  await addFrame(path, 'Added')
+  const graph = await loadDocument(path)
+  const names = graph.getChildren(graph.getPages()[0].id).map((node) => node.name)
+  expect(names).toEqual(['Frame 1', 'Added'])
 })
 
 test('a script that fails leaves the file free for the next command', async () => {
@@ -94,8 +101,8 @@ test('a script that fails leaves the file free for the next command', async () =
 
 test('a file another program changed since it was loaded is not written over', async () => {
   const { path } = await writeFourPageFig()
-  const save = editDocumentFile(path, path, async (source, saveDocument) => {
-    const graph = await loadDocument(source)
+  const save = editDocumentFile(path, path, async (saveDocument) => {
+    const graph = await loadDocument(path)
     await appendFile(path, 'changed')
     await saveDocument(graph)
   })

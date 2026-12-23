@@ -108,8 +108,8 @@ const publish = defineCommand({
       printError('A library is published into its own .fig file')
       process.exit(1)
     }
-    const revision = await editDocumentFile(file, file, async (source, save) => {
-      const graph = await loadDocument(source)
+    const revision = await editDocumentFile(file, file, async (save) => {
+      const graph = await loadDocument(file)
       populateWholeDocument(graph)
       const published = await publishLibraryInDocument(graph, {
         libraryId: args.id,

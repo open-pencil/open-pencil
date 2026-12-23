@@ -108,29 +108,37 @@ export async function writeFigDocument(
 }
 
 /**
- * Runs `edit`, which loads `source` and may save it to `output`, once, with `save`. When `input`
- * and `output` are one file, commands editing it take turns from load to save, so none writes over
- * what another saved, and `source` is that file itself, whatever a link at `input` leads to by
- * then. `save` fails when it finds the file changed by a program that takes no turns; it looks
- * just before it replaces the file, which leaves a moment for a change it cannot see.
+ * Runs `edit`, which loads `input` and may save it to `output`, once, with the function it is
+ * given. When both are one file, commands editing it take turns from load to save, so none writes
+ * over what another saved. The save fails when it finds the file changed by a program that takes
+ * no turns, or a link at `input` leading elsewhere by then; it looks just before it replaces the
+ * file, which leaves a moment for a change it cannot see.
  */
-export async function editDocumentFile<T, Input extends string | undefined>(
-  input: Input,
+export async function editDocumentFile<T>(
+  input: string | undefined,
   output: string | undefined,
-  edit: (source: Input | string, save: (graph: SceneGraph) => Promise<void>) => Promise<T>
+  edit: (save: (graph: SceneGraph) => Promise<void>) => Promise<T>
 ): Promise<T> {
   if (!input || !output) {
-    return edit(input, async (graph) => {
+    return edit(async (graph) => {
       if (!output) throw new Error('There is no file to save to')
       await writeFigDocument(graph, output)
     })
   }
-  const file = await resolveFileTarget(resolve(input))
+  const target = () => resolveFileTarget(resolve(input))
+  const file = await target()
   if (file !== (await resolveFileTarget(resolve(output)))) {
-    return edit(input, (graph) => writeFigDocument(graph, output))
+    return edit((graph) => writeFigDocument(graph, output))
   }
   return withFileTurn(file, (requireUnchanged) =>
-    edit(file, (graph) => writeFigDocument(graph, file, requireUnchanged))
+    edit((graph) =>
+      writeFigDocument(graph, file, async () => {
+        if ((await target()) !== file) {
+          throw new Error(`${input} leads to another file by now; nothing was saved`)
+        }
+        await requireUnchanged()
+      })
+    )
   )
 }
 

@@ -66,8 +66,8 @@ export default defineCommand({
 
     const file = requireFile(args.file)
     const outPath = args.output || (args.write ? file : undefined)
-    await editDocumentFile(file, outPath, async (source, save) => {
-      const { graph, figma } = await openHeadlessFigma(source, args)
+    await editDocumentFile(file, outPath, async (save) => {
+      const { graph, figma } = await openHeadlessFigma(file, args)
 
       let result: unknown
       try {

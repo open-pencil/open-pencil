@@ -66,9 +66,9 @@ export default defineCommand({
     const dryRun = !!args['dry-run']
     const patch = await readTextSource(args.patch)
     const outPath = args.output || (args.write ? args.file : undefined)
-    const failed = await editDocumentFile(args.file, outPath, async (source, save) => {
+    const failed = await editDocumentFile(args.file, outPath, async (save) => {
       const { result, graph } = await runToolData(
-        source,
+        args.file,
         'apply_patch',
         { patch, dryRun, force: !!args.force },
         args
