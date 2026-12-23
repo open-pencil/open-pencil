@@ -109,8 +109,10 @@ export function dashPath(
       if (closed && end > total) {
         appendSegment(r.ck, line, contour.getSegment(0, end - total, true), true)
       }
-      // One dash round the whole loop closes it, so its first corner is joined as a solid one is.
-      if (closed && start < EPSILON && end >= total - EPSILON) line.close()
+      // One dash round the whole loop closes it, so its first corner is joined as a solid one is;
+      // the slack shrinks with the loop, so a dash round half of a tiny one stays open.
+      const slack = Math.min(EPSILON, total * 1e-6)
+      if (closed && start <= slack && end >= total - slack) line.close()
       const centre = line.detachAndDelete()
       const outline = centre.makeStroked(options)
       centre.delete()
