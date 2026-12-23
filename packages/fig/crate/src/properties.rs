@@ -23,6 +23,7 @@ mod replay;
 mod scale;
 mod styles;
 
+pub(crate) use references::Assets;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -310,7 +311,7 @@ pub struct Properties<'a> {
     scale_start: Vec<u32>,
     scales: Vec<u32>,
     geometry: TiVec<OccurrenceId, Geometry>,
-    assets: references::Assets<'a>,
+    assets: &'a references::Assets,
     /// The model's field for each field of the file's `NodeChange`, by position.
     node_fields: Vec<Option<NodeField>>,
     /// Whole records prepared as the reader prepares them, by record: styles, and the records
@@ -333,6 +334,7 @@ impl<'a> Properties<'a> {
         index: &'a Index,
         schema: &'a Schema,
         message: &'a [u8],
+        assets: &'a references::Assets,
     ) -> crate::Result<Self> {
         let count = expansion.occurrences.len();
         let group = |key: &dyn Fn(&Step) -> Option<OccurrenceId>| {
@@ -374,7 +376,7 @@ impl<'a> Properties<'a> {
             scale_start,
             scales,
             geometry: TiVec::new(),
-            assets: references::Assets::new(index, message),
+            assets,
             node_fields: schema.definitions[index.ids.node_change]
                 .fields
                 .iter()
@@ -540,7 +542,7 @@ impl<'a> Properties<'a> {
             records::normalize(entry);
         }
         references::Resolver {
-            assets: &self.assets,
+            assets: self.assets,
             index: self.index,
         }
         .resolve(entry);

@@ -238,7 +238,7 @@ fn named_values(name: &str) -> Entries {
 }
 
 impl Component {
-    pub(super) fn of(record: &NodeChange, kind: Kind) -> Self {
+    pub(crate) fn of(record: &NodeChange, kind: Kind) -> Self {
         let definitions: Vec<PropertyDefinition> = record
             .component_prop_defs()
             .into_iter()

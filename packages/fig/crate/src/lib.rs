@@ -103,6 +103,8 @@ pub struct Document {
     pub index: Index,
     /// Instances the document's component loop repair leaves out, found by the first expansion.
     left_out: OnceLock<index::GuidSet>,
+    /// The records published under library keys, found by the first read of layers' values.
+    assets: OnceLock<properties::Assets>,
 }
 
 impl Document {
@@ -123,6 +125,7 @@ impl Document {
             message: canvas.message,
             index,
             left_out: OnceLock::new(),
+            assets: OnceLock::new(),
         })
     }
 
@@ -150,6 +153,12 @@ impl Document {
             return None;
         }
         Some(Expansion::record(&self.index, self.left_out(), record))
+    }
+
+    /// An expansion without layers, whose `Properties` read records on their own
+    /// (`Properties::prepared`).
+    pub fn expand_nothing(&self) -> Expansion<'_> {
+        Expansion::none(&self.index, self.left_out())
     }
 
     /// A record whole, decoded from the message: every field the file gives it.
@@ -181,7 +190,10 @@ impl Document {
         if !core::ptr::eq(expansion.index(), &raw const self.index) {
             return Err(Error::NoOccurrence);
         }
-        Properties::new(expansion, &self.index, &self.schema, &self.message)
+        let assets = self
+            .assets
+            .get_or_init(|| properties::Assets::new(&self.index, &self.message));
+        Properties::new(expansion, &self.index, &self.schema, &self.message, assets)
     }
 }
 

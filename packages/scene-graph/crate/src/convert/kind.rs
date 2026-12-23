@@ -39,7 +39,7 @@ pub enum Kind {
 
 impl Kind {
     /// The kind `record` makes, or `None` for a document or a variable.
-    pub(super) fn of(record: &NodeChange) -> Option<Self> {
+    pub(crate) fn of(record: &NodeChange) -> Option<Self> {
         let kind = Self::named(record.r#type())?;
         let marked = plugin_data::text(record, "nodeType");
         if marked == Some("COMPONENT_SET") || (kind == Self::Frame && defines_variants(record)) {
@@ -83,6 +83,11 @@ impl Kind {
             _ => Self::Rectangle,
         })
     }
+}
+
+/// Whether a record is a component set (`isComponentSetRecord`).
+pub(crate) fn is_component_set(record: &NodeChange) -> bool {
+    defines_variants(record) || plugin_data::text(record, "nodeType") == Some("COMPONENT_SET")
 }
 
 /// Figma saves a component set as a frame that defines a variant property.
