@@ -53,3 +53,27 @@ test('the scene graph crate centers a stroke whose alignment the scene graph has
   ])
   await expectCrateConvertsAsReader(new Uint8Array(file))
 })
+
+test('the scene graph crate keeps the unit of an underline, on a text and on a range of it', async () => {
+  const text = boundRectangle({ x: 40, y: 20 }, undefined, {})
+  const lengths = (units: string) => ({
+    textDecoration: 'UNDERLINE',
+    textDecorationThickness: { value: 6.25, units },
+    textUnderlineOffset: { value: 25, units }
+  })
+  for (const [own, range] of [
+    ['PIXELS', 'PERCENT'],
+    ['PERCENT', 'RAW'],
+    ['RAW', 'PIXELS']
+  ]) {
+    const textData = {
+      characters: 'ab',
+      characterStyleIDs: [0, 1],
+      styleOverrideTable: [{ styleID: 1, ...lengths(range) }]
+    }
+    const record = { ...text, type: 'TEXT', ...lengths(own), textData } as typeof text
+    await expectCrateConvertsAsReader(
+      new Uint8Array(await figArchiveOf([...documentRecords({}), record]))
+    )
+  }
+})
