@@ -111,6 +111,16 @@ export async function dropCanvasSaves(canvasId: string, revisions: ReadonlySet<n
   for (const job of await queuedSaves(outbox, canvasId)) {
     if (revisions.has(job.revision)) await outbox.remove(job.id)
   }
+  // A dropped save the copy holds is sent by nothing now, which the copy says, so a choice for a
+  // save behind it can take its place; a later save of the copy is a new revision and stays.
+  const copy = await store.getMeta(canvasId)
+  if (copy && revisions.has(copy.revision)) {
+    await store.updateMeta(
+      canvasId,
+      { droppedRevision: copy.revision },
+      { expectedRevision: copy.revision }
+    )
+  }
   // A save that waited behind one dropped, as behind a conflict, has no wake of its own coming.
   void kickSyncEngine()
 }
@@ -163,6 +173,8 @@ async function revisionToTakeOver(
   }
   const queued = await queuedSaves(outbox, conflicting.canvasId)
   if (queued.some((job) => job.revision === copy.revision)) return copy.revision
+  // A save dropped from the queue, as a room's save its room keeps, which nothing sends.
+  if (copy.droppedRevision === copy.revision) return copy.revision
   throw new StorageConflictChangedError(conflicting.canvasId)
 }
 

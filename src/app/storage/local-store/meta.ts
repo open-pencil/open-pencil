@@ -134,7 +134,8 @@ export function buildIndexMeta(
     hasThumb: input.hasThumb ?? existing?.hasThumb ?? false,
     remoteRevision,
     syncedRevision: existing?.syncedRevision ?? null,
-    syncedRemoteRevision: existing?.syncedRemoteRevision ?? null
+    syncedRemoteRevision: existing?.syncedRemoteRevision ?? null,
+    droppedRevision: existing?.droppedRevision ?? null
   }
 }
 
