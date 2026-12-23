@@ -1,18 +1,18 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import { createEditorWithRenderer, disposeFlattenEditors } from '#core-tests/helpers/flatten'
+import { createEditorWithRenderer } from '#core-tests/helpers/flatten'
+import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
 
-import { createEditor } from '@open-pencil/core'
 import { FigmaAPI, type FigmaInstanceNode } from '@open-pencil/core/figma-api'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { boundEndpoint } from '@open-pencil/scene-graph/connectors'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
-afterEach(disposeFlattenEditors)
+afterEach(disposeEditors)
 
 /** A Button component with a label on the first page, and an instance of it on a second. */
 function buttonAndInstance() {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const page = editor.state.currentPageId
   const button = graph.createNode('COMPONENT', page, { name: 'Button', x: 40, y: 60 })
@@ -53,7 +53,7 @@ test('deleting a used main component keeps it on the internal page, as Figma doe
 })
 
 test('a deleted frame keeps the used component set inside it whole', () => {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const page = editor.state.currentPageId
   const frame = graph.createNode('FRAME', page, { name: 'Panel' })
@@ -71,7 +71,7 @@ test('a deleted frame keeps the used component set inside it whole', () => {
 })
 
 test('a component only the deleted layers use is deleted with them', () => {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const frame = graph.createNode('FRAME', editor.state.currentPageId, { name: 'Holder' })
   const lonely = graph.createNode('COMPONENT', frame.id, { name: 'Lonely' })

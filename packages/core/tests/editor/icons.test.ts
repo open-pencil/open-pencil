@@ -1,6 +1,7 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
+
 import { parseIconName, type IconProvider } from '@open-pencil/core/icons'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { isIconModified, readIcon, type IconOptions } from '@open-pencil/scene-graph/icons'
@@ -43,8 +44,10 @@ const provider: IconProvider = {
   }
 }
 
+afterEach(disposeEditors)
+
 function setup() {
-  const editor = createEditor({
+  const editor = openEditor({
     getViewportSize: () => ({ width: 1000, height: 800 }),
     icons: provider
   })
@@ -162,7 +165,7 @@ describe('icon commands across a document change', () => {
         return provider.icons(names, size, options)
       }
     }
-    const editor = createEditor({
+    const editor = openEditor({
       getViewportSize: () => ({ width: 1000, height: 800 }),
       icons: slow
     })
@@ -189,7 +192,7 @@ function setupHeld(holds: (names: readonly string[], options?: IconOptions) => b
   const started = new Promise<void>((resolve) => {
     begin = resolve
   })
-  const editor = createEditor({
+  const editor = openEditor({
     getViewportSize: () => ({ width: 1000, height: 800 }),
     icons: {
       ...provider,

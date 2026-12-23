@@ -1,13 +1,17 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
+
+import type { Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { ownsSlotContent, slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+afterEach(disposeEditors)
+
 /** A Card component whose `Body` slot holds `Default`, an instance of it, and a free layer. */
 function setup() {
-  const editor = createEditor()
+  const editor = openEditor()
   const pageId = editor.state.currentPageId
   const card = editor.graph.createNode('COMPONENT', pageId, {
     name: 'Card',
@@ -31,7 +35,7 @@ function setup() {
   return { editor, pageId, card, item, instance, free, slot, title }
 }
 
-const names = (editor: ReturnType<typeof createEditor>, node: SceneNode) =>
+const names = (editor: Editor, node: SceneNode) =>
   editor.graph.getChildren(node.id).map((child) => child.name)
 
 type SlotScene = ReturnType<typeof setup>
@@ -55,7 +59,7 @@ test.each<{ name: string; empty: (scene: SlotScene) => unknown }>([
 })
 
 test('a swap deletes a slot component whose only instance sits in another dropped slot', () => {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const page = editor.state.currentPageId
   const slots = ['Head', 'Foot']
@@ -154,17 +158,13 @@ describe('editing instance slots', () => {
     editor.graph.updateNode(titleSource.id, {
       componentPropertyReferences: [{ propertyId: 'card:title', field: 'TEXT' }]
     })
-    try {
-      editor.addInstanceToSlot(slot.id, item.id)
-      editor.addInstanceToSlot(slot.id, item.id)
+    editor.addInstanceToSlot(slot.id, item.id)
+    editor.addInstanceToSlot(slot.id, item.id)
 
-      editor.setInstanceComponentProperty(instance.id, 'card:title', 'Changed')
+    editor.setInstanceComponentProperty(instance.id, 'card:title', 'Changed')
 
-      const title = editor.graph.getChildren(instance.id).find((child) => child.name === 'Title')
-      expect(title?.text).toBe('Changed')
-    } finally {
-      editor.dispose()
-    }
+    const title = editor.graph.getChildren(instance.id).find((child) => child.name === 'Title')
+    expect(title?.text).toBe('Changed')
   })
 
   test('reset, delete contents, and add instance are single undo steps', () => {
@@ -239,7 +239,7 @@ describe('editing instance slots', () => {
   })
 
   test('reordering slot content claims the slot in the same undo step', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const pageId = editor.state.currentPageId
     const list = editor.graph.createNode('COMPONENT', pageId, {
       componentPropertyDefinitions: [
@@ -300,7 +300,7 @@ describe('editing instance slots', () => {
 })
 
 test('reset slot content shows its bound paints in the instance’s mode', () => {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const pageId = editor.state.currentPageId
   const collection = graph.createCollection('Theme')

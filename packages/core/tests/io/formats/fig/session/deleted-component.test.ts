@@ -1,12 +1,8 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import {
-  createEditorWithRenderer,
-  disposeFlattenEditors,
-  loadInterRegular
-} from '#core-tests/helpers/flatten'
+import { createEditorWithRenderer, loadInterRegular } from '#core-tests/helpers/flatten'
+import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
 
-import { createEditor } from '@open-pencil/core'
 import { FigmaAPI, type FigmaInstanceNode } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { svgToVectorPaths } from '@open-pencil/core/vector'
@@ -27,8 +23,9 @@ let opened: SceneGraph | undefined
 afterEach(() => {
   if (opened) releaseReaderRecovery(opened)
   opened = undefined
-  disposeFlattenEditors()
 })
+
+afterEach(disposeEditors)
 
 /** A Button component on the first page and an instance of it on a second. */
 function buttonDocument(): { graph: SceneGraph; button: string } {
@@ -40,7 +37,7 @@ function buttonDocument(): { graph: SceneGraph; button: string } {
 }
 
 function deleteWithEditor(graph: SceneGraph, ids: string[]): void {
-  const editor = createEditor({ graph })
+  const editor = openEditor({ graph })
   editor.select(ids)
   editor.deleteSelected()
 }
@@ -83,7 +80,7 @@ test('a used main component deleted in OpenPencil saves as Figma keeps one', asy
 test('a used main component vectorized into a frame still saves and reopens', async () => {
   await initCodec()
   const { graph, button } = buttonDocument()
-  const editor = createEditor({ graph })
+  const editor = openEditor({ graph })
   const vectorized = svgToVectorPaths(
     '<svg viewBox="0 0 10 10"><path d="M0 0 H10 V10 H0 Z" fill="#336699"/></svg>',
     { width: 100, height: 100 }
