@@ -343,7 +343,7 @@ describe('image crop edit lifecycle', () => {
     expect(imageCropPaintIdentity(restored)).toBe(paintIdentity)
   })
 
-  test('undoing an intentional same-index replacement restores the original identity', () => {
+  test('undoing an intentional same-index replacement closes stale crop identity', () => {
     const { editor, graph, node } = editorWithCrop()
     const target = expectDefined(graph.getNode(node.id)?.fills[0], 'crop target')
     const paintIdentity = imageCropPaintIdentity(target)
@@ -360,9 +360,71 @@ describe('image crop edit lifecycle', () => {
     editor.undoAction()
 
     const restored = expectDefined(graph.getNode(node.id)?.fills[0], 'restored replacement')
-    expect(editor.state.imageCropEdit).toMatchObject({ paintIdentity })
+    expect(editor.state.imageCropEdit).toBeNull()
     expect(restored.imageTransform).toEqual(CROP_TRANSFORM)
-    expect(imageCropPaintIdentity(restored)).toBe(paintIdentity)
+    expect(imageCropPaintIdentity(restored)).not.toBe(paintIdentity)
+  })
+
+  test('replaying a replacement closes instead of adopting equal paint content', () => {
+    const { graph, node } = graphWithCrop()
+    const first = {
+      ...structuredClone(CROP),
+      imageTransform: { ...CROP_TRANSFORM, m02: 0.2 }
+    }
+    const second = {
+      ...structuredClone(CROP),
+      imageTransform: { ...CROP_TRANSFORM, m02: 0.1 }
+    }
+    const replacement = {
+      ...structuredClone(CROP),
+      imageTransform: { ...CROP_TRANSFORM, m02: 0.2 }
+    }
+    graph.updateNode(node.id, { fills: [first, second] })
+    const editor = createEditor({ graph })
+    editors.push(editor)
+    editor.select([node.id])
+    editor.updateNodeWithUndo(node.id, { fills: [first, replacement] }, 'Replace image paint')
+    const cropPaint = expectDefined(graph.getNode(node.id)?.fills[1], 'replacement crop paint')
+    editor.state.imageCropEdit = imageEdit(node.id, {
+      index: 1,
+      paintIdentity: imageCropPaintIdentity(cropPaint),
+      paintListLength: 2
+    })
+
+    editor.undoAction()
+
+    expect(editor.state.imageCropEdit).toBeNull()
+    expect(graph.getNode(node.id)?.fills.map((paint) => paint.imageTransform?.m02)).toEqual([
+      0.2, 0.1
+    ])
+  })
+
+  test('historical replacement contents cannot retarget an active crop session', () => {
+    const { editor, graph, node } = editorWithCrop()
+    const other = {
+      ...structuredClone(CROP),
+      imageTransform: { ...CROP_TRANSFORM, m02: 0.95 }
+    }
+    graph.updateNode(node.id, { fills: [structuredClone(CROP), other] })
+    let target = expectDefined(graph.getNode(node.id)?.fills[0], 'initial crop paint')
+    const paintIdentity = imageCropPaintIdentity(target)
+    editor.state.imageCropEdit = imageEdit(node.id, {
+      paintIdentity,
+      paintListLength: 2
+    })
+
+    for (let version = 1; version <= 32; version++) {
+      const replacement = inheritImageCropPaintIdentity(target, {
+        ...target,
+        imageTransform: { ...CROP_TRANSFORM, m02: version / 100 }
+      })
+      editor.updateNodeWithUndo(node.id, { fills: [replacement, other] }, 'Advance crop paint')
+      target = expectDefined(graph.getNode(node.id)?.fills[0], 'advanced crop paint')
+    }
+
+    editor.undoAction()
+
+    expect(editor.state.imageCropEdit).toBeNull()
   })
 
   test('replay closes when equal paints cannot identify the reordered crop target', () => {

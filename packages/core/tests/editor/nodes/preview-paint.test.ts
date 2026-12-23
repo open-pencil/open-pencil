@@ -1,0 +1,97 @@
+import { describe, expect, test } from 'bun:test'
+
+import { createEditor } from '@open-pencil/core'
+
+describe('owned node paint previews', () => {
+  test('cancel does not restore a removed paint into a different surviving paint', () => {
+    const editor = createEditor()
+    try {
+      const removed = {
+        type: 'IMAGE' as const,
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        opacity: 1,
+        visible: true,
+        imageHash: 'removed',
+        imageScaleMode: 'CROP' as const,
+        imageTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+      }
+      const surviving = {
+        ...removed,
+        imageHash: 'surviving',
+        imageTransform: { ...removed.imageTransform, m02: 0.25 }
+      }
+      const externallyEdited = { ...surviving, opacity: 0.4 }
+      const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+        fills: [removed, surviving]
+      })
+      const preview = editor.beginNodePreview('Crop image')
+      preview.update(node.id, {
+        fills: [
+          {
+            ...removed,
+            imageTransform: { ...removed.imageTransform, m02: 0.25 }
+          },
+          surviving
+        ]
+      })
+      editor.graph.updateNode(node.id, { fills: [externallyEdited] })
+
+      preview.cancel()
+
+      expect(node.fills).toEqual([externallyEdited])
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test.each(['cancel', 'commit'] as const)(
+    '%s preserves an outside sibling leaf edit on the previewed paint',
+    (terminal) => {
+      const editor = createEditor()
+      try {
+        const original = {
+          type: 'IMAGE' as const,
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          visible: true,
+          imageHash: 'target',
+          imageScaleMode: 'CROP' as const,
+          imageTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+        }
+        const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+          fills: [original]
+        })
+        const preview = editor.beginNodePreview('Crop image')
+        preview.update(node.id, {
+          fills: [
+            {
+              ...original,
+              imageTransform: { ...original.imageTransform, m02: 0.25, m12: 0.5 }
+            }
+          ]
+        })
+        editor.graph.updateNode(node.id, {
+          fills: [
+            {
+              ...original,
+              imageTransform: { ...original.imageTransform, m02: 0.25, m12: 0.75 }
+            }
+          ]
+        })
+
+        if (terminal === 'cancel') preview.cancel()
+        else preview.commit()
+
+        expect(node.fills[0]?.imageTransform?.m02).toBe(terminal === 'cancel' ? 0 : 0.25)
+        expect(node.fills[0]?.imageTransform?.m12).toBe(0.75)
+        if (terminal === 'commit') {
+          editor.undoAction()
+          expect(node.fills[0]?.imageTransform?.m02).toBe(0)
+          expect(node.fills[0]?.imageTransform?.m12).toBe(0.75)
+        }
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+})

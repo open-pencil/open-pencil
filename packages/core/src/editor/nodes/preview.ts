@@ -29,25 +29,83 @@ function ownedArrayMatches(
   live: readonly unknown[]
 ): Map<number, number> {
   if (before.length !== after.length) return new Map()
+  const reserved = new Set<number>()
+  const unchanged = before.flatMap((item, index): number[] => {
+    if (!sameValue(item, after[index])) return []
+    const match = bestPreviewCorrespondence(item, after[index], live)
+    return match === null ? [] : [match]
+  })
+  const unchangedOwners = new Map<number, number>()
+  for (const index of unchanged) unchangedOwners.set(index, (unchangedOwners.get(index) ?? 0) + 1)
+  for (const [index, owners] of unchangedOwners) if (owners === 1) reserved.add(index)
+
   const candidates = before.flatMap((item, index) => {
     if (sameValue(item, after[index])) return []
-    const matches = live.flatMap((value, liveIndex) =>
-      previewOwnsValue(item, after[index], value) ? [liveIndex] : []
-    )
-    return matches.length === 1 ? [[index, matches[0]] as const] : []
+    const match = bestPreviewCorrespondence(item, after[index], live, reserved)
+    return match === null ? [] : [[index, match] as const]
   })
   const owners = new Map<number, number>()
   for (const [, liveIndex] of candidates) owners.set(liveIndex, (owners.get(liveIndex) ?? 0) + 1)
   return new Map(candidates.filter(([, liveIndex]) => owners.get(liveIndex) === 1))
 }
 
-function previewOwnsValue(before: unknown, after: unknown, live: unknown): boolean {
-  if (sameValue(before, after)) return true
-  if (sameValue(after, live)) return true
+function bestPreviewCorrespondence(
+  before: unknown,
+  after: unknown,
+  live: readonly unknown[],
+  reserved = new Set<number>()
+): number | null {
+  const scores = live.flatMap((value, liveIndex) => {
+    if (reserved.has(liveIndex)) return []
+    const score = previewCorrespondence(before, after, value)
+    return score.exact || (score.matches > 0 && score.matches > score.mismatches)
+      ? [
+          {
+            liveIndex,
+            matches: score.matches,
+            mismatches: score.mismatches,
+            exact: score.exact
+          }
+        ]
+      : []
+  })
+  const best = scores
+    .toSorted(
+      (a, b) =>
+        Number(b.exact) - Number(a.exact) || b.matches - a.matches || a.mismatches - b.mismatches
+    )
+    .at(0)
+  if (!best) return null
+  const equallyStrong = scores.filter(
+    (score) =>
+      score.exact === best.exact &&
+      score.matches === best.matches &&
+      score.mismatches === best.mismatches
+  )
+  return equallyStrong.length === 1 ? best.liveIndex : null
+}
+
+interface PreviewCorrespondence {
+  matches: number
+  mismatches: number
+  exact: boolean
+}
+
+function previewCorrespondence(
+  before: unknown,
+  after: unknown,
+  live: unknown
+): PreviewCorrespondence {
+  if (sameValue(after, live)) return { matches: 1, mismatches: 0, exact: true }
   if (Array.isArray(before) && Array.isArray(after) && Array.isArray(live)) {
-    const matches = ownedArrayMatches(before, after, live)
-    const changed = before.filter((value, index) => !sameValue(value, after[index])).length
-    return matches.size === changed
+    const scores = before.map((value, index) =>
+      previewCorrespondence(value, after[index], live[index])
+    )
+    return {
+      matches: scores.reduce((sum, score) => sum + score.matches, 0),
+      mismatches: scores.reduce((sum, score) => sum + score.mismatches, 0),
+      exact: scores.every((score) => score.exact)
+    }
   }
   if (
     isPlainObject(after) &&
@@ -58,19 +116,22 @@ function previewOwnsValue(before: unknown, after: unknown, live: unknown): boole
       ...(before === MISSING ? [] : Object.keys(before)),
       ...Object.keys(after)
     ])
-    let changed = false
+    const scores: PreviewCorrespondence[] = []
     for (const key of keys) {
       const beforeValue =
         before !== MISSING && Object.hasOwn(before, key) ? Reflect.get(before, key) : MISSING
       const afterValue = Object.hasOwn(after, key) ? Reflect.get(after, key) : MISSING
-      if (sameValue(beforeValue, afterValue)) continue
-      changed = true
       const liveValue = Object.hasOwn(live, key) ? Reflect.get(live, key) : MISSING
-      if (!previewOwnsValue(beforeValue, afterValue, liveValue)) return false
+      scores.push(previewCorrespondence(beforeValue, afterValue, liveValue))
     }
-    return changed
+    return {
+      matches: scores.reduce((sum, score) => sum + score.matches, 0),
+      mismatches: scores.reduce((sum, score) => sum + score.mismatches, 0),
+      exact: scores.length > 0 && scores.every((score) => score.exact)
+    }
   }
-  return false
+  if (sameValue(before, after)) return { matches: 0, mismatches: 1, exact: false }
+  return { matches: 0, mismatches: 0, exact: false }
 }
 
 /**
