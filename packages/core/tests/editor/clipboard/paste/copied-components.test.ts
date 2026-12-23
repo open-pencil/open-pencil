@@ -417,6 +417,36 @@ describe('pasting components copied inside a selected layer', () => {
     expect(firstPageLayers(await reopened(graph))).toEqual(firstPageLayers(graph))
   })
 
+  test('every pasted tree keeps the edited color of its bound paint', async () => {
+    const editor = openEditor()
+    const { graph } = editor
+    const collection = graph.createCollection('Theme')
+    const dark = expectDefined(graph.createMode(collection.id, 'Dark'), 'dark mode')
+    const tone = graph.createVariable('Tone', 'COLOR', collection.id)
+    tone.valuesByMode[collection.defaultModeId] = { r: 1, g: 0, b: 0, a: 1 }
+    tone.valuesByMode[dark] = { r: 0, g: 0, b: 1, a: 1 }
+    const names = ['First', 'Second']
+    for (const name of names) {
+      const { id } = graph.createNode('RECTANGLE', editor.state.currentPageId, {
+        name,
+        fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+      })
+      editor.bindVariable(id, 'fills/0/color', tone.id)
+      const [fill] = expectDefined(graph.getNode(id)).fills
+      editor.updateNodeWithUndo(id, { fills: [{ ...fill, opacity: 0.4 }] })
+    }
+    const snapshot = await copyNamed(editor, names)
+
+    await editor.pasteSnapshot(snapshot)
+    editor.updateVariableValue(tone.id, dark, { r: 0, g: 1, b: 1, a: 1 })
+
+    const pasted = [...editor.state.selectedIds].map((id) => graph.getNode(id))
+    expect(pasted.map((node) => [node?.name, node?.fills[0]?.opacity])).toEqual([
+      ['First', 0.4],
+      ['Second', 0.4]
+    ])
+  })
+
   test('the Figma form writes a component inside another copied component once', async () => {
     const editor = componentInsideComponent()
     editor.select(['Badge use', 'Panel use'].map((name) => namedId(editor.graph, name)))
