@@ -1,16 +1,33 @@
 import { isEqual } from 'es-toolkit'
 
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 
 export type PageOutline = NonNullable<ReturnType<typeof OPEN_PENCIL_PLUGIN_DATA.pageFolders.decode>>
 type Item = PageOutline[number]
 type Parent = string | null
 
-/** The page outline now and on each side of an edit; a side without folders stores none. */
+/** The page outline now, listing every page there is, and on each side of an edit. */
 export interface OutlineStates {
   live: PageOutline
-  recorded: PageOutline | undefined
-  other: PageOutline | undefined
+  recorded: PageOutline
+  other: PageOutline
+  /** The items the edit moved, which their order alone cannot always tell. */
+  moved?: readonly string[]
+}
+
+const moveListeners = new WeakMap<SceneGraph, Set<(id: string) => void>>()
+
+/** Tells edits being recorded on `graph` that a page or folder was moved in the outline. */
+export function reportOutlineMove(graph: SceneGraph, id: string): void {
+  for (const listener of moveListeners.get(graph) ?? []) listener(id)
+}
+
+/** Calls `listener` with each item moved in the outline of `graph`, until the returned call. */
+export function onOutlineMove(graph: SceneGraph, listener: (id: string) => void): () => void {
+  const listeners = moveListeners.get(graph) ?? new Set()
+  moveListeners.set(graph, listeners.add(listener))
+  return () => listeners.delete(listener)
 }
 
 function byId(outline: PageOutline): Map<string, Item> {
@@ -27,22 +44,42 @@ function siblingsByParent(outline: Iterable<Item>): Map<Parent, string[]> {
   return siblings
 }
 
-/** A document without folders lists its pages at the root, in the order of its canvases. */
-function flatOutline(counterpart: PageOutline | undefined, order: readonly string[]): PageOutline {
-  const pages = new Set(counterpart?.flatMap((item) => (item.name === undefined ? [item.id] : [])))
-  return order.filter((id) => pages.has(id)).map((id) => ({ id, parentId: null }))
+/** The pages of an outline, in its order. */
+export function outlinePages(outline: PageOutline): string[] {
+  return outline.flatMap((item) => (item.name === undefined ? [item.id] : []))
 }
 
-/** The siblings an edit reordered: the one it moved when one move explains it, or all of them. */
-function reordered(from: readonly string[], to: readonly string[]): readonly string[] {
+/** The outline of a document without folders: its pages at the root, in the order given. */
+export function flatOutline(pageIds: readonly string[]): PageOutline {
+  return pageIds.map((id) => ({ id, parentId: null }))
+}
+
+/**
+ * The siblings an edit reordered: those it is known to have moved when they explain the new order,
+ * else the one whose move does, else all of them.
+ */
+function reordered(
+  from: readonly string[],
+  to: readonly string[],
+  moved: ReadonlySet<string>
+): readonly string[] {
   if (isEqual(from, to)) return []
-  const without = (ids: readonly string[], moved: string) => ids.filter((id) => id !== moved)
-  const single = to.find((id) => isEqual(without(from, id), without(to, id)))
+  const explains = (ids: ReadonlySet<string>) =>
+    isEqual(
+      from.filter((id) => !ids.has(id)),
+      to.filter((id) => !ids.has(id))
+    )
+  if (explains(moved)) return to.filter((id) => moved.has(id))
+  const single = to.find((id) => explains(new Set([id])))
   return single === undefined ? to : [single]
 }
 
 /** Items the edit added, reparented, or reordered, seen from the other side of it. */
-function placedItems(recorded: Map<string, Item>, other: Map<string, Item>): Set<string> {
+function placedItems(
+  recorded: Map<string, Item>,
+  other: Map<string, Item>,
+  moved: ReadonlySet<string>
+): Set<string> {
   const placed = new Set<string>()
   const stayed = (item: Item) => other.get(item.id)?.parentId === item.parentId
   for (const item of recorded.values()) if (!stayed(item)) placed.add(item.id)
@@ -51,22 +88,18 @@ function placedItems(recorded: Map<string, Item>, other: Map<string, Item>): Set
   )
   const after = siblingsByParent([...recorded.values()].filter(stayed))
   for (const [parentId, ids] of after) {
-    for (const id of reordered(before.get(parentId) ?? [], ids)) placed.add(id)
+    for (const id of reordered(before.get(parentId) ?? [], ids, moved)) placed.add(id)
   }
   return placed
 }
 
 /**
  * The outline once an edit is undone or redone: only the folders and pages the edit added, removed,
- * renamed, or moved change, so what someone else did to the rest since stays. `order` lists the
- * document's canvases on the recorded side.
+ * renamed, or moved change, so what someone else did to the rest since stays.
  */
-export function restoredPageOutline(
-  states: OutlineStates,
-  order: readonly string[]
-): PageOutline | undefined {
-  const recorded = byId(states.recorded ?? flatOutline(states.other, order))
-  const other = byId(states.other ?? flatOutline(states.recorded, order))
+export function restoredPageOutline(states: OutlineStates): PageOutline {
+  const recorded = byId(states.recorded)
+  const other = byId(states.other)
   const items = byId(states.live)
   const siblings = siblingsByParent(items.values())
   const recordedSiblings = siblingsByParent(recorded.values())
@@ -94,8 +127,9 @@ export function restoredPageOutline(
   }
 
   function place(item: Item) {
-    // A folder someone else removed since stays removed; one the edit removed comes back.
-    if (item.name !== undefined && other.has(item.id) && !items.has(item.id)) return
+    // A page or folder someone else removed since stays removed; a folder the edit removed
+    // comes back.
+    if (!items.has(item.id) && (item.name === undefined || other.has(item.id))) return
     const parentId = item.parentId !== null && items.has(item.parentId) ? item.parentId : null
     // Someone else has put the destination inside this folder since.
     if (isInside(parentId, item.id)) return
@@ -124,7 +158,7 @@ export function restoredPageOutline(
     items.delete(id)
   }
 
-  const placed = placedItems(recorded, other)
+  const placed = placedItems(recorded, other, new Set(states.moved))
   for (const item of recorded.values()) if (placed.has(item.id)) place(item)
   for (const id of other.keys()) if (!recorded.has(id)) remove(id)
   for (const { id, name } of recorded.values()) {
@@ -140,5 +174,5 @@ export function restoredPageOutline(
     if (item) outline.push(item)
     for (const child of childrenOf(id).toReversed()) stack.push(child)
   }
-  return outline.some((item) => item.name !== undefined) ? outline : undefined
+  return outline
 }

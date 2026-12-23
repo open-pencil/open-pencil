@@ -8,9 +8,18 @@ import { restoredPageOutline, type PageOutline } from '#core/editor/history/page
 const folder = (id: string, parentId: string | null = null, name = id) => ({ id, parentId, name })
 const page = (id: string, parentId: string | null = null) => ({ id, parentId })
 
-/** Undoes the edit from `before` to `after` over `live`. */
-function undone(before: PageOutline, after: PageOutline, live: PageOutline) {
-  return restoredPageOutline({ live, recorded: before, other: after }, [])
+/** Undoes the edit from `before` to `after` over `live`, once its canvases are back. */
+function undone(before: PageOutline, after: PageOutline, live: PageOutline, moved?: string[]) {
+  const listed = new Set(live.map((item) => item.id))
+  const back = before.filter(
+    ({ id, name }) => name === undefined && !listed.has(id) && !after.some((item) => item.id === id)
+  )
+  return restoredPageOutline({
+    live: [...live, ...back.map(({ id }) => page(id))],
+    recorded: before,
+    other: after,
+    moved
+  })
 }
 
 test('with nothing changed since, an edit goes back to exactly what it recorded', () => {
@@ -38,6 +47,13 @@ test('undoing a move keeps the order and names someone else gave the rest', () =
     page('c', 'f'),
     page('b')
   ])
+})
+
+test('undoing a swap moves the page the edit moved, not the one someone else moved since', () => {
+  const before = [folder('f'), page('a', 'f'), page('b', 'f'), folder('g')]
+  const after = [folder('f'), page('b', 'f'), page('a', 'f'), folder('g')]
+  const live = [folder('f'), page('b', 'f'), folder('g'), page('a', 'g')]
+  expect(undone(before, after, live, ['b'])).toEqual(live)
 })
 
 test('undo does not bring back a folder someone else removed, nor nest folders in a cycle', () => {

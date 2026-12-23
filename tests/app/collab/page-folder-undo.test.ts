@@ -80,3 +80,101 @@ test('undoing a folder creation leaves a page someone else put in it since', asy
     for (const peer of [host, guest]) expect(rows(peer).toSorted()).toEqual(['Draft', 'Page 1'])
   })
 })
+
+/** Both peers list `expected`, and their canvases follow the panel's order. */
+function expectRows(peers: EditorStore[], expected: string[]) {
+  for (const peer of peers) {
+    expect(rows(peer)).toEqual(expected)
+    const pages = peer.getPageTree().filter((item) => item.kind === 'page')
+    expect(peer.graph.getPages().map((page) => page.id)).toEqual(pages.map((page) => page.id))
+  }
+}
+
+test('redoing a page deletion leaves a page when someone else deleted the others since', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const first = host.graph.getPages()[0].id
+    const second = host.graph.addPage('Second').id
+    await settle()
+    host.deletePage(second)
+    host.undo.undo()
+    await settle()
+    guest.deletePage(first)
+    await settle()
+
+    host.undo.redo()
+    await settle()
+    expect(host.graph.getNode(second)).toBeUndefined()
+    expectRows([host, guest], ['Page 1'])
+    host.undo.undo()
+    await settle()
+    expect(guest.graph.getNode(second)?.name).toBe('Second')
+  })
+})
+
+test('undoing a swap of two pages leaves the other where someone else moved it since', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const a = host.graph.addPage('A').id
+    const b = host.graph.addPage('B').id
+    const from = host.createPageFolder('From', null, 0, [a, b])
+    const to = host.createPageFolder('To', null, 1)
+    await settle()
+    host.movePageItem(b, from, 0)
+    await settle()
+    guest.movePageItem(a, to)
+    await settle()
+
+    host.undo.undo()
+    await settle()
+    expectRows([host, guest], ['From', 'From/B', 'To', 'To/A', 'Page 1'])
+  })
+})
+
+test('redoing the first folder keeps the page order someone else chose since', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const second = host.graph.addPage('Second').id
+    await settle()
+    host.createPageFolder('Work', null, 0)
+    await settle()
+    guest.movePageItem(second, null, 1)
+    await settle()
+
+    host.undo.undo()
+    await settle()
+    expectRows([host, guest], ['Second', 'Page 1'])
+    host.undo.redo()
+    await settle()
+    expectRows([host, guest], ['Work', 'Second', 'Page 1'])
+  })
+})
+
+test('canvases follow the panel after undo of a folder made before someone else made one', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const b = host.graph.addPage('B').id
+    const c = host.graph.addPage('C').id
+    await settle()
+    host.createPageFolder('Mine', null, 0, [c])
+    await settle()
+    guest.createPageFolder('Theirs', null, 0, [b])
+    await settle()
+
+    host.undo.undo()
+    await settle()
+    expectRows([host, guest], ['Theirs', 'Theirs/B', 'Page 1', 'C'])
+  })
+})
+
+test('undoing a page move made before the first folder keeps canvases in the panel order', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const first = host.graph.getPages()[0].id
+    const second = host.graph.addPage('Second').id
+    await settle()
+    host.movePage(second, 0)
+    await settle()
+    guest.createPageFolder('Theirs', null, 0, [first])
+    await settle()
+
+    host.undo.undo()
+    await settle()
+    expectRows([host, guest], ['Second', 'Theirs', 'Theirs/Page 1'])
+  })
+})

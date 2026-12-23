@@ -13,7 +13,9 @@ import {
   withPluginData
 } from '@open-pencil/scene-graph/plugin-data'
 
+import { orderCanvases } from '#core/editor/pages/folders'
 import type { EditorContext } from '#core/editor/types'
+import { setDefaultPageBackground } from '#core/figma-api/page-backgrounds'
 import { computeAllLayouts } from '#core/layout'
 import { restoredHuggedSize } from '#core/layout/apply'
 import { reconcileVariableLayouts } from '#core/layout/variables'
@@ -29,7 +31,7 @@ import {
   type SelectionChange,
   type StoredLayer
 } from './document-change'
-import { restoredPageOutline } from './page-outline'
+import { flatOutline, outlinePages, restoredPageOutline } from './page-outline'
 import { writeRecord, type RecordChange, type Side } from './records'
 
 /** Keys of an object or a map, with its entries, so both merge the same way. */
@@ -237,37 +239,52 @@ function restoredPluginData(states: FieldStates, side: Side): unknown {
 }
 
 /**
- * The document's plugin data with its page folders merged item by item, so undoing one person's
- * folder edit keeps the folders and placements others changed since.
+ * Merges the page outline item by item once the canvases are back, so undoing one person's folder
+ * edit keeps the folders and placements others changed since, and puts the canvases in its order.
  */
-function withRestoredPageFolders(
-  graph: SceneGraph,
-  restored: PluginDataEntry[],
-  update: LayerUpdate,
-  change: DocumentChange,
-  side: Side
-): PluginDataEntry[] {
+function restorePageOutline(graph: SceneGraph, change: DocumentChange, side: Side): void {
   const field = OPEN_PENCIL_PLUGIN_DATA.pageFolders
   const root = graph.getNode(graph.rootId)
-  const before = readPluginData(update.fields?.before.pluginData, field)
-  const after = readPluginData(update.fields?.after.pluginData, field)
-  if (!root || isEqual(before, after)) return restored
-  const order = change.children[side].find((list) => list.id === root.id)?.childIds ?? root.childIds
-  const [recorded, other] = side === 'before' ? [before, after] : [after, before]
-  // Pages the outline does not list, all of them without folders, follow at the root.
-  const stored = readPluginData(root.pluginData, field) ?? []
-  const listed = new Set(stored.map((item) => item.id))
-  const unlisted = graph.getPages().filter((page) => !listed.has(page.id))
-  const live = [...stored, ...unlisted.map((page) => ({ id: page.id, parentId: null }))]
-  return withPluginData(restored, field, restoredPageOutline({ live, recorded, other }, order))
+  if (!root) return
+  const fields = change.updated.find((update) => update.id === root.id)?.fields
+  const stored = {
+    before: readPluginData(fields?.before.pluginData, field),
+    after: readPluginData(fields?.after.pluginData, field)
+  }
+  const livePages = graph.getPages().map((page) => page.id)
+  const internal = new Set(graph.getPages(true).map((page) => page.id))
+  for (const id of livePages) internal.delete(id)
+  const canvases = (of: Side) =>
+    change.children[of]
+      .find((list) => list.id === root.id)
+      ?.childIds.filter((id) => !internal.has(id))
+  if (isEqual(stored.before, stored.after) && !canvases(side)) return
+
+  const live = readPluginData(root.pluginData, field) ?? []
+  // Without folders on any side, the canvases' own order is the whole outline.
+  if (live.length === 0 && !stored.before && !stored.after) return
+  // A side without folders has its pages in the order of its canvases, which is the other side's
+  // when the edit did not reorder them.
+  const outlineOf = (of: Side, counterpart: Side) =>
+    stored[of] ?? flatOutline(canvases(of) ?? outlinePages(stored[counterpart] ?? []))
+  const listed = new Set(live.map((item) => item.id))
+  const opposite = side === 'before' ? 'after' : 'before'
+  const outline = restoredPageOutline({
+    // Pages the outline does not list follow at the root.
+    live: [...live, ...flatOutline(livePages.filter((id) => !listed.has(id)))],
+    recorded: outlineOf(side, opposite),
+    other: outlineOf(opposite, side),
+    moved: change.movedPageItems
+  })
+  const folders = outline.some((item) => item.name !== undefined) ? outline : undefined
+  const pluginData = withPluginData(root.pluginData, field, folders)
+  if (!isEqual(pluginData, root.pluginData)) {
+    graph.restoreNodeProperties(root.id, { pluginData }, [])
+  }
+  orderCanvases(graph, outlinePages(outline))
 }
 
-function restoreLayer(
-  graph: SceneGraph,
-  update: LayerUpdate,
-  change: DocumentChange,
-  side: Side
-): void {
+function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void {
   const node = graph.getNode(update.id)
   if (!node) return
   const changes: Partial<SceneNode> = {}
@@ -288,12 +305,12 @@ function restoreLayer(
   }
   if (node.id === graph.rootId) {
     if (changes.pluginData) {
-      changes.pluginData = withRestoredPageFolders(
-        graph,
+      // The page outline is merged once the canvases are back (`restorePageOutline`).
+      const { pageFolders } = OPEN_PENCIL_PLUGIN_DATA
+      changes.pluginData = withPluginData(
         withLiveComments(changes.pluginData, node.pluginData),
-        update,
-        change,
-        side
+        pageFolders,
+        readPluginData(node.pluginData, pageFolders)
       )
     }
     if (changes.source) {
@@ -369,7 +386,7 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
     keepOthersLayers(graph, removed)
     for (const node of removed) graph.deleteNode(node.id)
     for (const update of change.updated) {
-      restoreLayer(graph, update, change, side)
+      restoreLayer(graph, update, side)
       // A Hug frame's size comes back with the places layout gave its children for it, so the
       // next layout moves them from this size.
       const sized =
@@ -377,6 +394,7 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
       const node = sized ? graph.getNode(update.id) : undefined
       if (node) restoredHuggedSize(node)
     }
+    restorePageOutline(graph, change, side)
   })
   // What variant switches kept for layers the edit renamed, and the copies removed inside them,
   // follow them to this side's ids.
@@ -469,6 +487,10 @@ export function restoreDocumentChange(
 ): void {
   const colorSpace = ctx.graph.documentColorSpace
   applyDocumentChange(ctx.graph, change, side)
+  // Someone else may have deleted the other pages since: a document always has one to show.
+  if (ctx.graph.getPages().length === 0) {
+    setDefaultPageBackground(ctx.graph, ctx.graph.addPage('Page 1'), ctx.state.theme)
+  }
   if (ctx.graph.documentColorSpace !== colorSpace) {
     ctx.emitEditorEvent('document:color-space-changed', ctx.graph.documentColorSpace)
   }

@@ -6,6 +6,8 @@ import {
 } from '@open-pencil/scene-graph/plugin-data'
 import { randomHex } from '@open-pencil/std/random'
 
+import { reportOutlineMove } from '#core/editor/history/page-outline'
+
 export interface PageTreeItem {
   kind: 'page' | 'folder'
   id: string
@@ -94,16 +96,29 @@ function outline(graph: SceneGraph) {
     graph.updateNode(graph.rootId, {
       pluginData: withPluginData(root?.pluginData ?? [], field, data)
     })
-    // Native page navigation and readers unaware of folders follow the same order. Keep internal canvases in their slots.
-    const visible = tree.filter((item) => item.kind === 'page').map((item) => item.id)
-    const ids = new Set(visible)
-    let next = 0
-    const order = root?.childIds.map((id) => (ids.has(id) ? visible[next++] : id)) ?? []
-    for (const [index, id] of order.entries()) {
-      if (root?.childIds[index] !== id) graph.insertChildAt(id, graph.rootId, index)
-    }
+    orderCanvases(
+      graph,
+      tree.filter((item) => item.kind === 'page').map((item) => item.id)
+    )
   }
   return { flatten, locate, insert, children, save, groups }
+}
+
+/**
+ * Puts the canvases in the outline's order, which native page navigation and readers unaware of
+ * folders follow. Internal canvases keep their slots.
+ */
+export function orderCanvases(graph: SceneGraph, pageIds: readonly string[]) {
+  const root = graph.getNode(graph.rootId)
+  if (!root) return
+  const present = new Set(root.childIds)
+  const visible = pageIds.filter((id) => present.has(id))
+  const ids = new Set(visible)
+  let next = 0
+  const order = root.childIds.map((id) => (ids.has(id) ? visible[next++] : id))
+  for (const [index, id] of order.entries()) {
+    if (root.childIds[index] !== id) graph.insertChildAt(id, graph.rootId, index)
+  }
 }
 
 function folderName(name: string) {
@@ -181,4 +196,5 @@ export function movePageItem(
   found.siblings.splice(found.index, 1)
   tree.insert(found.item, parentId, index)
   tree.save()
+  reportOutlineMove(graph, id)
 }

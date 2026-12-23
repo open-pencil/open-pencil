@@ -21,6 +21,8 @@ import {
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 
 import { diffFields, type FieldChanges } from './diff'
+import { depthIn, lineage, pageOf, type Lookup } from './lineage'
+import { onOutlineMove } from './page-outline'
 import {
   adoptChanges,
   adoptRecordChanges,
@@ -107,6 +109,8 @@ export interface DocumentChange {
    * edit changed it; null otherwise.
    */
   collectionOrder: Record<Side, string[]> | null
+  /** Pages and folders the edit moved in the page outline, when it moved any. */
+  movedPageItems?: string[]
   /**
    * Layers the edit gave new ids, one list of old and new ids per `renameNodes` call, in order.
    * Undo and redo move what is kept for them along (`followRenames`).
@@ -138,9 +142,6 @@ function documentSettings(graph: SceneGraph): DocumentSettings {
     libraries: structuredClone([...graph.enabledLibraries.values()])
   }
 }
-
-/** Layers by id: the live graph's, or those captured before the edit. */
-type Lookup = Pick<ReadonlyMap<string, SceneNode>, 'get' | 'size'>
 
 const NESTED_FIELDS: ReadonlySet<keyof SceneNode> = new Set(['childIds', 'parentId', 'source'])
 const SOURCE_PAYLOAD: ReadonlySet<keyof SourceMetadata> = new Set(['fig'])
@@ -209,29 +210,6 @@ function storeLayer(node: SceneNode): StoredLayer {
   const fields = pickBy(node, (value, key) => !isEqual(value, defaults[key]))
   const { id, type, parentId, childIds } = node
   return structuredClone({ ...fields, id, type, parentId, childIds })
-}
-
-/**
- * A layer and its ancestors, nearest first. Like `SceneGraph.closest`, the walk visits at most as
- * many layers as there are, so a parent cycle in bad data cannot hang it.
- */
-function* lineage(nodes: Lookup, id: string): Generator<SceneNode> {
-  let node = nodes.get(id)
-  for (let steps = 0; node && steps < nodes.size; steps++) {
-    yield node
-    node = node.parentId ? nodes.get(node.parentId) : undefined
-  }
-}
-
-function pageOf(nodes: Lookup, id: string): string | null {
-  for (const node of lineage(nodes, id)) if (node.type === 'CANVAS') return node.id
-  return null
-}
-
-function depthIn(nodes: Lookup, id: string): number {
-  let depth = 0
-  for (const node of lineage(nodes, id)) if (node.parentId) depth++
-  return depth
 }
 
 /** Adds one touched layer to the change, given its state on each side, if it has one. */
@@ -318,6 +296,10 @@ export function captureDocumentChange(
     reparented: (id) => place(id),
     reordered: (id) => place(id)
   })
+  const movedPageItems = new Set<string>()
+  const unbindOutline = onOutlineMove(graph, (id) => {
+    if (!elsewhere) movedPageItems.add(id)
+  })
   let stopElsewhere: () => void = () => undefined
   /**
    * Whether a rename moves ids the edit names: those of layers it added, and any its copies of
@@ -400,6 +382,7 @@ export function captureDocumentChange(
     unobserve()
     unbindEvents()
     unbindPlacement()
+    unbindOutline()
     stopElsewhere()
 
     // Layers not copied are as they were, apart from those the edit added.
@@ -428,6 +411,7 @@ export function captureDocumentChange(
       change.collectionOrder = { before: collectionsBefore, after: collectionsAfter }
     }
     change.renames = renames
+    if (movedPageItems.size > 0) change.movedPageItems = [...movedPageItems]
     return change
   }
 }
