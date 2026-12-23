@@ -43,9 +43,7 @@ export async function signOutOfCloud(
   discovery: CloudDiscovery,
   dependencies: CloudSignOutDependencies = defaults
 ): Promise<void> {
-  await withDeadline(DEADLINE_MS.request, () =>
-    dependencies.revoke(discovery, { fetch: cloudServerFetch(serverId) })
-  )
+  await dependencies.revoke(discovery, { fetch: cloudServerFetch(serverId) })
   await dependencies.clear(serverId)
   rememberCloudAccount(serverId, null)
   // Signed out, not checking: nothing else asks the server again until the window regains focus.
@@ -91,18 +89,16 @@ export async function disconnectCloudServer(
 
   const endSession = async (): Promise<boolean> => {
     try {
-      let token: string | null
-      try {
-        token = await read(serverId)
-      } finally {
-        await clear(serverId).catch(() => undefined)
-      }
+      const token = await read(serverId)
+      // A sign-in that finished while the token was read keeps its own.
+      if (token && (await read(serverId)) === token) await clear(serverId).catch(() => undefined)
       // Only a browser may hold a session without a token, in its cookie.
       if (!token && (IS_TAURI || !hasAccount)) return true
       const discovery = await withDeadline(deadlineMs, async (signal) => {
         const found = connection.discovery ?? (await discoverCloudServer(server.url))
         // Too late: the app already said the session may still be active.
         signal.throwIfAborted()
+        // Not cancelled at the deadline: a request that arrives late still ends the session.
         await revoke(found, { fetch: cloudFetch, accessToken: token ?? undefined })
         return found
       })

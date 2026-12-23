@@ -26,13 +26,13 @@ let status: string | null = 'active'
 /** Whether the server answers at all. */
 let online = true
 let token: string | null = null
-/** The token each ended session was ended with. */
-let revoked: (string | undefined)[] = []
+/** The server and token each session was ended with. */
+let revoked: { authURL: string; token: string | undefined }[] = []
 let fetchSpy: Mock<typeof fetch>
 let warn: Mock<typeof console.warn>
 const dependencies = {
-  revoke: (_discovery: CloudDiscovery, options?: { accessToken?: string }) => {
-    revoked.push(options?.accessToken)
+  revoke: (discovery: CloudDiscovery, options?: { accessToken?: string }) => {
+    revoked.push({ authURL: discovery.authURL, token: options?.accessToken })
     return Promise.resolve()
   },
   read: () => Promise.resolve(token),
@@ -51,9 +51,9 @@ beforeEach(() => {
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
     fetchStub(async (input) => {
       if (!online) throw new TypeError('offline')
-      const { pathname } = new URL(input instanceof Request ? input.url : String(input))
+      const { origin, pathname } = new URL(input instanceof Request ? input.url : String(input))
       if (pathname === '/.well-known/openpencil')
-        return Response.json(cloudDiscoveryFixture(ORIGIN))
+        return Response.json(cloudDiscoveryFixture(origin))
       if (pathname === '/api/workspaces') return Response.json({ workspaces: [] })
       if (pathname !== '/api/account/status') return new Response(null, { status: 404 })
       return status
@@ -66,6 +66,7 @@ beforeEach(() => {
 afterEach(() => {
   fetchSpy.mockRestore()
   warn.mockRestore()
+  resetLocalCanvasStoreForTests()
   for (const server of cloudServers.value) {
     forgetCloudConnection(server.id)
     removeCloudServer(server.id)
@@ -110,11 +111,12 @@ describe('disconnecting a Cloud server', () => {
   })
 
   test('finds a server it has not reached yet before ending the session there', async () => {
-    const server = await connected('active')
-    forgetCloudConnection(server.id)
+    const url = 'https://not-reached-yet.example.com'
+    const server = await addCloudServer({ kind: 'self-hosted', url })
+    token = 'kept'
     expect(cloudConnection(server.id).discovery).toBeNull()
     expect(await disconnectCloudServer(server.id, dependencies)).toBe(true)
-    expect(revoked).toHaveLength(1)
+    expect(revoked).toEqual([{ authURL: cloudDiscoveryFixture(url).authURL, token: 'kept' }])
   })
 
   test('says the session may be active when a server not reached yet stays out of reach', async () => {
@@ -144,6 +146,19 @@ describe('disconnecting a Cloud server', () => {
       false
     )
     expect(cloudServers.value).toHaveLength(0)
+  })
+
+  test('keeps the token of a sign-in that finished while the old one was read', async () => {
+    const server = await connected('active')
+    token = 'old'
+    const read = () => {
+      const current = token
+      token = 'new'
+      return Promise.resolve(current)
+    }
+    expect(await disconnectCloudServer(server.id, { ...dependencies, read })).toBe(true)
+    expect(revoked.map((ended) => ended.token)).toEqual(['old'])
+    expect(token).toBe('new')
   })
 
   test('leaves a sign-in made while the server answers alone', async () => {
