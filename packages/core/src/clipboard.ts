@@ -238,14 +238,18 @@ async function writeFigmaClipboardHTML(
   }
 
   const dependencies = new Map<string, SceneNode>()
-  const layersWithin = (roots: Iterable<SceneNode>): Set<string> =>
-    new Set(
-      [...roots].flatMap((root) => [
-        root.id,
-        ...graph.flattenTree(root.id).map(({ node }) => node.id)
-      ])
-    )
-  const selected = layersWithin(nodes)
+  const idsWithOwnRecord = (roots: readonly SceneNode[]): Set<string> => {
+    const ids = new Set(roots.map((root) => root.id))
+    for (const { node } of roots.flatMap((root) => graph.flattenTree(root.id))) {
+      const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+      const isWrittenBelowParent = !!parent && parent.type !== 'INSTANCE' && ids.has(parent.id)
+      if (isWrittenBelowParent || ownsSlotContent(graph, node)) {
+        ids.add(node.id)
+      }
+    }
+    return ids
+  }
+  const selected = idsWithOwnRecord(nodes)
   // An instance of a variant brings the variant's whole set, which defines the properties the
   // variant's copies link to, with every variant beneath it, as Figma copies one (desktop 126).
   const dependencyOf = (component: SceneNode): SceneNode => {
@@ -288,7 +292,7 @@ async function writeFigmaClipboardHTML(
     })
   // A set brought for an instance writes every variant beneath it, a copied one too, which
   // takes new GUIDs there as Figma gives it (desktop 126), since the page already has its own.
-  const inDependencies = layersWithin(dependencies.values())
+  const inDependencies = idsWithOwnRecord([...dependencies.values()])
   const dependencyGuids = new Map(
     [...nodeIdToGuid].filter(([id]) => !selected.has(id) || !inDependencies.has(id))
   )

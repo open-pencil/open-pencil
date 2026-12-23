@@ -7,16 +7,25 @@ import {
   editorOf,
   layer,
   opened,
-  record
+  record,
+  written
 } from '#core-tests/helpers/fig/missing-component'
+import { uniq } from 'es-toolkit/array'
 
 import type { Editor } from '@open-pencil/core'
 import { buildFigmaClipboardHTML } from '@open-pencil/core/clipboard'
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
 import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { boundEndpoint, createConnector } from '@open-pencil/scene-graph/connectors'
+import { instanceLayerId } from '@open-pencil/scene-graph/instances'
+import {
+  assignOwnSlotContent,
+  instanceSlotFrames,
+  slotPropertyId
+} from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
 import { childOf, pageRecords } from '@open-pencil/test-support/fig/page'
@@ -122,6 +131,205 @@ describe('a component copied beside an instance of a card that uses it', () => {
     expect(record(records, 'Joined').connectorStart).toMatchObject({ endpointNodeID: onPage.guid })
     expect(layersIn(await pasted(html), 'Placed card')).toEqual(['Slot', 'Glyph'])
   })
+})
+
+describe('an instance of a component that sits inside another instance', () => {
+  const withPartBesideItsInstanceInNestedCards = () => {
+    const editor = editorOf(new SceneGraph())
+    const { graph } = editor
+    const page = editor.state.currentPageId
+    const component = (name: string, parentId = page) =>
+      graph.createNode('COMPONENT', parentId, { name }).id
+    const instance = (componentId: string, parentId: string, name: string) =>
+      expectDefined(graph.createInstance(componentId, parentId, { name })).id
+    const main = component('Main')
+    const part = component('Part', main)
+    graph.createNode('RECTANGLE', part, { name: 'Plate' })
+    const partPath = [part]
+    const shownPart = new Map<string, string>()
+    let nested = main
+    for (const name of ['Card', 'Deck', 'Board']) {
+      const holder = component(name)
+      const inner = instance(nested, holder, `${name} content`)
+      const shown = instanceLayerId(inner, partPath)
+      instance(shown, holder, `${name} part`)
+      instance(holder, page, `${name} use`)
+      shownPart.set(name, shown)
+      partPath.unshift(inner)
+      nested = holder
+    }
+    return { editor, partIn: (name: string) => expectDefined(shownPart.get(name)) }
+  }
+
+  const pastedFrom = async (editor: Editor, ids: string[]) => {
+    editor.select(ids)
+    const target = editorOf(new SceneGraph())
+    await target.pasteFromHTML((await editor.prepareCopy()).html)
+    return target.graph
+  }
+  const partShownBy = (graph: SceneGraph, name: string) => {
+    const shown = layer(graph, name)
+    expect(graph.getChildren(shown.id).map((child) => child.name)).toEqual(['Plate'])
+    return shown.componentId
+  }
+
+  for (const [holder, selected] of [
+    ['Card', 'Card use'],
+    ['Card', 'Deck use'],
+    ['Card', 'Board use'],
+    ['Deck', 'Deck use'],
+    ['Deck', 'Board use'],
+    ['Board', 'Board use']
+  ]) {
+    for (const order of ['before', 'after']) {
+      test(`shows the part of ${holder} copied ${order} ${selected}`, async () => {
+        const { editor, partIn } = withPartBesideItsInstanceInNestedCards()
+        const ids = [partIn(holder), layer(editor.graph, selected).id]
+        const graph = await pastedFrom(editor, order === 'before' ? ids : ids.toReversed())
+        const copiedPart = graph
+          .getChildren(graph.getPages()[0].id)
+          .find(({ type }) => type === 'COMPONENT')
+        expect(partShownBy(graph, `${holder} part`)).toBe(expectDefined(copiedPart).id)
+      })
+    }
+  }
+
+  test('shows the part when the card it sits in is copied', async () => {
+    const { editor } = withPartBesideItsInstanceInNestedCards()
+    const graph = await pastedFrom(editor, [layer(editor.graph, 'Card').id])
+    expect(graph.getNode(expectDefined(partShownBy(graph, 'Card part')))?.name).toBe('Part')
+  })
+
+  test('shows the part when copied beside the instance that holds it', async () => {
+    const { editor } = withPartBesideItsInstanceInNestedCards()
+    const { graph } = editor
+    const cardUse = layer(graph, 'Card use').id
+    const shown = instanceLayerId(cardUse, [
+      layer(graph, 'Card content').id,
+      layer(graph, 'Part').id
+    ])
+    const use = expectDefined(graph.createInstance(shown, graph.getPages()[0].id, { name: 'Use' }))
+    const pastedGraph = await pastedFrom(editor, [cardUse, use.id])
+    expect(pastedGraph.getNode(expectDefined(partShownBy(pastedGraph, 'Use')))?.name).toBe('Part')
+  })
+})
+
+describe('an instance copied beside one whose component holds it', () => {
+  for (const names of [
+    ['Slot', 'Placed card'],
+    ['Placed card', 'Slot']
+  ]) {
+    test(`keeps its own record when copied as ${names.join(', ')}`, async () => {
+      const { html, records } = await copied(await opened(cardRecords), names)
+      const [onPage, inCard] = records.filter(({ name }) => name === 'Slot')
+      expect(onPage.guid).not.toEqual(inCard.guid)
+      expect(inCard.parentIndex?.guid).toEqual(expectDefined(record(records, 'Card').guid))
+      const graph = await pasted(html)
+      expect(layersIn(graph, 'Slot')).toEqual(['Glyph'])
+      expect(layersIn(graph, 'Placed card')).toEqual(['Slot', 'Glyph'])
+    })
+  }
+})
+
+describe('the slot content of an instance copied beside one whose component holds it', () => {
+  const page = (graph: SceneGraph) => graph.getPages()[0].id
+  const place = (graph: SceneGraph, of: string, parentId: string, name: string) =>
+    expectDefined(graph.createInstance(layer(graph, of).id, parentId, { name }))
+
+  const createComponentWithFramedSlot = (graph: SceneGraph, name: string) => {
+    const propertyId = `${name}:slot`
+    const component = graph.createNode('COMPONENT', page(graph), {
+      name,
+      componentPropertyDefinitions: [{ id: propertyId, name, type: 'SLOT', defaultValue: '' }]
+    })
+    const frame = graph.createNode('FRAME', component.id, { name: `${name} frame` })
+    const slot = graph.createNode('FRAME', frame.id, {
+      name: `${name} slot`,
+      componentPropertyReferences: [{ propertyId, field: 'SLOT_CONTENT' }]
+    })
+    graph.createNode('RECTANGLE', slot.id, { name: `${name} default` })
+  }
+
+  const emptyOwnSlotOf = (graph: SceneGraph, instance: SceneNode): string => {
+    const [slot] = instanceSlotFrames(graph, instance)
+    for (const child of graph.getChildren(slot.id)) {
+      graph.deleteNode(child.id)
+    }
+    assignOwnSlotContent(graph, instance, expectDefined(slotPropertyId(slot)))
+    return slot.id
+  }
+
+  const contents: Array<{
+    content: string
+    fill: (graph: SceneGraph, x: SceneNode) => void
+    shown: string[]
+  }> = [
+    {
+      content: 'a layer two frames deep',
+      fill: (graph, x) => {
+        const outer = graph.createNode('FRAME', emptyOwnSlotOf(graph, x), { name: 'Outer' })
+        const inner = graph.createNode('FRAME', outer.id, { name: 'Inner' })
+        graph.createNode('RECTANGLE', inner.id, { name: 'Filled' })
+      },
+      shown: ['Outer', 'Inner', 'Filled']
+    },
+    {
+      content: 'an instance showing its default content',
+      fill: (graph, x) => {
+        place(graph, 'Note', emptyOwnSlotOf(graph, x), 'Nested')
+      },
+      shown: ['Nested', 'Note frame', 'Note slot', 'Note default']
+    },
+    {
+      content: 'an instance with a filled slot of its own',
+      fill: (graph, x) => {
+        const nested = place(graph, 'Note', emptyOwnSlotOf(graph, x), 'Nested')
+        graph.createNode('RECTANGLE', emptyOwnSlotOf(graph, nested), { name: 'Filled' })
+      },
+      shown: ['Nested', 'Note frame', 'Note slot', 'Filled']
+    },
+    { content: 'only the default content', fill: () => undefined, shown: ['Panel default'] }
+  ]
+
+  for (const { content, fill, shown } of contents) {
+    for (const names of [
+      ['X', 'Holder use'],
+      ['Holder use', 'X'],
+      ['Wrap', 'Holder use'],
+      ['Holder use', 'Wrap']
+    ]) {
+      test(`is written once for each with ${content}, copied as ${names.join(', ')}`, async () => {
+        const editor = editorOf(new SceneGraph())
+        const { graph } = editor
+        createComponentWithFramedSlot(graph, 'Panel')
+        createComponentWithFramedSlot(graph, 'Note')
+        const holder = graph.createNode('COMPONENT', page(graph), { name: 'Holder' })
+        const wrap = graph.createNode('FRAME', holder.id, { name: 'Wrap' })
+        fill(graph, place(graph, 'Panel', wrap.id, 'X'))
+        place(graph, 'Holder', page(graph), 'Holder use')
+
+        const { html, records } = await copied(editor, names)
+        const guids = records.map((change) => guidToString(expectDefined(change.guid)))
+        expect(guids).toEqual(uniq(guids))
+
+        const target = editorOf(new SceneGraph())
+        await target.pasteFromHTML(html)
+        const reopened = await opened(await written(target.graph))
+        for (const { graph: saved } of [target, reopened]) {
+          for (const name of names) {
+            const copies = saved.getChildren(page(saved)).filter((node) => node.name === name)
+            expect(copies).toHaveLength(1)
+            const x = name === 'X' ? copies[0] : layer(saved, 'X', copies[0].id)
+            expect(saved.flattenTree(x.id).map(({ node }) => node.name)).toEqual([
+              'Panel frame',
+              'Panel slot',
+              ...shown
+            ])
+          }
+        }
+      })
+    }
+  }
 })
 
 describe('a swap an instance keeps from the component its file lacks', () => {
