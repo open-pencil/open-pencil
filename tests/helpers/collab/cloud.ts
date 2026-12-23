@@ -1,3 +1,5 @@
+import { clearDocument } from 'y-indexeddb'
+
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -73,11 +75,15 @@ export function joinRoom(
   })
 }
 
-/** Leaves `room` once the test ends. */
+/**
+ * Leaves `room` once the test ends, and forgets this device's copy of it, which a later test's
+ * tab of the same document would otherwise take for the room's document.
+ */
 export function closeAfterTest(room: ReturnType<typeof openCloudDocumentRoom>) {
-  cleanups.push(() => {
+  cleanups.push(async () => {
     room.stop()
     room.session.dispose()
+    await forgetSavedRoom(room.session.roomId)
   })
 }
 
@@ -116,15 +122,15 @@ export async function openedTwice() {
   return [first, second] as const
 }
 
+/** Forgets this device's copy of room `roomId`, as the app keeps it (`src/app/collab/session.ts`). */
+function forgetSavedRoom(roomId: string): Promise<void> {
+  return clearDocument(`op-room-${roomId}`)
+}
+
 /**
  * Forgets this device's copy of document `documentId`'s room, so a test's room starts empty here
  * too, as its relay does.
  */
-export function forgetRoomCopy(documentId: string): Promise<unknown> {
-  return new Promise((resolve) => {
-    const request = indexedDB.deleteDatabase(`op-room-${cloudRoomId(documentId)}`)
-    request.onsuccess = resolve
-    request.onerror = resolve
-    request.onblocked = resolve
-  })
+export function forgetRoomCopy(documentId: string): Promise<void> {
+  return forgetSavedRoom(cloudRoomId(documentId))
 }

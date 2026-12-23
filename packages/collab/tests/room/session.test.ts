@@ -7,8 +7,11 @@ import type * as Y from 'yjs'
 import { SceneGraph, type SceneGraphEventHandlers } from '@open-pencil/scene-graph'
 import { createMemoryRooms } from '@open-pencil/test-support/collab/memory-transport'
 
+/** An editor whose document name a test reads. */
+type NamedEditor = RoomEditor & { name: string }
+
 /** An editor of its own graph that only shows what the room sends, as an embed's is. */
-function viewer(graph = new SceneGraph()): RoomEditor & { name: string } {
+function viewer(graph = new SceneGraph()): NamedEditor {
   const editor = {
     graph,
     name: 'Untitled',
@@ -37,7 +40,7 @@ function viewer(graph = new SceneGraph()): RoomEditor & { name: string } {
  * An editor of its own graph whose edits reach the room: it sends the graph's own layer events,
  * and has no history or pages of its own to report.
  */
-function writer(graph: SceneGraph): RoomEditor & { name: string } {
+function writer(graph: SceneGraph): NamedEditor {
   const handlerOf = {
     'node:created': 'created',
     'node:updated': 'updated',

@@ -158,15 +158,23 @@ describe('a Cloud room’s saver and what it made', () => {
 
   test('replaces what a save it made while catching up conflicts with', async () => {
     const inRoom = await openWindow()
+    const relay = await joinAsSaver(inRoom)
+    const room = roomForStore(inRoom)
+    await inRoom.whenSavesSettled()
+    await settle()
+    // Another editor saves for the room for a while; the tab catches up again once it saves.
+    const first = joinFirstEditor(relay)
+    await until(() => !inRoom.state.autosaveEnabled)
     const uploads = watchUploads(storage.provider)
     const listing = holdNextListing(storage.provider)
     setOnline(false)
-    const relay = joinAsSaver(inRoom)
+    await first.leave()
     await listing.reached
+    expect(room?.followsRoomDocument()).toBe(true)
     // A save made while the saver catches up, offline, conflicts once it is online.
     await editAndSave(inRoom, 'Room')
     listing.release()
-    await relay
+    await until(() => inRoom.state.autosaveEnabled)
     storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
     setOnline(true)
     // The saver settles the conflict once it hears of it, apart from the queue's drain.
@@ -491,9 +499,12 @@ describe('a save whose file was captured before its tab’s edits reached the ro
     await first
     await second
 
-    expect(inRoom.getStorageSaveBase()?.room).toBeUndefined()
-    const last = inRoom.getStorageSaveBase()?.localRevision
+    const base = inRoom.getStorageSaveBase()
+    const last = base?.localRevision
+    expect(last).toEqual(expect.any(Number))
     const job = (await getOutbox().list()).find((queued) => queued.revision === last)
+    expect(job).toBeDefined()
+    expect(base?.room).toBeUndefined()
     expect(job?.room).toBeUndefined()
   })
 })

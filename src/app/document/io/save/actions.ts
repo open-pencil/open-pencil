@@ -90,15 +90,21 @@ export function createSaveActions({
     }
   }
 
+  /** Writes the document to where it saves now, as a save the person waits for. */
+  function writeWithProgress(): Promise<boolean> {
+    return withProgress(async (progress) => {
+      const { stream, version, room } = await buildVersionedFigStream()
+      return writeFile(progress.track(stream), version, room)
+    })
+  }
+
   function saveFigFile() {
     const filePath = getFilePath()
     const fileHandle = getFileHandle()
     const storageBinding = getStorageBinding()
     const downloadName = getDownloadName()
     if (hasWritableSource()) {
-      return withProgress(async (progress) => {
-        const { stream, version, room } = await buildVersionedFigStream()
-        const wrote = await writeFile(progress.track(stream), version, room)
+      return writeWithProgress().then((wrote) => {
         if (wrote && !storageBinding) setSourceIdentity({ handle: fileHandle, path: filePath })
         return wrote
       })
@@ -123,10 +129,7 @@ export function createSaveActions({
       setFilePath(path)
       setFileHandle(null)
       state.documentName = documentNameFromFigPath(path)
-      const wrote = await withProgress(async (progress) => {
-        const { stream, version, room } = await buildVersionedFigStream()
-        return writeFile(progress.track(stream), version, room)
-      })
+      const wrote = await writeWithProgress()
       if (wrote) {
         setSourceIdentity({ handle: null, path })
         // A file saved to disk is listed on Home like one opened from there.
@@ -152,10 +155,7 @@ export function createSaveActions({
       setFilePath(null)
       state.documentName = documentNameFromFigPath(handle.name)
       try {
-        const wrote = await withProgress(async (progress) => {
-          const { stream, version, room } = await buildVersionedFigStream()
-          return writeFile(progress.track(stream), version, room)
-        })
+        const wrote = await writeWithProgress()
         if (wrote) {
           setSourceIdentity({ handle, path: null })
           onSavedToNewFile?.()

@@ -28,10 +28,7 @@ const storage = useStorageWindows()
 const { openWindow, editAndSave, local } = storage
 
 beforeEach(() => forgetRoomCopy(binding.documentId))
-afterEach(async () => {
-  await runCleanups()
-  await forgetRoomCopy(binding.documentId)
-})
+afterEach(runCleanups)
 
 /** A relay this device cannot reach: the room never syncs. */
 const unreachable: JoinCollabRoom = () => ({
