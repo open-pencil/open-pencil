@@ -127,6 +127,11 @@ const rawCloudServerConfigSchema = v.object({
   applePrivateKey: optionalTextSchema,
   githubClientId: optionalTextSchema,
   githubClientSecret: optionalTextSchema,
+  /** The deployment's own OpenID Connect provider, by its issuer, and the name its button shows. */
+  oidcIssuer: v.optional(httpURLSchema),
+  oidcClientId: optionalTextSchema,
+  oidcClientSecret: optionalTextSchema,
+  oidcName: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80))),
   appleAppBundleIdentifier: optionalTextSchema,
   s3Endpoint: httpURLSchema,
   s3Region: v.pipe(v.string(), v.trim(), v.minLength(1)),
@@ -302,6 +307,7 @@ function validateAuthenticationConfig(config: CloudServerConfig): void {
     'applePrivateKey'
   ])
   requireTogether(config, 'GitHub', ['githubClientId', 'githubClientSecret'])
+  requireTogether(config, 'OpenID Connect', ['oidcIssuer', 'oidcClientId', 'oidcClientSecret'])
 }
 
 function validateEmailConfig(config: CloudServerConfig): void {

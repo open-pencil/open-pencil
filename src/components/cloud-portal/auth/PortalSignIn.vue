@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { CLOUD_SOCIAL_PROVIDER_NAMES, type CloudLegalDiscovery } from '@open-pencil/cloud/contract'
+import type { CloudLegalDiscovery } from '@open-pencil/cloud/contract'
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { usePortalProviderName } from '@/app/cloud-portal/providers'
 import { portalForm } from '@/components/cloud-portal/ui'
 import CloudAccountForm from '@/components/cloud/account/CloudAccountForm.vue'
 import CloudProviderLogo from '@/components/cloud/account/CloudProviderLogo.vue'
@@ -56,9 +57,10 @@ const emit = defineEmits<{
 
 const ui = portalForm({ size: 'lg' })
 const messages = useMessages('cloud/portal')
+const providerName = usePortalProviderName()
 const signUp = computed(() => mode === 'sign-up')
 const label = (method: PortalSignInMethod) =>
-  messages.value.continueWith({ provider: CLOUD_SOCIAL_PROVIDER_NAMES[method] })
+  messages.value.continueWith({ provider: providerName(method) })
 const description = computed(() => {
   if (!returnsTo) return undefined
   return messages.value.returnsTo({

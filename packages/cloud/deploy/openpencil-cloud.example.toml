@@ -95,6 +95,15 @@ addresses = []
 # [authentication.providers.github]
 # client_id = "your-github-app-client-id"
 
+# Add this table to sign people in through your own OpenID Connect provider, such as Keycloak,
+# Authentik, or Okta. Register <public_url>/api/auth/callback/oidc there as the redirect URI. The
+# issuer is the address its /.well-known/openid-configuration is under, and the name is what the
+# button says ("Continue with Acme"). The client secret defaults to OIDC_CLIENT_SECRET.
+# [authentication.providers.oidc]
+# issuer = "https://id.example.com"
+# name = "Acme"
+# client_id = "openpencil"
+
 [object_storage]
 endpoint = "http://localhost:8333"
 region = "us-east-1"

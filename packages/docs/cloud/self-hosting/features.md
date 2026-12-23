@@ -17,6 +17,23 @@ Set `deployment.agent_pairing = true` to let the server's editor pair with a cod
 
 Links the server sends point at its own address: `/documents/<id>` for a document, `/share/<id>` for a shared link, and `/invitations/<id>` for an invitation. An editor at another address, such as a development build, can still connect when its origin is in `deployment.trusted_origins`; people sign in there by approving a code, as in the desktop app.
 
+## Your Own Identity Provider
+
+People can sign in through an OpenID Connect provider you run or rent, such as Keycloak, Authentik, or Okta. Register OpenPencil there as a confidential web client with the redirect URI `<public_url>/api/auth/callback/oidc`, then add the provider, with its client secret in `OIDC_CLIENT_SECRET`:
+
+```toml
+[authentication.providers.oidc]
+issuer = "https://id.example.com"
+name = "Acme"
+client_id = "openpencil"
+```
+
+`issuer` is the address the provider's `/.well-known/openid-configuration` is under. The sign-in button says `name`, as in **Continue with Acme**, or **SSO** without one.
+
+The provider must send each person's `email`, with `email_verified` set to `true`. The server makes no account under an address the provider has not verified, and links none to an existing account, since anyone could claim it. `[authentication.enrollment]` still decides who may use the server: with `mode = "approval"` an administrator reviews people who come through the provider too. Taking someone out of the provider stops new sign-ins through it, but does not end the sessions they have; suspend them in the console for that.
+
+Editors from before this provider was supported connect to the server but show no button for it.
+
 ## Embedding in Other Sites
 
 Other sites can show documents shared by link, and community gallery documents, in a frame at `/embed/…`, read-only and without the visitor's account. A shared document keeps up with edits as they happen; a community document shows its latest version, or the one its address names. Self-hosted servers keep this off; turn it on under `[deployment.embedding]`, and list the sites that may embed documents, or leave the list out to let any site:

@@ -90,6 +90,12 @@ describe('Cloud server configuration', () => {
     ).toThrow(CloudConfigError)
   })
 
+  test('requires the OpenID Connect issuer, client ID, and secret together', () => {
+    expect(() =>
+      parseCloudServerConfig({ ...baseConfig, oidcIssuer: 'https://id.example.com' })
+    ).toThrow(CloudConfigError)
+  })
+
   test('requires transport-specific transactional email configuration', () => {
     expect(() =>
       parseCloudServerConfig({

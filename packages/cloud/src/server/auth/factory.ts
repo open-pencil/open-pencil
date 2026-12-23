@@ -46,6 +46,7 @@ import { enrollmentOptions } from './enrollment'
 import { betterAuthLogger } from './logger'
 import { removeSignInMethod, signInMethodHooks, signInProviders } from './methods'
 import { createMFAAssuranceService, createProofRecorder, verifySecondFactor } from './mfa-assurance'
+import { oidcProvider } from './oidc'
 import { passwordOptions } from './passwords'
 import { authRateLimit } from './rate-limit'
 import { APPLE_AUDIENCE, socialProviders, TRUSTED_SOCIAL_PROVIDERS } from './social-providers'
@@ -206,6 +207,7 @@ export function createBetterAuthAdapter(
       ),
       providerPictures(createUserPictures(database, { publicURL: config.publicURL })),
       accessTokens,
+      ...oidcProvider(config),
       ...(appProvider ? [appProvider] : [])
     ],
     socialProviders: socialProviders(config),
