@@ -141,6 +141,12 @@ export function createConversationHistory<TChat extends HistoryChat>(
       await detach()
       const id = await store.getSelected(documentId)
       const conversation = id ? await store.read(id) : null
+      // Adopting a recovery copy or saving to a file meanwhile makes it another document, whose own
+      // conversation opens instead of an empty draft.
+      if (chatDocumentId(editor) !== documentId) {
+        await loadDocument()
+        return
+      }
       if (conversation?.documentId === documentId) await activate(conversation)
       else await createDraft()
       await refresh()
