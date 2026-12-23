@@ -226,7 +226,7 @@ pub fn layer(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Layer> {
     // Figma leaves out the centered default.
     let stroke_align = record
         .stroke_align()
-        .filter(|align| !matches!(align, StrokeAlign::Unlisted(_)))
+        .filter(|align| matches!(align, StrokeAlign::Inside | StrokeAlign::Outside))
         .cloned()
         .unwrap_or(StrokeAlign::Center);
     let stroke_cap = record.stroke_cap().cloned().unwrap_or(StrokeCap::None);

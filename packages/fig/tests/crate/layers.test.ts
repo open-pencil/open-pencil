@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { boundRectangle, documentRecords } from '#fig-tests/helpers/bindings/locked-ratio'
 import {
   INSTANCE_SCALE,
   scaledCards,
@@ -42,4 +43,13 @@ test('the scene graph crate names the effect a variable binds as the reader does
   await expectCrateConvertsAsReader(
     new Uint8Array(await figArchiveOf(withShaderEffectFirst(records)))
   )
+})
+
+test('the scene graph crate centers a stroke whose alignment the scene graph has no name for', async () => {
+  const rectangle = boundRectangle({ x: 40, y: 20 }, undefined, {})
+  const file = await figArchiveOf([
+    ...documentRecords({}),
+    { ...rectangle, strokeAlign: 'OFFSET', strokePaints: [{ type: 'SOLID' }] }
+  ])
+  await expectCrateConvertsAsReader(new Uint8Array(file))
 })

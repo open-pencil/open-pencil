@@ -33,7 +33,7 @@ import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 
 /** What a read was given: records, or a `.fig` file's bytes. */
-type Input = { records: NodeChange[] } | { file: Uint8Array }
+type Input = { records: NodeChange[]; blobs: Uint8Array[] } | { file: Uint8Array }
 
 /**
  * A read of a page, a component, or an instance; of a document's variables; of what its layers
@@ -93,9 +93,12 @@ function capture(input: () => Input, kind: Kind, id: string): void {
   }
 }
 
-const snapshot = (records: readonly NodeChange[]) => () => ({
-  records: structuredClone([...records])
-})
+const snapshot =
+  (records: readonly NodeChange[], blobs: readonly Uint8Array[] = []) =>
+  () => ({
+    records: structuredClone([...records]),
+    blobs: structuredClone([...blobs])
+  })
 
 type Interpreter = ReturnType<typeof interpret.createOccurrenceInterpreter>
 
@@ -170,10 +173,10 @@ spyOn(variablesModule, 'materializeVariableResources').mockImplementation(
   }
 )
 
-spyOn(materializeModule, 'materializeDocument').mockImplementation((records, ...rest) => {
-  capture(snapshot(records), 'bindings', 'document')
-  capture(snapshot(records), 'layers', 'document')
-  return materialize.materializeDocument(records, ...rest)
+spyOn(materializeModule, 'materializeDocument').mockImplementation((records, blobs, options) => {
+  capture(snapshot(records, blobs), 'bindings', 'document')
+  capture(snapshot(records, blobs), 'layers', 'document')
+  return materialize.materializeDocument(records, blobs, options)
 })
 spyOn(materializeModule, 'materializeFigArchive').mockImplementation((bytes, options) => {
   const input = () => ({ file: new Uint8Array(bytes.slice(0)) })
@@ -239,7 +242,10 @@ async function compare({ kind, id, at, input }: Read): Promise<ShadowResult> {
   })
   let file: Uint8Array
   try {
-    file = 'file' in input ? input.file : new Uint8Array(await figArchiveOf(asSaved(input.records)))
+    file =
+      'file' in input
+        ? input.file
+        : new Uint8Array(await figArchiveOf(asSaved(input.records), input.blobs))
   } catch (cause) {
     return result('skipped', `encoding: ${String(cause)}`)
   }
