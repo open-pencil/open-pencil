@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { createEditor, type Editor } from '@open-pencil/core'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { instanceLayerId, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 const editors: Editor[] = []
@@ -17,6 +18,17 @@ function openEditor(graph = new SceneGraph()): Editor {
   const editor = createEditor({ graph, getViewportSize: () => ({ width: 800, height: 600 }) })
   editors.push(editor)
   return editor
+}
+
+function overrideOpacity(
+  { graph }: Editor,
+  instanceId: string,
+  path: readonly string[],
+  opacity: number
+) {
+  const copyId = instanceLayerId(instanceId, path)
+  graph.updateNode(copyId, { opacity })
+  recordInstanceOverride(graph, copyId, ['opacity'])
 }
 
 function namedId(graph: SceneGraph, name: string): string {
@@ -106,6 +118,13 @@ function layerNames(graph: SceneGraph, parentId: string): string[] {
 
 function firstPageLayers(graph: SceneGraph): string[] {
   return layerNames(graph, expectDefined(graph.getPages()[0], 'page').id)
+}
+
+function componentParentOf(graph: SceneGraph, instanceName: string): string | undefined {
+  const [page] = graph.getPages()
+  const instance = graph.getChildren(page.id).find(({ name }) => name === instanceName)
+  const component = graph.getNode(expectDefined(instance?.componentId, instanceName))
+  return graph.getNode(expectDefined(component?.parentId, 'component parent'))?.name
 }
 
 const SELECTIONS = [
@@ -253,6 +272,149 @@ describe('pasting components copied inside a selected layer', () => {
     expect(firstPageLayers(graph)).toEqual(['Panel', 'Badge', 'Badge use', 'Panel use'])
     const use = expectDefined(graph.getNode(namedId(graph, 'Badge use')), 'pasted instance')
     expect(use.componentId).toBe(namedId(graph, 'Badge'))
+  })
+
+  test.each(
+    [
+      ['Badge', 'Panel use', 'Badge use'],
+      ['Badge use', 'Panel use', 'Badge'],
+      ['Panel use', 'Badge', 'Badge use']
+    ].flatMap((names) => [
+      { names, target: 'a new document', cut: false },
+      { names, target: 'its own document after a cut', cut: true }
+    ])
+  )('$names pasted into $target link the instance to the selected component', async (row) => {
+    const source = componentInsideComponent()
+    const snapshot = await copyNamed(source, row.names)
+    if (row.cut) {
+      source.deleteSelected()
+      source.select([namedId(source.graph, 'Panel')])
+      source.deleteSelected()
+    }
+    const target = row.cut ? source : openEditor()
+
+    await target.pasteSnapshot(snapshot)
+
+    const once = await reopened(target.graph)
+    for (const graph of [target.graph, once, await reopened(once)]) {
+      expect(componentParentOf(graph, 'Badge use')).toBe('Page 1')
+      expect(componentParentOf(graph, 'Panel use')).toBe('Page 1')
+    }
+  })
+
+  test('an instance keeps its overrides when a component inside its own component is selected too', async () => {
+    const source = openEditor()
+    const page = source.state.currentPageId
+    const panel = source.graph.createNode('COMPONENT', page, { name: 'Panel' })
+    const badge = source.graph.createNode('COMPONENT', panel.id, { name: 'Badge' })
+    const plate = source.graph.createNode('RECTANGLE', badge.id, { name: 'Plate' })
+    const inner = expectDefined(source.graph.createInstance(badge.id, panel.id, { name: 'Inner' }))
+    const panelUse = expectDefined(
+      source.graph.createInstance(panel.id, page, { name: 'Panel use' })
+    )
+    overrideOpacity(source, panelUse.id, [plate.id], 0.4)
+    overrideOpacity(source, panelUse.id, [inner.id, plate.id], 0.6)
+    const snapshot = await copyNamed(source, ['Badge', 'Panel use'])
+    const { graph, ...target } = openEditor()
+
+    await target.pasteSnapshot(snapshot)
+
+    const pastedPanel = expectDefined(
+      graph.getChildren(target.state.currentPageId).find(({ name }) => name === 'Panel')
+    )
+    const ownBadge = expectDefined(graph.getChildren(pastedPanel.id)[0])
+    const pastedUse = namedId(graph, 'Panel use')
+    expect(graph.getChildren(pastedUse)[1].componentId).toBe(ownBadge.id)
+    graph.syncInstances(ownBadge.id)
+    graph.syncInstances(pastedPanel.id)
+    const [badgeCopy, innerCopy] = graph.getChildren(pastedUse)
+    expect(graph.getChildren(badgeCopy.id).map(({ opacity }) => opacity)).toEqual([0.4])
+    expect(graph.getChildren(innerCopy.id).map(({ opacity }) => opacity)).toEqual([0.6])
+  })
+
+  test('a swapped nested instance keeps its overrides when the component swapped in is selected too', async () => {
+    const source = openEditor()
+    const page = source.state.currentPageId
+    const panel = source.graph.createNode('COMPONENT', page, { name: 'Panel' })
+    const badge = source.graph.createNode('COMPONENT', page, { name: 'Badge' })
+    const chip = source.graph.createNode('COMPONENT', panel.id, { name: 'Chip' })
+    const dot = source.graph.createNode('RECTANGLE', chip.id, { name: 'Dot' })
+    const inner = expectDefined(source.graph.createInstance(badge.id, panel.id))
+    const panelUse = expectDefined(
+      source.graph.createInstance(panel.id, page, { name: 'Panel use' })
+    )
+    source.graph.swapInstanceComponent(instanceLayerId(panelUse.id, [inner.id]), chip.id)
+    overrideOpacity(source, panelUse.id, [inner.id, dot.id], 0.25)
+    const snapshot = await copyNamed(source, ['Chip', 'Panel use'])
+    const target = openEditor()
+
+    await target.pasteSnapshot(snapshot)
+
+    const { graph } = target
+    const pastedChip = expectDefined(
+      graph.getChildren(target.state.currentPageId).find(({ name }) => name === 'Chip')
+    )
+    graph.syncInstances(pastedChip.id)
+    for (const saved of [graph, await reopened(graph)]) {
+      const swapped = expectDefined(saved.getChildren(namedId(saved, 'Panel use'))[1])
+      expect(swapped.componentId).toBe(pastedChip.id)
+      expect(saved.getChildren(swapped.id).map(({ opacity }) => opacity)).toEqual([0.25])
+    }
+  })
+
+  test('an instance in a slot of its own content keeps its component and overrides when that component is selected too', async () => {
+    const source = openEditor()
+    const page = source.state.currentPageId
+    const panel = source.graph.createNode('COMPONENT', page, {
+      name: 'Panel',
+      componentPropertyDefinitions: [
+        { id: 'panel:body', name: 'Body', type: 'SLOT', defaultValue: '' }
+      ]
+    })
+    const badge = source.graph.createNode('COMPONENT', panel.id, { name: 'Badge' })
+    const plate = source.graph.createNode('RECTANGLE', badge.id, { name: 'Plate' })
+    const body = source.graph.createNode('FRAME', panel.id, {
+      name: 'Body',
+      componentPropertyReferences: [{ propertyId: 'panel:body', field: 'SLOT_CONTENT' }]
+    })
+    const inner = expectDefined(source.graph.createInstance(badge.id, body.id))
+    const panelUse = expectDefined(
+      source.graph.createInstance(panel.id, page, { name: 'Panel use' })
+    )
+    source.createShape('RECTANGLE', 0, 0, 10, 10, instanceLayerId(panelUse.id, [body.id]))
+    overrideOpacity(source, panelUse.id, [inner.id, plate.id], 0.5)
+    const snapshot = await copyNamed(source, ['Badge', 'Panel use'])
+    const target = openEditor()
+
+    await target.pasteSnapshot(snapshot)
+
+    for (const graph of [target.graph, await reopened(target.graph)]) {
+      const [ownBadge] = graph.getChildren(namedId(graph, 'Panel'))
+      const slot = expectDefined(graph.getChildren(namedId(graph, 'Panel use'))[1])
+      const slotted = expectDefined(graph.getChildren(slot.id)[0])
+      expect(slotted.componentId).toBe(ownBadge.id)
+      expect(graph.getChildren(slotted.id).map(({ opacity }) => opacity)).toEqual([0.5])
+    }
+  })
+
+  test('an instance links to the selected component still in the document, not to a brought copy', async () => {
+    const editor = componentInsideComponent()
+    const { graph } = editor
+    const page = editor.state.currentPageId
+    const badge = namedId(graph, 'Badge')
+    const snapshot = await copyNamed(editor, ['Badge', 'Panel use', 'Badge use'])
+    graph.reparentNode(badge, page)
+    editor.select([namedId(graph, 'Panel use'), namedId(graph, 'Panel')])
+    editor.deleteSelected()
+    for (const node of [...graph.getAllNodes()].filter(({ name }) => name === 'Panel')) {
+      graph.deleteNode(node.id)
+    }
+
+    await editor.pasteSnapshot(snapshot)
+
+    const uses = graph.getChildren(page).filter(({ name }) => name === 'Badge use')
+    expect(uses.map(({ componentId }) => componentId)).toEqual([badge, badge])
+    expect(firstPageLayers(await reopened(graph))).toEqual(firstPageLayers(graph))
   })
 
   test('the Figma form writes a component inside another copied component once', async () => {
