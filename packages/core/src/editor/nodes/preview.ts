@@ -30,14 +30,11 @@ function ownedArrayMatches(
 ): Map<number, number> {
   if (before.length !== after.length) return new Map()
   const reserved = new Set<number>()
-  const unchanged = before.flatMap((item, index): number[] => {
-    if (!sameValue(item, after[index])) return []
-    const match = bestPreviewCorrespondence(item, after[index], live)
-    return match === null ? [] : [match]
-  })
-  const unchangedOwners = new Map<number, number>()
-  for (const index of unchanged) unchangedOwners.set(index, (unchangedOwners.get(index) ?? 0) + 1)
-  for (const [index, owners] of unchangedOwners) if (owners === 1) reserved.add(index)
+  for (const [index, item] of before.entries()) {
+    if (!sameValue(item, after[index])) continue
+    for (const match of strongestPreviewCorrespondences(item, after[index], live))
+      reserved.add(match)
+  }
 
   const candidates = before.flatMap((item, index) => {
     if (sameValue(item, after[index])) return []
@@ -55,6 +52,16 @@ function bestPreviewCorrespondence(
   live: readonly unknown[],
   reserved = new Set<number>()
 ): number | null {
+  const equallyStrong = strongestPreviewCorrespondences(before, after, live, reserved)
+  return equallyStrong.length === 1 ? equallyStrong[0] : null
+}
+
+function strongestPreviewCorrespondences(
+  before: unknown,
+  after: unknown,
+  live: readonly unknown[],
+  reserved = new Set<number>()
+): number[] {
   const scores = live.flatMap((value, liveIndex) => {
     if (reserved.has(liveIndex)) return []
     const score = previewCorrespondence(before, after, value)
@@ -75,14 +82,15 @@ function bestPreviewCorrespondence(
         Number(b.exact) - Number(a.exact) || b.matches - a.matches || a.mismatches - b.mismatches
     )
     .at(0)
-  if (!best) return null
-  const equallyStrong = scores.filter(
-    (score) =>
-      score.exact === best.exact &&
-      score.matches === best.matches &&
-      score.mismatches === best.mismatches
-  )
-  return equallyStrong.length === 1 ? best.liveIndex : null
+  if (!best) return []
+  return scores
+    .filter(
+      (score) =>
+        score.exact === best.exact &&
+        score.matches === best.matches &&
+        score.mismatches === best.mismatches
+    )
+    .map((score) => score.liveIndex)
 }
 
 interface PreviewCorrespondence {

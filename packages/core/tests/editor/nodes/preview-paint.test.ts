@@ -3,6 +3,46 @@ import { describe, expect, test } from 'bun:test'
 import { createEditor } from '@open-pencil/core'
 
 describe('owned node paint previews', () => {
+  test.each(['cancel', 'commit'] as const)(
+    '%s does not give a removed preview target an ambiguous duplicate survivor',
+    (terminal) => {
+      const editor = createEditor()
+      try {
+        const survivor = {
+          type: 'SOLID' as const,
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          visible: true
+        }
+        const targetAfter = {
+          ...survivor,
+          color: { ...survivor.color, r: 1 },
+          opacity: 0.5
+        }
+        const targetLike = { ...targetAfter, color: survivor.color }
+        const survivorLike = { ...survivor, visible: false }
+        const live = [targetLike, survivorLike, survivorLike]
+        const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+          fills: [survivor, survivor, survivor]
+        })
+        const preview = editor.beginNodePreview('Change paint')
+        preview.update(node.id, { fills: [targetAfter, survivor, survivor] })
+        editor.graph.updateNode(node.id, { fills: live })
+
+        if (terminal === 'cancel') preview.cancel()
+        else preview.commit()
+
+        expect(node.fills).toEqual(live)
+        if (terminal === 'commit') {
+          editor.undoAction()
+          expect(node.fills).toEqual(live)
+        }
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+
   test('cancel does not restore a removed paint into a different surviving paint', () => {
     const editor = createEditor()
     try {
@@ -58,8 +98,12 @@ describe('owned node paint previews', () => {
           imageScaleMode: 'CROP' as const,
           imageTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
         }
+        const survivor = {
+          ...original,
+          imageTransform: { ...original.imageTransform, m12: 0.5 }
+        }
         const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
-          fills: [original]
+          fills: [original, survivor, survivor]
         })
         const preview = editor.beginNodePreview('Crop image')
         preview.update(node.id, {
@@ -67,7 +111,9 @@ describe('owned node paint previews', () => {
             {
               ...original,
               imageTransform: { ...original.imageTransform, m02: 0.25, m12: 0.5 }
-            }
+            },
+            survivor,
+            survivor
           ]
         })
         editor.graph.updateNode(node.id, {
@@ -75,7 +121,9 @@ describe('owned node paint previews', () => {
             {
               ...original,
               imageTransform: { ...original.imageTransform, m02: 0.25, m12: 0.75 }
-            }
+            },
+            survivor,
+            survivor
           ]
         })
 

@@ -1,4 +1,4 @@
-import { isEqual } from 'es-toolkit'
+import { isEqual, noop } from 'es-toolkit'
 
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { imageHeader } from '@open-pencil/scene-graph/images'
@@ -28,8 +28,6 @@ interface ImageCropReplaySnapshot {
   paints: readonly Fill[]
 }
 
-const imageCropReplaySnapshots = new WeakMap<object, ImageCropReplaySnapshot>()
-
 /** Returns the ephemeral identity for one exact paint object within this editor session. */
 export function imageCropPaintIdentity(paint: Fill): number {
   const existing = imageCropPaintIdentities.get(paint)
@@ -50,31 +48,36 @@ function replayTargetIndex(snapshot: ImageCropReplaySnapshot, paints: readonly F
   if (snapshot.paints.length !== paints.length) return null
   const target = snapshot.paints.at(snapshot.index)
   if (!target) return null
-  const candidates = paints.flatMap((paint, index) => (isEqual(paint, target) ? [index] : []))
-  if (candidates.length !== 1) return null
-  const used = new Set<number>()
-  for (const paint of snapshot.paints) {
-    const index = paints.findIndex(
-      (candidate, candidateIndex) => !used.has(candidateIndex) && isEqual(candidate, paint)
-    )
-    if (index === -1) return null
-    used.add(index)
-  }
-  return candidates.at(0) ?? null
+  const correspondence = snapshot.paints.map((paint) =>
+    paints.flatMap((candidate, index) => (isEqual(candidate, paint) ? [index] : []))
+  )
+  if (correspondence.some((candidates) => candidates.length !== 1)) return null
+  const indices = correspondence.map(([index]) => index)
+  if (new Set(indices).size !== indices.length) return null
+  return indices[snapshot.index] ?? null
 }
 
-function replayPaintList(graph: SceneGraph, edit: ImageCropEdit | null | undefined) {
-  if (!edit) return null
-  const paintIdentity = edit.paintIdentity
-  if (paintIdentity === undefined) return null
-  const node = graph.getNode(edit.nodeId)
-  if (!node) return null
+function replayPaintSnapshot(
+  edit: ImageCropEdit | null | undefined,
+  node: SceneNode | undefined
+): ImageCropReplaySnapshot | null {
+  if (edit?.paintIdentity === undefined || !node || node.id !== edit.nodeId) return null
   const paints = node[edit.paint]
   if (paints.at(edit.index) === undefined) return null
-  return { edit, paints, paintIdentity }
+  return {
+    nodeId: edit.nodeId,
+    paint: edit.paint,
+    index: edit.index,
+    paintIdentity: edit.paintIdentity,
+    paints: [...paints]
+  }
 }
 
-function reconcileImageCropPaintIdentity(ctx: EditorContext, edit: ImageCropEdit): boolean {
+function reconcileImageCropPaintIdentity(
+  ctx: EditorContext,
+  edit: ImageCropEdit,
+  replaySnapshot: ImageCropReplaySnapshot | null
+): boolean {
   if (edit.paintIdentity === undefined) return true
   const node = ctx.graph.getNode(edit.nodeId)
   const paints = node?.[edit.paint]
@@ -88,16 +91,15 @@ function reconcileImageCropPaintIdentity(ctx: EditorContext, edit: ImageCropEdit
   let index = direct.at(0)
   if (index === undefined) {
     if (!ctx.undo.isReplaying) return false
-    const snapshot = imageCropReplaySnapshots.get(ctx.state)
     if (
-      !snapshot ||
-      snapshot.nodeId !== edit.nodeId ||
-      snapshot.paint !== edit.paint ||
-      snapshot.index !== edit.index ||
-      snapshot.paintIdentity !== edit.paintIdentity
+      !replaySnapshot ||
+      replaySnapshot.nodeId !== edit.nodeId ||
+      replaySnapshot.paint !== edit.paint ||
+      replaySnapshot.index !== edit.index ||
+      replaySnapshot.paintIdentity !== edit.paintIdentity
     )
       return false
-    const replayIndex = replayTargetIndex(snapshot, paints)
+    const replayIndex = replayTargetIndex(replaySnapshot, paints)
     if (replayIndex === null) return false
     const target = paints[replayIndex]
     imageCropPaintIdentities.set(target, edit.paintIdentity)
@@ -171,8 +173,23 @@ export function editedImageCropLayoutWithGeometry(
 
 /** Ends stale crop state as selection, navigation, restrictions, or the graph change around it. */
 export function observeImageCropEdit(ctx: EditorContext): void {
+  let replaySnapshot: ImageCropReplaySnapshot | null = null
+  function observeGraph(graph: SceneGraph) {
+    return graph.observeNodeChanges({
+      before(node) {
+        if (!ctx.undo.isReplaying) {
+          replaySnapshot = null
+          return
+        }
+        replaySnapshot ??= replayPaintSnapshot(ctx.state.imageCropEdit, node)
+      },
+      created: noop
+    })
+  }
+  let stopObservingGraph = observeGraph(ctx.graph)
+
   function clear() {
-    imageCropReplaySnapshots.delete(ctx.state)
+    replaySnapshot = null
     if (!ctx.state.imageCropEdit) return
     ctx.state.imageCropEdit = null
     ctx.requestRepaint()
@@ -180,7 +197,7 @@ export function observeImageCropEdit(ctx: EditorContext): void {
 
   function valid() {
     const edit = ctx.state.imageCropEdit
-    if (!edit || !reconcileImageCropPaintIdentity(ctx, edit)) return false
+    if (!edit || !reconcileImageCropPaintIdentity(ctx, edit, replaySnapshot)) return false
     const profile = resolveEditorProfile(ctx.state)
     const crop = editedImageCrop(ctx.graph, ctx.state.imageCropEdit)
     return (
@@ -199,8 +216,12 @@ export function observeImageCropEdit(ctx: EditorContext): void {
   }
 
   function clearInvalid() {
-    const edit = ctx.state.imageCropEdit
-    if (edit && !valid()) clear()
+    try {
+      const edit = ctx.state.imageCropEdit
+      if (edit && !valid()) clear()
+    } finally {
+      replaySnapshot = null
+    }
   }
 
   function clearInvalidPaintEdits() {
@@ -209,37 +230,22 @@ export function observeImageCropEdit(ctx: EditorContext): void {
     ctx.requestRepaint()
   }
 
-  ctx.undo.onBeforeHistory(() => {
-    const current = replayPaintList(ctx.graph, ctx.state.imageCropEdit)
-    if (!current) {
-      imageCropReplaySnapshots.delete(ctx.state)
-      return
-    }
-    const { edit, paints } = current
-    const snapshot: ImageCropReplaySnapshot = {
-      nodeId: edit.nodeId,
-      paint: edit.paint,
-      index: edit.index,
-      paintIdentity: current.paintIdentity,
-      paints: structuredClone(paints)
-    }
-    imageCropReplaySnapshots.set(ctx.state, snapshot)
-    queueMicrotask(() => {
-      if (imageCropReplaySnapshots.get(ctx.state) === snapshot)
-        imageCropReplaySnapshots.delete(ctx.state)
-    })
-  })
-
   ctx.onEditorEvent('selection:changed', clear)
   ctx.onEditorEvent('page:changed', clear)
   ctx.onEditorEvent('tool:changed', clear)
-  ctx.onEditorEvent('graph:replaced', clear)
+  ctx.onEditorEvent('graph:replaced', () => {
+    stopObservingGraph()
+    stopObservingGraph = observeGraph(ctx.graph)
+    clear()
+  })
   ctx.onEditorEvent('document:read-only-changed', clearInvalid)
   ctx.onEditorEvent('document:restrictions-changed', clearInvalidPaintEdits)
   ctx.onEditorEvent('node:updated', clearInvalid)
   ctx.onEditorEvent('node:previewUpdated', clearInvalid)
   ctx.onEditorEvent('node:deleted', clearInvalid)
   ctx.onEditorEvent('node:reparented', clearInvalid)
-  ctx.onEditorEvent('history:changed', () => imageCropReplaySnapshots.delete(ctx.state))
+  ctx.onEditorEvent('history:changed', () => {
+    replaySnapshot = null
+  })
   clearInvalid()
 }
