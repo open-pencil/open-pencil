@@ -12,10 +12,9 @@ use serde_with::skip_serializing_none;
 use super::font::{Face, FontFeature, FontVariation, features, variations};
 use super::values::{Length, decoration, decoration_length, letter_spacing, line_height};
 use crate::bindings::{consumption_entries, named_variable};
-use crate::convert::component::{Entries, set_id};
 use crate::convert::paint::{Fill, fills};
-use crate::convert::{plugin_data, style_id};
-use crate::records::id_of;
+use crate::convert::plugin_data;
+use crate::records::{Entries, id_of, set_id, style_id};
 use crate::variables::Id;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

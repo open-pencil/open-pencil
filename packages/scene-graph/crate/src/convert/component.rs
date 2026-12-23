@@ -1,21 +1,16 @@
 //! What a record says about components: the properties it defines, binds, and assigns, the
 //! variant it is, and how it is published.
 
-use indexmap::IndexMap;
-use open_pencil_fig::index::NO_GUID;
 use open_pencil_fig::model::{
     ComponentPropAssignment, ComponentPropDef, ComponentPropNodeField, ComponentPropType,
-    ComponentPropValue, GUID, NodeChange, SlotPropConfig,
+    ComponentPropValue, NodeChange, SlotPropConfig,
 };
 use serde::Serialize;
 use serde_with::skip_serializing_none;
 
 use super::Kind;
-use crate::records::{id_of, modes_set};
+use crate::records::{Entries, id_of, modes_set, set_id};
 use crate::variables::Id;
-
-/// Text by key, in the order the keys were first set.
-pub type Entries = IndexMap<String, String>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -105,11 +100,6 @@ pub struct Component {
     pub symbol_description: String,
     pub symbol_links: Vec<SymbolLink>,
     pub variable_modes: Entries,
-}
-
-/// An id, or `None` for the unset GUID, which many layers share and names none.
-pub(super) fn set_id(guid: Option<&GUID>) -> Option<Id> {
-    guid.filter(|guid| guid.packed() != NO_GUID).map(id_of)
 }
 
 /// A property value as text, or `None` for a value of a kind the scene graph does not hold.

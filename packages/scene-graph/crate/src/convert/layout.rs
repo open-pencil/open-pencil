@@ -1,13 +1,16 @@
-//! A record's auto layout, as a container and as a child (`convertLayoutProps`).
+//! A record's auto layout, as a container and as a child (`convertLayoutProps`), and the
+//! box Figma laid it out in.
 
 use open_pencil_fig::model::{
     NodeChange, StackAlign, StackCounterAlign, StackCounterAlignContent, StackJustify, StackMode,
     StackPositioning, StackSize, StackWrap,
 };
 use serde::Serialize;
+use serde_with::skip_serializing_none;
 
+use super::Placement;
 use super::plugin_data::{self, Direction};
-use super::{finite, finite_or_zero};
+use crate::records::{finite, finite_or_zero};
 
 /// The layout version from which a frame is never smaller than its padding. Figma wrote no
 /// version before it, so a frame saved without one follows the older rule.
@@ -210,4 +213,42 @@ impl Layout {
             layout_direction: plugin_data::direction(record, "layoutDirection"),
         }
     }
+}
+
+/// The box Figma laid a layer out in; a container's says where too.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DerivedLayout {
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// The box of a painted container that hugs its layers, or of a text's lines.
+pub(super) fn derived_layout(
+    record: &NodeChange,
+    placement: &Placement,
+    layout: &Layout,
+) -> Option<DerivedLayout> {
+    let painted = [record.fill_paints(), record.stroke_paints()]
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|paint| paint.visible != Some(false));
+    if painted && layout.hugs() {
+        return Some(DerivedLayout {
+            x: Some(placement.x),
+            y: Some(placement.y),
+            width: placement.width,
+            height: placement.height,
+        });
+    }
+    let lines = record.derived_text_data()?.layout_size.as_ref()?;
+    Some(DerivedLayout {
+        x: None,
+        y: None,
+        width: lines.x,
+        height: lines.y,
+    })
 }

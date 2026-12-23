@@ -7,9 +7,8 @@ use open_pencil_fig::model::{
 use serde::Serialize;
 use serde_with::skip_serializing_none;
 
-use super::finite;
 use super::paint::{BLACK, Shader};
-use crate::records::{EffectKind, effect_kind};
+use crate::records::{EffectKind, effect_kind, finite};
 
 /// The most Figma lets a grain size be on either axis.
 const MAX_GRAIN_SIZE: f64 = 100.0;

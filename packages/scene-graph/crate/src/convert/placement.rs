@@ -5,8 +5,7 @@ use kurbo::{Affine, Point};
 use open_pencil_fig::model::{Matrix, NodeChange, NodeType};
 use serde::Serialize;
 
-use super::finite_or_zero;
-use crate::records::UNSIZED_LAYER_SIDE;
+use crate::records::{UNSIZED_LAYER_SIDE, finite_or_zero};
 
 /// A skew smaller than this, in degrees, is the noise of a file's 32-bit transform.
 const SKEW_TOLERANCE_DEGREES: f64 = 1e-3;

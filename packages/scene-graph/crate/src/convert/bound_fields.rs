@@ -8,12 +8,12 @@ use open_pencil_fig::model::{
 };
 use serde::Serialize;
 
-use super::component::Entries;
 use super::plugin_data;
 use crate::bindings::{
     Field, PaintList, Target, bindings, consumption_entries, is_unit, named_variable,
     names_variable,
 };
+use crate::records::Entries;
 
 /// Figma writes an opacity bound to a number as a percentage; a layer keeps it as a fraction.
 const OPACITY_UNIT: f64 = 0.01;

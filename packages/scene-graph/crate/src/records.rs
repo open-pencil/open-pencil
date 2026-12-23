@@ -1,14 +1,20 @@
 //! What the scene graph reads the same way from the fig crate's Kiwi records wherever it reads
-//! them: ids, a variable value's data type, the effects the scene graph models, and the modes a
+//! them: ids, finite numbers, styles by id, a variable value's data type, the effects the scene graph models, and the modes a
 //! record sets.
 
-use open_pencil_fig::index::guid_string;
+use std::collections::HashMap;
+
+use indexmap::IndexMap;
+use open_pencil_fig::index::{NO_GUID, guid_string};
 use open_pencil_fig::model::{
-    EffectType, GUID, NodeChange, VariableData, VariableDataType, VariableResolvedDataType,
+    EffectType, GUID, NodeChange, StyleId, VariableData, VariableDataType, VariableResolvedDataType,
 };
 use serde::Serialize;
 
 use crate::variables::Id;
+
+/// Text by key, in the order the keys were first set.
+pub type Entries = IndexMap<String, String>;
 
 /// The side of a layer whose record has no size.
 pub const UNSIZED_LAYER_SIDE: f64 = 100.0;
@@ -16,6 +22,16 @@ pub const UNSIZED_LAYER_SIDE: f64 = 100.0;
 /// The scene graph's id for a record's GUID, `session:local`.
 pub fn id_of(guid: &GUID) -> Id {
     guid_string(guid.packed())
+}
+
+/// An id, or `None` for the unset GUID, which many layers share and names none.
+pub fn set_id(guid: Option<&GUID>) -> Option<Id> {
+    guid.filter(|guid| guid.packed() != NO_GUID).map(id_of)
+}
+
+/// A style reference's id, or `None` for the unset GUID, which clears one.
+pub fn style_id(style: Option<&StyleId>) -> Option<Id> {
+    set_id(style?.guid.as_ref())
 }
 
 /// The name a schema gives an enum member, as the file writes it, for a value kept or reported
@@ -121,4 +137,24 @@ pub fn modes_set(record: &NodeChange) -> Option<Vec<(Id, Id)>> {
             })
             .collect(),
     )
+}
+
+/// A number the scene graph keeps: a saved NaN or infinity reads as a field left out, since one
+/// would hide a whole page from the renderer's spatial index (`withFiniteNumbers`).
+pub fn finite(value: Option<f64>) -> Option<f64> {
+    value.filter(|value| value.is_finite())
+}
+
+/// A finite number, or 0 for any other and for a field left out.
+pub fn finite_or_zero(value: Option<f64>) -> f64 {
+    finite(value).unwrap_or(0.0)
+}
+
+/// The styles of an override table by id: of entries sharing one, the last.
+pub fn styles_by_id(table: Option<&Vec<NodeChange>>) -> HashMap<u32, &NodeChange> {
+    table
+        .into_iter()
+        .flatten()
+        .filter_map(|style| Some((style.style_id()?, style)))
+        .collect()
 }

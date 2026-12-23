@@ -7,7 +7,7 @@ use open_pencil_fig::model::{
 };
 use serde::Serialize;
 
-use super::{finite, finite_or_zero};
+use crate::records::{finite, finite_or_zero};
 
 /// The points Figma keeps on a polygon or star; the wire format allows far more.
 const POINT_COUNT_MIN: u32 = 3;

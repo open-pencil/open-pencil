@@ -6,18 +6,17 @@ use std::collections::HashMap;
 
 use open_pencil_fig::Document;
 use open_pencil_fig::model::{
-    self, EasingData, EasingType, ExpressionFunction, NodeChange, SpringType, VariableData,
-    VariableDataType, VariableResolvedDataType,
+    self, ExpressionFunction, NodeChange, VariableData, VariableDataType, VariableResolvedDataType,
 };
 
 use serde::Serialize;
 
 use crate::records::{DataType, data_type, id_of, kiwi_name};
 
+use super::easing::easing;
 use super::formula::{self, FormulaNode, FormulaType, MAX_FORMULA_DEPTH, Operator};
 use super::{
-    Collection, Color, CubicBezier, Easing, EasingCurve, Id, Literal, Mode, Operand, Spring,
-    SpringKind, SpringPlatform, Value, Variable, VariableType, Variables,
+    Collection, Color, Id, Literal, Mode, Operand, Value, Variable, VariableType, Variables,
 };
 
 /// What the reader leaves out of a document's variables, or reads only in part.
@@ -138,86 +137,6 @@ impl Library {
     }
 }
 
-/// The curve or spring a record names, or `None` for one this version does not know.
-pub(crate) fn easing_curve(name: &EasingType) -> Option<EasingCurve> {
-    Some(match name {
-        EasingType::InCubic => EasingCurve::InCubic,
-        EasingType::OutCubic => EasingCurve::OutCubic,
-        EasingType::InoutCubic => EasingCurve::InoutCubic,
-        EasingType::Linear => EasingCurve::Linear,
-        EasingType::InBackCubic => EasingCurve::InBackCubic,
-        EasingType::OutBackCubic => EasingCurve::OutBackCubic,
-        EasingType::InoutBackCubic => EasingCurve::InoutBackCubic,
-        EasingType::CustomCubic => EasingCurve::CustomCubic,
-        EasingType::Spring => EasingCurve::Spring,
-        EasingType::GentleSpring => EasingCurve::GentleSpring,
-        EasingType::CustomSpring => EasingCurve::CustomSpring,
-        EasingType::SpringPresetOne => EasingCurve::SpringPresetOne,
-        EasingType::SpringPresetTwo => EasingCurve::SpringPresetTwo,
-        EasingType::SpringPresetThree => EasingCurve::SpringPresetThree,
-        EasingType::Hold => EasingCurve::Hold,
-        EasingType::EaseIn => EasingCurve::EaseIn,
-        EasingType::Unlisted(_) => return None,
-    })
-}
-
-fn easing(data: &EasingData) -> Read<Easing> {
-    let refused = || Refusal::Invalid("Invalid easing".to_owned());
-    let finite = |value: f64| value.is_finite().then_some(value).ok_or_else(refused);
-    let curve = data
-        .easing_type
-        .as_ref()
-        .and_then(easing_curve)
-        .ok_or_else(refused)?;
-    let value = data.easing_value.as_deref();
-    let bezier = match value.and_then(|value| value.bezier_easing.as_deref()) {
-        Some(bezier) => Some(CubicBezier {
-            x1: finite(bezier.p1x.unwrap_or(0.0))?,
-            y1: finite(bezier.p1y.unwrap_or(0.0))?,
-            x2: finite(bezier.p2x.unwrap_or(0.0))?,
-            y2: finite(bezier.p2y.unwrap_or(0.0))?,
-        }),
-        None => None,
-    };
-    let spring = match value.and_then(|value| value.spring_easing.as_deref()) {
-        Some(spring) => {
-            let positive = |value: f64| {
-                (value.is_finite() && value >= 0.0)
-                    .then_some(value)
-                    .ok_or_else(refused)
-            };
-            // The mass of every spring Figma writes; a record that leaves it out has this one.
-            let mass = spring.mass.unwrap_or(1.0);
-            if !(mass.is_finite() && mass > 0.0) {
-                return Err(refused());
-            }
-            Some(Spring {
-                stiffness: positive(spring.stiffness.unwrap_or(0.0))?,
-                damping: positive(spring.damping.unwrap_or(0.0))?,
-                mass,
-                kind: match &spring.spring_type {
-                    None => None,
-                    Some(SpringType::Normalized) => Some(SpringKind::Normalized),
-                    Some(SpringType::Physical) => Some(SpringKind::Physical),
-                    Some(SpringType::Unlisted(_)) => return Err(refused()),
-                },
-                platform: match &spring.spring_platform {
-                    None => None,
-                    Some(model::SpringPlatform::IosWeb) => Some(SpringPlatform::IosWeb),
-                    Some(model::SpringPlatform::Android) => Some(SpringPlatform::Android),
-                    Some(model::SpringPlatform::Unlisted(_)) => return Err(refused()),
-                },
-            })
-        }
-        None => None,
-    };
-    Ok(Easing {
-        easing: curve,
-        bezier,
-        spring,
-    })
-}
-
 /// The formula operator a saved `ExpressionFunction` is, when it is one.
 fn operator(function: &ExpressionFunction) -> Option<Operator> {
     Some(match function {
@@ -284,7 +203,9 @@ impl Library {
                 Value::Literal(Literal::Number(number))
             }
             DataType::Easing if let Some(data) = value.easing_value.as_deref() => {
-                Value::Literal(Literal::Easing(easing(data)?))
+                let easing =
+                    easing(data).ok_or_else(|| Refusal::Invalid("Invalid easing".to_owned()))?;
+                Value::Literal(Literal::Easing(easing))
             }
             DataType::Expression => self.expression(data, depth)?,
             _ => {

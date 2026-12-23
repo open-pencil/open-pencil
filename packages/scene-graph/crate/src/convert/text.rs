@@ -24,7 +24,7 @@ use serde::Serialize;
 
 use super::paint::{Fill, fills};
 use super::plugin_data::{self, Direction};
-use super::{finite, finite_or_zero};
+use crate::records::{finite, finite_or_zero};
 
 const DEFAULT_FONT_FAMILY: &str = "Inter";
 const DEFAULT_FONT_SIZE: f64 = 14.0;

@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_with::skip_serializing_none;
 
 use super::paint::{Fill, fills};
-use super::{style_id, styles_by_id};
+use crate::records::{style_id, styles_by_id};
 use crate::variables::Id;
 
 /// The style word Figma writes on the one segment a text path starts on.

@@ -6,7 +6,7 @@ use open_pencil_fig::model::{LineType, NodeChange, TextLineData};
 use serde::Serialize;
 use serde_with::skip_serializing_none;
 
-use crate::convert::styles_by_id;
+use crate::records::styles_by_id;
 
 /// Figma nests list items at most this deep, and at least one level.
 const MAX_LIST_INDENTATION: i32 = 5;
