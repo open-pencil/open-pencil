@@ -64,7 +64,8 @@ export {
   isComponentOrSet,
   layerSafeParent,
   mainSafeParent,
-  outermostMainComponents
+  outermostMainComponents,
+  putsMainInInstance
 } from './main-placement'
 export {
   createInstanceLike,

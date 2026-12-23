@@ -1,5 +1,8 @@
 import * as v from 'valibot'
 
+import { canHoldMainComponents } from '@open-pencil/scene-graph/instances'
+
+import { graphOf } from '#core/figma-api/graph'
 import {
   defineTool,
   nodeSummary,
@@ -88,12 +91,20 @@ export const nodeToComponent = defineTool({
     ids: v.pipe(v.array(v.string()), v.minLength(1), v.description('Node IDs to convert'))
   }),
   execute: (figma, { ids }) => {
+    const graph = graphOf(figma)
+    const nodes = ids.flatMap((id) => figma.getNodeById(id) ?? [])
+    const inInstance = nodes.filter(
+      ({ parent }) => parent && !canHoldMainComponents(graph, parent.id)
+    )
+    if (inInstance.length > 0) {
+      const refused = inInstance.map(({ id }) => id).join(', ')
+      return { error: `Layers inside an instance cannot become components: ${refused}` }
+    }
     const results: { id: string; name: string; originalId: string }[] = []
-    for (const id of ids) {
-      const node = figma.getNodeById(id)
-      if (!node) continue
+    for (const node of nodes) {
+      const originalId = node.id
       const comp = figma.createComponentFromNode(node)
-      results.push({ id: comp.id, name: comp.name, originalId: id })
+      results.push({ id: comp.id, name: comp.name, originalId })
     }
     return { converted: results }
   }

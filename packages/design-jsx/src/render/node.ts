@@ -5,6 +5,7 @@ import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { centerGlyph, iconOptionsSchema, readIconTint } from '@open-pencil/scene-graph/icons'
+import { canHoldMainComponents, isComponentOrSet } from '@open-pencil/scene-graph/instances'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { clearSlotContent } from '@open-pencil/scene-graph/slots'
 
@@ -466,6 +467,21 @@ function renderOwnElement<Artwork>(
   }
 }
 
+function createElementLayer(
+  graph: SceneGraph,
+  type: NodeType,
+  parentId: string,
+  overrides: Partial<SceneNode>
+): SceneNode {
+  if (isComponentOrSet({ type }) && !canHoldMainComponents(graph, parentId)) {
+    throw new Error(
+      'An instance cannot hold a main component: render the component on the page, then an ' +
+        '<Instance> of it in the slot'
+    )
+  }
+  return graph.createNode(type, parentId, overrides)
+}
+
 async function renderNodeContent<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
@@ -495,7 +511,10 @@ async function renderNodeContent<Artwork>(
         context,
         context?.markdown
       )
-      const created = sizedToShares(graph, graph.createNode(nodeType, elementParentId, overrides))
+      const created = sizedToShares(
+        graph,
+        createElementLayer(graph, nodeType, elementParentId, overrides)
+      )
       context?.created.push(created.id)
       applyBindings(graph, created.id, bindings)
       placeVectorPaths(graph, created, element.props, (network) => services.vectorBounds(network))
@@ -529,7 +548,7 @@ async function renderNodeContent<Artwork>(
     context,
     context?.markdown
   )
-  const node = sizedToShares(graph, graph.createNode(nodeType, parentId, overrides))
+  const node = sizedToShares(graph, createElementLayer(graph, nodeType, parentId, overrides))
   context?.created.push(node.id)
   applyBindings(graph, node.id, bindings)
   placeVectorPaths(graph, node, tree.props, (network) => services.vectorBounds(network))

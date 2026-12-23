@@ -1,8 +1,14 @@
-import type { ComponentPropertyType, SceneGraph, SlotSettings } from '@open-pencil/scene-graph'
+import type {
+  ComponentPropertyType,
+  SceneGraph,
+  SceneNode,
+  SlotSettings
+} from '@open-pencil/scene-graph'
 import {
   createComponentPropertyId,
   componentPropertyDefinitions
 } from '@open-pencil/scene-graph/components'
+import { putsMainInInstance, turnComponentsIntoFrames } from '@open-pencil/scene-graph/instances'
 import {
   DEFAULT_SLOT_SETTINGS,
   claimSlotContent,
@@ -14,6 +20,7 @@ import {
   type SlotLimitViolation
 } from '@open-pencil/scene-graph/slots'
 
+import { acceptingParent } from '#core/editor/components/slots'
 import { graphOf } from '#core/figma-api/graph'
 
 import { assertProxyEditable, nodeId, raw } from './accessors/utils'
@@ -80,6 +87,7 @@ export function prepareSlotMove(
 ): void {
   const sourceParentId = g.getNode(childId)?.parentId
   const source = sourceParentId ? slotScope(g, sourceParentId) : undefined
+  assertMainsStayOutOfInstances(g, parentId, [{ id: childId }], method)
   prepareSlotInsertion(g, parentId, method)
   if (source?.kind === 'slot') claimSlotContent(g, source)
 }
@@ -105,9 +113,46 @@ export function slotInsertionRefusal(
   parentId: string,
   method: string
 ): string | null {
-  return slotScope(g, parentId).kind === 'locked'
-    ? `in ${method}: Cannot move node. New parent is an instance or is inside of an instance`
-    : null
+  return slotScope(g, parentId).kind === 'locked' ? parentInInstanceRefusal(method) : null
+}
+
+/** Figma's message for a move into an instance. */
+export function parentInInstanceRefusal(method: string): string {
+  return `in ${method}: Cannot move node. New parent is an instance or is inside of an instance`
+}
+
+/** Refuses a main component, or a layer holding one, moved under an instance, its slots included. */
+export function assertMainsStayOutOfInstances(
+  g: SceneGraph,
+  parentId: string,
+  moved: readonly Pick<SceneNode, 'id'>[],
+  method: string
+): void {
+  if (moved.some(({ id }) => putsMainInInstance(g, id, parentId))) {
+    throw new Error(parentInInstanceRefusal(method))
+  }
+}
+
+/**
+ * Clones a layer beside itself, or beside the instance whose locked part it is in, as a paste
+ * there lands. In a slot the clone is the instance's own content, so a main component in it
+ * becomes a frame.
+ */
+export function cloneBeside(g: SceneGraph, node: SceneNode, parentId: string): SceneNode | null {
+  const targetId = acceptingParent({ graph: g }, parentId)
+  const scope = slotScope(g, targetId)
+  if (scope.kind === 'slot') claimSlotContent(g, scope)
+  const clone = g.cloneTree(node.id, node.parentId ?? parentId)
+  if (!clone) {
+    return null
+  }
+  if (targetId !== parentId) {
+    g.reparentNode(clone.id, targetId)
+  }
+  if (scope.kind === 'slot') {
+    turnComponentsIntoFrames(g, clone.id)
+  }
+  return clone
 }
 
 /**

@@ -46,7 +46,7 @@ import { installPluginDataMethods } from './plugin-data'
 import { nodeProxyToJSON } from './serialization'
 import { installShapeWithTextAccessors } from './shape-with-text'
 import { installSlideNodeProxyAccessors } from './slides'
-import { installSlotAccessors, prepareSlotMove, prepareSlotRemoval } from './slots'
+import { cloneBeside, installSlotAccessors, prepareSlotMove, prepareSlotRemoval } from './slots'
 import * as TextProxy from './text'
 import { containerTransform, setContainerTransform } from './transform'
 import * as Traversal from './traversal'
@@ -281,11 +281,17 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     )
   }
 
-  appendChild(child: FigmaNodeProxy): void {
+  #prepareMove(child: FigmaNodeProxy, method: 'appendChild' | 'insertChild'): void {
     assertNodeEditable(this.#graph, this[INTERNAL_ID])
     assertNodeEditable(this.#graph, child[INTERNAL_ID])
-    assertNoComponentCycle(this.#graph, this[INTERNAL_ID], child[INTERNAL_ID], 'appendChild')
-    prepareSlotMove(this.#graph, this[INTERNAL_ID], child[INTERNAL_ID], 'appendChild')
+    assertNoComponentCycle(this.#graph, this[INTERNAL_ID], child[INTERNAL_ID], method)
+    const movedLayer = this.#graph.getNode(child[INTERNAL_ID])
+    prepareSlotMove(this.#graph, this[INTERNAL_ID], child[INTERNAL_ID], method)
+    if (movedLayer) child[INTERNAL_ID] = movedLayer.id
+  }
+
+  appendChild(child: FigmaNodeProxy): void {
+    this.#prepareMove(child, 'appendChild')
     this.#reparentAndFit(child[INTERNAL_ID])
     // A child already here moves to the end, as Figma does; reparenting leaves it in place.
     const last = this.#raw().childIds.length - 1
@@ -311,10 +317,7 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
   }
 
   insertChild(index: number, child: FigmaNodeProxy): void {
-    assertNodeEditable(this.#graph, this[INTERNAL_ID])
-    assertNodeEditable(this.#graph, child[INTERNAL_ID])
-    assertNoComponentCycle(this.#graph, this[INTERNAL_ID], child[INTERNAL_ID], 'insertChild')
-    prepareSlotMove(this.#graph, this[INTERNAL_ID], child[INTERNAL_ID], 'insertChild')
+    this.#prepareMove(child, 'insertChild')
     this.#reparentAndFit(child[INTERNAL_ID])
     this.#graph.insertChildAt(child[INTERNAL_ID], this[INTERNAL_ID], index)
   }
@@ -323,7 +326,8 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     assertNodeEditable(this.#graph, this[INTERNAL_ID])
     const n = this.#raw()
     const parentId = n.parentId ?? this[INTERNAL_API].currentPageId
-    const cloned = this.#graph.cloneTree(this[INTERNAL_ID], parentId)
+    const cloned = cloneBeside(this.#graph, n, parentId)
+    this[INTERNAL_ID] = n.id
     if (!cloned) throw new Error(`Failed to clone node ${this[INTERNAL_ID]}`)
     // A slot's copy is a plain frame: the slot binding belongs to the original alone.
     if (slotPropertyId(cloned))

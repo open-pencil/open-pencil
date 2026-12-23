@@ -1,4 +1,5 @@
 import type { ComponentPropertyDefinition, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { canHoldMainComponents } from '@open-pencil/scene-graph/instances'
 import { parseVariantName } from '@open-pencil/scene-graph/variant-name'
 
 import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
@@ -20,6 +21,7 @@ import {
 } from '#core/editor/components/variants/saved'
 import { applyVariantProperties, variantSetProps } from '#core/editor/components/variants/set'
 import { wrapNodes } from '#core/editor/structure/container-wrap'
+import { parentInInstanceRefusal } from '#core/figma-api/slots'
 
 // Variant edits through the Plugin API run the panel's own edits, with Figma's messages. Figma
 // accepts renames that break a set (an axis named as another or left empty); those are refused.
@@ -51,6 +53,9 @@ export function combineComponentsAsVariants(
   const components = requireDistinctComponents(graph, nodeIds)
   const parent = graph.getNode(parentId)
   if (!parent) throw new Error('Parent node not found')
+  if (!canHoldMainComponents(graph, parentId)) {
+    throw new Error(parentInInstanceRefusal('combineAsVariants'))
+  }
 
   // The plugin API wraps the variants exactly; see `variantSetProps`.
   const componentSet = wrapNodes(
