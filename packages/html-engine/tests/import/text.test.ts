@@ -108,7 +108,8 @@ describe('rich text import', () => {
           length: 6,
           style: {
             textDecoration: 'UNDERLINE',
-            textUnderlineOffset: 6,
+            textUnderlineOffset: pixelLength(6),
+            textDecorationThickness: percentLength(12.5),
             textDecorationSkipInk: false
           }
         },
