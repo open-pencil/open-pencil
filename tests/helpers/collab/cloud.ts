@@ -75,15 +75,26 @@ export function joinRoom(
   })
 }
 
+/** The rooms the running test opened, whose copies on this device go once all of them are left. */
+const roomsToForget = new Set<string>()
+
+async function forgetOpenedRooms() {
+  for (const roomId of roomsToForget) await forgetSavedRoom(roomId)
+  roomsToForget.clear()
+}
+
 /**
  * Leaves `room` once the test ends, and forgets this device's copy of it, which a later test's
- * tab of the same document would otherwise take for the room's document.
+ * tab of the same document would otherwise take for the room's document. The copy goes after every
+ * room of the test is left, since deleting it closes the database under a room still open on it.
  */
 export function closeAfterTest(room: ReturnType<typeof openCloudDocumentRoom>) {
-  cleanups.push(async () => {
+  // Cleanups run last first, so the one registered first runs after every room's own.
+  if (roomsToForget.size === 0) cleanups.unshift(forgetOpenedRooms)
+  roomsToForget.add(room.session.roomId)
+  cleanups.push(() => {
     room.stop()
     room.session.dispose()
-    await forgetSavedRoom(room.session.roomId)
   })
 }
 
