@@ -16,7 +16,7 @@ export const AUTO = 'auto'
 export const CURRENT_COLOR = 'currentColor'
 
 /** A percent of the font size, such as `'150%'`, which follows the size as in Figma. */
-const PERCENT_LENGTH = /^(-?\d+(?:\.\d+)?)%$/
+const PERCENT_LENGTH = /^(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)%$/i
 
 /** A line height, letter spacing, or underline length a prop gives: pixels as a number, or a percent string. */
 export function textLengthProp(value: unknown): TextLength | undefined {

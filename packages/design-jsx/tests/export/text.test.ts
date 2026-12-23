@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { designJSXElement, sceneNodeToJSX } from '#design-jsx/index'
+import { applyTextDetailOverrides, textLengthJSX, textLengthProp } from '#design-jsx/overrides/text'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
@@ -172,6 +173,14 @@ describe('rich text export', () => {
     expect(code).toBe(
       '<Text name="Note" color="#000000" lineHeight="150%" letterSpacing="5%">a<Span letterSpacing="-2%">b</Span></Text>'
     )
+  })
+
+  test('writes a tiny percent so that it reads back', () => {
+    const length = percentLength(1e-7)
+    const overrides: Partial<SceneNode> = {}
+    applyTextDetailOverrides({ textUnderlineOffset: textLengthJSX(length) }, overrides, 'srgb')
+    expect(overrides.textUnderlineOffset).toEqual(length)
+    expect(textLengthProp(textLengthJSX(length))).toEqual(length)
   })
 
   test('writes auto line height and no fills in a span', () => {
