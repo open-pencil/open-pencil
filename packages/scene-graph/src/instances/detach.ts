@@ -2,15 +2,21 @@ import { componentPropertyDefinitions, unbindComponentProperties } from '../comp
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { adoptCopies } from './adopt'
+import { turnComponentsIntoFrames, turnCopiesIntoInstances } from './component-copies'
 import { parseInstanceLayerId } from './layer-ids'
+import { canHoldMainComponents } from './main-placement'
 import { createInstanceOverrideState } from './overrides'
 
 /**
  * Makes an instance's layers its own and turns it into a frame, whose layers no longer follow the
- * component's properties.
+ * component's properties. Inside another instance its copies of components become instances.
  */
 function detach(graph: SceneGraph, instance: SceneNode): void {
   const definitions = componentPropertyDefinitions(graph, instance)
+  const insideInstance = !!instance.parentId && !canHoldMainComponents(graph, instance.parentId)
+  if (insideInstance) {
+    turnCopiesIntoInstances(graph, graph.getChildren(instance.id))
+  }
   adoptCopies(graph, instance)
   graph.updateNode(instance.id, {
     type: 'FRAME',
@@ -18,6 +24,9 @@ function detach(graph: SceneGraph, instance: SceneNode): void {
     instanceOverrides: createInstanceOverrideState()
   })
   unbindComponentProperties(graph, instance.id, definitions)
+  if (insideInstance) {
+    turnComponentsIntoFrames(graph, instance.id)
+  }
 }
 
 /**

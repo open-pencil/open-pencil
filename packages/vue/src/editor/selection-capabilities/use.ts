@@ -42,8 +42,11 @@ export function useSelectionCapabilities() {
     canFrameSelection: computed(() => hasSelection.value),
     canWrapInSection: useSceneComputed(() => editor.canWrapSelectionInSection()),
     canUngroup: selection.canUngroup,
-    canCreateComponent: computed(() => hasSelection.value),
+    canCreateComponent: useSceneComputed(() => editor.canCreateComponentFromSelection()),
     canCreateComponentSet: selection.canCreateComponentSet,
+    canAddVariant: useSceneComputed(
+      () => !!selectedNode.value && editor.canAddVariant(selectedNode.value.id)
+    ),
     canDetachInstance: computed(() => selection.isInstance.value),
     canDetachIcon: computed(() => selection.isIcon.value),
     canWrapInAutoLayout: computed(() => hasSelection.value),

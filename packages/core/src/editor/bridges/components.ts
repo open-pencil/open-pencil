@@ -15,6 +15,8 @@ export function createComponentBridge(
   pages: PageActions
 ) {
   return {
+    canCreateComponentFromSelection: () =>
+      components.canCreateComponentFrom(selection.getSelectedNodes()),
     createComponentFromSelection: () =>
       components.createComponentFromSelection(
         selection.getSelectedNodes(),
@@ -58,6 +60,7 @@ export function createComponentBridge(
     switchInstanceVariant: components.switchInstanceVariant,
     variantsToLoad: components.variantsToLoad,
     loadSavedVariants: components.loadSavedVariants,
+    canAddVariant: components.canAddVariant,
     addVariant: components.addVariant,
     duplicateVariant: components.duplicateVariant,
     getVariantOptions: components.getVariantOptions,

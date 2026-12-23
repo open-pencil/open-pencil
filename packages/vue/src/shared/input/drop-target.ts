@@ -1,7 +1,7 @@
 import { canvasRootId, stagedSlide, type Editor } from '@open-pencil/core'
 import type { NodeType, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
-import { cycleSafeParent } from '@open-pencil/scene-graph/instances'
+import { cycleSafeParent, layerSafeParent } from '@open-pencil/scene-graph/instances'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -19,12 +19,12 @@ function acceptingTarget(target: SceneNode | null, editor: Editor): SceneNode | 
   return accepting
 }
 
-/** The frame a dragged layer lands in under the cursor; null is the page. */
-export function findMoveDropTarget(
+/** The frame under the cursor that takes layers; null is the page. */
+function findDropTarget(
   cx: number,
   cy: number,
   editor: Editor,
-  excludeIds: ReadonlySet<string> = editor.state.selectedIds
+  excludeIds: ReadonlySet<string>
 ): SceneNode | null {
   const moving = [...excludeIds].map((id) => editor.graph.getNode(id))
   const components = moving.length > 0 && moving.every((node) => node?.type === 'COMPONENT')
@@ -44,21 +44,40 @@ export function findMoveDropTarget(
   if (movingSection && dropTarget && dropTarget.type !== 'SECTION') {
     dropTarget = null
   }
-  return cycleSafeTarget(acceptingTarget(dropTarget, editor), [...excludeIds], editor)
+  return acceptingTarget(dropTarget, editor)
+}
+
+function onCanvas(parentId: string, editor: Editor): SceneNode | null {
+  const parent = editor.graph.getNode(parentId)
+  return parent && parent.type !== 'CANVAS' ? parent : null
 }
 
 /**
- * The target, or its nearest ancestor these layers can go into without a component containing
- * itself; null is the page.
+ * The frame a dragged layer lands in under the cursor, or its nearest ancestor that can hold the
+ * layer: a main component stays out of itself and out of instances. Null is the page.
  */
-export function cycleSafeTarget(
-  target: SceneNode | null,
-  ids: readonly string[],
-  editor: Editor
+export function findMoveDropTarget(
+  cx: number,
+  cy: number,
+  editor: Editor,
+  movingIds: ReadonlySet<string> = editor.state.selectedIds
 ): SceneNode | null {
-  if (!target) return null
-  const safe = editor.graph.getNode(cycleSafeParent(editor.graph, target.id, ids))
-  return safe && safe.type !== 'CANVAS' ? safe : null
+  const target = findDropTarget(cx, cy, editor, movingIds)
+  return target && onCanvas(layerSafeParent(editor.graph, target.id, [...movingIds]), editor)
+}
+
+/**
+ * The frame a new instance of a component lands in under the cursor, or its nearest ancestor that
+ * can hold it without a component containing itself; null is the page.
+ */
+export function findInstanceDropTarget(
+  cx: number,
+  cy: number,
+  editor: Editor,
+  componentId: string
+): SceneNode | null {
+  const target = findDropTarget(cx, cy, editor, new Set([componentId]))
+  return target && onCanvas(cycleSafeParent(editor.graph, target.id, [componentId]), editor)
 }
 
 function takesDrawnLayer(target: SceneNode, type: NodeType) {

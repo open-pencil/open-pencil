@@ -1,6 +1,6 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { generatedFrameKind } from '@open-pencil/scene-graph/generated'
-import { createsComponentCycle } from '@open-pencil/scene-graph/instances'
+import { canMoveLayerInto } from '@open-pencil/scene-graph/instances'
 import { defaultNodeName } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { renameChanges } from '@open-pencil/scene-graph/text'
@@ -42,7 +42,7 @@ export function createStructureActions(ctx: EditorContext) {
 
   /**
    * Moves layers under a new parent; refuses the locked part of an instance, and a layer that
-   * would make a component contain itself, as Figma does.
+   * would make a component contain itself or put a main component in an instance, as Figma does.
    */
   function reparentNodes(nodeIds: string[], newParentId: string): boolean {
     const parent = ctx.graph.getNode(newParentId)
@@ -53,7 +53,7 @@ export function createStructureActions(ctx: EditorContext) {
           !parent ||
           parent.type === 'CANVAS' ||
           parent.type === 'SECTION') &&
-        !createsComponentCycle(ctx.graph, id, newParentId)
+        canMoveLayerInto(ctx.graph, id, newParentId)
     )
     if (movable.length === 0) return true
     const parents = new Set([newParentId])

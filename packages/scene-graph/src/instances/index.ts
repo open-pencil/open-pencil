@@ -58,6 +58,20 @@ import {
 } from './synced-fields'
 
 export { canCreateInstance, createsComponentCycle, cycleSafeParent } from './cycles'
+export {
+  canHoldMainComponents,
+  canMoveLayerInto,
+  isComponentOrSet,
+  layerSafeParent,
+  mainSafeParent,
+  outermostMainComponents
+} from './main-placement'
+export {
+  createInstanceLike,
+  shownMainComponent,
+  turnComponentsIntoFrames,
+  turnCopiesIntoInstances
+} from './component-copies'
 export { keepUsedMainComponents, unusedKeptComponents, usedMainComponents } from './deleted'
 export { hasInstanceOverride } from './enclosing-overrides'
 export { findInstanceAncestor, instanceMainComponent } from './main-component'

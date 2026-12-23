@@ -1,9 +1,10 @@
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
+import { canHoldMainComponents, isComponentOrSet } from '@open-pencil/scene-graph/instances'
 import { buildVariantName } from '@open-pencil/scene-graph/variant-name'
 import { maxOf } from '@open-pencil/std/arrays'
 
-import { assertNodeEditable } from '#core/editor/capabilities'
+import { assertNodeEditable, getNodeEditCapability } from '#core/editor/capabilities'
 import { VARIANT_SET_PADDING, variantSetProps } from '#core/editor/components/variants/set'
 import { recordEdit } from '#core/editor/history/edit'
 import { wrapSelectionInContainer } from '#core/editor/structure/container-wrap'
@@ -57,6 +58,16 @@ function wrapInVariantSet(ctx: EditorContext, component: SceneNode): string | un
   return setId
 }
 
+export function canAddVariant(graph: SceneGraph, nodeId: string): boolean {
+  const node = graph.getNode(nodeId)
+  return (
+    !!node &&
+    isComponentOrSet(node) &&
+    canHoldMainComponents(graph, nodeId) &&
+    getNodeEditCapability(graph, nodeId).editable
+  )
+}
+
 /** The first `Variant2`, `Variant3`, … no variant of the property uses yet, as Figma names them. */
 function nextVariantValue(options: readonly string[]): string {
   const taken = new Set(options)
@@ -81,6 +92,7 @@ export function appendVariant(
   const definition = getVariantDefinitions(ctx.graph, setId).at(0)
   if (!set || (nextValue && !definition)) return undefined
   assertNodeEditable(ctx.graph, source.id)
+  if (!canAddVariant(ctx.graph, setId)) return undefined
   const variants = getComponentSetVariants(ctx.graph, setId)
   const bottom = maxOf(variants.map((variant) => variant.y + variant.height))
   const value =

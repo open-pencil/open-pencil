@@ -3,6 +3,7 @@ import { groupBy } from 'es-toolkit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@open-pencil/scene-graph/coordinate'
 import { groupBounds } from '@open-pencil/scene-graph/group-bounds'
+import { canHoldMainComponents } from '@open-pencil/scene-graph/instances'
 import { maxOf } from '@open-pencil/std/arrays'
 
 import { acceptsChildren, prepareSlotEdits } from '#core/editor/components/slots'
@@ -36,6 +37,12 @@ const NUMBERED_WHEN_WRAPPED: ReadonlySet<WrapContainerType> = new Set([
 
 /** The room FigJam leaves around layers it wraps in a new section, in canvas units. */
 const SECTION_WRAP_PADDING = 48
+
+const MAIN_CONTAINERS: ReadonlySet<WrapContainerType> = new Set(['COMPONENT', 'COMPONENT_SET'])
+
+export function canBecomeMainComponents(graph: SceneGraph, nodes: readonly SceneNode[]): boolean {
+  return nodes.every((node) => !node.parentId || canHoldMainComponents(graph, node.parentId))
+}
 
 /** The parent these layers share, or null when they are not siblings; it changes nothing. */
 export function sharedParentId(ctx: EditorContext, nodes: readonly SceneNode[]): string | null {
@@ -131,6 +138,9 @@ export function wrapSelectionInContainer(
   selectedNodes: SceneNode[],
   extraProps?: Partial<SceneNode>
 ) {
+  if (MAIN_CONTAINERS.has(containerType) && !canBecomeMainComponents(ctx.graph, selectedNodes)) {
+    return null
+  }
   const parentId = wrapParentId(ctx, selectedNodes)
   const parent = parentId ? ctx.graph.getNode(parentId) : undefined
   if (!parentId || !parent) return null

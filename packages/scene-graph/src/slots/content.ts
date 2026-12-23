@@ -7,6 +7,7 @@ import {
   overrideTarget
 } from '../instances/addressing'
 import { heldCopy } from '../instances/adopt'
+import { turnComponentsIntoFrames, turnCopiesIntoInstances } from '../instances/component-copies'
 import { groupCopyRemovals } from '../instances/copies'
 import {
   instanceLayerId,
@@ -17,6 +18,7 @@ import {
   parseOverridePathKey,
   pathStartsWith
 } from '../instances/layer-ids'
+import { isShownCopy } from '../instances/main-placement'
 import { assignmentOverrideField } from '../instances/overrides'
 import { syncCopyFromSource } from '../instances/sync'
 import type { SceneNode } from '../types'
@@ -26,8 +28,9 @@ import { assignOwnSlotContent, ownsSlotContent, slotPropertyId } from './frames'
  * Where layers may be added, moved, or removed under a parent:
  * - `free`: outside any instance, or inside a component definition;
  * - `slot`: inside a slot of an instance, whose content the instance owns or can claim;
- * - `locked`: anywhere else inside an instance, whose layers come from its component, or inside a
- *   generated frame such as a sticky note, whose layers come from its template.
+ * - `locked`: anywhere else inside an instance, whose layers come from its component, inside the
+ *   copy of a component a slot shows, whose layers come from that component, or inside a generated
+ *   frame such as a sticky note, whose layers come from its template.
  */
 export type SlotScope =
   | { kind: 'free' }
@@ -44,7 +47,17 @@ function nearestInstance(graph: SceneGraph, node: SceneNode): SceneNode | undefi
   return current
 }
 
+/** The copy of a component an instance shows that `parentId` is or sits in directly. */
+function shownComponentAround(graph: SceneGraph, parentId: string): SceneNode | undefined {
+  const holder = graph.closest(parentId, ({ type }) => type === 'COMPONENT' || type === 'INSTANCE')
+  return holder?.type === 'COMPONENT' && isShownCopy(graph, holder) ? holder : undefined
+}
+
 export function slotScope(graph: SceneGraph, parentId: string): SlotScope {
+  const shown = shownComponentAround(graph, parentId)
+  if (shown) {
+    return { kind: 'locked', owner: shown }
+  }
   let current = graph.nodes.get(parentId)
   while (current) {
     const propertyId = slotPropertyId(current)
@@ -62,7 +75,9 @@ export function slotScope(graph: SceneGraph, parentId: string): SlotScope {
 /**
  * Make the instance own its slot's content, as Figma does on the first edit: the layers stay
  * where they are, under the ids they have, but stop following the component. What the instance
- * overrode on them becomes their own values; overrides inside nested instances still apply.
+ * overrode on them becomes their own values; overrides inside nested instances still apply. A
+ * copy of a main component, which the component's own slot may hold, becomes an instance of it and
+ * keeps its overrides, as it still follows that component.
  */
 export function claimSlotContent(
   graph: SceneGraph,
@@ -70,11 +85,14 @@ export function claimSlotContent(
 ): void {
   const { frame, instance, propertyId } = scope
   if (ownsSlotContent(graph, frame, propertyId)) return
+  const following = new Set(turnCopiesIntoInstances(graph, graph.getChildren(frame.id)))
   const content: string[] = []
   const visit = (node: SceneNode): void => {
     for (const child of graph.getChildren(node.id)) {
       const address = parseInstanceLayerId(child.id)
-      if (address) content.push(overridePathKey(address.path))
+      if (address && !following.has(child)) {
+        content.push(overridePathKey(address.path))
+      }
       if (child.type !== 'INSTANCE') visit(child)
     }
   }
@@ -85,6 +103,9 @@ export function claimSlotContent(
     graph.willChangeNode(owner)
     for (const key of content) layers.delete(key)
     graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
+  }
+  for (const id of frame.childIds) {
+    turnComponentsIntoFrames(graph, id)
   }
   assignOwnSlotContent(graph, instance, propertyId)
 }

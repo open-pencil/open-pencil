@@ -1,0 +1,250 @@
+import { describe, expect, test } from 'bun:test'
+
+import {
+  CARD_DOCUMENTS,
+  cardEditor,
+  expectOneStep,
+  fillMainSlot,
+  firstPage,
+  labelItem,
+  layerNamed,
+  layersIn,
+  outline,
+  pageLayers,
+  putSetInMainSlot,
+  putUseInHost,
+  reopen,
+  selectSlot,
+  slotOf
+} from '#core-tests/helpers/slot-card'
+
+import type { Editor } from '@open-pencil/core'
+import type { SceneGraph } from '@open-pencil/scene-graph'
+import { slotScope } from '@open-pencil/scene-graph/slots'
+import { expectDefined } from '@open-pencil/test-support/assert'
+
+/** The bindings of the layer of that name in `Use` or `Host use`. */
+const bindings = (graph: SceneGraph, name: string, root: string) =>
+  layerNamed(graph, name, layerNamed(graph, root).id).componentPropertyReferences
+
+describe.each(CARD_DOCUMENTS)(
+  'pasting the copy of a component a slot shows, %s document',
+  (kind) => {
+    async function copiedFromSlot() {
+      const editor = await cardEditor(kind)
+      fillMainSlot(editor)
+      const { graph } = editor
+      editor.select([layerNamed(graph, 'Item', slotOf(graph).id).id])
+      const snapshot = expectDefined((await editor.prepareCopy()).snapshot, 'snapshot')
+      return { editor, graph, snapshot }
+    }
+
+    test('pastes an instance of the main component, again once the slot is edited', async () => {
+      const { editor, graph, snapshot } = await copiedFromSlot()
+      const main = layerNamed(graph, 'Item', slotOf(graph, 'Card').id)
+      const pasteInSlot = async () => {
+        selectSlot(editor)
+        await editor.pasteSnapshot(snapshot)
+        const [pastedId] = editor.state.selectedIds
+        expect(graph.getNode(pastedId)?.componentId).toBe(main.id)
+      }
+      await expectOneStep(editor, pasteInSlot)
+      await expectOneStep(editor, pasteInSlot)
+      const shown = [
+        'RECTANGLE Default',
+        'FRAME Wrap',
+        'INSTANCE Item',
+        'INSTANCE Item',
+        'INSTANCE Item'
+      ]
+      expect(layersIn(graph, slotOf(graph).id)).toEqual(shown)
+      expect(pageLayers(graph)).toEqual(['COMPONENT Card', 'INSTANCE Use'])
+      const opened = await reopen(graph)
+      expect(layersIn(opened, slotOf(opened).id)).toEqual(shown)
+    })
+
+    test('pasted on the page it keeps its component in the file', async () => {
+      const { editor, graph, snapshot } = await copiedFromSlot()
+      editor.clearSelection()
+      await editor.pasteSnapshot(snapshot, { x: 900, y: 900 })
+      const opened = await reopen(graph)
+      const pasted = opened.getChildren(firstPage(opened)).at(-1)
+      expect(pasted?.type).toBe('INSTANCE')
+      expect(opened.getNode(pasted?.componentId ?? '')?.name).toBe('Item')
+    })
+
+    test('pasted into that component it lands beside it', async () => {
+      const { editor, graph, snapshot } = await copiedFromSlot()
+      const main = layerNamed(graph, 'Item', slotOf(graph, 'Card').id)
+      editor.select([main.id])
+      await editor.pasteSnapshot(snapshot)
+      expect(main.childIds).toEqual([])
+      await reopen(graph)
+    })
+  }
+)
+
+describe.each(CARD_DOCUMENTS)(
+  'detaching an instance in the slot of another, %s document',
+  (kind) => {
+    async function nested() {
+      const editor = await cardEditor(kind)
+      labelItem(editor)
+      fillMainSlot(editor)
+      putUseInHost(editor)
+      const { graph } = editor
+      editor.select([layerNamed(graph, 'Use').id])
+      return { editor, graph }
+    }
+
+    test('leaves instances where the instance showed components', async () => {
+      const { editor, graph } = await nested()
+      await expectOneStep(editor, () => editor.detachInstance())
+      const shown = [
+        'FRAME Use',
+        'FRAME Body',
+        'RECTANGLE Default',
+        'FRAME Wrap',
+        'INSTANCE Item',
+        'TEXT Label'
+      ]
+      expect(layersIn(graph, slotOf(graph, 'Host use').id)).toEqual(shown)
+      expect(bindings(graph, 'Body', 'Host use')).toEqual([])
+      const main = layerNamed(graph, 'Item', slotOf(graph, 'Card').id)
+      const shownItem = layerNamed(graph, 'Item', slotOf(graph, 'Host use').id)
+      expect(shownItem.componentId).toBe(main.id)
+      const opened = await reopen(graph)
+      expect(layersIn(opened, slotOf(opened, 'Host use').id)).toEqual(shown)
+    })
+
+    test('leaves a frame with instances of the variants where it showed a set', async () => {
+      const editor = await cardEditor(kind)
+      const { graph } = editor
+      putSetInMainSlot(editor)
+      putUseInHost(editor)
+      editor.select([layerNamed(graph, 'Use').id])
+      await expectOneStep(editor, () => editor.detachInstance())
+      const shown = ['FRAME Set', 'INSTANCE State=On', 'INSTANCE State=Off']
+      expect(layersIn(graph, slotOf(graph, 'Host use').id).slice(-3)).toEqual(shown)
+      const opened = await reopen(graph)
+      expect(layersIn(opened, slotOf(opened, 'Host use').id).slice(-3)).toEqual(shown)
+    })
+
+    test('reaches an instance inside a component it shows', async () => {
+      const editor = await cardEditor(kind)
+      const { graph } = editor
+      const dot = graph.createNode('COMPONENT', firstPage(graph), { name: 'Dot', y: 700 })
+      graph.createInstance(dot.id, layerNamed(graph, 'Item').id, { name: 'Dot use' })
+      fillMainSlot(editor)
+      putUseInHost(editor)
+      editor.select([layerNamed(graph, 'Dot use', layerNamed(graph, 'Use').id).id])
+      await expectOneStep(editor, () => editor.detachInstance())
+      const shown = [
+        'FRAME Use',
+        'FRAME Body',
+        'RECTANGLE Default',
+        'FRAME Wrap',
+        'FRAME Item',
+        'FRAME Dot use'
+      ]
+      expect(layersIn(graph, slotOf(graph, 'Host use').id)).toEqual(shown)
+      const opened = await reopen(graph)
+      expect(layersIn(opened, slotOf(opened, 'Host use').id)).toEqual(shown)
+    })
+
+    test.each<[string, (editor: Editor, id: string) => void]>([
+      [
+        'moving a layer out of',
+        (editor, id) => editor.reorderChildWithUndo(id, firstPage(editor.graph), 0)
+      ],
+      [
+        'deleting a layer of',
+        (editor, id) => {
+          editor.select([id])
+          editor.deleteSelected()
+        }
+      ]
+    ])('%s the detached frame saves a file that opens', async (_, edit) => {
+      const { editor, graph } = await nested()
+      editor.detachInstance()
+      const item = layerNamed(graph, 'Item', layerNamed(graph, 'Host use').id)
+      await expectOneStep(editor, () => edit(editor, item.id))
+      expect(layerNamed(graph, 'Host use').componentPropertyAssignments).not.toHaveProperty([
+        'card:body'
+      ])
+      const opened = await reopen(graph)
+      expect(outline(opened)).toEqual(outline(graph))
+    })
+  }
+)
+
+test('a component on the page keeps its own bindings when its instance is detached', async () => {
+  const editor = await cardEditor()
+  labelItem(editor)
+  fillMainSlot(editor)
+  const { graph } = editor
+  editor.select([layerNamed(graph, 'Use').id])
+  editor.detachInstance()
+  expect(layerNamed(graph, 'Item', layerNamed(graph, 'Use').id).type).toBe('COMPONENT')
+  expect(bindings(graph, 'Label', 'Use')).toHaveLength(1)
+  expect(bindings(graph, 'Body', 'Use')).toEqual([])
+})
+
+describe.each(CARD_DOCUMENTS)('a shown copy of a component an edit claims, %s document', (kind) => {
+  async function labelled() {
+    const editor = await cardEditor(kind)
+    labelItem(editor)
+    fillMainSlot(editor)
+    const { graph } = editor
+    const claim = () => {
+      editor.undo.runBatch('Draw', () => {
+        editor.createShape('RECTANGLE', 0, 0, 10, 10, slotOf(graph).id, 'Drawn')
+      })
+    }
+    return { editor, graph, claim }
+  }
+
+  const label = (graph: SceneGraph) => layerNamed(graph, 'Label', layerNamed(graph, 'Use').id)
+
+  test('keeps what the instance changed in it and follows the rest', async () => {
+    const { editor, graph, claim } = await labelled()
+    const shownItem = () => layerNamed(graph, 'Item', slotOf(graph).id)
+    editor.updateNodeWithUndo(label(graph).id, { text: 'Own' })
+    editor.updateNodeWithUndo(shownItem().id, { opacity: 0.25 })
+    await expectOneStep(editor, claim)
+    expect([label(graph).text, shownItem().opacity]).toEqual(['Own', 0.25])
+
+    const main = layerNamed(graph, 'Label', layerNamed(graph, 'Card').id)
+    graph.updateNode(main.id, { text: 'New', opacity: 0.5 })
+    graph.syncInstances(main.parentId ?? '')
+    expect([label(graph).text, label(graph).opacity]).toEqual(['Own', 0.5])
+    expect(shownItem().opacity).toBe(0.25)
+    const opened = await reopen(graph)
+    expect(layerNamed(opened, 'Item', slotOf(opened).id).opacity).toBe(0.25)
+    expect([label(opened).text, label(opened).opacity]).toEqual(['Own', 0.5])
+  })
+
+  test('becomes a frame without its bindings when the component is gone', async () => {
+    const { editor, graph, claim } = await labelled()
+    graph.deleteNode(layerNamed(graph, 'Item', layerNamed(graph, 'Card').id).id)
+    await expectOneStep(editor, claim)
+    expect(layersIn(graph, slotOf(graph).id)).toContain('FRAME Item')
+    expect(label(graph).componentPropertyReferences).toEqual([])
+    const opened = await reopen(graph)
+    expect(layersIn(opened, slotOf(opened).id)).toContain('FRAME Item')
+    expect(label(opened).componentPropertyReferences).toEqual([])
+  })
+
+  test('takes no layers inside it, as an instance does', async () => {
+    const { editor, graph } = await labelled()
+    const copy = layerNamed(graph, 'Item', slotOf(graph).id)
+    const box = graph.createNode('RECTANGLE', firstPage(graph), { name: 'Box' })
+    const before = outline(graph)
+    editor.reparentNodes([box.id], copy.id)
+    expect(outline(graph)).toEqual(before)
+    expect(slotScope(graph, copy.id).kind).toBe('locked')
+    expect(slotScope(graph, layerNamed(graph, 'Item', slotOf(graph, 'Card').id).id).kind).toBe(
+      'free'
+    )
+  })
+})

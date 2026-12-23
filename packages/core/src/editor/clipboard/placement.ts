@@ -164,10 +164,20 @@ export function createClipboardPlacementActions(ctx: EditorContext) {
   /**
    * Places layers pasted from another app, whose copied position means nothing here: at the
    * cursor for Paste here, otherwise in the middle of the view and inside the frame they go into.
+   * Layers that could not go into the selected layer (`requestedId`) land over it.
    */
-  function placeForeignPaste(nodeIds: string[], parentId: string, cursor?: Vector) {
+  function placeForeignPaste(
+    nodeIds: string[],
+    parentId: string,
+    cursor?: Vector,
+    requestedId = parentId
+  ) {
     if (cursor) {
       centerNodesAtCanvasPoint(nodeIds, cursor)
+      return
+    }
+    if (requestedId !== parentId) {
+      centerOver(nodeIds, requestedId)
       return
     }
     const view = viewportRect()

@@ -6,6 +6,7 @@ import {
   type InteractionState
 } from '@open-pencil/scene-graph/behaviours'
 import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
+import { canHoldMainComponents } from '@open-pencil/scene-graph/instances'
 import { createSlotProperty } from '@open-pencil/scene-graph/slots'
 import { maxOf } from '@open-pencil/std/arrays'
 
@@ -218,6 +219,7 @@ export function createBehaviourCompletionActions(
    * component, a new set it becomes the only variant of, which takes over the behaviour.
    */
   function ownSet(owner: SceneNode, behaviour: Behaviour): SceneNode | undefined {
+    if (!canHoldMainComponents(ctx.graph, owner.id)) return undefined
     if (owner.type === 'COMPONENT_SET') return owner
     const component = owner
     const parentId = component.parentId ?? ctx.state.currentPageId

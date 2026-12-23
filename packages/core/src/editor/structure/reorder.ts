@@ -1,4 +1,4 @@
-import { createsComponentCycle } from '@open-pencil/scene-graph/instances'
+import { canMoveLayerInto } from '@open-pencil/scene-graph/instances'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { prepareSlotEdits } from '#core/editor/components/slots'
@@ -35,6 +35,7 @@ export function createStructureReorderActions(ctx: EditorContext) {
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
     const origParentId = node.parentId ?? ctx.state.currentPageId
+    if (origParentId !== parentId && !canMoveLayerInto(ctx.graph, nodeId, parentId)) return
     if (!prepareSlotEdits(ctx, [origParentId, parentId])) return
 
     recordEdit(ctx, { label: 'Reorder', selection: 'keep' }, () =>
@@ -46,7 +47,7 @@ export function createStructureReorderActions(ctx: EditorContext) {
   /**
    * Moves a layer to `insertIndex` among `newParentId`'s children, counted without the layer. A
    * new parent keeps the layer where it is drawn, as moving it into a frame on the canvas does, and
-   * is refused when it would put a component inside itself.
+   * is refused when it would put a component inside itself or a main component in an instance.
    */
   function reorderChildWithUndo(nodeId: string, newParentId: string, insertIndex: number) {
     // One undo step for the move, any slot it claims, and the groups it changes.
@@ -60,7 +61,7 @@ export function createStructureReorderActions(ctx: EditorContext) {
     if (!node) return
     const origParentId = node.parentId ?? ctx.state.currentPageId
     const reparents = origParentId !== newParentId
-    if (reparents && createsComponentCycle(ctx.graph, nodeId, newParentId)) return
+    if (reparents && !canMoveLayerInto(ctx.graph, nodeId, newParentId)) return
     if (!prepareSlotEdits(ctx, [origParentId, newParentId])) return
     recordEdit(ctx, { label: 'Reorder', selection: 'keep' }, () => {
       if (reparents) ctx.graph.reparentNode(nodeId, newParentId)
