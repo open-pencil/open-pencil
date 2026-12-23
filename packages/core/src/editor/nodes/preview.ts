@@ -23,6 +23,56 @@ function sameValue(left: unknown, right: unknown): boolean {
   return left === MISSING || right === MISSING ? left === right : isEqual(left, right)
 }
 
+function ownedArrayMatches(
+  before: readonly unknown[],
+  after: readonly unknown[],
+  live: readonly unknown[]
+): Map<number, number> {
+  if (before.length !== after.length) return new Map()
+  const candidates = before.flatMap((item, index) => {
+    if (sameValue(item, after[index])) return []
+    const matches = live.flatMap((value, liveIndex) =>
+      previewOwnsValue(item, after[index], value) ? [liveIndex] : []
+    )
+    return matches.length === 1 ? [[index, matches[0]] as const] : []
+  })
+  const owners = new Map<number, number>()
+  for (const [, liveIndex] of candidates) owners.set(liveIndex, (owners.get(liveIndex) ?? 0) + 1)
+  return new Map(candidates.filter(([, liveIndex]) => owners.get(liveIndex) === 1))
+}
+
+function previewOwnsValue(before: unknown, after: unknown, live: unknown): boolean {
+  if (sameValue(before, after)) return true
+  if (sameValue(after, live)) return true
+  if (Array.isArray(before) && Array.isArray(after) && Array.isArray(live)) {
+    const matches = ownedArrayMatches(before, after, live)
+    const changed = before.filter((value, index) => !sameValue(value, after[index])).length
+    return matches.size === changed
+  }
+  if (
+    isPlainObject(after) &&
+    (before === MISSING || isPlainObject(before)) &&
+    isPlainObject(live)
+  ) {
+    const keys = new Set([
+      ...(before === MISSING ? [] : Object.keys(before)),
+      ...Object.keys(after)
+    ])
+    let changed = false
+    for (const key of keys) {
+      const beforeValue =
+        before !== MISSING && Object.hasOwn(before, key) ? Reflect.get(before, key) : MISSING
+      const afterValue = Object.hasOwn(after, key) ? Reflect.get(after, key) : MISSING
+      if (sameValue(beforeValue, afterValue)) continue
+      changed = true
+      const liveValue = Object.hasOwn(live, key) ? Reflect.get(live, key) : MISSING
+      if (!previewOwnsValue(beforeValue, afterValue, liveValue)) return false
+    }
+    return changed
+  }
+  return false
+}
+
 /**
  * Restores or applies only the nested values owned by a preview. A value an outside edit changed
  * after the preview wrote it stays live, as do fields the preview never changed.
@@ -35,14 +85,12 @@ function ownedPreviewValue(
 ): unknown {
   if (sameValue(before, after)) return live
   if (sameValue(after, live)) return side === 'before' ? before : after
-  if (
-    Array.isArray(before) &&
-    Array.isArray(after) &&
-    Array.isArray(live) &&
-    before.length === after.length &&
-    live.length === after.length
-  ) {
-    return live.map((item, index) => ownedPreviewValue(before[index], after[index], item, side))
+  if (Array.isArray(before) && Array.isArray(after) && Array.isArray(live)) {
+    const result = [...live]
+    for (const [index, liveIndex] of ownedArrayMatches(before, after, live)) {
+      result[liveIndex] = ownedPreviewValue(before[index], after[index], live[liveIndex], side)
+    }
+    return result
   }
   if (
     isPlainObject(after) &&
@@ -129,15 +177,24 @@ export function createNodePreviewActions(
     function restoreEditedFields() {
       for (const [id, { fields, previewFields }] of editedBefore) {
         const node = graph.getNode(id)
-        if (node)
+        if (node) {
+          const preview = previewed.get(id)
           node.source.editedFields = node.source.editedFields.filter(
-            (field) => fields.includes(field) || !previewFields.has(field)
+            (field) =>
+              fields.includes(field) ||
+              !previewFields.has(field) ||
+              !sameValue(
+                preview && Object.hasOwn(preview, field) ? Reflect.get(preview, field) : MISSING,
+                Reflect.get(node, field)
+              )
           )
+        }
       }
       editedBefore.clear()
     }
 
     function restoreOriginals() {
+      restoreEditedFields()
       for (const [id, previous] of originals) {
         const node = graph.getNode(id)
         const after = previewed.get(id)
@@ -154,7 +211,6 @@ export function createNodePreviewActions(
         }
         graph.updateNodePreview(id, restored)
       }
-      restoreEditedFields()
     }
 
     function close() {
@@ -224,10 +280,10 @@ export function createNodePreviewActions(
           if (originals.size) ctx.requestRender()
           return
         }
+        restoreEditedFields()
         // Back to what the layers held, so the commit reports each to graph observers before it
         // changes them, as the other previews do; otherwise a saved .fig sees no change.
         for (const edit of edits) graph.updateNodePreview(edit.id, structuredClone(edit.before))
-        restoreEditedFields()
         // Published as one recorded edit, the complete preview delta, including layout children
         // and implicit edits.
         recordEdit(ctx, { label, selection: 'keep' }, () => {

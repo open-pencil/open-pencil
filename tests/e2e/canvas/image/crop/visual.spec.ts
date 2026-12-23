@@ -153,7 +153,7 @@ for (const [name, preset] of cases) {
       editor.page,
       cornerProbes.map(({ outside }) => outside)
     )
-    expect(outsidePixels.some((pixel) => !overlayWhite(pixel))).toBe(true)
+    expect(outsidePixels.every((pixel) => !overlayWhite(pixel))).toBe(true)
 
     const sourceCrop = cropPixels.slice(
       handlePoints.length,
