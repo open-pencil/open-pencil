@@ -1,0 +1,1 @@
+- Image fills and strokes can be cropped directly on the canvas with non-destructive, Figma-compatible transforms.
