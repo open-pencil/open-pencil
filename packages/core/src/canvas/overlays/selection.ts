@@ -14,6 +14,8 @@ import {
   CODE_FOCUS_FILL_ALPHA,
   SELECTION_DASH_ALPHA
 } from '#core/constants'
+import type { EditorState } from '#core/editor/types'
+import type { EditorProfile } from '#core/editor/views/types'
 import {
   createSceneGeometry,
   hasTransformHandles,
@@ -28,6 +30,24 @@ import {
 import { pointAtArc, textPathStartArc } from '#core/text/path'
 
 import { inNodeSpace, outlineHoveredNode, withScreenStroke } from './outline'
+
+/** What the selection shows around itself: its size, and the handles the tool in use offers. */
+export function selectionHandles(
+  state: EditorState,
+  profile: EditorProfile
+): Pick<
+  RenderOverlays,
+  'showSizeLabels' | 'rotationHandle' | 'shapeHandleHover' | 'quickAddHandles' | 'quickAddHover'
+> {
+  return {
+    showSizeLabels: state.showSizeLabels && profile.sizeLabels,
+    // The Scale tool only scales.
+    rotationHandle: profile.rotationHandle && state.activeTool !== 'SCALE',
+    shapeHandleHover: state.shapeHandleHover,
+    quickAddHandles: profile.quickAddHandles && state.activeTool === 'SELECT',
+    quickAddHover: state.quickAddHover
+  }
+}
 
 /** The dash of faint selection bounds, in screen pixels. */
 const SELECTION_DASH = [4, 4] as const
@@ -104,13 +124,22 @@ function drawSingleSelection(
     const label = overlays.editingTextId ? graph.getNode(overlays.editingTextId) : undefined
     if (label?.parentId !== node.id) drawConnectorSelection(r, canvas, graph, node, preview)
   } else if (isPathText) {
-    drawTextPathSelection(r, canvas, node, rotation, graph, editing, preview)
+    drawTextPathSelection(
+      r,
+      canvas,
+      node,
+      rotation,
+      graph,
+      editing,
+      preview,
+      overlays.rotationHandle
+    )
     if (!editing) drawSelectionLabels(r, canvas, graph, selectedIds, overlays)
   } else if (DECK_TYPES.has(node.type)) {
     // The deck sizes and places its slides, so they have no handles to drag.
     drawNodeOutline(r, canvas, node, rotation, graph, preview)
   } else {
-    drawNodeSelection(r, canvas, node, rotation, graph, preview, !overlays.scaleTool)
+    drawNodeSelection(r, canvas, node, rotation, graph, preview, overlays.rotationHandle)
     drawSelectionLabels(r, canvas, graph, selectedIds, overlays)
   }
   r.selectionPaint.setColor(r.selColor())
@@ -155,7 +184,7 @@ export function drawSelection(
     .filter((n): n is SceneNode => n !== undefined)
   // An empty selection draws nothing, and the deck places its slides, so they have no bounds box.
   if (nodes.every((node) => DECK_TYPES.has(node.type))) return
-  drawGroupBounds(r, canvas, nodes, graph, preview, !overlays.scaleTool)
+  drawGroupBounds(r, canvas, nodes, graph, preview, overlays.rotationHandle)
 
   drawSelectionLabels(r, canvas, graph, selectedIds, overlays)
 }
@@ -201,11 +230,12 @@ function drawTextPathSelection(
   rotation: number,
   graph: SceneGraph,
   editing: boolean,
-  preview?: RotationPreview | null
+  preview?: RotationPreview | null,
+  showRotation = true
 ): void {
   const pathGeometry = selectionPath(node)
   if (!pathGeometry) {
-    drawNodeSelection(r, canvas, node, rotation, graph, preview)
+    drawNodeSelection(r, canvas, node, rotation, graph, preview, showRotation)
     return
   }
 
@@ -236,12 +266,14 @@ function drawTextPathSelection(
           box.y,
           box.x + box.width,
           box.y + box.height,
-          rotationHandleLayout(node, r.sceneGeometry(graph, preview), r.zoom, {
-            x: box.x,
-            y: box.y,
-            width: box.width,
-            height: box.height
-          })
+          showRotation
+            ? rotationHandleLayout(node, r.sceneGeometry(graph, preview), r.zoom, {
+                x: box.x,
+                y: box.y,
+                width: box.width,
+                height: box.height
+              })
+            : null
         )
       }
 

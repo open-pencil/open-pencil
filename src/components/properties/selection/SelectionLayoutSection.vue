@@ -80,13 +80,14 @@ const panels = useMessages('panels')
             :model-value="layout.spacing.value"
             @update:model-value="layout.setSpacing($event)"
             @commit="layout.flushSpacing()"
+            @cancel="layout.cancelSpacing()"
           >
             <template #icon>
-              <icon-lucide-move-horizontal
+              <icon-tabler-spacing-horizontal
                 v-if="layout.spacingAxis.value === 'horizontal'"
                 class="size-3"
               />
-              <icon-lucide-move-vertical v-else class="size-3" />
+              <icon-tabler-spacing-vertical v-else class="size-3" />
             </template>
           </NumberField>
         </Tip>

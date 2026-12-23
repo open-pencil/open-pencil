@@ -10,6 +10,15 @@ import { svgPathSink } from './paths/sink'
 import type { Vector } from './primitives'
 import type { Fill, GeometryPath, SceneNode, VectorNetwork, VectorSegment } from './types'
 
+/** One straight segment between two points. */
+export function straightNetwork(from: Vector, to: Vector): VectorNetwork {
+  return {
+    vertices: [{ ...from }, { ...to }],
+    segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+    regions: []
+  }
+}
+
 /** Concatenate vector networks while preserving independent geometry. */
 export function mergeVectorNetworks(networks: readonly VectorNetwork[]): VectorNetwork {
   const vertices: VectorNetwork['vertices'] = []

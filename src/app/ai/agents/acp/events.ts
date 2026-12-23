@@ -31,6 +31,7 @@ interface ToolIdentity {
 const OWN_PREFIX = `mcp__${OPEN_PENCIL_MCP_SERVER}__`
 const GROK_OWN_PREFIX = `${OPEN_PENCIL_MCP_SERVER}__`
 const ANTIGRAVITY_OWN_TITLE = `Run mcp_${OPEN_PENCIL_MCP_SERVER}_`
+const OPENCODE_OWN_TITLE = `${OPEN_PENCIL_MCP_SERVER}_`
 /** The tool OpenPencil's MCP server gives agents that defer tools; see `ACPAgentDef.defersMCPTools`. */
 const CALL_TOOL = 'call_mcp_tool'
 const callToolInputSchema = v.object({
@@ -69,6 +70,26 @@ const grokMCPOutputSchema = v.object({
   output: v.union([v.object({ OkayOutput: v.string() }), v.object({ Error: v.string() })]),
   is_error: v.optional(v.boolean())
 })
+/** What an OpenCode script ran: each call as `<server>.<tool>`, or the plain name of a built-in one. */
+const opencodeScriptSchema = v.object({
+  metadata: v.object({
+    toolCalls: v.optional(
+      v.array(v.object({ tool: v.string(), input: v.optional(v.record(v.string(), v.unknown())) })),
+      []
+    ),
+    error: v.optional(v.boolean(), false)
+  })
+})
+/** OpenCode's output holds details about the call; its result is the report's content. */
+const opencodeOutputSchema = v.union([
+  v.strictObject({
+    metadata: v.record(v.string(), v.unknown()),
+    output: v.optional(v.string()),
+    attachments: v.optional(v.unknown()),
+    error: v.optional(v.string())
+  }),
+  v.strictObject({ error: v.string() })
+])
 const inputObjectSchema = v.record(v.string(), v.unknown())
 const mcpResultSchema = v.object({
   content: v.array(v.unknown()),
@@ -185,13 +206,59 @@ function updatedStep(step: AgentStep, update: ToolCallReport, title: string): Ag
   return paths && paths.length > 0 ? { action, paths } : { action }
 }
 
+/**
+ * OpenCode 1 titles an MCP call `<server>_<tool>`. As with Antigravity's, only OpenPencil's
+ * server splits off.
+ */
+function opencodeIdentity(update: ToolCallReport): ToolIdentity | null {
+  return update.title?.startsWith(OPENCODE_OWN_TITLE)
+    ? { name: update.title.slice(OPENCODE_OWN_TITLE.length), kind: 'own' }
+    : null
+}
+
+/** Whether a call is a running OpenCode 2 script, the `execute` tool its model calls MCP tools through. */
+function startsScript(update: ToolCallReport): boolean {
+  return update.name === 'execute' && identify(update).kind === 'agent' && !isFinished(update)
+}
+
+/**
+ * A finished script as the chat shows it: as the MCP tool it called when it called just that one,
+ * otherwise as the script. OpenCode reports a script that failed as completed, with `error` set.
+ */
+function finishedScript(update: ToolCallReport): {
+  update: ToolCallReport
+  identity: ToolIdentity
+} {
+  const script: ToolIdentity = {
+    name: update.title || 'execute',
+    kind: 'agent',
+    step: agentStep(update)
+  }
+  const ran = v.safeParse(opencodeScriptSchema, update.rawOutput)
+  if (!ran.success) return { update, identity: script }
+  const { toolCalls, error } = ran.output.metadata
+  const reported: ToolCallReport = error ? { ...update, status: 'failed' } : update
+  const call = toolCalls.length === 1 ? toolCalls.at(0) : undefined
+  const dot = call?.tool.indexOf('.') ?? -1
+  if (!call || dot <= 0) return { update: reported, identity: script }
+  const server = call.tool.slice(0, dot)
+  const tool = call.tool.slice(dot + 1)
+  const input = call.input ?? {}
+  const identity: ToolIdentity =
+    server === OPEN_PENCIL_MCP_SERVER
+      ? { name: tool, kind: 'own', input }
+      : { name: `mcp__${server}__${tool}`, kind: 'mcp', input }
+  return { update: reported, identity }
+}
+
 function identify(update: ToolCallReport): ToolIdentity {
   return (
     codexIdentity(update) ??
     claudeIdentity(update) ??
     cursorIdentity(update) ??
     grokIdentity(update) ??
-    antigravityIdentity(update) ?? {
+    antigravityIdentity(update) ??
+    opencodeIdentity(update) ?? {
       name: update.title || 'unknown',
       kind: 'agent',
       step: agentStep(update)
@@ -266,15 +333,23 @@ function errorText(value: unknown): string | undefined {
   return error.success ? error.output.message : undefined
 }
 
+/** The text and images a report shows as the call's content. */
+function reportedBlocks(update: ToolCallReport): unknown[] {
+  return (update.content ?? []).flatMap((item) => (item.type === 'content' ? [item.content] : []))
+}
+
 type ToolResult = { ok: true; output: unknown } | { ok: false; errorText: string }
 
 const FAILED = 'Tool call failed'
 
 /**
- * An MCP call's result, unwrapped from Codex's `{ result, error }` or Grok Build's text, or the
- * error it reports.
+ * An MCP call's result, unwrapped from Codex's `{ result, error }`, Grok Build's text, or
+ * OpenCode's content, or the error it reports.
  */
 function mcpOutcome(update: ToolCallReport): ToolResult {
+  if (v.is(opencodeOutputSchema, update.rawOutput)) {
+    return { ok: true, output: { content: reportedBlocks(update) } }
+  }
   const grok = v.safeParse(grokMCPOutputSchema, update.rawOutput)
   if (grok.success) {
     const { output } = grok.output
@@ -321,9 +396,9 @@ function agentToolOutput(update: ToolCallReport, fallback: string | undefined): 
 function toolResult(update: ToolCallReport, identity: ToolIdentity): ToolResult {
   const fallback = textFromContent(update.content ?? undefined)
   if (identity.kind === 'agent') {
-    return update.status === 'failed'
-      ? { ok: false, errorText: fallback ?? FAILED }
-      : { ok: true, output: agentToolOutput(update, fallback) }
+    if (update.status === 'failed') return { ok: false, errorText: fallback ?? FAILED }
+    const described = v.is(opencodeOutputSchema, update.rawOutput) ? fallback : undefined
+    return { ok: true, output: described ?? agentToolOutput(update, fallback) }
   }
   const outcome = mcpOutcome(update)
   if (!outcome.ok) return outcome
@@ -350,6 +425,8 @@ export function createUpdateMapper(idPrefix: string) {
   const inputs = new Map<string, unknown>()
   /** Calls that have their result. */
   const finished = new Set<string>()
+  /** OpenCode scripts still running, shown as scripts since only a finished one says what it called. */
+  const scripts = new Set<string>()
 
   function callOf(id: string, identity: ToolIdentity, title: string | undefined): ReplyToolCall {
     // The agent's own tools keep its title; OpenPencil's are named by the tool.
@@ -418,6 +495,19 @@ export function createUpdateMapper(idPrefix: string) {
     return chunks
   }
 
+  /** Shows a finished script's result, under the name of the MCP tool it turned out to be. */
+  function finishScript(update: ToolCallReport): UIMessageChunk[] {
+    const { update: report, identity } = finishedScript(update)
+    if (unnamed.delete(update.toolCallId)) return startCall(report, identity, undefined)
+    tools.set(update.toolCallId, identity)
+    const chunks =
+      identity.kind === 'agent'
+        ? []
+        : stream.toolInput(callOf(update.toolCallId, identity, undefined), identity.input)
+    appendAll(chunks, resultChunks(report, identity))
+    return chunks
+  }
+
   function map(update: SessionUpdate): UIMessageChunk[] {
     switch (update.sessionUpdate) {
       case 'agent_message_chunk':
@@ -430,6 +520,7 @@ export function createUpdateMapper(idPrefix: string) {
         return update.content.type === 'text' ? stream.thought(update.content.text) : []
       case 'tool_call': {
         if (!update.title) console.warn('[ACP] Tool call without title:', update.toolCallId)
+        if (startsScript(update)) scripts.add(update.toolCallId)
         const identity = identify(update)
         if (waitsForIdentity(update, identity)) {
           unnamed.set(update.toolCallId, update)
@@ -438,6 +529,7 @@ export function createUpdateMapper(idPrefix: string) {
         return startCall(update, identity, update.title)
       }
       case 'tool_call_update':
+        if (isFinished(update) && scripts.delete(update.toolCallId)) return finishScript(update)
         return updateCall(update)
       default:
         return []

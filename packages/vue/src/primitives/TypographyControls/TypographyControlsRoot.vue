@@ -35,6 +35,7 @@ const actions = {
   setHangingList: ctx.setHangingList,
   previewParagraphSpacing: ctx.previewParagraphSpacing,
   setParagraphSpacing: ctx.setParagraphSpacing,
+  cancelParagraphSpacing: ctx.cancelParagraphSpacing,
   updateProp: ctx.updateProp,
   commitProp: ctx.commitProp,
   cancelProp: ctx.cancelProp,

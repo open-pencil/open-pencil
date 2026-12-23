@@ -18,5 +18,15 @@
   "pausePreview": "Bewegung anhalten",
   "playPreview": "Bewegung abspielen",
   "leavePreview": "Vorschau verlassen ({shortcut})",
-  "startPreview": "Vorschau ({shortcut})"
+  "startPreview": "Vorschau ({shortcut})",
+  "frameHeader": "Aktionen für {frame}",
+  "frameName": "Name",
+  "frameStatus": "Status",
+  "frameSize": "Größe",
+  "playFrame": "Abspielen",
+  "stopFrame": "Stoppen",
+  "restartFrame": "Neu starten",
+  "exportFrame": "Als PNG exportieren",
+  "addFrameToChat": "Zum Chat hinzufügen",
+  "moreFrameActions": "Weitere Aktionen"
 }

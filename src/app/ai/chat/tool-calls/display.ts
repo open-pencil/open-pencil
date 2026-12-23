@@ -12,12 +12,11 @@ import {
 } from '@open-pencil/core/tools'
 import { isRecord } from '@open-pencil/std/records'
 
+import { toolNameWords, withoutMCPPrefix } from '@/app/integrations/mcp/names'
+
 export type ChatMessagePart = UIMessagePart<UIDataTypes, UITools>
 export type ToolCallPart = Extract<ChatMessagePart, { toolCallId: string }>
 
-// `mcp__<server>__`. The server name may hold single underscores, as Pi writes `open-pencil` as
-// `open_pencil`, so the prefix ends at the first double one.
-const MCP_PREFIX = /^mcp__.+?__/
 const SUMMARY_LENGTH = 60
 const IMAGE_MEDIA_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp'])
 
@@ -27,20 +26,12 @@ export function truncate(text: string): string {
 }
 
 export function toolName(part: ToolCallPart): string {
-  return getToolName(part).replace(MCP_PREFIX, '')
+  return withoutMCPPrefix(getToolName(part))
 }
 
-/** A tool's own identifier, such as `set_image_fill`, as opposed to a title an agent wrote. */
-const TOOL_IDENTIFIER = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/
-
-/**
- * The name a call's card shows: an identifier as words (`set_image_fill` → Set Image Fill), and
- * anything else, such as the command an agent runs, exactly as it came.
- */
+/** The name a call's card shows (`toolNameWords`). */
 export function toolDisplayName(part: ToolCallPart): string {
-  const name = toolName(part)
-  if (!TOOL_IDENTIFIER.test(name)) return name
-  return name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  return toolNameWords(toolName(part))
 }
 
 /** The root element's opening tag, which may still be streaming in. */

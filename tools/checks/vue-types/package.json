@@ -1,0 +1,12 @@
+{
+  "name": "@open-pencil/vue-types-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit --runExternalCode -p src/app.json && tsc --noEmit --runExternalCode -p src/vue.json && tsc --noEmit --runExternalCode -p src/vue-example.json"
+  },
+  "dependencies": {
+    "@vue/content-mapper": "4.0.0-alpha.16",
+    "typescript": "7.1.2"
+  }
+}

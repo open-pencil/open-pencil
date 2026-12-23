@@ -244,7 +244,7 @@ function groupKey(group: MessagePartGroup): string {
         <div v-else class="group/request relative">
           <div
             data-test-id="chat-text-bubble"
-            class="rounded-xl rounded-ee-md bg-accent px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-on-accent"
+            class="rounded-xl rounded-ee-md bg-accent px-3 py-2 text-xs leading-relaxed break-words whitespace-pre-wrap text-on-accent"
           >
             <ChatReferenceText :text="userText" />
           </div>

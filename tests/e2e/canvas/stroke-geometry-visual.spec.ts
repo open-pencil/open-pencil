@@ -1,4 +1,6 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { pageScene } from '#tests/helpers/canvas/page-scene'
+import type * as EndCapScenes from '#tests/helpers/canvas/strokes/end-caps'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -181,4 +183,20 @@ test('vector path corners take the stroke join', async () => {
   editor.canvas.assertNoErrors()
   const buffer = await editor.canvas.screenshotCanvasRegion()
   expect(buffer).toMatchSnapshot('vector-path-joins.png')
+})
+
+test('paths with a cap of their own at each end', async () => {
+  await pageScene<typeof EndCapScenes>(
+    () => editor.page,
+    '/tests/helpers/canvas/strokes/end-caps.ts'
+  ).build('createPathEndCapsScene')
+  editor.canvas.assertNoErrors()
+  // Cropped to the paths, and strict on colour, so a seam or a darker overlap fails it.
+  expect(await editor.canvas.screenshotCanvasRegion(620, 270)).toMatchSnapshot(
+    'path-end-caps.png',
+    {
+      maxDiffPixels: 24,
+      threshold: 0.1
+    }
+  )
 })

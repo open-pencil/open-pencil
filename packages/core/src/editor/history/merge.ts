@@ -54,7 +54,8 @@ export function mergeDocumentChanges(
     variables: mergeRecordChanges(previous.variables, next.variables),
     collections: mergeRecordChanges(previous.collections, next.collections),
     settings: mergeFieldChanges(previous.settings, next.settings),
-    collectionOrder: mergeCollectionOrders(previous.collectionOrder, next.collectionOrder)
+    collectionOrder: mergeCollectionOrders(previous.collectionOrder, next.collectionOrder),
+    renames: [...previous.renames, ...next.renames]
   }
 }
 

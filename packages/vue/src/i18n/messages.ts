@@ -3,6 +3,7 @@ import { mapValues } from 'es-toolkit'
 
 import { i18n } from '#vue/i18n/create'
 import { aiMessageDefaults } from '#vue/i18n/messages/ai'
+import { attachmentMessageDefaults } from '#vue/i18n/messages/ai/attachments'
 import { planMessageDefaults } from '#vue/i18n/messages/ai/plan'
 import { stepMessageDefaults } from '#vue/i18n/messages/ai/steps'
 import { suggestionMessageDefaults } from '#vue/i18n/messages/ai/suggestions'
@@ -39,6 +40,7 @@ import { libraryPanelMessageDefaults } from '#vue/i18n/messages/panels/libraries
 import { libraryBrowserMessageDefaults } from '#vue/i18n/messages/panels/libraries/browser'
 import { motionPanelMessageDefaults } from '#vue/i18n/messages/panels/motion'
 import { pickerPanelMessageDefaults } from '#vue/i18n/messages/panels/pickers'
+import { strokePanelMessageDefaults } from '#vue/i18n/messages/panels/stroke'
 import { typographyPanelMessageDefaults } from '#vue/i18n/messages/panels/typography'
 import { permissionMessageDefaults } from '#vue/i18n/messages/permission'
 import { recoveryMessageDefaults } from '#vue/i18n/messages/recovery'
@@ -60,6 +62,7 @@ import { variableTypeMessageDefaults } from '#vue/i18n/messages/variables/types'
  */
 export const messageDefaults = {
   ai: aiMessageDefaults,
+  'ai/attachments': attachmentMessageDefaults,
   'ai/plan': planMessageDefaults,
   'ai/steps': stepMessageDefaults,
   'ai/suggestions': suggestionMessageDefaults,
@@ -96,6 +99,7 @@ export const messageDefaults = {
   'panels/libraries': libraryPanelMessageDefaults,
   'panels/libraries/browser': libraryBrowserMessageDefaults,
   'panels/pickers': pickerPanelMessageDefaults,
+  'panels/stroke': strokePanelMessageDefaults,
   'panels/typography': typographyPanelMessageDefaults,
   permission: permissionMessageDefaults,
   recovery: recoveryMessageDefaults,

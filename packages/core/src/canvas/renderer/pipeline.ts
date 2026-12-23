@@ -4,12 +4,14 @@ import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 
 import { needsImagePreviews } from '#core/canvas/images/previews'
 import { recordSamplingDetail } from '#core/canvas/images/sampling'
+import { emptyTitleHits } from '#core/canvas/labels/title/hits'
+import { selectionHandles } from '#core/canvas/overlays/selection'
 import { paintPageBackground } from '#core/canvas/page/background'
 import { type PageKey, pageKeyFor } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { warmUpEffectPrograms } from '#core/canvas/warm-up'
+import { framePlay, liveFrames } from '#core/editor/play/in-place'
 import type { EditorState } from '#core/editor/types'
-import { previewPage } from '#core/editor/views/preview'
 import { resolveEditorProfile } from '#core/editor/views/profile'
 import { stagedSlide } from '#core/editor/views/stage'
 import type { EditorProfile } from '#core/editor/views/types'
@@ -152,9 +154,11 @@ export function renderFromEditorState(
   r.navigationPhase = state.navigation.phase
   r.navigationGeneration = state.navigation.generation
   const profile = resolveEditorProfile(state)
-  const { editChrome, live, edits } = profile
-  const { motion, moments } = playingTimelines(r, graph, state, live)
-  const playIslands = live ? previewPage(graph, state).islands : undefined
+  const { editChrome, edits } = profile
+  const live = liveFrames(graph, state)
+  const { motion, moments } = playingTimelines(r, graph, state, live.frames)
+  const playIslands =
+    live.islands.length > 0 ? new Set(live.islands.map(({ id }) => id)) : undefined
   // Chrome sits on layers where the open timeline draws them.
   r.chromeMotion = editChrome ? motion : undefined
   r.pageDotGrid = profile.dotGrid
@@ -174,7 +178,10 @@ export function renderFromEditorState(
       moments,
       hoveredNodeId: editChrome ? state.hoveredNodeId : null,
       showPixelGrid: showsPixelGrid(profile, state),
-      showSizeLabels: state.showSizeLabels,
+      titleLayout: state.titleLayout,
+      titlePlay: (node) => framePlay(graph, state, node.id),
+      hoveredTitleButton: editChrome ? state.hoveredTitleButton : null,
+      hoveredTitleRow: editChrome ? state.hoveredTitleRow : null,
       gradientEdit: state.gradientEdit,
       blurRampEdit: state.blurRampEdit,
       meshEdit: state.meshEdit,
@@ -204,9 +211,8 @@ export function renderFromEditorState(
       designIssues: state.designIssues,
       textMatches: state.textMatches,
       codeFocusNodeId: state.codeFocusNodeId,
-      scaleTool: state.activeTool === 'SCALE',
       autoLayoutHover: state.autoLayoutHover,
-      shapeHandleHover: state.shapeHandleHover,
+      ...selectionHandles(state, profile),
       connectorTarget: state.connectorTarget
     },
     // Recorded pictures follow what the canvas draws, not every document change.
@@ -222,6 +228,8 @@ function sceneContentDependsOnOverlay(overlays: RenderOverlays): boolean {
     overlays.rotationPreview != null ||
     overlays.nodeEditState != null ||
     overlays.playing === true ||
+    // A frame played in place is left to its island, which no recorded picture shows.
+    overlays.playIslands != null ||
     // A build or a timeline playing on the canvas moves its layers every frame.
     overlays.layerMotion != null ||
     overlays.motion != null ||
@@ -337,6 +345,7 @@ function drawAboveScene(
   clipToStage(r, canvas, graph)
   r.labelCache.update(graph, page.pageId, page.sceneVersion, page.positionPreviewVersion)
   r.statusLabels = []
+  r.titleHits = emptyTitleHits()
   if (!overlays.playing) {
     if (overlays.showGuides !== false) r.layoutGrids.draw(r, canvas, page, overlays)
     drawLabelPass(r, canvas, graph, selectedIds, overlays)

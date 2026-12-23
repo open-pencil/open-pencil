@@ -189,6 +189,13 @@ jobs:
       - name: Validate installed package artifacts with Node and Bun
         run: bun run test:packages
 
+      # The other platforms' programs run on their own systems in cli-programs.yml.
+      - name: Compile the CLI for Linux
+        run: bun run build:cli-programs --platforms containers
+
+      - name: Run the compiled CLI in bare containers
+        run: bun run test:cli-programs --platforms containers
+
       - name: Detect unused dependencies and files
         run: bun run check:deps
 

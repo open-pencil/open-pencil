@@ -11,6 +11,7 @@ import {
   DESIGN_JSX_PROPERTIES,
   elementPropsByName
 } from '@open-pencil/design-jsx'
+import type { MessagesOf } from '@open-pencil/vue/i18n'
 
 const ELEMENTS = DESIGN_JSX_ELEMENTS.map(({ name }) => name)
 const PROPS = DESIGN_JSX_PROPERTIES.map(({ name }) => name)
@@ -88,7 +89,7 @@ function knownAttribute(view: EditorView, name: string, attribute: SyntaxNode | 
   return !/^[a-z]/.test(tag) || PROPERTY_SET.has(name)
 }
 
-function semanticDiagnostics(view: EditorView): Diagnostic[] {
+function semanticDiagnostics(view: EditorView, messages: MessagesOf<'code'>): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   const knownElements = new Set([...BUILTIN_ELEMENTS, ...localComponentNames(view)])
   const tree = syntaxTree(view.state)
@@ -102,7 +103,7 @@ function semanticDiagnostics(view: EditorView): Diagnostic[] {
           from: node.from,
           to: node.to,
           severity: 'warning',
-          message: `Unknown OpenPencil property “${name}”.`
+          message: messages.unknownProperty({ name })
         })
         return
       }
@@ -117,7 +118,7 @@ function semanticDiagnostics(view: EditorView): Diagnostic[] {
           from: node.from,
           to: node.to,
           severity: 'warning',
-          message: `Unknown OpenPencil element <${name}>.`
+          message: messages.unknownElement({ name })
         })
       }
     }
@@ -125,7 +126,7 @@ function semanticDiagnostics(view: EditorView): Diagnostic[] {
   return diagnostics
 }
 
-function syntaxDiagnostics(view: EditorView): Diagnostic[] {
+function syntaxDiagnostics(view: EditorView, messages: MessagesOf<'code'>): Diagnostic[] {
   const errors: Diagnostic[] = []
   const tree = syntaxTree(view.state)
   tree.iterate({
@@ -135,7 +136,7 @@ function syntaxDiagnostics(view: EditorView): Diagnostic[] {
           from: node.from,
           to: Math.max(node.from + 1, node.to),
           severity: 'error',
-          message: 'Invalid JSX syntax.'
+          message: messages.invalidSyntax
         })
       }
     }
@@ -143,9 +144,10 @@ function syntaxDiagnostics(view: EditorView): Diagnostic[] {
   return errors
 }
 
-export function designJSXExtensions(): Extension[] {
+/** Completion and diagnostics for Design JSX, with the diagnostics worded by `messages`. */
+export function designJSXExtensions(messages: MessagesOf<'code'>): Extension[] {
   return [
     autocompletion({ override: [completeDesignJSX] }),
-    linter((view) => [...syntaxDiagnostics(view), ...semanticDiagnostics(view)])
+    linter((view) => [...syntaxDiagnostics(view, messages), ...semanticDiagnostics(view, messages)])
   ]
 }

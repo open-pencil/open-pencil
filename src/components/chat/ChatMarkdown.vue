@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-
-import { referenceComponents } from '@/app/ai/chat/references/link'
+import { CHAT_REFERENCE, referencePlugin } from '@/app/ai/chat/references/plugin'
 import ChatReferenceLink from '@/components/chat/reference/ChatReferenceLink.vue'
 import MarkdownContent from '@/components/markdown/MarkdownContent.vue'
 
@@ -11,8 +9,8 @@ const { content, mode = 'static' } = defineProps<{
 }>()
 
 // References to layers, pages, and skills render as chips; other links stay links.
-const rendered = computed(() => referenceComponents(content))
-const components = { 'chat-reference': ChatReferenceLink }
+const plugins = [referencePlugin()]
+const components = { [CHAT_REFERENCE]: ChatReferenceLink }
 </script>
 
 <template>
@@ -20,8 +18,9 @@ const components = { 'chat-reference': ChatReferenceLink }
        fade-in over text already read. -->
   <MarkdownContent
     data-slot="chat-markdown"
-    :content="rendered"
+    :content="content"
     :components="components"
+    :plugins="plugins"
     :mode="mode"
     density="compact"
     highlight-code

@@ -15,13 +15,13 @@ import type {
   PluginDataEntry,
   SceneGraph,
   SceneNode,
+  SharedStyleType,
   TextureEffectParams
 } from '@open-pencil/scene-graph'
 import { UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
 import type { Color, GUID, Matrix } from '@open-pencil/scene-graph/primitives'
 import { ownInstanceScale } from '@open-pencil/scene-graph/scaling'
 import { isFigmaShaderEffect } from '@open-pencil/scene-graph/shaders'
-import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 import {
   EFFECT_BINDING_PROPERTIES,
   effectBindingField,
@@ -46,61 +46,27 @@ export interface KiwiSymbolOverridePayload {
   [key: string]: unknown
 }
 
-/** Library styles by source id, built once with the rest of the context. */
-export function buildStyleReferences(graph: SceneGraph): ReadonlyMap<string, StyleReference> {
-  const references = new Map<string, StyleReference>()
-  for (const node of graph.getAllNodes()) {
-    if (node.sharedStyleType === null || !node.source.id) continue
-    const raw = effectiveFigmaRawNodeFields(node)
-    if (typeof raw.key !== 'string') continue
-    references.set(node.source.id, {
-      assetRef: {
-        key: raw.key,
-        ...(typeof raw.version === 'string' ? { version: raw.version } : {})
-      }
-    })
-  }
-  return references
-}
-
-/**
- * The GUID a layer names a style with: the record written for the local style of that ID, or
- * the GUID the ID spells. Styles made in OpenPencil, by token import or by pasting from another
- * document, have IDs that spell no GUID, so only their records can name them.
- */
-export function styleReferenceGuid(
-  context: Pick<SceneNodeToKiwiContext, 'graph' | 'nodeIdToGuid' | 'styleNodeIds'>,
-  id: string
-): GUID {
-  if (!context.styleNodeIds) {
-    context.styleNodeIds = new Map(
-      [...sharedStyleLayers(context.graph)].map(([id, node]) => [id, node.id])
-    )
-  }
-  const styleNodeId = context.styleNodeIds.get(id)
-  const written = styleNodeId ? context.nodeIdToGuid?.get(styleNodeId) : undefined
-  return written ?? context.nodeIdToGuid?.get(id) ?? stringToGuid(id)
-}
-
 /**
  * How a layer names a style, as Figma writes it: a library style by its key, which Figma
  * resolves and keeps linked to the library, and a local one by its record.
  */
 export function exportedStyleReference(
-  context: Pick<
-    SceneNodeToKiwiContext,
-    'graph' | 'nodeIdToGuid' | 'styleNodeIds' | 'styleReferences'
-  >,
-  id: string
+  context: Pick<SceneNodeToKiwiContext, 'graph' | 'nodeIdToGuid'>,
+  id: string,
+  type: SharedStyleType
 ): StyleReference {
-  context.styleReferences ??= buildStyleReferences(context.graph)
-  return context.styleReferences.get(id) ?? { guid: styleReferenceGuid(context, id) }
+  const style = context.graph.getSharedStyleNode(id, type)
+  if (style) {
+    const { key, version } = effectiveFigmaRawNodeFields(style)
+    if (typeof key === 'string')
+      return { assetRef: { key, ...(typeof version === 'string' ? { version } : {}) } }
+  }
+  // Locally created styles can have IDs that spell no GUID. Use their written records.
+  const written = style && context.nodeIdToGuid?.get(style.id)
+  return { guid: written ?? context.nodeIdToGuid?.get(id) ?? stringToGuid(id) }
 }
 
 export interface SceneNodeToKiwiContext {
-  styleReferences?: ReadonlyMap<string, StyleReference>
-  /** Local styles' node IDs by the style IDs layers name them with, built on first use. */
-  styleNodeIds?: ReadonlyMap<string, string>
   graph: SceneGraph
   blobs: FigBlobTable
   nodeIdToGuid?: Map<string, GUID>

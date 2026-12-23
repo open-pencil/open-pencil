@@ -1,6 +1,6 @@
 import { shallowRef, type Ref } from 'vue'
 
-import { hitTestGuides, type SkiaRenderer } from '@open-pencil/core/canvas'
+import { hitTestGuides, hitTestTitleButtons, type SkiaRenderer } from '@open-pencil/core/canvas'
 
 import type { EditorStore } from '@/app/editor/active-store'
 
@@ -24,6 +24,9 @@ export function createCanvasContextSelection(
     const rect = canvas.getBoundingClientRect()
     const sx = event.clientX - rect.left
     const sy = event.clientY - rect.top
+    // A title's button opens a menu of its own.
+    const renderer = getOverlayRenderer()
+    if (renderer && hitTestTitleButtons(renderer.titleHits.buttons, sx, sy)) return
     const guide = hitTestGuides(
       store.graph,
       store.state.currentPageId,

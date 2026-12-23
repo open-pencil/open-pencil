@@ -1,2 +1,0 @@
-- Several MCP agents can edit one document at once: an edit's 20-second limit starts when its turn comes, after up to 5 minutes waiting for other agents' edits ahead of it.
-- An editing tool call that its MCP client cancels or stops waiting for no longer runs in the app afterwards.

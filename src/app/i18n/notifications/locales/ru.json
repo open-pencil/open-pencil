@@ -44,5 +44,6 @@
   "autosaveFailed": "Не удалось сохранить «{name}»: {error}",
   "saveFailedTitle": "Не удалось сохранить «{name}»",
   "notifySaveFailed": "Ошибки сохранения",
-  "notifySaveFailedHint": "Не удалось автоматически сохранить открытый документ."
+  "notifySaveFailedHint": "Не удалось автоматически сохранить открытый документ.",
+  "unexpectedError": "Произошла непредвиденная ошибка"
 }

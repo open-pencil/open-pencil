@@ -77,5 +77,11 @@
   "deleteDocumentDescription": "يُحذف المستند لدى كل من يمكنه فتحه. لا يمكن التراجع عن ذلك.",
   "deleteDocumentFailed": "تعذّر حذف «{name}». حاول مرة أخرى.",
   "saveAsPrompt": "حفظ باسم:",
-  "browserFileAPINotSupported": "لا يدعم متصفحك واجهة API للملفات المحلية. سيتم تنزيل الملفات بدلًا من حفظها في مكانها."
+  "browserFileAPINotSupported": "لا يدعم متصفحك واجهة API للملفات المحلية. سيتم تنزيل الملفات بدلًا من حفظها في مكانها.",
+  "preparingDocument": "جارٍ تحضير المستند",
+  "designFileType": "ملف تصميم",
+  "libraryFileType": "ملف مكتبة",
+  "figmaFileType": "ملف Figma",
+  "figJamFileType": "لوحة FigJam",
+  "figmaSlidesFileType": "عرض Figma Slides"
 }

@@ -47,6 +47,11 @@ export type {
 } from './gradient'
 export {
   CONNECTOR_SEGMENT_HANDLE,
+  QUICK_ADD_HANDLE,
+  canQuickAddShape,
+  hitTestQuickAddHandles,
+  quickAddHandles,
+  type QuickAddHover,
   connectorRouteHandles,
   connectorScreenEnds,
   connectorScreenLabel,
@@ -89,3 +94,5 @@ export {
   worldXToScreen,
   worldYToScreen
 } from './viewport'
+export { shadowSpread, shadowSpreadBlocker } from './shadows'
+export type { ShadowSpreadBlocker } from './shadows'

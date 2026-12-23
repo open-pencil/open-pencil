@@ -1,6 +1,7 @@
 import type { LocaleTranslations } from '#vue/i18n/messages'
 
 import ai from './ai.json'
+import aiAttachments from './ai/attachments.json'
 import aiPlan from './ai/plan.json'
 import aiSteps from './ai/steps.json'
 import aiSuggestions from './ai/suggestions.json'
@@ -37,6 +38,7 @@ import panelsLibraries from './panels/libraries.json'
 import panelsLibrariesBrowser from './panels/libraries/browser.json'
 import panelsMotion from './panels/motion.json'
 import panelsPickers from './panels/pickers.json'
+import panelsStroke from './panels/stroke.json'
 import panelsTypography from './panels/typography.json'
 import permission from './permission.json'
 import recovery from './recovery.json'
@@ -54,6 +56,7 @@ import variablesTypes from './variables/types.json'
 
 export default {
   ai,
+  'ai/attachments': aiAttachments,
   'ai/plan': aiPlan,
   'ai/steps': aiSteps,
   'ai/suggestions': aiSuggestions,
@@ -90,6 +93,7 @@ export default {
   'panels/libraries/browser': panelsLibrariesBrowser,
   'panels/motion': panelsMotion,
   'panels/pickers': panelsPickers,
+  'panels/stroke': panelsStroke,
   'panels/typography': panelsTypography,
   permission,
   recovery,

@@ -115,5 +115,6 @@
   "community": "Community su Discord",
   "github": "OpenPencil su GitHub",
   "newBoard": "Nuova lavagna",
-  "toggleAIChat": "Mostra/nascondi chat AI"
+  "toggleAIChat": "Mostra/nascondi chat AI",
+  "playSelectedFrame": "Riproduci la cornice selezionata"
 }

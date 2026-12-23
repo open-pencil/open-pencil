@@ -77,5 +77,11 @@
   "deleteDocumentDescription": "该文档将对所有可以打开它的人删除。此操作无法撤销。",
   "deleteDocumentFailed": "无法删除“{name}”。请重试。",
   "saveAsPrompt": "另存为：",
-  "browserFileAPINotSupported": "你的浏览器不支持本地文件 API。文件将被下载，而不是保存在原位置。"
+  "browserFileAPINotSupported": "你的浏览器不支持本地文件 API。文件将被下载，而不是保存在原位置。",
+  "preparingDocument": "正在准备文档",
+  "designFileType": "设计文件",
+  "libraryFileType": "库文件",
+  "figmaFileType": "Figma 文件",
+  "figJamFileType": "FigJam 白板",
+  "figmaSlidesFileType": "Figma Slides 演示文稿"
 }

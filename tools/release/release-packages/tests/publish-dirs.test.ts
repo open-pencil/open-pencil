@@ -47,7 +47,7 @@ async function fixtureRoot({
 }
 
 describe('publishPackageJSON', () => {
-  test('names workspace packages with a caret range, and a nightly’s exactly', () => {
+  test('names workspace packages with a caret range, and a pre-release’s exactly', () => {
     const source = {
       name: '@open-pencil/mcp',
       version: '0',
@@ -55,6 +55,10 @@ describe('publishPackageJSON', () => {
     }
     expect(publishPackageJSON(source, '0.19.0').dependencies).toEqual({
       '@open-pencil/core': '^0.19.0',
+      zod: '^4.0.0'
+    })
+    expect(publishPackageJSON(source, '0.19.0-beta.2').dependencies).toEqual({
+      '@open-pencil/core': '0.19.0-beta.2',
       zod: '^4.0.0'
     })
     expect(publishPackageJSON(source, '0.19.0-nightly.20261214').dependencies).toEqual({

@@ -1,6 +1,6 @@
 import { isEqual } from 'es-toolkit'
 
-import { STYLE_LINK_FIELDS } from '../shared-styles'
+import { STYLE_LINK_FIELDS } from '../fields/styles'
 import { remapStyleRunReferences } from '../text/references'
 import type { SceneNode } from '../types'
 

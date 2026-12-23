@@ -115,5 +115,6 @@
   "community": "Community auf Discord",
   "github": "OpenPencil auf GitHub",
   "newBoard": "Neues Board",
-  "toggleAIChat": "KI-Chat umschalten"
+  "toggleAIChat": "KI-Chat umschalten",
+  "playSelectedFrame": "Ausgewählten Rahmen abspielen"
 }

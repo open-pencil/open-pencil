@@ -79,18 +79,10 @@
   "describeCreateOrChange": "作成または変更したい内容を入力してください。",
   "stopGenerating": "生成を停止",
   "sendMessage": "メッセージを送信",
-  "attachImages": "画像を添付",
-  "removeImageAttachment": "画像 {name} を削除",
-  "dropImagesToAttach": "ドロップして画像を添付",
   "queueMessage": "エージェントに指示… {shortcut} で完了を待って送信",
   "queuedSteer": "現在のステップの後に送信",
   "queuedFollowUp": "エージェントの完了後に送信",
   "removeQueuedMessage": "待機中のメッセージを削除",
-  "dropImagesAfterReply": "返信が終わってから画像を添付",
-  "dropImagesLimit": "1 件のメッセージに画像は {count} 枚まで",
-  "viewAttachment": "添付ファイル {name} を表示",
-  "attachmentPreview": "添付ファイルのプレビュー",
-  "closeAttachmentPreview": "添付ファイルのプレビューを閉じる",
   "mentionSelection": "選択したレイヤーをメンション",
   "thinking": "思考中…",
   "reasoning": "推論",
@@ -517,5 +509,7 @@
   "replyTokens": "入力 {input} · 出力 {output}",
   "replyCachedTokens": "キャッシュ {cached}",
   "skillErrorNoDescription": "SKILL.md のフロントマターに説明がありません。",
-  "skillErrorNoName": "SKILL.md のフロントマターに名前がありません。"
+  "skillErrorNoName": "SKILL.md のフロントマターに名前がありません。",
+  "continueReply": "中断したところから続けてください",
+  "noModelChosen": "モデルなし"
 }

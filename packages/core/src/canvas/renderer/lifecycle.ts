@@ -1,3 +1,4 @@
+import { releaseTitleIcons } from '#core/canvas/labels/title/buttons/draw'
 import { releaseLottieFrames } from '#core/canvas/lottie/frames'
 import { releaseMeshCache } from '#core/canvas/mesh/fill'
 import { disposeNodeEditPaints } from '#core/canvas/overlays/node-edit'
@@ -14,6 +15,7 @@ function disposePathCaches(r: SkiaRenderer): void {
   r.textCaches.glyphSilhouettes.clear()
   r.textCaches.derivedGlyphPaths.clear()
   r.textCaches.emojiImages.clear()
+  r.textCaches.strokes.clear()
 }
 
 /** Frees every live image `r`'s surface holds and forgets those an earlier surface held. */
@@ -71,6 +73,7 @@ export function destroyRenderer(r: SkiaRenderer): void {
   r.glassMaps.clear()
   releaseMeshCache(r.meshes)
   releaseLottieFrames(r)
+  releaseTitleIcons(r)
   r.imageFilterCache.clear()
   r.maskFilterCache.clear()
   r.dashEffects.clear()

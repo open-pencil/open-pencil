@@ -42,7 +42,12 @@ import { svg, svgElement, renderSVGNode } from './node'
 import type { SVGNode } from './node'
 import { boxOutlineElement, nodeShapeElements, vectorShapeElements } from './shape/elements'
 import { shapeWithTextDetailElements } from './shape/with-text'
-import { alignedStroke, alignedStrokeElement, textStrokeElements } from './strokes'
+import {
+  alignedStroke,
+  alignedStrokeElement,
+  textStrokeElements,
+  type SVGTextStrokes
+} from './strokes'
 import { renderTextNode } from './text/export'
 import type { SVGTextLayout } from './text/lines'
 
@@ -315,6 +320,8 @@ export interface SVGExportOptions {
   textLayout?: SVGTextLayout
   /** Combined shapes of boolean operations. Without them, saved fill geometry stands in. */
   booleanOutlines?: SVGBooleanOutlines
+  /** Outlines of text strokes. Without them, the stroke geometry a file saved stands in. */
+  textStrokes?: SVGTextStrokes
   /** Each layer's name as its element's `id`, as Figma's "Include id attribute" writes it. */
   layerIds?: boolean
   /** Size the drawing to the layers' boxes rather than to everything they draw. */
@@ -364,6 +371,7 @@ export function renderNodesToSVG(
     onWarning: options.onWarning,
     textLayout: options.textLayout,
     booleanOutlines: options.booleanOutlines,
+    textStrokes: options.textStrokes,
     layerIds: options.layerIds ? { names: new Map(), taken: new Set() } : undefined
   }
 

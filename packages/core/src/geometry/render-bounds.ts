@@ -156,6 +156,24 @@ function ownShape(node: SceneNode): VisualBounds | null {
 }
 
 /**
+ * How many times past its own reach a text's stroke can run: at a letter's sharp corners, which it
+ * miters up to its limit, and at the corners of square dash ends on slanted edges. 1 for other
+ * layers, whose reach already counts their corners.
+ */
+export function textCornerReach(node: SceneNode): number {
+  if (node.type !== 'TEXT') return 1
+  let reach = 1
+  for (const stroke of node.strokes) {
+    if ((stroke.join ?? node.strokeJoin) === 'MITER') {
+      reach = Math.max(reach, node.strokeMiterLimit)
+    }
+    const dashed = stroke.dashPattern?.some((length) => length > 0)
+    if (dashed && (stroke.cap ?? node.strokeCap) === 'SQUARE') reach = Math.max(reach, Math.SQRT2)
+  }
+  return reach
+}
+
+/**
  * What a node paints itself, in its own axes: its shape grown by its strokes, with its path
  * geometry, before its effects. With `figma` reach, `null` for a node that paints nothing of its
  * own, as Figma counts it; with `drawn` reach every layer's box counts.
@@ -164,7 +182,8 @@ function ownPaint(node: SceneNode, reach: EffectReach): VisualBounds | null {
   if (reach === 'figma' && !paints(node)) return null
   const shape = ownShape(node)
   if (!shape) return null
-  const stroke = strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork, node)
+  const overflow = strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork, node)
+  const stroke = reach === 'drawn' ? overflow * textCornerReach(node) : overflow
   const drawn = drawsStrokeSides(node)
     ? grownBySides(shape, strokeSideReach(node))
     : grown(shape, stroke)
@@ -510,7 +529,7 @@ function ancestorClip(graph: SceneGraph, node: SceneNode): VisualBounds | null |
   for (let current = node; ;) {
     if (!draws(current, 'figma')) return null
     const parent = current.parentId ? graph.getNode(current.parentId) : undefined
-    if (!parent) return clip
+    if (!parent || parent.type === 'CANVAS') return clip
     if (clipsChildren(parent)) {
       const box = mapVisualBounds(getWorldMatrix(parent, graph), {
         minX: 0,

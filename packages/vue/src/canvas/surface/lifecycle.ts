@@ -2,7 +2,7 @@ import { useDocumentVisibility } from '@vueuse/core'
 import { onActivated, onDeactivated, onScopeDispose, watch } from 'vue'
 import type { Ref } from 'vue'
 
-import type { CanvasKit } from '@open-pencil/canvaskit'
+import type { CanvasKit, Surface } from '@open-pencil/canvaskit'
 import type { Editor } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import type { ColorProfile } from '@open-pencil/scene-graph'
@@ -115,6 +115,22 @@ export function createCanvasSurfaceManager({
     state.glCanvas = null
   }
 
+  /** A renderer for a new surface, set up as this canvas's options ask. */
+  function createRenderer(
+    ck: CanvasKit,
+    surface: Surface,
+    canvas: HTMLCanvasElement,
+    presentation: ColorProfile | null
+  ): SkiaRenderer {
+    const renderer = new SkiaRenderer(ck, surface, canvas.getContext('webgl2') ?? null)
+    renderer.images.onPreviewReady = () => renderLoop.markDirty()
+    renderer.images.previews.setDecoder(createImagePreviewDecoder())
+    renderer.presentationColorSpace = presentation ?? 'srgb'
+    renderer.tracksSceneSettlement = options?.layer !== 'overlays'
+    renderer.titleIcons = options?.titleIcons ?? null
+    return renderer
+  }
+
   function createSurface(
     canvas: HTMLCanvasElement,
     { reloadFonts = false }: { reloadFonts?: boolean } = {}
@@ -147,12 +163,7 @@ export function createCanvasSurfaceManager({
       return false
     }
 
-    const glCtx = canvas.getContext('webgl2') ?? null
-    state.renderer = new SkiaRenderer(ck, surface, glCtx)
-    state.renderer.images.onPreviewReady = () => renderLoop.markDirty()
-    state.renderer.images.previews.setDecoder(createImagePreviewDecoder())
-    state.renderer.presentationColorSpace = result.presentation ?? 'srgb'
-    state.renderer.tracksSceneSettlement = options?.layer !== 'overlays'
+    state.renderer = createRenderer(ck, surface, canvas, result.presentation)
     showPlaceholders(state.renderer)
     applyTileMemory()
     editor.setCanvasKit(ck, state.renderer)

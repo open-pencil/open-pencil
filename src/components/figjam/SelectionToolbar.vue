@@ -4,7 +4,7 @@ import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
 import { figJamToolbarKind } from '@open-pencil/core'
-import type { ViewportTransform } from '@open-pencil/core/geometry'
+import { canQuickAddShape, type ViewportTransform } from '@open-pencil/core/geometry'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 import { useCanvasVirtualReference } from '@open-pencil/vue/canvas/overlays'
 
@@ -35,7 +35,7 @@ const { canvas, view, hidden } = defineProps<{
 }>()
 const emit = defineEmits<{ renameSection: [] }>()
 
-/** Measured in FigJam: the bar's room above a selection, and above layers with handles there. */
+/** Measured in FigJam: the bar's room above a selection, and above layers with quick-add handles. */
 const TOOLBAR_GAP = 16
 const TOOLBAR_GAP_OVER_HANDLES = 40
 
@@ -65,7 +65,11 @@ const layers = computed(() => {
 const kind = computed(() => figJamToolbarKind(layers.value))
 const several = computed(() => layers.value.length > 1)
 const gap = computed(() =>
-  kind.value === 'sticky' || kind.value === 'shape' || kind.value === 'section'
+  kind.value === 'sticky' ||
+  kind.value === 'shape' ||
+  kind.value === 'section' ||
+  (layers.value.length === 1 &&
+    canQuickAddShape(store.graph, layers.value[0], store.state.currentPageId))
     ? TOOLBAR_GAP_OVER_HANDLES
     : TOOLBAR_GAP
 )

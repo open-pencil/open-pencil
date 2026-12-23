@@ -63,6 +63,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'resolveNumberVariable',
   'screenToCanvas',
   'selectionSpacing',
+  'selectionSpacer',
   'snapshotPage',
   'statusWorkflow',
   'validateComponentSet',
@@ -104,6 +105,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'setRenamingLabel',
   'setRotationPreview',
   'setSelectedGuide',
+  'setQuickAddHover',
   'setShapeHandleHover',
   'setSnapGuides',
   'setSnapTargets',
@@ -147,11 +149,16 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
 
   // Preview
   'leaveCanvasView',
+  'framePlay',
+  'playFrame',
+  'resetFrame',
   'resetPlay',
   'startPlay',
   'playMotionState',
   'playTimelineTime',
+  'stopFrame',
   'stopPlay',
+  'toggleFrameMotion',
   'togglePlay',
   'togglePlayMotion',
 

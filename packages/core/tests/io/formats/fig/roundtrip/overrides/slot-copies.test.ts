@@ -5,6 +5,7 @@ import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -100,8 +101,13 @@ describe('a copy of a component that holds an instance with slot content', () =>
       blendMode: 'NORMAL' as const
     }
     const graph = authored((editor, copy) => {
-      editor.graph.updateNode(find(editor.graph, copy.id, 'A').id, { visible: false })
-      editor.graph.updateNode(find(editor.graph, copy.id, 'B').id, { fills: [red] })
+      // The copy's slot shows the component's content, so its edits are overrides.
+      const a = find(editor.graph, copy.id, 'A')
+      const b = find(editor.graph, copy.id, 'B')
+      editor.graph.updateNode(a.id, { visible: false })
+      editor.graph.updateNode(b.id, { fills: [red] })
+      recordInstanceOverride(editor.graph, a.id, ['visible'])
+      recordInstanceOverride(editor.graph, b.id, ['fills'])
     })
     const { reopened } = await reopen(graph)
     const copy = find(reopened, firstPage(reopened), 'Copy')
@@ -120,8 +126,9 @@ describe('a copy of a component that holds an instance with slot content', () =>
     expect(slotContentCount(records)).toBe(await slotContentWithoutCopy())
   })
 
-  test('writes no slot content for a copy whose nested instance was swapped but kept its slot', async () => {
-    const { records } = await reopen(
+  // Recorded in live Figma: swapping the nested instance gives the copy the content as its own.
+  test('writes the slot content a copy keeps when its nested instance is swapped', async () => {
+    const { records, reopened } = await reopen(
       authored((editor, copy, slot) => {
         const page = editor.state.currentPageId
         const other = editor.graph.createNode('COMPONENT', page, {
@@ -138,7 +145,12 @@ describe('a copy of a component that holds an instance with slot content', () =>
         editor.graph.swapInstanceComponent(nested.id, other.id)
       })
     )
-    expect(slotContentCount(records)).toBe(await slotContentWithoutCopy())
+    expect(slotContentCount(records)).toBeGreaterThan(await slotContentWithoutCopy())
+    const copy = find(reopened, firstPage(reopened), 'Copy')
+    expect([find(reopened, copy.id, 'A').name, find(reopened, copy.id, 'B').name]).toEqual([
+      'A',
+      'B'
+    ])
   })
 
   test('writes no slot content for a copy that was only rescaled', async () => {
@@ -151,7 +163,9 @@ describe('a copy of a component that holds an instance with slot content', () =>
   test('keeps a slot edit made in a rescaled copy', async () => {
     const graph = authored((editor, copy) => {
       rescaleNodeTree(editor.graph, copy.id, 1.5)
-      editor.graph.updateNode(find(editor.graph, copy.id, 'A').id, { visible: false })
+      const a = find(editor.graph, copy.id, 'A')
+      editor.graph.updateNode(a.id, { visible: false })
+      recordInstanceOverride(editor.graph, a.id, ['visible'])
     })
     const { reopened } = await reopen(graph)
     const copy = find(reopened, firstPage(reopened), 'Copy')
@@ -165,8 +179,9 @@ describe('a copy of a component that holds an instance with slot content', () =>
     expect(slotContentCount(records)).toBe(await slotContentWithoutCopy(true))
   })
 
+  // Recorded in live Figma: an instance swapped inside the copy's slot stays a copy, overridden.
   test('keeps an instance in the slot swapped to another component in the copy', async () => {
-    const { records } = await reopen(
+    const { records, reopened } = await reopen(
       authored((editor, copy) => {
         const other = editor.graph.createNode('COMPONENT', editor.state.currentPageId, {
           name: 'Leaf2',
@@ -176,11 +191,15 @@ describe('a copy of a component that holds an instance with slot content', () =>
         editor.graph.swapInstanceComponent(find(editor.graph, copy.id, 'L').id, other.id)
       }, true)
     )
-    expect(slotContentCount(records)).toBeGreaterThan(await slotContentWithoutCopy(true))
+    expect(slotContentCount(records)).toBe(await slotContentWithoutCopy(true))
+    const copy = find(reopened, firstPage(reopened), 'Copy')
+    const swapped = find(reopened, copy.id, 'L')
+    expect(reopened.getNode(swapped.componentId ?? '')?.name).toBe('Leaf2')
   })
 
-  test('writes no slot content when a replacement component names the slot with an id of its own', async () => {
-    const { records } = await reopen(
+  // Recorded in live Figma: a replacement whose slot has a property of its own keeps the content too.
+  test('writes the slot content a copy keeps when a replacement names the slot with an id of its own', async () => {
+    const { records, reopened } = await reopen(
       authored((editor, copy) => {
         const slot = createComponentPropertyId()
         const other = editor.graph.createNode('COMPONENT', editor.state.currentPageId, {
@@ -197,6 +216,11 @@ describe('a copy of a component that holds an instance with slot content', () =>
         editor.graph.swapInstanceComponent(nested.id, other.id)
       })
     )
-    expect(slotContentCount(records)).toBe(await slotContentWithoutCopy())
+    expect(slotContentCount(records)).toBeGreaterThan(await slotContentWithoutCopy())
+    const copy = find(reopened, firstPage(reopened), 'Copy')
+    expect([find(reopened, copy.id, 'A').name, find(reopened, copy.id, 'B').name]).toEqual([
+      'A',
+      'B'
+    ])
   })
 })

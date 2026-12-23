@@ -20,6 +20,11 @@ description: Headless searchable font picker built on Reka Combobox.
     { name: 'emptyClass', type: 'string | undefined', description: 'Optional class for empty states.' },
     { name: 'emptySearchText', type: 'string | undefined', description: 'Text shown when search returns no fonts.' },
     { name: 'emptyFontsText', type: 'string | undefined', description: 'Text shown when no fonts are available.' },
+    { name: 'accessPromptText', type: 'string | undefined', description: 'Text shown before access to installed fonts is granted.' },
+    { name: 'accessDeniedText', type: 'string | undefined', description: 'Text shown when access to installed fonts is refused.' },
+    { name: 'accessUnsupportedText', type: 'string | undefined', description: 'Text shown when the browser cannot list installed fonts.' },
+    { name: 'allowAccessLabel', type: 'string | undefined', description: 'Label of the button that asks for access.' },
+    { name: 'loadingLabel', type: 'string | undefined', description: 'Label of that button while fonts load.' },
     { name: 'emptyFontsHint', type: 'string | undefined', description: 'Optional helper text for the empty-fonts state.' }
   ]"
 />

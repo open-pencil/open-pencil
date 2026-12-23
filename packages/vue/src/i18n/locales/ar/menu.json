@@ -115,5 +115,6 @@
   "splitRight": "تقسيم إلى اليمين",
   "splitDown": "تقسيم إلى الأسفل",
   "closeView": "إغلاق العرض",
-  "removeGuide": "إزالة الدليل"
+  "removeGuide": "إزالة الدليل",
+  "playSelectedFrame": "تشغيل الإطار المحدد"
 }

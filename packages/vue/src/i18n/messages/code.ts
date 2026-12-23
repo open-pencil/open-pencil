@@ -25,5 +25,10 @@ export const codeMessageDefaults = {
   noSelection: 'Select a layer to see its code',
   noSelectionDesignJSX: 'Or write Design JSX to add new layers to the page.',
   noSelectionComponents: params('{framework} components are generated for the selected layers.'),
-  writeJSX: 'Write JSX'
+  writeJSX: 'Write JSX',
+  unlockToEdit: 'Unlock the selected layers and their contents before editing code.',
+  sameParentToEdit: 'Select layers with the same parent before editing code.',
+  unknownProperty: params('Unknown OpenPencil property “{name}”.'),
+  unknownElement: params('Unknown OpenPencil element <{name}>.'),
+  invalidSyntax: 'Invalid JSX syntax.'
 } as const

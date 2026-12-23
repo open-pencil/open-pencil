@@ -44,5 +44,6 @@
   "autosaveFailed": "Impossible d’enregistrer « {name} » : {error}",
   "saveFailedTitle": "Impossible d’enregistrer « {name} »",
   "notifySaveFailed": "Échecs d’enregistrement",
-  "notifySaveFailedHint": "Un document ouvert n’a pas pu être enregistré automatiquement."
+  "notifySaveFailedHint": "Un document ouvert n’a pas pu être enregistré automatiquement.",
+  "unexpectedError": "Une erreur inattendue s’est produite"
 }
