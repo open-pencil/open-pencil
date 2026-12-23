@@ -217,7 +217,8 @@ impl Recorder<'_, '_> {
     }
 
     /// The property an assignment on an instance names: the set's, where the file names the copy
-    /// of it that the variant shown has (`foldAssignmentOverrides`).
+    /// of it that the variant shown has (`foldAssignmentOverrides`). The links tell which copies
+    /// stand for a set's: such an instance assigns the set's property and no longer the copy.
     fn assigned_property(&self, layer: LayerId, property: u64) -> Id {
         let index = &self.tree.document.index;
         let copied = self.tree[layer].component.and_then(|variant| {
@@ -227,10 +228,12 @@ impl Recorder<'_, '_> {
                 .find(|definition| definition.id == property && definition.parent != NO_GUID)
         });
         let assignments = &self.links[layer.0].component_property_assignments;
+        let own = guid_string(property);
         copied
+            .filter(|_| !assignments.contains_key(&own))
             .map(|definition| guid_string(definition.parent))
             .filter(|set| assignments.contains_key(set))
-            .unwrap_or_else(|| guid_string(property))
+            .unwrap_or(own)
     }
 
     /// Whether an expansion is the one a layer was made from, since two may place it.
