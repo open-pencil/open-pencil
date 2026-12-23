@@ -20,7 +20,8 @@ import {
   type StorageLocation
 } from '@/app/integrations/storage'
 import { evictLocalFigCache } from '@/app/storage/cache-eviction'
-import { getLocalCanvasStore } from '@/app/storage/local-store'
+import { getLocalCanvasStore, type LocalCanvasMeta } from '@/app/storage/local-store'
+import { LocalCopyChangedError } from '@/app/storage/local-store/meta'
 import { uploadBaseOf } from '@/app/storage/sync/base'
 import { getOutbox, type Outbox } from '@/app/storage/sync/outbox'
 import { setUploadProgress } from '@/app/storage/sync/progress'
@@ -155,14 +156,18 @@ async function runJob(job: OutboxJob, { meta, location }: JobDocument): Promise<
     queued ? {} : { unlessSyncedSince: job.revision }
   )
   if (!recorded) return
-  await finishUpload(job, location, written.revision)
+  await finishUpload(job, location, written.revision, save.fig)
 }
 
-/** The local work once save `job` is on the provider as `remoteRevision`. */
+/**
+ * The local work once save `job` is on the provider as `remoteRevision`, with `fig`, the bytes it
+ * uploaded, when this attempt sent them.
+ */
 async function finishUpload(
   job: OutboxJob,
   location: StorageLocation,
-  remoteRevision: string | null
+  remoteRevision: string | null,
+  fig?: Uint8Array
 ): Promise<void> {
   const store = getLocalCanvasStore()
   if (remoteRevision !== null) {
@@ -185,6 +190,49 @@ async function finishUpload(
     await evictLocalFigCache(new Set([job.canvasId]))
     emitStorageWorkspaceEvent({
       ...location,
+      documentId: job.canvasId,
+      kind: 'synced'
+    })
+    return
+  }
+  if (latest && fig && remoteRevision !== null)
+    await takeOverDroppedCopy(job, latest, fig, remoteRevision)
+}
+
+/**
+ * A copy that holds a save dropped from the queue, which nothing sends, takes what save `job` just
+ * stored as `remoteRevision`, unless another save of the document still waits to upload. It keeps
+ * the record of that upload, so saves made from `job` build on it.
+ */
+async function takeOverDroppedCopy(
+  job: OutboxJob,
+  copy: LocalCanvasMeta,
+  fig: Uint8Array,
+  remoteRevision: string
+): Promise<void> {
+  if (copy.tombstoned || copy.droppedRevision !== copy.revision) return
+  const waiting = (await getOutbox().list()).some(
+    (queued) =>
+      queued.canvasId === job.canvasId && queued.type === 'putCanvas' && queued.id !== job.id
+  )
+  if (waiting) return
+  const taken = await getLocalCanvasStore()
+    .writeCanvas({
+      ...storageLocationOf(copy),
+      id: job.canvasId,
+      name: copy.name,
+      figBytes: fig,
+      editedFrom: remoteRevision,
+      syncStatus: 'synced',
+      ifRevision: copy.revision
+    })
+    .catch((error: unknown) => {
+      if (error instanceof LocalCopyChangedError) return null
+      throw error
+    })
+  if (taken) {
+    emitStorageWorkspaceEvent({
+      ...storageLocationOf(copy),
       documentId: job.canvasId,
       kind: 'synced'
     })

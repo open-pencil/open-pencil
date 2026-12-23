@@ -104,15 +104,9 @@ export async function dropCanvasUploads(canvasId: string): Promise<void> {
 export async function dropCanvasSaves(canvasId: string, revisions: ReadonlySet<number>) {
   if (revisions.size === 0) return
   const store = getLocalCanvasStore()
-  // The kept saves go first: a job left without its save is dropped when it runs, while a kept
-  // save left without its job would wait for one.
-  for (const revision of revisions) await store.dropKeptSaves(canvasId, revision)
-  const outbox = getOutbox()
-  for (const job of await queuedSaves(outbox, canvasId)) {
-    if (revisions.has(job.revision)) await outbox.remove(job.id)
-  }
-  // A dropped save the copy holds is sent by nothing now, which the copy says, so a choice for a
-  // save behind it can take its place; a later save of the copy is a new revision and stays.
+  // A dropped save the copy holds is sent by nothing, which the copy says first, so a choice for a
+  // save behind it can take its place however far the drop gets; a later save of the copy is a new
+  // revision and stays. Said of a save still queued, it changes nothing: that save uploads in turn.
   const copy = await store.getMeta(canvasId)
   if (copy && revisions.has(copy.revision)) {
     await store.updateMeta(
@@ -120,6 +114,13 @@ export async function dropCanvasSaves(canvasId: string, revisions: ReadonlySet<n
       { droppedRevision: copy.revision },
       { expectedRevision: copy.revision }
     )
+  }
+  // The kept saves go first: a job left without its save is dropped when it runs, while a kept
+  // save left without its job would wait for one.
+  for (const revision of revisions) await store.dropKeptSaves(canvasId, revision)
+  const outbox = getOutbox()
+  for (const job of await queuedSaves(outbox, canvasId)) {
+    if (revisions.has(job.revision)) await outbox.remove(job.id)
   }
   // A save that waited behind one dropped, as behind a conflict, has no wake of its own coming.
   void kickSyncEngine()

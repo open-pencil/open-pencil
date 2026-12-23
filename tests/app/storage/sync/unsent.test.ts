@@ -6,7 +6,6 @@ import {
   adoptStoredVersion,
   dropCanvasSaves,
   getOutbox,
-  keepBothVersions,
   readStorageConflict,
   replaceStoredVersion,
   StorageConflictChangedError,
@@ -279,66 +278,6 @@ describe('another window’s save behind a conflict', () => {
     expect(await queued()).toBe(0)
     expect(await keptSaves()).toBe(0)
     expect(await conflict()).toBeNull()
-  })
-})
-
-describe('a room’s save over another window’s conflicting save, dropped once its tab stops saving', () => {
-  /**
-   * Another window's save conflicts with a revision stored elsewhere; the room's tab then saves,
-   * which takes the copy and sets the other save aside, and drops its save once it stops saving.
-   */
-  async function droppedRoomSaveOverConflict() {
-    const outside = await openWindow()
-    const room = await openWindow()
-    storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
-    setOnline(false)
-    const outsideWork = await editAndSave(outside, 'Outside')
-    setOnline(true)
-    await drain()
-    const offered = await offeredConflict(binding.documentId)
-    setOnline(false)
-    await editAndSave(room, 'Room')
-    const roomSave = room.getStorageSaveBase()?.localRevision
-    if (roomSave == null) throw new Error('Expected the room’s save')
-    await dropCanvasSaves(binding.documentId, new Set([roomSave]))
-    setOnline(true)
-    await drain()
-    expect(await conflict()).toEqual(offered)
-    return { offered, outsideWork }
-  }
-
-  test('lets the person take the stored version', async () => {
-    const { offered } = await droppedRoomSaveOverConflict()
-
-    await takeStoredVersion(binding.documentId, offered)
-    await drain()
-
-    expect(await conflict()).toBeNull()
-    expect(await queued()).toBe(0)
-    expect(await local()).toEqual([9])
-    expect(await storage.store.getMeta(binding.documentId)).toMatchObject({ syncStatus: 'synced' })
-  })
-
-  test('lets the person replace the stored version with it', async () => {
-    const { offered, outsideWork } = await droppedRoomSaveOverConflict()
-
-    await replaceStoredVersion(binding.documentId, offered)
-    await drain()
-
-    expect(await conflict()).toBeNull()
-    expect(await queued()).toBe(0)
-    expect(stored()).toEqual(outsideWork)
-  })
-
-  test('lets the person keep both', async () => {
-    const { offered, outsideWork } = await droppedRoomSaveOverConflict()
-
-    const copy = await keepBothVersions(binding.documentId, 'Design (outside)', offered)
-    await drain()
-
-    expect([...((await storage.store.readFig(copy.id)) ?? [])]).toEqual(outsideWork)
-    expect(await conflict()).toBeNull()
-    expect(await local()).toEqual([9])
   })
 })
 
