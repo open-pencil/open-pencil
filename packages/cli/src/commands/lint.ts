@@ -90,8 +90,8 @@ export default defineCommand({
     const rules = args.rule ? (Array.isArray(args.rule) ? args.rule : [args.rule]) : undefined
     const linter = createLinter({ preset: args.preset, rules })
     const output = args.fix && args.output ? resolve(args.output) : undefined
-    const result = await editDocumentFile(args.file, output, async (save) => {
-      const graph = await loadDocument(args.file)
+    const result = await editDocumentFile(args.file, output, async (source, save) => {
+      const graph = await loadDocument(source)
       // Lazily imported pages hold layers too; lint the whole document, not only what was read.
       populateWholeDocument(graph)
       const found = linter.lintGraph(graph)

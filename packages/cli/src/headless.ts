@@ -95,44 +95,42 @@ export const documentWriteOptions = {
  * Save a headless document as `.fig`, with the thumbnail `export --format fig` renders. A command
  * that can save over the file it loaded saves through `editDocumentFile` instead.
  */
-export async function writeFigDocument(graph: SceneGraph, filePath: string): Promise<void> {
-  await writeFileAtomic(filePath, await encodeFigDocument(graph), { symlink: 'follow' })
-}
-
-async function encodeFigDocument(graph: SceneGraph) {
+export async function writeFigDocument(
+  graph: SceneGraph,
+  filePath: string,
+  beforeReplace?: () => Promise<void>
+): Promise<void> {
   // The thumbnail draws the Cover page, which a script run on one page may not have loaded.
   const cover = figThumbnailPageId(graph.getPages())
   if (cover) await loadDocumentPage(graph, cover)
   const result = await io.writeDocument('fig', graph, { renderThumbnail: true })
-  return result.data
+  await writeFileAtomic(filePath, result.data, { symlink: 'follow', beforeReplace })
 }
 
 /**
- * Runs `edit`, which loads `input` and may save it to `output` with the function it is given, once.
- * When both are one file, commands editing it take turns from load to save, so none writes over
- * what another saved meanwhile, and a save over another program's change fails.
+ * Runs `edit`, which loads `source` and may save it to `output`, once, with `save`. When `input`
+ * and `output` are one file, commands editing it take turns from load to save, so none writes over
+ * what another saved, and `source` is that file itself, whatever a link at `input` leads to by
+ * then. `save` fails when it finds the file changed by a program that takes no turns; it looks
+ * just before it replaces the file, which leaves a moment for a change it cannot see.
  */
-export async function editDocumentFile<T>(
-  input: string | undefined,
+export async function editDocumentFile<T, Input extends string | undefined>(
+  input: Input,
   output: string | undefined,
-  edit: (save: (graph: SceneGraph) => Promise<void>) => Promise<T>
+  edit: (source: Input | string, save: (graph: SceneGraph) => Promise<void>) => Promise<T>
 ): Promise<T> {
   if (!input || !output) {
-    return edit(async (graph) => {
+    return edit(input, async (graph) => {
       if (!output) throw new Error('There is no file to save to')
       await writeFigDocument(graph, output)
     })
   }
   const file = await resolveFileTarget(resolve(input))
   if (file !== (await resolveFileTarget(resolve(output)))) {
-    return edit((graph) => writeFigDocument(graph, output))
+    return edit(input, (graph) => writeFigDocument(graph, output))
   }
   return withFileTurn(file, (requireUnchanged) =>
-    edit(async (graph) => {
-      const data = await encodeFigDocument(graph)
-      await requireUnchanged()
-      await writeFileAtomic(file, data)
-    })
+    edit(file, (graph) => writeFigDocument(graph, file, requireUnchanged))
   )
 }
 

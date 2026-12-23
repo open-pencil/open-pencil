@@ -148,8 +148,8 @@ const call = defineCommand({
       const def = findTool(args.name)
       const toolArgs = await readToolArgs(args)
       const outPath = args.output || (args.write ? args.file : undefined)
-      await editDocumentFile(args.file, outPath, async (save) => {
-        const { result, graph } = await runToolData(args.file, def.name, toolArgs, args)
+      await editDocumentFile(args.file, outPath, async (source, save) => {
+        const { result, graph } = await runToolData(source, def.name, toolArgs, args)
         if (args.json) console.log(JSON.stringify(result, null, 2))
         else printResult(result)
 

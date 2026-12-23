@@ -12,6 +12,8 @@ export interface AtomicWriteOptions {
    * link. `follow` writes the file the link points at, as a document saved in place should.
    */
   symlink?: 'follow' | 'replace'
+  /** Runs just before the file is replaced; what it throws leaves the old file as it is. */
+  beforeReplace?: () => Promise<void>
 }
 
 /** Whether `error` is a system error with one of `codes`, such as `ENOENT`. */
@@ -59,6 +61,7 @@ export async function writeFileAtomic(
     handle = await open(temporary, 'wx', mode ?? 0o666)
   } catch (error) {
     if (existing === undefined || !hasErrorCode(error, 'EACCES', 'EPERM')) throw error
+    await options.beforeReplace?.()
     await writeFile(target, data)
     return
   }
@@ -71,6 +74,7 @@ export async function writeFileAtomic(
     } finally {
       await handle.close()
     }
+    await options.beforeReplace?.()
     await rename(temporary, target)
   } catch (error) {
     await unlink(temporary).catch(() => undefined)
