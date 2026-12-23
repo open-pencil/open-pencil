@@ -57,6 +57,8 @@ const paintsTrack = (address: string) => /^(fills|strokes)\/0\//.test(address)
 
 const stroked = (shape: DesignElement) =>
   Object.hasOwn(shape.attrs, 'stroke') && shape.attrs.stroke !== 'none'
+/** SVG fills a shape that names no fill, so only `none` leaves it out. */
+const filled = (shape: DesignElement) => shape.attrs.fill !== 'none'
 const dashed = (shape: DesignElement) => Object.hasOwn(shape.attrs, 'stroke-dasharray')
 
 /** What a shape's own attributes say about how it is drawn, not about where it is or its paint. */
@@ -104,6 +106,21 @@ function trimMask(id: string, shape: DesignElement, node: SceneNode): DesignElem
 }
 
 /**
+ * A shape's attributes without the paint it now takes from the drawing; a fill or stroke it leaves
+ * out stays `none`, so the drawing's paint does not reach it.
+ */
+function unpainted(shape: DesignElement): Record<string, string> {
+  const attrs: Record<string, string> = Object.fromEntries(
+    Object.entries(shape.attrs).filter(
+      ([name]) => !(PAINT_ATTRIBUTES as readonly string[]).includes(name)
+    )
+  )
+  if (!filled(shape)) attrs.fill = 'none'
+  if (!stroked(shape)) attrs.stroke = 'none'
+  return attrs
+}
+
+/**
  * A drawing ready to animate as its layer does: when every shape is painted with one solid fill
  * and one stroke, as a one-paint vector draws, the paint moves from the shapes to the drawing,
  * which they inherit it from, so its fill and stroke tracks play on the drawing; and when the
@@ -126,23 +143,21 @@ export function animatableDrawing(
   // The canvas strokes a vector's centreline; a saved outline is the stroke already filled.
   const outlined = node.strokes.some((stroke) => stroke.visible) && !shapes.some(stroked)
   const solid = (value: string | undefined) => value === undefined || !value.startsWith('url(')
-  const uniform = PAINT_ATTRIBUTES.every(
-    (name) =>
-      uniq(shapes.map((shape) => shape.attrs[name])).length <= 1 &&
-      shapes.every((shape) => solid(shape.attrs[name]))
-  )
+  // A shape that leaves out the fill or the stroke, as a path's fill drawn apart from its fitted
+  // dashes does, takes the other's paint from the drawing all the same.
+  const uniform = PAINT_ATTRIBUTES.every((name) => {
+    const painting = shapes.filter(name.startsWith('fill') ? filled : stroked)
+    return (
+      uniq(painting.map((shape) => shape.attrs[name])).length <= 1 &&
+      painting.every((shape) => solid(shape.attrs[name]))
+    )
+  })
   const paints = !outlined && uniform && shapes.length > 0 && addresses.some(paintsTrack)
   const trims = !outlined && shapes.some(stroked) && trimsPath(node)
   if (!paints && !trims) return still
   const masks: DesignElement[] = []
   const changed = withShapes(drawing, (shape) => {
-    const attrs = paints
-      ? Object.fromEntries(
-          Object.entries(shape.attrs).filter(
-            ([name]) => !(PAINT_ATTRIBUTES as readonly string[]).includes(name)
-          )
-        )
-      : { ...shape.attrs }
+    const attrs = paints ? unpainted(shape) : { ...shape.attrs }
     if (trims && stroked(shape) && dashed(shape)) {
       const id = `${node.id.replace(/[^\w-]/g, '-')}-trim-${masks.length}`
       masks.push(trimMask(id, shape, node))

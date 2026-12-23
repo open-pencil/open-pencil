@@ -75,6 +75,44 @@ describe("a vector's paint and trims in CSS export", () => {
     expect(svg.inlineStyle?.fill).toStartWith('color(display-p3 1 0 0')
   })
 
+  test('a fill drawn apart from its stroke still moves its paint to the drawing', () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 400, height: 200 })
+    const shape = graph.createNode('VECTOR', frame.id, {
+      width: 20,
+      height: 20,
+      fills: [solid(0, 0, 1)],
+      strokes: [line(1, 0, 0)],
+      keyframeTracks: { 'fills/0/opacity': fading }
+    })
+    const path = (attrs: Record<string, string>): DesignElement => ({
+      type: 'element',
+      tagName: 'path',
+      attrs: { d: 'M0 0L20 20', ...attrs },
+      children: []
+    })
+    // As Core writes a filled path with fitted dashes: the fill on the whole path, the stroke on
+    // the dashes alone.
+    const drawn: DesignElement = {
+      type: 'element',
+      tagName: 'svg',
+      attrs: {},
+      children: [
+        path({ fill: '#0000ff' }),
+        path({ fill: 'none', stroke: '#ff0000', 'stroke-width': '2' })
+      ]
+    }
+    const document = sceneNodeToDesignDocument(graph, shape.id, { vectorElement: () => drawn })
+    const svg = element(document.children[0])
+    const [fill, dashes] = svg.children.map(element)
+    expect([svg.inlineStyle?.fill, svg.inlineStyle?.stroke]).toEqual(['#0000FF', '#FF0000'])
+    expect(fill.attrs).not.toHaveProperty('fill')
+    expect(fill.attrs.stroke).toBe('none')
+    expect(dashes.attrs.fill).toBe('none')
+    expect(dashes.attrs).not.toHaveProperty('stroke')
+    expect(document.keyframes?.join('\n')).toContain('fill-opacity')
+  })
+
   test('a saved stroke outline keeps its paint and draws in full', () => {
     const { path, keyframes } = exported(
       {

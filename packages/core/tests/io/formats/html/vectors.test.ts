@@ -52,6 +52,47 @@ describe('vector layers in HTML export', () => {
     expect(svg.match(/ d="([^"]*)"/)?.[1].match(/M/g)).toHaveLength(2)
   })
 
+  test('animate the fill of a dashed path, drawn apart from its dashes', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 120, height: 80 })
+    const blue: Fill = { ...gradient, type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 } }
+    graph.createNode('VECTOR', frame.id, {
+      width: 80,
+      height: 40,
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 80, y: 0 },
+          { x: 80, y: 40 }
+        ],
+        segments: [
+          { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
+          { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+        ],
+        regions: []
+      },
+      fills: [blue],
+      strokes: [{ ...blue, weight: 2, align: 'CENTER', dashPattern: [8, 4] }],
+      keyframeTracks: {
+        'fills/0/opacity': {
+          operation: 'SET',
+          keyframes: [0, 1].map((time) => ({
+            time,
+            value: { type: 'FLOAT' as const, value: 1 - time },
+            easing: easingPreset('LINEAR')
+          }))
+        }
+      }
+    })
+
+    const { html } = await renderNodesToHTML(graph, [frame.id])
+    const svg = expectDefined(/<svg[\s\S]*<\/svg>/.exec(html))[0]
+    // The whole path filled and its fitted dashes stroked, the paint on the drawing for both.
+    expect(svg.match(/<path /g)).toHaveLength(2)
+    expect(svg).not.toMatch(/<path [^>]*fill="#/i)
+    expect(html).toMatch(/@keyframes[^}]*fill-opacity/)
+  })
+
   test('draw their paths as inline SVG with def ids of their own', async () => {
     const graph = new SceneGraph()
     const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
