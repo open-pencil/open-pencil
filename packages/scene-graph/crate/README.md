@@ -3,7 +3,8 @@
 OpenPencil's scene graph semantics over the `.fig` documents
 [`open-pencil-fig`](https://crates.io/crates/open-pencil-fig) reads: the variable collections and
 variables a document defines, their values in each mode, resolving a variable through aliases,
-composed colors, and formulas, and the values a page's layers take from the variables they bind.
+composed colors, and formulas, the values a page's layers take from the variables they bind, and the
+fields of the layer each record makes.
 
 It is the Rust counterpart of the scene graph in
 [OpenPencil](https://github.com/open-pencil/open-pencil), an open-source design editor, whose
@@ -35,6 +36,10 @@ Variables read as the editor reads them on load, including library variables a d
 references, and resolve as its scene graph resolves them. Bindings cover the document passes the
 editor runs after loading: layout numbers, text styles, paints, effects, and the other values a
 layer binds, with instance overrides and saved sizes applied.
+
+`convert::layer` gives a record's layer fields as the editor's scene graph names them. It leaves out
+what needs the layers around it, such as ids and an instance's recorded overrides, and does not lay
+out text on a path yet.
 
 The `exports` feature adds the raw functions a WebAssembly host calls; leave it off when
 depending on the crate.

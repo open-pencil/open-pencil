@@ -4,10 +4,11 @@
 //!
 //! So far it holds variables and their bindings: the collections and variables a document
 //! defines, their values in each mode, resolving a variable through aliases, composed colors, and
-//! formulas in the modes a layer is in, and the values a page's layers take from the variables
-//! they bind.
+//! formulas in the modes a layer is in, the values a page's layers take from the variables they
+//! bind, and the fields of the layer each record makes.
 
 pub mod bindings;
+pub mod convert;
 mod records;
 pub mod variables;
 #[cfg(all(target_arch = "wasm32", feature = "exports"))]

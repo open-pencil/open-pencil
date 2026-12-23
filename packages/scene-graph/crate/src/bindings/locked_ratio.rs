@@ -7,6 +7,7 @@ use open_pencil_fig::model::{
 use super::context::Context;
 use super::fields::{Field, Target};
 use super::layers::is_text;
+use crate::records::UNSIZED_LAYER_SIDE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Axis {
@@ -103,8 +104,6 @@ fn is_fixed(parent: Option<&NodeChange>, record: &NodeChange, axis: Axis) -> boo
     let in_auto_layout = filling.is_some() || auto_layout_axis(record).is_some();
     !(hugs(record, axis) && in_auto_layout)
 }
-
-pub(super) const UNSIZED_LAYER_SIDE: f64 = 100.0;
 
 fn saved_side(record: &NodeChange, field: Field) -> f64 {
     let Some(size) = record.size() else {
