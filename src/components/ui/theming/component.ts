@@ -50,14 +50,14 @@ export function defineComponentUI<Name extends ThemedComponent>(
   ): ComponentUIResult<Theme> {
     const context = inject(COMPONENT_THEME_KEY, null)
     const component = computed(() => context?.value.component(name, own) ?? own)
-    /** The instance's variants, then the fallback where no theme around changed the default. */
+    /** The instance's variants, then the fallback where no theme around sets the default. */
     const chosen = computed(() => {
       const instance: Record<string, unknown> = toValue(options.variants) ?? {}
       const given = omitBy(instance, (value) => value === undefined)
-      const themed = component.value.defaultVariants ?? {}
+      const themed = context?.value.themedDefaults(name)
       const fallback = omitBy(
         options.fallbackVariants ?? {},
-        (_, key) => key in given || themed[key] !== own.defaultVariants?.[key]
+        (_, key) => key in given || (themed?.has(key) ?? false)
       )
       return { ...fallback, ...given }
     })

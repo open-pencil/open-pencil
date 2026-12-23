@@ -56,7 +56,13 @@ const TEXT_ROLES = ['textMuted', 'rulerText'] as const satisfies readonly ThemeC
  */
 const READABLE_CONTRAST: Readonly<Partial<Record<ThemeColorRole, number>>> = {
   text: 7,
-  textMuted: ACCENT_TEXT_CONTRAST
+  textMuted: ACCENT_TEXT_CONTRAST,
+  // Statuses and the component marks are text on the panels as well, as a status label is.
+  error: ACCENT_TEXT_CONTRAST,
+  warning: ACCENT_TEXT_CONTRAST,
+  success: ACCENT_TEXT_CONTRAST,
+  component: ACCENT_TEXT_CONTRAST,
+  slot: ACCENT_TEXT_CONTRAST
 }
 
 const ACCENT_ROLES: Readonly<Record<AccentToken, ThemeColorRole>> = {

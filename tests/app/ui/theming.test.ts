@@ -113,6 +113,9 @@ describe('component themes', () => {
     expect(await inThemes([], alertContent)).toContain('w-[min(24rem,92vw)]')
     const theme: ThemeOverrides = { dialog: { defaultVariants: { size: 'lg' } } }
     expect(await inThemes([theme], alertContent)).toContain('w-[min(46rem,94vw)]')
+    // A theme that sets dialogs to their own default still sizes alerts with them.
+    const regular: ThemeOverrides = { dialog: { defaultVariants: { size: 'md' } } }
+    expect(await inThemes([regular], alertContent)).toContain('w-[min(32rem,94vw)]')
     const chosen = () => useDialogUI(undefined, () => ({ size: 'md' }), { size: 'sm' }).content
     expect(await inThemes([theme], chosen)).toContain('w-[min(32rem,94vw)]')
   })

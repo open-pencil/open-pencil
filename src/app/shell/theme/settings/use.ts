@@ -91,7 +91,14 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
     remove: (theme: ThemeDefinition) => deleteCustomTheme(theme.id),
     /** Reads a theme file and uses its theme, or keeps the failure for Settings to show. */
     async importFile(file: File): Promise<void> {
-      const theme = parseThemeFile(await file.text())
+      let text: string
+      try {
+        text = await file.text()
+      } catch {
+        fileFailure.value = 'import'
+        return
+      }
+      const theme = parseThemeFile(text)
       fileFailure.value = theme ? null : 'import'
       if (theme) use(theme)
     },

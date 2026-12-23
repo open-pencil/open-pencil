@@ -65,6 +65,17 @@ describe('theme colors', () => {
     }
   )
 
+  test('status colors and component marks read on a background that takes their own color', () => {
+    for (const background of ['#fa8585', '#ffb314', '#4ade80', '#bb8cff']) {
+      const colors = deriveThemeColors('dark', { background })
+      for (const role of ['error', 'warning', 'success', 'component', 'slot'] as const) {
+        expect(worstOn(colors[role], colors), `${role} on ${background}`).toBeGreaterThanOrEqual(
+          4.5
+        )
+      }
+    }
+  })
+
   test('text reads on a hovered field too', () => {
     const colors = deriveThemeColors('dark', { background: '#2a2a2a', text: '#a1a1a1' })
     for (const role of ['text', 'textMuted'] as const) {
