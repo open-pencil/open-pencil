@@ -12,6 +12,12 @@ import { editDocumentFile, loadDocument } from '#cli/headless'
 
 setDefaultTimeout(120_000)
 
+/** The names of the layers on the file's first page. */
+async function firstPageNames(path: string): Promise<string[]> {
+  const graph = await loadDocument(path)
+  return graph.getChildren(graph.getPages()[0].id).map((node) => node.name)
+}
+
 test('commands editing one file at once keep every edit, also through a link', async () => {
   const { path } = await writeFourPageFig()
   const link = join(dirname(path), 'link.fig')
@@ -31,8 +37,7 @@ test('commands editing one file at once keep every edit, also through a link', a
   )
 
   expect(runs.map((run) => run.exitCode)).toEqual([0, 0, 0, 0])
-  const graph = await loadDocument(path)
-  const saved = graph.getChildren(graph.getPages()[0].id).map((node) => node.name)
+  const saved = await firstPageNames(path)
   expect(saved.toSorted()).toEqual(['Frame 1', ...names].toSorted())
   expect((await readdir(dirname(path))).toSorted()).toEqual(['link.fig', basename(path)].toSorted())
 })
@@ -62,8 +67,7 @@ test('an edit loads the file only once the edit before it is saved', async () =>
     expect(loaded).toBe(false)
   })
   await secondEdit
-  const graph = await loadDocument(path)
-  const names = graph.getChildren(graph.getPages()[0].id).map((node) => node.name)
+  const names = await firstPageNames(path)
   expect(names).toEqual(['Frame 1', 'First', 'Second'])
 })
 
@@ -87,8 +91,7 @@ test('a link named as a document edits a file whose own name has no extension', 
   await rename(path, plain)
   await symlink(plain, path)
   await addFrame(path, 'Added')
-  const graph = await loadDocument(path)
-  const names = graph.getChildren(graph.getPages()[0].id).map((node) => node.name)
+  const names = await firstPageNames(path)
   expect(names).toEqual(['Frame 1', 'Added'])
 })
 
@@ -121,8 +124,7 @@ test.skipIf(process.platform === 'win32')(
     } finally {
       await chmod(dirname(path), 0o755)
     }
-    const graph = await loadDocument(path)
-    const names = graph.getChildren(graph.getPages()[0].id).map((node) => node.name)
+    const names = await firstPageNames(path)
     expect(names).toEqual(['Frame 1', 'Added'])
   }
 )

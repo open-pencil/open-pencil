@@ -2,6 +2,7 @@ import { mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 import { writeFileAtomic } from '@open-pencil/core/node/fs'
+import { hasErrorCode } from '@open-pencil/std/errors'
 
 import type { HarnessResumeState } from './backends/types'
 
@@ -45,14 +46,7 @@ export class FileResumeStateStore implements ResumeStateStore {
       if (!isResumeState(parsed)) throw new Error('Persisted harness state is invalid')
       return parsed
     } catch (error) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        error.code === 'ENOENT'
-      ) {
-        return undefined
-      }
+      if (hasErrorCode(error, 'ENOENT')) return undefined
       throw error
     }
   }

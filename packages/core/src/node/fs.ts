@@ -1,6 +1,7 @@
 import { chmod, lstat, open, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
+import { hasErrorCode } from '@open-pencil/std/errors'
 import { randomHex } from '@open-pencil/std/random'
 
 export interface AtomicWriteOptions {
@@ -14,11 +15,6 @@ export interface AtomicWriteOptions {
   symlink?: 'follow' | 'replace'
   /** Runs just before the file is replaced; what it throws leaves the old file as it is. */
   beforeReplace?: () => Promise<void>
-}
-
-/** Whether `error` is a system error with one of `codes`, such as `ENOENT`. */
-export function hasErrorCode(error: unknown, ...codes: string[]): boolean {
-  return error instanceof Error && 'code' in error && codes.includes(String(error.code))
 }
 
 /** The file `path` leads to through its links, or `path` itself when nothing is there. */

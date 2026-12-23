@@ -3,6 +3,8 @@ import { readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { hasErrorCode } from '@open-pencil/std/errors'
+
 /**
  * Test preload: isolate the MCP discovery file so `bun test` runs never
  * clobber the real `~/Library/Application Support/OpenPencil/mcp.json`.
@@ -50,10 +52,7 @@ if (!process.env.OPENPENCIL_MCP_DISCOVERY_PATH) {
  * monkey-patching `process.kill`.
  */
 export function isAliveFromKillError(e: unknown): boolean {
-  if (e instanceof Error && 'code' in e) {
-    return (e as NodeJS.ErrnoException).code !== 'ESRCH'
-  }
-  return true
+  return !hasErrorCode(e, 'ESRCH')
 }
 
 /**

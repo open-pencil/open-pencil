@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 
 import lockfile from 'proper-lockfile'
 
-import { hasErrorCode } from '@open-pencil/core/node/fs'
+import { hasErrorCode } from '@open-pencil/std/errors'
 import { backoffDelay, MINUTE_MS, sleep, type Backoff } from '@open-pencil/std/timing'
 
 /** How long a command waits for the others editing its file, which each load and save all of it. */

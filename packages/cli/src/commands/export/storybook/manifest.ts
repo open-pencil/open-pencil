@@ -4,6 +4,7 @@ import { isAbsolute, join, posix } from 'node:path'
 import * as v from 'valibot'
 
 import { writeFileAtomic } from '@open-pencil/core/node/fs'
+import { hasErrorCode } from '@open-pencil/std/errors'
 
 /**
  * Records which document and page generated each file in a Storybook output folder, so a
@@ -48,8 +49,7 @@ export async function readManifest(outputDir: string): Promise<StoryManifest> {
   try {
     text = await readFile(path, 'utf8')
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
-      return { version: 1, files: {} }
+    if (hasErrorCode(error, 'ENOENT')) return { version: 1, files: {} }
     throw error
   }
   const result = v.safeParse(v.pipe(v.string(), v.parseJson(), manifestSchema), text)

@@ -5,6 +5,7 @@ import type { List, ListItem, Root, RootContent } from 'mdast'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 
 import { appendAll } from '@open-pencil/std/arrays'
+import { hasErrorCode } from '@open-pencil/std/errors'
 
 import { ALLOWED_CATEGORIES, headingText, sectionEnd } from './validate'
 
@@ -69,7 +70,7 @@ export async function readFragments(directory: string): Promise<FragmentReadResu
   const errors: string[] = []
   const entries = await readdir(directory, { withFileTypes: true }).catch((error: unknown) => {
     // No `changes/` folder means nothing is pending; any other failure must not pass as that.
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
+    if (hasErrorCode(error, 'ENOENT')) return []
     throw error
   })
   for (const entry of entries) {
