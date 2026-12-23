@@ -20,6 +20,7 @@ import { accentPreference, useAccentPalette } from '@/app/shell/accent'
 import type { AccentPalette } from '@/app/shell/accent/palette'
 
 import { BUNDLED_THEMES } from './bundled'
+import { customThemes } from './custom'
 import { BUILT_IN_THEMES, resolveTheme, type ResolvedTheme, type ThemeDefinition } from './define'
 
 const theme = useLocalStorage<AppTheme>(THEME_STORAGE_KEY, DEFAULT_THEME)
@@ -30,7 +31,7 @@ export const resolvedAppTheme = computed(() => resolveAppTheme(theme.value, pref
 /** Every theme a person can pick: the bundled ones, then their own. */
 export const availableThemes = computed<readonly ThemeDefinition[]>(() => [
   ...BUNDLED_THEMES,
-  ...appPreferences.value.appearance.customThemes
+  ...customThemes.value
 ])
 
 /** The theme an appearance uses: the one picked for it, or its built-in theme if that is gone. */

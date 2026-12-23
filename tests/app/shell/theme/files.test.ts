@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { saveCustomTheme, updateThemeChoice } from '@/app/settings/preferences/appearance'
+import { updateThemeChoice } from '@/app/settings/preferences/appearance'
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
 import { themeFor } from '@/app/shell/theme'
+import { customThemes, saveCustomTheme } from '@/app/shell/theme/custom'
 import type { ThemeDefinition } from '@/app/shell/theme/define'
 import { parseThemeFile, themeFileText } from '@/app/shell/theme/files'
 
@@ -60,6 +61,7 @@ describe('theme files', () => {
 describe('the theme an appearance uses', () => {
   afterEach(() => {
     appPreferences.value = structuredClone(DEFAULT_APP_PREFERENCES)
+    customThemes.value = []
   })
 
   test('is the one picked for it, a bundled one included', () => {

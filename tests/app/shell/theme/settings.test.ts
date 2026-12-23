@@ -2,9 +2,9 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { createApp, effectScope, ref } from 'vue'
 
-import { saveCustomTheme } from '@/app/settings/preferences/appearance'
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
 import { availableThemes } from '@/app/shell/theme'
+import { customThemes, saveCustomTheme } from '@/app/shell/theme/custom'
 import type { ThemeDefinition } from '@/app/shell/theme/define'
 import { THEME_NAME_MAX_LENGTH } from '@/app/shell/theme/schema'
 import { useThemeSettings } from '@/app/shell/theme/settings/use'
@@ -35,6 +35,7 @@ const SEA: ThemeDefinition = {
 describe('theme settings', () => {
   afterEach(() => {
     appPreferences.value = structuredClone(DEFAULT_APP_PREFERENCES)
+    customThemes.value = []
   })
 
   test('a saved theme opens for editing and duplicating, though settings hand it out reactive', async () => {
@@ -54,18 +55,16 @@ describe('theme settings', () => {
     themes.create('light')
     themes.draft.value = { ...themes.draft.value, name: '   ' }
     await themes.save()
-    expect(appPreferences.value.appearance.customThemes).toEqual([])
+    expect(customThemes.value).toEqual([])
     expect(themes.nameError.value).toBe('Required')
 
     themes.draft.value = { ...themes.draft.value, name: 'x'.repeat(THEME_NAME_MAX_LENGTH + 1) }
     await themes.save()
-    expect(appPreferences.value.appearance.customThemes).toEqual([])
+    expect(customThemes.value).toEqual([])
 
     themes.draft.value = { ...themes.draft.value, name: '  Dusk  ' }
     await themes.save()
-    expect(appPreferences.value.appearance.customThemes.map((theme) => theme.name)).toEqual([
-      'Dusk'
-    ])
+    expect(customThemes.value.map((theme) => theme.name)).toEqual(['Dusk'])
     expect(appPreferences.value.appearance.themes.light).toBe(themes.draft.value.id)
     expect(themes.editing.value).toBe(false)
   })
@@ -89,6 +88,6 @@ describe('theme settings', () => {
     })
     await themes.importFile(new File([file], 'sea.json'))
     expect(themes.fileFailure.value).toBeNull()
-    expect(appPreferences.value.appearance.customThemes.map((theme) => theme.name)).toEqual(['Sea'])
+    expect(customThemes.value.map((theme) => theme.name)).toEqual(['Sea'])
   })
 })
