@@ -74,13 +74,17 @@ export function saveCustomTheme(theme: ThemeDefinition): boolean {
   return true
 }
 
-/** Removes a theme of the person's own; an appearance that used it goes back to its built-in theme. */
-export function deleteCustomTheme(id: string): void {
+/**
+ * Removes a theme of the person's own and reports whether storage let it go; only then does an
+ * appearance that used it go back to its built-in theme.
+ */
+export function deleteCustomTheme(id: string): boolean {
+  if (!write(stored().filter((theme) => theme.id !== id))) return false
   const { themes } = appPreferences.value.appearance
   for (const appearance of ['light', 'dark'] as const) {
     if (themes[appearance] === id) {
       updateThemeChoice(appearance, DEFAULT_APP_PREFERENCES.appearance.themes[appearance])
     }
   }
-  write(stored().filter((theme) => theme.id !== id))
+  return true
 }

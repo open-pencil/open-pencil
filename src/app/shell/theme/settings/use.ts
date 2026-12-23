@@ -16,8 +16,11 @@ interface ThemeSettingsMessages extends SettingsValidationMessages {
   themeCopyName: (values: { name: string }) => string
 }
 
-/** What last went wrong with a theme file, until the next try with one. */
-export type ThemeFileFailure = 'import' | 'export' | null
+/**
+ * What last went wrong outside the editor, until the next try: a file without a theme, a theme
+ * this device could not keep or let go, or an export that did not save.
+ */
+export type ThemeFailure = 'import' | 'keep' | 'delete' | 'export' | null
 
 /**
  * Settings › Appearance › Theme as a workflow: the theme in the editor and its name's checks,
@@ -28,7 +31,7 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
   const editing = ref(false)
   const heading = ref('')
   const base = shallowRef<ThemeDefinition>({ id: '', name: '', appearance: 'dark' })
-  const fileFailure = ref<ThemeFileFailure>(null)
+  const failure = ref<ThemeFailure>(null)
   /** The editor's theme could not be kept on this device, so the editor stays open. */
   const saveFailed = ref(false)
 
@@ -64,7 +67,7 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
     draft,
     nameError: nameForm.error,
     blurName: nameForm.blur,
-    fileFailure,
+    failure,
     saveFailed,
     create: (appearance: ThemeAppearance) =>
       openEditor(
@@ -90,25 +93,28 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
         if (!saveFailed.value) editing.value = false
       })()
     },
-    remove: (theme: ThemeDefinition) => deleteCustomTheme(theme.id),
+    remove: (theme: ThemeDefinition) => {
+      failure.value = deleteCustomTheme(theme.id) ? null : 'delete'
+    },
     /** Reads a theme file and uses its theme, or keeps the failure for Settings to show. */
     async importFile(file: File): Promise<void> {
       let text: string
       try {
         text = await file.text()
       } catch {
-        fileFailure.value = 'import'
+        failure.value = 'import'
         return
       }
       const theme = parseThemeFile(text)
-      fileFailure.value = theme && use(theme) ? null : 'import'
+      if (!theme) failure.value = 'import'
+      else failure.value = use(theme) ? null : 'keep'
     },
     async exportFile(theme: ThemeDefinition): Promise<void> {
       try {
         await exportThemeFile(toRaw(theme))
-        fileFailure.value = null
+        failure.value = null
       } catch {
-        fileFailure.value = 'export'
+        failure.value = 'export'
       }
     }
   }

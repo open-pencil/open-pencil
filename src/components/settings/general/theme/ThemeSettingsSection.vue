@@ -57,9 +57,12 @@ importDialog.onChange((files) => {
   const file = files?.[0]
   if (file) void themes.importFile(file)
 })
-const fileFailure = computed(() => {
-  if (themes.fileFailure.value === 'import') return messages.value.themeImportFailed
-  if (themes.fileFailure.value === 'export') return messages.value.themeExportFailed
+const failure = computed(() => {
+  const kind = themes.failure.value
+  if (kind === 'import') return messages.value.themeImportFailed
+  if (kind === 'keep') return messages.value.themeSaveFailed
+  if (kind === 'delete') return messages.value.themeDeleteFailed
+  if (kind === 'export') return messages.value.themeExportFailed
   return null
 })
 
@@ -94,8 +97,8 @@ function confirmDelete(): void {
     @export="themes.exportFile"
     @delete="deleting = $event"
   />
-  <div v-if="fileFailure" class="px-3 pb-3">
-    <AppAlert tone="error" :heading="fileFailure" data-test-id="settings-theme-file-failure" />
+  <div v-if="failure" class="px-3 pb-3">
+    <AppAlert tone="error" :heading="failure" data-test-id="settings-theme-failure" />
   </div>
   <ThemeEditor
     v-model:open="themes.editing.value"
@@ -105,6 +108,7 @@ function confirmDelete(): void {
     :save-error="themes.saveFailed.value ? messages.themeSaveFailed : undefined"
     @save="themes.save"
     @blur-name="themes.blurName"
+    @export-draft="themes.exportFile(themes.draft.value)"
   />
   <AppConfirmationDialog
     v-model:open="confirmingDelete"

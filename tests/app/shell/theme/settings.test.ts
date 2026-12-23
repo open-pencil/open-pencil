@@ -74,20 +74,20 @@ describe('theme settings', () => {
     const unreadable = new File([''], 'theme.json')
     Object.defineProperty(unreadable, 'text', { value: () => Promise.reject(new Error('gone')) })
     await themes.importFile(unreadable)
-    expect(themes.fileFailure.value).toBe('import')
+    expect(themes.failure.value).toBe('import')
   })
 
   test('a file without a theme is kept as a failure until the next file reads', async () => {
     const themes = workflow()
     await themes.importFile(new File(['not a theme'], 'theme.json'))
-    expect(themes.fileFailure.value).toBe('import')
+    expect(themes.failure.value).toBe('import')
     const file = JSON.stringify({
       type: 'open-pencil-theme',
       version: 1,
       theme: { name: 'Sea', appearance: 'dark' }
     })
     await themes.importFile(new File([file], 'sea.json'))
-    expect(themes.fileFailure.value).toBeNull()
+    expect(themes.failure.value).toBeNull()
     expect(customThemes.value.map((theme) => theme.name)).toEqual(['Sea'])
   })
 })
