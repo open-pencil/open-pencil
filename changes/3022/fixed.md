@@ -1,2 +1,3 @@
 - A coding agent's steps in the chat are titled by what they do, such as Run a command or Read a file, with file and layer names instead of command lines, home folder paths, and ids; checks fold into one row, and a failure the agent went on past no longer shows as an error.
 - Agents are no longer offered image or vector generation while nothing is set up to generate, so an agent with its own image generator uses it.
+- A layer whose name holds Markdown characters such as `*`, `_`, or `|` keeps its name on its chip in AI chat replies, also inside a table.
