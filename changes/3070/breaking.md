@@ -1,1 +1,1 @@
-- `SceneNode.textDecorationThickness` and `textUnderlineOffset`, and the same style run fields, are `{ value, unit }` objects in pixels or percent, or `null` for automatic; rooms saved with the old numbers are not converted.
+- `SceneNode.textDecorationThickness` and `textUnderlineOffset`, and the same style run fields, are `{ value, unit }` objects in pixels or percent, or `null` for automatic; plain numbers in saved rooms are read as pixels.

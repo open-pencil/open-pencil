@@ -186,6 +186,15 @@ test('decoration pieces take the colour of the character that ends them', async 
   await expectCanvas('text-decoration-colours')
 })
 
+test('underline lengths in percent follow the size of each range', async () => {
+  // Figma's rects for these lengths are in tests/fixtures/figma-oracles/text-decorations.json.
+  await textDecorationDriver(() => editor.page).showPercentLengths()
+  editor.canvas.assertNoErrors()
+  expect(await editor.canvas.screenshotCanvasRegion(400, 160)).toMatchSnapshot(
+    'percent-underline.png'
+  )
+})
+
 test("a range draws its own fills once, in place of the layer's", async () => {
   // As Figma draws them: a gradient spans the layer, a range's fills stack, a solid range keeps
   // its colour on a gradient layer, and a translucent range is painted once over two layer fills.
