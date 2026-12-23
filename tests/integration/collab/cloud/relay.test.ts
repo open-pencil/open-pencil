@@ -11,7 +11,6 @@ import { connectCollabRoom } from '@open-pencil/collab'
 import {
   cleanups,
   cloudRoomId,
-  joinRoom,
   openedCopies,
   openedTwice,
   openRoom,
@@ -168,11 +167,11 @@ describe('Cloud document rooms', () => {
   })
 
   test('edits the relay never received survive viewing the room, and reach it once the tab may edit', async () => {
-    const before = await startTestRelay()
+    const before = await startRelay()
     const documentId = crypto.randomUUID()
     const [grace, viewing, editing] = await openedCopies(3)
     if (!grace || !viewing || !editing) throw new Error('Expected three tabs')
-    const first = joinRoom(before, grace, { documentId, name: 'Grace' })
+    const first = openRoom(before, grace, { documentId, name: 'Grace' })
     await until(() => first.session.roomHasDocument() && grace.state.roomKeepsEdits)
     // The relay holds the document once it can give it to someone else.
     const newcomer = joinAs(before, 'Ada', 'view', documentId)
@@ -192,7 +191,7 @@ describe('Cloud document rooms', () => {
     const watcher = joinAs(after, 'Ada', 'view', documentId)
     const received = () => watcher.ydoc.getMap('nodes').has('offline:edit')
     let synced = false
-    const second = joinRoom(after, viewing, { documentId, name: 'Grace', permission: 'view' })
+    const second = openRoom(after, viewing, { documentId, name: 'Grace', permission: 'view' })
     second.session.onSynced(() => {
       synced = true
     })
