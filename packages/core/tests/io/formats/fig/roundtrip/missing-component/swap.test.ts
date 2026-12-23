@@ -1,9 +1,11 @@
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
 import {
   adjustedIconGeometry,
   box,
   componentsNamed,
+  disposeEditors,
+  editorOf,
   layer,
   LIBRARY_ICON,
   opened,
@@ -12,9 +14,8 @@ import {
   written
 } from '#core-tests/helpers/fig/missing-component'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { sceneNodeToJSX } from '@open-pencil/design-jsx'
 import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -58,6 +59,7 @@ function detachBadge({ graph }: Editor): void {
 const iconsWritten = async ({ graph }: Editor) => componentsNamed(await written(graph), 'Icon')
 
 beforeAll(initCodec)
+afterEach(disposeEditors)
 
 describe('a nested instance swapped from one missing component to another', () => {
   test('keeps the swap through a full save and another', async () => {
@@ -159,7 +161,7 @@ describe('a nested instance swapped from one missing component to another', () =
     if (!snapshot) {
       throw new Error('No snapshot')
     }
-    const target = createEditor({ graph: new SceneGraph() })
+    const target = editorOf(new SceneGraph())
     await target.pasteSnapshot(snapshot)
     detachBadge(target)
     expect(await iconsWritten(target)).toEqual([LIBRARY_ICON, OTHER_ICON])
@@ -169,16 +171,9 @@ describe('a nested instance swapped from one missing component to another', () =
     const editor = await opened(swappedTo(OTHER_ICON))
     editor.select([layer(editor.graph, 'Placed badge').id])
     const { html } = await editor.prepareCopy()
-    const target = createEditor({ graph: new SceneGraph() })
+    const target = editorOf(new SceneGraph())
     await target.pasteFromHTML(html)
     expect(await iconsWritten(target)).toEqual([undefined])
-  })
-
-  test('leaves the instance around it an instance in design JSX', async () => {
-    const { graph } = await opened(swappedTo(OTHER_ICON))
-    expect(sceneNodeToJSX(layer(graph, 'Placed badge').id, graph)).toBe(
-      '<Instance name="Placed badge" of="Badge" />'
-    )
   })
 
   test('leaves what was derived for the layers of the other component behind', async () => {

@@ -36,7 +36,8 @@ import {
   firstUnclaimedLocalId,
   layerSourceGuids,
   partitionWholePropertyIds,
-  renamedBehaviourPluginData
+  renamedBehaviourPluginData,
+  renumberLayersNamedAsMissing
 } from '#core/io/formats/fig/export/setup'
 import {
   appendVariableNodeChanges,
@@ -225,6 +226,7 @@ async function writeFigmaClipboardHTML(
     nodeIdToGuid,
     assignedGuidValues
   )
+  renumberLayersNamedAsMissing(graph, localIdCounter, nodeIdToGuid, assignedGuidValues)
   const slotContentRecords: KiwiNodeChange[] = []
   const keyframeRecords: KiwiNodeChange[] = []
   for (let i = 0; i < nodes.length; i++) {

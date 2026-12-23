@@ -172,6 +172,20 @@ describe('an instance an older save left without its missing component but swapp
     expect(shownMissingComponentId(graph, icon)).toEqual(guid(99))
   })
 
+  test('takes no scale from an instance it was swapped to, in either reader', async () => {
+    const bigStar = {
+      guid: guid(50),
+      type: 'INSTANCE',
+      name: 'Big star',
+      symbolData: { symbolID: guid(40), uniformScaleFactor: 2 },
+      ...box(32, 48),
+      ...childOf(1, '$')
+    } as NodeChange
+    expectSameFields(
+      await readFieldsWithBoth(new Uint8Array(await figArchiveOf([...swappedTo(50), bigStar])))
+    )
+  })
+
   test('reads the same in the Rust reader', async () => {
     for (const component of [40, 99]) {
       const archive = new Uint8Array(await figArchiveOf(swappedTo(component)))

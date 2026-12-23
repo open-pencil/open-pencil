@@ -44,8 +44,11 @@ use scale::scale;
 pub use scale::{scaled_length, scaled_through};
 
 /// A component's identity and how it sits in its parent, which an instance does not take from
-/// it (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`).
+/// it (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`), nor what an instance
+/// standing in for a component says about its own (`createOccurrence`).
 const UNINHERITED: &[NodeField] = &[
+    NodeField::SymbolData,
+    NodeField::SymbolDataTag,
     NodeField::ComponentKey,
     NodeField::SourceLibraryKey,
     NodeField::PublishId,

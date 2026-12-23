@@ -1,10 +1,12 @@
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
 import {
   adjustedIconGeometry,
   adjustedIconLabel,
   box,
   componentsNamed,
+  disposeEditors,
+  editorOf,
   iconData,
   INSIDE_ICON,
   layer,
@@ -14,10 +16,12 @@ import {
   records,
   written
 } from '#core-tests/helpers/fig/missing-component'
+import { rebuildGraph } from '#core-tests/helpers/history/storable'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import { symbolDataOf } from '@open-pencil/fig/instance-overrides'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
 import { childOf, pageRecords } from '@open-pencil/test-support/fig/page'
@@ -25,6 +29,7 @@ import { childOf, pageRecords } from '@open-pencil/test-support/fig/page'
 import { firstUnclaimedLocalId } from '#core/io/formats/fig/export/setup'
 
 beforeAll(initCodec)
+afterEach(disposeEditors)
 
 describe('a full save of instances whose component the file lacks', () => {
   test('writes the component, scale, and values each was read with', async () => {
@@ -227,7 +232,7 @@ describe('copies of an instance whose component the file lacks', () => {
       const editor = await opened()
       editor.select([layer(editor.graph, name).id])
       const { html } = await editor.prepareCopy()
-      const target = createEditor({ graph: new SceneGraph() })
+      const target = editorOf(new SceneGraph())
       await target.pasteFromHTML(html)
       const icons = target.graph
         .flattenTree(target.graph.rootId)
@@ -239,3 +244,19 @@ describe('copies of an instance whose component the file lacks', () => {
     })
   }
 })
+
+for (const order of ['after', 'before']) {
+  test(`a layer written ${order} it takes no missing component's GUID from its own file`, async () => {
+    const { graph } = await opened()
+    const page = graph.getPages()[0]
+    const clash = graph.createNode('RECTANGLE', page.id, { name: 'Clash' })
+    graph.updateNode(clash.id, { source: { ...clash.source, id: guidToString(LIBRARY_ICON) } })
+    if (order === 'before') {
+      graph.insertChildAt(clash.id, page.id, 0)
+    }
+    // A document no file was opened into, as in a room, has no saved records to keep GUIDs for.
+    const changes = await written(rebuildGraph(graph))
+    expect(record(changes, 'Clash').guid).not.toEqual(LIBRARY_ICON)
+    expect(componentsNamed(changes, 'Page icon')).toEqual([LIBRARY_ICON])
+  })
+}

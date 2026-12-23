@@ -74,10 +74,24 @@ export const records = [
   { guid: guid(31), type: 'SYMBOL', name: 'Star', ...box(16, 16), ...childOf(1, '$') }
 ] as NodeChange[]
 
+const editors: Editor[] = []
+
+export function editorOf(graph: SceneGraph): Editor {
+  const editor = createEditor({ graph })
+  editors.push(editor)
+  return editor
+}
+
+export function disposeEditors(): void {
+  for (const editor of editors.splice(0)) {
+    editor.dispose()
+  }
+}
+
 export async function opened(source: NodeChange[] = records): Promise<Editor> {
   const graph = await parseFigFile(archiveOfRecords(source))
   populateAllFigPages(graph)
-  return createEditor({ graph })
+  return editorOf(graph)
 }
 
 export function layer(graph: SceneGraph, name: string, within = graph.rootId): SceneNode {

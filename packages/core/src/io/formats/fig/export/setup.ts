@@ -121,6 +121,30 @@ export function firstUnclaimedLocalId(graph: SceneGraph, reservedIds: Iterable<s
   return last + 1
 }
 
+/**
+ * Gives a layer that would be written under the GUID of a component the document lacks, which its
+ * `source.id` can spell when it came from another file, a new one: instances naming the component
+ * would show the layer. A GUID an archive record holds stays that record's.
+ */
+export function renumberLayersNamedAsMissing(
+  graph: SceneGraph,
+  localIdCounter: { value: number },
+  nodeIdToGuid: Map<string, GUID>,
+  assignedGuidValues: Set<string>
+): void {
+  const missing = new Set(
+    missingComponentIds(graph).filter((id) => !graph.getNode(id) && !assignedGuidValues.has(id))
+  )
+  if (missing.size === 0) {
+    return
+  }
+  for (const node of graph.nodes.values()) {
+    if (node.source.id && missing.has(node.source.id) && !nodeIdToGuid.has(node.id)) {
+      nodeIdToGuid.set(node.id, claimNewGuid(1, localIdCounter, assignedGuidValues))
+    }
+  }
+}
+
 /** The layer that keeps each GUID as its `source.id`, by GUID. */
 function layerSourceOwners(graph: SceneGraph): Map<string, string> {
   const owners = new Map<string, string>()
@@ -467,6 +491,7 @@ export async function prepareFigExport(
   }
   const pluginDataOverrides = renamedBehaviourPluginData(graph, propertyIdToGuid, varIdToGuid)
   assignOwnLayerGuids(graph, sourceOwners, nodeIdToGuid, assignedGuidValues)
+  renumberLayersNamedAsMissing(graph, localIdCounter, nodeIdToGuid, assignedGuidValues)
 
   return {
     graph,
