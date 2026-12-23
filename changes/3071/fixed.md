@@ -1,1 +1,1 @@
-- `.fig` files whose layers nest more than 256 levels deep open with those levels left out and reported, instead of failing with a stack overflow.
+- Opening a `.fig` file whose layers nest more than 256 levels deep fails with an error saying so, instead of a stack overflow.

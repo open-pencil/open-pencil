@@ -282,47 +282,36 @@ function archiveRecords(headers: readonly NodeChange[]): ReaderRecords {
   const styles = new DecodedMap(index.sources, (header) =>
     header.styleType ? shared(header) : header
   )
-  const parentOf = (header: NodeChange) => index.sources.get(parentIdOf(header) ?? '')
-  /** One record, once its ancestors are prepared: `prepared` gives each of them. */
-  const prepareOne = (
-    header: NodeChange,
-    prepared: (header: NodeChange) => NodeChange | undefined
-  ): NodeChange => {
-    const record = decodeRecord(header)
-    normalize(record)
-    inheritFromAncestors(record, function* () {
-      for (let parent = parentOf(header); parent; parent = parentOf(parent)) {
-        const ancestor = prepared(parent)
-        if (ancestor) yield ancestor
-      }
-    })
-    resolveStyleFields(styles, record, assets)
-    return record
-  }
-  /**
-   * A record with its ancestors not yet prepared, prepared outermost first, so each finds its
-   * ancestors prepared and a deep hierarchy never recurses.
-   */
-  const prepare = (
-    header: NodeChange,
-    prepared: (header: NodeChange) => NodeChange | undefined,
-    keep: (header: NodeChange, record: NodeChange) => void
-  ): NodeChange => {
-    const ancestors: NodeChange[] = []
-    const seen = new Set<NodeChange>([header])
-    for (let parent = parentOf(header); parent && !prepared(parent); parent = parentOf(parent)) {
-      if (seen.has(parent)) throw cyclicHierarchy(parent)
-      seen.add(parent)
-      ancestors.push(parent)
+  /** Records whose preparation is running: preparing an ancestor reaches them only in a cycle. */
+  const preparing = new Set<NodeChange>()
+  const prepare = (header: NodeChange, whole: WholeRecord): NodeChange => {
+    if (preparing.has(header)) throw cyclicHierarchy(header)
+    preparing.add(header)
+    try {
+      const record = decodeRecord(header)
+      normalize(record)
+      const ancestors: NodeChange[] = []
+      for (
+        let parent = index.sources.get(parentIdOf(header) ?? '');
+        parent;
+        parent = index.sources.get(parentIdOf(parent) ?? '')
+      )
+        ancestors.push(whole(parent))
+      inheritFromAncestors(record, ancestors)
+      resolveStyleFields(styles, record, assets)
+      return record
+    } finally {
+      preparing.delete(header)
     }
-    for (const ancestor of ancestors.toReversed()) keep(ancestor, prepareOne(ancestor, prepared))
-    const record = prepareOne(header, prepared)
-    keep(header, record)
+  }
+  const shared: WholeRecord = (header) => {
+    let record = kept.get(header)
+    if (!record) {
+      record = prepare(header, shared)
+      kept.set(header, record)
+    }
     return record
   }
-  const keepShared = (header: NodeChange, record: NodeChange) => kept.set(header, record)
-  const shared: WholeRecord = (header) =>
-    kept.get(header) ?? prepare(header, (parent) => kept.get(parent), keepShared)
   const variables = createDocumentVariables(records, decodeRecord)
   const textStyle = createTextStyleLookup(styles, assets)
   const interpreterIndex = (decode: WholeRecord = shared): InterpreterIndex => {
@@ -349,9 +338,13 @@ function archiveRecords(headers: readonly NodeChange[]): ReaderRecords {
     loopReferences: () => found,
     scope: () => {
       const decoded = new Map<NodeChange, NodeChange>()
-      const known = (header: NodeChange) => kept.get(header) ?? decoded.get(header)
-      const keep = (header: NodeChange, record: NodeChange) => decoded.set(header, record)
-      const whole: WholeRecord = (header) => known(header) ?? prepare(header, known, keep)
+      const whole: WholeRecord = (header) => {
+        const record = kept.get(header) ?? decoded.get(header)
+        if (record) return record
+        const prepared = prepare(header, whole)
+        decoded.set(header, prepared)
+        return prepared
+      }
       return whole
     },
     shared,

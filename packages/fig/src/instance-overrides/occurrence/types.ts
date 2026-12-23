@@ -72,11 +72,6 @@ export interface CyclicComponentDiagnostic {
   instanceId: string
 }
 
-/** A layer left out, with everything inside it, because it nests past `MAX_LAYER_DEPTH`. */
-export interface TooDeepLayerDiagnostic {
-  layerId: string
-}
-
 /** A slot assignment naming a content frame the archive no longer contains. */
 export interface MissingSlotContentDiagnostic {
   /** The slot frame being expanded, as the source record that declares it. */
@@ -98,8 +93,6 @@ export interface InterpretInstanceOptions {
   onMissingComponent?: (diagnostic: MissingComponentDiagnostic) => void
   /** Told of each instance left out because its component would contain itself. */
   onCyclicComponent?: (diagnostic: CyclicComponentDiagnostic) => void
-  /** Told of each layer left out because it nests past `MAX_LAYER_DEPTH`. */
-  onTooDeepLayer?: (diagnostic: TooDeepLayerDiagnostic) => void
   /** Keep the component's own slot content where the assigned content frame is gone. */
   onMissingSlotContent?: (diagnostic: MissingSlotContentDiagnostic) => void
   /** Called as each layer expands, so a caller can tell a long read from a stuck one. */

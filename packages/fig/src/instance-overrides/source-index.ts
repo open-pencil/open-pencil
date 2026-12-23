@@ -12,7 +12,7 @@ import {
 } from '../node-change/style/lookup'
 import type { ComponentLoops } from './loops'
 import { findWithinBoundary, type TreeShape } from './tree'
-import type { ComponentPropRef } from './types'
+import { MAX_LAYER_DEPTH, type ComponentPropRef } from './types'
 
 /** Archive records indexed by GUID, with children in saved order. */
 export interface SourceIndex {
@@ -73,7 +73,45 @@ export function createSourceIndex(changes: readonly NodeChange[]): SourceIndex {
     else children.set(parentId, [change])
   }
   for (const siblings of children.values()) siblings.sort(bySavedPosition)
+  refuseDeepLayers(sources)
   return { sources, children }
+}
+
+/** The error for layers nested deeper than a read follows. */
+export function tooDeepLayers(): Error {
+  return new Error(`Layers nest more than ${MAX_LAYER_DEPTH} levels deep`)
+}
+
+/**
+ * Refuses records nested more than `MAX_LAYER_DEPTH` levels below their page, finding each depth
+ * once and without recursing, before any walk down the hierarchy can exhaust the stack. A parent
+ * cycle ends the walk here; reading reports it.
+ */
+function refuseDeepLayers(sources: ReadonlyMap<string, NodeChange>): void {
+  // The document is level -1 and its pages level 0.
+  const depths = new Map<string, number>()
+  for (const id of sources.keys()) {
+    const chain: string[] = []
+    const seen = new Set<string>()
+    let above = -2
+    for (let at: string | undefined = id; at !== undefined && !seen.has(at);) {
+      const known = depths.get(at)
+      if (known !== undefined) {
+        above = known
+        break
+      }
+      const record = sources.get(at)
+      if (!record) break
+      seen.add(at)
+      chain.push(at)
+      at = parentIdOf(record)
+    }
+    for (const at of chain.toReversed()) {
+      above += 1
+      if (above > MAX_LAYER_DEPTH) throw tooDeepLayers()
+      depths.set(at, above)
+    }
+  }
 }
 
 export function createInterpreterIndex(changes: readonly NodeChange[]): InterpreterIndex {

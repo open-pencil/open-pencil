@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { DOCUMENT, PAGE, id, instance, record } from '#fig-tests/helpers/component-loops'
+import { DOCUMENT, PAGE, instance, record } from '#fig-tests/helpers/component-loops'
 import { materializeDocument } from '#fig/document/materialize'
 import { MAX_LAYER_DEPTH } from '#fig/instance-overrides/types'
 
@@ -34,35 +34,30 @@ function componentChain(count: number): NodeChange[] {
   ]
 }
 
-function read(changes: NodeChange[]) {
-  const tooDeep: string[] = []
-  const state = materializeDocument(changes, [], {
-    onCyclicComponent: () => undefined,
-    onTooDeepLayer: ({ layerId }) => tooDeep.push(layerId)
-  })
-  const frames = [...state.graph.nodes.values()].filter((node) => node.name.startsWith('FRAME '))
-  return { frames: frames.length, tooDeep }
-}
+const framesRead = (changes: NodeChange[]) =>
+  [...materializeDocument(changes).graph.nodes.values()].filter((node) =>
+    node.name.startsWith('FRAME ')
+  ).length
+
+const TOO_DEEP = `Layers nest more than ${MAX_LAYER_DEPTH} levels deep`
 
 describe('layers nested past what the reader follows', () => {
-  test('reads frames nested to the limit whole', () => {
-    expect(read(nestedFrames(MAX_LAYER_DEPTH))).toEqual({ frames: MAX_LAYER_DEPTH, tooDeep: [] })
+  test('reads frames nested to the limit', () => {
+    expect(framesRead(nestedFrames(MAX_LAYER_DEPTH))).toBe(MAX_LAYER_DEPTH)
   })
 
-  test('leaves out and reports the layer past the limit, with what it holds', () => {
-    const past = id(FIRST + MAX_LAYER_DEPTH)
-    expect(read(nestedFrames(MAX_LAYER_DEPTH + 1))).toEqual({
-      frames: MAX_LAYER_DEPTH,
-      tooDeep: [past]
-    })
+  test('refuses frames nested past the limit before walking them', () => {
+    expect(() => framesRead(nestedFrames(MAX_LAYER_DEPTH + 1))).toThrow(TOO_DEEP)
     // Deep enough to exhaust the stack one call per level.
-    expect(read(nestedFrames(20_000))).toEqual({ frames: MAX_LAYER_DEPTH, tooDeep: [past] })
+    expect(() => framesRead(nestedFrames(20_000))).toThrow(TOO_DEEP)
   })
 
   test('refuses components that place each other past the limit', () => {
-    expect(read(componentChain(3)).tooDeep).toEqual([])
-    expect(() => read(componentChain(MAX_LAYER_DEPTH + 44))).toThrow(
-      `Components place each other more than ${MAX_LAYER_DEPTH} levels deep`
-    )
+    expect(() =>
+      materializeDocument(componentChain(3), [], { onCyclicComponent: () => undefined })
+    ).not.toThrow()
+    expect(() =>
+      materializeDocument(componentChain(2_000), [], { onCyclicComponent: () => undefined })
+    ).toThrow(TOO_DEEP)
   })
 })

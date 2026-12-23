@@ -50,6 +50,7 @@ import {
   recordTree,
   resolvesInSourceComponent,
   terminalComponent,
+  tooDeepLayers,
   type InterpreterIndex
 } from './source-index'
 import { assignedSlotContent, MAX_LAYER_DEPTH, uniformScaleOf } from './types'
@@ -465,12 +466,10 @@ function interpretRoot(
     }
   }
 
-  /** Expand a record one level down, or leave it out, reported, past `MAX_LAYER_DEPTH`. */
+  /** Expand a record one level down; instances whose components nest past the limit fail. */
   const expandNested = (...args: Parameters<typeof expand>): InstanceOccurrence | null => {
-    const [id, , , rank] = args
-    if (rank <= MAX_LAYER_DEPTH) return expand(...args)
-    options.onTooDeepLayer?.({ layerId: id })
-    return null
+    if (args[3] > MAX_LAYER_DEPTH) throw tooDeepLayers()
+    return expand(...args)
   }
 
   /**

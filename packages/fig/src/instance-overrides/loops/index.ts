@@ -6,7 +6,6 @@ import {
   type InterpreterIndex,
   type SourceIndex
 } from '../source-index'
-import { MAX_LAYER_DEPTH } from '../types'
 import { subtree, type LoopReferences } from './references'
 
 /** A component an expansion entered, and the record whose layer or default chose it. */
@@ -147,13 +146,11 @@ function repair(sources: ComponentLoopSources): Set<string> {
         if (instance !== undefined) dropped.add(instance)
       }
       // An instance chain that leads back into itself ends without a component: the read shows
-      // it empty, and there is no definition to walk. Past `MAX_LAYER_DEPTH` the read leaves the
-      // definition out, so there is none to walk either.
+      // it empty, and there is no definition to walk.
       else if (
         reached === undefined &&
         reaching.has(target) &&
-        index.sources.get(target)?.type === 'SYMBOL' &&
-        stack.length < MAX_LAYER_DEPTH
+        index.sources.get(target)?.type === 'SYMBOL'
       ) {
         const before = dropped.size
         walk(target, held ? null : ownerId)

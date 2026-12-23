@@ -12,19 +12,15 @@ interface LinkedPropertyDefinition {
 
 /**
  * A record's property definitions with each that names a parent definition completed from the
- * nearest ancestor holding it. `ancestors` run outward and have their own inheritance applied;
- * they are walked only for a definition that names a parent, and only up to the one holding it.
+ * nearest ancestor holding it. `ancestors` run outward and have their own inheritance applied.
  */
-export function inheritFromAncestors(
-  node: NodeChange,
-  ancestors: () => Iterable<NodeChange>
-): void {
+export function inheritFromAncestors(node: NodeChange, ancestors: readonly NodeChange[]): void {
   const definitions = node.componentPropDefs as LinkedPropertyDefinition[] | undefined
   if (!definitions) return
   node.componentPropDefs = definitions.map((definition) => {
     if (!definition.parentPropDefId) return definition
     const id = guidToString(definition.parentPropDefId)
-    for (const ancestor of ancestors()) {
+    for (const ancestor of ancestors) {
       const matches = (
         (ancestor.componentPropDefs as LinkedPropertyDefinition[] | undefined) ?? []
       ).filter((candidate) => candidate.id && guidToString(candidate.id) === id)
@@ -57,24 +53,26 @@ export function inheritComponentPropertyDefinitions(
   changes: readonly NodeChange[],
   index: ReadonlyMap<string, NodeChange>
 ): void {
-  const parentOf = (node: NodeChange) => index.get(parentIdOf(node) ?? '')
+  const sources = index
+  const pending = new Set<NodeChange>()
   const complete = new Set<NodeChange>()
-  function* ancestorsOf(node: NodeChange): Generator<NodeChange> {
-    for (let parent = parentOf(node); parent; parent = parentOf(parent)) yield parent
-  }
-  for (const node of changes) {
-    // The record and its ancestors not yet resolved, resolved outermost first, so each finds its
-    // ancestors complete and a deep hierarchy never recurses.
-    const chain: NodeChange[] = []
-    const seen = new Set<NodeChange>()
-    for (let at: NodeChange | undefined = node; at && !complete.has(at); at = parentOf(at)) {
-      if (seen.has(at)) throw cyclicHierarchy(at)
-      seen.add(at)
-      chain.push(at)
+  const resolve = (node: NodeChange): void => {
+    if (complete.has(node)) return
+    if (pending.has(node)) throw cyclicHierarchy(node)
+    pending.add(node)
+    const ancestors: NodeChange[] = []
+    let parent = sources.get(parentIdOf(node) ?? '')
+    const visited = new Set<NodeChange>([node])
+    while (parent) {
+      if (visited.has(parent)) throw cyclicHierarchy(parent)
+      visited.add(parent)
+      resolve(parent)
+      ancestors.push(parent)
+      parent = sources.get(parentIdOf(parent) ?? '')
     }
-    for (const at of chain.toReversed()) {
-      inheritFromAncestors(at, () => ancestorsOf(at))
-      complete.add(at)
-    }
+    inheritFromAncestors(node, ancestors)
+    pending.delete(node)
+    complete.add(node)
   }
+  for (const node of changes) resolve(node)
 }
